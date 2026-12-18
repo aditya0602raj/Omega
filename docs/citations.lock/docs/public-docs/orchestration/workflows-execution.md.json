@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/orchestration/workflows-execution.md": {
       "packages/cli/src/cli-main.ts:1902-1948": [{ "text": "", "sha": "cc90efd55732" }],
-      "packages/cli/src/cli-main.ts:1986-2059": [{ "text": "readonly unresolvedSkills: string[];", "sha": "42322825b129" }],
+      "packages/cli/src/cli-main.ts:1986-2059": [{ "text": "readonly unresolvedSkills: string[];", "sha": "cf0e3051e3ab" }],
       "packages/cli/src/cli-main.ts:2086-2100": [{ "text": "const diffFromPath = valueAfter(args, \"--diff-from\");", "sha": "219f099376b6" }],
       "packages/cli/src/cli-main.ts:5068-5076": [{ "text": "`Delegated-work artifact: ${input.record.id}`,", "sha": "c756f327d041" }],
       "packages/cli/src/cli-main.ts:5121-5124": [{ "text": "}", "sha": "4450e0fc17fe" }],

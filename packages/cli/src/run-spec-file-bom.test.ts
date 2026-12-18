@@ -18,7 +18,12 @@ describe("readRunSpecJson with a UTF-8 byte order mark", () => {
 
   it("reads a spec that starts with a BOM and uses CRLF line ends", async () => {
     const specPath = path.join(dir, "omega.agent.json");
-    const spec = { id: "support-desk", name: "Support desk", instructions: "Answer.", model: "echo" };
+    const spec = {
+      id: "support-desk",
+      name: "Support desk",
+      instructions: "Answer.",
+      model: "echo",
+    };
     writeFileSync(specPath, `\uFEFF${JSON.stringify(spec, null, 4).replace(/\n/g, "\r\n")}\r\n`);
     await expect(readRunSpecJson(specPath, "omega validate")).resolves.toEqual(spec);
   });
@@ -28,15 +33,20 @@ describe("readRunSpecJson with a UTF-8 byte order mark", () => {
     writeFileSync(specPath, "\uFEFF{ private-note: do not echo me");
     const failure = await readRunSpecJson(specPath, "omega validate").then(
       () => undefined,
-      (error: unknown) => (error instanceof Error ? error.message : String(error))
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
     );
-    expect(failure).toMatch(/^omega validate: the agent spec .+omega\.agent\.json is not valid JSON: invalid JSON syntax/);
+    expect(failure).toMatch(
+      /^omega validate: the agent spec .+omega\.agent\.json is not valid JSON: invalid JSON syntax/,
+    );
     expect(failure).not.toContain("private-note");
   });
 
   it("does not strip a BOM-like character that is not at the start", async () => {
     const specPath = path.join(dir, "omega.agent.json");
-    writeFileSync(specPath, JSON.stringify({ id: "a", name: "x\uFEFFy", instructions: "i", model: "echo" }));
+    writeFileSync(
+      specPath,
+      JSON.stringify({ id: "a", name: "x\uFEFFy", instructions: "i", model: "echo" }),
+    );
     await expect(readRunSpecJson(specPath)).resolves.toMatchObject({ name: "x\uFEFFy" });
   });
 });
