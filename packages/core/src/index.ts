@@ -64,7 +64,7 @@ export {
   createModelHttpFetch, defaultModelFetch, globalModelFetch, withModelDispatcher, type ModelHttpFetchOptions,
   DEFAULT_MODEL_HTTP_IDLE_TIMEOUT_MS, PROXY_VARIABLES_IGNORED_WARNING_CODE, TEST_FETCH_WARNING_CODE
 } from "./model-http-fetch.js";
-export { MODEL_STREAM_INTERRUPTED_ERROR_CODE, ModelStreamInterruptedError, isModelStreamInterruptedError } from "./model-stream-integrity.js";
+export { MODEL_STREAM_INTERRUPTED_ERROR_CODE, ModelStreamInterruptedError, isModelStreamInterruptedError, isStreamTransportCutError, type ModelStreamInterruptedDetails } from "./model-stream-integrity.js";
 export {
   DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS,
   DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS,

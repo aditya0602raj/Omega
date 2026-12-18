@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 /**
  * Verifies that every published GHCR image tag in docker-compose.yml,
- * .env.example, and the release Dockerfiles stays aligned with the active
- * release version (git tag on tag builds, otherwise root package.json), that
- * published GHCR services in docker-compose.yml parameterize OMEGA_VERSION
- * without inline build: blocks, and that docker-compose.build.yml overrides
- * them with :dev tags rather than release tags.
+ * .env.example, and the release Dockerfiles stays aligned with the expected
+ * release version (strictly the git tag / --expected-version on tag builds,
+ * otherwise root package.json), that published GHCR services in
+ * docker-compose.yml parameterize OMEGA_VERSION without inline build: blocks,
+ * and that docker-compose.build.yml overrides them with :dev tags rather than
+ * release tags.
  * README.md is checked too: its pinned `ghcr.io/future-agi/omega-*:<version>`
- * pulls and its "GA `v<version>`" lines must name the active/committed version,
- * so a release bump cannot be tagged with a README that still names an old one.
+ * pulls and its "GA `v<version>`" lines must name the expected version, so a
+ * release bump cannot be tagged with a README that still names an old one.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -72,28 +73,34 @@ function detectDetachedGitTag(root) {
 }
 
 /**
- * Resolves the target release version and committed package.json fallback version.
- * On tag builds (explicit --tag, GITHUB_REF=refs/tags/v*, GITHUB_REF_TYPE=tag,
- * or detached git checkout of a v* tag), the tag version takes precedence while
- * keeping package.json version as the committed fallback for parameterized defaults.
+ * Resolves the single expected release version.
+ * On tag builds (explicit --expected-version/--version/--tag,
+ * GITHUB_REF=refs/tags/v*, GITHUB_REF_TYPE=tag, or detached git checkout of a
+ * v* tag), resolves strictly to that tag/CLI version with no package.json
+ * fallback. Otherwise resolves to root package.json version.
  * @param {{
  *   root?: string,
  *   env?: NodeJS.ProcessEnv,
  *   tag?: string,
- *   version?: string
+ *   version?: string,
+ *   expectedVersion?: string
  * }} [options]
- * @returns {{ version: string, fallbackVersion: string, source: "cli" | "tag" | "package.json" }}
+ * @returns {{ version: string, source: "cli" | "tag" | "package.json" }}
  */
-export function resolveDockerComposeVersion({ root = ROOT, env = process.env, tag, version } = {}) {
-  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-  const fallbackVersion = String(pkg.version ?? "");
-
-  if (version !== undefined) {
-    const normalized = String(version).trim();
+export function resolveDockerComposeVersion({
+  root = ROOT,
+  env = process.env,
+  tag,
+  version,
+  expectedVersion,
+} = {}) {
+  const explicitVersion = expectedVersion ?? version;
+  if (explicitVersion !== undefined) {
+    const normalized = stripTagPrefix(explicitVersion);
     if (!SEMVER_RE.test(normalized)) {
-      throw new Error(`Invalid version "${version}"`);
+      throw new Error(`Invalid version "${explicitVersion}"`);
     }
-    return { version: normalized, fallbackVersion, source: "cli" };
+    return { version: normalized, source: "cli" };
   }
 
   if (tag !== undefined) {
@@ -101,25 +108,31 @@ export function resolveDockerComposeVersion({ root = ROOT, env = process.env, ta
     if (!SEMVER_RE.test(normalized)) {
       throw new Error(`Invalid tag "${tag}"`);
     }
-    return { version: normalized, fallbackVersion, source: "tag" };
+    return { version: normalized, source: "tag" };
   }
 
   const githubRef = String(env.GITHUB_REF ?? "").trim();
   if (githubRef.startsWith("refs/tags/")) {
     const refTag = githubRef.slice("refs/tags/".length);
     if (refTag.startsWith("v")) {
+      const normalized = stripTagPrefix(refTag);
+      if (!SEMVER_RE.test(normalized)) {
+        throw new Error(`Invalid tag "${refTag}"`);
+      }
       return {
-        version: stripTagPrefix(refTag),
-        fallbackVersion,
+        version: normalized,
         source: "tag",
       };
     }
   } else if (!githubRef && env.GITHUB_REF_TYPE === "tag" && env.GITHUB_REF_NAME) {
     const refName = String(env.GITHUB_REF_NAME).trim();
     if (refName.startsWith("v")) {
+      const normalized = stripTagPrefix(refName);
+      if (!SEMVER_RE.test(normalized)) {
+        throw new Error(`Invalid tag "${refName}"`);
+      }
       return {
-        version: stripTagPrefix(refName),
-        fallbackVersion,
+        version: normalized,
         source: "tag",
       };
     }
@@ -128,15 +141,15 @@ export function resolveDockerComposeVersion({ root = ROOT, env = process.env, ta
     if (gitTagVersion) {
       return {
         version: gitTagVersion,
-        fallbackVersion,
         source: "tag",
       };
     }
   }
 
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const pkgVersion = String(pkg.version ?? "");
   return {
-    version: fallbackVersion,
-    fallbackVersion,
+    version: pkgVersion,
     source: "package.json",
   };
 }
@@ -188,14 +201,16 @@ function imageRegistryHost(image) {
   return first.replace(/:\d+$/u, "").toLowerCase();
 }
 
-function formatExpectedVersions(versions) {
-  return [...versions].join(" or ");
+function sourceDisplayLabel(source, version) {
+  if (source === "tag") return `tag ${version}`;
+  if (source === "cli") return `expected version ${version}`;
+  return `package.json ${version}`;
 }
 
 /**
  * @param {{
  *   version: string,
- *   fallbackVersion?: string,
+ *   source?: "cli" | "tag" | "package.json",
  *   composeText: string,
  *   envExampleText: string,
  *   dockerfiles: Record<string, string>,
@@ -206,7 +221,7 @@ function formatExpectedVersions(versions) {
  */
 export function checkDockerComposeVersions({
   version,
-  fallbackVersion = version,
+  source = "package.json",
   composeText,
   envExampleText,
   dockerfiles,
@@ -215,19 +230,11 @@ export function checkDockerComposeVersions({
 }) {
   const errors = [];
   if (!SEMVER_RE.test(version)) {
-    errors.push(`Invalid package.json version: ${version}`);
-    return errors;
-  }
-  if (!SEMVER_RE.test(fallbackVersion)) {
-    errors.push(`Invalid package.json version: ${fallbackVersion}`);
+    errors.push(`Invalid expected version: ${version}`);
     return errors;
   }
 
-  const acceptedVersions = new Set([version, fallbackVersion]);
-  const expectedSourceLabel =
-    fallbackVersion === version
-      ? `package.json ${version}`
-      : `tag ${version} or package.json ${fallbackVersion}`;
+  const expectedSourceLabel = sourceDisplayLabel(source, version);
 
   const ghcrImages = [];
   const composeLines = composeText.split(/\r?\n/u);
@@ -238,10 +245,7 @@ export function checkDockerComposeVersions({
     if (!raw.includes("ghcr.io/future-agi/omega-")) continue;
     ghcrImages.push({ line: i + 1, value: raw });
 
-    const matchesDefault = [...acceptedVersions].some((candidate) =>
-      raw.includes(`\${OMEGA_VERSION:-${candidate}}`),
-    );
-    if (!matchesDefault) {
+    if (!raw.includes(`\${OMEGA_VERSION:-${version}}`)) {
       errors.push(
         `docker-compose.yml:${i + 1} image "${raw}" must default to \${OMEGA_VERSION:-${version}} (matching ${expectedSourceLabel})`,
       );
@@ -289,14 +293,9 @@ export function checkDockerComposeVersions({
     .split(/\r?\n/u)
     .find((line) => /^\s*OMEGA_SANDBOX_IMAGE=/u.test(line));
   const expectedEnvSandbox = `OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:${version}`;
-  const validEnvSandboxes = new Set(
-    [...acceptedVersions].map(
-      (candidate) => `OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:${candidate}`,
-    ),
-  );
   if (!envSandboxLine) {
     errors.push(`.env.example is missing ${expectedEnvSandbox}`);
-  } else if (!validEnvSandboxes.has(envSandboxLine.trim())) {
+  } else if (envSandboxLine.trim() !== expectedEnvSandbox) {
     errors.push(`.env.example has "${envSandboxLine.trim()}", expected "${expectedEnvSandbox}"`);
   }
 
@@ -304,15 +303,15 @@ export function checkDockerComposeVersions({
     const match = content.match(/^ARG\s+OMEGA_VERSION=(.+)$/mu);
     if (!match) {
       errors.push(`${relPath} is missing ARG OMEGA_VERSION=${version}`);
-    } else if (!acceptedVersions.has(match[1].trim())) {
+    } else if (match[1].trim() !== version) {
       errors.push(
-        `${relPath} declares ARG OMEGA_VERSION=${match[1].trim()}, expected ${formatExpectedVersions(acceptedVersions)}`,
+        `${relPath} declares ARG OMEGA_VERSION=${match[1].trim()}, expected ${version}`,
       );
     }
   }
 
   if (readmeText !== undefined) {
-    errors.push(...checkReadmeVersions(version, readmeText, { acceptedVersions }));
+    errors.push(...checkReadmeVersions(version, readmeText, { source }));
   }
 
   return errors;
@@ -320,31 +319,37 @@ export function checkDockerComposeVersions({
 
 /**
  * Every pinned GHCR image tag and every "GA `v<version>`" claim in the README
- * must name the active release or package.json version.
+ * must strictly match the expected release version.
  * @param {string} version
  * @param {string} readmeText
- * @param {{ acceptedVersions?: Set<string> }} [options]
+ * @param {{ source?: "cli" | "tag" | "package.json" }} [options]
  * @returns {string[]}
  */
-export function checkReadmeVersions(version, readmeText, { acceptedVersions } = {}) {
-  const validVersions = acceptedVersions ?? new Set([version]);
-  const expectedLabel = validVersions.size === 1 ? "package.json" : "tag/package.json";
+export function checkReadmeVersions(version, readmeText, { source = "package.json" } = {}) {
+  const expectedLabel = source === "tag" ? "tag" : source === "cli" ? "expected version" : "package.json";
   const errors = [];
   const lines = readmeText.split(/\r?\n/u);
   for (let i = 0; i < lines.length; i += 1) {
     for (const match of lines[i].matchAll(
       /ghcr\.io\/future-agi\/(omega-[a-z0-9-]+):(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/gu,
     )) {
-      if (!validVersions.has(match[2])) {
+      if (match[2] !== version) {
         errors.push(
           `${README_FILE}:${i + 1} pins ${match[1]}:${match[2]}, expected ${match[1]}:${version} (${expectedLabel})`,
         );
       }
     }
     for (const match of lines[i].matchAll(/\bGA `v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)`/gu)) {
-      if (!validVersions.has(match[1])) {
+      if (match[1] !== version) {
         errors.push(
           `${README_FILE}:${i + 1} says GA \`v${match[1]}\`, expected \`v${version}\` (${expectedLabel})`,
+        );
+      }
+    }
+    for (const match of lines[i].matchAll(/\bOMEGA_VERSION=([^\s"'`]+)\s+docker\s+compose\b/gu)) {
+      if (match[1] !== version) {
+        errors.push(
+          `${README_FILE}:${i + 1} overrides OMEGA_VERSION=${match[1]} on a single docker compose command; drop the override or match ${version} (package.json) so all compose profiles resolve one version`
         );
       }
     }
@@ -353,7 +358,7 @@ export function checkReadmeVersions(version, readmeText, { acceptedVersions } = 
 }
 
 export function checkRepoDockerComposeVersions(root = ROOT, options = {}) {
-  const { version, fallbackVersion } = resolveDockerComposeVersion({ root, ...options });
+  const { version, source } = resolveDockerComposeVersion({ root, ...options });
   const composeText = readFileSync(join(root, "docker-compose.yml"), "utf8");
   const buildPath = join(root, BUILD_COMPOSE_FILE);
   const buildComposeText = existsSync(buildPath) ? readFileSync(buildPath, "utf8") : "";
@@ -364,7 +369,7 @@ export function checkRepoDockerComposeVersions(root = ROOT, options = {}) {
   const readmeText = readFileSync(join(root, README_FILE), "utf8");
   return checkDockerComposeVersions({
     version,
-    fallbackVersion,
+    source,
     composeText,
     envExampleText,
     dockerfiles,
@@ -379,13 +384,14 @@ function parseCliArgs(argv) {
     const arg = argv[i];
     if (arg === "--print-version") {
       parsed.printVersion = true;
-    } else if (arg === "--tag" || arg === "--version") {
+    } else if (arg === "--tag" || arg === "--version" || arg === "--expected-version") {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith("--")) {
         throw new Error(`${arg} requires a value`);
       }
       i += 1;
       if (arg === "--tag") parsed.tag = value;
+      else if (arg === "--expected-version") parsed.expectedVersion = value;
       else parsed.version = value;
     } else {
       throw new Error(`Unknown option: ${arg}`);
@@ -405,7 +411,12 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
 
   let resolved;
   try {
-    resolved = resolveDockerComposeVersion({ root: ROOT, tag: cli.tag, version: cli.version });
+    resolved = resolveDockerComposeVersion({
+      root: ROOT,
+      tag: cli.tag,
+      version: cli.version,
+      expectedVersion: cli.expectedVersion,
+    });
   } catch (error) {
     console.error(`ERROR: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(1);
@@ -416,7 +427,11 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     process.exit(0);
   }
 
-  const errors = checkRepoDockerComposeVersions(ROOT, { tag: cli.tag, version: cli.version });
+  const errors = checkRepoDockerComposeVersions(ROOT, {
+    tag: cli.tag,
+    version: cli.version,
+    expectedVersion: cli.expectedVersion,
+  });
   if (errors.length > 0) {
     for (const err of errors) {
       console.error(`ERROR: ${err}`);
@@ -426,6 +441,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const summary =
     resolved.source === "package.json"
       ? `package.json (${resolved.version})`
-      : `tag ${resolved.version} (package.json fallback ${resolved.fallbackVersion})`;
+      : resolved.source === "tag"
+        ? `tag ${resolved.version}`
+        : `expected version ${resolved.version}`;
   console.log(`docker-compose, Dockerfile and README image versions match ${summary}`);
 }

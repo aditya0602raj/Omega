@@ -188,7 +188,7 @@
       "name": "createFleetClient",
       "kind": "function",
       "from": "./fleet.js",
-      "declaredAt": "packages/sdk/src/fleet.ts:2041",
+      "declaredAt": "packages/sdk/src/fleet.ts:2044",
       "summary": "Factory helper for creating a FleetClient.",
       "chain": [
         "packages/sdk/src/fleet.ts"
@@ -398,7 +398,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6697,
+      "valueCount": 6698,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -5052,6 +5052,7 @@
         "isSimulationScenarioRecord",
         "isSkillArtifactContentCovered",
         "isSocietySchedulerError",
+        "isStreamTransportCutError",
         "isStreamingModelProvider",
         "isStructurallyEmpty",
         "isSubstantiveVerificationCommand",

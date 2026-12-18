@@ -93,7 +93,7 @@
       "packages/cli/src/chat/task-tree-tool.ts:30-56": [{ "text": "export type ChatTaskPlanRole =", "sha": "10dda1c9e5a6" }],
       "packages/cli/src/chat/task-tree-tool.ts:403-415": [{ "text": "export async function planChatTaskTree(input: PlanChatTaskTreeInput): Promise<ChatTaskPlan> {", "sha": "fa7f85bd8507" }],
       "packages/cli/src/chat/task-tree-tool.ts:87": [{ "text": "const DEFAULT_MAX_NODES = 8;", "sha": "23e11bf7b391" }],
-      "packages/cli/src/chat/tool-surface.ts:111-134": [{ "text": "export const CHAT_LANE_WITHHELD_TOOL_NAMES: readonly string[] = Object.freeze([", "sha": "9231fe20ce41" }],
+      "packages/cli/src/chat/tool-surface.ts:113-136": [{ "text": "export const CHAT_LANE_WITHHELD_TOOL_NAMES: readonly string[] = Object.freeze([", "sha": "9231fe20ce41" }],
       "packages/cli/src/chat/tui/App.tsx:3252-3260": [{ "text": "? currentLiveChatSessionRef()", "sha": "a856d5329f87" }],
       "packages/cli/src/chat/tui/App.tsx:3314-3370": [{ "text": "dispatch({ type: \"system\", text: `skin options: ${SKIN_NAMES.join(\" · \")}` });", "sha": "4db67fdb5a61" }],
       "packages/cli/src/chat/tui/App.tsx:4074-4084": [{ "text": "dispatch({ type: \"system\", text: offlineSlashRefusal(\"/mode\") ?? \"permission mode requires an active session.\" });", "sha": "404edc89ad55" }],

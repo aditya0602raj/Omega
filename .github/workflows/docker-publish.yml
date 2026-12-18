@@ -47,7 +47,7 @@ jobs:
           node scripts/check-docker-compose-versions.mjs
           VERSION=$(node scripts/check-docker-compose-versions.mjs --print-version)
           for service in omega-server omega-studio omega-cli omega-sandbox omega-computer-use; do
-            image=$(OMEGA_VERSION="$VERSION" OMEGA_SANDBOX_IMAGE="" docker compose --profile cli --profile sandbox --profile computer-use config --images "$service")
+            image=$(env -u OMEGA_VERSION -u OMEGA_SANDBOX_IMAGE docker compose --profile cli --profile sandbox --profile computer-use config --images "$service")
             case "$image" in
               *:"$VERSION") ;;
               *) echo "::error::$service resolved to $image, expected tag :$VERSION"; exit 1 ;;
