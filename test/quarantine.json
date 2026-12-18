@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 163,
+  "maxEntries": 162,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -1285,18 +1285,6 @@
         "compose_tool reads only the input's own fields a step's argsFrom: an inherited argsFrom is not used, so the step reads the previous result"
       ],
       "reason": "Fails on main (5 of 14 tests fail). First failure: compose_tool reads only the input's own fields name: an inherited name is no name: AssertionError: expected { ok: true, name: 'read_it', …(4) } to deeply equal { ok: false, …(1) }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/cplus-off-byte-identity.test.ts",
-      "tests": [
-        "C+ options absent: SQLite and assembly outputs pinned to the pre-port bytes SQLite write path: no new column, table, index or migration, and no ingestSeq in any stored row",
-        "C+ options absent: SQLite and assembly outputs pinned to the pre-port bytes assembled packs: with no factResolve, extractor, model or ingestSeq key, render the pre-port bytes"
-      ],
-      "reason": "Inherited from main: fails on main at 9526fd88 as well (2 of 2 tests fail); the workspace-tests job that runs it is new in this batch. First failure: AssertionError: sqliteSearchAndSnapshot: expected '3be5b6fb…' to be 'bdcf5ebc…'; assembledPacks: expected 'eac16b9e…' to be 'b51f1eb2…'.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
