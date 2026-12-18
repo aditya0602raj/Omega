@@ -27,16 +27,18 @@ export function gluedDescription(line: string): string | undefined {
     previous = usage;
     usage = usage.replace(/\[[^[\]]*\]|\([^()]*\)|<[^<>]*>|\{[^{}]*\}/gu, "§");
   }
-  const tokens = usage.split(" ");
-  let index = 0;
-  while (index < tokens.length && /^[a-z][a-z0-9-]*$/u.test(tokens[index]!)) {
-    index += 1;
-  }
-  let run = 0;
-  for (const token of tokens.slice(index)) {
-    run = /^(?:[A-Za-z][a-z]*[,.;:]?|[A-Z]+)$/u.test(token) ? run + 1 : 0;
-    if (run >= 2) {
-      return line;
+  for (const alt of usage.split(/ \| (?=omega )/u)) {
+    const tokens = alt.split(" ");
+    let index = 0;
+    while (index < tokens.length && /^[a-z][a-z0-9-]*$/u.test(tokens[index]!)) {
+      index += 1;
+    }
+    let run = 0;
+    for (const token of tokens.slice(index)) {
+      run = /^(?:[A-Za-z][a-z]*[,.;:]?|[A-Z]+)$/u.test(token) ? run + 1 : 0;
+      if (run >= 2) {
+        return line;
+      }
     }
   }
   return undefined;

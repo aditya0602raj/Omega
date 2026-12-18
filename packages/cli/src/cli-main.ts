@@ -10261,7 +10261,8 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega theme [list|set <name>|reset] [--json]
 ${renderFamilyReference(FEATURES_COMMANDS)}
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
-  omega evolve [--dry-run] [--apply] [status] [--json]
+  omega evolve [--dry-run] [--apply] [--json]
+  omega evolve status [--state <evolution-state.json>] [--json]
   omega telemetry [status|on|off] [--json]
   omega setup
   ${["omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key <value>]", "  omega auth <list|providers|switch|remove|refresh> [provider] [--json]"].join("\n")}

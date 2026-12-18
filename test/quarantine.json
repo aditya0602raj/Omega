@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 127,
+  "maxEntries": 125,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -86,25 +86,6 @@
         "config and permissions chat surface /permissions says which layer holds the protected paths — the kernel, or the text guard alone"
       ],
       "reason": "Fails on Linux (3 of 14 tests fail): Linux Landlock confinement profile has undefined secretPaths and differs from seatbelt protected-path output assumptions.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/known-credential-memory.test.ts",
-      "tests": [
-        "J08-F02 line memory composition refuses a known opaque credential in /remember before record and audit persistence",
-        "J08-F02 line memory composition refreshes credential admission after a benign write and blocks the model remember tool",
-        "J08-F02 line memory composition refuses automatic conversation memory before it reaches the shared record store",
-        "J08-F02 line memory composition refuses a credential collision in identity rather than silently rewriting structure",
-        "J08-F02 line memory composition refuses a credential collision in tag rather than silently rewriting structure",
-        "J08-F02 line memory composition refuses a credential collision in metadata value rather than silently rewriting structure",
-        "J08-F02 line memory composition refuses a credential collision in metadata member name rather than silently rewriting structure",
-        "J08-F02 line memory composition refuses a known credential in the audit actor before any write",
-        "J08-F02 line memory composition keeps benign content, default PII masking, durability and connector methods intact"
-      ],
-      "reason": "Fails on main (9 of 18 tests fail). First failure: J08-F02 line memory composition refuses a known opaque credential in /remember before record and audit persistence: ReferenceError: resolvedChatMemoryPath is not defined",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -775,17 +756,6 @@
       "package": "packages/cli",
       "file": "src/family-command-coverage.test.ts",
       "reason": "Fails on main (omega memory --help deterministically omits 7 commands; omega model --help also hits the 5s default test timeout on cold import and disturbs subsequent stdout spies).",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/family-help-coverage.test.ts",
-      "tests": [
-        "help --internal documents every command a family's own help advertises (GATE-RW-206) `omega help --internal` documents every command `omega evolve --help` advertises"
-      ],
-      "reason": "Fails on main (1 of 416 tests fail). First failure: help --internal documents every command a family's own help advertises (GATE-RW-206) `omega help --internal` documents every command `omega evolve --help` advertises: AssertionError: help --internal omits 1 command(s) omega evolve --help...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
