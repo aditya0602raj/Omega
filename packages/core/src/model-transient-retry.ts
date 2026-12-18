@@ -158,6 +158,7 @@ export function transientModelErrorClass(error: unknown): TransientModelErrorCla
   const chain = errorChain(error);
   for (const entry of chain) {
     if (isAbortEntry(entry)) return undefined;
+    if (readProp(entry, "admissionRefusal") !== undefined) return undefined;
     const name = readProp(entry, "name");
     if (
       name === "OmegaModelRefusalError"
