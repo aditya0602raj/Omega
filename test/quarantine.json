@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 137,
+  "maxEntries": 135,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -1418,29 +1418,6 @@
       "package": "packages/core",
       "file": "src/summary-buffer-audit.test.ts",
       "reason": "Depends on unshipped files absent from the public checkout (1/1 fail). Keep quarantined until decoupled: documents the conditions for a rewind to cause repeat summarization: Error: ENOENT: no such file or directory, open '<repo>/docs/programs/memory-eval/levers/LEVER-ctx6-AUDIT.md'",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/tool-contract.regression-replay.test.ts",
-      "tests": [
-        "T0 R5 invalid and truncated completion replay R5 visible length completion is explicitly truncated in result and terminal trace"
-      ],
-      "reason": "Fails on main (1 of 11 tests fail). First failure: T0 R5 invalid and truncated completion replay R5 visible length completion is explicitly truncated in result and terminal trace: Error: T0 fixture exhausted: unexpected physical dispatch",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/tool-result-media-degrade.test.ts",
-      "tests": [
-        "a streaming provider that refuses media inside a tool_result (h) a stream interrupted first has no HTTP status: no degrade, and the run fails with that error",
-        "a media refusal after the context-overflow guard cut the run (f) the dropped turns stay dropped, with no orphaned tool result, and the receipt survives"
-      ],
-      "reason": "Fails on main (2 of 19 tests fail). First failure: a streaming provider that refuses media inside a tool_result (h) a stream interrupted first has no HTTP status: no degrade, and the run fails with that error: Error: STACK_TRACE_ERROR",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
