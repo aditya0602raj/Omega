@@ -33,6 +33,7 @@ from drive_persona_soak import (  # noqa: E402
     tracked_command,
     tui_command,
     wave_summary,
+    persona_actions,
 )
 
 
@@ -55,6 +56,19 @@ class DrivePersonaSoakTests(unittest.TestCase):
         ]
         self.assertGreaterEqual(len(returns), len(PERSONAS))
         self.assertTrue(all(action.delay >= SUBMIT_DELAY for action in returns))
+
+    def test_command_passes_backend_and_model_without_credentials(self) -> None:
+        command = tui_command("node", Path("/repo"), "/tmp/ws", "openai", "model-x")
+        self.assertEqual(command[-6:], ["--backend", "openai", "--model", "model-x", "--workspace", "/tmp/ws"])
+        self.assertNotIn("API_KEY", " ".join(command))
+
+    def test_non_echo_persona_actions_use_settle_milestones(self) -> None:
+        persona = next(item for item in PERSONAS if item.name == "coder")
+        actions = persona_actions(persona, "openai")
+        markers = [action.data.decode() for action in actions if action.kind == "wait_for"]
+        self.assertNotIn("omega", markers)
+        self.assertIn("done in", markers)
+        self.assertFalse(any(marker.startswith("Echo:") for marker in markers))
 
     def test_command_is_echo_only_and_pid_wrapper_execs_direct_cli(self) -> None:
         command = tui_command("/opt/node/bin/node", Path("/repo"), "/tmp/ws")
