@@ -348,6 +348,13 @@ export function checkReadmeVersions(version, readmeText, { acceptedVersions } = 
         );
       }
     }
+    for (const match of lines[i].matchAll(/\bOMEGA_VERSION=([^\s"'`]+)\s+docker\s+compose\b/gu)) {
+      if (match[1] !== version) {
+        errors.push(
+          `${README_FILE}:${i + 1} overrides OMEGA_VERSION=${match[1]} on a single docker compose command; drop the override or match ${version} (package.json) so all compose profiles resolve one version`
+        );
+      }
+    }
   }
   return errors;
 }

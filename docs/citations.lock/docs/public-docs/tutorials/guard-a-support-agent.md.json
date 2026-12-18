@@ -19,9 +19,9 @@
       "packages/core/src/runtime-middleware.ts:415-442": [{ "text": "export class RuntimeToolCallLimiter {", "sha": "1100264dd786" }],
       "packages/core/src/runtime.ts:3056-3081": [{ "text": "};", "sha": "bac334279918" }],
       "packages/core/src/runtime.ts:4579-4586": [{ "text": "}", "sha": "cf63f1ce43e3" }],
-      "packages/core/src/runtime.ts:7118-7132": [{ "text": "};", "sha": "9a35d4298d0c" }],
-      "packages/core/src/runtime.ts:7133-7136": [{ "text": "name: call.name,", "sha": "e2f33317eb85" }],
-      "packages/core/src/runtime.ts:9272-9308": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "87ab2e6cf42e" }]
+      "packages/core/src/runtime.ts:7108-7122": [{ "text": "};", "sha": "9a35d4298d0c" }],
+      "packages/core/src/runtime.ts:7123-7126": [{ "text": "name: call.name,", "sha": "e2f33317eb85" }],
+      "packages/core/src/runtime.ts:9262-9298": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "87ab2e6cf42e" }]
     }
   }
 }

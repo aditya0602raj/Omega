@@ -100,7 +100,7 @@ The runtime never runs `omega_handoff` as a tool:
 
 <details><summary>Source</summary>
 
-The tool is added only for agents with `handoffs`: `packages/core/src/runtime.ts:4803-4812`. Its schema: `packages/core/src/runtime.ts:10694-10735`. A call becomes a request, or an `ok: false` result: `packages/core/src/runtime.ts:7007-7044`, `packages/core/src/runtime.ts:10913-10933`. The run ends after the turn: `packages/core/src/runtime.ts:9033-9047`. The route policy: `packages/core/src/types.ts:1031-1085`.
+The tool is added only for agents with `handoffs`: `packages/core/src/runtime.ts:4803-4812`. Its schema: `packages/core/src/runtime.ts:10451-10492`. A call becomes a request, or an `ok: false` result: `packages/core/src/runtime.ts:6997-7034`, `packages/core/src/runtime.ts:10670-10690`. The run ends after the turn: `packages/core/src/runtime.ts:8789-8803`. The route policy: `packages/core/src/types.ts:1031-1085`.
 
 </details>
 
