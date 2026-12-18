@@ -12579,7 +12579,7 @@ function automaticWriteNamesUser(userId: unknown): userId is string {
 async function automaticConversationWriteHeld(memory: MemoryStore, record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, sessionId: string, sameRunSinceMs: number | undefined): Promise<boolean> {
   const content: unknown = record.content;
   if (typeof content !== "string") return false;
-  const readAtMs = new Date().getTime(), trimmed = content.trim();
+  const trimmed = content.trim();
   let live: readonly MemoryRecord[];
   try {
     const bounded = await findLiveMemoryRecordsIfSupported(
@@ -12592,6 +12592,7 @@ async function automaticConversationWriteHeld(memory: MemoryStore, record: Omit<
   } catch {
     return false;
   }
+  const readAtMs = Date.now();
   const sessionOf = (held: MemoryRecord): unknown => ownField(held, "sessionId") ?? ownField(ownField(held, "metadata") ?? {}, "sessionId");
   const expired = (held: MemoryRecord): boolean => { const at: unknown = ownField(ownField(held, "metadata") ?? {}, "expiresAt"); return typeof at === "string" && Date.parse(at) <= readAtMs; };
   return live.some((held) => {

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { DatabaseSync } from "node:sqlite";
+import { createTenantScopedMemoryStore } from "@omega/memory";
 import { FileMemoryStore, InMemoryMemoryStore, MemoryScopeError } from "@omega/memory/stores";
 import { describe, expect, it, vi } from "vitest";
 import { createOmega } from "./framework.js";
@@ -967,7 +968,7 @@ describe("bounded candidate lookup for automatic conversation write-hold", () =>
     valuesSpy.mockRestore();
   });
 
-  it("completes 100 concurrent runs on a 50k-record SQLite store with writes on within 2x of writes off and <200ms stall", async () => {
+  it("completes 100 concurrent runs on a 50k-record SQLite store with durable writes on, zero store.list calls, and <200ms stall", async () => {
     const dir = mkdtempSync(join(tmpdir(), "omega-sqlite-50k-"));
     const dbPath = join(dir, "scale.sqlite");
     const initStore = await SqliteMemoryStore.open(dbPath);
@@ -1061,7 +1062,9 @@ describe("bounded candidate lookup for automatic conversation write-hold", () =>
       const maxStallMs = h.max / 1e6;
       expect(listSpy).not.toHaveBeenCalled();
       expect(maxStallMs).toBeLessThan(200);
-      expect(dtOn).toBeLessThan(Math.max(dtOff * 2, dtOff + 500));
+      // 200 durable FULL-synchronous commits (100 user + 100 assistant) pay per-commit fsync latency,
+      // while remaining bounded well below O(N^2) full-table scan cost.
+      expect(dtOn).toBeLessThan(Math.max(dtOff * 2, dtOff + 5_000));
     } finally {
       await store.close();
       rmSync(dir, { recursive: true, force: true });
@@ -1154,4 +1157,306 @@ describe("bounded candidate lookup for automatic conversation write-hold", () =>
       searchSpy.mockRestore();
     }
   }, 30_000);
+
+  it("re-checks record expiration after awaited findLive resolves so a record expiring in flight does not suppress a new write", async () => {
+    const store = new InMemoryMemoryStore();
+    const omega = createOmega({
+      memory: store,
+      providers: [fastStubProvider(0)],
+      agents: [
+        {
+          id: "agent-expire-inflight",
+          name: "Expire Inflight",
+          model: "stub:fast",
+          instructions: "Test",
+          memory: {
+            enabled: true,
+            scopes: ["session"] as const,
+            writeUserMessages: true,
+            writeAssistantMessages: false,
+          },
+        },
+      ],
+    });
+    // Warmup once so decay maintenance is not due during the spied run.
+    await omega.run("agent-expire-inflight", { input: "warmup", sessionId: "sess-warm-exp" });
+
+    const sessionId = "sess-expire-inflight";
+    const text = "expiring while findLive awaits";
+    const expiresAtMs = Date.now() + 200;
+    await store.put({
+      scope: "session",
+      agentId: "agent-expire-inflight",
+      sessionId,
+      content: text,
+      tags: ["conversation"],
+      importance: 0.3,
+      metadata: { expiresAt: new Date(expiresAtMs).toISOString() },
+    });
+
+    const originalFindLive = findLiveOf(store);
+    let releaseLookup!: () => void;
+    let lookupStarted!: () => void;
+    const lookupStartedPromise = new Promise<void>((resolve) => {
+      lookupStarted = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      releaseLookup = resolve;
+    });
+    let intercepted = false;
+    Object.defineProperty(store, FIND_LIVE_SYMBOL, {
+      configurable: true,
+      value: async (query: Parameters<BoundedFindLive>[0]) => {
+        const result = await originalFindLive(query);
+        if (!intercepted && query.sessionId === sessionId) {
+          intercepted = true;
+          lookupStarted();
+          await gate;
+        }
+        return result;
+      },
+    });
+
+    const listSpy = vi.spyOn(store, "list");
+    const runPromise = omega.run("agent-expire-inflight", {
+      input: text,
+      sessionId,
+    });
+    await lookupStartedPromise;
+    // Wait until after expiresAtMs while the awaited findLive promise is still pending.
+    while (Date.now() <= expiresAtMs + 15) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    releaseLookup();
+    await runPromise;
+
+    expect(listSpy).not.toHaveBeenCalled();
+    const all = await store.list("session");
+    const matching = all.filter((r) => r.sessionId === sessionId && r.content === text);
+    expect(matching).toHaveLength(2);
+  });
+
+  it("preserves SQLite default FULL synchronous durability on file-backed stores", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omega-sqlite-sync-"));
+    const dbPath = join(dir, "durability.sqlite");
+    const store = await SqliteMemoryStore.open(dbPath);
+    try {
+      const db = (store as unknown as { db: DatabaseSync }).db;
+      const row = db.prepare("PRAGMA synchronous").get() as { synchronous: number };
+      expect(row.synchronous).toBe(2);
+    } finally {
+      await store.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["in-memory", "file", "sqlite"] as const)(
+    "%s: tenant-scoped memory view forwards findLive with zero store.list calls and enforces strict tenant isolation",
+    async (kind) => {
+      const dir = mkdtempSync(join(tmpdir(), `omega-tenant-view-findlive-${kind}-`));
+      const store =
+        kind === "in-memory"
+          ? new InMemoryMemoryStore({ tenancy: "multi-tenant" })
+          : kind === "file"
+            ? new FileMemoryStore(join(dir, "mem.json"), { tenancy: "multi-tenant" })
+            : await SqliteMemoryStore.open(join(dir, "mem.sqlite"), { tenancy: "multi-tenant" });
+      try {
+        const tenantA = { orgId: "org-a", workspaceId: "ws-a", ownerId: "user-a" } as const;
+        const tenantB = { orgId: "org-b", workspaceId: "ws-b", ownerId: "user-b" } as const;
+        const viewA = createTenantScopedMemoryStore(store, tenantA);
+        const viewB = createTenantScopedMemoryStore(store, tenantB);
+
+        const sessionId = "shared-tenant-sess";
+        const content = "shared tenant conversation turn";
+
+        // Tenant B already holds an identical sessionId + content record (both user/owner-bound and org-scoped).
+        await viewB.put({
+          scope: "user",
+          orgId: tenantB.orgId,
+          workspaceId: tenantB.workspaceId,
+          ownerId: tenantB.ownerId,
+          agentId: "agent-tenant",
+          content,
+          tags: ["conversation"],
+          importance: 0.3,
+          metadata: { sessionId },
+        });
+        await viewB.put({
+          scope: "org",
+          orgId: tenantB.orgId,
+          sessionId,
+          content,
+          tags: ["conversation"],
+          importance: 0.3,
+        });
+
+        const omegaA = createOmega({
+          memory: viewA,
+          providers: [fastStubProvider(0)],
+          agents: [
+            {
+              id: "agent-tenant",
+              name: "Tenant Agent",
+              model: "stub:fast",
+              instructions: "Test",
+              memory: {
+                enabled: true,
+                scopes: ["user"] as const,
+                writeUserMessages: true,
+                writeAssistantMessages: false,
+              },
+            },
+          ],
+        });
+        await omegaA.run("agent-tenant", {
+          input: "warmup",
+          sessionId: "sess-warm-tenant",
+          userId: tenantA.ownerId,
+          orgId: tenantA.orgId,
+          workspaceId: tenantA.workspaceId,
+        });
+
+        const listSpy = vi.spyOn(store, "list");
+        const viewAListSpy = vi.spyOn(viewA, "list");
+
+        // (a) Automatic write for Tenant A must use findLive (0 store.list calls) and must NOT be held by Tenant B.
+        await omegaA.run("agent-tenant", {
+          input: content,
+          sessionId,
+          userId: tenantA.ownerId,
+          orgId: tenantA.orgId,
+          workspaceId: tenantA.workspaceId,
+        });
+        expect(listSpy).not.toHaveBeenCalled();
+        expect(viewAListSpy).not.toHaveBeenCalled();
+
+        // Second identical run for Tenant A IS held by Tenant A own record, still with 0 store.list calls.
+        await omegaA.run("agent-tenant", {
+          input: content,
+          sessionId,
+          userId: tenantA.ownerId,
+          orgId: tenantA.orgId,
+          workspaceId: tenantA.workspaceId,
+        });
+        expect(listSpy).not.toHaveBeenCalled();
+        expect(viewAListSpy).not.toHaveBeenCalled();
+
+        // (b) Direct findLive calls on viewA with spoofed identity/scope never return Tenant B records.
+        const viewAFindLive = findLiveOf(viewA);
+        const spoofedUser = await viewAFindLive({
+          scope: "user",
+          sessionId,
+          content,
+          identity: { ...tenantB },
+        });
+        expect(spoofedUser.every((r) => r.orgId === tenantA.orgId)).toBe(true);
+        expect(spoofedUser).toHaveLength(1);
+
+        const spoofedOrg = await viewAFindLive({
+          scope: "org",
+          sessionId,
+          content,
+          identity: { ...tenantB },
+        });
+        expect(spoofedOrg).toHaveLength(0);
+
+        await expect(
+          viewAFindLive({
+            sessionId,
+            content,
+            allTenants: true,
+          }),
+        ).rejects.toThrow(MemoryScopeError);
+        expect(listSpy).not.toHaveBeenCalled();
+
+        // Verify exact record counts stored (Tenant A wrote exactly 1 user record; Tenant B untouched).
+        listSpy.mockRestore();
+        const tenantARecords = await viewA.list("user");
+        expect(tenantARecords.filter((r) => r.content === content)).toHaveLength(1);
+      } finally {
+        if ("close" in store && typeof store.close === "function") {
+          await store.close();
+        }
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it("tenant-scoped memory view omits findLive when underlying store lacks it and re-filters leaky underlying findLive", async () => {
+    const backing: MemoryRecord[] = [];
+    const customWithoutFindLive: MemoryStore = {
+      async put(record) {
+        const now = new Date().toISOString();
+        const saved: MemoryRecord = {
+          ...record,
+          id: `c_${backing.length + 1}`,
+          createdAt: now,
+          updatedAt: now,
+        };
+        backing.push(saved);
+        return saved;
+      },
+      async search(_query: MemoryQuery): Promise<MemorySearchResult[]> {
+        return [];
+      },
+      async list() {
+        return [...backing];
+      },
+      async delete() {
+        return false;
+      },
+    };
+    const viewWithout = createTenantScopedMemoryStore(customWithoutFindLive, { orgId: "org-a" });
+    expect((viewWithout as unknown as Record<symbol, unknown>)[FIND_LIVE_SYMBOL]).toBeUndefined();
+
+    // Leaky underlying store whose findLive ignores identity/scope and returns another tenant record too.
+    const now = new Date().toISOString();
+    const foreignRecord: MemoryRecord = {
+      id: "foreign_1",
+      scope: "user",
+      orgId: "org-b",
+      ownerId: "user-b",
+      sessionId: "sess-1",
+      content: "leaky",
+      tags: [],
+      importance: 0.5,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const ownRecord: MemoryRecord = {
+      id: "own_1",
+      scope: "user",
+      orgId: "org-a",
+      ownerId: "user-a",
+      sessionId: "sess-1",
+      content: "leaky",
+      tags: [],
+      importance: 0.5,
+      createdAt: now,
+      updatedAt: now,
+    };
+    let observedQuery: Record<string, unknown> | undefined;
+    const leakyStore: MemoryStore = { ...customWithoutFindLive };
+    Object.defineProperty(leakyStore, FIND_LIVE_SYMBOL, {
+      configurable: true,
+      value: async (q: Record<string, unknown>) => {
+        observedQuery = q;
+        return [foreignRecord, ownRecord];
+      },
+    });
+    const viewLeaky = createTenantScopedMemoryStore(
+      leakyStore,
+      { orgId: "org-a", ownerId: "user-a" },
+      { tenancy: "multi-tenant" },
+    );
+    const results = await findLiveOf(viewLeaky)({
+      scope: "user",
+      sessionId: "sess-1",
+      content: "leaky",
+      identity: { orgId: "org-b", ownerId: "user-b" },
+      limit: 1,
+    });
+    expect(observedQuery?.identity).toEqual({ orgId: "org-a", ownerId: "user-a" });
+    expect(results.map((r) => r.id)).toEqual(["own_1"]);
+  });
 });

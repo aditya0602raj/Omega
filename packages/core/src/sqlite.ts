@@ -2452,7 +2452,7 @@ async function openDatabase(
     // Deleted rows must not linger in freed pages: an erasure that only unlinks a row leaves its bytes on disk.
     db.exec("PRAGMA secure_delete = ON;");
     if (databasePath !== ":memory:") {
-      db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
+      db.exec("PRAGMA journal_mode = WAL;");
     }
     setupSchema?.(db);
   });
