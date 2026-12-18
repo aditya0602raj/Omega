@@ -64,6 +64,11 @@ export interface LinuxMountPlan {
   readonly groupRefusal?: string;
   /** {@link LINUX_MOUNT_GROUP_EXPOSURE_WARNING} when `groupIsolation` is `exposed-groups` (value-free). */
   readonly groupExposure?: string;
+  /** Private writable tmpfs mounted over `root` (normally `/tmp`) with only `keep` subdirectories bound back in. */
+  readonly tmpIsolation?: {
+    readonly root: string;
+    readonly keep: readonly string[];
+  };
   /**
    * With `exposed-groups`: the hidden sockets a group of the caller can write. A sandbox watches each one's parent directory for the
    * life of the command ({@link watchLinuxMountExposedSockets}) and kills the command when one is re-created.
@@ -99,6 +104,8 @@ export const LINUX_MOUNT_HOST_SOCKET_PATHS: readonly string[] = Object.freeze([
  * realpath'd and a directory reached twice is walked once.
  */
 export const LINUX_MOUNT_SOCKET_CENSUS_ROOTS: readonly string[] = Object.freeze(["/run", "/var/run", "/tmp"]);
+/** Default census roots when `/tmp` is isolated behind a fresh private tmpfs (`isolateTmp: true`). */
+export const LINUX_MOUNT_ISOLATED_SOCKET_CENSUS_ROOTS: readonly string[] = Object.freeze(["/run", "/var/run"]);
 /** The most directory entries the census reads before it stops (the rest is reported in `skipped`, and a sandbox refuses the command). */
 export const LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES = 100_000;
 /** The fixed refusal when the socket census stopped at its limit: a socket it did not reach would be neither hidden nor probed. */
@@ -265,6 +272,12 @@ export interface LinuxMountPlanInput {
    * otherwise (`"auto"`, or unset).
    */
   readonly confineShell?: "off" | "auto" | "required";
+  /** Mount a fresh private tmpfs over `tmpRoot` (defaults to `/tmp`) and bind back only `tmpKeep` plus `root` (when under `tmpRoot`). */
+  readonly isolateTmp?: boolean;
+  /** Temp root directory isolated by `isolateTmp` (defaults to `/tmp`). */
+  readonly tmpRoot?: string;
+  /** Additional directories under `tmpRoot` to bind-mount into the private tmpfs. */
+  readonly tmpKeep?: readonly string[];
 }
 
 function realpathOrUndefined(target: string): string | undefined {
@@ -373,9 +386,55 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
       }
     }
   }
+  let tmpIsolation: { readonly root: string; readonly keep: readonly string[] } | undefined;
+  if (input.isolateTmp === true) {
+    const rawTmpRoot = input.tmpRoot ?? "/tmp";
+    const resolvedTmpRoot = realpathOrUndefined(rawTmpRoot);
+    if (resolvedTmpRoot !== undefined && resolvedTmpRoot !== path.parse(resolvedTmpRoot).root) {
+      const candidates: string[] = [];
+      if (root !== resolvedTmpRoot && contains(resolvedTmpRoot, root)) {
+        candidates.push(root);
+      }
+      for (const extra of input.tmpKeep ?? []) {
+        if (typeof extra !== "string" || extra.length === 0) continue;
+        const resolvedExtra = realpathOrUndefined(extra);
+        if (resolvedExtra !== undefined && resolvedExtra !== resolvedTmpRoot && contains(resolvedTmpRoot, resolvedExtra)) {
+          try {
+            if (statSync(resolvedExtra).isDirectory()) candidates.push(resolvedExtra);
+          } catch {
+            /* skip unreadable or absent keep dir */
+          }
+        }
+      }
+      const uniqueSorted = [...new Set(candidates)].sort((a, b) => a.length - b.length || a.localeCompare(b));
+      const kept: string[] = [];
+      for (const cand of uniqueSorted) {
+        if (!kept.some((parent) => contains(parent, cand))) {
+          kept.push(cand);
+        }
+      }
+      const rootIdent = identityOf(resolvedTmpRoot);
+      if (rootIdent !== undefined) identities[resolvedTmpRoot] = rootIdent;
+      for (const kp of kept) {
+        const kpIdent = identityOf(kp);
+        if (kpIdent !== undefined) identities[kp] = kpIdent;
+      }
+      tmpIsolation = { root: resolvedTmpRoot, keep: kept };
+    }
+  }
+
   let socketCensusComplete: boolean | undefined;
   if (input.socketCensusRoots !== undefined) {
-    const census = socketCensus(input.socketCensusRoots, root, skipped);
+    const censusRoots = tmpIsolation === undefined
+      ? input.socketCensusRoots
+      : [
+          ...input.socketCensusRoots.filter((candidate) => {
+            const resolved = realpathOrUndefined(candidate);
+            return resolved === undefined || !contains(tmpIsolation.root, resolved);
+          }),
+          ...tmpIsolation.keep.filter((kp) => kp !== root && !contains(root, kp))
+        ];
+    const census = socketCensus(censusRoots, root, skipped);
     socketCensusComplete = census.complete;
     for (const socket of census.found) {
       const real = realpathOrUndefined(socket);
@@ -426,7 +485,8 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
     ...(socketCensusComplete === undefined ? {} : { socketCensusComplete }),
     ...(groupIsolation === undefined ? {} : { groupIsolation }),
     ...(groupIsolation === "refused-groups" ? { groupRefusal: LINUX_MOUNT_GROUP_REFUSAL } : {}),
-    ...(groupIsolation === "exposed-groups" ? { groupExposure: LINUX_MOUNT_GROUP_EXPOSURE_WARNING, groupExposedSockets: groupExposedSockets ?? [] } : {})
+    ...(groupIsolation === "exposed-groups" ? { groupExposure: LINUX_MOUNT_GROUP_EXPOSURE_WARNING, groupExposedSockets: groupExposedSockets ?? [] } : {}),
+    ...(tmpIsolation === undefined ? {} : { tmpIsolation })
   };
 }
 
@@ -1023,14 +1083,47 @@ export const LINUX_MOUNT_SOCKET_PROBE_SOURCE = [
  * still checks against host files, are gone.
  */
 export const LINUX_MOUNT_SETUP_SCRIPT = [
-  'mnt=$1; spv=$2; st=$3; mi=$4; ip=$5; np=$6; pj=$7; pidns=$8; cg=$9; npar=${10}; nro=${11}; nhide=${12}; nsp=${13}; nsock=${14}; shift 14',
+  'mnt=$1; spv=$2; st=$3; mi=$4; ip=$5; np=$6; pj=$7; pidns=$8; cg=$9; troot=${10}; twant=${11}; nkeep=${12}; shift 12',
   'fail() { echo "omega sandbox mount namespace: $1" >&2; exit 125; }',
   'ident() { "$st" -c "%d:%i" -- "$1" 2>/dev/null; }',
   // The last mountinfo line for the mount point decides; its options must hold `ro`.
   'is_ro() { found=; while read -r _ _ _ _ mp opts _; do [ "$mp" = "$1" ] && found=$opts; done < "$mi"; case ",$found," in *,ro,*) return 0;; esac; return 1; }',
   // The plan names real paths: a symlink at the path or at any parent of it now means the tree changed under the plan.
   'nolink() { q=$1; while [ -n "$q" ]; do [ -L "$q" ] && return 1; q=${q%/*}; done; return 0; }',
-  'if [ "$npar" -gt 0 ] || [ "$nro" -gt 0 ] || [ "$nhide" -gt 0 ] || [ "$nsock" -gt 0 ]; then "$mnt" --make-rprivate / || fail "cannot make mounts private"; fi',
+  'if [ -n "$troot" ]; then "$mnt" --make-rprivate / || fail "cannot make mounts private"; fi',
+  'if [ -n "$troot" ]; then',
+  '  nolink "$troot" || fail "temp root is, or is under, a symlink now: $troot"',
+  '  [ -d "$troot" ] || fail "temp root is gone: $troot"',
+  '  [ -z "$twant" ] || [ "$(ident "$troot")" = "$twant" ] || fail "temp root is not the one that was planned: $troot"',
+  '  if [ "$nkeep" -gt 0 ]; then',
+  '    stage=',
+  '    for cand in /mnt /srv /media /opt /var/tmp /dev/shm; do',
+  '      case "$troot" in "$cand"|"$cand"/*) continue;; esac',
+  '      case "$cand" in "$troot"|"$troot"/*) continue;; esac',
+  '      if [ -d "$cand" ] && [ ! -L "$cand" ]; then stage=$cand; break; fi',
+  '    done',
+  '    [ -n "$stage" ] || fail "no staging directory available for private tmpfs"',
+  '    "$mnt" -n -t tmpfs -o nosuid,nodev,mode=1777 tmpfs "$stage" || fail "cannot stage private tmpfs for $troot"',
+  '    i=0; while [ "$i" -lt "$nkeep" ]; do kp=$1; kr=$2; kw=$3; shift 3; i=$((i+1))',
+  '      nolink "$kp" || fail "kept temp path is, or is under, a symlink now: $kp"',
+  '      [ -d "$kp" ] || fail "kept temp path is gone: $kp"',
+  '      [ -z "$kw" ] || [ "$(ident "$kp")" = "$kw" ] || fail "kept temp path is not the one that was planned: $kp"',
+  '      if [ "$mi" = "/proc/self/mountinfo" ] || [ -w "$stage" ]; then',
+  '        mkdir -p -- "$stage/$kr" || fail "cannot prepare kept temp mount point: $kp"',
+  '        "$mnt" -n --bind -- "$kp" "$stage/$kr" || fail "cannot bind kept temp path: $kp"',
+  '        [ -z "$kw" ] || [ "$(ident "$stage/$kr")" = "$kw" ] || fail "kept temp path changed under the bind: $kp"',
+  '      else',
+  '        "$mnt" -n --bind -- "$kp" "$stage/$kr" || fail "cannot bind kept temp path: $kp"',
+  '      fi',
+  '    done',
+  '    "$mnt" -n --move "$stage" "$troot" || fail "cannot move private tmpfs onto $troot"',
+  '    cwd=$(pwd -P 2>/dev/null || true); if [ -n "$cwd" ] && [ -d "$cwd" ]; then cd -- "$cwd" || fail "cannot re-enter working directory after tmpfs mount"; unset OLDPWD; fi',
+  '  else',
+  '    "$mnt" -n -t tmpfs -o nosuid,nodev,mode=1777 tmpfs "$troot" || fail "cannot mount private tmpfs on $troot"',
+  '  fi',
+  'fi',
+  'npar=$1; nro=$2; nhide=$3; nsp=$4; nsock=$5; shift 5',
+  'if [ -z "$troot" ] && { [ "$npar" -gt 0 ] || [ "$nro" -gt 0 ] || [ "$nhide" -gt 0 ] || [ "$nsock" -gt 0 ]; }; then "$mnt" --make-rprivate / || fail "cannot make mounts private"; fi',
   'i=0; while [ "$i" -lt "$nro" ]; do p=$1; e=$2; want=$3; shift 3; i=$((i+1))',
   '  [ -L "$p" ] && fail "protected path is a symlink now: $p"',
   '  [ -e "$p" ] || continue',
@@ -1392,7 +1485,8 @@ export function linuxMountCommand(
 ): { readonly command: string; readonly args: readonly string[] } {
   const executable = network?.executable ?? options.unshare ?? tools.unshare ?? "/usr/bin/unshare";
   const flags = (network?.args ?? ["--user", "--map-root-user", "--"]).filter((flag) => flag !== "--" && flag !== "--map-current-user" && flag !== "--map-root-user" && flag !== "--user" && flag !== "--map-auto");
-  const mounts = plan.readOnly.length > 0 || plan.hidden.length > 0;
+  const tmpIso = plan.tmpIsolation;
+  const mounts = plan.readOnly.length > 0 || plan.hidden.length > 0 || tmpIso !== undefined;
   // Through newuidmap/newgidmap the namespace keeps setgroups allowed, so `setpriv --clear-groups` can drop the caller's groups.
   const helpers = plan.groupIsolation === "helpers";
   const parents = plan.socketParents ?? [];
@@ -1407,6 +1501,9 @@ export function linuxMountCommand(
   const nsp = found.filter(underTmpfs).length;
   const others = plan.hidden.filter((target) => !found.includes(target));
   const entry = (target: string): string[] => [target, mountinfoEscape(target), plan.identities?.[target] ?? ""];
+  const keepEntries = tmpIso === undefined
+    ? []
+    : tmpIso.keep.flatMap((kp) => [kp, path.relative(tmpIso.root, kp), plan.identities?.[kp] ?? ""]);
   const sandboxSocketProbeCurrentNode = process.execPath;
   return {
     command: executable,
@@ -1416,6 +1513,8 @@ export function linuxMountCommand(
       tools.mount, tools.setpriv, tools.stat ?? "", options.mountinfo ?? "/proc/self/mountinfo", options.loopbackIp ?? "",
       // The socket probe is always this process's own Node with the constant probe source (`-e`, fixed by the script).
       sandboxSocketProbeCurrentNode, LINUX_MOUNT_SOCKET_PROBE_SOURCE, mounts ? "1" : "", helpers ? "1" : "",
+      tmpIso?.root ?? "", tmpIso !== undefined ? (plan.identities?.[tmpIso.root] ?? "") : "", String(tmpIso?.keep.length ?? 0),
+      ...keepEntries,
       String(mounts ? parents.length : 0), String(plan.readOnly.length), String(others.length), String(mounts ? nsp : 0), String(sockets.length),
       ...plan.readOnly.flatMap(entry), ...others.flatMap(entry), ...(mounts ? parents.flatMap(entry) : []), ...sockets.flatMap(entry),
       command, ...args

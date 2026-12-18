@@ -46,7 +46,7 @@ function fixture(searchContents: (query: MemoryQuery) => readonly string[] = () 
   };
 }
 
-/** The automatic partial-answer reply (OME-143 lv7 r2 item 3), read back as the bare reply it replaces (also JSON-escaped). */
+/** The automatic partial-answer reply (lv7 r2 item 3), read back as the bare reply it replaces (also JSON-escaped). */
 const unpartial = (text: string): string => text
   .replaceAll("Answer the part the memories support and name the part they lack (\"I have X; your Y is not in memory.\"). If they support none of it, say exactly: not in memory.", "If the memories do not contain the answer, say exactly: not in memory.")
   .replaceAll("Answer the part the memories support and name the part they lack (\\\"I have X; your Y is not in memory.\\\"). If they support none of it, say exactly: not in memory.", "If the memories do not contain the answer, say exactly: not in memory.");

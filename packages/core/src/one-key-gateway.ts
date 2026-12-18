@@ -697,7 +697,7 @@ const CATALOGUE_CACHE_MAX_ENTRIES = 16;
 const CATALOGUE_NEGATIVE_TTL_MIN_MS = 1_000;
 const CATALOGUE_NEGATIVE_TTL_DEFAULT_MS = 1_500;
 const CATALOGUE_NEGATIVE_TTL_MAX_MS = 2_000;
-// A throttled (429) or timed-out (408) catalogue read is retried up to twice with jittered backoff (OME-2490: a herd's
+// A throttled (429) or timed-out (408) catalogue read is retried up to twice with jittered backoff (a herd's
 // throttled /models must not fail the model call). A 5xx or transport failure stays one GET /models (the FIX4d retention
 // contract); single-flight coalescing, stale-while-revalidate and the bounded negative cache protect the gateway under load.
 const CATALOGUE_MAX_RETRIES = 2;

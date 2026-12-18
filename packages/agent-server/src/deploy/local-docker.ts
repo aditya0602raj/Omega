@@ -207,7 +207,7 @@ async function readManagedResumeStop(docker: DockerRunner, config: LocalDeployme
   const runtime = await gatedRuntimeStop(docker, config.projectRoot, config.name, record, state, typeof config.fetch === "function" ? config.fetch : undefined);
   return runtime.readable ? { readable: true, stop: runtime.stop } : { readable: false, stop: undefined };
 }
-/** OME-57: the runtime's own stop as the record holds a stop: its masked at, by and reason, and whether it was an emergency stop. */
+/** the runtime's own stop as the record holds a stop: its masked at, by and reason, and whether it was an emergency stop. */
 function carriedRuntimeStop(stop: LocalResumeStop): NonNullable<StopState> {
   const field = (key: "at" | "by" | "reason") => typeof stop[key] === "string" && stop[key] !== "" ? stop[key] as string : undefined;
   const reason = field("reason");
@@ -311,7 +311,7 @@ export interface LocalDockerDeployOptions {
    */
   readonly runStore?: LocalRunStore;
   readonly log?: (line: string) => void;
-  readonly onPhase?: (phase: StudioDeployPhase) => void;
+  readonly onPhase?: (phase: StudioDeployPhase) => void; readonly signal?: AbortSignal;
   /** Internal opt-in; the cutover coordinator supplies the durable admission generation. */
   readonly managedRevision?: {
     readonly expectedAdmissionGeneration: number;
@@ -1285,7 +1285,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
       managed = { ...managed, expectedAdmissionGeneration: boot.receipt.committedAdmissionGeneration };
     }
   }
-  // OME-1974: when Docker's restart policy restarted the live container (crash or OOM kill), the container
+  // when Docker's restart policy restarted the live container (crash or OOM kill), the container
   // self-activated at a higher admission generation than the record still holds. Sync the record to the live
   // container's current active receipt before starting a candidate so env set / scale / cutover do not fail
   // with "Revision ownership lost".
@@ -1311,7 +1311,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
       }
     }
   }
-  // OME-57: a stop made on the running deployment itself (a token or Studio stop through POST /studio/v1/deployment/stop, an emergency
+  // a stop made on the running deployment itself (a token or Studio stop through POST /studio/v1/deployment/stop, an emergency
   // stop included) is held by its runtime only, not in the record. A managed redeploy carries it as it carries the record's own: the
   // record takes it (masked fields only), so the new revision boots stopped, takes over stopped and comes back stopped, and the start
   // that clears it reviews it. Read through the same gate status and start use; unreadable or no stop changes nothing.
@@ -1568,7 +1568,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
   let liveManaged: ManagedRevision | undefined;
   let activationSent = false, bootstrapReserved = false, placeholderUnreserved = false;
   let settled: LocalDeployError | undefined, candidateRetired = false;
-  // OME-57: the admission CAS's own fixed refusal the candidate's activate answered with, said in the cutover's error (never other text).
+  // the admission CAS's own fixed refusal the candidate's activate answered with, said in the cutover's error (never other text).
   let activationRefusal: string | undefined;
   const refusedBecause = () => activationRefusal === undefined ? "" :
     activationRefusal === "Revision admission refused: tickets"
@@ -1802,7 +1802,8 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
       placeholderUnreserved = false;
       activationSent = true; // From here on, a transport failure is not permission to delete either boot.
       let receipt;
-      const ticketsRetryDeadline = Date.now() + Math.min(options.healthTimeoutMs ?? 120_000, 4_000);
+      const ticketsRetryTimeoutMs = options.healthTimeoutMs !== undefined && Number.isFinite(options.healthTimeoutMs) ? Math.max(0, options.healthTimeoutMs) : 4_000;
+      const ticketsRetryDeadline = Date.now() + ticketsRetryTimeoutMs;
       let ticketsRetryDelayMs = 25;
       try {
         for (;;) {
@@ -1811,13 +1812,12 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
             if (receipt.phase !== "active") throw new RevisionControlError("unknown");
             break;
           } catch (attemptError) {
-            if (
-              attemptError instanceof RevisionControlError &&
+            const remainingMs = ticketsRetryDeadline - Date.now();
+            if (attemptError instanceof RevisionControlError &&
               attemptError.refusal === "Revision admission refused: tickets" &&
-              Date.now() < ticketsRetryDeadline
-            ) {
-              const remainingMs = ticketsRetryDeadline - Date.now();
-              await new Promise((resolve) => setTimeout(resolve, Math.min(ticketsRetryDelayMs, Math.max(1, remainingMs))));
+              !options.signal?.aborted && remainingMs > 0) {
+              await waitRetryDelay(Math.min(ticketsRetryDelayMs, remainingMs), options.signal);
+              if (options.signal?.aborted) throw attemptError;
               ticketsRetryDelayMs = Math.min(150, ticketsRetryDelayMs + 25);
               continue;
             }
@@ -2444,7 +2444,7 @@ async function restartManagedRevision(docker: DockerRunner, root: string, record
   env[REVISION_CONTROL_DIGEST_ENV] = revisionControlDigest(credential);
   env[SERVE_TOKEN_ENV] = serveTokenDigest(token);
   const oldDrainS = recordDrainTimeoutS(record);
-  // OME-1958: preserve the live revision's recorded memory and CPU limits across restart, redeploy, rotate-token, and rollback restore.
+  // preserve the live revision's recorded memory and CPU limits across restart, redeploy, rotate-token, and rollback restore.
   const oldLimits = revisionResources(old);
   // Behind a front the boot comes back on its own port and network, so the front's target (its container name) reaches it again.
   const ownPort = revisionServePort(record, old.revision);
@@ -2596,7 +2596,7 @@ function startupNotReadyMessage(revision: number, timeoutMs: number, resources: 
   return `Revision ${revision} did not become ready within ${seconds} s${limitHint}. Check container logs with omega deploy logs --local-docker.`;
 }
 
-/** OME-1976: detect an OOM-killed or exited candidate container immediately instead of polling control for 2 minutes. */
+/** detect an OOM-killed or exited candidate container immediately instead of polling control for 2 minutes. */
 async function checkCandidateStartupAlive(docker: DockerRunner, containerId: string, revision: number, resources: LocalRevisionResources | undefined): Promise<void> {
   const inspected = await docker(["container", "inspect", "--format", "{{json .State}}", containerId]).catch(() => undefined);
   if (inspected === undefined || controlField(inspected, "code") !== 0) return;
@@ -3127,4 +3127,19 @@ export class LocalContainerMissing extends LocalDeployError {
 /** Gives a docker inspect result's stderr to the unmanaged path's missing-container test. */
 export function dockerSaysNoSuchContainer(result: unknown): boolean {
   return NO_SUCH_CONTAINER.test(String(controlField(result, "stderr") ?? ""));
+}
+
+function waitRetryDelay(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted || ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }

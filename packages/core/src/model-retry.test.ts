@@ -217,6 +217,15 @@ describe("isTransientModelError", () => {
     expect(isTransientModelError({ status: 400, message: "503 Service Unavailable" })).toBe(false);
   });
 
+  it("classifies named provider statuses without retrying terminal auth failures", () => {
+    expect(isTransientModelError({ status: "RESOURCE_EXHAUSTED" })).toBe(true);
+    expect(isTransientModelError({ status: "UNAVAILABLE" })).toBe(true);
+    expect(isTransientModelError({ status: "DEADLINE_EXCEEDED" })).toBe(true);
+    expect(isTransientModelError({ status: "PERMISSION_DENIED" })).toBe(false);
+    expect(isTransientModelError({ status: "UNAUTHENTICATED" })).toBe(false);
+    expect(isTransientModelError(new Error('{"status":"RESOURCE_EXHAUSTED"}'))).toBe(true);
+  });
+
   it("classifies typed network, TLS, and HTTP/2 codes", () => {
     const codes = [
       "EAI_AGAIN", "ECONNABORTED", "ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "EPIPE", "ENETDOWN", "ENETUNREACH", "ENOTFOUND", "ERR_NETWORK", "ERR_SOCKET_CLOSED", "ETIMEDOUT",

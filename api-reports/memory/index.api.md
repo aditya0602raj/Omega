@@ -1844,6 +1844,7 @@ export interface CassandraClientOptions {
     readonly host?: string;
     readonly password?: string;
     readonly port?: number;
+    readonly secureConnectBundle?: string;
     readonly tls?: boolean | MemoryTlsOptions;
     readonly url?: string;
     readonly username?: string;
@@ -4729,6 +4730,7 @@ export interface DreamFlaggedConflict {
 export class DreamingEngine {
     constructor(options: DreamingEngineOptions);
     activeDreamId(): string | undefined;
+    dispose(): void;
     getReceipt(dreamId: string): Promise<DreamReceipt | undefined>;
     history(options?: {
         readonly limit?: number;
@@ -5129,8 +5131,11 @@ export interface DreamUndoSnapshot {
     readonly addedRecordIds: readonly string[];
     // (undocumented)
     readonly capturedAt: string;
+    readonly erasedByDreamCounts?: Readonly<Record<string, number>>;
+    readonly erasedByDreamRecordIds?: readonly string[];
     readonly postDreamStateSha256?: string;
     readonly priorBundle?: MemorySnapshotBundle;
+    readonly priorErasedRecordIds?: readonly string[];
     readonly priorFileBytesBase64?: string;
     readonly priorFileSha256?: string;
     readonly priorRecords: readonly MemoryRecord[];
@@ -6092,11 +6097,9 @@ export interface FfmpegVideoDecomposerOptions {
     readonly timeoutMs?: number;
 }
 
-// @public
+// @public (undocumented)
 export class FileDreamReceiptStore implements DreamReceiptStore {
-    // (undocumented)
-    [SCRUB_RECEIPT_STORE_SYMBOL](erasedId: string): Promise<void>;
-    constructor(filePath: string);
+    constructor(filePath: string, options?: FileDreamReceiptStoreOptions);
     // (undocumented)
     readonly filePath: string;
     // (undocumented)
@@ -6105,6 +6108,13 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     list(limit?: number): Promise<readonly DreamReceipt[]>;
     // (undocumented)
     save(receipt: DreamReceipt): Promise<void>;
+}
+
+// @public (undocumented)
+export interface FileDreamReceiptStoreOptions {
+    readonly key?: string | Uint8Array;
+    readonly keyFile?: string;
+    readonly keyStore?: object;
 }
 
 // @public
@@ -6146,8 +6156,6 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
         readonly skippedRecordIds: readonly string[];
     }>;
-    // (undocumented)
-    [MEMORY_FIND_LIVE_SYMBOL](query: MemoryBoundedQueryInternal): Promise<MemoryRecord[]>;
     constructor(filePath: string, options?: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions);
     applyConsolidationWrite(given: MemoryConsolidationRecordWrite, opts?: FileMemoryStoreWriteOptions): Promise<MemoryRecord>;
     applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: FileMemoryStoreWriteOptions & TemporalEnvelopeApplyOptions): Promise<MemoryRecord | undefined>;
@@ -7326,8 +7334,7 @@ export interface IngestResult {
 
 // @public
 export class InMemoryDreamReceiptStore implements DreamReceiptStore {
-    // (undocumented)
-    [SCRUB_RECEIPT_STORE_SYMBOL](erasedId: string): Promise<void>;
+    constructor();
     // (undocumented)
     get(dreamId: string): Promise<DreamReceipt | undefined>;
     // (undocumented)
@@ -7389,8 +7396,6 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
         readonly skippedRecordIds: readonly string[];
     }>;
-    // (undocumented)
-    [MEMORY_FIND_LIVE_SYMBOL](query: MemoryBoundedQueryInternal): Promise<MemoryRecord[]>;
     constructor(options?: MemoryStoreEmbeddingOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions);
     applyConsolidationWrite(given: MemoryConsolidationRecordWrite, opts?: MemoryStoreMutationOptions): Promise<MemoryRecord>;
     applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: MemoryStoreMutationOptions & TemporalEnvelopeApplyOptions): Promise<MemoryRecord | undefined>;
@@ -7410,6 +7415,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     detachBlock(id: string, agentId: string, actor?: MemoryOperationActor): Promise<MemoryBlock>;
     // (undocumented)
     eraseBlock(id: string): Promise<MemoryBlockErasureResult>;
+    erasedIds(): Promise<readonly string[]>;
     // (undocumented)
     exportSnapshot(options?: MemorySnapshotExportOptions): Promise<MemorySnapshotBundle>;
     get(id: string, opts?: {
@@ -9212,7 +9218,7 @@ export function memIngFail(code: MemoryIngestErrorCode, message: string, details
 // @public
 export function memOntFail(code: MemoryOntologyErrorCode, message: string, details?: JsonObject): never;
 
-// @public (undocumented)
+// @public
 const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL: unique symbol;
 
 // @public
@@ -9250,9 +9256,6 @@ export const MEMORY_FILE_LOCK_STALE_MS = 10000;
 
 // @public
 export const MEMORY_FILE_LOCK_TIMEOUT_MS = 30000;
-
-// @public
-const MEMORY_FIND_LIVE_SYMBOL: unique symbol;
 
 // @public
 export const MEMORY_GIST_FUNCTION_WORDS: ReadonlySet<string>;
@@ -9656,26 +9659,6 @@ export interface MemoryBlockUpdateInput {
     readonly readOnly?: boolean;
     readonly tags?: readonly string[];
     readonly workspaceId?: string;
-}
-
-// @public (undocumented)
-interface MemoryBoundedQueryInternal {
-    // (undocumented)
-    readonly allTenants?: boolean;
-    // (undocumented)
-    readonly content?: string;
-    // (undocumented)
-    readonly hasSessionDigest?: boolean;
-    // (undocumented)
-    readonly identity?: MemoryScopeIdentity;
-    // (undocumented)
-    readonly ids?: readonly string[];
-    // (undocumented)
-    readonly limit?: number;
-    // (undocumented)
-    readonly scope?: MemoryScope;
-    // (undocumented)
-    readonly sessionId?: string;
 }
 
 // @public
@@ -20240,9 +20223,6 @@ export function screenMemoryRecordFactWrite<T extends RecordInput>(option: Memor
 
 // @public
 export function screenMemoryRecordWrite<T extends RecordInput>(option: MemoryStoreWriteGateOption | undefined, record: T): T;
-
-// @public (undocumented)
-const SCRUB_RECEIPT_STORE_SYMBOL: unique symbol;
 
 // @public
 export function searchAdmittedMemory(records: MemoryRecord[], admitted: readonly MemoryRecord[], query: MemoryQuery, legs: AdmittedMemorySearchLegs): Promise<MemorySearchResult[]>;

@@ -8,7 +8,7 @@
       "packages/agent-server/src/deploy/local-docker.ts:1975-2062": [{ "text": "}", "sha": "b20be05a4d0e" }],
       "packages/agent-server/src/deploy/local-docker.ts:2886-2905": [{ "text": "/**", "sha": "21f84a43380d" }],
       "packages/agent-server/src/deploy/project-check.ts:213-233": [{ "text": "/**", "sha": "fbf1071c5e0b" }],
-      "packages/agent-server/src/deploy/project-check.ts:78-157": [{ "text": "export function checkDeployProject(projectPath: string, buildOverrides?: BuildOverrides, options: DeployProjectCheckOptions = {}): DeployProject {", "sha": "d428573a320a" }],
+      "packages/agent-server/src/deploy/project-check.ts:78-157": [{ "text": "export function checkDeployProject(projectPath: string, buildOverrides?: BuildOverrides, options: DeployProjectCheckOptions = {}): DeployProject {", "sha": "12f6546457e8" }],
       "packages/studio-adapter-bridge/conformance/python-callable-c1-c2.mjs:23-24": [{ "text": "const report = { checks: [], notRun: [\"C3\", \"C4\", \"C5\", \"C6\", \"C7\", \"C8\"], deployCode: null, teardownCode: null, unchanged: null, ok: false };", "sha": "802a0da0d49c" }],
       "packages/studio-adapter-bridge/conformance/python-callable-c1-c2.mjs:42-69": [{ "text": "const deployed = cli([\"deploy\", \"--project\", work, \"--local-docker\", \"--name\", name, \"--port\", port, \"--json\", \"--timeout\", \"600\"], \"p3-deploy\");", "sha": "6ffd731f5b3a" }],
       "packages/studio-adapter-bridge/conformance/run.mjs:127-143": [{ "text": "function client(deployed) {", "sha": "471483e39178" }],
@@ -19,7 +19,7 @@
       "packages/studio-adapter-bridge/fixtures/pydantic-ai/agent.py:1-8": [{ "text": "\"\"\"A support agent written with Pydantic AI, as its own docs write one. Nothing here knows about Omega.\"\"\"", "sha": "d5973259ac12" }],
       "packages/studio-adapter-bridge/fixtures/pydantic-ai/omega.studio.json:1-12": [{ "text": "{", "sha": "79923fdcd2f9" }],
       "packages/studio-adapter-bridge/fixtures/pydantic-ai/server.py:8-51": [{ "text": "AGENTS, FAILED = {}, {}", "sha": "e43437bf3f06" }],
-      "packages/studio-adapter-bridge/package.json:13-15": [{ "text": "\"files\": [\"dist\"],", "sha": "5b11b4c84baf" }],
+      "packages/studio-adapter-bridge/package.json:22-31": [{ "text": "\"files\": [", "sha": "530d4f2ada78" }],
       "packages/studio-adapter-bridge/src/client.ts:104-577": [{ "text": "private url(route: string): string {", "sha": "2e33c0a6bbcd" }],
       "packages/studio-adapter-bridge/src/client.ts:603-642": [{ "text": "/** Parses a text/event-stream (comments and `id:`/`retry:` fields are skipped); `activity` runs on every chunk of bytes. */", "sha": "c273ead3a34c" }],
       "packages/studio-adapter-bridge/src/events.ts:195-268": [{ "text": "const metadata = Object.hasOwn(options, \"metadata\") ? options.metadata : undefined;", "sha": "dc83618a7c56" }],
@@ -53,7 +53,7 @@
       "sdks/python/omega_bridge/bootstrap.py:488-546": [{ "text": "def parse_request(self):", "sha": "070b4f09991f" }],
       "sdks/python/omega_bridge/registry.py:1391-1414": [{ "text": "async def forget_thread(entry, adapter, agent, thread_id, root):", "sha": "fe1e236583bb" }],
       "sdks/python/omega_client/src/omega_client/__init__.py:217-261": [{ "text": "if value is not None:", "sha": "0ccb3ab9261e" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:3333-3334": [{ "text": "if event == \"studio.replayed\":", "sha": "9904a5d778ac" }]
+      "sdks/python/omega_client/src/omega_client/__init__.py:3358-3359": [{ "text": "if event == \"studio.replayed\":", "sha": "9904a5d778ac" }]
     }
   }
 }

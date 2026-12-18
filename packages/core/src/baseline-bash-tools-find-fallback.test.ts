@@ -49,7 +49,7 @@ const hasRg = (() => {
   }
 })();
 
-describe("OME-1581: find_files excludes .git unconditionally in real LocalSandbox with and without rg", () => {
+describe("find_files excludes .git unconditionally in real LocalSandbox with and without rg", () => {
   it("never trips anti-leak .git rules or returns .git metadata across all search modes without rg (engine==='find')", async () => {
     const repo = makeGitRepo();
     // Build an isolated PATH with only bash/sh/find/head/sort (never rg, even when /usr/bin/rg is installed).

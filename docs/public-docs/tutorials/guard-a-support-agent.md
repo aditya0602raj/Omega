@@ -351,7 +351,7 @@ A blocked answer is still a model call you paid for, and here the password reach
 
 <details><summary>Source</summary>
 
-The output stage rewrites the answer and its transcript message, and drops a blocked handoff (`packages/core/src/runtime.ts:9203-9239`). `runJson` throws on a blocked outcome before it parses anything (`packages/core/src/framework.ts:5248-5251`), with the error defined at `packages/core/src/guardrails.ts:100-111`.
+The output stage rewrites the answer and its transcript message, and drops a blocked handoff (`packages/core/src/runtime.ts:9497-9533`). `runJson` throws on a blocked outcome before it parses anything (`packages/core/src/framework.ts:5248-5251`), with the error defined at `packages/core/src/guardrails.ts:100-111`.
 
 </details>
 
@@ -524,7 +524,7 @@ The tool result carries the same `argumentsEditedBy` list in its `metadata`, and
 
 <details><summary>Source</summary>
 
-`beforeTool` runs before schema validation and approval (`packages/core/src/runtime.ts:7120-7134`), and the `tool.started` event names the middleware that edited the call (`packages/core/src/runtime.ts:7135-7138`). Every call counts toward `toolCallLimits` and a plan that would pass a limit is refused before any of its calls runs (`packages/core/src/runtime-middleware.ts:415-442`); the request past `maxModelCalls` is not sent (`packages/core/src/runtime.ts:4581-4588`).
+`beforeTool` runs before schema validation and approval (`packages/core/src/runtime.ts:7109-7123`), and the `tool.started` event names the middleware that edited the call (`packages/core/src/runtime.ts:7124-7127`). Every call counts toward `toolCallLimits` and a plan that would pass a limit is refused before any of its calls runs (`packages/core/src/runtime-middleware.ts:441-468`); the request past `maxModelCalls` is not sent (`packages/core/src/runtime.ts:4579-4586`).
 
 </details>
 
@@ -731,7 +731,7 @@ Approving with `arguments` runs the reviewer's amount for every covered call whi
 
 <details><summary>Source</summary>
 
-The decision is settled and an edit checked against the schema by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:55-88`), and the model reads `editedCallMessage` (`packages/core/src/approval-arguments.ts:133-144`). The controller approves a covered call, with a grant's edited arguments, and queues the rest (`packages/core/src/permissions.ts:670-703`). A grant covers a call by tool, agent, user, expiry, permissions, arguments and duration, and a `session` grant by its `sessionId` alone (`packages/core/src/permissions.ts:1070-1100`); `revokeGrant` marks it revoked (`packages/core/src/permissions.ts:640-646`). The CLI reads `--arguments` and `--any-arguments` before it decides anything (`packages/cli/src/permissions-command.ts:321-386`).
+The decision is settled and an edit checked against the schema by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:55-88`), and the model reads `editedCallMessage` (`packages/core/src/approval-arguments.ts:133-144`). The controller approves a covered call, with a grant's edited arguments, and queues the rest (`packages/core/src/permissions.ts:766-799`). A grant covers a call by tool, agent, user, expiry, permissions, arguments and duration, and a `session` grant by its `sessionId` alone (`packages/core/src/permissions.ts:1166-1196`); `revokeGrant` marks it revoked (`packages/core/src/permissions.ts:736-742`). The CLI reads `--arguments` and `--any-arguments` before it decides anything (`packages/cli/src/permissions-command.ts:321-386`).
 
 </details>
 

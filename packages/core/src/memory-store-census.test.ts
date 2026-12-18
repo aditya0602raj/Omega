@@ -185,6 +185,7 @@ const PROBES: Readonly<Record<string, readonly Probe[]>> = {
   list: [["scope", (s, bad) => s["list"]!(bad("user"), { identity: ADA })], ["identity.ownerId", (s, bad) => s["list"]!(undefined, { identity: { ...ADA, ownerId: bad("ada") } })]],
   '[Symbol.for("omega.memory.findLive")]': FIND_LIVE_PROBES,
   '[Symbol.for("omega.memory.applyDreamRollback")]': DREAM_ROLLBACK_PROBES,
+  listSessionRecords: [["sessionId", (s, bad) => s["listSessionRecords"]!(bad("session-1"), undefined, { identity: ADA })], ["scope", (s, bad) => s["listSessionRecords"]!("session-1", bad("user"), { identity: ADA })], ["identity.ownerId", (s, bad) => s["listSessionRecords"]!("session-1", undefined, { identity: { ...ADA, ownerId: bad("ada") } })]],
   delete: [
     ["id", (s, bad, seeded) => s["delete"]!(bad(seeded.recordId), { identity: ADA })],
     ["identity.ownerId", (s, bad, seeded) => s["delete"]!(seeded.recordId, { identity: { ...ADA, ownerId: bad("ada") } })],

@@ -1176,4 +1176,60 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     expect(chatAuthHeaders).toEqual(["Bearer tid=copilot-session-1", "Bearer tid=copilot-session-2"]);
     expect(chatAuthHeaders.join(" ")).not.toContain(FAKE_GHO_TOKEN);
   });
+
+  it("stores the --client-id an xAI or Google login used and refreshes with it, not the placeholder", async () => {
+    for (const vendor of ["xai", "google"] as const) {
+      const clientId = `${vendor}-registered-client-5150`;
+      const tokenBodies: string[] = [];
+      const tokenResponse = (access: string, refresh: string, expiresIn: number) =>
+        ({ ok: true, status: 200, json: async () => ({ access_token: access, refresh_token: refresh, expires_in: expiresIn }), text: async () => "" }) as Response;
+      const code = await authCommand(["login", `--${vendor}`, "--oauth", "--client-id", clientId, "--accept-subscription-terms"], {
+        stdout: sink().stream,
+        stderr: sink().stream,
+        env: {} as NodeJS.ProcessEnv,
+        store,
+        isTty: false,
+        openBrowser: () => undefined,
+        autoCallback: (url) => ({ code: `${vendor}-code`, state: new URL(url).searchParams.get("state") ?? "" }),
+        fetch: (async (_url: string | URL, init?: RequestInit) => {
+          tokenBodies.push(String(init?.body ?? ""));
+          // Already expired, so the first chat request refreshes.
+          return tokenResponse(`${vendor}-login-access`, `${vendor}-login-refresh`, -60);
+        }) as unknown as typeof fetch
+      });
+      expect(code).toBe(0);
+      expect((await store.load()).credentials[vendor]?.meta?.oauthClientId).toBe(clientId);
+
+      const refreshBodies: string[] = [];
+      const resolved = await resolveConnectBackend({
+        vendor,
+        store,
+        env: {} as NodeJS.ProcessEnv,
+        fetch: (async (url: string | URL, init?: RequestInit) => {
+          if (String(url) === CONNECT_OAUTH_PROVIDERS[vendor]!.tokenUrl) {
+            refreshBodies.push(String(init?.body ?? ""));
+            return tokenResponse(`${vendor}-fresh-access`, `${vendor}-fresh-refresh`, 3600);
+          }
+          return new Response(
+            JSON.stringify({ id: "chatcmpl-1", choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }] }),
+            { status: 200, headers: { "content-type": "application/json" } }
+          );
+        }) as unknown as typeof fetch
+      });
+      expect(resolved.ok).toBe(true);
+      if (!resolved.ok) return;
+      await resolved.provider.generate({
+        agent: { id: `agent_${vendor}_client_id`, name: "Client ID", instructions: "Answer.", model: resolved.model, sandbox: { mode: "none" } },
+        messages: [{ role: "user", content: "hi" }],
+        tools: [],
+        modalities: ["text"]
+      });
+      expect(refreshBodies).toHaveLength(1);
+      const refreshParams = new URLSearchParams(refreshBodies[0]);
+      const refreshClientId = refreshParams.get("client_id") ?? (JSON.parse(refreshBodies[0]!) as { client_id?: string }).client_id;
+      expect(refreshClientId).toBe(clientId);
+      expect(refreshBodies[0]).not.toContain(CONNECT_OAUTH_PROVIDERS[vendor]!.clientId);
+      expect((await store.load()).credentials[vendor]?.secret.reveal()).toBe(`${vendor}-fresh-access`);
+    }
+  });
 });

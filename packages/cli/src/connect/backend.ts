@@ -1135,6 +1135,8 @@ function createOAuthTokenManager(
   const env = options.env ?? process.env;
   const oauthCfg = resolveOAuthProviderConfig(vendor, {
     env,
+    // Refresh with the client ID the login used (`--client-id` or its env variable); the token belongs to that client.
+    ...(credential.meta?.oauthClientId !== undefined ? { clientId: credential.meta.oauthClientId } : {}),
     ...(credential.meta?.enterpriseHost !== undefined ? { enterpriseUrl: credential.meta.enterpriseHost } : {})
   });
   const fetchImpl = options.fetch ?? fetch;
@@ -1246,7 +1248,9 @@ function buildProvider(
       let accessToken = credential.secret.reveal();
       let refreshToken = credential.refreshToken;
       let accountId = credential.meta?.chatgptAccountId?.trim();
-      const oauthCfg = CONNECT_OAUTH_PROVIDERS[vendor];
+      const oauthCfg = credential.meta?.oauthClientId !== undefined
+        ? resolveOAuthProviderConfig(vendor, { env: options.env ?? process.env, clientId: credential.meta.oauthClientId })
+        : CONNECT_OAUTH_PROVIDERS[vendor];
       const fetchImpl = options.fetch ?? fetch;
       const store = options.store ?? new OmegaConnectStore({ env: options.env ?? process.env });
       let refreshInFlight: {

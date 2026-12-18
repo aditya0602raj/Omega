@@ -230,7 +230,7 @@ function asTyped(page: string, canonical: readonly string[], typed: readonly str
   if (!body.startsWith(head)) return page;
   return banner + `omega ${typed.join(" ")}\n${body.slice(head.length)}`.replace(`documents "${canonical.join(" ")}"`, `documents "${typed.join(" ")}"`);
 }
-/** The "(hosted)" lines a hosted family's help page begins with (hosted-help.ts, OME-2603): they name the canonical family. */
+/** The "(hosted)" lines a hosted family's help page begins with (hosted-help.ts): they name the canonical family. */
 const hostedBanner = (page: string): string => /^\(hosted\) [^\n]*\n[^\n]*\n\n/u.exec(page)?.[0] ?? "";
 const FOOTER = "Every public command: omega help --all";
 
@@ -248,7 +248,7 @@ describe("every family alias is one the help layer knows", () => {
     expect(familyAliases.get("prompts")).toEqual({ family: "prompt", isPublic: true });
     expect(familyAliases.get("delegated")).toEqual({ family: "delegated-work", isPublic: true });
     expect(familyAliases.has("learn")).toBe(false);
-    expect([...familyAliases].filter(([, entry]) => entry.isPublic)).toHaveLength(37);
+    expect([...familyAliases].filter(([, entry]) => entry.isPublic)).toHaveLength(38);
     expect([...familyAliases].filter(([, entry]) => !entry.isPublic)).toHaveLength(0);
   });
 

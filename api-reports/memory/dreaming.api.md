@@ -273,6 +273,7 @@ export interface DreamFlaggedConflict {
 export class DreamingEngine {
     constructor(options: DreamingEngineOptions);
     activeDreamId(): string | undefined;
+    dispose(): void;
     getReceipt(dreamId: string): Promise<DreamReceipt | undefined>;
     history(options?: {
         readonly limit?: number;
@@ -654,8 +655,11 @@ export interface DreamUndoSnapshot {
     readonly addedRecordIds: readonly string[];
     // (undocumented)
     readonly capturedAt: string;
+    readonly erasedByDreamCounts?: Readonly<Record<string, number>>;
+    readonly erasedByDreamRecordIds?: readonly string[];
     readonly postDreamStateSha256?: string;
     readonly priorBundle?: MemorySnapshotBundle;
+    readonly priorErasedRecordIds?: readonly string[];
     readonly priorFileBytesBase64?: string;
     readonly priorFileSha256?: string;
     readonly priorRecords: readonly MemoryRecord[];
@@ -667,11 +671,9 @@ export interface DreamUndoSnapshot {
     readonly updatedRecordIds: readonly string[];
 }
 
-// @public
+// @public (undocumented)
 export class FileDreamReceiptStore implements DreamReceiptStore {
-    // (undocumented)
-    [SCRUB_RECEIPT_STORE_SYMBOL](erasedId: string): Promise<void>;
-    constructor(filePath: string);
+    constructor(filePath: string, options?: FileDreamReceiptStoreOptions);
     // (undocumented)
     readonly filePath: string;
     // (undocumented)
@@ -680,6 +682,13 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     list(limit?: number): Promise<readonly DreamReceipt[]>;
     // (undocumented)
     save(receipt: DreamReceipt): Promise<void>;
+}
+
+// @public (undocumented)
+export interface FileDreamReceiptStoreOptions {
+    readonly key?: string | Uint8Array;
+    readonly keyFile?: string;
+    readonly keyStore?: object;
 }
 
 // @public
@@ -828,8 +837,7 @@ interface GroundTruthVerifier {
 
 // @public
 export class InMemoryDreamReceiptStore implements DreamReceiptStore {
-    // (undocumented)
-    [SCRUB_RECEIPT_STORE_SYMBOL](erasedId: string): Promise<void>;
+    constructor();
     // (undocumented)
     get(dreamId: string): Promise<DreamReceipt | undefined>;
     // (undocumented)
@@ -1842,9 +1850,6 @@ export function rollbackDreamCycle(store: MemoryStore, dreamId: string, options?
 export function runDreamCycle(store: MemoryStore, options?: DreamCycleOptions & {
     readonly receiptStore?: DreamReceiptStore;
 }): Promise<DreamReceipt>;
-
-// @public (undocumented)
-const SCRUB_RECEIPT_STORE_SYMBOL: unique symbol;
 
 // @public
 type TemporalCoverage = "asserted" | "observed" | "untimed";

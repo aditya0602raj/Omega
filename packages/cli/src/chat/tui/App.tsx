@@ -1,17 +1,19 @@
 import { useComposerDraft } from "./composer-draft.js";
 import { getProviderCredential } from "../../auth/keyring.js";
 import { resolveVendorArgument, unknownVendorMessage } from "../../connect/vendor-argument.js";
+import { parseAutoModelArgument } from "../auto-model-selector.js";
 import { offlineSlashRefusal } from "./backend-bridge.js";
 import { registerTuiExitEpilogue } from "./exit-epilogue.js";
-import { Box, Text, useApp, useInput, useStdin, useStdout } from "ink";
-import { lazy, Suspense, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { Box, Text, useApp, useInput, useStdin, useStdout, type DOMElement } from "ink";
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { detectReusableLogins as probeReusableLogins, reusableLoginOffer, type ReusableLoginVendor } from "../reusable-login.js";
 import { Branding } from "./components/Branding.js";
 import { Transcript } from "./components/Transcript.js";
 import { FullscreenTranscript } from "./components/FullscreenTranscript.js";
 import { FULLSCREEN_WHEEL_ROWS, useFullscreenTranscript } from "./use-fullscreen-transcript.js";
 import { StreamingAssistant } from "./components/StreamingAssistant.js";
-import { STREAM_REVEAL_CADENCE_MS } from "./stream-reveal.js";
+import { createLiveStreamStore, type LiveStreamStore } from "./live-stream-store.js";
+import { TipsBar } from "./components/TipsBar.js";
 import { useLiveBlockBudget } from "./use-live-block-budget.js";
 import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
 import { Composer, modelArgSource, type ComposerSubmitOptions } from "./components/Composer.js";
@@ -209,6 +211,7 @@ import {
   type TuiPreferencesStore,
 } from "./preferences.js";
 import { MOTION_LEVELS, type MotionLevel } from "./motion.js";
+import { runFeaturesCommand } from "../../features/feature-slash.js";
 import { accessAppearance, accessNotifyToggles, accessProfileReceipt, accessProfileStatusLine } from "./access-profile.js";
 import {
   fileNotifySettingsStore,
@@ -216,7 +219,7 @@ import {
   notifySettingsFilePath,
   type NotifySettingsStore,
 } from "../notify-sinks.js";
-import { createTuiTurnQueue, formatQueuePreviewFooter, tuiTurnQueueOf, type TuiTurnQueue } from "./turn-queue.js";
+import { createTuiTurnQueue, formatQueuePreviewFooter, formatTuiTurnQueueAddRefusal, tuiTurnQueueOf, type TuiTurnQueue } from "./turn-queue.js";
 import { tuiMcpToggleOf } from "./mcp-toggle.js";
 import {
   parseSteerCommand,
@@ -316,7 +319,7 @@ export interface ChatAppProps {
   readonly workspaceRoot?: string;
   readonly env?: NodeJS.ProcessEnv;
   /** Backend slash-command bridge (real registry). Injectable for tests; defaults to the live bridge. */
-  readonly dispatchBackend?: (command: string) => Promise<string>;
+  readonly dispatchBackend?: (command: string, signal?: AbortSignal) => Promise<string>;
   /**
    * I3 — Ctrl-G "edit the draft in $EDITOR" round-trip. Injectable for tests; defaults to the real
    * {@link editLineInEditor} (temp file + $VISUAL/$EDITOR on the TTY, fail-soft to the unchanged line).
@@ -343,8 +346,18 @@ export interface ChatAppProps {
   readonly readClipboard?: TuiClipboardReader;
   /** Test seam: how long an approval decision may go unacknowledged (defaults to 15s). */
   readonly approvalSubmitTimeoutMs?: number;
+  /** Draft typed during fast-boot before the full controller finished hydrating. */
+  readonly initialDraft?: string;
+  /** Prompts submitted during fast-boot before the full controller finished hydrating. */
+  readonly initialSubmits?: readonly { readonly text: string; readonly options?: ComposerSubmitOptions }[];
   /** The launch's session-only motion level (`OMEGA_REDUCED_MOTION`, a non-TTY stdout); beats the saved `/motion`. */
   readonly motionOverride?: MotionLevel;
+}
+
+interface AppBridgeTicket {
+  readonly generation: number;
+  readonly controller: AbortController;
+  readonly claimsBusy: boolean;
 }
 
 /** A one-line human summary of a scheduled task (Phase V) — trigger + next-fire/condition + the prompt. */
@@ -430,7 +443,125 @@ function launchTrustAnswerSignal(): { readonly answered: Promise<void>; readonly
   return { answered, answer };
 }
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, motionOverride }: ChatAppProps) {
+const OverlayStrayDraft = memo(function OverlayStrayDraft({
+  theme,
+  draftStore,
+}: {
+  readonly theme: TuiTheme;
+  readonly draftStore: { readonly subscribe: (listener: () => void) => () => void; readonly getPaintedText: () => string };
+}) {
+  const draft = useSyncExternalStore(draftStore.subscribe, draftStore.getPaintedText);
+  if (draft.trim().length === 0) return null;
+  return <Text color={theme.muted} wrap="truncate-start">{`› ${draft.replace(/\s+/gu, " ").trim()}  · kept for your message`}</Text>;
+});
+
+const ApprovalOverlayWithDraft = memo(function ApprovalOverlayWithDraft({
+  draftStore,
+  baseRows,
+  ...rest
+}: Omit<Parameters<typeof ApprovalOverlay>[0], "rows"> & {
+  readonly draftStore: { readonly subscribe: (listener: () => void) => () => void; readonly hasNonWhitespace: () => boolean };
+  readonly baseRows: number;
+}) {
+  const hasDraft = useSyncExternalStore(draftStore.subscribe, draftStore.hasNonWhitespace);
+  return <ApprovalOverlay {...rest} rows={Math.max(8, baseRows - (hasDraft ? 1 : 0))} />;
+});
+
+const LiveStreamingRegion = memo(function LiveStreamingRegion({
+  liveStreamStore,
+  liveRef,
+  theme,
+  tools,
+  settledRun,
+  verbose,
+  frames,
+  motion,
+  columns,
+  maxRows,
+  fullscreen,
+  progressGrouping,
+  activityLine,
+}: {
+  readonly liveStreamStore: LiveStreamStore;
+  readonly liveRef: RefObject<DOMElement | null>;
+  readonly theme: TuiTheme;
+  readonly tools: readonly import("./types.js").TuiTool[];
+  readonly settledRun: readonly import("./types.js").TuiToolCard[];
+  readonly verbose: boolean;
+  readonly frames: readonly string[];
+  readonly motion: MotionLevel;
+  readonly columns: number;
+  readonly maxRows: number;
+  readonly fullscreen: boolean;
+  readonly progressGrouping: boolean;
+  readonly activityLine: boolean;
+}) {
+  const live = useSyncExternalStore(liveStreamStore.subscribe, liveStreamStore.getSnapshot);
+  const thinkingActive = live.thinking !== undefined && (live.thinking.text.length > 0 || live.thinking.streaming);
+  const streamingActive = live.streaming.length > 0 || tools.length > 0 || settledRun.length > 0 || thinkingActive;
+  if (!streamingActive) return null;
+  return (
+    <Box ref={liveRef} flexDirection="column" flexShrink={fullscreen ? 0 : 1} overflowY="hidden" justifyContent="flex-end">
+      <Box flexDirection="column" flexShrink={0}>
+        <StreamingAssistant
+          theme={theme}
+          streamingText={live.streaming}
+          {...(live.thinking !== undefined ? { thinking: live.thinking } : {})}
+          tools={tools}
+          settledRun={settledRun}
+          verbose={verbose}
+          frames={frames}
+          motion={motion}
+          columns={columns}
+          maxRows={maxRows}
+          fullscreen={fullscreen}
+          progressGrouping={progressGrouping}
+          activityLine={activityLine}
+        />
+      </Box>
+    </Box>
+  );
+});
+
+const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
+  liveStreamStore,
+  activityLineShown,
+  fallbackLabel,
+  tools,
+  theme,
+  frames,
+  motion,
+  columns,
+  buildActivity,
+}: {
+  readonly liveStreamStore: LiveStreamStore;
+  readonly activityLineShown: boolean;
+  readonly fallbackLabel: string;
+  readonly tools: readonly import("./types.js").TuiTool[];
+  readonly theme: TuiTheme;
+  readonly frames: readonly string[];
+  readonly motion: MotionLevel;
+  readonly columns: number;
+  readonly buildActivity: (input: { readonly statusLabel: string; readonly tools: readonly import("./types.js").TuiTool[]; readonly streaming: string; readonly thinking: import("./types.js").TuiThinking | undefined }) => ReturnType<ReturnType<typeof useLiveActivity>["handle"]["source"]>;
+}) {
+  const live = useSyncExternalStore(liveStreamStore.subscribe, liveStreamStore.getSnapshot);
+  const label = live.statusLabel ?? fallbackLabel;
+  if (!activityLineShown || label === "finalizing") {
+    return null;
+  }
+  return (
+    <WorkingIndicator
+      theme={theme}
+      label={label}
+      frames={frames}
+      motion={motion}
+      columns={columns}
+      activity={() => buildActivity({ statusLabel: label, tools, streaming: live.streaming, thinking: live.thinking })}
+    />
+  );
+});
+
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -493,6 +624,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [termCols, setTermCols] = useState(() => columns ?? stdout?.columns ?? 80);
   const [termRows, setTermRows] = useState(() => rowsProp ?? stdout?.rows ?? 24);
   const prevLiveColsRef = useRef(columns ?? stdout?.columns ?? 80);
+  const firstRunCardActiveRef = useRef(false);
   useEffect(() => {
     if ((columns !== undefined && rowsProp !== undefined) || stdout === undefined) return; // fixed size (tests) → no live tracking
     const onPreResize = (): void => {
@@ -504,9 +636,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // composer fragments behind. Erase only those extra reflow rows before Ink runs `log.clear()`, never
       // emitting ESC[3J so scrollback stays completely intact.
       if (!fullscreen && stdout.isTTY && nextCols > 0 && prevCols > nextCols) {
+        const activeRows = firstRunCardActiveRef.current ? 20 : 3;
         const extraRows = Math.min(
-          (Math.ceil(prevCols / nextCols) - 1) * 3,
-          Math.max(0, (stdout.rows ?? 24) - 4),
+          (Math.ceil(prevCols / nextCols) - 1) * activeRows,
+          Math.max(0, (stdout.rows ?? 24) - 2),
         );
         if (extraRows > 0) {
           stdout.write(`\r\x1b[2K${"\x1b[1A\x1b[2K".repeat(extraRows)}`);
@@ -567,10 +700,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // (busy-Tab queue, double-Esc steer flush, idle-Esc clear, `$EDITOR` round-trip) reads `liveInput()`,
   // which is exact at the instant of the keypress; `input` stays the painted copy that render uses.
   // Same hook as the Composer's folded state (`live-state.ts`) — deliberately one answer, not two.
-  const composerDraft = useComposerDraft();
-  const input = composerDraft.value;
+  const composerDraft = useComposerDraft({ subscribeToPaint: false, ...(initialDraft !== undefined ? { initialText: initialDraft } : {}) });
   const setInput = composerDraft.replace;
   const liveInput = composerDraft.read;
+  const liveStreamStoreRef = useRef<LiveStreamStore | undefined>(undefined);
+  if (liveStreamStoreRef.current === undefined) {
+    liveStreamStoreRef.current = createLiveStreamStore();
+  }
+  const liveStreamStore = liveStreamStoreRef.current;
   // F2 — a `/word …` line the registry did not know, put back in the composer; while the draft is
   // still exactly this text, the Composer offers (and Enter performs) "send it as a message".
   const [messageDraft, setMessageDraft] = useState<string | undefined>(undefined);
@@ -702,6 +839,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   verboseRef.current = verbose;
   // K2 — vim editing mode for the composer (`/vim`). Durable, like /theme (W1-06).
   const [vimEnabled, setVimEnabled] = useState(seeded.vimEnabled);
+  const [progressGrouping, setProgressGrouping] = useState(seeded.progressGrouping);
+  const [tipsEnabled, setTipsEnabled] = useState(seeded.tips);
   // K1 — rebindable keymap: overrides persist via the store; the RESOLVED map drives dispatch below.
   const keymapStoreRef = useRef<TuiKeymapStore | undefined>(undefined);
   if (keymapStoreRef.current === undefined) {
@@ -958,6 +1097,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const queuedCount = queuedItems.length;
   // Live mirror of busy, so the (once-registered) scheduled-fire handler can decide enqueue-vs-run without stale state.
   const busyRef = useRef(false);
+  const bridgeGenerationRef = useRef(0);
+  const bridgeTicketsRef = useRef(new Set<AppBridgeTicket>());
+  const bridgeBusyOwnerRef = useRef<AppBridgeTicket | undefined>(undefined);
   busyRef.current = state.status.busy; sessionVendorRef.current = state.status.keylessFallback === true ? "echo" : (state.status.vendor ?? "echo"); // `/model edit <id>` edits this provider's model (on echo, gateway or vertex, --provider names one)
   // `/rewind` · `/checkpoint` · `/delete confirm` rewrite the live model history in place and settle
   // like any command. Armed when one is dispatched; the settle frame reloads the visible transcript
@@ -1141,7 +1283,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Returns true when it refused (and said so in one line).
   const refuseSessionMutationWhileBusy = (command: string): boolean => {
     if (resolveSessionMutationDisposition({ busy: busyRef.current }) === "run") { return false; }
-    dispatch({ type: "system", text: formatSessionMutationRefusedReceipt(command, state.status.statusLabel) });
+    dispatch({ type: "system", text: formatSessionMutationRefusedReceipt(command, liveStreamStore.getSnapshot().statusLabel ?? state.status.statusLabel) });
     return true;
   };
 
@@ -1151,12 +1293,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // visible transcript described two different conversations.
   const resumeSessionInTui = (id: string, options: { readonly json?: boolean } = {}): void => {
     if (refuseSessionMutationWhileBusy("/resume")) { return; }
+    cancelBridgedCommands();
     // A pending /rewind re-sync belongs to the session being left.
     pendingTranscriptReloadRef.current = undefined;
     const previousMessages = state.messages;
     const reload = (msgs: readonly import("./types.js").TuiMessage[]): void => {
       clearScreen();
       transcriptMessageIdsRef.current.clear();
+      liveStreamStore.clearAll();
       dispatch({ type: "loadTranscript", messages: msgs.map(reserveMessageId) });
       dispatch({ type: "system", text: `↳ resumed session ${id} (${formatTranscriptTurnCount(resumedTurnCount(msgs), "restored")})` }); // turns, not rows
       setTranscriptKey((k) => k + 1);
@@ -1164,6 +1308,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (remoteIdentity !== undefined && controller.attachSession !== undefined) {
       clearScreen();
       transcriptMessageIdsRef.current.clear();
+      liveStreamStore.clearAll();
       dispatch({ type: "loadTranscript", messages: [] });
       setTodoModel(undefined);
       setTranscriptKey((key) => key + 1);
@@ -1342,6 +1487,41 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     });
   };
 
+  const releaseBridgeBusy = (ticket: AppBridgeTicket, render = true): void => {
+    if (bridgeBusyOwnerRef.current !== ticket) {
+      return;
+    }
+    bridgeBusyOwnerRef.current = undefined;
+    controllerBusyRef.current = false;
+    if (!render) {
+      return;
+    }
+    lastBusyCtrlCRef.current = 0;
+    clearTimeout(busyCtrlCHintTimerRef.current);
+    busyCtrlCHintTimerRef.current = undefined;
+    clearTimeout(ctrlCExitHintTimerRef.current);
+    ctrlCExitHintTimerRef.current = undefined;
+    setCtrlCExitHint(false);
+    disarmCtrlCExitRef.current();
+    liveStreamStore.setStatusLabel(controller.idleStatusLabel ?? "ready");
+    dispatch({ type: "status", status: { busy: false, statusLabel: controller.idleStatusLabel ?? "ready", settledTurn: true } });
+  };
+
+  // The bridge can wait on a command that chatCommand itself cannot abort. Disown every ticket before
+  // releasing App-owned busy state; generation + membership checks below then make late settlements inert.
+  const cancelBridgedCommands = (renderBusy = true): void => {
+    bridgeGenerationRef.current += 1;
+    const tickets = [...bridgeTicketsRef.current];
+    bridgeTicketsRef.current.clear();
+    for (const ticket of tickets) {
+      ticket.controller.abort();
+    }
+    const owner = bridgeBusyOwnerRef.current;
+    if (owner !== undefined) {
+      releaseBridgeBusy(owner, renderBusy);
+    }
+  };
+
   const runBackendSlash = (command: string): void => {
     // Preferred: the controller's LIVE persistent session (stateful commands mutate the real session,
     // output rendered by the controller's own handlers). Fallback: the fresh-session bridge (read-only).
@@ -1356,33 +1536,44 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // Command-busy is not turn-busy (same rule the live controller enforces): a slash fired while a
     // turn streams runs quietly beside it — settling busy:false here would flip the HUD mid-turn and
     // the settle frame would drain the queue into a concurrent turn.
-    const claimedBusy = !busyRef.current;
-    if (claimedBusy) {
+    const ticket: AppBridgeTicket = {
+      generation: bridgeGenerationRef.current,
+      controller: new AbortController(),
+      claimsBusy: !busyRef.current,
+    };
+    bridgeTicketsRef.current.add(ticket);
+    if (ticket.claimsBusy) {
+      bridgeBusyOwnerRef.current = ticket;
       // The busy Ctrl-C exit keys on controllerBusyRef: a hung bridge command is busy work the
-      // controller's interrupt() cannot stop, so a second Ctrl-C must still be able to exit.
+      // controller's interrupt() cannot stop, so App owns an abortable busy claim for it.
       controllerBusyRef.current = true;
+      liveStreamStore.setStatusLabel(`running ${command.split(/\s+/)[0]}`);
       dispatch({ type: "status", status: { busy: true, statusLabel: `running ${command.split(/\s+/)[0]}` } });
     }
-    const bridge = dispatchBackend
-      ? dispatchBackend(command)
+    const isCurrentTicket = (): boolean =>
+      bridgeGenerationRef.current === ticket.generation &&
+      bridgeTicketsRef.current.has(ticket) &&
+      !ticket.controller.signal.aborted;
+    // The real chatCommand still takes no signal, so this aborts App's wait and drops its result;
+    // the underlying command may continue until its own work finishes.
+    const bridge = Promise.resolve().then(() => dispatchBackend
+      ? dispatchBackend(command, ticket.controller.signal)
       : import("./backend-bridge.js").then((m) =>
-          m.dispatchBackendSlashCommand(command, { workspaceRoot: workspaceRoot ?? process.cwd(), ...(env !== undefined ? { env } : {}) })
-        );
+          m.dispatchBackendSlashCommand(command, { workspaceRoot: workspaceRoot ?? process.cwd(), ...(env !== undefined ? { env } : {}), signal: ticket.controller.signal })
+        ));
     void bridge
-      .then((output) => dispatch({ type: "system", text: safeTuiText(output) }))
-      .catch(() => dispatch({ type: "system", text: safeTuiError("TUI-BRIDGE-002", "The backend command") }))
+      .then((output) => {
+        if (isCurrentTicket()) dispatch({ type: "system", text: safeTuiText(output) });
+      })
+      .catch(() => {
+        if (isCurrentTicket()) dispatch({ type: "system", text: safeTuiError("TUI-BRIDGE-002", "The backend command") });
+      })
       .finally(() => {
-        if (claimedBusy) {
-          controllerBusyRef.current = false;
-          lastBusyCtrlCRef.current = 0;
-          clearTimeout(busyCtrlCHintTimerRef.current);
-          busyCtrlCHintTimerRef.current = undefined;
-          clearTimeout(ctrlCExitHintTimerRef.current);
-          ctrlCExitHintTimerRef.current = undefined;
-          setCtrlCExitHint(false);
-          disarmCtrlCExitRef.current();
-          dispatch({ type: "status", status: { busy: false, statusLabel: controller.idleStatusLabel ?? "ready", settledTurn: true } });
+        if (!isCurrentTicket()) {
+          return;
         }
+        bridgeTicketsRef.current.delete(ticket);
+        releaseBridgeBusy(ticket);
       });
   };
 
@@ -1391,9 +1582,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // chunk; every other event flushes them first so ordering (a-seg / a-final / streamEnd / settle)
     // is exactly what the controller emitted.
     const streamBatcher = createStreamEventBatcher({
-      delta: (text) => dispatch({ type: "streamDelta", text }),
-      thinking: (thinking) => dispatch({ type: "thinking", thinking }),
-      statusLabel: (statusLabel) => dispatch({ type: "status", status: { statusLabel } }),
+      delta: (text) => liveStreamStore.appendDelta(text),
+      thinking: (thinking) => liveStreamStore.setThinking(thinking),
+      statusLabel: (statusLabel) => liveStreamStore.setStatusLabel(statusLabel),
     });
     const flushStream = streamBatcher.flush;
     let unmounted = false;
@@ -1404,12 +1595,31 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         liveActivity.handle.message(message.role, message.text);
         if (message.verboseOnly === true && !verboseRef.current) return;
         flushStream();
+        const disposition = message.liveStream ?? (message.role === "assistant" ? "discard" : "keep");
+        if (disposition === "fold") {
+          const buffered = liveStreamStore.getSnapshot().streaming;
+          if (buffered.trim().length > 0) {
+            dispatch({ type: "streamDelta", text: buffered });
+          }
+        }
+        if (disposition !== "keep") {
+          liveStreamStore.clearStream();
+        }
         dispatch({ type: "message", message: reserveMessageId(message) });
       },
       onStreamDelta: (text) => { liveActivity.handle.delta(text); streamBatcher.delta(text); },
-      onStreamEnd: () => { flushStream(); dispatch({ type: "streamEnd" }); },
+      onStreamEnd: () => {
+        flushStream();
+        const buffered = liveStreamStore.getSnapshot().streaming;
+        if (buffered.length > 0) {
+          dispatch({ type: "streamDelta", text: buffered });
+        }
+        liveStreamStore.clearStream();
+        dispatch({ type: "streamEnd" });
+      },
       onTool: (tool) => { liveActivity.handle.tool(tool); flushStream(); dispatch({ type: "tool", tool }); },
-      onThinking: (thinking) => { liveActivity.handle.thinking(thinking); streamBatcher.thinking(thinking); }, onStreamHeld: () => liveActivity.handle.touch(),
+      onThinking: (thinking) => { liveActivity.handle.thinking(thinking); streamBatcher.thinking(thinking); },
+      onStreamHeld: () => liveActivity.handle.touch(),
       onStatus: (status) => {
         liveActivity.handle.status(status);
         if (typeof status.busy === "boolean") {
@@ -1438,6 +1648,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         flushStream();
+        if (typeof status.statusLabel === "string") {
+          liveStreamStore.setStatusLabel(status.statusLabel);
+        }
         const backgroundTodo = readLiveTaskTreeTodo(controller);
         const current = liveTodoModel();
         if (backgroundTodo !== undefined && (current === undefined || current.source !== "live" || current.background === true)) {
@@ -1473,8 +1686,28 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     })); };
     // The launch trust card blocks: the controller's start reads the directory's instruction files, `.omega/agents`
     // specs, stored skills and project config, so it waits for the card's answer (any answer, Esc included).
-    if (launchTrustGate === undefined) startController();
-    else void launchTrustGate.answered.then(() => { if (!unmounted) startController(); });
+    const dispatchInitialSubmits = (): void => {
+      if (initialSubmits !== undefined && initialSubmits.length > 0 && !consumedInitialSubmitsRef.current) {
+        consumedInitialSubmitsRef.current = true;
+        queueMicrotask(() => {
+          if (unmounted) return;
+          for (const item of initialSubmits) {
+            submitRef.current(item.text, item.options);
+          }
+        });
+      }
+    };
+    if (launchTrustGate === undefined) {
+      startController();
+      dispatchInitialSubmits();
+    } else {
+      void launchTrustGate.answered.then(() => {
+        if (!unmounted) {
+          startController();
+          dispatchInitialSubmits();
+        }
+      });
+    }
     // TUI-B06 (FR-02): the first-run chooser can offer a local model server only once it has been asked.
     if (onboarding) controller.refreshModelOptions?.();
     // W3-02 — register the elicitation form surface: the controller pushes each newly-opened MCP
@@ -1502,6 +1735,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       elic?.onElicitation(undefined);
       questions?.onChange(undefined);
       streamBatcher.dispose();
+      cancelBridgedCommands(false);
       preserveDraftOnExit();
       controller.stop();
     };
@@ -1601,6 +1835,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       clearScreen();
       transcriptMessageIdsRef.current.clear();
+      liveStreamStore.clearAll();
       dispatch({ type: "loadTranscript", messages: msgs.map(reserveMessageId) });
       for (const receipt of receipts) {
         dispatch({ type: "message", message: reserveMessageId(receipt) });
@@ -1732,12 +1967,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       if (busyRef.current) {
         // Settle lane — a recurring schedule shorter than the turn it waits behind used to add one
-        // queued copy per fire (the queue has no cap), then drain them back-to-back. One pending
+        // queued copy per fire, then drain them back-to-back. One pending
         // copy per prompt is all a schedule can mean: a fire that finds its prompt still queued is
         // coalesced into it — silently, since the first fire already announced it.
         if (turnQueue.snapshot().items.some((item) => item.input === prompt.trim())) { return; }
-        turnQueue.add(prompt);
-        dispatch({ type: "system", text: `⏰ scheduled task queued — runs after the current turn: ${prompt}` });
+        const queued = turnQueue.add(prompt);
+        dispatch({ type: "system", text: queued.accepted
+          ? `⏰ scheduled task queued — runs after the current turn: ${prompt}`
+          : formatTuiTurnQueueAddRefusal(queued) });
         return;
       }
       dispatch({ type: "system", text: `⏰ scheduled task firing: ${prompt}` });
@@ -1786,6 +2023,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     if (stopping) {
       dispatch({ type: "system", text: "⏹ approval denied (ctrl-c) — nothing ran. Stopping the turn." });
+      cancelBridgedCommands();
       if (!requestManagedControl("cancel")) {
         controller.interrupt();
         returnHeldWorkToComposer();
@@ -1800,6 +2038,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
   // state — an open overlay, a wedged overlay, or a running turn included.
+  firstRunCardActiveRef.current = (state.onboarding && slashQuestion === undefined) || (trustCeremonyOpen && trustCeremony !== undefined);
   const [ctrlCExitHint, setCtrlCExitHint] = useState(false);
   const ctrlCExitHintTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const disarmCtrlCExitRef = useRef<() => void>(() => undefined);
@@ -1833,6 +2072,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
   const exitSession = (): void => {
+    cancelBridgedCommands();
     preserveDraftOnExit();
     controller.stop();
     dispatch({ type: "exit" });
@@ -2115,6 +2355,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setApiKeyOverlayOpen(true);
       return;
     }
+    if (state.status.autoModel === true) {
+      controller.setAutoModel?.(false);
+    }
     switchModelFromPicker(vendor, modelId, requestedName);
   };
   /**
@@ -2249,6 +2492,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // Esc on a running turn: interrupt it, and flush held work back into the composer (W2-02).
   const stopTurnAndFlushHeldWork = (): void => {
+    cancelBridgedCommands();
     if (!requestManagedControl("cancel")) { controller.interrupt(); }
     lastEscRef.current = 0;
     lastBusyEscAtRef.current = Date.now();
@@ -2323,6 +2567,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       openTranscriptPager();
       return;
     }
+    if (key.ctrl && _input === "o") {
+      const next = !verboseRef.current;
+      setVerbose(next);
+      const saveOk = persistPreference({ verbose: next });
+      dispatch({
+        type: "system",
+        text: `details: ${next ? "expanded (full grouped progress & tool output)" : "compact (grouped progress summaries)"}${savedSuffix(saveOk)}`,
+      });
+      return;
+    }
     // CALM-B — Ctrl-A: open the Society Watch drill-in, but ONLY while a society is running. Otherwise
     // the key is inert here and falls through to the composer, which owns ⌃A for line-start.
     if (key.ctrl && _input === "a" && state.societyTree?.rootId !== undefined) {
@@ -2346,6 +2600,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         lastBusyCtrlCRef.current = now;
+        cancelBridgedCommands();
         if (!requestManagedControl("cancel")) { controller.interrupt(); }
         // Settle lane — Ctrl-C holds the queue exactly like Esc (see returnHeldWorkToComposer).
         returnHeldWorkToComposer();
@@ -2506,8 +2761,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       // Not steerable: keep the text as the next turn instead of dropping it, and say so.
       dispatch({ type: "localEcho", text: display });
-      turnQueue.add(payload, display, { echoOnDrain: false });
-      dispatch({ type: "system", text: formatSteerQueuedInsteadReceipt(state.status.statusLabel) });
+      const added = turnQueue.add(payload, display, { echoOnDrain: false });
+      dispatch({ type: "system", text: added.accepted
+        ? formatSteerQueuedInsteadReceipt(liveStreamStore.getSnapshot().statusLabel ?? state.status.statusLabel)
+        : formatTuiTurnQueueAddRefusal(added) });
       composerDraft.setPastes([]);
       queueMicrotask(composerDraft.clear);
       return;
@@ -2702,7 +2959,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // replace the active objective.
     const sendAsMessage = (echo: string, payload: string): void => {
       if (state.status.busy) {
-        turnQueue.add(payload, echo);
+        const queued = turnQueue.add(payload, echo);
+        if (!queued.accepted) {
+          dispatch({ type: "system", text: formatTuiTurnQueueAddRefusal(queued) });
+        }
         return;
       }
       dispatch({ type: "localEcho", text: echo });
@@ -2846,8 +3106,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // steer: queue it (submitting here would start a SECOND turn beside that work). Not registered
       // + idle is an ordinary message, which is what the idle notice has always said.
       if (resolveSteerDisposition({ busy: state.status.busy, modelTurnSteerable: false }) === "queue") {
-        turnQueue.add(steerCmd.text, steerCmd.text, { echoOnDrain: false });
-        dispatch({ type: "system", text: formatSteerQueuedInsteadReceipt(state.status.statusLabel) });
+        const queued = turnQueue.add(steerCmd.text, steerCmd.text, { echoOnDrain: false });
+        dispatch({ type: "system", text: queued.accepted
+          ? formatSteerQueuedInsteadReceipt(liveStreamStore.getSnapshot().statusLabel ?? state.status.statusLabel)
+          : formatTuiTurnQueueAddRefusal(queued) });
         return;
       }
       dispatch({ type: "system", text: formatSteerIdleNotice() });
@@ -2859,7 +3121,24 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     routeChatSubmit(line, {
       help: () => { dispatch({ type: "localEcho", text: line }); dispatch({ type: "system", text: renderTuiHelp(commandEntries) }); },
       trust: (reset) => { dispatch({ type: "localEcho", text: line }); runTrustCommand(reset); },
-      modelPicker: (query) => { if (isModelListRefreshQuery(query)) { dispatch({ type: "localEcho", text: line }); void runModelListRefresh(dispatch, () => controller.refreshModelOptions?.()); return; } // `/model refresh`, `/models refresh`
+      modelPicker: (query) => {
+        if (isModelListRefreshQuery(query)) { dispatch({ type: "localEcho", text: line }); void runModelListRefresh(dispatch, () => controller.refreshModelOptions?.()); return; } // `/model refresh`, `/models refresh`
+        const autoArg = parseAutoModelArgument(query);
+        if (autoArg !== undefined) {
+          dispatch({ type: "localEcho", text: line });
+          if (controller.setAutoModel === undefined) {
+            dispatch({ type: "system", text: "auto model mode is not supported on this controller." });
+            return;
+          }
+          if (autoArg.action === "status") {
+            const on = state.status.autoModel === true;
+            dispatch({ type: "system", text: `auto model mode is ${on ? "ON" : "OFF"} (current: ${state.status.model}).` });
+            return;
+          }
+          const nextOn = autoArg.action === "on";
+          controller.setAutoModel(nextOn);
+          return;
+        }
         const activeGw = loadGatewayAuth(env) ?? gatewayAuth;
         const wantsGatewayPicker =
           activeGw !== undefined &&
@@ -2899,6 +3178,65 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         controller.refreshModelOptions?.();
         dispatch({ type: "showModelPicker", show: true });
       },
+      features: (argv) => {
+        dispatch({ type: "localEcho", text: line });
+        const res = runFeaturesCommand(argv, {
+          ...(env !== undefined ? { env } : {}),
+          ...(workspaceRoot !== undefined ? { workspaceRoot } : {}),
+        });
+        if (res.ok && res.changedKey !== undefined) {
+          switch (res.changedKey) {
+            case "vim":
+              if (typeof res.value === "boolean") setVimEnabled(res.value);
+              break;
+            case "verbose":
+              if (typeof res.value === "boolean") setVerbose(res.value);
+              break;
+            case "motion":
+              if (typeof res.value === "string" && MOTION_LEVELS.includes(res.value as MotionLevel)) {
+                setMotionLevel(res.value as MotionLevel);
+              }
+              break;
+            case "progress-grouping":
+              if (typeof res.value === "boolean") setProgressGrouping(res.value);
+              break;
+            case "tips":
+              if (typeof res.value === "boolean") setTipsEnabled(res.value);
+              break;
+            case "plain":
+              if (typeof res.value === "boolean") {
+                const nextTheme = res.value ? "plain" : (preferencesRef.current?.theme ?? "omega");
+                setTheme(resolveTuiTheme(nextTheme));
+                setThemeName(nextTheme);
+              }
+              break;
+            case "permissions":
+              if (typeof res.value === "string" && !state.status.busy) {
+                runBackendSlash(`/mode ${res.value}`);
+              }
+              break;
+            case "thinking":
+              if (typeof res.value === "string" && !state.status.busy) {
+                const effort = res.value === "off" ? "low" : res.value;
+                runBackendSlash(`/effort ${effort}`);
+              }
+              break;
+            case "statusline":
+              if (typeof res.value === "boolean") {
+                runBackendSlash(`/statusline ${res.value ? "on" : "off"}`);
+              }
+              break;
+            case "society-auto":
+              if (typeof res.value === "boolean") {
+                setSocietyAuto(res.value);
+                if (res.value) setSocietyMode(false);
+                controller.setSocietyAuto?.(res.value);
+              }
+              break;
+          }
+        }
+        dispatch({ type: "system", text: res.output.trimEnd() });
+      },
       onboarding: () => {
         controller.refreshModelOptions?.();
         dispatch({ type: "onboarding", show: true });
@@ -2908,8 +3246,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // streaming yet) it clears as it always did; beside live work it would drop the live stream.
         // `/cls` is this same clear (f0004/f0021), so its refusal quotes `/cls`.
         if (state.status.statusLabel !== STARTUP_STATUS_LABEL && refuseSessionMutationWhileBusy(command ?? "/clear")) { return; }
+        cancelBridgedCommands();
         pendingTranscriptReloadRef.current = undefined;
         clearScreen();
+        liveStreamStore.clearAll();
         dispatch({ type: "clear" }); controller.noteViewCleared?.(); // the terminal title's heading starts over
         setTodoModel(undefined);
         setTranscriptKey((k) => k + 1);
@@ -2928,10 +3268,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // Never beside live work: the running turn's stream would keep painting into the fresh screen
         // and its settle would push into the reset history (and /continue would lose its input).
         if (refuseSessionMutationWhileBusy(command ?? "/new")) { return; } // `/clear context` refuses in its own words
+        cancelBridgedCommands();
         pendingTranscriptReloadRef.current = undefined;
         // Continue-after-cancel belongs to the cancelled session, not this new one.
         controller.clearInterruptedTurn?.();
         clearScreen();
+        liveStreamStore.clearAll();
         dispatch({ type: "clear" });
         setTodoModel(undefined); // W2-04 — a fresh conversation has no inherited plan
         setTranscriptKey((k) => k + 1);
@@ -2945,6 +3287,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       interrupt: () => {
         dispatch({ type: "localEcho", text: line });
         const action = line === "/cancel" ? "cancel" : "stop";
+        cancelBridgedCommands();
         if (requestManagedControl(action)) { return; }
         if (!state.status.busy) {
           // GATE-RW-205 — /stop only stops the FOREGROUND turn; the next step names what is still
@@ -3317,8 +3660,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           dispatch({
             type: "system",
             text: needle.length === 0
-              ? "💭 /recall <query> searches project memory. Example: /recall payment"
-              : `💭 /recall searches project memory. This session has no search hook — try /memory search ${needle} in line-mode.`
+              ? "◇ /recall <query> searches project memory. Example: /recall payment"
+              : `◇ /recall searches project memory. This session has no search hook — try /memory search ${needle} in line-mode.`
           });
           return;
         }
@@ -3327,7 +3670,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             type: "system",
             text: jsonRequested ? `${text}\n${TUI_MEMORY_JSON_UNSUPPORTED}` : text
           });
-        }).catch(() => dispatch({ type: "system", text: "💭 couldn't search memory just now." }));
+        }).catch(() => dispatch({ type: "system", text: "◇ couldn't search memory just now." }));
       },
       forget: (query, opts) => {
         // R15 — preview & confirm before erasing, --yes for scripts, and /forget undo.
@@ -3335,28 +3678,28 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (opts?.undo === true) {
           const undoFn = controller.undoForgetUserFact?.();
           if (undoFn === undefined) {
-            dispatch({ type: "system", text: "🗑  nothing to undo from /forget." });
+            dispatch({ type: "system", text: "◇  nothing to undo from /forget." });
             return;
           }
           void undoFn.then((restored) => {
             dispatch({
               type: "system",
               text: restored.length === 0
-                ? "🗑  nothing to undo from /forget."
+                ? "◇  nothing to undo from /forget."
                 : `↩  restored ${restored.length} forgotten fact${restored.length === 1 ? "" : "s"}:\n${restored.map((r) => `  • ${r.content}`).join("\n")}`
             });
-          }).catch(() => dispatch({ type: "system", text: "🗑  could not restore forgotten memory." }));
+          }).catch(() => dispatch({ type: "system", text: "◇  could not restore forgotten memory." }));
           return;
         }
         if (opts?.cancel === true) {
           pendingForgetQueryRef.current = null;
-          dispatch({ type: "system", text: "🗑  cancelled /forget; nothing was erased." });
+          dispatch({ type: "system", text: "◇  cancelled /forget; nothing was erased." });
           return;
         }
         const runForget = (targetQuery: string) => {
           const fn = controller.forgetUserFact?.(targetQuery);
           if (fn === undefined) {
-            dispatch({ type: "system", text: "🗑  memory isn't available in this session." });
+          dispatch({ type: "system", text: "◇  memory isn't available in this session." });
             return;
           }
           void fn.then((gone) => {
@@ -3366,15 +3709,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             dispatch({
               type: "system",
               text: gone.length === 0
-                ? `🗑  nothing remembered matched "${targetQuery}" — /memory to see what I remember.`
-                : `🗑  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${undoHint}`
+                ? `◇  nothing remembered matched "${targetQuery}" — /memory to see what I remember.`
+                : `◇  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${undoHint}`
             });
-          }).catch(() => dispatch({ type: "system", text: "🗑  could not read memory; nothing was forgotten" }));
+          }).catch(() => dispatch({ type: "system", text: "◇  could not read memory; nothing was forgotten" }));
         };
         if (opts?.confirm === true) {
           const pending = pendingForgetQueryRef.current;
           if (pending === null) {
-            dispatch({ type: "system", text: "🗑  no pending /forget to confirm. Run /forget <what> first." });
+            dispatch({ type: "system", text: "◇  no pending /forget to confirm. Run /forget <what> first." });
             return;
           }
           pendingForgetQueryRef.current = null;
@@ -3382,7 +3725,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (query === undefined || query.trim().length === 0) {
-          dispatch({ type: "system", text: "🗑  /forget <what> [--yes] | /forget confirm | /forget cancel | /forget undo — previews exact /recall matches before erasing. Use /memory to see what I remember." });
+          dispatch({ type: "system", text: "◇  /forget <what> [--yes] | /forget confirm | /forget cancel | /forget undo — previews exact /recall matches before erasing. Use /memory to see what I remember." });
           return;
         }
         if (opts?.yes === true || controller.previewForgetUserFact === undefined) {
@@ -3392,16 +3735,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         void controller.previewForgetUserFact(query).then((targets) => {
           if (targets.length === 0) {
-            dispatch({ type: "system", text: `🗑  nothing remembered matched "${query}" — /memory to see what I remember.` });
+            dispatch({ type: "system", text: `◇  nothing remembered matched "${query}" — /memory to see what I remember.` });
             return;
           }
           pendingForgetQueryRef.current = query;
           const items = targets.map((t) => `  • ${t.content}${t.derived ? " [derived]" : ""}`).join("\n");
           dispatch({
             type: "system",
-            text: `🗑  preview — ${targets.length} match${targets.length === 1 ? "" : "es"} (nothing erased yet):\n${items}\n  Confirm with /forget confirm or /forget ${query} --yes, or /forget cancel to abort.`
+            text: `◇  preview — ${targets.length} match${targets.length === 1 ? "" : "es"} (nothing erased yet):\n${items}\n  Confirm with /forget confirm or /forget ${query} --yes, or /forget cancel to abort.`
           });
-        }).catch(() => dispatch({ type: "system", text: "🗑  could not read memory; nothing was forgotten" }));
+        }).catch(() => dispatch({ type: "system", text: "◇  could not read memory; nothing was forgotten" }));
       },
       remember: (fact: string) => {
         // D4 — `/remember <fact>` durably persists a user-fact and CONFIRMS the write by reading it back,
@@ -3409,18 +3752,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "localEcho", text: line });
         const fn = controller.rememberUserFact?.(fact);
         if (fn === undefined) {
-          dispatch({ type: "system", text: "🧠 memory isn't available in this session." });
+          dispatch({ type: "system", text: "◇ memory isn't available in this session." });
           return;
         }
         void fn.then((res) => {
           dispatch({
             type: "system",
             text: res.ok
-              ? `🧠 remembered: “${res.content}” — governed + scoped to this project. Use /memory to see everything, /forget to erase (with proof).` +
+              ? `◇ remembered: “${res.content}” — governed + scoped to this project. Use /memory to see everything, /forget to erase (with proof).` +
                 (res.masked !== undefined ? `\nmemory: masked ${res.masked.kinds.join(", ")} in saved fact. ${res.masked.optIn}` : "")
-              : "🧠 couldn't save that just now — the write wasn't confirmed in the store. Nothing was stored; please try again.",
+              : "◇ couldn't save that just now — the write wasn't confirmed in the store. Nothing was stored; please try again.",
           });
-        }).catch(() => dispatch({ type: "system", text: "🧠 couldn't save that just now." }));
+        }).catch(() => dispatch({ type: "system", text: "◇ couldn't save that just now." }));
       },
       correction: (command, prompt) => {
         dispatch({ type: "localEcho", text: line });
@@ -3429,8 +3772,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (state.status.busy) {
-          turnQueue.add(prompt);
-          dispatch({ type: "system", text: `⏳ queued (${turnQueue.size()}) — will run after the current turn finishes` });
+          const queued = turnQueue.add(prompt);
+          dispatch({ type: "system", text: queued.accepted
+            ? `⏳ queued (${turnQueue.size()}) — will run after the current turn finishes`
+            : formatTuiTurnQueueAddRefusal(queued) });
           return;
         }
         controller.submit(prompt);
@@ -3442,8 +3787,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({
           type: "system",
           text: [skills.length === 0
-            ? "🔧 No custom tools listed. This view shows stored tool entries; /forge shows the current tool-building settings."
-            : `🔧 Stored custom tools (${skills.length}, listed now):\n${skills.map((s) => `  • ${s.name} — ${s.description}`).join("\n")}`, ...learned].join("\n")
+            ? "◇ No custom tools listed. This view shows stored tool entries; /forge shows the current tool-building settings."
+            : `◇ Stored custom tools (${skills.length}, listed now):\n${skills.map((s) => `  • ${s.name} — ${s.description}`).join("\n")}`, ...learned].join("\n")
         });
       },
       societyMemberCopies: (on) => { dispatch({ type: "localEcho", text: line }); const applied = controller.setSocietyMemberCopies?.(on); dispatch({ type: "system", text: applied !== undefined ? renderSocietyMemberCopiesSetReceipt(applied) : "society config isn't available in this session." }); }, societyConfig: (verb, value) => {
@@ -3905,7 +4250,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // (controller.onScheduledFire → the queue). Human-initiated only (slash dispatch is keystroke-only).
         dispatch({ type: "localEcho", text: `/schedule ${argv.join(" ")}` });
         const cmd = parseScheduleCommand(argv, Date.now());
-        if (cmd.kind === "error") { dispatch({ type: "system", text: cmd.message }); return; }
+        if (cmd.kind === "error") {
+          const text = argv.length === 0
+            ? `${cmd.message}\nServer-side schedules (run after this session ends): omega fleet schedule create --mode studio`
+            : cmd.message;
+          dispatch({ type: "system", text });
+          return;
+        }
         if (controller.scheduleTask === undefined || controller.listScheduledTasks === undefined || controller.cancelScheduledTask === undefined) {
           dispatch({ type: "system", text: "scheduling isn't available yet (still starting up)." });
           return;
@@ -4031,8 +4382,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     });
   };
 
-  const thinkingActive = state.thinking !== undefined && (state.thinking.text.length > 0 || state.thinking.streaming);
-  const streamingActive = state.streaming.length > 0 || state.tools.length > 0 || state.toolRun.length > 0 || thinkingActive;
   const activityLineShown = state.status.busy && !overlayActive && state.societyTree?.rootId === undefined && state.status.statusLabel !== "finalizing";
   const workflowReceipt = state.status.workflowReceipt;
   // Post-turn run report: NEVER auto-rendered after an ordinary reply. Default is one plain settled
@@ -4054,7 +4403,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     : undefined;
   // W4-01 — the ambient crew strip: one glyph per live society agent, mood from real state. The pure
   // builder returns undefined for a solo turn (no society / a single agent) → the strip is ZERO height.
-  const crewStrip = buildCrewStrip(state.societyTree);
+  const crewStrip = useMemo(() => buildCrewStrip(state.societyTree), [state.societyTree]);
   const streamingBodyLineBudget = Math.max(6, rows - 14);
 
   const effectiveStatus: TuiStatus = useMemo(() => {
@@ -4079,7 +4428,50 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     };
   }, [state.status, gatewayAuth, gatewayBillingSnap]);
 
-  const brandingHeader = (
+  const consumedInitialSubmitsRef = useRef(false);
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
+  const submitQuestionRef = useRef(submitSlashAnswer);
+  submitQuestionRef.current = submitSlashAnswer;
+  const restorePastesRef = useRef(restoreRecalledPastes);
+  restorePastesRef.current = restoreRecalledPastes;
+  const slashQuestionIdRef = useRef(slashQuestion?.id);
+  slashQuestionIdRef.current = slashQuestion?.id;
+
+  const stableComposerChange = useCallback((next: string) => {
+    const live = liveSlashAnswer();
+    if (live?.question.id !== slashQuestionIdRef.current) return;
+    if (live !== undefined) {
+      setSlashAnswer({ ...live, draft: next });
+    } else {
+      composerDraft.edit(next);
+      restorePastesRef.current(liveInput());
+    }
+  }, [composerDraft, liveInput]);
+  const stableComposerSubmit = useCallback((text: string, options?: ComposerSubmitOptions) => {
+    submitRef.current(text, options);
+  }, []);
+  const stableQuestionSubmit = useCallback((text: string) => {
+    const qid = slashQuestionIdRef.current;
+    if (qid !== undefined) submitQuestionRef.current(qid, text);
+  }, []);
+  const stableHistorySearchActive = useCallback((active: boolean) => {
+    searchActiveRef.current = active;
+  }, []);
+  const stableEscapeConsumed = useCallback(() => {
+    composerEscAtRef.current = Date.now();
+  }, []);
+  const stableQuickHelp = useCallback(() => setQuickHelpOpen(true), []);
+  const stablePasteCollapsed = useCallback((paste: CollapsedPaste) => {
+    if (liveSlashAnswer() === undefined) {
+      composerDraft.setPastes([...composerDraft.pastes(), paste].slice(-PASTE_LEDGER_MAX));
+    }
+  }, [composerDraft]);
+  const historySearchBinding = useMemo(() => resolvedKeymap.get("history-search"), [resolvedKeymap]);
+  const clipboardBinding = useMemo(() => resolvedKeymap.get("clipboard-paste"), [resolvedKeymap]);
+
+  const messagesEmpty = state.messages.length === 0;
+  const brandingHeader = useMemo(() => (
     <Box marginBottom={1} flexDirection="column">
       {effectiveStatus.gateway !== undefined ? (
         <GatewayStatusHeader theme={theme} status={effectiveStatus} columns={cols} />
@@ -4094,7 +4486,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         {...(remoteIdentity === undefined ? { cwd: workspaceRoot ?? process.cwd() } : {})}
         columns={cols}
         tips={remoteIdentity === undefined}
-        quickStart={remoteIdentity === undefined && (!fullscreen || state.messages.length === 0)}
+        quickStart={remoteIdentity === undefined && (!fullscreen || messagesEmpty)}
         mark={(resolveSkin(skinName) ?? resolveSkin(DEFAULT_SKIN_NAME)!).mark}
         wordmark={(resolveSkin(skinName) ?? resolveSkin(DEFAULT_SKIN_NAME)!).wordmark}
       />
@@ -4102,7 +4494,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <Text color={theme.muted}>{`remote origin: ${remoteOrigin} | managed inventory read-only`}</Text>
       ) : null}
     </Box>
-  );
+  ), [
+    effectiveStatus,
+    cols,
+    remoteIdentity,
+    state.status.model,
+    state.status.branch,
+    state.status.sandbox,
+    workspaceRoot,
+    fullscreen,
+    messagesEmpty,
+    skinName,
+    remoteOrigin,
+    theme,
+  ]);
 
   // W4-02 — the open configurator's built props (theme/skin/spinner picker), or undefined when none is
   // open; keeps the overlay mount below a thin branch in the ternary chain.
@@ -4132,6 +4537,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             viewportRef={fsTranscript.viewportRef}
             contentRef={fsTranscript.contentRef}
             columns={cols}
+            progressGrouping={progressGrouping}
             {...(verbose ? { outputMax: 1000 } : {})}
             {...(plain ? { plain: true } : {})}
           />
@@ -4142,6 +4548,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           messages={state.messages}
           columns={cols}
           resetKey={transcriptKey}
+          progressGrouping={progressGrouping}
           {...(verbose ? { outputMax: 1000 } : {})}
           {...(plain ? { plain: true } : {})}
           header={brandingHeader}
@@ -4209,57 +4616,56 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ) : null}
       </Box>{/* end of the chrome group above the live block */}
 
-      {streamingActive && (
-        // F16 — in scrollback mode the live block is the one child that shrinks under the root's row cap:
-        // bottom-aligned and clipped, so a frame painted before its budget caught up loses its OLDEST rows.
-        <Box ref={liveBudget.liveRef} flexDirection="column" flexShrink={fullscreen ? 0 : 1} overflowY="hidden" justifyContent="flex-end">
-          <Box flexDirection="column" flexShrink={0}>
-            <StreamingAssistant
-              theme={theme}
-              streamingText={state.streaming}
-              {...(state.thinking !== undefined ? { thinking: state.thinking } : {})}
-              tools={state.tools}
-              settledRun={state.toolRun}
-              verbose={verbose}
-              frames={spinnerFrames}
-              revealCadenceMs={STREAM_REVEAL_CADENCE_MS}
-              motion={activeApproval !== undefined ? "off" : motionLevel}
-              columns={cols}
-              maxRows={liveBudget.maxRows}
-              fullscreen={fullscreen}
-              activityLine={activityLineShown}
-            />
-          </Box>
-        </Box>
-      )}
+      <LiveStreamingRegion
+        liveStreamStore={liveStreamStore}
+        liveRef={liveBudget.liveRef}
+        theme={theme}
+        tools={state.tools}
+        settledRun={state.toolRun}
+        verbose={verbose}
+        frames={spinnerFrames}
+        motion={activeApproval !== undefined ? "off" : motionLevel}
+        columns={cols}
+        maxRows={liveBudget.maxRows}
+        fullscreen={fullscreen}
+        progressGrouping={progressGrouping}
+        activityLine={activityLineShown}
+      />
 
       {/* F16 — the chrome group below the live block (see the group above); it closes after the crew strip. */}
       <Box flexDirection="column" flexShrink={0}>
       {/* The live activity line stays for the WHOLE busy period, streaming included: phase, elapsed, tokens, retry
           countdowns and "no data for N s" (components/WorkingIndicator.tsx). R20 — the live society panel IS the working
           indicator, so the line steps aside while it's up. M10K-012 — also after the final answer settles (`finalizing`). */}
-      {activityLineShown && (
-        <WorkingIndicator theme={theme} label={state.status.statusLabel} frames={spinnerFrames} motion={motionLevel} columns={cols} activity={() => liveActivity.handle.source({ statusLabel: state.status.statusLabel, tools: state.tools, streaming: state.streaming, thinking: state.thinking })} />
-      )}
+      <LiveWorkingIndicator
+        liveStreamStore={liveStreamStore}
+        activityLineShown={activityLineShown}
+        fallbackLabel={state.status.statusLabel}
+        tools={state.tools}
+        theme={theme}
+        frames={spinnerFrames}
+        motion={motionLevel}
+        columns={cols}
+        buildActivity={(input) => liveActivity.handle.source(input)}
+      />
 
       {approvalHeldBehind && activeApproval !== undefined ? (
         <ApprovalWaitingBanner theme={theme} request={activeApproval} pendingCount={state.approvals.length} columns={cols} />
       ) : null}
 
       {approvalShown && activeApproval !== undefined ? (
-        <ApprovalOverlay
+        <ApprovalOverlayWithDraft
           key={activeApproval.id}
-          theme={theme}
-          request={activeApproval}
-          columns={cols}
-          rows={Math.max(
-            8,
+          draftStore={composerDraft}
+          baseRows={
             rows
-              - (input.trim().length > 0 ? 1 : 0)
               - (ctrlCExitHint ? 1 : 0)
               - (scheduleDaemonArmed ? 1 : 0)
               - (crewStrip !== undefined ? 1 : 0)
-          )}
+          }
+          theme={theme}
+          request={activeApproval}
+          columns={cols}
           pendingCount={state.approvals.length}
           motion={motionLevel}
           submitting={activeApprovalSubmission?.submitting === true}
@@ -4547,8 +4953,31 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(authProvidersOverlay.statusMessage !== undefined ? { statusMessage: authProvidersOverlay.statusMessage } : {})}
           onSwitch={(pid) => {
             const res = switchActiveProvider(pid, env);
-            setAuthProvidersOverlay({
-              statusMessage: res.ok ? `✓ Active provider switched to ${pid}` : (res.error ?? `Unable to switch to ${pid}`)
+            if (!res.ok) {
+              setAuthProvidersOverlay({ statusMessage: res.error ?? `Unable to switch to ${pid}` });
+              return;
+            }
+            // `future-agi` is the persisted keyring name for the live `gateway` backend. The
+            // controller owns the actual session rebind; changing auth.json alone only affects
+            // sessions created later.
+            const liveVendor = pid === "future-agi" ? "gateway" : pid;
+            if (controller.switchModel === undefined) {
+              setAuthProvidersOverlay({
+                statusMessage: `✓ Active provider set to ${pid}; applies to new sessions (current session unchanged)`
+              });
+              return;
+            }
+            void controller.switchModel(liveVendor).then((result) => {
+              setAuthProvidersOverlay({
+                statusMessage: result.ok
+                  ? `✓ Active provider switched to ${pid} for this session`
+                  : `${pid} saved for new sessions; current session unchanged: ${safeTuiText(result.reason)}`
+              });
+            }).catch((error: unknown) => {
+              const reason = error instanceof Error ? error.message : String(error);
+              setAuthProvidersOverlay({
+                statusMessage: `${pid} saved for new sessions; current session unchanged: ${safeTuiText(reason)}`
+              });
             });
           }}
           onRefresh={(pid) => {
@@ -4615,6 +5044,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // selectable (CT-14). Explicit bindings still open on the current vendor (F31).
           currentVendor={state.status.keylessFallback === true ? "" : (state.status.vendor ?? state.status.providerId ?? "")}
           currentModel={state.status.model}
+          autoModel={state.status.autoModel === true}
+          {...(controller.setAutoModel !== undefined ? {
+            onSelectAuto: () => {
+              dispatch({ type: "showModelPicker", show: false });
+              controller.setAutoModel!(state.status.autoModel !== true);
+            }
+          } : {})}
           onSelect={(vendor) => {
             dispatch({ type: "showModelPicker", show: false });
             pickModelOrAskForKey(vendor);
@@ -4690,10 +5126,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onCommit={activeConfigurator.onCommit}
           onCancel={activeConfigurator.onCancel}
           maxRows={Math.max(5, rows - 10)}
+          columns={cols}
         />
       ) : authOverlayOpen ? (
         <AuthOverlay
           theme={theme}
+          columns={cols}
           {...(reusableLoginOfferLine !== undefined ? { reusableOffer: reusableLoginOfferLine } : {})}
           onCancel={() => {
             setAuthOverlayOpen(false);
@@ -4847,7 +5285,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             } else if (method === "gateway") {
               dispatch({
                 type: "system",
-                text: "Future AGI AI Gateway: run `omega login --api-key <key> --gateway-url <url>` in a terminal (or set AGENTCC_API_KEY) to route 39 frontier models with one key."
+                text: "Future AGI AI Gateway: run `omega login --device` or `omega login --api-key <key> --gateway-url <url>` in a terminal (or set AGENTCC_API_KEY) to route 39 frontier models with one key."
               });
             } else if (oauthMethodToVendor(method) !== undefined) {
               const vendor = oauthMethodToVendor(method)!;
@@ -4943,6 +5381,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ) : apiKeyOverlayOpen ? (
         <ApiKeyOverlay
           theme={theme}
+          columns={cols}
           {...(apiKeyPick !== undefined ? { vendor: apiKeyPick.vendor } : {})}
           {...(apiKeyPick?.modelId !== undefined ? { switchTo: apiKeyPick.modelId } : {})}
           onCancel={() => {
@@ -5035,6 +5474,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ) : mcpSecretEnvVar !== undefined ? (
         <McpSecretOverlay
           theme={theme}
+          columns={cols}
           envVarName={mcpSecretEnvVar}
           onCancel={() => setMcpSecretEnvVar(undefined)}
           onSubmit={(value) => {
@@ -5120,36 +5560,26 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // OMEGA-QA-003 — the footer advertises ⌃S only when a steer would actually register.
           modelTurnSteerable={steerController?.canSteerNow?.() ?? true}
           answeringQuestion={slashQuestion !== undefined}
-          value={slashAnswer?.draft ?? input}
-          onChange={(next) => {
-            const live = liveSlashAnswer();
-            if (live?.question.id !== slashQuestion?.id) return;
-            if (live !== undefined) {
-              setSlashAnswer({ ...live, draft: next });
-            } else {
-              composerDraft.edit(next);
-              // ↑ / ⌃R recall paste payloads along with the line that contained their tokens.
-              restoreRecalledPastes(liveInput());
-            }
-          }}
-          onSubmit={slashQuestion === undefined ? submit : (text) => submitSlashAnswer(slashQuestion.id, text)}
-          onHistorySearchActive={(active) => { searchActiveRef.current = active; }}
-          onEscapeConsumed={() => { composerEscAtRef.current = Date.now(); }}
+          draftStore={composerDraft}
+          uncontrolledDraft={slashQuestion === undefined}
+          value={slashAnswer?.draft ?? ""}
+          onChange={stableComposerChange}
+          onSubmit={slashQuestion === undefined ? stableComposerSubmit : stableQuestionSubmit}
+          onHistorySearchActive={stableHistorySearchActive}
+          onEscapeConsumed={stableEscapeConsumed}
           {...(slashQuestion === undefined ? {
             history, commands: commandNames, commandEntries, unlistedCommandTokens,
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
             ...(messageDraft !== undefined ? { messageDraft } : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),
-            onQuickHelp: () => setQuickHelpOpen(true),
-            onPasteCollapsed: (paste: CollapsedPaste) => {
-              if (liveSlashAnswer() === undefined) composerDraft.setPastes([...composerDraft.pastes(), paste].slice(-PASTE_LEDGER_MAX));
-            }
+            onQuickHelp: stableQuickHelp,
+            onPasteCollapsed: stablePasteCollapsed
           } : {})}
           readClipboard={readClipboard}
           slashArgChoiceOverrides={modelAwareSlashArgChoices(state.status)}
           vimEnabled={vimEnabled}
-          {...(resolvedKeymap.get("history-search") !== undefined ? { historySearchBinding: resolvedKeymap.get("history-search")! } : {})}
-          {...(resolvedKeymap.get("clipboard-paste") !== undefined ? { clipboardBinding: resolvedKeymap.get("clipboard-paste")! } : {})}
+          {...(historySearchBinding !== undefined ? { historySearchBinding } : {})}
+          {...(clipboardBinding !== undefined ? { clipboardBinding } : {})}
           attachmentsEnabled={slashQuestion === undefined && remoteIdentity === undefined}
           hardwareCursor={hardwareCursor}
           busy={state.status.busy}
@@ -5177,9 +5607,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {/* TUI-B08 (X16) — an overlay replaces the composer, and text typed while it is up goes to the draft (each
           overlay's onStrayInput). It used to be kept but invisible; the draft now shows under the overlay, as the
           composer line it will be when the overlay closes. */}
-      {overlayActive && input.trim().length > 0 ? (
-        <Text color={theme.muted} wrap="truncate-start">{`› ${input.replace(/\s+/gu, " ").trim()}  · kept for your message`}</Text>
-      ) : null}
+      {overlayActive ? <OverlayStrayDraft theme={theme} draftStore={composerDraft} /> : null}
       {ctrlCExitHint ? (
         <Text color={theme.warn} wrap="truncate-end">{"press Ctrl-C again to exit"}</Text>
       ) : null}
@@ -5208,6 +5636,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {/* W4-01 — the ambient crew strip, pinned under the status area. Only a genuine multi-agent turn
           (>1 agent) yields a model; a solo turn renders nothing (zero height). */}
       {crewStrip !== undefined ? <CrewStrip theme={theme} model={crewStrip} /> : null}
+      <TipsBar
+        theme={theme}
+        visible={tipsEnabled && state.status.statusline !== false && !overlayActive && rows > 12}
+        turnCount={state.turnsSettled}
+        motion={motionLevel}
+        columns={cols}
+      />
       </Box>{/* end of the chrome group below the live block */}
     </Box>
   );

@@ -280,6 +280,15 @@ export interface DreamUndoSnapshot {
   readonly updatedRecordAfterSha256?: Readonly<Record<string, string>>;
   /** Canonical SHA-256 of the store immediately after the dream completed. */
   readonly postDreamStateSha256?: string;
+  /** Ids present on the store's erased list before the dream cycle began. */
+  readonly priorErasedRecordIds?: readonly string[];
+  /**
+   * Purged ids whose erased-list entry the dream's own expired purge wrote.
+   * Rollback only lifts these entries when the store's erasure count still matches; absent on legacy receipts: lifts none.
+   */
+  readonly erasedByDreamRecordIds?: readonly string[];
+  /** Per-id erasure counts observed on the store right after the dream's purge, so subsequent erases are detected across reopens. */
+  readonly erasedByDreamCounts?: Readonly<Record<string, number>>;
 }
 
 /** Receipt status lifecycle. */

@@ -13,7 +13,7 @@ import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
 
 /**
- * OME-1160 chat S6: the recall line counts what the answer drew on. A recap turn ("What did we talk about last
+ * chat S6: the recall line counts what the answer drew on. A recap turn ("What did we talk about last
  * time?") that recalls one memory and reads two earlier sessions with session_search shows a line naming both
  * counts, so "recalled 1 thing" does not stand alone against a reply built from session search. A turn with
  * memory recall only shows the memory chip, byte for byte. Synthetic sessions and facts only.
@@ -65,7 +65,7 @@ const EARLIER = [
 
 const chips = (messages: TuiMessage[]) => messages.filter((m) => m.id.startsWith("mem-")).map((m) => m.text);
 
-describe("OME-1160 chat S6: the TUI recall line counts memories and session-search hits", () => {
+describe("chat S6: the TUI recall line counts memories and session-search hits", () => {
   let root: string;
   let workspaceRoot: string;
   let brainDir: string;

@@ -41,7 +41,7 @@ Serve an Omega graph workflow, or a job of your own, behind the [runtime-adapter
 
 <details><summary>Source</summary>
 
-The local provider's server, routes and address (`packages/workflow-local-provider/src/index.ts:167-240`, `packages/workflow-local-provider/src/index.ts:397-451`); the request checks (`packages/workflow-local-provider/src/request-boundary.ts:61-203`); the graph provider wraps it (`packages/workflow-graph-provider/src/index.ts:223-238`); the kit protocol (`packages/workflow-runtime-adapter/src/index.ts:317`); the bin (`packages/workflow-runtime-adapter/package.json:9-11`).
+The local provider's server, routes and address (`packages/workflow-local-provider/src/index.ts:167-240`, `packages/workflow-local-provider/src/index.ts:397-451`); the request checks (`packages/workflow-local-provider/src/request-boundary.ts:61-203`); the graph provider wraps it (`packages/workflow-graph-provider/src/index.ts:223-238`); the kit protocol (`packages/workflow-runtime-adapter/src/index.ts:317`); the bin (`packages/workflow-runtime-adapter/package.json:12-14`).
 
 </details>
 

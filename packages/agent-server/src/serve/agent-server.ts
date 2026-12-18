@@ -79,6 +79,8 @@ export interface AgentServerOptions {
   readonly port?: number;
   /** The origin A2A Agent Cards advertise (https; http only on a loopback host); defaults to OMEGA_SERVE_PUBLIC_ORIGIN, else the bound loopback address. */
   readonly publicOrigin?: string;
+  /** Suppress the stderr relative A2A origin notice when a caller (such as `omega serve`) reports it in its startup banner. */
+  readonly suppressRelativeA2aWarning?: boolean;
   /**
    * The bearer token every request but /health (and, unless the Studio page is off, the page) must carry, or its digest
    * (`sha256:<64 hex digits>`, see serveTokenDigest), which configures authentication with the digest rather than the token.
@@ -626,7 +628,8 @@ async function startWithProjectAuth(
     })();
     return closePromise;
   };
-  if (front.publicOrigin === undefined) {
+  const suppressRelativeA2aWarning = Object.hasOwn(options, "suppressRelativeA2aWarning") ? options.suppressRelativeA2aWarning === true : false;
+  if (front.publicOrigin === undefined && !suppressRelativeA2aWarning) {
     // One write, two lines: the cards are relative, which an SDK client that takes its URL from the card cannot use; both fixes are named.
     process.stderr.write("omega serve: A2A Agent Cards list relative interface URLs (no public origin), so A2A SDK clients that take the URL from the card cannot connect (they report: Request URL is missing an 'http://' or 'https://' protocol).\n" +
       "  Fix: pass --public-origin https://<host> or set OMEGA_SERVE_PUBLIC_ORIGIN to this deployment's HTTPS origin (docs: deploy/a2a-endpoint.md#public-origin).\n");
@@ -725,7 +728,7 @@ export interface AgentServerOptions {
   /** Mount /v1/memories over this trusted store; stable ids/history share storePath. Caller owns store lifecycle. */
   readonly omegaMemoryStore?: MemoryStore | undefined;
   /**
-   * OME-1160 (`omega serve --memory-store <path>`): the FileMemoryStore file `omega chat --memory-store <path>` writes (sealed with
+   * (`omega serve --memory-store <path>`): the FileMemoryStore file `omega chat --memory-store <path>` writes (sealed with
    * the keyfile beside it, or OMEGA_MEMORY_FILE_KEY). Studio's GET /studio/v1/memory/records and /blocks read it and POST
    * /studio/v1/memory/erase erases from it, for the deployment's operator only. Unset, those routes answer 404
    * memory_store_not_configured. The path is the operator's, read once at start; no request names a store.

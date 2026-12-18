@@ -479,7 +479,7 @@ describe("GATE-CMP-019 — no assembly may build the chat approval gate without 
       "chat-command.ts",
       "chat/background-runtime.ts",
       // The orchestration-script fixture gate (test helper); it takes the same trust gate as the assemblies.
-      "chat/orchestration-script-ome74sbux2.test-helper.ts",
+      "chat/orchestration-script-sbux2.test-helper.ts",
       "chat/tui/live-controller.ts",
       // The session's gate the terminal asks before a team member's tool has its tests run.
       "chat/tui/live-controller.ts",

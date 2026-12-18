@@ -18,7 +18,7 @@ Examples on this page are checked against the cited source, not executed during 
 <summary>Source</summary>
 
 - Protocol identity, routes and connection variables: `packages/studio-adapter-bridge/src/protocol.ts:11-31`.
-- Python client's thread/run operations and connection function: `sdks/python/omega_client/src/omega_client/__init__.py:217-261`; `sdks/python/omega_client/src/omega_client/__init__.py:3333-3334`.
+- Python client's thread/run operations and connection function: `sdks/python/omega_client/src/omega_client/__init__.py:217-261`; `sdks/python/omega_client/src/omega_client/__init__.py:3358-3359`.
 
 </details>
 
@@ -275,7 +275,7 @@ Earlier recorded served acceptance for this runtime established a ready `agent` 
 <details>
 <summary>Source</summary>
 
-- Launcher environment, interpreter and child lifecycle; bundled Python runtime: `packages/studio-adapter-bridge/src/runtimes.ts:9-29`; `packages/studio-adapter-bridge/package.json:13-15`.
+- Launcher environment, interpreter and child lifecycle; bundled Python runtime: `packages/studio-adapter-bridge/src/runtimes.ts:9-29`; `packages/studio-adapter-bridge/package.json:22-31`.
 - Environment cleanup, explicit entry and import failure: `sdks/python/omega_bridge/bootstrap.py:114-145`.
 - Request validation, awaitable results and terminal frames: `sdks/python/omega_bridge/bootstrap.py:211-256`; `sdks/python/omega_bridge/bootstrap.py:376-481`.
 - Transport readiness and authentication: `sdks/python/omega_bridge/bootstrap.py:488-546`.

@@ -235,7 +235,9 @@ export async function resolveChatBackend(
   }
 
   const backend = valueAfter(args, "--backend");
-  const requestedModel = valueAfter(args, "--model");
+  const rawRequestedModel = valueAfter(args, "--model");
+  const autoModelRequested = rawRequestedModel?.trim().toLowerCase() === "auto";
+  const requestedModel = autoModelRequested ? undefined : rawRequestedModel;
 
   // Explicit `futureagi:<catalogue-id>` model spec routes through the Future AGI one-key gateway.
   if (backend === undefined && requestedModel !== undefined && /^futureagi:/iu.test(requestedModel.trim())) {
@@ -448,6 +450,30 @@ export async function resolveChatBackend(
     // `backend` is only undefined when neither the CLI flag nor project config named a backend —
     // the silent keyless fallback. Explicit echo (flag or config) keeps the byte-identical provider.
     if (backend === undefined) {
+      if (autoModelRequested) {
+        const stored = await firstStoredVendor(io.env ?? process.env);
+        const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env) : undefined;
+        const autoVendor = stored ?? envKey;
+        if (autoVendor !== undefined) {
+          const autoResolution = await resolveConnectBackend({
+            vendor: autoVendor,
+            store: profileConnectStore(io.env ?? process.env),
+            ...(io.env !== undefined ? { env: io.env } : {}),
+            totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+          });
+          if (autoResolution.ok) {
+            return { ok: true, provider: autoResolution.provider, model: autoResolution.model };
+          }
+          return {
+            ok: false,
+            message: `--model auto could not use configured vendor "${autoVendor}": ${autoResolution.reason}`
+          };
+        }
+        return {
+          ok: false,
+          message: "--model auto requires a configured vendor, and none is connected. Run `omega login <vendor> --api-key` (or set a provider API key env var), or omit --model to use the offline echo fallback."
+        };
+      }
       // A model the operator NAMED never runs on echo: with no backend to send it to, `--model gpt-4o-mini`
       // answered "Echo: …" and exited 0, so a script could not tell it had not reached a model.
       if (requestedModel !== undefined && chatProviderBackendId(requestedModel, "") !== "echo") {

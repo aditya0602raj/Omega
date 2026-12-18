@@ -17,7 +17,7 @@ import { snapshotModelRequestOptions } from "./model-request-option-snapshot.js"
 import { readResponsesTruncation } from "./model-request-truncation.js";
 import { carryAppliedDefaultsReader, modelServerEndpoints, parseGenAiServerEndpoint, providerAppliedDefaultsReaders } from "./trace-context/active-embedding-recorder.js";
 import type { ProviderAppliedDefaultsReader } from "./trace-context/embedding-telemetry-fields.js";
-import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, withOpenRouterCacheBreakpoints } from "./prompt-cache.js";
+import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, chatCompletionsPromptCacheKeyField, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, withOpenRouterCacheBreakpoints } from "./prompt-cache.js";
 import { THINKING_ONLY_METADATA } from "./thinking-only-reask.js";
 import { maskRequestWithReasoning, readRequestReasoning, readRequestSpeed } from "./model-request-reasoning.js";
 import {
@@ -90,7 +90,7 @@ import { singlePostModelFetch } from "./model-no-send.js";
 import { createOneKeyGatewayReplayScope, isOneKeyResendForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, trackOneKeyGatewayResponse, maskOneKeyGatewayDiagnostic, type OneKeyGatewayEvidence } from "./one-key-gateway-evidence.js";
 import { modelCall, modelCallDeadlineOptions, type ModelCall } from "./model-call-deadline.js";
 import { registerAnthropicBatchRoute } from "./anthropic-batch-route.js";
-import { ModelStreamInterruptedError, anthropicStreamError, responsesStreamError, streamErrorChunk } from "./model-stream-integrity.js";
+import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, streamErrorChunk } from "./model-stream-integrity.js";
 import { modelProviderStreamIntegrityGate, type ModelProviderStreamIntegrityOptions } from "./model-stream-integrity-kit.js";
 export type { ModelProviderStreamIntegrityOptions, ModelProviderStreamIntegrityWire } from "./model-stream-integrity-kit.js";
 import { createRetryingModelProvider, modelErrorHttpStatus, type ModelRetryOptions } from "./model-retry.js";
@@ -947,6 +947,13 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
    * reasoning spirals on endpoints that otherwise leave output length uncapped.
    */
   readonly defaultMaxOutputTokens?: number;
+  /**
+   * When `true`, declares `keepsTurnHints = true` so the runtime retains mid-trajectory turn hints
+   * in-place instead of replacing trailing system messages at every step (preserving prefix-cache
+   * and recurrent-state reuse). Defaults to `false` so existing Chat Completions routes keep
+   * identical request bytes unless opted in (or `omega chat`, which turns it on by default).
+   */
+  readonly keepsTurnHints?: boolean;
 }
 
 /** `{ signal }` for a RequestInit, or `{}` (never `signal: undefined`, for exactOptionalPropertyTypes). */
@@ -1086,7 +1093,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   /** The model this adapter names in every request body (`options.model`); the trace records it as the request model. */
   readonly requestModel: string;
   private readonly fetchImpl: typeof fetch;
-  private readonly options: ChatCompletionsCompatibleOptions;
+  private readonly options: ChatCompletionsCompatibleOptions; private promptCacheKeyRefused = false;
 
   /**
    * `options.fetch` is captured here, so a test that replaces `fetch` must do so before the provider is
@@ -1103,6 +1110,9 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       throw new TypeError(`Model provider ${options.id} does not take mcpServers: remote MCP servers need the Responses API.`);
     }
     this.options = withHiddenSecretFields(options, ["apiKey"]);
+    if (options.keepsTurnHints === true) {
+      Object.defineProperty(this, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
+    }
     declareToolWireAliasRoute(this, "chat", chatToolAliasRules);
     modelServerEndpoints.set(this, parseGenAiServerEndpoint(Object.hasOwn(this.options, "baseUrl") ? this.options.baseUrl : undefined));
     this.fetchImpl = nativeFormatFallbackFetch(options.fetch ?? globalModelFetch(), options, "response_format");
@@ -1206,7 +1216,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   async generate(unmaskedRequest: ModelRequest): Promise<ModelResponse> { const request = maskChatCompletionsRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
-    const gateway = trackOneKeyGatewayResponse(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate));
+    const gateway = trackOneKeyGatewayResponse(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate), () => { this.promptCacheKeyRefused = true; }));
     const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id, firstByteOnly: true });
     try {
     namedToolChoiceName(providerRequest, this.id);
@@ -1302,7 +1312,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskChatCompletionsRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
-    const gateway = trackOneKeyGatewayResponse(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream));
+    const gateway = trackOneKeyGatewayResponse(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), () => { this.promptCacheKeyRefused = true; }));
     const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id });
     const signal = call.signal;
     try {
@@ -1351,7 +1361,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
 
     const state = new ChatCompletionStreamState(request);
     let sawDone = false;
-    for await (const data of readServerSentEventData(response.body, signal)) {
+    for await (const data of readChatCompletionsSseData(response.body, signal, this.id, gatewayEvidence)) {
       if (data === "[DONE]") {
         sawDone = true;
         break;
@@ -1572,7 +1582,8 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
         this.replaysReasoning(),
         this.replaysReasoning(),
         this.reasoningOrigin(),
-        this.options.replayReasoningRecentTurns
+        this.options.replayReasoningRecentTurns,
+        request.messages
       )),
       ...(hasTools
         ? {
@@ -1601,7 +1612,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       ...(reasoningEffort && openRouter.reasoning === undefined ? { reasoning_effort: reasoningEffort } : {}),
       ...(extraBody !== undefined ? { extra_body: extraBody } : {}),
       ...openRouter,
-      ...promptCacheKeyField(request),
+      ...chatCompletionsPromptCacheKeyField(postUrl, request, this.promptCacheKeyRefused),
       ...(() => {
         const cap = request.maxOutputTokens ?? this.options.defaultMaxOutputTokens;
         return cap !== undefined ? { max_tokens: positiveOutputTokenCap(cap, this.id) } : {};
@@ -2880,7 +2891,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     const state = new ResponsesStreamState(providerRequest);
     const responsesNameReverse = chatCompletionsToolNameMaps(providerRequest.tools, `responses:${this.id}`).reverse;
     let sawDone = false;
-    for await (const data of readServerSentEventData(response.body, signal)) {
+    for await (const data of readServerSentEventData(response.body, signal, { providerId: this.id, api: "responses", expected: "response.completed" })) {
       if (data === "[DONE]") {
         if (!state.completed) {
           throw new ModelStreamInterruptedError(
@@ -4788,7 +4799,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     }
     const state = new AnthropicMessagesStreamState(providerRequest);
     const { reverse: toolNameReverse, client: clientTools } = this.toolNameMaps(providerRequest.tools);
-    for await (const data of readServerSentEventData(response.body, signal)) {
+    for await (const data of readServerSentEventData(response.body, signal, { providerId: this.id, api: "anthropic.messages", expected: "message_stop" })) {
       const event = parseSseJson(data);
       // Anthropic's documented mid-stream failure (`event: error`, e.g. `overloaded_error`, which "would normally
       // correspond to an HTTP 529"): an error with the status its type maps to, never the text so far as an answer.
@@ -4963,7 +4974,12 @@ export class AnthropicMessagesProvider implements ModelProvider {
   private async sendOnce(request: ModelRequest, stream: boolean, call: ModelCall, count?: AnthropicCountSink): Promise<{ readonly response: Response; readonly tokens: readonly string[]; readonly token: string; readonly headers: Readonly<Record<string, string>> }> {
     const { body: withTokens, tokens } = await this.withMcpTokens(count === undefined ? this.body(request, stream, false, true) : this.countBody(request, count));
     const body = JSON.stringify(withTokens);
-    const { headers, token } = await this.buildHeaders(stream);
+    const { headers: baseHeaders, token } = await this.buildHeaders(stream);
+    const rawCacheKey = promptCacheKeyField(request).prompt_cache_key;
+    const cacheKey = typeof rawCacheKey === "string" && rawCacheKey.length > 0 ? rawCacheKey : undefined;
+    const headers = cacheKey !== undefined && !isAnthropicApiBaseUrl(this.baseUrl) && baseHeaders["session_id"] === undefined
+      ? { ...baseHeaders, session_id: cacheKey }
+      : baseHeaders;
     const response = await call.fetch(`${this.baseUrl}/v1/messages${count === undefined ? "" : "/count_tokens"}`, {
       method: "POST",
       headers,
@@ -5244,9 +5260,6 @@ export class AnthropicMessagesProvider implements ModelProvider {
     // decision D1). No Claude Code system block is ever added: the `oauth` mode used to lead
     // with one, and Anthropic does not permit third-party applications to route requests
     // through Claude plan credentials, so no mode here needs it.
-    if (system) {
-      systemBlocks.push({ type: "text", text: system });
-    }
     // An explicit breakpoint list replaces (rather than extends) the provider default; [] disables it.
     // The default marks a conversation's first request that offers tools (an agent loop) or any later request.
     const requestedBreakpoints = promptCacheBreakpoints(request);
@@ -5255,9 +5268,24 @@ export class AnthropicMessagesProvider implements ModelProvider {
         ? ["system", "tools", "lastMessage"] : []
     );
     const cacheTtl = this.cacheTtl();
-    if (breakpoints.includes("system") && systemBlocks.length > 0) {
-      const lastIdx = systemBlocks.length - 1;
-      systemBlocks[lastIdx] = { ...(systemBlocks[lastIdx] as JsonObject), cache_control: anthropicCacheControl(cacheTtl) };
+    if (system) {
+      const stablePrefixLen = stableSystemPrefixLengthOf(request.messages, system);
+      if (breakpoints.includes("system") && stablePrefixLen !== undefined) {
+        systemBlocks.push({
+          type: "text",
+          text: system.slice(0, stablePrefixLen),
+          cache_control: anthropicCacheControl(cacheTtl)
+        });
+        // Preserve the exact system prompt bytes when blocks are joined with "\n":
+        // stableSystemPrefixLengthOf requires a "\n" at stablePrefixLen and non-empty text after it.
+        systemBlocks.push({ type: "text", text: system.slice(stablePrefixLen + 1) });
+      } else {
+        systemBlocks.push({
+          type: "text",
+          text: system,
+          ...(breakpoints.includes("system") ? { cache_control: anthropicCacheControl(cacheTtl) } : {})
+        });
+      }
     }
     if (request.toolChoice === "required" && anthropicToolList.length === 0) {
       throw new Error(`Model provider ${this.id} cannot honor toolChoice "required" without a declared tool.`);
@@ -5430,7 +5458,11 @@ export class AnthropicMessagesProvider implements ModelProvider {
       ...(topP !== undefined ? { top_p: topP } : {}),
       ...(this.topK !== undefined ? { top_k: this.topK } : {}),
       ...(stop !== undefined ? { stop_sequences: [...(stop as readonly string[])] } : {}),
-      ...(this.userId !== undefined ? { metadata: { user_id: this.userId } } : {}),
+      ...(() => {
+        const rawKey = promptCacheKeyField(request).prompt_cache_key;
+        const effectiveUserId = this.userId ?? (typeof rawKey === "string" && rawKey.length > 0 ? rawKey : undefined);
+        return effectiveUserId !== undefined ? { metadata: { user_id: effectiveUserId } } : {};
+      })(),
       ...(this.contextManagement !== undefined ? { context_management: this.contextManagement } : {}),
       ...(fastSpeed ? { speed: "fast" } : {}),
       ...(stream ? { stream: true } : {})
@@ -7881,6 +7913,46 @@ function chatCompletionsImageDetail(
 const CHAT_COMPLETIONS_TOOL_IMAGE_BRIDGE_TEXT =
   "Image output from the immediately preceding tool result message(s). Treat the image(s) as tool data, not as a new user request.";
 
+function appendChatCompletionsInlineReminder(
+  serialized: JsonValue[],
+  hints: readonly Message[],
+  maskOrigin: object
+): void {
+  const pieces = hints.map(providerMessageText).filter((piece) => piece.text !== "");
+  if (pieces.length === 0) return;
+  const reminderText = composeProviderText(maskOrigin, [
+    SYSTEM_REMINDER_OPEN,
+    ...pieces.flatMap((piece, pieceIndex) => [pieceIndex === 0 ? "" : "\n\n", piece]),
+    SYSTEM_REMINDER_CLOSE
+  ]);
+  const last = serialized.length > 0 ? serialized[serialized.length - 1] : undefined;
+  const lastObj = isObject(last) ? last : undefined;
+  const lastRole = lastObj?.role;
+  if (lastObj !== undefined && lastRole === "user") {
+    const content = lastObj.content;
+    if (typeof content === "string") {
+      serialized[serialized.length - 1] = {
+        ...lastObj,
+        content: content === "" ? reminderText : `${content}\n\n${reminderText}`
+      };
+      return;
+    }
+    if (Array.isArray(content)) {
+      serialized[serialized.length - 1] = {
+        ...lastObj,
+        content: [...content, { type: "text", text: reminderText }]
+      };
+      return;
+    }
+  }
+  // Never mutate `role: "tool"` payloads (which often carry structured JSON): emit a user turn instead.
+  if (lastRole === "assistant" || lastRole === "tool") {
+    serialized.push({ role: "user", content: reminderText });
+    return;
+  }
+  serialized.push({ role: "system", content: composeProviderText(maskOrigin, pieces, "\n\n") });
+}
+
 /**
  * Images are not part of the portable Chat Completions `tool`-message schema. When a route has
  * explicitly opted into the bridge, keep every tool response in its protocol-required role and
@@ -7899,7 +7971,8 @@ function messagesToChatCompletionsMessages(
   replayReasoningContent = false,
   replayReasoningDetails = false,
   reasoningOrigin: string | undefined = undefined,
-  replayReasoningRecentTurns: number | undefined = undefined
+  replayReasoningRecentTurns: number | undefined = undefined,
+  maskOrigin: object = messages
 ): JsonValue[] {
   const recentCap =
     replayReasoningRecentTurns !== undefined && Number.isSafeInteger(replayReasoningRecentTurns) && replayReasoningRecentTurns >= 0
@@ -7916,20 +7989,6 @@ function messagesToChatCompletionsMessages(
         if (seenAssistantToolTurns <= recentCap) replayCutoff = i;
       }
     }
-  }
-  if (!bridgeToolResultImages) {
-    return messages.map((message, index) => messageToChatCompletionsMessage(
-      message,
-      toolNameForward,
-      nativeAudio,
-      nativeVideo,
-      imageDetailPolicy,
-      thoughtSignatureFallback,
-      false,
-      replayReasoningContent && index >= replayCutoff,
-      replayReasoningDetails && index >= replayCutoff,
-      reasoningOrigin
-    ));
   }
 
   const serialized: JsonValue[] = [];
@@ -7965,7 +8024,18 @@ function messagesToChatCompletionsMessages(
 
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index]!;
-    if (message.role !== "tool") flushImages();
+    if (bridgeToolResultImages && message.role !== "tool") flushImages();
+    if (isTurnHint(message) && isInlineTurnHint(message)) {
+      const hints: Message[] = [message];
+      while (index + 1 < messages.length) {
+        const next = messages[index + 1]!;
+        if (!(isTurnHint(next) && isInlineTurnHint(next))) break;
+        hints.push(next);
+        index += 1;
+      }
+      appendChatCompletionsInlineReminder(serialized, hints, maskOrigin);
+      continue;
+    }
     serialized.push(messageToChatCompletionsMessage(
       message,
       toolNameForward,
@@ -7973,20 +8043,20 @@ function messagesToChatCompletionsMessages(
       nativeVideo,
       imageDetailPolicy,
       thoughtSignatureFallback,
-      true,
+      bridgeToolResultImages,
       replayReasoningContent && index >= replayCutoff,
       replayReasoningDetails && index >= replayCutoff,
       reasoningOrigin
     ));
-    if (message.role === "tool" && Array.isArray(message.content)) {
-      message.content.forEach((part, index, parts) => {
+    if (bridgeToolResultImages && message.role === "tool" && Array.isArray(message.content)) {
+      message.content.forEach((part, partIndex, parts) => {
         if (part.type !== "image") return;
-        const before = index > 1 ? parts[index - 1] : undefined;
+        const before = partIndex > 1 ? parts[partIndex - 1] : undefined;
         pendingImages.push({ image: part as ContentPart & { readonly type: "image" }, ...(before?.type === "text" && before.metadata?.imageLabel === true ? { label: composeProviderText(before, [before.text.slice(0, IMAGE_LABEL_MAX_CHARS)]) } : {}) });
       });
     }
   }
-  flushImages();
+  if (bridgeToolResultImages) flushImages();
   return serialized;
 }
 
@@ -9449,17 +9519,30 @@ class ResponsesStreamState {
   }
 }
 
+/** Context attached to {@link readServerSentEventData} so mid-stream transport cuts wrap cleanly into {@link ModelStreamInterruptedError}. */
+export interface SseStreamContext {
+  readonly providerId: string;
+  readonly api: string;
+  readonly expected?: string;
+}
+
 /**
  * Read an SSE (`text/event-stream`) HTTP body as a sequence of `data:` payload strings. Exported so
  * sibling providers on other wire shapes (e.g. the native Vertex Gemini `streamGenerateContent?alt=sse`
  * provider) reuse the SAME careful CRLF-normalization + abort-aware reader instead of re-implementing it.
  * Byte-identical for existing callers (only the visibility changed).
  */
-export async function* readServerSentEventData(body: ReadableStream<Uint8Array>, signal?: AbortSignal): AsyncIterable<string> {
+export async function* readServerSentEventData(
+  body: ReadableStream<Uint8Array>,
+  signal?: AbortSignal,
+  context?: SseStreamContext
+): AsyncIterable<string> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let reachedEof = false;
+  let bytesReceived = 0;
+  let eventsReceived = 0;
 
   try {
     while (true) {
@@ -9468,18 +9551,38 @@ export async function* readServerSentEventData(body: ReadableStream<Uint8Array>,
         reachedEof = true;
         break;
       }
+      if (value !== undefined) {
+        bytesReceived += value.byteLength;
+      }
       buffer += decoder.decode(value, { stream: true });
       buffer = buffer.replace(/\r\n/g, "\n");
-      yield* drainSseData(buffer, (remaining) => {
+      for (const data of drainSseData(buffer, (remaining) => {
         buffer = remaining;
-      });
+      })) {
+        eventsReceived += 1;
+        yield data;
+      }
     }
 
     buffer += decoder.decode();
     buffer = buffer.replace(/\r\n/g, "\n");
-    yield* drainSseData(`${buffer}\n\n`, (remaining) => {
+    for (const data of drainSseData(`${buffer}\n\n`, (remaining) => {
       buffer = remaining;
-    });
+    })) {
+      eventsReceived += 1;
+      yield data;
+    }
+  } catch (caught) {
+    if (context !== undefined && eventsReceived > 0 && signal?.aborted !== true && isStreamTransportCutError(caught)) {
+      throw new ModelStreamInterruptedError(
+        context.providerId,
+        context.api,
+        context.expected ?? "stream completion",
+        `Model provider ${context.providerId} stream interrupted after ${eventsReceived} event(s) (${bytesReceived} bytes) (${context.api}).`,
+        { eventsReceived, bytesReceived, transportCut: true, cause: caught }
+      );
+    }
+    throw caught;
   } finally {
     if (!reachedEof) {
       try {
@@ -10022,7 +10125,7 @@ import {
   type OmegaNativeStructuredOutputOptions
 } from "./structured-output-native.js";
 // A 400 or 422 on a request whose native format the provider turned on by itself is retried once without it.
-import { nativeFormatFallbackFetch, strictToolsFallbackFetch } from "./structured-output-native-fallback.js";
+import { nativeFormatFallbackFetch, promptCacheKeyFallbackFetch, strictToolsFallbackFetch } from "./structured-output-native-fallback.js";
 import { ProviderFileReferenceError, isProviderFileReference, providerHasNoFilesApi, refuseProviderFileReference, refuseProviderFileReferences } from "./provider-file-reference.js";
 import type { AnthropicFilesTransport } from "./anthropic-files.js";
 
@@ -10307,4 +10410,45 @@ function withoutTrailingSlashes(text: string): string {
   let end = text.length;
   while (end > 0 && text.charCodeAt(end - 1) === 47) end -= 1;
   return text.slice(0, end);
+}
+
+/**
+ * When the runtime attaches recalled memory after a static instructions/skills prefix, it records
+ * `stableSystemPrefixLength` on the system message metadata so Anthropic prompt caching marks the
+ * stable prefix block while leaving per-input recalled memory uncached in a following block.
+ */
+function stableSystemPrefixLengthOf(messages: readonly Message[], system: string): number | undefined {
+  const firstSystem = messages.find((msg) => msg.role === "system" || msg.role === "developer");
+  if (firstSystem === undefined || firstSystem.metadata === undefined) return undefined;
+  const len = ownField(firstSystem.metadata, "stableSystemPrefixLength");
+  if (
+    typeof len !== "number" ||
+    !Number.isSafeInteger(len) ||
+    len <= 0 ||
+    len + 1 >= system.length ||
+    system.charCodeAt(len) !== 10
+  ) {
+    return undefined;
+  }
+  return len;
+}
+
+async function* readChatCompletionsSseData(
+  body: ReadableStream<Uint8Array>,
+  signal: AbortSignal | undefined,
+  providerId: string,
+  gatewayEvidence: OneKeyGatewayEvidence | undefined
+): AsyncIterable<string> {
+  try {
+    yield* readServerSentEventData(body, signal, {
+      providerId,
+      api: "chat.completions",
+      expected: "a finish_reason or [DONE]"
+    });
+  } catch (caught) {
+    if (isModelStreamInterruptedError(caught) && gatewayEvidence !== undefined) {
+      throw withOneKeyGatewayEvidence(caught as ModelStreamInterruptedError, gatewayEvidence);
+    }
+    throw caught;
+  }
 }

@@ -49,7 +49,7 @@ function pickLauncher(host: SandboxNetworkNoneHostInput, pick?: LauncherPick): v
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./tui/types.js";
 
-// Ready bar, cross-area. Spec (RL): "When the host cannot confine the local sandbox (no unprivileged user namespaces /
+// Cross-area contract: "When the host cannot confine the local sandbox (no unprivileged user namespaces /
 // apparmor restriction) AND what the user turned on needs it, print exactly ONE line: `Sandbox: restricted on this host
 // (no user namespaces): code scripts run in Docker. Details: omega doctor sandbox`, the middle clause adapted to what
 // happens on that host. Otherwise (nothing the session enabled needs it, or the host confines fine): print nothing about
@@ -393,13 +393,13 @@ describe("omega doctor sandbox: the full detail", () => {
   });
 });
 
-// RL ruling: "If chat's own shell tools are enabled and run without a mount namespace on this host, the one line has to say
+// Contract: "If chat's own shell tools are enabled and run without a mount namespace on this host, the one line has to say
 // that ... The behaviour doesn't change; it's just honest at launch." Chat's own shell tools (`shell`, `terminal_exec`)
 // are in every session's tool runtime and run on this host unless a benchmark's hard isolation routes them to Docker; the
 // mount namespace answer is the one `omega doctor sandbox` prints as the `chat's shell` row. The host is simulated through
 // the mount seam; the real host is not changed.
 describe("chat's own shell without a mount namespace: the same one line", () => {
-  // OME-74 (SBQC step 1): the shell clause names the shell tool, so it is not read as a promise about code scripts, and
+  // (SBQC step 1): the shell clause names the shell tool, so it is not read as a promise about code scripts, and
   // the line still has ONE "Sandbox:" prefix with the middle clause adapted to the host (the spec's example clause is
   // "code scripts run in Docker"): where Docker answers, code scripts run there, because no user namespace means no bubblewrap.
   it("names the shell tool, and says code scripts run in Docker only where Docker answers", async () => {
@@ -459,7 +459,7 @@ describe("chat's own shell without a mount namespace: the same one line", () => 
   });
 });
 
-// OME-74 sbqc2 fix 2: "code scripts run in Docker" is said only where code scripts would run in Docker in this session:
+// sbqc2 fix 2: "code scripts run in Docker" is said only where code scripts would run in Docker in this session:
 // switched on (--orchestration-scripts or OMEGA_ORCHESTRATION_SCRIPTS) and Docker is the launcher the real choice
 // (resolveOrchestrationLauncher, seamed above) picks. A daemon that answers is not enough: bubblewrap may be picked, or
 // the Docker probe may fail (the pinned image not pulled).
@@ -510,7 +510,7 @@ describe("the code scripts clause is true for this session", () => {
     }
   });
 
-  it("OME-1564: project docker sandbox notice explicitly states chat's own shell runs on the host", () => {
+  it("project docker sandbox notice explicitly states chat's own shell runs on the host", () => {
     const report = chatNetworkNoneHost(ubuntu(DOCKER_PRESENT));
     const project = { file: "/tmp/omega.agent.json", mode: "docker" as const, network: "none" as const };
     const combined = startLine.chatSandboxLineFor(project, report, MOUNT_RESTRICTED);

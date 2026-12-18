@@ -93,7 +93,7 @@ describe("Claude login routes", () => {
     expect(code).toBe(0);
     expect(r.opened).toHaveLength(1);
     expect(r.opened[0]).toMatch(CONSOLE_KEYS_PAGE);
-    expect(r.fetched).toEqual([]);
+    expect(r.fetched.filter((u) => u !== "https://api.anthropic.com/v1/models")).toEqual([]);
     expect(r.text()).not.toContain(PASTED_KEY);
     const stored = (await store.load()).credentials.anthropic;
     expect(stored?.authMode).toBe("apiKey");

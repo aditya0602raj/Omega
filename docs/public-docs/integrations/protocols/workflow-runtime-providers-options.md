@@ -318,6 +318,7 @@ The recommended value is 24 hours (`86_400_000`). It is longer than the slowest 
 
 - **`allowGraphChange`** lets `workflow_resume` continue a waiting checkpoint even when the workflow definition's graph fingerprint changed. Unset (`false`) by default, so resuming under a changed graph returns a `failed` response (`"The workflow graph changed since this checkpoint was written"`) while leaving the checkpoint resumable; set `true` once completed steps remain compatible. Passing any non-boolean own value throws `TypeError` at construction.
 - **`allowUnfingerprintedCheckpoint`** lets `workflow_resume` accept a legacy checkpoint that carries no `graphFingerprint`, logging a warning on each resume. Unset (`false`) by default, so resuming an unfingerprinted checkpoint returns a `failed` response (`"This workflow checkpoint has no graph fingerprint"`) while leaving the checkpoint resumable; set `true` only when migrating older checkpoints. Passing any non-boolean own value throws `TypeError` at construction.
+- **`maxCachedRuns`** caps the runs a provider keeps in memory, 512 unless set; past it the least recently used run is dropped. A dropped run is read back from `workflowStore` when there is one. Without a store, `workflow_resume` or an approval for that run fails because the provider no longer knows it, so raise the cap when many runs wait at once with no store. A value that is not a whole number of at least 1 falls back to 512.
 
 <details><summary>Source</summary>
 

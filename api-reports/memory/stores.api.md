@@ -684,8 +684,6 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
         readonly skippedRecordIds: readonly string[];
     }>;
-    // (undocumented)
-    [MEMORY_FIND_LIVE_SYMBOL](query: MemoryBoundedQueryInternal): Promise<MemoryRecord[]>;
     constructor(filePath: string, options?: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions);
     applyConsolidationWrite(given: MemoryConsolidationRecordWrite, opts?: FileMemoryStoreWriteOptions): Promise<MemoryRecord>;
     applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: FileMemoryStoreWriteOptions & TemporalEnvelopeApplyOptions): Promise<MemoryRecord | undefined>;
@@ -1003,8 +1001,6 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
         readonly skippedRecordIds: readonly string[];
     }>;
-    // (undocumented)
-    [MEMORY_FIND_LIVE_SYMBOL](query: MemoryBoundedQueryInternal): Promise<MemoryRecord[]>;
     constructor(options?: MemoryStoreEmbeddingOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions);
     applyConsolidationWrite(given: MemoryConsolidationRecordWrite, opts?: MemoryStoreMutationOptions): Promise<MemoryRecord>;
     applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: MemoryStoreMutationOptions & TemporalEnvelopeApplyOptions): Promise<MemoryRecord | undefined>;
@@ -1024,6 +1020,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     detachBlock(id: string, agentId: string, actor?: MemoryOperationActor): Promise<MemoryBlock>;
     // (undocumented)
     eraseBlock(id: string): Promise<MemoryBlockErasureResult>;
+    erasedIds(): Promise<readonly string[]>;
     // (undocumented)
     exportSnapshot(options?: MemorySnapshotExportOptions): Promise<MemorySnapshotBundle>;
     get(id: string, opts?: {
@@ -1131,7 +1128,7 @@ export function markLoggedRowOrg<T>(entry: T, org: unknown): T;
 // @public
 export function maskedMemoryWrite(record: Pick<MemoryRecord, "content" | "metadata">, optIn?: string): MemoryWriteMasked | undefined;
 
-// @public (undocumented)
+// @public
 const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL: unique symbol;
 
 // @public
@@ -1142,9 +1139,6 @@ export const MEMORY_ERASED_RECORD_PLACES: unique symbol;
 
 // @public
 export const MEMORY_FILE_KEY_ENV = "OMEGA_MEMORY_FILE_KEY";
-
-// @public
-const MEMORY_FIND_LIVE_SYMBOL: unique symbol;
 
 // @public
 export const MEMORY_HELD_OPERATION_ACTOR_WARNING: {
@@ -1348,26 +1342,6 @@ export interface MemoryBlockUpdateInput {
     readonly readOnly?: boolean;
     readonly tags?: readonly string[];
     readonly workspaceId?: string;
-}
-
-// @public (undocumented)
-interface MemoryBoundedQueryInternal {
-    // (undocumented)
-    readonly allTenants?: boolean;
-    // (undocumented)
-    readonly content?: string;
-    // (undocumented)
-    readonly hasSessionDigest?: boolean;
-    // (undocumented)
-    readonly identity?: MemoryScopeIdentity;
-    // (undocumented)
-    readonly ids?: readonly string[];
-    // (undocumented)
-    readonly limit?: number;
-    // (undocumented)
-    readonly scope?: MemoryScope;
-    // (undocumented)
-    readonly sessionId?: string;
 }
 
 // @public

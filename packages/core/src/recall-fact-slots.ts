@@ -1,5 +1,5 @@
 /**
- * OME-2453: keep derived records (task episodes, action episodes, procedural playbooks, cross-session lessons) from
+ * keep derived records (task episodes, action episodes, procedural playbooks, cross-session lessons) from
  * taking the pre-turn recall slots that the user's own facts should fill.
  *
  * In a project many agents share, each question used to leave a "Task [completed|verify:skipped]: <question>" episode,

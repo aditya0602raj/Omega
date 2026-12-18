@@ -136,7 +136,7 @@ describe("resolveVertexChatBackend", () => {
   });
 });
 
-describe("OME-1012: an inline key the backend cannot parse", () => {
+describe("an inline key the backend cannot parse", () => {
   it("OME1012-CLI-RED-3: is named without its text, so no key field is printed", async () => {
     const KEY_ID = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c";
     const inline = `${JSON.stringify({ ...VALID_SA, private_key_id: KEY_ID }, null, 2).slice(0, -1)}, }`;

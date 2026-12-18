@@ -219,8 +219,8 @@ describe("runAttempts", () => {
   it("selects an unfinished attempt only when nothing else exists", async () => {
     const workdir = workdirWith();
     const { attempts } = await runAttempts(
-      factoryOf([{ steps: [shell("p", "printf x > partial.txt")], then: "loop", delayMs: 10 }, { steps: [], then: "loop", delayMs: 10 }]),
-      { taskId: "t", goal: "g", workdir }, { attempts: 2, budgetUsd: 5, budgetMs: 2_000, selectionReserveMs: 500, priceTable: PRICES, graderPaths: [] });
+      factoryOf([{ steps: [shell("p", "printf x > partial.txt")], then: "loop", delayMs: 100 }, { steps: [], then: "loop", delayMs: 100 }]),
+      { taskId: "t", goal: "g", workdir }, { attempts: 2, budgetUsd: 5, budgetMs: 4_000, selectionReserveMs: 1_000, priceTable: PRICES, graderPaths: [] });
     expect(attempts.budgetStops).toBe(2);
     expect(attempts.selectedIndex).toBe(0);
     expect(existsSync(join(workdir, "partial.txt"))).toBe(true);

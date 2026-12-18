@@ -23,3 +23,17 @@ test("rejects drifted figures and 138.6× table headlines", () => {
   assert.ok(problems.some((p) => /Why always Omega.*138\.6/.test(p)));
   assert.ok(problems.some((p) => /ultimate framework/.test(p)));
 });
+
+test("rejects a superseded prior figure repeated without its prior label", () => {
+  const claims = {
+    benchmarks: [
+      { id: "t", name: "Bench X", headline: "94.71%", counts: "197/208", cohort: "partial run (prior model-a Cohort-36: 34/36 = 94.44%)" }
+    ]
+  };
+  const labelled = "| Bench X | **94.71%** (`197/208`; prior `34/36`) |\nmodel-a evaluations (`94.44%` `34/36` Bench X (prior cohort))\n";
+  assert.deepEqual(checkBenchmarkClaims({ readmeText: labelled, claims }), []);
+  const unlabelled = "| Bench X | **94.71%** (`197/208`; prior `34/36`) |\nmodel-a evaluations (`94.44%` `34/36` Bench X, `0.77` Other)\n";
+  const problems = checkBenchmarkClaims({ readmeText: unlabelled, claims });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /README\.md:2 shows superseded Bench X figure 34\/36/);
+});

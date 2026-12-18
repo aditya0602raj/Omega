@@ -1,5 +1,6 @@
 import { redactFindings, scanSecretsAndPii } from "@omega/memory";
-import { regExpReplace } from "./own-fields.js";
+import { builtInToolCallName } from "./built-in-tool-identity.js";
+import { ownField, regExpReplace } from "./own-fields.js";
 import { redactSecretsInJsonValue } from "./secret-redaction.js"; import { markerDetectors, mergedRegionDetectors, type LeafCounter } from "./runtime-tool-result-screen-markers.js";
 import { recordRaisedErrorMessage, toolResultFailure, toolResultModelError } from "./tool-result-failure.js"; import type { JsonValue, ToolCall, ToolDefinition, ToolResult, TraceSink } from "./types.js"; import { traceEvent } from "./tracing.js";
 import { isUntrustedResultScreenOptedOut, notePreRedactedStrings, preRedactedStrings, screenUntrustedToolResult, untrustedResultSource, type UntrustedContentEnvelope } from "./untrusted-tool-result-screen.js";
@@ -72,11 +73,30 @@ export interface ToolResultProjection {
  * `{ projectionFailed: true, error }` instead of the full result, because a projection often exists
  * to keep data away from the model. The `ToolResult` itself always keeps the full output. The projected value of `fetch_url`, `web_search`, `web_fetch`, `web_fetch_many` (by built-in identity) and MCP tools is then screened for prompt injection ({@link screenUntrustedToolResult}) unless the tool opted out; a withheld projection is not.
  */
+/** Compact plain-text shell projection used only when `rawStringToolResults` is enabled (e.g. chat). */
+function formatShellResultForModel(output: JsonValue): JsonValue {
+  if (typeof output !== "object" || output === null || Array.isArray(output)) return output;
+  const record = output as Record<string, JsonValue>;
+  const exitCode = ownField(record, "exitCode");
+  if (typeof exitCode !== "number") return output;
+  const header = ownField(record, "timedOut") === true ? `exitCode=${exitCode} timedOut=true` : `exitCode=${exitCode}`;
+  const parts: string[] = [header];
+  const stdout = ownField(record, "stdout");
+  const stderr = ownField(record, "stderr");
+  const timeoutHint = ownField(record, "timeoutHint");
+  const networkIsolation = ownField(record, "networkIsolation");
+  if (typeof stdout === "string" && stdout.length > 0) parts.push(stdout);
+  if (typeof stderr === "string" && stderr.length > 0) parts.push(`[stderr]\n${stderr}`);
+  if (typeof timeoutHint === "string" && timeoutHint.length > 0) parts.push(`[timeout]\n${timeoutHint}`);
+  if (typeof networkIsolation === "string" && networkIsolation.length > 0) parts.push(`[network]\n${networkIsolation}`);
+  return parts.join("\n");
+}
+
 export function projectToolResultForModel(
   tool: ToolDefinition | undefined,
   output: JsonValue,
-  /** `screenUntrusted: false` skips the untrusted-result screen (the runtime option `screenUntrustedToolResults: false`). */
-  options?: { readonly screenUntrusted?: boolean }
+  /** `screenUntrusted: false` skips the untrusted-result screen; `rawStringToolResults: true` projects built-in `shell` results to plain text. */
+  options?: { readonly screenUntrusted?: boolean; readonly rawStringToolResults?: boolean }
 ): ToolResultProjection {
   // The tool's own projection first; the untrusted-result screen then reads what it returns, outside the try, so a cycle is not a projection failure.
   let value = output;
@@ -91,6 +111,13 @@ export function projectToolResultForModel(
       },
       projectionError: message
     };
+  }
+  if (
+    options?.rawStringToolResults === true &&
+    tool !== undefined &&
+    builtInToolCallName({ toolName: tool.name, annotations: ownField(tool, "annotations") }) === "shell"
+  ) {
+    value = formatShellResultForModel(value);
   }
   return options?.screenUntrusted === false ? { value } : screenUntrustedProjection(tool, value);
 }
@@ -164,7 +191,7 @@ export function screenToolResultSecrets(value: JsonValue): ToolResultSecretScree
 }
 
 /**
- * OME-1160: the note the model reads with a tool result the screen masked, such as `[Omega masked 1 secret
+ * the note the model reads with a tool result the screen masked, such as `[Omega masked 1 secret
  * (github-token) in this result before you saw it; its value was not available to you.]`. Counts and detector ids
  * only, as the chat's notice line (`formatToolSecretNotice` in the CLI) counts them; `undefined` when nothing was
  * masked. Without it the model read only `[REDACTED:<detector>]` and could describe the value as one it saw and left out.

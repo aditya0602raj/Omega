@@ -8,7 +8,7 @@ import { createVertexGeminiStreamingProvider } from "./vertex-gemini-stream.js";
 import { resetSentBearerTokensForTests } from "./vertex-token-guard.js";
 import type { ModelProvider, ModelRequest } from "./types.js";
 
-// OME-1012: the bearer token a Vertex provider gets from its tokenSource stays out of every error, stack and crash
+// the bearer token a Vertex provider gets from its tokenSource stays out of every error, stack and crash
 // report, on the three paths that could carry it, and a refused token exchange names the one action that answers it.
 // Synthetic values only: no request leaves the process.
 

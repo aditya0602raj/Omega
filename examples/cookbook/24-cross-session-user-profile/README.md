@@ -86,7 +86,7 @@ The record has no `agentId`, so every agent that recalls `user` scope can read i
 
 <details><summary>Source</summary>
 
-`createMemoryRecord` and the check it shares with `put`: `packages/memory/src/stores/memory.ts:9753-9761`, `packages/memory/src/stores/memory.ts:9794-9810`, `packages/memory/src/stores/memory.ts:2854-2859`. A user-scoped record must carry `ownerId`: `packages/memory/src/stores/memory.ts:9976-9989`. The user-scope rule: `packages/memory/src/stores/memory.ts:11436-11437`. A record's `agentId` must match the query's: `packages/memory/src/stores/memory.ts:11408-11421`. The run's `userId` becomes the query's `ownerId`: `packages/core/src/contexts.ts:242-254`.
+`createMemoryRecord` and the check it shares with `put`: `packages/memory/src/stores/memory.ts:9531-9539`, `packages/memory/src/stores/memory.ts:9572-9588`, `packages/memory/src/stores/memory.ts:2854-2859`. A user-scoped record must carry `ownerId`: `packages/memory/src/stores/memory.ts:9754-9767`. The user-scope rule: `packages/memory/src/stores/memory.ts:11214-11215`. A record's `agentId` must match the query's: `packages/memory/src/stores/memory.ts:11186-11199`. The run's `userId` becomes the query's `ownerId`: `packages/core/src/contexts.ts:243-255`.
 
 </details>
 
@@ -123,7 +123,7 @@ export async function ask({ store, model, userId, sessionId, question, tools }) 
 
 <details><summary>Source</summary>
 
-The automatic write scope is chosen by `automaticConversationWriteScope`, which tries `session` first: `packages/core/src/runtime.ts:11437-11449`. The `personal` preset: `packages/core/src/framework.ts:7653-7655`.
+The automatic write scope is chosen by `automaticConversationWriteScope`, which tries `session` first: `packages/core/src/runtime.ts:11734-11746`. The `personal` preset: `packages/core/src/framework.ts:7653-7655`.
 
 </details>
 
@@ -155,7 +155,7 @@ The runtime appends the recalled records to the system message, one line each, s
 
 <details><summary>Source</summary>
 
-The system message and the rendered line: `packages/core/src/runtime.ts:10334-10340`, `packages/memory/src/stores/memory.ts:5161-5170`.
+The system message and the rendered line: `packages/core/src/runtime.ts:10628-10634`, `packages/memory/src/stores/memory.ts:4939-4948`.
 
 </details>
 
@@ -192,7 +192,7 @@ Every tool body gets a context with the run's `userId`, `sessionId`, `orgId` and
 
 <details><summary>Source</summary>
 
-The tool context: `packages/core/src/types.ts:1726-1795`. `remember`: `packages/core/src/runtime.ts:7899-7931`. The write gate is on by default: `packages/core/src/runtime.ts:2314`, `packages/core/src/runtime-memory-write-screen.ts:24-35`.
+The tool context: `packages/core/src/types.ts:1728-1797`. `remember`: `packages/core/src/runtime.ts:8048-8105`. The write gate is on by default: `packages/core/src/runtime.ts:2314`, `packages/core/src/runtime-memory-write-screen.ts:24-35`.
 
 </details>
 

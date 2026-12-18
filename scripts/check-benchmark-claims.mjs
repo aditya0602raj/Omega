@@ -16,6 +16,15 @@ export function checkBenchmarkClaims({ readmeText, claims }) {
     if (entry.counts && !readmeText.includes(entry.counts)) {
       problems.push(`README.md is missing sample count ${entry.counts} for ${entry.name} (${entry.id})`);
     }
+    // A superseded figure named in the cohort as "prior ...: X/Y = Z%" must be labelled "prior"
+    // on every README line that repeats it next to the benchmark name.
+    for (const [, priorCounts] of (entry.cohort ?? "").matchAll(/\bprior\b[^;)]*?(\d+\/\d+)\s*=\s*\d+(?:\.\d+)?%/gi)) {
+      readmeText.split(/\r?\n/u).forEach((line, i) => {
+        if (line.includes(entry.name) && line.includes(priorCounts) && !/\bprior\b/i.test(line)) {
+          problems.push(`README.md:${i + 1} shows superseded ${entry.name} figure ${priorCounts} without a "prior" cohort label`);
+        }
+      });
+    }
   }
   // TrajectDB must headline 1.94× per-query median, never 138.6× Cold P95 in a table headline or Why Omega section.
   if (/\|\s*\*\*138\.6×/.test(readmeText)) {

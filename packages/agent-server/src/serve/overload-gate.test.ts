@@ -155,7 +155,7 @@ describe("C1272 / C1192: front-server HTTP overload protection under concurrent 
     };
   }
 
-  it("bounds in-flight POST /studio/v1/runs, immediately sheds excess load with 429 + Retry-After, and keeps /health and GET reads fast (OME-1636)", async () => {
+  it("bounds in-flight POST /studio/v1/runs, immediately sheds excess load with 429 + Retry-After, and keeps /health and GET reads fast", async () => {
     const { front, baseUrl, heldResponses, waitForHeldCount, getUpstreamRunCount } = await startControlledFront({
       maxConcurrentRuns: 4,
       overloadRetryAfterSeconds: 2

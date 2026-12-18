@@ -707,7 +707,7 @@ export interface ChatOperatingEnvironment {
    * resolved from `OMEGA_CHAT_TOOL_SURFACE` over the tools given, with no operator-enabled extras.
    */
   readonly toolSurface?: ChatToolSurface;
-  /** OME-1160: the chat's `--user`; with it the memory policy recalls user scope too. Absent: no user. */
+  /** the chat's `--user`; with it the memory policy recalls user scope too. Absent: no user. */
   readonly userId?: string;
   /**
    * Live interactive TUI/CLI self-awareness snapshot derived from registered slash commands,
@@ -945,7 +945,7 @@ export function chatMemoryPolicy(
   const conversation = profile === "conversational-fixed50" || profile === "conversational-model100";
   return {
     enabled: true,
-    // OME-1160: session stays first, so automatic writes stay session scope with the run's owner (runtime.ts:10499).
+    // session stays first, so automatic writes stay session scope with the run's owner (runtime.ts:10499).
     scopes: userId !== undefined && userId.length > 0 ? ["session", "user", "workspace"] : ["session", "workspace"],
     topK: conversation ? 10 : 8,
     ...(conversation ? { contextBudget: 2048 } : {}),
@@ -993,7 +993,7 @@ export function resolveProjectId(args: readonly string[], workspaceRoot: string)
   return `${base}-${rootHash}`;
 }
 
-/** OME-1160: the chat's `--user` (alias `--user-id`), or undefined when absent; launch refuses a bad value first. */
+/** the chat's `--user` (alias `--user-id`), or undefined when absent; launch refuses a bad value first. */
 export function resolveChatUserId(args: readonly string[]): string | undefined {
   const resolution = parseChatUserId(args);
   return resolution.ok ? resolution.userId : undefined;

@@ -29,7 +29,7 @@ memory mem_1 stored (workspace) source=user gate=admitted at=<time>
 
 <details><summary>Source</summary>
 
-`packages/cli/src/memory-command.ts:2123-2129`.
+`packages/cli/src/memory-command.ts:2144-2150`.
 
 </details>
 
@@ -74,7 +74,7 @@ export async function main(file: string) {
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11393-11400`.
+`packages/memory/src/stores/memory.ts:11171-11178`.
 
 </details>
 
@@ -172,7 +172,7 @@ search: 0 records; list: 1 record
 
 <details><summary>Source</summary>
 
-`search()` keeps only the records the admission gate admits (`packages/memory/src/stores/memory.ts:3669`), and the gate refuses a tenant-scoped record to a query without its id (`packages/memory/src/stores/memory.ts:13159-13165`); `list()` without an `identity` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory-tenant-gate.ts:217-223`).
+`search()` keeps only the records the admission gate admits (`packages/memory/src/stores/memory.ts:3541`), and the gate refuses a tenant-scoped record to a query without its id (`packages/memory/src/stores/memory.ts:12937-12943`); `list()` without an `identity` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory-tenant-gate.ts:217-223`).
 
 </details>
 
@@ -289,7 +289,7 @@ MemoryQueryValidationError: A memory query needs `text` as a string (got nothing
 
 <details><summary>Source</summary>
 
-`assertMemoryQuery` (`packages/memory/src/stores/memory-store-guards.ts:23-43`), called by `admittedMemoryRecords` (`packages/memory/src/stores/memory.ts:11951-11957`) and by `searchMemoryRecords` through `searchMemoryRecordsWithSidecars` (`packages/memory/src/stores/memory.ts:12019-12029`, `packages/memory/src/stores/memory.ts:12038`).
+`assertMemoryQuery` (`packages/memory/src/stores/memory-store-guards.ts:23-43`), called by `admittedMemoryRecords` (`packages/memory/src/stores/memory.ts:11729-11735`) and by `searchMemoryRecords` through `searchMemoryRecordsWithSidecars` (`packages/memory/src/stores/memory.ts:11797-11807`, `packages/memory/src/stores/memory.ts:11816`).
 
 </details>
 

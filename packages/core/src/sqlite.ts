@@ -202,6 +202,8 @@ import {
   type WorkflowRunListQuery,
   workflowRunRecord,
   type WorkflowRunCreate,
+  applyCheckpointAppendToRecord,
+  type WorkflowRunCheckpointAppend,
   type WorkflowRunExpiryCandidate,
   type WorkflowRunMetadataIndexKey,
   type WorkflowRunRecord,
@@ -264,42 +266,17 @@ function sqliteIdentityBindingClause(identity: unknown): { readonly sql: string;
   return params.length === 0 ? undefined : { sql: `rowid IN (${selects.join(" UNION ALL ")})`, params };
 }
 
-const sqliteWriteBurstState = new WeakMap<object, { tail: Promise<void>; sliceStart: number }>();
-
-async function runSqliteWriteCooperatively<T>(store: object, fn: () => T): Promise<T> {
-  let state = sqliteWriteBurstState.get(store);
-  if (state === undefined) {
-    state = { tail: Promise.resolve(), sliceStart: 0 };
-    sqliteWriteBurstState.set(store, state);
-  }
-  const prev = state.tail;
-  let release!: () => void;
-  state.tail = new Promise<void>((resolve) => { release = resolve; });
-  await prev;
-  try {
-    const now = performance.now();
-    if (state.sliceStart === 0) {
-      state.sliceStart = now;
-    } else if (now - state.sliceStart >= 15) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      state.sliceStart = performance.now();
-    }
-    return fn();
-  } finally {
-    release();
-  }
-}
 
 export class SqliteMemoryStore implements MemoryConnector {
   /** `restoreSnapshot` compares `expectedStateFingerprint` inside its `BEGIN IMMEDIATE` transaction; a consolidation apply may rely on it. */
   readonly restoreChecksExpectedState = true as const;
-  private inTransaction = false; private walResidual = false; readonly perSearchSelector = true as const; private readonly ingestSeqState: SqliteIngestSeqState = { next: 0, dataVersion: undefined }; // OME-1341: on this line so no line below it moves
+  private inTransaction = false; private walResidual = false; readonly perSearchSelector = true as const; private readonly ingestSeqState: SqliteIngestSeqState = { next: 0, dataVersion: undefined }; // on this line so no line below it moves
 
-  private constructor(private readonly db: SqliteDatabase, private readonly legs: SqliteMemoryLegs = {}, readonly tenancy: MemoryTenancy = "single-org") { Object.defineProperty(this, Symbol.for("omega.memory.store-write-gate"), { value: resolveMemoryStoreWriteGate(legs.writeGate) ?? false }); Object.defineProperty(this, Symbol.for("omega.memory.guarded-tenant-redaction"), { value: Object.freeze({ read: (id: string) => ({ record: this.memoryRecord(id), operations: this.listOperationsSync() }) }) }); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => ({ get: (id: string) => sqliteErasedPlace(this.db, id), set: (id: string, place: readonly string[]) => sqliteNoteErasedPlace(this.db, id, place) }) }); /* OME-69 v3 F2: the place book of the erased ids, in the database */ }
+  private constructor(private readonly db: SqliteDatabase, private readonly legs: SqliteMemoryLegs = {}, readonly tenancy: MemoryTenancy = "single-org", private readonly dbPath?: string) { Object.defineProperty(this, Symbol.for("omega.memory.store-write-gate"), { value: resolveMemoryStoreWriteGate(legs.writeGate) ?? false }); Object.defineProperty(this, Symbol.for("omega.memory.guarded-tenant-redaction"), { value: Object.freeze({ read: (id: string) => ({ record: this.memoryRecord(id), operations: this.listOperationsSync() }) }) }); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => ({ get: (id: string) => sqliteErasedPlace(this.db, id), set: (id: string, place: readonly string[]) => sqliteNoteErasedPlace(this.db, id, place) }) }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: () => sqliteErasureCounts(this.db) }); if (dbPath !== undefined) Object.defineProperty(this, Symbol.for("omega.memory.storePath"), { value: dbPath }); /* v3 F2: the place book of the erased ids, in the database */ }
 
   static async open(databasePath: string, options: SqliteMemoryStoreOptions = {}): Promise<SqliteMemoryStore> {
     const tenancy = resolveMemoryTenancy(options.tenancy), db = await openDatabase(databasePath, options, (opened) => { setupMemorySchema(opened); setupSqliteMemoryErasedSchema(opened); }); // checked first
-    return new SqliteMemoryStore(db, sqliteMemoryLegs(options), tenancy);
+    const resolvedPath = databasePath === ":memory:" || databasePath === "" || databasePath.startsWith("file:") ? undefined : path.resolve(databasePath); return attachSqliteFindLive(new SqliteMemoryStore(db, sqliteMemoryLegs(options), tenancy, resolvedPath), db, tenancy);
   }
 
   async put(
@@ -307,22 +284,14 @@ export class SqliteMemoryStore implements MemoryConnector {
     opts?: MemoryStoreMutationOptions
   ): Promise<MemoryRecord> {
     let saved = createMemoryRecord(memoryCallerRecord(record, this.tenancy), this.legs); opts = memoryActorOptions(opts, "put"); // multi-tenant: a record naming no orgId is refused first; S4c round 3: then the actor's ids
-    await runSqliteWriteCooperatively(this, () => {
-      this.transaction(() => {
-        if (this.legs.ingestSeq === true) saved = withIngestSeq(saved, claimSqliteIngestSeq(this.ingestSeqState, Number(asRow(this.db.prepare("PRAGMA data_version").get()).data_version ?? 0), () => this.listRecordsSync())); this.insertMemoryRecord(saved); // OME-1341: the opt-in ingest sequence, read and stamped inside the write transaction
-        this.recordOperation("record.put", {
-          ...ownActorOption(opts), // the options' own actor: an inherited one never names the writer
-          memoryId: saved.id, loggedOrg: ownField(saved, "orgId"),
-          after: memoryRecordToJson(saved)
-        });
+    await runSqliteWriteCooperatively(this, () => this.transaction(() => {
+      if (this.legs.ingestSeq === true) saved = withIngestSeq(saved, claimSqliteIngestSeq(this.ingestSeqState, Number(asRow(this.db.prepare("PRAGMA data_version").get()).data_version ?? 0), () => this.listRecordsSync())); this.insertMemoryRecord(saved); // the opt-in ingest sequence, read and stamped inside the write transaction
+      this.recordOperation("record.put", {
+        ...ownActorOption(opts), // the options' own actor: an inherited one never names the writer
+        memoryId: saved.id, loggedOrg: ownField(saved, "orgId"),
+        after: memoryRecordToJson(saved)
       });
-    });
-    const listeners = (this as unknown as Record<symbol, Set<(rec: MemoryRecord) => void> | undefined>)[Symbol.for("omega.memory.writeListeners")];
-    if (listeners !== undefined && listeners.size > 0) {
-      for (const listener of listeners) {
-        try { listener(saved); } catch { /* listener errors never fail a store write */ }
-      }
-    }
+    }));
     return saved;
   }
 
@@ -391,114 +360,6 @@ export class SqliteMemoryStore implements MemoryConnector {
     return { skippedRecordIds: skipped };
   }
 
-  async [Symbol.for("omega.memory.findLive")](query: {
-    readonly scope?: MemoryScope;
-    readonly sessionId?: string;
-    readonly content?: string;
-    readonly hasSessionDigest?: boolean;
-    readonly ids?: readonly string[];
-    readonly identity?: MemoryListOptions["identity"];
-    readonly allTenants?: boolean;
-    readonly limit?: number;
-  }): Promise<MemoryRecord[]> {
-    const scope = ownField(query, "scope");
-    const sessionId = ownField(query, "sessionId");
-    const allTenants = ownField(query, "allTenants");
-    // The session id and record ids through the one boundary before any statement (scope and identity: memoryCallerList).
-    if (sessionId !== undefined) memoryCallId(sessionId, "findLive", "sessionId");
-    if (Array.isArray(query.ids)) for (const id of query.ids) memoryCallId(id, "findLive", "record id");
-    const load = (): MemoryRecord[] => {
-      if (query.ids !== undefined) {
-        if (query.ids.length === 0) return [];
-        const rows: Record<string, unknown>[] = [];
-        for (let i = 0; i < query.ids.length; i += 400) {
-          const chunk = query.ids.slice(i, i + 400);
-          const placeholders = chunk.map(() => "?").join(", ");
-          const sql = scope === undefined
-            ? `SELECT * FROM omega_memory WHERE id IN (${placeholders}) ORDER BY created_at ASC, rowid ASC`
-            : `SELECT * FROM omega_memory WHERE scope = ? AND id IN (${placeholders}) ORDER BY created_at ASC, rowid ASC`;
-          const params = scope === undefined ? chunk : [scope, ...chunk];
-          rows.push(...(this.db.prepare(sql).all(...params) as Record<string, unknown>[]));
-        }
-        return rows.map(memoryFromRow).filter(memoryRowReadable);
-      }
-      const clauses: string[] = [];
-      const params: unknown[] = [];
-      if (scope !== undefined) {
-        clauses.push("scope = ?");
-        params.push(scope);
-      }
-      if (sessionId !== undefined) {
-        // Use UNION ALL so SQLite uses both omega_memory_scope_session_idx and omega_memory_meta_session_idx
-        // instead of falling back to a full scope scan on OR.
-        const extraClauses: string[] = [];
-        const extraParams: unknown[] = [];
-        if (scope !== undefined) {
-          extraClauses.push("scope = ?");
-          extraParams.push(scope);
-        }
-        if (query.content !== undefined) {
-          extraClauses.push("content = ?");
-          extraParams.push(query.content);
-        }
-        if (query.hasSessionDigest === true) {
-          extraClauses.push("json_extract(metadata_json, '$.sessionDigest') IS NOT NULL");
-        }
-        if (query.identity !== undefined && allTenants !== true) {
-          const orgId = ownField(query.identity, "orgId");
-          if (this.tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
-            // org-less records stay candidates: memoryCallerList applies the exact org-less visibility law.
-            extraClauses.push("(org_id = ? OR org_id IS NULL OR scope = 'global')");
-            extraParams.push(orgId);
-          }
-        }
-        const extraSql = extraClauses.length > 0 ? ` AND ${extraClauses.join(" AND ")}` : "";
-        const sql =
-          `SELECT * FROM omega_memory WHERE session_id = ?${extraSql} ` +
-          `UNION ALL ` +
-          `SELECT * FROM omega_memory WHERE json_extract(metadata_json, '$.sessionId') = ? AND (session_id IS NULL OR session_id != ?)${extraSql}`;
-        const unionParams = [sessionId, ...extraParams, sessionId, sessionId, ...extraParams];
-        return (this.db.prepare(sql).all(...unionParams) as Record<string, unknown>[]).map(memoryFromRow).filter(memoryRowReadable);
-      }
-      if (query.content !== undefined) {
-        clauses.push("content = ?");
-        params.push(query.content);
-      }
-      if (query.hasSessionDigest === true) {
-        clauses.push("json_extract(metadata_json, '$.sessionDigest') IS NOT NULL");
-      }
-      if (query.identity !== undefined && allTenants !== true) {
-        const idObj = query.identity;
-        const orgId = ownField(idObj, "orgId");
-        if (this.tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
-          clauses.push("(org_id = ? OR org_id IS NULL OR scope = 'global')");
-          params.push(orgId);
-        }
-        const binding = sqliteIdentityBindingClause(idObj);
-        if (binding !== undefined) {
-          // Only the rows the identity's scope bindings name (plus global), each read through its own index, never every row.
-          clauses.push(binding.sql);
-          params.push(...binding.params);
-        }
-        if (query.hasSessionDigest === true) {
-          const ownerId = ownField(idObj, "ownerId");
-          if (typeof ownerId === "string" && ownerId.length > 0) {
-            clauses.push("(owner_id = ? OR owner_id IS NULL)");
-            params.push(ownerId);
-          }
-        }
-      }
-      const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
-      const sql = `SELECT * FROM omega_memory${where} ORDER BY created_at ASC, rowid ASC`;
-      return (this.db.prepare(sql).all(...params) as Record<string, unknown>[]).map(memoryFromRow).filter(memoryRowReadable);
-    };
-    const opts: MemoryListOptions = {
-      ...(query.identity !== undefined ? { identity: query.identity } : {}),
-      ...(allTenants !== undefined ? { allTenants } : {})
-    };
-    const listed = await memoryCallerList(opts, load, this.tenancy, scope);
-    return query.limit !== undefined && query.limit > 0 && listed.length > query.limit ? listed.slice(0, query.limit) : listed;
-  }
 
   async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {
     const rows = () => {
@@ -531,6 +392,37 @@ export class SqliteMemoryStore implements MemoryConnector {
     return memoryCallerList(options, () => rows().map(memoryFromRow).filter(memoryRowReadable), this.tenancy, scope); // S4c round 3: a row that is not a record is reported
   }
 
+  /** Indexed O(session size) lookup of records belonging to `sessionId` (top-level `session_id` or `metadata.sessionId`). */
+  async listSessionRecords(
+    sessionId: string,
+    scope?: MemoryScope,
+    options?: MemoryListOptions
+  ): Promise<MemoryRecord[]> {
+    memoryCallId(sessionId, "listSessionRecords", "sessionId"); const rows = () => { // the boundary's TypeError before any read, never node:sqlite's
+      if (scope !== undefined) {
+        return this.db
+          .prepare(
+            "SELECT * FROM (" +
+              "SELECT *, rowid AS _rid FROM omega_memory WHERE scope = ? AND session_id = ? " +
+              "UNION " +
+              "SELECT *, rowid AS _rid FROM omega_memory WHERE scope = ? AND json_extract(metadata_json, '$.sessionId') = ?" +
+              ") ORDER BY created_at ASC, _rid ASC"
+          )
+          .all(scope, sessionId, scope, sessionId);
+      }
+      return this.db
+        .prepare(
+          "SELECT * FROM (" +
+            "SELECT *, rowid AS _rid FROM omega_memory WHERE session_id = ? " +
+            "UNION " +
+            "SELECT *, rowid AS _rid FROM omega_memory WHERE json_extract(metadata_json, '$.sessionId') = ?" +
+            ") ORDER BY created_at ASC, _rid ASC"
+        )
+        .all(sessionId, sessionId);
+    };
+    return memoryCallerList(options, () => rows().map(memoryFromRow).filter(memoryRowReadable), this.tenancy, scope);
+  }
+
   async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {
     const call = memoryAuditedDeleteCall(opts, this.tenancy, id), redact = opts?.redactContent === true; sqliteRefuseNulIds([id], "delete"); // the options, read once, and the id (S4c round 2); redactContent is read once, for the erased list and the log entry alike
     // The record, the ownership check, its organization, the log's `before` and the result are all read inside BEGIN IMMEDIATE, so nothing
@@ -539,7 +431,7 @@ export class SqliteMemoryStore implements MemoryConnector {
       const existing = this.memoryRecord(id);
       if (existing === undefined) return "absent";
       if (!memoryDeleteCallMayDelete(call, existing)) return "refused";
-      this.db.prepare("DELETE FROM omega_memory WHERE id = ?").run(id); if (redact) { rewriteMemoryTextIndexBoundaryKeys(this.db); recordSqliteErasedId(this.db, id, ownField(existing, "orgId")); noteErasedRecordPlace(this, existing, true); } // r5 R-1: only an erasure pays for the rebuild; a plain delete leaves the index-dirty marker set (trigger), and a later erase or listing of the absent id rebuilds while it is set; the erased id is listed in this transaction (OME-69 P1-1: its place is noted for the redaction that follows); review P0: secure-delete leaves the page-boundary keys
+      this.db.prepare("DELETE FROM omega_memory WHERE id = ?").run(id); if (redact) { rewriteMemoryTextIndexBoundaryKeys(this.db); recordSqliteErasedId(this.db, id, ownField(existing, "orgId")); noteErasedRecordPlace(this, existing, true); noteSqliteErasureCount(this.db, id); } // r5 R-1: only an erasure pays for the rebuild; a plain delete leaves the index-dirty marker set (trigger), and a later erase or listing of the absent id rebuilds while it is set; the erased id is listed in this transaction (P1-1: its place is noted for the redaction that follows); review P0: secure-delete leaves the page-boundary keys
       // `redactContent` logs the delete with no content and no digest of it: SQLite holds no key, so it drops every
       // content-derived value at erase (the in-memory and file stores keep digests, keyed or not).
       this.recordOperation("record.delete", {
@@ -553,15 +445,7 @@ export class SqliteMemoryStore implements MemoryConnector {
     });
     if (outcome === "absent") return redact ? this.tombstoneAbsentId(id, call, opts) : false; // an erase of an id with no live record still lists the id
     if (outcome === "refused") return false;
-    this.truncateWal();
-    if (redact) {
-      const listeners = (this as unknown as Record<symbol, Set<(erasedId: string) => void | Promise<void>> | undefined>)[Symbol.for("omega.memory.erasureListeners")];
-      if (listeners !== undefined && listeners.size > 0) {
-        for (const listener of listeners) {
-          try { await listener(id); } catch { /* ignore */ }
-        }
-      }
-    }
+    this.truncateWal(); if (redact) await notifySqliteErasureListeners(this, id, this.dbPath);
     return true;
   }
 
@@ -581,18 +465,18 @@ export class SqliteMemoryStore implements MemoryConnector {
    * Returns how many entries it scrubbed; a second call finds none.
    */
   async redactMemoryOperations(memoryId: string, options?: { readonly includeLinks?: boolean }): Promise<number> {
-    memoryCallId(memoryId, "redactMemoryOperations", "memoryId"); const scrubbed = this.transaction(() => this.redactSqliteOperationRows(memoryId, options)); this.truncateWal(); return scrubbed; } /** The scrub itself, in the caller's transaction and without the checkpoint: `redactMemoryOperations` runs it in its own, and a restore runs it in the restore's, so the text is gone in the commit that wrote it. */ private redactSqliteOperationRows(memoryId: string, options?: { readonly includeLinks?: boolean }): number { if (!sqliteTenantRedactionAllowed(options, this.memoryRecord(memoryId), () => this.listOperationsSync())) return 0; if (this.memoryRecord(memoryId) === undefined) { const unlisted = this.db.prepare("SELECT 1 AS present FROM omega_memory_erased_ids WHERE id = ? LIMIT 1").get(memoryId) === undefined; noteErasureOwnDeletePlace(this, memoryId, this.listOperationsSync(), () => this.db.prepare("SELECT * FROM omega_memory").all().map(memoryFromRow), options); if (unlisted) recordSqliteErasedId(this.db, memoryId, undefined); } /* OME-69 v3.8 H5 (review #18486 F-2, 57657cd9 R3(a) class): an erase of an id with no live record that is not on the list lists it, as the in-memory and file stores do, so a restore refuses it; H6 (review #18593 O-1, 57657cd9 R3(b)): first it notes the place its own newest store-written delete gives (the one predicate: the single-organization gate, not through a tenant view, not an import- or restore-carried entry), before the scrub below reduces that delete to a stub, so the snapshot entries of the id's own life are written as the erase of a live record writes them; H7 (review #18710 P-1, fi-security 854904c1): a listed id with no place gets that note too (a tenant view's call lists an id and places nothing), and the note refuses a call through a tenant view and an id that has a place */ // Recheck under BEGIN IMMEDIATE, not through a tenant-filtered list.
-      if (this.memoryRecord(memoryId) === undefined) rebuildMemoryTextIndexIfDirty(this.db); return this.scrubSqliteOperationRows([memoryId], options, true); // r5 R-1 (listed id): a record a plain delete removed may keep page-boundary keys, listed or not; the marker decides, not the erased list; OME-69 P1-1: an erase writes no row of another tenant or scope
+    memoryCallId(memoryId, "redactMemoryOperations", "memoryId"); let newlyListed = false; const scrubbed = this.transaction(() => { const had = this.db.prepare("SELECT 1 AS present FROM omega_memory_erased_ids WHERE id = ? LIMIT 1").get(memoryId) !== undefined; const count = this.redactSqliteOperationRows(memoryId, options); newlyListed = !had && this.db.prepare("SELECT 1 AS present FROM omega_memory_erased_ids WHERE id = ? LIMIT 1").get(memoryId) !== undefined; return count; }); this.truncateWal(); if (newlyListed) await notifySqliteErasureListeners(this, memoryId, this.dbPath); return scrubbed; } /** The scrub itself, in the caller's transaction and without the checkpoint: `redactMemoryOperations` runs it in its own, and a restore runs it in the restore's, so the text is gone in the commit that wrote it. */ private redactSqliteOperationRows(memoryId: string, options?: { readonly includeLinks?: boolean }): number { if (!sqliteTenantRedactionAllowed(options, this.memoryRecord(memoryId), () => this.listOperationsSync())) return 0; if (this.memoryRecord(memoryId) === undefined) { const unlisted = this.db.prepare("SELECT 1 AS present FROM omega_memory_erased_ids WHERE id = ? LIMIT 1").get(memoryId) === undefined; noteErasureOwnDeletePlace(this, memoryId, this.listOperationsSync(), () => this.db.prepare("SELECT * FROM omega_memory").all().map(memoryFromRow), options); if (unlisted) { recordSqliteErasedId(this.db, memoryId, undefined); noteSqliteErasureCount(this.db, memoryId); } } /* v3.8 H5 (review #18486 F-2, 57657cd9 R3(a) class): an erase of an id with no live record that is not on the list lists it, as the in-memory and file stores do, so a restore refuses it; H6 (review #18593 O-1, 57657cd9 R3(b)): first it notes the place its own newest store-written delete gives (the one predicate: the single-organization gate, not through a tenant view, not an import- or restore-carried entry), before the scrub below reduces that delete to a stub, so the snapshot entries of the id's own life are written as the erase of a live record writes them; H7 (review #18710 P-1, fi-security 854904c1): a listed id with no place gets that note too (a tenant view's call lists an id and places nothing), and the note refuses a call through a tenant view and an id that has a place */ // Recheck under BEGIN IMMEDIATE, not through a tenant-filtered list.
+      if (this.memoryRecord(memoryId) === undefined) rebuildMemoryTextIndexIfDirty(this.db); return this.scrubSqliteOperationRows([memoryId], options, true); // r5 R-1 (listed id): a record a plain delete removed may keep page-boundary keys, listed or not; the marker decides, not the erased list; P1-1: an erase writes no row of another tenant or scope
   }
 
   /** One pass over the log for the union of `ids` (an erase passes one, a restore every erased id its bundle names): the rows that hold content of an id, and the digest-only rows that name one, are reduced; then the snapshot entries are rewritten in place. */
-  private scrubSqliteOperationRows(ids: readonly string[], options?: { readonly includeLinks?: boolean }, guarded = false, landed?: ReadonlySet<string>): number { // OME-69 v3.8h (R-9): `landed`, a restore's own rows (its snapshot.restore row and the entries it carried in): no erased text of a listed id lands in them
+  private scrubSqliteOperationRows(ids: readonly string[], options?: { readonly includeLinks?: boolean }, guarded = false, landed?: ReadonlySet<string>): number { // v3.8h (R-9): `landed`, a restore's own rows (its snapshot.restore row and the entries it carried in): no erased text of a listed id lands in them
       const includeLinks = options?.includeLinks === true, exempt = this.tombstoneAuditEntryIdsSync(), named = new Set(ids), cites: MemoryOperation[] = [], erased = new Set([...sqliteErasedIdsWithoutRecord(this.db), ...ids]), held = this.db
-        .prepare(`SELECT * FROM omega_memory_operations WHERE (${includeLinks ? "1 = 1" : "memory_id IN (SELECT value FROM json_each(?)) OR kind LIKE 'snapshot.%'"}) OR memory_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid`) // OME-69 v3.8b (T1): in log order, which the own-row guard walks; a snapshot entry has no memory_id; review P2-1: the whole-row redaction takes it first; the ids with no live record: an earlier erase's rows
+        .prepare(`SELECT * FROM omega_memory_operations WHERE (${includeLinks ? "1 = 1" : "memory_id IN (SELECT value FROM json_each(?)) OR kind LIKE 'snapshot.%'"}) OR memory_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid`) // v3.8b (T1): in log order, which the own-row guard walks; a snapshot entry has no memory_id; review P2-1: the whole-row redaction takes it first; the ids with no live record: an earlier erase's rows
         .all(...(includeLinks ? [] : [JSON.stringify(ids)]), JSON.stringify([...erased])), all = held.map(memoryOperationFromRow), guards = guarded ? ids.map((id) => erasureEntryWriteGuard(this, id, sqliteWithoutEraseDeletes(this.db, all), (key) => this.memoryRecord(key), () => this.db.prepare("SELECT * FROM omega_memory").all().map(memoryFromRow), options)) : [], rows = all
         .filter((op) => {
           const mentioned = sqliteHeldStrings(op); // one walk of the row: only an id it holds can be named by it
-          if (guarded && op.memoryId === undefined && op.kind.startsWith("snapshot.") && (op.before !== undefined || op.after !== undefined)) return false; const other = op.memoryId !== undefined && !erased.has(op.memoryId); if ((other && !guards.every((mayWrite) => mayWrite(op))) || (guarded && op.memoryId !== undefined && ids.includes(op.memoryId) && guards[ids.indexOf(op.memoryId)]?.(op) === false && landed?.has(op.id) !== true && !(op.kind === "record.delete" && op.before === undefined && sqliteEraseDeleteIds(this.db).has(op.id) && sqliteErasedPlace(this.db, op.memoryId) !== undefined))) return false; // OME-69 P1-1: a row of another tenant or scope is not written; OME-69 v3.7 (item 7, b2wn1-sqlite-own-history): the erased id's own rows pass its guard too (another holder's rows, another owner's snapshot); T-1 (r5): another record's own row (Bo's record.put that cites an erased id) is not reduced as a whole; only the embedded copies of the erased id are rewritten in place below; OME-69 v3.8b (V5, T2): an erase reduces no snapshot row that holds a snapshot as a whole (it held other records, and a restore row it nulled reads as one that dropped them); the copies it may write are rewritten in place below, under the snapshot guard
+          if (guarded && op.memoryId === undefined && op.kind.startsWith("snapshot.") && (op.before !== undefined || op.after !== undefined)) return false; const other = op.memoryId !== undefined && !erased.has(op.memoryId); if ((other && !guards.every((mayWrite) => mayWrite(op))) || (guarded && op.memoryId !== undefined && ids.includes(op.memoryId) && guards[ids.indexOf(op.memoryId)]?.(op) === false && landed?.has(op.id) !== true && !(op.kind === "record.delete" && op.before === undefined && sqliteEraseDeleteIds(this.db).has(op.id) && sqliteErasedPlace(this.db, op.memoryId) !== undefined))) return false; // P1-1: a row of another tenant or scope is not written; v3.7 (item 7, b2wn1-sqlite-own-history): the erased id's own rows pass its guard too (another holder's rows, another owner's snapshot); T-1 (r5): another record's own row (Bo's record.put that cites an erased id) is not reduced as a whole; only the embedded copies of the erased id are rewritten in place below; v3.8b (V5, T2): an erase reduces no snapshot row that holds a snapshot as a whole (it held other records, and a restore row it nulled reads as one that dropped them); the copies it may write are rewritten in place below, under the snapshot guard
           if (other && includeLinks && ids.some((id) => mentioned.has(id))) { const cited = sqliteRedactEmbeddedErasedCopies(op, named); if (ids.some((id) => memoryOperationHasErasureContent(cited, id, exempt))) return true; if (cited !== op) cites.push(cited); return false; } // a copy the in-place rewrite cannot reach falls back to the whole-row reduction
           return ids.some((id) => mentioned.has(id) && ((includeLinks && !other) || op.memoryId === id ? memoryOperationHasErasureContent(op, id, exempt) : sqliteSnapshotEntryHoldsRecordContent(op, id))) || sqliteDigestRowToDrop(op, erased, includeLinks, exempt, mentioned);
         }); // the store's own tombstone entries keep their audit fields
@@ -770,7 +654,7 @@ export class SqliteMemoryStore implements MemoryConnector {
     const records = this.filteredRecords(options);
     const blocks = await this.listBlocks(memoryBlockFilterFromProjection(options));
     const links = memoryLinksForSnapshot(await this.listLinks(), records, blocks);
-    const operations = ownField(options, "includeOperations") === false ? [] : memoryOperationsForExport(options, await this.listOperations(), { records, blocks, links }, () => ({ recordIds: sqliteHeldIds(this.db, "omega_memory"), blockIds: sqliteHeldIds(this.db, "omega_memory_blocks"), linkIds: sqliteHeldIds(this.db, "omega_memory_links") })); /* OME-1065: a filtered export carries only its scope's entries */ const erased = ownField(options, "scope") === undefined && ownField(options, "agentId") === undefined && ownField(options, "ownerId") === undefined && ownField(options, "workspaceId") === undefined ? await this.erasedIds() : []; // the erased-id list leaves with an unscoped bundle, as the file store's does: ids only, no content; a listed id cannot be shown to belong to a scoped export's owner
+    const operations = ownField(options, "includeOperations") === false ? [] : memoryOperationsForExport(options, await this.listOperations(), { records, blocks, links }, () => ({ recordIds: sqliteHeldIds(this.db, "omega_memory"), blockIds: sqliteHeldIds(this.db, "omega_memory_blocks"), linkIds: sqliteHeldIds(this.db, "omega_memory_links") })); /* a filtered export carries only its scope's entries */ const erased = ownField(options, "scope") === undefined && ownField(options, "agentId") === undefined && ownField(options, "ownerId") === undefined && ownField(options, "workspaceId") === undefined ? await this.erasedIds() : []; // the erased-id list leaves with an unscoped bundle, as the file store's does: ids only, no content; a listed id cannot be shown to belong to a scoped export's owner
     return createMemorySnapshotBundle({
       snapshot,
       records,
@@ -789,12 +673,12 @@ export class SqliteMemoryStore implements MemoryConnector {
         records: this.listRecordsSync(), blocks: this.listBlocksSync(),
         operations: this.listOperationsSync()
       });
-      const heldBefore = new Map(before.records.length === 0 ? [] : this.listRecordsSync().map((record) => [record.id, record])), relanded = erasureRestoreRelandedIds(heldBefore, bundle.records), placed = erasureRestorePlaces(heldBefore, bundle.records, bundle.operations); /* OME-69 v3.8 H3 (item 3, review #18314 R-5): the ids whose live holder this restore replaces with a record of another place, noted on its snapshot.restore entry as the memory stores do */ this.db.prepare("DELETE FROM omega_memory").run(); rewriteMemoryTextIndexBoundaryKeys(this.db); if (ownField(options, "allowErased") === true) forgetSqliteErasedRecords(this.db, bundle.records, this.tenancy); // allowErased takes the restored ids off the list
+      const heldBefore = new Map(before.records.length === 0 ? [] : this.listRecordsSync().map((record) => [record.id, record])), relanded = erasureRestoreRelandedIds(heldBefore, bundle.records), placed = erasureRestorePlaces(heldBefore, bundle.records, bundle.operations); /* v3.8 H3 (item 3, review #18314 R-5): the ids whose live holder this restore replaces with a record of another place, noted on its snapshot.restore entry as the memory stores do */ this.db.prepare("DELETE FROM omega_memory").run(); rewriteMemoryTextIndexBoundaryKeys(this.db); if (ownField(options, "allowErased") === true) forgetSqliteErasedRecords(this.db, bundle.records, this.tenancy); // allowErased takes the restored ids off the list
       this.db.prepare("DELETE FROM omega_memory_blocks").run();
       this.db.prepare("DELETE FROM omega_memory_links").run();
       let landedLog: ReadonlySet<string> | undefined; if (ownField(options, "replaceOperations") === true) { // the restore's own flag: an inherited one never replaces the log
-        const priorLog = this.db.prepare("SELECT * FROM omega_memory_operations").all().map(memoryOperationFromRow); this.db.prepare("DELETE FROM omega_memory_operations").run(); const carried = sqliteRestoreCarriedIds(priorLog, bundle.operations.map((operation) => rekeyTombstoneAuditEntryIds(stripTombstoneAuditMarks([structuredClone(operation)]), this.tombstoneAuditEntryIdsSync(), () => createId("memop"))[0]!), priorLog.length + before.records.length > 0); // OME-69 v3.8f (V4): the entries this store did not write, held in the store's own column
-        landedLog = priorLog.length + before.records.length > 0 ? carried.ids : new Set(carried.log.map((operation) => operation.id)); for (const operation of carried.log) { // OME-69 v3.8h (R-9): the entries this restore lands (into a store that held nothing: every one)
+        const priorLog = this.db.prepare("SELECT * FROM omega_memory_operations").all().map(memoryOperationFromRow); this.db.prepare("DELETE FROM omega_memory_operations").run(); const carried = sqliteRestoreCarriedIds(priorLog, bundle.operations.map((operation) => rekeyTombstoneAuditEntryIds(stripTombstoneAuditMarks([structuredClone(operation)]), this.tombstoneAuditEntryIdsSync(), () => createId("memop"))[0]!), priorLog.length + before.records.length > 0); // v3.8f (V4): the entries this store did not write, held in the store's own column
+        landedLog = priorLog.length + before.records.length > 0 ? carried.ids : new Set(carried.log.map((operation) => operation.id)); for (const operation of carried.log) { // v3.8h (R-9): the entries this restore lands (into a store that held nothing: every one)
           this.insertMemoryOperation(operation); if (carried.ids.has(operation.id)) this.db.prepare("UPDATE omega_memory_operations SET restore_carried = 1 WHERE id = ?").run(operation.id); // an entry reusing a tombstone audit-entry id gets a fresh one (above); a carried entry is marked in the same transaction
         }
       }
@@ -827,7 +711,7 @@ export class SqliteMemoryStore implements MemoryConnector {
   close(): void {
     this.db.close();
   }
-  /** S4c round 2: see `InMemoryMemoryStore.rewriteHeldTenantIds`; checked before the database is read, rewritten in one transaction. */ async rewriteHeldTenantIds(id: string, targets: MemoryHeldTenantIdTargets, options: MemoryHeldTenantIdRewriteOptions): Promise<MemoryRecord> { checkMemoryHeldTenantIdRewrite(id, targets, options); return this.transaction(() => { const { record, entry } = memoryHeldTenantIdRewrite({ get: (key: string) => this.memoryRecord(key) }, id, targets, options, memoryRecordToJson); this.db.prepare("UPDATE omega_memory SET scope = ?, owner_id = ?, org_id = ?, workspace_id = ?, agent_id = ?, session_id = ?, updated_at = ?, metadata_json = ?, record_json = ? WHERE id = ?").run(record.scope, ownField(record, "ownerId") ?? null, ownField(record, "orgId") ?? null, ownField(record, "workspaceId") ?? null, ownField(record, "agentId") ?? null, ownField(record, "sessionId") ?? null, record.updatedAt, record.metadata === undefined ? null : JSON.stringify(record.metadata), JSON.stringify(record), record.id); this.recordOperation("record.put", entry); return record; }); } /** Ids erased from this store, in the order they were erased (the erased-id list in `omega_memory_erased_ids`). An administrator's call, like `exportSnapshot`. */ async erasedIds(): Promise<readonly string[]> { return this.db.prepare("SELECT id FROM omega_memory_erased_ids GROUP BY id ORDER BY MIN(rowid) ASC").all().map((row) => stringColumn(asRow(row), "id")); } /** Add ids to the erased-id list (for example the ones an imported bundle carries), for every tenant. An id this store holds live is not listed. */ async recordErasedIds(ids: readonly string[]): Promise<void> { const fresh = sqliteErasedIdList(ids, "recordErasedIds"); this.transaction(() => { let absent = false; for (const id of fresh) if (this.memoryRecord(id) === undefined) { recordSqliteErasedId(this.db, id, undefined, true); absent = true; } if (absent) rebuildMemoryTextIndexIfDirty(this.db); /* r5 R-1 (listed id): once per call; a listed id's text leaves no page-boundary key behind a plain delete */ }); } /** Remove ids from the erased-id list, for every tenant: the explicit re-add, after which a restore or import may carry them again. */ async forgetErasedIds(ids: readonly string[]): Promise<void> { const gone = sqliteErasedIdList(ids, "forgetErasedIds"); this.transaction(() => { for (const id of gone) this.db.prepare("DELETE FROM omega_memory_erased_ids WHERE id = ?").run(id); }); } /** The erased ids among `records`, by id and organization (the ids a restore or import of them would bring back). */ async erasedRecordIdsAmong(records: readonly MemoryRecord[]): Promise<readonly string[]> { if (!Array.isArray(records)) throw new TypeError("erasedRecordIdsAmong takes an array of records."); for (const record of records) { memoryCallId(record?.id, "erasedRecordIdsAmong", "record id"); memoryCallId(ownField(record, "orgId"), "erasedRecordIdsAmong", "orgId"); } return sqliteErasedIdsAmong(this.db, records, this.tenancy); } /** An erase of an id with no live record, from a call that may erase any record: the id is listed with one `record.delete` entry that holds no content. */ /** Every listed id that the bundle names and that holds no live record, once each: the ids a restore must keep out of the log, the snapshot entries and the links. */ private erasedIdsWithoutRecord(bundle: MemorySnapshotBundle): string[] { const { erasedIds: _carried, ...elsewhere } = bundle, held = sqliteHeldStrings(elsewhere); /* one walk of the parsed bundle, as the file store's scrub does: the carried list names every id it holds, so it stays out, and an id with a quote or a control character is found as it is */ /* an erased id is scrubbed whatever organization the erase listed or the bundle's records carry: a record id is the table's primary key, so one id is one record in one organization, and the ids come from the list, never from the bundle */ return [...new Set(this.db.prepare("SELECT id FROM omega_memory_erased_ids").all().map((row) => stringColumn(asRow(row), "id")))].filter((id) => held.has(id) && this.memoryRecord(id) === undefined); } /* only the ids the bundle names */ /** Inside the restore transaction: the restored links that touch a listed id are dropped. */ private dropErasedLinks(named: readonly string[]): void { for (const id of named) this.db.prepare("DELETE FROM omega_memory_links WHERE source_id = ? OR target_id = ?").run(id, id); } /** Inside the restore transaction: the ids the bundle carries as erased (`bundle.erasedIds`, from another store's export) join this store's list, for every organization, except an id the restored records hold (the file store's `restoreSnapshot` does the same). */ private listCarriedErasedIds(bundle: MemorySnapshotBundle, options: MemorySnapshotRestoreOptions): void { /* no rebuild here: the restore rebuilt after it emptied the records, which cleared the index-dirty marker, and removes no record after it */ if (this.tenancy === "multi-tenant" && (ownField(options, "identity") !== undefined || ownField(options, "orgId") !== undefined || ownField(options, "actor") === undefined)) return; /* only an administrator's restore (an own actor, no tenant identity or restoring organization) carries ids: the list holds only ids an erase proved the caller owned, or an administrator listed, never a tenant request's or its bundle's */ for (const id of sqliteErasedIdList(ownField(bundle, "erasedIds") ?? [], "restoreSnapshot")) if (this.memoryRecord(id) === undefined) recordSqliteErasedId(this.db, id, undefined, true); } /** Inside the restore transaction, after the restore wrote its entries: a listed id leaves the log entries and snapshot entries (the scrub of an erase, `redactMemoryOperations`). */ private scrubErasedInRestore(named: readonly string[], landed?: ReadonlySet<string>): void { if (named.length > 0) this.scrubSqliteOperationRows(named, { includeLinks: true }, true, landed); /* one pass over the log for the union of the ids; OME-69 v3.8 fold (V5 on the restore path, 0537f419 V5 + fi-sec t51231 ruling): every write goes through the one erase guard and the snapshot guard, the ids' own rows and the copies inside other records' rows alike, so a row of another or an unproven organization, or of an id the store holds no place for, is left and counted */ } private tombstoneAbsentId(id: string, call: ReturnType<typeof memoryAuditedDeleteCall>, opts?: unknown): boolean { if (!memoryDeleteCallMayDelete(call, undefined)) return false; this.transaction(() => { if (this.memoryRecord(id) !== undefined) return; rebuildMemoryTextIndexIfDirty(this.db); /* r5 R-1 (listed id): before the early return for a listed id too */ if (this.db.prepare("SELECT 1 AS present FROM omega_memory_erased_ids WHERE id = ? LIMIT 1").get(id) !== undefined) return; noteErasureOwnDeletePlace(this, id, this.listOperationsSync(), () => this.db.prepare("SELECT * FROM omega_memory").all().map(memoryFromRow), opts); /* OME-69 v3.8 H3 (item 2, fi-security 3a107e45): the place the id's own newest delete gives, noted before this erase logs its own content-free delete (which never places) */ recordSqliteErasedId(this.db, id, undefined, true); const { metadata, ...entry } = memoryDeleteAuditEntry(call); const { deletedCount: _removed, ...kept } = metadata ?? {}; this.recordOperation("record.delete", { ...entry, memoryId: id, metadata: kept }); this.db.prepare("INSERT OR IGNORE INTO omega_memory_erase_delete_ids (id) SELECT id FROM omega_memory_operations WHERE kind = 'record.delete' AND memory_id = ? ORDER BY rowid DESC LIMIT 1").run(id); /* OME-69 v3.8 H3 (item 2): store-held, never from a bundle */ }); this.truncateWal(); return false; }
+  /** S4c round 2: see `InMemoryMemoryStore.rewriteHeldTenantIds`; checked before the database is read, rewritten in one transaction. */ async rewriteHeldTenantIds(id: string, targets: MemoryHeldTenantIdTargets, options: MemoryHeldTenantIdRewriteOptions): Promise<MemoryRecord> { checkMemoryHeldTenantIdRewrite(id, targets, options); return this.transaction(() => { const { record, entry } = memoryHeldTenantIdRewrite({ get: (key: string) => this.memoryRecord(key) }, id, targets, options, memoryRecordToJson); this.db.prepare("UPDATE omega_memory SET scope = ?, owner_id = ?, org_id = ?, workspace_id = ?, agent_id = ?, session_id = ?, updated_at = ?, metadata_json = ?, record_json = ? WHERE id = ?").run(record.scope, ownField(record, "ownerId") ?? null, ownField(record, "orgId") ?? null, ownField(record, "workspaceId") ?? null, ownField(record, "agentId") ?? null, ownField(record, "sessionId") ?? null, record.updatedAt, record.metadata === undefined ? null : JSON.stringify(record.metadata), JSON.stringify(record), record.id); this.recordOperation("record.put", entry); return record; }); } /** Ids erased from this store, in the order they were erased (the erased-id list in `omega_memory_erased_ids`). An administrator's call, like `exportSnapshot`. */ async erasedIds(): Promise<readonly string[]> { return this.db.prepare("SELECT id FROM omega_memory_erased_ids GROUP BY id ORDER BY MIN(rowid) ASC").all().map((row) => stringColumn(asRow(row), "id")); } /** Add ids to the erased-id list (for example the ones an imported bundle carries), for every tenant. An id this store holds live is not listed. */ async recordErasedIds(ids: readonly string[]): Promise<void> { const fresh = sqliteErasedIdList(ids, "recordErasedIds"); this.transaction(() => { let absent = false; for (const id of fresh) if (this.memoryRecord(id) === undefined) { recordSqliteErasedId(this.db, id, undefined, true); absent = true; } if (absent) rebuildMemoryTextIndexIfDirty(this.db); /* r5 R-1 (listed id): once per call; a listed id's text leaves no page-boundary key behind a plain delete */ }); } /** Remove ids from the erased-id list, for every tenant: the explicit re-add, after which a restore or import may carry them again. */ async forgetErasedIds(ids: readonly string[]): Promise<void> { const gone = sqliteErasedIdList(ids, "forgetErasedIds"); this.transaction(() => { for (const id of gone) this.db.prepare("DELETE FROM omega_memory_erased_ids WHERE id = ?").run(id); forgetSqliteErasureCounts(this.db, gone); }); } /** The erased ids among `records`, by id and organization (the ids a restore or import of them would bring back). */ async erasedRecordIdsAmong(records: readonly MemoryRecord[]): Promise<readonly string[]> { if (!Array.isArray(records)) throw new TypeError("erasedRecordIdsAmong takes an array of records."); for (const record of records) { memoryCallId(record?.id, "erasedRecordIdsAmong", "record id"); memoryCallId(ownField(record, "orgId"), "erasedRecordIdsAmong", "orgId"); } return sqliteErasedIdsAmong(this.db, records, this.tenancy); } /** An erase of an id with no live record, from a call that may erase any record: the id is listed with one `record.delete` entry that holds no content. */ /** Every listed id that the bundle names and that holds no live record, once each: the ids a restore must keep out of the log, the snapshot entries and the links. */ private erasedIdsWithoutRecord(bundle: MemorySnapshotBundle): string[] { const { erasedIds: _carried, ...elsewhere } = bundle, held = sqliteHeldStrings(elsewhere); /* one walk of the parsed bundle, as the file store's scrub does: the carried list names every id it holds, so it stays out, and an id with a quote or a control character is found as it is */ /* an erased id is scrubbed whatever organization the erase listed or the bundle's records carry: a record id is the table's primary key, so one id is one record in one organization, and the ids come from the list, never from the bundle */ return [...new Set(this.db.prepare("SELECT id FROM omega_memory_erased_ids").all().map((row) => stringColumn(asRow(row), "id")))].filter((id) => held.has(id) && this.memoryRecord(id) === undefined); } /* only the ids the bundle names */ /** Inside the restore transaction: the restored links that touch a listed id are dropped. */ private dropErasedLinks(named: readonly string[]): void { for (const id of named) this.db.prepare("DELETE FROM omega_memory_links WHERE source_id = ? OR target_id = ?").run(id, id); } /** Inside the restore transaction: the ids the bundle carries as erased (`bundle.erasedIds`, from another store's export) join this store's list, for every organization, except an id the restored records hold (the file store's `restoreSnapshot` does the same). */ private listCarriedErasedIds(bundle: MemorySnapshotBundle, options: MemorySnapshotRestoreOptions): void { /* no rebuild here: the restore rebuilt after it emptied the records, which cleared the index-dirty marker, and removes no record after it */ if (this.tenancy === "multi-tenant" && (ownField(options, "identity") !== undefined || ownField(options, "orgId") !== undefined || ownField(options, "actor") === undefined)) return; /* only an administrator's restore (an own actor, no tenant identity or restoring organization) carries ids: the list holds only ids an erase proved the caller owned, or an administrator listed, never a tenant request's or its bundle's */ for (const id of sqliteErasedIdList(ownField(bundle, "erasedIds") ?? [], "restoreSnapshot")) if (this.memoryRecord(id) === undefined) recordSqliteErasedId(this.db, id, undefined, true); } /** Inside the restore transaction, after the restore wrote its entries: a listed id leaves the log entries and snapshot entries (the scrub of an erase, `redactMemoryOperations`). */ private scrubErasedInRestore(named: readonly string[], landed?: ReadonlySet<string>): void { if (named.length > 0) this.scrubSqliteOperationRows(named, { includeLinks: true }, true, landed); /* one pass over the log for the union of the ids; v3.8 fold (V5 on the restore path, 0537f419 V5 + fi-sec t51231 ruling): every write goes through the one erase guard and the snapshot guard, the ids' own rows and the copies inside other records' rows alike, so a row of another or an unproven organization, or of an id the store holds no place for, is left and counted */ } private async tombstoneAbsentId(id: string, call: ReturnType<typeof memoryAuditedDeleteCall>, opts?: unknown): Promise<boolean> { if (!memoryDeleteCallMayDelete(call, undefined)) return false; let erasedHere = false; this.transaction(() => { if (this.memoryRecord(id) !== undefined) return; rebuildMemoryTextIndexIfDirty(this.db); erasedHere = true; noteSqliteErasureCount(this.db, id); /* r5 R-1 (listed id): before the early return for a listed id too */ if (this.db.prepare("SELECT 1 AS present FROM omega_memory_erased_ids WHERE id = ? LIMIT 1").get(id) !== undefined) return; noteErasureOwnDeletePlace(this, id, this.listOperationsSync(), () => this.db.prepare("SELECT * FROM omega_memory").all().map(memoryFromRow), opts); /* v3.8 H3 (item 2, fi-security 3a107e45): the place the id's own newest delete gives, noted before this erase logs its own content-free delete (which never places) */ recordSqliteErasedId(this.db, id, undefined, true); const { metadata, ...entry } = memoryDeleteAuditEntry(call); const { deletedCount: _removed, ...kept } = metadata ?? {}; this.recordOperation("record.delete", { ...entry, memoryId: id, metadata: kept }); this.db.prepare("INSERT OR IGNORE INTO omega_memory_erase_delete_ids (id) SELECT id FROM omega_memory_operations WHERE kind = 'record.delete' AND memory_id = ? ORDER BY rowid DESC LIMIT 1").run(id); /* v3.8 H3 (item 2): store-held, never from a bundle */ }); this.truncateWal(); if (erasedHere) await notifySqliteErasureListeners(this, id, this.dbPath); return false; }
   private memoryRecord(id: string): MemoryRecord | undefined {
     const row = this.db.prepare("SELECT * FROM omega_memory WHERE id = ?").get(id);
     return row === undefined || row === null ? undefined : memoryFromRow(row);
@@ -1005,7 +889,7 @@ export class SqliteMemoryStore implements MemoryConnector {
       readonly linkId?: string;
       readonly before?: JsonObject;
       readonly after?: JsonObject;
-      readonly metadata?: JsonObject; readonly loggedOrg?: unknown; // OME-69 v3.8 H10: the organization the store stamps beside the entry (its logged_org column), not in its bytes
+      readonly metadata?: JsonObject; readonly loggedOrg?: unknown; // v3.8 H10: the organization the store stamps beside the entry (its logged_org column), not in its bytes
     }
   ): void {
     const metadata = ownField(input, "metadata") ?? operationActorField(input, "metadata"), loggedOrg: unknown = ownField(input, "loggedOrg"), id = createId("memop"); // own fields only (P-POLL PP-46)
@@ -1021,7 +905,7 @@ export class SqliteMemoryStore implements MemoryConnector {
       ...(ownField(input, "before") !== undefined ? { before: ownField(input, "before")! } : {}),
       ...(ownField(input, "after") !== undefined ? { after: ownField(input, "after")! } : {}),
       ...(metadata !== undefined ? { metadata } : {})
-    }); if (typeof loggedOrg === "string" && loggedOrg !== "") this.db.prepare("UPDATE omega_memory_operations SET logged_org = ? WHERE id = ?").run(loggedOrg, id); // OME-69 v3.8 H10 (fi-security H9 ruling 3): the store-side organization of the record the entry logs
+    }); if (typeof loggedOrg === "string" && loggedOrg !== "") this.db.prepare("UPDATE omega_memory_operations SET logged_org = ? WHERE id = ?").run(loggedOrg, id); // v3.8 H10 (fi-security H9 ruling 3): the store-side organization of the record the entry logs
   }
 
   private transaction<T>(body: () => T): T {
@@ -1971,7 +1855,10 @@ export class SqliteOmegaDurableTaskJournalStore implements OmegaDurableTaskJourn
  *
  * Workflow run payloads are kept whole so resume/evidence semantics stay shared
  * with `workflow-runs.ts`; indexed columns make run history, approval queues,
- * and hosted workflow inspection durable across process restarts.
+ * and hosted workflow inspection durable across process restarts. Appended
+ * checkpoints live in `omega_workflow_run_checkpoints`; direct SQL updates or
+ * deletes on `omega_workflow_runs` that bypass this store must clear matching
+ * rows in `omega_workflow_run_checkpoints` too.
  */
 export class SqliteWorkflowRunStore implements WorkflowRunStore {
   private inTransaction = false;
@@ -2000,9 +1887,83 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     return record;
   }
 
+  private hydrateRecord(record: WorkflowRunRecord): WorkflowRunRecord {
+    const cpRows = this.db.prepare(
+      "SELECT payload_json FROM omega_workflow_run_checkpoints WHERE run_id = ? ORDER BY seq ASC"
+    ).all(record.id) as Array<{ payload_json?: unknown }>;
+    if (cpRows.length === 0) return record;
+    let acc: WorkflowRunRecord = record;
+    for (const cpRow of cpRows) {
+      if (typeof cpRow.payload_json !== "string") continue;
+      const entry = JSON.parse(cpRow.payload_json) as Omit<WorkflowRunCheckpointAppend, "workflow" | "input">;
+      acc = applyCheckpointAppendToRecord(acc, {
+        ...entry,
+        workflow: acc.workflow,
+        input: acc.input
+      });
+    }
+    return acc;
+  }
+
   async get(id: string): Promise<WorkflowRunRecord | undefined> {
     const row = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ?").get(id);
-    return row === undefined || row === null ? undefined : workflowRunRecordFromRow(row);
+    return row === undefined || row === null ? undefined : this.hydrateRecord(workflowRunRecordFromRow(row));
+  }
+
+  async appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord> {
+    return this.transaction(() => {
+      const createdAt = entry.createdAt ?? new Date().toISOString();
+      const existingRow = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ?").get(entry.runId);
+      if (existingRow === undefined || existingRow === null || entry.isFirst) {
+        const headerRecord = workflowRunRecord({
+          workflow: entry.workflow,
+          input: entry.input,
+          run: {
+            id: entry.runId,
+            workflowId: entry.workflowId,
+            traceId: entry.traceId,
+            status: entry.status,
+            startedAt: entry.startedAt,
+            endedAt: entry.endedAt,
+            supersteps: entry.supersteps,
+            output: null,
+            steps: [],
+            checkpoints: [],
+            ...(entry.state !== undefined ? { state: entry.state } : {})
+          },
+          createdAt,
+          ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {})
+        });
+        this.saveRecord(headerRecord, false);
+      }
+      const seqRow = this.db.prepare(
+        "SELECT COALESCE(MAX(seq), 0) AS max_seq FROM omega_workflow_run_checkpoints WHERE run_id = ?"
+      ).get(entry.runId) as { max_seq?: number } | undefined;
+      const nextSeq = (typeof seqRow?.max_seq === "number" ? seqRow.max_seq : 0) + 1;
+      const cpPayload = {
+        runId: entry.runId,
+        workflowId: entry.workflowId,
+        traceId: entry.traceId,
+        status: entry.status,
+        startedAt: entry.startedAt,
+        endedAt: entry.endedAt,
+        supersteps: entry.supersteps,
+        createdAt,
+        ...(entry.state !== undefined ? { state: entry.state } : {}),
+        ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {}),
+        ...(entry.maxCheckpoints !== undefined ? { maxCheckpoints: entry.maxCheckpoints } : {}),
+        checkpoint: entry.checkpoint
+      };
+      this.db.prepare(
+        "INSERT OR REPLACE INTO omega_workflow_run_checkpoints (run_id, seq, checkpoint_id, payload_json) VALUES (?, ?, ?, ?)"
+      ).run(entry.runId, nextSeq, entry.checkpoint.id, JSON.stringify(cpPayload));
+      this.db.prepare(
+        "UPDATE omega_workflow_runs SET status = ?, updated_at = ?, ended_at = ?, supersteps = ?, checkpoint_count = checkpoint_count + 1 WHERE id = ?"
+      ).run(entry.status, entry.endedAt, entry.endedAt, entry.supersteps, entry.runId);
+      const base = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ?").get(entry.runId);
+      const baseRec = workflowRunRecordFromRow(base);
+      return this.hydrateRecord(baseRec);
+    });
   }
 
   async listOrdered(query: WorkflowRunListQuery): Promise<WorkflowRunCandidate[]> {
@@ -2037,7 +1998,7 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     build: (current: WorkflowRunRecord | undefined) => WorkflowRunCreate | undefined
   ): WorkflowRunRecord | undefined {
     const row = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ?").get(id);
-    const current = row === undefined || row === null ? undefined : workflowRunRecordFromRow(row);
+    const current = row === undefined || row === null ? undefined : this.hydrateRecord(workflowRunRecordFromRow(row));
     const input = build(current);
     if (input === undefined) return undefined;
     const { run: { id: recordId } } = input;
@@ -2053,7 +2014,7 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     const rows = status === undefined
       ? this.db.prepare("SELECT payload_json FROM omega_workflow_runs ORDER BY created_at ASC, rowid ASC").all()
       : this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE status = ? ORDER BY created_at ASC, rowid ASC").all(status);
-    return rows.map(workflowRunRecordFromRow);
+    return rows.map((row) => this.hydrateRecord(workflowRunRecordFromRow(row)));
   }
 
   async findByMetadata(
@@ -2070,7 +2031,7 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     const rows = this.db.prepare(
       `SELECT payload_json FROM omega_workflow_runs WHERE json_extract(payload_json, '$.metadata.${key}') = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`
     ).all(value, limit);
-    return rows.map(workflowRunRecordFromRow);
+    return rows.map((row) => this.hydrateRecord(workflowRunRecordFromRow(row)));
   }
 
   async listWaitingExpiryCandidates(options?: {
@@ -2096,14 +2057,18 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     const query = workflowThreadQuery(threadId, options);
     // An upsert keeps its rowid, so among runs created in the same millisecond the later first save comes first.
     return this.db.prepare(`SELECT payload_json FROM omega_workflow_runs WHERE json_extract(payload_json, '$.metadata.threadId') = ?
-      ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(query.threadId, query.limit).map(workflowRunRecordFromRow);
+      ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(query.threadId, query.limit).map((row) => this.hydrateRecord(workflowRunRecordFromRow(row)));
   }
 
   async deleteByThread(threadId: string): Promise<WorkflowThreadDeletion> {
     const checked = checkedWorkflowThreadId(threadId);
     return this.transaction(() => {
       const rows = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE json_extract(payload_json, '$.metadata.threadId') = ?").all(checked);
-      const checkpoints = rows.map(workflowRunRecordFromRow).reduce((sum, record) => sum + record.run.checkpoints.length, 0);
+      const hydrated = rows.map((row) => this.hydrateRecord(workflowRunRecordFromRow(row)));
+      const checkpoints = hydrated.reduce((sum, record) => sum + record.run.checkpoints.length, 0);
+      for (const record of hydrated) {
+        this.db.prepare("DELETE FROM omega_workflow_run_checkpoints WHERE run_id = ?").run(record.id);
+      }
       this.db.prepare("DELETE FROM omega_workflow_runs WHERE json_extract(payload_json, '$.metadata.threadId') = ?").run(checked);
       return { runs: rows.length, checkpoints };
     });
@@ -2115,9 +2080,10 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     return this.transaction(() => {
       let removed = 0;
       const rows = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE json_extract(payload_json, '$.metadata.threadId') = ?").all(checked);
-      for (const record of rows.map(workflowRunRecordFromRow)) {
+      for (const record of rows.map((row) => this.hydrateRecord(workflowRunRecordFromRow(row)))) {
         const pruned = prunedWorkflowRunRecord(record, keep);
         if (pruned === undefined) continue;
+        this.db.prepare("DELETE FROM omega_workflow_run_checkpoints WHERE run_id = ?").run(record.id);
         this.db.prepare("UPDATE omega_workflow_runs SET payload_json = ?, checkpoint_count = ? WHERE id = ?")
           .run(JSON.stringify(workflowRunRecordToJson(pruned)), pruned.run.checkpoints.length, record.id);
         removed += record.run.checkpoints.length - pruned.run.checkpoints.length;
@@ -2130,9 +2096,12 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     this.db.close();
   }
 
-  private saveRecord(record: WorkflowRunRecord): void {
+  private saveRecord(record: WorkflowRunRecord, preserveDeltaCheckpoints = false): void {
     const payload = workflowRunRecordToJson(record);
     this.transaction(() => {
+      if (!preserveDeltaCheckpoints) {
+        this.db.prepare("DELETE FROM omega_workflow_run_checkpoints WHERE run_id = ?").run(record.id);
+      }
       this.db
         .prepare(`
           INSERT INTO omega_workflow_runs (
@@ -2588,7 +2557,6 @@ async function openDatabase(
     db.exec("PRAGMA secure_delete = ON;");
     if (databasePath !== ":memory:") {
       db.exec("PRAGMA journal_mode = WAL;");
-      db.exec("PRAGMA synchronous = NORMAL;");
     }
     setupSchema?.(db);
   });
@@ -2632,10 +2600,10 @@ function setupMemorySchema(db: SqliteDatabase): void {
     CREATE INDEX IF NOT EXISTS omega_memory_workspace_idx ON omega_memory(workspace_id);
     CREATE INDEX IF NOT EXISTS omega_memory_agent_idx ON omega_memory(agent_id);
     CREATE INDEX IF NOT EXISTS omega_memory_session_idx ON omega_memory(session_id);
-    CREATE INDEX IF NOT EXISTS omega_memory_session_owner_idx ON omega_memory(session_id, owner_id);
-    CREATE INDEX IF NOT EXISTS omega_memory_kind_idx ON omega_memory(kind);
     CREATE INDEX IF NOT EXISTS omega_memory_scope_session_idx ON omega_memory(scope, session_id);
     CREATE INDEX IF NOT EXISTS omega_memory_meta_session_idx ON omega_memory(json_extract(metadata_json, '$.sessionId'));
+    CREATE INDEX IF NOT EXISTS omega_memory_session_owner_idx ON omega_memory(session_id, owner_id);
+    CREATE INDEX IF NOT EXISTS omega_memory_kind_idx ON omega_memory(kind); CREATE INDEX IF NOT EXISTS omega_memory_scope_session_idx ON omega_memory(scope, session_id); CREATE INDEX IF NOT EXISTS omega_memory_meta_session_idx ON omega_memory(json_extract(metadata_json, '$.sessionId'));
     CREATE INDEX IF NOT EXISTS omega_memory_session_digest_idx ON omega_memory(owner_id, scope) WHERE json_extract(metadata_json, '$.sessionDigest') IS NOT NULL;
     CREATE TABLE IF NOT EXISTS omega_memory_blocks (
       id TEXT PRIMARY KEY,
@@ -2706,7 +2674,7 @@ function setupMemorySchema(db: SqliteDatabase): void {
     /* column already present */
   }
   setupManagedBlockTagIndex(db);
-  try { db.exec("ALTER TABLE omega_memory_operations ADD COLUMN restore_carried INTEGER;"); } catch { /* column already present */ } try { db.exec("ALTER TABLE omega_memory_operations ADD COLUMN logged_org TEXT;"); } catch { /* column already present (OME-69 v3.8 H10: the store-side organization of a record entry) */ } setupMemoryTextIndex(db); // OME-69 v3.8f (V4): the store-held mark of a log row a restore carried in (no bundle or caller reads or writes it)
+  try { db.exec("ALTER TABLE omega_memory_operations ADD COLUMN restore_carried INTEGER;"); } catch { /* column already present */ } try { db.exec("ALTER TABLE omega_memory_operations ADD COLUMN logged_org TEXT;"); } catch { /* column already present (v3.8 H10: the store-side organization of a record entry) */ } setupMemoryTextIndex(db); // v3.8f (V4): the store-held mark of a log row a restore carried in (no bundle or caller reads or writes it)
 }
 
 /**
@@ -2922,6 +2890,13 @@ function setupWorkflowRunSchema(db: SqliteDatabase): void {
     CREATE INDEX IF NOT EXISTS omega_workflow_runs_status_idx ON omega_workflow_runs(status);
     CREATE INDEX IF NOT EXISTS omega_workflow_runs_created_idx ON omega_workflow_runs(created_at);
     CREATE INDEX IF NOT EXISTS omega_workflow_runs_updated_idx ON omega_workflow_runs(updated_at);
+    CREATE TABLE IF NOT EXISTS omega_workflow_run_checkpoints (
+      run_id TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      checkpoint_id TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      PRIMARY KEY (run_id, seq)
+    ) STRICT;
   `);
 }
 
@@ -3838,11 +3813,11 @@ import { verifyOmegaEvidenceIntegrity } from "./evidence-integrity.js";
  * snapshots are left for the link pass, an embedded log entry naming the record keeps only its redaction envelope, and the row's
  * metadata lists the erased id. Returns how many rows it rewrote; a second call finds none.
  */
-function scrubErasedRecordFromSqliteSnapshotEntries(db: SqliteDatabase, memoryIds: readonly string[], mayWrite?: (log: readonly MemoryOperation[], op: MemoryOperation, id: string) => boolean): number { // OME-69 v3.8b (V5): `mayWrite` (an erase's erasureSnapshotEntryWritable) keeps a row that holds another holder's copy
+function scrubErasedRecordFromSqliteSnapshotEntries(db: SqliteDatabase, memoryIds: readonly string[], mayWrite?: (log: readonly MemoryOperation[], op: MemoryOperation, id: string) => boolean): number { // v3.8b (V5): `mayWrite` (an erase's erasureSnapshotEntryWritable) keeps a row that holds another holder's copy
   const update = db.prepare("UPDATE omega_memory_operations SET before_json = ?, after_json = ?, metadata_json = ? WHERE id = ?");
   const all = new Set([...memoryIds, ...sqliteErasedIdsWithoutRecord(db)]); let ids = all; // the ids erased now and the listed ids with no live record: a row an earlier erase left is cleaned by this one; a live record keeps its entries
   let rewritten = 0;
-  const log = db.prepare(`SELECT * FROM omega_memory_operations WHERE kind LIKE 'snapshot.%'${mayWrite === undefined ? "" : " OR memory_id IN (SELECT value FROM json_each(?))"} ORDER BY created_at, rowid`).all(...(mayWrite === undefined ? [] : [JSON.stringify([...all])])).map(memoryOperationFromRow); // OME-69 v3.8b (V5): in log order, with the ids' own rows the guard places a snapshot entry by
+  const log = db.prepare(`SELECT * FROM omega_memory_operations WHERE kind LIKE 'snapshot.%'${mayWrite === undefined ? "" : " OR memory_id IN (SELECT value FROM json_each(?))"} ORDER BY created_at, rowid`).all(...(mayWrite === undefined ? [] : [JSON.stringify([...all])])).map(memoryOperationFromRow); // v3.8b (V5): in log order, with the ids' own rows the guard places a snapshot entry by
   for (const op of log) {
     if (!op.kind.startsWith("snapshot.")) continue; if (mayWrite !== undefined) { const named = sqliteHeldStrings(op); ids = new Set([...all].filter((id) => named.has(id) && mayWrite(log, op, id))); } // a copy of an id this row may not write is left byte-identical and counted
     const hit = new Set<string>();
@@ -3854,7 +3829,7 @@ function scrubErasedRecordFromSqliteSnapshotEntries(db: SqliteDatabase, memoryId
         const named = [...sqliteHeldStrings(object)].find((held) => ids.has(held));
         if (named !== undefined) { hit.add(named); return sqliteRedactedEntry(object); }
       }
-      if ("sourceId" in object || "targetId" in object || "linkId" in object || (typeof object.kind === "string" && object.kind.startsWith("link."))) { if (typeof object.kind === "string" && object.kind.startsWith("link.")) { const named = [...sqliteHeldStrings(object)].find((held) => ids.has(held) && memoryOperationHasErasureContent(object as unknown as MemoryOperation, held)); if (named !== undefined) { hit.add(named); return sqliteRedactedEntry(object); } } const end = [object.sourceId, object.targetId].find((held): held is string => typeof held === "string" && ids.has(held)); if (end !== undefined && typeof object.id === "string" && !("kind" in object && typeof object.kind === "string" && object.kind.startsWith("link."))) { hit.add(end); return { id: object.id, redacted: true }; } return object; } // OME-69 v3.8 fold (item 2): an embedded link entry, and a held link of the bundle, with an end this row may write (that names an id this row may write and holds its content) keeps only its envelope, the link its id, as the whole-row reduction (before v3.8b T2) left them
+      if ("sourceId" in object || "targetId" in object || "linkId" in object || (typeof object.kind === "string" && object.kind.startsWith("link."))) { if (typeof object.kind === "string" && object.kind.startsWith("link.")) { const named = [...sqliteHeldStrings(object)].find((held) => ids.has(held) && memoryOperationHasErasureContent(object as unknown as MemoryOperation, held)); if (named !== undefined) { hit.add(named); return sqliteRedactedEntry(object); } } const end = [object.sourceId, object.targetId].find((held): held is string => typeof held === "string" && ids.has(held)); if (end !== undefined && typeof object.id === "string" && !("kind" in object && typeof object.kind === "string" && object.kind.startsWith("link."))) { hit.add(end); return { id: object.id, redacted: true }; } return object; } // v3.8 fold (item 2): an embedded link entry, and a held link of the bundle, with an end this row may write (that names an id this row may write and holds its content) keeps only its envelope, the link its id, as the whole-row reduction (before v3.8b T2) left them
       if (typeof object.id === "string" && ids.has(object.id) && sqliteHoldsRecordFields(object)) { // a whole record or a version ref (review P3-3: not an object that only holds the id beside a neighbour's data)
         hit.add(object.id);
         return { id: object.id, redacted: true };
@@ -3869,7 +3844,7 @@ function scrubErasedRecordFromSqliteSnapshotEntries(db: SqliteDatabase, memoryId
     let after = op.after === undefined ? undefined : scrub(op.after) as JsonObject;
     let metadata = op.metadata === undefined ? undefined : scrub(op.metadata) as JsonObject;
     const listed = metadata?.erasedRecordIds, erased = Array.isArray(listed) ? listed.filter((id): id is string => typeof id === "string") : [];
-    const covers = hit.size > 0 || erased.some((id) => (op.before === undefined && op.after === undefined ? all : ids).has(id)); // OME-69 v3.8b (V5): a digest-only row holds no copy of any record, so the guard does not narrow it // only a row that covers an erased id is rewritten beyond that id's own share
+    const covers = hit.size > 0 || erased.some((id) => (op.before === undefined && op.after === undefined ? all : ids).has(id)); // v3.8b (V5): a digest-only row holds no copy of any record, so the guard does not narrow it // only a row that covers an erased id is rewritten beyond that id's own share
     let changed = hit.size > 0;
     if (covers) { // a row that covers an erased record keeps no snapshot or bundle fingerprint and no operation chain of it: its own id, fingerprint and chain fields only, never another record's or the caller's data
       const dropped = sqliteDropOwnSnapshotFingerprints(before, after, metadata);
@@ -4057,7 +4032,7 @@ function sqliteHoldsRecordFields(object: Record<string, unknown>): boolean {
  */
 function setupSqliteMemoryErasedSchema(db: SqliteDatabase): void {
   db.exec("CREATE TABLE IF NOT EXISTS omega_memory_erased_ids (id TEXT NOT NULL, org_id TEXT NOT NULL, any_tenant INTEGER NOT NULL, erased_at TEXT NOT NULL, PRIMARY KEY (id, org_id, any_tenant)) STRICT;");
-  db.exec("CREATE TABLE IF NOT EXISTS omega_memory_erased_places (id TEXT NOT NULL PRIMARY KEY, place_json TEXT NOT NULL) STRICT; CREATE TABLE IF NOT EXISTS omega_memory_erase_delete_ids (id TEXT NOT NULL PRIMARY KEY) STRICT;"); /* OME-69 v3.8 H3 (item 2): additive, the ids of the content-free deletes the store logged for an erase of an id with no live record */ // OME-69 v3 F2: the ids and scope of an erased record, written in the erase's transaction; an id erased before this table has no row and is not placed
+  db.exec("CREATE TABLE IF NOT EXISTS omega_memory_erased_places (id TEXT NOT NULL PRIMARY KEY, place_json TEXT NOT NULL) STRICT; CREATE TABLE IF NOT EXISTS omega_memory_erase_delete_ids (id TEXT NOT NULL PRIMARY KEY) STRICT;"); /* v3.8 H3 (item 2): additive, the ids of the content-free deletes the store logged for an erase of an id with no live record */ // v3 F2: the ids and scope of an erased record, written in the erase's transaction; an id erased before this table has no row and is not placed
   db.exec("CREATE TRIGGER IF NOT EXISTS omega_memory_erased_places_drop AFTER DELETE ON omega_memory_erased_ids BEGIN DELETE FROM omega_memory_erased_places WHERE id = OLD.id; END;"); // an id taken off the erased list (the allowErased re-add, forgetErasedIds) leaves its place with it
 }
 
@@ -4109,6 +4084,7 @@ function refuseSqliteErasedIds(db: SqliteDatabase, records: readonly MemoryRecor
 function forgetSqliteErasedRecords(db: SqliteDatabase, records: readonly MemoryRecord[], _tenancy: string): void {
   const forget = db.prepare("DELETE FROM omega_memory_erased_ids WHERE id = ?");
   for (const record of records) forget.run(record.id);
+  forgetSqliteErasureCounts(db, records.map((record) => record.id));
 }
 
 /** Validate a list of ids for the erased list: an array of non-empty strings, each through the one id boundary, copied without repeats. */
@@ -4192,7 +4168,7 @@ function sqliteRefuseNulIds(ids: readonly unknown[], operation: string): void {
 }
 
 /**
- * OME-1065 (the core SQLite store's copy of `@omega/memory`'s, as `matchesProjectionRecord` above is): an `exportSnapshot` given `orgId` or `sessionId` is refused, before the store is read or logged. The export
+ * (the core SQLite store's copy of `@omega/memory`'s, as `matchesProjectionRecord` above is): an `exportSnapshot` given `orgId` or `sessionId` is refused, before the store is read or logged. The export
  * filters records by `scope`, `agentId`, `ownerId` and `workspaceId` only, so such a bundle would carry every
  * organization's (or session's) records and log under the one it names.
  */
@@ -4210,7 +4186,7 @@ function memoryExportIsFiltered(options: MemoryProjectionOptions): boolean {
 }
 
 /**
- * OME-1065: the log entries an `exportSnapshot` carries. With no filter that is the store's whole log, as given. With a
+ * the log entries an `exportSnapshot` carries. With no filter that is the store's whole log, as given. With a
  * filter, an entry is carried only when it belongs to the exported scope, by the records' own admission
  * (`matchesProjectionRecord`, blocks by the block filter):
  * - each record, block or link id it names is one the bundle carries, or one the store does not hold (deleted) whose
@@ -4265,17 +4241,17 @@ function memoryOperationsForExport(
   });
 }
 
-/** Every id a table holds (OME-1065: the ids a filtered export keeps out of its log entries). */
+/** Every id a table holds (the ids a filtered export keeps out of its log entries). */
 function sqliteHeldIds(db: SqliteDatabase, table: "omega_memory" | "omega_memory_blocks" | "omega_memory_links"): string[] {
   return db.prepare(`SELECT id FROM ${table}`).all().map((row) => stringColumn(asRow(row), "id"));
 }
 
-/** OME-69 v3.8f (V4 for restores): the marker the erase guard reads (`erasureImportedEntry`): a non-enumerable symbol, so no JSON, spread or export carries it. */
+/** v3.8f (V4 for restores): the marker the erase guard reads (`erasureImportedEntry`): a non-enumerable symbol, so no JSON, spread or export carries it. */
 const SQLITE_RESTORE_CARRIED = Symbol.for("omega.memory.restore-carried-entry");
 
 /** A row the store marked as carried in by a restore (`restore_carried = 1`) gives an entry the guard treats as unattributable for writes. */
 function sqliteRestoreCarriedMark(row: Record<string, unknown>, operation: MemoryOperation): MemoryOperation {
-  if (row.restore_carried !== null && row.restore_carried !== undefined && row.restore_carried !== 0) Object.defineProperty(operation, SQLITE_RESTORE_CARRIED, { value: true }); markLoggedRowOrg(operation, row.logged_org); // OME-69 v3.8 H10: the organization the store stamped as it logged the row
+  if (row.restore_carried !== null && row.restore_carried !== undefined && row.restore_carried !== 0) Object.defineProperty(operation, SQLITE_RESTORE_CARRIED, { value: true }); markLoggedRowOrg(operation, row.logged_org); // v3.8 H10: the organization the store stamped as it logged the row
   return operation;
 }
 
@@ -4292,7 +4268,7 @@ function sqliteRestoreCarriedIds(prior: readonly MemoryOperation[], log: readonl
 }
 
 /**
- * OME-69 v3.8h (review #18314 R-9): the rows a restore wrote itself, in its own transaction: its `snapshot.restore` row (the last one logged) and
+ * v3.8h (review #18314 R-9): the rows a restore wrote itself, in its own transaction: its `snapshot.restore` row (the last one logged) and
  * the entries it carried in (`carried`: not byte-identical to one of the store's own entries before it; every entry it wrote, into a store that held no
  * log entry and no record). A listed id's erased text never lands in
  * them: the restore's scrub reduces that id's own carried rows and its copies inside the restore's own row. A row the store held before the
@@ -4304,7 +4280,7 @@ function sqliteRestoreLandedRows(db: SqliteDatabase, carried: ReadonlySet<string
 }
 
 /**
- * OME-69 v3.8 H3 (item 2, fi-security 3a107e45 "the SQLite stub delete"): the log `operations` as the erase guards read it, without the content-free
+ * v3.8 H3 (item 2, fi-security 3a107e45 "the SQLite stub delete"): the log `operations` as the erase guards read it, without the content-free
  * `record.delete` rows this store logged itself for an erase of an id with no live record (`tombstoneAbsentId`; ids held in the store's own
  * `omega_memory_erase_delete_ids` table, never read from a bundle). Such a row deleted no record: it is never the newest delete that places an id, and it
  * closes no life, so a stub of it read back after the scrub (or after a reopen) does not turn the record's own honest delete into "another holder's".
@@ -4318,13 +4294,13 @@ function sqliteWithoutEraseDeletes(db: SqliteDatabase, operations: readonly Memo
 function sqliteEraseDeleteIds(db: SqliteDatabase): ReadonlySet<string> {
   return new Set(db.prepare("SELECT id FROM omega_memory_erase_delete_ids").all().map((row) => String((row as { id: unknown }).id)));
 }
-/** OME-69 v3.8 H3 (item 3, R-5): a restore entry's audit metadata plus the ids whose live holder the restore replaced in place (`MEMORY_RESTORE_RELANDED_KEY`, the memory stores' key); unchanged when there are none. */
+/** v3.8 H3 (item 3, R-5): a restore entry's audit metadata plus the ids whose live holder the restore replaced in place (`MEMORY_RESTORE_RELANDED_KEY`, the memory stores' key); unchanged when there are none. */
 function sqliteRestoreRelandedAudit(audit: { readonly metadata?: JsonObject }, relanded: readonly string[]): { readonly metadata?: JsonObject } {
   return relanded.length === 0 ? audit : { ...audit, metadata: { ...(audit.metadata ?? {}), [MEMORY_RESTORE_RELANDED_KEY]: [...relanded] } };
 }
-import { erasureRestorePlaces, erasureRestorePlacesAudit, markLoggedRowOrg } from "@omega/memory/stores"; // OME-69 v3.8 H10 (fi-security H9 ruling 2): the restore entry's own stamp of the places it lands; at the end so that no line above moves
+import { erasureRestorePlaces, erasureRestorePlacesAudit, markLoggedRowOrg } from "@omega/memory/stores"; // v3.8 H10 (fi-security H9 ruling 2): the restore entry's own stamp of the places it lands; at the end so that no line above moves
 
-// OME-1341: the opt-in ingest sequence helpers; imported at the end so that no line above moves.
+// the opt-in ingest sequence helpers; imported at the end so that no line above moves.
 import { maxRecordIngestSeq, withIngestSeq } from "@omega/memory/ingest";
 
 /** The opt-in ingest sequence of one store connection: the last number it gave, and the database `data_version` it last read. */
@@ -4342,4 +4318,249 @@ function claimSqliteIngestSeq(state: SqliteIngestSeqState, version: number, list
   }
   state.next += 1;
   return state.next;
+}
+
+/** Increment the content-free erasure count for `id` inside an active write transaction (lazily creating the table). */
+function noteSqliteErasureCount(db: SqliteDatabase, id: string): void {
+  db.exec("CREATE TABLE IF NOT EXISTS omega_memory_erasure_counts (id TEXT NOT NULL PRIMARY KEY, erase_count INTEGER NOT NULL) STRICT;");
+  db.prepare("INSERT INTO omega_memory_erasure_counts (id, erase_count) VALUES (?, 1) ON CONFLICT(id) DO UPDATE SET erase_count = omega_memory_erasure_counts.erase_count + 1").run(id);
+}
+
+/** Read persisted per-id erasure counts, or an empty map when no erasure count table has been created yet. */
+function sqliteErasureCounts(db: SqliteDatabase): Map<string, number> {
+  const counts = new Map<string, number>();
+  const exists = db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'omega_memory_erasure_counts'").get() !== undefined;
+  if (!exists) return counts;
+  for (const row of db.prepare("SELECT id, erase_count FROM omega_memory_erasure_counts").all()) {
+    const id = stringColumn(asRow(row), "id");
+    const count = Number((row as { erase_count?: unknown }).erase_count);
+    if (Number.isInteger(count) && count >= 1) counts.set(id, count);
+  }
+  return counts;
+}
+
+/** Remove erased-id counts when the corresponding ids are forgotten via allowErased / forgetErasedIds. */
+function forgetSqliteErasureCounts(db: SqliteDatabase, ids: readonly string[]): void {
+  if (ids.length === 0) return;
+  const exists = db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'omega_memory_erasure_counts'").get() !== undefined;
+  if (!exists) return;
+  const del = db.prepare("DELETE FROM omega_memory_erasure_counts WHERE id = ?");
+  for (const id of ids) del.run(id);
+}
+
+/** Notify store, path, and receipt-file erasure listeners sequentially (deferred until enclosing erase finishes). */
+async function notifySqliteErasureListeners(store: object, id: string, dbPath: string | undefined): Promise<void> {
+  const run = async (): Promise<void> => {
+    const errors: unknown[] = [];
+    const storeListeners = (store as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.erasureListeners")];
+    if (storeListeners instanceof Set) {
+      for (const listener of [...storeListeners]) {
+        if (typeof listener === "function") {
+          try { await (listener as (erasedId: string) => unknown)(id); } catch (error) { errors.push(error); }
+        }
+      }
+    }
+    if (dbPath !== undefined) {
+      const resolved = path.resolve(dbPath);
+      const pathMap = (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.pathReceiptScrubbers")];
+      if (pathMap instanceof Map) {
+        const pathListeners = pathMap.get(resolved);
+        if (pathListeners instanceof Set) {
+          for (const listener of [...pathListeners]) {
+            if (typeof listener === "function") {
+              try { await (listener as (erasedId: string) => unknown)(id); } catch (error) { errors.push(error); }
+            }
+          }
+        }
+      }
+      const fileScrubbers = (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.fileErasureScrubbers")];
+      if (fileScrubbers instanceof Set) {
+        for (const scrubber of [...fileScrubbers]) {
+          if (typeof scrubber === "function") {
+            try { await (scrubber as (storePath: string, erasedId: string, receiptKeyStore?: object) => unknown)(resolved, id, store); } catch (error) { errors.push(error); }
+          }
+        }
+      }
+    }
+    if (errors.length > 0) {
+      const flat = errors.flatMap((err) => (err instanceof AggregateError ? err.errors : [err]));
+      const detail = flat.map((err) => (err instanceof Error ? err.message : String(err))).join("; ");
+      const out = new Error(`Failed to scrub erased record from dream receipt(s) after completing the store erase: ${detail}`, { cause: flat[0] });
+      out.name = "DreamReceiptScrubError";
+      Object.assign(out, { code: "MEMORY_DREAM_RECEIPT_SCRUB_FAILED", errors: flat });
+      throw out;
+    }
+  };
+  const enqueue = (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.enqueueDeferredErasureScrub")];
+  if (typeof enqueue === "function" && (enqueue as (task: () => Promise<void>) => boolean)(run)) return;
+  await run();
+}
+
+const SQLITE_MEMORY_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
+
+interface SqliteBoundedQueryInternal {
+  readonly scope?: MemoryScope;
+  readonly sessionId?: string;
+  readonly content?: string;
+  readonly trimmedContent?: string;
+  readonly hasSessionDigest?: boolean;
+  readonly ids?: readonly string[];
+  readonly identity?: MemoryListOptions["identity"];
+  readonly allTenants?: boolean;
+  readonly limit?: number;
+}
+
+function attachSqliteFindLive(store: SqliteMemoryStore, db: SqliteDatabase, tenancy: MemoryTenancy): SqliteMemoryStore {
+  Object.defineProperty(store, SQLITE_MEMORY_FIND_LIVE_SYMBOL, {
+    value: (query: SqliteBoundedQueryInternal) => findLiveSqliteMemoryStore(db, tenancy, query),
+    configurable: true
+  });
+  return store;
+}
+
+const sqliteWriteBurstState = new WeakMap<object, { tail: Promise<void>; sliceStart: number }>();
+
+async function runSqliteWriteCooperatively<T>(store: object, fn: () => T): Promise<T> {
+  let state = sqliteWriteBurstState.get(store);
+  if (state === undefined) {
+    state = { tail: Promise.resolve(), sliceStart: 0 };
+    sqliteWriteBurstState.set(store, state);
+  }
+  const prev = state.tail;
+  let release!: () => void;
+  state.tail = new Promise<void>((resolve) => { release = resolve; });
+  await prev;
+  try {
+    const now = performance.now();
+    if (state.sliceStart === 0) {
+      state.sliceStart = now;
+    } else if (now - state.sliceStart >= 15) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      state.sliceStart = performance.now();
+    }
+    return fn();
+  } finally {
+    release();
+  }
+}
+
+async function findLiveSqliteMemoryStore(
+  db: SqliteDatabase,
+  tenancy: MemoryTenancy,
+  query: SqliteBoundedQueryInternal
+): Promise<MemoryRecord[]> {
+  const scope = ownField(query, "scope");
+  const sessionId = ownField(query, "sessionId");
+  const content = ownField(query, "content");
+  const trimmedContent = ownField(query, "trimmedContent");
+  const hasSessionDigest = ownField(query, "hasSessionDigest");
+  const ids = ownField(query, "ids");
+  const allTenants = ownField(query, "allTenants");
+  const identity = ownField(query, "identity");
+  const limit = ownField(query, "limit");
+  if (sessionId !== undefined) memoryCallId(sessionId, "findLive", "sessionId");
+  if (ids !== undefined) {
+    if (!Array.isArray(ids)) throw new TypeError("A memory findLive expects ids as an array of record ids.");
+    for (const id of ids) memoryCallId(id, "findLive", "record id");
+  }
+  if (content !== undefined && typeof content !== "string") {
+    throw new TypeError("A memory findLive compares content as a string.");
+  }
+  if (trimmedContent !== undefined && typeof trimmedContent !== "string") {
+    throw new TypeError("A memory findLive compares trimmedContent as a string.");
+  }
+  const load = (): MemoryRecord[] => {
+    const filterTrimmed = (records: MemoryRecord[]): MemoryRecord[] =>
+      trimmedContent === undefined
+        ? records
+        : records.filter((record) => typeof record.content === "string" && record.content.trim() === trimmedContent);
+    if (ids !== undefined) {
+      if (ids.length === 0) return [];
+      const rows: Record<string, unknown>[] = [];
+      for (let i = 0; i < ids.length; i += 400) {
+        const chunk = ids.slice(i, i + 400);
+        const placeholders = chunk.map(() => "?").join(", ");
+        const sql = scope === undefined
+          ? `SELECT * FROM omega_memory WHERE id IN (${placeholders}) ORDER BY created_at ASC, rowid ASC`
+          : `SELECT * FROM omega_memory WHERE scope = ? AND id IN (${placeholders}) ORDER BY created_at ASC, rowid ASC`;
+        const params = scope === undefined ? chunk : [scope, ...chunk];
+        rows.push(...(db.prepare(sql).all(...params) as Record<string, unknown>[]));
+      }
+      return filterTrimmed(rows.map(memoryFromRow).filter(memoryRowReadable));
+    }
+    if (sessionId !== undefined) {
+      const extraClauses: string[] = [];
+      const extraParams: unknown[] = [];
+      if (scope !== undefined) {
+        extraClauses.push("scope = ?");
+        extraParams.push(scope);
+      }
+      if (content !== undefined) {
+        extraClauses.push("content = ?");
+        extraParams.push(content);
+      }
+      if (hasSessionDigest === true) {
+        extraClauses.push("json_extract(metadata_json, '$.sessionDigest') IS NOT NULL");
+      }
+      if (identity !== undefined && allTenants !== true) {
+        const orgId = ownField(identity, "orgId");
+        if (tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
+          extraClauses.push("(org_id = ? OR org_id IS NULL OR scope = 'global')");
+          extraParams.push(orgId);
+        }
+      }
+      const extraSql = extraClauses.length > 0 ? ` AND ${extraClauses.join(" AND ")}` : "";
+      const sql =
+        `SELECT * FROM omega_memory WHERE session_id = ?${extraSql} ` +
+        `UNION ALL ` +
+        `SELECT * FROM omega_memory WHERE json_extract(metadata_json, '$.sessionId') = ? AND session_id IS NULL${extraSql}`;
+      const unionParams = [sessionId, ...extraParams, sessionId, ...extraParams];
+      return filterTrimmed(
+        (db.prepare(sql).all(...unionParams) as Record<string, unknown>[]).map(memoryFromRow).filter(memoryRowReadable)
+      );
+    }
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+    if (scope !== undefined) {
+      clauses.push("scope = ?");
+      params.push(scope);
+    }
+    if (content !== undefined) {
+      clauses.push("content = ?");
+      params.push(content);
+    }
+    if (hasSessionDigest === true) {
+      clauses.push("json_extract(metadata_json, '$.sessionDigest') IS NOT NULL");
+    }
+    if (identity !== undefined && allTenants !== true) {
+      const orgId = ownField(identity, "orgId");
+      if (tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
+        clauses.push("(org_id = ? OR org_id IS NULL OR scope = 'global')");
+        params.push(orgId);
+      }
+      const binding = sqliteIdentityBindingClause(identity);
+      if (binding !== undefined) {
+        clauses.push(binding.sql);
+        params.push(...binding.params);
+      }
+      if (hasSessionDigest === true) {
+        const ownerId = ownField(identity, "ownerId");
+        if (typeof ownerId === "string" && ownerId.length > 0) {
+          clauses.push("(owner_id = ? OR owner_id IS NULL)");
+          params.push(ownerId);
+        }
+      }
+    }
+    const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
+    const sql = `SELECT * FROM omega_memory${where} ORDER BY created_at ASC, rowid ASC`;
+    return filterTrimmed(
+      (db.prepare(sql).all(...params) as Record<string, unknown>[]).map(memoryFromRow).filter(memoryRowReadable)
+    );
+  };
+  const opts: MemoryListOptions = {
+    ...(identity !== undefined ? { identity } : {}),
+    ...(allTenants !== undefined ? { allTenants } : {})
+  };
+  const listed = await memoryCallerList(opts, load, tenancy, scope);
+  return limit !== undefined && limit > 0 && listed.length > limit ? listed.slice(0, limit) : listed;
 }

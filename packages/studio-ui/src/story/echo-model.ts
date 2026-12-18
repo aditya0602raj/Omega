@@ -1,4 +1,4 @@
-// Offline echo model identification and real-model switching catalog (OME-1553).
+// Offline echo model identification and real-model switching catalog.
 
 export function isEchoModel(model: string | null | undefined): boolean {
   return typeof model === "string" && model.trim().toLowerCase() === "echo";

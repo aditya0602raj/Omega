@@ -100,7 +100,7 @@ test("the main verify job still runs on Linux", () => {
 const DOCS_GATES = {
   verify: [
     "pnpm verify", "pnpm docs:check", "pnpm docs:generated-check", "pnpm docs:typecheck",
-    "pnpm docs:mcp-test", "pnpm test:rsi-hardening", "pnpm test:sdk-examples", "node --test scripts/python-sdk-removed.test.mjs", "pnpm test:bench",
+    "pnpm docs:mcp-test", "pnpm test:rsi-hardening", "pnpm test:sdk-examples", "node --test scripts/python-sdk-removed.test.mjs", "pnpm test:bench", "pnpm test:tui-harness",
     "pnpm test:dockerignore", "pnpm check:final50", "pnpm check:guide-examples", "pnpm check:rsi-firewall"
   ],
   "docs-examples": [
@@ -232,6 +232,16 @@ test("cli-bundle-update builds install.sh's bundle and runs its real update proo
   assert.match(scope, /^ {10}BUNDLE_BASE: \$\{\{ github\.event\.pull_request\.base\.sha \|\| github\.event\.merge_group\.base_sha \}\}$/m);
   assert.match(bundle, /^ {10}fetch-depth: 0\b/m, "the scope step can reach the base commit");
   assert.doesNotMatch(job("studio-e2e") ?? "", /bundle\.mjs|installer-update-proof/, "the bundle is no longer built inside studio-e2e");
+});
+
+test("cli-bundle-update enforces the blocking per-starter release gate before check-docker-residue", () => {
+  const bundle = job("cli-bundle-update") ?? "";
+  const step = steps(bundle).find((text) => text.includes("scripts/release/starter-release-gate.mjs")) ?? "";
+  assert.ok(step, "cli-bundle-update runs scripts/release/starter-release-gate.mjs");
+  assert.doesNotMatch(step, /continue-on-error/, "starter release gate blocks the job");
+  const gateIdx = step.indexOf("scripts/release/starter-release-gate.mjs");
+  const residueIdx = step.indexOf("scripts/check-docker-residue.mjs --ci");
+  assert.ok(residueIdx > gateIdx, "check-docker-residue.mjs --ci runs after the starter release gate");
 });
 
 test("the cli-bundle-update scope runs on every push and manual run, and on a change to what the bundle is built from; it runs when the change cannot be listed", async () => {

@@ -6,7 +6,7 @@ import { connectStorePath } from "./store.js";
 import { readStoredSecretValues } from "./stored-secret-values.js";
 import { TOKEN_ERROR_BODY_READ_LIMIT, screenedTokenErrorText } from "./token-error-body.js";
 
-// OME-952, fi-security FOUR-SITES-2: the CLI token error body read cap for a response without a stream (text() read
+// fi-security FOUR-SITES-2: the CLI token error body read cap for a response without a stream (text() read
 // whole) sliced the body at 64 KiB before masking it, unlike core's twin (token-endpoint-error-body.ts, which masks the
 // whole text first). The saved connect-store keys are read only when the masked text holds a candidate run (16+ letters
 // and digits), so a saved key whose head is short groups of letters, straddling the cap after a body with no candidate

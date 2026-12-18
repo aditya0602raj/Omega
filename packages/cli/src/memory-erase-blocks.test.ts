@@ -1,4 +1,4 @@
-// OME-1160 (S8): `omega memory erase --blocks` also erases the selected workspace's or user's memory blocks, one
+// (S8): `omega memory erase --blocks` also erases the selected workspace's or user's memory blocks, one
 // verifiablyEraseMemoryBlock receipt per block in the receipt folder, and the trailing line names only what it leaves
 // ("not erased here: chat transcripts"). Without --blocks the command prints the BASE lines. Evidence class: deterministic
 // fixtures through memoryCommand on a FileMemoryStore in a temp folder. Synthetic data only.
@@ -36,7 +36,7 @@ async function run(args: readonly string[]): Promise<{ code: number; stdout: str
   }
 }
 
-describe("omega memory erase --blocks (OME-1160)", () => {
+describe("omega memory erase --blocks", () => {
   it("erases the workspace's records and its blocks, one receipt per block, and leaves another workspace's block", async () => {
     const { file, receipts, dana, ravi, owned } = await seed();
     const result = await run(["erase", "--workspace-id", "dana", "--blocks", "--store", file, "--receipt-dir", receipts]);

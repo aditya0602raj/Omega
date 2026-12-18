@@ -86,7 +86,7 @@ function envKey(phase: ModelStreamStallPhase): string {
 }
 
 /**
- * A provider id safe to print: no URL credentials or query, registered values masked whole BEFORE the cut (OME-589), at
+ * A provider id safe to print: no URL credentials or query, registered values masked whole BEFORE the cut, at
  * most 200 characters. When the mask refuses (a registered value collides with the placeholder), the fixed "unknown"
  * stands in: the raw id is never returned, so neither the envelope's unscrubbed fallback nor a retry listener sees it.
  */
@@ -187,8 +187,13 @@ export class ModelStreamStalledError extends Error implements ModelStreamStalled
 
 /** True for a {@link ModelStreamStalledError}, also one from another copy of `@omega/core` (matched by `code`). */
 export function isModelStreamStalledError(error: unknown): error is ModelStreamStalledError {
-  return error instanceof ModelStreamStalledError
-    || (error instanceof Error && (error as { code?: unknown }).code === MODEL_STREAM_STALLED_ERROR_CODE);
+  if (error instanceof ModelStreamStalledError) return true;
+  if (!(error instanceof Error)) return false;
+  try {
+    return (error as { code?: unknown }).code === MODEL_STREAM_STALLED_ERROR_CODE;
+  } catch {
+    return false;
+  }
 }
 
 /** The first {@link ModelStreamStalledError} on `error` or its `cause` links, if any. */
@@ -198,7 +203,11 @@ export function modelStreamStalledErrorOf(error: unknown): ModelStreamStalledErr
   while (current !== null && typeof current === "object" && !seen.has(current)) {
     if (isModelStreamStalledError(current)) return current;
     seen.add(current);
-    current = (current as { cause?: unknown }).cause;
+    try {
+      current = (current as { cause?: unknown }).cause;
+    } catch {
+      return undefined;
+    }
   }
   return undefined;
 }

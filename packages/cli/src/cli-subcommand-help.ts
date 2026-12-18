@@ -206,7 +206,7 @@ import { RUNS_STATS_HELP_EXAMPLE, RUNS_STATS_HELP_LEAD } from "./runs-stats.js";
 
 /**
  * Top-level commands whose own handler answers `--help` or `-h` anywhere in argv, before it reads a value or writes
- * a file, so `omega init newdir --help` prints init's own page as `omega init -h` does (OME-1033; init-command.ts
+ * a file, so `omega init newdir --help` prints init's own page as `omega init -h` does (init-command.ts
  * initCommand checks the flag first). init has no sub-commands, so every path under it is exempt, including `omega init
  * my-agent --help`, which the reference's example line `omega init my-agent ...` makes a depth-2 path. Every other
  * top-level command with a positional (`omega serve start --help`) gets its reference slice, since its handler can read

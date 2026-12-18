@@ -212,7 +212,7 @@ export function renderFastTopLevelHelp(): string {
     "Getting started:",
     "  omega setup                            connect a model (guided first-run)",
     "  omega chat                             start the terminal chat experience",
-    "  omega login <vendor> --api-key         store a model API key (or pass --key <v>)",
+    "  omega login [<vendor>|--provider <id>]  connect Gateway (--device), OAuth, or API key",
     "  omega auth status                      show configured credentials (no secrets)",
     "  omega doctor                           diagnose your environment",
     "",

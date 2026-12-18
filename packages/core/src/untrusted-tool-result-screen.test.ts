@@ -1,5 +1,5 @@
 /**
- * OME-82 step 1 (RED): the prompt-injection screen over the results of Omega's open-world readers (`fetch_url`,
+ * step 1 (RED): the prompt-injection screen over the results of Omega's open-world readers (`fetch_url`,
  * `web_search`, `web_fetch`, `web_fetch_many`) and MCP tools, as `projectToolResultForModel` hands them to the model.
  *
  * The screen module (`./untrusted-tool-result-screen.js`) is loaded through a guarded dynamic import, so this file
@@ -143,7 +143,7 @@ function leafAt(value: any, depth: number): any {
 
 // ---- Step 1 cases --------------------------------------------------------------------------------------------
 
-describe("untrusted tool-result screen (OME-82 step 1)", () => {
+describe("untrusted tool-result screen (step 1)", () => {
   it("(a) fetch_url: each flagged span in body is replaced by a class marker, the rest kept, with an envelope and taint", async () => {
     const mod = await loadScreen();
     const { tool, output } = await fetchUrlResult(`<p>Welcome.</p> ${PAYLOAD} <p>Bye.</p>`);

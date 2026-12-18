@@ -1,5 +1,6 @@
 import { AGENT_MAILBOX_COMMANDS, renderFamilyHelp } from "./family-command-lines.js";
 import { readFile } from "node:fs/promises";
+import { acknowledgeMailboxWithLockRetry } from "./agent-mailbox-ack-retry.js";
 import {
   FileAgentMailboxStore,
   agentMailboxDeliveryToJson,
@@ -235,15 +236,17 @@ async function agentMailboxAcknowledge(args: string[]): Promise<number> {
   if (hasFlag(args, "--takeover") && takeoverReason === undefined) {
     throw new Error("omega agent-mailbox ack --takeover requires a reason: --takeover-reason \"...\".");
   }
-  const delivery = await new FileAgentMailboxStore(agentMailboxStorePath(args)).acknowledgeDelivery(deliveryId, {
-    by: agentMailboxReference(by, valueAfter(args, "--by-kind")),
-    status: agentMailboxAcknowledgementStatusFromCli(valueAfter(args, "--status") ?? "handled"),
-    ...(valueAfter(args, "--at") !== undefined ? { at: valueAfter(args, "--at")! } : {}),
-    ...(valueAfter(args, "--summary") !== undefined ? { summary: valueAfter(args, "--summary")! } : {}),
-    evidenceRefs: valuesAfter(args, "--evidence-ref"),
-    artifactRefs: valuesAfter(args, "--artifact-ref"),
-    ...(jsonObjectArg(args, "--metadata-json") !== undefined ? { metadata: jsonObjectArg(args, "--metadata-json")! } : {})
-  }, takeoverReason !== undefined ? { takeover: { reason: takeoverReason } } : {});
+  const delivery = await acknowledgeMailboxWithLockRetry(() =>
+    new FileAgentMailboxStore(agentMailboxStorePath(args)).acknowledgeDelivery(deliveryId, {
+      by: agentMailboxReference(by, valueAfter(args, "--by-kind")),
+      status: agentMailboxAcknowledgementStatusFromCli(valueAfter(args, "--status") ?? "handled"),
+      ...(valueAfter(args, "--at") !== undefined ? { at: valueAfter(args, "--at")! } : {}),
+      ...(valueAfter(args, "--summary") !== undefined ? { summary: valueAfter(args, "--summary")! } : {}),
+      evidenceRefs: valuesAfter(args, "--evidence-ref"),
+      artifactRefs: valuesAfter(args, "--artifact-ref"),
+      ...(jsonObjectArg(args, "--metadata-json") !== undefined ? { metadata: jsonObjectArg(args, "--metadata-json")! } : {})
+    }, takeoverReason !== undefined ? { takeover: { reason: takeoverReason } } : {})
+  );
   printAgentMailboxDelivery({ storePath, delivery, json: hasFlag(args, "--json") });
   return delivery.status === "failed" || delivery.status === "blocked" ? (hasFlag(args, "--check") ? 1 : 0) : 0;
 }

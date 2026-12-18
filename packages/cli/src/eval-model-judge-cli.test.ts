@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { main } from "./cli-main.js";
 
-describe("OME-1566 AC4: omega eval --json CLI path with model.judge reports judge usage, cost, and actual model", () => {
+describe("AC4: omega eval --json CLI path with model.judge reports judge usage, cost, and actual model", () => {
   let server: Server;
   let baseUrl: string;
   let workDir: string;

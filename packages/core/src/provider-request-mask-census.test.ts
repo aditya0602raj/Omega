@@ -4,11 +4,11 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-// OME-1307 phase 1 census: every place Core source invokes a model provider's `generate` or `stream` itself (or hands
+// phase 1 census: every place Core source invokes a model provider's `generate` or `stream` itself (or hands
 // its own request to a Core forwarder that does, see FORWARDERS), and whether that request is masked for known
 // credential values. No product code is read at run time; this
 // test parses packages/core/src. A site is keyed by file and callee text, with a count, so an edit that only moves
-// lines does not fail it; the RESULT table of OME-1307 carries the file:line of each site at the time of review.
+// lines does not fail it; the RESULT table of carries the file:line of each site at the time of review.
 const CORE_SRC = fileURLToPath(new URL(".", import.meta.url));
 
 type SiteClass =
@@ -16,7 +16,7 @@ type SiteClass =
   | "masked"
   /** A decorator or wrapper forwards its caller's request; masking is the caller's or the inner transport's. */
   | "pass-through"
-  /** Reviewed: the helper builds and sends its own request without a credential mask. Phase 2 of OME-1307. */
+  /** Reviewed: the helper builds and sends its own request without a credential mask. Phase 2 of. */
   | "reviewed-unmasked"
   /** The receiver is not a model provider (another object whose method is named `generate` or `stream`). */
   | "not-a-provider";
@@ -193,7 +193,7 @@ function callsMask(text: string, name: string): boolean {
   return aliases.some((alias) => new RegExp(`(?<![\\w$.])${alias.replace(/\$/g, "\\$")}\\s*\\(`).test(text));
 }
 
-// The census as reviewed for OME-1307 phase 1: one entry per `file|enclosing|callee` key, with the number of sites.
+// The census as reviewed for phase 1: one entry per `file|enclosing|callee` key, with the number of sites.
 const CENSUS: readonly CensusEntry[] = [
   { site: "adversarial-verify.ts|createModelAdversarialVerifier>verify|options.generate", count: 1, class: "masked", reason: "The model skeptic's injected generate receives its whole prompt masked as one unit: task, claim and transcript entries of every role.", maskedBy: "maskModelSkepticPromptForProvider" },
   { site: "agent-memory-recall.ts|createAgentMemoryRecall>select>generate>invoke|generateModelWithFailureProvenance", count: 1, class: "masked", reason: "Memory selection hands the request it masked to generateModelWithFailureProvenance.", maskedBy: "maskModelRequestForProvider" },
@@ -383,7 +383,7 @@ function siteKey(site: FoundSite): string {
   return `${site.file}|${site.enclosing}|${site.callee}`;
 }
 
-describe("Core provider request mask census (OME-1307)", () => {
+describe("Core provider request mask census", () => {
   it("C01 every provider generate or stream call site and forwarder call in Core source is in the census, with its exact count", () => {
     const { sites } = census();
     const found = new Map<string, FoundSite[]>();

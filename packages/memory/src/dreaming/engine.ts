@@ -9,7 +9,7 @@
  *              optional compactLowValueMemories + snapshot-backed 1-click rollbackDreamCycle)
  */
 
-import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createId, nowIso } from "../internal/id.js";
@@ -38,14 +38,19 @@ import { compactLowValueMemories, type MemoryCompactionReport } from "../mgmt/co
 import { runConsolidationCycle } from "../mgmt/consolidation.js";
 import { buildPreferenceProfile } from "../mgmt/preference-profile.js";
 import { CONSOLIDATED_FROM_KEY, type ConsolidationCycleReport } from "../mgmt/types.js";
-import type {
-  MemorySnapshotBundle,
-  MemorySnapshotExportOptions,
-  MemorySnapshotRestoreOptions,
-  MemoryStore,
-  MemoryVersionSnapshot
+import {
+  createMemorySnapshotBundle,
+  createMemoryVersionSnapshot,
+  type MemoryOperation,
+  type MemorySnapshotBundle,
+  type MemorySnapshotExportOptions,
+  type MemorySnapshotRestoreOptions,
+  type MemoryStore,
+  type MemoryVersionSnapshot
 } from "../stores/memory.js";
 import { createMemoryRecord } from "../stores/memory.js";
+import { memoryErasedDigestBacking, memoryStoreDataKey } from "../stores/memory-audit-digests.js";
+import { MemoryFileKeyError } from "../stores/memory-file-encryption.js";
 import { supportsMemoryTombstones } from "../stores/memory-tombstones.js";
 import {
   createBitemporalEnvelope,
@@ -274,31 +279,10 @@ async function tryCreateLockFile(
 
 const MAX_RETAINED_UNDO_CYCLES = 2;
 const MAX_DREAM_UNDO_BYTES = 4 * 1024 * 1024;
-const MEMORY_ERASURE_LISTENERS_SYMBOL = Symbol.for("omega.memory.erasureListeners");
-const MEMORY_FILE_ERASURE_SCRUBBERS_SYMBOL = Symbol.for("omega.memory.fileErasureScrubbers");
+const MAX_FULL_BUNDLE_RECORDS = 500;
 const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL = Symbol.for("omega.memory.applyDreamRollback");
-const SCRUB_RECEIPT_STORE_SYMBOL = Symbol.for("omega.dream.scrubErasedRecord");
-/** Set on a FileDreamReceiptStore beside a sealed file store: answers the store's own data key (its `exportEncryptionKey`). */
-const DREAM_STORE_KEY_SOURCE_SYMBOL = Symbol.for("omega.dream.storeKeySource");
-
-/** Point `receipts` at `store`'s own data key, when the store has one to export (a sealed FileMemoryStore). */
-function useStoreDataKey(receipts: object, store: unknown): void {
-  const exportKey = store !== null && typeof store === "object" ? (store as { exportEncryptionKey?: unknown }).exportEncryptionKey : undefined;
-  if (typeof exportKey !== "function") return;
-  const source = async (): Promise<string | undefined> => {
-    try {
-      const key: unknown = await (exportKey as () => Promise<unknown>).call(store);
-      return typeof key === "string" ? key : undefined;
-    } catch {
-      return undefined; // a clear-text store has no key yet
-    }
-  };
-  try {
-    Object.defineProperty(receipts, DREAM_STORE_KEY_SOURCE_SYMBOL, { value: source, enumerable: false, configurable: true });
-  } catch {
-    // a frozen receipt store keeps its own key rule
-  }
-}
+const SCRUB_RECEIPT_STORE_SYMBOL = Symbol.for("omega.memory.dreamReceiptStore.scrub");
+const LEGACY_SCRUB_RECEIPT_STORE_SYMBOL = Symbol.for("omega.dream.scrubErasedRecord");
 
 function canonicalRecordSha256(record: MemoryRecord): string {
   const stableStringify = (value: unknown): string => {
@@ -320,56 +304,6 @@ function canonicalRecordSha256(record: MemoryRecord): string {
   return createHash("sha256").update(stableStringify(record)).digest("hex");
 }
 
-function scrubReceiptHeaderForErasedId(receipt: DreamReceipt, erasedId: string): DreamReceipt {
-  const scrubbedAbstractions = receipt.abstractions.map((a) =>
-    a.summaryRecordId === erasedId || a.consolidatedFrom.includes(erasedId)
-      ? { ...a, content: "[redacted]" }
-      : a
-  );
-  const scrubbedLessons = receipt.lessons.map((l) =>
-    l.recordId === erasedId || l.sourceIds.includes(erasedId)
-      ? { ...l, content: "[redacted]" }
-      : l
-  );
-  const scrubbedDiff = receipt.diff.map((d) =>
-    d.recordId === erasedId || d.consolidatedFrom?.includes(erasedId)
-      ? { ...d, summary: "[redacted]" }
-      : d
-  );
-  return {
-    ...receipt,
-    abstractions: scrubbedAbstractions,
-    lessons: scrubbedLessons,
-    diff: scrubbedDiff
-  };
-}
-
-function scrubUndoSnapshotForErasedId(undo: DreamUndoSnapshot, erasedId: string): DreamUndoSnapshot {
-  const priorRecords = undo.priorRecords.filter((r) => r.id !== erasedId);
-  const updatedRecordIds = undo.updatedRecordIds.filter((id) => id !== erasedId);
-  const tombstonedRecordIds = undo.tombstonedRecordIds.filter((id) => id !== erasedId);
-  const purgedRecordIds = undo.purgedRecordIds.filter((id) => id !== erasedId);
-  const addedRecordIds = undo.addedRecordIds.filter((id) => id !== erasedId);
-  let updatedRecordAfterSha256 = undo.updatedRecordAfterSha256;
-  if (updatedRecordAfterSha256 !== undefined && Object.hasOwn(updatedRecordAfterSha256, erasedId)) {
-    const next: Record<string, string> = {};
-    for (const [k, v] of Object.entries(updatedRecordAfterSha256)) {
-      if (k !== erasedId) next[k] = v;
-    }
-    updatedRecordAfterSha256 = next;
-  }
-  const { priorFileBytesBase64: _b, priorBundle: _p, ...rest } = undo;
-  return {
-    ...rest,
-    priorRecords,
-    addedRecordIds,
-    updatedRecordIds,
-    tombstonedRecordIds,
-    purgedRecordIds,
-    ...(updatedRecordAfterSha256 !== undefined ? { updatedRecordAfterSha256 } : {})
-  };
-}
-
 /**
  * Resolve a durable scope for cross-session abstractions and lessons.
  * Never writes scope="session" without a sessionId, and never merges records across conflicting owners.
@@ -383,30 +317,25 @@ function resolveCrossSessionDerivedScope(members: readonly MemoryRecord[]): {
 } | undefined {
   if (members.length === 0) return undefined;
   const lead = members[0]!;
-  const sharedField = (field: "ownerId" | "orgId" | "workspaceId" | "agentId"): string | undefined => {
-    const vals = new Set<string>();
-    for (const m of members) {
-      const v = ownField(m, field);
-      if (typeof v === "string" && v.length > 0) vals.add(v);
-    }
-    if (vals.size !== 1) return undefined;
-    // All members must agree (no mixing defined and undefined for ownerId).
-    const sole = [...vals][0]!;
-    if (field === "ownerId" && members.some((m) => ownField(m, "ownerId") !== sole)) return undefined;
-    return sole;
-  };
+  const orgValues = new Set<string>();
   const ownerValues = new Set<string>();
+  const workspaceValues = new Set<string>();
+  const agentValues = new Set<string>();
   for (const m of members) {
-    const v = ownField(m, "ownerId");
-    if (typeof v === "string" && v.length > 0) ownerValues.add(v);
+    const o = ownField(m, "orgId");
+    if (typeof o === "string" && o.length > 0) orgValues.add(o);
+    const ow = ownField(m, "ownerId");
+    if (typeof ow === "string" && ow.length > 0) ownerValues.add(ow);
+    const ws = ownField(m, "workspaceId");
+    if (typeof ws === "string" && ws.length > 0) workspaceValues.add(ws);
+    const ag = ownField(m, "agentId");
+    if (typeof ag === "string" && ag.length > 0) agentValues.add(ag);
   }
-  if (ownerValues.size > 1) return undefined; // never leak across distinct owners
-
-  const ownerId = sharedField("ownerId");
-  const orgId = sharedField("orgId");
-  const workspaceId = sharedField("workspaceId");
-  const agentId = sharedField("agentId");
-
+  if (orgValues.size > 1 || ownerValues.size > 1) return undefined;
+  const orgId = orgValues.size === 1 ? [...orgValues][0] : undefined;
+  const ownerId = ownerValues.size === 1 ? [...ownerValues][0] : undefined;
+  const workspaceId = workspaceValues.size === 1 ? [...workspaceValues][0] : undefined;
+  const agentId = agentValues.size === 1 ? [...agentValues][0] : undefined;
   if (lead.scope !== "session") {
     return {
       scope: lead.scope,
@@ -416,7 +345,6 @@ function resolveCrossSessionDerivedScope(members: readonly MemoryRecord[]): {
       ...(ownField(lead, "agentId") !== undefined ? { agentId: ownField(lead, "agentId")! } : {})
     };
   }
-  // Session-scoped sources: lift to narrowest shared durable scope; never emit session without sessionId.
   if (ownerId !== undefined) {
     return {
       scope: "user",
@@ -449,12 +377,24 @@ export class InMemoryDreamReceiptStore implements DreamReceiptStore {
   private readonly receipts = new Map<string, DreamReceipt>();
   private readonly order: string[] = [];
 
+  constructor() {
+    const scrub = async (erasedId: string): Promise<void> => {
+      for (const [dreamId, existing] of this.receipts.entries()) {
+        const scrubbed = scrubReceiptForErasedId(existing, erasedId);
+        if (scrubbed !== existing) {
+          this.receipts.set(dreamId, structuredClone(scrubbed));
+        }
+      }
+    };
+    Object.defineProperty(this, SCRUB_RECEIPT_STORE_SYMBOL, { value: scrub });
+    Object.defineProperty(this, LEGACY_SCRUB_RECEIPT_STORE_SYMBOL, { value: scrub });
+  }
+
   async save(receipt: DreamReceipt): Promise<void> {
     if (!this.receipts.has(receipt.dreamId)) {
       this.order.push(receipt.dreamId);
     }
     this.receipts.set(receipt.dreamId, structuredClone(receipt));
-    // Enforce bounded undo retention (keep undo payloads for at most MAX_RETAINED_UNDO_CYCLES).
     let retainedWithUndo = 0;
     for (let i = this.order.length - 1; i >= 0; i -= 1) {
       const id = this.order[i]!;
@@ -481,27 +421,33 @@ export class InMemoryDreamReceiptStore implements DreamReceiptStore {
     }
     return result;
   }
-
-  async [SCRUB_RECEIPT_STORE_SYMBOL](erasedId: string): Promise<void> {
-    for (const [id, item] of this.receipts.entries()) {
-      const scrubbedHeader = scrubReceiptHeaderForErasedId(item, erasedId);
-      const next = scrubbedHeader.undo !== undefined
-        ? { ...scrubbedHeader, undo: scrubUndoSnapshotForErasedId(scrubbedHeader.undo, erasedId) }
-        : scrubbedHeader;
-      this.receipts.set(id, next);
-    }
-  }
 }
 
-const MEMORY_FILE_ENCRYPTION_KEY_SYMBOL = Symbol.for("omega.memory.fileEncryptionKey");
-const dreamReceiptKeyResolverByStore = new WeakMap<FileDreamReceiptStore, () => Promise<Buffer | undefined>>();
-const dreamReceiptKeyResolverByPath = new Map<string, () => Promise<Buffer | undefined>>();
-
-interface FileDreamReceiptStoreKeyOptions {
-  /** Explicit 32-byte data key (raw bytes, base64, or 64-char hex). Takes precedence over `keyFile` and `OMEGA_MEMORY_FILE_KEY`. */
+export interface FileDreamReceiptStoreOptions {
+  /**
+   * Memory store whose data key seals this receipt file (a `FileMemoryStore` or a view over one).
+   * Omitted, or a store with no data key (`encryption: false`, an in-memory store): the file is written as clear text.
+   */
+  readonly keyStore?: object;
+  /** Optional explicit 32-byte key (raw bytes, base64, or 64-char hex). */
   readonly key?: string | Uint8Array;
-  /** Explicit off-box key file path (base64 or hex). Takes precedence over `OMEGA_MEMORY_FILE_KEY`. */
+  /** Optional explicit off-box key file path (base64 or hex). */
   readonly keyFile?: string;
+}
+
+const DREAM_RECEIPTS_SEAL_MARK = "omegaDreamReceiptsEncrypted";
+const DREAM_RECEIPTS_SEAL_LABEL = "omega-memory-dream-receipts/v1";
+const DREAM_RECEIPTS_SEAL_ALGORITHM = "aes-256-gcm";
+const DREAM_RECEIPTS_IV_BYTES = 12;
+const DREAM_RECEIPTS_TAG_BYTES = 16;
+
+interface DreamReceiptsEnvelope {
+  readonly omegaDreamReceiptsEncrypted: 1;
+  readonly alg: typeof DREAM_RECEIPTS_SEAL_ALGORITHM;
+  readonly keyId: string;
+  readonly iv: string;
+  readonly tag: string;
+  readonly data: string;
 }
 
 function decodeDreamKeyMaterial(value: string | Uint8Array): Buffer | undefined {
@@ -519,182 +465,194 @@ function decodeDreamKeyMaterial(value: string | Uint8Array): Buffer | undefined 
   return buf !== undefined && buf.length === 32 ? buf : undefined;
 }
 
-async function readExistingDreamKeyFile(keyPath: string): Promise<Buffer | undefined> {
-  try {
-    const raw = (await readFile(keyPath, "utf8")).trim();
-    return decodeDreamKeyMaterial(raw);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") return undefined;
-    throw error;
-  }
-}
-
-async function loadOrCreateDreamUndoKey(
-  fallbackKeyPath: string,
-  options?: FileDreamReceiptStoreKeyOptions,
-  storeKeyPath?: string
-): Promise<Buffer> {
-  if (options?.key !== undefined) {
-    const decoded = decodeDreamKeyMaterial(options.key);
-    if (decoded === undefined) {
-      throw new Error("Dream receipt encryption key must be 32 bytes (raw bytes, base64, or hex).");
-    }
-    return decoded;
-  }
-  if (options?.keyFile !== undefined) {
-    const existing = await readExistingDreamKeyFile(options.keyFile);
-    if (existing !== undefined) return existing;
-    await mkdir(path.dirname(options.keyFile), { recursive: true });
-    const key = randomBytes(32);
-    const tmp = `${options.keyFile}.${process.pid}.${randomUUID()}.tmp`;
-    await writeFile(tmp, key.toString("base64"), { encoding: "utf8", mode: 0o600 });
-    await rename(tmp, options.keyFile);
-    return key;
-  }
-  const envRaw = process.env["OMEGA_MEMORY_FILE_KEY"];
-  if (typeof envRaw === "string" && envRaw.trim().length > 0) {
-    const decoded = decodeDreamKeyMaterial(envRaw);
-    if (decoded === undefined) {
-      throw new Error("OMEGA_MEMORY_FILE_KEY must be 32 bytes (base64 or hex).");
-    }
-    return decoded;
-  }
-  if (storeKeyPath !== undefined) {
-    const storeKey = await readExistingDreamKeyFile(storeKeyPath);
-    if (storeKey !== undefined) return storeKey;
-  }
-  const existingFallback = await readExistingDreamKeyFile(fallbackKeyPath);
-  if (existingFallback !== undefined) return existingFallback;
-  await mkdir(path.dirname(fallbackKeyPath), { recursive: true });
-  const key = randomBytes(32);
-  const tmp = `${fallbackKeyPath}.${process.pid}.${randomUUID()}.tmp`;
-  await writeFile(tmp, key.toString("base64"), { encoding: "utf8", mode: 0o600 });
-  await rename(tmp, fallbackKeyPath);
-  return key;
-}
-
-function sealDreamUndoJson(json: string, key: Buffer): string {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });
-  const ct = Buffer.concat([cipher.update(json, "utf8"), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  return JSON.stringify({
-    v: 1,
-    alg: "aes-256-gcm",
-    iv: iv.toString("base64"),
-    tag: tag.toString("base64"),
-    ct: ct.toString("base64")
-  });
-}
-
-function unsealDreamUndoJson(sealed: string, key: Buffer): DreamUndoSnapshot | undefined {
-  try {
-    const parsed = JSON.parse(sealed) as { v?: number; iv?: string; tag?: string; ct?: string };
-    if (parsed.v !== 1 || typeof parsed.iv !== "string" || typeof parsed.tag !== "string" || typeof parsed.ct !== "string") {
-      return undefined;
-    }
-    const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(parsed.iv, "base64"), { authTagLength: 16 });
-    decipher.setAuthTag(Buffer.from(parsed.tag, "base64"));
-    const plain = Buffer.concat([decipher.update(Buffer.from(parsed.ct, "base64")), decipher.final()]).toString("utf8");
-    return JSON.parse(plain) as DreamUndoSnapshot;
-  } catch {
-    return undefined;
-  }
-}
-
 function safeUndoFileName(dreamId: string): string {
-  return `${dreamId.replace(/[^a-zA-Z0-9._-]/g, "_")}.undo.enc`;
+  return `${dreamId.replace(/[^A-Za-z0-9._-]/g, "_")}.undo.enc`;
+}
+
+/** The receipt-file key: HMAC-SHA256 of a fixed purpose label under the store's data key, so it is never the data key itself. */
+function dreamReceiptsKey(dataKey: Buffer): Buffer {
+  return createHmac("sha256", dataKey).update(DREAM_RECEIPTS_SEAL_LABEL, "utf8").digest();
+}
+
+function dreamReceiptsKeyId(key: Buffer): string {
+  return createHash("sha256").update(key).digest("hex").slice(0, 16);
+}
+
+function isSealedDreamReceipts(parsed: unknown): parsed is Partial<DreamReceiptsEnvelope> {
+  return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) && Object.hasOwn(parsed, DREAM_RECEIPTS_SEAL_MARK);
+}
+
+function sealDreamReceipts(key: Buffer, plain: string): string {
+  const iv = randomBytes(DREAM_RECEIPTS_IV_BYTES);
+  const cipher = createCipheriv(DREAM_RECEIPTS_SEAL_ALGORITHM, key, iv, { authTagLength: DREAM_RECEIPTS_TAG_BYTES });
+  cipher.setAAD(Buffer.from(DREAM_RECEIPTS_SEAL_LABEL, "utf8"));
+  const data = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
+  const envelope: DreamReceiptsEnvelope = {
+    omegaDreamReceiptsEncrypted: 1,
+    alg: DREAM_RECEIPTS_SEAL_ALGORITHM,
+    keyId: dreamReceiptsKeyId(key),
+    iv: iv.toString("base64"),
+    tag: cipher.getAuthTag().toString("base64"),
+    data: data.toString("base64")
+  };
+  return `${JSON.stringify(envelope)}\n`;
+}
+
+function openDreamReceipts(key: Buffer | undefined, envelope: Partial<DreamReceiptsEnvelope>, filePath: string): string {
+  if (key === undefined) {
+    throw new MemoryFileKeyError("key_missing", "The dream receipt file is sealed and no memory store data key was given to open it.", filePath);
+  }
+  if (envelope.omegaDreamReceiptsEncrypted !== 1 || envelope.alg !== DREAM_RECEIPTS_SEAL_ALGORITHM || typeof envelope.iv !== "string"
+    || typeof envelope.tag !== "string" || typeof envelope.data !== "string" || typeof envelope.keyId !== "string") {
+    throw new MemoryFileKeyError("sealed_damaged", "The sealed dream receipt file is in a shape this release does not read.", filePath);
+  }
+  if (envelope.keyId !== dreamReceiptsKeyId(key)) {
+    throw new MemoryFileKeyError("key_mismatch", "The dream receipt file is sealed with a different key than the memory store's.", filePath);
+  }
+  const iv = Buffer.from(envelope.iv, "base64");
+  const tag = Buffer.from(envelope.tag, "base64");
+  if (iv.length !== DREAM_RECEIPTS_IV_BYTES || tag.length !== DREAM_RECEIPTS_TAG_BYTES) {
+    throw new MemoryFileKeyError("sealed_damaged", "The sealed dream receipt file did not authenticate: its iv or tag has the wrong length.", filePath);
+  }
+  try {
+    const decipher = createDecipheriv(DREAM_RECEIPTS_SEAL_ALGORITHM, key, iv, { authTagLength: DREAM_RECEIPTS_TAG_BYTES });
+    decipher.setAAD(Buffer.from(DREAM_RECEIPTS_SEAL_LABEL, "utf8"));
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(Buffer.from(envelope.data, "base64")), decipher.final()]).toString("utf8");
+  } catch {
+    throw new MemoryFileKeyError("sealed_damaged", "The sealed dream receipt file did not authenticate: it was changed or damaged.", filePath);
+  }
 }
 
 /**
- * Atomic JSON file-backed receipt store.
- * Persists compact header-only receipts in `filePath` so `history()` is O(headers),
- * and stores encrypted per-dream delta undo payloads in `<filePath>.undo/` with bounded retention.
+ * Atomic JSON file-backed receipt store so dream history & rollbacks survive restarts. With a `keyStore` that has a data key
+ * the file (and bounded sidecar undo files) are sealed (AES-256-GCM) under a key derived from that data key; a clear-text
+ * file from an earlier release is still read, and the next save seals it.
  */
+const receiptFileWriteQueues = new Map<string, Promise<unknown>>();
+
+function serializeReceiptFileWork<T>(filePath: string, work: () => Promise<T>): Promise<T> {
+  const prev = receiptFileWriteQueues.get(filePath) ?? Promise.resolve();
+  const next = prev.then(work, work);
+  const settled = next.then(() => undefined, () => undefined);
+  receiptFileWriteQueues.set(filePath, settled);
+  return next.finally(() => {
+    if (receiptFileWriteQueues.get(filePath) === settled) receiptFileWriteQueues.delete(filePath);
+  });
+}
+
 export class FileDreamReceiptStore implements DreamReceiptStore {
   readonly filePath: string;
   private readonly undoDir: string;
-  private readonly undoKeyPath: string;
-  private readonly storeKeyPath?: string;
+  private readonly keyStore: object | undefined;
+  private readonly explicitKey: Buffer | undefined;
+  private readonly explicitKeyFile: string | undefined;
 
-  constructor(filePath: string) {
+  constructor(filePath: string, options: FileDreamReceiptStoreOptions = {}) {
     this.filePath = path.resolve(filePath);
     this.undoDir = `${this.filePath}.undo`;
-    this.undoKeyPath = `${this.filePath}.undo.key`;
-    if (this.filePath.endsWith(".dreams.json")) {
-      this.storeKeyPath = `${this.filePath.slice(0, -".dreams.json".length)}.key`;
-    }
-  }
-
-  /** The key new receipts and undo files are sealed with: the store's own data key when it has one, else the key rule below. */
-  private async resolveKey(): Promise<Buffer> {
-    const storeKeyResolver =
-      dreamReceiptKeyResolverByStore.get(this) ?? dreamReceiptKeyResolverByPath.get(this.filePath);
-    if (storeKeyResolver !== undefined) {
-      const storeKey = await storeKeyResolver();
-      if (storeKey !== undefined && storeKey.length === 32) {
-        return storeKey;
-      }
-    }
-    // A store handed over by the process-wide erasure scrubber (a store opened in another process than the engine).
-    const source = (this as unknown as Record<symbol, (() => Promise<string | undefined>) | undefined>)[DREAM_STORE_KEY_SOURCE_SYMBOL];
-    if (typeof source === "function") {
-      const raw = await source();
-      const decoded = raw === undefined ? undefined : decodeDreamKeyMaterial(raw);
-      if (decoded !== undefined) return decoded;
-    }
-    return loadOrCreateDreamUndoKey(this.undoKeyPath, undefined, this.storeKeyPath);
-  }
-
-  /** Every key a file here may be sealed with: the current one first, then a key file an earlier release or a clear-text store used. */
-  private async readKeys(): Promise<Buffer[]> {
-    const keys = [await this.resolveKey()];
-    for (const keyPath of [this.storeKeyPath, this.undoKeyPath]) {
-      if (keyPath === undefined) continue;
-      const older = await readExistingDreamKeyFile(keyPath).catch(() => undefined);
-      if (older !== undefined && !keys.some((key) => key.equals(older))) keys.push(older);
-    }
-    return keys;
+    const keyStore = ownField(options, "keyStore");
+    this.keyStore = keyStore !== null && typeof keyStore === "object" ? keyStore : undefined;
+    const explicitKeyOpt = ownField(options, "key");
+    this.explicitKey = (typeof explicitKeyOpt === "string" || explicitKeyOpt instanceof Uint8Array)
+      ? decodeDreamKeyMaterial(explicitKeyOpt)
+      : undefined;
+    const explicitKeyFileOpt = ownField(options, "keyFile");
+    this.explicitKeyFile = typeof explicitKeyFileOpt === "string" && explicitKeyFileOpt.trim().length > 0
+      ? path.resolve(explicitKeyFileOpt)
+      : undefined;
+    const scrub = (erasedId: string): Promise<void> =>
+      serializeReceiptFileWork(this.filePath, async () => {
+        const all = await this.readAll();
+        if (all.length === 0) return;
+        let changed = false;
+        const updated: DreamReceipt[] = [];
+        for (const receipt of all) {
+          if (receipt.undo !== undefined) {
+            // Legacy v1.0.x receipt with inline undo: scrub header, strip inline undo, mark non-reversible, and reseal.
+            const scrubbedHeader = scrubReceiptForErasedId(stripUndo(receipt), erasedId);
+            await this.deleteUndoPayload(receipt.dreamId);
+            updated.push({ ...scrubbedHeader, reversible: false });
+            changed = true;
+            continue;
+          }
+          const scrubbedHeader = scrubReceiptForErasedId(receipt, erasedId);
+          if (scrubbedHeader !== receipt) changed = true;
+          updated.push(scrubbedHeader);
+          const sidecarUndo = await this.readUndoPayload(receipt.dreamId);
+          if (sidecarUndo !== undefined) {
+            const scrubbedUndo = scrubUndoSnapshotForErasedId(sidecarUndo, erasedId);
+            if (scrubbedUndo !== sidecarUndo) {
+              await this.writeUndoPayload(receipt.dreamId, scrubbedUndo);
+            }
+          }
+        }
+        if (changed) await this.writeAll(updated);
+      });
+    Object.defineProperty(this, SCRUB_RECEIPT_STORE_SYMBOL, { value: scrub });
+    Object.defineProperty(this, LEGACY_SCRUB_RECEIPT_STORE_SYMBOL, { value: scrub });
   }
 
   private undoFilePath(dreamId: string): string {
     return path.join(this.undoDir, safeUndoFileName(dreamId));
   }
 
-  private async readHeaders(): Promise<DreamReceipt[]> {
-    try {
-      const raw = await readFile(this.filePath, "utf8");
-      const parsed = JSON.parse(raw) as { readonly receipts?: unknown; readonly v?: number; readonly alg?: string; readonly iv?: string; readonly tag?: string; readonly ct?: string };
-      if (parsed.v === 1 && parsed.alg === "aes-256-gcm" && typeof parsed.iv === "string" && typeof parsed.tag === "string" && typeof parsed.ct === "string") {
-        let lastError: unknown;
-        for (const key of await this.readKeys()) {
-          try {
-            const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(parsed.iv, "base64"), { authTagLength: 16 });
-            decipher.setAuthTag(Buffer.from(parsed.tag, "base64"));
-            const plain = Buffer.concat([decipher.update(Buffer.from(parsed.ct, "base64")), decipher.final()]).toString("utf8");
-            const inner = JSON.parse(plain) as { readonly receipts?: unknown };
-            return Array.isArray(inner.receipts) ? (inner.receipts as DreamReceipt[]) : [];
-          } catch (error) {
-            lastError = error; // sealed under an earlier key: try the next one; the next write reseals with the current key
-          }
-        }
-        throw lastError;
+  private async sealKey(): Promise<Buffer | undefined> {
+    if (this.explicitKey !== undefined) return dreamReceiptsKey(this.explicitKey);
+    if (this.explicitKeyFile !== undefined) {
+      try {
+        const raw = (await readFile(this.explicitKeyFile, "utf8")).trim();
+        const decoded = decodeDreamKeyMaterial(raw);
+        if (decoded !== undefined) return dreamReceiptsKey(decoded);
+      } catch {
+        // fall through
       }
-      if (!Array.isArray(parsed.receipts)) return [];
-      return parsed.receipts as DreamReceipt[];
+    }
+    if (this.keyStore !== undefined) {
+      let dataKey: Buffer | undefined;
+      try {
+        dataKey = await memoryStoreDataKey(memoryErasedDigestBacking(this.keyStore)); // through a tenant view to the store that holds the key
+      } catch (error) {
+        if (error instanceof MemoryFileKeyError && error.code === "key_missing") return undefined;
+        throw error;
+      }
+      return dataKey === undefined ? undefined : dreamReceiptsKey(dataKey);
+    }
+    const envRaw = process.env["OMEGA_MEMORY_FILE_KEY"];
+    if (typeof envRaw === "string" && envRaw.trim().length > 0) {
+      const envDecoded = decodeDreamKeyMaterial(envRaw);
+      if (envDecoded !== undefined) return dreamReceiptsKey(envDecoded);
+    }
+    return undefined;
+  }
+
+  private async readAll(): Promise<DreamReceipt[]> {
+    let raw: string;
+    try {
+      raw = await readFile(this.filePath, "utf8");
     } catch (error) {
       const code = (error as NodeJS.ErrnoException | undefined)?.code;
       if (code === "ENOENT") return [];
       throw error;
     }
+    let parsed = JSON.parse(raw) as unknown;
+    if (isSealedDreamReceipts(parsed)) {
+      parsed = JSON.parse(openDreamReceipts(await this.sealKey(), parsed, this.filePath)) as unknown;
+    }
+    const receipts = parsed !== null && typeof parsed === "object" ? (parsed as { readonly receipts?: unknown }).receipts : undefined;
+    return Array.isArray(receipts) ? (receipts as DreamReceipt[]) : [];
   }
 
-  private async writeHeaders(receipts: readonly DreamReceipt[]): Promise<void> {
+  private async writeAll(receipts: readonly DreamReceipt[]): Promise<void> {
     await mkdir(path.dirname(this.filePath), { recursive: true });
-    const key = await this.resolveKey();
     const tmpPath = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
-    const plain = JSON.stringify({ protocol: OMEGA_MEMORY_DREAMING_PROTOCOL, receipts });
-    const body = sealDreamUndoJson(plain, key);
+    const plain = JSON.stringify(
+      { protocol: OMEGA_MEMORY_DREAMING_PROTOCOL, receipts },
+      null,
+      2
+    );
+    const key = await this.sealKey();
+    const body = key === undefined ? plain : sealDreamReceipts(key, plain);
     await writeFile(tmpPath, body, { encoding: "utf8", mode: 0o600 });
     await rename(tmpPath, this.filePath);
   }
@@ -704,26 +662,31 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     if (Buffer.byteLength(plain, "utf8") > MAX_DREAM_UNDO_BYTES) {
       return false;
     }
-    const key = await this.resolveKey();
+    const key = await this.sealKey();
     await mkdir(this.undoDir, { recursive: true });
     const target = this.undoFilePath(dreamId);
     const tmp = `${target}.${process.pid}.${randomUUID()}.tmp`;
-    await writeFile(tmp, sealDreamUndoJson(plain, key), { encoding: "utf8", mode: 0o600 });
+    const body = key === undefined ? plain : sealDreamReceipts(key, plain);
+    await writeFile(tmp, body, { encoding: "utf8", mode: 0o600 });
     await rename(tmp, target);
     return true;
   }
 
   private async readUndoPayload(dreamId: string): Promise<DreamUndoSnapshot | undefined> {
+    const target = this.undoFilePath(dreamId);
+    let raw: string;
     try {
-      const sealed = await readFile(this.undoFilePath(dreamId), "utf8");
-      for (const key of await this.readKeys()) {
-        const undo = unsealDreamUndoJson(sealed, key);
-        if (undo !== undefined) return undo;
-      }
-      return undefined;
-    } catch {
-      return undefined;
+      raw = await readFile(target, "utf8");
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | undefined)?.code;
+      if (code === "ENOENT") return undefined;
+      throw error;
     }
+    let parsed = JSON.parse(raw) as unknown;
+    if (isSealedDreamReceipts(parsed)) {
+      parsed = JSON.parse(openDreamReceipts(await this.sealKey(), parsed, target)) as unknown;
+    }
+    return parsed !== null && typeof parsed === "object" ? (parsed as DreamUndoSnapshot) : undefined;
   }
 
   private async deleteUndoPayload(dreamId: string): Promise<void> {
@@ -731,143 +694,498 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
   }
 
   async save(receipt: DreamReceipt): Promise<void> {
-    const all = await this.readHeaders();
-    // Never write plaintext record content or undo snapshots into the header index file.
-    let header: DreamReceipt = stripUndo(receipt);
-    if (receipt.undo !== undefined && receipt.reversible) {
-      const savedUndo = await this.writeUndoPayload(receipt.dreamId, receipt.undo);
-      if (!savedUndo) {
-        header = { ...header, reversible: false };
-      }
-    } else if (receipt.status === "rolled_back" || !receipt.reversible) {
-      await this.deleteUndoPayload(receipt.dreamId);
-    }
-
-    const index = all.findIndex((item) => item.dreamId === receipt.dreamId);
-    if (index >= 0) {
-      all[index] = header;
-    } else {
-      all.push(header);
-    }
-
-    // Prune undo payloads beyond MAX_RETAINED_UNDO_CYCLES and migrate/strip any legacy v1.0.x inline undo in headers.
-    let retainedUndoCount = 0;
-    for (let i = all.length - 1; i >= 0; i -= 1) {
-      const item = all[i]!;
-      if (item.reversible && item.status === "applied") {
-        retainedUndoCount += 1;
-        if (retainedUndoCount > MAX_RETAINED_UNDO_CYCLES) {
-          await this.deleteUndoPayload(item.dreamId);
-          all[i] = { ...stripUndo(item), reversible: false };
-        } else if (item.undo !== undefined) {
-          const savedLegacy = await this.writeUndoPayload(item.dreamId, item.undo);
-          all[i] = savedLegacy ? stripUndo(item) : { ...stripUndo(item), reversible: false };
+    await serializeReceiptFileWork(this.filePath, async () => {
+      const all = await this.readAll();
+      let header: DreamReceipt = stripUndo(receipt);
+      if (receipt.undo !== undefined && receipt.reversible) {
+        const savedUndo = await this.writeUndoPayload(receipt.dreamId, receipt.undo);
+        if (!savedUndo) {
+          header = { ...header, reversible: false };
         }
-      } else if (item.undo !== undefined) {
-        await this.deleteUndoPayload(item.dreamId);
-        all[i] = stripUndo(item);
+      } else if (receipt.status === "rolled_back" || !receipt.reversible) {
+        await this.deleteUndoPayload(receipt.dreamId);
       }
-    }
-    await this.writeHeaders(all);
+      const index = all.findIndex((item) => item.dreamId === receipt.dreamId);
+      if (index >= 0) {
+        all[index] = header;
+      } else {
+        all.push(header);
+      }
+
+      // Prune undo payloads beyond MAX_RETAINED_UNDO_CYCLES and migrate/strip any legacy v1.0.x inline undo.
+      let retainedUndoCount = 0;
+      for (let i = all.length - 1; i >= 0; i -= 1) {
+        const item = all[i]!;
+        if (item.reversible && item.status === "applied") {
+          retainedUndoCount += 1;
+          if (retainedUndoCount > MAX_RETAINED_UNDO_CYCLES) {
+            await this.deleteUndoPayload(item.dreamId);
+            all[i] = { ...stripUndo(item), reversible: false };
+          } else if (item.undo !== undefined) {
+            const savedLegacy = await this.writeUndoPayload(item.dreamId, item.undo);
+            all[i] = savedLegacy ? stripUndo(item) : { ...stripUndo(item), reversible: false };
+          }
+        } else if (item.undo !== undefined) {
+          await this.deleteUndoPayload(item.dreamId);
+          all[i] = stripUndo(item);
+        }
+      }
+      await this.writeAll(all);
+    });
   }
 
   async get(dreamId: string): Promise<DreamReceipt | undefined> {
-    const all = await this.readHeaders();
+    const all = await this.readAll();
     const found = all.find((item) => item.dreamId === dreamId);
     if (found === undefined) return undefined;
     if (found.undo !== undefined) return found;
-    if (found.reversible) {
-      const undo = await this.readUndoPayload(dreamId);
-      if (undo !== undefined) return { ...found, undo };
-    }
-    return found;
+    if (!found.reversible) return found;
+    const undo = await this.readUndoPayload(dreamId);
+    return undo !== undefined ? { ...found, undo } : found;
   }
 
   async list(limit = 50): Promise<readonly DreamReceipt[]> {
-    const all = await this.readHeaders();
-    return [...all].reverse().slice(0, Math.max(0, limit));
-  }
-
-  async [SCRUB_RECEIPT_STORE_SYMBOL](erasedId: string): Promise<void> {
-    const all = await this.readHeaders();
-    if (all.length === 0) return;
-    let headersChanged = false;
-    const updatedHeaders: DreamReceipt[] = [];
-    for (const item of all) {
-      const scrubbedHeader = scrubReceiptHeaderForErasedId(item, erasedId);
-      if (scrubbedHeader !== item) headersChanged = true;
-      if (scrubbedHeader.undo !== undefined) {
-        // Legacy v1.0.x receipt with inline undo (priorFileBytesBase64/priorBundle/priorRecords):
-        // scrub erased content and strip inline undo out of the header index.
-        headersChanged = true;
-        const scrubbedUndo = scrubUndoSnapshotForErasedId(scrubbedHeader.undo, erasedId);
-        const hadWholeStoreBytes = scrubbedHeader.undo.priorFileBytesBase64 !== undefined || scrubbedHeader.undo.priorBundle !== undefined;
-        if (!hadWholeStoreBytes && scrubbedHeader.reversible && scrubbedHeader.status === "applied") {
-          const saved = await this.writeUndoPayload(scrubbedHeader.dreamId, scrubbedUndo);
-          updatedHeaders.push(saved ? stripUndo(scrubbedHeader) : { ...stripUndo(scrubbedHeader), reversible: false });
-        } else {
-          await this.deleteUndoPayload(scrubbedHeader.dreamId);
-          updatedHeaders.push({ ...stripUndo(scrubbedHeader), reversible: false });
-        }
-      } else {
-        updatedHeaders.push(scrubbedHeader);
-      }
-    }
-    if (headersChanged) {
-      await this.writeHeaders(updatedHeaders);
-    }
-    // Scrub all retained encrypted undo files in undoDir.
-    let files: string[] = [];
-    try {
-      files = await readdir(this.undoDir);
-    } catch {
-      return;
-    }
-    if (files.length === 0) return;
-    const key = await this.resolveKey();
-    const keys = await this.readKeys();
-    for (const file of files) {
-      if (!file.endsWith(".undo.enc")) continue;
-      const fullPath = path.join(this.undoDir, file);
-      try {
-        const sealed = await readFile(fullPath, "utf8");
-        let undo: DreamUndoSnapshot | undefined;
-        for (const candidate of keys) {
-          undo = unsealDreamUndoJson(sealed, candidate);
-          if (undo !== undefined) break;
-        }
-        if (undo === undefined) continue;
-        const scrubbed = scrubUndoSnapshotForErasedId(undo, erasedId);
-        const tmp = `${fullPath}.${process.pid}.${randomUUID()}.tmp`;
-        await writeFile(tmp, sealDreamUndoJson(JSON.stringify(scrubbed), key), { encoding: "utf8", mode: 0o600 });
-        await rename(tmp, fullPath);
-      } catch {
-        // Ignore individual unreadable undo files during erasure sweep.
-      }
-    }
+    const all = await this.readAll();
+    return [...all].reverse().slice(0, Math.max(0, limit)).map((item) => stripUndo(item));
   }
 }
+const MEMORY_ERASURE_LISTENERS_SYMBOL = Symbol.for("omega.memory.erasureListeners");
+const MEMORY_ERASURE_COUNTS_SYMBOL = Symbol.for("omega.memory.erasureCounts");
+const MEMORY_FILE_ERASURE_SCRUBBERS_SYMBOL = Symbol.for("omega.memory.fileErasureScrubbers");
+const MEMORY_PATH_RECEIPT_SCRUBBERS_SYMBOL = Symbol.for("omega.memory.pathReceiptScrubbers");
+const MEMORY_STORE_PATH_SYMBOL = Symbol.for("omega.memory.storePath");
 
-// Register a process-wide file-store erasure scrubber so even a fresh FileMemoryStore calling delete(..., { redactContent: true })
-// scrubs sibling <store>.dreams.json and <store>.dreams.json.undo/ files automatically.
-{
-  const globalHost = globalThis as unknown as Record<symbol, Set<(storePath: string, erasedId: string, memoryStore?: unknown) => void | Promise<void>> | undefined>;
-  let scrubbers = globalHost[MEMORY_FILE_ERASURE_SCRUBBERS_SYMBOL];
-  if (scrubbers === undefined) {
-    scrubbers = new Set();
-    globalHost[MEMORY_FILE_ERASURE_SCRUBBERS_SYMBOL] = scrubbers;
+/** The ids `store`'s erases named (its `erasedIds()`), or none for a store that does not list them. */
+async function storeErasedIds(store: MemoryStore): Promise<ReadonlySet<string>> {
+  let holder: object = store;
+  if (typeof (store as { readonly erasedIds?: unknown }).erasedIds !== "function") holder = memoryErasedDigestBacking(store); // a tenant view: its store's list
+  const list = (holder as { readonly erasedIds?: unknown }).erasedIds;
+  if (typeof list !== "function") return new Set();
+  const ids = (await (list as () => Promise<unknown>).call(holder)) as unknown;
+  return new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : []);
+}
+
+/** Per-id erasure counts exposed by shipped stores (or undefined on custom stores without count tracking). */
+const DREAM_PURGE_SCOPE_SYMBOL = Symbol.for("omega.memory.dreamPurgeScope");
+
+async function runInDreamPurgeScope<T>(store: MemoryStore, work: () => Promise<T>): Promise<T> {
+  let holder: object = store;
+  let runScoped = (holder as unknown as Record<symbol, unknown>)[DREAM_PURGE_SCOPE_SYMBOL];
+  if (typeof runScoped !== "function") {
+    holder = memoryErasedDigestBacking(store);
+    runScoped = (holder as unknown as Record<symbol, unknown>)[DREAM_PURGE_SCOPE_SYMBOL];
   }
-  scrubbers.add(async (storePath: string, erasedId: string, memoryStore?: unknown) => {
-    const receiptPath = `${path.resolve(storePath)}.dreams.json`;
-    try {
-      await stat(receiptPath);
-    } catch {
-      return;
+  return typeof runScoped === "function" ? (runScoped as (fn: () => Promise<T>) => Promise<T>).call(holder, work) : work();
+}
+
+async function storeErasureCounts(store: MemoryStore): Promise<ReadonlyMap<string, number> | undefined> {
+  let holder: object = store;
+  let getter = (holder as unknown as Record<symbol, unknown>)[MEMORY_ERASURE_COUNTS_SYMBOL];
+  if (typeof getter !== "function") {
+    holder = memoryErasedDigestBacking(store);
+    getter = (holder as unknown as Record<symbol, unknown>)[MEMORY_ERASURE_COUNTS_SYMBOL];
+  }
+  if (typeof getter !== "function") return undefined;
+  const counts = await (getter as () => unknown).call(holder);
+  return counts instanceof Map ? (counts as ReadonlyMap<string, number>) : undefined;
+}
+
+/** Backing path of `store` (including SQLite dbPath) without exposing raw JSON file bytes rewrite on non-file stores. */
+function storeBackingPath(store: MemoryStore): string | undefined {
+  let holder: object = store;
+  let raw = (holder as unknown as Record<symbol, unknown>)[MEMORY_STORE_PATH_SYMBOL];
+  if (typeof raw !== "string") {
+    holder = memoryErasedDigestBacking(store);
+    raw = (holder as unknown as Record<symbol, unknown>)[MEMORY_STORE_PATH_SYMBOL];
+  }
+  if (typeof raw === "string" && raw.trim().length > 0 && raw !== ":memory:") return path.resolve(raw);
+  const filePath = (holder as { readonly filePath?: unknown }).filePath;
+  return typeof filePath === "string" && filePath.trim().length > 0 ? path.resolve(filePath) : undefined;
+}
+
+interface StoreScrubRegistry {
+  readonly receiptPaths: Set<string>;
+  readonly memoryStores: Set<WeakRef<DreamReceiptStore>>;
+  readonly refByStore: WeakMap<DreamReceiptStore, WeakRef<DreamReceiptStore>>;
+  readonly listener: (erasedId: string) => Promise<void>;
+}
+
+const storeScrubRegistries = new WeakMap<object, StoreScrubRegistry>();
+
+const memoryReceiptFinalizer = new FinalizationRegistry<{
+  readonly targetRef: WeakRef<object>;
+  readonly ref: WeakRef<DreamReceiptStore>;
+}>(({ targetRef, ref }) => {
+  const target = targetRef.deref();
+  if (target === undefined) return;
+  const registry = storeScrubRegistries.get(target);
+  if (registry === undefined) return;
+  registry.memoryStores.delete(ref);
+  cleanupStoreScrubRegistryIfEmpty(target, registry);
+});
+
+function cleanupStoreScrubRegistryIfEmpty(target: object, registry: StoreScrubRegistry): void {
+  if (registry.receiptPaths.size > 0 || registry.memoryStores.size > 0) return;
+  storeScrubRegistries.delete(target);
+  const set = (target as unknown as Record<symbol, unknown>)[MEMORY_ERASURE_LISTENERS_SYMBOL];
+  if (set instanceof Set) set.delete(registry.listener);
+}
+
+function getOrCreateStoreScrubRegistry(target: object): StoreScrubRegistry {
+  let registry = storeScrubRegistries.get(target);
+  if (registry !== undefined) return registry;
+  const targetRef = new WeakRef(target);
+  const receiptPaths = new Set<string>();
+  const memoryStores = new Set<WeakRef<DreamReceiptStore>>();
+  const refByStore = new WeakMap<DreamReceiptStore, WeakRef<DreamReceiptStore>>();
+  const listener = async (erasedId: string): Promise<void> => {
+    const errors: unknown[] = [];
+    for (const ref of [...memoryStores]) {
+      const storeInstance = ref.deref();
+      if (storeInstance === undefined) {
+        memoryStores.delete(ref);
+        continue;
+      }
+      try {
+        await scrubReceiptStoreForErasedId(storeInstance, erasedId);
+      } catch (error) {
+        errors.push(error);
+      }
     }
-    const store = new FileDreamReceiptStore(receiptPath);
-    useStoreDataKey(store, memoryStore);
-    await store[SCRUB_RECEIPT_STORE_SYMBOL](erasedId);
+    const keyStore = targetRef.deref();
+    for (const receiptPath of [...receiptPaths]) {
+      try {
+        await scrubReceiptFileIfPresent(receiptPath, erasedId, keyStore);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (keyStore !== undefined && registry !== undefined) {
+      cleanupStoreScrubRegistryIfEmpty(keyStore, registry);
+    }
+    if (errors.length === 1) throw errors[0];
+    if (errors.length > 1) {
+      throw new AggregateError(
+        errors,
+        errors.map((err) => (err instanceof Error ? err.message : String(err))).join("; ")
+      );
+    }
+  };
+  registry = { receiptPaths, memoryStores, refByStore, listener };
+  storeScrubRegistries.set(target, registry);
+  const rec = target as unknown as Record<symbol, unknown>;
+  let set = rec[MEMORY_ERASURE_LISTENERS_SYMBOL];
+  if (!(set instanceof Set)) {
+    set = new Set<(erasedId: string) => Promise<void>>();
+    Object.defineProperty(target, MEMORY_ERASURE_LISTENERS_SYMBOL, { value: set });
+  }
+  (set as Set<(erasedId: string) => Promise<void>>).add(listener);
+  return registry;
+}
+
+function registerMemoryReceiptStore(target: object, receiptStore: DreamReceiptStore): void {
+  const registry = getOrCreateStoreScrubRegistry(target);
+  if (registry.refByStore.has(receiptStore)) return;
+  const ref = new WeakRef(receiptStore);
+  registry.refByStore.set(receiptStore, ref);
+  registry.memoryStores.add(ref);
+  memoryReceiptFinalizer.register(receiptStore, { targetRef: new WeakRef(target), ref }, ref);
+}
+
+function unregisterMemoryReceiptStore(target: object, receiptStore: DreamReceiptStore): void {
+  const registry = storeScrubRegistries.get(target);
+  if (registry === undefined) return;
+  const ref = registry.refByStore.get(receiptStore);
+  if (ref === undefined) return;
+  registry.refByStore.delete(receiptStore);
+  registry.memoryStores.delete(ref);
+  memoryReceiptFinalizer.unregister(ref);
+  cleanupStoreScrubRegistryIfEmpty(target, registry);
+}
+
+function registerStoreReceiptFilePath(target: object, receiptPath: string): void {
+  const registry = getOrCreateStoreScrubRegistry(target);
+  registry.receiptPaths.add(path.resolve(receiptPath));
+}
+
+/** Record a non-default receipt file path (string only, no strong ref to any engine or store) beside its store path. */
+function registerPathReceiptFile(storePath: string, receiptPath: string): void {
+  const resolvedStore = path.resolve(storePath);
+  const resolvedReceipt = path.resolve(receiptPath);
+  if (resolvedReceipt === `${resolvedStore}.dreams.json`) return;
+  const g = globalThis as unknown as Record<symbol, unknown>;
+  let map = g[MEMORY_PATH_RECEIPT_SCRUBBERS_SYMBOL];
+  if (!(map instanceof Map)) {
+    map = new Map<string, Set<string>>();
+    Object.defineProperty(globalThis, MEMORY_PATH_RECEIPT_SCRUBBERS_SYMBOL, { value: map });
+  }
+  const typedMap = map as Map<string, Set<string>>;
+  let set = typedMap.get(resolvedStore);
+  if (set === undefined) {
+    set = new Set();
+    typedMap.set(resolvedStore, set);
+  }
+  set.add(resolvedReceipt);
+}
+
+async function scrubReceiptFileIfPresent(receiptPath: string, erasedId: string, keyStore?: object): Promise<void> {
+  try {
+    await stat(receiptPath);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    if (code === "ENOENT") return;
+    throw error;
+  }
+  const receiptStore = new FileDreamReceiptStore(receiptPath, keyStore !== undefined ? { keyStore } : {});
+  await scrubReceiptStoreForErasedId(receiptStore, erasedId);
+}
+
+function registerGlobalFileErasureScrubber(): void {
+  const g = globalThis as unknown as Record<symbol, unknown>;
+  let set = g[MEMORY_FILE_ERASURE_SCRUBBERS_SYMBOL];
+  if (!(set instanceof Set)) {
+    set = new Set<(storeFilePath: string, erasedId: string, keyStore?: object) => Promise<void>>();
+    Object.defineProperty(globalThis, MEMORY_FILE_ERASURE_SCRUBBERS_SYMBOL, { value: set });
+  }
+  const typedSet = set as Set<(storeFilePath: string, erasedId: string, keyStore?: object) => Promise<void>>;
+  const marker = Symbol.for("omega.memory.dreamReceiptFileScrubberRegistered");
+  if ((g[marker] as boolean | undefined) === true) return;
+  Object.defineProperty(globalThis, marker, { value: true });
+  typedSet.add(async (storeFilePath: string, erasedId: string, keyStore?: object): Promise<void> => {
+    const resolved = path.resolve(storeFilePath);
+    if (resolved === ":memory:") return;
+    const candidates = new Set<string>([`${resolved}.dreams.json`]);
+    const pathMap = g[MEMORY_PATH_RECEIPT_SCRUBBERS_SYMBOL];
+    if (pathMap instanceof Map) {
+      const extra = pathMap.get(resolved);
+      if (extra instanceof Set) {
+        for (const entry of extra) {
+          if (typeof entry === "string" && entry.length > 0) candidates.add(entry);
+        }
+      }
+    }
+    const errors: unknown[] = [];
+    for (const receiptPath of candidates) {
+      try {
+        await scrubReceiptFileIfPresent(receiptPath, erasedId, keyStore);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length === 1) throw errors[0];
+    if (errors.length > 1) {
+      throw new AggregateError(
+        errors,
+        errors.map((err) => (err instanceof Error ? err.message : String(err))).join("; ")
+      );
+    }
   });
+}
+
+registerGlobalFileErasureScrubber();
+
+function valueMentionsId(value: unknown, targetId: string): boolean {
+  if (typeof value === "string") return value === targetId;
+  if (Array.isArray(value)) return value.some((item) => valueMentionsId(item, targetId));
+  if (value !== null && typeof value === "object") {
+    return Object.values(value).some((child) => valueMentionsId(child, targetId));
+  }
+  return false;
+}
+
+function operationMentionsErasedId(op: MemoryOperation, erasedId: string): boolean {
+  if (op.memoryId === erasedId) return true;
+  if (op.kind.startsWith("link.") && valueMentionsId(op, erasedId)) return true;
+  if (op.before !== undefined && valueMentionsId(op.before, erasedId)) return true;
+  if (op.after !== undefined && valueMentionsId(op.after, erasedId)) return true;
+  return false;
+}
+
+/**
+ * Scrub `erasedId` out of `bundle`, keeping all remaining records, blocks, and non-referencing links intact
+ * with a recomputed snapshot and bundle fingerprint so rollback can still undo dream changes on remaining records.
+ */
+function withoutErasedRecords(
+  bundle: MemorySnapshotBundle,
+  erased: ReadonlySet<string>,
+  priorErased: ReadonlySet<string>,
+  scrubLinksAndOps = false
+): MemorySnapshotBundle {
+  const dropped = bundle.records.filter((record) => erased.has(record.id)).map((record) => record.id);
+  const droppedLinks = scrubLinksAndOps
+    ? bundle.links.some((link) => erased.has(link.sourceId) || erased.has(link.targetId))
+    : false;
+  const droppedOps = scrubLinksAndOps
+    ? bundle.operations.some((op) => [...erased].some((id) => operationMentionsErasedId(op, id)))
+    : false;
+  const droppedRefs = scrubLinksAndOps
+    ? bundle.snapshot.records.some((ref) => erased.has(ref.id))
+    : false;
+  const existingErased = ownField(bundle, "erasedIds") ?? [];
+  const missingFromErasedList = [...erased].filter((id) => !existingErased.includes(id));
+  if (dropped.length === 0 && !droppedLinks && !droppedOps && !droppedRefs && (!scrubLinksAndOps || missingFromErasedList.length === 0)) {
+    return bundle;
+  }
+  const keep = bundle.records.filter((record) => !erased.has(record.id));
+  const keepLinks = scrubLinksAndOps
+    ? bundle.links.filter((link) => !erased.has(link.sourceId) && !erased.has(link.targetId))
+    : bundle.links;
+  const keepOps = droppedOps
+    ? bundle.operations.filter((op) => ![...erased].some((id) => operationMentionsErasedId(op, id)))
+    : bundle.operations;
+  const nextSnapshot = scrubLinksAndOps
+    ? createMemoryVersionSnapshot({
+        records: keep,
+        blocks: bundle.blocks,
+        operations: keepOps,
+        ...(bundle.snapshot.label !== undefined ? { label: bundle.snapshot.label } : {}),
+        ...(bundle.snapshot.metadata !== undefined ? { metadata: bundle.snapshot.metadata } : {})
+      })
+    : bundle.snapshot;
+  return createMemorySnapshotBundle({
+    snapshot: nextSnapshot,
+    records: keep,
+    blocks: bundle.blocks,
+    links: keepLinks,
+    operations: keepOps,
+    erasedIds: [...new Set([...priorErased, ...dropped, ...(scrubLinksAndOps ? missingFromErasedList : [])])],
+    ...(bundle.metadata !== undefined ? { metadata: bundle.metadata } : {}),
+    includeOperationChain: bundle.operationChain !== undefined
+  });
+}
+
+function scrubUndoSnapshotForErasedId(undo: DreamUndoSnapshot, erasedId: string): DreamUndoSnapshot {
+  const inPriorBundle =
+    undo.priorBundle !== undefined &&
+    (undo.priorBundle.records.some((record) => record.id === erasedId) ||
+      undo.priorBundle.links.some((link) => link.sourceId === erasedId || link.targetId === erasedId) ||
+      undo.priorBundle.snapshot.records.some((ref) => ref.id === erasedId) ||
+      undo.priorBundle.operations.some((op) => operationMentionsErasedId(op, erasedId)));
+  const inPriorRecords = undo.priorRecords.some((record) => record.id === erasedId);
+  const inAdded = undo.addedRecordIds.includes(erasedId);
+  const inUpdated = undo.updatedRecordIds.includes(erasedId);
+  const inTombstoned = undo.tombstonedRecordIds.includes(erasedId);
+  const inPurged = undo.purgedRecordIds.includes(erasedId);
+  const inErasedByDream = undo.erasedByDreamRecordIds?.includes(erasedId) === true;
+  const inCounts = undo.erasedByDreamCounts !== undefined && Object.hasOwn(undo.erasedByDreamCounts, erasedId);
+  const inAfterSha = undo.updatedRecordAfterSha256 !== undefined && Object.hasOwn(undo.updatedRecordAfterSha256, erasedId);
+
+  if (!inPriorBundle && !inPriorRecords && !inAdded && !inUpdated && !inTombstoned && !inPurged && !inErasedByDream && !inCounts && !inAfterSha) {
+    return undo;
+  }
+
+  let nextBundle = undo.priorBundle;
+  if (nextBundle !== undefined) {
+    const existingBundleErased = new Set(ownField(nextBundle, "erasedIds") ?? []);
+    nextBundle = withoutErasedRecords(nextBundle, new Set([erasedId]), existingBundleErased, true);
+  }
+  const nextCounts = undo.erasedByDreamCounts !== undefined && inCounts
+    ? Object.fromEntries(Object.entries(undo.erasedByDreamCounts).filter(([key]) => key !== erasedId))
+    : undo.erasedByDreamCounts;
+  const nextErasedByDream = undo.erasedByDreamRecordIds?.filter((id) => id !== erasedId);
+
+  const { priorFileBytesBase64: _droppedBytes, priorBundle: _oldBundle, ...restUndo } = undo;
+  return {
+    ...restUndo,
+    ...(nextBundle !== undefined ? { priorBundle: nextBundle } : {}),
+    priorRecords: undo.priorRecords.filter((record) => record.id !== erasedId),
+    addedRecordIds: undo.addedRecordIds.filter((id) => id !== erasedId),
+    updatedRecordIds: undo.updatedRecordIds.filter((id) => id !== erasedId),
+    tombstonedRecordIds: undo.tombstonedRecordIds.filter((id) => id !== erasedId),
+    purgedRecordIds: undo.purgedRecordIds.filter((id) => id !== erasedId),
+    ...(nextErasedByDream !== undefined ? { erasedByDreamRecordIds: nextErasedByDream } : {}),
+    ...(nextCounts !== undefined ? { erasedByDreamCounts: nextCounts } : {}),
+    ...(undo.updatedRecordAfterSha256 !== undefined && inAfterSha
+      ? { updatedRecordAfterSha256: Object.fromEntries(Object.entries(undo.updatedRecordAfterSha256).filter(([key]) => key !== erasedId)) }
+      : {})
+  };
+}
+
+function scrubReceiptForErasedId(receipt: DreamReceipt, erasedId: string): DreamReceipt {
+  let changed = false;
+  let nextUndo = receipt.undo;
+  if (nextUndo !== undefined) {
+    const scrubbedUndo = scrubUndoSnapshotForErasedId(nextUndo, erasedId);
+    if (scrubbedUndo !== nextUndo) {
+      nextUndo = scrubbedUndo;
+      changed = true;
+    }
+  }
+
+  const nextAbstractions = (Array.isArray(receipt.abstractions) ? receipt.abstractions : []).map((abs) => {
+    if ((abs.summaryRecordId === erasedId || abs.consolidatedFrom.includes(erasedId)) && abs.content !== "[redacted]") {
+      changed = true;
+      return { ...abs, content: "[redacted]" };
+    }
+    return abs;
+  });
+
+  const nextFlaggedConflicts = (Array.isArray(receipt.flaggedConflicts) ? receipt.flaggedConflicts : []).map((conflict) => {
+    const redactA = conflict.recordAId === erasedId && conflict.recordAContent !== "[redacted]";
+    const redactB = conflict.recordBId === erasedId && conflict.recordBContent !== "[redacted]";
+    if (!redactA && !redactB) return conflict;
+    changed = true;
+    return {
+      ...conflict,
+      ...(redactA ? { recordAContent: "[redacted]" } : {}),
+      ...(redactB ? { recordBContent: "[redacted]" } : {})
+    };
+  });
+
+  const nextResolvedConflicts = (Array.isArray(receipt.resolvedConflicts) ? receipt.resolvedConflicts : []).map((conflict) => {
+    if ((conflict.keepId === erasedId || conflict.supersededId === erasedId) && (conflict.subject !== "[redacted]" || conflict.reason !== "[redacted]")) {
+      changed = true;
+      return { ...conflict, subject: "[redacted]", reason: "[redacted]" };
+    }
+    return conflict;
+  });
+
+  const nextLessons = (Array.isArray(receipt.lessons) ? receipt.lessons : []).map((lesson) => {
+    if ((lesson.recordId === erasedId || lesson.sourceIds.includes(erasedId)) && lesson.content !== "[redacted]") {
+      changed = true;
+      return { ...lesson, content: "[redacted]" };
+    }
+    return lesson;
+  });
+
+  const nextDiff = (Array.isArray(receipt.diff) ? receipt.diff : []).map((entry) => {
+    const touchesErased =
+      entry.recordId === erasedId ||
+      entry.supersededBy === erasedId ||
+      entry.consolidatedFrom?.includes(erasedId) === true;
+    if (touchesErased && entry.summary !== "[redacted]") {
+      changed = true;
+      return { ...entry, summary: "[redacted]" };
+    }
+    return entry;
+  });
+
+  if (!changed) return receipt;
+  return {
+    ...receipt,
+    abstractions: nextAbstractions,
+    flaggedConflicts: nextFlaggedConflicts,
+    resolvedConflicts: nextResolvedConflicts,
+    lessons: nextLessons,
+    diff: nextDiff,
+    ...(nextUndo !== undefined ? { undo: nextUndo } : {})
+  };
+}
+
+async function scrubReceiptStoreForErasedId(receiptStore: DreamReceiptStore, erasedId: string): Promise<void> {
+  const directScrub = (receiptStore as unknown as Record<symbol, unknown>)[SCRUB_RECEIPT_STORE_SYMBOL];
+  if (typeof directScrub === "function") {
+    await (directScrub as (id: string) => Promise<void>).call(receiptStore, erasedId);
+    return;
+  }
+  const all = await receiptStore.list(Number.MAX_SAFE_INTEGER);
+  for (const receipt of all) {
+    const full = (await receiptStore.get(receipt.dreamId)) ?? receipt;
+    const scrubbed = scrubReceiptForErasedId(full, erasedId);
+    if (scrubbed !== full) {
+      await receiptStore.save(scrubbed);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1162,6 +1480,7 @@ export class DreamingEngine {
   readonly receiptStore: DreamReceiptStore;
   readonly storeFilePath?: string;
   readonly stateDir?: string;
+  private ownedInMemoryReceiptStore: DreamReceiptStore | undefined;
 
   constructor(options: DreamingEngineOptions) {
     this.store = options.store;
@@ -1175,32 +1494,37 @@ export class DreamingEngine {
     if (options.receiptStore !== undefined) {
       this.receiptStore = options.receiptStore;
     } else if (this.storeFilePath !== undefined) {
-      this.receiptStore = new FileDreamReceiptStore(`${this.storeFilePath}.dreams.json`);
+      this.receiptStore = new FileDreamReceiptStore(`${this.storeFilePath}.dreams.json`, { keyStore: this.store });
     } else if (this.stateDir !== undefined) {
-      this.receiptStore = new FileDreamReceiptStore(path.join(this.stateDir, "memory-dreams.json"));
+      this.receiptStore = new FileDreamReceiptStore(path.join(this.stateDir, "memory-dreams.json"), { keyStore: this.store });
     } else {
-      this.receiptStore = new InMemoryDreamReceiptStore();
+      const created = new InMemoryDreamReceiptStore();
+      this.receiptStore = created;
+      this.ownedInMemoryReceiptStore = created;
     }
-    const storeKeyFn = (this.store as unknown as Record<symbol, ((create?: boolean) => Promise<Buffer | undefined>) | undefined>)[MEMORY_FILE_ENCRYPTION_KEY_SYMBOL];
-    if (typeof storeKeyFn === "function" && this.receiptStore instanceof FileDreamReceiptStore) {
-      const resolver = () => storeKeyFn.call(this.store, true);
-      dreamReceiptKeyResolverByStore.set(this.receiptStore, resolver);
-      dreamReceiptKeyResolverByPath.set(this.receiptStore.filePath, resolver);
-    }
-    const scrubFn = (this.receiptStore as unknown as Record<symbol, ((id: string) => Promise<void>) | undefined>)[SCRUB_RECEIPT_STORE_SYMBOL];
-    if (typeof scrubFn === "function") {
-      const host = this.store as unknown as Record<symbol, Set<(id: string) => void | Promise<void>> | undefined>;
-      let listeners = host[MEMORY_ERASURE_LISTENERS_SYMBOL];
-      if (listeners === undefined) {
-        listeners = new Set();
-        try {
-          Object.defineProperty(this.store, MEMORY_ERASURE_LISTENERS_SYMBOL, { value: listeners, enumerable: false, configurable: true });
-        } catch {
-          listeners = undefined;
-        }
+    const backing = memoryErasedDigestBacking(this.store);
+    const backingPath = this.storeFilePath ?? storeBackingPath(this.store);
+    if (this.receiptStore instanceof FileDreamReceiptStore) {
+      if (backingPath !== undefined) {
+        registerPathReceiptFile(backingPath, this.receiptStore.filePath);
+      } else {
+        registerStoreReceiptFilePath(this.store, this.receiptStore.filePath);
+        if (backing !== this.store) registerStoreReceiptFilePath(backing, this.receiptStore.filePath);
       }
-      listeners?.add((erasedId: string) => scrubFn.call(this.receiptStore, erasedId));
+    } else {
+      registerMemoryReceiptStore(this.store, this.receiptStore);
+      if (backing !== this.store) registerMemoryReceiptStore(backing, this.receiptStore);
     }
+  }
+
+  /** Detach this engine's owned in-memory receipt scrubber from its store (idempotent). */
+  dispose(): void {
+    const owned = this.ownedInMemoryReceiptStore;
+    if (owned === undefined) return;
+    this.ownedInMemoryReceiptStore = undefined;
+    unregisterMemoryReceiptStore(this.store, owned);
+    const backing = memoryErasedDigestBacking(this.store);
+    if (backing !== this.store) unregisterMemoryReceiptStore(backing, owned);
   }
 
   /** Return the active dream id if a cycle is currently running on this store. */
@@ -1216,7 +1540,15 @@ export class DreamingEngine {
   /** List persisted dream receipts (newest first), optionally stripping heavy undo payloads. */
   async history(options: { readonly limit?: number; readonly includeUndo?: boolean } = {}): Promise<readonly DreamReceipt[]> {
     const items = await this.receiptStore.list(options.limit ?? 50);
-    if (options.includeUndo === true) return items;
+    if (options.includeUndo === true) {
+      return Promise.all(
+        items.map(async (receipt) =>
+          receipt.undo !== undefined || !receipt.reversible
+            ? receipt
+            : (await this.receiptStore.get(receipt.dreamId)) ?? receipt
+        )
+      );
+    }
     return items.map((receipt) => stripUndo(receipt));
   }
 
@@ -1275,23 +1607,40 @@ export class DreamingEngine {
       const beforeTokenEstimate = beforeAllRecords.reduce((sum, r) => sum + recordTokenEstimate(r), 0);
       const priorStateSha256 = computeRecordsStateSha256(await this.listAllRecords(undefined));
 
+      const priorRecordsFull = dryRun ? [] : (await this.listAllRecords(undefined)).map((r) => structuredClone(r));
+      const captureFullBundle = !dryRun && priorRecordsFull.length <= MAX_FULL_BUNDLE_RECORDS;
+      let priorBundle: MemorySnapshotBundle | undefined;
       let priorFileSha256: string | undefined;
-      if (!dryRun && storeFilePath !== undefined) {
-        try {
-          const bytes = await readFile(storeFilePath);
-          priorFileSha256 = sha256Buffer(bytes);
-        } catch {
-          // File may not exist yet if store has not written to disk.
+      let priorFileBytesBase64: string | undefined;
+      if (!dryRun) {
+        if (storeFilePath !== undefined) {
+          try {
+            const bytes = await readFile(storeFilePath);
+            priorFileSha256 = sha256Buffer(bytes);
+            if (captureFullBundle && bytes.length <= MAX_DREAM_UNDO_BYTES / 2) {
+              priorFileBytesBase64 = bytes.toString("base64");
+            }
+          } catch {
+            // File may not exist yet if store has not written to disk.
+          }
+        }
+        if (captureFullBundle && supportsSnapshots(this.store)) {
+          priorBundle = await this.store.exportSnapshot({
+            label: `pre-dream:${dreamId}`,
+            includeOperations: false
+          });
         }
       }
 
       const beforeById = new Map<string, MemoryRecord>(
         dryRun ? [] : beforeAllRecords.map((r) => [r.id, structuredClone(r)])
       );
+      const beforeErasedIds = dryRun ? new Set<string>() : await storeErasedIds(this.store);
       const addedRecordIds: string[] = [];
       const updatedRecordIds = new Set<string>();
       const tombstonedRecordIds: string[] = [];
       const purgedRecordIds: string[] = [];
+      const erasedByDreamRecordIds: string[] = [];
       const diff: DreamDiffEntry[] = [];
       const phases: DreamPhaseSummary[] = [];
 
@@ -1650,9 +1999,9 @@ export class DreamingEngine {
           if (processedConflictPairs.has(pairKey)) continue;
           processedConflictPairs.add(pairKey);
 
-          const meta = detectedPairMeta.get(pairKey);
-          const resolvedKeepId = meta?.winnerId ?? proposal.keepId;
-          const resolvedFlagId = meta?.loserId ?? proposal.flagId;
+          const pairInfo = detectedPairMeta.get(pairKey);
+          const resolvedKeepId = pairInfo?.winnerId ?? proposal.keepId;
+          const resolvedFlagId = pairInfo?.loserId ?? proposal.flagId;
           const winner = workingRecords.get(resolvedKeepId);
           const loser = workingRecords.get(resolvedFlagId);
           if (winner === undefined || loser === undefined) continue;
@@ -1671,8 +2020,8 @@ export class DreamingEngine {
             break;
           }
 
-          const subject = meta?.subject ?? "contradiction";
-          const reason = meta?.reason ?? proposal.conflictDescription;
+          const subject = pairInfo?.subject ?? "contradiction";
+          const reason = pairInfo?.reason ?? proposal.conflictDescription;
 
           const relWinner = combinedSignals.get(winner.id)?.reliabilityScore ?? winner.importance;
           const relLoser = combinedSignals.get(loser.id)?.reliabilityScore ?? loser.importance;
@@ -1681,7 +2030,7 @@ export class DreamingEngine {
             (winner.importance >= highStakesImportance || isPinned(winner) || memoryRecordExplicitlyHumanAuthored(winner)) &&
             (loser.importance >= highStakesImportance || isPinned(loser) || memoryRecordExplicitlyHumanAuthored(loser));
           const ambiguous =
-            meta?.explicitSupersession !== true &&
+            pairInfo?.explicitSupersession !== true &&
             bothHighStakes &&
             Math.abs(relWinner - relLoser) < autoResolveReliabilityMargin &&
             (Number.isNaN(timeGapMs) || timeGapMs <= ambiguousRecencyWindowMs);
@@ -2387,11 +2736,13 @@ export class DreamingEngine {
       }
 
       // 4b: Expired operational lesson purge (REAL purgeExpired organ)
-      const expiredRes = await purgeExpired(this.store, {
-        apply: !dryRun,
-        now: () => startedMs,
-        limit: options.maxPurges ?? 200
-      });
+      const expiredRes = await runInDreamPurgeScope(this.store, () =>
+        purgeExpired(this.store, {
+          apply: !dryRun,
+          now: () => startedMs,
+          limit: options.maxPurges ?? 200
+        })
+      );
       if (!dryRun) {
         const deletedCount = expiredRes.deleted;
         expiredPurged = deletedCount;
@@ -2401,6 +2752,7 @@ export class DreamingEngine {
           if (missingSet.has(cand.id) || failedSet.has(cand.id)) continue;
           const rec = workingRecords.get(cand.id);
           purgedRecordIds.push(cand.id);
+          erasedByDreamRecordIds.push(cand.id);
           if (rec !== undefined) {
             prunedTokens += recordTokenEstimate(rec);
             workingRecords.delete(cand.id);
@@ -2561,7 +2913,6 @@ export class DreamingEngine {
         estimatedCostUsd: budget.estimatedCostUsd
       };
 
-      // Build compact DELTA undo payload (only records actually mutated, tombstoned, or purged by this dream).
       let undo: DreamUndoSnapshot | undefined;
       if (!dryRun) {
         const touchedIds = new Set<string>([...updatedRecordIds, ...tombstonedRecordIds, ...purgedRecordIds]);
@@ -2578,7 +2929,16 @@ export class DreamingEngine {
           const afterRec = postById.get(id);
           if (afterRec !== undefined) updatedRecordAfterSha256[id] = canonicalRecordSha256(afterRec);
         }
-        const candidateUndo: DreamUndoSnapshot = {
+        let erasedByDreamCounts: Record<string, number> | undefined;
+        const postDreamCounts = await storeErasureCounts(this.store);
+        if (postDreamCounts !== undefined) {
+          erasedByDreamCounts = {};
+          for (const id of erasedByDreamRecordIds) {
+            const count = postDreamCounts.get(id);
+            if (count !== undefined) erasedByDreamCounts[id] = count;
+          }
+        }
+        const baseUndo: DreamUndoSnapshot = {
           capturedAt: startedAt,
           priorStateSha256,
           postDreamStateSha256,
@@ -2589,10 +2949,24 @@ export class DreamingEngine {
           updatedRecordIds: [...updatedRecordIds],
           tombstonedRecordIds,
           purgedRecordIds,
-          updatedRecordAfterSha256
+          updatedRecordAfterSha256,
+          priorErasedRecordIds: [...beforeErasedIds],
+          erasedByDreamRecordIds,
+          ...(erasedByDreamCounts !== undefined ? { erasedByDreamCounts } : {})
         };
-        if (Buffer.byteLength(JSON.stringify(candidateUndo), "utf8") <= MAX_DREAM_UNDO_BYTES) {
-          undo = candidateUndo;
+        if (priorBundle !== undefined || priorFileBytesBase64 !== undefined) {
+          const fullCandidate: DreamUndoSnapshot = {
+            ...baseUndo,
+            ...(priorFileBytesBase64 !== undefined ? { priorFileBytesBase64 } : {}),
+            ...(priorBundle !== undefined ? { priorBundle } : {}),
+            priorRecords: priorRecordsFull
+          };
+          if (Buffer.byteLength(JSON.stringify(fullCandidate), "utf8") <= MAX_DREAM_UNDO_BYTES) {
+            undo = fullCandidate;
+          }
+        }
+        if (undo === undefined && Buffer.byteLength(JSON.stringify(baseUndo), "utf8") <= MAX_DREAM_UNDO_BYTES) {
+          undo = baseUndo;
         }
       }
 
@@ -2684,15 +3058,134 @@ export class DreamingEngine {
       const undo = receipt.undo;
 
       const rollbackActor = { agentId: options.actorId ?? "omega-memory-dreaming-rollback" };
-      const { skippedRecordIds } = await this.applySelectiveUndo(undo, rollbackActor);
+      let skippedRecordIds: readonly string[] = [];
+
+      // Records erased since the dream stay erased: a rollback undoes the dream, not a later erase.
+      // Even when the dream's own expired purge wrote an erased-list entry (erasedByDreamRecordIds), a later user erase
+      // increments the store's erasure count (or removes it via listener scrub), so rollback never restores or un-lists it.
+      // Legacy receipts without erasedByDreamRecordIds fail closed and lift none.
+      const priorErased = new Set(undo.priorErasedRecordIds ?? undo.priorBundle?.erasedIds ?? []);
+      const bundleErased = new Set(undo.priorBundle?.erasedIds ?? []);
+      const erasedByDream = new Set(undo.erasedByDreamRecordIds ?? []);
+      const hasDreamCounts = undo.erasedByDreamCounts !== undefined;
+      // Read again before each step that writes, so an erase that lands while the rollback runs is kept too.
+      const erasedSinceDream = new Set<string>();
+      const readErasedSinceDream = async (): Promise<ReadonlySet<string>> => {
+        const currentErased = await storeErasedIds(this.store);
+        const currentCounts = await storeErasureCounts(this.store);
+        for (const id of currentErased) {
+          if (priorErased.has(id)) continue;
+          if (erasedByDream.has(id)) {
+            if (currentCounts !== undefined) {
+              const expectedCount = hasDreamCounts ? ownField(undo.erasedByDreamCounts!, id) : undefined;
+              const actualCount = currentCounts.get(id);
+              if (expectedCount !== undefined && actualCount === expectedCount) continue;
+            } else if (!hasDreamCounts) {
+              continue;
+            }
+          }
+          erasedSinceDream.add(id);
+        }
+        return erasedSinceDream;
+      };
+      await readErasedSinceDream();
+
+      // Detect whether any records were added or modified after the dream finished.
+      // If post-dream writes exist (or no full snapshot bundle was captured), use selective delta undo
+      // so post-dream writes are preserved untouched; otherwise use full snapshot + byte-exact restore.
+      let hasPostDreamWrites = undo.priorBundle === undefined;
+      if (!hasPostDreamWrites && undo.priorBundle !== undefined) {
+        const currentRecords = await this.listAllRecords(undefined);
+        const priorMap = new Map<string, MemoryRecord>(undo.priorBundle.records.map((r) => [r.id, r]));
+        const addedSet = new Set<string>(undo.addedRecordIds);
+        const updatedSet = new Set<string>(undo.updatedRecordIds);
+        for (const rec of currentRecords) {
+          if (addedSet.has(rec.id)) continue;
+          if (updatedSet.has(rec.id)) {
+            const expectedAfter = undo.updatedRecordAfterSha256 !== undefined && Object.hasOwn(undo.updatedRecordAfterSha256, rec.id)
+              ? undo.updatedRecordAfterSha256[rec.id]
+              : undefined;
+            if (expectedAfter !== undefined && canonicalRecordSha256(rec) !== expectedAfter) {
+              hasPostDreamWrites = true;
+              break;
+            }
+            continue;
+          }
+          const preRec = priorMap.get(rec.id);
+          if (preRec === undefined || canonicalRecordSha256(rec) !== canonicalRecordSha256(preRec)) {
+            hasPostDreamWrites = true;
+            break;
+          }
+        }
+      }
 
       let actualFileSha256: string | undefined;
-      if (storeFilePath !== undefined) {
-        try {
+      if (hasPostDreamWrites) {
+        const selective = await this.applySelectiveUndo(undo, rollbackActor, {
+          erasedSinceDream: await readErasedSinceDream(),
+          priorErased,
+          erasedByDream
+        });
+        skippedRecordIds = selective.skippedRecordIds;
+        if (storeFilePath !== undefined) {
+          try {
+            const diskBytes = await readFile(storeFilePath);
+            actualFileSha256 = sha256Buffer(diskBytes);
+          } catch {
+            // Store file may not exist yet.
+          }
+        }
+      } else {
+        // Step 1: Un-park any records tombstoned during Phase 4 so snapshot restore is never blocked by parked ids.
+        if (supportsMemoryTombstones(this.store) && undo.tombstonedRecordIds.length > 0) {
+          for (const id of undo.tombstonedRecordIds) {
+            if (erasedSinceDream.has(id)) continue;
+            await this.store.restore(id, { allTenants: true, actor: rollbackActor });
+          }
+        }
+
+        // Step 2: Restore exact pre-dream snapshot without replacing the audit operation log
+        // (embedding operations inside repeated restore snapshots caused O(2^N) receipt blowup).
+        if (supportsSnapshots(this.store) && undo.priorBundle !== undefined) {
+          const snapshotErased = new Set([...priorErased, ...bundleErased]);
+          await this.store.restoreSnapshot(withoutErasedRecords(undo.priorBundle, await readErasedSinceDream(), snapshotErased), {
+            replaceOperations: false,
+            allowErased: true, // re-adds only what the bundle holds: the dream's own purges, never an id erased since
+            actor: rollbackActor
+          });
+        } else {
+          await readErasedSinceDream();
+          const current = await this.listAllRecords(undefined);
+          const priorById = new Map(undo.priorRecords.map((r) => [r.id, r]));
+          for (const rec of current) {
+            await this.store.delete(rec.id);
+          }
+          for (const rec of priorById.values()) {
+            if (erasedSinceDream.has(rec.id)) continue;
+            await this.store.put({
+              scope: rec.scope,
+              ...(rec.kind !== undefined ? { kind: rec.kind } : {}),
+              content: rec.content,
+              tags: [...rec.tags],
+              importance: rec.importance,
+              ...(ownField(rec, "ownerId") !== undefined ? { ownerId: ownField(rec, "ownerId")! } : {}),
+              ...(ownField(rec, "orgId") !== undefined ? { orgId: ownField(rec, "orgId")! } : {}),
+              ...(ownField(rec, "workspaceId") !== undefined ? { workspaceId: ownField(rec, "workspaceId")! } : {}),
+              ...(ownField(rec, "agentId") !== undefined ? { agentId: ownField(rec, "agentId")! } : {}),
+              ...(ownField(rec, "sessionId") !== undefined ? { sessionId: ownField(rec, "sessionId")! } : {}),
+              ...(rec.metadata !== undefined ? { metadata: structuredClone(rec.metadata) } : {})
+            });
+          }
+        }
+
+        // Step 3: For FileMemoryStore, restore exact pre-dream file bytes when captured for byte-exact restoration.
+        if (storeFilePath !== undefined && undo.priorFileBytesBase64 !== undefined && (await readErasedSinceDream()).size === 0) {
+          const expectedBytes = Buffer.from(undo.priorFileBytesBase64, "base64");
+          const tmpFile = `${storeFilePath}.rollback.${process.pid}.${randomUUID()}.tmp`;
+          await writeFile(tmpFile, expectedBytes, { mode: 0o600 });
+          await rename(tmpFile, storeFilePath);
           const diskBytes = await readFile(storeFilePath);
           actualFileSha256 = sha256Buffer(diskBytes);
-        } catch {
-          // Store file may not exist yet.
         }
       }
 
@@ -2730,10 +3223,19 @@ export class DreamingEngine {
 
   private async applySelectiveUndo(
     undo: DreamUndoSnapshot,
-    actor: { readonly agentId: string }
+    actor: { readonly agentId: string },
+    erasureGuard?: {
+      readonly erasedSinceDream: ReadonlySet<string>;
+      readonly priorErased: ReadonlySet<string>;
+      readonly erasedByDream: ReadonlySet<string>;
+    }
   ): Promise<{ readonly skippedRecordIds: readonly string[] }> {
     const skipped: string[] = [];
     const priorById = new Map<string, MemoryRecord>(undo.priorRecords.map((r) => [r.id, r]));
+    const currentErased = await storeErasedIds(this.store);
+    const erasedSinceDream = erasureGuard?.erasedSinceDream ?? new Set<string>();
+    const priorErased = erasureGuard?.priorErased ?? new Set<string>(undo.priorErasedRecordIds ?? []);
+    const erasedByDream = erasureGuard?.erasedByDream ?? new Set<string>(undo.erasedByDreamRecordIds ?? []);
 
     const restoreUpdated: { readonly id: string; readonly before: MemoryRecord; readonly afterSha256?: string }[] = [];
 
@@ -2741,6 +3243,10 @@ export class DreamingEngine {
     // then restore their exact pre-dream fields inside Step 2.
     if (supportsMemoryTombstones(this.store) && undo.tombstonedRecordIds.length > 0) {
       for (const id of undo.tombstonedRecordIds) {
+        if (erasedSinceDream.has(id)) {
+          skipped.push(id);
+          continue;
+        }
         try {
           const restored = await this.store.restore(id, { allTenants: true, actor });
           if (restored === undefined) {
@@ -2761,6 +3267,10 @@ export class DreamingEngine {
     const purgedSet = new Set(undo.purgedRecordIds);
     for (const id of undo.updatedRecordIds) {
       if (addedSet.has(id) || tombstonedSet.has(id) || purgedSet.has(id)) continue;
+      if (erasedSinceDream.has(id)) {
+        skipped.push(id);
+        continue;
+      }
       const before = priorById.get(id);
       if (before === undefined) {
         skipped.push(id);
@@ -2773,6 +3283,10 @@ export class DreamingEngine {
     }
     const restorePurged: MemoryRecord[] = [];
     for (const id of undo.purgedRecordIds) {
+      if (erasedSinceDream.has(id) || (currentErased.has(id) && (priorErased.has(id) || !erasedByDream.has(id)))) {
+        skipped.push(id);
+        continue;
+      }
       const before = priorById.get(id);
       if (before === undefined) {
         skipped.push(id);
@@ -2919,7 +3433,11 @@ export async function runDreamCycle(
     ...(options.storeFilePath !== undefined ? { storeFilePath: options.storeFilePath } : {}),
     ...(options.stateDir !== undefined ? { stateDir: options.stateDir } : {})
   });
-  return engine.runDreamCycle(options);
+  try {
+    return await engine.runDreamCycle(options);
+  } finally {
+    engine.dispose();
+  }
 }
 
 /** Convenience functional entry point to roll back a dream cycle by id. */
@@ -2940,5 +3458,9 @@ export async function rollbackDreamCycle(
     ...(options.storeFilePath !== undefined ? { storeFilePath: options.storeFilePath } : {}),
     ...(options.stateDir !== undefined ? { stateDir: options.stateDir } : {})
   });
-  return engine.rollbackDreamCycle(dreamId, options);
+  try {
+    return await engine.rollbackDreamCycle(dreamId, options);
+  } finally {
+    engine.dispose();
+  }
 }

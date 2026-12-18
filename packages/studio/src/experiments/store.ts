@@ -33,6 +33,11 @@ const active = new Set<string>();
 export class StudioExperiments {
   constructor(private readonly files: StudioLocalFiles) {}
 
+  /** Raw lookup by id without scope filtering; for conflict/idempotency checks on import. */
+  inspectRaw(id: string): StoredStudioExperiment | undefined {
+    return ID.test(id) ? this.read(id) : undefined;
+  }
+
   /** Writes the experiment whole (a new one, or its progress). */
   save(experiment: StoredStudioExperiment): void {
     this.files.write(experiment.id, `${JSON.stringify(experiment, null, 2)}\n`);

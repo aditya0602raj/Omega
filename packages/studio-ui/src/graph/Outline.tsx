@@ -1,7 +1,7 @@
 // The canvas's parallel outline for screen readers (UX spec §10): every node in reading order with its status,
 // reachable with Tab and the arrow keys, and a polite announcement when statuses change ("route done; fast
 // running"). It is visually hidden unless focused. A step a person's reject of its approval stopped reads Rejected, as its card
-// does (OME-842): the words come from the same overlay, its statuses and its card facts. An approval step names its
+// does: the words come from the same overlay, its statuses and its card facts. An approval step names its
 // decision after its status, as its card's line 2 does ("review, approval, Done, Rejected: Not eligible.").
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";

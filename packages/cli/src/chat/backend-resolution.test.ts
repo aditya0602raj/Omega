@@ -5,6 +5,7 @@ import type { ModelRequest } from "@omega/core";
 import { markTestFetch } from "@omega/core/testing";
 import { vertexCredentialPresent } from "./vertex-backend.js";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import * as modelsDev from "../connect/models-dev.js";
 import {
   KEYLESS_FALLBACK_NOTICE,
   KEYLESS_FALLBACK_SCRIPT_NOTICE,
@@ -136,6 +137,23 @@ describe("resolveChatBackend echo contract (implicit fallback vs explicit echo)"
 });
 
 describe("a named model never runs on the keyless echo fallback (punch R7)", () => {
+  it("--model auto with no configured vendor is refused instead of falling back to echo", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-auto-no-vendor-"));
+    try {
+      const resolved = await resolveChatBackend(
+        { env: { OMEGA_HOME: home, HOME: home } as NodeJS.ProcessEnv },
+        ["--model", "auto"]
+      );
+      expect(resolved.ok).toBe(false);
+      if (!resolved.ok) {
+        expect(resolved.message).toMatch(/--model auto/i);
+        expect(resolved.message).toMatch(/configured vendor/i);
+      }
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("--model with no backend anywhere is refused, naming --backend", async () => {
     const resolved = await resolveChatBackend(io, ["--json", "--model", "gpt-4o-mini"]);
     expect(resolved.ok).toBe(false);
@@ -459,7 +477,8 @@ describe("a --model shorthand is checked against the catalog as the id it names"
   });
 
   it("a shorthand whose id the catalog lacks is refused naming that id and the shorthand typed", async () => {
-    // The bundled snapshot lists claude-fable-5 but not claude-fable-5-1, so a catalog without it refuses `fable`.
+    // Simulate a catalog (both disk cache and bundled fallback) that omits claude-fable-5-1 so `fable` is refused.
+    const spy = vi.spyOn(modelsDev, "catalogModelIdsForVendor").mockReturnValue(["claude-opus-4-8"]);
     const home = shorthandHome(["claude-opus-4-8"]);
     try {
       const resolved = await launch(home, "anthropic", "fable");
@@ -473,6 +492,7 @@ describe("a --model shorthand is checked against the catalog as the id it names"
         expect(extractUnknownModelLine(resolved.message)).toBe('Unknown model "claude-fable-5-1" for provider "anthropic" (the shorthand "fable" names it)');
       }
     } finally {
+      spy.mockRestore();
       rmSync(home, { recursive: true, force: true });
     }
   });

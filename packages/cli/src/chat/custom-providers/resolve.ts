@@ -80,6 +80,7 @@ export async function resolveCustomProviderBackend(
           ...(defaultHeaders !== undefined ? { defaultHeaders } : {}),
           ...(route?.reasoningEffort !== undefined ? { reasoningEffort: route.reasoningEffort } : {}),
           env,
+          keepsTurnHints: true,
           ...(/gemini/iu.test(model) ? { thoughtSignatureFallback: true } : {}),
           ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
           ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
@@ -92,6 +93,7 @@ export async function resolveCustomProviderBackend(
           ...(defaultHeaders !== undefined ? { defaultHeaders } : {}),
           ...(route?.limits !== undefined ? { limits: liveOverlayModelLimits(definition.id, model, route.limits) } : {}), // read at each request: a /model edit reaches the next one
           ...(route?.reasoningEffort !== undefined ? { reasoningEffort: route.reasoningEffort } : {}),
+          keepsTurnHints: true,
           // Gemini 3.x rejects replayed function calls whose first content block lacks a
           // thought_signature — Omega's synthesized workflow tool calls have none. The provider's
           // fallback fills the documented bypass sentinel for unsigned calls only; scoped to

@@ -11,7 +11,7 @@
 
 import { modelCallDeadlineOptions } from "./model-call-deadline.js";
 import { ModelProviderHttpError, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
-import { sign } from "node:crypto";
+import { createHash, sign } from "node:crypto";
 import { ChatCompletionsCompatibleProvider } from "./models.js";
 import type { ModelProvider } from "./types.js";
 
@@ -92,7 +92,8 @@ export function createServiceAccountTokenSource(sa: ServiceAccount, options: Tok
   const scope = options.scope ?? "https://www.googleapis.com/auth/cloud-platform";
   const skewMs = (options.skewSeconds ?? 60) * 1000;
   const tokenUri = sa.token_uri ?? "https://oauth2.googleapis.com/token";
-  const cacheKey = `${sa.client_email}\0${sa.private_key}\0${tokenUri}\0${scope}\0${skewMs}\0${vertexClockCacheId(options.now)}`;
+  const keyDigest = createHash("sha256").update(sa.private_key).digest("hex");
+  const cacheKey = `${sa.client_email}\0${keyDigest}\0${tokenUri}\0${scope}\0${skewMs}\0${vertexClockCacheId(options.now)}`;
 
   let byKey = vertexTokenSourcesByFetch.get(fetchImpl);
   if (byKey === undefined) {

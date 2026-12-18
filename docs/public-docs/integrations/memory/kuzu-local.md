@@ -45,10 +45,14 @@ The by-hand run (2026-08-12) is kept outside this repository. The suite, and how
 <!-- steps -->
 ### Install the native package
 
-Install the tested version in your own project. Not run by CI:
+Use `pnpm add -w` in the Omega workspace (`npm install` fails on `workspace:` deps; standalone projects: `npm install kuzu@0.11.3`). Not run by CI:
 
+<!-- verified-by: examples/docs/integrations/memory/m08/kuzu-local.optdep.test.ts -->
 ```text
-npm install kuzu@0.11.3
+pnpm add -w kuzu@0.11.3
+# On pnpm 10+, approve the native binary build script if pnpm blocks it:
+pnpm approve-builds
+# (or add "kuzu" to pnpm.onlyBuiltDependencies in package.json and run pnpm rebuild kuzu)
 ```
 
 ### Choose a database path
@@ -57,7 +61,7 @@ The first argument of `KuzuLocalMemoryStore.open(databasePath, options)` is the 
 
 ### Open the store once per process
 
-`open` loads `kuzu`, opens the database, creates the store's two node tables if they are missing, and continues the insertion order from the records already stored. Without the package, it throws `MemoryStoreOptionalDependencyError` and does not fall back to another store. Keep one store per process and prefix: it assigns insertion order itself.
+`open` loads `kuzu`, opens the database, creates its two node tables if missing, and continues insertion order from stored records (throws `MemoryStoreOptionalDependencyError` if absent, with no fallback). Keep one store per process and prefix.
 <!-- /steps -->
 
 ## Minimal example

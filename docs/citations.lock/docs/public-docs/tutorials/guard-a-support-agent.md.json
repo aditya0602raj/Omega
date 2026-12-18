@@ -13,15 +13,15 @@
       "packages/core/src/guardrails.ts:320-336": [{ "text": "export async function recordGuardrailOutcomes(", "sha": "ab7b0d2d841f" }],
       "packages/core/src/guardrails.ts:468-504": [{ "text": "export function secretsCheck(options: BuiltInGuardrailCheckOptions = {}): GuardrailCheckFunction {", "sha": "4f3771ef6a41" }],
       "packages/core/src/guardrails.ts:492-504": [{ "text": "export function patternCheck(pattern: RegExp | string, options: PatternGuardrailCheckOptions = {}): GuardrailCheckFunction {", "sha": "aa8b19d95672" }],
-      "packages/core/src/permissions.ts:1070-1100": [{ "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "9c7b5e10eaf4" }],
-      "packages/core/src/permissions.ts:640-646": [{ "text": "/** Marks a grant `revoked`, so it no longer covers calls, and records the reason. */", "sha": "12c073abc160" }],
-      "packages/core/src/permissions.ts:670-703": [{ "text": "async resolveToolApproval(", "sha": "c0ae28867aee" }],
-      "packages/core/src/runtime-middleware.ts:415-442": [{ "text": "export class RuntimeToolCallLimiter {", "sha": "1100264dd786" }],
+      "packages/core/src/permissions.ts:1166-1196": [{ "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "9c7b5e10eaf4" }],
+      "packages/core/src/permissions.ts:736-742": [{ "text": "/** Marks a grant `revoked`, so it no longer covers calls, and records the reason. */", "sha": "12c073abc160" }],
+      "packages/core/src/permissions.ts:766-799": [{ "text": "async resolveToolApproval(", "sha": "c0ae28867aee" }],
+      "packages/core/src/runtime-middleware.ts:441-468": [{ "text": "export class RuntimeToolCallLimiter {", "sha": "1100264dd786" }],
       "packages/core/src/runtime.ts:3056-3081": [{ "text": "};", "sha": "bac334279918" }],
-      "packages/core/src/runtime.ts:4581-4588": [{ "text": "}", "sha": "cf63f1ce43e3" }],
-      "packages/core/src/runtime.ts:7120-7134": [{ "text": "};", "sha": "9a35d4298d0c" }],
-      "packages/core/src/runtime.ts:7135-7138": [{ "text": "name: call.name,", "sha": "e2f33317eb85" }],
-      "packages/core/src/runtime.ts:9203-9239": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "87ab2e6cf42e" }]
+      "packages/core/src/runtime.ts:4579-4586": [{ "text": "}", "sha": "cf63f1ce43e3" }],
+      "packages/core/src/runtime.ts:7109-7123": [{ "text": "};", "sha": "9a35d4298d0c" }],
+      "packages/core/src/runtime.ts:7124-7127": [{ "text": "name: call.name,", "sha": "e2f33317eb85" }],
+      "packages/core/src/runtime.ts:9497-9533": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "87ab2e6cf42e" }]
     }
   }
 }

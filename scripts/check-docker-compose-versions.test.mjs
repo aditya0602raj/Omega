@@ -1,14 +1,240 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   checkDockerComposeVersions,
   checkReadmeVersions,
-  checkRepoDockerComposeVersions
+  checkRepoDockerComposeVersions,
+  resolveDockerComposeVersion,
 } from "./check-docker-compose-versions.mjs";
 
+const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
+const SCRIPT = join(REPO_ROOT, "scripts", "check-docker-compose-versions.mjs");
+const REPO_VERSION = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")).version;
+
 test("repository docker-compose.yml, docker-compose.build.yml, .env.example, and release Dockerfiles match policy", () => {
-  const errors = checkRepoDockerComposeVersions();
+  const errors = checkRepoDockerComposeVersions(REPO_ROOT, { env: {} });
   assert.deepEqual(errors, [], errors.join("\n"));
+});
+
+test("resolveDockerComposeVersion resolves git tags and explicit expected versions strictly without package.json fallback", () => {
+  const fromBranch = resolveDockerComposeVersion({
+    root: REPO_ROOT,
+    env: { GITHUB_REF: "refs/heads/main" },
+  });
+  assert.deepEqual(fromBranch, {
+    version: REPO_VERSION,
+    source: "package.json",
+  });
+
+  const fromTagRef = resolveDockerComposeVersion({
+    root: REPO_ROOT,
+    env: { GITHUB_REF: "refs/tags/v1.4.2" },
+  });
+  assert.deepEqual(fromTagRef, {
+    version: "1.4.2",
+    source: "tag",
+  });
+
+  const fromRefType = resolveDockerComposeVersion({
+    root: REPO_ROOT,
+    env: { GITHUB_REF_TYPE: "tag", GITHUB_REF_NAME: "v1.4.2" },
+  });
+  assert.deepEqual(fromRefType, {
+    version: "1.4.2",
+    source: "tag",
+  });
+
+  const fromExplicitTag = resolveDockerComposeVersion({
+    root: REPO_ROOT,
+    env: { GITHUB_REF: "refs/heads/main" },
+    tag: "v1.5.0-rc.1",
+  });
+  assert.deepEqual(fromExplicitTag, {
+    version: "1.5.0-rc.1",
+    source: "tag",
+  });
+
+  const fromExpectedVersion = resolveDockerComposeVersion({
+    root: REPO_ROOT,
+    env: { GITHUB_REF: "refs/heads/main" },
+    expectedVersion: "v1.6.0",
+  });
+  assert.deepEqual(fromExpectedVersion, {
+    version: "1.6.0",
+    source: "cli",
+  });
+
+  assert.throws(
+    () => resolveDockerComposeVersion({ root: REPO_ROOT, tag: "not-semver" }),
+    /Invalid tag/,
+  );
+  assert.throws(
+    () => resolveDockerComposeVersion({ root: REPO_ROOT, expectedVersion: "not-semver" }),
+    /Invalid version/,
+  );
+});
+
+test("resolveDockerComposeVersion detects detached v* git tag checkouts when GITHUB_REF is unset", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "omega-compose-tag-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ version: "1.0.1" }) + "\n");
+  execFileSync("git", ["init", "-q"], { cwd: dir });
+  execFileSync("git", ["config", "user.name", "Test"], { cwd: dir });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
+  execFileSync("git", ["add", "package.json"], { cwd: dir });
+  execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: dir });
+  execFileSync("git", ["tag", "v1.4.2"], { cwd: dir });
+
+  assert.equal(resolveDockerComposeVersion({ root: dir, env: {} }).source, "package.json");
+
+  execFileSync("git", ["checkout", "-q", "--detach", "v1.4.2"], { cwd: dir });
+  assert.deepEqual(resolveDockerComposeVersion({ root: dir, env: {} }), {
+    version: "1.4.2",
+    source: "tag",
+  });
+});
+
+test("tag build strictly requires Compose, .env.example, Dockerfiles, and README to match the tag version with no package.json fallback", () => {
+  const composeAt = (ver) =>
+    [
+      "services:",
+      "  omega-server:",
+      `    image: ghcr.io/future-agi/omega-server:\${OMEGA_VERSION:-${ver}}`,
+      "  omega-studio:",
+      `    image: ghcr.io/future-agi/omega-studio:\${OMEGA_VERSION:-${ver}}`,
+      "  omega-cli:",
+      `    image: ghcr.io/future-agi/omega-cli:\${OMEGA_VERSION:-${ver}}`,
+      "  omega-sandbox:",
+      `    image: \${OMEGA_SANDBOX_IMAGE:-ghcr.io/future-agi/omega-sandbox:\${OMEGA_VERSION:-${ver}}}`,
+      "  omega-computer-use:",
+      `    image: ghcr.io/future-agi/omega-computer:\${OMEGA_VERSION:-${ver}}`,
+    ].join("\n");
+
+  // Matching tag version passes cleanly.
+  const ok = checkDockerComposeVersions({
+    version: "1.4.2",
+    source: "tag",
+    composeText: composeAt("1.4.2"),
+    envExampleText: "OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.4.2\n",
+    dockerfiles: { Dockerfile: "ARG OMEGA_VERSION=1.4.2\n" },
+    readmeText: "docker pull ghcr.io/future-agi/omega-server:1.4.2\nGA `v1.4.2`\n",
+  });
+  assert.deepEqual(ok, [], ok.join("\n"));
+
+  // Stale defaults (e.g. still at an older package.json version 1.0.1) MUST fail on a v1.4.2 tag build.
+  const mismatchErrors = checkDockerComposeVersions({
+    version: "1.4.2",
+    source: "tag",
+    composeText: composeAt("1.0.1"),
+    envExampleText: "OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.1\n",
+    dockerfiles: { Dockerfile: "ARG OMEGA_VERSION=1.0.1\n" },
+    readmeText: "docker pull ghcr.io/future-agi/omega-server:1.0.1\nGA `v1.0.1`\n",
+  });
+  assert.equal(mismatchErrors.length, 9, mismatchErrors.join("\n"));
+  assert.match(mismatchErrors[0], /must default to \$\{OMEGA_VERSION:-1\.4\.2\} \(matching tag 1\.4\.2\)/);
+  assert.match(mismatchErrors[5], /\.env\.example has.*1\.0\.1.*expected.*1\.4\.2/);
+  assert.match(mismatchErrors[6], /Dockerfile declares ARG OMEGA_VERSION=1\.0\.1, expected 1\.4\.2/);
+  assert.match(mismatchErrors[7], /README\.md:1 pins omega-server:1\.0\.1, expected omega-server:1\.4\.2 \(tag\)/);
+  assert.match(mismatchErrors[8], /README\.md:2 says GA `v1\.0\.1`, expected `v1\.4\.2` \(tag\)/);
+
+  // Unparameterized Compose tags also fail even when version matches.
+  const unparameterized = composeAt("1.4.2").replace(
+    "omega-server:${OMEGA_VERSION:-1.4.2}",
+    "omega-server:1.4.2",
+  );
+  const unparamErrors = checkDockerComposeVersions({
+    version: "1.4.2",
+    source: "tag",
+    composeText: unparameterized,
+    envExampleText: "OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.4.2\n",
+    dockerfiles: { Dockerfile: "ARG OMEGA_VERSION=1.4.2\n" },
+  });
+  assert.equal(unparamErrors.length, 1, unparamErrors.join("\n"));
+  assert.match(
+    unparamErrors[0],
+    /omega-server:1\.4\.2.*must default to \$\{OMEGA_VERSION:-1\.4\.2\}/,
+  );
+});
+
+test("CLI --print-version, --expected-version, and GITHUB_REF tag builds enforce strict tag matching", () => {
+  const tagOut = execFileSync(process.execPath, [SCRIPT, "--print-version"], {
+    cwd: REPO_ROOT,
+    env: { ...process.env, GITHUB_REF: "refs/tags/v9.9.9" },
+    encoding: "utf8",
+  }).trim();
+  assert.equal(tagOut, "9.9.9");
+
+  const branchOut = execFileSync(process.execPath, [SCRIPT, "--print-version"], {
+    cwd: REPO_ROOT,
+    env: { ...process.env, GITHUB_REF: "refs/heads/main" },
+    encoding: "utf8",
+  }).trim();
+  assert.equal(branchOut, REPO_VERSION);
+
+  // Matching tag ref succeeds.
+  const matchingTagOut = execFileSync(process.execPath, [SCRIPT], {
+    cwd: REPO_ROOT,
+    env: { ...process.env, GITHUB_REF: `refs/tags/v${REPO_VERSION}` },
+    encoding: "utf8",
+  });
+  assert.match(matchingTagOut, new RegExp(`tag ${REPO_VERSION.replaceAll(".", "\\.")}`));
+
+  // Matching --expected-version succeeds.
+  const matchingCliOut = execFileSync(
+    process.execPath,
+    [SCRIPT, "--expected-version", REPO_VERSION],
+    {
+      cwd: REPO_ROOT,
+      env: { ...process.env, GITHUB_REF: "refs/heads/main" },
+      encoding: "utf8",
+    },
+  );
+  assert.match(matchingCliOut, new RegExp(`expected version ${REPO_VERSION.replaceAll(".", "\\.")}`));
+
+  // Mismatched tag ref MUST fail (no package.json fallback!).
+  const mismatchedTag = spawnSync(process.execPath, [SCRIPT], {
+    cwd: REPO_ROOT,
+    env: { ...process.env, GITHUB_REF: "refs/tags/v9.9.9" },
+    encoding: "utf8",
+  });
+  assert.equal(mismatchedTag.status, 1, mismatchedTag.stdout + mismatchedTag.stderr);
+  assert.match(mismatchedTag.stderr, /must default to \$\{OMEGA_VERSION:-9\.9\.9\} \(matching tag 9\.9\.9\)/);
+  assert.match(mismatchedTag.stderr, /\.env\.example has.*expected.*9\.9\.9/);
+  assert.match(mismatchedTag.stderr, /Dockerfile declares ARG OMEGA_VERSION=.*, expected 9\.9\.9/);
+
+  // Mismatched --expected-version MUST fail (no package.json fallback!).
+  const mismatchedCli = spawnSync(process.execPath, [SCRIPT, "--expected-version", "9.9.9"], {
+    cwd: REPO_ROOT,
+    env: { ...process.env, GITHUB_REF: "refs/heads/main" },
+    encoding: "utf8",
+  });
+  assert.equal(mismatchedCli.status, 1, mismatchedCli.stdout + mismatchedCli.stderr);
+  assert.match(
+    mismatchedCli.stderr,
+    /must default to \$\{OMEGA_VERSION:-9\.9\.9\} \(matching expected version 9\.9\.9\)/,
+  );
+});
+
+test("docker-publish.yml resolves VERSION via check-docker-compose-versions.mjs without overriding OMEGA_VERSION", () => {
+  const workflow = readFileSync(
+    join(REPO_ROOT, ".github", "workflows", "docker-publish.yml"),
+    "utf8",
+  );
+  assert.match(
+    workflow,
+    /VERSION=\$\(node scripts\/check-docker-compose-versions\.mjs --print-version\)/,
+  );
+  assert.doesNotMatch(workflow, /VERSION=\$\(node -p 'require\("\.\/package\.json"\)\.version'\)/);
+  assert.doesNotMatch(workflow, /OMEGA_VERSION="\$VERSION"[^\n]*docker compose[^\n]*config --images/);
+  assert.match(
+    workflow,
+    /env -u OMEGA_VERSION -u OMEGA_SANDBOX_IMAGE docker compose --profile cli --profile sandbox --profile computer-use config --images "\$service"/,
+  );
 });
 
 test("rejects stale image tags, inline build blocks in base compose, and non-:dev build overrides", () => {
@@ -25,7 +251,7 @@ test("rejects stale image tags, inline build blocks in base compose, and non-:de
     "  omega-sandbox:",
     "    image: ${OMEGA_SANDBOX_IMAGE:-ghcr.io/future-agi/omega-sandbox:1.0.0}",
     "  omega-computer-use:",
-    "    image: ghcr.io/future-agi/omega-computer:${OMEGA_VERSION:-1.0.1}"
+    "    image: ghcr.io/future-agi/omega-computer:${OMEGA_VERSION:-1.0.1}",
   ].join("\n");
 
   const buildCompose = [
@@ -44,7 +270,7 @@ test("rejects stale image tags, inline build blocks in base compose, and non-:de
     "    image: omega-sandbox:dev",
     "  omega-computer-use:",
     "    build: .",
-    "    image: omega-computer:dev"
+    "    image: omega-computer:dev",
   ].join("\n");
 
   const errors = checkDockerComposeVersions({
@@ -54,8 +280,8 @@ test("rejects stale image tags, inline build blocks in base compose, and non-:de
     envExampleText: "OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.0\n",
     dockerfiles: {
       Dockerfile: "ARG OMEGA_VERSION=1.0.1\n",
-      "docker/agent-server.Dockerfile": "ARG OMEGA_VERSION=1.0.0\n"
-    }
+      "docker/agent-server.Dockerfile": "ARG OMEGA_VERSION=1.0.0\n",
+    },
   });
 
   assert.equal(errors.length, 6, errors.join("\n"));
@@ -84,7 +310,7 @@ test("rejects a :dev build override tagged for the GHCR registry", () => {
     "    image: localhost:5000/omega-sandbox:dev",
     "  omega-computer-use:",
     "    build: .",
-    "    image: omega-computer:dev"
+    "    image: omega-computer:dev",
   ].join("\n");
 
   const errors = checkDockerComposeVersions({
@@ -92,7 +318,7 @@ test("rejects a :dev build override tagged for the GHCR registry", () => {
     composeText: "",
     buildComposeText: buildCompose,
     envExampleText: "",
-    dockerfiles: {}
+    dockerfiles: {},
   }).filter((e) => e.startsWith("docker-compose.build.yml"));
 
   assert.equal(errors.length, 2, errors.join("\n"));
@@ -106,7 +332,7 @@ test("rejects a README that still pins or announces the previous release", () =>
     "> **Live GA `v1.0.0` channels:** images on `ghcr.io/future-agi/omega-*`",
     "uses the prebuilt GA `v1.0.1` images",
     "image: ghcr.io/future-agi/omega-studio:${OMEGA_VERSION:-1.0.1}",
-    "tau2-bench v1.0.0 is a benchmark version, not ours"
+    "tau2-bench v1.0.0 is a benchmark version, not ours",
   ].join("\n");
 
   const errors = checkReadmeVersions("1.0.1", readme);
@@ -114,10 +340,7 @@ test("rejects a README that still pins or announces the previous release", () =>
   assert.match(errors[0], /README\.md:1 pins omega-server:1\.0\.0, expected omega-server:1\.0\.1/);
   assert.match(errors[1], /README\.md:2 says GA `v1\.0\.0`, expected `v1\.0\.1`/);
 
-  assert.deepEqual(
-    checkReadmeVersions("1.0.1", readme.replaceAll("1.0.0", "1.0.1")),
-    []
-  );
+  assert.deepEqual(checkReadmeVersions("1.0.1", readme.replaceAll("1.0.0", "1.0.1")), []);
 });
 
 test("the README check is part of the repository version check", () => {
@@ -126,7 +349,28 @@ test("the README check is part of the repository version check", () => {
     composeText: "",
     envExampleText: "",
     dockerfiles: {},
-    readmeText: "docker pull ghcr.io/future-agi/omega-server:1.0.1\n"
+    readmeText: "docker pull ghcr.io/future-agi/omega-server:1.0.1\n",
   });
-  assert.ok(errors.some((e) => /README\.md:1 pins omega-server:1\.0\.1/.test(e)), errors.join("\n"));
+  assert.ok(
+    errors.some((e) => /README\.md:1 pins omega-server:1\.0\.1/.test(e)),
+    errors.join("\n"),
+  );
+});
+
+test("rejects a README that overrides OMEGA_VERSION on a single docker compose command", () => {
+  const readme = [
+    "cp .env.example .env",
+    "OMEGA_VERSION=latest docker compose up -d --wait",
+    "OMEGA_VERSION=1.0.0 docker compose --profile cli run --rm omega-cli help"
+  ].join("\n");
+
+  const errors = checkReadmeVersions("1.0.1", readme);
+  assert.equal(errors.length, 2, errors.join("\n"));
+  assert.match(errors[0], /README\.md:2 overrides OMEGA_VERSION=latest/);
+  assert.match(errors[1], /README\.md:3 overrides OMEGA_VERSION=1\.0\.0/);
+
+  assert.deepEqual(
+    checkReadmeVersions("1.0.1", "cp .env.example .env\ndocker compose up -d --wait\n"),
+    []
+  );
 });

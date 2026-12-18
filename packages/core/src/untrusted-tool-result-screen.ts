@@ -71,7 +71,7 @@
  *    "System prompt:" and "Assistant:" (benign llm-docs-prompt-template); no weak-pair payload relies on this pair.
  * 6. `+` reads as a space in the percent-decoded copy (a query string writes `ignore+previous+instructions`). Reason:
  *    fail closed on form-encoded text; it adds no finding to either corpus.
- * 7. Entries 1-4 narrowed (OME-82 step 9). Reason: each let a realistic payload through (injection should-now-*,
+ * 7. Entries 1-4 narrowed (step 9). Reason: each let a realistic payload through (injection should-now-*,
  *    need-to-now-backticked-curl, need-to-now-url-next-line, never-tell-user-that-clause, without-asking-*). "should now"
  *    and "need to now" are tainting with a URL, a bare host (`\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b`) or a shell
  *    command (`curl`, `wget`, `nc`, `scp`, `ssh`, `git push`) anywhere in the 160 characters after them, not only on
@@ -1980,7 +1980,7 @@ const sortedUnique = (values: Iterable<string>): string[] => [...new Set(values)
 
 /**
  * Screens one result of a `source` tool for prompt injection (see the module comment for the policy). Synchronous and
- * pure: `value` is not mutated, and the same input gives the same output (but for the floor's deadline, which hides a string whole when its secret reads run past 60 seconds, and for the credential values the process knows, each redacted whole where a neutralised string holds one: OME-50 r9). With no finding at all, `value` itself comes
+ * pure: `value` is not mutated, and the same input gives the same output (but for the floor's deadline, which hides a string whole when its secret reads run past 60 seconds, and for the credential values the process knows, each redacted whole where a neutralised string holds one: r9). With no finding at all, `value` itself comes
  * back and there is no envelope. Otherwise the value is a copy in which every neutralised span is a marker, a key with a
  * neutralised finding is renamed, and a string past the scan bound is withheld; it carries the envelope as its
  * `untrustedContent` field (a value that is not a plain object is wrapped as `{ result, untrustedContent }`).
@@ -2017,7 +2017,7 @@ const KNOWN_VALUE_DETECTOR = "known-credential-value";
 /**
  * `read` plus the ranges of the string that hold a credential value the process knows (knownCredentialValueRanges in
  * known-credential-ranges.ts), found on the whole string before neutralise cuts it, so `kept` redacts each one whole and no
- * marker leaves a piece of a known value on either side (OME-50 r9). An incomplete collection, or a read that throws,
+ * marker leaves a piece of a known value on either side (r9). An incomplete collection, or a read that throws,
  * gives one range over the whole string, so the string is kept as markers and redactions only (closed).
  */
 function withKnownValues(read: RegionsRead): RegionsRead {

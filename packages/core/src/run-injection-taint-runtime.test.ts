@@ -96,7 +96,7 @@ function injectionEvents(trace: InMemoryTraceSink) {
   return trace.events.filter((event) => event.kind === "tool.result.injection_flagged");
 }
 
-describe("OME-151 runtime escalation for untrusted tool results", () => {
+describe("runtime escalation for untrusted tool results", () => {
   it("(bb) asks for later-turn approval despite mode never and traces the finding without result text", async () => {
     const write = writeTool();
     const approveTool = approvalHandler();
@@ -268,8 +268,8 @@ describe("OME-151 runtime escalation for untrusted tool results", () => {
   });
 });
 
-// Lead-added (OME-151): the same-turn order rule for a read-only call the escalation covers.
-describe("OME-151 runtime escalation: same-turn order rule", () => {
+// Lead-added: the same-turn order rule for a read-only call the escalation covers.
+describe("runtime escalation: same-turn order rule", () => {
   it("(dd) runs a read-only high-risk never-mode call after a tainting search in the same turn, so it is escalated", async () => {
     const approveTool = approvalHandler();
     const execute = vi.fn(() => ({ read: true }));

@@ -1,0 +1,538 @@
+#!/usr/bin/env python3
+"""Run concurrent, credential-free echo TUI journeys for several user personas."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Iterable
+
+from drive import (
+    InputAction,
+    PtyMilestoneTimeout,
+    PtyProcessExited,
+    PtyProcessTimeout,
+    clean_stream,
+    cli_command,
+    ensure_built,
+    host_platform,
+    isolated_journey_environment,
+    resolve_node_executable,
+    resolve_repo_root,
+    run_under_script,
+)
+
+SCHEMA = "omega.tui-e2e.persona-soak.v1"
+DEFAULT_WAVES = 3
+DEFAULT_CONCURRENCY = 2
+DEFAULT_TIMEOUT = 45.0
+DEFAULT_ROWS = 24
+DEFAULT_COLUMNS = 80
+SUBMIT_DELAY = 0.1
+LONG_INPUT_BYTES = 20 * 1024
+BRACKETED_PASTE_START = b"\x1b[200~"
+BRACKETED_PASTE_END = b"\x1b[201~"
+CANCEL_MARKERS = ("interrupted", "cancelled work", "cancel confirmed")
+
+CODE_PASTE = "def greet(name):\n    return f'hello {name}'\n\nprint(greet('omega'))"
+UNICODE_PROMPT = "你好 🚀 مرحبا שלום"
+LONG_INPUT = "long-input " + ("x" * (LONG_INPUT_BYTES - len("long-input ")))
+
+
+@dataclass(frozen=True)
+class Milestone:
+    id: str
+    markers: tuple[str, ...]
+    unsupported_if_missing: bool = False
+
+
+@dataclass(frozen=True)
+class Persona:
+    name: str
+    rows: int
+    columns: int
+    actions: Callable[[], list[InputAction]]
+    milestones: tuple[Milestone, ...]
+
+
+@dataclass(frozen=True)
+class ProcessRow:
+    pid: int
+    ppid: int
+    rss_kb: int
+
+
+def wait_for(marker: str, timeout: float = 30.0) -> InputAction:
+    """Wait on the newest committed frame so stale redraws cannot satisfy a journey step."""
+    return InputAction(0.0, "wait_for", marker.encode("utf-8"), timeout=timeout, latest=True)
+
+
+def write(value: str | bytes, delay: float = 0.0) -> InputAction:
+    return InputAction(delay, "write", value if isinstance(value, bytes) else value.encode("utf-8"))
+
+
+def submit() -> InputAction:
+    """Keep Return in its own PTY write so Ink treats it as submit, not paste."""
+    return write(b"\r", SUBMIT_DELAY)
+
+
+def start_actions() -> list[InputAction]:
+    return [wait_for("trust check"), write(b"\x1b"), wait_for("type a task")]
+
+
+def finish_actions() -> list[InputAction]:
+    return [wait_for("type a task"), write("/exit"), submit()]
+
+
+def bracketed_paste(value: str) -> list[InputAction]:
+    return [write(BRACKETED_PASTE_START), write(value), write(BRACKETED_PASTE_END)]
+
+
+def coder_actions() -> list[InputAction]:
+    return start_actions() + bracketed_paste(CODE_PASTE) + [submit(), wait_for("Echo: def greet")] + finish_actions()
+
+
+def non_coder_actions() -> list[InputAction]:
+    prompt = "Why is the sky blue?"
+    return (
+        start_actions()
+        + [write(prompt), submit(), wait_for(f"Echo: {prompt}"), write("/help"), submit(), wait_for("commands")]
+        + finish_actions()
+    )
+
+
+def slash_heavy_actions() -> list[InputAction]:
+    return (
+        start_actions()
+        + [
+            write("/model"),
+            submit(),
+            wait_for("select"),
+            write(b"\x1b"),
+            wait_for("type a task"),
+            write("/cost"),
+            submit(),
+            wait_for("session:"),
+            wait_for("type a task"),
+            write("/status --json"),
+            submit(),
+            wait_for("credentialStoreInspected"),
+        ]
+        + finish_actions()
+    )
+
+
+def unicode_actions() -> list[InputAction]:
+    return start_actions() + [write(UNICODE_PROMPT), submit(), wait_for("Echo: 你好")] + finish_actions()
+
+
+def narrow_actions() -> list[InputAction]:
+    prompt = "narrow question"
+    return start_actions() + [write(prompt), submit(), wait_for(f"Echo: {prompt}")] + finish_actions()
+
+
+def interrupter_actions() -> list[InputAction]:
+    return (
+        start_actions()
+        + [
+            write("interrupt me"),
+            submit(),
+            write(b"\x1b"),
+            wait_for("type a task"),
+            write("follow-up after Esc", delay=0.3),
+            submit(),
+            wait_for("Echo: follow-up after Esc"),
+        ]
+        + finish_actions()
+    )
+
+
+def burst_typist_actions() -> list[InputAction]:
+    prompt = "burst typist prompt"
+    keystrokes = [write(character) for character in prompt]
+    return start_actions() + keystrokes + [submit(), wait_for(f"Echo: {prompt}")] + finish_actions()
+
+
+def long_input_actions() -> list[InputAction]:
+    # The echo of a 20 KB turn scrolls its first line out of the live frame, so wait for the turn to settle instead.
+    return start_actions() + bracketed_paste(LONG_INPUT) + [submit(), wait_for("done in", timeout=60.0)] + finish_actions()
+
+
+PERSONAS: tuple[Persona, ...] = (
+    Persona("coder", DEFAULT_ROWS, DEFAULT_COLUMNS, coder_actions, (Milestone("coder.response", ("Echo: def greet",)),)),
+    Persona(
+        "non-coder",
+        DEFAULT_ROWS,
+        DEFAULT_COLUMNS,
+        non_coder_actions,
+        (Milestone("non-coder.answer", ("Echo: Why is the sky blue?",)), Milestone("non-coder.help", ("commands",))),
+    ),
+    Persona(
+        "slash-heavy",
+        DEFAULT_ROWS,
+        DEFAULT_COLUMNS,
+        slash_heavy_actions,
+        (
+            Milestone("slash-heavy.picker", ("select",)),
+            Milestone("slash-heavy.cost", ("session:",)),
+            Milestone("slash-heavy.status", ("credentialStoreInspected",)),
+        ),
+    ),
+    Persona("unicode", DEFAULT_ROWS, DEFAULT_COLUMNS, unicode_actions, (Milestone("unicode.response", ("Echo: 你好",)),)),
+    Persona("narrow", 20, 40, narrow_actions, (Milestone("narrow.response", ("Echo: narrow question",)),)),
+    Persona(
+        "interrupter",
+        DEFAULT_ROWS,
+        DEFAULT_COLUMNS,
+        interrupter_actions,
+        (
+            Milestone("interrupter.first-response", ("Echo: interrupt me",), unsupported_if_missing=True),
+            Milestone("interrupter.cancel", CANCEL_MARKERS, unsupported_if_missing=True),
+            Milestone("interrupter.follow-up", ("Echo: follow-up after Esc",)),
+        ),
+    ),
+    Persona("burst-typist", DEFAULT_ROWS, DEFAULT_COLUMNS, burst_typist_actions, (Milestone("burst-typist.response", ("Echo: burst typist prompt",)),)),
+    Persona("long-input", DEFAULT_ROWS, DEFAULT_COLUMNS, long_input_actions, (Milestone("long-input.response", ("sent in full", "done in")),)),
+)
+
+
+@dataclass
+class ProcessTreeSampler:
+    """Sample the TUI process and all descendants using portable ps columns."""
+
+    pid_file: Path
+    interval: float = 0.1
+
+    def __post_init__(self) -> None:
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self.peak_rss_kb = 0
+        self.samples = 0
+
+    @staticmethod
+    def parse_ps(output: str) -> tuple[ProcessRow, ...]:
+        rows: list[ProcessRow] = []
+        for line in output.splitlines():
+            fields = line.split()
+            if len(fields) < 3:
+                continue
+            try:
+                rows.append(ProcessRow(int(fields[0]), int(fields[1]), int(fields[2])))
+            except ValueError:
+                continue
+        return tuple(rows)
+
+    @staticmethod
+    def tree_rss_kb(root_pid: int, rows: Iterable[ProcessRow]) -> int:
+        rows = tuple(rows)
+        by_parent: dict[int, list[ProcessRow]] = {}
+        for row in rows:
+            by_parent.setdefault(row.ppid, []).append(row)
+        total = 0
+        pending = [root_pid]
+        seen: set[int] = set()
+        while pending:
+            pid = pending.pop()
+            if pid in seen:
+                continue
+            seen.add(pid)
+            for row in by_parent.get(pid, ()):
+                if row.pid == pid:
+                    continue
+                pending.append(row.pid)
+            total += next((row.rss_kb for row in rows if row.pid == pid), 0)
+        return total
+
+    def sample_once(self) -> int:
+        try:
+            pid = int(self.pid_file.read_text(encoding="ascii").strip())
+            result = subprocess.run(
+                ["ps", "-axo", "pid=,ppid=,rss="],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            rss = self.tree_rss_kb(pid, self.parse_ps(result.stdout))
+        except (OSError, ValueError, UnicodeError):
+            return self.peak_rss_kb
+        self.samples += 1
+        self.peak_rss_kb = max(self.peak_rss_kb, rss)
+        return rss
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            self.sample_once()
+            self._stop.wait(self.interval)
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._run, name=f"rss-{self.pid_file.stem}", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)
+        self.sample_once()
+
+
+def tui_command(node: str, root: Path, workspace: str) -> list[str]:
+    """Use only the local lean echo route; this lane never contacts a model provider."""
+    return cli_command(
+        node,
+        root,
+        "chat",
+        "--tui",
+        "--fullscreen",
+        "--local",
+        "--lean",
+        "--no-onboarding",
+        "--backend",
+        "echo",
+        "--workspace",
+        workspace,
+    )
+
+
+def tracked_command(command: list[str], pid_file: Path) -> list[str]:
+    """Exec the TUI after leaving a pid marker for the process-tree sampler."""
+    return [
+        "/bin/sh",
+        "-c",
+        'printf "%s\\n" "$$" > "$1"; shift; exec "$@"',
+        "omega-tui-persona-soak",
+        str(pid_file),
+        *command,
+    ]
+
+
+def classify_transcript(persona: Persona, raw: str, exit_code: int | None) -> list[dict[str, str]]:
+    clean = clean_stream(raw)
+    results: list[dict[str, str]] = []
+    for milestone in persona.milestones:
+        present = all(marker.lower() in clean.lower() for marker in milestone.markers)
+        if present:
+            status = "pass"
+            detail = "response marker observed"
+        elif milestone.unsupported_if_missing:
+            status = "unsupported"
+            detail = "echo completed or was interrupted before this response marker"
+        else:
+            status = "fail"
+            detail = "response marker missing"
+        results.append({"id": milestone.id, "status": status, "detail": detail})
+    results.append(
+        {
+            "id": "session.exit",
+            "status": "pass" if exit_code == 0 else "fail",
+            "detail": "clean TUI exit" if exit_code == 0 else f"exit code {exit_code}",
+        }
+    )
+    return results
+
+
+def run_session(
+    *,
+    root: Path,
+    node: str,
+    output_dir: Path,
+    platform: str,
+    wave: int,
+    ordinal: int,
+    persona: Persona,
+    timeout: float,
+) -> dict[str, object]:
+    session_id = f"wave-{wave:02d}-{persona.name}-{ordinal:02d}"
+    recording = output_dir / f"{session_id}.raw"
+    pid_file = output_dir / f"{session_id}.pid"
+    omega_home = output_dir / f"{session_id}.omega-home"
+    recording.unlink(missing_ok=True)
+    pid_file.unlink(missing_ok=True)
+    if omega_home.is_dir():
+        shutil.rmtree(omega_home)
+    started = time.monotonic()
+    run = None
+    exit_code: int | None = None
+    error: str | None = None
+    timed_out = False
+    sampler = ProcessTreeSampler(pid_file)
+    try:
+        with tempfile.TemporaryDirectory(prefix=f"omega-persona-{persona.name}-", dir="/tmp") as workspace:
+            environment = isolated_journey_environment(omega_home)
+            sampler.start()
+            try:
+                run = run_under_script(
+                    platform=platform,
+                    recording=recording,
+                    command=tracked_command(tui_command(node, root, workspace), pid_file),
+                    actions=persona.actions(),
+                    env=environment,
+                    timeout=timeout,
+                    rows=persona.rows,
+                    columns=persona.columns,
+                )
+            except PtyMilestoneTimeout as exc:
+                error = str(exc)
+                timed_out = True
+            except (PtyProcessExited, PtyProcessTimeout) as exc:
+                error = str(exc)
+                exit_code = exc.exit_code
+                timed_out = isinstance(exc, PtyProcessTimeout)
+            except (OSError, RuntimeError, ValueError) as exc:
+                error = str(exc)
+            finally:
+                sampler.stop()
+    finally:
+        pid_file.unlink(missing_ok=True)
+    raw = ""
+    if recording.is_file():
+        try:
+            raw = recording.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            error = error or str(exc)
+    elif run is not None:
+        raw = run.terminal_output
+    if run is not None:
+        exit_code = run.exit_code
+    milestones = classify_transcript(persona, raw, exit_code)
+    if error is not None and all(item["status"] == "pass" for item in milestones):
+        milestones.append({"id": "session.error", "status": "fail", "detail": error})
+    return {
+        "sessionId": session_id,
+        "wave": wave,
+        "persona": persona.name,
+        "terminal": {"rows": persona.rows, "columns": persona.columns},
+        "milestones": milestones,
+        "timeout": timed_out,
+        "exitCode": exit_code,
+        "peakRssKb": sampler.peak_rss_kb,
+        "rssSamples": sampler.samples,
+        "durationMs": round((time.monotonic() - started) * 1000),
+        "transcriptSha256": hashlib.sha256(clean_stream(raw).encode("utf-8")).hexdigest(),
+        **({"error": error} if error is not None else {}),
+    }
+
+
+def load_average() -> list[float] | None:
+    try:
+        return [round(value, 2) for value in os.getloadavg()]
+    except (AttributeError, OSError):
+        return None
+
+
+def session_failed(session: dict[str, object]) -> bool:
+    if session["timeout"]:
+        return True
+    return any(item["status"] == "fail" for item in session["milestones"])
+
+
+def wave_summary(wave: int, sessions: list[dict[str, object]], duration_ms: int, load: list[float] | None) -> dict[str, object]:
+    return {
+        "wave": wave,
+        "sessions": len(sessions),
+        "passedSessions": sum(not session_failed(session) for session in sessions),
+        "failedSessions": sum(session_failed(session) for session in sessions),
+        "timeouts": sum(bool(session["timeout"]) for session in sessions),
+        "unsupportedMilestones": sum(
+            item["status"] == "unsupported" for session in sessions for item in session["milestones"]
+        ),
+        "peakRssKb": max((int(session["peakRssKb"]) for session in sessions), default=0),
+        "durationMs": duration_ms,
+        "loadAverage": load,
+    }
+
+
+def print_wave_summary(summary: dict[str, object]) -> None:
+    print(
+        "WAVE "
+        f"wave={summary['wave']} sessions={summary['sessions']} "
+        f"passed={summary['passedSessions']} failed={summary['failedSessions']} "
+        f"timeouts={summary['timeouts']} unsupported={summary['unsupportedMilestones']} "
+        f"duration_ms={summary['durationMs']} peak_rss_kb={summary['peakRssKb']} "
+        f"load={summary['loadAverage']}",
+        flush=True,
+    )
+
+
+def run_soak(root: Path, node: str, output_dir: Path, waves: int, concurrency: int, timeout: float) -> tuple[dict[str, object], int]:
+    platform = host_platform()
+    all_sessions: list[dict[str, object]] = []
+    summaries: list[dict[str, object]] = []
+    started_at = time.time()
+    for wave in range(1, waves + 1):
+        wave_started = time.monotonic()
+        jobs = [
+            (persona, ordinal)
+            for persona in PERSONAS
+            for ordinal in range(1, concurrency + 1)
+        ]
+        with ThreadPoolExecutor(max_workers=len(jobs), thread_name_prefix=f"tui-wave-{wave}") as pool:
+            futures = [
+                pool.submit(
+                    run_session,
+                    root=root,
+                    node=node,
+                    output_dir=output_dir,
+                    platform=platform,
+                    wave=wave,
+                    ordinal=ordinal,
+                    persona=persona,
+                    timeout=timeout,
+                )
+                for persona, ordinal in jobs
+            ]
+            sessions = [future.result() for future in futures]
+        summary = wave_summary(wave, sessions, round((time.monotonic() - wave_started) * 1000), load_average())
+        summaries.append(summary)
+        all_sessions.extend(sessions)
+        print_wave_summary(summary)
+    report = {
+        "schema": SCHEMA,
+        "backend": "echo",
+        "startedAt": started_at,
+        "finishedAt": time.time(),
+        "configuration": {
+            "waves": waves,
+            "personas": [persona.name for persona in PERSONAS],
+            "concurrencyPerPersona": concurrency,
+            "sessionsPerWave": len(PERSONAS) * concurrency,
+            "timeoutSeconds": timeout,
+            "platform": platform,
+        },
+        "waves": summaries,
+        "sessions": all_sessions,
+    }
+    return report, 1 if any(session_failed(session) for session in all_sessions) else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=Path(os.environ.get("TUI_E2E_PERSONA_OUT_DIR", "/tmp/omega-tui-persona-soak")))
+    parser.add_argument("--waves", type=int, default=DEFAULT_WAVES)
+    parser.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY)
+    parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
+    parser.add_argument("--skip-build", action="store_true")
+    args = parser.parse_args(argv)
+    if args.waves < 1 or args.concurrency < 1 or args.timeout <= 0:
+        parser.error("--waves, --concurrency, and --timeout must be positive")
+    root = resolve_repo_root()
+    node = resolve_node_executable()
+    args.out.mkdir(parents=True, exist_ok=True)
+    ensure_built(root, args.skip_build, node)
+    report, status = run_soak(root, node, args.out, args.waves, args.concurrency, args.timeout)
+    receipt_path = args.out / "persona-soak.json"
+    receipt_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(receipt_path)
+    return status
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

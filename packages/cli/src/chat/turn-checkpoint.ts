@@ -42,12 +42,12 @@ export interface CompletedTurnCheckpointInput {
   readonly assistantContent: string;
   readonly correction?: unknown;
   /**
-   * OME-1160: the chat's `--user`. With it the owner-less workspace project note is skipped: other users of the
+   * the chat's `--user`. With it the owner-less workspace project note is skipped: other users of the
    * project would recall it, and an erase by owner would leave it behind.
    */
   readonly userId?: string;
   /**
-   * OME-2453: when true, a question-only turn (see `isQuestionOnlyUserInput`) stays in the session transcript and is
+   * when true, a question-only turn (see `isQuestionOnlyUserInput`) stays in the session transcript and is
    * not written as a workspace project note. In a shared project such copies outrank the facts that answer them.
    */
   readonly skipQuestionOnlyWorkspaceMemory?: boolean;
@@ -218,6 +218,6 @@ async function deleteOlderCheckpointCopies(memory: MemoryStore, record: MemoryRe
   }
 }
 
-// ---- OME-1300 (creation-time turn author): appended so no line above moves ----
+// ---- (creation-time turn author): appended so no line above moves ----
 import { ownField } from "../own-fields.js";
 import { withChatTurnAuthor } from "./session-controls.js";
