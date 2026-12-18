@@ -70747,6 +70747,8 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
     readonly apiMode: OpenAIApiMode;
     // (undocumented)
     readonly billing: "paid";
+    // (undocumented)
+    readonly billingSource: "caller";
     get didFallbackToChat(): boolean;
     // (undocumented)
     generate(request: ModelRequest): Promise<ModelResponse>;

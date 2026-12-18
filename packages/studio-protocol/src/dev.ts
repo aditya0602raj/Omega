@@ -85,9 +85,16 @@ export interface StudioWorkerFailedEvent {
 }
 
 /** One event of the dev stream (`GET /studio/v1/dev/stream`): a worker reloading, reloaded, exited or failed. */
-export type StudioDevEvent = StudioWorkerReloadingEvent | StudioWorkerReloadedEvent | StudioWorkerExitedEvent | StudioWorkerFailedEvent;
+export type StudioDevEvent =
+  | StudioWorkerReloadingEvent
+  | StudioWorkerReloadedEvent
+  | StudioWorkerExitedEvent
+  | StudioWorkerFailedEvent;
 export const STUDIO_DEV_EVENT_KINDS: readonly StudioDevEvent["kind"][] = [
-  "studio.worker.reloading", "studio.worker.reloaded", "studio.worker.exited", "studio.worker.failed"
+  "studio.worker.reloading",
+  "studio.worker.reloaded",
+  "studio.worker.exited",
+  "studio.worker.failed",
 ];
 
 /** Server-only deploy adapter events; accessToken is never part of a polling snapshot. */
@@ -109,9 +116,11 @@ export type StudioDeployEvent =
           | "unsupported_package_manager"
           | "docker_missing"
           | "docker_permission_denied"
-          | "docker_unreachable";
+          | "docker_unreachable"
+          | "gpu_unsupported";
         readonly dependency?: string;
         readonly packageManager?: "npm" | "pnpm" | "yarn";
+        readonly size?: string;
       };
     };
 /** A server-side deployment operation that emits updates and resolves to an exit code (0 for success). */

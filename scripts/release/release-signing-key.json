@@ -1,0 +1,8 @@
+{
+  "$comment": "Out-of-band trust anchor for standalone Omega CLI GitHub Release Ed25519 signing. Maintained by the repository owner per docs/maintainers/CI-SECURITY.md. While pinnedPublicKeySha256 is null, the signing key has not yet been provisioned in the github-release environment; scripts/release/cli-archive-provenance.mjs verify fails closed unless --expected-key-sha256 (or OMEGA_RELEASE_SIGNING_KEY_SHA256) is supplied or pinnedPublicKeySha256 is set to the 64-hex SHA-256 of release-signing-public.pem.",
+  "schemaVersion": 1,
+  "algorithm": "ed25519",
+  "publicKeyFilename": "release-signing-public.pem",
+  "pinnedPublicKeySha256": null,
+  "rotatedFrom": []
+}

@@ -5,8 +5,8 @@
  * Exercises Omega's real local-Docker deployment and secret-forwarding pipeline
  * (`parseDeployArgs`, `deployCommand`, `localDockerOptions`, `deployLocalDocker`,
  * `runArgs`, `bundleProject`, `startAgentServer`, and `@omega/studio-adapter-bridge`)
- * against all five real framework starters under `examples/deploy-matrix/` using a
- * deterministic local mock OpenAI-compatible `/v1/chat/completions` provider.
+ * against all twelve real framework starters under `examples/deploy-matrix/` using a
+ * deterministic local mock HTTP provider (`/v1/chat/completions` and `/v1/messages`).
  */
 
 import {
@@ -47,6 +47,10 @@ export const STARTER_REGISTRY = Object.freeze([
     expectedPackages: ["@future-agi/omega-core"],
     expectedRuntime: "@future-agi/omega-core",
     requiredSecrets: ["OPENAI_API_KEY"],
+    providerProtocol: "openai",
+    baseUrlEnv: "OPENAI_BASE_URL",
+    modelEnv: "OPENAI_MODEL",
+    defaultModel: "gpt-4o-mini",
   },
   {
     id: "langgraph-python",
@@ -58,6 +62,10 @@ export const STARTER_REGISTRY = Object.freeze([
     expectedPackages: ["langgraph", "langchain-openai"],
     expectedRuntime: "langgraph",
     requiredSecrets: ["OPENAI_API_KEY"],
+    providerProtocol: "openai",
+    baseUrlEnv: "OPENAI_BASE_URL",
+    modelEnv: "OPENAI_MODEL",
+    defaultModel: "gpt-4o-mini",
   },
   {
     id: "mastra-ts",
@@ -69,6 +77,10 @@ export const STARTER_REGISTRY = Object.freeze([
     expectedPackages: ["@mastra/core", "@ai-sdk/openai"],
     expectedRuntime: "@mastra/core",
     requiredSecrets: ["OPENAI_API_KEY"],
+    providerProtocol: "openai",
+    baseUrlEnv: "OPENAI_BASE_URL",
+    modelEnv: "OPENAI_MODEL",
+    defaultModel: "gpt-4o-mini",
   },
   {
     id: "crewai-python",
@@ -80,6 +92,10 @@ export const STARTER_REGISTRY = Object.freeze([
     expectedPackages: ["crewai"],
     expectedRuntime: "crewai",
     requiredSecrets: ["OPENAI_API_KEY"],
+    providerProtocol: "openai",
+    baseUrlEnv: "OPENAI_BASE_URL",
+    modelEnv: "OPENAI_MODEL",
+    defaultModel: "gpt-4o-mini",
   },
   {
     id: "openai-agents-python",
@@ -91,6 +107,115 @@ export const STARTER_REGISTRY = Object.freeze([
     expectedPackages: ["openai-agents"],
     expectedRuntime: "openai-agents",
     requiredSecrets: ["OPENAI_API_KEY"],
+    providerProtocol: "openai",
+    baseUrlEnv: "OPENAI_BASE_URL",
+    modelEnv: "OPENAI_MODEL",
+    defaultModel: "gpt-4o-mini",
+  },
+  {
+    id: "adk-python",
+    frameworkId: "google-adk",
+    name: "Google ADK",
+    starterDir: "examples/deploy-matrix/adk-python",
+    runtime: "python",
+    manifestFile: "requirements.txt",
+    expectedPackages: ["google-adk", "litellm"],
+    expectedRuntime: "google-adk",
+    requiredSecrets: ["OPENAI_API_KEY"],
+    providerProtocol: "openai",
+    baseUrlEnv: "OPENAI_BASE_URL",
+    modelEnv: "OPENAI_MODEL",
+    defaultModel: "gpt-4o-mini",
+  },
+  {
+    id: "claude-agent-sdk",
+    frameworkId: "claude-agent-sdk",
+    name: "Claude Agent SDK",
+    starterDir: "examples/deploy-matrix/claude-agent-sdk",
+    runtime: "python",
+    manifestFile: "requirements.txt",
+    expectedPackages: ["claude-agent-sdk"],
+    expectedRuntime: "claude-agent-sdk",
+    requiredSecrets: ["ANTHROPIC_API_KEY"],
+    providerProtocol: "anthropic",
+    baseUrlEnv: "ANTHROPIC_BASE_URL",
+    modelEnv: "ANTHROPIC_MODEL",
+    defaultModel: "claude-haiku-4-5",
+  },
+  {
+    id: "pydantic-ai",
+    frameworkId: "pydantic-ai",
+    name: "Pydantic AI",
+    starterDir: "examples/deploy-matrix/pydantic-ai",
+    runtime: "python",
+    manifestFile: "requirements.txt",
+    expectedPackages: ["pydantic-ai-slim", "openai"],
+    expectedRuntime: "pydantic-ai",
+    requiredSecrets: ["OPENAI_API_KEY"],
+    providerProtocol: "openai",
+    baseUrlEnv: "OPENAI_BASE_URL",
+    modelEnv: "OPENAI_MODEL",
+    defaultModel: "gpt-4o-mini",
+  },
+  {
+    id: "autogen",
+    frameworkId: "autogen-agentchat",
+    name: "AutoGen",
+    starterDir: "examples/deploy-matrix/autogen",
+    runtime: "python",
+    manifestFile: "requirements.txt",
+    expectedPackages: ["autogen-agentchat", "autogen-ext"],
+    expectedRuntime: "autogen-agentchat",
+    requiredSecrets: ["OPENAI_API_KEY"],
+    providerProtocol: "openai",
+    baseUrlEnv: "OPENAI_BASE_URL",
+    modelEnv: "OPENAI_MODEL",
+    defaultModel: "gpt-4o-mini",
+  },
+  {
+    id: "langgraph-js",
+    frameworkId: "langgraph-js",
+    name: "LangGraph.js",
+    starterDir: "examples/deploy-matrix/langgraph-js",
+    runtime: "node",
+    manifestFile: "package.json",
+    expectedPackages: ["@langchain/langgraph", "@langchain/openai"],
+    expectedRuntime: "@langchain/langgraph",
+    requiredSecrets: ["OPENAI_API_KEY"],
+    providerProtocol: "openai",
+    baseUrlEnv: "OPENAI_BASE_URL",
+    modelEnv: "OPENAI_MODEL",
+    defaultModel: "gpt-4o-mini",
+  },
+  {
+    id: "strands",
+    frameworkId: "strands-agents",
+    name: "Strands",
+    starterDir: "examples/deploy-matrix/strands",
+    runtime: "python",
+    manifestFile: "requirements.txt",
+    expectedPackages: ["strands-agents", "openai"],
+    expectedRuntime: "strands-agents",
+    requiredSecrets: ["OPENAI_API_KEY"],
+    providerProtocol: "openai",
+    baseUrlEnv: "OPENAI_BASE_URL",
+    modelEnv: "OPENAI_MODEL",
+    defaultModel: "gpt-4o-mini",
+  },
+  {
+    id: "vercel-ai",
+    frameworkId: "vercel-ai-sdk",
+    name: "Vercel AI SDK",
+    starterDir: "examples/deploy-matrix/vercel-ai",
+    runtime: "node",
+    manifestFile: "package.json",
+    expectedPackages: ["ai", "@ai-sdk/openai"],
+    expectedRuntime: "ai",
+    requiredSecrets: ["OPENAI_API_KEY"],
+    providerProtocol: "openai",
+    baseUrlEnv: "OPENAI_BASE_URL",
+    modelEnv: "OPENAI_MODEL",
+    defaultModel: "gpt-4o-mini",
   },
 ]);
 
@@ -118,7 +243,10 @@ export async function startMockOpenAiProvider() {
     const chunks = [];
     req.on("data", (chunk) => chunks.push(chunk));
     req.on("end", () => {
-      if (req.method !== "POST" || !req.url?.endsWith("/chat/completions")) {
+      const reqPath = (req.url ?? "").split("?")[0];
+      const isOpenAi = req.method === "POST" && reqPath.endsWith("/chat/completions");
+      const isAnthropic = req.method === "POST" && reqPath.endsWith("/messages");
+      if (!isOpenAi && !isAnthropic) {
         res.writeHead(404, { "content-type": "application/json" });
         res.end(JSON.stringify({ error: "not_found" }));
         return;
@@ -130,17 +258,85 @@ export async function startMockOpenAiProvider() {
         role: m?.role ?? "user",
         content: messageContentToText(m?.content),
       }));
-      const userMessages = normalizedMessages.filter((m) => m.role === "user");
-      const lastUser = userMessages.length > 0 ? userMessages[userMessages.length - 1].content : "";
-      const model = typeof body.model === "string" ? body.model : "gpt-4o-mini";
+      const stripReminders = (s) =>
+        String(s ?? "")
+          .replace(/<system-reminder>[\s\S]*?(?:<\/system-reminder>|$)/gu, "")
+          .trim();
+      const userMessages = normalizedMessages
+        .filter((m) => m.role === "user")
+        .map((m) => ({ ...m, visible: stripReminders(m.content) }))
+        .filter((m) => m.visible.length > 0);
+      const lastUser =
+        userMessages.length > 0 ? userMessages[userMessages.length - 1].visible : "";
+      const model =
+        typeof body.model === "string"
+          ? body.model
+          : isAnthropic
+            ? "claude-haiku-4-5"
+            : "gpt-4o-mini";
       calls.push({
+        protocol: isAnthropic ? "anthropic" : "openai",
         authorization: req.headers.authorization ?? "",
+        xApiKey: typeof req.headers["x-api-key"] === "string" ? req.headers["x-api-key"] : "",
         model,
         messages: normalizedMessages,
       });
       const content = `OK from mock provider (${model}, turns=${userMessages.length}): ${lastUser}`;
-      const id = `chatcmpl-mock-${calls.length}`;
-      const created = 1700000000 + calls.length;
+      const callIdx = calls.length;
+
+      if (isAnthropic) {
+        const msgId = `msg_mock_${callIdx}`;
+        const message = {
+          id: msgId,
+          type: "message",
+          role: "assistant",
+          content: [{ type: "text", text: content }],
+          model,
+          stop_reason: "end_turn",
+          stop_sequence: null,
+          usage: { input_tokens: 12, output_tokens: 8 },
+        };
+        if (body.stream === true) {
+          res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8" });
+          const startMsg = {
+            ...message,
+            content: [],
+            stop_reason: null,
+            usage: { input_tokens: 12, output_tokens: 0 },
+          };
+          const events = [
+            { type: "message_start", message: startMsg },
+            {
+              type: "content_block_start",
+              index: 0,
+              content_block: { type: "text", text: "" },
+            },
+            {
+              type: "content_block_delta",
+              index: 0,
+              delta: { type: "text_delta", text: content },
+            },
+            { type: "content_block_stop", index: 0 },
+            {
+              type: "message_delta",
+              delta: { stop_reason: "end_turn", stop_sequence: null },
+              usage: { output_tokens: 8 },
+            },
+            { type: "message_stop" },
+          ];
+          for (const event of events) {
+            res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+          }
+          res.end();
+          return;
+        }
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify(message));
+        return;
+      }
+
+      const id = `chatcmpl-mock-${callIdx}`;
+      const created = 1700000000 + callIdx;
       const usage = {
         prompt_tokens: 12,
         completion_tokens: 8,
@@ -197,6 +393,7 @@ export async function startMockOpenAiProvider() {
   const port = typeof addr === "object" && addr !== null ? addr.port : 0;
   return {
     baseUrl: `http://127.0.0.1:${port}/v1`,
+    anthropicBaseUrl: `http://127.0.0.1:${port}`,
     calls,
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };
@@ -657,7 +854,11 @@ export async function verifyStarter(starter, options = {}) {
   const modules = await loadOmegaModules();
   const { parseDeployArgs, localDockerOptions, deployLocalDocker } = modules;
   const absDir = resolveStarterDir(starter);
-  const model = options.model ?? "gpt-4o-mini";
+  const primarySecret = starter.requiredSecrets[0] ?? "OPENAI_API_KEY";
+  const baseUrlEnv = starter.baseUrlEnv ?? "OPENAI_BASE_URL";
+  const modelEnv = starter.modelEnv ?? "OPENAI_MODEL";
+  const model = options.model ?? starter.defaultModel ?? "gpt-4o-mini";
+  const isAnthropic = starter.providerProtocol === "anthropic";
   const secretValue = options.secretValue ?? `omega-starter-harness-secret-${starter.id}`;
   const decoyHostSecret = `omega-undeclared-host-secret-${starter.id}`;
   const provider = await startMockOpenAiProvider();
@@ -682,7 +883,7 @@ export async function verifyStarter(starter, options = {}) {
     // 1. Parse real `omega deploy --local-docker` CLI flags with `--secret` and `--env`.
     const hostEnv = {
       ...process.env,
-      OPENAI_API_KEY: secretValue,
+      [primarySecret]: secretValue,
       UNDECLARED_HOST_SECRET: decoyHostSecret,
     };
     const deployArgs = [
@@ -698,9 +899,9 @@ export async function verifyStarter(starter, options = {}) {
       prefix,
       ...starter.requiredSecrets.flatMap((name) => ["--secret", name]),
       "--env",
-      `OPENAI_BASE_URL=${provider.baseUrl}`,
+      `${baseUrlEnv}=${isAnthropic ? provider.anthropicBaseUrl : provider.baseUrl}`,
       "--env",
-      `OPENAI_MODEL=${model}`,
+      `${modelEnv}=${model}`,
       "--json",
     ];
     const parsedDeploy = parseDeployArgs(deployArgs, REPO_ROOT, hostEnv);
@@ -815,7 +1016,9 @@ export async function verifyStarter(starter, options = {}) {
     const runBody = await runRes.json();
     const modelCalls = extractModelCalls(runBody);
     const providerAuthMatched =
-      provider.calls.length >= 1 && provider.calls[0].authorization === `Bearer ${secretValue}`;
+      provider.calls.length >= 1 &&
+      (provider.calls[0].authorization === `Bearer ${secretValue}` ||
+        provider.calls[0].xApiKey === secretValue);
     const runtimeMatched = runBody?.output?.runtime === starter.expectedRuntime;
 
     // 6. Multi-turn thread replay on /studio/v1/threads/{id}/runs
@@ -899,7 +1102,11 @@ export async function verifyStarterMissingSecret(starter, options = {}) {
   const modules = await loadOmegaModules();
   const { parseDeployArgs, localDockerOptions, deployLocalDocker, deployCommand } = modules;
   const absDir = resolveStarterDir(starter);
-  const model = options.model ?? "gpt-4o-mini";
+  const primarySecret = starter.requiredSecrets[0] ?? "OPENAI_API_KEY";
+  const baseUrlEnv = starter.baseUrlEnv ?? "OPENAI_BASE_URL";
+  const modelEnv = starter.modelEnv ?? "OPENAI_MODEL";
+  const model = options.model ?? starter.defaultModel ?? "gpt-4o-mini";
+  const isAnthropic = starter.providerProtocol === "anthropic";
   const provider = await startMockOpenAiProvider();
   const scratchDir = mkdtempSync(path.join(tmpdir(), `omega-starter-nosecret-${starter.id}-`));
   const workDir = path.join(scratchDir, "project");
@@ -920,11 +1127,12 @@ export async function verifyStarterMissingSecret(starter, options = {}) {
   });
 
   try {
-    // Seam 1: Real `deployCommand` refuses when `--secret OPENAI_API_KEY` is requested but unset.
+    // Seam 1: Real `deployCommand` refuses when `--secret <primarySecret>` is requested but unset.
     const cleanEnv = { ...process.env };
-    delete cleanEnv.OPENAI_API_KEY;
+    delete cleanEnv[primarySecret];
     const cliStdout = [];
     const cliStderr = [];
+    const providerUrl = isAnthropic ? provider.anthropicBaseUrl : provider.baseUrl;
     const cliExitCode = await deployCommand(
       [
         "--local-docker",
@@ -938,11 +1146,11 @@ export async function verifyStarterMissingSecret(starter, options = {}) {
         "--prefix",
         prefix,
         "--secret",
-        "OPENAI_API_KEY",
+        primarySecret,
         "--env",
-        `OPENAI_BASE_URL=${provider.baseUrl}`,
+        `${baseUrlEnv}=${providerUrl}`,
         "--env",
-        `OPENAI_MODEL=${model}`,
+        `${modelEnv}=${model}`,
         "--json",
       ],
       {
@@ -953,11 +1161,11 @@ export async function verifyStarterMissingSecret(starter, options = {}) {
       },
     );
     const cliErrorText = [...cliStdout, ...cliStderr].join("\n");
-    const cliRefusedMissingSecret = cliExitCode !== 0 && cliErrorText.includes("OPENAI_API_KEY");
+    const cliRefusedMissingSecret = cliExitCode !== 0 && cliErrorText.includes(primarySecret);
 
-    // Seam 2: Real `deployLocalDocker` WITHOUT `--secret OPENAI_API_KEY` even while an ambient
-    //         OPENAI_API_KEY exists in the host environment -> container must NOT receive it.
-    const hostEnvWithAmbientKey = { ...process.env, OPENAI_API_KEY: ambientSecret };
+    // Seam 2: Real `deployLocalDocker` WITHOUT `--secret <primarySecret>` even while an ambient
+    //         secret exists in the host environment -> container must NOT receive it.
+    const hostEnvWithAmbientKey = { ...process.env, [primarySecret]: ambientSecret };
     const deployArgsWithoutSecret = [
       "--local-docker",
       "--unmanaged",
@@ -970,9 +1178,9 @@ export async function verifyStarterMissingSecret(starter, options = {}) {
       "--prefix",
       prefix,
       "--env",
-      `OPENAI_BASE_URL=${provider.baseUrl}`,
+      `${baseUrlEnv}=${providerUrl}`,
       "--env",
-      `OPENAI_MODEL=${model}`,
+      `${modelEnv}=${model}`,
       "--json",
     ];
     const parsedDeploy = parseDeployArgs(deployArgsWithoutSecret, REPO_ROOT, hostEnvWithAmbientKey);
@@ -988,7 +1196,7 @@ export async function verifyStarterMissingSecret(starter, options = {}) {
 
     const containerRun = containerHarness.getLastContainerRun();
     const secretAbsentFromContainer =
-      Boolean(containerRun) && !Object.hasOwn(containerRun.containerEnv, "OPENAI_API_KEY");
+      Boolean(containerRun) && !Object.hasOwn(containerRun.containerEnv, primarySecret);
 
     const serverToken = readFileSync(deployed.tokenFile, "utf8").trim();
     const res = await fetch(`${deployed.url}/studio/v1/runs`, {

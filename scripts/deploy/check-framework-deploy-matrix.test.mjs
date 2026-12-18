@@ -7,16 +7,44 @@ import {
   buildDeploySecretArgs,
   DEFAULT_MATRIX_PATH,
   loadMatrixSpec,
+  REPO_ROOT,
   runLiveFrameworkCheck,
   runMatrixCli,
 } from "./check-framework-deploy-matrix.mjs";
 
 test("deploy-matrix spec lists every documented framework and refuses unverified live runs", async () => {
   const spec = loadMatrixSpec(DEFAULT_MATRIX_PATH);
-  assert.ok(Array.isArray(spec.frameworks) && spec.frameworks.length >= 9);
+  assert.ok(Array.isArray(spec.frameworks) && spec.frameworks.length === 12);
+  assert.ok(Array.isArray(spec.starters) && spec.starters.length === 12);
   for (const fw of spec.frameworks) {
-    assert.equal(fw.liveVerified, false, `${fw.id} must remain honest liveVerified=false until live Docker proof runs`);
+    assert.equal(
+      fw.liveVerified,
+      false,
+      `${fw.id} must remain honest liveVerified=false until live Docker proof runs`,
+    );
     assert.equal(fw.liveStatus, "Not yet");
+  }
+  const expectedStarterFrameworks = [
+    "google-adk",
+    "claude-agent-sdk",
+    "openai-agents",
+    "crewai",
+    "pydantic-ai",
+    "autogen-agentchat",
+    "langgraph-js",
+    "langgraph",
+    "strands-agents",
+    "vercel-ai-sdk",
+    "mastra",
+  ];
+  for (const id of expectedStarterFrameworks) {
+    const fw = spec.frameworks.find((row) => row.id === id);
+    assert.ok(fw, `missing framework ${id}`);
+    assert.ok(fw.starterDir, `${id} must register starterDir`);
+    assert.ok(
+      Array.isArray(fw.requiredSecrets) && fw.requiredSecrets.length >= 1,
+      `${id} must register requiredSecrets`,
+    );
   }
 
   const outDir = mkdtempSync(path.join(tmpdir(), "deploy-matrix-out-"));
@@ -36,9 +64,13 @@ test("deploy-matrix spec lists every documented framework and refuses unverified
     const written = JSON.parse(readFileSync(resultsPath, "utf8"));
     assert.equal(written.dryRun, true);
     assert.equal(written.frameworks.length, spec.frameworks.length);
-    const lg = JSON.parse(stdout).frameworks.find((fw) => fw.id === "langgraph");
+    const parsed = JSON.parse(stdout);
+    const lg = parsed.frameworks.find((fw) => fw.id === "langgraph");
     assert.ok(lg);
     assert.ok(lg.steps.some((step) => step.includes("--secret OPENAI_API_KEY")));
+    const claude = parsed.frameworks.find((fw) => fw.id === "claude-agent-sdk");
+    assert.ok(claude);
+    assert.ok(claude.steps.some((step) => step.includes("--secret ANTHROPIC_API_KEY")));
   } finally {
     rmSync(outDir, { recursive: true, force: true });
   }
@@ -74,6 +106,23 @@ test("runLiveFrameworkCheck forwards --secret flags and reads output.modelCalls 
       "OPENAI_BASE_URL=http://127.0.0.1:9999/v1",
       "--env",
       "OPENAI_MODEL=gpt-4o-mini",
+    ]);
+
+    const anthropicSecretArgs = buildDeploySecretArgs(
+      { requiredSecrets: ["ANTHROPIC_API_KEY"] },
+      {
+        ANTHROPIC_BASE_URL: "http://127.0.0.1:9998",
+        ANTHROPIC_MODEL: "claude-haiku-4-5",
+        OPENAI_BASE_URL: "http://should-not-forward",
+      },
+    );
+    assert.deepEqual(anthropicSecretArgs, [
+      "--secret",
+      "ANTHROPIC_API_KEY",
+      "--env",
+      "ANTHROPIC_BASE_URL=http://127.0.0.1:9998",
+      "--env",
+      "ANTHROPIC_MODEL=claude-haiku-4-5",
     ]);
 
     const result = await runLiveFrameworkCheck(
@@ -120,7 +169,9 @@ test("runLiveFrameworkCheck forwards --secret flags and reads output.modelCalls 
     assert.equal(result.liveVerified, true);
     assert.equal(result.liveStatus, "Verified (live)");
     assert.equal(result.modelCalls, 1);
-    const deployCall = recordedCliCalls.find((args) => args[0] === "deploy" && args[1] === "--local-docker");
+    const deployCall = recordedCliCalls.find(
+      (args) => args[0] === "deploy" && args[1] === "--local-docker",
+    );
     assert.ok(deployCall);
     const secretIdx = deployCall.indexOf("--secret");
     assert.notEqual(secretIdx, -1);
@@ -128,4 +179,13 @@ test("runLiveFrameworkCheck forwards --secret flags and reads output.modelCalls 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("deploy-matrix workflow forwards provider secrets to the live matrix step", () => {
+  const workflow = readFileSync(
+    path.join(REPO_ROOT, ".github", "workflows", "deploy-matrix.yml"),
+    "utf8",
+  );
+  assert.match(workflow, /OPENAI_API_KEY:\s*\$\{\{\s*secrets\.OPENAI_API_KEY\s*\}\}/u);
+  assert.match(workflow, /ANTHROPIC_API_KEY:\s*\$\{\{\s*secrets\.ANTHROPIC_API_KEY\s*\}\}/u);
 });
