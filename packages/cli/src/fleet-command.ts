@@ -1727,8 +1727,8 @@ function extractResponseErrorCode(value: unknown): string | undefined {
   if (!isRecord(value)) return undefined;
   const nested = isRecord(value.error) ? value.error : undefined;
   return (
-    firstString(nested ?? {}, ["code"]) ??
-    firstString(value, ["code"]) ??
+    firstString(nested ?? {}, ["code", "reason"]) ??
+    firstString(value, ["code", "reason"]) ??
     (typeof value.error === "string" ? value.error : undefined)
   );
 }
