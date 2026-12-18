@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 200,
+  "maxEntries": 197,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -2097,36 +2097,6 @@
     },
     {
       "package": "packages/memory",
-      "file": "src/eval/answering-escalate-before-refuse.test.ts",
-      "tests": [
-        "escalateBeforeRefuse a4 keeps the refusal when the quote is only in a computed pair line"
-      ],
-      "reason": "Fails on main (1 of 11 tests fail). First failure: escalateBeforeRefuse a4 keeps the refusal when the quote is only in a computed pair line: AssertionError: expected { converted: false, windowK: 4, …(3) } to deeply equal { converted: false, windowK: 4, …(3) }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/255",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/memory",
-      "file": "src/eval/answering-quote-prefix.test.ts",
-      "tests": [
-        "escalateBeforeRefuse accepts a quote carrying the rendered prefix R1 stamp only",
-        "escalateBeforeRefuse accepts a quote carrying the rendered prefix R5 session-grouped User label",
-        "escalateBeforeRefuse accepts a quote carrying the rendered prefix R6 inline [dates: ...] bracket",
-        "escalateBeforeRefuse accepts a quote carrying the rendered prefix R7 event-time field",
-        "the passage recheck accepts a quote carrying the rendered prefix R9 stamp only",
-        "guards: decoration alone, or a span across records, is still rejected G2 the stamp alone",
-        "guards: decoration alone, or a span across records, is still rejected G3 the [dates: ...] bracket alone",
-        "guards: decoration alone, or a span across records, is still rejected G4 a quote spanning two adjacent record lines",
-        "guards: decoration alone, or a span across records, is still rejected G5 a session header plus the turn under it"
-      ],
-      "reason": "Fails on main (9 of 18 tests fail). First failure: escalateBeforeRefuse accepts a quote carrying the rendered prefix R1 stamp only: AssertionError: expected 'no information available.' to be 'Caroline' // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/255",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/memory",
       "file": "src/eval/question-event-offset.test.ts",
       "tests": [
         "qeo-cited-recheck positive control: accepts a source quote with inline layout",
@@ -2178,17 +2148,6 @@
         "I4 event log writers (erase, anchor, repair, vector cache, append) anchor: the anchor is published through a random temp opened O_CREAT|O_EXCL|O_NOFOLLOW, then flushes the directory"
       ],
       "reason": "Fails on main (2 of 32 tests fail). First failure: I4 event log writers (erase, anchor, repair, vector cache, append) erase: the log is rewritten through a random temp opened O_CREAT|O_EXCL|O_NOFOLLOW, then flushes the directory: AssertionError: event log erase discipline: expected [ Arr...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/255",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/memory",
-      "file": "src/rank/fact-source-fusion-carrier-rule.test.ts",
-      "tests": [
-        "the carrier rule has one path: the source's own content names the fact's object the docs describe a carrier by its turn text only, with no cited-quote route"
-      ],
-      "reason": "Fails on main (1 of 2 tests fail). First failure: the carrier rule has one path: the source's own content names the fact's object the docs describe a carrier by its turn text only, with no cited-quote route: AssertionError: expected '' not to be '' // Object.is equality",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/255",
       "reviewBy": "2027-03-16"
