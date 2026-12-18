@@ -254,6 +254,9 @@ export interface ChatSlashCompositionInput {
   readonly historyCharCount?: HistoryCharCount;
   readonly restoredInputHistoryEntries: number;
   readonly sessionCost: import("./turn-cost.js").ChatSessionCost;
+  readonly getChatUsageAccounting?: () => import("./session-controls.js").ChatUsageAccounting;
+  readonly resetChatUsageAccounting?: () => void;
+  readonly restoreChatUsageAccounting?: (usage: import("./session-controls.js").ChatUsageAccounting | undefined) => void;
   readonly sentinel: ChatSentinel;
   readonly sentinelTokenBudget: number | undefined;
   readonly sentinelCostBudgetUsd: number | undefined;
@@ -632,6 +635,7 @@ export function createChatSlashComposition(
     input.setLastTraceSink(undefined);
     input.setLastCognitionClass(undefined);
     input.setLastWorkflowReceipt(undefined);
+    input.resetChatUsageAccounting?.();
     if (input.sessionCost.outcomes) Object.assign(input.sessionCost.outcomes, emptyTurnOutcomes());
     input.sessionCost.inputTokens = 0;
     input.sessionCost.outputTokens = 0;
@@ -656,7 +660,7 @@ export function createChatSlashComposition(
     }
     // Switch BEFORE persisting so the alias redirect cannot land the emptied history anywhere else.
     switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
-    await persistTranscript(input.sessionStore, target.recordId, input.history);
+    await persistTranscript(input.sessionStore, target.recordId, input.history, input.getChatUsageAccounting?.());
     return target;
   };
   const clearSlashCommand = createClearSlashCommand<ChatSlashContext>({
@@ -1057,6 +1061,9 @@ export function createChatSlashComposition(
     workspaceRoot: input.workspaceRoot,
     sessionRecordId: input.sessionRecord.id,
     history: input.history,
+    getChatUsageAccounting: input.getChatUsageAccounting,
+    resetChatUsageAccounting: input.resetChatUsageAccounting,
+    restoreChatUsageAccounting: input.restoreChatUsageAccounting,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     applySessionTitle: (title) => {
       input.operatorState.title = title;
@@ -1067,6 +1074,7 @@ export function createChatSlashComposition(
     afterDelete: async () => {
       input.invalidateContextLedger?.();
       historyCharCount.clear();
+      input.resetChatUsageAccounting?.();
       input.editUndoStack.length = 0;
       input.editRedoStack.length = 0;
       rewindCheckpoints?.clear();

@@ -322,6 +322,27 @@ export class ChatSentinel {
     return this._status;
   }
 
+  /** Seed cumulative billed totals restored from a durable chat session record. */
+  seedBaseline(input: { readonly totalTokens: number; readonly totalCostUsd: number; readonly priced?: boolean }): void {
+    this.totalTokens = sanitizeNonNegative(input.totalTokens);
+    this.totalCostUsd = sanitizeNonNegative(input.totalCostUsd);
+    this.pricedTurns = input.priced === true ? 1 : 0;
+    this._status = this.render();
+  }
+
+  /** Reset cumulative billed totals and loop state for `/new` and `/clear`. */
+  reset(): void {
+    this.repeatStreak = 0;
+    this.stallStreak = 0;
+    this.totalTokens = 0;
+    this.totalCostUsd = 0;
+    this.pricedTurns = 0;
+    this.announcedUnpricedReasons.clear();
+    this.costBudgetNotice = undefined;
+    this.lastSignature = undefined;
+    this._status = this.render();
+  }
+
   /**
    * Feed one turn; returns the updated legible status. NEVER throws.
    *

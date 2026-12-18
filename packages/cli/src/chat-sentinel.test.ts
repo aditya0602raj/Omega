@@ -221,6 +221,19 @@ describe("chat-sentinel — budget escalation", () => {
     expect(st.level).toBe("ok");
     expect(st.recommendation).toBeUndefined();
   });
+
+  it("restores a billed baseline and resets it for a fresh session", () => {
+    const s = new ChatSentinel({ tokenBudget: 1000, costBudgetUsd: 1 });
+    s.seedBaseline({ totalTokens: 900, totalCostUsd: 0.9, priced: true });
+    expect(s.status.totalTokens).toBe(900);
+    expect(s.status.totalCostUsd).toBeCloseTo(0.9, 10);
+    expect(s.status.level).toBe("notice");
+    expect(s.observe({ turn: 1, actionSignature: "reply", progressed: true, tokens: 101 }).level).toBe("alert");
+    s.reset();
+    expect(s.status.totalTokens).toBe(0);
+    expect(s.status.totalCostUsd).toBe(0);
+    expect(s.status.level).toBe("ok");
+  });
 });
 
 // ---------------------------------------------------------------------------

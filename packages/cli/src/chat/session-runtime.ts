@@ -18,7 +18,9 @@ import {
   renderResumeMarker,
   resolveSessionRecord,
   restoreSessionTitle,
-  restoreTranscript
+  restoreTranscript,
+  restoreChatUsageAccounting,
+  type ChatUsageAccounting
 } from "./session-controls.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
 import {
@@ -84,6 +86,8 @@ export interface ChatSessionRuntime {
   readonly restoredRsiSpec?: AgentSpec;
   /** The persisted `/title` of the resumed session, if any — apply to `operatorState.title` (QA #9). */
   readonly restoredTitle?: string;
+  /** Additive cumulative spend restored from the session record, when valid. */
+  readonly restoredUsage?: ChatUsageAccounting;
 }
 
 export interface RenderChatSessionStartOptions {
@@ -121,6 +125,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     .map((message) => message.content);
   const restoredRsiSpec = options.rsiEnabled ? restoreRsiAgentSpec(sessionRecord, options.agent.id) : undefined;
   const restoredTitle = restoreSessionTitle(sessionRecord);
+  const restoredUsage = restoreChatUsageAccounting(sessionRecord);
   const restoredCount = countTranscriptTurns(restored);
 
   return {
@@ -135,7 +140,8 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     restoredInputHistory,
     lastAssistantMessage: latestAssistantMessageText(history),
     ...(restoredRsiSpec !== undefined ? { restoredRsiSpec } : {}),
-    ...(restoredTitle !== undefined ? { restoredTitle } : {})
+    ...(restoredTitle !== undefined ? { restoredTitle } : {}),
+    ...(restoredUsage !== undefined ? { restoredUsage } : {})
   };
 }
 
