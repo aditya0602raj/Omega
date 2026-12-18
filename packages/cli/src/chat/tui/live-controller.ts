@@ -501,6 +501,7 @@ import {
 import { createChatBackgroundRuntime, permissionModeForChatRun } from "../background-runtime.js";
 import { createChatHealthRuntime } from "../health-runtime.js";
 import { createChatSlashComposition } from "../slash-command-composition.js";
+import { createHistoryCharCount } from "./history-char-count.js";
 import { refreshInstructionSpec, restoreInstructionSpec, trackMemberInstructionFiles } from "../instruction-prompt-refresh.js";
 import { InstructionFileEvents, instructionFileCwd } from "../instruction-file-events.js";
 import { collectProjectInstructions, projectInstructionSystemText } from "../project-instructions.js";
@@ -5346,6 +5347,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const orchestrationRequestedThisTurn = (): boolean =>
     modelTurnActive && turnOrchestrationConsent.epoch === turnEpoch && turnOrchestrationConsent.requested;
   const history: Message[] = [];
+  const historyCharCount = createHistoryCharCount();
+  const appendHistory = (...messages: Message[]): void => {
+    history.push(...messages);
+    historyCharCount.appendMany(messages);
+  };
 
   // W2-02 — fold a drained steer batch into the turn's conversation: each pushes an explicit
   // course-correction user message the model reads from this boundary + prints its honest receipt.
@@ -5355,7 +5361,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const h = handlers;
     const injected: Message[] = [];
     for (const delivery of deliveries) {
-      history.push(withChatTurnAuthor(delivery.historyMessage, userId));
+      appendHistory(withChatTurnAuthor(delivery.historyMessage, userId));
       injected.push(delivery.historyMessage);
       h?.onMessage({ id: `steer-${delivery.steer.id}-${createIdentifierSuffix()}`, role: "system", text: delivery.receipt });
     }
@@ -7311,6 +7317,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           rsiEnabled: liveRsiEnabled
         });
         history.push(...session.history);
+        historyCharCount.appendMany(session.history);
         // X-8 — only the conversation, and only when there IS one. System/developer/tool rows carry the
         // prompt scaffolding, not the exchange the operator remembers; replaying those would make a
         // resume look like a wall of machinery. A fresh session has no history, so this stays empty and nothing is painted.
@@ -7618,7 +7625,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             pins: pinnedContexts.reduce((sum, pin) => {
               try { return sum + statSync(path.resolve(options.workspaceRoot, pin.path)).size; } catch { return sum; }
             }, 0),
-            history: history.reduce((sum, m) => sum + textOf(m.content).length, 0),
+            history: historyCharCount.value,
             toolSchemas: toolSchemaChars(),
           });
           const snap = contextLedger.snapshot();
@@ -7737,7 +7744,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 }),
               }
             : {}),
-          sessionStore: session.sessionStore, sessionRecord: session.sessionRecord, history,
+          sessionStore: session.sessionStore, sessionRecord: session.sessionRecord, history, historyCharCount,
           restoredInputHistoryEntries: session.restoredInputHistory.length, sessionCost, sentinel,
           // GATE-CMP-008 — these were hardcoded `undefined`, so `/config` reported "budgets: none
           // configured" to a user who had just launched with `--cost-budget-usd 5`.
@@ -8616,7 +8623,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               ]) {
                 if (notice === undefined) continue;
                 const progressMessage: Message = { role: "user", content: notice.modelInstruction, metadata: { omegaSyntheticTurn: "steering" } };
-                history.push(progressMessage);
+                appendHistory(progressMessage);
                 injectedMessages.push(progressMessage);
                 // Steering copy for the MODEL; the operator sees it only under /verbose.
                 h.onMessage({
@@ -8999,7 +9006,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ? { preferredOrganismTaskTreeRoute: preferredOrganismTaskTreeRoute() }
           : {}),
       });
-      history.push(withChatTurnAuthor(isRuntimeSteeringText(persistedTurnText) ? { role: "user", content: persistedTurnText, metadata: { omegaSyntheticTurn: "steering" } } : { role: "user", content: persistedTurnText }, userId));
+      appendHistory(withChatTurnAuthor(isRuntimeSteeringText(persistedTurnText) ? { role: "user", content: persistedTurnText, metadata: { omegaSyntheticTurn: "steering" } } : { role: "user", content: persistedTurnText }, userId));
       h.onStatus({
         busy: true,
         // Plain-verb working label — never route/classifier narration ("organism candidate",
@@ -9765,7 +9772,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // was wiped before onStreamEnd could fold it (the lane-19 transcripts showed the
               // recap but no answer). This mirrors the normal turn's `a-final` ship path.
               h.onMessage({ id: `a-final-${turn}-${createIdentifierSuffix()}`, role: "assistant", text: presented });
-              history.push({ role: "assistant", content: presented });
+              appendHistory({ role: "assistant", content: presented });
               turnAnswerCommitted = true;
               lastAssistantMessage = presented;
               showEvidence(presented, memberToolResults);
@@ -11687,7 +11694,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (finalText.length > 0) {
             // The truncation notice is presentation only: subsequent turns and /copy must retain
             // the model's answer, while the workflow receipt retains the structured outcome.
-            history.push({ role: "assistant", content: finalText });
+            appendHistory({ role: "assistant", content: finalText });
             turnAnswerCommitted = true;
             lastAssistantMessage = finalText;
             // Replace the live stream buffer with the accepted runtime output. `onMessage` clears any
@@ -12014,8 +12021,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               streamHidden: candidateResolutionStreamBoundaryActive,
             });
             if (disposition.salvagedReply.length > 0) {
-              history.push({ role: "assistant", content: disposition.salvagedReply });
-              history.push({ role: "system", content: TURN_FAILED_CUT_OFF_MARKER });
+              appendHistory({ role: "assistant", content: disposition.salvagedReply }, { role: "system", content: TURN_FAILED_CUT_OFF_MARKER });
               lastAssistantMessage = disposition.salvagedReply;
             } else if (disposition.liveStream === "discard") {
               turnAcc = "";
@@ -12814,8 +12820,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // message steers from here" is false for anything referencing the visible half-reply.
       const interruptSafeAssistantText = candidateResolutionStreamBoundaryActive ? "" : turnAcc;
       if (interruptSafeAssistantText.length > 0) {
-        history.push({ role: "assistant", content: interruptSafeAssistantText });
-        history.push({ role: "system", content: "[the assistant reply above was cut off — the user interrupted the turn before it finished]" });
+        appendHistory({ role: "assistant", content: interruptSafeAssistantText }, { role: "system", content: "[the assistant reply above was cut off — the user interrupted the turn before it finished]" });
         lastAssistantMessage = interruptSafeAssistantText;
       } else if (candidateResolutionStreamBoundaryActive) {
         // The UI never displayed this provisional high-risk buffer, so neither history nor durable

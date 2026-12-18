@@ -86,6 +86,7 @@ import { createProcessSlashCommand } from "./process-surface.js";
 import { createNewChatSlashCommand } from "./new-chat-surface.js";
 import { createRewindRedoHandler, createRewindSlashCommand } from "./rewind-surface.js";
 import { rewindCheckpointStoreForApp, type RewindCheckpointStore } from "./rewind-checkpoints.js";
+import { createHistoryCharCount, type HistoryCharCount } from "./tui/history-char-count.js";
 import { CHECKPOINT_SOURCE_METADATA_KEY, CHECKPOINT_SOURCE_METADATA_VALUE } from "./turn-checkpoint.js";
 import { createRetrySlashCommand } from "./retry-surface.js";
 import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
@@ -249,6 +250,8 @@ export interface ChatSlashCompositionInput {
   readonly sessionStore: DurableRunStore;
   readonly sessionRecord: DurableRunRecord;
   readonly history: Message[];
+  /** Incremental character accounting for the live transcript HUD. */
+  readonly historyCharCount?: HistoryCharCount;
   readonly restoredInputHistoryEntries: number;
   readonly sessionCost: import("./turn-cost.js").ChatSessionCost;
   readonly sentinel: ChatSentinel;
@@ -370,6 +373,7 @@ export function createChatSlashComposition(
   const liveSessionId = (): string => liveChatSessionRef(input.sessionStore)?.sessionId ?? input.sessionId;
   const liveSessionRecordId = (): string =>
     liveChatSessionRef(input.sessionStore)?.recordId ?? input.sessionRecord.id;
+  const historyCharCount = input.historyCharCount ?? createHistoryCharCount(input.history);
   // one reading of the live route for every diagnostic. A live `/model` switch rebinds the route in the
   // surface that owns it; the startup `--backend` in `cfgArgs` is only the fallback for a surface with no live route.
   const liveRouteBackend = (): string | undefined => {
@@ -618,6 +622,7 @@ export function createChatSlashComposition(
   const resetChatContext = async (): Promise<NewChatResetTarget> => {
     input.history.length = 0;
     input.invalidateContextLedger?.();
+    historyCharCount.clear();
     input.editUndoStack.length = 0;
     input.editRedoStack.length = 0;
     input.onClearEditUndoStack?.();
@@ -1012,6 +1017,7 @@ export function createChatSlashComposition(
       }
     },
     afterRewind: async (result) => {
+      if (result.removedMessages > 0) historyCharCount.removeLast(result.removedMessages);
       const filesRestored = rewindRestoredFilesThisCall;
       rewindRestoredFilesThisCall = false;
       const nextTurn = Math.max(0, input.getTurn() - result.removedTurns);
@@ -1060,6 +1066,7 @@ export function createChatSlashComposition(
     },
     afterDelete: async () => {
       input.invalidateContextLedger?.();
+      historyCharCount.clear();
       input.editUndoStack.length = 0;
       input.editRedoStack.length = 0;
       rewindCheckpoints?.clear();
@@ -1072,6 +1079,7 @@ export function createChatSlashComposition(
     },
     afterResume: async (turns) => {
       input.invalidateContextLedger?.();
+      historyCharCount.replace(input.history);
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
       input.setLastRunOutput(undefined);
       input.setLastTraceSink(undefined);
@@ -1177,6 +1185,10 @@ export function createChatSlashComposition(
     getBackgroundTasks: () => input.backgroundTasks,
     getAgentSpec: () => input.getAgent().spec,
     getHistory: () => input.history,
+    appendHistory: (...messages) => {
+      input.history.push(...messages);
+      historyCharCount.appendMany(messages);
+    },
     runSubAgent: async (spec, task, carriedHistory) => {
       const signal = input.getSignal?.();
       return input.app.runtime.run(spec, {
@@ -1230,6 +1242,10 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     getHistory: () => input.history,
+    appendHistory: (...messages) => {
+      input.history.push(...messages);
+      historyCharCount.appendMany(messages);
+    },
     ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {}),
     runModel: async (modelInput, carriedHistory) => {
       const signal = input.getSignal?.();
@@ -1774,7 +1790,7 @@ export function createChatSlashComposition(
         // something REWROTE the transcript meanwhile (/clear, /new, a rewind), the plan no longer
         // describes it, and folding would resurrect or drop the wrong messages: fold nothing.
         const messagesBefore = input.history.length;
-        const adoption = landCompactionOnLiveHistory(input.history, snapshot, summaryMessage, plan.keep, true); // active route S5: manual and automatic folds land only when the transcript gets smaller
+        const adoption = landCompactionOnLiveHistory(input.history, snapshot, summaryMessage, plan.keep, true, (candidate) => historyCharCount.replace(candidate)); // active route S5: manual and automatic folds land only when the transcript gets smaller
         if (adoption === "no-savings") {
           return { ...foldedNothing("refused", "the summary would not reduce the estimated transcript tokens"), [COMPACT_KEPT_TURNS]: { kind: "not-shorter" as const, turns: foldedTurns, ...estimateCompactionOnLiveHistory(input.history, snapshot, summaryMessage, plan.keep) } };
         }
