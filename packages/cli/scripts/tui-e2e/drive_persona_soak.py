@@ -163,7 +163,8 @@ def burst_typist_actions() -> list[InputAction]:
 
 
 def long_input_actions() -> list[InputAction]:
-    return start_actions() + bracketed_paste(LONG_INPUT) + [submit(), wait_for("Echo: long-input")] + finish_actions()
+    # The echo of a 20 KB turn scrolls its first line out of the live frame, so wait for the turn to settle instead.
+    return start_actions() + bracketed_paste(LONG_INPUT) + [submit(), wait_for("done in", timeout=60.0)] + finish_actions()
 
 
 PERSONAS: tuple[Persona, ...] = (
@@ -200,7 +201,7 @@ PERSONAS: tuple[Persona, ...] = (
         ),
     ),
     Persona("burst-typist", DEFAULT_ROWS, DEFAULT_COLUMNS, burst_typist_actions, (Milestone("burst-typist.response", ("Echo: burst typist prompt",)),)),
-    Persona("long-input", DEFAULT_ROWS, DEFAULT_COLUMNS, long_input_actions, (Milestone("long-input.response", ("Echo: long-input",)),)),
+    Persona("long-input", DEFAULT_ROWS, DEFAULT_COLUMNS, long_input_actions, (Milestone("long-input.response", ("sent in full", "done in")),)),
 )
 
 
