@@ -91,7 +91,11 @@ export function scrubCrashText(text: string, options: CrashScrubOptions = {}): s
   });
 
   out = regExpReplace(out, LOCAL_PATH_RE, (_match, root: string, body: string) => {
-    const label = root.startsWith("<home>") ? "<home>" : root.startsWith("<workspace>") ? "<workspace>" : undefined;
+    const label = root.startsWith("<home>")
+      ? "<home>"
+      : root.startsWith("<workspace>")
+        ? "<workspace>"
+        : undefined;
     if (body.length === 0) return label ?? "<path>";
     const unified = splitLiteral(body, "\\").join("/");
     // Keep a package tail only when it is one path: a space in the kept part means the match ran on into the words and
@@ -99,7 +103,8 @@ export function scrubCrashText(text: string, options: CrashScrubOptions = {}): s
     const nmIdx = unified.indexOf("/node_modules/");
     const pkgIdx = unified.indexOf("/packages/");
     const tailIdx = nmIdx !== -1 ? nmIdx : pkgIdx;
-    if (tailIdx !== -1 && unified.indexOf(" ", tailIdx) === -1) return `<repo>${unified.slice(tailIdx)}`;
+    if (tailIdx !== -1 && unified.indexOf(" ", tailIdx) === -1)
+      return `<repo>${unified.slice(tailIdx)}`;
     const locMatch = regExpExec(LOC_SUFFIX_RE, unified);
     return `${label === undefined ? "" : `${label}/`}<path>${locMatch ? `:${locMatch[1]}` : ""}`;
   });
@@ -147,7 +152,9 @@ export function buildScrubbedCrashReport(
   const errObj = error instanceof Error ? error : undefined;
   const rawName = errObj?.name?.trim() || "Error";
   const errorName = regExpTest(SAFE_ERR_NAME_RE, rawName) ? rawName : "Error";
-  const rawMessage = (errObj?.message ?? (typeof error === "string" ? error : "Unknown error")).slice(0, MAX_RAW_CHARS);
+  const rawMessage = (
+    errObj?.message ?? (typeof error === "string" ? error : "Unknown error")
+  ).slice(0, MAX_RAW_CHARS);
   const errorMessage = scrubCrashText(rawMessage, options).slice(0, MAX_MESSAGE_CHARS);
 
   const rawStack = (errObj?.stack ?? `${errorName}: ${rawMessage}`).slice(0, MAX_RAW_CHARS);

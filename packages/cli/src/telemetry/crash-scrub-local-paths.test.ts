@@ -61,15 +61,21 @@ describe("crash scrubbing of local paths", () => {
     );
     for (const secret of ["Client Work", "café", "app.js"]) expect(esm).not.toContain(secret);
     expect(esm).toBe("require() of ES Module <path> not supported.");
-    const pkg = scrubCrashText("load D:\\proj\\packages\\core\\a.js failed for C:\\Client Work\\acme\\b.js", {
-      homeDir: "/home/alice",
-    });
+    const pkg = scrubCrashText(
+      "load D:\\proj\\packages\\core\\a.js failed for C:\\Client Work\\acme\\b.js",
+      {
+        homeDir: "/home/alice",
+      },
+    );
     for (const secret of ["Client Work", "acme", "b.js"]) expect(pkg).not.toContain(secret);
   });
 
   it("removes a Windows user name with a space and the folders after it", () => {
-    const out = scrubCrashText("open 'C:\\Users\\John Smith\\Desktop\\acme\\a.ts'", { homeDir: "C:\\Users\\other" });
-    for (const secret of ["John", "Smith", "Desktop", "acme", "a.ts"]) expect(out).not.toContain(secret);
+    const out = scrubCrashText("open 'C:\\Users\\John Smith\\Desktop\\acme\\a.ts'", {
+      homeDir: "C:\\Users\\other",
+    });
+    for (const secret of ["John", "Smith", "Desktop", "acme", "a.ts"])
+      expect(out).not.toContain(secret);
     expect(out).toBe("open '<home>/<path>'");
   });
 
