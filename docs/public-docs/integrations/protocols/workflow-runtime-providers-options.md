@@ -24,7 +24,7 @@ Every field of the workflow runtime providers, the adapter config for any engine
 | `name` | `string` | No | `"Omega local workflow provider"` | — |
 | `tags` | `string[]` | No | — | — |
 | `metadata` | `JsonObject` | No | — | — |
-| `version` | `string` | No | `"0.1.0"` | — |
+| `version` | `string` | No | — | — |
 | `evidenceRefs` | `string[]` | No | — | — |
 | `capabilities` | `("agent_run" \| "workflow_run" \| "workflow_resume" \| "tool_call" \| "streaming" \| "checkpoint" \| "human_handoff" \| "multimodal_input" \| "multimodal_output" \| "memory_read" \| "memory_write" \| "context_lease" \| "trace_export" \| "metric_export" \| "eval_export" \| "secret_binding" \| "sandbox" \| "rollback" \| "drift_monitor")[]` | No | — | — |
 | `modalities` | `("text" \| "image" \| "audio" \| "video" \| "file" \| "event" \| "search_result")[]` | No | — | — |
