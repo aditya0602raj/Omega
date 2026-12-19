@@ -71,7 +71,9 @@ describe("crash scrubbing of local paths", () => {
   });
 
   it("removes a JSON-escaped Windows path", () => {
-    const out = scrubCrashText('{"p":"C:\\\\Users\\\\x\\\\My Docs\\\\acme\\\\a.json"}', { homeDir: "/home/alice" });
+    const out = scrubCrashText('{"p":"C:\\\\Users\\\\x\\\\My Docs\\\\acme\\\\a.json"}', {
+      homeDir: "/home/alice",
+    });
     for (const secret of ["My Docs", "acme", "a.json"]) expect(out).not.toContain(secret);
     expect(out).toBe('{"p":"<path>"}');
   });
