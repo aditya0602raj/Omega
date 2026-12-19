@@ -2,4 +2,9 @@
 "@omega/cli": patch
 ---
 
-Crash reports no longer send local folder or file names. The scrubber already replaced the home directory with `<home>`, but it kept the folders after it (`<home>\Desktop\<project>\…`). It also left Windows paths on other drives and UNC paths (`D:\work\…`, `\\server\share\…`) untouched, and missed folder names with spaces or non-ASCII letters. All of these now become `<path>`, or `<home>/<path>` and `<workspace>/<path>`, keeping any line and column. Paths inside Omega's own packages still read `<repo>/node_modules/…`.
+Crash reports no longer send several kinds of local folder and file names that used to slip through:
+- the folders after the home or workspace directory (`<home>\Desktop\<project>\…`), including the rest of a Windows user name with a space;
+- Windows paths on any drive (`D:\work\…`, `C:/…`);
+- UNC paths (`\\server\share\…`).
+
+Folder names with spaces or non-ASCII letters inside those paths are removed too. They now read `<path>`, `<home>/<path>` or `<workspace>/<path>`, keeping any line and column. A path under a `node_modules` or `packages` folder keeps that tail (`<repo>/node_modules/…`), as before. The raw message and stack are capped at 64 KB before scrubbing.

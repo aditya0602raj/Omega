@@ -24,6 +24,8 @@ export interface ScrubbedCrashReport {
 const MAX_STACK_LINES = 20;
 const MAX_STACK_CHARS = 4_096;
 const MAX_MESSAGE_CHARS = 320;
+// The raw message and stack are cut to this before scrubbing, so a huge error text cannot make the scrub slow.
+const MAX_RAW_CHARS = 65_536;
 
 const UNIX_HOME_RE = /\/(?:Users|home)\/[^\s/:'")]+/gu;
 const WIN_HOME_RE = /[A-Za-z]:\\Users\\[^\s\\:'")]+/gu;
@@ -35,10 +37,11 @@ const LOC_SUFFIX_RE = /:(\d+(?::\d+)?)$/u;
 // ("Program Files", "My Drive"); the last one may not, so a path ends at the first space after it.
 const PATH_SEG = String.raw`[^\\/\s'"()<>\[\]{}|,;]+`;
 const PATH_BODY = String.raw`(?:[\\/]${PATH_SEG}(?: ${PATH_SEG})*(?=[\\/]))*(?:[\\/]${PATH_SEG})?`;
-// What ABS_PATH_RE cannot see: the rest of a path after <home> or <workspace>, a Windows drive path (C:\…, D:/…) and a
-// UNC path (\\server\share\…).
+// What ABS_PATH_RE cannot see: the rest of a path after <home> or <workspace> (with the rest of a spaced user name,
+// "C:\Users\John Smith\…", that WIN_HOME_RE stops short of), a Windows drive path (C:\…, D:/…) and a UNC path
+// (\\server\share\…, which needs the share separator so escaped text such as \\u0000 is left alone).
 const LOCAL_PATH_RE = new RegExp(
-  String.raw`(<home>|<workspace>|\b[A-Za-z]:(?=[\\/])|\\\\${PATH_SEG})(${PATH_BODY})`,
+  String.raw`((?:<home>|<workspace>)(?:(?: ${PATH_SEG})+(?=[\\/]))?|\b[A-Za-z]:(?=[\\/])|\\\\${PATH_SEG}(?=\\))(${PATH_BODY})`,
   "gu",
 );
 const HTTP_URL_RE = /https?:\/\/[^\s)'"]+/giu;
@@ -87,16 +90,18 @@ export function scrubCrashText(text: string, options: CrashScrubOptions = {}): s
     return "<file-url>";
   });
 
-  out = regExpReplace(out, LOCAL_PATH_RE, (full, root: string, body: string) => {
-    const labelled = root === "<home>" || root === "<workspace>";
-    if (body.length === 0) return labelled ? full : "<path>";
+  out = regExpReplace(out, LOCAL_PATH_RE, (_match, root: string, body: string) => {
+    const label = root.startsWith("<home>") ? "<home>" : root.startsWith("<workspace>") ? "<workspace>" : undefined;
+    if (body.length === 0) return label ?? "<path>";
     const unified = splitLiteral(body, "\\").join("/");
+    // Keep a package tail only when it is one path: a space in the kept part means the match ran on into the words and
+    // paths after it (a space before it, as in "Program Files", is dropped with the rest of the prefix).
     const nmIdx = unified.indexOf("/node_modules/");
-    if (nmIdx !== -1) return `<repo>${unified.slice(nmIdx)}`;
     const pkgIdx = unified.indexOf("/packages/");
-    if (pkgIdx !== -1) return `<repo>${unified.slice(pkgIdx)}`;
+    const tailIdx = nmIdx !== -1 ? nmIdx : pkgIdx;
+    if (tailIdx !== -1 && unified.indexOf(" ", tailIdx) === -1) return `<repo>${unified.slice(tailIdx)}`;
     const locMatch = regExpExec(LOC_SUFFIX_RE, unified);
-    return `${labelled ? `${root}/` : ""}<path>${locMatch ? `:${locMatch[1]}` : ""}`;
+    return `${label === undefined ? "" : `${label}/`}<path>${locMatch ? `:${locMatch[1]}` : ""}`;
   });
 
   out = regExpReplace(out, ABS_PATH_RE, (full, absPath: string) => {
@@ -142,10 +147,10 @@ export function buildScrubbedCrashReport(
   const errObj = error instanceof Error ? error : undefined;
   const rawName = errObj?.name?.trim() || "Error";
   const errorName = regExpTest(SAFE_ERR_NAME_RE, rawName) ? rawName : "Error";
-  const rawMessage = errObj?.message ?? (typeof error === "string" ? error : "Unknown error");
+  const rawMessage = (errObj?.message ?? (typeof error === "string" ? error : "Unknown error")).slice(0, MAX_RAW_CHARS);
   const errorMessage = scrubCrashText(rawMessage, options).slice(0, MAX_MESSAGE_CHARS);
 
-  const rawStack = errObj?.stack ?? `${errorName}: ${rawMessage}`;
+  const rawStack = (errObj?.stack ?? `${errorName}: ${rawMessage}`).slice(0, MAX_RAW_CHARS);
   const scrubbedLines = splitLiteral(
     scrubCrashText(rawStack, options).replaceAll("\r\n", "\n"),
     "\n",

@@ -51,6 +51,26 @@ describe("crash scrubbing of local paths", () => {
     );
     for (const secret of ["zoé", "Projets", "client", "café", "文档", "项目", "agent.ts"])
       expect(out).not.toContain(secret);
+    expect(out).toBe("open '<home>/<path>' and '<home>/<path>'");
+  });
+
+  it("does not keep a second path that runs on after a package path (Node's ERR_REQUIRE_ESM shape)", () => {
+    const esm = scrubCrashText(
+      "require() of ES Module D:\\w\\node_modules\\chalk\\index.js from D:\\Client Work\\café\\app.js not supported.",
+      { homeDir: "/home/alice" },
+    );
+    for (const secret of ["Client Work", "café", "app.js"]) expect(esm).not.toContain(secret);
+    expect(esm).toBe("require() of ES Module <path> not supported.");
+    const pkg = scrubCrashText("load D:\\proj\\packages\\core\\a.js failed for C:\\Client Work\\acme\\b.js", {
+      homeDir: "/home/alice",
+    });
+    for (const secret of ["Client Work", "acme", "b.js"]) expect(pkg).not.toContain(secret);
+  });
+
+  it("removes a Windows user name with a space and the folders after it", () => {
+    const out = scrubCrashText("open 'C:\\Users\\John Smith\\Desktop\\acme\\a.ts'", { homeDir: "C:\\Users\\other" });
+    for (const secret of ["John", "Smith", "Desktop", "acme", "a.ts"]) expect(out).not.toContain(secret);
+    expect(out).toBe("open '<home>/<path>'");
   });
 
   it("removes UNC paths and the rest of a <workspace> path", () => {
@@ -80,6 +100,8 @@ describe("crash scrubbing of local paths", () => {
       "--project requires a value",
       "at Module._compile (node:internal/modules/cjs/loader:1554:14)",
       "Model provider gemini-2.5-flash failed: 404",
+      "bad escape \\\\u0000 in JSON and pattern /\\\\d+/",
+      "google:gemini-3.5-flash at 12:30 on drive C: today",
     ]) {
       expect(scrubCrashText(text, { homeDir: "/home/alice" })).toBe(text);
     }
