@@ -128,6 +128,8 @@ export interface FrontServerOptions extends RuntimeMetricsOptions {
   readonly a2aTasks?: Pick<ServeMountContext, "a2aTaskQuery" | "a2aTaskCursorKey" | "a2aTaskInScope">;
   /** With revision overlap on and a managed runtime: the pre-body admission handshake; the Core strip list applies to every request. */
   readonly admission?: ServeAdmission;
+  /** Called as soon as admission ticket issuance observes ownership loss so draining begins immediately without waiting for lease renewal. */
+  readonly onAdmissionLost?: (() => void) | undefined;
   /**
    * A managed revision only: true once this server began stopping. `draining` turns true earlier, when a successor takes
    * admission, while the deployment's port may still lead here until the front is retargeted; the old revision is stopped only
@@ -966,7 +968,14 @@ async function handle(
     // only then is this revision stopped. So a managed revision that knows when it is stopping holds the start (body unread)
     // until it is, and the immediate retry its refusal asks for reaches the successor. Held past the stop window, the refusal
     // asks for the plain longer wait instead. A caller that leaves while held gets nothing.
+    const releaseOverloadSlot = (): void => {
+      const release = releaseOverload;
+      releaseOverload = undefined;
+      release?.();
+    };
     const refuseClosing = async (): Promise<void> => {
+      // A request parked while draining/closing has not started a run and must not occupy an overload concurrency slot.
+      releaseOverloadSlot();
       if (managedRevision && stopping !== undefined) {
         const started = Date.now();
         while (!stopping()) {
@@ -1026,14 +1035,49 @@ async function handle(
     let ticket: string | undefined;
     if (admission !== undefined && (mount.name === "studio" || langgraph) && !inbox && (dispatch !== undefined || startsRun(method, pathname) || seedingCreate)) {
       // No body is forwarded before a ticket: while a switch holds its barrier the request waits here, its body unread.
+      const notifyAdmissionLost = (): void => {
+        if (Object.hasOwn(options, "onAdmissionLost")) {
+          try { options.onAdmissionLost?.(); } catch { /* loss hooks never fail request handling */ }
+        }
+      };
+      let releasedForSwitch = false;
       for (let waited = 0; ticket === undefined; waited += 100) {
         if ((req.destroyed && !req.complete) || res.destroyed) return; // the caller left while held (a fully read body, e.g. a dispatch body hash, also reads as destroyed): no ticket, nothing forwarded
         if (options.draining()) { await refuseClosing(); return; }
         let issued: string;
-        try { issued = await admission.issue(); } catch { await refuseClosing(); return; } // this runtime lost admission
+        try { issued = await admission.issue(); } catch (error) {
+          if (error instanceof Error && error.message === "Revision ownership lost") notifyAdmissionLost();
+          await refuseClosing();
+          return;
+        } // only confirmed ownership loss triggers draining; transient store errors keep per-request 503
         if (issued !== "switching") ticket = issued;
-        else if (waited >= 30_000) { req.resume(); fail(503, "revision_switching", "A new revision is being admitted; retry this request.", { ...cors, "retry-after": "1" }); return; }
-        else await new Promise((resolve) => setTimeout(resolve, 100));
+        else if (waited >= 30_000) { releaseOverloadSlot(); req.resume(); fail(503, "revision_switching", "A new revision is being admitted; retry this request.", { ...cors, "retry-after": "1" }); return; }
+        else {
+          // Do not hold a concurrency slot while paused on a revision-switch barrier; otherwise steady traffic trips 429 during cutover.
+          if (releaseOverload !== undefined) {
+            releaseOverloadSlot();
+            releasedForSwitch = true;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+      }
+      if (releasedForSwitch && releaseOverload === undefined && (runStartingRequest || seedingCreate)) {
+        releaseOverload = overloadGate.tryAcquire();
+        if (releaseOverload === undefined) {
+          try { void Promise.resolve(admission.settle(ticket, false)).catch(() => undefined); } catch { /* best-effort settle */ }
+          req.resume();
+          fail(
+            429,
+            "server_overloaded",
+            "This agent server is at maximum concurrent run capacity; retry after the Retry-After interval.",
+            {
+              ...cors,
+              "retry-after": String(overloadGate.retryAfterSeconds),
+              ...(req.complete ? {} : { connection: "close" })
+            }
+          );
+          return;
+        }
       }
       req.headers[REVISION_TICKET_HEADER] = ticket;
     }
