@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { copyFile, mkdir, unlink } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { withoutDurableRunSignal } from "./runs-file-input.js";
 import path from "node:path";
 import { contextRepairPolicyChanged } from "./context-repair-policy-revisions.js";
@@ -247,7 +248,7 @@ export class SqliteMemoryStore implements MemoryConnector {
   private constructor(private readonly db: SqliteDatabase, private readonly legs: SqliteMemoryLegs = {}, readonly tenancy: MemoryTenancy = "single-org", private readonly dbPath?: string) { Object.defineProperty(this, Symbol.for("omega.memory.store-write-gate"), { value: resolveMemoryStoreWriteGate(legs.writeGate) ?? false }); Object.defineProperty(this, Symbol.for("omega.memory.guarded-tenant-redaction"), { value: Object.freeze({ read: (id: string) => ({ record: this.memoryRecord(id), operations: this.listOperationsSync() }) }) }); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => ({ get: (id: string) => sqliteErasedPlace(this.db, id), set: (id: string, place: readonly string[]) => sqliteNoteErasedPlace(this.db, id, place) }) }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: () => sqliteErasureCounts(this.db) }); if (dbPath !== undefined) Object.defineProperty(this, Symbol.for("omega.memory.storePath"), { value: dbPath }); /* v3 F2: the place book of the erased ids, in the database */ }
 
   static async open(databasePath: string, options: SqliteMemoryStoreOptions = {}): Promise<SqliteMemoryStore> {
-    const tenancy = resolveMemoryTenancy(options.tenancy), db = await openDatabase(databasePath, options, (opened) => { setupMemorySchema(opened); setupSqliteMemoryErasedSchema(opened); }); // checked first
+    const tenancy = resolveMemoryTenancy(options.tenancy), db = await openDatabase(databasePath, options, (opened) => { setupMemorySchema(opened); setupSqliteMemoryErasedSchema(opened); }, true); // checked first
     const resolvedPath = databasePath === ":memory:" || databasePath === "" || databasePath.startsWith("file:") ? undefined : path.resolve(databasePath); return attachSqliteFindLive(new SqliteMemoryStore(db, sqliteMemoryLegs(options), tenancy, resolvedPath), db, tenancy);
   }
 
@@ -2524,31 +2525,109 @@ export class SqliteOmegaDelegatedWorkArtifactStore implements OmegaDelegatedWork
 async function openDatabase(
   databasePath: string,
   options: SqliteStoreOptions,
-  setupSchema?: (db: SqliteDatabase) => void
+  setupSchema?: (db: SqliteDatabase) => void,
+  backupExistingMemoryDb = false
 ): Promise<SqliteDatabase> {
   if (databasePath !== ":memory:") {
     await mkdir(path.dirname(databasePath), { recursive: true });
   }
 
+  const shouldBackup = backupExistingMemoryDb && databasePath !== ":memory:" && databasePath !== "" && !databasePath.startsWith("file:") && existsSync(databasePath);
+  const backupPath = shouldBackup ? `${databasePath}.pre-migration` : undefined;
+  if (backupPath !== undefined) await createSqliteMigrationBackup(databasePath, backupPath);
+
   const sqlite = (await importNodeSqlite()) as SqliteModule;
-  const db = new sqlite.DatabaseSync(databasePath, {
-    timeout: options.timeoutMs ?? 5_000,
-    defensive: true
-  });
-  // Several processes opening the same fresh file at once (queued producers, a worker pool) race on
-  // the WAL switch and the CREATE TABLE statements, and SQLite answers the losers "database is locked"
-  // immediately, without waiting out the busy timeout. The init steps are idempotent, so retry them
-  // on a lock error within a bounded budget (see runWithColdInitRetry in sqlite-brain-memory.ts).
-  runWithColdInitRetry(() => {
-    db.exec("PRAGMA foreign_keys = ON;");
-    // Deleted rows must not linger in freed pages: an erasure that only unlinks a row leaves its bytes on disk.
-    db.exec("PRAGMA secure_delete = ON;");
-    if (databasePath !== ":memory:") {
-      db.exec("PRAGMA journal_mode = WAL;");
+  let db: SqliteDatabase | undefined;
+  try {
+    db = new sqlite.DatabaseSync(databasePath, {
+      timeout: options.timeoutMs ?? 5_000,
+      defensive: true
+    });
+    if (backupPath !== undefined) assertSqliteIntegrity(db, backupPath);
+    // Several processes opening the same fresh file at once (queued producers, a worker pool) race on
+    // the WAL switch and the CREATE TABLE statements, and SQLite answers the losers "database is locked"
+    // immediately, without waiting out the busy timeout. The init steps are idempotent, so retry them
+    // on a lock error within a bounded budget (see runWithColdInitRetry in sqlite-brain-memory.ts).
+    runWithColdInitRetry(() => {
+      db!.exec("PRAGMA foreign_keys = ON;");
+      // Deleted rows must not linger in freed pages: an erasure that only unlinks a row leaves its bytes on disk.
+      db!.exec("PRAGMA secure_delete = ON;");
+      if (databasePath !== ":memory:") {
+        db!.exec("PRAGMA journal_mode = WAL;");
+      }
+      setupSchema?.(db!);
+    });
+    return db;
+  } catch (error) {
+    try {
+      db?.close();
+    } catch {
+      // Preserve the initialization error when closing a partially opened database fails.
     }
-    setupSchema?.(db);
-  });
-  return db;
+    let restored = false;
+    if (backupPath !== undefined && !isSqliteLockError(error)) {
+      try {
+        await restoreSqliteMigrationBackup(databasePath, backupPath);
+        restored = true;
+      } catch (restoreError) {
+        throw new Error(`SQLite memory database open aborted; recoverable backup: ${backupPath}; source restore failed: ${restoreError instanceof Error ? restoreError.message : String(restoreError)}. Cause: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    if (backupPath !== undefined) {
+      throw new Error(`SQLite memory database open aborted; recoverable backup: ${backupPath}; ${restored ? "source restored unchanged" : "source was not modified"}. Cause: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    throw error;
+  }
+}
+
+async function createSqliteMigrationBackup(databasePath: string, backupPath: string): Promise<void> {
+  try {
+    // Copy the main file and both sidecars as one recoverable set. In particular, retaining the WAL
+    // preserves committed pages that have not yet been checkpointed into the main database.
+    await copyFile(databasePath, backupPath);
+    await copySqliteSidecar(`${databasePath}-wal`, `${backupPath}-wal`);
+    await copySqliteSidecar(`${databasePath}-shm`, `${backupPath}-shm`);
+  } catch (error) {
+    throw new Error(`Could not create the SQLite migration backup at ${backupPath}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+async function copySqliteSidecar(source: string, destination: string): Promise<void> {
+  if (existsSync(source)) {
+    await copyFile(source, destination);
+    return;
+  }
+  try {
+    await unlink(destination);
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+  }
+}
+
+async function restoreSqliteMigrationBackup(databasePath: string, backupPath: string): Promise<void> {
+  for (const suffix of ["-wal", "-shm", "-journal"]) {
+    try {
+      await unlink(`${databasePath}${suffix}`);
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    }
+  }
+  await copyFile(backupPath, databasePath);
+  for (const suffix of ["-wal", "-shm", "-journal"]) {
+    await copySqliteSidecar(`${backupPath}${suffix}`, `${databasePath}${suffix}`);
+  }
+}
+
+function isSqliteLockError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /SQLITE_BUSY|SQLITE_LOCKED|database is locked/i.test(message);
+}
+
+function assertSqliteIntegrity(db: SqliteDatabase, backupPath: string): void {
+  const result = db.prepare("PRAGMA integrity_check;").get() as { integrity_check?: unknown } | undefined;
+  if (result?.integrity_check !== "ok") {
+    throw new Error(`SQLite integrity check failed (${String(result?.integrity_check ?? "no result")}); recoverable backup: ${backupPath}`);
+  }
 }
 
 async function importNodeSqlite(): Promise<unknown> {
@@ -2565,7 +2644,9 @@ async function importNodeSqlite(): Promise<unknown> {
 }
 
 function setupMemorySchema(db: SqliteDatabase): void {
-  db.exec(`
+  db.exec("BEGIN IMMEDIATE;");
+  try {
+    db.exec(`
     CREATE TABLE IF NOT EXISTS omega_memory (
       id TEXT PRIMARY KEY,
       kind TEXT,
@@ -2646,24 +2727,57 @@ function setupMemorySchema(db: SqliteDatabase): void {
     CREATE INDEX IF NOT EXISTS omega_memory_operations_memory_idx ON omega_memory_operations(memory_id);
     CREATE INDEX IF NOT EXISTS omega_memory_operations_block_idx ON omega_memory_operations(block_id);
     CREATE INDEX IF NOT EXISTS omega_memory_operations_link_idx ON omega_memory_operations(link_id); CREATE TABLE IF NOT EXISTS omega_memory_tombstone_audit_ids (id TEXT PRIMARY KEY) STRICT; -- additive: the store's own tombstone audit-entry ids
-  `);
-  // Idempotent backfill: databases created before the org tenant dimension lack omega_memory.org_id.
-  // The ALTER throws "duplicate column" on a fresh DB (the column is already in CREATE above) — ignore.
-  try {
-    db.exec("ALTER TABLE omega_memory ADD COLUMN org_id TEXT;");
-  } catch {
-    /* column already present */
+    `);
+    migrateMemorySchema(db);
+    db.exec("COMMIT;");
+  } catch (error) {
+    try {
+      db.exec("ROLLBACK;");
+    } catch {
+      // Preserve the migration error when rollback itself cannot run.
+    }
+    throw error;
   }
   db.exec("CREATE INDEX IF NOT EXISTS omega_memory_org_idx ON omega_memory(org_id);");
-  // Idempotent backfill for the verbatim record (2026-08-07): databases created before the
-  // byte-identity repair lack omega_memory.record_json. Same pattern as org_id above.
-  try {
-    db.exec("ALTER TABLE omega_memory ADD COLUMN record_json TEXT;");
-  } catch {
-    /* column already present */
-  }
   setupManagedBlockTagIndex(db);
-  try { db.exec("ALTER TABLE omega_memory_operations ADD COLUMN restore_carried INTEGER;"); } catch { /* column already present */ } try { db.exec("ALTER TABLE omega_memory_operations ADD COLUMN logged_org TEXT;"); } catch { /* column already present (v3.8 H10: the store-side organization of a record entry) */ } setupMemoryTextIndex(db); // v3.8f (V4): the store-held mark of a log row a restore carried in (no bundle or caller reads or writes it)
+  setupMemoryTextIndex(db); // v3.8f (V4): the store-held mark of a log row a restore carried in (no bundle or caller reads or writes it)
+}
+
+function migrateMemorySchema(db: SqliteDatabase): void {
+  const row = db.prepare("PRAGMA user_version;").get() as { user_version?: unknown } | undefined;
+  let version = Number(row?.user_version ?? 0);
+  if (!Number.isInteger(version) || version < 0 || version > 4) {
+    throw new Error(`Unsupported omega memory schema version: ${String(row?.user_version ?? "unknown")}`);
+  }
+  if (version < 1) {
+    addMemoryColumnIfMissing(db, "org_id", "ALTER TABLE omega_memory ADD COLUMN org_id TEXT;");
+    db.exec("PRAGMA user_version = 1;");
+    version = 1;
+  }
+  if (version < 2) {
+    addMemoryColumnIfMissing(db, "record_json", "ALTER TABLE omega_memory ADD COLUMN record_json TEXT;");
+    db.exec("PRAGMA user_version = 2;");
+    version = 2;
+  }
+  if (version < 3) {
+    addMemoryColumnIfMissing(db, "restore_carried", "ALTER TABLE omega_memory_operations ADD COLUMN restore_carried INTEGER;");
+    db.exec("PRAGMA user_version = 3;");
+    version = 3;
+  }
+  if (version < 4) {
+    addMemoryColumnIfMissing(db, "logged_org", "ALTER TABLE omega_memory_operations ADD COLUMN logged_org TEXT;");
+    db.exec("PRAGMA user_version = 4;");
+  }
+}
+
+function addMemoryColumnIfMissing(db: SqliteDatabase, column: string, statement: string): void {
+  try {
+    db.exec(statement);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const duplicate = new RegExp(`duplicate column name:\\s*${column}$`, "i").test(message.trim());
+    if (!duplicate) throw error;
+  }
 }
 
 /**
