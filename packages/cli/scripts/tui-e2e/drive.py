@@ -22,7 +22,7 @@ import threading
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Iterable, Literal
+from typing import Callable, Iterable, Literal
 
 from fixture_daemon import DUMMY_BEARER, FixtureDaemon, FixtureReceipt, receipt_json
 from validate import MILESTONE_COUNT, TRANSCRIPT_MILESTONES, Result, clean_stream, redact, receipt, validate_stream
@@ -190,13 +190,17 @@ def committed_terminal_contains(captured: bytearray, marker: bytes, rows: int, c
     return any(marker_in("\n".join(frame), visible_marker, compact) for frame in frames)
 
 
+TERMINAL_PARSE_TAIL_BYTES = 256 * 1024
+
+
 def committed_terminal_latest_contains(captured: bytearray, marker: bytes, rows: int, columns: int, compact: bool = False) -> bool:
-    """Search only the newest committed frame so stale redraws cannot satisfy stateful waits."""
+    """Search only the newest committed frame without reparsing an unbounded capture history."""
     try:
         visible_marker = marker.decode("utf-8")
     except UnicodeDecodeError:
         return False
-    frames = terminal_frames(bytes(captured).decode("utf-8", "replace"), rows, columns)
+    raw = bytes(captured[-TERMINAL_PARSE_TAIL_BYTES:])
+    frames = terminal_frames(raw.decode("utf-8", "replace"), rows, columns)
     return bool(frames) and marker_in("\n".join(frames[-1]), visible_marker, compact)
 
 
@@ -331,8 +335,12 @@ def run_under_script(
     rows: int = 30,
     columns: int = 110,
     timing: dict[str, object] | None = None,
+    before_exit: Callable[[], object] | None = None,
 ) -> PtyRun:
-    """Run script with a real parent terminal, isolated process group, and deterministic input."""
+    """Run script with a real parent terminal, isolated process group, and deterministic input.
+
+    ``before_exit`` runs immediately before a literal ``/exit`` write, while the child is still alive.
+    """
     recording.parent.mkdir(parents=True, exist_ok=True)
     master, slave = pty.openpty()
     set_winsize(master, rows, columns)
@@ -373,6 +381,8 @@ def run_under_script(
             if process.poll() is not None:
                 break
             if action.kind == "write":
+                if before_exit is not None and action.data == b"/exit":
+                    before_exit()
                 os.write(master, action.data)
                 if action.data == b"\r":
                     last_submit_at = time.monotonic()

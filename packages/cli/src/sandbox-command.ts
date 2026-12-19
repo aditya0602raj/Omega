@@ -18,13 +18,13 @@ import {
 } from "@omega/sandbox-hosted-provider";
 import { ownField, regExpReplace, regExpTest, splitLiteral } from "./own-fields.js";
 import { cutForDisplay } from "./display-cut.js";
-import { runSandboxShell, SandboxShellError } from "./sandbox-shell.js";
+import { runSandboxShell, SandboxShellError, type SignalEventSource, type TerminalResizeSource } from "./sandbox-shell.js";
 
 type Provider = "e2b" | "daytona" | "omega" | "modal";
 export interface SandboxCommandIo {
   readonly stdout?: (text: string) => void;
   readonly stderr?: (text: string) => void;
-  readonly stdin?: NodeJS.ReadableStream | null;
+  readonly stdin?: NodeJS.ReadableStream | null; readonly stdoutStream?: TerminalResizeSource | null; readonly signalSource?: SignalEventSource | null;
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Control-plane overrides for loopback fixtures; no public override flag. */
   readonly apiUrls?: Readonly<Partial<Record<Provider, string>>>;
@@ -35,7 +35,7 @@ export const SANDBOX_COMMAND_USAGE = [
   "omega sandbox create [--provider omega|modal|e2b|daytona] [--name <name>] [--template <tpl>] [--image <imgId>] [--size small|medium|large|xl] [--gpu T4|L4|A10G|L40S|A100|H100] [--network none|egress|open] [--idle-ttl <sec>] [--metadata <key=value>]... [--json]",
   "omega sandbox info <sandboxId> [--provider omega|modal|e2b|daytona] [--json]",
   "omega sandbox exec <sandboxId> [--provider omega|modal] [--cwd <dir>] [--timeout <sec>] [--json] -- <cmd...>",
-  "omega sandbox shell <sandboxId> [--cmd <command>] [--cwd <dir>] [--provider omega] [--json]",
+  "omega sandbox shell <sandboxId> [--cmd <command>] [--cwd <dir>] [--tty|-t|--no-tty] [--provider omega] [--json]",
   "omega sandbox code <sandboxId> --code <snippet> [--lang python|js|bash] [--context <id>] [--provider omega] [--json]",
   "omega sandbox processes list|start|logs|stop <sandboxId> [processId] [--cmd <command>] [--provider omega] [--json]",
   "omega sandbox auth-proxy list|set <sandboxId> [--host <pattern>] [--secret-ref <ref>] [--scheme bearer|header|aws_sigv4] [--provider omega] [--json]",
@@ -617,11 +617,11 @@ function allowedFlagsFor(action: Action): readonly string[] {
     case "metrics": return base;
     case "logs": return [...base, "--cursor"];
     case "templates": return base;
-    case "shell": return [...base, "--cmd", "--cwd"];
+    case "shell": return [...base, "--cmd", "--cwd", "--tty", "-t", "--no-tty"];
   }
 }
 
-const BOOLEAN_FLAGS = new Set(["--json", "--yes", "--recursive", "--gpu"]);
+const BOOLEAN_FLAGS = new Set(["--json", "--yes", "--recursive", "--gpu", "--tty", "-t", "--no-tty"]);
 
 const SANDBOX_HELP_FOOTER =
   "Only Omega-owned hosted sandboxes. Set FUTUREAGI_OMEGA_API_KEY + OMEGA_BASE_URL (or FI_API_KEY/FI_SECRET_KEY), MODAL_TOKEN_ID + MODAL_TOKEN_SECRET, E2B_API_KEY and/or DAYTONA_API_KEY. Tunnel and stop need --provider when multiple providers are configured. Stop requires --yes. Requests time out after 30 seconds.";
@@ -858,7 +858,16 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
       const headers = authHeaders(config);
       const shellCmd = options.get("--cmd");
       const shellCwd = options.get("--cwd");
+      const wantTty = options.has("--tty") || options.has("-t");
+      const wantNoTty = options.has("--no-tty");
+      requireUsage(!(options.has("--tty") && options.has("-t")), "Unknown or repeated sandbox option.");
+      requireUsage(!(wantTty && wantNoTty), "Cannot combine --tty/-t with --no-tty.");
+      const ptyMode = wantTty ? true : wantNoTty ? false : undefined;
       const stdinOpt = ownField(io, "stdin");
+      const stdinStream = stdinOpt !== undefined ? stdinOpt : process.stdin;
+      const stdoutStreamOpt = ownField(io, "stdoutStream");
+      const signalSourceOpt = ownField(io, "signalSource");
+      const termEnv = ownField(env, "TERM");
       const stdoutDecoder = new TextDecoder("utf-8", { fatal: false });
       const stderrDecoder = new TextDecoder("utf-8", { fatal: false });
       const writeStderrText = (textChunk: string): void => {
@@ -882,6 +891,10 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
           headers,
           ...(shellCmd !== undefined ? { cmd: shellCmd } : {}),
           ...(shellCwd !== undefined ? { cwd: shellCwd } : {}),
+          ...(ptyMode !== undefined ? { pty: ptyMode } : {}),
+          ...(typeof termEnv === "string" && termEnv.trim().length > 0 ? { term: termEnv } : {}),
+          ...(stdoutStreamOpt !== undefined ? { stdoutStream: stdoutStreamOpt } : stdinStream === process.stdin ? { stdoutStream: process.stdout } : {}),
+          ...(signalSourceOpt !== undefined ? { signalSource: signalSourceOpt } : stdinStream === process.stdin ? { signalSource: process } : {}),
           timeoutMs: config.timeoutMs,
           jsonOut,
           writeStdout: (chunk) => {
@@ -892,7 +905,7 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
             const textChunk = typeof chunk === "string" ? chunk : stderrDecoder.decode(chunk, { stream: true });
             writeStderrText(textChunk);
           },
-          stdin: stdinOpt !== undefined ? stdinOpt : process.stdin
+          stdin: stdinStream
         });
       } catch (error) {
         if (error instanceof SandboxShellError) {

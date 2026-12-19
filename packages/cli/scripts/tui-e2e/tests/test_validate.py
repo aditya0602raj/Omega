@@ -8,7 +8,12 @@ HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 
 from validate import MILESTONE_COUNT, clean_stream, receipt, redact, validate_stream  # noqa: E402
-from drive import committed_terminal_latest_contains, journey_transcript_results, terminal_frames  # noqa: E402
+from drive import (  # noqa: E402
+    TERMINAL_PARSE_TAIL_BYTES,
+    committed_terminal_latest_contains,
+    journey_transcript_results,
+    terminal_frames,
+)
 
 
 class ValidatorTests(unittest.TestCase):
@@ -57,3 +62,8 @@ class ValidatorTests(unittest.TestCase):
         captured = bytearray(b"\x1b[?2026l\x1b[2J\x1b[HOLD\x1b[?2026h\x1b[?2026l\x1b[2J\x1b[HNEW\x1b[?2026h\x1b[?2026l")
         self.assertTrue(committed_terminal_latest_contains(captured, b"NEW", 4, 20))
         self.assertFalse(committed_terminal_latest_contains(captured, b"OLD", 4, 20))
+
+    def test_latest_frame_wait_bounds_capture_parsing(self) -> None:
+        captured = bytearray(b"x" * (TERMINAL_PARSE_TAIL_BYTES + 1))
+        captured.extend(b"\x1b[2J\x1b[HNEW\x1b[?2026l")
+        self.assertTrue(committed_terminal_latest_contains(captured, b"NEW", 4, 20))

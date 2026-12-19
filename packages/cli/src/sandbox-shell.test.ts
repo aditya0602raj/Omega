@@ -8,10 +8,16 @@ import {
   buildChannelWebSocketUrl,
   type ChannelSocketLike,
   ClientFrame,
+  DEFAULT_PTY_COLS,
+  DEFAULT_PTY_ROWS,
+  DEFAULT_PTY_TERM,
   DEFAULT_STDIN_WINDOW_BYTES,
   decodeChannelFrame,
   encodeChannelFrame,
+  encodeResizeFrame,
   encodeWindowGrant,
+  normalizePtyDimensions,
+  normalizePtyTerm,
   parseChannelTokenResponse,
   runSandboxShell,
   SANDBOX_CHANNEL_SUBPROTOCOL,
@@ -32,7 +38,9 @@ afterEach(async () => {
   );
 });
 
-const ALLOWED_EXEC_KEYS = new Set(["argv", "cwd", "env", "timeoutSeconds"]);
+const ALLOWED_EXEC_KEYS = new Set(["argv", "cwd", "env", "timeoutSeconds", "pty"]);
+const ALLOWED_PTY_KEYS = new Set(["cols", "rows", "term"]);
+const PTY_TERM_RE = /^[a-zA-Z0-9._+-]{1,64}$/;
 
 function makeNestedTokenReply(
   sandboxId: string,
@@ -70,8 +78,9 @@ function encodeServerWindow(stream: number, credit: number): Uint8Array {
 
 /**
  * Strict fake matching the real sandbox channel server (`omega.channel.v1`):
- * - Rejects unknown frame types (including removed resize `0x06`) with `ServerFrame.error` (`validation`).
- * - Rejects `exec` frames containing any key outside `{ argv, cwd, env, timeoutSeconds }` (e.g. `pty`).
+ * - Validates `exec` frames against `{ argv, cwd, env, timeoutSeconds, pty }` and strict PTY bounds.
+ * - Accepts `ClientFrame.resize` (`0x06`) ONLY on PTY streams with 4-byte valid `[cols: u16 BE][rows: u16 BE]`.
+ * - Rejects unknown frame types or resize on non-PTY streams with `ServerFrame.error` (`validation`).
  * - Enforces the server's `stdinWindowBytes` (default 32 KiB) flow-control window and fails on overflow.
  */
 class StrictFakeChannelServer extends EventEmitter implements ChannelSocketLike {
@@ -80,6 +89,8 @@ class StrictFakeChannelServer extends EventEmitter implements ChannelSocketLike 
   readonly sent: Uint8Array[] = [];
   readonly closed: Array<{ code?: number; reason?: string }> = [];
   readonly stdinChunks: Uint8Array[] = [];
+  readonly resizes: Array<{ cols: number; rows: number }> = [];
+  cancelCount = 0;
   stdinOutstanding = 0;
   maxStdinOutstandingSeen = 0;
   stdinEofReceived = false;
@@ -104,15 +115,52 @@ class StrictFakeChannelServer extends EventEmitter implements ChannelSocketLike 
       if (extraKeys.length > 0) {
         this.emitServerJson(ServerFrame.error, frame.stream, {
           code: "validation",
-          message: `The exec frame has no field "${extraKeys[0]}": it takes argv, cwd, env and timeoutSeconds.`,
+          message: `The exec frame has no field "${extraKeys[0]}": it takes argv, cwd, env, timeoutSeconds and pty.`,
         });
         return;
+      }
+      if (parsed.pty !== undefined) {
+        if (parsed.pty === null || typeof parsed.pty !== "object" || Array.isArray(parsed.pty)) {
+          this.emitServerJson(ServerFrame.error, frame.stream, {
+            code: "validation",
+            message: '"pty" must be a JSON object with "cols" and "rows".',
+          });
+          return;
+        }
+        const ptyObj = parsed.pty as Record<string, unknown>;
+        const extraPty = Object.keys(ptyObj).filter((k) => !ALLOWED_PTY_KEYS.has(k));
+        if (extraPty.length > 0) {
+          this.emitServerJson(ServerFrame.error, frame.stream, {
+            code: "validation",
+            message: `"pty" has unsupported field "${extraPty[0]}".`,
+          });
+          return;
+        }
+        const { cols, rows, term } = ptyObj;
+        if (
+          typeof cols !== "number" ||
+          !Number.isSafeInteger(cols) ||
+          cols < 1 ||
+          cols > 500 ||
+          typeof rows !== "number" ||
+          !Number.isSafeInteger(rows) ||
+          rows < 1 ||
+          rows > 200 ||
+          (term !== undefined && (typeof term !== "string" || !PTY_TERM_RE.test(term)))
+        ) {
+          this.emitServerJson(ServerFrame.error, frame.stream, {
+            code: "validation",
+            message: "Invalid PTY geometry or term.",
+          });
+          return;
+        }
       }
       this.execPayload = parsed;
       this.emitServerJson(ServerFrame.started, frame.stream, {
         execId: "exec_1",
         outputWindowBytes: 262144,
         stdinWindowBytes: this.stdinWindowBytes,
+        ...(parsed.pty !== undefined ? { pty: parsed.pty } : {}),
       });
       return;
     }
@@ -142,7 +190,45 @@ class StrictFakeChannelServer extends EventEmitter implements ChannelSocketLike 
       return;
     }
 
-    if (frame.type === ClientFrame.window || frame.type === ClientFrame.cancel) {
+    if (frame.type === ClientFrame.window) {
+      return;
+    }
+
+    if (frame.type === ClientFrame.cancel) {
+      this.cancelCount += 1;
+      return;
+    }
+
+    if (frame.type === ClientFrame.resize) {
+      if (this.execPayload?.pty === undefined) {
+        this.emitServerJson(ServerFrame.error, frame.stream, {
+          code: "validation",
+          message: "Resize is only supported on a PTY exec stream.",
+        });
+        return;
+      }
+      if (frame.payload.byteLength !== 4) {
+        this.emitServerJson(ServerFrame.error, frame.stream, {
+          code: "validation",
+          message: "A resize frame holds 4 bytes ([cols: u16 BE][rows: u16 BE]).",
+        });
+        return;
+      }
+      const view = new DataView(
+        frame.payload.buffer,
+        frame.payload.byteOffset,
+        frame.payload.byteLength,
+      );
+      const cols = view.getUint16(0, false);
+      const rows = view.getUint16(2, false);
+      if (cols < 1 || cols > 500 || rows < 1 || rows > 200) {
+        this.emitServerJson(ServerFrame.error, frame.stream, {
+          code: "validation",
+          message: "Resize dimensions out of bounds.",
+        });
+        return;
+      }
+      this.resizes.push({ cols, rows });
       return;
     }
 
@@ -185,6 +271,7 @@ class StrictFakeChannelServer extends EventEmitter implements ChannelSocketLike 
       outputWindowBytes: 262144,
       stdinWindowBytes: this.stdinWindowBytes,
       maxStreams: 8,
+      capabilities: { pty: true },
     });
   }
 
@@ -215,8 +302,32 @@ class ControllableStdin extends EventEmitter {
   }
 }
 
+class ControllableTtyStdin extends ControllableStdin {
+  isTTY = true;
+  isRaw = false;
+  readonly rawModeCalls: boolean[] = [];
+
+  setRawMode(mode: boolean): this {
+    this.isRaw = mode;
+    this.rawModeCalls.push(mode);
+    return this;
+  }
+}
+
+class ControllableStdout extends EventEmitter {
+  isTTY = true;
+  columns: number;
+  rows: number;
+
+  constructor(columns = 120, rows = 40) {
+    super();
+    this.columns = columns;
+    this.rows = rows;
+  }
+}
+
 describe("sandbox-shell protocol and runner", () => {
-  it("encodes and decodes binary channel frames and output window grants without resize 0x06", () => {
+  it("encodes and decodes binary channel frames, output window grants, and PTY resize 0x06 frames", () => {
     const payload = new TextEncoder().encode("hello");
     const encoded = encodeChannelFrame(ClientFrame.stdin, 7, payload);
     const decoded = decodeChannelFrame(encoded);
@@ -228,9 +339,38 @@ describe("sandbox-shell protocol and runner", () => {
     expect(win.type).toBe(ClientFrame.window);
     expect(new DataView(win.payload.buffer, win.payload.byteOffset).getUint32(0, false)).toBe(4096);
 
+    const resize = decodeChannelFrame(encodeResizeFrame(1, 132, 43));
+    expect(resize.type).toBe(ClientFrame.resize);
+    expect(resize.stream).toBe(1);
+    expect(resize.payload.byteLength).toBe(4);
+    const resizeView = new DataView(
+      resize.payload.buffer,
+      resize.payload.byteOffset,
+      resize.payload.byteLength,
+    );
+    expect(resizeView.getUint16(0, false)).toBe(132);
+    expect(resizeView.getUint16(2, false)).toBe(43);
+
+    // Clamps out-of-range and invalid dimensions cleanly to server bounds (1..500 x 1..200)
+    const clamped = decodeChannelFrame(encodeResizeFrame(1, 999, 999));
+    const clampedView = new DataView(
+      clamped.payload.buffer,
+      clamped.payload.byteOffset,
+      clamped.payload.byteLength,
+    );
+    expect(clampedView.getUint16(0, false)).toBe(500);
+    expect(clampedView.getUint16(2, false)).toBe(200);
+    expect(normalizePtyDimensions(undefined, Number.NaN)).toEqual({
+      cols: DEFAULT_PTY_COLS,
+      rows: DEFAULT_PTY_ROWS,
+    });
+    expect(normalizePtyTerm("xterm-256color")).toBe("xterm-256color");
+    expect(normalizePtyTerm("bad term;rm")).toBe(DEFAULT_PTY_TERM);
+
     expect(Object.keys(ClientFrame).sort()).toEqual([
       "cancel",
       "exec",
+      "resize",
       "stdin",
       "stdinEof",
       "window",
@@ -1031,5 +1171,584 @@ describe("sandbox-shell protocol and runner", () => {
     });
     expect(codeNonOmega).toBe(2);
     expect(captured.join("")).toContain("--provider omega");
+
+    // Conflicting or duplicate TTY flags are rejected cleanly
+    const conflictOut: string[] = [];
+    expect(
+      await sandboxCommand(["shell", "sbx-1", "--tty", "--no-tty"], {
+        env: { FUTUREAGI_OMEGA_API_KEY: "key", OMEGA_BASE_URL: "https://api.example.com" },
+        stdout: (s) => conflictOut.push(s),
+        stderr: (s) => conflictOut.push(s),
+        stdin: null,
+      }),
+    ).toBe(2);
+    expect(
+      await sandboxCommand(["shell", "sbx-1", "-t", "--no-tty"], {
+        env: { FUTUREAGI_OMEGA_API_KEY: "key", OMEGA_BASE_URL: "https://api.example.com" },
+        stdout: (s) => conflictOut.push(s),
+        stderr: (s) => conflictOut.push(s),
+        stdin: null,
+      }),
+    ).toBe(2);
+    expect(
+      await sandboxCommand(["shell", "sbx-1", "--tty", "-t"], {
+        env: { FUTUREAGI_OMEGA_API_KEY: "key", OMEGA_BASE_URL: "https://api.example.com" },
+        stdout: (s) => conflictOut.push(s),
+        stderr: (s) => conflictOut.push(s),
+        stdin: null,
+      }),
+    ).toBe(2);
+  });
+
+  it("requests a real PTY with cols/rows/term on TTY stdin, forwards resize & SIGWINCH frames, and enters/restores raw mode", async () => {
+    const fakeWs = new StrictFakeChannelServer({ autoGrantStdin: true });
+    const mintedUrl = "wss://sandbox.example.com/workspace/sandboxes/sbx-pty/channel";
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(makeNestedTokenReply("sbx-pty", mintedUrl)), {
+        status: 201,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const fakeStdin = new ControllableTtyStdin();
+    const fakeStdout = new ControllableStdout(120, 42);
+    const fakeSignals = new EventEmitter();
+    const stdoutChunks: string[] = [];
+
+    const res = await runSandboxShell({
+      id: "sbx-pty",
+      base: "https://sandbox.example.com",
+      headers: { Authorization: "Bearer key_pty" },
+      term: "screen-256color",
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      webSocketFactory: () => {
+        queueMicrotask(() => {
+          fakeWs.emitOpen("sbx-pty");
+          // Raw mode must be active while connected
+          expect(fakeStdin.isRaw).toBe(true);
+          expect(fakeStdin.rawModeCalls).toEqual([true]);
+
+          // Resize via stdout "resize" event
+          fakeStdout.columns = 140;
+          fakeStdout.rows = 50;
+          fakeStdout.emit("resize");
+
+          // Duplicate SIGWINCH with identical dimensions is deduplicated
+          fakeSignals.emit("SIGWINCH");
+
+          // Subsequent SIGWINCH after size change forwards a new 0x06 resize frame (clamped at 500x200)
+          fakeStdout.columns = 600;
+          fakeStdout.rows = 250;
+          fakeSignals.emit("SIGWINCH");
+
+          // Interactive ANSI output and Ctrl-C (0x03) over raw stdin
+          fakeStdin.emit("data", Buffer.from([0x03]));
+          fakeWs.emitServerFrame(
+            ServerFrame.stdout,
+            1,
+            new TextEncoder().encode("\u001b[32m/dev/pts/0\u001b[0m\r\n"),
+          );
+          fakeWs.emitServerJson(ServerFrame.exit, 1, {
+            exitCode: 0,
+            durationMs: 18,
+          });
+        });
+        return fakeWs;
+      },
+      writeStdout: (c) =>
+        stdoutChunks.push(typeof c === "string" ? c : new TextDecoder().decode(c)),
+      writeStderr: () => {},
+      stdin: fakeStdin as unknown as NodeJS.ReadableStream,
+      stdoutStream: fakeStdout,
+      signalSource: fakeSignals,
+    });
+
+    expect(res).toEqual({ exitCode: 0, durationMs: 18 });
+    expect(fakeWs.execPayload).toEqual({
+      argv: ["/bin/sh", "-i"],
+      pty: { cols: 120, rows: 42, term: "screen-256color" },
+    });
+    expect(fakeWs.resizes).toEqual([
+      { cols: 140, rows: 50 },
+      { cols: 500, rows: 200 },
+    ]);
+    expect(Buffer.concat(fakeWs.stdinChunks)).toEqual(Buffer.from([0x03]));
+    expect(stdoutChunks.join("")).toBe("\u001b[32m/dev/pts/0\u001b[0m\r\n");
+
+    // Raw mode MUST be restored and all listeners detached on exit
+    expect(fakeStdin.isRaw).toBe(false);
+    expect(fakeStdin.rawModeCalls).toEqual([true, false]);
+    expect(fakeStdin.listenerCount("data")).toBe(0);
+    expect(fakeStdin.listenerCount("end")).toBe(0);
+    expect(fakeStdout.listenerCount("resize")).toBe(0);
+    expect(fakeSignals.listenerCount("SIGWINCH")).toBe(0);
+    expect(fakeSignals.listenerCount("SIGINT")).toBe(0);
+  });
+
+  it("always restores raw mode and detaches listeners on ServerFrame.error, socket error, and unexpected close", async () => {
+    const cases: Array<{
+      name: string;
+      trigger: (ws: StrictFakeChannelServer) => void;
+      errorPattern: RegExp;
+    }> = [
+      {
+        name: "ServerFrame.error",
+        trigger: (ws) =>
+          ws.emitServerJson(ServerFrame.error, 1, {
+            code: "internal",
+            message: "pty allocation failed",
+          }),
+        errorPattern: /pty allocation failed/i,
+      },
+      {
+        name: "ws error",
+        trigger: (ws) => ws.emit("error", new Error("boom")),
+        errorPattern: /WebSocket connection failed/i,
+      },
+      {
+        name: "unexpected close",
+        trigger: (ws) => ws.emit("close", { code: 1006, reason: "network reset" }),
+        errorPattern: /closed unexpectedly \(1006: network reset\)/i,
+      },
+    ];
+
+    for (const tc of cases) {
+      const fakeWs = new StrictFakeChannelServer();
+      const mintedUrl = "wss://sandbox.example.com/workspace/sandboxes/sbx-pty-err/channel";
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(makeNestedTokenReply("sbx-pty-err", mintedUrl)), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      const fakeStdin = new ControllableTtyStdin();
+      const fakeStdout = new ControllableStdout(100, 30);
+      const fakeSignals = new EventEmitter();
+
+      await expect(
+        runSandboxShell({
+          id: "sbx-pty-err",
+          base: "https://sandbox.example.com",
+          headers: { Authorization: "Bearer key_pty" },
+          fetchImpl: fetchMock as unknown as typeof fetch,
+          webSocketFactory: () => {
+            queueMicrotask(() => {
+              fakeWs.emitOpen("sbx-pty-err");
+              expect(fakeStdin.isRaw).toBe(true);
+              tc.trigger(fakeWs);
+            });
+            return fakeWs;
+          },
+          writeStdout: () => {},
+          writeStderr: () => {},
+          stdin: fakeStdin as unknown as NodeJS.ReadableStream,
+          stdoutStream: fakeStdout,
+          signalSource: fakeSignals,
+        }),
+      ).rejects.toThrow(tc.errorPattern);
+
+      expect(fakeStdin.isRaw, tc.name).toBe(false);
+      expect(fakeStdin.rawModeCalls, tc.name).toEqual([true, false]);
+      expect(fakeStdout.listenerCount("resize"), tc.name).toBe(0);
+      expect(fakeSignals.listenerCount("SIGWINCH"), tc.name).toBe(0);
+      expect(fakeSignals.listenerCount("SIGINT"), tc.name).toBe(0);
+    }
+  });
+
+  it("preserves non-TTY piped mode when !stdin.isTTY or pty: false and never sends pty or resize frames", async () => {
+    const fakeWs = new StrictFakeChannelServer({ autoGrantStdin: true });
+    const mintedUrl = "wss://sandbox.example.com/workspace/sandboxes/sbx-notty/channel";
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(makeNestedTokenReply("sbx-notty", mintedUrl)), {
+        status: 201,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const fakeTtyStdin = new ControllableTtyStdin();
+    const fakeStdout = new ControllableStdout(120, 40);
+    const fakeSignals = new EventEmitter();
+
+    const res = await runSandboxShell({
+      id: "sbx-notty",
+      base: "https://sandbox.example.com",
+      headers: { Authorization: "Bearer key_notty" },
+      pty: false,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      webSocketFactory: () => {
+        queueMicrotask(() => {
+          fakeWs.emitOpen("sbx-notty");
+          fakeStdout.columns = 150;
+          fakeStdout.emit("resize");
+          fakeSignals.emit("SIGWINCH");
+          fakeTtyStdin.emit("data", Buffer.from("echo piped\n"));
+          fakeTtyStdin.emit("end");
+          fakeWs.emitServerJson(ServerFrame.exit, 1, { exitCode: 0 });
+        });
+        return fakeWs;
+      },
+      writeStdout: () => {},
+      writeStderr: () => {},
+      stdin: fakeTtyStdin as unknown as NodeJS.ReadableStream,
+      stdoutStream: fakeStdout,
+      signalSource: fakeSignals,
+    });
+
+    expect(res).toEqual({ exitCode: 0 });
+    expect(fakeWs.execPayload).toEqual({ argv: ["/bin/sh"] });
+    expect("pty" in (fakeWs.execPayload ?? {})).toBe(false);
+    expect(fakeWs.resizes).toEqual([]);
+    expect(fakeTtyStdin.rawModeCalls).toEqual([]);
+    expect(fakeTtyStdin.isRaw).toBe(false);
+    expect(fakeWs.stdinEofReceived).toBe(true);
+  });
+
+  it("propagates Ctrl-C / SIGINT as cancel in non-TTY mode, 0x03 in raw PTY mode, and exits 130 on second SIGINT", async () => {
+    // 1. Non-TTY SIGINT -> sends ClientFrame.cancel (0x05) and propagates server signal/exitCode
+    {
+      const fakeWs = new StrictFakeChannelServer();
+      const mintedUrl = "wss://sandbox.example.com/workspace/sandboxes/sbx-sigint/channel";
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(makeNestedTokenReply("sbx-sigint", mintedUrl)), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      const fakeSignals = new EventEmitter();
+
+      const res = await runSandboxShell({
+        id: "sbx-sigint",
+        base: "https://sandbox.example.com",
+        headers: { Authorization: "Bearer key_sig" },
+        cmd: "sleep 60",
+        fetchImpl: fetchMock as unknown as typeof fetch,
+        webSocketFactory: () => {
+          queueMicrotask(() => {
+            fakeWs.emitOpen("sbx-sigint");
+            fakeSignals.emit("SIGINT");
+            expect(fakeWs.cancelCount).toBe(1);
+            fakeWs.emitServerJson(ServerFrame.exit, 1, {
+              exitCode: 130,
+              signal: "SIGINT",
+              cancelled: true,
+              durationMs: 25,
+            });
+          });
+          return fakeWs;
+        },
+        writeStdout: () => {},
+        writeStderr: () => {},
+        stdin: null,
+        signalSource: fakeSignals,
+      });
+
+      expect(res).toEqual({ exitCode: 130, signal: "SIGINT", durationMs: 25 });
+      expect(fakeSignals.listenerCount("SIGINT")).toBe(0);
+    }
+
+    // 2. Second SIGINT when remote does not respond promptly settles immediately with exitCode 130
+    {
+      const fakeWs = new StrictFakeChannelServer();
+      const mintedUrl = "wss://sandbox.example.com/workspace/sandboxes/sbx-sigint2/channel";
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(makeNestedTokenReply("sbx-sigint2", mintedUrl)), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      const fakeSignals = new EventEmitter();
+
+      const res = await runSandboxShell({
+        id: "sbx-sigint2",
+        base: "https://sandbox.example.com",
+        headers: { Authorization: "Bearer key_sig" },
+        cmd: "sleep 60",
+        fetchImpl: fetchMock as unknown as typeof fetch,
+        webSocketFactory: () => {
+          queueMicrotask(() => {
+            fakeWs.emitOpen("sbx-sigint2");
+            fakeSignals.emit("SIGINT");
+            fakeSignals.emit("SIGINT");
+          });
+          return fakeWs;
+        },
+        writeStdout: () => {},
+        writeStderr: () => {},
+        stdin: null,
+        signalSource: fakeSignals,
+      });
+
+      expect(res).toEqual({ exitCode: 130, signal: "SIGINT" });
+      expect(fakeWs.cancelCount).toBe(1);
+      expect(fakeSignals.listenerCount("SIGINT")).toBe(0);
+    }
+
+    // 3. Raw PTY mode SIGINT forwards byte 0x03 over stdin without cancelling the shell session
+    {
+      const fakeWs = new StrictFakeChannelServer({ autoGrantStdin: true });
+      const mintedUrl = "wss://sandbox.example.com/workspace/sandboxes/sbx-pty-sig/channel";
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(makeNestedTokenReply("sbx-pty-sig", mintedUrl)), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      const fakeStdin = new ControllableTtyStdin();
+      const fakeStdout = new ControllableStdout(90, 30);
+      const fakeSignals = new EventEmitter();
+
+      const res = await runSandboxShell({
+        id: "sbx-pty-sig",
+        base: "https://sandbox.example.com",
+        headers: { Authorization: "Bearer key_sig" },
+        fetchImpl: fetchMock as unknown as typeof fetch,
+        webSocketFactory: () => {
+          queueMicrotask(() => {
+            fakeWs.emitOpen("sbx-pty-sig");
+            fakeSignals.emit("SIGINT");
+            expect(fakeWs.cancelCount).toBe(0);
+            fakeWs.emitServerJson(ServerFrame.exit, 1, { exitCode: 42 });
+          });
+          return fakeWs;
+        },
+        writeStdout: () => {},
+        writeStderr: () => {},
+        stdin: fakeStdin as unknown as NodeJS.ReadableStream,
+        stdoutStream: fakeStdout,
+        signalSource: fakeSignals,
+      });
+
+      expect(res).toEqual({ exitCode: 42 });
+      expect(Buffer.concat(fakeWs.stdinChunks)).toEqual(Buffer.from([0x03]));
+      expect(fakeStdin.isRaw).toBe(false);
+    }
+  });
+
+  it("supports end-to-end PTY negotiation, resize frames, --tty/-t, and --no-tty through sandboxCommand over real WebSocket", async () => {
+    const receivedExecs: Array<Record<string, unknown>> = [];
+    const receivedResizes: Array<{ cols: number; rows: number }> = [];
+
+    const writeWsFrame = (socket: Socket, opcode: number, payload: Uint8Array): void => {
+      const len = payload.byteLength;
+      const header =
+        len < 126
+          ? Buffer.from([0x80 | opcode, len])
+          : Buffer.from([0x80 | opcode, 126, (len >> 8) & 0xff, len & 0xff]);
+      socket.write(Buffer.concat([header, Buffer.from(payload)]));
+    };
+
+    const ptyServer = createServer((req, res) => {
+      const addr = ptyServer.address() as AddressInfo;
+      if (req.method === "POST" && req.url === "/workspace/sandboxes/sbx-live-pty/channel/token") {
+        res.writeHead(201, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify(
+            makeNestedTokenReply(
+              "sbx-live-pty",
+              `ws://127.0.0.1:${addr.port}/workspace/sandboxes/sbx-live-pty/channel`,
+              "sct_live_pty_tok_12345",
+            ),
+          ),
+        );
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+
+    ptyServer.on("upgrade", (req, socket) => {
+      const wsKey = req.headers["sec-websocket-key"];
+      if (typeof wsKey !== "string") {
+        socket.destroy();
+        return;
+      }
+      const accept = createHash("sha1")
+        .update(`${wsKey}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+        .digest("base64");
+      socket.write(
+        [
+          "HTTP/1.1 101 Switching Protocols",
+          "Upgrade: websocket",
+          "Connection: Upgrade",
+          `Sec-WebSocket-Accept: ${accept}`,
+          `Sec-WebSocket-Protocol: ${SANDBOX_CHANNEL_SUBPROTOCOL}`,
+          "",
+          "",
+        ].join("\r\n"),
+      );
+
+      let buf = Buffer.alloc(0);
+      socket.on("data", (chunk: Buffer) => {
+        buf = Buffer.concat([buf, chunk]);
+        while (buf.length >= 2) {
+          const opcode = buf[0]! & 0x0f;
+          const masked = (buf[1]! & 0x80) !== 0;
+          let payloadLen = buf[1]! & 0x7f;
+          let offset = 2;
+          if (payloadLen === 126) {
+            if (buf.length < 4) return;
+            payloadLen = buf.readUInt16BE(2);
+            offset = 4;
+          }
+          const maskLen = masked ? 4 : 0;
+          if (buf.length < offset + maskLen + payloadLen) return;
+          const mask = masked ? buf.subarray(offset, offset + 4) : null;
+          const payload = Buffer.from(
+            buf.subarray(offset + maskLen, offset + maskLen + payloadLen),
+          );
+          buf = buf.subarray(offset + maskLen + payloadLen);
+          if (mask) {
+            for (let i = 0; i < payload.length; i += 1) {
+              payload[i] = payload[i]! ^ mask[i % 4]!;
+            }
+          }
+          if (opcode === 0x02) {
+            const frame = decodeChannelFrame(payload);
+            if (frame.type === ClientFrame.exec) {
+              const body = JSON.parse(new TextDecoder().decode(frame.payload)) as Record<
+                string,
+                unknown
+              >;
+              receivedExecs.push(body);
+              writeWsFrame(
+                socket as Socket,
+                0x02,
+                encodeChannelFrame(
+                  ServerFrame.started,
+                  frame.stream,
+                  new TextEncoder().encode(
+                    JSON.stringify({
+                      execId: "exec_live_1",
+                      outputWindowBytes: 262144,
+                      stdinWindowBytes: DEFAULT_STDIN_WINDOW_BYTES,
+                      ...(body.pty !== undefined ? { pty: body.pty } : {}),
+                    }),
+                  ),
+                ),
+              );
+              if (
+                body.pty === undefined ||
+                (body.argv && (body.argv as string[]).includes("tty"))
+              ) {
+                writeWsFrame(
+                  socket as Socket,
+                  0x02,
+                  encodeChannelFrame(
+                    ServerFrame.stdout,
+                    frame.stream,
+                    new TextEncoder().encode(body.pty ? "/dev/pts/0\r\n" : "not a tty\n"),
+                  ),
+                );
+                writeWsFrame(
+                  socket as Socket,
+                  0x02,
+                  encodeChannelFrame(
+                    ServerFrame.exit,
+                    frame.stream,
+                    new TextEncoder().encode(JSON.stringify({ exitCode: 0 })),
+                  ),
+                );
+              }
+            } else if (frame.type === ClientFrame.resize) {
+              const view = new DataView(
+                frame.payload.buffer,
+                frame.payload.byteOffset,
+                frame.payload.byteLength,
+              );
+              receivedResizes.push({
+                cols: view.getUint16(0, false),
+                rows: view.getUint16(2, false),
+              });
+              writeWsFrame(
+                socket as Socket,
+                0x02,
+                encodeChannelFrame(
+                  ServerFrame.stdout,
+                  frame.stream,
+                  new TextEncoder().encode("resized\r\n"),
+                ),
+              );
+              writeWsFrame(
+                socket as Socket,
+                0x02,
+                encodeChannelFrame(
+                  ServerFrame.exit,
+                  frame.stream,
+                  new TextEncoder().encode(JSON.stringify({ exitCode: 7 })),
+                ),
+              );
+            }
+          } else if (opcode === 0x08) {
+            writeWsFrame(socket as Socket, 0x08, payload.subarray(0, 2));
+            socket.end();
+          }
+        }
+      });
+    });
+
+    servers.push(ptyServer);
+    await new Promise<void>((resolve) => ptyServer.listen(0, "127.0.0.1", resolve));
+    const port = (ptyServer.address() as AddressInfo).port;
+    const baseEnv = {
+      FUTUREAGI_OMEGA_API_KEY: "key_live_pty",
+      OMEGA_SANDBOX_API_URL: `http://127.0.0.1:${port}`,
+      TERM: "xterm-256color",
+    };
+
+    // A: Interactive TTY auto-detected via sandboxCommand + resize + exit code 7 + raw mode restored
+    const ttyStdin = new ControllableTtyStdin();
+    const ttyStdout = new ControllableStdout(110, 35);
+    const ttySignals = new EventEmitter();
+    const liveOut: string[] = [];
+    const livePromise = sandboxCommand(["shell", "sbx-live-pty"], {
+      env: baseEnv,
+      stdout: (s) => liveOut.push(s),
+      stdin: ttyStdin as unknown as NodeJS.ReadableStream,
+      stdoutStream: ttyStdout,
+      signalSource: ttySignals,
+    });
+    // Wait briefly until open + raw mode is entered, then emit resize
+    await vi.waitFor(() => {
+      expect(ttyStdin.isRaw).toBe(true);
+    });
+    ttyStdout.columns = 155;
+    ttyStdout.rows = 48;
+    ttyStdout.emit("resize");
+    const liveRc = await livePromise;
+    expect(liveRc).toBe(7);
+    expect(ttyStdin.isRaw).toBe(false);
+    expect(liveOut.join("")).toBe("resized\r\n");
+    expect(receivedExecs[0]).toEqual({
+      argv: ["/bin/sh", "-i"],
+      pty: { cols: 110, rows: 35, term: "xterm-256color" },
+    });
+    expect(receivedResizes).toEqual([{ cols: 155, rows: 48 }]);
+
+    // B: --no-tty overrides TTY stdin cleanly
+    const noTtyStdin = new ControllableTtyStdin();
+    const noTtyOut: string[] = [];
+    const noTtyRc = await sandboxCommand(["shell", "sbx-live-pty", "--no-tty", "--cmd", "tty"], {
+      env: baseEnv,
+      stdout: (s) => noTtyOut.push(s),
+      stdin: noTtyStdin as unknown as NodeJS.ReadableStream,
+      stdoutStream: ttyStdout,
+      signalSource: ttySignals,
+    });
+    expect(noTtyRc).toBe(0);
+    expect(noTtyOut.join("")).toBe("not a tty\n");
+    expect(noTtyStdin.rawModeCalls).toEqual([]);
+    expect(receivedExecs[1]).toEqual({ argv: ["/bin/sh", "-lc", "tty"] });
+
+    // C: -t forces PTY even when stdin is null/non-TTY
+    const forcedTtyOut: string[] = [];
+    const forcedRc = await sandboxCommand(["shell", "sbx-live-pty", "-t", "--cmd", "tty"], {
+      env: baseEnv,
+      stdout: (s) => forcedTtyOut.push(s),
+      stdin: null,
+    });
+    expect(forcedRc).toBe(0);
+    expect(forcedTtyOut.join("")).toBe("/dev/pts/0\r\n");
+    expect(receivedExecs[2]).toEqual({
+      argv: ["/bin/sh", "-lc", "tty"],
+      pty: { cols: DEFAULT_PTY_COLS, rows: DEFAULT_PTY_ROWS, term: "xterm-256color" },
+    });
   });
 });

@@ -85,9 +85,15 @@ class ProcessRow:
     rss_kb: int
 
 
-def wait_for(marker: str, timeout: float = 30.0, metric: str | None = None, compact: bool = False) -> InputAction:
-    """Wait on the newest committed frame so stale redraws cannot satisfy a journey step."""
-    return InputAction(0.0, "wait_for", marker.encode("utf-8"), timeout=timeout, latest=True, metric=metric, compact=compact)
+def wait_for(
+    marker: str,
+    timeout: float = 30.0,
+    metric: str | None = None,
+    compact: bool = False,
+    latest: bool = True,
+) -> InputAction:
+    """Wait on a committed frame, defaulting to the newest to avoid stale stateful matches."""
+    return InputAction(0.0, "wait_for", marker.encode("utf-8"), timeout=timeout, latest=latest, metric=metric, compact=compact)
 
 
 def write(value: str | bytes, delay: float = 0.0) -> InputAction:

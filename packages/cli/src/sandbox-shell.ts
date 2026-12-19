@@ -1,5 +1,5 @@
 /**
- * Streaming WebSocket exec/shell client for Omega hosted sandboxes (`omega sandbox shell <id>`).
+ * Interactive PTY & streaming WebSocket shell client for Omega hosted sandboxes (`omega sandbox shell <id>`).
  *
  * Targets the direct sandbox server URL (`OMEGA_SANDBOX_API_URL`, falling back to `OMEGA_BASE_URL`),
  * implementing the `omega.channel.v1` binary frame protocol over WebSocket:
@@ -8,8 +8,12 @@
  *   2. Pin `channel.url` to the configured base origin and `wss:` (or `ws:` only for loopback HTTP
  *      matching the base origin), then connect offering `channel.transport.protocols` via
  *      `Sec-WebSocket-Protocol` and `Origin` set to the base origin.
- *   3. Open stream 1 with `ClientFrame.exec` (`{ argv, cwd?, env?, timeoutSeconds? }`),
- *      stream stdin within the server's 32 KiB stdin window (`ServerFrame.window` `0x85`),
+ *   3. Open stream 1 with `ClientFrame.exec` (`{ argv, cwd?, env?, timeoutSeconds?, pty? }`):
+ *      - When interactive/TTY (or `pty: true`), request a real PTY (`{ cols, rows, term }`),
+ *        enter raw mode on TTY stdin (always restoring it on exit/close/error), and forward
+ *        terminal resize events as `ClientFrame.resize` (`0x06`).
+ *      - When piped/non-TTY (or `pty: false`), omit `pty` and run clean non-TTY streaming exec.
+ *      Stream stdin within the server's 32 KiB stdin window (`ServerFrame.window` `0x85`),
  *      relay stdout/stderr with output window grants (`ClientFrame.window` `0x04`),
  *      and exit with the remote exit code.
  */
@@ -18,6 +22,7 @@ import { cutForDisplay } from "./display-cut.js";
 import { ownField, regExpReplace, regExpTest, splitLiteral } from "./own-fields.js";
 
 const MAX_ERROR_BODY_BYTES = 65_536;
+const PTY_TERM_PATTERN = /^[a-zA-Z0-9._+-]{1,64}$/;
 
 export class SandboxShellError extends Error {
   constructor(
@@ -36,6 +41,13 @@ export const SANDBOX_CHANNEL_TRANSPORT_KIND = "websocket-subprotocol";
 export const CHANNEL_HEADER_BYTES = 5;
 export const DEFAULT_STDIN_WINDOW_BYTES = 32 * 1024;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 64 * 1024;
+export const PTY_MIN_COLS = 1;
+export const PTY_MAX_COLS = 500;
+export const PTY_MIN_ROWS = 1;
+export const PTY_MAX_ROWS = 200;
+export const DEFAULT_PTY_COLS = 80;
+export const DEFAULT_PTY_ROWS = 24;
+export const DEFAULT_PTY_TERM = "xterm-256color";
 
 export const ClientFrame = {
   exec: 0x01,
@@ -43,6 +55,7 @@ export const ClientFrame = {
   stdinEof: 0x03,
   window: 0x04,
   cancel: 0x05,
+  resize: 0x06,
 } as const;
 
 export const ServerFrame = {
@@ -59,6 +72,27 @@ export interface ChannelFrame {
   readonly type: number;
   readonly stream: number;
   readonly payload: Uint8Array;
+}
+
+export interface ChannelPtySpec {
+  readonly cols: number;
+  readonly rows: number;
+  readonly term: string;
+}
+
+export interface TerminalResizeSource {
+  readonly columns?: number;
+  readonly rows?: number;
+  readonly isTTY?: boolean;
+  on?(event: string, listener: () => void): unknown;
+  off?(event: string, listener: () => void): unknown;
+  removeListener?(event: string, listener: () => void): unknown;
+}
+
+export interface SignalEventSource {
+  on(event: string, listener: () => void): unknown;
+  off?(event: string, listener: () => void): unknown;
+  removeListener?(event: string, listener: () => void): unknown;
 }
 
 export interface ChannelSocketLike {
@@ -90,6 +124,10 @@ export interface SandboxShellOptions {
   readonly cmd?: string;
   readonly cwd?: string;
   readonly env?: Readonly<Record<string, string>>;
+  readonly pty?: boolean;
+  readonly cols?: number;
+  readonly rows?: number;
+  readonly term?: string;
   readonly timeoutSeconds?: number;
   readonly timeoutMs?: number;
   readonly jsonOut?: boolean;
@@ -98,6 +136,8 @@ export interface SandboxShellOptions {
   readonly writeStdout: (chunk: string | Uint8Array) => void;
   readonly writeStderr: (chunk: string | Uint8Array) => void;
   readonly stdin?: NodeJS.ReadableStream | null;
+  readonly stdoutStream?: TerminalResizeSource | null;
+  readonly signalSource?: SignalEventSource | null;
 }
 
 export interface SandboxShellResult {
@@ -134,6 +174,38 @@ function positiveSafeInt(value: unknown): number | undefined {
   return value;
 }
 
+function positiveFiniteNumber(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return undefined;
+  return value;
+}
+
+export function normalizePtyDimensions(
+  cols: unknown,
+  rows: unknown,
+): { readonly cols: number; readonly rows: number } {
+  const rawCols = positiveFiniteNumber(cols);
+  const rawRows = positiveFiniteNumber(rows);
+  const safeCols =
+    rawCols !== undefined
+      ? Math.max(PTY_MIN_COLS, Math.min(PTY_MAX_COLS, Math.trunc(rawCols)))
+      : DEFAULT_PTY_COLS;
+  const safeRows =
+    rawRows !== undefined
+      ? Math.max(PTY_MIN_ROWS, Math.min(PTY_MAX_ROWS, Math.trunc(rawRows)))
+      : DEFAULT_PTY_ROWS;
+  return { cols: safeCols, rows: safeRows };
+}
+
+export function normalizePtyTerm(term: unknown): string {
+  if (typeof term === "string") {
+    const trimmed = term.trim();
+    if (trimmed.length > 0 && regExpTest(PTY_TERM_PATTERN, trimmed)) {
+      return trimmed;
+    }
+  }
+  return DEFAULT_PTY_TERM;
+}
+
 export function encodeChannelFrame(
   type: number,
   stream: number,
@@ -163,6 +235,15 @@ export function encodeWindowGrant(stream: number, bytes: number): Uint8Array {
   const payload = new Uint8Array(4);
   new DataView(payload.buffer).setUint32(0, bytes >>> 0, false);
   return encodeChannelFrame(ClientFrame.window, stream, payload);
+}
+
+export function encodeResizeFrame(stream: number, cols: number, rows: number): Uint8Array {
+  const { cols: safeCols, rows: safeRows } = normalizePtyDimensions(cols, rows);
+  const payload = new Uint8Array(4);
+  const view = new DataView(payload.buffer);
+  view.setUint16(0, safeCols, false);
+  view.setUint16(2, safeRows, false);
+  return encodeChannelFrame(ClientFrame.resize, stream, payload);
 }
 
 /**
@@ -378,6 +459,28 @@ function sanitizeErrorText(raw: string, secrets: readonly string[]): string {
   return cutForDisplay(cleaned, 512, "", secrets);
 }
 
+function addListenerSafe(target: unknown, event: string, listener: () => void): boolean {
+  if (target === null || target === undefined || typeof target !== "object") return false;
+  const on = ownField(target as Record<string, unknown>, "on");
+  if (typeof on !== "function") return false;
+  (on as (ev: string, fn: () => void) => unknown).call(target, event, listener);
+  return true;
+}
+
+function removeListenerSafe(target: unknown, event: string, listener: () => void): void {
+  if (target === null || target === undefined || typeof target !== "object") return;
+  const obj = target as Record<string, unknown>;
+  const off = ownField(obj, "off");
+  if (typeof off === "function") {
+    (off as (ev: string, fn: () => void) => unknown).call(target, event, listener);
+    return;
+  }
+  const removeListener = ownField(obj, "removeListener");
+  if (typeof removeListener === "function") {
+    (removeListener as (ev: string, fn: () => void) => unknown).call(target, event, listener);
+  }
+}
+
 async function readMintError(
   response: Response,
   secrets: readonly string[],
@@ -531,10 +634,56 @@ export async function runSandboxShell(options: SandboxShellOptions): Promise<San
   const timeoutSeconds = ownField(options, "timeoutSeconds");
   const jsonOut = ownField(options, "jsonOut") === true;
   const stdin = ownField(options, "stdin") ?? null;
-  const argv = typeof cmd === "string" && cmd.length > 0 ? ["/bin/sh", "-lc", cmd] : ["/bin/sh"];
+  const stdinObj = stdin !== null ? (stdin as unknown as Record<string, unknown>) : undefined;
+  const stdinIsTty = stdinObj !== undefined && ownField(stdinObj, "isTTY") === true;
+  const ptyOpt = ownField(options, "pty");
+  const usePty = typeof ptyOpt === "boolean" ? ptyOpt : stdinIsTty && !jsonOut;
+
+  const stdoutStreamOpt = ownField(options, "stdoutStream");
+  const stdoutStream: TerminalResizeSource | null =
+    stdoutStreamOpt !== undefined
+      ? stdoutStreamOpt
+      : stdin === process.stdin
+        ? (process.stdout as unknown as TerminalResizeSource)
+        : null;
+  const signalSourceOpt = ownField(options, "signalSource");
+  const signalSource: SignalEventSource | null =
+    signalSourceOpt !== undefined
+      ? signalSourceOpt
+      : stdin === process.stdin
+        ? (process as unknown as SignalEventSource)
+        : null;
+
+  const stdoutStreamObj =
+    stdoutStream !== null ? (stdoutStream as unknown as Record<string, unknown>) : undefined;
+  const initialSize = normalizePtyDimensions(
+    ownField(options, "cols") ??
+      (stdoutStreamObj !== undefined ? ownField(stdoutStreamObj, "columns") : undefined),
+    ownField(options, "rows") ??
+      (stdoutStreamObj !== undefined ? ownField(stdoutStreamObj, "rows") : undefined),
+  );
+  const termOpt = ownField(options, "term");
+  const ptyTerm = normalizePtyTerm(
+    termOpt ?? (stdin === process.stdin ? ownField(process.env, "TERM") : undefined),
+  );
+  const argv =
+    typeof cmd === "string" && cmd.length > 0
+      ? ["/bin/sh", "-lc", cmd]
+      : usePty
+        ? ["/bin/sh", "-i"]
+        : ["/bin/sh"];
 
   return new Promise<SandboxShellResult>((resolve, reject) => {
     let settled = false;
+    let execSent = false;
+    let cancelSent = false;
+    let rawModeActive = false;
+    let stdinAttached = false;
+    let resizeListenerAttached = false;
+    let sigwinchAttached = false;
+    let sigintAttached = false;
+    let lastSentCols = initialSize.cols;
+    let lastSentRows = initialSize.rows;
     let stdinWindowLimit = parsedToken.stdinWindowBytes;
     let maxPayloadBytes = parsedToken.maxPayloadBytes;
     let stdinUnacked = 0;
@@ -545,26 +694,95 @@ export async function runSandboxShell(options: SandboxShellOptions): Promise<San
     const stdinQueue: Array<{ data: Uint8Array; offset: number }> = [];
 
     const pauseStdin = (): void => {
-      if (!stdin) return;
-      const pause = ownField(stdin as unknown as Record<string, unknown>, "pause");
+      if (!stdinObj) return;
+      const pause = ownField(stdinObj, "pause");
       if (typeof pause === "function") {
         (pause as () => void).call(stdin);
       }
     };
 
     const resumeStdin = (): void => {
-      if (!stdin) return;
-      const resume = ownField(stdin as unknown as Record<string, unknown>, "resume");
+      if (!stdinObj) return;
+      const resume = ownField(stdinObj, "resume");
       if (typeof resume === "function") {
         (resume as () => void).call(stdin);
       }
     };
 
-    const detachStdin = (): void => {
-      if (!stdin) return;
-      stdin.off("data", onStdinData);
-      stdin.off("end", onStdinEnd);
-      pauseStdin();
+    const enterRawMode = (): void => {
+      if (!usePty || !stdinIsTty || stdinObj === undefined || rawModeActive) return;
+      const setRawMode = ownField(stdinObj, "setRawMode");
+      if (typeof setRawMode !== "function") return;
+      if (ownField(stdinObj, "isRaw") === true) return;
+      try {
+        (setRawMode as (mode: boolean) => unknown).call(stdin, true);
+        rawModeActive = true;
+      } catch {
+        // Ignore raw-mode failures on pseudo-TTY descriptors that reject tcsetattr.
+      }
+    };
+
+    const restoreRawMode = (): void => {
+      if (!rawModeActive || stdinObj === undefined) return;
+      rawModeActive = false;
+      const setRawMode = ownField(stdinObj, "setRawMode");
+      if (typeof setRawMode !== "function") return;
+      try {
+        (setRawMode as (mode: boolean) => unknown).call(stdin, false);
+      } catch {
+        // Never throw while restoring terminal raw mode on teardown.
+      }
+    };
+
+    const onResize = (): void => {
+      if (settled || !usePty || !execSent || ws.readyState !== 1 || stdoutStreamObj === undefined) {
+        return;
+      }
+      const rawCols = positiveFiniteNumber(ownField(stdoutStreamObj, "columns"));
+      const rawRows = positiveFiniteNumber(ownField(stdoutStreamObj, "rows"));
+      if (rawCols === undefined && rawRows === undefined) return;
+      const next = normalizePtyDimensions(rawCols ?? lastSentCols, rawRows ?? lastSentRows);
+      if (next.cols === lastSentCols && next.rows === lastSentRows) return;
+      lastSentCols = next.cols;
+      lastSentRows = next.rows;
+      ws.send(encodeResizeFrame(streamId, next.cols, next.rows));
+    };
+
+    const onSigint = (): void => {
+      if (settled) return;
+      if (usePty && rawModeActive && execSent && ws.readyState === 1) {
+        stdinQueue.push({ data: new Uint8Array([0x03]), offset: 0 });
+        flushStdin();
+        return;
+      }
+      if (!cancelSent && execSent && ws.readyState === 1) {
+        cancelSent = true;
+        ws.send(encodeChannelFrame(ClientFrame.cancel, streamId));
+        return;
+      }
+      finish({ exitCode: 130, signal: "SIGINT" });
+    };
+
+    const detachAll = (): void => {
+      restoreRawMode();
+      if (resizeListenerAttached) {
+        resizeListenerAttached = false;
+        removeListenerSafe(stdoutStream, "resize", onResize);
+      }
+      if (sigwinchAttached) {
+        sigwinchAttached = false;
+        removeListenerSafe(signalSource, "SIGWINCH", onResize);
+      }
+      if (sigintAttached) {
+        sigintAttached = false;
+        removeListenerSafe(signalSource, "SIGINT", onSigint);
+      }
+      if (stdin && stdinAttached) {
+        stdinAttached = false;
+        stdin.off("data", onStdinData);
+        stdin.off("end", onStdinEnd);
+        pauseStdin();
+      }
     };
 
     const flushStdin = (): void => {
@@ -608,7 +826,7 @@ export async function runSandboxShell(options: SandboxShellOptions): Promise<San
     const finish = (result: SandboxShellResult): void => {
       if (settled) return;
       settled = true;
-      detachStdin();
+      detachAll();
       try {
         ws.close(1000, "done");
       } catch {
@@ -620,7 +838,7 @@ export async function runSandboxShell(options: SandboxShellOptions): Promise<San
     const fail = (error: Error): void => {
       if (settled) return;
       settled = true;
-      detachStdin();
+      detachAll();
       try {
         ws.close(4000, "client_error");
       } catch {
@@ -646,30 +864,57 @@ export async function runSandboxShell(options: SandboxShellOptions): Promise<San
     };
 
     ws.addEventListener("open", () => {
-      const execReq: Record<string, unknown> = { argv };
-      if (typeof cwd === "string" && cwd.length > 0) {
-        execReq.cwd = cwd;
-      }
-      if (execEnv !== undefined) {
-        execReq.env = execEnv;
-      }
-      if (
-        typeof timeoutSeconds === "number" &&
-        Number.isFinite(timeoutSeconds) &&
-        timeoutSeconds > 0
-      ) {
-        execReq.timeoutSeconds = timeoutSeconds;
-      }
-      ws.send(
-        encodeChannelFrame(
-          ClientFrame.exec,
-          streamId,
-          new TextEncoder().encode(JSON.stringify(execReq)),
-        ),
-      );
-      if (stdin) {
-        stdin.on("data", onStdinData);
-        stdin.on("end", onStdinEnd);
+      if (settled) return;
+      try {
+        const execReq: Record<string, unknown> = { argv };
+        if (typeof cwd === "string" && cwd.length > 0) {
+          execReq.cwd = cwd;
+        }
+        if (execEnv !== undefined) {
+          execReq.env = execEnv;
+        }
+        if (
+          typeof timeoutSeconds === "number" &&
+          Number.isFinite(timeoutSeconds) &&
+          timeoutSeconds > 0
+        ) {
+          execReq.timeoutSeconds = timeoutSeconds;
+        }
+        if (usePty) {
+          const ptySpec: ChannelPtySpec = {
+            cols: lastSentCols,
+            rows: lastSentRows,
+            term: ptyTerm,
+          };
+          execReq.pty = ptySpec;
+        }
+        ws.send(
+          encodeChannelFrame(
+            ClientFrame.exec,
+            streamId,
+            new TextEncoder().encode(JSON.stringify(execReq)),
+          ),
+        );
+        execSent = true;
+        if (usePty) {
+          enterRawMode();
+          if (stdoutStream !== null) {
+            resizeListenerAttached = addListenerSafe(stdoutStream, "resize", onResize);
+          }
+          if (signalSource !== null) {
+            sigwinchAttached = addListenerSafe(signalSource, "SIGWINCH", onResize);
+          }
+        }
+        if (signalSource !== null) {
+          sigintAttached = addListenerSafe(signalSource, "SIGINT", onSigint);
+        }
+        if (stdin) {
+          stdinAttached = true;
+          stdin.on("data", onStdinData);
+          stdin.on("end", onStdinEnd);
+        }
+      } catch (err) {
+        fail(err instanceof Error ? err : new Error(String(err)));
       }
     });
 
@@ -733,7 +978,12 @@ export async function runSandboxShell(options: SandboxShellOptions): Promise<San
           ws.send(encodeWindowGrant(frame.stream, frame.payload.byteLength));
         }
       } else if (frame.type === ServerFrame.exit) {
-        const info = parseJsonObject(frame.payload);
+        let info: Record<string, unknown>;
+        try {
+          info = parseJsonObject(frame.payload);
+        } catch {
+          info = {};
+        }
         const rawExitCode = ownField(info, "exitCode");
         const exitCode =
           typeof rawExitCode === "number" && Number.isInteger(rawExitCode) ? rawExitCode : 1;
