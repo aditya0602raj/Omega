@@ -311,10 +311,11 @@ describe("the failure-text helpers of runtime-tool-result-screen.ts", () => {
     expect(projection.untrustedContent).toEqual((projection.value as { untrustedContent: unknown }).untrustedContent);
   });
 
-  it("projectToolErrorForModel leaves the error of an unscreened or opted-out tool as it is", () => {
-    expect(projectToolErrorForModel(plainTool(), failed(ERROR_TEXT))).toEqual({ value: { ok: false, error: ERROR_TEXT } });
+  it("projectToolErrorForModel screens generic errors as undetermined but leaves opted-out errors as they are", () => {
+    for (const projection of [projectToolErrorForModel(plainTool(), failed(ERROR_TEXT)), projectToolErrorForModel(undefined, failed(ERROR_TEXT))]) {
+      expect(projection.value).toMatchObject({ ok: false, error: SCREENED_TEXT, untrustedContent: { source: "undetermined", neutralised: 2, taint: true } });
+    }
     expect(projectToolErrorForModel(optOutUntrustedResultScreen(screenedTool()), failed(ERROR_TEXT))).toEqual({ value: { ok: false, error: ERROR_TEXT } });
-    expect(projectToolErrorForModel(undefined, failed(ERROR_TEXT))).toEqual({ value: { ok: false, error: ERROR_TEXT } });
   });
 
   it("a benign error of a screened tool reaches the model byte-identical, with no envelope", () => {
