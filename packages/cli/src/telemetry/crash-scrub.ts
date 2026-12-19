@@ -30,6 +30,17 @@ const WIN_HOME_RE = /[A-Za-z]:\\Users\\[^\s\\:'")]+/gu;
 const FILE_URL_RE = /file:\/\/[^\s)'"]+/gu;
 const ABS_PATH_RE = /(?:^|[\s(:'"])((?:\/[A-Za-z0-9._-]+){2,}(?::\d+(?::\d+)?)?)/gu;
 const LOC_SUFFIX_RE = /:(\d+(?::\d+)?)$/u;
+// One path segment: anything but a separator, whitespace, a quote, a bracket or a list delimiter, so folder names with
+// non-ASCII letters (café, 文档) are whole segments. A segment that a separator follows may hold single spaces
+// ("Program Files", "My Drive"); the last one may not, so a path ends at the first space after it.
+const PATH_SEG = String.raw`[^\\/\s'"()<>\[\]{}|,;]+`;
+const PATH_BODY = String.raw`(?:[\\/]${PATH_SEG}(?: ${PATH_SEG})*(?=[\\/]))*(?:[\\/]${PATH_SEG})?`;
+// What ABS_PATH_RE cannot see: the rest of a path after <home> or <workspace>, a Windows drive path (C:\…, D:/…) and a
+// UNC path (\\server\share\…).
+const LOCAL_PATH_RE = new RegExp(
+  String.raw`(<home>|<workspace>|\b[A-Za-z]:(?=[\\/])|\\\\${PATH_SEG})(${PATH_BODY})`,
+  "gu",
+);
 const HTTP_URL_RE = /https?:\/\/[^\s)'"]+/giu;
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/gu;
 const AUTH_HDR_RE = /\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}\b/giu;
@@ -74,6 +85,18 @@ export function scrubCrashText(text: string, options: CrashScrubOptions = {}): s
     const nmIdx = match.indexOf("/node_modules/");
     if (nmIdx !== -1) return `<repo>${match.slice(nmIdx)}`;
     return "<file-url>";
+  });
+
+  out = regExpReplace(out, LOCAL_PATH_RE, (full, root: string, body: string) => {
+    const labelled = root === "<home>" || root === "<workspace>";
+    if (body.length === 0) return labelled ? full : "<path>";
+    const unified = splitLiteral(body, "\\").join("/");
+    const nmIdx = unified.indexOf("/node_modules/");
+    if (nmIdx !== -1) return `<repo>${unified.slice(nmIdx)}`;
+    const pkgIdx = unified.indexOf("/packages/");
+    if (pkgIdx !== -1) return `<repo>${unified.slice(pkgIdx)}`;
+    const locMatch = regExpExec(LOC_SUFFIX_RE, unified);
+    return `${labelled ? `${root}/` : ""}<path>${locMatch ? `:${locMatch[1]}` : ""}`;
   });
 
   out = regExpReplace(out, ABS_PATH_RE, (full, absPath: string) => {
