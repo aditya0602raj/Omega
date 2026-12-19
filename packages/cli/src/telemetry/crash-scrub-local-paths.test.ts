@@ -70,6 +70,12 @@ describe("crash scrubbing of local paths", () => {
     for (const secret of ["Client Work", "acme", "b.js"]) expect(pkg).not.toContain(secret);
   });
 
+  it("removes a JSON-escaped Windows path", () => {
+    const out = scrubCrashText('{"p":"C:\\\\Users\\\\x\\\\My Docs\\\\acme\\\\a.json"}', { homeDir: "/home/alice" });
+    for (const secret of ["My Docs", "acme", "a.json"]) expect(out).not.toContain(secret);
+    expect(out).toBe('{"p":"<path>"}');
+  });
+
   it("removes a Windows user name with a space and the folders after it", () => {
     const out = scrubCrashText("open 'C:\\Users\\John Smith\\Desktop\\acme\\a.ts'", {
       homeDir: "C:\\Users\\other",

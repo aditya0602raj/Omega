@@ -36,7 +36,9 @@ const LOC_SUFFIX_RE = /:(\d+(?::\d+)?)$/u;
 // non-ASCII letters (café, 文档) are whole segments. A segment that a separator follows may hold single spaces
 // ("Program Files", "My Drive"); the last one may not, so a path ends at the first space after it.
 const PATH_SEG = String.raw`[^\\/\s'"()<>\[\]{}|,;]+`;
-const PATH_BODY = String.raw`(?:[\\/]${PATH_SEG}(?: ${PATH_SEG})*(?=[\\/]))*(?:[\\/]${PATH_SEG})?`;
+// A separator, or the doubled backslash of a JSON-escaped Windows path ("C:\\Users\\x").
+const PATH_SEP = String.raw`(?:\\\\|[\\/])`;
+const PATH_BODY = String.raw`(?:${PATH_SEP}${PATH_SEG}(?: ${PATH_SEG})*(?=[\\/]))*(?:${PATH_SEP}${PATH_SEG})?`;
 // What ABS_PATH_RE cannot see: the rest of a path after <home> or <workspace> (with the rest of a spaced user name,
 // "C:\Users\John Smith\…", that WIN_HOME_RE stops short of), a Windows drive path (C:\…, D:/…) and a UNC path
 // (\\server\share\…, which needs the share separator so escaped text such as \\u0000 is left alone).
