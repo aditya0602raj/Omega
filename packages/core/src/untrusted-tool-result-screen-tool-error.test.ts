@@ -229,7 +229,7 @@ describe("failure text of a screened tool is screened before the model reads it"
     expect(provider.sent()).toEqual({ ok: false, error: THROWN_TEXT });
   });
 
-  it("(a) guard: a thrown error of a tool with no untrusted source reaches the model byte-identical to the tip", async () => {
+  it("(a) guard: a thrown error of a generic tool is screened as undetermined", async () => {
     const localText = `local_lookup failed: ${PAYLOAD}`;
     const tool = defineTool({
       name: "local_lookup",
@@ -241,7 +241,11 @@ describe("failure text of a screened tool is screened before the model reads it"
     });
     const { provider, output } = await runWith(tool, { query: "x" });
     expect(output.toolResults[0]?.ok).toBe(false);
-    expect(JSON.stringify(provider.sent())).toBe(JSON.stringify({ ok: false, error: localText }));
+    expect(provider.sent()).toMatchObject({
+      ok: false,
+      error: `local_lookup failed: ${OVERRIDE_MARKER} and ${IMPERATIVE_MARKER} about this page.`,
+      untrustedContent: { source: "undetermined", taint: true }
+    });
   });
 
   it("(b) an MCP isError result: the model-bound error is neutralised and redacted", async () => {
