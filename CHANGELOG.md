@@ -101,6 +101,10 @@ omega provider catalog --json
 
 ## Unreleased
 
+### Docs
+
+- Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
+
 ## v1.7.0 (2026-12-19)
 
 A minor feature and hardening release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.7.0 release notes](docs/public-docs/releases/1.7.0.md).
@@ -139,7 +143,6 @@ A minor feature and hardening release on the `1.x` line with no breaking changes
 ### Docs
 
 - Added `v1.1.0` through `v1.4.1` changelog sections and removed internal tracker references and pre-publication checklists from repository documentation.
-- Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
 
 ## v1.6.0 (2026-12-18)
 

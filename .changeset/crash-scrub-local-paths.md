@@ -2,7 +2,7 @@
 "@omega/cli": patch
 ---
 
-Crash reports no longer send several kinds of local folder and file names that used to slip through:
+Fixed: crash reports no longer send several kinds of local folder and file names that used to slip through:
 - the folders after the home or workspace directory (`<home>\Desktop\<project>\…`), including the rest of a Windows user name with a space;
 - Windows paths on any drive (`D:\work\…`, `C:/…`);
 - UNC paths (`\\server\share\…`).
