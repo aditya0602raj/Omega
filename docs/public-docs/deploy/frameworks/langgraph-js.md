@@ -15,7 +15,7 @@ The build installs production dependencies from the lockfile. The Node bridge, t
 
 - Graph selection and TypeScript: `packages/studio/src/project/foreign-sources.ts:351-401`; `packages/bridge-runtime-node/src/typescript-resolution.mjs`.
 - Dependency install and output: `packages/agent-server/src/deploy/stages/node-dependencies.ts:13-41`; `packages/cli/src/deploy-command.ts:810-819`; `packages/cli/src/deploy-command.ts:1016-1022`.
-- Health failure: `packages/agent-server/src/deploy/local-docker.ts:2059-2066`.
+- Health failure: `packages/agent-server/src/deploy/local-docker.ts:2145-2152`.
 
 </details>
 
@@ -75,7 +75,7 @@ HTTP 200 can also carry a run failure: `{"__error__":{"error":"RunError","messag
 - Fixture requests and message values on Docker: `packages/agent-server/src/deploy/local-langgraph-js.live.test.ts:60-70`; `packages/agent-server/src/deploy/local-langgraph-js.live.test.ts:88-103`.
 - Thread creation and run routes: `packages/agent-server/src/serve/mounts/langgraph/translate.ts:113-133`; `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1271-1276`.
 - Final values, failed runs and Python-only settings: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:760-797`; `packages/agent-server/src/serve/mounts/langgraph/mount.ts:916-926`.
-- Authentication: `packages/agent-server/src/serve/front-server.ts:508-516`; `packages/agent-server/src/serve/front-server.ts:1440-1454`.
+- Authentication: `packages/agent-server/src/serve/front-server.ts:510-518`; `packages/agent-server/src/serve/front-server.ts:1484-1498`.
 
 </details>
 
@@ -168,7 +168,7 @@ If the config refusal leaves no runnable graph, `/health` returns HTTP 503 with 
 - Config validation and per-entry refusals: `packages/studio/src/langgraph/config.ts:267-285`; `packages/studio/src/project/foreign-sources.ts:351-401`.
 - Docker preflight: `packages/agent-server/src/deploy/project-check.ts:109-119`; `packages/agent-server/src/deploy/project-check.ts:146`.
 - Token options and required startup authentication: `packages/cli/src/serve-command.ts:79-80`; `packages/cli/src/serve-command.ts:212-220`; `packages/agent-server/src/serve/token.ts:75-99`.
-- Serve refusal assertion and unauthenticated health: `packages/cli/src/serve-command.langgraph-refusal.test.ts:49-62`; `packages/agent-server/src/serve/front-server.ts:485-490`; `packages/agent-server/src/serve/health.ts:79-104`.
+- Serve refusal assertion and unauthenticated health: `packages/cli/src/serve-command.langgraph-refusal.test.ts:49-62`; `packages/agent-server/src/serve/front-server.ts:487-492`; `packages/agent-server/src/serve/health.ts:79-104`.
 
 </details>
 

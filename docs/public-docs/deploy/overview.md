@@ -18,7 +18,7 @@
 Implementation references at commit `67c4aea59f202a81865335045e7fdec73ef44620`, also supporting the packaging comparison below. These are source references, not runtime-test results.
 
 - **Local development:** `packages/cli/src/init-command.ts:236-265`; `packages/cli/src/cli-main.ts:908-957`; `packages/cli/src/dev/dev-command.ts:320-328`.
-- **Local Docker and serving:** `packages/agent-server/src/deploy/local-docker.ts:1-7`; `packages/agent-server/src/deploy/local-docker.ts:1377`; `packages/agent-server/src/deploy/dockerfile.ts:170-193`; `packages/agent-server/src/serve/agent-server.ts:420-431`.
+- **Local Docker and serving:** `packages/agent-server/src/deploy/local-docker.ts:1-7`; `packages/agent-server/src/deploy/local-docker.ts:1398`; `packages/agent-server/src/deploy/dockerfile.ts:170-193`; `packages/agent-server/src/serve/agent-server.ts:420-431`.
 - **Image build and export:** `packages/cli/src/deploy-build.ts:124-148`; `packages/cli/src/deploy-dockerfile.ts:19-71`.
 - **Source-bundle upload and status polling:** `packages/cli/src/deploy-control-plane.ts:38-54`; `packages/agent-server/src/deploy/control-plane.ts:191-209`.
 
@@ -49,7 +49,7 @@ Runtime capabilities depend on the entry type. The [bridge-process and synchrono
 Implementation references at commit `67c4aea59f202a81865335045e7fdec73ef44620`; local development, Docker, image export and upload references are in the Source block above.
 
 - **Project checks:** `packages/agent-server/src/deploy/project-check.ts:78-157`.
-- **Qualified container image and reuse:** `packages/studio-protocol/src/manifest.ts:454-462`; `packages/agent-server/src/deploy/container-dockerfile.ts:7-48`; `packages/agent-server/src/deploy/local-docker.ts:1394-1401`; `packages/agent-server/src/deploy/local-docker.ts:1410-1424`.
+- **Qualified container image and reuse:** `packages/studio-protocol/src/manifest.ts:454-462`; `packages/agent-server/src/deploy/container-dockerfile.ts:7-48`; `packages/agent-server/src/deploy/local-docker.ts:1415-1422`; `packages/agent-server/src/deploy/local-docker.ts:1431-1445`.
 - **Remote management:** `packages/cli/src/deploy-command.ts:373-378`; `packages/cli/src/deploy-command.ts:1293-1311`; `packages/cli/src/deploy-remote.ts:176-230`; `packages/agent-server/src/deploy/client.ts:701-772`.
 
 The bounded recorded Go execution is at `d573cf30f0c949c1f0b0c40011b4a84b6e628f3f`, separate from source availability. That historical record is not a runtime verification of the implementation revision cited here.
@@ -89,9 +89,9 @@ The webhook, JavaScript runtime SDK, authentication and custom-route references 
 - **Crons:** `packages/studio-protocol/src/crons.ts:409-461`; `packages/agent-server/src/serve/crons.ts:179-262`; `packages/agent-server/src/serve/crons.ts:318-328`; `packages/studio/src/runs/crons.ts:267-318`; `packages/studio/src/runs/crons.ts:186-244`; `packages/studio/src/runs/crons.ts:431-445`. The background-run client options above also describe bounded idempotency retention.
 - **Run webhooks:** `packages/agent-server/src/serve/run-events/config.ts:27-34`; `packages/agent-server/src/serve/run-events/config.ts:74-119`; `packages/studio/src/threads/run-start.ts:512-536`; `packages/studio/src/runs/run-index.ts`: `StudioRunNotices.queueFor`; `packages/agent-server/src/serve/run-events/sender.ts:213-296`.
 - **JavaScript runtime SDK:** `packages/sdk/src/index.ts:97-103`.
-- **Custom authentication:** `packages/studio-protocol/src/manifest.ts:123-143`; `packages/agent-server/src/serve/auth/project-auth.ts:46-119`; `packages/agent-server/src/serve/agent-server.ts:139-142`; `packages/agent-server/src/serve/agent-server.ts:250-267`; `packages/agent-server/src/serve/auth/actions.ts:276-326`; `packages/agent-server/src/serve/front-server.ts:508-515`.
+- **Custom authentication:** `packages/studio-protocol/src/manifest.ts:123-143`; `packages/agent-server/src/serve/auth/project-auth.ts:46-119`; `packages/agent-server/src/serve/agent-server.ts:139-142`; `packages/agent-server/src/serve/agent-server.ts:250-267`; `packages/agent-server/src/serve/auth/actions.ts:276-326`; `packages/agent-server/src/serve/front-server.ts:510-517`.
 - **A2A:** `packages/agent-server/src/serve/mounts/a2a.ts:792-798`; `packages/agent-server/src/serve/mounts/a2a.ts:890-903`; `packages/agent-server/src/serve/mounts/a2a.ts:1055-1066`; `packages/agent-server/src/serve/mounts/a2a.ts:1219-1220`; `packages/agent-server/src/serve/mounts/a2a.ts:1347`.
-- **Custom routes:** `packages/agent-server/src/serve/mounts/custom.ts:12-50`; `packages/agent-server/src/serve/mounts/custom.ts:159-454`; `packages/agent-server/src/serve/front-server.ts:1040-1042`; `packages/agent-server/src/serve/front-server.ts:1065-1067`. The mount wiring is in the custom-authentication serving setup above.
+- **Custom routes:** `packages/agent-server/src/serve/mounts/custom.ts:12-50`; `packages/agent-server/src/serve/mounts/custom.ts:159-454`; `packages/agent-server/src/serve/front-server.ts:1084-1086`; `packages/agent-server/src/serve/front-server.ts:1109-1111`. The mount wiring is in the custom-authentication serving setup above.
 - **Metrics:** `packages/agent-server/src/serve/mounts/metrics.ts:9-25`; `packages/agent-server/src/serve/mounts/metrics.ts:45-74`; `packages/agent-server/src/serve/mounts/metrics.ts:76-165`; `packages/agent-server/src/serve/mounts/index.ts:15-25`. The runtime run-list route is cited above.
 
 Recorded served acceptance for the synchronous Python callable is scoped to readiness and two turns at `6c715b5e88f0d128c61f41deb9371773f16689ed`; it is not full framework or runtime acceptance, nor a runtime verification of the implementation revision cited here.

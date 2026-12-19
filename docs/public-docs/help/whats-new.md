@@ -13,7 +13,7 @@ List supported extensions in `OMEGA_A2A_EXTENSIONS` or the front server's `a2aEx
 
 Source:
 
-- `packages/agent-server/src/serve/front-server.ts:278-280`
+- `packages/agent-server/src/serve/front-server.ts:280-282`
 - `packages/agent-server/src/serve/mounts/a2a-card.ts:285-319`
 - `packages/agent-server/src/serve/mounts/a2a.ts:905-906`
 - `packages/agent-server/src/serve/mounts/a2a.ts:988-998`

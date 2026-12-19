@@ -211,7 +211,7 @@
       "packages/cli/src/deploy-list.ts:97-103": [{ "text": "export function managementName(parsed: DeployArgs): string {", "sha": "d95590598bde" }],
       "packages/cli/src/deploy-local-environments.test.ts:69-102": [{ "text": "}", "sha": "019bc4c5209f" }],
       "packages/cli/src/deploy-local-list.ts:11-27": [{ "text": "export async function localListCommand(parsed: DeployArgs, io: DeployCommandIo, output: DeployOutputRedactor): Promise<number> {", "sha": "118cd2527503" }],
-      "packages/cli/src/deploy-local-management.ts:1209-1219": [{ "text": "/** `omega deploy sizes --local-docker`: the Docker host's CPUs and memory, and the live revision's limits. */", "sha": "df5bb18b4438" }],
+      "packages/cli/src/deploy-local-management.ts:1212-1222": [{ "text": "/** `omega deploy sizes --local-docker`: the Docker host's CPUs and memory, and the live revision's limits. */", "sha": "df5bb18b4438" }],
       "packages/cli/src/deploy-no-effect-flags.ts:47-60": [{ "text": "", "sha": "cec0dd50f548" }],
       "packages/cli/src/deploy-profile-connection.ts:136": [{ "text": "const hasCredential = tokenFile !== undefined || ownField(env, \"OMEGA_CONTROL_PLANE_TOKEN\") !== undefined;", "sha": "05ac224272a8" }],
       "packages/cli/src/deploy-profile-connection.ts:157-161": [{ "text": "if (selectedPlane === undefined) throw new ProfileTokenFileError(\"Profile token rule: the profile is missing controlPlane.\");", "sha": "e419fa32a72d" }],

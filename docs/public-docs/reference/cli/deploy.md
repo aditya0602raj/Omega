@@ -768,7 +768,7 @@ A scale serves the live revision's recorded image with its recorded settings, so
 
 <details><summary>Source</summary>
 
-- Environment selector and sizes output: `packages/cli/src/deploy-command.ts:144-146`; `packages/cli/src/deploy-command.ts:210-215`; `packages/cli/src/deploy-local-management.ts:1209-1219`.
+- Environment selector and sizes output: `packages/cli/src/deploy-command.ts:144-146`; `packages/cli/src/deploy-command.ts:210-215`; `packages/cli/src/deploy-local-management.ts:1212-1222`.
 
 </details>
 
