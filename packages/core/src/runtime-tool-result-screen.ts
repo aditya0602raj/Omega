@@ -366,12 +366,12 @@ interface SourceScreenedError {
 const SOURCE_SCREENED_ERRORS = new WeakMap<object, SourceScreenedError>();
 
 /**
- * Screens the message of an error a tool is about to throw with the untrusted-result screen, by the policy its results
- * are screened by ({@link untrustedResultSource}, {@link isUntrustedResultScreenOptedOut}): the MCP adapter calls it
- * on the text of an `isError` result and `fetch_url` on a refusal, whose text a server chose (a redirect target).
- * Returns `error` itself: its `message` replaced by the screened text when the screen neutralised anything, its other
- * fields as they were. The error is then remembered as screened, so the runtime's failure path does not screen its
- * text a second time. A tool whose results are not screened, or that opted out, gets `error` back as it was.
+ * Screens the message of an error a source-aware adapter is about to throw with the untrusted-result screen. The MCP
+ * adapter calls it on the text of an `isError` result and `fetch_url` on a refusal, whose text a server chose (a redirect
+ * target). Returns `error` itself: its `message` replaced by the screened text when the screen neutralised anything,
+ * its other fields as they were. The error is then remembered as screened, so the runtime's failure path does not screen
+ * its text a second time. Ordinary tool errors are screened by {@link projectToolErrorForModel}; an opted-out tool gets
+ * `error` back as it was.
  */
 export function screenToolErrorAtSource<E extends Error>(tool: ToolDefinition | undefined, error: E): E {
   if (tool === undefined || isUntrustedResultScreenOptedOut(tool)) return error;
@@ -393,9 +393,10 @@ export function screenToolErrorAtSource<E extends Error>(tool: ToolDefinition | 
 
 /**
  * The model-bound value of a failed tool call, `{ ok: false, error }`, screened for prompt injection as the tool's
- * successful results are (a screened source that did not opt out): the error text a screened tool threw reaches the
- * model with each neutralised span a marker and the envelope as `untrustedContent`, the `ok: false` shape kept. An
- * error the tool screened itself ({@link screenToolErrorAtSource}) whose message is the text the screen left is not
+ * successful results are for every non-opted-out tool: the error text a tool threw reaches the model with each
+ * neutralised span a marker and the envelope as `untrustedContent`, the `ok: false` shape kept. An ordinary tool or a
+ * missing tool definition uses source `undetermined`. An error the tool screened itself ({@link screenToolErrorAtSource})
+ * whose message is the text the screen left is not
  * screened again: its envelope, when the screen found anything, is attached, and the secrets that screen redacted are
  * counted by the secret screen. An error whose message changed after that screen (a `toolErrors` callback that edits
  * it) is screened here. The trace keeps its own redaction ({@link toolErrorForTrace}).

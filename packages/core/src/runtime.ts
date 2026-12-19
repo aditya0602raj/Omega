@@ -1880,11 +1880,13 @@ export interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRe
    */
   readonly redactToolResultSecrets?: boolean;
   /**
-   * Screens the results of `fetch_url`, `web_search`, `web_fetch`, `web_fetch_many` and MCP tools for prompt
-   * injection. After a flagged result, later risky calls in the same run ask `approveTool`, with a reason that starts
-   * with `injection-content:`. A risky call is one to a tool that is not read-only with a risk below `high`, a destructive
-   * or mutating tool, a tool with no annotations, or a URL fetcher. With no `approveTool`, such a call is refused. The taint does not clear within a run. `false` turns
-   * off the screen and the escalation, and `optOutUntrustedResultScreen(tool)` turns both off for one tool's results.
+   * Screens every tool result for prompt injection, including results from `fetch_url`, `web_search`, `web_fetch`,
+   * `web_fetch_many`, MCP tools and ordinary first-party or user tools. Recognised web and MCP sources keep their source
+   * label; other tools use `undetermined`. After a flagged result, later risky calls in the same run ask `approveTool`,
+   * with a reason that starts with `injection-content:`. A risky call is one to a tool that is not read-only with a risk
+   * below `high`, a destructive or mutating tool, a tool with no annotations, or a URL fetcher. With no `approveTool`,
+   * such a call is refused. The taint does not clear within a run. `false` turns off the screen and the escalation, and
+   * `optOutUntrustedResultScreen(tool)` turns both off for one tool's results.
    *
    * @default true
    */
