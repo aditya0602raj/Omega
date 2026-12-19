@@ -164,7 +164,7 @@ async function assertLauncherReexecsWithEnvProxy(launcherPath) {
     await mkdir(probeDir, { recursive: true });
     await cp(launcherPath, probeLauncher);
     await chmod(probeLauncher, 0o755);
-    await writeFile(probeEntry, "process.stdout.write(JSON.stringify({ execArgv: process.execArgv, argv: process.argv.slice(1) }) + '\\n');\n");
+    await writeFile(probeEntry, "process.stdout.write(JSON.stringify({ execArgv: process.execArgv, argv: process.argv.slice(1), nodeUseEnvProxy: process.env.NODE_USE_ENV_PROXY }) + '\\n');\n");
     const env = {
       ...process.env,
       HTTPS_PROXY: 'http://127.0.0.1:9',
@@ -193,7 +193,7 @@ async function assertLauncherReexecsWithEnvProxy(launcherPath) {
     } catch {
       throw new Error(`omega-launch.cjs env-proxy probe returned invalid JSON: code=${result.code} stdout=${JSON.stringify(result.stdout)} stderr=${JSON.stringify(result.stderr)}`);
     }
-    if (result.code !== 0 || !observed.execArgv.includes('--use-env-proxy') || observed.argv[0] !== probeEntry || observed.argv.slice(1).join('\\0') !== '--probe\\0value') {
+    if (result.code !== 0 || observed.execArgv.includes('--use-env-proxy') || observed.nodeUseEnvProxy !== '1' || observed.argv[0] !== probeEntry || observed.argv.slice(1).join('\\0') !== '--probe\\0value') {
       throw new Error(`omega-launch.cjs did not re-exec with native env proxy support: code=${result.code} observed=${JSON.stringify(observed)} stderr=${JSON.stringify(result.stderr)}`);
     }
   } finally {
@@ -791,25 +791,27 @@ for (let i = 0; i < rawArgs.length; i += 1) {
   }
 }
 
-// Node only reads HTTP(S)_PROXY for global fetch when started with --use-env-proxy. Re-exec
-// the same launcher once so model and remote-MCP traffic use the operator's proxy without
+// Node only reads HTTP(S)_PROXY for global fetch when NODE_USE_ENV_PROXY=1 is set before startup.
+// Re-exec the same launcher once so model and remote-MCP traffic use the operator's proxy without
 // changing argv, stdio, exit status or signal behavior.
 const PROXY_VARIABLES = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy'];
 const proxyVersionSupported = major >= 24 || (major === 22 && minor >= 21);
 const proxyConfigured = PROXY_VARIABLES.some((name) => typeof process.env[name] === 'string' && process.env[name].trim() !== '');
 const proxyAlreadyEnabled = process.env.NODE_USE_ENV_PROXY === '1' || process.execArgv.includes('--use-env-proxy') || /(?:^|\\s)--use-env-proxy(?:\\s|$)/u.test(process.env.NODE_OPTIONS || '');
 if (proxyVersionSupported && proxyConfigured && !proxyAlreadyEnabled) {
-  const child = spawn(process.argv[0], ['--use-env-proxy', ...process.execArgv.filter((arg) => arg !== '--use-env-proxy'), ...process.argv.slice(1)], {
-    env: process.env,
+  const child = spawn(process.argv[0], [...process.execArgv.filter((arg) => arg !== '--use-env-proxy'), ...process.argv.slice(1)], {
+    env: { ...process.env, NODE_USE_ENV_PROXY: '1' },
     stdio: 'inherit'
   });
-  const forwardedSignals = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'];
+  const forwardedSignals = ['SIGTERM', 'SIGHUP'];
   const handlers = new Map();
   for (const signal of forwardedSignals) {
     const handler = () => child.kill(signal);
     handlers.set(signal, handler);
     process.on(signal, handler);
   }
+  process.once('SIGINT', () => {});
+  process.once('SIGQUIT', () => {});
   child.once('error', (error) => {
     for (const [signal, handler] of handlers) process.off(signal, handler);
     process.stderr.write('omega: could not enable Node env proxy support: ' + error.message + '\\n');

@@ -29,6 +29,7 @@ test("detects the Node releases that support native env proxy startup", () => {
   assert.equal(nodeSupportsEnvProxy("22.21.0"), true);
   assert.equal(nodeSupportsEnvProxy("23.0.0"), false);
   assert.equal(nodeSupportsEnvProxy("24.0.0"), true);
+  assert.equal(nodeSupportsEnvProxy("24.4.0"), true);
 });
 
 test("requires a configured HTTP(S) proxy and avoids a second re-exec", () => {
@@ -63,7 +64,7 @@ test("requires a configured HTTP(S) proxy and avoids a second re-exec", () => {
       execArgv: ["--trace-warnings"],
       argv: [process.execPath, "/tmp/omega.mjs", "--flag"],
     }),
-    ["--use-env-proxy", "--trace-warnings", "/tmp/omega.mjs", "--flag"],
+    ["--trace-warnings", "/tmp/omega.mjs", "--flag"],
   );
 });
 
@@ -82,7 +83,7 @@ test("the source launcher re-execs once and preserves the launcher argv", {
     probe,
     [
       `import ${JSON.stringify(pathToFileURL(checkNode).href)};`,
-      "process.stdout.write(JSON.stringify({ execArgv: process.execArgv, argv: process.argv.slice(1) }) + '\\n');",
+      "process.stdout.write(JSON.stringify({ execArgv: process.execArgv, argv: process.argv.slice(1), nodeUseEnvProxy: process.env.NODE_USE_ENV_PROXY }) + '\\n');",
     ].join("\n"),
   );
   try {
@@ -92,7 +93,8 @@ test("the source launcher re-execs once and preserves the launcher argv", {
     });
     assert.equal(result.status, 0, result.stderr);
     const observed = JSON.parse(result.stdout);
-    assert.ok(observed.execArgv.includes("--use-env-proxy"), result.stdout);
+    assert.ok(!observed.execArgv.includes("--use-env-proxy"), result.stdout);
+    assert.equal(observed.nodeUseEnvProxy, "1");
     assert.deepEqual(observed.argv, [probe, "--probe", "value"]);
   } finally {
     rmSync(root, { recursive: true, force: true });

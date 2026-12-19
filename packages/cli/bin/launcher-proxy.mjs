@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
 
-/** Node releases whose global fetch honors --use-env-proxy. */
+/** Node releases whose global fetch honors NODE_USE_ENV_PROXY. */
 const PROXY_VARIABLES = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"];
-const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT"];
+const FORWARDED_SIGNALS = ["SIGTERM", "SIGHUP"];
+const GROUP_DELIVERED_SIGNALS = ["SIGINT", "SIGQUIT"];
 
 export function nodeSupportsEnvProxy(version = process.versions.node) {
   const [major = 0, minor = 0] = version.split(".").map(Number);
@@ -32,11 +33,7 @@ export function shouldReexecWithEnvProxy({
 }
 
 export function envProxyExecArgv({ execArgv = process.execArgv, argv = process.argv } = {}) {
-  return [
-    "--use-env-proxy",
-    ...execArgv.filter((arg) => arg !== "--use-env-proxy"),
-    ...argv.slice(1),
-  ];
+  return [...execArgv.filter((arg) => arg !== "--use-env-proxy"), ...argv.slice(1)];
 }
 
 /** Re-exec the same launcher with Node's native env-proxy support, once per process tree. */
@@ -48,10 +45,18 @@ export async function reexecWithEnvProxy({
 } = {}) {
   if (!shouldReexecWithEnvProxy({ env, execArgv, version: process.versions.node })) return false;
 
-  const child = spawn(execPath, envProxyExecArgv({ execArgv, argv }), { env, stdio: "inherit" });
+  const child = spawn(execPath, envProxyExecArgv({ execArgv, argv }), {
+    env: { ...env, NODE_USE_ENV_PROXY: "1" },
+    stdio: "inherit",
+  });
   const handlers = new Map();
   for (const signal of FORWARDED_SIGNALS) {
     const handler = () => child.kill(signal);
+    handlers.set(signal, handler);
+    process.on(signal, handler);
+  }
+  for (const signal of GROUP_DELIVERED_SIGNALS) {
+    const handler = () => {};
     handlers.set(signal, handler);
     process.on(signal, handler);
   }
