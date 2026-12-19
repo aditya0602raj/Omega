@@ -10,7 +10,8 @@ describe("crash scrubbing of local paths", () => {
       "The module file D:\\work\\acme-payroll\\agents\\outside\\far.mjs is outside (C:\\Program Files\\nodejs\\node_modules\\@future-agi\\omega\\chunks\\cli-main.mjs:12:3).",
       { homeDir: "C:\\Users\\alice" },
     );
-    for (const secret of ["acme-payroll", "far.mjs", "D:\\work", "Program Files"]) expect(out).not.toContain(secret);
+    for (const secret of ["acme-payroll", "far.mjs", "D:\\work", "Program Files"])
+      expect(out).not.toContain(secret);
     expect(out).toBe(
       "The module file <path> is outside (<repo>/node_modules/@future-agi/omega/chunks/cli-main.mjs:12:3).",
     );
@@ -21,7 +22,13 @@ describe("crash scrubbing of local paths", () => {
       "ENOENT: no such file or directory, open 'C:\\Users\\bob\\Desktop\\AmazonHack\\nexusai-agents\\.omega\\framework\\*\\omega.framework.json'",
       { homeDir: "C:\\Users\\bob" },
     );
-    for (const secret of ["bob", "Desktop", "AmazonHack", "nexusai-agents", "omega.framework.json"]) {
+    for (const secret of [
+      "bob",
+      "Desktop",
+      "AmazonHack",
+      "nexusai-agents",
+      "omega.framework.json",
+    ]) {
       expect(out).not.toContain(secret);
     }
     expect(out).toBe("ENOENT: no such file or directory, open '<home>/<path>'");
@@ -32,7 +39,8 @@ describe("crash scrubbing of local paths", () => {
       "    at load (/home/alice/clients/acme-payroll/agents/workflow.mjs:7:9)",
       { homeDir: "/home/alice" },
     );
-    for (const secret of ["alice", "clients", "acme-payroll", "workflow.mjs"]) expect(out).not.toContain(secret);
+    for (const secret of ["alice", "clients", "acme-payroll", "workflow.mjs"])
+      expect(out).not.toContain(secret);
     expect(out).toBe("    at load (<home>/<path>:7:9)");
   });
 
@@ -41,7 +49,8 @@ describe("crash scrubbing of local paths", () => {
       "open 'C:\\Users\\zoé\\Documents\\Projets client\\café\\agent.ts' and '/home/zoé/文档/项目/agent.ts'",
       { homeDir: "/home/zoé" },
     );
-    for (const secret of ["zoé", "Projets", "client", "café", "文档", "项目", "agent.ts"]) expect(out).not.toContain(secret);
+    for (const secret of ["zoé", "Projets", "client", "café", "文档", "项目", "agent.ts"])
+      expect(out).not.toContain(secret);
   });
 
   it("removes UNC paths and the rest of a <workspace> path", () => {
@@ -49,7 +58,8 @@ describe("crash scrubbing of local paths", () => {
       "copy \\\\fileserver\\team share\\acme\\spec.json to /srv/acme-ws/notes/plan.md",
       { homeDir: "/home/alice", workspaceRoot: "/srv/acme-ws" },
     );
-    for (const secret of ["fileserver", "team share", "acme", "spec.json", "plan.md"]) expect(out).not.toContain(secret);
+    for (const secret of ["fileserver", "team share", "acme", "spec.json", "plan.md"])
+      expect(out).not.toContain(secret);
     expect(out).toBe("copy <path> to <workspace>/<path>");
   });
 
@@ -58,7 +68,9 @@ describe("crash scrubbing of local paths", () => {
       "    at receive (C:\\Users\\bob\\proj\\node_modules\\@future-agi\\omega\\chunks\\chunk-AEKDVWUX.mjs:5098:22)",
       { homeDir: "C:\\Users\\bob" },
     );
-    expect(out).toBe("    at receive (<repo>/node_modules/@future-agi/omega/chunks/chunk-AEKDVWUX.mjs:5098:22)");
+    expect(out).toBe(
+      "    at receive (<repo>/node_modules/@future-agi/omega/chunks/chunk-AEKDVWUX.mjs:5098:22)",
+    );
   });
 
   it("leaves text that is not a path alone", () => {
@@ -80,8 +92,11 @@ describe("crash scrubbing of local paths", () => {
       "    at read (C:\\Users\\alice\\acme-payroll\\node_modules\\@future-agi\\omega\\chunks\\a.mjs:1:2)",
       "    at main (C:\\Users\\alice\\acme-payroll\\scripts\\run.mjs:3:4)",
     ].join("\n");
-    const payload = JSON.stringify(buildScrubbedCrashReport(error, { homeDir: "C:\\Users\\alice" }));
-    for (const secret of ["acme-payroll", "alice", "clients", "run.mjs", "omega.agent.json"]) expect(payload).not.toContain(secret);
+    const payload = JSON.stringify(
+      buildScrubbedCrashReport(error, { homeDir: "C:\\Users\\alice" }),
+    );
+    for (const secret of ["acme-payroll", "alice", "clients", "run.mjs", "omega.agent.json"])
+      expect(payload).not.toContain(secret);
     expect(payload).toContain("<repo>/node_modules/@future-agi/omega/chunks/a.mjs:1:2");
   });
 });
