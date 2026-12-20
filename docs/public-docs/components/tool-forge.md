@@ -693,7 +693,7 @@ skill: forge_tool  mastery 0.50 ·  (1✓/1✗)
 skill: p95_latency  mastery 0.75 ·  (2✓/0✗)
 ```
 
-The refused `page_oncall` did not reach the tool writer. Both agents' calls to `p95_latency` are in the shared health ledger. The reviewer's first request carried the caution learned from the analyst's failed call, as a `developer` message after its instructions:
+The refused `page_oncall` did not reach the tool writer. Both agents' calls to `p95_latency` are in the shared health ledger. The reviewer's first request carried the caution learned from the analyst's failed call:
 
 <!-- model-view -->
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/tool-forge/team-builds-tools-model-view.ts -->
