@@ -708,7 +708,6 @@ context.fresh_start               attempt 1
 curiosity.observed                hint for the next request
 pressure.observed                 freeze-break
 tool_skill.recalled               nothing yet
-runtime.tool_guidance
 model.requested                   turn 2, 2 tools offered
 tool.finished                     fetch_latency ok
 context.reviewed                  continue, confidence 0.500 from proxy
