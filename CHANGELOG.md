@@ -16,6 +16,10 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
+### v1.8.1 (2026-12-20)
+
+- **A2A push watchers survive a restart.** Omega 1.8.1 restores persisted A2A push notification watchers when the agent server starts, and refuses any whose stored authorization no longer holds. See the [Omega 1.8.1 release notes](docs/public-docs/releases/1.8.1.md).
+
 ### v1.8.0 (2026-12-20)
 
 - **Deep verify mode, launcher env files, and crash-report privacy.** Omega 1.8.0 adds an opt-in deep verify mode with shell-probed contract checks and counterexample rollback, gateway image detection and wall-budget verification helpers, loads leading `--env-file` flags in the CLI launcher, drops more local folder and file names from crash reports, names the module `omega dev` refused, and makes keyless one-shot and `--json` chat launches fail before sending a prompt. See the [Omega 1.8.0 release notes](docs/public-docs/releases/1.8.0.md).
@@ -108,6 +112,14 @@ omega provider catalog --json
 ### Docs
 
 - Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
+
+## v1.8.1 (2026-12-20)
+
+A patch release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.8.1 release notes](docs/public-docs/releases/1.8.1.md).
+
+### Fixed
+
+- The agent server restores persisted A2A push notification watchers automatically at front-server startup, with fail-closed per-principal authorization: it refuses scopes whose metadata is missing or invalid, whose policy denies or scopes the caller, or whose token-mode principal is no longer valid under project authentication.
 
 ## v1.8.0 (2026-12-20)
 

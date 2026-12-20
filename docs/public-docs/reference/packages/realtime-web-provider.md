@@ -5,11 +5,11 @@
 
 Browser and WebRTC-focused realtime provider adapter for Omega.
 
-Publication receipt: `@future-agi/omega-realtime-web-provider@1.8.0` at `https://registry.npmjs.org/` (2026-12-20T05:26:05.378Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-realtime-web-provider@1.8.1` at `https://registry.npmjs.org/` (2026-12-20T08:15:47.157Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-realtime-web-provider@1.8.0
+npm install @future-agi/omega-realtime-web-provider@1.8.1
 ```
 
 ## Entry points

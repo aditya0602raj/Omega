@@ -5,11 +5,11 @@
 
 Concrete structured response model provider package for Omega model adapter admission.
 
-Publication receipt: `@future-agi/omega-model-response-provider@1.8.0` at `https://registry.npmjs.org/` (2026-12-20T05:25:48.533Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-model-response-provider@1.8.1` at `https://registry.npmjs.org/` (2026-12-20T08:14:38.799Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-model-response-provider@1.8.0
+npm install @future-agi/omega-model-response-provider@1.8.1
 ```
 
 ## Entry points
