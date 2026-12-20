@@ -339,17 +339,43 @@ function firstGitPositional(args: readonly string[]): string | undefined {
   return undefined;
 }
 
+/**
+ * Whether `git restore` touches only the index. Parses the way Git does: a short cluster ends at `-s`
+ * (the rest is its tree-ish), value options consume the next word, and words after `--` are pathspecs,
+ * so `-sSTABLE`, `-s -S` or `-- -S` never read as `-S`. `--staged` stays exact, so abbreviations rate high.
+ */
+function isGitRestoreStagedOnly(args: readonly string[]): boolean {
+  let staged = false;
+  let worktree = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === "--") break;
+    if (arg.startsWith("--")) {
+      if (arg === "--staged") staged = true;
+      else if (hasGitLongFlagPrefix([arg], "--worktree", "--w")) worktree = true;
+      else if (!arg.includes("=") && (matchesLongFlagPrefix(arg, "--source", "--so") ||
+        matchesLongFlagPrefix(arg, "--conflict", "--c") || matchesLongFlagPrefix(arg, "--pathspec-from-file", "--pathspec-fr"))) i += 1;
+    } else if (arg.length > 1 && arg[0] === "-") {
+      const cluster = arg.slice(1);
+      const source = cluster.indexOf("s");
+      const flags = source >= 0 ? cluster.slice(0, source) : cluster;
+      if (flags.includes("S")) staged = true;
+      if (flags.includes("W")) worktree = true;
+      if (source === cluster.length - 1) i += 1;
+    }
+  }
+  return staged && !worktree;
+}
+
 /** Detect local Git operations that can discard uncommitted work or remove recoverable refs. */
 function collectGitLocalDiscardHits(subcommand: string, args: readonly string[]): SegmentRiskHit[] {
   const force = hasGitShortFlag(args, "f") || hasGitLongFlagPrefix(args, "--force", "--fo") ||
     hasGitLongFlagPrefix(args, "--discard-changes", "--di");
   const hasSeparator = args.includes("--");
   const operation = firstGitPositional(args);
-  const stagedOnly = args.some((arg) => arg === "--staged" || hasGitShortFlag([arg], "S"));
-  const restoresWorktree = args.some((arg) => hasGitLongFlagPrefix([arg], "--worktree", "--w") || hasGitShortFlag([arg], "W"));
 
   if ((subcommand === "checkout" && (hasSeparator || force || operation === ".")) ||
-    (subcommand === "restore" && (!stagedOnly || restoresWorktree)) ||
+    (subcommand === "restore" && !isGitRestoreStagedOnly(args)) ||
     (subcommand === "switch" && force) ||
     (subcommand === "reset" && hasGitLongFlagPrefix(args, "--hard", "--ha")) ||
     (subcommand === "clean" && force) ||
