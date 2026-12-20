@@ -341,15 +341,16 @@ function firstGitPositional(args: readonly string[]): string | undefined {
 
 /**
  * Whether `git restore` touches only the index. Parses the way Git does: a short cluster ends at `-s`
- * (the rest is its tree-ish), value options consume the next word, and words after `--` are pathspecs,
- * so `-sSTABLE`, `-s -S` or `-- -S` never read as `-S`. `--staged` stays exact, so abbreviations rate high.
+ * (the rest is its tree-ish), value options consume the next word, and words after `--` or
+ * `--end-of-options` are pathspecs, so `-sSTABLE`, `-s -S`, `-- -S` or `--end-of-options -S` never
+ * read as `-S`. `--staged` stays exact, so abbreviations rate high.
  */
 function isGitRestoreStagedOnly(args: readonly string[]): boolean {
   let staged = false;
   let worktree = false;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i]!;
-    if (arg === "--") break;
+    if (arg === "--" || arg === "--end-of-options") break;
     if (arg.startsWith("--")) {
       if (arg === "--staged") staged = true;
       else if (hasGitLongFlagPrefix([arg], "--worktree", "--w")) worktree = true;
