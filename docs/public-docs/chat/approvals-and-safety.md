@@ -368,7 +368,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:71-93` and `:449-479
 >
 >   The full-screen society recap and the line-mode `run_task_tree_society`, `advance_task_tree`, `drive_task_tree` and `run_task_tree` cards say so, and why.
 >
-> - Shell lines are rated by patterns, and a line that matches none counts as low and runs on its own outside `plan`. `git push` and the listed local Git operations (such as `git restore .`, `git checkout -- .`, `git reset --hard`, `git clean -f`, `git stash drop`, `git switch -f` and `git branch -D`) require approval; other Git forms that overwrite files or move refs, such as `git checkout <path>` or `git branch -f`, are not rated yet.
+> - A shell line that matches no risk pattern runs on its own outside `plan`, and so do Git overwrites such as `git checkout <path>` and `git branch -f`.
 >
 > - Past a budget in chat (`--cost-budget-usd`, `--token-budget`), no further society member starts (a running member finishes) and the budget does not stop the lead's turn; a `delegate_to_society` call, `plan_task_tree` and `wide_research` are neither counted nor stopped by them.
 >
