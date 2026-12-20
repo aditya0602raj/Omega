@@ -22,7 +22,7 @@
       "packages/core/src/framework.ts:499": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/framework.ts:600-621": [{ "text": "readonly manifest?: OmegaFrameworkBundleFile;", "sha": "5661d32f8f27" }],
       "packages/core/src/model-call-deadline.ts:76-327": [{ "text": "/**", "sha": "b44530e09eb1" }],
-      "packages/core/src/model-retry.ts:362-368": [{ "text": "/** Returns the capped exponential backoff for a zero-based retry attempt. */", "sha": "2e07943c52a5" }],
+      "packages/core/src/model-retry.ts:377-383": [{ "text": "/** Returns the capped exponential backoff for a zero-based retry attempt. */", "sha": "2e07943c52a5" }],
       "packages/core/src/model-retry.ts:40-46": [{ "text": "/** Finite, bounded defaults shared by all model-provider transport wrappers. */", "sha": "cbf733ec90eb" }],
       "packages/core/src/models.ts:1543-1546": [{ "text": "assertSearchDenyHolds(request.agent, { provider: this.id, model: this.options.model, baseUrl: this.options.baseUrl, models: Array.isArray(routed.models) ? (routed.models as string[]) : [] });", "sha": "8afa66c4fe26" }],
       "packages/core/src/models.ts:1581-1596": [{ "text": "this.options.toolResultImageBridge === \"user-message\",", "sha": "e08511cf0599" }],
