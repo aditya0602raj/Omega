@@ -658,7 +658,7 @@ export async function unbounded() {
 
 `maxTurns` is the number of model turns that may call tools, 8 when omitted. At the limit:
 
-1. On the last two tool turns, the runtime adds a `[BUDGET]` notice to the request's system message: `2 turns remain`, then `1 turn remain`.
+1. On the last two tool turns, the runtime adds a `[BUDGET]` notice to the request: `2 turns remain`, then `1 turn remain`.
 2. When the last tool turn still asks for a tool, the runtime makes one more call with `tool_choice: "none"` and a `[FINAL RESPONSE REQUIRED]` notice.
 3. If the model calls a tool on that call too, the runtime refuses it and retries the call once.
 4. Then the run throws `OmegaFinalResponseRequiredError` (`code` `OMEGA_FINAL_RESPONSE_REQUIRED`, `reason` `tool_call_during_finalization`). A model that asks for tools on every turn gets `maxTurns + 2` calls.
@@ -677,7 +677,7 @@ request 3 (tool_choice: none) adds:
 [FINAL RESPONSE REQUIRED] Tool execution has ended. Answer the user now from the evidence already in the conversation, and explicitly report any requested action whose tool did not run as not done. Do not call tools or leave the response empty.
 ```
 
-Each notice goes on one request and is not kept in the conversation. Their wording is fixed: the budget notice speaks of file deliverables and verifiers as well as answers, whatever the agent does. With `maxTurns: 1` there is no budget notice.
+The example's `openai:` route keeps turn hints: each notice is a `developer` message placed where it was shown, and it stays in the conversation, so later requests carry it too. The block shows what each request added. Anthropic and Bedrock Claude with prompt caching on keep them the same way. On other routes, or with the agent's `promptCaching: false`, each notice goes on one request only and is not kept. Their wording is fixed: the budget notice speaks of file deliverables and verifiers as well as answers, whatever the agent does. With `maxTurns: 1` there is no budget notice.
 
 Setting `unboundedTurns: true` removes the limit, the notices and the final call. Use it only when something else bounds the run, such as a `spendBudget` or a `signal`. Raise `maxTurns` for agents that chain many tool calls; lower it to cap cost on agents that should answer in one or two steps. To cap tool calls instead, pass `maxToolCalls` to `app.run` or `runAgent({ run })`; it applies to each agent run, so each hop of a routed handoff gets the full cap.
 

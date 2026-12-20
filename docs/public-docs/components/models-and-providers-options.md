@@ -1230,7 +1230,7 @@ Funding declaration and preservation: `packages/core/src/types.ts:923-924`; `pac
 
 </details>
 
-`ModelProvider.keepsTurnHints` tells the runtime to retain transient hints in the transcript, marking system/developer hints with `metadata.omegaTurnHint`, so later requests preserve the cached prefix. Omitted or anything other than `true`, it retains none through this mechanism; Anthropic sets it unless the provider disables prompt caching, and an agent's `promptCaching: false` bypasses it. Declare it for a caching adapter that needs stable history and preserve it through wrappers with `modelProviderDeclaration`; losing it can invalidate cache prefixes and subsequent retained thinking.
+`ModelProvider.keepsTurnHints` tells the runtime to retain transient hints in the transcript, marking system/developer hints with `metadata.omegaTurnHint`, so later requests preserve the cached prefix. Omitted or anything other than `true`, it retains none through this mechanism; Anthropic and Bedrock Claude set it unless the provider disables prompt caching, the `openai:` route and `responsesTransportFlags` / `codexResponsesTransportFlags` always set it, and an agent's `promptCaching: false` bypasses it. Declare it for a caching adapter that needs stable history and preserve it through wrappers with `modelProviderDeclaration`; losing it can invalidate cache prefixes and subsequent retained thinking.
 
 <details><summary>Source</summary>
 

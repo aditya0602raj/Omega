@@ -354,7 +354,7 @@ flowchart TD
   H -->|accepted| I[Answer]:::ok
 ```
 
-Before the request, the runtime appends the hints in this order: `[CREATIVITY]`, `[TOOL-FORGE]`, `[CURIOSITY]`, `[RESEARCH]`, `[PRESSURE]`, `[TOOL-SKILL]`. Each is a system message for that one request and does not enter the conversation. The completion check's `[ADVERSARIAL-VERIFY]` message is different: it stays in the conversation, so the agent keeps the reason on later turns.
+Before the request, the runtime appends the hints in this order: `[CREATIVITY]`, `[TOOL-FORGE]`, `[CURIOSITY]`, `[RESEARCH]`, `[PRESSURE]`, `[TOOL-SKILL]`. Each is a system message. On a route that keeps turn hints, such as the `openai:` route of this example or Anthropic with prompt caching on, a hint stays in the conversation where it was shown, so later requests carry it too; the output below lists the hints each request added. On other routes, or with the agent's `promptCaching: false`, a hint goes on that one request only. The completion check's `[ADVERSARIAL-VERIFY]` message stays in the conversation on every route, so the agent keeps the reason on later turns.
 
 This run turns on every hint organ at once. The agent polls a rollout that times out twice, then reports `pending` four times, then `live`:
 

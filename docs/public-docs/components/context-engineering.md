@@ -1049,13 +1049,15 @@ Every request of a run is assembled in this order:
 | Input | The run's input, as a user message | The call |
 | Tools | The agent's tools, plus reserved tools that features add: `omega_handoff`, `omega_subgoal`, `omega_expand` | [Tools](tools.md) |
 | Tool turns | Each assistant tool call and its results, as the run goes on | [Tool results](#tool-results) |
-| One-turn messages | System messages added to a single request and not kept in the transcript | Below |
+| One-turn messages | System messages the runtime adds in one situation | Below |
 
 The runtime adds three messages itself, each in one situation:
 
 - In the last two turns before `maxTurns` (8 when unset), the request ends with a `[BUDGET]` system message that tells the model how many turns remain and to conclude.
 - When the last allowed turn still called tools, the runtime makes one more request, with `tool_choice` `none` and a `[FINAL RESPONSE REQUIRED]` system message.
-- After a tool call the approval gate refused, a system message tells the model not to try the action again. Unlike the other two, it stays in the transcript ([Approvals and human in the loop](approvals-and-hitl.md)).
+- After a tool call the approval gate refused, a system message tells the model not to try the action again. It stays in the transcript on every route ([Approvals and human in the loop](approvals-and-hitl.md)).
+
+Where the first two go depends on the route. The `openai:` route, and Anthropic and Bedrock Claude with prompt caching on, keep each one where it was shown: in the transcript and every later request, with the instructions unchanged. Other routes, or `promptCaching: false`, send each on one request only.
 
 <!-- include: examples/docs/components/context-engineering/turn-budget.ts#L13-L27 -->
 ```ts
@@ -1080,7 +1082,7 @@ export async function main() {
 1. With `maxTurns: 3`, the second request ends with `[BUDGET] 2 turns remain in this run. STOP exploring and CONCLUDE NOW.` and more instructions, and the third with `1 turn`.
 2. The model looks up one city per turn, so the third turn still calls a tool: a fourth request asks for the final answer, and gets it.
 
-Against four recorded OpenAI replies, three tool calls and then the answer, each request carries this after the instructions:
+Against four recorded OpenAI replies, three tool calls and then the answer, each request adds this message:
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/context-engineering/turn-budget-output.ts -->
 ```text

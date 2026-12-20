@@ -701,7 +701,7 @@ The refused `page_oncall` did not reach the tool writer. Both agents' calls to `
 tools: fetch_latency, p95_latency
 system:
   Recheck latency claims with your tools. Do not write code.
-
+developer:
   [TOOL-SKILL] "fetch_latency" tends to FAIL on args `{"service":"checkout-api"}` (success ~50% over 2 calls). Reconsider the arguments before calling it again. Learned fix: PITFALL: In scenario 'using fetch_latency', calling 'fetch_latency' with args {"argsKey":"{\"service\":\"checkout-api\"}"} FAILED. A later call with args {"argsKey":"{\"service\":\"checkout\"}"} SUCCEEDED. Avoid the failed pattern.
 ```
 
