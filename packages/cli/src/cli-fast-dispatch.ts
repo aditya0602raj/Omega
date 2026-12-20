@@ -114,10 +114,6 @@ async function writeHostedHelpBanner(command: string, rest: readonly string[]): 
 }
 
 /**
- * Attempt to execute `args` on the zero-`@omega/core` fast path.
- * Returns `true` if handled (setting `process.exitCode`), or `false` to fall back to `cli-main.js`.
- */
-/**
  * The same closed-pipe rules as the entry point's (`index.ts`), which registers them only after this fast path has
  * run: a write error is reported on a later tick, so without these a fast command whose reader went away crashed with
  * an uncaught `write EPIPE` and exit code 1. stdout carries the command's result, so a gone reader ends the command
@@ -140,6 +136,10 @@ function handleClosedStdio(): void {
   });
 }
 
+/**
+ * Attempt to execute `args` on the zero-`@omega/core` fast path.
+ * Returns `true` if handled (setting `process.exitCode`), or `false` to fall back to `cli-main.js`.
+ */
 export async function tryRunFastCommand(args: readonly string[]): Promise<boolean> {
   handleClosedStdio();
   const command = args[0];

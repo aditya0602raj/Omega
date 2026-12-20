@@ -21,8 +21,8 @@ writeFileSync(monitor, [
   ""
 ].join("\n"));
 
-// The fast path (index.ts hands `login`, `auth`, `whoami`, `chat`, ... to cli-fast-dispatch.ts) stands down when a
-// preload is present, so it is run without the monitor and judged by its exit code: an uncaught EPIPE exits 1.
+// Without the preload, index.ts first offers `login`, `auth`, `whoami`, `chat`, ... to cli-fast-dispatch.ts, which stands
+// down when a preload is present. These cases run without the monitor and are judged by exit code: an uncaught EPIPE exits 1.
 function runPlain(args: readonly string[], cwd: string): Promise<number | null> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [bin, ...args], {
@@ -91,7 +91,7 @@ describe.skipIf(!existsSync(bin))("a closed stderr does not crash the CLI or cha
     expect(result.stdout.startsWith("omega")).toBe(true);
   }, 90_000);
 
-  it("a fast-path command that fails with a usage error still exits 2", async () => {
+  it("without a preload, a command offered to the fast path that falls back with a usage error still exits 2", async () => {
     expect(await runPlain(["login", "--bogus-flag"], workdir())).toBe(2);
   }, 90_000);
 
