@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdir } from "node:fs/promises";
-import { copyFileSync, existsSync, unlinkSync } from "node:fs";
+import { unlinkSync } from "node:fs";
 import { withoutDurableRunSignal } from "./runs-file-input.js";
 import path from "node:path";
 import { contextRepairPolicyChanged } from "./context-repair-policy-revisions.js";
@@ -2561,30 +2561,6 @@ async function openDatabase(
   }
 }
 
-function createSqliteMigrationBackup(databasePath: string, backupPath: string): void {
-  try {
-    // The caller holds BEGIN IMMEDIATE, so this temporary snapshot cannot be torn by another writer.
-    // In particular, copying the WAL preserves committed pages that have not yet been checkpointed.
-    copyFileSync(databasePath, backupPath);
-    copySqliteSidecar(`${databasePath}-wal`, `${backupPath}-wal`);
-    copySqliteSidecar(`${databasePath}-shm`, `${backupPath}-shm`);
-  } catch (error) {
-    throw new Error(`Could not create the SQLite migration backup at ${backupPath}: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
-
-function copySqliteSidecar(source: string, destination: string): void {
-  if (existsSync(source)) {
-    copyFileSync(source, destination);
-    return;
-  }
-  try {
-    unlinkSync(destination);
-  } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
-  }
-}
-
 function removeSqliteMigrationBackup(backupPath: string): void {
   for (const suffix of ["", "-wal", "-shm", "-journal"]) {
     try {
@@ -2595,10 +2571,10 @@ function removeSqliteMigrationBackup(backupPath: string): void {
   }
 }
 
-function assertSqliteIntegrity(db: SqliteDatabase, backupPath: string): void {
+function assertSqliteIntegrity(db: SqliteDatabase): void {
   const result = db.prepare("PRAGMA integrity_check;").get() as { integrity_check?: unknown } | undefined;
   if (result?.integrity_check !== "ok") {
-    throw new Error(`SQLite integrity check failed (${String(result?.integrity_check ?? "no result")}); migration backup: ${backupPath}`);
+    throw new Error(`SQLite integrity check failed (${String(result?.integrity_check ?? "no result")})`);
   }
 }
 
@@ -2613,6 +2589,16 @@ async function importNodeSqlite(): Promise<unknown> {
       }`
     );
   }
+}
+
+function hasMemorySchemaTable(db: SqliteDatabase): boolean {
+  return ["omega_memory", "omega_memory_operations"].some((name) =>
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== undefined
+  );
+}
+
+function hasSqliteColumn(db: SqliteDatabase, table: string, column: string): boolean {
+  return db.prepare(`PRAGMA table_info(${table});`).all().some((entry) => String((entry as { name?: unknown }).name) === column);
 }
 
 function memorySchemaMigrationNeeded(db: SqliteDatabase): boolean {
@@ -2630,19 +2616,18 @@ function memorySchemaMigrationNeeded(db: SqliteDatabase): boolean {
 }
 
 function setupMemorySchema(db: SqliteDatabase, databasePath: string): void {
+  if (databasePath !== ":memory:" && databasePath !== "" && !databasePath.startsWith("file:")) {
+    // Older builds could leave a plaintext pre-migration snapshot after a crash. New migrations
+    // are transactional and never create one, so remove that legacy copy before opening the store.
+    removeSqliteMigrationBackup(`${databasePath}.pre-migration`);
+  }
   const migrationPending = memorySchemaMigrationNeeded(db);
-  const backupPath = migrationPending && databasePath !== ":memory:" && databasePath !== "" && !databasePath.startsWith("file:")
-    ? `${databasePath}.pre-migration`
-    : undefined;
   if (migrationPending) {
     db.exec("BEGIN IMMEDIATE;");
     try {
       if (memorySchemaMigrationNeeded(db)) {
-        if (backupPath !== undefined) {
-          removeSqliteMigrationBackup(backupPath);
-          createSqliteMigrationBackup(databasePath, backupPath);
-          assertSqliteIntegrity(db, backupPath);
-        }
+        const stampVersion = hasMemorySchemaTable(db);
+        assertSqliteIntegrity(db);
         db.exec(`
     CREATE TABLE IF NOT EXISTS omega_memory (
       id TEXT PRIMARY KEY,
@@ -2725,7 +2710,7 @@ function setupMemorySchema(db: SqliteDatabase, databasePath: string): void {
     CREATE INDEX IF NOT EXISTS omega_memory_operations_block_idx ON omega_memory_operations(block_id);
     CREATE INDEX IF NOT EXISTS omega_memory_operations_link_idx ON omega_memory_operations(link_id); CREATE TABLE IF NOT EXISTS omega_memory_tombstone_audit_ids (id TEXT PRIMARY KEY) STRICT; -- additive: the store's own tombstone audit-entry ids
         `);
-        migrateMemorySchema(db);
+        migrateMemorySchema(db, stampVersion);
       }
       db.exec("COMMIT;");
     } catch (error) {
@@ -2734,46 +2719,45 @@ function setupMemorySchema(db: SqliteDatabase, databasePath: string): void {
       } catch {
         // Preserve the migration error when rollback itself cannot run.
       }
-      if (backupPath !== undefined) {
-        removeSqliteMigrationBackup(backupPath);
-      }
       throw error;
     }
-    if (backupPath !== undefined) {
-      removeSqliteMigrationBackup(backupPath);
-    }
-  } else if (databasePath !== ":memory:" && databasePath !== "" && !databasePath.startsWith("file:")) {
-    removeSqliteMigrationBackup(`${databasePath}.pre-migration`);
   }
   db.exec("CREATE INDEX IF NOT EXISTS omega_memory_org_idx ON omega_memory(org_id);");
   setupManagedBlockTagIndex(db);
   setupMemoryTextIndex(db); // v3.8f (V4): the store-held mark of a log row a restore carried in (no bundle or caller reads or writes it)
 }
 
-function migrateMemorySchema(db: SqliteDatabase): void {
+function migrateMemorySchema(db: SqliteDatabase, stampVersion: boolean): void {
   const row = db.prepare("PRAGMA user_version;").get() as { user_version?: unknown } | undefined;
   let version = Number(row?.user_version ?? 0);
   if (!Number.isInteger(version) || version < 0 || version > 4) {
     throw new Error(`Unsupported omega memory schema version: ${String(row?.user_version ?? "unknown")}`);
   }
-  if (version < 1) {
+  // A brand-new database is created with the current schema below. Do not stamp it: the
+  // unversioned fresh-file schema is part of the C+ off byte-identity contract. Existing
+  // legacy schemas still use the ordered migration ledger.
+  if (!stampVersion && version === 0) {
     addMemoryColumnIfMissing(db, "org_id", "ALTER TABLE omega_memory ADD COLUMN org_id TEXT;");
-    db.exec("PRAGMA user_version = 1;");
-    version = 1;
-  }
-  if (version < 2) {
     addMemoryColumnIfMissing(db, "record_json", "ALTER TABLE omega_memory ADD COLUMN record_json TEXT;");
-    db.exec("PRAGMA user_version = 2;");
-    version = 2;
-  }
-  if (version < 3) {
     addMemoryColumnIfMissing(db, "restore_carried", "ALTER TABLE omega_memory_operations ADD COLUMN restore_carried INTEGER;");
-    db.exec("PRAGMA user_version = 3;");
-    version = 3;
-  }
-  if (version < 4) {
     addMemoryColumnIfMissing(db, "logged_org", "ALTER TABLE omega_memory_operations ADD COLUMN logged_org TEXT;");
-    db.exec("PRAGMA user_version = 4;");
+    return;
+  }
+  if (version < 1 || !hasSqliteColumn(db, "omega_memory", "org_id")) {
+    addMemoryColumnIfMissing(db, "org_id", "ALTER TABLE omega_memory ADD COLUMN org_id TEXT;");
+    if (version < 1) { db.exec("PRAGMA user_version = 1;"); version = 1; }
+  }
+  if (version < 2 || !hasSqliteColumn(db, "omega_memory", "record_json")) {
+    addMemoryColumnIfMissing(db, "record_json", "ALTER TABLE omega_memory ADD COLUMN record_json TEXT;");
+    if (version < 2) { db.exec("PRAGMA user_version = 2;"); version = 2; }
+  }
+  if (version < 3 || !hasSqliteColumn(db, "omega_memory_operations", "restore_carried")) {
+    addMemoryColumnIfMissing(db, "restore_carried", "ALTER TABLE omega_memory_operations ADD COLUMN restore_carried INTEGER;");
+    if (version < 3) { db.exec("PRAGMA user_version = 3;"); version = 3; }
+  }
+  if (version < 4 || !hasSqliteColumn(db, "omega_memory_operations", "logged_org")) {
+    addMemoryColumnIfMissing(db, "logged_org", "ALTER TABLE omega_memory_operations ADD COLUMN logged_org TEXT;");
+    if (version < 4) { db.exec("PRAGMA user_version = 4;"); version = 4; }
   }
 }
 

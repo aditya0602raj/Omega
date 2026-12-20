@@ -1,5 +1,5 @@
 import { mkdtemp } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -417,7 +417,7 @@ describe("SqliteMemoryStore rows with a scope outside the six names", () => {
 });
 
 describe("openDatabase schema + migration", () => {
-  it("upgrades the legacy memory schema transactionally and removes its temporary backup", async () => {
+  it("upgrades the legacy memory schema transactionally without copying sensitive rows", async () => {
     const dbPath = await tempDbPath("omega-sqlite-legacy-");
     const raw = createLegacyMemoryDb(dbPath);
     raw.close();
@@ -435,7 +435,7 @@ describe("openDatabase schema + migration", () => {
     expect(columns.map((column) => column.name)).toEqual(expect.arrayContaining(["org_id", "record_json"]));
     expect(operations.map((column) => column.name)).toEqual(expect.arrayContaining(["restore_carried", "logged_org"]));
     expect(version.user_version).toBe(4);
-    // Migration backups are temporary and must not retain erased-record text after open succeeds.
+    // Migrations are transactional; they must not create a plaintext copy of the memory file.
     expect(existsSync(`${dbPath}.pre-migration`)).toBe(false);
   });
 
@@ -471,6 +471,39 @@ describe("openDatabase schema + migration", () => {
     expect(columns.map((column) => column.name)).not.toContain("org_id");
     expect(version.user_version).toBe(99);
     expect(legacy.content).toBe("legacy memory survives migration");
+  });
+
+  it("removes a stale pre-migration snapshot without exposing its contents", async () => {
+    const dbPath = await tempDbPath("omega-sqlite-stale-backup-");
+    const store = track(await SqliteMemoryStore.open(dbPath));
+    store.close();
+    tracked.pop();
+    writeFileSync(`${dbPath}.pre-migration`, "erased memory must not remain in a legacy snapshot");
+
+    const reopened = track(await SqliteMemoryStore.open(dbPath));
+    reopened.close();
+    tracked.pop();
+    expect(existsSync(`${dbPath}.pre-migration`)).toBe(false);
+  });
+
+  it("repairs missing additive columns even when the schema version already claims to be current", async () => {
+    const dbPath = await tempDbPath("omega-sqlite-incomplete-current-");
+    const raw = createLegacyMemoryDb(dbPath);
+    raw.exec("PRAGMA user_version = 4;");
+    raw.close();
+
+    const store = track(await SqliteMemoryStore.open(dbPath));
+    expect(await store.list()).toEqual([expect.objectContaining({ id: "legacy-1", content: "legacy memory survives migration" })]);
+    store.close();
+    tracked.pop();
+
+    const check = new DatabaseSync(dbPath);
+    const columns = check.prepare("PRAGMA table_info(omega_memory)").all() as Array<{ name: string }>;
+    const operations = check.prepare("PRAGMA table_info(omega_memory_operations)").all() as Array<{ name: string }>;
+    check.close();
+    expect(columns.map((column) => column.name)).toEqual(expect.arrayContaining(["org_id", "record_json"]));
+    expect(operations.map((column) => column.name)).toEqual(expect.arrayContaining(["restore_carried", "logged_org"]));
+    expect(existsSync(`${dbPath}.pre-migration`)).toBe(false);
   });
 
   it("applies the idempotent org_id ALTER TABLE backfill on a fresh DB AND on reopen", async () => {
