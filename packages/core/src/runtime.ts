@@ -6202,6 +6202,7 @@ export class OmegaRuntime {
             }), () => ({
               response: {
                 content: response.content,
+                ...(response.reasoning !== undefined && response.reasoning.length > 0 ? { reasoning: response.reasoning } : {}),
                 ...(responseToolCalls(response, capturedResponseHandoffs) !== undefined ? { toolCalls: traceToolCalls(this.hostMiddleware, responseToolCalls(response, capturedResponseHandoffs)!) } : {})
               }
             }))
@@ -8007,7 +8008,7 @@ export class OmegaRuntime {
                 ...claim,
                 status: suppliedResult.ok ? "succeeded" : "failed",
                 result: suppliedResult.content as JsonValue,
-                ...(!suppliedResult.ok && suppliedResult.error !== undefined ? { error: suppliedResult.error } : {})
+                ...(!suppliedResult.ok && suppliedResult.error !== undefined ? { error: maskedEventErrorText(suppliedResult.error) } : {})
               });
               throwIfRuntimeAborted(runSignal);
               suppliedResult = {
@@ -12706,7 +12707,7 @@ import { structuredOutputToolResponse, structuredOutputToolScope } from "./struc
 import { compactTurnHints, newTurnHintMemory, type TurnHintMemory } from "./turn-hint-compaction.js";
 
 /**
- * A route that caches the conversation (`ModelProvider.keepsTurnHints`: Anthropic Messages with prompt caching on) needs a
+ * A route that caches the conversation (`ModelProvider.keepsTurnHints`: Anthropic Messages or Bedrock Claude with prompt caching on, OpenAI Responses) needs a
  * turn's hints kept where they were shown. This turn's transient tail (organ hints, the budget warning, the
  * finalization note) is written into the transcript after the turn's last message, its system messages marked
  * `metadata.omegaTurnHint`, so every later request carries the same history byte for byte. Dropping a shown hint on the
