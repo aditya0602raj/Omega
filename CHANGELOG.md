@@ -16,6 +16,10 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
+### v1.8.2 (2026-12-20)
+
+- **Saved provider and account files load on Windows.** Omega 1.8.2 stops `omega provider` and the account commands from refusing the saved `providers.json` and `account.json` on Windows, where Node reports mode 0666 for every file. See the [Omega 1.8.2 release notes](docs/public-docs/releases/1.8.2.md).
+
 ### v1.8.1 (2026-12-20)
 
 - **A2A push watchers survive a restart.** Omega 1.8.1 restores persisted A2A push notification watchers when the agent server starts, and refuses any whose stored authorization no longer holds. See the [Omega 1.8.1 release notes](docs/public-docs/releases/1.8.1.md).
@@ -112,6 +116,14 @@ omega provider catalog --json
 ### Docs
 
 - Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
+
+## v1.8.2 (2026-12-20)
+
+A patch release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.8.2 release notes](docs/public-docs/releases/1.8.2.md).
+
+### Fixed
+
+- On Windows, `omega provider` and the account commands no longer refuse to load the saved `providers.json` or `account.json` with "it is group/other-accessible (mode 666)". Windows files have no POSIX group/other bits, and Node reports 0666 for every file there, so the check refused every saved file, and the suggested `chmod 600` could not fix it. The check is skipped on Windows, as the connections store already does; on macOS and Linux a group/other-readable secret file is still refused.
 
 ## v1.8.1 (2026-12-20)
 
