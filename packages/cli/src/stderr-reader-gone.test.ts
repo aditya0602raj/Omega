@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 // A parent that closes the CLI's stderr pipe (an editor integration, a supervisor, `2>&1 | head` after it exits) made
@@ -21,13 +21,30 @@ writeFileSync(monitor, [
   ""
 ].join("\n"));
 
+// The fast path (index.ts hands `login`, `auth`, `whoami`, `chat`, ... to cli-fast-dispatch.ts) stands down when a
+// preload is present, so it is run without the monitor and judged by its exit code: an uncaught EPIPE exits 1.
+function runPlain(args: readonly string[], cwd: string): Promise<number | null> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [bin, ...args], {
+      cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: cwd, NO_COLOR: "1", OMEGA_NO_UPDATE_CHECK: "1", NODE_NO_WARNINGS: "1", OMEGA_TELEMETRY: "0", DO_NOT_TRACK: "1" }
+    });
+    child.stderr.destroy();
+    child.stdout.resume();
+    const timer = setTimeout(() => child.kill("SIGKILL"), 60_000);
+    child.on("error", reject);
+    child.on("exit", (code) => { clearTimeout(timer); resolve(code); });
+  });
+}
+
 interface Outcome { readonly code: number | null; readonly signal: NodeJS.Signals | null; readonly stdout: string; readonly uncaught: string }
 
 function run(args: readonly string[], closeStdout: boolean, cwd: string): Promise<Outcome> {
   const log = path.join(cwd, "uncaught.log");
   writeFileSync(log, "");
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ["--import", monitor, bin, ...args], {
+    const child = spawn(process.execPath, ["--import", pathToFileURL(monitor).href, bin, ...args], {
       cwd,
       stdio: ["ignore", "pipe", "pipe"],
       env: {
@@ -72,6 +89,10 @@ describe.skipIf(!existsSync(bin))("a closed stderr does not crash the CLI or cha
     expect(result.uncaught).toBe("");
     expect(result.code).toBe(0);
     expect(result.stdout.startsWith("omega")).toBe(true);
+  }, 90_000);
+
+  it("a fast-path command that fails with a usage error still exits 2", async () => {
+    expect(await runPlain(["login", "--bogus-flag"], workdir())).toBe(2);
   }, 90_000);
 
   it("with stdout closed as well, the existing stdout rule still ends the command quietly", async () => {
