@@ -669,7 +669,7 @@ A `memory_write` step of `runOmegaDurableTaskEpoch` reads the store with `memory
 
 <details><summary>Source</summary>
 
-`memory.list()` is read before the apply (`packages/core/src/durable-task.ts:1698-1701`); the read after it (`packages/core/src/durable-task.ts:2004`) happens only on the consolidation path, and the direct write path does no `memory.list()` after the write. The refusal is `MemoryIdentityRequiredError` (`packages/memory/src/stores/memory-tenant-refusals.ts:53-70`).
+`memory.list()` is read before the apply (`packages/core/src/durable-task.ts:1698-1701`); the read after it (`packages/core/src/durable-task.ts:2004`) happens only on the consolidation path and reads the written record by id, and the direct write path does no `memory.list()` after the write. The refusal is `MemoryIdentityRequiredError` (`packages/memory/src/stores/memory-tenant-refusals.ts:53-70`).
 
 </details>
 
