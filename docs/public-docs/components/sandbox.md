@@ -714,7 +714,7 @@ The messages are thrown in `packages/core/src/sandbox.ts:1646-1687`, `packages/c
 
 > [!WARNING]
 > **Limits.**
-> - `LocalSandbox` confines writes on macOS and Linux (Landlock), and secret reads on macOS only. See [Known issues](../help/known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos).
+> - `LocalSandbox` confines writes on macOS and Linux (Landlock), and secret reads on macOS only. See [Known issues](../help/known-issues.md#localsandbox-confines-shell-writes-on-macos-and-linux-and-secret-reads-only-on-macos).
 > - Where neither Landlock nor Seatbelt is active, the shell-line guard is the only check of the denylist and protected paths, and a child process can reach what the line does not name.
 > - A line the guard cannot resolve runs in a bare `LocalSandbox` without a `commandAllowlist`; only a gate that calls `inspectCommand` asks first.
 > - `.env` and `secrets/` are readable by a command that does not name them.
