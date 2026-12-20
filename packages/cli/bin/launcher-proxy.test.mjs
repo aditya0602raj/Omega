@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -97,6 +97,67 @@ test("the source launcher re-execs once and preserves the launcher argv", {
     assert.equal(observed.nodeUseEnvProxy, "1");
     assert.deepEqual(observed.argv, [probe, "--probe", "value"]);
   } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("does not duplicate terminal SIGINT through the re-exec wrapper", {
+  skip: !nodeSupportsEnvProxy(process.versions.node),
+}, async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "omega-launcher-proxy-signal-"));
+  const probe = path.join(root, "signal-probe.mjs");
+  const env = withoutUseEnvProxy({
+    HTTPS_PROXY: "http://127.0.0.1:9",
+    HTTP_PROXY: "",
+    https_proxy: "",
+    http_proxy: "",
+  });
+  writeFileSync(
+    probe,
+    [
+      `import ${JSON.stringify(pathToFileURL(checkNode).href)};`,
+      "let signals = 0;",
+      'process.on("SIGINT", () => { signals += 1; process.stdout.write(`signal-count:${signals}\\n`); setTimeout(() => process.exit(0), 20); });',
+      'process.stdout.write("ready\\n");',
+      "setTimeout(() => process.exit(2), 3000);",
+    ].join("\n"),
+  );
+  const child = spawn(process.execPath, [probe], {
+    detached: true,
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8");
+  child.stderr.setEncoding("utf8");
+  child.stdout.on("data", (chunk) => (stdout += chunk));
+  child.stderr.on("data", (chunk) => (stderr += chunk));
+  try {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`signal probe did not become ready: ${stderr}`)), 1000);
+      child.stdout.on("data", (chunk) => {
+        if (chunk.includes("ready\n")) {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+    });
+    process.kill(-child.pid, "SIGINT");
+    const result = await new Promise((resolve) => {
+      child.on("close", (code, signal) => resolve({ code, signal }));
+    });
+    assert.equal(result.code, 0, `${stderr}${stdout}`);
+    assert.equal(result.signal, null);
+    assert.equal((stdout.match(/signal-count:/gu) ?? []).length, 1, `${stderr}${stdout}`);
+    assert.ok(stdout.includes("signal-count:1"), `${stderr}${stdout}`);
+  } finally {
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {
+      // The process group already exited.
+    }
     rmSync(root, { recursive: true, force: true });
   }
 });

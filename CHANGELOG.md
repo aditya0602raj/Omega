@@ -16,6 +16,14 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
+### v1.8.0 (2026-12-20)
+
+- **Deep verify mode, launcher env files, and crash-report privacy.** Omega 1.8.0 adds an opt-in deep verify mode with shell-probed contract checks and counterexample rollback, gateway image detection and wall-budget verification helpers, loads leading `--env-file` flags in the CLI launcher, drops more local folder and file names from crash reports, names the module `omega dev` refused, and makes keyless one-shot and `--json` chat launches fail before sending a prompt. See the [Omega 1.8.0 release notes](docs/public-docs/releases/1.8.0.md).
+
+### v1.7.0 (2026-12-19)
+
+- **GPU deploy sizes, signed install provenance, and runtime hardening.** Omega 1.7.0 adds GPU deployment sizes and Studio deploy refusal reasons, verifies signed release provenance for CLI installs, adds atomic one-shot permission grants, Astra DB Secure Connect Bundle support, Anthropic-native gateway routing and opt-in stream-cut retries, and fixes durable memory rollback, Windows framework checks, package-runner approval and long `omega chat` sessions. See the [Omega 1.7.0 release notes](docs/public-docs/releases/1.7.0.md).
+
 ### v1.6.0 (2026-12-18)
 
 - **npm packaging, self-updating CLI, and runtime hardening.** Omega 1.6.0 adds seven more public packages to the npm release set, lets `omega update` upgrade Homebrew and global npm installs, adds the `omega features` editor and faster chat start-up, and hardens the Postgres harness stores, dream rollback, the command approval gate and the Linux shared-tools sandbox. See the [Omega 1.6.0 release notes](docs/public-docs/releases/1.6.0.md).
@@ -97,14 +105,65 @@ omega provider catalog --json
 
 ## Unreleased
 
+### Docs
+
+- Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
+
+## v1.8.0 (2026-12-20)
+
+A minor feature and hardening release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.8.0 release notes](docs/public-docs/releases/1.8.0.md).
+
+### Added
+
+- Opt-in deep verify mode (`verifyMode: "deep"`, `OMEGA_DEEP_VERIFY=1`): shell-probed executable contract verification, `PidBudgetController.remainingDeadlineMs` deadline gating, and monotone counterexample rollback through `workspaceTransactions`, failing closed without unlinking unsnapshotted files when a checkpoint is truncated. Upgrade: `buildContractRepairPrompt` takes an optional third `rolledBackCheckpointId?: string` parameter; two-argument callers need no change.
+- `gatewayRouteReadsImages` for gateway multimodal image detection, and `PidBudgetController` wall-budget helpers for final verification and graceful conclusion (`hasSufficientDeadlineForFinalVerification`, `shouldForceGracefulConclude`).
+
+### Fixed
+
+- The CLI launcher (`omega-launch.cjs` and `bin/omega.mjs`) loads leading `--env-file`, `--env-file=<path>`, `--env-file-if-exists` and `--env-file-if-exists=<path>` flags with Node's `--env-file` precedence, without overwriting variables already set, and keeps `#!/usr/bin/env node` for Windows `cmd-shim` and Alpine portability.
+- Crash reports no longer send the folders after the home or workspace directory, Windows drive paths or UNC paths; they read `<path>`, `<home>/<path>` or `<workspace>/<path>`, and the raw message and stack are capped at 64 KB before scrubbing.
+- The implicit offline echo identifies itself and shows the `/login` path in the TUI, and one-shot (`omega chat "..."`) and `--json` launches without a model fail before sending a prompt instead of returning echo text.
+- `omega dev` lists the module it refused to load, the admitted project root and the installed Omega runtime directory on the terminal; the refusal message itself is unchanged and carries no local paths.
+- In Studio, previewing or starting a state-edited fork of a LangGraph (bridge) entry no longer advertises or stores saved breakpoints that `updateAndContinue` does not run; plain replay forks keep theirs.
+
+## v1.7.0 (2026-12-19)
+
+A minor feature and hardening release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.7.0 release notes](docs/public-docs/releases/1.7.0.md).
+
+### Security
+
+- `npm exe <pkg>`, `npm init <pkg>` (and npm's aliases and unique prefixes of `init` and `create`), and `pnpm`, `yarn` and `bun` `create <pkg>` are rated high risk (`remote_code_execution`) and ask for approval in chat, like `npm exec <pkg>`; a bare `npm init` stays low.
+- `PermissionStore`, `InMemoryPermissionStore` and `FilePermissionStore` add `consumePerCallGrant(input)`, which validates and revokes a matching active `per-call` grant under the store lock, so concurrent processes cannot run the same one-shot grant twice.
+
+### Added
+
+- GPU deployment sizes (`gpu-t4`, `gpu-l4`, `gpu-a10g`, `gpu-a100`) and `DeploymentSizesOptions` (`includeGpu`) across the deployment APIs, SDK types and `omega deploy --size`, and signed release provenance verification for Omega CLI installs.
+- `StudioDeployEvent` has a `refusal` arm (`{ refusal: { reason, dependency?, packageManager? } }`) and `StudioDeploySnapshot` a `failureReason`. Upgrade: code that switches over `StudioDeployEvent` must handle `refusal` (and the `"gpu_unsupported"` reason).
+- DataStax Astra DB Secure Connect Bundle (`secureConnectBundle`) on `CassandraClientOptions`.
+- `OMEGA_ANTHROPIC_NATIVE=1` gateway routing over Anthropic `/v1/messages`, `LocalSandboxPolicy.extraReadOnlyPaths`, DeepSeek V4 and hybrid reasoning effort profiles, and prompt-prefix caching of the Turn-0 system prompt.
+- Runtime middleware tool-result short-circuiting, scoped spend budget ledgers, learned-skills library exports, and workflow agent step `history` and `maxToolCalls` options.
+- Structured metadata on `ModelStreamInterruptedError`, `isStreamTransportCutError`, and opt-in `resendStreamCutAfterOutput` on `ModelRetryOptions` and `RuntimeModelRetryOptions`.
+- `PostgresWorkflowRunStore` and `SqliteWorkflowRunStore` implement `appendCheckpoint` (one checkpoint row per round), and `FileOmegaDurableTaskJournalStore` takes `maxTerminalRecords`, `minTerminalRecordAgeMs` and `autoCompactDeadLines`. A run that stopped mid-flight under this version keeps its rounds in the checkpoint table, which an earlier version does not read.
+- `DreamRollbackResult.skippedRecordIds` and the dream undo snapshot hashes for selective, lock-safe dream rollback, encrypted compact dream receipts, bounded memory store queries, and single-flight gateway and Vertex AI auth.
+
+### Changed
+
+- Gemini 3.5 Flash-Lite, the default Google model of `omega chat`, has a list price on its Google and Gemini routes, so `--max-budget-usd` accepts it and `/cost` shows its turns in dollars.
+
 ### Fixed
 
 - Undoing a durable `memory_write` step that uses `consolidation` now removes or puts back only that step's record, as for a direct step. The step used to keep a snapshot of the whole memory store and restore it, which removed every record written after the step, by any tenant, and its receipt returned that snapshot with every tenant's records.
+- `omega workflow resume` refuses a resume whose remaining steps need an agent the CLI has not loaded before it claims the run, and the `Answer it:` hint names the `--spec` files a missing agent needs.
+- `omega init` writes the bundle's own path in the scaffold's `framework` script instead of a `*` glob that cmd.exe never expands, and `omega framework check` expands a glob the same way on every OS.
+- `omega memory block attach` and `detach` and the local `omega runs` commands resolve printed 8-character short ids, and `omega memory link create` checks that both ids exist.
+- `omega dev` names the TypeScript source when a project imports `./tools.js` and only `tools.ts` exists.
+- In Studio, a rerun or replay of a LangGraph (bridge) entry honours a saved "pause before" breakpoint on its first node.
+- `omega run`, `omega validate` and `omega contract` read an `omega.agent.json` or `omega.capabilities.json` saved with a UTF-8 byte order mark.
+- Everyday-use problems in long `omega chat` sessions.
 
 ### Docs
 
 - Added `v1.1.0` through `v1.4.1` changelog sections and removed internal tracker references and pre-publication checklists from repository documentation.
-- Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
 
 ## v1.6.0 (2026-12-18)
 

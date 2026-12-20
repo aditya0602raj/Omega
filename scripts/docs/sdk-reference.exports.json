@@ -44,7 +44,7 @@
       "name": "DeploymentClient",
       "kind": "class",
       "from": "./deployments.js",
-      "declaredAt": "packages/agent-server/src/deploy/client.ts:701",
+      "declaredAt": "packages/agent-server/src/deploy/client.ts:902",
       "summary": "An HTTP client for creating and managing project deployments through an `omega-deploy/1` control plane.",
       "chain": [
         "packages/sdk/src/deployments.ts",
@@ -55,7 +55,7 @@
       "name": "DeploymentClientError",
       "kind": "class",
       "from": "./deployments.js",
-      "declaredAt": "packages/agent-server/src/deploy/client.ts:654",
+      "declaredAt": "packages/agent-server/src/deploy/client.ts:855",
       "summary": "An error carrying a deployment-client failure code and optional control-plane refusal details.",
       "chain": [
         "packages/sdk/src/deployments.ts",
@@ -398,7 +398,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6710,
+      "valueCount": 6711,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -4713,6 +4713,7 @@
         "gaiaQuestionMatches",
         "gaiaQuestionScorer",
         "gatewayModel",
+        "gatewayRouteReadsImages",
         "gcsObjectStorageClient",
         "generateAgentBuildArtifacts",
         "generateCuriosityGoals",
