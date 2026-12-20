@@ -15,6 +15,3 @@ Upgrade: nothing to change. The run-control names `@omega/studio-protocol` re-ex
 <!-- api-compatible: @omega/sdk#createOmega - the same function from the same module, now forwarded from @omega/core/framework, which the @omega/core root re-exports -->
 <!-- api-compatible: @omega/sdk#runAgent - the same function from the same module, now forwarded from @omega/core/framework, which the @omega/core root re-exports -->
 <!-- api-compatible: @omega/sdk#tool - the same function from the same module, now forwarded from @omega/core/framework, which the @omega/core root re-exports -->
-<!-- api-compatible: @omega/core/framework#AgentWorkflowNode - adds only optional history and maxToolCalls fields to AgentWorkflowNode; all existing workflow nodes remain valid -->
-<!-- api-compatible: @omega/core/framework#RuntimeMiddleware.beforeTool - widens the return type to also accept RuntimeMiddlewareToolCallResult; all existing beforeTool callbacks remain valid -->
-<!-- api-compatible: @omega/core/framework#RuntimeMiddleware.wrapToolCall - widens the context parameter with optional declareToolExecuted on RuntimeMiddlewareToolWrapContext; all existing wrapToolCall callbacks remain valid -->
