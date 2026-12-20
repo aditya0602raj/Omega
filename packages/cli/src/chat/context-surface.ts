@@ -309,7 +309,7 @@ export function createContextSlashCommands<Ctx extends ContextTurnContext>(
         }
         const snapshot = workflowContextSnapshot(input);
         if (parsed.mode === "next") {
-          const map = await buildWorkspaceMap(input.sandbox);
+          const map = await buildWorkspaceMap(input.sandbox, undefined, { waitForInventory: false });
           writeOut(input.io, formatContextNext(snapshot, parsed.json, map));
           return;
         }
