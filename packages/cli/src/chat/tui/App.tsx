@@ -5107,6 +5107,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <ModelPicker
           theme={theme}
           options={state.modelOptions}
+          {...(env !== undefined ? { env } : {})}
           // F31 — `vendor` names the picker row; `providerId` is a provider INSTANCE id (the model id on
           // the OpenAI route), kept only as the fallback for controllers that do not report a vendor.
           // The implicit fallback is not a bound model: start at entry 1 even though echo is
