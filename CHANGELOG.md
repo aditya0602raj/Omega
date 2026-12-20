@@ -16,6 +16,10 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
+### v1.8.0 (2026-12-20)
+
+- **Deep verify mode, launcher env files, and crash-report privacy.** Omega 1.8.0 adds an opt-in deep verify mode with shell-probed contract checks and counterexample rollback, gateway image detection and wall-budget verification helpers, loads leading `--env-file` flags in the CLI launcher, drops more local folder and file names from crash reports, names the module `omega dev` refused, and makes keyless one-shot and `--json` chat launches fail before sending a prompt. See the [Omega 1.8.0 release notes](docs/public-docs/releases/1.8.0.md).
+
 ### v1.7.0 (2026-12-19)
 
 - **GPU deploy sizes, signed install provenance, and runtime hardening.** Omega 1.7.0 adds GPU deployment sizes and Studio deploy refusal reasons, verifies signed release provenance for CLI installs, adds atomic one-shot permission grants, Astra DB Secure Connect Bundle support, Anthropic-native gateway routing and opt-in stream-cut retries, and fixes durable memory rollback, Windows framework checks, package-runner approval and long `omega chat` sessions. See the [Omega 1.7.0 release notes](docs/public-docs/releases/1.7.0.md).
@@ -104,6 +108,23 @@ omega provider catalog --json
 ### Docs
 
 - Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
+
+## v1.8.0 (2026-12-20)
+
+A minor feature and hardening release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.8.0 release notes](docs/public-docs/releases/1.8.0.md).
+
+### Added
+
+- Opt-in deep verify mode (`verifyMode: "deep"`, `OMEGA_DEEP_VERIFY=1`): shell-probed executable contract verification, `PidBudgetController.remainingDeadlineMs` deadline gating, and monotone counterexample rollback through `workspaceTransactions`, failing closed without unlinking unsnapshotted files when a checkpoint is truncated. Upgrade: `buildContractRepairPrompt` takes an optional third `rolledBackCheckpointId?: string` parameter; two-argument callers need no change.
+- `gatewayRouteReadsImages` for gateway multimodal image detection, and `PidBudgetController` wall-budget helpers for final verification and graceful conclusion (`hasSufficientDeadlineForFinalVerification`, `shouldForceGracefulConclude`).
+
+### Fixed
+
+- The CLI launcher (`omega-launch.cjs` and `bin/omega.mjs`) loads leading `--env-file`, `--env-file=<path>`, `--env-file-if-exists` and `--env-file-if-exists=<path>` flags with Node's `--env-file` precedence, without overwriting variables already set, and keeps `#!/usr/bin/env node` for Windows `cmd-shim` and Alpine portability.
+- Crash reports no longer send the folders after the home or workspace directory, Windows drive paths or UNC paths; they read `<path>`, `<home>/<path>` or `<workspace>/<path>`, and the raw message and stack are capped at 64 KB before scrubbing.
+- The implicit offline echo identifies itself and shows the `/login` path in the TUI, and one-shot (`omega chat "..."`) and `--json` launches without a model fail before sending a prompt instead of returning echo text.
+- `omega dev` lists the module it refused to load, the admitted project root and the installed Omega runtime directory on the terminal; the refusal message itself is unchanged and carries no local paths.
+- In Studio, previewing or starting a state-edited fork of a LangGraph (bridge) entry no longer advertises or stores saved breakpoints that `updateAndContinue` does not run; plain replay forks keep theirs.
 
 ## v1.7.0 (2026-12-19)
 

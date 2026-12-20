@@ -5,11 +5,11 @@
 
 Local-first headless Omega Studio workflow graph and run server.
 
-Publication receipt: `@future-agi/omega-studio@1.7.0` at `https://registry.npmjs.org/` (2026-12-19T16:58:14.866Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-studio@1.8.0` at `https://registry.npmjs.org/` (2026-12-20T05:30:01.079Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-studio@1.7.0
+npm install @future-agi/omega-studio@1.8.0
 ```
 
 ## Entry points

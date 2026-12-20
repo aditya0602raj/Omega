@@ -5,11 +5,11 @@
 
 Hosted sandbox providers (Daytona, E2B) that implement Omega's SandboxProvider and Sandbox contracts over each service's REST API.
 
-Publication receipt: `@future-agi/omega-sandbox-hosted-provider@1.7.0` at `https://registry.npmjs.org/` (2026-12-19T16:56:31.409Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-sandbox-hosted-provider@1.8.0` at `https://registry.npmjs.org/` (2026-12-20T05:26:19.006Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-sandbox-hosted-provider@1.7.0
+npm install @future-agi/omega-sandbox-hosted-provider@1.8.0
 ```
 
 ## Entry points
