@@ -265,7 +265,7 @@
       "packages/memory/src/stores/memory.ts:15645": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/memory/src/stores/memory.ts:15724-15757": [{ "text": "/** Records a restore would move from one organization to another (`null`: no organization). */", "sha": "344911a87fbf" }],
       "packages/memory/src/stores/memory.ts:15786-15856": [{ "text": "}", "sha": "b5940d1fb70e" }],
-      "packages/memory/src/stores/memory.ts:15874-15923": [{ "text": "...(named(userId) ? { actorUserId: userId } : {}),", "sha": "00817a239e08" }],
+      "packages/memory/src/stores/memory.ts:15876-15925": [{ "text": "function memoryConsolidationStampReceiptOrgs(", "sha": "cf1b54b51d99" }],
       "packages/memory/src/stores/memory.ts:15936-15969": [{ "text": "return { receipt, checks: [] };", "sha": "01d7919bef02" }],
       "packages/memory/src/stores/memory.ts:16411-16412": [{ "text": "steps: readonly MemoryConsolidationBatchStep[],", "sha": "9c0b0085d187" }],
       "packages/memory/src/stores/memory.ts:276-285": [{ "text": "): Promise<MemoryRecord>;", "sha": "606f8e24163d" }],
