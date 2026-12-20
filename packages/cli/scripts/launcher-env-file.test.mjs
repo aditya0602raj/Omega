@@ -74,7 +74,7 @@ describe("omega-launch.cjs --env-file and --env-file-if-exists handling", () => 
     // parts can match the same character.
     const npmCmdShim =
       /^#![ \t]*(?:\/usr\/bin\/env[ \t]+(?:-S[ \t]+)?((?:[^ \t=]+=[^ \t=]+[ \t]+)*))?([^ \t]+)(.*)$/;
-    const pnpmCmdShim = /^#![ \t]*(?:\/usr\/bin\/env(?:[ \t]+-S[ \t]*)?)?[ \t]*([^ \t]+)(.*)$/;
+    const pnpmCmdShim = /^#![ \t]*(?:\/usr\/bin\/env(?:[ \t]+-S)?)?[ \t]*([^ \t]+)(.*)$/;
     expect(firstLine.match(npmCmdShim)?.[2]).toBe("node");
     expect(firstLine.match(pnpmCmdShim)?.[1]).toBe("node");
   });
