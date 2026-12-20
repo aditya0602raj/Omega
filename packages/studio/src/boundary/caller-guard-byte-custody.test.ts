@@ -221,7 +221,7 @@ export const workflow = { id: "probe", name: "Probe", nodes: [{ id: "input", kin
     expect(requireEsm?.["marker"] === "require-esm" || typeof requireEsm?.["unsupported"] === "string").toBe(true);
   }, 120_000);
 
-  it("JSON data loads through import attributes, createRequire and a CommonJS dependency; a JSON file outside the roots stays refused", async () => {
+  it("JSON data loads through import attributes, createRequire and a CommonJS dependency; a JSON file outside the roots (symlink or ..) stays refused", async () => {
     if (!existsSync(path.join(DIST, "worker", "worker-main.js"))) throw new Error("SETUP_FAILURE: build @omega/studio (dist) for this exact tree first");
     const dir = scratch();
     const root = path.join(dir, "project");
@@ -254,6 +254,8 @@ try { record({ case: "outside-require", value: require("./outside.json").value }
 catch (error) { record({ case: "outside-require", refused: error?.code ?? null }); }
 try { record({ case: "outside-import", value: (await import("./outside.json", { with: { type: "json" } })).default.value }); }
 catch (error) { record({ case: "outside-import", refused: error?.code ?? null }); }
+try { record({ case: "outside-traversal", value: require("../outside/secret.json").value }); }
+catch (error) { record({ case: "outside-traversal", refused: error?.code ?? null }); }
 export const workflow = { id: "probe", name: "Probe", nodes: [{ id: "input", kind: "input" }], edges: [] };
 `);
     const projectRoot = realpathSync.native(root);
@@ -276,8 +278,8 @@ export const workflow = { id: "probe", name: "Probe", nodes: [{ id: "input", kin
     expect(rows).toContainEqual({ case: "cjs-dependency-package-json", value: "1.2.3" });
     expect(rows).toContainEqual({ case: "broken-json", name: "SyntaxError" });
     // The location rule still applies to JSON: a symlink that leaves the admitted roots is refused, and its content never loads.
-    for (const which of ["outside-require", "outside-import"]) {
-      expect(typeof rows.find((row) => row["case"] === which)?.["refused"], which).toBe("string");
+    for (const which of ["outside-require", "outside-import", "outside-traversal"]) {
+      expect(rows.find((row) => row["case"] === which), which).toEqual({ case: which, refused: "POLICY_DENIED" });
     }
     expect(report).not.toContain("OUTSIDE-ROOTS");
   }, 120_000);
