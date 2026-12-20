@@ -189,6 +189,7 @@ describe("a reply cut mid-stream after it was painted", () => {
     const frame = f.lastFrame() ?? "";
     expect(frame).not.toContain(PARTIAL);
     expect(occurrences(frame, FULL)).toBe(1);
+    expect(frame).toContain(NOTICE);
     // One plain notice says what happened; no blank row, no cut-off marker on the replaced reply.
     const system = f.c.messages.filter((m) => m.role === "system");
     expect(system.filter((m) => m.text.includes(NOTICE))).toHaveLength(1);
@@ -228,6 +229,25 @@ describe("a reply cut mid-stream after it was painted", () => {
     expect(frame).toContain("Not run: the connection dropped");
     expect(frame).not.toContain("did not produce a result before the turn ended");
     expect(occurrences(frame, FULL)).toBe(1);
+    // Narration the cut attempt settled above its tool card stays on screen once (it cannot be taken back).
+    expect(occurrences(frame, PARTIAL)).toBe(1);
+
+    // Neither the cut text nor the tool call that never ran reaches the next request or the saved session.
+    f.controller.submit("and then?");
+    await vi.waitFor(() => expect(f.provider.chatRequests).toHaveLength(3), { timeout: 15_000 });
+    await vi.waitFor(
+      () => expect(f.c.status.filter((s) => s.settledTurn).length).toBeGreaterThanOrEqual(2),
+      {
+        timeout: 20_000,
+      },
+    );
+    const next = JSON.stringify(f.provider.chatRequests[2]!.messages);
+    expect(next).toContain("and then?");
+    expect(next).not.toContain("cut-read");
+    expect(next).not.toContain(PARTIAL);
+    const transcript = JSON.stringify(await f.controller.loadSessionTranscript!("cut"));
+    expect(transcript).not.toContain("cut-read");
+    expect(transcript).not.toContain(PARTIAL);
   }, 60_000);
 
   it("is not resent when the user turned retries off", async () => {
