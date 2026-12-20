@@ -1,5 +1,5 @@
 import { mkdtemp } from "node:fs/promises";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -34,7 +34,7 @@ import {
 //     cross-instance sequence invariant) + get-not-found negative.
 //   - openDatabase / setupMemorySchema: the idempotent org_id ALTER TABLE
 //     migration applies cleanly on a brand-new DB (CREATE already has the column)
-//     AND when reopening an existing file.
+//     AND when reopening an existing file, without leaving migration copies behind.
 //   - SqliteDurableRunStore.claim: status-guard atomicity for a terminal run.
 //
 // All deterministic, no model spend, no docker, never touches .omega/.
@@ -417,7 +417,7 @@ describe("SqliteMemoryStore rows with a scope outside the six names", () => {
 });
 
 describe("openDatabase schema + migration", () => {
-  it("upgrades the legacy memory schema transactionally and leaves a recoverable backup", async () => {
+  it("upgrades the legacy memory schema transactionally and removes its temporary backup", async () => {
     const dbPath = await tempDbPath("omega-sqlite-legacy-");
     const raw = createLegacyMemoryDb(dbPath);
     raw.close();
@@ -435,16 +435,17 @@ describe("openDatabase schema + migration", () => {
     expect(columns.map((column) => column.name)).toEqual(expect.arrayContaining(["org_id", "record_json"]));
     expect(operations.map((column) => column.name)).toEqual(expect.arrayContaining(["restore_carried", "logged_org"]));
     expect(version.user_version).toBe(4);
-    expect(existsSync(`${dbPath}.pre-migration`)).toBe(true);
+    // Migration backups are temporary and must not retain erased-record text after open succeeds.
+    expect(existsSync(`${dbPath}.pre-migration`)).toBe(false);
   });
 
-  it("fails closed on a locked legacy file and does not add migration columns", async () => {
+  it("fails closed on a locked legacy file without creating a migration copy", async () => {
     const dbPath = await tempDbPath("omega-sqlite-locked-");
     const raw = createLegacyMemoryDb(dbPath);
     raw.exec("BEGIN IMMEDIATE;");
 
-    await expect(SqliteMemoryStore.open(dbPath, { timeoutMs: 0 })).rejects.toThrow(/recoverable backup: .*\.pre-migration/);
-    expect(existsSync(`${dbPath}.pre-migration`)).toBe(true);
+    await expect(SqliteMemoryStore.open(dbPath, { timeoutMs: 0 })).rejects.toThrow(/database is locked|SQLITE_BUSY/i);
+    expect(existsSync(`${dbPath}.pre-migration`)).toBe(false);
     raw.exec("ROLLBACK;");
     raw.close();
 
@@ -454,21 +455,22 @@ describe("openDatabase schema + migration", () => {
     expect(columns.map((column) => column.name)).not.toContain("org_id");
   });
 
-  it("restores the source unchanged when a migration version is unsupported", async () => {
+  it("leaves the source unchanged when a migration version is unsupported", async () => {
     const dbPath = await tempDbPath("omega-sqlite-fail-closed-");
     const raw = createLegacyMemoryDb(dbPath);
     raw.exec("PRAGMA user_version = 99;");
     raw.close();
-    const before = readFileSync(dbPath);
-
-    await expect(SqliteMemoryStore.open(dbPath)).rejects.toThrow(/recoverable backup: .*\.pre-migration.*source restored unchanged/);
-    expect(readFileSync(dbPath)).toEqual(before);
-    expect(existsSync(`${dbPath}.pre-migration`)).toBe(true);
+    await expect(SqliteMemoryStore.open(dbPath)).rejects.toThrow(/Unsupported omega memory schema version: 99/);
+    expect(existsSync(`${dbPath}.pre-migration`)).toBe(false);
 
     const check = new DatabaseSync(dbPath);
     const columns = check.prepare("PRAGMA table_info(omega_memory)").all() as Array<{ name: string }>;
+    const version = check.prepare("PRAGMA user_version").get() as { user_version: number };
+    const legacy = check.prepare("SELECT content FROM omega_memory WHERE id = ?").get("legacy-1") as { content: string };
     check.close();
     expect(columns.map((column) => column.name)).not.toContain("org_id");
+    expect(version.user_version).toBe(99);
+    expect(legacy.content).toBe("legacy memory survives migration");
   });
 
   it("applies the idempotent org_id ALTER TABLE backfill on a fresh DB AND on reopen", async () => {
