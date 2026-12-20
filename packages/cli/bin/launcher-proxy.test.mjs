@@ -101,7 +101,6 @@ test("the source launcher re-execs once and preserves the launcher argv", {
   }
 });
 
-
 test("does not duplicate terminal SIGINT through the re-exec wrapper", {
   skip: !nodeSupportsEnvProxy(process.versions.node),
 }, async () => {
@@ -136,7 +135,10 @@ test("does not duplicate terminal SIGINT through the re-exec wrapper", {
   child.stderr.on("data", (chunk) => (stderr += chunk));
   try {
     await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`signal probe did not become ready: ${stderr}`)), 1000);
+      const timer = setTimeout(
+        () => reject(new Error(`signal probe did not become ready: ${stderr}`)),
+        1000,
+      );
       child.stdout.on("data", (chunk) => {
         if (chunk.includes("ready\n")) {
           clearTimeout(timer);
