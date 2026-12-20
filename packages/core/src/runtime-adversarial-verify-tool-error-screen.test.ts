@@ -120,6 +120,13 @@ describe("adversarial verifier evidence for a failed tool call", () => {
     expect(observedError(evidence)).toContain(JSON.stringify(modelRead.error).slice(0, 60));
   });
 
+  it("a generic tool's error reaches the model unchanged when the screen is disabled", async () => {
+    const { evidence, modelRead } = await verifyRun(throwingTool("inspect_status", { readOnly: true }), { screenUntrustedToolResults: false });
+    expect(modelRead).toEqual({ ok: false, error: THROWN });
+    expect(modelRead.untrustedContent).toBeUndefined();
+    expect(observedError(evidence)).toBe(`error=${JSON.stringify(THROWN)} output=null`);
+  });
+
   it("a screened tool that opted out of the screen reaches the verifier as the tool threw it", async () => {
     const tool = optOutUntrustedResultScreen(throwingTool("read_page", { readOnly: true, provenance: { kind: "mcp" } }));
     const { evidence, modelRead } = await verifyRun(tool, { redactToolResultSecrets: false });

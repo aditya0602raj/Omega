@@ -400,9 +400,15 @@ export function screenToolErrorAtSource<E extends Error>(tool: ToolDefinition | 
  * counted by the secret screen. An error whose message changed after that screen (a `toolErrors` callback that edits
  * it) is screened here. The trace keeps its own redaction ({@link toolErrorForTrace}).
  */
-export function projectToolErrorForModel(tool: ToolDefinition | undefined, result: ToolResult): ToolResultProjection {
+export function projectToolErrorForModel(
+  tool: ToolDefinition | undefined,
+  result: ToolResult,
+  /** `screenUntrusted: false` skips the untrusted-result screen for failed calls too. */
+  options?: { readonly screenUntrusted?: boolean }
+): ToolResultProjection {
   // A result the run keeps with the raised text (`toolResultAsRaised`): the model reads the text the screen left.
   const value: JsonValue = { ok: false, error: toolResultModelError(result) ?? result.error ?? "tool returned an error result" };
+  if (options?.screenUntrusted === false) return { value };
   const source = sourceScreened(toolResultFailure(result));
   if (source === undefined) return screenUntrustedProjection(tool, value);
   if (source.envelope === null) return { value };
