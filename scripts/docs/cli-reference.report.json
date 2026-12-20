@@ -825,7 +825,7 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [
-        "omega agent-mailbox open --objective \"...\" [--participant main:agent:main --participant worker:agent:worker] [--worker agent:worker] [--max-pending 10] [--allowed-intent delegation ...] [--claim-lease-ms 300000] [--max-attempts 3] [--require-ack|--no-require-ack] [--policy-metadata-json '{...}'] [--store .omega/agent-mailboxes.json] [--json]",
+        "omega agent-mailbox open --objective \"...\" [--participant main:agent:main --participant worker:agent:worker] [--worker agent:worker] [--peer-edge agent:main->agent:worker] [--max-pending 10] [--allowed-intent delegation ...] [--claim-lease-ms 300000] [--max-attempts 3] [--require-ack|--no-require-ack] [--policy-metadata-json '{...}'] [--store .omega/agent-mailboxes.json] [--json]",
         "omega agent-mailbox send <sessionId> --from agent:main --to agent:worker --intent delegation --content \"...\" [--thread-id work-1] [--store .omega/agent-mailboxes.json] [--json]",
         "omega agent-mailbox ack <deliveryId> --by agent:worker [--status handled|blocked|failed] [--summary \"...\"] [--evidence-ref ref] [--takeover-reason \"...\"] [--store .omega/agent-mailboxes.json] [--json]"
       ],

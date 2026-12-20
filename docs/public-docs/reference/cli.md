@@ -1142,7 +1142,7 @@ The message store that delegated workers and their supervisor use to exchange ta
 Aliases: `omega mailbox`, `omega mailboxes`, `omega agent-bus`.
 
 ```text
-omega agent-mailbox open --objective "..." [--participant main:agent:main --participant worker:agent:worker] [--worker agent:worker] [--max-pending 10] [--allowed-intent delegation ...] [--claim-lease-ms 300000] [--max-attempts 3] [--require-ack|--no-require-ack] [--policy-metadata-json '{...}'] [--store .omega/agent-mailboxes.json] [--json]
+omega agent-mailbox open --objective "..." [--participant main:agent:main --participant worker:agent:worker] [--worker agent:worker] [--peer-edge agent:main->agent:worker] [--max-pending 10] [--allowed-intent delegation ...] [--claim-lease-ms 300000] [--max-attempts 3] [--require-ack|--no-require-ack] [--policy-metadata-json '{...}'] [--store .omega/agent-mailboxes.json] [--json]
 omega agent-mailbox list [--store .omega/agent-mailboxes.json] [--status open] [--participant-id agent:worker] [--json]
 omega agent-mailbox get <sessionId> [--store .omega/agent-mailboxes.json] [--json]
 omega agent-mailbox send <sessionId> --from agent:main --to agent:worker --intent delegation --content "..." [--thread-id work-1] [--store .omega/agent-mailboxes.json] [--json]
