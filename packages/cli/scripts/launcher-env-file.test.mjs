@@ -69,10 +69,12 @@ describe("omega-launch.cjs --env-file and --env-file-if-exists handling", () => 
     const source = readFileSync(stubLauncher, "utf8");
     const firstLine = source.split(/\r?\n/, 1)[0] ?? "";
     expect(source.startsWith("#!/usr/bin/env node\n")).toBe(true);
-    // npm cmd-shim 9.0.2 and @zkochan/cmd-shim 9.0.8 must both resolve prog="node".
+    // npm cmd-shim 9.0.2 and @zkochan/cmd-shim 9.0.8 must both resolve prog="node". Their shebang
+    // patterns, matched against this one line with whitespace spelled [ \t] so that no two adjacent
+    // parts can match the same character.
     const npmCmdShim =
-      /^#!\s*(?:\/usr\/bin\/env\s+(?:-S\s+)?((?:[^ \t=]+=[^ \t=]+\s+)*))?([^ \t]+)(.*)$/;
-    const pnpmCmdShim = /^#!\s*(?:\/usr\/bin\/env(?:\s+-S\s*)?)?\s*([^ \t]+)(.*)$/;
+      /^#![ \t]*(?:\/usr\/bin\/env[ \t]+(?:-S[ \t]+)?((?:[^ \t=]+=[^ \t=]+[ \t]+)*))?([^ \t]+)(.*)$/;
+    const pnpmCmdShim = /^#![ \t]*(?:\/usr\/bin\/env(?:[ \t]+-S[ \t]*)?)?[ \t]*([^ \t]+)(.*)$/;
     expect(firstLine.match(npmCmdShim)?.[2]).toBe("node");
     expect(firstLine.match(pnpmCmdShim)?.[1]).toBe("node");
   });
