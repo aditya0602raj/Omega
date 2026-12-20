@@ -398,7 +398,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6710,
+      "valueCount": 6711,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -4713,6 +4713,7 @@
         "gaiaQuestionMatches",
         "gaiaQuestionScorer",
         "gatewayModel",
+        "gatewayRouteReadsImages",
         "gcsObjectStorageClient",
         "generateAgentBuildArtifacts",
         "generateCuriosityGoals",

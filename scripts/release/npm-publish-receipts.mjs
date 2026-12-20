@@ -251,6 +251,9 @@ export function validateNpmPublishReceipts(document, { distribution, versionPoli
     if (!policy)
       fail(`releases[${i}]: version ${rel.version} is not recorded in release/version-policy.json`);
     if (rel.tag !== `v${rel.version}`) fail(`releases[${i}]: tag must equal v${rel.version}`);
+    if (typeof rel.gitHead !== "string" || !HEX_40.test(rel.gitHead)) {
+      fail(`releases[${i}]: invalid 40-char gitHead ${String(rel.gitHead)}`);
+    }
     if (rel.gitHead !== policy.commit) {
       fail(
         `releases[${i}]: gitHead ${String(rel.gitHead)} does not match version-policy commit ${policy.commit}`,
@@ -262,7 +265,8 @@ export function validateNpmPublishReceipts(document, { distribution, versionPoli
     ) {
       fail(`releases[${i}]: invalid githubRelease ${String(rel.githubRelease)}`);
     }
-    if (!Array.isArray(rel.receipts)) fail(`releases[${i}]: receipts must be an array`);
+    if (!Array.isArray(rel.receipts) || rel.receipts.length === 0)
+      fail(`releases[${i}]: receipts must be a non-empty array`);
 
     const releasePackages = new Set();
     for (const [j, receipt] of rel.receipts.entries()) {
@@ -493,6 +497,9 @@ async function buildLiveReceiptsDocument(repoRoot, fetchImpl = fetch) {
           const workflowPath =
             decoded.predicate?.buildDefinition?.externalParameters?.workflow?.path;
           const invocationId = decoded.predicate?.runDetails?.metadata?.invocationId;
+          if (typeof attestedCommit !== "string" || !HEX_40.test(attestedCommit)) {
+            throw new Error(`${item.package}@${ver}: invalid SLSA gitCommit ${String(attestedCommit)}`);
+          }
           if (attestedCommit !== policy.commit) {
             throw new Error(
               `${item.package}@${ver}: SLSA gitCommit ${attestedCommit} != version-policy commit ${policy.commit}`,
@@ -529,6 +536,13 @@ async function buildLiveReceiptsDocument(repoRoot, fetchImpl = fetch) {
         return entry;
       }),
     );
+
+    const releaseCommits = new Set(receiptsForVersion.map((r) => r.gitHead));
+    if (releaseCommits.size !== 1) {
+      throw new Error(
+        `release ${ver}: expected a single consistent gitHead across packages, got ${[...releaseCommits].join(", ")}`,
+      );
+    }
 
     const githubRelease = githubTags
       ? githubTags.has(tag)
