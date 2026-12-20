@@ -549,9 +549,9 @@ export async function tryRunFastChatTui(
   const seed = readFastBootSeed(expandedArgs, env);
   if (hooks?.startUpdateNotice !== undefined) {
     hooks.startUpdateNotice(expandedArgs, seed.workspaceRoot, env);
-  } else {
-    void maybeShowChatUpdateNotice(expandedArgs, { workspace: seed.workspaceRoot, env });
   }
+  // The default notice starts after render() below: on newer Node an un-awaited import() reads and
+  // compiles update-command's module graph before returning, which would otherwise delay Frame 0.
   if (hooks?.renderBoot !== undefined) {
     process.exitCode = await hooks.renderBoot(expandedArgs, seed);
     return true;
@@ -604,6 +604,9 @@ export async function tryRunFastChatTui(
     { exitOnCtrlC: false },
   );
   unmountInstance = unmount;
+  if (hooks?.startUpdateNotice === undefined) {
+    void maybeShowChatUpdateNotice(expandedArgs, { workspace: seed.workspaceRoot, env });
+  }
 
   let exitCode = 0;
   try {
