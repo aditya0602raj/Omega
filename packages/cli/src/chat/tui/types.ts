@@ -42,6 +42,8 @@ export interface TuiToolCard {
   readonly diffTruncated?: boolean;
   /** Total line count of the full diff before truncation. */
   readonly diffTotalLines?: number;
+  /** Trusted controller-provided host where this tool executed. */
+  readonly executionTarget?: string;
 }
 
 export interface TuiCompactionSummary {
@@ -101,6 +103,8 @@ export interface TuiTool {
   /** Short human-readable result summary for compact transcript rows. */
   readonly summary?: string;
   readonly elapsedMs?: number;
+  /** Trusted controller-provided host where this tool executed. */
+  readonly executionTarget?: string;
 }
 
 export type TuiWorkflowMode = ChatWorkflowMode;
@@ -124,7 +128,7 @@ export interface TuiStatus {
   readonly vendor?: string;
   /**
    * True only when chat silently fell back to the offline echo provider because NOTHING requested a
-   * backend (no flag, no config, no login) — the HUD renders that as "no model — /login". An EXPLICIT
+   * backend (no flag, no config, no login) — the HUD renders that as "offline echo — /login". An EXPLICIT
    * `--backend echo` run keeps this false and shows "echo" honestly. Mirrors
    * `ChatBackendResolution.keylessFallback` (backend-resolution.ts).
    */
@@ -327,6 +331,8 @@ export interface TuiApprovalRequest extends K1DisplayCarrier {
   readonly command: string;
   /** Separate lane provenance, including legacy approvals; sanitize at paint, never join to command. */
   readonly origin?: string;
+  /** Trusted controller-provided host where this approval will execute. */
+  readonly executionTarget?: string;
   readonly risk: string;
   readonly factor?: string;
   /** Server or gate context that supplements the actionable command preview. */
