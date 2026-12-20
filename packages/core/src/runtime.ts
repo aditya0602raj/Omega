@@ -6200,6 +6200,7 @@ export class OmegaRuntime {
             }), () => ({
               response: {
                 content: response.content,
+                ...(response.reasoning !== undefined && response.reasoning.length > 0 ? { reasoning: response.reasoning } : {}),
                 ...(responseToolCalls(response, capturedResponseHandoffs) !== undefined ? { toolCalls: traceToolCalls(this.hostMiddleware, responseToolCalls(response, capturedResponseHandoffs)!) } : {})
               }
             }))
