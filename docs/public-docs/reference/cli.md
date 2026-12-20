@@ -174,9 +174,10 @@ Source: `omega help --all`.
 ### `omega login`
 
 ```text
-omega login <vendor> --api-key [--key <value>]  store a model API key (vendors: anthropic, openai, google, groq, openrouter, xai, deepseek, mistral, qwen,
-    moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova,
-    aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot, opencode; ollama and lmstudio are local model servers and need no key)
+omega login <vendor> --api-key [--key <value>]  store a model API key (vendors: anthropic, openai, openai-chatgpt, google, groq, openrouter, poe, xai,
+    deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, huggingface, baseten, nebius, upstage, ai21, siliconflow,
+    sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot, snowflake-cortex, opencode, azure, gitlab,
+    digitalocean; ollama and lmstudio are local model servers and need no key)
 omega login [--device | --api-key <key>] [--gateway-url <url>] [--json]
 omega login --provider <id> [options]
 omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]
