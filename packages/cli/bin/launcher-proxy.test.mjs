@@ -163,3 +163,39 @@ test("does not duplicate terminal SIGINT through the re-exec wrapper", {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("loads proxy variables from a leading env file before re-exec", {
+  skip: !nodeSupportsEnvProxy(process.versions.node),
+}, () => {
+  const root = mkdtempSync(path.join(tmpdir(), "omega-launcher-proxy-env-file-"));
+  const probe = path.join(root, "probe.mjs");
+  const envFile = path.join(root, "omega.env");
+  const env = withoutUseEnvProxy({
+    HTTPS_PROXY: "",
+    HTTP_PROXY: "",
+    https_proxy: "",
+    http_proxy: "",
+  });
+  for (const name of ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"]) delete env[name];
+  writeFileSync(envFile, "HTTPS_PROXY=http://127.0.0.1:9" + String.fromCharCode(10));
+  writeFileSync(
+    probe,
+    [
+      `import ${JSON.stringify(pathToFileURL(checkNode).href)};`,
+      "process.stdout.write(JSON.stringify({ execArgv: process.execArgv, argv: process.argv.slice(1), nodeUseEnvProxy: process.env.NODE_USE_ENV_PROXY, httpsProxy: process.env.HTTPS_PROXY }) + String.fromCharCode(10));",
+    ].join(String.fromCharCode(10)),
+  );
+  try {
+    const result = spawnSync(process.execPath, [probe, "--env-file", envFile, "--probe"], {
+      env,
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const observed = JSON.parse(result.stdout);
+    assert.equal(observed.nodeUseEnvProxy, "1");
+    assert.equal(observed.httpsProxy, "http://127.0.0.1:9");
+    assert.deepEqual(observed.argv, [probe, "--probe"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

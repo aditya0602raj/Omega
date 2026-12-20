@@ -1,3 +1,4 @@
+import { applyLeadingEnvFileFlags } from "./env-file.mjs";
 import { reexecWithEnvProxy } from "./launcher-proxy.mjs";
 
 // Shared by the source installer and package bin, before acquisition or runtime imports.
@@ -8,4 +9,5 @@ if (!(major > 22 || (major === 22 && minor >= 18))) {
   process.exit(1);
 }
 
+applyLeadingEnvFileFlags();
 await reexecWithEnvProxy();
