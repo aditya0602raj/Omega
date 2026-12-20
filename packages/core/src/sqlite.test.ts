@@ -506,6 +506,38 @@ describe("openDatabase schema + migration", () => {
     expect(existsSync(`${dbPath}.pre-migration`)).toBe(false);
   });
 
+  it("recreates memory indexes missing from an older unversioned store", async () => {
+    const dbPath = await tempDbPath("omega-sqlite-missing-indexes-");
+    const first = track(await SqliteMemoryStore.open(dbPath));
+    await first.put({ scope: "global", content: "indexed memory survives reopen", tags: [], importance: 0.5 });
+    first.close();
+    tracked.pop();
+
+    const raw = new DatabaseSync(dbPath);
+    raw.exec(`
+      PRAGMA user_version = 0;
+      DROP INDEX omega_memory_scope_session_idx;
+      DROP INDEX omega_memory_meta_source_session_idx;
+      DROP INDEX omega_memory_session_digest_idx;
+    `);
+    raw.close();
+
+    const reopened = track(await SqliteMemoryStore.open(dbPath));
+    expect(await reopened.list()).toEqual([expect.objectContaining({ content: "indexed memory survives reopen" })]);
+    reopened.close();
+    tracked.pop();
+
+    const check = new DatabaseSync(dbPath);
+    const indexes = check.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name IN (?, ?, ?) ORDER BY name")
+      .all("omega_memory_meta_source_session_idx", "omega_memory_scope_session_idx", "omega_memory_session_digest_idx") as Array<{ name: string }>;
+    check.close();
+    expect(indexes.map((index) => index.name)).toEqual([
+      "omega_memory_meta_source_session_idx",
+      "omega_memory_scope_session_idx",
+      "omega_memory_session_digest_idx"
+    ]);
+  });
+
   it("applies the idempotent org_id ALTER TABLE backfill on a fresh DB AND on reopen", async () => {
     // Fresh on-disk DB: CREATE TABLE already declares every current column, so
     // the versioned migration sees exact duplicate-column errors and ignores only

@@ -2601,6 +2601,10 @@ function hasSqliteColumn(db: SqliteDatabase, table: string, column: string): boo
   return db.prepare(`PRAGMA table_info(${table});`).all().some((entry) => String((entry as { name?: unknown }).name) === column);
 }
 
+function hasSqliteIndex(db: SqliteDatabase, index: string): boolean {
+  return db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get(index) !== undefined;
+}
+
 function memorySchemaMigrationNeeded(db: SqliteDatabase): boolean {
   const row = db.prepare("PRAGMA user_version;").get() as { user_version?: unknown } | undefined;
   const version = Number(row?.user_version ?? 0);
@@ -2610,9 +2614,19 @@ function memorySchemaMigrationNeeded(db: SqliteDatabase): boolean {
   const missingTables = requiredTables.some((name) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) === undefined);
   const missingColumns = !["org_id", "record_json"].every((column) => memoryColumns.has(column)) ||
     !["restore_carried", "logged_org"].every((column) => operationColumns.has(column));
-  // Pre-versioned databases already carrying all current tables and columns need no write-locking migration.
-  if (version === 0 && !missingTables && !missingColumns) return false;
-  return !Number.isInteger(version) || version < 0 || version > 4 || version !== 4 || missingTables || missingColumns;
+  const requiredIndexes = [
+    "omega_memory_scope_idx", "omega_memory_owner_idx", "omega_memory_workspace_idx", "omega_memory_agent_idx",
+    "omega_memory_session_idx", "omega_memory_scope_session_idx", "omega_memory_meta_session_idx",
+    "omega_memory_session_owner_idx", "omega_memory_kind_idx", "omega_memory_meta_source_session_idx",
+    "omega_memory_session_digest_idx", "omega_memory_blocks_scope_idx", "omega_memory_blocks_workspace_idx",
+    "omega_memory_blocks_owner_idx", "omega_memory_blocks_namespace_idx", "omega_memory_links_source_idx",
+    "omega_memory_links_target_idx", "omega_memory_links_kind_idx", "omega_memory_operations_kind_idx",
+    "omega_memory_operations_memory_idx", "omega_memory_operations_block_idx", "omega_memory_operations_link_idx"
+  ];
+  const missingIndexes = requiredIndexes.some((name) => !hasSqliteIndex(db, name));
+  // Pre-versioned databases already carrying all current tables, columns, and indexes need no write-locking migration.
+  if (version === 0 && !missingTables && !missingColumns && !missingIndexes) return false;
+  return !Number.isInteger(version) || version !== 4 || missingTables || missingColumns || missingIndexes;
 }
 
 function setupMemorySchema(db: SqliteDatabase, databasePath: string): void {
