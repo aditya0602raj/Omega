@@ -312,7 +312,7 @@ describe("untrusted tool-result screen (step 1)", () => {
     expect(screened.value.results[2].snippet).toBe(`Baking tips. ${PAYLOAD_SCREENED}. More tips.`);
   });
 
-  it("(i) the tool's projection runs first and the screen reads the projected value; a throwing projection is withheld unchanged", async () => {
+  it("(i) the tool's projection runs first and the screen reads the projected value; a throwing projection is withheld", async () => {
     await loadScreen();
     const projecting = builtIn("web_search", {
       projectResultForModel: (output: JsonValue) => ({ firstSnippet: (output as any).results[2].snippet })

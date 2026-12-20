@@ -72,8 +72,8 @@ export interface ToolResultProjection {
  * Applies the tool's `projectResultForModel`. A projection that throws fails closed: the model gets
  * `{ projectionFailed: true, error }` instead of the full result, because a projection often exists
  * to keep data away from the model. The `ToolResult` itself always keeps the full output. The projected value of every
- * non-opted-out tool is screened for prompt injection ({@link screenUntrustedToolResult}); recognised web and MCP tools
- * retain their source, while other tools use `undetermined`. A withheld projection is not screened.
+ * non-opted-out tool, including a projection-failure stub, is screened for prompt injection ({@link screenUntrustedToolResult});
+ * recognised web and MCP tools retain their source, while other tools use `undetermined`.
  */
 /** Compact plain-text shell projection used only when `rawStringToolResults` is enabled (e.g. chat). */
 function formatShellResultForModel(output: JsonValue): JsonValue {
@@ -106,13 +106,12 @@ export function projectToolResultForModel(
     value = tool.projectResultForModel(output);
   } catch (error) {
     const message = bound(redactSecretSpans(error instanceof Error ? error.message : String(error)), PROJECTION_ERROR_MAX_CHARS);
-    return {
-      value: {
-        projectionFailed: true,
-        error: `The tool's result projection failed, so the result is withheld: ${message}`
-      },
-      projectionError: message
+    const withheld: JsonValue = {
+      projectionFailed: true,
+      error: `The tool's result projection failed, so the result is withheld: ${message}`
     };
+    const screened = options?.screenUntrusted === false ? { value: withheld } : screenUntrustedProjection(tool, withheld);
+    return { ...screened, projectionError: message };
   }
   if (
     options?.rawStringToolResults === true &&
