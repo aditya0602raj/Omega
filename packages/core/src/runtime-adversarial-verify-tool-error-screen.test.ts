@@ -174,7 +174,7 @@ describe("adversarial verifier evidence for a failed tool call after a tool_resu
     expect(observedError(evidence)).toBe(`error=${JSON.stringify(WITHHELD)} output=null`);
   });
 
-  it("an unscreened tool's error with a secret reaches the verifier with the secret screened as before", async () => {
+  it("a generic tool's error with a secret reaches the verifier with the secret screened as before", async () => {
     const text = "inspect_status failed: retry with sk-" + "a1b2c3d4e5f6g7h8i9j0k1l2m3n4";
     const { evidence } = await verifyRun(throwingTool("inspect_status", { readOnly: true }, text));
     const screened = screenToolResultSecrets(text).value as string;
