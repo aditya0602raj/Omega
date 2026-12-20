@@ -1,9 +1,9 @@
 # Installation
 <!-- page: type=how-to status=ready backed-by=examples/docs/get-started/setup.test.ts -->
 
-Install Omega `v1.8.1` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source below.
+Install Omega `v1.8.2` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source below.
 
-## Quick install (GA `v1.8.1`)
+## Quick install (GA `v1.8.2`)
 
 <!-- verified-by: scripts/release/install-remote.test.mjs -->
 ```bash
@@ -23,7 +23,7 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 pip install omega-client
 
 # Prebuilt container images (GHCR)
-docker pull ghcr.io/future-agi/omega-server:1.8.1   # ghcr.io/future-agi/omega-*
+docker pull ghcr.io/future-agi/omega-server:1.8.2   # ghcr.io/future-agi/omega-*
 
 # Standalone GitHub Releases installer (SHA-256 verified; needs Node.js >=22.18.0 and exits non-zero without it or on download failure)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
@@ -149,7 +149,7 @@ Continue to the [Quickstart](quickstart.md).
 <!-- verified-by: scripts/pack-cli.test.mjs -->
 ```text title="pnpm pack:cli --out /tmp/packs (your paths differ)"
 
-> @future-agi/omega-workspace@1.8.1 pack:cli /home/me/omega
+> @future-agi/omega-workspace@1.8.2 pack:cli /home/me/omega
 > node scripts/pack-cli.mjs --out /tmp/packs
 
 pack-cli: step 1/4 (.) pnpm install --frozen-lockfile
@@ -157,8 +157,8 @@ pack-cli: step 2/4 (.) pnpm -r --sort build
 pack-cli: step 3/4 (.) node packages/cli/scripts/bundle.mjs
 pack-cli: step 4/4 (packages/cli/dist-bundle) npm pack --silent --pack-destination /tmp/packs
 pack-cli: the steps' output is in /tmp/packs/pack-cli.log
-CLI tarball: /tmp/packs/omega-cli-1.8.1.tgz
-npm install -g /tmp/packs/omega-cli-1.8.1.tgz
+CLI tarball: /tmp/packs/omega-cli-1.8.2.tgz
+npm install -g /tmp/packs/omega-cli-1.8.2.tgz
 ```
 
 ### One-command install
@@ -226,8 +226,8 @@ State writes, paid-cloud triggers and automatic contacts; the [environment varia
 | `~/.omega/registry-install-history.json` | `omega update`, on a copy installed from a package registry | The last five registry installs (package, version and the npm prefix that owns it), newest last; `omega update rollback` reads it. Readable only by you |
 | `~/.omega/update-check.json`, `~/.omega/auto-update.lock/owner.json`, `~/.omega/auto-update.log` | the update check and the background auto-update | When updates were last checked, the lock held while an auto-update runs, and npm's output from the last background update of a global npm install. A corrupt check file moves to `update-check.json.corrupt-<time>` |
 | `~/.omega/telemetry.json` | `omega telemetry on` / `off`, and CLI/TUI telemetry when enabled | Telemetry choice, notice state and an anonymous install ID, readable only by you |
-| `~/.omega/models-dev.json`, `~/.omega/model-list.json` | full-screen `omega chat`, `/model refresh` and `omega models refresh` | A cached copy of the models.dev model catalog, and the model ids each connected provider's own model list returned at the last refresh, with when each new id was first seen (`0600`). No key is stored in either |
-| `~/.omega/models.json` | `omega models add`, `edit`, `remove`, `import`, `hide`, `unhide` and `compaction`, `omega providers add --openai-compatible`, `discover` and `remove`, and chat's `/model add`, `/models import` and `/provider add` | The model registry overlay: added providers and models, hidden models and compaction settings, layered over the built-in catalog (`0600`). It holds no key, only an environment variable name or a stored account id. When the file there is `models.yaml` or `models.yml` instead, that one is read and edited; with `--project` the commands edit `<workspace>/.omega/models.json` |
+| `~/.omega/models-dev.json`, `~/.omega/model-list.json` | full-screen `omega chat`, `omega models` | Cached copies of the models.dev catalog and refreshed per-provider model lists (0600, model IDs and timestamps only) |
+| `~/.omega/models.json` | `omega models` overlay edits (and user-edited `models.yaml` / `models.yml`) | Global model-registry overlay merged underneath `<workspace>/.omega/models.json` (0600) |
 | `~/.omega/chat-input-history.jsonl` | full-screen `omega chat` | Lines you submit, trimmed, and drafts as typed; some lines are not saved. Secrets are included, without masking. When a chat trims the file, it keeps at most 1,000 entries and 4 MiB. Delete it with every chat closed to clear it. See [Input history](../chat/sessions-and-context.md#input-history) |
 | `~/.omega/tui-preferences.json`, `~/.omega/tui-keymap.json`, `~/.omega/chat-first-touch-hints.json`, `~/.omega/notify-settings.json` | full-screen `omega chat` | Display settings and the saved chat auto-compaction preference, key bindings, which first-use hints were shown, and notification settings. A notification-settings file that does not parse is moved to `notify-settings.json.corrupt-<time>` |
 | `~/.omega/live-sessions/<pid>.json` | `omega chat`, while it runs | One small file per running chat on this machine: its folder, session id, state, cost so far and pending approvals, which `omega sessions --live` and `/sessions live` list. It holds no prompt or reply text. The chat deletes its file when it exits, and a listing deletes the file of a chat that is no longer running |
@@ -243,7 +243,6 @@ State writes, paid-cloud triggers and automatic contacts; the [environment varia
 | `~/.omega/gateway.json`, `~/.omega/gateway-pairing.json`, `~/.omega/gateway-identity.json`, `~/.omega/gateway-salt` | `omega gateway connect`, `approve` and `disconnect` | For the managed gateway server, not stored under a profile: bot tokens and webhook secrets in plain text, readable only by you (treat it as a secret), pairing requests, linked identities, and the salt pairing codes are hashed with |
 | `~/.omega/gateway/<workspace>/<platform>-user-<id>-<digest>/` | `omega gateway`, when it admits more than one user | One directory per sender, created readable only by you, with every directory from `gateway/` down. The chat run for that sender keeps its session store (`chat-sessions.v2/`), memory store (`chat-memory.json` and the files beside it) and brain (`brain/`) there, so one user's chats do not reach another's. `<workspace>` is a digest of the working directory. With one allowed user the stores stay in `<workspace>/.omega/`. The bot refuses to start when `~/.omega/gateway` is inside the working directory |
 | `~/.omega/container-sandboxes/` | `@omega/core`'s container sandbox (`defineHarness` with `sandbox: "container"`) when no `baseDir` is set | One `omega-csbx-*` directory per sandbox workspace, and ownership records in `.omega-container-workspace-ownership/`. `OMEGA_HOME` does not move it |
-| Codex's `~/.codex/auth.json` (or `$CODEX_HOME/auth.json`), OpenCode's `~/.local/share/opencode/auth.json` (or `$XDG_DATA_HOME/opencode/auth.json`) | `omega login openai --reuse` and `omega login opencode --reuse`; a chat start on a reused Codex login | Read-only: the sign-in is copied into `~/.omega/connect.json`. The other tool's file is never written or refreshed |
 | Your git credential stores, such as `~/.config/git/credentials`, `~/.git-credentials`, `~/.ssh` and `~/.cargo/credentials` | Delegated work's review and merge git, on macOS | Read-only: the sandbox profile denies those paths to that git and the programs it starts. Nothing is written there. On Linux that git is refused instead |
 | `$XDG_CONFIG_HOME/omega/hub.json` (by default `~/.config/omega/hub.json`) | `omega hub login` | The Hub registry you logged in to and your token, readable only by you. Treat it as a secret |
 | `$XDG_CACHE_HOME/omega/hub/` (by default `~/.cache/omega/hub/`) | `omega hub add` and `omega hub run` with a `hub:` entry, and the `omega hub` commands that refresh the blocklist | Verified copies of Hub entries, one directory per digest; `refs.json`, which records the digest each registry reference resolved to, so `omega hub run` can find a verified copy without asking the registry; and `blocklist.json` |
@@ -295,7 +294,7 @@ Neither of the first two runs for `omega run`, `omega eval`, `omega workflow` or
 
 <details><summary>Source</summary>
 
-Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2377`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:771-819`, and the Homebrew and npm check and update: `packages/cli/src/update/package-manager-update.ts`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:182`; the 6-hour model-list refresh: `packages/cli/src/connect/model-list-refresh.ts:59`. Telemetry posture and opt-in: `packages/cli/src/chat/privacy-surface.ts:132-141`.
+Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2377`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:777-825`, and the Homebrew and npm check and update: `packages/cli/src/update/package-manager-update.ts`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:182`; the 6-hour model-list refresh: `packages/cli/src/connect/model-list-refresh.ts:59`. Telemetry posture and opt-in: `packages/cli/src/chat/privacy-surface.ts:132-141`.
 
 </details>
 

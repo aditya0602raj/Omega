@@ -131,6 +131,8 @@ Getting started:
 
 Build & run agents:
   omega init [dir]                       scaffold an agent project (spec, workflow, eval)
+  omega project export <archive> [--json]  export local chat state as a portable snapshot
+  omega project import <archive> [--json]  import a snapshot into the current workspace
   omega export --definition <omega-agent.json> --out <dir> [--json]  export an archive as a runnable project
   omega run --spec <file> --input "..."  run an agent spec
   omega validate --spec <file>           validate an agent spec
@@ -726,12 +728,13 @@ Source: `omega help --all`.
 
 ```text
 omega gateway --platform telegram --allow <userId> [--allow <userId>…]
-omega gateway <connect|approve|status|disconnect>   owner setup and pairing management
+omega gateway <connect|approve|status|disconnect|unpair>   owner setup and pairing management
 omega gateway connect <platform> --bot-token <token> [--webhook-secret <secret>] [--verify-token <t>] [--phone-number-id <id>]
 omega gateway disconnect <platform>
 omega gateway approve <CODE> [--account <id>]
 omega gateway status
 omega gateway list
+omega gateway unpair <platform> <user-id>
 ```
 
 Source: `omega help --all`.
@@ -1932,3 +1935,9 @@ omega runtime-session get <sessionId|recordId> --server http://127.0.0.1:8787 [-
 ```
 
 Source: `omega help --all`.
+
+## Internal and experimental commands
+
+The CLI also dispatches these families. They are benchmark, research and operator tooling that Omega's own development uses, and they are not part of the public command set: their flags, output and exit codes can change without notice. `omega <family> --help` prints one of them; `omega help --internal` lists them all.
+
+### `omega project`

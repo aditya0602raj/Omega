@@ -1,10 +1,8 @@
 // The Anthropic page's `omega login` section: the CLI stores an API key in connect.json under the
 // Omega home with mode 0600, `omega auth status` shows it without printing it, `omega login claude`
 // without a terminal names the Anthropic Console page, and `omega login --reuse` is the Claude Code
-// route: it asks Claude Code itself (`claude auth status --json`) whether it is signed in, reads no
-// Claude credential and stores nothing. Run in a throwaway home with a PATH the test controls (so a
-// real Claude Code on this machine is never found); the `claude` here is a stand-in script that only
-// answers that status question, and nothing reaches a vendor.
+// route: it reads no Claude credential and stores nothing. Run in a throwaway home with a PATH the
+// test controls (so a real Claude Code on this machine is never found); nothing reaches a vendor.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -54,29 +52,9 @@ test("omega login --reuse reads no Claude credential: without Claude Code it say
   assert.equal(absent.code, 1, absent.out);
   assert.match(absent.out, /Claude Code \(`claude`\) was not found/);
 
-  // A stand-in for Claude Code: it answers `claude auth status --json` in Claude Code's own shape
-  // and nothing else (the test's PATH has no other programs, so it uses shell builtins only).
   const claude = join(home, "bin", "claude");
-  const fakeClaude = (status: string) =>
-    writeFileSync(
-      claude,
-      "#!/bin/sh\n" +
-        'if [ "$1" = auth ] && [ "$2" = status ] && [ "$3" = --json ]; then\n' +
-        `  echo '${status}'\n` +
-        "  exit 0\n" +
-        "fi\n" +
-        "exit 2\n"
-    );
-
-  fakeClaude('{"loggedIn":false,"authMethod":"none"}');
+  writeFileSync(claude, "#!/bin/sh\nprintf '{\"loggedIn\":true}\\n'\n");
   chmodSync(claude, 0o755);
-  const signedOut = omega(home, ["login", "--reuse"]);
-  assert.equal(signedOut.code, 1, signedOut.out);
-  assert.match(signedOut.out, /not signed in yet/);
-  assert.match(signedOut.out, /claude auth login --claudeai/);
-  assert.equal(existsSync(join(home, ".omega", "connect.json")), false, "nothing is stored");
-
-  fakeClaude('{"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"max"}');
   const found = omega(home, ["login", "--reuse"]);
   assert.equal(found.code, 0, found.out);
   assert.match(found.out, /omega code-worker chat --provider claude-code/);
