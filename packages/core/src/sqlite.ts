@@ -2620,11 +2620,13 @@ function memorySchemaMigrationNeeded(db: SqliteDatabase): boolean {
   const version = Number(row?.user_version ?? 0);
   const memoryColumns = new Set(db.prepare("PRAGMA table_info(omega_memory);").all().map((entry) => String((entry as { name?: unknown }).name)));
   const operationColumns = new Set(db.prepare("PRAGMA table_info(omega_memory_operations);").all().map((entry) => String((entry as { name?: unknown }).name)));
+  const requiredTables = ["omega_memory", "omega_memory_blocks", "omega_memory_links", "omega_memory_operations", "omega_memory_tombstone_audit_ids"];
+  const missingTables = requiredTables.some((name) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) === undefined);
   const missingColumns = !["org_id", "record_json"].every((column) => memoryColumns.has(column)) ||
     !["restore_carried", "logged_org"].every((column) => operationColumns.has(column));
-  // Pre-versioned databases already carrying all current columns need no write-locking migration.
-  if (version === 0 && !missingColumns) return false;
-  return !Number.isInteger(version) || version < 0 || version > 4 || version !== 4 || missingColumns;
+  // Pre-versioned databases already carrying all current tables and columns need no write-locking migration.
+  if (version === 0 && !missingTables && !missingColumns) return false;
+  return !Number.isInteger(version) || version < 0 || version > 4 || version !== 4 || missingTables || missingColumns;
 }
 
 function setupMemorySchema(db: SqliteDatabase, databasePath: string): void {
