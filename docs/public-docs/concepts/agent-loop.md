@@ -87,10 +87,11 @@ system    Look up the order, then answer in one sentence.
 user      Where is order 42?
 assistant asks for lookup_order {"orderId":"42"}
 tool      {"orderId":"42","status":"shipped","eta":"Friday"}
+system    [FINAL RESPONSE REQUIRED] Tool execution has ended. Answer the user now from the evidence already in the conversation, and explicitly report any requested action whose tool did not run as not done. Do not call tools or leave the response empty.
 assistant Order 42 has shipped and should arrive on Friday.
 ```
 
-With `maxTurns: 1`, the second model call is the final one: the runtime sends it with `tool_choice: "none"` and a note telling the model to give its final answer in this call.
+With `maxTurns: 1`, the second model call is the final one: the runtime sends it with `tool_choice: "none"` and a note telling the model to give its final answer in this call. The note is a system message after the tool result. The `openai:` route keeps it in the conversation, as the `system` line before the answer shows; a route that does not keep turn hints sends it on that one call only.
 
 **Before the first call.** The runtime checks the agent contract: the model, every tool and every skill the agent names must be registered, or the run throws `Agent contract blocked` before any model call. It then builds the first messages: one system message (the instructions, then each skill's instructions, then recalled memory), any `history` you passed, and your input.
 

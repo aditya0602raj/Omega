@@ -687,7 +687,7 @@ Against recorded replies, the `note` lines show it in request 2:
 note: request 2 tool_choice not set
 note: request 2 adds user "No flights found. Suggest a nearby airport instead."
 finalize: request 2 tool_choice "none"
-finalize: request 2 system prompt adds [FINAL RESPONSE REQUIRED]
+finalize: request 2 adds a developer message: [FINAL RESPONSE REQUIRED]
 ```
 
 [Events and hooks](events-and-hooks.md#change-the-run-from-ontoolresult) runs it, and [Approvals and human in the loop](approvals-and-hitl-durable.md#pre-action-authorizers) covers the two gates.

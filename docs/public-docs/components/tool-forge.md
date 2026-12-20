@@ -693,7 +693,7 @@ skill: forge_tool  mastery 0.50 ·  (1✓/1✗)
 skill: p95_latency  mastery 0.75 ·  (2✓/0✗)
 ```
 
-The refused `page_oncall` did not reach the tool writer. Both agents' calls to `p95_latency` are in the shared health ledger. The reviewer's first request carried the caution learned from the analyst's failed call:
+The refused `page_oncall` did not reach the tool writer. Both agents' calls to `p95_latency` are in the shared health ledger. The reviewer's first request carried the caution learned from the analyst's failed call, as a `developer` message after its instructions:
 
 <!-- model-view -->
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/tool-forge/team-builds-tools-model-view.ts -->
@@ -701,7 +701,7 @@ The refused `page_oncall` did not reach the tool writer. Both agents' calls to `
 tools: fetch_latency, p95_latency
 system:
   Recheck latency claims with your tools. Do not write code.
-
+developer:
   [TOOL-SKILL] "fetch_latency" tends to FAIL on args `{"service":"checkout-api"}` (success ~50% over 2 calls). Reconsider the arguments before calling it again. Learned fix: PITFALL: In scenario 'using fetch_latency', calling 'fetch_latency' with args {"argsKey":"{\"service\":\"checkout-api\"}"} FAILED. A later call with args {"argsKey":"{\"service\":\"checkout\"}"} SUCCEEDED. Avoid the failed pattern.
 ```
 
