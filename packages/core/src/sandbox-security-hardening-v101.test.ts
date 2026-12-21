@@ -1003,6 +1003,7 @@ describe("operation-aware local Git discard risk", () => {
       "git -C sub restore $'-qS\\x00s' --worktree .",
       "git restore $'-S\\c@s' -W .",
       "git restore $'-S\\c`s' -W .",
+      "git restore $'-S\\c\u0905s' -W .",
       "git restore $'-S\\u0000s' -W .",
       "git restore $'-S\\U00000000s' -W .",
       "git restore $'-S\\400s' -W .",

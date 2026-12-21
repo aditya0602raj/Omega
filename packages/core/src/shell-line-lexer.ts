@@ -408,11 +408,13 @@ export function plainText(word: ShellWord): string | undefined {
 const ANSI_C_SIMPLE: Readonly<Record<string, string>> = {
   a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\\": "\\", "'": "'", "\"": "\"", "?": "?"
 };
-const ANSI_C_CODE = /[0-7]{1,3}|x\{[0-9A-Fa-f]*\}?|x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|c\\\\?|c[^]/y;
+const ANSI_C_CODE = /[0-7]{1,3}|x\{[0-9A-Fa-f]*\}?|x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}/y;
+const UTF8 = new TextEncoder();
 
 /**
  * Decode the body of a `$'…'` string as Bash 5 does. Octal and hex escapes are bytes (`\400` and
- * `\x{100}` are NUL), `\x{…}` takes any number of digits, and `\c` takes a following `\\` whole.
+ * `\x{100}` are NUL), and `\x{…}` takes any number of digits. `\c` masks the next byte: it takes a
+ * following `\\` whole, and of a non-ASCII character its first UTF-8 byte, so `\c` before U+0905 is NUL.
  */
 function decodeAnsiC(body: string): string {
   let out = "";
@@ -421,6 +423,14 @@ function decodeAnsiC(body: string): string {
     if (body[i] !== "\\" || next === undefined) { out += body[i]; i += 1; continue; }
     const simple = ANSI_C_SIMPLE[next];
     if (simple !== undefined) { out += simple; i += 2; continue; }
+    if (next === "c" && i + 2 < body.length) {
+      const pair = body.startsWith("\\\\", i + 2);
+      const char = pair ? "\\" : String.fromCodePoint(body.codePointAt(i + 2)!);
+      const [lead = 0, ...rest] = UTF8.encode(char);
+      out += String.fromCharCode(lead === 0x3f ? 0x7f : lead & 0x1f, ...rest);
+      i += 2 + (pair ? 2 : char.length);
+      continue;
+    }
     ANSI_C_CODE.lastIndex = i + 1;
     const code = ANSI_C_CODE.exec(body)?.[0];
     if (code === undefined) { out += `\\${next}`; i += 2; continue; }
@@ -431,7 +441,6 @@ function decodeAnsiC(body: string): string {
 }
 
 function ansiCValue(code: string): number {
-  if (code[0] === "c") return code === "c?" ? 0x7f : code.charCodeAt(1) & 0x1f;
   if (/^[0-7]/.test(code)) return Number.parseInt(code, 8) & 0xff;
   const digits = code.slice(1).replace(/[{}]/g, "");
   // Bash keeps the low byte of a hex value, which is its last two digits.

@@ -67,6 +67,7 @@ describe("shell-line guard — a denylisted program anywhere in the line is refu
     ["$'\\x72m' notes.txt", "rm"],
     ["$'r\\0x'm notes.txt", "rm"],
     ["$'\\x{72}m' notes.txt", "rm"],
+    ["$'r\\c\u0905x'm notes.txt", "rm"],
     ["echo $'\\c'; rm notes.txt", "rm"],
     ["(rm notes.txt)", "rm"],
     ["{ rm notes.txt; }", "rm"],
