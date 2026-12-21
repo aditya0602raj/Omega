@@ -340,40 +340,29 @@ function firstGitPositional(args: readonly string[]): string | undefined {
   return undefined;
 }
 
+/** The only options a staged-only `git restore` may carry, each written alone. */
+const GIT_RESTORE_STAGED_ONLY_OPTIONS: ReadonlySet<string> = new Set(["-S", "--staged", "-q", "--quiet"]);
+
 /**
- * Whether `git restore` touches only the index. Parses the way Git does: a short cluster ends at `-s`
- * (the rest is its tree-ish), value options consume the next word, and words after `--` or
- * `--end-of-options` are pathspecs, so `-sSTABLE`, `-s -S`, `-- -S` or `--end-of-options -S` never
- * read as `-S`. `--staged` stays exact, so abbreviations rate high. `exact` says, per word, that the
- * shell passes it to Git as read. Every word before the pathspecs must be exact: an expansion or glob
- * (`$X`, `$(…)`, `{a,b}`, `*`, `-?`) can turn into any flag, `--worktree` included. Without `exact`
- * (Git's argv is not fully known) nothing counts as staged-only.
+ * Whether `git restore` touches only the index. Only a direct, fully literal argv counts: every word up
+ * to the pathspecs is `exact` (the shell passes it to Git as read), and every option is `-S`, `--staged`,
+ * `-q` or `--quiet` written alone. Words after `--` or `--end-of-options` are pathspecs. Anything else
+ * (a cluster such as `-qS`, a value such as `-s X`, `-sX` or `--source=X`, an abbreviation, an expansion
+ * or a glob) is where a reader that is not Git can miss a `-W`/`--worktree`, so it counts as a full
+ * discard. Without `exact` (Git's argv is not fully known) nothing counts as staged-only.
  */
 function isGitRestoreStagedOnly(args: readonly string[], exact: readonly boolean[] | undefined): boolean {
+  if (exact === undefined) return false;
   let staged = false;
-  let worktree = false;
-  let end = args.length;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i]!;
-    if (arg === "--" || arg === "--end-of-options") {
-      end = i;
-      break;
-    }
-    if (arg.startsWith("--")) {
-      if (arg === "--staged") staged = true;
-      else if (hasGitLongFlagPrefix([arg], "--worktree", "--w")) worktree = true;
-      else if (!arg.includes("=") && (matchesLongFlagPrefix(arg, "--source", "--so") ||
-        matchesLongFlagPrefix(arg, "--conflict", "--c") || matchesLongFlagPrefix(arg, "--pathspec-from-file", "--pathspec-fr"))) i += 1;
-    } else if (arg.length > 1 && arg[0] === "-") {
-      const cluster = arg.slice(1);
-      const source = cluster.indexOf("s");
-      const flags = source >= 0 ? cluster.slice(0, source) : cluster;
-      if (flags.includes("S")) staged = true;
-      if (flags.includes("W")) worktree = true;
-      if (source === cluster.length - 1) i += 1;
-    }
+    if (exact[i] !== true) return false;
+    if (arg === "--" || arg === "--end-of-options") return staged;
+    if (!arg.startsWith("-")) continue;
+    if (!GIT_RESTORE_STAGED_ONLY_OPTIONS.has(arg)) return false;
+    staged ||= arg === "-S" || arg === "--staged";
   }
-  return staged && !worktree && exact !== undefined && exact.slice(0, end).every(Boolean);
+  return staged;
 }
 
 /**
@@ -412,7 +401,11 @@ function collectGitLocalDiscardHits(subcommand: string, args: readonly string[],
  * (`eval '…'`, `sh -c '…'` under `find`, `git submodule foreach '…'`), and an alias for Git.
  * A program word the shell expands (`$G restore .`) can be Git as well. Only a line that is one
  * plain `git` command shows Git's whole argv; anything else can add words
- * (`echo -W | xargs git restore -S .`) or redefine `git`, so it never counts as staged-only.
+ * (`echo -W | xargs git restore -S .`) or redefine `git`, so it never counts as staged-only. Nor does
+ * a line with a `$`, a backquote, a backslash, a `~`, a `;`, a `|`, a parenthesis, a control character
+ * or `&>`: they expand, start another command, or shells read them differently (`$'\' -W . #\''` is
+ * one word in Bash but `$\`, `-W`, `.` and a comment in dash, and `git restore . &>f --staged` runs
+ * `git restore .` in dash), so its words are never known for sure.
  */
 function classifyGitLocalOperationRisk(command: string): OmegaCommandRiskAssessment {
   let level: OmegaCommandRiskLevel = "low";
@@ -449,7 +442,8 @@ function classifyGitLocalOperationRisk(command: string): OmegaCommandRiskAssessm
     }
   };
   const commands = omegaShellCommandWords(command);
-  for (const entry of commands) scan(entry, commands.length === 1, 0);
+  const literal = !/[\0-\x08\n-\x1f\x7f$`\\~;|()]|&>/.test(command);
+  for (const entry of commands) scan(entry, literal && commands.length === 1, 0);
   return { level, factors: [...factors] };
 }
 

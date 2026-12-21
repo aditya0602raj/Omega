@@ -1068,20 +1068,48 @@ describe("operation-aware local Git discard risk", () => {
     }
   });
 
+  it("grants the staged-only exemption only to a direct, fully literal git restore", () => {
+    for (const command of [
+      // dash reads `:!$\`, `-W`, `.` and a comment, so Git restores the work tree too.
+      "git restore -S :!$'\\' -W . #\\''",
+      // dash ends the string at the second quote and then runs `git restore -W .`.
+      "git restore -S $'\\'; git restore -W . #'",
+      // dash backgrounds `git restore .`; only Bash reads `&>` as a redirect.
+      "git restore . &>/dev/null --staged",
+      "(git restore --staged a.txt)",
+      "git restore --staged 'a;b.txt'",
+      "git restore -S $'--' -W .",
+      "git restore -S $'-s\\0' -W .",
+      "HOME=-W git restore -S ~",
+      "git restore --staged $'file.ts'",
+      "git restore --staged -- \"$f\"",
+      "\\git restore --staged \"file.ts\"",
+      "git restore -S \\-\\- -W .",
+      "git restore -qS .",
+      "git restore -Sq file.ts",
+      "git restore -S -sSTABLE file.ts",
+      "git restore -Ss STABLE file.ts",
+      "git restore -S -s STABLE file.ts",
+      "git restore --staged --source STABLE file.ts",
+      "git restore --staged --source=HEAD -- file.ts",
+      "git restore --staged --no-progress file.ts"
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("git_destructive_local");
+    }
+  });
+
   it("keeps safe Git neighbors low", () => {
     for (const command of [
       "git restore --staged file.ts",
+      "git restore -q --staged file.ts",
+      "git restore --staged file.ts 2>&1",
+      "git -C sub restore -S --quiet -- a.txt \"b c.txt\"",
       "git restore --staged 'my file -W.ts'",
-      "git restore --staged $'my\\x20file.ts'",
-      "git restore -S -sSTABLE file.ts",
-      "git restore -Ss STABLE file.ts",
-      "git restore --staged --source STABLE file.ts",
-      "git restore --staged --source=HEAD -- file.ts",
-      "git restore --staged -- \"$f\"",
       "git restore --staged --end-of-options file.ts",
       "git restore --staged '*.ts'",
       "git restore --staged -- *.ts",
-      "\\git restore --staged \"file.ts\"",
       "git log --grep restore",
       "git commit -m 'restore the staged files'",
       "git branch -d merged",
