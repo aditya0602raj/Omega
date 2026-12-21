@@ -86,7 +86,7 @@ function llmsListings(site, index) {
   const listed = new Set();
   if (index === null) return listed;
 
-  // Section indexes llms.txt links outside code (llms-contract.mjs, OME-1058).
+  // Section indexes llms.txt links outside code (llms-contract.mjs).
   const linked = linkedSectionIndexes(index, site.baseUrl);
   for (const file of ["llms.txt", ...linked]) {
     const text = file === "llms.txt" ? index : site.file(file);

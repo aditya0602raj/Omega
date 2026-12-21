@@ -475,15 +475,24 @@ export interface ChatMcpInventory {
 
 export interface ChatMcpServerInventory {
   readonly name: string;
-  readonly transport: "stdio" | "http";
+  readonly transport: "stdio" | "http" | "sse" | "auto";
   readonly trusted: boolean;
-  readonly status: "configured" | "unavailable";
+  readonly enabled: boolean;
+  readonly status: "configured" | "unavailable" | "disabled";
+  readonly pluginId?: string;
   readonly tools: readonly string[];
   readonly outage?: ChatMcpToolOutage;
   readonly diagnostic?: {
     readonly status: ChatMcpBridgeDiagnostic["status"];
     readonly toolCount: number;
     readonly toolNames: readonly string[];
+    readonly error?: string;
+  };
+  readonly cachedDiagnostic?: {
+    readonly status: ChatMcpBridgeDiagnostic["status"];
+    readonly toolCount: number;
+    readonly toolNames: readonly string[];
+    readonly cached: true;
     readonly error?: string;
   };
   readonly config: {
@@ -532,7 +541,7 @@ export type ChatMcpLiveAction =
 
 export interface ChatMcpLiveServerReview {
   readonly name: string;
-  readonly transport: "stdio" | "http";
+  readonly transport: "stdio" | "http" | "sse" | "auto";
   readonly trusted: boolean;
   readonly status: "ok" | "unsupported" | "error";
   readonly bridgedTools: readonly string[];
@@ -934,27 +943,43 @@ export function buildMcpInventory(input: Omit<ChatMcpInventoryInput, "json"> & {
   const withheld = new Set([...outages.values()].flatMap(({ withheldTools }) => withheldTools));
   const toolNames = [...input.mcpToolNames].filter((name) => !withheld.has(name)).sort();
   const servers = input.mcpServers.map((server): ChatMcpServerInventory => {
-    const outage = outages.get(server.name);
+    const enabled = server.enabled !== false;
+    const outage = enabled ? outages.get(server.name) : undefined;
     const diagnostic = input.mcpDiagnostics?.find((entry) => entry.name === server.name);
-    const status = diagnostic !== undefined
-      ? diagnostic.status === "unavailable" ? "unavailable" as const : "configured" as const
-      : input.mcpNotes.some((note) => note.includes(`MCP server '${server.name}' unavailable`)) ? "unavailable" as const : "configured" as const;
+    const status = !enabled
+      ? "disabled" as const
+      : diagnostic !== undefined
+        ? diagnostic.status === "unavailable" ? "unavailable" as const : "configured" as const
+        : input.mcpNotes.some((note) => note.includes(`MCP server '${server.name}' unavailable`)) ? "unavailable" as const : "configured" as const;
     const envKeys = Object.keys(server.env ?? {}).sort();
     const headerNames = Object.keys(server.headers ?? {}).sort();
     const trusted = server.trusted === true;
-    const serverTools = diagnostic !== undefined
-      ? diagnostic.toolNames.filter((name) => !outage?.withheldTools.includes(name)).sort()
-      // REVIEW-23 — live tool names carry core's NORMALIZED prefix (server "café" → `caf__*`),
-      // so the fallback match must normalize too or exotic server names count zero tools.
-      : toolNames.filter((tool) => tool.startsWith(mcpServerToolPrefix(server.name)));
+    const serverTools = !enabled
+      ? []
+      : diagnostic !== undefined
+        ? diagnostic.toolNames.filter((name) => !outage?.withheldTools.includes(name)).sort()
+        // REVIEW-23 — live tool names carry core's NORMALIZED prefix (server "café" → `caf__*`),
+        // so the fallback match must normalize too or exotic server names count zero tools.
+        : toolNames.filter((tool) => tool.startsWith(mcpServerToolPrefix(server.name)));
     return {
       name: server.name,
-      transport: server.url !== undefined ? "http" : "stdio",
+      transport: server.url !== undefined ? (server.transport === "sse" || server.transport === "auto" ? server.transport : "http") : "stdio",
       trusted,
+      enabled,
       status,
+      ...(server.pluginId !== undefined ? { pluginId: server.pluginId } : {}),
       tools: serverTools,
       ...(outage === undefined ? {} : { outage }),
-      ...(diagnostic !== undefined ? {
+      ...(!enabled && diagnostic !== undefined ? {
+        cachedDiagnostic: {
+          status: diagnostic.status,
+          toolCount: diagnostic.toolCount,
+          toolNames: diagnostic.toolNames,
+          cached: true as const,
+          ...(diagnostic.error !== undefined ? { error: diagnostic.error } : {})
+        }
+      } : {}),
+      ...(enabled && diagnostic !== undefined ? {
         diagnostic: {
           status: diagnostic.status,
           toolCount: diagnostic.toolCount,
@@ -1135,6 +1160,7 @@ export interface ChatHealthSnapshotInput {
   readonly preactionDeny: boolean;
   readonly lastRunId: string | undefined;
   readonly lastTraceEvents: number;
+  readonly shellReadinessFailure?: ChatShellReadinessFailure;
   readonly realtime?: {
     readonly serverUrl?: string;
     readonly serverSource: "explicit" | "personal-process" | "attachment" | "none";
@@ -1203,6 +1229,12 @@ export interface ChatHealthSnapshot {
     readonly approvalGate: true;
     readonly preactionDeny: boolean;
   };
+  readonly shell?: {
+    readonly available: boolean;
+    readonly reason: string;
+    readonly recordedAt: string;
+    readonly hint: string;
+  };
   readonly backgroundTasks: {
     readonly running: number;
     readonly done: number;
@@ -1220,6 +1252,12 @@ export interface ChatHealthSnapshot {
     readonly notificationReceiptStatus?: string;
     readonly liveProbeCommand: string;
   };
+}
+
+export interface ChatShellReadinessFailure {
+  readonly reason: string;
+  readonly recordedAt: string;
+  readonly hint: string;
 }
 
 export function buildChatHealthSnapshot(input: ChatHealthSnapshotInput): ChatHealthSnapshot {
@@ -1240,6 +1278,9 @@ export function buildChatHealthSnapshot(input: ChatHealthSnapshotInput): ChatHea
   }
   if (backgroundTasks.stale > 0) {
     issues.push(`${backgroundTasks.stale} stale background task(s)`);
+  }
+  if (input.shellReadinessFailure !== undefined) {
+    issues.push(`shell degraded: ${input.shellReadinessFailure.reason}`);
   }
   const status = input.tools.length === 0
     ? "blocked"
@@ -1303,6 +1344,16 @@ export function buildChatHealthSnapshot(input: ChatHealthSnapshotInput): ChatHea
       approvalGate: true,
       preactionDeny: input.preactionDeny
     },
+    ...(input.shellReadinessFailure !== undefined
+      ? {
+          shell: {
+            available: false,
+            reason: input.shellReadinessFailure.reason,
+            recordedAt: input.shellReadinessFailure.recordedAt,
+            hint: input.shellReadinessFailure.hint
+          }
+        }
+      : {}),
     backgroundTasks,
     realtime: {
       serverSource: input.realtime?.serverSource ?? "none",
@@ -1347,6 +1398,12 @@ export function formatHealthStatus(health: ChatHealthSnapshot, json: boolean): s
     `    background      : ${health.backgroundTasks.running} running · ${health.backgroundTasks.done} done · ${health.backgroundTasks.failed} failed · ${health.backgroundTasks.stale} stale · ${health.backgroundTasks.cancelled} cancelled`,
     `    realtime        : ${realtime}`,
     `    permissions     : sandbox+approval on · preaction-deny ${health.permissions.preactionDeny ? "on" : "off"}`,
+    ...(health.shell !== undefined && !health.shell.available
+      ? [
+          `    shell           : degraded · ${health.shell.reason}`,
+          `    shell recovery  : ${health.shell.hint}`
+        ]
+      : []),
     "    issues:",
     issues,
     "    next            : /doctor --json · /debug --json · /why --json · /realtime --json",
@@ -2094,6 +2151,8 @@ export interface ChatConfigStatusInput {
   readonly sentinelTokenBudget?: number;
   readonly sentinelCostBudgetUsd?: number;
   readonly workflow?: ChatWorkflowCockpitSummary;
+  /** The model registry overlay's view for the active model (context window, compaction, files). */
+  readonly modelRegistry?: ChatModelRegistryConfigView;
 }
 
 export function formatConfigStatus(input: ChatConfigStatusInput): string {
@@ -2110,7 +2169,7 @@ export function formatConfigStatus(input: ChatConfigStatusInput): string {
     setupCompletedAt: input.config.setup?.completedAt,
     mcpServers: (input.config.mcpServers ?? []).map((server) => ({
       name: server.name,
-      transport: server.url !== undefined ? "http" : "stdio",
+      transport: server.url !== undefined ? (server.transport === "sse" || server.transport === "auto" ? server.transport : "http") : "stdio",
       trusted: server.trusted === true
     }))
   };
@@ -2129,7 +2188,8 @@ export function formatConfigStatus(input: ChatConfigStatusInput): string {
     budgets: {
       ...(input.sentinelTokenBudget !== undefined ? { token: input.sentinelTokenBudget } : {}),
       ...(input.sentinelCostBudgetUsd !== undefined ? { usd: input.sentinelCostBudgetUsd } : {})
-    }
+    },
+    ...(input.modelRegistry !== undefined ? { modelRegistry: input.modelRegistry } : {})
   };
   if (input.json) {
     return `${JSON.stringify({
@@ -2168,6 +2228,7 @@ export function formatConfigStatus(input: ChatConfigStatusInput): string {
     input.sentinelTokenBudget !== undefined || input.sentinelCostBudgetUsd !== undefined
       ? `    budgets            : ${input.sentinelTokenBudget !== undefined ? `${input.sentinelTokenBudget} tokens` : "no token budget"} · ${input.sentinelCostBudgetUsd !== undefined ? `$${input.sentinelCostBudgetUsd}` : "no USD budget"}`
       : "    budgets            : none configured",
+    ...(input.modelRegistry !== undefined ? formatModelRegistryConfigLines(input.modelRegistry) : []),
     ...(configuredLines.length > 0 ? ["    configured defaults:", ...configuredLines] : ["    configured defaults: none"]),
     ""
   ].join("\n");
@@ -2251,7 +2312,7 @@ export interface ChatPermissionsStatusInput {
   readonly workflow?: ChatWorkflowCockpitSummary;
   /** Test seam: the network-"none" host probes behind the receipt's `networkNone`. Unset, this host is asked. */
   readonly networkHost?: SandboxNetworkNoneHostInput;
-  /** Session-granted or contacted `web_fetch` / `web_fetch_many` egress hosts (OME-1577 AC3). */
+  /** Session-granted or contacted `web_fetch` / `web_fetch_many` egress hosts (AC3). */
   readonly egressHosts?: readonly string[];
   /** Source-tagged egress hosts (`session_grant`, `one_time_grant`, `env_allowlist`, `contacted`). */
   readonly egressHostEntries?: readonly EgressHostEntry[];
@@ -2273,7 +2334,7 @@ export function permissionModeHeadline(mode: ChatPermissionMode): string {
   }
 }
 
-/** OME-1579: the shell gate where this host gives chat's shell no Linux mount namespace (default and auto-edit modes). */
+/** the shell gate where this host gives chat's shell no Linux mount namespace (default and auto-edit modes). */
 export const UNCONFINED_SHELL_GATE = "every command asks: this host gives the shell no filesystem isolation (omega doctor sandbox)";
 
 function permissionGatesForMode(mode: ChatPermissionMode): {
@@ -2328,7 +2389,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     input.operator.extraReadDirs,
     input.networkHost !== undefined ? { networkHost: input.networkHost } : {}
   );
-  // OME-1579: without the mount namespace the approval gate holds back even a low-risk command, so say so.
+  // without the mount namespace the approval gate holds back even a low-risk command, so say so.
   const shellGate = (mode === "default" || mode === "auto-edit") && confinementReportUnconfined(confinement) ? UNCONFINED_SHELL_GATE : gates.shell;
   const envAllowlistedEgress = parseWebFetchAllowedDomains(input.env ?? process.env);
   const mergedEgress = new Map<string, Set<EgressHostSource>>();
@@ -2927,7 +2988,7 @@ export interface ChatContextSnapshotInput {
   readonly operator: ChatOperatorSnapshot;
 }
 
-/** OME-1135: the transcript's turns, under a symbol key so /context --json keeps its bytes; the human history line reads it. */
+/** the transcript's turns, under a symbol key so /context --json keeps its bytes; the human history line reads it. */
 export const CONTEXT_TRANSCRIPT_TURNS: unique symbol = Symbol("omega.context.transcriptTurns");
 
 export interface ChatContextSnapshot {
@@ -3076,14 +3137,14 @@ export function buildContextSnapshot(input: ChatContextSnapshotInput): ChatConte
 }
 
 /**
- * OME-70 (b): the memory blocks `/context` lists. `blocks: undefined` means the store has no `listBlocks` (or, with
+ * (b): the memory blocks `/context` lists. `blocks: undefined` means the store has no `listBlocks` (or, with
  * `error`, that reading them threw); omega chat pins no block into the model prompt, so each block reports `inPrompt: false`.
  */
 export interface ChatContextMemoryBlocks {
   readonly projectId: string;
   readonly blocks: readonly MemoryBlock[] | undefined;
   readonly error?: string;
-  /** OME-1160: present when the chat sends the project blocks each turn (or names what turned that off). */
+  /** present when the chat sends the project blocks each turn (or names what turned that off). */
   readonly send?: ChatMemoryBlockSendSetting;
 }
 
@@ -3096,7 +3157,7 @@ export interface ChatContextMemoryBlockView {
   readonly limit?: number;
   readonly content: string;
   readonly inPrompt: boolean;
-  /** OME-1160: the block's estimated tokens in the turn's prompt, when the chat sends blocks. */
+  /** the block's estimated tokens in the turn's prompt, when the chat sends blocks. */
   readonly tokens?: number;
 }
 
@@ -3165,7 +3226,7 @@ function escapeContextControlChars(value: string): string {
   return out;
 }
 
-/** The history line; after a fold it says, in turns, what is written out and what the summary holds (OME-1135). */
+/** The history line; after a fold it says, in turns, what is written out and what the summary holds. */
 function contextHistoryLine(snapshot: ChatContextSnapshot): string {
   const turns = snapshot[CONTEXT_TRANSCRIPT_TURNS];
   if (turns === undefined || turns.summaries === 0) {
@@ -3899,6 +3960,7 @@ export interface ChatDoctorStatusInput {
   readonly sessionStore: string;
   readonly backgroundTasks: readonly ChatStatusBackgroundTask[];
   readonly preactionDeny: boolean;
+  readonly shellReadinessFailure?: ChatShellReadinessFailure;
   readonly health?: ChatHealthSnapshot;
 }
 
@@ -3913,6 +3975,13 @@ export function formatDoctorStatus(input: ChatDoctorStatusInput): string {
     { name: "memory", ok: true, detail: input.memoryStore },
     { name: "sessions", ok: true, detail: input.sessionStore },
     { name: "permissions", ok: true, detail: input.preactionDeny ? "sandbox + approval + preaction-deny" : "sandbox + approval gate" },
+    ...(input.shellReadinessFailure !== undefined
+      ? [{
+          name: "shell",
+          ok: false,
+          detail: `degraded: ${input.shellReadinessFailure.reason} — ${input.shellReadinessFailure.hint}`
+        }]
+      : []),
     { name: "background", ok: true, detail: `${input.backgroundTasks.length} task(s) tracked` }
   ];
   const ok = checks.every((check) => check.ok) && input.health?.status !== "blocked";
@@ -4168,7 +4237,7 @@ function unpricedCostReason(cost: { readonly unpricedReasons?: readonly string[]
   return (cost.unpricedReasons?.length ?? 0) > 0 ? cost.unpricedReasons!.join("; ") : undefined;
 }
 
-// ---- OME-1160 (S4): /context when omega chat sends the project's blocks each turn ----
+// ---- (S4): /context when omega chat sends the project's blocks each turn ----
 import { planChatMemoryBlockSend, type ChatMemoryBlockSendSetting } from "./memory-block-send.js";
 
 function contextMemoryBlockSendViews(blocks: readonly MemoryBlock[], send: ChatMemoryBlockSendSetting): ChatContextMemoryBlockView[] {
@@ -4201,3 +4270,20 @@ function renderContextMemoryBlockSendLines(blocks: readonly MemoryBlock[], send:
     })
   ];
 }
+
+/** The `/config` lines for the model registry overlay: the window the status bar measures against, and compaction. */
+export function formatModelRegistryConfigLines(view: ChatModelRegistryConfigView): string[] {
+  const c = view.compaction;
+  const files = view.files.length === 0
+    ? "no models.json (omega models add · /model add)"
+    : view.files.map((file) => `${file.path}${file.errors > 0 ? ` (${file.errors} error(s), not applied: omega models validate)` : file.untrusted === true ? " (not applied: this folder is not trusted, /trust)" : ""}`).join(" + ");
+  return [
+    `    context window     : ${formatTokenCount(view.contextWindow)} tokens (${view.contextWindowSource === "overlay" ? "models.json" : "catalog"}) · omega models edit <id> --context <tokens> changes it`,
+    `    compaction         : auto-compact at ${c.autoCompactPercent}% (forecast ${c.forecastPercent}%) · ${c.strategy}${c.keepRecentTurns !== undefined ? ` · keep last ${c.keepRecentTurns} turns` : ""} · from ${c.source} · /compact <focus> folds now`,
+    `    model registry     : ${view.models} model(s), ${view.providers} provider(s), ${view.hidden} hidden · ${files}`
+  ];
+}
+
+// Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
+import type { ChatModelRegistryConfigView } from "./model-registry-config.js";
+import { formatTokenCount } from "../connect/model-registry-overlay.js";

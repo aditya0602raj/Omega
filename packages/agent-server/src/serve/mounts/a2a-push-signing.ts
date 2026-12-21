@@ -1,5 +1,5 @@
 import { createHash, createPublicKey, randomUUID, sign, verify } from "node:crypto";
-import { cardSigningKey, publicJwk } from "./a2a-card.js";
+import { cardSigningKey, cardSigningPublicJwks, publicJwk, warnIfEphemeralCardSigningKey } from "./a2a-card.js";
 
 export const PUSH_SIGNATURE_HEADER = "X-A2A-Notification-Signature";
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -16,20 +16,21 @@ const decode = (value: string): Buffer => {
 };
 
 /** Sign the exact wire body, not a parsed or reserialized representation. */
-export function signPushRequest(body: string, nowMs: number, key = cardSigningKey()): string {
+export function signPushRequest(body: string, nowMs: number, key?: ReturnType<typeof cardSigningKey>): string {
+  const activeKey = key ?? (() => { warnIfEphemeralCardSigningKey("push notification signing"); return cardSigningKey(); })();
   const iat = Math.floor(nowMs / 1000);
   if (typeof body !== "string" || !Number.isFinite(nowMs) || !Number.isSafeInteger(iat) || !Number.isSafeInteger(iat + 300) ||
-    key.privateKey.type !== "private" || key.privateKey.asymmetricKeyType !== "ed25519" || typeof key.kid !== "string" || !key.kid) {
+    activeKey.privateKey.type !== "private" || activeKey.privateKey.asymmetricKeyType !== "ed25519" || typeof activeKey.kid !== "string" || !activeKey.kid) {
     throw new TypeError("Invalid push signing input");
   }
-  const h = encode({ alg: "EdDSA", typ: "JWT", kid: key.kid });
+  const h = encode({ alg: "EdDSA", typ: "JWT", kid: activeKey.kid });
   const c = encode({ iat, exp: iat + 300, jti: randomUUID(), request_body_sha256: hash(body) });
   const input = `${h}.${c}`;
-  return `${input}.${sign(null, Buffer.from(input, "ascii"), key.privateKey).toString("base64url")}`;
+  return `${input}.${sign(null, Buffer.from(input, "ascii"), activeKey.privateKey).toString("base64url")}`;
 }
 
-export function pushJwks(key = cardSigningKey()): { keys: object[] } {
-  return { keys: [publicJwk(key)] };
+export function pushJwks(key?: ReturnType<typeof cardSigningKey>): { keys: object[] } {
+  return { keys: key !== undefined ? [publicJwk(key)] : cardSigningPublicJwks() };
 }
 
 type Verification = { ok: true } | { ok: false; reason: string };

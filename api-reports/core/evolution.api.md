@@ -2683,6 +2683,7 @@ interface LearningSignal {
     readonly source?: string;
     // (undocumented)
     readonly tags?: string[];
+    readonly taskInput?: string;
 }
 
 // @public (undocumented)
@@ -3045,6 +3046,7 @@ interface ModelRequest {
     readonly runtimeContinuation?: "adversarial_verify";
     readonly seed?: number;
     readonly signal?: AbortSignal;
+    readonly speed?: "fast" | "standard";
     readonly stop?: readonly string[];
     readonly temperature?: number;
     readonly thinkingBudget?: number;
@@ -3531,6 +3533,7 @@ interface OmegaAppOptions extends Omit<OmegaRuntimeOptions, "providers" | "tools
     readonly controller?: OmegaAppControllerOptions;
     readonly defaultAgent?: AgentId;
     readonly providers?: ProviderRegistry | readonly ModelProvider[];
+    readonly threadHistoryMode?: "summary" | "full";
     readonly threadMutations?: boolean;
     readonly threadStore?: ThreadStore;
     readonly tools?: ToolRegistry | readonly ToolDefinition[] | LiveToolSource;
@@ -4483,10 +4486,11 @@ interface RuntimeMiddleware {
         readonly output: RunOutput["content"];
     }>;
     readonly beforeModel?: (request: ModelRequest, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<ModelRequest | RuntimeMiddlewareModelLimit | RuntimeMiddlewareJump>;
-    readonly beforeTool?: (call: ToolCall, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<RuntimeMiddlewareToolCallEdit | RuntimeMiddlewareToolLimit>;
+    readonly beforeTool?: (call: ToolCall, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<RuntimeMiddlewareToolCallEdit | RuntimeMiddlewareToolLimit | RuntimeMiddlewareToolCallResult>;
+    readonly externalToolExecution?: boolean;
     readonly name: string;
     readonly wrapModelCall?: (request: ModelRequest, next: (request?: ModelRequest) => Promise<ModelResponse>, context: RuntimeMiddlewareContext) => Promise<ModelResponse>;
-    readonly wrapToolCall?: (call: ToolCall, next: (call?: RuntimeMiddlewareToolCallEdit) => Promise<ToolResult>, context: RuntimeMiddlewareContext) => Promise<ToolResult>;
+    readonly wrapToolCall?: (call: ToolCall, next: (call?: RuntimeMiddlewareToolCallEdit) => Promise<ToolResult>, context: RuntimeMiddlewareToolWrapContext) => Promise<ToolResult>;
     readonly wrapToolExecution?: (call: ToolCall, next: () => Promise<ToolResult>, context: RuntimeMiddlewareToolExecutionContext) => Promise<ToolResult>;
 }
 
@@ -4531,6 +4535,11 @@ interface RuntimeMiddlewareToolCallEdit {
 }
 
 // @public
+interface RuntimeMiddlewareToolCallResult {
+    readonly result: ToolResult;
+}
+
+// @public
 interface RuntimeMiddlewareToolExecutionContext extends RuntimeMiddlewareContext {
     readonly tool?: ToolDefinition;
 }
@@ -4549,6 +4558,11 @@ interface RuntimeMiddlewareToolResultContext extends RuntimeMiddlewareContext {
     readonly signal?: AbortSignal;
 }
 
+// @public
+interface RuntimeMiddlewareToolWrapContext extends RuntimeMiddlewareContext {
+    readonly declareToolExecuted?: () => void;
+}
+
 // @public (undocumented)
 interface RuntimeModelRetryOptions {
     readonly baseDelayMs?: number;
@@ -4557,6 +4571,7 @@ interface RuntimeModelRetryOptions {
     readonly maxDelayMs?: number;
     readonly maxRetries?: number;
     readonly random?: () => number;
+    readonly resendStreamCutAfterOutput?: boolean;
     readonly sleep?: (ms: number) => Promise<void>;
 }
 
@@ -5715,7 +5730,7 @@ type TraceEventKind =
 /** A tool-use behavior selected an answer; ordinary final-answer checks still decide acceptance. */
 | "tool.output.selected" | "context.rot.detected" | "tool.reliability.applied" | "tool.preaction.authorized" | "tool.syscall.authorized" | "agent.message.sent" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision" | "agent.ask.started" | "agent.ask.offered" | "agent.ask.finished" | "agent.ask.refused" | "agent.ask.not_sent" | "agent.ask.received" | "agent.ask.collect" | "agent.ask.collected" | "subagent.started" | "subagent.finished" | "subagent.failed" | "subagent.timed_out" | "subagent.cancelled" | "subagent.refused" | "subagent.session_persist_failed" | "learning.captured" | "memory.written" | "memory.write.rejected" | "memory.write.failed" | "memory.write.admitted" | "memory.write.retracted" | "guardrail.blocked" | "guardrail.redacted" | "guardrail.flagged" | "guardrail.unenforced"
 /** A parallel input check passed; data holds guardrailId, stage, severity and reason, not checked text. */
-| "guardrail.passed" | "eval.suite.started" | "eval.case.finished" | "eval.suite.finished" | "simulation.started" | "simulation.turn.finished" | "simulation.finished" | "optimization.started" | "optimization.candidate.finished" | "optimization.finished" | "optimization.generate.started" | "optimization.generate.round" | "optimization.generate.finished" | "workflow.started" | "workflow.checkpointed" | "workflow.step.started" | "workflow.step.retrying" | "workflow.step.waiting" | "workflow.step.finished" | "workflow.step.failed" | "workflow.model.stream" | "workflow.waiting" | "workflow.finished" | "workflow.failed" | "run.finished" | "run.failed" | "run.steer.delivered" | "run.steer.not_delivered" | "run.model_call_limit" | "run.middleware_end" | "run.middleware_jump" | "run.deadline_reached" | "voice.latency.governed" | "model.dual_process.routed" | "embodiment.recalled" | "embodiment.remembered" | "embodiment.exploration_proposed" | "tool_forge.proposed" | "tool_forge.adopted" | "tool_forge.name_conflict" | "tool_forge.offer_refused" | "context.assembled" | "context.reviewed" | "context.fresh_start" | "context.compacted" | "context.compaction_skipped" | "hook.failed" | "context.consolidated" | "context.escalated" | "context.admitted" | "curiosity.observed" | "foraging.researched" | "pressure.observed" | "goal_stack.snapshot_ignored" | "tool_skill.recalled" | "session.rewound" | "session.cleared";
+| "guardrail.passed" | "eval.suite.started" | "eval.case.finished" | "eval.suite.finished" | "simulation.started" | "simulation.turn.finished" | "simulation.finished" | "optimization.started" | "optimization.candidate.finished" | "optimization.finished" | "optimization.generate.started" | "optimization.generate.round" | "optimization.generate.finished" | "workflow.started" | "workflow.checkpointed" | "workflow.step.started" | "workflow.step.retrying" | "workflow.step.waiting" | "workflow.step.finished" | "workflow.step.failed" | "workflow.model.stream" | "workflow.waiting" | "workflow.finished" | "workflow.failed" | "run.finished" | "remote_a2a.conversation_evicted" | "run.failed" | "run.steer.delivered" | "run.steer.not_delivered" | "run.model_call_limit" | "run.middleware_end" | "run.middleware_jump" | "run.deadline_reached" | "voice.latency.governed" | "model.dual_process.routed" | "embodiment.recalled" | "embodiment.remembered" | "embodiment.exploration_proposed" | "tool_forge.proposed" | "tool_forge.adopted" | "tool_forge.name_conflict" | "tool_forge.offer_refused" | "context.assembled" | "context.reviewed" | "context.fresh_start" | "context.compacted" | "context.compaction_skipped" | "hook.failed" | "context.consolidated" | "context.escalated" | "context.admitted" | "curiosity.observed" | "foraging.researched" | "pressure.observed" | "goal_stack.snapshot_ignored" | "tool_skill.recalled" | "session.rewound" | "session.cleared";
 
 // @public (undocumented)
 interface TraceSink {

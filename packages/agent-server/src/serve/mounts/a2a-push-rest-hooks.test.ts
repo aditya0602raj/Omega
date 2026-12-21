@@ -239,7 +239,8 @@ describe("A2A independent push delivery hook", () => {
     f.change("succeeded", 2);
     await Promise.all(readers.map((reader) => reader.cancel()));
     await waitFor(() => delivery.posts.length === 2);
-    expect(f.connections()).toBe(1);
+    // One feed for the push scope and one front-wide wakeup feed shared by both stream subscribers, never one per reader.
+    expect(f.connections()).toBe(2);
     expect(delivery.posts.map((post) => post.body)).toEqual([artifactFrame, statusFrame("TASK_STATE_COMPLETED", 2)]);
   });
 
@@ -869,13 +870,36 @@ describe("A2A REST streaming mount hook", () => {
   it("disconnects without further reads, cancellation or another execution", async () => {
     const f = await fixture();
     const stream = await frames(await restStream(f, false, send()));
-    await stream.next(); await stream.cancel();
+    await stream.next();
+    // Let the front-wide change feed connect and its reconcile read land before the disconnect is measured.
+    await waitFor(() => f.connections() === 1 && f.seen.filter((item) => item.path === "/studio/v1/runs/r1").length >= 2);
+    await stream.cancel();
     const reads = f.seen.length;
     await new Promise<void>((resolve) => setTimeout(resolve, 1150));
     expect(f.seen).toHaveLength(reads);
     expect(f.seen.filter((item) => item.method === "POST").map((item) => item.path))
       .toEqual(["/studio/v1/threads", "/studio/v1/threads/t1/runs"]);
   });
+
+  it("wakes a stream with no push config from the front's change feed within 1 s and never polls while idle", async () => {
+    const f = await fixture();
+    const runReads = () => f.seen.filter((item) => item.path === "/studio/v1/runs/r1").length;
+    const stream = await frames(await restStream(f, true, {}));
+    expect((await stream.next()).task.status.state).toBe("TASK_STATE_WORKING");
+    await waitFor(() => f.connections() === 1 && runReads() >= 2);
+    const idleReads = runReads();
+    // Without the feed this would poll every 1-8 s; with it an idle task causes no reads.
+    await new Promise<void>((resolve) => setTimeout(resolve, 3000));
+    expect(runReads()).toBe(idleReads);
+    const changedAt = Date.now();
+    f.change("succeeded", 2);
+    const updates: unknown[] = [];
+    for (let frame = await stream.next(); frame !== undefined; frame = await stream.next()) updates.push(frame);
+    expect(Date.now() - changedAt).toBeLessThan(1000);
+    expect(updates.at(-1)).toMatchObject({ statusUpdate: { status: { state: "TASK_STATE_COMPLETED" } } });
+    // The feed closes with its last stream.
+    await waitFor(() => f.notices.size === 0);
+  }, 15_000);
 
   it("awaits REST frame backpressure and aborts the drain wait on its aggregate deadline", async () => {
     const f = await fixture(), deadline = new AbortController();

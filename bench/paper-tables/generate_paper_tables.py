@@ -178,7 +178,7 @@ def validate_and_resolve(manifest: dict) -> list[dict]:
 def render_markdown(manifest: dict, rows: list[dict], manifest_sha: str) -> str:
     label = manifest.get("label", "DEV / INTERNAL. No SOTA claim.")
     lines = [
-        f"# Generated Measured-Rows Tables ({manifest.get('generated_for', 'OME-332')})",
+        f"# Generated Measured-Rows Tables ({manifest.get('generated_for', 'omega-bench')})",
         "",
         f"> **Label:** {label}",
         f"> **Manifest SHA-256:** `{manifest_sha[:12]}` | **Verified Rows:** `{len(rows)}`",
@@ -234,7 +234,7 @@ def render_latex(manifest: dict, rows: list[dict], manifest_sha: str) -> str:
             r"\centering",
             r"\scriptsize",
             f"\\caption{{{escape_tex(paper)} verified measured rows ({label}).}}",
-            f"\\label{{tab:ome332-{re.sub(r'[^a-z0-9]+', '-', paper.lower()).strip('-')}}}",
+            f"\\label{{tab:ref332-{re.sub(r'[^a-z0-9]+', '-', paper.lower()).strip('-')}}}",
             r"\begin{tabularx}{\textwidth}{P{0.16\textwidth}P{0.20\textwidth}P{0.21\textwidth}YP{0.11\textwidth}l}",
             r"\toprule",
             r"Claim ID & Benchmark & Measured Result & Delta / CI / $p$ & Status & SHA-8 \\",
@@ -287,7 +287,7 @@ def main() -> None:
 
     ledger = {
         "schema": "omega.paper-tables-ledger.v1",
-        "generated_for": manifest.get("generated_for", "OME-332"),
+        "generated_for": manifest.get("generated_for", "omega-bench"),
         "label": manifest.get("label", "DEV / INTERNAL"),
         "manifest_sha256": manifest_sha,
         "verified_rows": len(rows),

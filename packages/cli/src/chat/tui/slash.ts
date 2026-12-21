@@ -23,7 +23,8 @@ import { sessionMutatingBackendSlash } from "./busy-input-policy.js";
 
 export type TuiSlashAction =
   | { readonly kind: "help" }
-  | { readonly kind: "modelPicker"; readonly query?: string }
+  | { readonly kind: "modelPicker"; readonly query?: string } | { readonly kind: "modelRegistry"; readonly argv: readonly string[] } // `/model add|edit|remove|import|…`, `/provider …`: the model registry overlay
+  | { readonly kind: "features"; readonly argv: readonly string[] }
   | { readonly kind: "onboarding" }
   /**
    * The view-only clear. `command` names what the user typed when it was not `/clear`: `/cls` is the
@@ -114,7 +115,8 @@ export interface TuiSlashCommandInfo {
 export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/help", summary: "see what you can do here", aliases: ["/?", "/commands"] },
   { name: "/new", summary: "start a fresh chat" },
-  { name: "/model", summary: "choose which AI model to use", aliases: ["/models"] },
+  { name: "/model", summary: "choose which AI model to use — /model add · edit · import · remove change ~/.omega/models.json", aliases: ["/models"] }, { name: "/provider", summary: "add or list model providers — /provider add (OpenAI-compatible URL) · list · discover · remove", aliases: ["/providers"] },
+  { name: "/features", summary: "list or toggle Omega features live — /features [list|show|set|reset]", aliases: ["/feature"] },
   // `/tour` is NOT an alias of /onboard (W1-11): it routes to the backend capability tour, whose
   // entry (name + real summary) comes from the command palette records. `/onboarding` is NOT an
   // alias either (finding 35): on every surface it is the backend setup STATUS view, never the wizard.
@@ -123,7 +125,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/verbose", summary: "show more or less detail in replies (also /details)", aliases: ["/details", "/verbosity"] },
   { name: "/resume", summary: "pick up a past conversation" },
   { name: "/continue", summary: "resume cancelled work, or pick a past conversation" },
-  { name: "/sessions", summary: "browse and resume past conversations" },
+  { name: "/sessions", summary: "browse and resume past conversations — /sessions live lists the chats running on this machine" },
   { name: "/stop", summary: "stop the current response", aliases: ["/cancel"] },
   { name: "/theme", summary: `switch theme — ${TUI_THEME_NAMES.join(" · ")}` },
   { name: "/skin", summary: `branding skin — /skin ${SKIN_NAMES.join("|")}` },
@@ -576,14 +578,17 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     // D12 — plausible names for the same action that used to dead-end at "(no output)". `/backend` and
     // `/modelswitch` are cross-vendor model/backend switches → the picker already switches across vendors.
     case "/backend":
-    case "/modelswitch": {
+    case "/modelswitch": case "/provider": case "/providers": {
       // Honor `--json` / receipt flags in fullscreen by passing through to the backend receipt handler
       // instead of swallowing `--json` and opening the interactive picker.
-      if (hasReceiptFlag(trimmed)) return { kind: "passthrough", text: trimmed };
+      const registryAction = modelRegistrySlashAction(token, slashArgWords(trimmed)); if (registryAction !== undefined) return registryAction; if (hasReceiptFlag(trimmed)) return { kind: "passthrough", text: trimmed };
       // `/model` opens the picker; `/model <name>` still opens it, but the App flags an unknown name first.
       const query = slashArgTail(trimmed);
       return query.length > 0 ? { kind: "modelPicker", query } : { kind: "modelPicker" };
     }
+    case "/features":
+    case "/feature":
+      return { kind: "features", argv: slashArgWords(trimmed) };
     // D12 — `/eff` is the natural short form of `/effort`; `/evidence` is the first-class concept whose real
     // path is `/release evidence`. Both used to dead-end; route them to the real backend command.
     case "/eff":
@@ -638,8 +643,11 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     case "/stop":
     case "/cancel":
       return { kind: "interrupt" };
-    case "/sessions":
-      return { kind: "sessions" };
+    case "/sessions": {
+      // `/sessions live` lists the chats running on this machine (the backend command); any other form opens the picker.
+      const words = slashArgWords(trimmed);
+      return words.length === 1 && words[0]!.toLowerCase() === "live" ? { kind: "passthrough", text: trimmed } : { kind: "sessions" };
+    }
     case "/resume":
     case "/continue": {
       // Finding 25 — the advertised `/resume <n|session-id>` form must work here too. It used to pass
@@ -1013,6 +1021,7 @@ export interface TuiSubmitHandlers {
   readonly help: () => void;
   /** Open the model picker; an unknown `/model <name>` is flagged before the picker opens. */
   readonly modelPicker: (query?: string) => void;
+  readonly features?: (argv: readonly string[]) => void;
   readonly onboarding: () => void;
   /** The view-only clear; `command` is `/cls` when that is what the user typed. */
   readonly clear: (command?: "/cls") => void;
@@ -1110,6 +1119,8 @@ export interface TuiSubmitHandlers {
   readonly migrate?: (argv: readonly string[]) => void;
   /** Open the live Gateway/MCP tool explorer (`/tools [query]`). */
   readonly tools?: (query?: string) => void;
+  /** `/model add|edit|remove|import|…` and `/provider …`: the model registry overlay (argv starts `models` or `providers`). */
+  readonly modelRegistry?: (argv: readonly string[]) => void;
   /** Phase MCP — `/mcp add …`: parse the args + write a real (gated) MCP server config. */
   readonly mcpAdd: (argv: readonly string[]) => void;
   /** MCP.4 — `/mcp reconnect [name]`: load a configured server's tools into THIS session (no restart). */
@@ -1145,6 +1156,13 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
   switch (action.kind) {
     case "help": handlers.help(); return "help";
     case "modelPicker": handlers.modelPicker(action.query); return "modelPicker";
+    case "features":
+      if (handlers.features !== undefined) {
+        handlers.features(action.argv);
+        return "features";
+      }
+      handlers.backendSlash(`/features${action.argv.length > 0 ? ` ${action.argv.join(" ")}` : ""}`);
+      return "passthrough";
     case "onboarding": handlers.onboarding(); return "onboarding";
     case "clear": handlers.clear(action.command); return "clear";
     case "newSession": if (handlers.newSession !== undefined) { handlers.newSession(action.command); } else { handlers.clear(); } return "newSession";
@@ -1191,6 +1209,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "subscribe": handlers.subscribe?.(); return "subscribe";
     case "migrate": handlers.migrate?.(action.argv); return "migrate";
     case "tools": handlers.tools?.(action.query); return "tools";
+    case "modelRegistry": if (handlers.modelRegistry !== undefined) { handlers.modelRegistry(action.argv); } else { handlers.backendSlash(`/${action.argv[0] === "models" ? "model" : "provider"} ${action.argv.slice(1).join(" ")}`); } return "modelRegistry";
     case "mcpAdd": handlers.mcpAdd(action.argv); return "mcpAdd";
     case "mcpReconnect": handlers.mcpReconnect(action.target); return "mcpReconnect";
     case "mcpToggle": handlers.mcpToggle?.(action.enable, action.target); return "mcpToggle";
@@ -1253,6 +1272,26 @@ export async function maintainerSlashTokens(): Promise<readonly string[]> {
       .map((token) => token.toLowerCase())
   )].sort();
   return cachedMaintainerTokens;
+}
+
+/**
+ * Every name the chat answers that no list offers: the maintainer commands (above) and the hidden external
+ * commands — the retired names (`/profile`, `/yolo`, …) and their aliases, which print one line naming the
+ * real way. The composer takes these as names Enter runs exactly as typed: a hidden `/profile` is never
+ * swapped for the listed `/profiles` it prefixes, and none of them shows "No command". Lazy + cached.
+ */
+let cachedUnlistedTokens: readonly string[] | undefined;
+export async function unlistedSlashTokens(): Promise<readonly string[]> {
+  if (cachedUnlistedTokens !== undefined) {
+    return cachedUnlistedTokens;
+  }
+  const { createExternalPlatformSlashCommands } = await import("../external-platform-surface.js");
+  // The factory only builds the command records here; nothing runs, so no surface input is needed.
+  const hidden = createExternalPlatformSlashCommands({} as never)
+    .filter((command) => command.hidden === true)
+    .flatMap((command) => [command.name, ...(command.aliases ?? [])]);
+  cachedUnlistedTokens = [...new Set([...(await maintainerSlashTokens()), ...hidden.map((token) => token.toLowerCase())])].sort();
+  return cachedUnlistedTokens;
 }
 
 /** All slash commands as {name, summary} — native + the full backend palette. Lazy + cached. */
@@ -1365,7 +1404,7 @@ function addNativeAliasEntries(entries: Map<string, TuiSlashCommandInfo>, entry:
 }
 
 /**
- * The full-screen TUI's own commands as the backend `/help` lists them (OME-2202). Fullscreen `/help all`
+ * The full-screen TUI's own commands as the backend `/help` lists them. Fullscreen `/help all`
  * and `/help <name>` run in the backend registry, which only knew the line-mode catalog: `/help /skin`
  * said "no commands matched" and `/help /stop` gave the line-mode usage. Each entry carries the usage,
  * category and effect this view uses, and its aliases.
@@ -1421,7 +1460,7 @@ function tuiNativeCommandCategory(name: string): ChatCommandCategory {
   if (["/sessions", "/resume", "/continue", "/new", "/clear", "/overview", "/exit"].includes(name)) {
     return "session";
   }
-  if (["/theme", "/skin", "/indicator", "/keys", "/vim", "/keymap", "/mode", "/verbose", "/motion", "/access"].includes(name)) {
+  if (["/theme", "/skin", "/indicator", "/keys", "/vim", "/keymap", "/mode", "/verbose", "/motion", "/access", "/features"].includes(name)) {
     return "operator";
   }
   if (name === "/mcp" || name === "/tools") {
@@ -1433,7 +1472,9 @@ function tuiNativeCommandCategory(name: string): ChatCommandCategory {
 function tuiNativeUsage(name: string): string {
   switch (name) {
     case "/model":
-      return "/model [model]";
+      return "/model [model|refresh]";
+    case "/features":
+      return "/features [list | show <key> | set <key> <value> | reset <key>]";
     case "/onboard":
       return "/onboard | /getstarted";
     case "/verbose":
@@ -1490,6 +1531,7 @@ function tuiNativeUsage(name: string): string {
 function tuiNativeAcceptsArgs(name: string): boolean {
   return [
     "/model",
+    "/features",
     "/verbose",
     "/theme",
     "/skin",
@@ -1608,4 +1650,26 @@ function isLineModeImportArgument(words: readonly string[]): boolean {
   const first = words[0];
   if (first === undefined) return false;
   return /[.\/\\~]/.test(first) || (words.length === 1 && first.toLowerCase() === "status");
+}
+
+/** `/model …` and `/models …` verbs that edit the model registry overlay instead of opening the picker. */
+export const TUI_MODEL_REGISTRY_VERBS = ["add", "edit", "remove", "rm", "import", "hide", "unhide", "show", "validate", "compaction"] as const;
+/** `/provider …` verbs (bare `/provider` lists). */
+export const TUI_PROVIDER_REGISTRY_VERBS = ["add", "list", "discover", "remove", "rm"] as const;
+
+/**
+ * `/model add …`, `/models import …` and the rest of the registry verbs, and every `/provider …` form, as a
+ * `modelRegistry` action; undefined for a `/model <query>` the picker answers.
+ */
+export function modelRegistrySlashAction(token: string, words: readonly string[]): TuiSlashAction | undefined {
+  const verb = words[0]?.toLowerCase();
+  if (token === "/provider" || token === "/providers") {
+    if (verb === undefined) return { kind: "modelRegistry", argv: ["providers", "list"] };
+    if ((TUI_PROVIDER_REGISTRY_VERBS as readonly string[]).includes(verb)) return { kind: "modelRegistry", argv: ["providers", verb, ...words.slice(1)] };
+    return { kind: "usage", command: "/provider", text: "/provider add [--openai-compatible <base-url>] | /provider list | /provider discover <id> | /provider remove <id>" };
+  }
+  if ((token === "/model" || token === "/models") && verb !== undefined && (TUI_MODEL_REGISTRY_VERBS as readonly string[]).includes(verb)) {
+    return { kind: "modelRegistry", argv: ["models", verb, ...words.slice(1)] };
+  }
+  return undefined;
 }

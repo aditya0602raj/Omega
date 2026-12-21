@@ -4,8 +4,8 @@
  * Readers never see internal tracker ids or the project's internal vocabulary (spec 0.7, 4.4, 5.3,
  * CR5.10). On every page except generated reference pages:
  *
- *   tracker-id       F, W, WD, TG, MA, DR, DT, PQ, PR, HA, WF, TOOL, MEM, EVAL, SDK, HOST, INT, WB, GATE
- *                    or OMEGA-QA, then `-` or `/`, then digits (`F-114`, `MA-02`, `CLI-WF-07`,
+ *   tracker-id       F, W, WD, TG, MA, DR, DT, PQ, PR, HA, WF, TOOL, MEM, EVAL, SDK, HOST, INT, WB, GATE,
+ *                    OME or OMEGA-QA, then `-` or `/`, then digits (`F-114`, `MA-02`, `CLI-WF-07`,
  *                    `OMEGA-QA-023`), anywhere in the
  *                    visible prose, inline code included. The history they carried goes to
  *                    help/changelog; open defects go to help/known-issues, where the id may sit in
@@ -25,7 +25,7 @@
 
 import { proseLines, stripInlineCode, stripLinkTargets } from "./_page.mjs";
 
-export const TRACKER_ID = /(?<!\w)(?:F|W|WD|TG|MA|DR|DT|PQ|PR|HA|WF|TOOL|MEM|EVAL|SDK|HOST|INT|WB|GATE|OMEGA-QA)[-/]\d+(?!\w)/g;
+export const TRACKER_ID = /(?<!\w)(?:F|W|WD|TG|MA|DR|DT|PQ|PR|HA|WF|TOOL|MEM|EVAL|SDK|HOST|INT|WB|GATE|OME|OMEGA-QA)[-/]\d+(?!\w)/g;
 
 export const PHRASES = [
   ["for this page", /for this page/g],

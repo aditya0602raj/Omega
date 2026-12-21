@@ -139,7 +139,7 @@ The test runs the tokenless call both ways and checks what the peer received.
 
 <details><summary>Source</summary>
 
-The card fetch, its cache and the headers on it (`packages/core/src/a2a-client.ts:939-1007`); headers merged into every request (`packages/core/src/a2a-client.ts:1929-1942`); the auth policy check and its refusal (`packages/core/src/a2a-client.ts:1966-1988`), off unless set (`packages/core/src/a2a-client.ts:3760-3771`); the HTTP error (`packages/core/src/a2a-client.ts:1644-1650`).
+The card fetch, its cache and the headers on it (`packages/core/src/a2a-client.ts:1012-1094`); headers merged into every request (`packages/core/src/a2a-client.ts:2037-2050`); the auth policy check and its refusal (`packages/core/src/a2a-client.ts:2074-2096`), off unless set (`packages/core/src/a2a-client.ts:3920-3931`); the HTTP error (`packages/core/src/a2a-client.ts:1752-1758`).
 
 </details>
 
@@ -170,7 +170,7 @@ A JSON-RPC error from the peer is thrown as `A2AClientError`, and so is an HTTP 
 
 <details><summary>Source</summary>
 
-`sendMessage` (`packages/core/src/a2a-client.ts:1068-1077`); the message it builds (`packages/core/src/a2a-client.ts:1807-1829`); the exchange it returns (`packages/core/src/a2a-client.ts:1762-1805`); JSON-RPC errors (`packages/core/src/a2a-client.ts:3692-3696`); a thrown tool error as `ok: false` (`packages/core/src/tools.ts:912-972`).
+`sendMessage` (`packages/core/src/a2a-client.ts:1155-1164`); the message it builds (`packages/core/src/a2a-client.ts:1915-1937`); the exchange it returns (`packages/core/src/a2a-client.ts:1870-1913`); JSON-RPC errors (`packages/core/src/a2a-client.ts:3852-3856`); a thrown tool error as `ok: false` (`packages/core/src/tools.ts:912-972`).
 
 </details>
 
@@ -275,7 +275,7 @@ The report's `recommendedStatus` is what to answer the sender: 202, or 401 when 
 
 <details><summary>Source</summary>
 
-`verifyA2APushNotification` (`packages/core/src/a2a-client.ts:2935-3009`); the payload shape (`packages/core/src/a2a-client.ts:3307-3343`); where the token is read (`packages/core/src/a2a-client.ts:3495-3504`); the command and its exit code (`packages/cli/src/a2a-command.ts:410-441`).
+`verifyA2APushNotification` (`packages/core/src/a2a-client.ts:3095-3169`); the payload shape (`packages/core/src/a2a-client.ts:3467-3503`); where the token is read (`packages/core/src/a2a-client.ts:3655-3664`); the command and its exit code (`packages/cli/src/a2a-command.ts:410-441`).
 
 </details>
 
@@ -292,7 +292,7 @@ The report's `recommendedStatus` is what to answer the sender: 202, or 401 when 
 
 <details><summary>Source</summary>
 
-The card URL (`packages/core/src/a2a-client.ts:2343-2358`); a card with no security passes unless authentication is required (`packages/core/src/a2a-client.ts:2470-2495`), and the object form of the policy (`packages/core/src/a2a-client.ts:3760-3771`).
+The card URL (`packages/core/src/a2a-client.ts:2451-2466`); a card with no security passes unless authentication is required (`packages/core/src/a2a-client.ts:2578-2603`), and the object form of the policy (`packages/core/src/a2a-client.ts:3920-3931`).
 
 </details>
 

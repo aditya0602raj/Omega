@@ -6,6 +6,8 @@ All notable changes to the Omega CLI are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-19
+
 ### Security
 - **The bundle never loads a package from the `@omega` npm scope.** That scope belongs to an
   unrelated third party. The bundle's startup pre-warm passed its two package names through a
@@ -29,12 +31,12 @@ All notable changes to the Omega CLI are documented here. Format follows
   `install.sh uninstall` would fail), or that has no `apply-bundle-swap.sh` or `held-name-guard.cjs`.
 
 ### Fixed
-- **Full-screen sign-in matches its supported routes (TUI2-ADAPT).** The menu offers API key then
+- **Full-screen sign-in matches its supported routes.** The menu offers API key then
   Anthropic Console, not saved Codex reuse or the unproven ChatGPT browser login. Import guidance
   names the unchanged `omega auth login --openai --reuse` shell route. Demo sessions refuse every
   menu action before it starts and retain their demo label on idle frames. Failed sign-in and setup
   steps show redacted controller reasons. Remote vim and keymap assignments stay in this terminal.
-- **Chat terminal options do what they say (OT-FIX-TUI-2).** Line mode has no vim editing, so its
+- **Chat terminal options do what they say.** Line mode has no vim editing, so its
   `/vim`, `/keymap`, `/config vim=` and `/config keymap=` setters are refused with
   `full-screen-terminal-only` and change nothing; bare `/vim` and `/keymap` show the preference.
   `terminalPreferences.vimMode`/`.keymap` in the chat config start the full-screen composer with vim

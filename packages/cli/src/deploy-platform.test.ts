@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deployCommand, deployHelp } from "./deploy-command.js";
@@ -147,10 +147,10 @@ describe("omega deploy --platform: the key pair on the Future AGI origin's deplo
     expect(allowed(`${o}${ROUTE}/dep-1`, "GET", o)).toBe(true);
   });
 
-  it("exposes the placeholder constants: no default host, the gateway mount /omega/api", async () => {
+  it("exposes the platform constants: default FA host, the gateway mount /omega/api", async () => {
     const platform = await import("./deploy-platform.js");
     expect(platform.PLATFORM_DEPLOY_BASE_DEFAULT).toBeUndefined();
-    expect(platform.PLATFORM_FA_BASE_DEFAULT).toBeUndefined();
+    expect(platform.PLATFORM_FA_BASE_DEFAULT).toBe("https://app.futureagi.com");
     expect(platform.PLATFORM_DEPLOY_PATH).toBe("/omega/api");
     expect(platform.PLATFORM_EXCHANGE_FIELD).toBe("accessToken");
     expect(platform.PLATFORM_ASSERTION_MAX_LENGTH).toBe(8192);
@@ -237,6 +237,79 @@ describe("omega deploy --platform: the exchange fallback on a 401", () => {
     expect(viaBearer(fake).length).toBe(2);
     expect(fake.platform.length).toBe(3);
     expect(fake.exchanges.length).toBe(2);
+  });
+});
+
+describe("omega deploy --platform: logs, revisions, rollback and teardown", () => {
+  const AT = "2026-11-19T10:00:00Z";
+  const revision = (number: number, status: string) => ({
+    revision: number, status, message: null, changeMessage: null, createdAt: AT, bundle: null, build: null, env: {}, secretRefs: [], studio: true, image: null, checks: null
+  });
+  const OPERATION = { seq: 2, action: "deploy", revision: 2, by: "account-1", startedAt: AT, status: "live", message: null, endedAt: AT };
+  const DETAIL = {
+    schemaVersion: "omega-workspace-deployments/v1", ...VIEW, kind: "project", revisionCount: 2, createdAt: AT, updatedAt: AT, observe: null, deletion: null,
+    operation: OPERATION, revisions: [revision(2, "live"), revision(1, "superseded")], history: [], health: { status: "ok", httpStatus: 200, revision: 2, checkedAt: AT }
+  };
+  const ROLLED_BACK = { ...DETAIL, revision: 1, liveRevision: 1, operation: { ...OPERATION, seq: 3, action: "rollback", revision: 1 }, revisions: [revision(2, "superseded"), revision(1, "live")] };
+  const LOG_FRAMES = `event: log\ndata: ${JSON.stringify({ at: AT, line: "fixture runtime line", source: "runtime", revision: 2 })}\n\nevent: end\ndata: {"reason":"complete"}\n\n`;
+  const routes = (req: IncomingMessage, res: ServerResponse): boolean => {
+    const route = String(req.url ?? "").split("?")[0]!.replace(/^.*\/workspace\/deployments/u, "");
+    if (req.method === "GET" && route === `/${ID}`) { json(res, 200, DETAIL); return true; }
+    if (req.method === "GET" && route === `/${ID}/logs`) { res.writeHead(200, { "content-type": "text/event-stream" }); res.end(LOG_FRAMES); return true; }
+    if (req.method === "POST" && route === `/${ID}/revisions/1/rollback`) { json(res, 200, ROLLED_BACK); return true; }
+    if (req.method === "DELETE" && route === `/${ID}`) {
+      json(res, 202, { deployment: { id: ID, name: VIEW.name }, operation: { id: "del-0123456789abcdef", kind: "delete", status: "deleting", idempotencyKey: String(req.headers["idempotency-key"] ?? ""), actor: "account-1", acceptedAt: AT } });
+      return true;
+    }
+    return false;
+  };
+  const sent = (fake: Fake) => fake.platform.map((seen) => [seen.method, seen.url.split("?")[0]]);
+
+  it.each([
+    ["logs", ["logs"], [["GET", ROUTE], ["GET", `${ROUTE}/${ID}/logs`]], "fixture runtime line"],
+    ["revisions", ["revisions"], [["GET", ROUTE], ["GET", `${ROUTE}/${ID}`]], "serve-fixture: 2 revisions"],
+    ["rollback", ["rollback", "1", "--yes"], [["GET", ROUTE], ["GET", `${ROUTE}/${ID}`], ["POST", `${ROUTE}/${ID}/revisions/1/rollback`]], "Rolled back serve-fixture: revision 1 is live (revision 2 was)."],
+    ["teardown", ["teardown", "--yes"], [["GET", ROUTE], ["DELETE", `${ROUTE}/${ID}`]], "Teardown accepted for serve-fixture"]
+  ] as const)("%s --platform calls the deploy routes with the key pair only, exits 0 and prints no secret", async (_verb, args, requests, line) => {
+    const { fake, work, env } = await setup({ platform: routes });
+    const run = capture(env);
+    expect(await deployCommand([...args, "--platform", "--name", "serve-fixture", "--token-file", work.keyFile], run.io), run.text()).toBe(0);
+    expect(run.out.join("\n")).toContain(line);
+    expect(sent(fake)).toEqual(requests);
+    for (const seen of fake.platform) expectKeyPairOnly(seen);
+    expect(fake.exchanges).toEqual([]);
+    expect(fake.other).toEqual([]);
+    for (const secret of SECRETS(fake)) expect(run.text()).not.toContain(secret);
+  });
+
+  it("teardown --platform falls back to one exchange and one Bearer request per call when the gateway refuses the key pair", async () => {
+    const { fake, work, env } = await setup({ platform: routes, keyPair: "reject" });
+    const run = capture(env);
+    expect(await deployCommand(["teardown", "--platform", "--name", "serve-fixture", "--yes", "--token-file", work.keyFile], run.io), run.text()).toBe(0);
+    expect(viaBearer(fake).map((seen) => [seen.method, seen.url])).toEqual([["GET", ROUTE], ["DELETE", `${ROUTE}/${ID}`]]);
+    for (const seen of viaBearer(fake)) expectBearerOnly(seen);
+    expect(fake.exchanges).toHaveLength(2);
+    for (const secret of SECRETS(fake)) expect(run.text()).not.toContain(secret);
+  });
+
+  it("a 403 on rollback prints the gateway line, not the create-admin line, exits 1 and echoes no body", async () => {
+    const { work, env } = await setup({ platform: (req, res) => {
+      if (req.method === "POST") { json(res, 403, { detail: "BODY-MARKER", code: "permission_denied" }); return true; }
+      return routes(req, res);
+    } });
+    const run = capture(env);
+    expect(await deployCommand(["rollback", "1", "--yes", "--platform", "--name", "serve-fixture", "--token-file", work.keyFile], run.io)).toBe(1);
+    expect(run.err.join("\n")).toContain(GATEWAY_FORBIDDEN_LINE);
+    expect(run.err.join("\n")).not.toContain(ADMIN_LINE);
+    expect(run.text()).not.toContain("BODY-MARKER");
+  });
+
+  it("rotate-token --platform is still refused before any request: a platform deploy keeps no access token to replace", async () => {
+    const { fake, work, env } = await setup({ platform: routes });
+    const run = capture(env);
+    expect(await deployCommand(["rotate-token", "--platform", "--name", "serve-fixture", "--yes", "--token-file", work.keyFile], run.io)).toBe(2);
+    expect(run.err.join("\n")).toContain("omega deploy rotate-token does not use the Future AGI platform yet");
+    expect(requestsAt(fake)).toEqual([]);
   });
 });
 
@@ -534,9 +607,9 @@ describe("omega deploy --platform: flags", () => {
     }
   });
 
-  it("--platform without a key pair file, or on a verb outside create, list and status, exits 2", async () => {
+  it("--platform without a key pair file, or on a verb the platform does not carry, exits 2", async () => {
     const { work, env } = await setup();
-    for (const args of [["list", "--platform"], ["logs", "--platform", "--name", "x", "--token-file", work.keyFile], ["teardown", "--platform", "--name", "x", "--yes", "--token-file", work.keyFile]]) {
+    for (const args of [["list", "--platform"], ["rotate-token", "--platform", "--name", "x", "--yes", "--token-file", work.keyFile], ["restart", "--platform", "--name", "x", "--token-file", work.keyFile]]) {
       const run = capture(env);
       expect(await deployCommand(args, run.io), args.join(" ")).toBe(2);
       expect(run.out).toEqual([]);
@@ -605,16 +678,20 @@ describe("omega deploy --platform: flags", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("a futureagi.com --control-plane without OMEGA_PLATFORM_FA_URL implies no key exchange host: not configured, exit 1, no request", async () => {
+  it("a futureagi.com --control-plane without OMEGA_PLATFORM_FA_URL uses the default https://app.futureagi.com origin and refuses another origin before any request", async () => {
     const work = await workdir();
     cleanups.push(work.cleanup);
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => { throw new TypeError("no request may be made"); });
-    for (const url of ["https://api.futureagi.com", "https://app.futureagi.com/omega/api"]) {
-      const run = capture();
-      expect(await deployCommand(["list", "--control-plane", url, "--token-file", work.keyFile], run.io), url).toBe(1);
-      expect(run.err, url).toEqual([NOT_CONFIGURED]);
-      expect(run.out, url).toEqual([]);
-    }
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("{}", { status: 403 }));
+    const onDefault = capture();
+    expect(await deployCommand(["list", "--control-plane", "https://app.futureagi.com/omega/api", "--token-file", work.keyFile], onDefault.io)).toBe(1);
+    expect(onDefault.err).toEqual([FA_LINE("https://app.futureagi.com"), GATEWAY_FORBIDDEN_LINE]);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    fetchSpy.mockClear();
+    const other = capture();
+    expect(await deployCommand(["list", "--control-plane", "https://api.futureagi.com", "--token-file", work.keyFile], other.io)).toBe(1);
+    expect(other.err).toEqual([ORIGIN_LINE("https://api.futureagi.com")]);
+    expect(other.out).toEqual([]);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -627,13 +704,15 @@ describe("omega deploy --platform: flags", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("a futureagi.com --control-plane without OMEGA_PLATFORM_FA_URL gives the not-configured line, exit 1, before the --token-file check", async () => {
+  it("a futureagi.com --control-plane on https://app.futureagi.com without OMEGA_PLATFORM_FA_URL checks --token-file, and another origin refuses before --token-file", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    for (const args of [["list", "--control-plane", "https://app.futureagi.com"], ["--control-plane", "https://api.futureagi.com", "--project", await project()]]) {
-      const run = capture();
-      expect(await deployCommand(args, run.io), args.join(" ")).toBe(1);
-      expect(run.err, args.join(" ")).toEqual([NOT_CONFIGURED]);
-    }
+    const onDefault = capture();
+    expect(await deployCommand(["list", "--control-plane", "https://app.futureagi.com"], onDefault.io)).toBe(2);
+    expect(onDefault.err.join("\n")).toContain("--token-file");
+
+    const other = capture();
+    expect(await deployCommand(["--control-plane", "https://api.futureagi.com", "--project", await project()], other.io)).toBe(1);
+    expect(other.err).toEqual([ORIGIN_LINE("https://api.futureagi.com")]);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -677,7 +756,6 @@ describe("omega deploy --platform: flags", () => {
 });
 
 const FA_LINE = (origin: string) => `Future AGI key exchange: ${origin}`;
-const NOT_CONFIGURED = "Hosted deployments are not configured in this CLI yet: set OMEGA_PLATFORM_FA_URL to your Future AGI origin (deploys then use <origin>/omega/api).";
 const requestsAt = (fake: Fake): Seen[] => [...fake.exchanges, ...fake.platform, ...fake.other];
 const carriesKeys = (seen: Seen) => {
   const text = `${JSON.stringify(seen.headers)}\n${seen.body}`;
@@ -843,6 +921,7 @@ describe("omega deploy --platform: the override origins", () => {
 
   it("the help says where the key pair goes when OMEGA_PLATFORM_FA_URL is set", () => {
     expect(deployHelp()).toContain("When OMEGA_PLATFORM_FA_URL is set, your Future AGI key pair is sent to that origin (its deploy routes and its sign-in exchange).");
+    expect(deployHelp()).toContain("With OMEGA_PLATFORM_FA_URL unset, your Future AGI key pair is sent to https://app.futureagi.com.");
   });
 });
 
@@ -905,24 +984,39 @@ describe("omega deploy --platform: a failure line belongs to its own command", (
   });
 });
 
-describe("omega deploy --platform: no guessed host", () => {
-  it.each([
-    ["neither variable", (_origin: string): NodeJS.ProcessEnv => ({})],
-    ["only OMEGA_PLATFORM_URL", (origin: string): NodeJS.ProcessEnv => ({ OMEGA_PLATFORM_URL: origin })]
-  ])("with %s set (OMEGA_PLATFORM_FA_URL unset), create, list and status print the not-configured line, exit 1 and send nothing", async (_name, envOf) => {
+describe("omega deploy --platform: default hosted origin", () => {
+  it("with OMEGA_PLATFORM_FA_URL unset, resolvePlatformDeploy defaults to https://app.futureagi.com and sends --platform requests there", async () => {
+    const work = await workdir();
+    cleanups.push(work.cleanup);
+    const platform = await import("./deploy-platform.js");
+    const resolved = platform.resolvePlatformDeploy({}, {});
+    expect(resolved.controlPlane.href).toBe("https://app.futureagi.com/omega/api");
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("{}", { status: 403 }));
+    for (const args of [["list"], ["status", "--name", "serve-fixture"], ["--project", await project()]]) {
+      fetchSpy.mockClear();
+      const run = capture({});
+      expect(await deployCommand([...args, "--platform", "--token-file", work.keyFile], run.io), args.join(" ")).toBe(1);
+      expect(run.err, args.join(" ")).toEqual([FA_LINE("https://app.futureagi.com"), args[0] === "--project" ? ADMIN_LINE : GATEWAY_FORBIDDEN_LINE]);
+      expect(String(fetchSpy.mock.calls[0]![0])).toMatch(/^https:\/\/app\.futureagi\.com\/omega\/api\/workspace\/deployments/);
+    }
+  });
+
+  it("with only OMEGA_PLATFORM_URL set on another origin (OMEGA_PLATFORM_FA_URL unset), create, list and status refuse before any request", async () => {
     const { fake, work } = await setup();
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => { throw new TypeError("no request may be made"); });
     for (const args of [["list"], ["status", "--name", "serve-fixture"], ["--project", await project()]]) {
-      const run = capture(envOf(fake.origin));
+      const run = capture({ OMEGA_PLATFORM_URL: fake.origin });
       expect(await deployCommand([...args, "--platform", "--token-file", work.keyFile], run.io), args.join(" ")).toBe(1);
-      expect(run.err, args.join(" ")).toEqual([NOT_CONFIGURED]);
+      expect(run.err, args.join(" ")).toEqual([ORIGIN_LINE(fake.origin)]);
       expect(run.out, args.join(" ")).toEqual([]);
     }
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(requestsAt(fake)).toEqual([]);
   });
 
-  it("the help says OMEGA_PLATFORM_FA_URL is the one required host and deploys use <origin>/omega/api", () => {
+  it("the help states the default hosted origin and OMEGA_PLATFORM_FA_URL override", () => {
+    expect(deployHelp()).toContain("https://app.futureagi.com");
     expect(deployHelp()).toContain("set OMEGA_PLATFORM_FA_URL to your Future AGI origin (deploys then use <origin>/omega/api)");
   });
 });

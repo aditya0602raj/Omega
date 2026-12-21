@@ -77,16 +77,19 @@ async function withDirectoryLock<T>(
       break;
     }
     const sweepOrphans = attempt === 0 || attempt % ORPHAN_SWEEP_INTERVAL_ATTEMPTS === 0;
-    if (await clearStaleFileStoreLock(lockPath, sweepOrphans)) {
+    const checkStale = attempt === 0 || attempt % 8 === 0;
+    const periodicSweep = sweepOrphans && attempt >= 20 && attempt % 10 === 0;
+    if (checkStale && (await clearStaleFileStoreLock(lockPath, periodicSweep))) {
       continue;
     }
     if (Date.now() >= deadline) {
       throw new Error(`Timed out acquiring ${storeName} lock: ${queueKey}.`);
     }
-    // Jittered backoff breaks synchronized thundering-herd wakeups across 50+ concurrent processes.
-    const baseMs = Math.min(5 + attempt * 5, 40);
-    const jitterMs = Math.floor(Math.random() * 20);
-    await sleep(baseMs + jitterMs);
+    // Jittered backoff: keep low-contention retries fast and spread wakeups smoothly under 50-process contention.
+    const delayMs = attempt < 3
+      ? 2 + Math.floor(Math.random() * 5)
+      : 10 + Math.floor(Math.random() * 25);
+    await sleep(delayMs);
     attempt += 1;
   }
 
@@ -99,6 +102,9 @@ async function withDirectoryLock<T>(
 
 /** Builds the lock under a staging name with its owner record, then renames it into place. False when another holder has the lock. */
 async function takeLock(lockPath: string, queueKey: string, token: string): Promise<boolean> {
+  if (hooks()?.beforeTake === undefined && await exists(lockPath)) {
+    return false;
+  }
   const staging = `${lockPath}.${process.pid}.${token}.stage`;
   await mkdir(staging);
   try {

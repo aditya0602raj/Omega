@@ -33,11 +33,11 @@ docker run -d --name support-bot --stop-timeout 30 \
 
 ## Check that it works
 
-Wait for health HTTP **200**. The entries request returns **200** with the bearer token and **401** without it. The Docker test checks these statuses and removes its own container and volume; it is opt-in, not a recorded execution. Kubernetes/ECS examples below have static contract checks only.
+The server takes a few seconds to start, so poll health until it answers HTTP **200**. The entries request returns **200** with the bearer token and **401** without it. The Docker test checks these statuses and removes its own container and volume; it is opt-in, not a recorded execution. Kubernetes/ECS examples below have static contract checks only.
 
 <!-- verified-by: examples/docs/deploy/run-the-image/run.docker.test.ts -->
 ```bash
-curl --fail http://127.0.0.1:8080/health
+until curl -fsS http://127.0.0.1:8080/health; do sleep 1; done
 { printf 'Authorization: Bearer '; cat .omega/run-image/token; } |
   curl --fail --header @- http://127.0.0.1:8080/studio/v1/entries
 curl -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/studio/v1/entries
@@ -83,7 +83,7 @@ A host that scales a deployment to zero can probe `/health` with the serve token
 <details><summary>Source</summary>
 
 - `packages/agent-server/src/serve/health.ts:76-111`: How the health body is built, and when the activity count is left out.
-- `packages/agent-server/src/serve/agent-server.ts:506-509`: The server reads the count from memory, for an authenticated probe only.
+- `packages/agent-server/src/serve/agent-server.ts:508-511`: The server reads the count from memory, for an authenticated probe only.
 
 </details>
 

@@ -46,7 +46,7 @@ class PaperTableGeneratorTests(unittest.TestCase):
 
             manifest = {
                 "schema": "omega.paper-tables-manifest.v1",
-                "generated_for": "OME-332",
+                "generated_for": "omega-bench",
                 "label": "DEV / INTERNAL. No SOTA or publication claim.",
                 "rows": [
                     {
@@ -102,7 +102,7 @@ class PaperTableGeneratorTests(unittest.TestCase):
                 json.dumps(
                     {
                         "schema": "omega.paper-tables-manifest.v1",
-                        "generated_for": "OME-332",
+                        "generated_for": "omega-bench",
                         "label": "DEV / INTERNAL",
                         "rows": [
                             {
@@ -146,7 +146,7 @@ class PaperTableGeneratorTests(unittest.TestCase):
                 json.dumps(
                     {
                         "schema": "omega.paper-tables-manifest.v1",
-                        "generated_for": "OME-332",
+                        "generated_for": "omega-bench",
                         "label": "DEV / INTERNAL",
                         "rows": [
                             {
@@ -182,7 +182,7 @@ class PaperTableGeneratorTests(unittest.TestCase):
                 json.dumps(
                     {
                         "schema": "omega.paper-tables-manifest.v1",
-                        "generated_for": "OME-332",
+                        "generated_for": "omega-bench",
                         "label": "DEV / INTERNAL",
                         "rows": [
                             {
@@ -218,7 +218,7 @@ class PaperTableGeneratorTests(unittest.TestCase):
                 json.dumps(
                     {
                         "schema": "omega.paper-tables-manifest.v1",
-                        "generated_for": "OME-332",
+                        "generated_for": "omega-bench",
                         "label": "DEV / INTERNAL",
                         "rows": [
                             {

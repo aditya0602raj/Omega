@@ -1,7 +1,7 @@
 /**
  * @module lib/control-names
  *
- * Names each code block's controls after the block, once a page is rendered (OME-994 r7, item 3).
+ * Names each code block's controls after the block, once a page is rendered.
  *
  * blocks/code.mjs writes every Copy button as "Copy code" and highlight/_frame.mjs every test link
  * as "View test source": a block does not know the page it sits on, so it cannot make its names

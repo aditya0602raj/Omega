@@ -1,7 +1,8 @@
 /**
  * W2-12 — the `/access` accessibility profile. `/access on` collapses the whole TUI to its calmest,
  * most legible, least noisy state in ONE atomic move — no motion, no color theme, no branding accent
- * hexes, a plain ASCII spinner, and notifications narrowed to "blocked on you" only — for a
+ * hexes, a plain ASCII spinner, the hardware cursor kept at the input, and notifications narrowed to
+ * "blocked on you" only — for a
  * screen-reader / low-vision / motion-sensitive operator. `/access off` restores the shipped defaults
  * for those same five knobs.
  *
@@ -81,8 +82,8 @@ export function accessNotifyToggles(on: boolean): NotifyEventToggles {
  */
 export function accessProfileReceipt(on: boolean, savedSuffix: string): string {
   return on
-    ? `✓ accessibility on — motion off · plain theme · mono skin · line spinner · notifications: focus-only (only "needs you") · tip: use \`omega chat --no-tui --plain\` for linear screen-reader output${savedSuffix}`
-    : `✓ accessibility off — restored previous settings: motion · theme · skin · spinner · notifications${savedSuffix}`;
+    ? `✓ accessibility on — motion off · plain theme · mono skin · line spinner · hardware cursor at the input · notifications: focus-only (only "needs you") · tip: use \`omega chat --no-tui --plain\` for linear screen-reader output${savedSuffix}`
+    : `✓ accessibility off — restored previous settings: motion · theme · skin · spinner · hardware cursor · notifications${savedSuffix}`;
 }
 
 /**
@@ -90,11 +91,18 @@ export function accessProfileReceipt(on: boolean, savedSuffix: string): string {
  * live appearance knobs the profile sets, so the answer describes the screen, not a remembered flag.
  * Before this, both forms fell through to `/access` and turned the profile ON.
  */
-export function accessProfileStatusLine(current: { readonly motion: string; readonly theme: string; readonly skin: string }): string {
+export function accessProfileStatusLine(current: {
+  readonly motion: string;
+  readonly theme: string;
+  readonly skin: string;
+  /** Whether the hardware cursor is kept at the input; omitted, the line does not mention it. */
+  readonly hardwareCursor?: boolean;
+}): string {
   const on = current.motion === ACCESS_ON_APPEARANCE.motion &&
     current.theme === ACCESS_ON_APPEARANCE.theme &&
     current.skin === ACCESS_ON_APPEARANCE.skin;
+  const cursor = current.hardwareCursor === undefined ? "" : ` · hardware cursor ${current.hardwareCursor ? "on" : "off"}`;
   return on
-    ? "accessibility profile: on (motion off · plain theme · mono skin) — /access off restores your previous settings · for linear screen-reader output, run `omega chat --no-tui --plain`"
-    : `accessibility profile: off (motion ${current.motion} · ${current.theme} theme · ${current.skin} skin) — /access on turns it on · for linear output, run \`omega chat --no-tui --plain\``;
+    ? `accessibility profile: on (motion off · plain theme · mono skin${cursor}) — /access off restores your previous settings · for linear screen-reader output, run \`omega chat --no-tui --plain\``
+    : `accessibility profile: off (motion ${current.motion} · ${current.theme} theme · ${current.skin} skin${cursor}) — /access on turns it on · for linear output, run \`omega chat --no-tui --plain\``;
 }
