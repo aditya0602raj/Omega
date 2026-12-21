@@ -49,7 +49,7 @@ import {
   type OmegaWorkerCommandApproval,
   type OmegaWorkerCommandApprovalPolicy
 } from "./worker-command-approval.js";
-import { omegaShellCommandWords } from "./worker-command-segments.js";
+import { omegaShellCommandWords, type OmegaShellCommandWords } from "./worker-command-segments.js";
 
 const RISK_ORDER: Readonly<Record<OmegaCommandRiskLevel, number>> = {
   low: 0,
@@ -344,10 +344,12 @@ function firstGitPositional(args: readonly string[]): string | undefined {
  * Whether `git restore` touches only the index. Parses the way Git does: a short cluster ends at `-s`
  * (the rest is its tree-ish), value options consume the next word, and words after `--` or
  * `--end-of-options` are pathspecs, so `-sSTABLE`, `-s -S`, `-- -S` or `--end-of-options -S` never
- * read as `-S`. `--staged` stays exact, so abbreviations rate high. An expansion (`$X`, `$(…)`, `{a,b}`)
- * before the pathspecs can turn into any flag, `--worktree` included, so it never counts as staged-only.
+ * read as `-S`. `--staged` stays exact, so abbreviations rate high. `exact` says, per word, that the
+ * shell passes it to Git as read. Every word before the pathspecs must be exact: an expansion or glob
+ * (`$X`, `$(…)`, `{a,b}`, `*`, `-?`) can turn into any flag, `--worktree` included. Without `exact`
+ * (Git's argv is not fully known) nothing counts as staged-only.
  */
-function isGitRestoreStagedOnly(args: readonly string[]): boolean {
+function isGitRestoreStagedOnly(args: readonly string[], exact: readonly boolean[] | undefined): boolean {
   let staged = false;
   let worktree = false;
   let end = args.length;
@@ -371,18 +373,22 @@ function isGitRestoreStagedOnly(args: readonly string[]): boolean {
       if (source === cluster.length - 1) i += 1;
     }
   }
-  return staged && !worktree && !args.slice(0, end).some((arg) => /[$`{]/.test(arg));
+  return staged && !worktree && exact !== undefined && exact.slice(0, end).every(Boolean);
 }
 
-/** Detect local Git operations that can discard uncommitted work or remove recoverable refs. */
-function collectGitLocalDiscardHits(subcommand: string, args: readonly string[]): SegmentRiskHit[] {
+/**
+ * Detect local Git operations that can discard uncommitted work or remove recoverable refs. A
+ * subcommand that is an expansion or a glob (`git $X .`) can be any of them.
+ */
+function collectGitLocalDiscardHits(subcommand: string, args: readonly string[], exact?: readonly boolean[]): SegmentRiskHit[] {
   const force = hasGitShortFlag(args, "f") || hasGitLongFlagPrefix(args, "--force", "--fo") ||
     hasGitLongFlagPrefix(args, "--discard-changes", "--di");
   const hasSeparator = args.includes("--");
   const operation = firstGitPositional(args);
 
-  if ((subcommand === "checkout" && (hasSeparator || force || operation === ".")) ||
-    (subcommand === "restore" && !isGitRestoreStagedOnly(args)) ||
+  if (/[$`*?[{]/.test(subcommand) ||
+    (subcommand === "checkout" && (hasSeparator || force || operation === ".")) ||
+    (subcommand === "restore" && !isGitRestoreStagedOnly(args, exact)) ||
     (subcommand === "switch" && force) ||
     (subcommand === "reset" && hasGitLongFlagPrefix(args, "--hard", "--ha")) ||
     (subcommand === "clean" && force) ||
@@ -400,20 +406,50 @@ function collectGitLocalDiscardHits(subcommand: string, args: readonly string[])
  * classifier uses this parser so `git -C repo reset HEAD~1 --hard` cannot escape through a different
  * command surface or a reordered flag list. It reads the shell's own words, never re-split text:
  * `git restore ':!x -S'` passes Git one pathspec, not `-S`.
+ *
+ * Git started any other way counts too: a `git` word anywhere in a command (`xargs git …`,
+ * `find -exec git …`, `env git …`, `git bisect run git …`), an argument that holds a command line
+ * (`eval '…'`, `sh -c '…'` under `find`, `git submodule foreach '…'`), and an alias for Git.
+ * A program word the shell expands (`$G restore .`) can be Git as well. Only a line that is one
+ * plain `git` command shows Git's whole argv; anything else can add words
+ * (`echo -W | xargs git restore -S .`) or redefine `git`, so it never counts as staged-only.
  */
 function classifyGitLocalOperationRisk(command: string): OmegaCommandRiskAssessment {
   let level: OmegaCommandRiskLevel = "low";
   const factors = new Set<string>();
-  for (const words of omegaShellCommandWords(command)) {
-    const effective = peelToEffectiveProgram(words);
-    if (effective?.program !== "git") continue;
-    const gitSubcommand = findGitSubcommand(effective.args);
-    if (gitSubcommand === undefined) continue;
-    for (const hit of collectGitLocalDiscardHits(gitSubcommand.subcommand, gitSubcommand.rest)) {
+  const raise = (hits: readonly SegmentRiskHit[]): void => {
+    for (const hit of hits) {
       factors.add(hit.factor);
       if (RISK_ORDER[hit.level] > RISK_ORDER[level]) level = hit.level;
     }
-  }
+  };
+  const scan = ({ words, exact }: OmegaShellCommandWords, sole: boolean, depth: number): void => {
+    const alias = programBasename(words[0] ?? "") === "alias";
+    for (let i = 0; i < words.length; i += 1) {
+      const word = words[i]!;
+      // A program word the shell still expands (`$G`, `$(…)`, `/usr/bin/gi?`) can be Git; it is read
+      // as Git only when a literal discard subcommand follows.
+      const literalGit = programBasename(word) === "git";
+      if (literalGit || (i === 0 && exact[0] === false)) {
+        const args = words.slice(i + 1);
+        const git = findGitSubcommand(args);
+        if (git === undefined || (!literalGit && /[$`*?[{]/.test(git.subcommand))) continue;
+        const start = i + 1 + args.length - git.rest.length;
+        const known = sole && i === 0 && exact.slice(0, start).every(Boolean) ? exact.slice(start) : undefined;
+        raise(collectGitLocalDiscardHits(git.subcommand, git.rest, known));
+      } else if (i > 0 && depth < 4 && (alias || /[\s;&|]/.test(word))) {
+        const inner = omegaShellCommandWords(alias ? word.slice(word.indexOf("=") + 1) : word);
+        // An alias's call site supplies Git's subcommand, so an alias for Git can be any of them.
+        if (alias && inner.some((entry) => entry.words.some((w) => programBasename(w) === "git"))) {
+          raise([{ level: "high", factor: GIT_LOCAL_DISCARD_FACTOR }]);
+        } else {
+          for (const entry of inner) scan(entry, false, depth + 1);
+        }
+      }
+    }
+  };
+  const commands = omegaShellCommandWords(command);
+  for (const entry of commands) scan(entry, commands.length === 1, 0);
   return { level, factors: [...factors] };
 }
 

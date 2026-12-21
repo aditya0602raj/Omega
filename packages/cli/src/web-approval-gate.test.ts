@@ -86,6 +86,16 @@ describe("omega web approval gate consults the sandbox's shell-line guard", () =
     expect((await approve(git(["restore", "--staged", "f"]))).approved).toBe(true);
   });
 
+  it("denies a staged-only git restore whose argv the shell or a wrapper can still grow", async () => {
+    const approve = await webGate();
+    for (const line of ["echo -W | xargs git restore -S .", "git restore --staged *", "find . -exec git restore . \\;"]) {
+      const decision = await approve(shell(line));
+      expect(decision.approved, line).toBe(false);
+      expect(decision.reason, line).toMatch(/high-risk/);
+    }
+    expect((await approve(shell("git restore --staged f"))).approved).toBe(true);
+  });
+
   it("refuses a denylisted program or a protected path anywhere in the line, as policy", async () => {
     const approve = await webGate();
     const denied = await approve(shell("echo x && rm f"));
