@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/tutorials/sql-analyst.md": {
       "packages/core/src/framework.ts:2989-2999": [{ "text": "* ```", "sha": "6237f4160371" }],
-      "packages/core/src/runtime.ts:10316": [{ "text": "// failure here must not fail the run, so nothing is recorded. The verifier sandbox is the", "sha": "386541381f5c" }],
-      "packages/core/src/runtime.ts:11228-11261": [{ "text": "};", "sha": "8d7861a9b14a" }],
-      "packages/core/src/runtime.ts:11246-11249": [{ "text": "\"your working context focused on what you are in the middle of.\",", "sha": "e8506b5b5c2d" }],
+      "packages/core/src/runtime.ts:10846": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
       "packages/core/src/runtime.ts:11344-11365": [{ "text": "function notRunHandoffRepair(response: ModelResponse, captures: ResponseHandoffCaptures): NotRunToolTurn | undefined {", "sha": "47ee8d455ecf" }],
+      "packages/core/src/runtime.ts:11724-11757": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
+      "packages/core/src/runtime.ts:11742-11745": [{ "text": "if (approvalPolicyField(policy, \"mode\") === \"always\") {", "sha": "4e4af5e69486" }],
       "packages/core/src/runtime.ts:1909": [{ "text": "* Release policy checked against each agent's contract before the first model call. A refusal fails", "sha": "b6a4db50ae37" }],
       "packages/core/src/runtime.ts:2383": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
       "packages/core/src/runtime.ts:5144-5155": [{ "text": "// own router if the caller also configured dual-process, or default to a safe neutral signal.", "sha": "f66c21c84630" }],

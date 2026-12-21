@@ -117,9 +117,9 @@ See [Answer an approval over HTTP](../deploy/answer-an-approval.md#approve-or-re
 
 <details><summary>Source</summary>
 
-- `packages/core/src/runtime.ts:11459-11491`
-- `packages/core/src/runtime.ts:7732-7746`
-- `packages/core/src/runtime.ts:10518-10521`
+- `packages/core/src/runtime.ts:11840-11861`
+- `packages/core/src/runtime.ts:9469-9479`
+- `packages/core/src/runtime.ts:8243-8250`
 - `packages/core/src/workflow.ts:3881-3912`
 - `packages/studio/src/interrupts/decision.ts:31-34`
 - `packages/studio/src/interrupts/routes.ts:157-170`
@@ -172,7 +172,7 @@ Annotations you did not write come from importers. OpenAPI POST, PUT, PATCH and 
 
 <details><summary>Source</summary>
 
-`toolApprovalReason` applies the tool policy and risk checks; a tool with no annotations requires no approval by default, but `unannotatedTools: "ask"` requests approval and `approvalRequired` can add a host requirement (`packages/core/src/runtime.ts:11229-11262`, `packages/core/src/runtime.ts:1800-1818`, `packages/core/src/runtime.ts:10345-10348`). The OpenAPI importer requires approval for methods other than GET, HEAD and OPTIONS (`packages/core/src/openapi.ts:2069-2077`).
+`toolApprovalReason` applies the tool policy and risk checks; a tool with no annotations requires no approval by default, but `unannotatedTools: "ask"` requests approval and `approvalRequired` can add a host requirement (`packages/core/src/runtime.ts:11724-11757`, `packages/core/src/runtime.ts:1852-1870`, `packages/core/src/runtime.ts:10845-10847`). The OpenAPI importer requires approval for methods other than GET, HEAD and OPTIONS (`packages/core/src/openapi.ts:2069-2077`).
 
 </details>
 
@@ -314,7 +314,7 @@ The call ran on staging, and the model reported the edit. See [ToolApprovalDecis
 
 <details><summary>Source</summary>
 
-The handler gets a copy of the call's arguments (`packages/core/src/runtime.ts:10389`). The decision is kept, and an edit checked against the schema, by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:54-78`), called at `packages/core/src/runtime.ts:10495`; the trace's edit fields are added at `packages/core/src/runtime.ts:10509-10521`. A `beforeTool` middleware edits the call before approval (`packages/core/src/runtime.ts:7209-7223`). The tool loop runs the edited call (`packages/core/src/runtime.ts:7747-7749`) and gives it to `afterTool` (`packages/core/src/runtime.ts:8462-8494`), marks its result (`packages/core/src/runtime.ts:8499`, `packages/core/src/approval-arguments.ts:108-127`) and builds what the model reads (`packages/core/src/runtime.ts:8577-8581`, `packages/core/src/approval-arguments.ts:133-144`). The Future AGI exporter reads the arguments of `tool.started` (`packages/core/src/futureagi-spans.ts:323`).
+The handler gets a copy of the call's arguments (`packages/core/src/runtime.ts:10889`). The decision is kept, and an edit checked against the schema, by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:54-78`), called at `packages/core/src/runtime.ts:10995`; the trace's edit fields are added at `packages/core/src/runtime.ts:11009-11021`. A `beforeTool` middleware edits the call before approval (`packages/core/src/runtime.ts:7209-7223`). The tool loop runs the edited call (`packages/core/src/runtime.ts:7747-7749`) and gives it to `afterTool` (`packages/core/src/runtime.ts:8462-8494`), marks its result (`packages/core/src/runtime.ts:8499`, `packages/core/src/approval-arguments.ts:108-127`) and builds what the model reads (`packages/core/src/runtime.ts:8577-8581`, `packages/core/src/approval-arguments.ts:133-144`). The Future AGI exporter reads the arguments of `tool.started` (`packages/core/src/futureagi-spans.ts:323`).
 
 </details>
 
@@ -366,7 +366,7 @@ One approval card is not covered: the card for a tool that is not a shell tool (
 
 <details><summary>Source</summary>
 
-The terminal card's cut, notice, Ctrl-O and labels (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:891-894`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:743-752`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:406-408`) and its preview budget (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:89`). The line-mode card's `command` row (`packages/cli/src/chat/approval-gate.ts:2425`). A background lane's card text (`packages/cli/src/chat/tui/live-controller.ts:6668-6671`). `omega web`'s auto-approval and refusal (`packages/cli/src/web-approval-gate.ts:117-122`). The non-shell tool card's preview (`packages/cli/src/chat/approval-gate.ts:1299-1305`, `packages/cli/src/chat/approval-gate.ts:1442-1497`, `packages/cli/src/chat/approval-gate.ts:1512-1522`). A managed agent's approval request (`packages/core/src/harness-os/managed/agent-loop/approval-bridge.ts:51-57`, `packages/core/src/harness-os/managed/approval-action.ts:43-53`, `packages/core/src/harness-os/managed/types.ts:962-975`) and the terminal card a workspace's approval opens (`packages/cli/src/chat/tui/managed-controller.ts:603-614`, `packages/cli/src/chat/tui/workspace-events.ts:145-159`). The managed run's approval event (`packages/core/src/runtime.ts:11257-11267`). The notice and label (`packages/core/src/worker-command-approval.ts:410-431`).
+The terminal card's cut, notice, Ctrl-O and labels (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:891-894`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:743-752`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:406-408`) and its preview budget (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:89`). The line-mode card's `command` row (`packages/cli/src/chat/approval-gate.ts:2435`). A background lane's card text (`packages/cli/src/chat/tui/live-controller.ts:6668-6671`). `omega web`'s auto-approval and refusal (`packages/cli/src/web-approval-gate.ts:117-122`). The non-shell tool card's preview (`packages/cli/src/chat/approval-gate.ts:1307-1313`, `packages/cli/src/chat/approval-gate.ts:1450-1505`, `packages/cli/src/chat/approval-gate.ts:1520-1530`). A managed agent's approval request (`packages/core/src/harness-os/managed/agent-loop/approval-bridge.ts:51-57`, `packages/core/src/harness-os/managed/approval-action.ts:43-53`, `packages/core/src/harness-os/managed/types.ts:962-975`) and the terminal card a workspace's approval opens (`packages/cli/src/chat/tui/managed-controller.ts:603-614`, `packages/cli/src/chat/tui/workspace-events.ts:145-159`). The managed run's approval event (`packages/core/src/runtime.ts:11257-11267`). The notice and label (`packages/core/src/worker-command-approval.ts:410-431`).
 
 </details>
 

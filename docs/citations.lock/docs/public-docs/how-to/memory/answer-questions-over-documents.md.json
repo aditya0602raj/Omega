@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/how-to/memory/answer-questions-over-documents.md": {
       "packages/core/src/contexts.ts:251": [{ "text": "...(ownField(request.input, \"orgId\") !== undefined ? { orgId: ownField(request.input, \"orgId\")! } : {}),", "sha": "b5362be5fd8c" }],
-      "packages/core/src/runtime.ts:10566-10569": [{ "text": "if (text(field(fn, \"name\")) || text(field(fn, \"arguments\"))) return true;", "sha": "ccfab466a040" }],
-      "packages/core/src/runtime.ts:9718-9731": [{ "text": "reason: review.decision.reason", "sha": "fd2600caab70" }],
-      "packages/core/src/runtime.ts:9752-9767": [{ "text": "hadHint: observed.hint !== undefined", "sha": "de5ab7fa258a" }],
-      "packages/core/src/runtime.ts:9830-9832": [{ "text": "relevantTools: (agent.tools?.length ?? 0) > 0 ? 0.4 : 0.2,", "sha": "c95c4389e60e" }],
+      "packages/core/src/runtime.ts:10109-10111": [{ "text": "const automaticMemoryWrites = agent.memory?.enabled === true;", "sha": "950bc0d164cf" }],
+      "packages/core/src/runtime.ts:10145": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {", "sha": "cc989aaf587c" }],
+      "packages/core/src/runtime.ts:10230-10232": [{ "text": "...(initial.contextPack.entries.length > 0", "sha": "6d04bcf6e147" }],
+      "packages/core/src/runtime.ts:11091": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
       "packages/memory/src/ingest/connector-pdf.ts:1265": [{ "text": "dropped.push({ reason: \"page yielded no extractable text (image-only or unsupported filter)\", sample: `page ${pageIndex + 1}` });", "sha": "b2621040f109" }],
       "packages/memory/src/ingest/connector-pdf.ts:1268-1276": [{ "text": "segments.push({", "sha": "8a07b4f99351" }],
       "packages/memory/src/ingest/connector-pdf.ts:1284-1286": [{ "text": "`PDF \"${source.uri}\" has ${pages.length} page(s) and no extractable text on any of them. ` +", "sha": "8e261b512848" }],
@@ -23,8 +23,8 @@
       "packages/memory/src/ingest/pipeline.ts:435-456": [{ "text": "if (key === \"assistantStatements\") continue;", "sha": "fe6df2caf10f" }, { "text": "if (key === \"assistantStatements\") continue;", "sha": "fe6df2caf10f" }],
       "packages/memory/src/ingest/pipeline.ts:461-498": [{ "text": "if (seen.has(key)) continue;", "sha": "f138b6025021" }],
       "packages/memory/src/stores/memory.ts:13193-13198": [{ "text": "const ids = admissionQueryView(query), fields = [", "sha": "1f9a2ed457e7" }],
-      "packages/memory/src/stores/memory.ts:5902": [{ "text": "if (hit === UNSAFE_PACK_DATA) return; // never move a later hit ahead of a non-data unit", "sha": "602bb4cd6648" }],
-      "packages/memory/src/stores/memory.ts:6104": [{ "text": "/**", "sha": "8d64a30d9de1" }]
+      "packages/memory/src/stores/memory.ts:5938": [{ "text": "citation: `mem:${result.record.id}`,", "sha": "f78f26ed444e" }],
+      "packages/memory/src/stores/memory.ts:6140": [{ "text": "const citation = `mem:${result.record.id}`;", "sha": "10bd2fd29e04" }]
     }
   }
 }

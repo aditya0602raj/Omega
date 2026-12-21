@@ -198,7 +198,7 @@ Recall's query (`packages/core/src/contexts.ts:243-255`); the two automatic writ
 <details><summary>Source</summary>
 
 `enabled` gates recall (`packages/core/src/contexts.ts:184`) and the automatic writes
-(`packages/core/src/runtime.ts:9693`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12934`);
+(`packages/core/src/runtime.ts:9693`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12970-12972`);
 `namespace` on shared blocks (`packages/core/src/contexts.ts:714`) and the block binding rules
 (`packages/core/src/contexts.ts:716-723`); the `topK` default (`packages/core/src/contexts.ts:206`).
 

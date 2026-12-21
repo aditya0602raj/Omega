@@ -156,7 +156,7 @@ A call whose arguments fail the tool's input schema is refused before any of thi
 
 <details><summary>Source</summary>
 
-The rules of the table: `toolApprovalReason` and `isRiskAtLeast` (`packages/core/src/runtime.ts:11228-11268`). The default threshold: `packages/core/src/runtime.ts:2402`. Validation runs first (`packages/core/src/runtime.ts:7228-7271`).
+The rules of the table: `toolApprovalReason` and `isRiskAtLeast` (`packages/core/src/runtime.ts:11724-11764`). The default threshold: `packages/core/src/runtime.ts:2454`. Validation runs first (`packages/core/src/runtime.ts:7228-7271`).
 
 </details>
 
@@ -293,7 +293,7 @@ So a trace store does not collect deploy targets, amounts or message text. Any t
 
 <details><summary>Source</summary>
 
-The default denial when no handler is set: `packages/core/src/runtime.ts:10604`. The requested event keeps argument keys only: `approvalRequestToJson`, `packages/core/src/runtime.ts:11409-11419`. The resolved event: `packages/core/src/runtime.ts:10635-10647`.
+The default denial when no handler is set: `packages/core/src/runtime.ts:10978`. The requested event keeps argument keys only: `approvalRequestToJson`, `packages/core/src/runtime.ts:11779-11789`. The resolved event: `packages/core/src/runtime.ts:11009-11021`.
 
 </details>
 
@@ -321,7 +321,7 @@ The default denial when no handler is set: `packages/core/src/runtime.ts:10604`.
 
 <details><summary>Source</summary>
 
-The tool's reason is asked first and the host's `approvalRequired` second: `packages/core/src/runtime.ts:10402`. The handler is awaited with no catch: `packages/core/src/runtime.ts:10589-10594`. The toolkit's default: `packages/core/src/agent-toolkit.ts:216`.
+The tool's reason is asked first and the host's `approvalRequired` second: `packages/core/src/runtime.ts:10846`. The handler is awaited with no catch: `packages/core/src/runtime.ts:10963-10968`. The toolkit's default: `packages/core/src/agent-toolkit.ts:216`.
 
 </details>
 

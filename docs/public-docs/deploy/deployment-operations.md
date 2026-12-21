@@ -65,11 +65,11 @@ Use `limit` (1 to 200, default 50) for the page size, and pass the response's `n
 
 A stop makes a deployment refuse new work and keeps everything it already has: threads, runs, receipts and the token. An emergency stop also cancels the runs in flight. A resume lifts the stop. Each of the three answers with a run-control record (`omega.run-control/v1`) that says what was done, by whom, why and to which runs.
 
-In Studio, the header's **Stop or resume** button opens a sheet that reads whether the served deployment accepts new runs, then stops or resumes it. `omega deploy status --local-docker` reads a stop placed this way and reports it with its time, or as an emergency stop; `omega deploy stop --local-docker` stops new runs and keeps the container running.
+In Studio, the header's **Stop or resume** button opens a sheet that reads whether the served deployment accepts new runs, then stops or resumes it. `omega deploy status --local-docker` reads a stop placed this way and reports it with its time, or as an emergency stop; `omega deploy stop --local-docker` stops new runs; it keeps a managed deployment's container running and stops an unmanaged deployment's container.
 
 <details><summary>Source</summary>
 
-`packages/studio-ui/src/app/DeployPanels.tsx:1-3`, `packages/studio-ui/src/app/DeployAction.tsx:47-48`, `packages/cli/src/deploy-command.ts:594-597`, `packages/cli/src/cli-main.ts:9901`, `packages/cli/src/cli-main.ts:9925`.
+`packages/studio-ui/src/app/DeployPanels.tsx:1-3`, `packages/studio-ui/src/app/DeployAction.tsx:47-48`, `packages/cli/src/deploy-command.ts:1633-1641`, `packages/agent-server/src/deploy/local-docker.ts:96-97`, `packages/cli/src/cli-main.ts:10105`, `packages/cli/src/cli-main.ts:10129`.
 
 </details>
 

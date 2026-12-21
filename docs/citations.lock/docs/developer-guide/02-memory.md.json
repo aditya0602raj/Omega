@@ -20,7 +20,7 @@
       "packages/memory/src/backends/memory-sqlite-vector.ts:70": [{ "text": "*  - `search` loads every record, exactly as the five external drivers do and for the same measured", "sha": "1cf247eddc52" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:70-74": [{ "text": "*  - `search` loads every record, exactly as the five external drivers do and for the same measured", "sha": "e0080f9876e4" }],
       "packages/memory/src/memory-deletion.ts:125": [{ "text": "allVerified: failures.length === 0,", "sha": "90c3f08e4723" }],
-      "packages/memory/src/stores/memory.ts:12934": [{ "text": "* function, so an explanation of why a record was withheld cannot drift from the filter recall", "sha": "9d8ef2674951" }],
+      "packages/memory/src/stores/memory.ts:12970-12972": [{ "text": "if (query.kinds?.length && (!record.kind || !query.kinds.includes(record.kind))) {", "sha": "f4a180458c5c" }],
       "packages/memory/src/stores/memory.ts:13162-13170": [{ "text": "/**", "sha": "c02ce7c506ae" }, { "text": "/**", "sha": "c02ce7c506ae" }],
       "packages/memory/src/stores/memory.ts:13176-13228": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "678c53f22922" }],
       "packages/memory/src/stores/memory.ts:13189-13190": [{ "text": "memoryTenantFilterIds(identity, \"list\", false); return records.filter((record) => memoryRecordVisibleToScopeIdentity(record, identity)); // S4c round 2: the identity's ids through the one boundary", "sha": "274975a4f173" }],

@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/integrations/memory/elasticsearch.md": {
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10630-10633": [{ "text": "// tool-only turns), so it never starts the clock: no receipt seen means TTFT is omitted, never wrong.", "sha": "43b33388de99" }],
-      "packages/core/src/runtime.ts:9718-9731": [{ "text": "reason: review.decision.reason", "sha": "fd2600caab70" }],
+      "packages/core/src/runtime.ts:10107-10124": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "fc89b8241dba" }],
+      "packages/core/src/runtime.ts:11091": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
       "packages/memory/src/backends/memory-elastic.docker.test.ts:15-25": [{ "text": "*   docker run -d --name omega-integrations-elastic -p 59200:9200 --memory 1500m \\", "sha": "330e2b5b62c1" }],
       "packages/memory/src/backends/memory-elastic.ts:106-135": [{ "text": "export function createElasticFetchClient(options: ElasticFetchClientOptions = {}): ElasticHttpClient {", "sha": "6f8885afec13" }],
       "packages/memory/src/backends/memory-elastic.ts:142-179": [{ "text": "export interface ElasticStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "48fca371662b" }],
@@ -24,7 +24,8 @@
       "packages/memory/src/stores/memory.ts:10511-10519": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
       "packages/memory/src/stores/memory.ts:278-287": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
       "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }],
-      "packages/memory/src/stores/memory.ts:5799-5825": [{ "text": "function ownDataTrue(value: unknown, key: PropertyKey): boolean {", "sha": "f88c0adc6a12" }],
+      "packages/memory/src/stores/memory.ts:5786-5788": [{ "text": "const CONTEXT_PACK_HEADER = \"Memory context:\";", "sha": "45289caa8e74" }],
+      "packages/memory/src/stores/memory.ts:6304-6305": [{ "text": "const memoryHeader = resolvedFacts === undefined ? CONTEXT_PACK_MEMORY_HEADER : CONTEXT_PACK_MEMORY_HEADER_RESOLVED, memories = rows.length === 0 ? \"\" : [memoryHeader, ...(times ? [ordered.conflict ? MEMORY_RECORD_TIMES_LINE : MEMORY_RECORD_TIMES_DATES_LINE] : []), ...rows].join(\"\\n\");", "sha": "ccd31508b53d" }],
       "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
       "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
     }

@@ -64,7 +64,7 @@ If `api-staging` belongs to `api` and `staging`, `omega deploy status --local-do
 
 <details><summary>Source</summary>
 
-- Management dispatch and name selection: `packages/cli/src/deploy-command.ts:136-147`; `packages/cli/src/deploy-command.ts:1413-1451`; `packages/cli/src/deploy-local-management.ts:113-143`; `packages/cli/src/deploy-local-management.ts:1081-1089`.
-- Collision refusals: `packages/agent-server/src/deploy/local-record.ts:275-283`; `packages/agent-server/src/deploy/local-docker-environments.test.ts:215-230`. CLI failure handling: `packages/cli/src/deploy-command.ts:2286-2307`; `packages/cli/src/deploy-command.ts:1478-1481`; `packages/cli/src/deploy-command.ts:2023-2031`.
+- Management dispatch and name selection: `packages/cli/src/deploy-command.ts:494-525`; `packages/cli/src/deploy-command.ts:678-695`; `packages/cli/src/deploy-local-management.ts:113-143`; `packages/cli/src/deploy-local-management.ts:1081-1089`.
+- Collision refusals: `packages/agent-server/src/deploy/local-record.ts:275-283`; `packages/agent-server/src/deploy/local-docker-environments.test.ts:215-230`. CLI failure handling: `packages/cli/src/deploy-command.ts:2286-2307`; `packages/cli/src/deploy-command.ts:1478-1481`; `packages/cli/src/deploy-command.ts:2255-2264`.
 
 </details>

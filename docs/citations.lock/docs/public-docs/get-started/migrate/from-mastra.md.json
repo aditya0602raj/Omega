@@ -11,7 +11,7 @@
       "packages/cli/src/chat/task-tree-review.ts:30-60": [{ "text": "export function reviewEvidenceNode(", "sha": "ac30fcd96b8a" }],
       "packages/cli/src/chat/task-tree-run/tool.ts:21-27": [{ "text": "name: \"run_task_tree\",", "sha": "c4d31b05689e" }],
       "packages/cli/src/chat/task-tree-tool.ts:30-50": [{ "text": "export type ChatTaskPlanRole =", "sha": "a97a5f52cc2c" }],
-      "packages/cli/src/chat/tui/live-controller.ts:1689-1692": [{ "text": "if (args.includes(\"--no-society-auto\")) {", "sha": "305603e5d977" }],
+      "packages/cli/src/chat/tui/live-controller.ts:1706-1709": [{ "text": "// DEFAULT = direct assistant (2026-07-05, owner steer): a simple request must get a simple answer, not", "sha": "82f6d2b16534" }],
       "packages/core/src/file-trace-sink.ts:45-64": [{ "text": "export class FileTraceSink implements TraceStore {", "sha": "f8e325125fbf" }],
       "packages/core/src/forged-tool-persistence.ts:522-528": [{ "text": "/**", "sha": "c98da3a15f05" }],
       "packages/core/src/forged-tool-versioning.ts:171-177": [{ "text": "/**", "sha": "4d957a8e3bd5" }],
@@ -26,8 +26,8 @@
       "packages/core/src/runtime-tool-forge.ts:125-144": [{ "text": "/**", "sha": "1107b10048ca" }],
       "packages/core/src/runtime-tool-forge.ts:599-654": [{ "text": "export function makeTestExecutingValidator(): SandboxToolValidator {", "sha": "be0d2bd9cb91" }],
       "packages/core/src/runtime.ts:2116-2124": [{ "text": "readonly contextManager?: RuntimeContextManager;", "sha": "98af6a4968ee" }],
-      "packages/core/src/runtime.ts:3961-3975": [{ "text": "parallelInputGuard === undefined ? undefined : deferInputPublication, runSignal, checkedCurrentDate, { history: inputHistory });", "sha": "991777d91fd4" }],
-      "packages/core/src/runtime.ts:8921-8930": [{ "text": "epoch: repeatGuardMutationEpoch,", "sha": "b8feb96ff257" }],
+      "packages/core/src/runtime.ts:4015-4029": [{ "text": "for (const tool of (ownField(options, \"strictToolAllowlist\") === true && agent.tools?.length === 0 ? [] : this.tools.list(agent.tools)).filter((listed) => !deniedToolNames.has(listed.name))) {", "sha": "bf67c6e23f09" }],
+      "packages/core/src/runtime.ts:9305-9317": [{ "text": "// ── Executable forge: sync newly-adopted tools → live registry + allowlist (DEFAULT-OFF) ──", "sha": "9155c5724fc7" }],
       "packages/core/src/runtime.ts:9611-9649": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "a631f957f97e" }],
       "packages/core/src/society-mesh-bus.ts:154-270": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "88b6ea8561c7" }],
       "packages/core/src/society-runtime.ts:1967-1976": [{ "text": "/**", "sha": "1db537fdb944" }],
@@ -59,12 +59,12 @@
       "packages/core/src/workflow-validation.ts:474-476": [{ "text": "// Every cycle must go through a loop edge that declares how it ends (workflow-loop-validation.ts).", "sha": "22895db17ae9" }],
       "packages/core/src/workflow.ts:997-1013": [{ "text": "/**", "sha": "3156edc39a9b" }],
       "packages/memory/src/backends/memory-neo4j.ts:336": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/backends/memory-pgvector.ts:466": [{ "text": "const plan = resolveMemoryRetrievalPlan(query);", "sha": "9dccd343a822" }],
+      "packages/memory/src/backends/memory-pgvector.ts:474": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-qdrant.ts:372": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/stores/memory.ts:11809-11841": [{ "text": "const descriptors: Record<string, PropertyDescriptor> = Object.getOwnPropertyDescriptors(policy);", "sha": "3ada0b0faf10" }],
-      "packages/memory/src/stores/memory.ts:12099-12102": [{ "text": "if (admittedTokens !== undefined) {", "sha": "9de19649d4fb" }],
-      "packages/memory/src/stores/memory.ts:12902-12904": [{ "text": "}", "sha": "71eafc671d7d" }],
-      "packages/memory/src/stores/memory.ts:12937-12943": [{ "text": "export function memoryAdmissionVerdict(record: MemoryRecord, query: MemoryQuery): MemoryAdmissionVerdict {", "sha": "c8b27c598119" }]
+      "packages/memory/src/stores/memory.ts:11844-11877": [{ "text": "/** Store attempts share discovery dependencies with gist; direct callers validate only supplied records. */", "sha": "add7cf2ecbe3" }],
+      "packages/memory/src/stores/memory.ts:12135-12138": [{ "text": "for (const record of records) {", "sha": "5ec7735b1b8a" }],
+      "packages/memory/src/stores/memory.ts:12938-12940": [{ "text": "if (!query.scopes.includes(record.scope)) {", "sha": "e65865bedbed" }],
+      "packages/memory/src/stores/memory.ts:12973-12979": [{ "text": "if (!matchesScopedIdentity(record, query)) {", "sha": "e75c26a416b8" }]
     }
   }
 }

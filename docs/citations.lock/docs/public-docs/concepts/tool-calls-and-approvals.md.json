@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/concepts/tool-calls-and-approvals.md": {
-      "packages/core/src/runtime.ts:10344-10347": [{ "text": "await this.trace.record(", "sha": "7c8bd3be494f" }],
-      "packages/core/src/runtime.ts:10357-10395": [{ "text": ": {}),", "sha": "e389128a5998" }],
-      "packages/core/src/runtime.ts:10463-10479": [{ "text": "const response = await this.generateModelResponseOnce(provider, chained, context, turn, onModelStreamEvent, streamTiming, onProduced, trace, onFailure, admitModelDispatch);", "sha": "e19f08708d40" }],
+      "packages/core/src/runtime.ts:10845-10847": [{ "text": "private toolApprovalPolicy(tool: ToolDefinition | undefined, call: ToolCall) {", "sha": "6ac9cf6e4a06" }],
+      "packages/core/src/runtime.ts:10857-10894": [{ "text": "private async resolveToolApproval(", "sha": "1a1423da9677" }],
+      "packages/core/src/runtime.ts:10963-10979": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
       "packages/core/src/runtime.ts:11344-11365": [{ "text": "function notRunHandoffRepair(response: ModelResponse, captures: ResponseHandoffCaptures): NotRunToolTurn | undefined {", "sha": "47ee8d455ecf" }],
       "packages/core/src/runtime.ts:11361-11366": [{ "text": "const capture = captures.get(previous);", "sha": "bd191fe951b5" }],
-      "packages/core/src/runtime.ts:2402": [{ "text": "/**", "sha": "8d64a30d9de1" }],
+      "packages/core/src/runtime.ts:2454": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }],
       "packages/core/src/runtime.ts:6892-6940": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }],
       "packages/core/src/runtime.ts:6960-6993": [{ "text": "}", "sha": "0a7e97af909f" }],
       "packages/core/src/runtime.ts:7168-7208": [{ "text": "completionAuditActive,", "sha": "7617b233daa6" }],

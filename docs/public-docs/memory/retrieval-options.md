@@ -1831,7 +1831,7 @@ An agent with no `memory.retrieval` policy gets `aggregateExpansion` on, because
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:982-994`, `packages/memory/src/stores/memory.ts:12579-12585`, `packages/memory/src/stores/memory.ts:12586-12611`, `packages/memory/src/stores/memory.ts:12612-12643`, `packages/memory/src/stores/memory.ts:12545-12548`, `packages/memory/src/stores/memory.ts:12927-12940`, `packages/memory/src/extract/conversation-facts.ts:203-236`, `packages/memory/src/temporal/envelope.ts:142-172`.
+`packages/memory/src/types.ts:982-994`, `packages/memory/src/stores/memory.ts:12579-12585`, `packages/memory/src/stores/memory.ts:12586-12611`, `packages/memory/src/stores/memory.ts:12612-12643`, `packages/memory/src/stores/memory.ts:12553`, `packages/memory/src/stores/memory.ts:12927-12940`, `packages/memory/src/extract/conversation-facts.ts:203-236`, `packages/memory/src/temporal/envelope.ts:142-172`.
 
 </details>
 

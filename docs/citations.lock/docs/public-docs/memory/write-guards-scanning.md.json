@@ -20,7 +20,7 @@
       "packages/memory/src/guards/secret-scan.ts:265-270": [{ "text": "findings.push({", "sha": "3011b219d768" }],
       "packages/memory/src/guards/secret-scan.ts:524-567": [{ "text": "/** Run every built-in secret/PII detector over one string. Pure; no network, no model. */", "sha": "e4fe78e97a47" }],
       "packages/memory/src/guards/types.ts:47-68": [{ "text": "/**", "sha": "c4347c997350" }],
-      "packages/memory/src/ingest/pipeline.ts:885-888": [{ "text": "memIngFail(\"MEMING_INVALID_DOCUMENT\", `Document \"${document.id}\" produced no chunks.`, { documentId: document.id });", "sha": "d39bed63bd91" }],
+      "packages/memory/src/ingest/pipeline.ts:888-891": [{ "text": "// Screen every chunk before anything is deleted or written, so a refused chunk leaves the store as", "sha": "702627bce019" }],
       "packages/memory/src/ingest/write-screen.ts:37-65": [{ "text": "export function screenIngestChunks(", "sha": "9b626584812d" }]
     }
   }

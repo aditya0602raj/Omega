@@ -1169,7 +1169,7 @@ export async function main(): Promise<unknown> {
 
 <details><summary>Source</summary>
 
-The pipeline options are at `packages/memory/src/stores/memory.ts:2018-2081`, `packages/memory/src/stores/memory.ts:2145-2202`, `packages/memory/src/stores/memory.ts:2283-2330`, `packages/memory/src/stores/memory.ts:2373-2438`, `packages/memory/src/stores/memory.ts:2488-2535` and `packages/memory/src/stores/memory.ts:2579-2730`. The functions that read them are `packages/memory/src/stores/memory.ts:6846-8190`.
+The pipeline options are at `packages/memory/src/stores/memory.ts:2037-2100`, `packages/memory/src/stores/memory.ts:2164-2221`, `packages/memory/src/stores/memory.ts:2302-2349`, `packages/memory/src/stores/memory.ts:2392-2457`, `packages/memory/src/stores/memory.ts:2507-2554` and `packages/memory/src/stores/memory.ts:2598-2749`. The functions that read them are `packages/memory/src/stores/memory.ts:6846-8190`.
 
 </details>
 

@@ -30,11 +30,11 @@
       "packages/core/src/mcp.ts:4349-4371": [{ "text": "const annotations = mcpToolAnnotations(tool, options);", "sha": "e1c028fe9ef8" }],
       "packages/core/src/mcp.ts:4408-4412": [{ "text": "throw error;", "sha": "f7b4d10d3e79" }],
       "packages/core/src/mcp.ts:4709-4771": [{ "text": "duration: \"per-call\"", "sha": "c0812bd3262c" }],
-      "packages/core/src/models.ts:1650-1653": [{ "text": ")),", "sha": "a3ecce800c6e" }],
-      "packages/core/src/models.ts:3173-3176": [{ "text": "private responsesBody(request: ModelRequest, stream = false): JsonObject {", "sha": "15629f252a2c" }],
-      "packages/core/src/models.ts:5185-5188": [{ "text": "*/", "sha": "a6aa240e5818" }],
-      "packages/core/src/runtime.ts:10461-10477": [{ "text": "await trace.record(traceEvent(context.traceId, context.runId, \"model.responses_chain.fallback\", { turn, reason: plan.fallback }));", "sha": "cb164925cd85" }],
-      "packages/core/src/runtime.ts:2400": [{ "text": "/** The resolved `toolSkill` option; see {@link OmegaRuntimeOptions.toolSkill}. */", "sha": "ece972a97b36" }]
+      "packages/core/src/models.ts:1656-1659": [{ "text": "// OpenAI-compatible function names must match ^[a-zA-Z0-9_-]+$ (no dots),", "sha": "7b9668ca6345" }],
+      "packages/core/src/models.ts:3188-3193": [{ "text": "const toolNames = chatCompletionsToolNameMaps(request.tools, `responses:${this.id}`, commitToolNames);", "sha": "264f13e46069" }],
+      "packages/core/src/models.ts:5234-5248": [{ "text": "private toolAliasRules(): AliasRules {", "sha": "0379ae814959" }],
+      "packages/core/src/runtime.ts:10963-10979": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
+      "packages/core/src/runtime.ts:2454": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }]
     }
   }
 }

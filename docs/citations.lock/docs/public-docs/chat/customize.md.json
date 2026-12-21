@@ -71,7 +71,7 @@
       "packages/cli/src/chat/tui/theme.ts:286-335": [{ "text": "* → COLORFGBG → persisted per-`TERM_PROGRAM` profile); `undefined` = nothing detected: `auto` opens on", "sha": "2234770c755a" }],
       "packages/cli/src/chat/tui/theme.ts:373-383": [{ "text": "*   • TERM contains `256color` → `ansi256`.", "sha": "3711a7732c76" }],
       "packages/cli/src/chat/tui/theme.ts:51-57": [{ "text": "}", "sha": "d228fac62044" }],
-      "packages/cli/src/connect/store.ts:162-197": [{ "text": "/** Canonical slug for a profile name, or `undefined` if it is not a safe path segment. */", "sha": "dc52be3f650c" }]
+      "packages/cli/src/connect/store.ts:168-203": [{ "text": "/**", "sha": "c5d359eb9d17" }]
     }
   }
 }
