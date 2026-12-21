@@ -49,6 +49,7 @@ import {
   type OmegaWorkerCommandApproval,
   type OmegaWorkerCommandApprovalPolicy
 } from "./worker-command-approval.js";
+import { omegaShellCommandWords } from "./worker-command-segments.js";
 
 const RISK_ORDER: Readonly<Record<OmegaCommandRiskLevel, number>> = {
   low: 0,
@@ -343,14 +344,19 @@ function firstGitPositional(args: readonly string[]): string | undefined {
  * Whether `git restore` touches only the index. Parses the way Git does: a short cluster ends at `-s`
  * (the rest is its tree-ish), value options consume the next word, and words after `--` or
  * `--end-of-options` are pathspecs, so `-sSTABLE`, `-s -S`, `-- -S` or `--end-of-options -S` never
- * read as `-S`. `--staged` stays exact, so abbreviations rate high.
+ * read as `-S`. `--staged` stays exact, so abbreviations rate high. An expansion (`$X`, `$(…)`) before
+ * the pathspecs can turn into any flag, `--worktree` included, so it never counts as staged-only.
  */
 function isGitRestoreStagedOnly(args: readonly string[]): boolean {
   let staged = false;
   let worktree = false;
+  let end = args.length;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i]!;
-    if (arg === "--" || arg === "--end-of-options") break;
+    if (arg === "--" || arg === "--end-of-options") {
+      end = i;
+      break;
+    }
     if (arg.startsWith("--")) {
       if (arg === "--staged") staged = true;
       else if (hasGitLongFlagPrefix([arg], "--worktree", "--w")) worktree = true;
@@ -365,7 +371,7 @@ function isGitRestoreStagedOnly(args: readonly string[]): boolean {
       if (source === cluster.length - 1) i += 1;
     }
   }
-  return staged && !worktree;
+  return staged && !worktree && !args.slice(0, end).some((arg) => /[$`]/.test(arg));
 }
 
 /** Detect local Git operations that can discard uncommitted work or remove recoverable refs. */
@@ -392,14 +398,14 @@ function collectGitLocalDiscardHits(subcommand: string, args: readonly string[])
 /**
  * Classify only local Git operations that can discard work or recoverable refs. The broader hardened
  * classifier uses this parser so `git -C repo reset HEAD~1 --hard` cannot escape through a different
- * command surface or a reordered flag list.
+ * command surface or a reordered flag list. It reads the shell's own words, never re-split text:
+ * `git restore ':!x -S'` passes Git one pathspec, not `-S`.
  */
 function classifyGitLocalOperationRisk(command: string): OmegaCommandRiskAssessment {
   let level: OmegaCommandRiskLevel = "low";
   const factors = new Set<string>();
-  const candidates = splitOmegaShellCommandSegments(command).all;
-  for (const candidate of candidates) {
-    const effective = peelToEffectiveProgram(tokenizeSegmentWords(candidate));
+  for (const words of omegaShellCommandWords(command)) {
+    const effective = peelToEffectiveProgram(words);
     if (effective?.program !== "git") continue;
     const gitSubcommand = findGitSubcommand(effective.args);
     if (gitSubcommand === undefined) continue;
@@ -1583,9 +1589,9 @@ export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): Om
     for (const hit of classifySingleSegment(candidate)) {
       raise(hit.level, hit.factor);
     }
-    const localGit = classifyGitLocalOperationRisk(candidate);
-    for (const factor of localGit.factors) raise(localGit.level, factor);
   }
+  const localGit = classifyGitLocalOperationRisk(command);
+  for (const factor of localGit.factors) raise(localGit.level, factor);
   if (lineRunsRemoteInitializer(command, 0)) raise("high", "remote_code_execution");
 
   if (typeof stdin === "string" && stdin.trim().length > 0) {

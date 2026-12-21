@@ -126,6 +126,7 @@ describe("chat approval gate", () => {
       ["git", ["restore", "-sSTABLE", "."]],
       ["git", ["restore", "--", "-S", "."]],
       ["git", ["restore", "--end-of-options", "-S/../."]],
+      ["git", ["restore", ":!x -S"]],
       ["git", ["stash", "clear"]],
       ["git", ["switch", "-f", "feature"]],
       ["git", ["branch", "-D", "stale"]],
@@ -136,7 +137,7 @@ describe("chat approval gate", () => {
       const decision = await approve(approval("terminal_exec", { command, args: [...args] }));
       expect(decision.approved, `${command} ${args.join(" ")}`).toBe(false);
     }
-    expect(prompts).toHaveLength(11);
+    expect(prompts).toHaveLength(12);
     expect(prompts.every((prompt) => prompt.risk === "high")).toBe(true);
     expect(prompts.every((prompt) => prompt.factor === "git_destructive_local")).toBe(true);
 

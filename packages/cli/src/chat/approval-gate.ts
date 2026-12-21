@@ -59,6 +59,7 @@ import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
   deriveCognitionSignal,
+  quotedCommandLineFromArgs,
   stringField,
   writeOut
 } from "./utils.js";
@@ -1131,9 +1132,11 @@ async function approveTerminalCommand(
     command,
     ...(stdin !== undefined ? { stdin } : {})
   });
+  const argvLine = quotedCommandLineFromArgs(request.arguments);
+  const argvAssessment = argvLine === undefined ? undefined : classifyHardenedCommandRisk({ command: argvLine, ...(stdin !== undefined ? { stdin } : {}) });
   const assessment = {
-    level: maxOmegaRisk(baseAssessment.level, hardenedAssessment.level),
-    factors: [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors])]
+    level: maxOmegaRisk(maxOmegaRisk(baseAssessment.level, hardenedAssessment.level), argvAssessment?.level ?? "low"),
+    factors: [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors, ...(argvAssessment?.factors ?? [])])]
   };
   // Pre-release hardening (B1): only LOW-risk commands auto-run. `moderate` is, by the classifier's
   // own definition, the risky tier (network fetch, package installs, git-destructive-local) — and the

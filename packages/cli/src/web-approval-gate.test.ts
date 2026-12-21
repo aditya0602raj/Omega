@@ -69,6 +69,23 @@ describe("omega web approval gate consults the sandbox's shell-line guard", () =
     }
   });
 
+  it("denies a git restore whose one argument only looks like --staged, and still runs a staged-only one", async () => {
+    const approve = await webGate();
+    const git = (args: string[]): ToolApprovalRequest => asBuiltInCall({
+      id: "approval-restore",
+      toolName: "terminal_exec" as ToolApprovalRequest["toolName"],
+      callId: "call-restore",
+      arguments: { command: "git", args },
+      reason: "test approval"
+    });
+    for (const args of [["restore", ":!x -S"], ["restore", "x --staged", "."]]) {
+      const decision = await approve(git(args));
+      expect(decision.approved, args.join(" ")).toBe(false);
+      expect(decision.reason, args.join(" ")).toMatch(/high-risk/);
+    }
+    expect((await approve(git(["restore", "--staged", "f"]))).approved).toBe(true);
+  });
+
   it("refuses a denylisted program or a protected path anywhere in the line, as policy", async () => {
     const approve = await webGate();
     const denied = await approve(shell("echo x && rm f"));
