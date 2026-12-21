@@ -74,7 +74,7 @@ The live run gives the model one turn to call the notes tools (`maxTurns: 1`) an
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6115-6174`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6132-6196`).
 
 </details>
 
@@ -307,7 +307,7 @@ The command family: `packages/cli/src/mcp-command.ts:23`. The config file: `scop
 
 <details><summary>Source</summary>
 
-Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:421`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:585`, `packages/cli/src/chat/mcp-bridge.ts:652-680`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:666-684`.
+Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:421`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:585`, `packages/cli/src/chat/mcp-bridge.ts:652-680`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:674-692`.
 
 </details>
 
