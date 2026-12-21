@@ -23,6 +23,7 @@ import {
   estimatePromptOverheadTokens,
   InMemoryOmegaDurableTaskJournalStore,
   InMemoryTraceSink,
+  modelRetryEnabled,
   teeWithDefaultTraceEgress,
   type AgentSpec,
   type MemoryStore,
@@ -30,6 +31,7 @@ import {
   type RunOutput,
   type TraceEvent
 } from "@omega/core";
+import { resolveChatSelfVerifyOptions } from "./chat/self-verify.js";
 import { ChatSentinel } from "./chat-sentinel.js";
 import { foldSteeringInput, steerableInterruptNotice, type SteerContext } from "./chat-steering.js";
 import {
@@ -104,7 +106,7 @@ import {
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatLaunchError, maybeRunChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
-import { chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./chat-command/launch-args.js";
+import { chatPromptArgument, expandBackendModelArgument, loadChatPromptFileFlag, singleTurnInput } from "./chat-command/launch-args.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
 import {
   CHAT_HARD_BUDGET_EXIT_CODE,
@@ -558,6 +560,30 @@ async function runChatCommand(
       else writeOut(io, launchRefusal.message);
       return launchRefusal.exitCode;
     }
+    const apiModeFlag = valueAfter(args, "--api-mode")?.trim();
+    const fusionModelFlag = valueAfter(args, "--fusion-model")?.trim();
+    const fusionModeFlag = valueAfter(args, "--fusion-mode")?.trim();
+    const fusionEffortFlag = valueAfter(args, "--fusion-effort")?.trim();
+    const fusionMaxTurnsFlag = valueAfter(args, "--fusion-max-turns")?.trim();
+    if (
+      (apiModeFlag && apiModeFlag.length > 0) ||
+      (fusionModelFlag && fusionModelFlag.length > 0) ||
+      (fusionModeFlag && fusionModeFlag.length > 0) ||
+      (fusionEffortFlag && fusionEffortFlag.length > 0) ||
+      (fusionMaxTurnsFlag && fusionMaxTurnsFlag.length > 0)
+    ) {
+      io = {
+        ...io,
+        env: {
+          ...(io.env ?? process.env),
+          ...(apiModeFlag && apiModeFlag.length > 0 ? { OMEGA_OPENAI_API_MODE: apiModeFlag } : {}),
+          ...(fusionModelFlag && fusionModelFlag.length > 0 ? { OMEGA_FUSION_MODEL: fusionModelFlag } : {}),
+          ...(fusionModeFlag && fusionModeFlag.length > 0 ? { OMEGA_FUSION_MODE: fusionModeFlag } : {}),
+          ...(fusionEffortFlag && fusionEffortFlag.length > 0 ? { OMEGA_FUSION_EFFORT: fusionEffortFlag } : {}),
+          ...(fusionMaxTurnsFlag && fusionMaxTurnsFlag.length > 0 ? { OMEGA_FUSION_MAX_TURNS: fusionMaxTurnsFlag } : {}),
+        },
+      };
+    }
   }
 
   const hardBudgetFlag = parseMaxBudgetUsdFlag(args);
@@ -584,7 +610,20 @@ async function runChatCommand(
   // nothing and exited 0. `--model <backend>:<model>` names the backend, as `omega agents run --model`
   // does, instead of falling back to the offline echo model (chat-command/launch-args.ts).
   args = expandBackendModelArgument(args);
-  const promptArgument = chatPromptArgument(args);
+  const promptFileFlag = loadChatPromptFileFlag(args, chatWorkspaceRoot(args, io));
+  if (promptFileFlag.error !== undefined) {
+    if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: promptFileFlag.error })}\n`);
+    else process.stderr.write(`${promptFileFlag.error}\n`);
+    return 2;
+  }
+  const positionalPrompt = chatPromptArgument(promptFileFlag.rest);
+  if (promptFileFlag.text !== undefined && positionalPrompt !== undefined) {
+    const conflictError = "Cannot pass both --prompt-file and a positional prompt argument.";
+    if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: conflictError })}\n`);
+    else process.stderr.write(`${conflictError}\n`);
+    return 2;
+  }
+  const promptArgument = promptFileFlag.text !== undefined ? { text: promptFileFlag.text, rest: promptFileFlag.rest } : positionalPrompt;
   // One turn with no session after it: a start that fails says so and exits (chat-command/startup.ts).
   const oneShot = promptArgument !== undefined; const verifyGateLaunchError = chatVerifyGateLaunchError(args); if (verifyGateLaunchError !== undefined) { process.stderr.write(verifyGateLaunchError); return 2; } // a usage error, as chatLaunchError's exit 2
   if (promptArgument !== undefined) {
@@ -1400,8 +1439,12 @@ async function runChatCommand(
         modelName: model,
         ...(launchEffort?.raw !== undefined ? { reasoningEffort: launchEffort.raw } : {}),
         tools,
-        priceUsage: (usage, responseModel) => {
+        priceUsage: (usage, responseModel, providerName) => {
           const targetModel = responseModel ?? model;
+          if (providerName === "clth-fusion") {
+            const estimated = estimateChatTurnCostUsd(targetModel, usage, targetModel);
+            return estimated !== undefined ? { usd: estimated } : undefined;
+          }
           const priced = priceChatTurn({
             providerId: activeProviderId,
             usage,
@@ -2594,6 +2637,7 @@ async function runChatCommand(
 
     let lastCallContextTokens = 0;
     let turnRuntime!: Awaited<ReturnType<typeof runChatCommandTurnRuntime>>;
+    const selfVerifyOptions = resolveChatSelfVerifyOptions(args, effectiveEnv);
     const verifyGateSetting = oneShot ? chatVerifyGateSetting(args, config) : "off";
     const oneShotPidController = oneShot
       ? new PidBudgetController(
@@ -2637,6 +2681,9 @@ async function runChatCommand(
       }
       atifRecorder?.beginTurn(line);
       if (json && eventsOutput === undefined) legacyTurnAwaitingRecord = { turn, line, sessionId: liveSessionId };
+      const retryIncompleteTurns =
+        hasFlag(args, "--retry-incomplete-turns") ||
+        /^(?:1|true|yes|on)$/i.test(effectiveEnv.OMEGA_RETRY_INCOMPLETE_TURNS?.trim() ?? "");
       turnRuntime = await runChatCommandTurnRuntime({
         run: (hooks) => turnActivityTrace.run((event) => {
           atifRecorder?.observeTrace(event);
@@ -2647,6 +2694,18 @@ async function runChatCommand(
           journal: { store: turnToolJournal, runId: durableTurnRunId({ sessionId: liveSessionId, turn }) },
           promptCacheKey: deriveStickyPromptCacheKey(liveSessionId),
           rawStringToolResults: true,
+          ...(maxRetries > 0 && modelRetryEnabled(effectiveEnv.OMEGA_MODEL_RETRY, true)
+            ? { modelRetry: { maxRetries, ...(retryIncompleteTurns ? { resendStreamCutAfterOutput: true } : {}) } }
+            : {}),
+          ...(selfVerifyOptions.enabled
+            ? {
+                selfVerify: {
+                  enabled: true,
+                  maxRounds: selfVerifyOptions.maxRounds,
+                  prompt: selfVerifyOptions.prompt,
+                },
+              }
+            : {}),
           ...chatHeadlessVerifyGateOption({ oneShot, setting: verifyGateSetting, workspaceRoot }),
           ...(oneShot ? { ...(verifyGateSetting === "off" ? { preFinishCheck: false } : {}), completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...(oneShotWorkspaceTransactions !== undefined ? { workspaceTransactions: oneShotWorkspaceTransactions } : {}), ...chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, effectiveEnv), explicitlyOff: isChatContractVerifierExplicitlyOff(args, effectiveEnv), verifyGateSetting, verifyMode: verifyTreeController.getMode(), env: effectiveEnv, provider: activeProvider, workspaceRoot }) } : {}), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
           contextOverflowRefillFraction: CHAT_ALPHA_PARITY_COST_OPTIONS.contextOverflowRefillFraction,
@@ -2681,7 +2740,11 @@ async function runChatCommand(
         turnLiveStream,
         verboseTools: operatorState.verboseMode,
         maxRetries,
+        retryIncompleteTurns,
         sleep,
+        ...(atifRecorder !== undefined
+          ? { onAttemptStart: (attemptNumber) => atifRecorder.beginAttempt(attemptNumber) }
+          : {}),
       });
     } finally {
       if (refreshActiveTurnActivity === refreshThisTurnActivity) {
@@ -2712,6 +2775,15 @@ async function runChatCommand(
           ? chooseAssistantContent(contentToText(output.content), completedContent)
           : streamed;
       try {
+        const baseFusionTrace = teeWithDefaultTraceEgress(capturingTraceSink);
+        const fusionTrace = atifRecorder !== undefined
+          ? {
+              async record(event: TraceEvent): Promise<void> {
+                atifRecorder.observeTrace(event);
+                await baseFusionTrace.record(event);
+              },
+            }
+          : baseFusionTrace;
         const fusionPhase2 = await executeClthFusionPhase2({
           oneShot,
           env: io.env ?? process.env,
@@ -2723,14 +2795,21 @@ async function runChatCommand(
           tools,
           sandboxFactory,
           approveTool: approveToolGoverned,
-          trace: teeWithDefaultTraceEgress(capturingTraceSink),
+          trace: fusionTrace,
           fullAccess: operatorState.permissionMode === "full-access",
           ...(output !== undefined ? { phase1Output: output } : {}),
           phase1Content: phase1SummaryText,
           ...(runError !== undefined ? { phase1Error: runError } : {}),
           phase1ElapsedMs,
           ...(oneShotPidController !== undefined ? { phase1PidSnapshot: oneShotPidController.snapshot() } : {}),
-          ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
+          ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+          onPhaseStart: ({ skepticPrompt, model: fusionModel, effort: fusionEffort }) => {
+            atifRecorder?.beginPhase({
+              model: fusionModel,
+              ...(fusionEffort !== undefined ? { reasoningEffort: fusionEffort } : {}),
+            });
+            atifRecorder?.recordInjectedPrompt(skepticPrompt, "omega-fusion-skeptic");
+          },
         });
         if (fusionPhase2 !== undefined) {
           clthFusionTelemetry = fusionPhase2.telemetry;

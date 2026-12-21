@@ -19,7 +19,7 @@ export function shouldRouteToChatTui(
   return (
     !tuiOptOut &&
     !hasFlag(args, "--json") &&
-    !args.some((a) => a === "--input-format" || a.startsWith("--input-format=") || a === "--output-schema" || a.startsWith("--output-schema=")) &&
+    !args.some((a) => a === "--input-format" || a.startsWith("--input-format=") || a === "--output-schema" || a.startsWith("--output-schema=") || a === "--prompt-file" || a.startsWith("--prompt-file=")) &&
     io.stdin === undefined &&
     io.stdout === undefined &&
     io.provider === undefined &&
@@ -44,7 +44,7 @@ export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store",
   "--worktree", // start in a git worktree (chat/chat-worktree.ts; chat-command.ts turns it into --workspace)
   "--learning", "--max-retries", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd",
-  "--input-format", "--output-schema",
+  "--input-format", "--output-schema", "--prompt-file",
   "--trust-directory", "--forged-tool-store", "--mcp",
   // Remote workspace selection (chat/tui/workspace-controller.ts).
   "--workspace-server", "--workspace-server-url", "--workspace-transport", "--tui-workspace-transport",
@@ -64,6 +64,7 @@ export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   ...CHAT_USER_FLAGS, "--verify-gate", // the headless verify gate (chat/headless-verify-gate.ts)
   "--permission-profile", "--sandbox-network", "--sandbox-egress-allowlist", "--org",
   "--atif-path", "--effort", "--reasoning-effort", "--context-window", "--max-output-tokens",
+  "--api-mode", "--fusion-model", "--fusion-mode", "--fusion-effort", "--fusion-max-turns",
 ];
 
 const ORCHESTRATION_TOGGLE_FLAGS: readonly string[] = ["--orchestration-scripts", "--no-orchestration-scripts"];
@@ -80,7 +81,7 @@ export const CHAT_TUI_BOOL_FLAGS: readonly string[] = [
   // Society lane toggles (same harness-forwarded launch args as the value flags above).
   "--solo", "--lean",
   "--spend-warn",
-  "--no-record-tool-arguments", "--no-context-repair-policy",
+  "--no-record-tool-arguments", "--no-context-repair-policy", "--self-verify", "--retry-incomplete-turns",
   "--help",
 ];
 

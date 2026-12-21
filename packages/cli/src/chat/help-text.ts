@@ -65,7 +65,8 @@ export function chatHelpText(): string {
     ...helpOption("--cost-budget-usd <n>", "Advisory USD warning budget (same rules as --token-budget; warns only and does not stop the lead — use --max-budget-usd for a hard cap)."),
     ...helpOption("--max-budget-usd <n>", "Hard USD spend cap across lead, delegates, verifiers and retries; stops new billable calls (exit 3) and refuses unpriced routes."),
     ...helpOption("--max-turns <n>", "Model and tool rounds per turn; whole number >= 1. Default: no cap."), ...helpOption("--verify-gate on|off", "A one-shot that changed files is reminded to run the tests. Default: on."),
-    ...helpOption("--max-retries <n>", "Retries of a turn after a transient provider error (5xx, dropped connection, rate limit, timeout). Default 3; 0 turns retries off."), // packages/core/src/model-retry.ts:40 (DEFAULT_CHAT_MAX_RETRIES)
+    ...helpOption("--self-verify", "Run an in-session verification follow-up after workspace edits (or OMEGA_SELF_VERIFY=1)."),
+    ...helpOption("--max-retries <n>", "Retries of a turn after a transient provider error (5xx, dropped connection, rate limit, timeout). Default 3; 0 turns retries off. Add --retry-incomplete-turns (or OMEGA_RETRY_INCOMPLETE_TURNS=1) to also retry empty/abnormally-terminated turns and post-output stream cuts."), // packages/core/src/model-retry.ts:40 (DEFAULT_CHAT_MAX_RETRIES)
     ...helpOption("--preaction-deny", "Deny non-read-only tool calls before they run. Off by default; stricter gate for unattended runs."),
     ...helpOption("--no-record-tool-arguments", "Omit tool args from turn records. Default: kept, masked (OMEGA_RECORD_TOOL_ARGUMENTS=0)."),
     ...helpOption("--brain-dir <p>", "Shared brain dir (default OMEGA_BRAIN_DIR or ~/.omega/brain); --solo wins."),
@@ -79,11 +80,14 @@ export function chatHelpText(): string {
     ...helpOption("--json", "Print one structured turn record per line instead of terminal text."),
     ...helpOption("--events", "with --json: one JSON line per event as it happens (model text, tool calls, approvals, turns) instead of one per turn"),
     ...helpOption("--input-format <fmt>", "Piped input format: text (default) or jsonl (one JSON message object or string per line)."),
+    ...helpOption("--prompt-file <file>", "Read a single-turn prompt from a UTF-8 file instead of positional argv."),
     ...helpOption("--output-schema <file>", "Validate each final assistant answer against this JSON Schema file; fail closed on mismatch (exit 2)."),
     ...helpOption("--atif-path <file>", "Write an ATIF-v1.6 trajectory.json file (or set OMEGA_ATIF_PATH)."),
     ...helpOption("--effort <level>", "Initial reasoning effort (low|medium|high|xhigh|max|default). Alias: --reasoning-effort."),
     ...helpOption("--context-window <n>", "Override model context window tokens (or set OMEGA_CONTEXT_WINDOW)."),
     ...helpOption("--max-output-tokens <n>", "Override max output tokens per reply (or set OMEGA_MAX_OUTPUT_TOKENS)."),
+    ...helpOption("--api-mode <mode>", "OpenAI transport: responses|chat|auto (or OMEGA_OPENAI_API_MODE)."),
+    ...helpOption("--fusion-model <m>", "Phase-2 cross-family reviewer model (with --fusion-mode, --fusion-effort, --fusion-max-turns)."),
     ...helpOption("--plain", "Plain text: no markdown or syntax rendering (the default off a terminal)."),
     ...helpOption("--lean, --organs lean", "No organs or skeptic check/repair calls. Live text needs a streaming provider and no other output check; separate full-screen completion checks remain. --organs takes precedence if both flags are supplied."),
     ...helpOption("--organs flagship", "Default organs; the skeptic reviews completion claims, not a correctness guarantee. Local TTY without --json: answer held for the check decision; one model call per skeptic-checked answer, with possible repair/recheck calls."),
@@ -122,7 +126,7 @@ export function chatHelpText(): string {
 export const CHAT_HELP_MAX_LINE = 100;
 
 /** The approved help line budget, shared by unit and PTY help checks. It grew from 85 when every accepted flag got its line (121: `--user`). */
-export const CHAT_HELP_MAX_LINES = 143; // 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
+export const CHAT_HELP_MAX_LINES = 150; // 150: `--prompt-file` (+1). 148: `--api-mode` & `--fusion-*` (+4). 144: `--self-verify` (+1). 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
 
 /** Option text starts in this column; a longer flag keeps its text on the same line, two spaces after it. */
 const CHAT_HELP_OPTION_INDENT = " ".repeat(23);

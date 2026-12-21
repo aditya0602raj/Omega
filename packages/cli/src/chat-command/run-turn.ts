@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
+  isModelStreamInterruptedError,
+  isModelTransportRetriesExhausted,
   modelStreamEventToJson,
   type InMemoryTraceSink,
   type JsonObject,
@@ -9,7 +11,7 @@ import {
   type TraceEvent,
 } from "@omega/core";
 import type { ChatActiveTurnActivity } from "../chat/active-turn-activity.js";
-import { isTransientChatError, retryDelayMs } from "../chat/retry-policy.js";
+import { isBlockedFromChatTurnRetry, isTransientChatError, retryDelayMs } from "../chat/retry-policy.js";
 import {
   handleStreamRender,
   renderToolResultCard,
@@ -69,7 +71,11 @@ export interface ChatCommandTurnRuntimeInput {
   readonly turnLiveStream: boolean;
   readonly verboseTools: boolean;
   readonly maxRetries: number;
+  /** Opt-in: retry empty-output or explicitly abnormal-finish turns and unguarded stream interruptions (default false). */
+  readonly retryIncompleteTurns?: boolean;
   readonly sleep: (ms: number) => Promise<void>;
+  /** Invoked at the start of each attempt (1-based), including auto-retries. */
+  readonly onAttemptStart?: (attempt: number) => void;
 }
 
 export interface ChatCommandTurnRuntimeResult {
@@ -82,6 +88,77 @@ export interface ChatCommandTurnRuntimeResult {
   readonly completedContent: string;
   readonly output?: RunOutput;
   readonly runError?: unknown;
+}
+
+export type IncompleteTurnRetryReason = "empty_output" | "truncated_stream";
+
+const ABNORMAL_STREAM_FINISH_REASONS = new Set([
+  "error",
+  "abort",
+  "aborted",
+  "cancelled",
+  "canceled",
+  "interrupted",
+]);
+
+function extractFinishReasons(raw: unknown): readonly string[] {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    return [];
+  }
+  const obj = raw as Record<string, unknown>;
+  if (Array.isArray(obj.finishReasons)) {
+    return obj.finishReasons.filter((r): r is string => typeof r === "string" && r.trim().length > 0);
+  }
+  if (typeof obj.stopReason === "string" && obj.stopReason.trim().length > 0) {
+    return [obj.stopReason];
+  }
+  if (typeof obj.stop_reason === "string" && obj.stop_reason.trim().length > 0) {
+    return [obj.stop_reason];
+  }
+  if (Array.isArray(obj.choices) && obj.choices.length > 0) {
+    const reasons: string[] = [];
+    for (const choice of obj.choices) {
+      if (choice !== null && typeof choice === "object" && !Array.isArray(choice) && "finish_reason" in choice) {
+        const fr = (choice as Record<string, unknown>).finish_reason;
+        if (typeof fr === "string" && fr.trim().length > 0) reasons.push(fr);
+      }
+    }
+    return reasons;
+  }
+  return [];
+}
+
+/**
+ * Detect a model turn that completed with empty output (e.g. `outputTokens === 0`, zero text,
+ * zero tool calls) OR an explicit abnormal SSE termination (`error` / `abort` / `aborted` /
+ * `cancelled` / `canceled` / `interrupted` `finish_reason` with zero tool calls) so
+ * `runChatCommandTurnRuntime` can automatically retry it instead of exiting `status="completed"`.
+ * Clean `[DONE]` streams without a `finish_reason` are treated as complete and never retried.
+ */
+export function detectIncompleteTurnRetryReason(input: {
+  readonly output: RunOutput | undefined;
+  readonly completedContent: string;
+  readonly streamed: string;
+  readonly toolCalls: readonly ChatToolCallRecord[];
+  readonly lastCompletedRaw?: unknown;
+}): IncompleteTurnRetryReason | undefined {
+  const { output } = input;
+  if (output === undefined) return undefined;
+  if (input.toolCalls.length > 0 || (output.toolResults?.length ?? 0) > 0) return undefined;
+  if (output.decline !== undefined || output.handoff !== undefined) return undefined;
+
+  const text = contentToText(output.content).trim();
+  const completed = input.completedContent.trim();
+  const streamed = input.streamed.trim();
+  if (text.length === 0 && completed.length === 0 && streamed.length === 0) {
+    return "empty_output";
+  }
+
+  const reasons = extractFinishReasons(input.lastCompletedRaw);
+  if (reasons.some((r) => ABNORMAL_STREAM_FINISH_REASONS.has(r.trim().toLowerCase()))) {
+    return "truncated_stream";
+  }
+  return undefined;
 }
 
 export async function runChatCommandTurnRuntime(
@@ -107,6 +184,7 @@ export async function runChatCommandTurnRuntime(
     completedContent = "";
     runError = undefined;
     output = undefined;
+    let lastCompletedRaw: unknown;
 
     // The caller painted waiting first. A held stream supplies no started event until release,
     // so start the live clock at the run boundary instead. Later live/held started is a no-op.
@@ -117,6 +195,7 @@ export async function runChatCommandTurnRuntime(
     if (!input.json) input.activity.set({ phase: "thinking", attempt });
 
     let activeAttempt = true;
+    input.onAttemptStart?.(attempt);
     input.eventStream?.beginAttempt(attempt);
     try {
       output = await input.run({
@@ -166,6 +245,9 @@ export async function runChatCommandTurnRuntime(
             }
           }
           if (event.kind === "model.stream.completed") {
+            if (event.response?.raw !== undefined) {
+              lastCompletedRaw = event.response.raw;
+            }
             const completedText = contentToText(event.response?.content);
             if (completedText.length > 0) {
               completedContent = completedText;
@@ -259,7 +341,15 @@ export async function runChatCommandTurnRuntime(
     if (input.controller.signal.aborted) {
       break;
     }
-    if (runError !== undefined && attempt <= input.maxRetries && isTransientChatError(runError)) {
+    const retryableStreamInterruption =
+      input.retryIncompleteTurns === true &&
+      runError !== undefined &&
+      isModelStreamInterruptedError(runError) &&
+      !isModelTransportRetriesExhausted(runError) &&
+      !isBlockedFromChatTurnRetry(runError) &&
+      toolCalls.length === 0 &&
+      toolResults.length === 0;
+    if (runError !== undefined && attempt <= input.maxRetries && (isTransientChatError(runError) || retryableStreamInterruption)) {
       input.activity.stop();
       const detail = cutForDisplay(maskCaughtErrorText(runError, runError instanceof Error ? runError.message : String(runError)), 60);
       if (!input.json) {
@@ -272,6 +362,28 @@ export async function runChatCommandTurnRuntime(
       });
       await input.sleep(retryDelayMs(attempt));
       // Legacy turn records clear failed-attempt data at the next loop boundary.
+      if (input.eventStream !== undefined && input.controller.signal.aborted) break;
+      input.activity.set({
+        phase: "waiting",
+        attempt: attempt + 1,
+      });
+      continue;
+    }
+    const incompleteReason = input.retryIncompleteTurns === true && runError === undefined
+      ? detectIncompleteTurnRetryReason({ output, completedContent, streamed, toolCalls, lastCompletedRaw })
+      : undefined;
+    if (incompleteReason !== undefined && attempt <= input.maxRetries) {
+      input.activity.stop();
+      const detail = incompleteReason === "empty_output" ? "empty model output" : "truncated model stream";
+      if (!input.json) {
+        writeOut(input.io, `\n  ↻ ${detail}; retrying ${attempt}/${input.maxRetries}…\n  `);
+      }
+      input.activity.set({
+        phase: "retrying",
+        attempt: attempt + 1,
+        detail,
+      });
+      await input.sleep(retryDelayMs(attempt));
       if (input.eventStream !== undefined && input.controller.signal.aborted) break;
       input.activity.set({
         phase: "waiting",
