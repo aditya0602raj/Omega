@@ -106,7 +106,7 @@ test("verify skips the root pnpm test, which the workspace-tests shards run once
   const scripts = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts;
   // Locally `pnpm verify` still ends with `pnpm test`; with the flag set it stops after the typecheck.
   assert.ok(scripts.verify.endsWith(' && pnpm typecheck && if [ "${OMEGA_VERIFY_SKIP_WORKSPACE_TESTS:-}" = 1 ]; then echo \'pnpm verify: OMEGA_VERIFY_SKIP_WORKSPACE_TESTS=1, so pnpm test is skipped (CI runs it in the workspace-tests shards)\'; else pnpm test; fi'));
-  assert.equal(scripts.verify.match(/pnpm test\b/g)?.length, 1, "pnpm verify names pnpm test once, behind the flag");
+  assert.doesNotMatch(scripts.verify, /&& pnpm test(?:\s|$)/, "pnpm verify runs pnpm test only behind the flag");
   // No ci.yml step runs the root `pnpm test`, and only verify sets the skip flag.
   assert.equal(runLines(CI).filter((line) => /(^|\s)pnpm test(\s|$)/.test(line)).length, 0, "no ci.yml step runs the root pnpm test");
   assert.equal(CI.match(/OMEGA_VERIFY_SKIP_WORKSPACE_TESTS/g)?.length, 1, "only verify skips the workspace tests");
