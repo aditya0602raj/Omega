@@ -344,8 +344,8 @@ function firstGitPositional(args: readonly string[]): string | undefined {
  * Whether `git restore` touches only the index. Parses the way Git does: a short cluster ends at `-s`
  * (the rest is its tree-ish), value options consume the next word, and words after `--` or
  * `--end-of-options` are pathspecs, so `-sSTABLE`, `-s -S`, `-- -S` or `--end-of-options -S` never
- * read as `-S`. `--staged` stays exact, so abbreviations rate high. An expansion (`$X`, `$(…)`) before
- * the pathspecs can turn into any flag, `--worktree` included, so it never counts as staged-only.
+ * read as `-S`. `--staged` stays exact, so abbreviations rate high. An expansion (`$X`, `$(…)`, `{a,b}`)
+ * before the pathspecs can turn into any flag, `--worktree` included, so it never counts as staged-only.
  */
 function isGitRestoreStagedOnly(args: readonly string[]): boolean {
   let staged = false;
@@ -371,7 +371,7 @@ function isGitRestoreStagedOnly(args: readonly string[]): boolean {
       if (source === cluster.length - 1) i += 1;
     }
   }
-  return staged && !worktree && !args.slice(0, end).some((arg) => /[$`]/.test(arg));
+  return staged && !worktree && !args.slice(0, end).some((arg) => /[$`{]/.test(arg));
 }
 
 /** Detect local Git operations that can discard uncommitted work or remove recoverable refs. */

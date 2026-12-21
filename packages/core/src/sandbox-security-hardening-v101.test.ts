@@ -988,6 +988,7 @@ describe("operation-aware local Git discard risk", () => {
       "git restore --staged $X .",
       "git restore -S -s $X .",
       "git restore -S $(printf -- -W) .",
+      "git restore -S {-W,.}",
       "git checkout -f feature",
       "git stash drop stash@{0}",
       "git stash clear",
