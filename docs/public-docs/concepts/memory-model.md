@@ -146,7 +146,7 @@ When the agent sets `memoryConflictPolicy`, each of these writes is first checke
 
 <details><summary>Source</summary>
 
-The automatic writes: `packages/core/src/runtime.ts:9719-9770`, through the conflict gate at `packages/core/src/runtime.ts:11516-11543`. The presets: `packages/core/src/framework.ts:7677-7688`.
+The automatic writes: `packages/core/src/runtime.ts:10111-10124`, `packages/core/src/runtime.ts:10145-10160`, through the conflict gate at `packages/core/src/runtime.ts:12027-12046`. The presets: `packages/core/src/framework.ts:7677-7688`.
 
 </details>
 

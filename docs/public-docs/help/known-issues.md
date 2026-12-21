@@ -32,7 +32,7 @@ Where an attached check does not reach:
 
 <details><summary>Source</summary>
 
-Agent guardrail checks are attached separately from the spec (`packages/core/src/framework.ts:3314-3327`). Stage selection and the built-in default stages: `packages/core/src/guardrails.ts:189-200`, `packages/core/src/guardrails.ts:235-251`. Tool stages: `packages/core/src/guardrails.ts:648-701` (the checks), `packages/core/src/runtime.ts:7751-7780` (call), `packages/core/src/runtime.ts:8568-8573` (result), `packages/core/src/runtime.ts:7504-7510` (journal replay); the stage union is `packages/core/src/types.ts:2704`. Input checks: `packages/core/src/runtime.ts:3059-3069`. Middleware precedes output checks (`packages/core/src/runtime.ts:5961-5968`, `packages/core/src/runtime.ts:9611-9620`). Hold selection and release: `packages/core/src/runtime.ts:5599-5604`, `packages/core/src/runtime.ts:9749-9753`. Segmented voice consumes arriving text and can fall back to returned text (`packages/core/src/voice-turn-sentences.ts:133-152`). A workflow fails a step whose agent run was blocked (`packages/core/src/workflow.ts:2721-2726`). Generated-agent defaults include the builtin `no-secrets` guardrail (`packages/core/src/builder.ts:360`, `packages/core/src/builder.ts:2457`).
+Agent guardrail checks are attached separately from the spec (`packages/core/src/framework.ts:3314-3327`). Stage selection and the built-in default stages: `packages/core/src/guardrails.ts:189-200`, `packages/core/src/guardrails.ts:235-251`. Tool stages: `packages/core/src/guardrails.ts:648-701` (the checks), `packages/core/src/runtime.ts:7751-7780` (call), `packages/core/src/runtime.ts:8568-8573` (result), `packages/core/src/runtime.ts:7504-7510` (journal replay); the stage union is `packages/core/src/types.ts:2704`. Input checks: `packages/core/src/runtime.ts:3059-3069`. Middleware precedes output checks (`packages/core/src/runtime.ts:6144-6158`, `packages/core/src/runtime.ts:9987-9991`). Hold selection and release: `packages/core/src/runtime.ts:5784-5787`, `packages/core/src/runtime.ts:10141-10142`. Segmented voice consumes arriving text and can fall back to returned text (`packages/core/src/voice-turn-sentences.ts:133-152`). A workflow fails a step whose agent run was blocked (`packages/core/src/workflow.ts:2721-2726`). Generated-agent defaults include the builtin `no-secrets` guardrail (`packages/core/src/builder.ts:360`, `packages/core/src/builder.ts:2457`).
 
 </details>
 
@@ -43,7 +43,7 @@ Agent guardrail checks are attached separately from the spec (`packages/core/src
 
 <details><summary>Source</summary>
 
-`omega run` passes the policy file as the runtime's `routePolicyStore` (`packages/cli/src/cli-main.ts:1531`, `packages/cli/src/run-route-policy.ts:4-8`). The runtime applies the newest promoted policy only when it has one (`packages/core/src/runtime.ts:2479-2511`).
+`omega run` passes the policy file as the runtime's `routePolicyStore` (`packages/cli/src/cli-main.ts:1531`, `packages/cli/src/run-route-policy.ts:4-8`). The runtime applies the newest promoted policy only when it has one (`packages/core/src/runtime.ts:2531-2563`).
 
 </details>
 
@@ -73,7 +73,7 @@ The key and network error lines of the CLI and the library end with a link to a 
 
 <details><summary>Source</summary>
 
-An `output` on an agent adds the contract to its instructions (`packages/core/src/framework.ts:3282-3294`, `packages/core/src/framework.ts:5468-5475`), and each model request of such an agent carries the schema as `responseFormat` (`packages/core/src/runtime.ts:5284`, `packages/core/src/structured-output-native.ts:31-35`). Only `runJson` parses and checks the reply (`packages/core/src/framework.ts:2216-2230`, `packages/core/src/framework.ts:5272-5306`).
+An `output` on an agent adds the contract to its instructions (`packages/core/src/framework.ts:3282-3294`, `packages/core/src/framework.ts:5468-5475`), and each model request of such an agent carries the schema as `responseFormat` (`packages/core/src/runtime.ts:5428`, `packages/core/src/structured-output-native.ts:31-35`). Only `runJson` parses and checks the reply (`packages/core/src/framework.ts:2216-2230`, `packages/core/src/framework.ts:5272-5306`).
 
 </details>
 
@@ -125,7 +125,7 @@ Masking is by shape and by name, so it has a limit. It catches known key shapes 
 
 The assigned-value detector and its entropy rules are in `packages/memory/src/guards/secret-scan.ts`.
 
-A successful result goes into the tool message as it is, after the tool's projection (`packages/core/src/runtime.ts:8562-8566`, `packages/core/src/runtime.ts:7821-7827`).
+With `redactToolResultSecrets: false`, a successful result goes into the tool message after the tool's projection (`packages/core/src/runtime.ts:8984-8987`, `packages/core/src/runtime.ts:7851-7853`, `packages/core/src/runtime.ts:10830-10832`).
 
 </details>
 
@@ -171,7 +171,7 @@ An `approveTool` handler can answer a gated call without running the tool: it re
 
 <details><summary>Source</summary>
 
-`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:7694-7731`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:10982-10990`).
+`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:8166-8196`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:10982-10990`).
 
 </details>
 
@@ -504,7 +504,7 @@ A run reads the clock once and runs every memory search it makes on that instant
 
 <details><summary>Source</summary>
 
-The run's clock is read at `packages/core/src/runtime.ts:3903-3904` and applied to searches by `packages/core/src/agent-memory-recall.ts:464-479`. A search without an explicit query time uses the run clock when set and the wall clock otherwise (`packages/memory/src/stores/memory-run-clock.ts:10-17`, `packages/memory/src/stores/memory-store-guards.ts:87-95`). Recency uses that reference as well (`packages/memory/src/stores/memory.ts:11867-11872`, `packages/memory/src/stores/memory.ts:15167-15169`).
+The run's clock is read at `packages/core/src/runtime.ts:3903-3904` and applied to searches by `packages/core/src/agent-memory-recall.ts:464-479`. A search without an explicit query time uses the run clock when set and the wall clock otherwise (`packages/memory/src/stores/memory-run-clock.ts:10-17`, `packages/memory/src/stores/memory-store-guards.ts:87-95`). Recency uses that reference as well (`packages/memory/src/stores/memory.ts:11867-11872`, `packages/memory/src/stores/memory.ts:15169-15170`).
 
 </details>
 

@@ -48,7 +48,7 @@
       "packages/memory/src/stores/memory.ts:11832-11842": [{ "text": "/** Synchronously validates, admits, scores and limits supplied records using the query and optional retrieval-leg inputs. */", "sha": "68d79a2129f8" }],
       "packages/memory/src/stores/memory.ts:12135-12138": [{ "text": "for (const record of records) {", "sha": "5ec7735b1b8a" }],
       "packages/memory/src/stores/memory.ts:12937-12940": [{ "text": "export function memoryAdmissionVerdict(record: MemoryRecord, query: MemoryQuery): MemoryAdmissionVerdict {", "sha": "a28f26b1208e" }],
-      "packages/memory/src/stores/memory.ts:12972-12978": [{ "text": "}", "sha": "fbbb7eee56ca" }]
+      "packages/memory/src/stores/memory.ts:12973-12979": [{ "text": "if (!matchesScopedIdentity(record, query)) {", "sha": "e75c26a416b8" }]
     }
   }
 }

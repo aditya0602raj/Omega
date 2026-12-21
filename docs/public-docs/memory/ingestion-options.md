@@ -315,7 +315,7 @@ The declaration is `packages/memory/src/ingest/pipeline.ts:76-91`; callback inpu
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:76-81`, `packages/memory/src/ingest/pipeline.ts:336-381`, `packages/memory/src/temporal/event-envelope.ts:9-51`, `packages/memory/src/temporal/event-envelope.ts:98-182`.
+`packages/memory/src/ingest/pipeline.ts:76-81`, `packages/memory/src/ingest/pipeline.ts:1014-1024`, `packages/memory/src/temporal/event-envelope.ts:9-51`, `packages/memory/src/temporal/event-envelope.ts:98-182`.
 
 </details>
 
@@ -511,7 +511,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options are declared at `packages/memory/src/ingest/pipeline.ts:67-122`. The replace step is `packages/memory/src/ingest/pipeline.ts:314-321` and `packages/memory/src/ingest/pipeline.ts:376`, with the rollback of a `put` that throws at `packages/memory/src/ingest/pipeline.ts:584-597`, the ontology default `packages/memory/src/ingest/pipeline.ts:242`, and the cascade call with `modelStage` `packages/memory/src/ingest/pipeline.ts:406-413`. The `writeGate` screen runs at `packages/memory/src/ingest/pipeline.ts:247-250`, before the replace step, and is `packages/memory/src/ingest/write-screen.ts:37-65`; its behaviour is tested in `packages/memory/src/memory-ingest-write-gate.test.ts`.
+The options are declared at `packages/memory/src/ingest/pipeline.ts:84-133`. The replace step is `packages/memory/src/ingest/pipeline.ts:314-321` and `packages/memory/src/ingest/pipeline.ts:376`, with the rollback of a `put` that throws at `packages/memory/src/ingest/pipeline.ts:584-597`, the ontology default `packages/memory/src/ingest/pipeline.ts:242`, and the cascade call with `modelStage` `packages/memory/src/ingest/pipeline.ts:939-946`. The `writeGate` screen runs at `packages/memory/src/ingest/pipeline.ts:247-250`, before the replace step, and is `packages/memory/src/ingest/write-screen.ts:37-65`; its behaviour is tested in `packages/memory/src/memory-ingest-write-gate.test.ts`.
 
 </details>
 

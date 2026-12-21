@@ -204,7 +204,7 @@ Gates 7–10 differ from gate 6: they compare values named on both sides. Gate 6
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12901-12952`. `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:12990-12992`. `admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11765-11771`.
+`packages/memory/src/stores/memory.ts:12937-12988`. `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:12990-12992`. `admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11765-11771`.
 
 </details>
 
@@ -625,7 +625,7 @@ and with the two uuids elided.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:184-192`, `packages/memory/src/ingest/pipeline.ts:1236-1240`, `packages/memory/src/ingest/pipeline.ts:1248-1261`.
+`packages/memory/src/ingest/pipeline.ts:184-192`, `packages/memory/src/ingest/pipeline.ts:1042`, `packages/memory/src/ingest/pipeline.ts:1244-1249`, `packages/memory/src/ingest/pipeline.ts:1257-1270`.
 
 </details>
 

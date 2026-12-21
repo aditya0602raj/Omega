@@ -319,7 +319,7 @@ Plan mode: `packages/cli/src/chat/approval-gate.ts:543-545`, `packages/cli/src/c
 
 Full-screen review and choice: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:664-751`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:763-810` and `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:837-844`. Card order and key handling: `packages/cli/src/chat/tui/components/approval-keys.ts:30-49`, `packages/cli/src/chat/tui/components/approval-keys.ts:80-91`, `packages/cli/src/chat/tui/components/approval-keys.ts:255-304` and `packages/cli/src/chat/tui/consent-gesture.ts:168-186`, `packages/cli/src/chat/tui/consent-gesture.ts:234-308`. Line-mode choices and input: `packages/cli/src/chat/approval-gate.ts:2323-2341` and `packages/cli/src/chat/approval-gate.ts:2356-2365`.
 
-Plan-mode prefix and display code: `packages/cli/src/chat/operator-state.ts:89` and `packages/cli/src/chat/tui/turn-error-copy.ts:283`. Line-mode display: `packages/cli/src/chat/stream-records.ts:109-117` and `packages/cli/src/chat/stream-records.ts:744-752`. Tool result and attribution: `packages/core/src/runtime.ts:11334-11366`.
+Plan-mode prefix and display code: `packages/cli/src/chat/operator-state.ts:89` and `packages/cli/src/chat/tui/turn-error-copy.ts:283`. Line-mode display: `packages/cli/src/chat/stream-records.ts:109-117` and `packages/cli/src/chat/stream-records.ts:744-752`. Tool result and attribution: `packages/core/src/runtime.ts:11829-11861`.
 
 </details>
 

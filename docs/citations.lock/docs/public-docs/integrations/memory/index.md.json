@@ -17,7 +17,7 @@
       "packages/core/src/models.ts:3324": [{ "text": "parameters: tool.inputSchema,", "sha": "42e54d6d09d2" }],
       "packages/core/src/models.ts:5120": [{ "text": "await refresh;", "sha": "5cfc125ad179" }],
       "packages/core/src/models.ts:8128-8137": [{ "text": "));", "sha": "402248994467" }],
-      "packages/core/src/runtime.ts:11344-11365": [{ "text": "function notRunHandoffRepair(response: ModelResponse, captures: ResponseHandoffCaptures): NotRunToolTurn | undefined {", "sha": "47ee8d455ecf" }],
+      "packages/core/src/runtime.ts:11840-11861": [{ "text": "function rejectedToolResult(call: ToolCall, decision: ToolApprovalDecision): ToolResult {", "sha": "55ef13c9b991" }],
       "packages/core/src/runtime.ts:2417": [{ "text": "this.memory = options.memory ?? new InMemoryMemoryStore({ writeGate: resolveRuntimeMemoryWriteGate(options.memoryWriteGate) ?? false });", "sha": "6ebfce41cdae" }],
       "packages/core/src/runtime.ts:7085-7087": [{ "text": "appendAssistantMessage({ role: \"assistant\", content: response.content, toolCalls: responseToolCalls(response, capturedResponseHandoffs)!,", "sha": "bc14046ff9a1" }],
       "packages/core/src/runtime.ts:8148-8205": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "6d1392d37146" }],

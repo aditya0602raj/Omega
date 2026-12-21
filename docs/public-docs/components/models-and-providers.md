@@ -533,7 +533,7 @@ A text question goes to the echo route. A question with an image skips it and re
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/framework.ts:1534-1658`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4707-4862`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4471-4648`, `packages/core/src/framework.ts:4945-4970`. The routing record on `model.responded`: `packages/core/src/runtime.ts:6005-6023`, `packages/core/src/runtime.ts:11372-11416`.
+The options: `packages/core/src/framework.ts:1534-1658`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4707-4862`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4471-4648`, `packages/core/src/framework.ts:4945-4970`. The routing record on `model.responded`: `packages/core/src/runtime.ts:6190-6200`, `packages/core/src/runtime.ts:11868-11912`.
 
 </details>
 
@@ -1142,7 +1142,7 @@ Add `stream()` to stream ([Streaming](streaming.md#write-a-streaming-provider)).
 
 <details><summary>Source</summary>
 
-A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:9992-9995`. The run's signal reaches each request: `packages/core/src/runtime.ts:2762-2763`, `packages/core/src/runtime.ts:5284`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4041-4052`.
+A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:10492-10495`. The run's signal reaches each request: `packages/core/src/runtime.ts:2762-2763`, `packages/core/src/runtime.ts:5284`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4041-4052`.
 
 </details>
 

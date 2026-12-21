@@ -211,7 +211,7 @@ The defaults are resolved in the constructor (`packages/core/src/runtime.ts:2360
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:9187`, `packages/core/src/runtime.ts:12390-12404`, `packages/memory/src/memory-maintenance.ts:21-31`, `packages/memory/src/memory-maintenance.ts:70-97`, `packages/memory/src/memory-decay-eviction.ts:62-85`.
+`packages/core/src/runtime.ts:9187`, `packages/core/src/runtime.ts:12881-12922`, `packages/memory/src/memory-maintenance.ts:21-31`, `packages/memory/src/memory-maintenance.ts:70-97`, `packages/memory/src/memory-decay-eviction.ts:62-85`.
 
 </details>
 
@@ -937,7 +937,7 @@ The test also checks that the prompt carries the task, the claim, the evidence a
 
 <details><summary>Source</summary>
 
-The input (`packages/core/src/adversarial-verify.ts:38-93`); the prompt (`packages/core/src/adversarial-verify.ts:388-455`); how a reply is read (`packages/core/src/adversarial-verify.ts:458-492`, `packages/core/src/adversarial-verify-judgement.ts:37-39`); the options and the error handling (`packages/core/src/adversarial-verify.ts:494-574`); what the runtime passes (`packages/core/src/runtime.ts:3323-3335`) and its evidence (`packages/core/src/runtime-adversarial-evidence.ts:61-90`). The run-shape fields and their prompt line (`packages/core/src/adversarial-verify.ts:737-771`), and how the runtime sets them and each call's `mutating` (`packages/core/src/runtime.ts:12506-12555`).
+The input (`packages/core/src/adversarial-verify.ts:38-93`); the prompt (`packages/core/src/adversarial-verify.ts:388-455`); how a reply is read (`packages/core/src/adversarial-verify.ts:458-492`, `packages/core/src/adversarial-verify-judgement.ts:37-39`); the options and the error handling (`packages/core/src/adversarial-verify.ts:494-574`); what the runtime passes (`packages/core/src/runtime.ts:3323-3335`) and its evidence (`packages/core/src/runtime-adversarial-evidence.ts:61-90`). The run-shape fields and their prompt line (`packages/core/src/adversarial-verify.ts:737-771`), and how the runtime sets them and each call's `mutating` (`packages/core/src/runtime.ts:13030-13079`).
 
 </details>
 
@@ -1035,7 +1035,7 @@ The status check fails on the first two calls. Each helper showed up where its s
 
 <details><summary>Source</summary>
 
-The option descriptions (`packages/core/src/runtime.ts:2019-2103`). The helpers run before the model request (`packages/core/src/runtime.ts:4922-5137`) and after the turn's tool calls (`packages/core/src/runtime.ts:8935-9494`), and each hint is added as a system message.
+The option descriptions (`packages/core/src/runtime.ts:2019-2103`). The helpers run before the model request (`packages/core/src/runtime.ts:4922-5137`) and after the turn's tool calls (`packages/core/src/runtime.ts:9322-9435`, `packages/core/src/runtime.ts:9555-9865`), and each hint is added as a system message.
 
 </details>
 
@@ -1269,7 +1269,7 @@ The test also checks that the same action failing twice reads as `freeze-break`,
 
 <details><summary>Source</summary>
 
-The options and the input (`packages/core/src/war-pressure.ts:429-474`); the window and the threshold (`packages/core/src/war-pressure.ts:499-560`); what the runtime reports (`packages/core/src/runtime.ts:9428-9478`) and the hints per regime (`packages/core/src/runtime.ts:11126-11137`).
+The options and the input (`packages/core/src/war-pressure.ts:429-474`); the window and the threshold (`packages/core/src/war-pressure.ts:499-560`); what the runtime reports (`packages/core/src/runtime.ts:9428-9478`) and the hints per regime (`packages/core/src/runtime.ts:11622-11633`).
 
 </details>
 
@@ -1624,7 +1624,7 @@ The test also checks that `enabled: false` gives no profile, and that `layeredMe
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/embodiment-profile.ts:239-305`) and how each builds its part (`packages/core/src/embodiment-profile.ts:408-470`); the stall rule (`packages/core/src/embodied-curiosity-loop.ts:85-147`); the scope a turn uses (`packages/core/src/embodiment-profile.ts:548-550`); the memory options and when they consolidate (`packages/core/src/embodied-memory-loop.ts:63-110`, `packages/core/src/embodied-memory-loop.ts:229-230`, `packages/core/src/embodied-memory-loop.ts:332-356`). What a run calls: recall and exploration (`packages/core/src/runtime.ts:5046-5086`), and the episode with its progress (`packages/core/src/runtime.ts:8939-9011`).
+The options (`packages/core/src/embodiment-profile.ts:239-305`) and how each builds its part (`packages/core/src/embodiment-profile.ts:408-470`); the stall rule (`packages/core/src/embodied-curiosity-loop.ts:85-147`); the scope a turn uses (`packages/core/src/embodiment-profile.ts:548-550`); the memory options and when they consolidate (`packages/core/src/embodied-memory-loop.ts:63-110`, `packages/core/src/embodied-memory-loop.ts:229-230`, `packages/core/src/embodied-memory-loop.ts:332-356`). What a run calls: recall and exploration (`packages/core/src/runtime.ts:5046-5086`), and the episode with its progress (`packages/core/src/runtime.ts:9322-9396`).
 
 </details>
 
@@ -2741,7 +2741,7 @@ If the parent calls an agent tool whose child does not register the chosen model
 
 <details><summary>Source</summary>
 
-`completionAudit`: `packages/core/src/runtime.ts:1509-1522`, `packages/core/src/runtime.ts:2601-2605`, `packages/core/src/runtime.ts:4705-4710`, `packages/core/src/runtime.ts:6239-6265`, `packages/core/src/runtime.ts:6755-6779`, `packages/core/src/runtime.ts:9637-9639`, `packages/core/src/completion-audit.ts:19-96`. `outputTruncation`: `packages/core/src/runtime.ts:2606-2608`, `packages/core/src/runtime.ts:9577-9590`, `packages/core/src/runtime.ts:12186-12203`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/runtime.ts:2492-2493`, `packages/core/src/runtime.ts:3044-3046`, `packages/core/src/runtime.ts:7758-7760`, `packages/core/src/runtime.ts:12206-12213`, `packages/core/src/runtime-run-context.ts:8-20`.
+`completionAudit`: `packages/core/src/runtime.ts:1509-1522`, `packages/core/src/runtime.ts:2601-2605`, `packages/core/src/runtime.ts:4705-4710`, `packages/core/src/runtime.ts:6239-6265`, `packages/core/src/runtime.ts:6755-6779`, `packages/core/src/runtime.ts:9637-9639`, `packages/core/src/completion-audit.ts:19-96`. `outputTruncation`: `packages/core/src/runtime.ts:2606-2608`, `packages/core/src/runtime.ts:9577-9590`, `packages/core/src/runtime.ts:12948-12965`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/runtime.ts:2492-2493`, `packages/core/src/runtime.ts:3044-3046`, `packages/core/src/runtime.ts:7758-7760`, `packages/core/src/runtime.ts:12968-12975`, `packages/core/src/runtime-run-context.ts:8-20`.
 
 </details>
 
@@ -2753,7 +2753,7 @@ Use it only with a display that honors provisional flags and removes a draft on 
 
 <details><summary>Source</summary>
 
-Option contract and own-property eligibility: `packages/core/src/runtime.ts:12003-12024`. Output-check precedence: `packages/core/src/runtime.ts:5599-5604`. Wrapper forwarding allowlist: `packages/core/src/framework.ts:608-649`.
+Option contract and own-property eligibility: `packages/core/src/runtime.ts:12521-12542`. Output-check precedence: `packages/core/src/runtime.ts:5599-5604`. Wrapper forwarding allowlist: `packages/core/src/framework.ts:608-649`.
 
 </details>
 
@@ -2775,7 +2775,7 @@ The `on…` options are runtime hooks. Each is absent by default and awaited whe
 
 <details><summary>Source</summary>
 
-The hooks (`packages/core/src/runtime.ts:1368-1412`, `packages/core/src/runtime.ts:11638-11647`); the first-dispatch check (`packages/core/src/runtime.ts:11942-12003`); the guard that keeps the two execution hooks from failing a run (`packages/core/src/runtime.ts:6269-6294`). [Events and hooks](events-and-hooks.md#how-it-behaves-under-failure) cites where each other hook is awaited.
+The hooks (`packages/core/src/runtime.ts:1368-1412`, `packages/core/src/runtime.ts:12674-12685`); the first-dispatch check (`packages/core/src/runtime.ts:13494-13555`); the guard that keeps the two execution hooks from failing a run (`packages/core/src/runtime.ts:6269-6294`). [Events and hooks](events-and-hooks.md#how-it-behaves-under-failure) cites where each other hook is awaited.
 
 </details>
 

@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/retrieval.md": {
-      "packages/core/src/sqlite.ts:288-301": [{ "text": "}", "sha": "333b2c828027" }],
+      "packages/core/src/sqlite.ts:290-302": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "2a01a02b6d88" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:294-315": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "ecc41403451f" }],
       "packages/memory/src/embedding.ts:245": [{ "text": "* resolves against moving DOWN: **90 loses @50 by −0.0065 on 0/10 discordant, p=1.95e-03.** The", "sha": "a308cbcb2b9d" }],
       "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],
@@ -13,7 +13,7 @@
       "packages/memory/src/rank/fusion.ts:171-307": [{ "text": "export function fuseRankedLegs(legs: readonly RankedLeg[], options: FusionOptions = {}): FusedHit[] {", "sha": "da96d1764c3e" }],
       "packages/memory/src/stores/memory-store-guards.ts:87-95": [{ "text": "export function memoryQueryNowMs(query: Pick<MemoryQuery, \"now\">): number {", "sha": "aab400cf4897" }],
       "packages/memory/src/stores/memory.ts:11804-11811": [{ "text": "// see its flag either: no explanation stamp, byte-identical to the flag off.", "sha": "ca440b62449b" }],
-      "packages/memory/src/stores/memory.ts:11914-12577": [{ "text": "embedding?: MemoryEmbeddingSearchOptions,", "sha": "136aa846d33e" }],
+      "packages/memory/src/stores/memory.ts:11910-12606": [{ "text": "function scoreAndOrderMemoryRecords(", "sha": "e2c3be242d6b" }],
       "packages/memory/src/stores/memory.ts:12123-12147": [{ "text": "// SUPERSESSION BY LINK. A record that names another in `metadata.supersedes` replaces it for recall,", "sha": "49a288d21395" }],
       "packages/memory/src/stores/memory.ts:12366-12491": [{ "text": "// Coverage re-ranking, when the chosen law asked for it. It runs AFTER the score sort and BEFORE the", "sha": "6bf08a4cc01c" }],
       "packages/memory/src/stores/memory.ts:12553-12555": [{ "text": "const windowRows = foldAndCut(applyConversationFactValidityPreference(applyMemorySelectionRerank(demoteSupersededMemoryCandidates(demoteMemoryEchoCandidates(promoted, query, echoAdmitted, query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT, searchTokens, echoed), query), query.retrieval, query.text), query), (rows) => {", "sha": "6664f5aa8691" }],

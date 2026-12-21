@@ -136,7 +136,7 @@ Every chunk is an `org`-scoped record of `acme`, with its source in `metadata.in
 
 <details><summary>Source</summary>
 
-The binding check (`packages/memory/src/ingest/pipeline.ts:142-168`) and the replacement of a document's earlier chunks (`packages/memory/src/ingest/pipeline.ts:961-968`). The default connectors (`packages/memory/src/ingest/connector-registry.ts:40-42`) and the HTML elements the sanitizer removes (`packages/memory/src/ingest/html-sanitize.ts:36-40`). The BM25 leg is off by default (`packages/memory/src/memory-lexical-default.ts:136`).
+The binding check (`packages/memory/src/ingest/pipeline.ts:142-168`) and the replacement of a document's earlier chunks (`packages/memory/src/ingest/pipeline.ts:964-971`). The default connectors (`packages/memory/src/ingest/connector-registry.ts:40-42`) and the HTML elements the sanitizer removes (`packages/memory/src/ingest/html-sanitize.ts:36-40`). The BM25 leg is off by default (`packages/memory/src/memory-lexical-default.ts:136`).
 
 </details>
 

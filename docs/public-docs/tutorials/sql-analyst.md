@@ -405,7 +405,7 @@ An approval decides whether a call runs, not what it does. The reviewer sees the
 
 <details><summary>Source</summary>
 
-The per-call approval mode asks for every call, with the policy's `reason`: `packages/core/src/runtime.ts:11742-11745`. A refusal becomes a failed result whose content is `{ approval: "rejected", reason }`, and the body does not run: `packages/core/src/runtime.ts:11344-11365`, `packages/core/src/runtime.ts:7732-7746`.
+The per-call approval mode asks for every call, with the policy's `reason`: `packages/core/src/runtime.ts:11742-11745`. A refusal becomes a failed result whose content is `{ approval: "rejected", reason }`, and the body does not run: `packages/core/src/runtime.ts:11840-11861`, `packages/core/src/runtime.ts:7732-7746`.
 
 </details>
 

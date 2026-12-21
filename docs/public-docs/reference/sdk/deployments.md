@@ -155,9 +155,9 @@ All implementation citations below refer to the current release source tree. The
 
 [^connection]: Source: `packages/agent-server/src/deploy/client.ts:74-85`; `packages/agent-server/src/deploy/client.ts:911-928`; `packages/agent-server/src/deploy/client.ts:1278-1280`; `packages/agent-server/src/deploy/client.ts:3402-3410`; `packages/agent-server/src/deploy/protocol.ts:342-370`; `packages/agent-server/src/deploy/control-plane.ts:26`; `packages/sdk/package.json:64-66`; `docs/public-docs/deploy/deployments-api.md:8-12`.
 
-[^transport]: Source: `packages/agent-server/src/deploy/client.ts:901-908`; `packages/agent-server/src/deploy/client.ts:1690-1757`; `packages/agent-server/src/deploy/client.ts:1807-1814`; `packages/agent-server/src/deploy/client.ts:3155-3169`.
+[^transport]: Source: `packages/agent-server/src/deploy/client.ts:901-908`; `packages/agent-server/src/deploy/client.ts:1690-1757`; `packages/agent-server/src/deploy/client.ts:1678-1683`; `packages/agent-server/src/deploy/client.ts:1835-1843`; `packages/agent-server/src/deploy/client.ts:3155-3169`.
 
-[^methods]: Source: `packages/agent-server/src/deploy/client.ts:549-567`; `packages/agent-server/src/deploy/client.ts:901-959`; `packages/agent-server/src/deploy/control-plane.ts:326-433`.
+[^methods]: Source: `packages/agent-server/src/deploy/client.ts:549-557`; `packages/agent-server/src/deploy/client.ts:584-588`; `packages/agent-server/src/deploy/client.ts:930-1004`; `packages/agent-server/src/deploy/client.ts:1231-1261`; `packages/agent-server/src/deploy/control-plane.ts:326-433`.
 
 [^create]: Source: `packages/agent-server/src/deploy/client.ts:95-96`; `packages/agent-server/src/deploy/client.ts:901-908`; `packages/agent-server/src/deploy/control-plane.ts:28-55`; `packages/agent-server/src/deploy/control-plane.ts:65-83`; `packages/agent-server/src/deploy/protocol.ts:85-90`.
 
@@ -171,14 +171,14 @@ All implementation citations below refer to the current release source tree. The
 
 [^ids]: Source: `packages/agent-server/src/deploy/client.ts:1271-1276`; `packages/agent-server/src/deploy/client.ts:3361-3369`.
 
-[^responses]: Source: `packages/agent-server/src/deploy/protocol.ts:13-14`; `packages/agent-server/src/deploy/protocol.ts:43-66`; `packages/agent-server/src/deploy/protocol.ts:256-284`; `packages/agent-server/src/deploy/client.ts:100-150`; `packages/agent-server/src/deploy/client.ts:1981-2230`.
+[^responses]: Source: `packages/agent-server/src/deploy/protocol.ts:13-14`; `packages/agent-server/src/deploy/protocol.ts:43-66`; `packages/agent-server/src/deploy/protocol.ts:256-284`; `packages/agent-server/src/deploy/client.ts:100-148`; `packages/agent-server/src/deploy/client.ts:1981-2230`.
 
-[^rollback]: Source: `packages/agent-server/src/deploy/client.ts:394-403`; `packages/agent-server/src/deploy/client.ts:1006-1017`; `packages/agent-server/src/deploy/client.ts:1241-1261`; `packages/agent-server/src/deploy/client.ts:1916-1925`; `packages/sdk/src/deployments.test.ts:116-127`; `packages/sdk/src/deployments.test.ts:146-151` (synthetic transport assertions, not a live rollback).
+[^rollback]: Source: `packages/agent-server/src/deploy/client.ts:394-403`; `packages/agent-server/src/deploy/client.ts:1949-1956`; `packages/agent-server/src/deploy/client.ts:1241-1261`; `packages/agent-server/src/deploy/client.ts:1916-1925`; `packages/sdk/src/deployments.test.ts:116-127`; `packages/sdk/src/deployments.test.ts:146-151` (synthetic transport assertions, not a live rollback).
 
-[^logs]: Source: `packages/agent-server/src/deploy/client.ts:352-392`; `packages/agent-server/src/deploy/client.ts:980-997`; `packages/agent-server/src/deploy/client.ts:1012-1022`; `packages/agent-server/src/deploy/client.ts:3308-3330`.
+[^logs]: Source: `packages/agent-server/src/deploy/client.ts:352-392`; `packages/agent-server/src/deploy/client.ts:386-405`; `packages/agent-server/src/deploy/client.ts:1012-1022`; `packages/agent-server/src/deploy/client.ts:3331-3367`.
 
-[^log-control]: Source: `packages/agent-server/src/deploy/client.ts:854-861`; `packages/agent-server/src/deploy/client.ts:1816-1915`; `packages/agent-server/src/deploy/client.ts:3155-3179`; `packages/agent-server/src/deploy/client.ts:3332-3357`.
+[^log-control]: Source: `packages/agent-server/src/deploy/client.ts:854-861`; `packages/agent-server/src/deploy/client.ts:1816-1915`; `packages/agent-server/src/deploy/client.ts:3156-3163`; `packages/agent-server/src/deploy/client.ts:3167-3200`; `packages/agent-server/src/deploy/client.ts:3332-3357`.
 
-[^errors]: Source: `packages/agent-server/src/deploy/client.ts:825-884`; `packages/agent-server/src/deploy/client.ts:1745-1772`; `packages/agent-server/src/deploy/client.ts:1905-1914`; `packages/agent-server/src/deploy/client.ts:3036-3129`; `packages/agent-server/src/deploy/control-plane.ts:57-67`.
+[^errors]: Source: `packages/agent-server/src/deploy/client.ts:825-884`; `packages/agent-server/src/deploy/client.ts:1745-1794`; `packages/agent-server/src/deploy/client.ts:1900-1911`; `packages/agent-server/src/deploy/client.ts:3036-3129`; `packages/agent-server/src/deploy/control-plane.ts:57-67`.
 
-[^create-errors]: Source: `packages/agent-server/src/deploy/client.ts:930-971`; `packages/agent-server/src/deploy/control-plane.ts:57-106`; `packages/agent-server/src/deploy/control-plane.ts:326-433`; `packages/agent-server/src/deploy/control-plane.ts:470-611`; `packages/sdk/src/deployments.ts:2-11`.
+[^create-errors]: Source: `packages/agent-server/src/deploy/client.ts:930-971`; `packages/agent-server/src/deploy/control-plane.ts:57-67`; `packages/agent-server/src/deploy/control-plane.ts:326-433`; `packages/agent-server/src/deploy/control-plane.ts:470-611`; `packages/sdk/src/deployments.ts:2-11`.

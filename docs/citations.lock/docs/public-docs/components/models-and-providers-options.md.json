@@ -77,7 +77,7 @@
       "packages/core/src/models.ts:4693-4695": [{ "text": "if (readRequestSpeed(request) === \"fast\") {", "sha": "0bf986bb08ec" }],
       "packages/core/src/models.ts:4736-4738": [{ "text": "private continuesCompaction(response: Response): boolean {", "sha": "f5ed67b2731d" }],
       "packages/core/src/models.ts:4844-4845": [{ "text": "const names = this.toolNameMaps(tools);", "sha": "18aa0375ab8a" }],
-      "packages/core/src/models.ts:4898-4901": [{ "text": "", "sha": "e9fa0ed735a6" }],
+      "packages/core/src/models.ts:4899-4902": [{ "text": "const toolCalls = state.toolCalls().map((toolCall) => adaptClientToolCall({", "sha": "00d4cad52315" }],
       "packages/core/src/models.ts:4932-5152": [{ "text": "kind: \"model.stream.completed\",", "sha": "3c7598ed0691" }],
       "packages/core/src/models.ts:4933": [{ "text": "response: {", "sha": "91aa77c107bd" }],
       "packages/core/src/models.ts:5234-5240": [{ "text": "private toolAliasRules(): AliasRules {", "sha": "0d788c984b40" }],

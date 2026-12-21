@@ -133,7 +133,7 @@ Set a policy as `memory` on `agent()` or on an `AgentSpec`. `agent()` also takes
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:208-222`, `packages/core/src/runtime.ts:2564-2566`, `packages/core/src/runtime.ts:2601-2603`, `packages/core/src/runtime.ts:5082-5086`, `packages/core/src/runtime.ts:10158-10168`, `packages/core/src/runtime.ts:8864-8878`, `packages/core/src/runtime.ts:8887-8924`.
+`packages/memory/src/types.ts:208-222`, `packages/core/src/runtime.ts:2564-2566`, `packages/core/src/runtime.ts:2601-2603`, `packages/core/src/runtime.ts:5082-5086`, `packages/core/src/runtime.ts:10145-10159`, `packages/core/src/runtime.ts:8864-8878`, `packages/core/src/runtime.ts:8887-8924`.
 
 </details>
 
@@ -809,7 +809,7 @@ The refusal messages of `put` are listed on [Stores](stores.md#what-put-refuses)
 
 <details><summary>Source</summary>
 
-Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:241-271`. The automatic writes await `put`: `packages/core/src/runtime.ts:10061-10104`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:12075-12085`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:10810-10820`, from `packages/core/src/runtime.ts:3643` and `packages/core/src/runtime.ts:7270`.
+Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:241-271`. The automatic writes await `put`: `packages/core/src/runtime.ts:10061-10104`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:12075-12085`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:12225-12235`, from `packages/core/src/runtime.ts:3643` and `packages/core/src/runtime.ts:7270`.
 
 </details>
 

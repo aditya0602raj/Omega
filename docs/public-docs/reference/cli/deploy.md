@@ -352,7 +352,7 @@ Configure bridge.command in omega.studio.json per https://docs.futureagi.com/doc
 <details><summary>Source</summary>
 
 - Catalogue help and invalid arguments: `packages/cli/src/deploy-frameworks.ts:29-35`.
-- Environment selector refusal: `packages/cli/src/deploy-command.ts:528-530`; `packages/cli/src/deploy-command.ts:1284-1286`.
+- Environment selector refusal: `packages/cli/src/deploy-command.ts:529-533`; `packages/cli/src/deploy-command.ts:1285-1307`.
 
 </details>
 
@@ -480,7 +480,7 @@ With no base deployment or matching environments, status can report `No local Do
 
 <details><summary>Source</summary>
 
-- Grouped and scoped status: `packages/cli/src/deploy-command.ts:1483-1515`; `packages/cli/src/deploy-command.ts:1727-1759`; `packages/cli/src/deploy-command.ts:2568-2581`.
+- Grouped and scoped status: `packages/cli/src/deploy-command.ts:1514-1531`; `packages/cli/src/deploy-command.ts:1727-1759`; `packages/cli/src/deploy-command.ts:2565-2602`.
 - Status checks with simulated Docker: `packages/cli/src/deploy-local-environments.test.ts:69-102`.
 
 </details>
@@ -891,7 +891,7 @@ Idempotency-Key <key>.
 
 ### Idempotency
 
-The command sends the `Idempotency-Key` it chose: a fresh UUID, or the value of `--idempotency-key` (`packages/cli/src/deploy-github-rotate-secret.ts:66`, `packages/cli/src/deploy-github-rotate-secret.ts:91`). When the control plane answers a key it has already seen, the answer carries no `secret`. The client marks such an answer `created: false` and `replayed: true`, and nothing is rotated by that call (`packages/agent-server/src/deploy/client.ts:2588-2594`, `packages/agent-server/src/deploy/client.ts:542-543`). The command exits `0` and prints (`packages/cli/src/deploy-github-rotate-secret.ts:121-126`):
+The command sends the `Idempotency-Key` it chose: a fresh UUID, or the value of `--idempotency-key` (`packages/cli/src/deploy-github-rotate-secret.ts:66`, `packages/cli/src/deploy-github-rotate-secret.ts:91`). When the control plane answers a key it has already seen, the answer carries no `secret`. The client marks such an answer `created: false` and `replayed: true`, and nothing is rotated by that call (`packages/agent-server/src/deploy/client.ts:2581-2599`, `packages/agent-server/src/deploy/client.ts:542-543`). The command exits `0` and prints (`packages/cli/src/deploy-github-rotate-secret.ts:121-126`):
 
 ```text
 That Idempotency-Key (<key>) was already used for <name>, so this is the first rotation's answer: nothing rotated now.
@@ -1102,7 +1102,7 @@ The parser keeps only these fields. A `schemaVersion` other than `omega-workspac
 
 - `--limit must be a whole number from 1 to 200 for omega deploy run-history.` (`packages/cli/src/deploy-run-history.ts:26`).
 - `--cursor must be the cursor a previous page printed: 1 to 512 characters.` (`packages/cli/src/deploy-run-history.ts:34`).
-- `No deployment named <name>.` when the control plane lists no deployment with that name (`packages/agent-server/src/deploy/client.ts:982-985`).
+- `No deployment named <name>.` when the control plane lists no deployment with that name (`packages/agent-server/src/deploy/client.ts:987-989`).
 - `The control plane returned an invalid response to the request to list the deployment's runs.` when a page fails the checks above. No part of that page is shown (`packages/agent-server/src/deploy/client.ts:1082-1086`, `packages/agent-server/src/deploy/client.ts:1932-1936`).
 - A control plane that has run events off keeps no run index. It answers HTTP 409, and the message ends `run events are off on this control plane, so it keeps no run index.` (`packages/agent-server/src/deploy/client.ts:3149-3150`, `packages/cli/src/deploy-run-history.test.ts:288-300`).
 - A refused token adds `Check --token-file or OMEGA_CONTROL_PLANE_TOKEN and workspace permissions.` (`packages/cli/src/deploy-list.ts:88-94`).
@@ -1305,7 +1305,7 @@ The first command prints the newest ten events of `support-bot`. The second read
 | `--cursor <cursor>` | run-history | Start at the page a previous run printed after `More runs`: 1 to 512 characters, sent exactly as given. Write `--cursor=<value>` when the value starts with `--` (`packages/cli/src/deploy-run-history.ts:31-37`, `packages/cli/src/deploy-run-history.ts:55`, `packages/cli/src/deploy-command.ts:621-628`). |
 | `--all` | run-history | Follow the next-page cursors and print every page, stopping after fifty pages or 10000 runs. With `--json` the output is `{ "deployment": { ... }, "pages": [...] }` (`packages/cli/src/deploy-run-history.ts:18-20`, `packages/cli/src/deploy-run-history.ts:56`, `packages/cli/src/deploy-run-history.ts:96-103`). |
 | `--id <dep-id>` | events | The deployment id, `dep-` and 16 lowercase hex digits, in place of `--name`. It reads the events of a deleted deployment, which drops off the list after deletion. Any other verb refuses it (`packages/cli/src/deploy-audit-events.ts:17-21`, `packages/cli/src/deploy-audit-events.ts:48`). |
-| `--idempotency-key <key>` | restart, redeploy, env set and unset, a scale change, github rotate-secret, github connect, github disconnect, previews rm, domains add, alerts create, run-limits set | The Idempotency-Key to send, 1 to 256 printable ASCII characters without spaces at either end; the default is a fresh one per invocation. Repeat a key to retry the same change. For `github rotate-secret`, a used key answers without the new secret, so rotate again with a new key to get one (`packages/cli/src/deploy-command.ts:3115-3124`, `packages/cli/src/deploy-restart.ts:21-27`, `packages/cli/src/deploy-github-rotate-secret.ts:64-66`, `packages/cli/src/deploy-github-rotate-secret.ts:98-104`, `packages/cli/src/deploy-github.ts:24-25`, `packages/cli/src/deploy-domains.ts:95-96`, `packages/cli/src/deploy-alerts.ts:60`, `packages/cli/src/deploy-run-limits.ts:46`). |
+| `--idempotency-key <key>` | restart, redeploy, env set and unset, a scale change, github rotate-secret, github connect, github disconnect, previews rm, domains add, alerts create, run-limits set | The Idempotency-Key to send, 1 to 256 printable ASCII characters without spaces at either end; the default is a fresh one per invocation. Repeat a key to retry the same change. For `github rotate-secret`, a used key answers without the new secret, so rotate again with a new key to get one (`packages/cli/src/deploy-command.ts:3287-3311`, `packages/cli/src/deploy-restart.ts:21-27`, `packages/cli/src/deploy-github-rotate-secret.ts:64-66`, `packages/cli/src/deploy-github-rotate-secret.ts:98-104`, `packages/cli/src/deploy-github.ts:24-25`, `packages/cli/src/deploy-domains.ts:95-96`, `packages/cli/src/deploy-alerts.ts:60`, `packages/cli/src/deploy-run-limits.ts:46`). |
 | `--min <n>` | scale | The fewest replicas, a whole number from 0 to 16 and at most `--max`. |
 | `--size <name>` | scale | A size class, `small`, `medium` or `large`, as `omega deploy sizes` lists them. |
 | `--events` | scale | Print the autoscaler's last decisions instead of changing anything. |

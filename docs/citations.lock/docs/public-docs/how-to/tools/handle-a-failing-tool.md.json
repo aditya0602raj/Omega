@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/tools/handle-a-failing-tool.md": {
-      "packages/core/src/runtime-tool-result-screen.ts:402-410": [{ "text": "*/", "sha": "b2631c299e50" }],
+      "packages/core/src/runtime-tool-result-screen.ts:403-413": [{ "text": "export function projectToolErrorForModel(", "sha": "40fcbb7620c3" }],
       "packages/core/src/runtime.ts:1693-1701": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
       "packages/core/src/runtime.ts:2383": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
       "packages/core/src/runtime.ts:7136-7166": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "eb91cba930b8" }],

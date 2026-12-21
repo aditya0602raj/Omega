@@ -17,7 +17,7 @@
       "packages/memory/src/ingest/html-sanitize.ts:36-40": [{ "text": "/** Elements whose CONTENT is never document text: code the browser executes or draws. */", "sha": "174f9ccf36fc" }],
       "packages/memory/src/ingest/pipeline.ts:1078-1086": [{ "text": "}", "sha": "f291475804c7" }],
       "packages/memory/src/ingest/pipeline.ts:142-168": [{ "text": "export function requireDocumentBinding(binding: MemoryDocumentBinding | undefined, documentId: string): MemoryDocumentBinding {", "sha": "2d8b18132ddc" }],
-      "packages/memory/src/ingest/pipeline.ts:961-968": [{ "text": "//", "sha": "31462a13fb1e" }],
+      "packages/memory/src/ingest/pipeline.ts:964-971": [{ "text": "const replaced: string[] = [];", "sha": "7784f1f417aa" }],
       "packages/memory/src/ingest/types.ts:203": [{ "text": "export const DEFAULT_INGEST_IMPORTANCE = 0.6;", "sha": "a3ab2104e162" }],
       "packages/memory/src/memory-deletion.ts:161-177": [{ "text": "* `deletedAt`. Defaults to wall-clock (`new Date().toISOString()`).", "sha": "6354b7e9fab4" }],
       "packages/memory/src/memory-deletion.ts:184-190": [{ "text": "readonly found: boolean;", "sha": "10dcb753812e" }],

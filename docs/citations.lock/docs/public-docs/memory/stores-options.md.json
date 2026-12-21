@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/memory/stores-options.md": {
       "packages/core/src/contexts.ts:701-729": [{ "text": "", "sha": "dc07b5be857d" }],
-      "packages/core/src/sqlite.ts:3678-3712": [{ "text": "/** Index tag membership, not block content. Backfill old files once; triggers also cover restore and older writers. */", "sha": "28efa1d070ee" }],
-      "packages/core/src/sqlite.ts:607-614": [{ "text": "}", "sha": "c1cd0e134313" }],
+      "packages/core/src/sqlite.ts:3716-3750": [{ "text": "function matchesMemoryBlockFilter(block: MemoryBlock, filter: MemoryBlockFilter): boolean {", "sha": "d2542b658f02" }],
+      "packages/core/src/sqlite.ts:609-615": [{ "text": "async listOperations(filter: MemoryOperationFilter = {}): Promise<MemoryOperation[]> {", "sha": "7fb1be6a84e2" }],
       "packages/memory/src/stores/memory.ts:1301-1457": [{ "text": "/**", "sha": "ffcdba2b9583" }],
       "packages/memory/src/stores/memory.ts:13463-13471": [{ "text": "value === \"custom\"", "sha": "e68206aed7d2" }],
       "packages/memory/src/stores/memory.ts:13491-13514": [{ "text": "});", "sha": "3d20957497de" }],

@@ -82,7 +82,7 @@
       "packages/memory/src/event-log/event-log.ts:376": [{ "text": "verifyChain(): MemoryChainVerification {", "sha": "e0384b8c9cf4" }],
       "packages/memory/src/guards/gate.ts:245-267": [{ "text": "export function createMemoryWriteGate(options: MemoryWriteGateOptions = {}): MemoryWriteGate {", "sha": "4c1cf6a18baf" }],
       "packages/memory/src/guards/gate.ts:324-344": [{ "text": "const blockedBy = Array.from(", "sha": "16a9b00d1b37" }],
-      "packages/memory/src/guards/poison-heuristics.ts:125-137": [{ "text": "for (let match = pattern.exec(clean); match !== null; match = pattern.exec(clean)) {", "sha": "f694cf242772" }],
+      "packages/memory/src/guards/poison-heuristics.ts:143-157": [{ "text": "/**", "sha": "11321874d1e6" }],
       "packages/memory/src/guards/secret-scan.ts:486-523": [{ "text": "/**", "sha": "7e47e1aca382" }],
       "packages/memory/src/memory-deletion.ts:120-129": [{ "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "98f37900e31c" }, { "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "98f37900e31c" }],
       "packages/memory/src/memory-explain.ts:195": [{ "text": "export async function explainMemoryRecall(", "sha": "b06280036923" }],

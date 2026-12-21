@@ -1162,7 +1162,7 @@ Every refusal reaches the model as a failed tool result, and the model may try a
 
 <details><summary>Source</summary>
 
-The tenant rule on `search`, and on `list` and `delete` when the call passes an `identity` (`packages/memory/src/stores/memory.ts:278-294`), and the wrapper that applies it to every call (`packages/memory/src/memory-tenant-scoped-store.ts:198-322`); the operation-log digests an erase keeps, HMAC-SHA256 under the store's data key (`packages/memory/src/stores/memory-audit-digests.ts:69-101`); the built-in secret and PII detectors (`packages/memory/src/guards/secret-scan.ts:486-523`); the poison heuristics (`packages/memory/src/guards/poison-heuristics.ts:125-137`); `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`).
+The tenant rule on `search`, and on `list` and `delete` when the call passes an `identity` (`packages/memory/src/stores/memory.ts:278-294`), and the wrapper that applies it to every call (`packages/memory/src/memory-tenant-scoped-store.ts:198-322`); the operation-log digests an erase keeps, HMAC-SHA256 under the store's data key (`packages/memory/src/stores/memory-audit-digests.ts:69-101`); the built-in secret and PII detectors (`packages/memory/src/guards/secret-scan.ts:486-523`); the poison heuristics (`packages/memory/src/guards/poison-heuristics.ts:143-157`); `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`).
 
 </details>
 

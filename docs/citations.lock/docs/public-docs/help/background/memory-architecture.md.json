@@ -47,7 +47,7 @@
       "packages/memory/src/stores/memory.ts:2904-2918": [{ "text": "*", "sha": "fcd4e86fd839" }],
       "packages/memory/src/stores/memory.ts:2966-3010": [{ "text": "*", "sha": "38693e919073" }],
       "packages/memory/src/stores/memory.ts:3447": [{ "text": "const existing = this.records.get(id);", "sha": "cf2182e68464" }],
-      "packages/memory/src/stores/memory.ts:3516-3603": [{ "text": "this.gistEmbeddingIndex.delete(saved.id);", "sha": "5fa48ab4b29f" }],
+      "packages/memory/src/stores/memory.ts:3527-3630": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "342e93915a59" }],
       "packages/memory/src/stores/memory.ts:9607-9665": [{ "text": "candidateBaseBundleId: input.baseBundle.id,", "sha": "3c7b7cc414ca" }],
       "packages/memory/src/types.ts:906-916": [{ "text": "*", "sha": "5dbbdb0da83b" }]
     }

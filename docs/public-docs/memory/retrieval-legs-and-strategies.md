@@ -213,6 +213,6 @@ A strategy only reorders the admitted records: a plan carries no scope, tenant, 
 
 <details><summary>Source</summary>
 
-The plan replaces only the policy the scorers read (`packages/memory/src/stores/memory.ts:11930-11933`); `memory-strategy-tenancy.test.ts` checks that every law admits the same records.
+The plan replaces only the policy the scorers read (`packages/memory/src/stores/memory.ts:11959-11962`); `memory-strategy-tenancy.test.ts` checks that every law admits the same records.
 
 </details>

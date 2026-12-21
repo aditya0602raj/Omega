@@ -515,7 +515,7 @@ The trade-off is stated in `packages/core/src/sandbox-kernel-rules.ts:9-18`, and
 
 <details><summary>Source</summary>
 
-`chatSandboxPolicy` (`packages/cli/src/chat/sandbox-policy.ts:151-190`).
+`chatSandboxPolicy` (`packages/cli/src/chat/sandbox-policy.ts:151-189`).
 
 </details>
 

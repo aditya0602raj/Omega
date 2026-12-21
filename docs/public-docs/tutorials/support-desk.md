@@ -265,7 +265,7 @@ A refused call reaches the model as the tool result `{ approval: "rejected", rea
 
 <details><summary>Source</summary>
 
-Arguments are checked against the input schema before approval (`packages/core/src/runtime.ts:7228-7271`). Which annotations need approval: `toolApprovalReason` (`packages/core/src/runtime.ts:11724-11757`). With no handler the decision is a refusal (`packages/core/src/runtime.ts:10963-10979`), and every decision is recorded as a `tool.approval.resolved` trace event (`packages/core/src/runtime.ts:11009-11021`). A refused call's result: `rejectedToolResult` (`packages/core/src/runtime.ts:11344-11365`).
+Arguments are checked against the input schema before approval (`packages/core/src/runtime.ts:7228-7271`). Which annotations need approval: `toolApprovalReason` (`packages/core/src/runtime.ts:11724-11757`). With no handler the decision is a refusal (`packages/core/src/runtime.ts:10963-10979`), and every decision is recorded as a `tool.approval.resolved` trace event (`packages/core/src/runtime.ts:11009-11021`). A refused call's result: `rejectedToolResult` (`packages/core/src/runtime.ts:11840-11861`).
 
 </details>
 

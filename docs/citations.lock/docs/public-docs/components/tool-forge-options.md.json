@@ -104,7 +104,7 @@
       "packages/core/src/runtime-tool-skill.ts:715": [{ "text": "return `${this.ports.newId()}-recipe-${(this._seq += 1).toString()}`;", "sha": "aafd931d91b4" }],
       "packages/core/src/runtime-tool-skill.ts:724-751": [{ "text": "private foldArgPriors(", "sha": "756f4bc1d97e" }],
       "packages/core/src/runtime-tool-skill.ts:809-837": [{ "text": "private renderCaution(tool: ToolName, mean: number, m: ToolMastery): string {", "sha": "4c34c5a2ea4a" }],
-      "packages/core/src/runtime.ts:11072-11086": [{ "text": "pack,", "sha": "399ef2d79e69" }],
+      "packages/core/src/runtime.ts:11568-11582": [{ "text": "/**", "sha": "f317f08e77d1" }],
       "packages/core/src/runtime.ts:5127-5141": [{ "text": "evicted: assembled.evictedCount,", "sha": "02c1516afc4f" }],
       "packages/core/src/runtime.ts:9019-9049": [{ "text": "})", "sha": "4c345299043a" }],
       "packages/core/src/runtime.ts:9480-9493": [{ "text": "const signal: OmegaReliabilitySignal = {", "sha": "91b3161048bd" }],

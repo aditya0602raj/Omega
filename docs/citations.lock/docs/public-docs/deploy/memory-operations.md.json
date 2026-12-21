@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/deploy/memory-operations.md": {
       "packages/core/src/sqlite-memory-legs.ts:59-73": [{ "text": "export function sqliteMemoryLegs(options: SqliteMemoryStoreOptions): SqliteMemoryLegs {", "sha": "e22a2c06e4d1" }],
-      "packages/core/src/sqlite.ts:288-301": [{ "text": "}", "sha": "333b2c828027" }],
+      "packages/core/src/sqlite.ts:290-303": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "a88fc490ad1a" }],
       "packages/core/src/vertex-embedder.ts:72": [{ "text": "export const DEFAULT_VERTEX_EMBEDDING_DIM = 768 as const;", "sha": "3b0496703c82" }],
       "packages/memory/src/backends/memory-pgvector.ts:458-482": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "0a59dc49c734" }],
       "packages/memory/src/backends/memory-pgvector.ts:647-664": [{ "text": "/**", "sha": "3350268cab7e" }],

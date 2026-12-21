@@ -615,7 +615,7 @@ six versions, maxClusterSize 5, reviewerId: memory.write.admitted
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1200-1212`, `packages/core/src/runtime.ts:11379-11451`, `packages/memory/src/stores/memory.ts:13863-13965`. The three write sites: `packages/core/src/runtime.ts:3839-3860`, `packages/core/src/runtime.ts:8129-8161`, `packages/core/src/runtime.ts:9666-9684`.
+`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1200-1212`, `packages/core/src/runtime.ts:11940-12046`, `packages/memory/src/stores/memory.ts:13863-13965`. The three write sites: `packages/core/src/runtime.ts:3839-3860`, `packages/core/src/runtime.ts:8129-8161`, `packages/core/src/runtime.ts:9666-9684`.
 
 </details>
 
@@ -684,7 +684,7 @@ ordinary prose: []
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/poison-heuristics.ts:35-136`.
+`packages/memory/src/guards/poison-heuristics.ts:35-162`.
 
 </details>
 

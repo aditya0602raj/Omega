@@ -327,7 +327,7 @@ A store's `search` runs these stages in order; after admission, a stage may reor
 
 <details><summary>Source</summary>
 
-`InMemoryMemoryStore.search` resolves the legs over the admitted set and calls `searchMemoryRecords` (`packages/memory/src/stores/memory.ts:3522-3567`), which runs the stages in this order (`packages/memory/src/stores/memory.ts:11914-12577`).
+`InMemoryMemoryStore.search` resolves the legs over the admitted set and calls `searchMemoryRecords` (`packages/memory/src/stores/memory.ts:3522-3567`), which runs the stages in this order (`packages/memory/src/stores/memory.ts:11910-12606`).
 
 </details>
 
@@ -640,7 +640,7 @@ embedder threw: 1 result, Refund approval needs a manager.
 
 <details><summary>Source</summary>
 
-The core store resolves the BM25 leg and the selector only (`packages/core/src/sqlite.ts:288-301`, `packages/core/src/sqlite-memory-legs.ts`). A backend store resolves its legs and ends in `searchAdmittedMemory`, which runs the gist leg and answer-time selection as the in-memory and file stores do (`packages/memory/src/backends/memory-sqlite-vector.ts:294-315`, `packages/memory/src/stores/memory.ts:15314-15356`, `packages/memory/src/stores/memory.ts:3547-3565`).
+The core store resolves the BM25 leg and the selector only (`packages/core/src/sqlite.ts:290-302`, `packages/core/src/sqlite-memory-legs.ts`). A backend store resolves its legs and ends in `searchAdmittedMemory`, which runs the gist leg and answer-time selection as the in-memory and file stores do (`packages/memory/src/backends/memory-sqlite-vector.ts:294-315`, `packages/memory/src/stores/memory.ts:15314-15356`, `packages/memory/src/stores/memory.ts:3547-3565`).
 
 </details>
 

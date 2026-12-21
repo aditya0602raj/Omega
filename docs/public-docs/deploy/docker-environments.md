@@ -25,8 +25,8 @@ Each key has its own revisions (numbered deployments), token file, secret names 
 
 <details><summary>Source</summary>
 
-- Target, name and preview scope: `packages/cli/src/deploy-command.ts:483-507`; `packages/cli/src/deploy-command.ts:678-693`; `packages/cli/src/deploy-github.ts:17-30`; `packages/agent-server/src/deploy/client.ts:1123-1132`.
-- Deploy result and failures: `packages/cli/src/deploy-command.ts:2549-2551`; `packages/cli/src/deploy-walk-output.ts:105-111`; `packages/cli/src/deploy-command.ts:1988-2009`; `packages/cli/src/deploy-command.ts:2381-2390`.
+- Target, name and preview scope: `packages/cli/src/deploy-command.ts:529-538`; `packages/cli/src/deploy-command.ts:678-693`; `packages/cli/src/deploy-github.ts:17-30`; `packages/agent-server/src/deploy/client.ts:1123-1132`.
+- Deploy result and failures: `packages/cli/src/deploy-command.ts:2549-2551`; `packages/cli/src/deploy-walk-output.ts:105-111`; `packages/cli/src/deploy-command.ts:1935-1951`; `packages/agent-server/src/deploy/local-docker.ts:2145-2152`.
 - Name rules and resources: `packages/agent-server/src/deploy/protocol.ts:85-90`; `packages/agent-server/src/deploy/local-record.ts:261-271`; `packages/agent-server/src/deploy/local-record.ts:391-409`; `packages/agent-server/src/deploy/local-record.ts:497-499`.
 - Container variable, isolation and tests: `packages/agent-server/src/deploy/local-docker.ts:475-479`; `packages/agent-server/src/deploy/local-docker.ts:2859`; `packages/agent-server/src/deploy/local-docker-environments.test.ts:187-213`.
 
@@ -48,7 +48,7 @@ If the grouped check exits 1, inspect each non-`live` row with scoped status. If
 
 <details><summary>Source</summary>
 
-- Status rendering, exit codes and log dispatch: `packages/cli/src/deploy-command.ts:1514-1531`; `packages/cli/src/deploy-command.ts:1530-1636`; `packages/cli/src/deploy-command.ts:1648-1660`; `packages/cli/src/deploy-command.ts:1759`; `packages/cli/src/deploy-command.ts:3427-3445`.
+- Status rendering, exit codes and log dispatch: `packages/cli/src/deploy-command.ts:1514-1531`; `packages/cli/src/deploy-command.ts:1619-1646`; `packages/cli/src/deploy-command.ts:1787-1799`; `packages/cli/src/deploy-command.ts:1759`; `packages/cli/src/deploy-command.ts:1363-1372`.
 - Status tests with simulated Docker: `packages/cli/src/deploy-local-environments.test.ts:69-99`.
 - Missing-record message: `packages/cli/src/deploy-local-management.ts:170-173`.
 

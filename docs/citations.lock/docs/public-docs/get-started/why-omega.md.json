@@ -47,7 +47,7 @@
       "packages/core/src/society-tree.ts:2054-2059": [{ "text": "if (options.runtimeOptions?.workerExecutor !== undefined", "sha": "319e6fb3045f" }],
       "packages/core/src/society-tree.ts:2224-2235": [{ "text": "// Share one deadline across formation, children, parent, and repair. User cancellation", "sha": "e4d285edd11f" }],
       "packages/core/src/verified-task-tree.ts:363-366": [{ "text": "const maxDepth = options.maxDepth ?? 3;", "sha": "db7870e45ac5" }],
-      "packages/memory/src/stores/memory.ts:11832-11842": [{ "text": "/** Synchronously validates, admits, scores and limits supplied records using the query and optional retrieval-leg inputs. */", "sha": "68d79a2129f8" }],
+      "packages/memory/src/stores/memory.ts:11844-11877": [{ "text": "/** Store attempts share discovery dependencies with gist; direct callers validate only supplied records. */", "sha": "add7cf2ecbe3" }],
       "packages/memory/src/stores/memory.ts:265-288": [{ "text": "/**", "sha": "9faab8d9fbc9" }]
     }
   }

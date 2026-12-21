@@ -62,7 +62,7 @@ then redactMemoryOperations: content in []
 
 <details><summary>Source</summary>
 
-`MemoryStoreMutationOptions.redactContent`: `packages/memory/src/stores/memory.ts:229-248`. The delete entry: `packages/memory/src/stores/memory.ts:3715-3721`. The redaction transform: `packages/memory/src/stores/memory.ts:3100-3125`. The digest: `packages/memory/src/stores/memory-store-guards.ts:120-136`. The SQLite store's delete and scrub: `packages/core/src/sqlite.ts:387-484`.
+`MemoryStoreMutationOptions.redactContent`: `packages/memory/src/stores/memory.ts:229-248`. The delete entry: `packages/memory/src/stores/memory.ts:3715-3721`. The redaction transform: `packages/memory/src/stores/memory.ts:3100-3125`. The digest: `packages/memory/src/stores/memory-store-guards.ts:120-136`. The SQLite store's delete and scrub: `packages/core/src/sqlite.ts:420-486`.
 
 </details>
 
