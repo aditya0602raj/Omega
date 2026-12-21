@@ -527,7 +527,7 @@ From an Omega run's own trace, the extractors find memory reads only. The runtim
 
 <details><summary>Source</summary>
 
-The runtime's route event: `packages/core/src/runtime.ts:2502-2507`. The input and the scores: `packages/core/src/causal-attribution.ts:254-272`, `packages/core/src/causal-attribution.ts:333-491`. The extractors: `packages/core/src/causal-attribution.ts:634-783`. What the CLI reads: `packages/cli/src/attribute-command.ts:99-251`.
+The runtime's route event: `packages/core/src/runtime.ts:2504-2509`. The input and the scores: `packages/core/src/causal-attribution.ts:254-272`, `packages/core/src/causal-attribution.ts:333-491`. The extractors: `packages/core/src/causal-attribution.ts:634-783`. What the CLI reads: `packages/cli/src/attribute-command.ts:99-251`.
 
 </details>
 
@@ -548,7 +548,7 @@ A trace event is `{ id, traceId, runId, kind, timestamp, data }`; [Events and ho
 
 <details><summary>Source</summary>
 
-`TraceEvent` and `TraceEventKind` (`packages/core/src/types.ts:2502`, `packages/core/src/types.ts:2686-2693`); the `model.requested` data (`packages/core/src/runtime.ts:5398-5422`); the `tool.started` and `tool.finished` data (`packages/core/src/runtime.ts:8101-8122`, `packages/core/src/runtime.ts:8548-8557`); the hand-off message and its content (`packages/core/src/workflow.ts:3272-3296`).
+`TraceEvent` and `TraceEventKind` (`packages/core/src/types.ts:2502`, `packages/core/src/types.ts:2686-2693`); the `model.requested` data (`packages/core/src/runtime.ts:5400-5424`); the `tool.started` and `tool.finished` data (`packages/core/src/runtime.ts:8103-8124`, `packages/core/src/runtime.ts:8550-8559`); the hand-off message and its content (`packages/core/src/workflow.ts:3272-3296`).
 
 </details>
 
@@ -613,8 +613,8 @@ Future AGI is the exception: both `FI_API_KEY` and `FI_SECRET_KEY` enable automa
 
 <details><summary>Source</summary>
 
-The runtime's default (`packages/core/src/runtime.ts:2281-2286`); `resolveDefaultTraceSinkDetail`, its per-configuration cache, the in-memory copy and its bound (`packages/core/src/default-trace-sink.ts:57`, `packages/core/src/default-trace-sink.ts:196`, `packages/core/src/default-trace-sink.ts:271-309`); eviction (`packages/core/src/tracing.ts:46-88`, `packages/core/src/tracing.ts:327-340`); `teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:407-422`).
-The Future AGI sink added beside it (`packages/core/src/runtime.ts:2377`, `packages/core/src/futureagi-tracing.ts:326-333`).
+The runtime's default (`packages/core/src/runtime.ts:2283-2288`); `resolveDefaultTraceSinkDetail`, its per-configuration cache, the in-memory copy and its bound (`packages/core/src/default-trace-sink.ts:57`, `packages/core/src/default-trace-sink.ts:196`, `packages/core/src/default-trace-sink.ts:271-309`); eviction (`packages/core/src/tracing.ts:46-88`, `packages/core/src/tracing.ts:327-340`); `teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:407-422`).
+The Future AGI sink added beside it (`packages/core/src/runtime.ts:2379`, `packages/core/src/futureagi-tracing.ts:326-333`).
 
 </details>
 

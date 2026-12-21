@@ -307,7 +307,7 @@ A snapshot keeps its ids, so use it to return one store to an earlier state. To 
 
 <details><summary>Source</summary>
 
-`exportSnapshot` and `restoreSnapshot` for the in-memory store are `packages/memory/src/stores/memory.ts:3885-3935`; the fingerprint and its check are `packages/memory/src/stores/memory.ts:6536-6577`; restore replaces records, blocks and links and records a `snapshot.restore` operation (`packages/memory/src/stores/memory.ts:3910-3933`). A record's `orgId` in the bundle JSON is `packages/memory/src/stores/memory.ts:15651-15653`, and the organization check `packages/memory/src/stores/memory.ts:15786-15856`. The diff and review are `diffMemorySnapshotBundles` and `createMemorySnapshotMigrationReview` (`packages/memory/src/stores/memory.ts:6607-6732`).
+`exportSnapshot` and `restoreSnapshot` for the in-memory store are `packages/memory/src/stores/memory.ts:3892-3942`; the fingerprint and its check are `packages/memory/src/stores/memory.ts:6543-6584`; restore replaces records, blocks and links and records a `snapshot.restore` operation (`packages/memory/src/stores/memory.ts:3917-3940`). A record's `orgId` in the bundle JSON is `packages/memory/src/stores/memory.ts:15658-15660`, and the organization check `packages/memory/src/stores/memory.ts:15793-15863`. The diff and review are `diffMemorySnapshotBundles` and `createMemorySnapshotMigrationReview` (`packages/memory/src/stores/memory.ts:6614-6739`).
 
 </details>
 
@@ -472,7 +472,7 @@ A consolidation write (`applyConsolidationWrite`) cannot recreate a record delet
 
 <details><summary>Source</summary>
 
-The codes are `MemoryMgmtErrorCode` (`packages/memory/src/mgmt/types.ts:49-56`). Record-store option checks also throw `RangeError` for inputs such as an invalid consolidation timestamp (`packages/memory/src/stores/memory.ts:10635-10641`).
+The codes are `MemoryMgmtErrorCode` (`packages/memory/src/mgmt/types.ts:49-56`). Record-store option checks also throw `RangeError` for inputs such as an invalid consolidation timestamp (`packages/memory/src/stores/memory.ts:10642-10648`).
 
 </details>
 

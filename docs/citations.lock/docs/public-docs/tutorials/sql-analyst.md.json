@@ -4,19 +4,19 @@
   "docs": {
     "docs/public-docs/tutorials/sql-analyst.md": {
       "packages/core/src/framework.ts:2989-2999": [{ "text": "* ```", "sha": "6237f4160371" }],
-      "packages/core/src/runtime.ts:10314": [{ "text": "", "sha": "e3b0c44298fc" }],
-      "packages/core/src/runtime.ts:11226-11259": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }],
-      "packages/core/src/runtime.ts:11244-11247": [{ "text": "/** With any declared schema route, capture ALL native targets before selecting a schema. Otherwise do nothing. */", "sha": "e00f9b3384d8" }],
-      "packages/core/src/runtime.ts:11342-11363": [{ "text": "", "sha": "86acbd9cfa9e" }],
-      "packages/core/src/runtime.ts:1907": [{ "text": "* Release policy checked against each agent's contract before the first model call. A refusal fails", "sha": "b6a4db50ae37" }],
-      "packages/core/src/runtime.ts:2381": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
-      "packages/core/src/runtime.ts:5142-5153": [{ "text": "// own router if the caller also configured dual-process, or default to a safe neutral signal.", "sha": "f66c21c84630" }],
-      "packages/core/src/runtime.ts:5284-5288": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
-      "packages/core/src/runtime.ts:6132-6140": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "927e44a9a4be" }],
-      "packages/core/src/runtime.ts:7730-7744": [{ "text": "idempotencyKey,", "sha": "2f8488d07fe6" }],
-      "packages/core/src/runtime.ts:8558-8565": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
-      "packages/core/src/runtime.ts:8656-8705": [{ "text": "...(runCall === call ? {} : { toolSuspensionArguments: runCall.arguments })", "sha": "d28f12406ee9" }],
-      "packages/core/src/runtime.ts:8707-8713": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "7f3230f8dd6d" }],
+      "packages/core/src/runtime.ts:10316": [{ "text": "// failure here must not fail the run, so nothing is recorded. The verifier sandbox is the", "sha": "386541381f5c" }],
+      "packages/core/src/runtime.ts:11228-11261": [{ "text": "};", "sha": "8d7861a9b14a" }],
+      "packages/core/src/runtime.ts:11246-11249": [{ "text": "\"your working context focused on what you are in the middle of.\",", "sha": "e8506b5b5c2d" }],
+      "packages/core/src/runtime.ts:11344-11365": [{ "text": "function notRunHandoffRepair(response: ModelResponse, captures: ResponseHandoffCaptures): NotRunToolTurn | undefined {", "sha": "47ee8d455ecf" }],
+      "packages/core/src/runtime.ts:1909": [{ "text": "* Release policy checked against each agent's contract before the first model call. A refusal fails", "sha": "b6a4db50ae37" }],
+      "packages/core/src/runtime.ts:2383": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
+      "packages/core/src/runtime.ts:5144-5155": [{ "text": "// own router if the caller also configured dual-process, or default to a safe neutral signal.", "sha": "f66c21c84630" }],
+      "packages/core/src/runtime.ts:5286-5290": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
+      "packages/core/src/runtime.ts:6134-6142": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "927e44a9a4be" }],
+      "packages/core/src/runtime.ts:7732-7746": [{ "text": "idempotencyKey,", "sha": "2f8488d07fe6" }],
+      "packages/core/src/runtime.ts:8560-8567": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
+      "packages/core/src/runtime.ts:8658-8707": [{ "text": "...(runCall === call ? {} : { toolSuspensionArguments: runCall.arguments })", "sha": "d28f12406ee9" }],
+      "packages/core/src/runtime.ts:8709-8715": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "7f3230f8dd6d" }],
       "packages/core/src/tools.ts:941-971": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }]
     }
   }

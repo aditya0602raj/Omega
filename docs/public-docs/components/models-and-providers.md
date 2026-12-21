@@ -533,7 +533,7 @@ A text question goes to the echo route. A question with an image skips it and re
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/framework.ts:1534-1658`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4707-4862`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4471-4648`, `packages/core/src/framework.ts:4945-4970`. The routing record on `model.responded`: `packages/core/src/runtime.ts:6003-6021`, `packages/core/src/runtime.ts:11370-11414`.
+The options: `packages/core/src/framework.ts:1534-1658`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4707-4862`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4471-4648`, `packages/core/src/framework.ts:4945-4970`. The routing record on `model.responded`: `packages/core/src/runtime.ts:6005-6023`, `packages/core/src/runtime.ts:11372-11416`.
 
 </details>
 
@@ -1046,7 +1046,7 @@ usage: {"inputTokens":100,"outputTokens":20,"totalTokens":120,"costUsd":0.0009}
 
 <details><summary>Source</summary>
 
-`packages/core/src/spend-budget.ts:108-137`, `packages/core/src/spend-budget.ts:148-174`. A table you pass replaces the built-in prices: `packages/core/src/spend-budget.ts:666-673`, `packages/core/src/spend-budget.ts:1005-1007`. The budget option and the router's per-route budgeting: `packages/core/src/runtime.ts:1980-1990`, `packages/core/src/framework.ts:4500-4506`, `packages/core/src/framework.ts:4945-4952`.
+`packages/core/src/spend-budget.ts:108-137`, `packages/core/src/spend-budget.ts:148-174`. A table you pass replaces the built-in prices: `packages/core/src/spend-budget.ts:666-673`, `packages/core/src/spend-budget.ts:1005-1007`. The budget option and the router's per-route budgeting: `packages/core/src/runtime.ts:1982-1992`, `packages/core/src/framework.ts:4500-4506`, `packages/core/src/framework.ts:4945-4952`.
 
 </details>
 
@@ -1142,7 +1142,7 @@ Add `stream()` to stream ([Streaming](streaming.md#write-a-streaming-provider)).
 
 <details><summary>Source</summary>
 
-A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:9989-9992`. The run's signal reaches each request: `packages/core/src/runtime.ts:2760-2761`, `packages/core/src/runtime.ts:5282`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4039-4050`.
+A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:9992-9995`. The run's signal reaches each request: `packages/core/src/runtime.ts:2762-2763`, `packages/core/src/runtime.ts:5284`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4041-4052`.
 
 </details>
 

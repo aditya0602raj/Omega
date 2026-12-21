@@ -74,7 +74,7 @@ The live run gives the model one turn to call the notes tools (`maxTurns: 1`) an
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6132-6196`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6134-6198`).
 
 </details>
 
@@ -181,7 +181,7 @@ Trust never removes the gate from a tool that can write. It only lets you stop a
 
 <details><summary>Source</summary>
 
-The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3184`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4087`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:419`.
+The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3184`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4087`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:433`.
 
 </details>
 
@@ -240,7 +240,7 @@ When the server answers `isError: true`, the tool throws the server's text, so t
 
 <details><summary>Source</summary>
 
-The approval rule for annotated tools: `packages/core/src/runtime.ts:11226-11259`; the denial with no handler: `packages/core/src/runtime.ts:10461-10477`. An `isError` result throws: `packages/core/src/mcp.ts:4749-4787`.
+The approval rule for annotated tools: `packages/core/src/runtime.ts:11354-11387`; the denial with no handler: `packages/core/src/runtime.ts:10589-10605`. An `isError` result throws: `packages/core/src/mcp.ts:4749-4787`.
 
 </details>
 

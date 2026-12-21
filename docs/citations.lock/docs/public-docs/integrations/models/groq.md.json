@@ -5,10 +5,10 @@
     "docs/public-docs/integrations/models/groq.md": {
       "examples/docs/integrations/models/im2/capabilities.test.ts:1-130": [{ "text": "// The \"At a glance\" matrix of the Groq, OpenRouter, xAI, DeepSeek and Mistral pages, one assertion per", "sha": "d0db05fb881d" }, { "text": "// The \"At a glance\" matrix of the Groq, OpenRouter, xAI, DeepSeek and Mistral pages, one assertion per", "sha": "d0db05fb881d" }],
       "examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86": [{ "text": "// What each vendor page's model-parameters example puts on the wire: the spec's temperature, the", "sha": "686fd4ca1268" }],
-      "packages/cli/src/connect/backend.ts:1528-1535": [{ "text": "return withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({", "sha": "09c378ac9b25" }],
+      "packages/cli/src/connect/backend.ts:1534-1541": [{ "text": ": undefined;", "sha": "345ac91ce04b" }],
       "packages/cli/src/model-command.ts:977-1003": [{ "text": "if (providerKind === \"chat-completions\" || providerKind === \"chat-completions-compatible\") {", "sha": "37e0e0dff756" }],
       "packages/cli/src/model-smoke-exit-code.ts:18-40": [{ "text": "export function modelSmokeExitVerdict(input: {", "sha": "c450bae4e532" }],
-      "packages/cli/src/providers/resolve-selection.ts:419-429": [{ "text": "return withVendorToolChoiceNoneRecovery(route.provider.id, new ChatCompletionsCompatibleProvider({", "sha": "089df03ee961" }],
+      "packages/cli/src/providers/resolve-selection.ts:419-429": [{ "text": "compatBaseUrl: copilotBaseUrl ?? \"\",", "sha": "5ce3fb5f3d5a" }],
       "packages/core/src/framework.ts:2989-2995": [{ "text": "* ```", "sha": "9914e2282ce9" }, { "text": "* ```", "sha": "9914e2282ce9" }],
       "packages/core/src/framework.ts:4354-4364": [{ "text": "supports: provider.supports,", "sha": "d4135a19ca9d" }],
       "packages/core/src/framework.ts:5272-5293": [{ "text": "function runtimeRunOptionsForAgent(", "sha": "002627445a3f" }],
@@ -46,8 +46,8 @@
       "packages/core/src/one-key-gateway.ts:1006-1022": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
       "packages/core/src/one-key-gateway.ts:390-398": [{ "text": "/**", "sha": "f63dddc76ef3" }],
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
-      "packages/core/src/runtime.ts:5272-5303": [{ "text": "}", "sha": "fffee151696f" }],
-      "packages/core/src/runtime.ts:9989-9992": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "0b72f6565a92" }],
+      "packages/core/src/runtime.ts:5272-5303": [{ "text": "? \"Your previous response hit the output length limit while thinking without executing a tool. Do NOT re-derive everything in a long reasoning block — keep reasoning under a few sentences and IMMEDIATELY issue one concrete tool call (write/edit a small incremental step or run a targeted command), or provide your concise final summary if all work is verified.\"", "sha": "26b489f1afb2" }],
+      "packages/core/src/runtime.ts:9989-9992": [{ "text": "outputGuard = await runGuardrailStage({ registry: this.guardrailChecks, agent, stage: \"output\", content: answered, inputItems, context, signal: runSignal,", "sha": "1a5c2a1e4c9f" }],
       "packages/core/src/spend-budget.ts:1017-1024": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "8b63adab7a3c" }, { "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "8b63adab7a3c" }],
       "packages/core/src/tool-choice-none-recovery.ts:1-15": [{ "text": "/**", "sha": "38a1475cb253" }],
       "packages/core/src/tool-choice-none-recovery.ts:57-96": [{ "text": "export function withToolChoiceNoneRecovery(inner: ModelProvider): ModelProvider {", "sha": "2336feb3ca0b" }]
