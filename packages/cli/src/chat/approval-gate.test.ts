@@ -139,7 +139,9 @@ describe("chat approval gate", () => {
       const decision = await approve(approval("terminal_exec", { command, args: [...args] }));
       expect(decision.approved, `${command} ${args.join(" ")}`).toBe(false);
     }
-    expect(prompts).toHaveLength(14);
+    // Bash ends a `$'…'` string at a decoded NUL, so Git gets `-S` and then reads `-W`.
+    expect((await approve(approval("terminal_exec", { command: "git restore $'-S\\0s' -W ." }))).approved).toBe(false);
+    expect(prompts).toHaveLength(15);
     expect(prompts.every((prompt) => prompt.risk === "high")).toBe(true);
     expect(prompts.every((prompt) => prompt.factor === "git_destructive_local")).toBe(true);
 

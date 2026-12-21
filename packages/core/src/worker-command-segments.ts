@@ -183,9 +183,12 @@ function literalText(word: ShellWord): string | undefined {
   return text;
 }
 
-/** Whether the shell passes the word on as written: literal text with no unquoted glob or brace. */
+/**
+ * Whether the shell passes the word on as written: literal text with no unquoted glob or brace, and no
+ * NUL, which ends a C string, so the program would see less than this text.
+ */
 function isExactWord(word: ShellWord): boolean {
-  return word.parts.every((part) => part.kind === "text" && (part.quoted || !/[*?[{]/.test(part.text)));
+  return word.parts.every((part) => part.kind === "text" && !part.text.includes("\0") && (part.quoted || !/[*?[{]/.test(part.text)));
 }
 
 function baseName(program: string | undefined): string | undefined {
