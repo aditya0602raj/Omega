@@ -63,7 +63,7 @@ import {
   access, chmod, copyFile, lstat, mkdir, mkdtemp, open, readdir, readlink, realpath, rename, rm, rmdir, stat, symlink, type FileHandle, unlink,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path"; import { getSystemErrorMap } from "node:util";
+import { basename, dirname, join } from "node:path"; import { getSystemErrorMap } from "node:util";
 
 /** How a society makes its members' own copies of its work directory. */
 export interface SocietyMemberWorkDirectoryOptions {
@@ -883,11 +883,41 @@ async function refuseUnwritable(root: string, relative: string, before: SocietyW
   }
 }
 
+function temporaryBeside(path: string): string {
+  return join(dirname(path), `.omega-apply-${randomBytes(8).toString("hex")}`);
+}
+
+/**
+ * Renames `temporary` to `destination`, where a file or an empty folder that a rename cannot replace is: that is moved
+ * aside first, put back when the rename fails, and removed after it. The error names it when it is left aside.
+ */
+async function renameOverOtherKind(temporary: string, destination: string, folder: boolean): Promise<void> {
+  if (folder && (await readdir(destination)).length > 0) throw new Error("directory not empty");
+  const aside = temporaryBeside(destination);
+  await rename(destination, aside);
+  try {
+    await rename(temporary, destination);
+  } catch (error) {
+    try {
+      if ((await lstatIfPresent(destination)) !== undefined) throw new Error("something else is there now");
+      await rename(aside, destination);
+    } catch {
+      throw new Error(`${systemReason(error)}; what was there could not be put back and is kept as ${basename(aside)} in the same folder`);
+    }
+    throw error;
+  }
+  await (folder ? rmdir(aside) : unlink(aside)).catch((error: unknown) => {
+    throw new Error(`the new version is in place, but what it replaced could not be removed and is left as ${basename(aside)} in the same folder: ${systemReason(error)}`);
+  });
+}
+
 /**
  * Brings one member's version of `relative` (a file from its open `source`) into the work directory, which holds
- * `before` there. The new version is
- * made under a temporary name in the same directory, a file is checked against the sha256 it was read with, and only
- * then is it renamed into place: until that rename the work directory keeps what it had, whatever fails.
+ * `before` there. The new version is made under a temporary name in the same directory, a file is checked against the
+ * sha256 it was read with, and only then is it renamed into place: until that rename the work directory keeps what it
+ * had. No rename puts a folder over a file, or a file over a folder, so there the old one is moved aside, and put back
+ * when the rename fails. A process killed between those two steps leaves nothing at the path, and the old file or
+ * empty folder beside it under its temporary name.
  */
 async function applyChange(root: string, relative: string, change: MemberChange, source: FileHandle | undefined,
   before: SocietyWorkDirectorySnapshotEntry | undefined): Promise<void> {
@@ -912,7 +942,7 @@ async function applyChange(root: string, relative: string, change: MemberChange,
   }
   await ensureRealParents(root, relative, true);
   await refuseUnwritable(root, relative, before, after);
-  const temporary = join(dirname(destination), `.omega-apply-${randomBytes(8).toString("hex")}`);
+  const temporary = temporaryBeside(destination);
   try {
     try {
       if (after.kind === "directory") await mkdir(temporary);
@@ -927,9 +957,9 @@ async function applyChange(root: string, relative: string, change: MemberChange,
     if (after.kind === "file" && (await readFileHash(temporary)).sha256 !== after.sha256) throw new Error(COPY_CHANGED);
     const current = await readEntry(destination);
     if (!sameEntry(current, before)) throw new Error("it changed in the work directory while the new version was written");
-    if (current?.kind === "directory") await rmdir(destination);
-    else if (current !== undefined && after.kind === "directory") await unlink(destination);
-    await rename(temporary, destination);
+    const folder = current?.kind === "directory";
+    if (current !== undefined && folder !== (after.kind === "directory")) await renameOverOtherKind(temporary, destination, folder);
+    else await rename(temporary, destination);
   } catch (error) {
     await rm(temporary, { recursive: true, force: true }).catch(() => undefined);
     throw error;

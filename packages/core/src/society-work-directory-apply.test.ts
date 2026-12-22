@@ -262,6 +262,92 @@ describe("a listed file that is something else by the time it is read", () => {
   });
 });
 
+describe("a path that becomes another kind", () => {
+  const denied = (): never => {
+    throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES", errno: -13 });
+  };
+  /** The user's `x` and the member's: a file that becomes a folder, or an empty folder that becomes a file. */
+  const kinds: [string, () => void, (copy: string) => void, () => void][] = [
+    [
+      "a file that becomes a folder",
+      () => writeFileSync(join(work, "x"), "the original\n"),
+      (copy) => {
+        unlinkSync(join(copy, "x"));
+        mkdirSync(join(copy, "x"));
+      },
+      () => expect(read("x")).toBe("the original\n"),
+    ],
+    [
+      "a folder that becomes a file",
+      () => mkdirSync(join(work, "x")),
+      (copy) => {
+        rmSync(join(copy, "x"), { recursive: true });
+        writeFileSync(join(copy, "x"), "a file now\n");
+      },
+      () => expect(lstatSync(join(work, "x")).isDirectory()).toBe(true),
+    ],
+  ];
+  it.each(kinds)(
+    "%s is still there when the new version cannot be renamed in",
+    async (_what, make, change, unchanged) => {
+      make();
+      let refused = false;
+      const outcome = await merge(change, {
+        rename: (_from, to) => {
+          if (refused || to !== join(work, "x")) return;
+          refused = true;
+          denied();
+        },
+      });
+      unchanged();
+      expect(outcome.failed).toEqual([{ path: "x", reason: "permission denied" }]);
+      expect(outcome.merged).toEqual([]);
+      expect(readdirSync(work).sort()).toEqual(["a.txt", "x"]);
+    },
+  );
+  it("what was there is kept and named when it cannot be put back", async () => {
+    kinds[0]![1]();
+    const outcome = await merge(kinds[0]![2], {
+      rename: (_from, to) => {
+        if (to === join(work, "x")) denied();
+      },
+    });
+    const [kept] = readdirSync(work).filter((name) => name.startsWith(".omega-apply-"));
+    expect(read(kept!)).toBe("the original\n");
+    expect(readdirSync(work)).toHaveLength(2);
+    expect(outcome.failed).toEqual([
+      {
+        path: "x",
+        reason: `permission denied; what was there could not be put back and is kept as ${kept} in the same folder`,
+      },
+    ]);
+  });
+  it("what was there is named when it cannot be removed after the new version is in place", async () => {
+    kinds[0]![1]();
+    const outcome = await merge(kinds[0]![2], {
+      unlink: (path) => {
+        if (path.includes(".omega-apply-")) denied();
+      },
+    });
+    const [kept] = readdirSync(work).filter((name) => name.startsWith(".omega-apply-"));
+    expect(lstatSync(join(work, "x")).isDirectory()).toBe(true);
+    expect(outcome.failed).toEqual([
+      {
+        path: "x",
+        reason: `the new version is in place, but what it replaced could not be removed and is left as ${kept} in the same folder: permission denied`,
+      },
+    ]);
+  });
+  it("a folder that is no longer empty is kept", async () => {
+    kinds[1]![1]();
+    const outcome = await merge(kinds[1]![2], {
+      temporary: () => writeFileSync(join(work, "x", "mine.txt"), "mine\n"),
+    });
+    expect(read("x/mine.txt")).toBe("mine\n");
+    expect(outcome.failed).toEqual([{ path: "x", reason: "directory not empty" }]);
+  });
+});
+
 describe("a copy whose changes were shown for approval", () => {
   it.each([
     [
