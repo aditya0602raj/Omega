@@ -1,5 +1,167 @@
+diff --git a/build/ink.js b/build/ink.js
+index 30019a073d38ed05dca08f6221af187c429a536b..e43a5b5fe5681fd5460ac80041edb2e7763f8497 100644
+--- a/build/ink.js
++++ b/build/ink.js
+@@ -9,6 +9,7 @@ import patchConsole from 'patch-console';
+ import { LegacyRoot, ConcurrentRoot } from 'react-reconciler/constants.js';
+ import Yoga from 'yoga-layout';
+ import wrapAnsi from 'wrap-ansi';
++import stringWidth from 'string-width';
+ import terminalSize from 'terminal-size';
+ import { isDev } from './utils.js';
+ import reconciler from './reconciler.js';
+@@ -21,6 +22,10 @@ import App from './components/App.js';
+ import { accessibilityContext as AccessibilityContext } from './components/AccessibilityContext.js';
+ import { resolveFlags, } from './kitty-keyboard.js';
+ const noop = () => { };
++// Whether the terminal re-wraps the lines on screen when its width changes. tmux and current terminals do; xterm, the
++// Linux console and GNU screen cut the lines instead.
++const terminalRewraps = (env = process.env) => env.TMUX !== undefined
++    || !(env.XTERM_VERSION !== undefined || env.TERM === 'linux' || (env.TERM ?? '').startsWith('screen'));
+ const kittyQueryEscapeByte = 0x1b;
+ const kittyQueryOpenBracketByte = 0x5b;
+ const kittyQueryQuestionMarkByte = 0x3f;
+@@ -97,6 +102,12 @@ export default class Ink {
+     lastOutputToRender;
+     lastOutputHeight;
+     lastTerminalWidth;
++    lastTerminalRows;
++    // Widths of the rows of an earlier frame that a resize pushed off the top of the screen, oldest first. They are
++    // directly above the live frame, so growing the terminal can bring them back.
++    pushedOffWidths = [];
++    awaitingResizeLayout = false;
++    resizePaintTimer;
+     container;
+     rootNode;
+     // This variable is used only in debug mode to store full static output
+@@ -168,6 +179,7 @@ export default class Ink {
+         this.lastOutputToRender = '';
+         this.lastOutputHeight = 0;
+         this.lastTerminalWidth = this.getTerminalWidth();
++        this.lastTerminalRows = this.options.stdout.rows;
+         // This variable is used only in debug mode to store full static output
+         // so that it's rerendered every time, not just new static parts, like in non-debug mode
+         this.fullStaticOutput = '';
+@@ -202,17 +214,69 @@ export default class Ink {
+         return size?.columns ?? 80;
+     };
+     resized = () => {
+-        const currentWidth = this.getTerminalWidth();
+-        if (currentWidth < this.lastTerminalWidth) {
+-            // We clear the screen when decreasing terminal width to prevent duplicate overlapping re-renders.
+-            this.log.clear();
+-            this.lastOutput = '';
+-            this.lastOutputToRender = '';
++        const { stdout, debug } = this.options;
++        const frameFilledTerminal = this.lastOutputHeight >= this.lastTerminalRows;
++        this.lastTerminalRows = stdout.rows;
++        if (debug || !stdout.isTTY || this.isScreenReaderEnabled || frameFilledTerminal) {
++            const currentWidth = this.getTerminalWidth();
++            if (currentWidth < this.lastTerminalWidth) {
++                // We clear the screen when decreasing terminal width to prevent duplicate overlapping re-renders.
++                this.log.clear();
++                this.lastOutput = '';
++                this.lastOutputToRender = '';
++            }
++            this.calculateLayout();
++            this.onRender();
++            this.lastTerminalWidth = currentWidth;
++            return;
+         }
+-        this.calculateLayout();
+-        this.onRender();
+-        this.lastTerminalWidth = currentWidth;
++        // Erase exactly the rows the old frame takes on the resized screen, and forget it: a frame taller than the
++        // smaller terminal must not reach the clearTerminal path in onRender, which erases the user's scrollback.
++        this.eraseResizedFrame();
++        this.lastTerminalWidth = this.getTerminalWidth();
++        // The app hears about the resize after this listener and commits its layout for the new size a moment later.
++        // Paint nothing laid out for the old size until then; an app that does not commit is laid out again here.
++        this.awaitingResizeLayout = true;
++        clearTimeout(this.resizePaintTimer);
++        this.resizePaintTimer = setTimeout(() => {
++            if (this.isUnmounted || !this.awaitingResizeLayout) {
++                return;
++            }
++            (this.rootNode.onComputeLayout ?? this.calculateLayout)();
++            this.onRender();
++        }, 20);
+     };
++    eraseResizedFrame() {
++        if (this.lastOutputToRender === '') {
++            return;
++        }
++        const columns = this.getTerminalWidth();
++        const rows = this.options.stdout.rows ?? 24;
++        const rewraps = terminalRewraps();
++        const widths = [...this.pushedOffWidths, ...this.lastOutputToRender.split('\n').map((line) => stringWidth(line))];
++        const rowsOf = (width) => (rewraps ? Math.max(1, Math.ceil(width / columns)) : 1);
++        // From the cursor row up: what is on screen is erased, what is above it is remembered.
++        let onScreen = 0;
++        let next = widths.length;
++        while (next > 0 && onScreen + rowsOf(widths[next - 1]) <= rows) {
++            next--;
++            onScreen += rowsOf(widths[next]);
++        }
++        this.pushedOffWidths = widths.slice(0, next);
++        if (next > 0 && onScreen < rows) {
++            // One line is partly on screen: its rows above the screen keep their width.
++            this.pushedOffWidths[next - 1] = (rowsOf(widths[next - 1]) - (rows - onScreen)) * columns;
++            onScreen = rows;
++        }
++        const frameRows = this.lastOutputToRender.split('\n').length;
++        this.log.clear();
++        if (onScreen > frameRows) {
++            this.options.stdout.write((ansiEscapes.cursorUp(1) + ansiEscapes.eraseLine).repeat(onScreen - frameRows));
++        }
++        this.lastOutput = '';
++        this.lastOutputToRender = '';
++        this.lastOutputHeight = 0;
++    }
+     resolveExitPromise = () => { };
+     rejectExitPromise = () => { };
+     unsubscribeExit = () => { };
+@@ -239,12 +303,13 @@ export default class Ink {
+     };
+     calculateLayout = () => {
+         const terminalWidth = this.getTerminalWidth();
++        this.awaitingResizeLayout = false;
+         this.rootNode.yogaNode.setWidth(terminalWidth);
+         this.rootNode.yogaNode.calculateLayout(undefined, undefined, Yoga.DIRECTION_LTR);
+     };
+     onRender = () => {
+         this.hasPendingThrottledRender = false;
+-        if (this.isUnmounted) {
++        if (this.isUnmounted || this.awaitingResizeLayout) {
+             return;
+         }
+         const startTime = performance.now();
+@@ -314,6 +379,7 @@ export default class Ink {
+         }
+         if (hasStaticOutput) {
+             this.fullStaticOutput += staticOutput;
++            this.pushedOffWidths = []; // the new static text is directly above the frame now
+         }
+         // Detect fullscreen: output fills or exceeds terminal height.
+         // Only apply when writing to a real TTY — piped output always gets trailing newlines.
+@@ -385,6 +451,7 @@ export default class Ink {
+             this.options.stdout.write(bsu);
+         }
+         this.log.clear();
++        this.pushedOffWidths = [];
+         this.options.stdout.write(data);
+         this.restoreLastOutput();
+         if (sync) {
+@@ -409,6 +476,7 @@ export default class Ink {
+             this.options.stdout.write(bsu);
+         }
+         this.log.clear();
++        this.pushedOffWidths = [];
+         this.options.stderr.write(data);
+         this.restoreLastOutput();
+         if (sync) {
 diff --git a/build/measure-text.js b/build/measure-text.js
-index 6934dc529bf94feed37afdf95633e4f36c6aad32..eabc2cb72a9288eff66389c1727e0b08aacb2323 100644
+index 6934dc529bf94feed37afdf95633e4f36c6aad32..1ecc208de14b331703db9a705aaff17a3bca25e1 100644
 --- a/build/measure-text.js
 +++ b/build/measure-text.js
 @@ -1,4 +1,8 @@

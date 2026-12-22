@@ -1,0 +1,194 @@
+/**
+ * Resizing the terminal with the inline chat open redraws the chat's own live region and nothing else: the shell
+ * history above it stays in the scrollback (no ESC[3J), and the screen ends with one current frame, with no row of
+ * an earlier size left over. Driven through a real terminal buffer that re-wraps lines, as tmux and most terminals do.
+ *
+ * Ink paints no live region when it believes it runs in CI (`is-in-ci`, read once at import): pinned off first.
+ */
+import { EventEmitter } from "node:events";
+import { createElement } from "react";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+
+const savedEnv = vi.hoisted(() => {
+  const saved: Record<string, string | undefined> = {};
+  for (const [name, value] of Object.entries({ CI: "false", CONTINUOUS_INTEGRATION: "false", XTERM_VERSION: undefined, TMUX: undefined, TERM: "xterm-256color" })) {
+    saved[name] = process.env[name];
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  return saved;
+});
+
+vi.mock("../reusable-login.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../reusable-login.js")>()),
+  detectReusableLogins: () => [],
+}));
+
+import { render as inkRender } from "ink";
+import { Terminal } from "@xterm/headless";
+import { ChatApp } from "./App.js";
+import { bannerNeedsReprint, terminalRewraps } from "./terminal-rewrap.js";
+import type { ChatTuiController, TuiApprovalRequest, TuiEventHandlers, TuiStatus } from "./types.js";
+
+afterAll(() => {
+  for (const [name, value] of Object.entries(savedEnv)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+});
+
+class TerminalStdout extends EventEmitter {
+  readonly isTTY = true;
+  written = "";
+  constructor(public columns: number, public rows: number, private readonly terminal: Terminal) { super(); }
+  write = (chunk: string): boolean => {
+    this.written += chunk;
+    this.terminal.write(chunk);
+    return true;
+  };
+  resizeTo(columns: number, rows: number): void {
+    this.columns = columns;
+    this.rows = rows;
+    this.terminal.resize(columns, rows);
+    this.emit("resize");
+  }
+}
+
+class KeyStdin extends EventEmitter {
+  readonly isTTY = true;
+  private readonly chunks: string[] = [];
+  setRawMode(): void {}
+  setEncoding(): void {}
+  ref(): void {}
+  unref(): void {}
+  resume(): void {}
+  pause(): void {}
+  read(): string | null { return this.chunks.shift() ?? null; }
+  type(chunk: string): void { this.chunks.push(chunk); this.emit("readable"); this.emit("data", chunk); }
+}
+
+const STATUS: TuiStatus = {
+  model: "sim-model", branch: "main", sandbox: true, turn: 0, inputTokens: 0, outputTokens: 0,
+  costUsd: 0, costPriced: false, bgTasks: 0, busy: false, statusLabel: "ready",
+};
+const CARD: TuiApprovalRequest = { id: "a1", command: "npm test", tool: "shell", risk: "low", factor: "runs a command" } as TuiApprovalRequest;
+const pause = (ms = 250): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+function lines(terminal: Terminal, all: boolean): string[] {
+  const buffer = terminal.buffer.active;
+  const out: string[] = [];
+  for (let y = all ? 0 : buffer.baseY; y < buffer.baseY + terminal.rows; y += 1) out.push(buffer.getLine(y)?.translateToString(true) ?? "");
+  return out;
+}
+const count = (text: string, pattern: RegExp): number => (text.match(pattern) ?? []).length;
+
+const mounted: { unmount: () => void }[] = [];
+afterEach(() => { for (const app of mounted.splice(0)) app.unmount(); });
+
+async function chat(columns: number, rows: number) {
+  const terminal = new Terminal({ cols: columns, rows, scrollback: 2_000, convertEol: true, allowProposedApi: true });
+  for (let i = 1; i <= 40; i += 1) terminal.write(`SHELL-${String(i).padStart(2, "0")}\n`);
+  const stdout = new TerminalStdout(columns, rows, terminal);
+  const stdin = new KeyStdin();
+  let handlers: TuiEventHandlers | undefined;
+  const controller: ChatTuiController = {
+    start(next) { handlers = next; }, submit() {}, interrupt() {}, resolveApproval() {}, stop() {},
+  };
+  const app = inkRender(createElement(ChatApp, { controller, initialStatus: STATUS, onboarding: false }), {
+    stdout: stdout as unknown as NodeJS.WriteStream, stdin: stdin as unknown as NodeJS.ReadStream,
+    stderr: stdout as unknown as NodeJS.WriteStream, exitOnCtrlC: false,
+  });
+  mounted.push({ unmount: () => { app.unmount(); terminal.dispose(); } });
+  const screen = (): string => lines(terminal, false).join("\n");
+  await vi.waitFor(() => expect(screen()).toContain("type a task, or /help"), { timeout: 5_000 });
+  handlers!.onMessage({ id: "u1", role: "user", text: "ASKED-ONE" });
+  handlers!.onMessage({ id: "m1", role: "assistant", text: "ANSWERED-ONE" });
+  await vi.waitFor(() => expect(screen()).toContain("ANSWERED-ONE"), { timeout: 5_000 });
+  /** The live region: everything on screen below the last answer, or the whole screen when the answer scrolled off. */
+  const region = (): string => {
+    const at = screen().lastIndexOf("ANSWERED-ONE");
+    return (at < 0 ? screen() : screen().slice(at + "ANSWERED-ONE".length)).trim();
+  };
+  return { stdout, stdin, screen, region, handlers: () => handlers!, history: () => lines(terminal, true).join("\n") };
+}
+
+/** The shell's 40 lines and the turn are each still there exactly once, and nothing erased the scrollback. */
+function expectHistoryIntact(app: Awaited<ReturnType<typeof chat>>, at: string): void {
+  const history = app.history();
+  expect(app.stdout.written, `${at}: no ESC[3J`).not.toContain("\u001b[3J");
+  expect(new Set(history.match(/SHELL-\d\d/gu)).size, `${at}: shell lines\n${history}`).toBe(40);
+  expect(count(history, /ASKED-ONE/gu), `${at}: the user's row\n${history}`).toBe(1);
+  expect(count(history, /ANSWERED-ONE/gu), `${at}: the answer\n${history}`).toBe(1);
+}
+
+describe("resizing the inline chat", () => {
+  it.each([[80, 24, 40, 24], [100, 30, 60, 24], [90, 24, 40, 12], [110, 30, 52, 18]])(
+    "%ix%i to %ix%i leaves one input box, and one again after growing back", async (columns, rows, toColumns, toRows) => {
+      const app = await chat(columns, rows);
+      for (const [nextColumns, nextRows] of [[toColumns, toRows], [columns, rows]] as const) {
+        app.stdout.resizeTo(nextColumns, nextRows);
+        await pause();
+        const at = `${nextColumns}x${nextRows}`;
+        expect(count(app.screen(), /› ▍?type a task/gu), `${at}: input rows\n${app.screen()}`).toBe(1);
+        expect(count(app.region(), /╭/gu), `${at}: box tops\n${app.screen()}`).toBe(1);
+        expectHistoryIntact(app, at);
+      }
+    }, 30_000);
+
+  it("starts a new screen for a banner printed too narrow, without dropping the shell's rows", async () => {
+    const app = await chat(40, 24);
+    app.stdout.resizeTo(100, 30);
+    await pause();
+    const history = app.history();
+    expect(app.stdout.written).not.toContain("\u001b[3J");
+    expect(new Set(history.match(/SHELL-\d\d/gu)).size, history).toBe(40);
+    expect(count(app.screen(), /› ▍?type a task/gu), app.screen()).toBe(1);
+    expect(app.screen(), app.screen()).toContain("plans · runs tools · remembers"); // the full banner
+    expect(count(app.screen(), /ANSWERED-ONE/gu), app.screen()).toBe(1);
+  }, 30_000);
+
+  it("keeps the scrollback and one card when a tall approval card is open", async () => {
+    const app = await chat(80, 24);
+    app.handlers().onApproval(CARD);
+    await vi.waitFor(() => expect(app.screen()).toContain("npm test"), { timeout: 5_000 });
+    for (const [columns, rows] of [[30, 10], [200, 60], [80, 24]] as const) {
+      app.stdout.resizeTo(columns, rows);
+      await pause();
+      expectHistoryIntact(app, `${columns}x${rows}`);
+    }
+    expect(count(app.screen(), /╔/gu), app.screen()).toBe(1);
+    expect(count(app.screen(), /║ from/gu), app.screen()).toBeLessThanOrEqual(1);
+    expect(app.screen().split("\n").filter((row) => /^║(?!.*║\s*$)/u.test(row)), app.screen()).toEqual([]);
+  }, 30_000);
+
+  it("keeps the scrollback and one palette when the slash menu is open", async () => {
+    const app = await chat(80, 24);
+    for (const key of ["/", "m", "o"]) { app.stdin.type(key); await pause(40); }
+    await vi.waitFor(() => expect(app.screen()).toContain("/model"), { timeout: 5_000 });
+    await pause();
+    const before = app.region();
+    for (const [columns, rows] of [[30, 10], [200, 60], [80, 24]] as const) {
+      app.stdout.resizeTo(columns, rows);
+      await pause();
+      expectHistoryIntact(app, `${columns}x${rows}`);
+    }
+    expect(app.region().replaceAll("▍", "")).toBe(before.replaceAll("▍", ""));
+  }, 30_000);
+});
+
+describe("the terminal rules a resize uses", () => {
+  it("knows the terminals that cut lines instead of re-wrapping them", () => {
+    expect(terminalRewraps({ TERM: "xterm-256color" })).toBe(true);
+    expect(terminalRewraps({ TERM: "screen-256color", TMUX: "/tmp/tmux-1/default,1,0" })).toBe(true);
+    expect(terminalRewraps({ TERM: "xterm", XTERM_VERSION: "XTerm(390)" })).toBe(false);
+    expect(terminalRewraps({ TERM: "linux" })).toBe(false);
+    expect(terminalRewraps({ TERM: "screen" })).toBe(false);
+  });
+
+  it("reprints the banner only when it was printed narrow or cut", () => {
+    expect(bannerNeedsReprint({ printed: 40, previous: 40, next: 100 }, true)).toBe(true);
+    expect(bannerNeedsReprint({ printed: 100, previous: 40, next: 100 }, true)).toBe(false);
+    expect(bannerNeedsReprint({ printed: 100, previous: 40, next: 100 }, false)).toBe(true);
+    expect(bannerNeedsReprint({ printed: 40, previous: 40, next: 60 }, false)).toBe(false);
+  });
+});
