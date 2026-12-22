@@ -2,27 +2,56 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
-import { OUTGOING_KEY_HELD_LINE, createOutgoingKeyCheck, lineReachesModel, maskOutgoingKeys } from "./outgoing-key-check.js";
+import {
+  OUTGOING_KEY_HELD_LINE,
+  createOutgoingKeyCheck,
+  lineReachesModel,
+  maskOutgoingKeys,
+} from "./outgoing-key-check.js";
 import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
 import type { TuiStatus } from "./types.js";
 
 const KEY = "sk-proj-" + "FAKE0123456789abcdefABCDEF0123456789";
 const { render, cleanup } = createTrackedInkRenderer();
-afterEach(() => { cleanup(); });
+afterEach(() => {
+  cleanup();
+});
 
 const STATUS: TuiStatus = {
-  model: "fixture", branch: "main", sandbox: true, turn: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, costPriced: false,
-  bgTasks: 0, busy: false, statusLabel: "ready",
+  model: "fixture",
+  branch: "main",
+  sandbox: true,
+  turn: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  costUsd: 0,
+  costPriced: false,
+  bgTasks: 0,
+  busy: false,
+  statusLabel: "ready",
 };
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, COMPOSER_ALT_ENTER_MS + 30));
+const settle = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, COMPOSER_ALT_ENTER_MS + 30));
 
 describe("a message with a key in it", () => {
   function chat() {
-    const controller = createMockTuiController({ schedule: (run) => { run(); } });
+    const controller = createMockTuiController({
+      schedule: (run) => {
+        run();
+      },
+    });
     const sent: string[] = [];
-    controller.submit = (text) => { sent.push(text); };
-    const view = render(<ChatApp controller={controller} initialStatus={STATUS} columns={120} rows={40} />);
-    const enter = async (): Promise<void> => { await settle(); view.stdin.write("\r"); await settle(); };
+    controller.submit = (text) => {
+      sent.push(text);
+    };
+    const view = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={120} rows={40} />,
+    );
+    const enter = async (): Promise<void> => {
+      await settle();
+      view.stdin.write("\r");
+      await settle();
+    };
     return { sent, view, enter, frame: () => view.lastFrame() ?? "" };
   }
 
@@ -32,7 +61,9 @@ describe("a message with a key in it", () => {
     view.stdin.write(`connect ${KEY} please`);
     await vi.waitFor(() => expect(frame()).toContain("please"));
     await enter();
-    await vi.waitFor(() => expect(frame()).toContain("Not sent: this message has what looks like an API key"));
+    await vi.waitFor(() =>
+      expect(frame()).toContain("Not sent: this message has what looks like an API key"),
+    );
     expect(sent).toEqual([]);
     expect(frame()).toContain(`› connect ${KEY} please`); // the draft is still in the composer
     await enter();
@@ -44,7 +75,9 @@ describe("a message with a key in it", () => {
   it("is held when the key is inside a collapsed paste", async () => {
     const { sent, view, enter, frame } = chat();
     await vi.waitFor(() => expect(frame()).toContain("type a task"));
-    view.stdin.write(Array.from({ length: 20 }, (_, i) => (i === 12 ? `api: ${KEY}` : `line ${i}`)).join("\n"));
+    view.stdin.write(
+      Array.from({ length: 20 }, (_, i) => (i === 12 ? `api: ${KEY}` : `line ${i}`)).join("\n"),
+    );
     await vi.waitFor(() => expect(frame()).toContain("[pasted 20 lines"));
     await enter();
     await vi.waitFor(() => expect(frame()).toContain("Not sent:"));

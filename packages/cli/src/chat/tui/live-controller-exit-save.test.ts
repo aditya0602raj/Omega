@@ -19,16 +19,22 @@ import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
 
 const SKEPTIC = {
-  content: 'VERDICT: CORRECT\n{"deliverables":[],"statedCheck":null,"properties":[],"examples":[],"requiredMechanisms":[],"mechanismGroundings":[],"sizeLimits":[]}',
+  content:
+    'VERDICT: CORRECT\n{"deliverables":[],"statedCheck":null,"properties":[],"examples":[],"requiredMechanisms":[],"mechanismGroundings":[],"sizeLimits":[]}',
 } as const;
 const isSideCall = (request: ModelRequest): boolean =>
-  ["harness-skeptic", "omega-executed-spec-verifier", "chat-model-skeptic-verifier"].includes(request.agent.id);
+  ["harness-skeptic", "omega-executed-spec-verifier", "chat-model-skeptic-verifier"].includes(
+    request.agent.id,
+  );
 
 /** Streams `partial`, then never finishes; with `finish` it completes the reply at once. */
 class StreamProvider implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
-  constructor(private readonly partial: string, private readonly finish = false) {}
+  constructor(
+    private readonly partial: string,
+    private readonly finish = false,
+  ) {}
   async generate(request: ModelRequest): Promise<{ content: string }> {
     return isSideCall(request) ? SKEPTIC : { content: this.partial };
   }
@@ -47,16 +53,35 @@ const MARKER = "[cut off: the chat closed before this turn finished]";
 
 describe("closing the chat during a running turn", () => {
   let brainDir: string;
-  beforeEach(async () => { brainDir = await mkdtemp(path.join(tmpdir(), "omega-exit-save-")); });
-  afterEach(async () => { await rm(brainDir, { recursive: true, force: true }); });
+  beforeEach(async () => {
+    brainDir = await mkdtemp(path.join(tmpdir(), "omega-exit-save-"));
+  });
+  afterEach(async () => {
+    await rm(brainDir, { recursive: true, force: true });
+  });
 
-  async function ask(provider: ModelProvider, ready: (deltas: string, status: Partial<TuiStatus>[]) => boolean): Promise<unknown> {
+  async function ask(
+    provider: ModelProvider,
+    ready: (deltas: string, status: Partial<TuiStatus>[]) => boolean,
+  ): Promise<unknown> {
     const deltas: string[] = [];
     const status: Partial<TuiStatus>[] = [];
     const nothing = (): void => {};
     const handlers: TuiEventHandlers = {
-      onMessage: nothing, onStreamDelta: (text) => { deltas.push(text); }, onStreamEnd: nothing, onTool: nothing, onThinking: nothing,
-      onStatus: (next) => { status.push(next); }, onApproval: nothing, onModelOptions: nothing, onSocietyTree: nothing, onExit: nothing,
+      onMessage: nothing,
+      onStreamDelta: (text) => {
+        deltas.push(text);
+      },
+      onStreamEnd: nothing,
+      onTool: nothing,
+      onThinking: nothing,
+      onStatus: (next) => {
+        status.push(next);
+      },
+      onApproval: nothing,
+      onModelOptions: nothing,
+      onSocietyTree: nothing,
+      onExit: nothing,
     };
     const store = new InMemoryDurableRunStore();
     const controller: ChatTuiController = createLiveTuiController({
@@ -74,7 +99,9 @@ describe("closing the chat during a running turn", () => {
   }
 
   it("saves the question and the reply so far, marked as cut off", async () => {
-    const saved = await ask(new StreamProvider("half an answer about LOCKS"), (deltas) => deltas.includes("LOCKS"));
+    const saved = await ask(new StreamProvider("half an answer about LOCKS"), (deltas) =>
+      deltas.includes("LOCKS"),
+    );
     expect(saved).toEqual([
       { role: "user", content: "tell me about locks" },
       { role: "assistant", content: `half an answer about LOCKS\n\n${MARKER}` },
@@ -82,7 +109,9 @@ describe("closing the chat during a running turn", () => {
   }, 30_000);
 
   it("saves the question when nothing was answered yet", async () => {
-    const saved = await ask(new StreamProvider(""), (_deltas, status) => status.some((next) => next.busy === true));
+    const saved = await ask(new StreamProvider(""), (_deltas, status) =>
+      status.some((next) => next.busy === true),
+    );
     expect(saved).toEqual([
       { role: "user", content: "tell me about locks" },
       { role: "assistant", content: MARKER },
@@ -90,7 +119,9 @@ describe("closing the chat during a running turn", () => {
   }, 30_000);
 
   it("adds nothing to a turn that had finished", async () => {
-    const saved = await ask(new StreamProvider("a whole answer", true), (_deltas, status) => status.some((next) => next.settledTurn === true));
+    const saved = await ask(new StreamProvider("a whole answer", true), (_deltas, status) =>
+      status.some((next) => next.settledTurn === true),
+    );
     expect(saved).toEqual([
       { role: "user", content: "tell me about locks" },
       { role: "assistant", content: "a whole answer" },

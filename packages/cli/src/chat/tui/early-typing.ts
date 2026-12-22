@@ -5,7 +5,8 @@
  */
 
 /** One OSC, CSI or function-key sequence, finished or cut off at the end of the text: a reply or a key, not text. */
-const ESCAPE_SEQUENCE = /\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\|$)|\[[0-?]*[ -/]*(?:[@-~]|$)|O[P-S]|$)/g;
+const ESCAPE_SEQUENCE =
+  /\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\|$)|\[[0-?]*[ -/]*(?:[@-~]|$)|O[P-S]|$)/g;
 
 /** A slash command. A path such as `/usr/bin/env` is not one. */
 const COMMAND_LINE = /^\/[a-z][a-z0-9-]*(?:\s|$)/i;
@@ -28,14 +29,17 @@ export interface EarlyTypingProps {
 export function createEarlyTyping(): EarlyTyping {
   let bytes = "";
   return {
-    add: (more) => { bytes += more; },
+    add: (more) => {
+      bytes += more;
+    },
     props: (cardOpens) => earlyTypingProps(bytes, cardOpens),
   };
 }
 
 /** Replay the typed keys as a line editor would: Enter ends a line, Backspace, Ctrl-U and Ctrl-C take text back. */
 function typedLines(bytes: string): { readonly sent: readonly string[]; readonly open: string } {
-  const text = Buffer.from(bytes, "latin1").toString("utf8")
+  const text = Buffer.from(bytes, "latin1")
+    .toString("utf8")
     .replace(ESCAPE_SEQUENCE, "")
     .replace(/\uFFFD+$/, "") // a character whose last bytes had not arrived yet
     .replace(/\r\n/g, "\n");
@@ -70,7 +74,9 @@ export function earlyTypingProps(bytes: string, cardOpens: boolean): EarlyTyping
   while (!cardOpens && commands < sent.length && COMMAND_LINE.test(sent[commands]!)) commands += 1;
   const rest = sent.slice(commands);
   const sendRest = !cardOpens && rest.filter((line) => line.trim().length > 0).length === 1;
-  const submits = (sendRest ? sent : sent.slice(0, commands)).filter((line) => line.trim().length > 0);
+  const submits = (sendRest ? sent : sent.slice(0, commands)).filter(
+    (line) => line.trim().length > 0,
+  );
   const draft = sendRest ? open : [...rest, open].join("\n").replace(/^\n+|\n+$/g, "");
   return {
     ...(draft.trim().length > 0 ? { initialDraft: draft } : {}),

@@ -24,7 +24,6 @@ import { connectHomeDir } from "../connect/store.js";
 import { buildSendMessageRequest } from "@omega/gateway";
 import {
   decideTurnNotification,
-  maskNotifyEvent,
   NOTIFY_EVENT_KINDS,
   type NotifyEventKind,
   type NotifyEventToggles,
@@ -325,3 +324,6 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
     return decision;
   };
 }
+
+// (at the end so no line above moves: the docs cite them by number)
+import { maskNotifyEvent } from "./tui/notify-policy.js";

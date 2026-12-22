@@ -206,7 +206,7 @@ notifications.log: lane-settled | Omega — background bg-1 done: summarize READ
 
 There are six events, each on unless you turn it off: `turn-complete`, `turn-failed`, `approval`, `lane-settled`, `schedule-fired` and `merge-pending`. A finished or failed turn notifies only when it took 10 seconds or more or used a tool, and a lane you cancelled stays silent.
 
-Each notification goes to three places: the terminal (a desktop notification where the terminal supports one, the window title and, for approvals, the bell), your hook, and Telegram when you set `/notifications telegram <chat-id>` and `TELEGRAM_BOT_TOKEN`. A hook that fails or a Telegram call that errors does not interrupt the session.
+Each notification goes to three places: the terminal (a desktop notification where the terminal supports one, the window title and, for approvals, the bell), your hook, and Telegram when you set `/notifications telegram <chat-id>` and `TELEGRAM_BOT_TOKEN`. A hook that fails or a Telegram call that errors does not interrupt the session. Text that looks like a key is masked in all three.
 
 <details><summary>Source</summary>
 

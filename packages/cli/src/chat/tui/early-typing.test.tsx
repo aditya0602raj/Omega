@@ -24,28 +24,53 @@ async function launchWith(typed: string, trust: readonly string[]) {
   undo.push(() => rmSync(root, { recursive: true, force: true }));
   const workspace = path.join(root, "project");
   mkdirSync(workspace);
-  const stdin = Object.assign(new EventEmitter(), { isTTY: true, isRaw: false, setRawMode: () => stdin, pause: () => stdin });
+  const stdin = Object.assign(new EventEmitter(), {
+    isTTY: true,
+    isRaw: false,
+    setRawMode: () => stdin,
+    pause: () => stdin,
+  });
   const stdout = Object.assign(new EventEmitter(), {
-    isTTY: true, columns: 100, rows: 30,
+    isTTY: true,
+    columns: 100,
+    rows: 30,
     write: (data: string) => {
       if (data.includes(DA1_QUERY)) {
         // As a terminal does it: the held keys come first, then its replies, then keys typed after the query.
         queueMicrotask(() => {
           stdin.emit("data", Buffer.from(typed.slice(0, 4), "utf8"));
-          stdin.emit("data", Buffer.from("\x1b]11;rgb:1010/1010/1010\x07" + typed.slice(4) + "\x1b[?62;4c", "utf8"));
+          stdin.emit(
+            "data",
+            Buffer.from("\x1b]11;rgb:1010/1010/1010\x07" + typed.slice(4) + "\x1b[?62;4c", "utf8"),
+          );
         });
       }
       return true;
     },
   });
-  for (const [name, value] of [["stdin", stdin], ["stdout", stdout]] as const) {
+  for (const [name, value] of [
+    ["stdin", stdin],
+    ["stdout", stdout],
+  ] as const) {
     const original = Object.getOwnPropertyDescriptor(process, name)!;
     Object.defineProperty(process, name, { configurable: true, value });
     undo.push(() => Object.defineProperty(process, name, original));
   }
-  const env = { HOME: root, OMEGA_HOME: path.join(root, "home"), TERM: "xterm-256color", OPENAI_API_KEY: "fake-key", OMEGA_TELEMETRY: "0", PATH: process.env.PATH ?? "" };
-  const launch = await prepareChatTuiLaunch(["--backend", "openai", "--model", "gpt-5.6-terra", ...trust], { env, workspace });
-  undo.push(() => { launch.disposeRejectionHandler(); });
+  const env = {
+    HOME: root,
+    OMEGA_HOME: path.join(root, "home"),
+    TERM: "xterm-256color",
+    OPENAI_API_KEY: "fake-key",
+    OMEGA_TELEMETRY: "0",
+    PATH: process.env.PATH ?? "",
+  };
+  const launch = await prepareChatTuiLaunch(
+    ["--backend", "openai", "--model", "gpt-5.6-terra", ...trust],
+    { env, workspace },
+  );
+  undo.push(() => {
+    launch.disposeRejectionHandler();
+  });
   return launch.appProps;
 }
 
@@ -72,14 +97,37 @@ describe("text typed while Omega starts", () => {
   });
 
   it("keeps the unsent part in the message box after the sent part has gone out", async () => {
-    const controller = createMockTuiController({ schedule: (run) => { run(); } });
+    const controller = createMockTuiController({
+      schedule: (run) => {
+        run();
+      },
+    });
     const sent: string[] = [];
-    controller.submit = (text) => { sent.push(text); };
-    const status: TuiStatus = {
-      model: "fixture", branch: "main", sandbox: true, turn: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, costPriced: false,
-      bgTasks: 0, busy: false, statusLabel: "ready",
+    controller.submit = (text) => {
+      sent.push(text);
     };
-    const view = render(<ChatApp controller={controller} initialStatus={status} columns={100} rows={40} {...earlyTypingProps("first\rthen thi", false)} />);
+    const status: TuiStatus = {
+      model: "fixture",
+      branch: "main",
+      sandbox: true,
+      turn: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      costUsd: 0,
+      costPriced: false,
+      bgTasks: 0,
+      busy: false,
+      statusLabel: "ready",
+    };
+    const view = render(
+      <ChatApp
+        controller={controller}
+        initialStatus={status}
+        columns={100}
+        rows={40}
+        {...earlyTypingProps("first\rthen thi", false)}
+      />,
+    );
     await vi.waitFor(() => expect(sent).toEqual(["first"]));
     await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("› then thi"));
   });
@@ -92,13 +140,37 @@ describe("earlyTypingProps", () => {
     ["nothing typed", "", {}],
     ["blank lines", " \r\r", {}],
     ["one line and Enter, from a terminal in line mode", "hello\n", sends("hello")],
-    ["commands, each with Enter, then a message", "/permissions\r/hooks\rhello\r", sends("/permissions", "/hooks", "hello")],
-    ["several lines of prose stay one text", "a list:\n- one\n- two\n", { initialDraft: "a list:\n- one\n- two" }],
-    ["a command, a message, then an unfinished line", "/hooks\r\n- one\r\n- two", { ...sends("/hooks", "- one"), initialDraft: "- two" }],
-    ["a path is not a command", "/usr/bin/env: not found\nwhy?\n", { initialDraft: "/usr/bin/env: not found\nwhy?" }],
+    [
+      "commands, each with Enter, then a message",
+      "/permissions\r/hooks\rhello\r",
+      sends("/permissions", "/hooks", "hello"),
+    ],
+    [
+      "several lines of prose stay one text",
+      "a list:\n- one\n- two\n",
+      { initialDraft: "a list:\n- one\n- two" },
+    ],
+    [
+      "a command, a message, then an unfinished line",
+      "/hooks\r\n- one\r\n- two",
+      { ...sends("/hooks", "- one"), initialDraft: "- two" },
+    ],
+    [
+      "a path is not a command",
+      "/usr/bin/env: not found\nwhy?\n",
+      { initialDraft: "/usr/bin/env: not found\nwhy?" },
+    ],
     ["Backspace, Ctrl-U and Ctrl-C", "no\x03x\x15helq\x7flo", { initialDraft: "hello" }],
-    ["arrow keys, function keys and a lone Esc", "\x1b[Ahe\x1b[1;5Cl\x1bOPlo\x1b", { initialDraft: "hello" }],
-    ["a reply that was cut off by the end of the wait", "hello\x1b]11;rgb:10", { initialDraft: "hello" }],
+    [
+      "arrow keys, function keys and a lone Esc",
+      "\x1b[Ahe\x1b[1;5Cl\x1bOPlo\x1b",
+      { initialDraft: "hello" },
+    ],
+    [
+      "a reply that was cut off by the end of the wait",
+      "hello\x1b]11;rgb:10",
+      { initialDraft: "hello" },
+    ],
   ])("%s", (_name, typed, props) => {
     expect(earlyTypingProps(typed, false)).toEqual(props);
   });

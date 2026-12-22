@@ -20,12 +20,7 @@
  * are DATA passed in by the caller (persisted by notify-sinks.ts); an event whose toggle is off
  * decides to nothing. Every kind defaults ON; a lane the operator cancelled stays silent (a cancel
  * is operator-initiated — they are at the keyboard).
- *
- * Notifications leave the chat: a desktop notification centre, a lock screen, the operator's hook and Telegram show
- * them. So every text taken from an event is masked ({@link maskNotificationText}), whole and before it is cut.
  */
-import { maskSecretShapes } from "../../environment-variable-name.js";
-import { redactApprovalVisibleText } from "../sensitive-text-redaction.js";
 import { APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 import { knownTurnFailureHeadline } from "../turn-failure-headlines.js";
 
@@ -179,7 +174,11 @@ export function turnFailureHeadline(decoratedError: string): string {
   return headline?.replace(/^Message failed:\s*/, "").trim() ?? "";
 }
 
-/** `text` with key material hidden: the approval card's masking plus known and generated-looking key shapes. */
+/**
+ * `text` with key material hidden: the approval card's masking plus known and generated-looking key shapes. A
+ * notification leaves the chat (a notification centre, a lock screen, the operator's hook, Telegram), so every text
+ * taken from an event goes through this, whole and before it is cut.
+ */
 function maskNotificationText(text: string): string {
   return redactApprovalVisibleText(maskSecretShapes(text));
 }
@@ -204,3 +203,7 @@ function oneLinePreview(text: string): string {
   }
   return `${flat.slice(0, NOTIFY_PREVIEW_CHARS).trimEnd()}…`;
 }
+
+// (at the end so no line above moves: the docs cite them by number)
+import { maskSecretShapes } from "../../environment-variable-name.js";
+import { redactApprovalVisibleText } from "../sensitive-text-redaction.js";
