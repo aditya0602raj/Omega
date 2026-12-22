@@ -139,7 +139,7 @@ export function createMcpSecretPlaceholders(
     const host = slash < 0 ? rest : rest.slice(0, slash);
     const at = host.includes("@")
       ? /^[^@]*:/u.test(host)
-        ? passwordEnd(rest)
+        ? passwordEnd(rest, /^https?:/iu.test(scheme))
         : host.lastIndexOf("@")
       : /:(?!\d*$)/u.test(host)
         ? rest.lastIndexOf("@")
@@ -391,14 +391,18 @@ function isAttached(arg: string): boolean {
 }
 
 /** Where the login of a URL ends, in a text with `user:` in front: a password may hold a "/" or an "@" that was not escaped. */
-function passwordEnd(rest: string): number {
+function passwordEnd(rest: string, isWeb: boolean): number {
   const first = rest.indexOf("@");
   let at = rest.lastIndexOf("@");
-  // `u:p@host.test/@scope/x`: after a whole host, an "@" that starts a folder is a part of the path.
-  const isHost = /^(?:localhost|\[[^\]]*\]|[^/:@]+\.[^/:@]+|[^/:@]+(?=:\d))(?::\d+)?\//u.test(
-    rest.slice(first + 1),
-  );
-  while (isHost && at > first && rest.charAt(at - 1) === "/") at = rest.lastIndexOf("@", at - 1);
+  // `https://u:p@host.test/@scope/x`: after a whole host, an "@" that starts a folder is a part of the path. A second
+  // host after that "@" ends the login instead, and so does the last "@" of an address that has no such folders.
+  const hostAt = (from: number): boolean =>
+    /^(?:localhost|\[[^\]]*\]|[^/:@]+\.[^/:@]+|[^/:@]+(?=:\d))(?::\d+)?(?:\/|$)/u.test(
+      rest.slice(from + 1),
+    );
+  if (!isWeb || !hostAt(first)) return at;
+  while (at > first && rest.charAt(at - 1) === "/" && !hostAt(at))
+    at = rest.lastIndexOf("@", at - 1);
   return at;
 }
 

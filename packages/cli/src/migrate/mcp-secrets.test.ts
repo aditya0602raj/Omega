@@ -195,6 +195,10 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     ["pg://user:pw@FAKE/pwFAKE@db.test/app", "pg://user:${S_URL_PASSWORD}@db.test/app"],
     ["pg://user:pw/FAKE@pwFAKE@db.test/app", "pg://user:${S_URL_PASSWORD}@db.test/app"],
     ["pg://user:pw@F.x/pwFAKE@db.test/app", "pg://user:${S_URL_PASSWORD}@db.test/app"],
+    ["pg://user:pw@F.x/pwFAKE/@db.test/app", "pg://user:${S_URL_PASSWORD}@db.test/app"],
+    ["pg://user:pw@F.x/pwFAKE/@db/app", "pg://user:${S_URL_PASSWORD}@db/app"],
+    ["https://user:pw@F.x/pwFAKE/@mcp.test/x", "https://user:${S_URL_PASSWORD}@mcp.test/x"],
+    ["https://user:pw@F.x/pwFAKE/@db:80/@scope/x", "https://user:${S_URL_PASSWORD}@db:80/@scope/x"],
     ["https://user:pwFAKE@mcp.test/@scope/x", "https://user:${S_URL_PASSWORD}@mcp.test/@scope/x"],
     [
       "https://mcp.test/x?token=pwFAKE&team=7#frag",
