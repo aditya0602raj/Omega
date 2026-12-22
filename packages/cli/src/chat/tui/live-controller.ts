@@ -5843,7 +5843,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         : createRetryingModelProvider(
             fresh,
             withRefusedRetry({
-              ...providerTransportRetryPolicy, resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {},
+              ...providerTransportRetryPolicy, resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {}, ...(isBuiltInBedrockProvider(fresh) ? bedrockTurnRetry : {}),
               // A transport retry (a 429 backoff, a refused connection) used to be silent: the HUD showed
               // the same shimmer for the whole backoff. It is named ("↻ reconnecting …", never the
               // whole-turn "↻ retrying") and taken down when the backoff ends — foreground turn only.
@@ -15721,3 +15721,4 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
+import { bedrockTurnRetry, isBuiltInBedrockProvider } from "../bedrock-backend.js";

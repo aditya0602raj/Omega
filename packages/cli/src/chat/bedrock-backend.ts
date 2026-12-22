@@ -1,0 +1,63 @@
+import type { ModelProvider } from "@omega/core";
+import { overlayBackendUnavailable } from "../connect/model-registry-providers.js";
+import { coreRouteProvider } from "../run-spec-file.js";
+import { isTransientChatError } from "./retry-policy.js";
+export interface BuiltInBedrockOptions {
+  readonly backend: string;
+  /** Why no custom provider of that name answered (`resolveCustomProviderBackend`). */
+  readonly refusal: string;
+  readonly model: string | undefined;
+  readonly env: NodeJS.ProcessEnv;
+  readonly maxRetries: number | undefined;
+  /** True for a chat's own turns: see {@link bedrockTurnRetry}. Other commands keep the core route's retry. */
+  readonly chatTurns: boolean;
+  readonly fetch?: typeof fetch | undefined;
+  readonly firstByteTimeoutMs?: number | undefined;
+  readonly streamIdleTimeoutMs?: number | undefined;
+  /** Told, in one line, that a models.json entry named bedrock is not the one in use. */
+  readonly warn?: (line: string) => void;
+}
+/**
+ * Bedrock as a chat backend: @omega/core's own route, built as `omega run` builds it. `undefined` when `backend` is not
+ * Bedrock, or a custom provider of that name is defined and only lacks something: that one keeps its own message. An
+ * entry of that name in models.json that is not in use never takes the route out of service.
+ */
+export function builtInBedrock(
+  options: BuiltInBedrockOptions,
+):
+  | { readonly provider: ModelProvider; readonly model: string }
+  | { readonly reason: string }
+  | undefined {
+  const { backend, refusal, model, env, maxRetries } = options;
+  if (backend !== "bedrock") return undefined;
+  const unusedEntry = overlayBackendUnavailable(backend, env) === refusal;
+  if (!unusedEntry && !refusal.startsWith("unknown custom provider:")) return undefined;
+  if (unusedEntry) options.warn?.(`omega: ${refusal}. Using the built-in bedrock instead.\n`);
+  if (!model)
+    return {
+      reason: "--backend bedrock needs a model: pass --model <id>, such as amazon.nova-lite-v1:0.",
+    };
+  const core = coreRouteProvider(backend, model, env, {
+    maxRetries,
+    ...(options.chatTurns ? bedrockTurnRetry : {}),
+    ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+    ...(options.firstByteTimeoutMs !== undefined
+      ? { firstByteTimeoutMs: options.firstByteTimeoutMs }
+      : {}),
+    ...(options.streamIdleTimeoutMs !== undefined
+      ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs }
+      : {}),
+  });
+  return "provider" in core ? { provider: core.provider, model } : core;
+}
+/**
+ * What a Bedrock chat sends again, up to `--max-retries`: the failures the chat's turn retry covers for every other
+ * provider (a 5xx, a dropped connection, a timeout, an answer cut short). The route's own retry has to do it, because an
+ * error that retry gives up on is final to the turn. It asks this only while nothing of the answer was shown, so a cut
+ * answer that already showed text is never sent, or charged, a second time.
+ */
+export const bedrockTurnRetry = { isAdditionalReplaySafe: isTransientChatError } as const;
+/** True for the built-in Bedrock route's provider (`bedrock:<model id>`). */
+export function isBuiltInBedrockProvider(provider: Pick<ModelProvider, "id">): boolean {
+  return provider.id.startsWith("bedrock:");
+}
