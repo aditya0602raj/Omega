@@ -619,12 +619,12 @@ export class FileSystemMediaVault implements MediaVault {
   }
 
   /** Take `removed` from the artifact's records and erase it when none is left. Returns how many are left. */
-  private detach(held: HeldStoreDirectory, sha256: string, meta: MediaArtifactMeta, removed: ReadonlySet<string>): number {
-    const remaining = meta.recordIds.filter((id) => !removed.has(id));
+  private detach(held: HeldStoreDirectory, sha256: string, info: MediaArtifactMeta, removed: ReadonlySet<string>): number {
+    const remaining = info.recordIds.filter((id) => !removed.has(id));
     if (remaining.length === 0) {
       overwriteAndUnlink(held, blobName(sha256));
       overwriteAndUnlink(held, metaName(sha256));
-    } else writeMeta(held, sha256, { ...meta, recordIds: remaining, refCount: remaining.length });
+    } else writeMeta(held, sha256, { ...info, recordIds: remaining, refCount: remaining.length });
     return remaining.length;
   }
 
