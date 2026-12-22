@@ -444,12 +444,14 @@ describe("omega plugins enable / disable / remove", () => {
     for (const flags of [["--json"], ["--json", "--yes"]]) {
       const before = h.out().length;
       await pluginCommand(["add", other, ...flags], h.io);
-      expect(JSON.parse(h.out().slice(before))).toMatchObject({ installed: flags.length === 2, replaces: { version: "1.0.0", root: first } });
+      expect(JSON.parse(h.out().slice(before))).toEqual(flags.length === 2
+        ? expect.objectContaining({ installed: true, replaced: { version: "1.0.0", root: first } })
+        : expect.objectContaining({ installed: false, errors: [expect.stringContaining("--yes"), `it would replace acme.wordcount@1.0.0 from ${first}`] }));
     }
     // The same plugin again replaces nothing.
     const before = h.out().length;
     await pluginCommand(["add", other, "--yes", "--json"], h.io);
-    expect(JSON.parse(h.out().slice(before))).not.toHaveProperty("replaces");
+    expect(JSON.parse(h.out().slice(before))).not.toHaveProperty("replaced");
   });
 });
 

@@ -404,8 +404,8 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
   /** The record this install takes the place of; the same files from the same folder are no other plugin. */
   const replacedIn = (registry: OmegaPluginRegistry): InstalledOmegaPlugin | undefined => registry.plugins.find((entry) =>
     entry.id === manifest.id && (entry.root !== root || entry.integrity.fingerprint !== integrity.fingerprint));
-  const replacesField = (entry: InstalledOmegaPlugin | undefined): object =>
-    entry === undefined ? {} : { replaces: { version: maskEchoedField(entry.version), root: maskEchoedField(entry.root) } };
+  const replacedField = (entry: InstalledOmegaPlugin | undefined): object =>
+    entry === undefined ? {} : { replaced: { version: maskEchoedField(entry.version), root: maskEchoedField(entry.root) } };
   const installed = replacedIn(readPluginRegistry(env));
 
   // `--json` is a machine surface: it must never block on an interactive prompt, so it requires the
@@ -417,8 +417,10 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
       root: maskEchoedField(root),
       id: maskEchoedField(manifest.id),
       version: manifest.version,
-      ...replacesField(installed),
-      errors: ["refusing to install non-interactively without --yes"]
+      errors: [
+        "refusing to install non-interactively without --yes",
+        ...(installed === undefined ? [] : [`it would replace ${installed.id}@${maskEchoedSpan(installed.version)} from ${maskEchoedSpan(installed.root)}`])
+      ]
     })}\n`);
     return 1;
   }
@@ -492,7 +494,7 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
       id: manifest.id,
       version: manifest.version,
       root,
-      ...replacesField(replaced),
+      ...replacedField(replaced),
       registry: pluginRegistryPath(env),
       enabled: record.enabled,
       availability,
