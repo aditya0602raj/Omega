@@ -86,3 +86,19 @@ describe.skipIf(process.platform === "win32")("closing the terminal while a turn
     }
   }, 360_000);
 });
+
+describe.skipIf(process.platform === "win32")("SIGTERM while a turn runs", () => {
+  it("saves the turn and exits with 143, in a chat that painted before it loaded", async () => {
+    const chat = machine.start({ flags: ["--no-onboarding"], fast: true });
+    try {
+      await chat.answerTrustCard();
+      await chat.send(QUESTION);
+      await chat.until(() => chat.output().includes("Lamp 2."), "a part of the reply");
+      chat.signal("SIGTERM");
+      expect(await chat.exited).toBe(exitWith(143));
+      expectSavedTurn(chat.work);
+    } finally {
+      await chat.end();
+    }
+  }, 360_000);
+});
