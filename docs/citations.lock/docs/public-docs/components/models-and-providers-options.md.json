@@ -115,6 +115,8 @@
       "packages/core/src/open-router-options.ts:161-380": [{ "text": "/** OpenRouter-only root fields; validate on every request, including after caller mutation. */", "sha": "9e2208d31259" }, { "text": "/** OpenRouter-only root fields; validate on every request, including after caller mutation. */", "sha": "9e2208d31259" }],
       "packages/core/src/open-router-options.ts:252-264": [{ "text": "if (typeof value !== \"string\" || !(allowed as readonly string[]).includes(value)) throw new TypeError(`openRouter.webSearch.${field} is unsupported.`);", "sha": "5b676c594d84" }],
       "packages/core/src/open-router-options.ts:7-11": [{ "text": "function object(value: unknown, path: string): Record<string, unknown> {", "sha": "92d471c20910" }],
+      "packages/core/src/prompt-cache.ts:107": [{ "text": "const points = promptCacheBreakpoints(request) ?? (lastMessageOnly ? undefined : openRouterAnthropicDefaultBreakpoints(request));", "sha": "0782bc359560" }],
+      "packages/core/src/prompt-cache.ts:186-189": [{ "text": "function openRouterAnthropicDefaultBreakpoints(request: ModelRequest): NonNullable<ModelRequest[\"promptCache\"]>[\"breakpoints\"] {", "sha": "ac798b13f0fb" }],
       "packages/core/src/prompt-cache.ts:5-25": [{ "text": "", "sha": "4fbd0a206548" }],
       "packages/core/src/runtime-model-response-telemetry.ts:104-106": [{ "text": "function finiteCount(value: number | undefined): number | undefined {", "sha": "bcb0426cf4f6" }],
       "packages/core/src/runtime-model-response-telemetry.ts:140-148": [{ "text": "return {", "sha": "dfd0fc7b05eb" }],
