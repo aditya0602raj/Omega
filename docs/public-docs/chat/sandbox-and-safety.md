@@ -147,7 +147,7 @@ The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`,
 
 <details><summary>Source</summary>
 
-Headless decisions: `packages/cli/src/chat/approval-gate.ts:67-99` and `:437-467`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1117-1125`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:19-24` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:128-181`.
+Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:267-276`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1118-1126`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:19-24` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:128-181`.
 
 </details>
 
@@ -160,7 +160,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:67-99` and `:437-467
 >
 > - On Linux, Landlock confines shell writes (not the network) without confining arbitrary reads unless a Linux mount namespace is active; on hosts without Landlock or Seatbelt, only path and command-line checks apply and `rm` is refused outright.
 >
-> - Shell lines are rated by patterns, so a line that matches none, such as `git push` without `--force`, counts as low risk and runs in every mode except `plan`.
+> - Shell lines are rated by patterns, so a line that matches none, such as `npm test`, counts as low risk and runs in every mode except `plan`.
 >
 > - Past a budget in chat (`--cost-budget-usd`, `--token-budget`), no further society member starts (a running member finishes) and the budget does not stop the lead’s turn; a `delegate_to_society` call, `plan_task_tree` and `wide_research` are neither counted nor stopped by them.
 >
@@ -170,7 +170,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:67-99` and `:437-467
 >
 <details><summary>Source</summary>
 
-Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:334-351`. Lines that match no pattern, `git push` without `--force` among them: `packages/cli/src/chat/approval-gate.ts:990-995`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:40-75` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
+Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:334-351`. Lines that match no pattern, `npm test` among them: `packages/cli/src/chat/approval-gate.ts:991-996`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:40-75` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
 
 </details>
 
