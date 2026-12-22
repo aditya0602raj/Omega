@@ -55,6 +55,21 @@ describe("public Omega Agents handle bridge", () => {
     expect(JSON.stringify(providers[2]!.requests[0]!.messages)).not.toContain("remember violet");
   });
 
+  it("ends the run failed with the host's words, and starts no harness, when the host refuses the handle's model", async () => {
+    const root = await workspace();
+    const provider = scriptedModel({ turns: ["Answered."] });
+    const { workflow, fixture } = omegaAgentEntryKind.load(omegaAgentEntry({ id: "helper", name: "Helper", create: async () => createOmegaAgent({ workspaceRoot: root, provider }) }));
+    const app = fixture.app as unknown as { modelRefusal?: (modelId: string) => Promise<string | undefined>; runWorkflow: typeof fixture.app.runWorkflow };
+    const asked: string[] = [];
+    app.modelRefusal = async (modelId) => { asked.push(modelId); return `${modelId} is refused`; };
+    const refused = await app.runWorkflow(workflow, "hi", { sessionId: "one" });
+    expect(refused).toMatchObject({ status: "failed", output: { error: `${provider.id} is refused` } });
+    expect(provider.requests).toHaveLength(0);
+    app.modelRefusal = async () => undefined;
+    expect((await app.runWorkflow(workflow, "hi", { sessionId: "one" })).status).toBe("succeeded");
+    expect(asked).toEqual([provider.id]);
+  });
+
   it("purgeOmegaAgentSessions erases the named threads' harness transcripts and leaves other threads", async () => {
     const root = await workspace();
     const entry = omegaAgentEntry({ id: "helper", name: "Helper", create: async () => createOmegaAgent({ workspaceRoot: root, provider: scriptedModel({ turns: ["Remembered."] }) }) });

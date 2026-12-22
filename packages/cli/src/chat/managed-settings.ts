@@ -1120,10 +1120,15 @@ function modelRuleForms(id: string): readonly string[] {
   return id.includes("/") ? [id, id.replace("/", ":")] : [id];
 }
 
+/** Names @omega/core takes for a vendor of the catalogue below that are not among its aliases: other endpoints, the same models. */
+const OTHER_PROVIDER_NAMES: ReadonlyMap<string, string> = new Map([
+  ["moonshotai", "moonshot"], ["moonshotai-cn", "moonshot"],
+  ["zhipuai", "zai"], ["zhipuai-coding-plan", "zai"], ["zai-coding-plan", "zai"],
+]);
 /** One provider, whichever of its names is written (`gemini` is `google`, `fireworks-ai` is `fireworks`). */
 function sameProvider(name: string, providerId: string): boolean {
   const [a, b] = [name, providerId].map((id) => {
-    const key = id.trim().toLowerCase();
+    const key = OTHER_PROVIDER_NAMES.get(id.trim().toLowerCase()) ?? id.trim().toLowerCase();
     return (chatProviderCatalogEntryForBackend(key) ?? chatProviderCatalogEntryForBackend(key.replaceAll("-", "")))?.backend ?? key;
   });
   return a === b;
@@ -1157,20 +1162,30 @@ export function checkManagedModelPolicy(
   }
   return checkModelRules(models, modelId, providerId);
 }
+function ruleNamesModel(rule: string, modelId: string, providerId: string | undefined): boolean {
+  if (providerId === undefined || providerId.length === 0) return modelRuleForms(modelId).some((candidate) => matchesPolicyPattern(rule, candidate));
+  const bareId = withoutProviderName(modelId, providerId);
+  const candidates = [...modelRuleForms(modelId), ...modelRuleForms(bareId), ...modelRuleForms(`${providerId}/${bareId}`)];
+  return candidates.some((candidate) => matchesPolicyPattern(ruleForProvider(rule, providerId), candidate));
+}
+/**
+ * The names a rule can give a model: as it was asked for and, on Vertex, without the region at the end of its id
+ * (`gemini-3.5-flash@global`) and as Google's own, unless the id names another publisher.
+ */
+function modelNames(modelId: string, providerId: string | undefined): readonly (readonly [id: string, providerId: string | undefined])[] {
+  if (providerId === undefined || !sameProvider(providerId, "vertex")) return [[modelId, providerId]];
+  const id = withoutProviderName(modelId, providerId).replace(/@[a-z]+(?:-[a-z]+\d+)?$/u, "");
+  const googles = withoutProviderName(id, "google");
+  if (googles.includes("/") || /^claude/iu.test(googles)) return [[modelId, providerId], [id, providerId]];
+  return [[modelId, providerId], [googles, providerId], [googles, "google"]];
+}
 function checkModelRules(
   models: NonNullable<ManagedSettings["models"]>,
   modelId: string,
   providerId: string | undefined,
 ): ManagedCheckResult {
-  const candidates = [...modelRuleForms(modelId)];
-  if (providerId !== undefined && providerId.length > 0) {
-    const bareId = withoutProviderName(modelId, providerId);
-    candidates.push(...modelRuleForms(bareId), ...modelRuleForms(`${providerId}/${bareId}`));
-  }
-  const matches = (rule: string): boolean => {
-    const named = providerId !== undefined && providerId.length > 0 ? ruleForProvider(rule, providerId) : rule;
-    return candidates.some((candidate) => matchesPolicyPattern(named, candidate));
-  };
+  const names = modelNames(modelId, providerId);
+  const matches = (rule: string): boolean => names.some(([id, provider]) => ruleNamesModel(rule, id, provider));
   if (models.denylist?.some(matches) === true) {
     return {
       allowed: false,
@@ -1266,7 +1281,8 @@ export function checkManagedModePolicy(
  */
 export function managedRefusalAdvice(message: string): string | undefined {
   if (/managed settings failed closed/u.test(message)) return "Ask your administrator to repair the managed settings file, then retry.";
-  return /by managed (?:policy|settings)\b/u.test(message) ? "Choose a permitted model with /model, or ask your administrator." : undefined;
+  if (/\bModel ".*" is (?:blocked|not permitted) by managed policy\b/u.test(message)) return "Choose a permitted model with /model, or ask your administrator.";
+  return /by managed (?:policy|settings)\b/u.test(message) ? "Ask your administrator if you need it." : undefined;
 }
 
 /**

@@ -11,16 +11,20 @@ import { describe, expect, it } from "vitest";
  * resolver that hands back an unchecked provider (`passes`, below). Each one is listed here as `checked`, `passes` or
  * exempt with a reason, and with how many times it uses a builder. A new place, or one more use in a listed place,
  * fails until somebody decides which it is: ask `model-policy.ts`, or say why nothing is sent.
+ *
+ * A server, an ACP backend or an agent from another package counts as a builder too: it builds its providers itself,
+ * out of the CLI's sight. The places where those packages do so are listed in `ELSEWHERE`.
  */
 const SRC = path.dirname(fileURLToPath(import.meta.url));
+const PACKAGES = path.join(SRC, "../..");
 
 /** The functions that apply the managed model policy, and the local ones that call them. */
 const GATES =
-  /\b(?:requirePermittedModel|modelRefusal|resolvedModelRefusal|permittedBackend|managedModelRefusal|checkCurrentModelPolicy|permittedWebModel|permittedClaudeCodeModel|permittedFetch)\(/u;
+  /\b(?:requirePermittedModel|modelRefusal|resolvedModelRefusal|permittedBackend|managedModelRefusal|checkCurrentModelPolicy|permittedWebModel|permittedClaudeCodeModel|permittedFetch|servedModelRefusal)\(/gu;
 
 /** Names from `@omega/*` that look like provider factories (`create…FromProvider` takes one instead). */
 const FACTORY =
-  /^(?!\w+FromProvider$)(?:create\w*(?:Provider|ProviderFromModel|MultimodalAdapters)|[A-Z]\w*Provider|gatewayModel|runClaudeCodeWorker|runOmegaAgentsCli)$/u;
+  /^(?!\w+FromProvider$)(?:create\w*(?:Provider|ProviderFromModel|MultimodalAdapters)|[A-Z]\w*Provider|gatewayModel|runClaudeCodeWorker|runOmegaAgentsCli|resolveModelProvider|createHarnessAgent|createOmegaAgent|createOmegaAcpBackend|startAgentServer|prepareManagedRevisionServer|StudioWorkerHost)$/u;
 
 /** The CLI's own factory: its provider starts the Claude Code binary. */
 const LOCAL_FACTORIES = ["createClaudeCodeChatProvider"];
@@ -35,40 +39,54 @@ const NOT_A_MODEL_CHOICE: Readonly<Record<string, string>> = {
   createCapabilityScorerProvider: "scores without a model",
   createOmegaBufferedStreamingSpeechProvider: "speech",
   createOmegaOpenAISpeechProvider: "speech",
+  createInternalReviewModelProvider: "wraps a provider",
+  createOmegaPlaywrightBrowserToolsProvider: "a browser",
+  createBrowserToolsForProvider: "a browser",
   createEnvironmentOmegaSecretProvider: "secrets",
   createHttpOmegaSecretProvider: "secrets",
 };
 
-type Place = readonly [uses: number, verdict: "checked" | "passes" | `exempt: ${string}`];
+/** `asks` is how many times a `checked` place asks the policy, one unless given: with two routes, each has its own check. */
+type Place = readonly [
+  uses: number,
+  verdict: "checked" | "passes" | `exempt: ${string}`,
+  asks?: number,
+];
 const PLACES: Readonly<Record<string, Place>> = {
   // Commands.
   "backend-provider.ts > resolveBackendProvider": [1, "checked"], // run, contract, society, mcp serve, web --backend <vendor>
   "backend-provider.ts > resolveUncapped": [2, "passes"],
   "run-spec-file.ts > coreRouteProvider": [1, "passes"],
   "cli-main.ts > tryCreateProviderFromSpecModel": [1, "checked"], // run and contract without --backend
-  "cli-main.ts > createUncappedProvider": [2, "checked"], // --provider: eval, worker, optimize, simulate and the rest
+  "cli-main.ts > createUncappedProvider": [2, "checked", 2], // --provider: eval, worker, optimize, simulate and the rest
   "cli-main.ts > main": [1, "checked"], // agents
   "cli-model-providers.ts > vendorProvider": [2, "checked"],
   "cli-model-providers.ts > vertexProvider": [1, "checked"],
-  "code-worker-provider-setup.ts > codeWorkerProviderFromArgs": [4, "checked"],
+  "code-worker-provider-setup.ts > codeWorkerProviderFromArgs": [4, "checked", 2],
   "code-worker-claude-code-route.ts > runClaudeCodeCodeWorker": [1, "checked"],
   "gaia-command.ts > gaiaModelTiers": [1, "checked"],
   "gaia-command.ts > gaiaTiers": [2, "passes"],
   "model-resolver.ts > resolveModelTiers": [2, "passes"],
   "learn-loop-evaluation.ts > defaultLearnLoopProviderFactory": [1, "checked"], // the grader too
-  "memory-multimodal.ts > resolveAdaptersFromEnv": [2, "checked"],
-  "model-command.ts > modelSmokeProviderFromArgs": [2, "checked"], // model smoke, conformance and kit
-  "os-serve-provider.ts > resolveOsServeProvider": [1, "checked"],
+  "memory-multimodal.ts > resolveAdaptersFromEnv": [2, "checked", 2],
+  "model-command.ts > modelSmokeProviderFromArgs": [2, "checked", 2], // model smoke, conformance and kit
+  "os-serve-provider.ts > resolveOsServeProvider": [1, "checked", 2],
   "runs-search.ts > aiSearch": [1, "checked"],
   "setup-command.ts > standaloneLiveModelSmokeCheck": [1, "checked"],
   "society-run-command.ts > resolveSocietyModel": [1, "checked"], // every member, judge and summary runs on it
-  "web-command.ts > resolveWebProvider": [2, "checked"],
+  "web-command.ts > resolveWebProvider": [2, "checked", 2],
+  // Servers: they are handed the check, and ask it for each run.
+  "serve-command.ts > serveCommand": [2, "checked"],
+  "serve-command.ts > serveManagedRevision": [1, "passes"], // serveCommand gives it the same options
+  "dev/dev-start.ts > startStudioDev": [1, "checked"], // dev and studio
+  "dev/dev-start.ts > startObservedStudioDev": [1, "checked"],
+  "ide-command.ts > acpCommand": [1, "checked"], // acp and ide acp
   "web-agent-spec.ts > resolveWebVertexProvider": [1, "passes"],
   // Chat: the launch and each switch are checked, by the functions that call these resolvers.
   "chat-command.ts > runChatCommand": [2, "checked"],
   "chat-command/startup.ts > resolveChatCommandStartup": [2, "passes"],
   "chat/startup-runtime.ts > resolveChatStartupRuntime": [1, "passes"],
-  "chat/tui/live-controller.ts > createLiveTuiController": [4, "checked"],
+  "chat/tui/live-controller.ts > createLiveTuiController": [4, "checked", 3],
   "chat/tui/provider-rebind.ts > resolveTuiProviderRebind": [5, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiClaudeCodeProviderRebind": [1, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiConnectProviderRebind": [1, "passes"],
@@ -113,8 +131,24 @@ const PLACES: Readonly<Record<string, Place>> = {
   ],
 };
 
-function sources(): readonly string[] {
-  return readdirSync(SRC, { recursive: true })
+/** Where a package the CLI depends on turns a model choice into a provider, and what checks it for a CLI command. */
+const ELSEWHERE: Readonly<Record<string, readonly [uses: number, check: string]>> = {
+  "agent-harness/src/agent/create-harness-agent.ts > createHarnessAgent": [1, "no command calls it"],
+  "agent-harness/src/agent/provider.ts > createVertexMaasProvider": [1, "resolveModelProvider's"],
+  "agent-harness/src/agent/provider.ts > createVertexProvider": [1, "resolveModelProvider's"],
+  "agent-harness/src/agent/provider.ts > resolveModelProvider": [1, "cli-main.ts > main (agents)"],
+  "agent-server/src/acp-server.ts > resolveOmegaAcpProvider": [3, "its modelRefusal option"],
+  "agent-server/src/serve/agent-server.ts > startWithProjectAuth": [1, "its modelRefusal option"],
+  "bench/src/memory-eval-codex-model.ts > createCodexProvider": [1, "no command calls it"],
+  "bench/src/memory-eval-provider.ts > resolveMemoryEvalProvider": [2, "no command calls it"],
+  // A project's models, in the worker that runs it: studio/src/worker/model-policy.ts asks the host.
+  "studio/src/call-try/try-model.ts > providerOf": [1, "worker-runtime.ts > tryCall"],
+  "studio/src/keys/one-key.ts > oneKeyTryRoute": [1, "worker-runtime.ts > tryCall"],
+  "studio/src/keys/one-key.ts > studioModelProvider": [1, "exec.ts > executeWorkerAttempt"],
+};
+
+function sources(folder: string): readonly string[] {
+  return readdirSync(folder, { recursive: true })
     .map((file) => String(file).split(path.sep).join("/"))
     .filter((file) => /\.tsx?$/u.test(file) && !/\.(?:test|test-helper|d)\.tsx?$/u.test(file));
 }
@@ -124,16 +158,21 @@ interface SourceFacts {
   readonly source: ts.SourceFile;
   /** Local name → the name its module exports, for imports from `@omega/*`. */
   readonly imported: ReadonlyMap<string, string>;
+  /** Local names of whole `@omega/*` modules: `import * as core`, `const core = await import("@omega/core")`. */
+  readonly modules: ReadonlySet<string>;
 }
 
-function readSource(file: string): SourceFacts {
+const OMEGA_IMPORT = /\bimport\(\s*"@omega\//u;
+
+function readSource(file: string, folder: string = SRC): SourceFacts {
   const source = ts.createSourceFile(
     file,
-    readFileSync(path.join(SRC, file), "utf8"),
+    readFileSync(path.join(folder, file), "utf8"),
     ts.ScriptTarget.Latest,
     true,
   );
   const imported = new Map<string, string>();
+  const modules = new Set<string>();
   const visit = (node: ts.Node): void => {
     if (
       ts.isImportDeclaration(node) &&
@@ -145,16 +184,30 @@ function readSource(file: string): SourceFacts {
         for (const item of bindings.elements)
           imported.set(item.name.text, (item.propertyName ?? item.name).text);
       }
+      if (bindings !== undefined && ts.isNamespaceImport(bindings)) modules.add(bindings.name.text);
     }
+    // const core = await import("@omega/…"), or an assignment of it
+    const [name, value] = ts.isVariableDeclaration(node)
+      ? [node.name, node.initializer]
+      : ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+        ? [node.left, node.right]
+        : [];
+    if (
+      name !== undefined &&
+      ts.isIdentifier(name) &&
+      value !== undefined &&
+      OMEGA_IMPORT.test(value.getText(source))
+    )
+      modules.add(name.text);
     // const { a, b: c } = await import("@omega/…")
-    if (ts.isObjectBindingPattern(node) && /import\("@omega\//u.test(node.parent.getText(source))) {
+    if (ts.isObjectBindingPattern(node) && OMEGA_IMPORT.test(node.parent.getText(source))) {
       for (const item of node.elements)
         imported.set(item.name.getText(source), (item.propertyName ?? item.name).getText(source));
     }
     ts.forEachChild(node, visit);
   };
   visit(source);
-  return { file, source, imported };
+  return { file, source, imported, modules };
 }
 
 /** The top-level declaration `node` sits in: its name and its text. */
@@ -190,14 +243,21 @@ function isUse(node: ts.Identifier): boolean {
   );
 }
 
-const FILES = sources().map(readSource);
+const FILES = sources(SRC).map((file) => readSource(file));
 
 /** Every use of a builder, by place. `resolvers` are the CLI's own functions that return an unchecked provider. */
 function builderUses(
   resolvers: ReadonlySet<string>,
+  files: readonly SourceFacts[] = FILES,
 ): Map<string, { uses: number; readonly text: string }> {
   const found = new Map<string, { uses: number; readonly text: string }>();
-  for (const { file, source, imported } of FILES) {
+  for (const { file, source, imported, modules } of files) {
+    /** `core.X`, `(await import("@omega/core")).X` */
+    const ofModule = (node: ts.Node): boolean =>
+      ts.isPropertyAccessExpression(node.parent) &&
+      node.parent.name === node &&
+      (modules.has(node.parent.expression.getText(source)) ||
+        OMEGA_IMPORT.test(node.parent.expression.getText(source)));
     const visit = (node: ts.Node): void => {
       if (ts.isIdentifier(node) && isUse(node)) {
         const original = imported.get(node.text) ?? node.text;
@@ -205,6 +265,7 @@ function builderUses(
           FACTORY.test(original) &&
           !Object.hasOwn(NOT_A_MODEL_CHOICE, original) &&
           (imported.has(node.text) ||
+            ofModule(node) ||
             (ts.isPropertyAccessExpression(node.parent) &&
               node.parent.name === node &&
               /^(?:createProviderFromModel|gatewayModel)$/u.test(original)));
@@ -242,10 +303,26 @@ describe("every place that turns a model choice into a provider", () => {
   it.each(
     Object.entries(PLACES)
       .filter(([, [, verdict]]) => verdict === "checked")
-      .map(([key]) => key),
-  )("%s asks the managed model policy", (key) => {
-    expect(FOUND.get(key)?.text).toMatch(GATES);
+      .map(([key, [, , asks = 1]]) => [key, asks] as const),
+  )("%s asks the managed model policy (%i)", (key, asks) => {
+    expect(FOUND.get(key)?.text.match(GATES)).toHaveLength(asks);
   });
+
+  it("is listed when a package the CLI depends on builds it", () => {
+    const manifest = readFileSync(path.join(PACKAGES, "cli/package.json"), "utf8");
+    const { dependencies } = JSON.parse(manifest) as { dependencies: Record<string, string> };
+    const files = Object.keys(dependencies)
+      .filter((name) => name.startsWith("@omega/") && name !== "@omega/core")
+      .map((name) => `${name.slice("@omega/".length)}/src`)
+      .flatMap((folder) =>
+        sources(path.join(PACKAGES, folder)).map((file) => `${folder}/${file}`),
+      )
+      .map((file) => readSource(file, PACKAGES));
+    const found = [...builderUses(new Set(), files)].map(([key, { uses }]) => [key, uses]);
+    expect(Object.fromEntries(found)).toEqual(
+      Object.fromEntries(Object.entries(ELSEWHERE).map(([key, [uses]]) => [key, uses])),
+    );
+  }, 60_000);
 
   it("lists as `passes` only a function whose callers are scanned in turn", () => {
     // A resolver nobody calls would leave its own provider unaccounted for.

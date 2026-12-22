@@ -26,6 +26,7 @@ export { DEFAULT_STUDIO_RETENTION, type StudioRetentionPolicy, type StudioRetent
 /** Validates and normalizes an `--allow-origin` value (re-exported for the CLI). */
 export { normalizeStudioOrigin, studioPlatformLink } from "@omega/studio-protocol";
 export { StudioWorkerHost, DEFAULT_RELOAD_GRACE_MS, type StudioWorkerHostOptions } from "./worker/host.js";
+export type { StudioModelRefusal, StudioServedModel } from "./worker/model-policy.js";
 // omega serve reads credential status from the environment its worker runs with (agent-server serve/agent-server.ts).
 export { StudioSessionKeys, type StudioSessionKeysOptions } from "./keys/session-keys.js";
 export type { StudioWorkerTarget } from "./worker/messages.js";

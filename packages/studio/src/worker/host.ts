@@ -29,6 +29,7 @@ import { studioProjectContextRepairPolicyEnv } from "./context-repair-policy-env
 import { studioTypeScriptPlan } from "./native-launch.js";
 import { projectEntryUi, withEntryUi } from "../ui/project-ui.js";
 import type { StudioWorkerLaunchMode } from "./launch-policy.js";
+import type { StudioModelRefusal } from "./model-policy.js";
 import type { StudioObservationOptions, StudioObservationSession } from "./observation-carrier.js";
 
 export const DEFAULT_RELOAD_GRACE_MS = 10_000;
@@ -60,6 +61,8 @@ export interface StudioWorkerHostOptions {
   readonly contentLane?: boolean;
   /** Explicit operator-owned qualification. Each generation receives a fresh fd4 endpoint. */
   readonly observation?: StudioObservationOptions;
+  /** The models this host refuses. Asked before each run and each try; absent, none is refused. */
+  readonly modelRefusal?: StudioModelRefusal;
 }
 
 interface Current {
@@ -368,6 +371,7 @@ export class StudioWorkerHost implements StudioDevControl {
         ...(this.options.observation === undefined ? {} : { observation: { ...this.options.observation, generation } })
       }, (ipc) => {
         this.attempts.bind(ipc);
+        ipc.handle("modelRefusals", async ({ models }) => models.map((model) => this.options.modelRefusal?.(model) ?? null));
         // Answered before the worker imports any entry module (worker-main.ts waits for it).
         ipc.handle("secrets", async ({ values, exactValues }) => {
           this.learnSecrets(values, exactValues);

@@ -16,7 +16,7 @@
       "packages/cli/src/connect/redacted-secret.ts:63-69": [{ "text": "* Build the redacted preview for a secret: the label plus the last 4 chars (or `…` alone when the value is shorter than", "sha": "eb7173f4b41b" }],
       "packages/cli/src/connect/store.ts:53-91": [{ "text": "const CONNECT_VENDOR_IDS = [", "sha": "fb56574adf6a" }],
       "packages/cli/src/dev/dev-print.ts:96": [{ "text": "print(`Runs are kept in ${storePath} (this machine only)`);", "sha": "b5c94f9b4982" }],
-      "packages/cli/src/dev/dev-start.ts:203-204": [{ "text": "const moduleStore = worker.moduleStore();", "sha": "8e979b3edd81" }],
+      "packages/cli/src/dev/dev-start.ts:204-205": [{ "text": "const moduleStore = worker.moduleStore();", "sha": "8e979b3edd81" }],
       "packages/cli/src/doctor/checks.ts:139-154": [{ "text": "export function checkCredentials(", "sha": "e3019e2753c9" }, { "text": "export function checkCredentials(", "sha": "e3019e2753c9" }],
       "packages/cli/src/doctor/checks.ts:166-190": [{ "text": "}", "sha": "58d19f3aca8a" }],
       "packages/cli/src/doctor/checks.ts:245-282": [{ "text": "return { ...base, status: \"fail\", measured: `${malformed.length} of ${entries.length} entries malformed (need name + command or url) — they are silently skipped at load` };", "sha": "157c91eb7cc7" }],

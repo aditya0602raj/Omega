@@ -1509,7 +1509,7 @@
     },
     "OMEGA_STUDIO_RUN_STORE_URL": {
       "group": "Stores and paths",
-      "description": "A `postgres://` or `postgresql://` URL that `omega serve` reads when `--run-store-url` is not given (the flag wins): the run path (run index, events, threads, idempotency keys, notices, each run's policy, and core's run records with each run's lineage and recorded graph) is on that database, in schema `omega_studio`; datasets, experiments and evaluators stay in the `--store` SQLite file and its sidecar folders. A managed revision on a run store URL needs the deployment's mask key in `OMEGA_RUN_STORE_MASK_KEY`, which `omega deploy` supplies. The URL is used to connect only: no error, log line or health output names any part of it (`packages/studio/src/runs/run-store-url.ts:38-45`, `packages/studio/src/runs/run-store-url.ts:53-57`, `packages/agent-server/src/serve/agent-server.ts:347-350`, `packages/cli/src/serve-command.ts:121-123`)."
+      "description": "A `postgres://` or `postgresql://` URL that `omega serve` reads when `--run-store-url` is not given (the flag wins): the run path (run index, events, threads, idempotency keys, notices, each run's policy, and core's run records with each run's lineage and recorded graph) is on that database, in schema `omega_studio`; datasets, experiments and evaluators stay in the `--store` SQLite file and its sidecar folders. A managed revision on a run store URL needs the deployment's mask key in `OMEGA_RUN_STORE_MASK_KEY`, which `omega deploy` supplies. The URL is used to connect only: no error, log line or health output names any part of it (`packages/studio/src/runs/run-store-url.ts:38-45`, `packages/studio/src/runs/run-store-url.ts:53-57`, `packages/agent-server/src/serve/agent-server.ts:349-352`, `packages/cli/src/serve-command.ts:122-124`)."
     },
     "OMEGA_SUBAGENT_DEPTH": {
       "group": "Sandbox and skills",
@@ -1961,7 +1961,7 @@
     },
     "OMEGA_DEPLOYMENT_STOPPED": {
       "group": "Stores and paths",
-      "description": "Set to `1` or `true` to start the deployment in Studio’s stopped state; empty or unset leaves the startup stop off, and other values prevent startup (`packages/agent-server/src/serve/agent-server.ts:237-238`)."
+      "description": "Set to `1` or `true` to start the deployment in Studio’s stopped state; empty or unset leaves the startup stop off, and other values prevent startup (`packages/agent-server/src/serve/agent-server.ts:239-240`)."
     },
     "OMEGA_DEPLOY_REVISION_DIGEST": {
       "group": "Stores and paths",
@@ -2013,7 +2013,7 @@
     },
     "OMEGA_SERVE_AUTH_USER_EMAIL": {
       "group": "Stores and paths",
-      "description": "`off`, `false`, `0` or `no` (case-insensitive) omits the requester’s email from `langgraph_auth_user` in Python LangGraph bridge runs; the default includes it when available unless `authUser.includeEmail` is `false` (`packages/agent-server/src/serve/agent-server.ts:220-224`)."
+      "description": "`off`, `false`, `0` or `no` (case-insensitive) omits the requester’s email from `langgraph_auth_user` in Python LangGraph bridge runs; the default includes it when available unless `authUser.includeEmail` is `false` (`packages/agent-server/src/serve/agent-server.ts:222-226`)."
     },
     "OMEGA_STORE_EMBEDDER": {
       "group": "Stores and paths",
@@ -2029,7 +2029,7 @@
     },
     "OMEGA_CONTROL_PLANE_TOKEN": {
       "group": "Stores and paths",
-      "description": "Supplies the management bearer token for `omega deploy --control-plane` when `--token-file` is omitted or selects a legacy deployment token for adoption (`packages/cli/src/deploy-connection-output.ts:7`, `packages/cli/src/deploy-token-recovery.ts:21`). Studio also requires it when `OMEGA_STUDIO_DEPLOY_CONTROL_PLANE` is set (`packages/cli/src/dev/dev-start.ts:115`)."
+      "description": "Supplies the management bearer token for `omega deploy --control-plane` when `--token-file` is omitted or selects a legacy deployment token for adoption (`packages/cli/src/deploy-connection-output.ts:7`, `packages/cli/src/deploy-token-recovery.ts:21`). Studio also requires it when `OMEGA_STUDIO_DEPLOY_CONTROL_PLANE` is set (`packages/cli/src/dev/dev-start.ts:116`)."
     },
     "OMEGA_DEPLOY_REGION_ENDPOINTS": {
       "group": "Integrations",
@@ -2069,7 +2069,7 @@
     },
     "OMEGA_STUDIO_DEPLOY_CONTROL_PLANE": {
       "group": "Integrations",
-      "description": "Sets the control-plane base URL for Studio project deployments from `omega dev` in place of the local Docker default and requires `OMEGA_CONTROL_PLANE_TOKEN`; use HTTPS (HTTP only for loopback) without credentials, query or fragment (`packages/cli/src/dev/dev-start.ts:111`, `packages/agent-server/src/deploy/protocol.ts:346-367`)."
+      "description": "Sets the control-plane base URL for Studio project deployments from `omega dev` in place of the local Docker default and requires `OMEGA_CONTROL_PLANE_TOKEN`; use HTTPS (HTTP only for loopback) without credentials, query or fragment (`packages/cli/src/dev/dev-start.ts:112`, `packages/agent-server/src/deploy/protocol.ts:346-367`)."
     },
     "OMEGA_STUDIO_TOKEN": {
       "group": "Stores and paths",
@@ -2117,7 +2117,7 @@
     },
     "OMEGA_RUN_STORE_MASK_KEY": {
       "group": "Stores and paths",
-      "description": "Supplies the 32-byte key that deployment revisions use to encrypt and share values to redact through their PostgreSQL run store; accepts 64 hexadecimal characters, base64 or base64url (`packages/agent-server/src/serve/agent-server.ts:345-350`, `packages/studio/src/runs/postgres-secret-masks.ts:39-46`)."
+      "description": "Supplies the 32-byte key that deployment revisions use to encrypt and share values to redact through their PostgreSQL run store; accepts 64 hexadecimal characters, base64 or base64url (`packages/agent-server/src/serve/agent-server.ts:347-352`, `packages/studio/src/runs/postgres-secret-masks.ts:39-46`)."
     },
     "OMEGA_STUDIO_TOOL_JOURNAL_REQUIRED": {
       "group": "Internal names (not settings)",
@@ -2141,7 +2141,7 @@
     },
     "OMEGA_LAYOUT_H_CHILD_IDENTITY": {
       "group": "Stores and paths",
-      "description": "Set by `omega serve` to `1` in the Studio worker's environment when Layout H (a per-deployment child uid and gid) is in effect; the worker then refuses JS and TS project code. Reserved by the host: a project cannot set it as a setting, secret or image ENV (`packages/studio/src/worker/layout-h.ts:47-52`, `packages/agent-server/src/serve/agent-server.ts:307`, `packages/agent-server/src/deploy/protocol.ts:146-151`)."
+      "description": "Set by `omega serve` to `1` in the Studio worker's environment when Layout H (a per-deployment child uid and gid) is in effect; the worker then refuses JS and TS project code. Reserved by the host: a project cannot set it as a setting, secret or image ENV (`packages/studio/src/worker/layout-h.ts:47-52`, `packages/agent-server/src/serve/agent-server.ts:309`, `packages/agent-server/src/deploy/protocol.ts:146-151`)."
     },
     "OMEGA_STUDIO_DEV_SEED": {
       "group": "Stores and paths",

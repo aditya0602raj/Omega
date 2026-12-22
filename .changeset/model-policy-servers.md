@@ -1,0 +1,6 @@
+---
+"@omega/cli": patch
+---
+Fixed: the managed model policy (`models.allowlist` and `models.denylist` in the managed settings file) now also applies to `omega serve`, `omega dev`, `omega studio` and `omega acp`. A run on a model the policy does not permit fails with the words `omega run` uses, and nothing is sent to the provider. The file is read again for each run, so a rule also applies to a server that is already running. A settings file that cannot be read refuses every model. Without a policy nothing changes.
+
+More names mean the same provider in a rule: `moonshot` and `moonshotai`, `zai` and `zhipuai`. A rule for Google's models (`google:*`, `gemini:*`) also covers them on Vertex AI, and a rule for a Vertex model covers the ID with a region at its end. The message for a refused tool no longer says to choose another model with `/model`.

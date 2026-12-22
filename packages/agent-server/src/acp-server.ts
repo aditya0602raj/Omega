@@ -293,6 +293,8 @@ export interface OmegaAcpBackendOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly fetch?: typeof fetch;
   readonly systemPrompt?: string;
+  /** Why this provider's model may not be used, if so. Asked at each prompt, before anything is sent. */
+  readonly modelRefusal?: (provider: ModelProvider) => string | undefined;
 }
 
 /**
@@ -1079,6 +1081,8 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
       if (ctx.signal.aborted) return { stopReason: "cancelled" };
 
       const provider = getProvider();
+      const refused = options.modelRefusal?.(provider);
+      if (refused !== undefined) throw new Error(refused);
       const systemPrompt =
         options.systemPrompt ??
         `You are Omega, an expert AI software engineering assistant operating via ACP in workspace "${ctx.session.cwd}" (mode: ${ctx.session.mode}). ` +
