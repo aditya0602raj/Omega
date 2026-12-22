@@ -6,6 +6,9 @@
  * Ink paints no live region when it believes it runs in CI (`is-in-ci`, read once at import): pinned off first.
  */
 import { EventEmitter } from "node:events";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { createElement } from "react";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
@@ -17,6 +20,7 @@ const savedEnv = vi.hoisted(() => {
     XTERM_VERSION: undefined,
     TMUX: undefined,
     TERM: "xterm-256color",
+    TERM_PROGRAM: "vscode", // the terminal buffer used here is VS Code's
   })) {
     saved[name] = process.env[name];
     if (value === undefined) delete process.env[name];
@@ -126,7 +130,7 @@ afterEach(() => {
   for (const app of mounted.splice(0)) app.unmount();
 });
 
-async function chat(columns: number, rows: number) {
+async function chat(columns: number, rows: number, home?: string) {
   const terminal = new Terminal({
     cols: columns,
     rows,
@@ -148,7 +152,14 @@ async function chat(columns: number, rows: number) {
     stop() {},
   };
   const app = inkRender(
-    createElement(ChatApp, { controller, initialStatus: STATUS, onboarding: false }),
+    createElement(ChatApp, {
+      controller,
+      initialStatus: STATUS,
+      onboarding: false,
+      ...(home !== undefined
+        ? { workspaceRoot: home, env: { ...process.env, OMEGA_HOME: home } }
+        : {}),
+    }),
     {
       stdout: stdout as unknown as NodeJS.WriteStream,
       stdin: stdin as unknown as NodeJS.ReadStream,
@@ -213,6 +224,43 @@ describe("resizing the inline chat", () => {
         );
         expect(count(app.region(), /╭/gu), `${at}: box tops\n${app.screen()}`).toBe(1);
         expectHistoryIntact(app, at);
+      }
+    },
+    30_000,
+  );
+
+  // The terminal's cursor is in the message box by default, so a narrower screen adds rows below it. `/ime off` leaves
+  // it under the frame.
+  it.each([true, false])(
+    "keeps the last messages through many sizes (cursor in the message box: %s)",
+    async (hardwareCursor) => {
+      const home = mkdtempSync(path.join(tmpdir(), "omega-resize-"));
+      writeFileSync(path.join(home, "tui-preferences.json"), JSON.stringify({ hardwareCursor }));
+      try {
+        const app = await chat(100, 30, home);
+        expect(app.stdout.written.includes("G\u001b[?25h"), "the cursor is shown").toBe(
+          hardwareCursor,
+        );
+        app.stdin.type(
+          "a draft that is long enough to take a second row once the window is narrow",
+        );
+        await pause();
+        for (const [columns, rows] of [
+          [60, 24],
+          [40, 12],
+          [64, 9],
+          [33, 20],
+          [120, 40],
+          [100, 30],
+        ] as const) {
+          app.stdout.resizeTo(columns, rows);
+          await pause(120);
+          const at = `${columns}x${rows}`;
+          expectHistoryIntact(app, at);
+          expect(count(app.region(), /╭/gu), `${at}: box tops\n${app.screen()}`).toBe(1);
+        }
+      } finally {
+        rmSync(home, { recursive: true, force: true });
       }
     },
     30_000,

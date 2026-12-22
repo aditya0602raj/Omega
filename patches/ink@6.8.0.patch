@@ -1,5 +1,5 @@
 diff --git a/build/ink.js b/build/ink.js
-index 30019a073d38ed05dca08f6221af187c429a536b..e43a5b5fe5681fd5460ac80041edb2e7763f8497 100644
+index 30019a073d38ed05dca08f6221af187c429a536b..503ae9994648a53f679c1b735462675e7afd6e23 100644
 --- a/build/ink.js
 +++ b/build/ink.js
 @@ -9,6 +9,7 @@ import patchConsole from 'patch-console';
@@ -10,7 +10,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e43a5b5fe5681fd5460ac80041edb2e7
  import terminalSize from 'terminal-size';
  import { isDev } from './utils.js';
  import reconciler from './reconciler.js';
-@@ -21,6 +22,10 @@ import App from './components/App.js';
+@@ -21,6 +22,13 @@ import App from './components/App.js';
  import { accessibilityContext as AccessibilityContext } from './components/AccessibilityContext.js';
  import { resolveFlags, } from './kitty-keyboard.js';
  const noop = () => { };
@@ -18,10 +18,13 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e43a5b5fe5681fd5460ac80041edb2e7
 +// Linux console and GNU screen cut the lines instead.
 +const terminalRewraps = (env = process.env) => env.TMUX !== undefined
 +    || !(env.XTERM_VERSION !== undefined || env.TERM === 'linux' || (env.TERM ?? '').startsWith('screen'));
++// Where the cursor is after a re-wrap. Most terminals keep it on its character. xterm.js, the terminal in VS Code and its
++// forks and in Hyper, keeps it as far above the last row as it was.
++const cursorKeepsDistanceToEnd = (env = process.env) => env.TMUX === undefined && ['vscode', 'Hyper'].includes(env.TERM_PROGRAM);
  const kittyQueryEscapeByte = 0x1b;
  const kittyQueryOpenBracketByte = 0x5b;
  const kittyQueryQuestionMarkByte = 0x3f;
-@@ -97,6 +102,12 @@ export default class Ink {
+@@ -97,6 +105,12 @@ export default class Ink {
      lastOutputToRender;
      lastOutputHeight;
      lastTerminalWidth;
@@ -34,7 +37,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e43a5b5fe5681fd5460ac80041edb2e7
      container;
      rootNode;
      // This variable is used only in debug mode to store full static output
-@@ -168,6 +179,7 @@ export default class Ink {
+@@ -168,6 +182,7 @@ export default class Ink {
          this.lastOutputToRender = '';
          this.lastOutputHeight = 0;
          this.lastTerminalWidth = this.getTerminalWidth();
@@ -42,7 +45,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e43a5b5fe5681fd5460ac80041edb2e7
          // This variable is used only in debug mode to store full static output
          // so that it's rerendered every time, not just new static parts, like in non-debug mode
          this.fullStaticOutput = '';
-@@ -202,17 +214,69 @@ export default class Ink {
+@@ -202,17 +217,83 @@ export default class Ink {
          return size?.columns ?? 80;
      };
      resized = () => {
@@ -53,7 +56,8 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e43a5b5fe5681fd5460ac80041edb2e7
 -            this.lastOutput = '';
 -            this.lastOutputToRender = '';
 +        const { stdout, debug } = this.options;
-+        const frameFilledTerminal = this.lastOutputHeight >= this.lastTerminalRows;
++        const previousRows = this.lastTerminalRows;
++        const frameFilledTerminal = this.lastOutputHeight >= previousRows;
 +        this.lastTerminalRows = stdout.rows;
 +        if (debug || !stdout.isTTY || this.isScreenReaderEnabled || frameFilledTerminal) {
 +            const currentWidth = this.getTerminalWidth();
@@ -73,7 +77,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e43a5b5fe5681fd5460ac80041edb2e7
 -        this.lastTerminalWidth = currentWidth;
 +        // Erase exactly the rows the old frame takes on the resized screen, and forget it: a frame taller than the
 +        // smaller terminal must not reach the clearTerminal path in onRender, which erases the user's scrollback.
-+        this.eraseResizedFrame();
++        this.eraseResizedFrame(previousRows ?? stdout.rows);
 +        this.lastTerminalWidth = this.getTerminalWidth();
 +        // The app hears about the resize after this listener and commits its layout for the new size a moment later.
 +        // Paint nothing laid out for the old size until then; an app that does not commit is laid out again here.
@@ -87,16 +91,34 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e43a5b5fe5681fd5460ac80041edb2e7
 +            this.onRender();
 +        }, 20);
      };
-+    eraseResizedFrame() {
++    eraseResizedFrame(previousRows) {
 +        if (this.lastOutputToRender === '') {
 +            return;
 +        }
 +        const columns = this.getTerminalWidth();
 +        const rows = this.options.stdout.rows ?? 24;
 +        const rewraps = terminalRewraps();
-+        const widths = [...this.pushedOffWidths, ...this.lastOutputToRender.split('\n').map((line) => stringWidth(line))];
 +        const rowsOf = (width) => (rewraps ? Math.max(1, Math.ceil(width / columns)) : 1);
-+        // From the cursor row up: what is on screen is erased, what is above it is remembered.
++        const frame = this.lastOutputToRender.split('\n').map((line) => stringWidth(line));
++        // The cursor is in the message box when the app placed it there, else on the empty row below the frame. What to
++        // erase is counted from it, in rows of the resized screen.
++        const cursor = this.log.cursor?.() ?? { x: 0, y: frame.length - 1 };
++        // A terminal that gets shorter drops the rows below its cursor before it pushes rows off the top.
++        const rowsBelow = frame.length - 1 - cursor.y - Math.max(0, Math.min(previousRows - rows, frame.length - 1 - cursor.y));
++        const countRows = (list) => list.reduce((sum, width) => sum + rowsOf(width), 0);
++        const keepsDistance = rewraps && cursorKeepsDistanceToEnd();
++        if (keepsDistance) {
++            // xterm.js re-wraps from the last line up and skips the line its cursor is on; each row added moves the cursor.
++            for (let y = cursor.y + rowsBelow, cursorLine = cursor.y; y >= 0; y--) {
++                frame[y] = y === cursorLine ? Math.min(frame[y], columns) : frame[y];
++                cursorLine += rowsOf(frame[y]) - 1;
++            }
++        }
++        const widths = [...this.pushedOffWidths, ...frame.slice(0, cursor.y + 1 + rowsBelow)];
++        const rowsToCursor = keepsDistance
++            ? countRows(widths) - rowsBelow
++            : countRows(widths.slice(0, this.pushedOffWidths.length + cursor.y)) + (rewraps ? Math.floor(cursor.x / columns) : 0) + 1;
++        // From the last row up: what is on screen is erased, what is above it is remembered.
 +        let onScreen = 0;
 +        let next = widths.length;
 +        while (next > 0 && onScreen + rowsOf(widths[next - 1]) <= rows) {
@@ -107,13 +129,8 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e43a5b5fe5681fd5460ac80041edb2e7
 +        if (next > 0 && onScreen < rows) {
 +            // One line is partly on screen: its rows above the screen keep their width.
 +            this.pushedOffWidths[next - 1] = (rowsOf(widths[next - 1]) - (rows - onScreen)) * columns;
-+            onScreen = rows;
 +        }
-+        const frameRows = this.lastOutputToRender.split('\n').length;
-+        this.log.clear();
-+        if (onScreen > frameRows) {
-+            this.options.stdout.write((ansiEscapes.cursorUp(1) + ansiEscapes.eraseLine).repeat(onScreen - frameRows));
-+        }
++        this.log.clear(Math.min(rowsToCursor, rows));
 +        this.lastOutput = '';
 +        this.lastOutputToRender = '';
 +        this.lastOutputHeight = 0;
@@ -121,7 +138,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e43a5b5fe5681fd5460ac80041edb2e7
      resolveExitPromise = () => { };
      rejectExitPromise = () => { };
      unsubscribeExit = () => { };
-@@ -239,12 +303,13 @@ export default class Ink {
+@@ -239,12 +320,13 @@ export default class Ink {
      };
      calculateLayout = () => {
          const terminalWidth = this.getTerminalWidth();
@@ -136,7 +153,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e43a5b5fe5681fd5460ac80041edb2e7
              return;
          }
          const startTime = performance.now();
-@@ -314,6 +379,7 @@ export default class Ink {
+@@ -314,6 +396,7 @@ export default class Ink {
          }
          if (hasStaticOutput) {
              this.fullStaticOutput += staticOutput;
@@ -144,7 +161,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e43a5b5fe5681fd5460ac80041edb2e7
          }
          // Detect fullscreen: output fills or exceeds terminal height.
          // Only apply when writing to a real TTY — piped output always gets trailing newlines.
-@@ -385,6 +451,7 @@ export default class Ink {
+@@ -385,6 +468,7 @@ export default class Ink {
              this.options.stdout.write(bsu);
          }
          this.log.clear();
@@ -152,7 +169,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e43a5b5fe5681fd5460ac80041edb2e7
          this.options.stdout.write(data);
          this.restoreLastOutput();
          if (sync) {
-@@ -409,6 +476,7 @@ export default class Ink {
+@@ -409,6 +493,7 @@ export default class Ink {
              this.options.stdout.write(bsu);
          }
          this.log.clear();
@@ -160,6 +177,28 @@ index 30019a073d38ed05dca08f6221af187c429a536b..e43a5b5fe5681fd5460ac80041edb2e7
          this.options.stderr.write(data);
          this.restoreLastOutput();
          if (sync) {
+diff --git a/build/log-update.js b/build/log-update.js
+index 73e297d0185fa4861c33eaa11761d1418588f0c9..17cc9a32b4cc69dfa8b4d895dd40487e02e39821 100644
+--- a/build/log-update.js
++++ b/build/log-update.js
+@@ -55,9 +55,14 @@ const createStandard = (stream, { showCursor = false } = {}) => {
+         cursorWasShown = activeCursor !== undefined;
+         return true;
+     };
+-    render.clear = () => {
+-        const prefix = buildReturnToBottomPrefix(cursorWasShown, previousLineCount, previousCursorPosition);
+-        stream.write(prefix + ansiEscapes.eraseLines(previousLineCount));
++    // Where the last frame put the terminal's cursor; undefined when it is on the empty row below the frame.
++    render.cursor = () => (cursorWasShown ? previousCursorPosition : undefined);
++    // `rowsToCursor`: after a resize, the rows from the top of the frame down to the cursor. Everything below goes too.
++    render.clear = (rowsToCursor) => {
++        const prefix = rowsToCursor === undefined
++            ? buildReturnToBottomPrefix(cursorWasShown, previousLineCount, previousCursorPosition)
++            : (cursorWasShown ? hideCursorEscape : '') + ansiEscapes.eraseDown;
++        stream.write(prefix + ansiEscapes.eraseLines(rowsToCursor ?? previousLineCount));
+         previousOutput = '';
+         previousLineCount = 0;
+         previousCursorPosition = undefined;
 diff --git a/build/measure-text.js b/build/measure-text.js
 index 6934dc529bf94feed37afdf95633e4f36c6aad32..1ecc208de14b331703db9a705aaff17a3bca25e1 100644
 --- a/build/measure-text.js
