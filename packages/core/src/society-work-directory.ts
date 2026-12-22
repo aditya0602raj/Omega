@@ -307,8 +307,6 @@ const DEFAULT_IGNORE_NAMES: readonly string[] = Object.freeze(["__pycache__", ".
 const COPY_PATH_SCAN_MAX_BYTES = 1_048_576;
 /** How long one `git` command may run. */
 const GIT_TIMEOUT_MS = 120_000;
-/** The most bytes of a file held at once while it is read. */
-const READ_BYTES = 262_144;
 /** The refs every worktree of a repository shares and a member can make or move: branches, tags and the stash. */
 const SHARED_REF_PATTERNS: readonly string[] = Object.freeze(["refs/heads", "refs/tags", "refs/stash"]);
 /** Git's variables that would point a command at another repository; they are left out of its environment. */
@@ -437,6 +435,8 @@ async function openRegularFile(path: string): Promise<{ readonly handle: FileHan
   return undefined;
 }
 
+/** The most bytes of a file held at once while it is read. */
+const READ_BYTES = 262_144;
 /** The first `size` bytes of an open file, in order; fewer when it ends sooner. A chunk is valid until the next one. */
 async function* bytesOf(handle: FileHandle, size: number): AsyncGenerator<Buffer> {
   const buffer = Buffer.allocUnsafe(Math.min(size, READ_BYTES));

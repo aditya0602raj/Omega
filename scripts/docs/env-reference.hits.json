@@ -7048,7 +7048,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:878",
+        "packages/cli/src/society-run-command.ts:880",
         "packages/core/src/fan-out-limits.ts:92"
       ],
       "named": [
