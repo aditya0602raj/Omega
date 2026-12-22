@@ -447,7 +447,7 @@ async function runBundleUpdate(input: {
   const problem = releaseSourceProblem(input.env);
   if (problem !== undefined) {
     if (!background) {
-      writeOut(io, `omega update — ${problem}, so nothing was checked or changed.\n  Correct it or remove it, then re-run.\n`);
+      writeOut(io, `omega update — ${problem}, so nothing was checked or changed.\n  Correct that, then re-run.\n`);
     }
     persistUpdateCheckState(withSkipped({ lastCheck: Date.now() }, input.env), input.env); // cadence honored
     return background ? 0 : 1;
@@ -854,6 +854,12 @@ export function maybeShowUpdateNotice(
       persistUpdateCheckState(rest, env);
     }
   }
+  if (seams.interactive ?? (process.stdin.isTTY === true && process.stdout.isTTY === true)) {
+    const problem = releaseUpdateProblem(env, seams.detectMethod);
+    if (problem !== undefined) {
+      writeOut(io, `omega updates have stopped: ${problem}. Correct that to get updates again.\n`);
+    }
+  }
   if (updateCheckDue(state, Date.now())) {
     const entry = process.argv[1];
     let detected: InstallMethod | undefined;
@@ -1007,6 +1013,17 @@ function ownedByPackageManager(detectMethod: () => InstallMethod): boolean {
     return kind === "npm-registry" || kind === "homebrew";
   } catch {
     return false;
+  }
+}
+
+/** The release setting that stops the updates of this install, in words; undefined for an install that reads none. */
+export function releaseUpdateProblem(env: NodeJS.ProcessEnv, detectMethod: () => InstallMethod = detectInstallMethod): string | undefined {
+  const problem = releaseSourceProblem(env);
+  if (problem === undefined) return undefined;
+  try {
+    return detectMethod().kind === "git-checkout" || ownedByPackageManager(detectMethod) ? undefined : problem;
+  } catch {
+    return undefined;
   }
 }
 

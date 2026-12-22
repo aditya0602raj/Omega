@@ -403,7 +403,9 @@ export function releaseSourceProblem(env: NodeJS.ProcessEnv = process.env): stri
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (isSet(baseUrl) || code === "ENOENT" || code === "ENOTDIR") return undefined;
-    return code === undefined ? `${file} is not a JSON object` : `${file} cannot be read (${code})`;
+    if (code !== undefined) return `${file} cannot be read (${code})`;
+    const [where = ""] = / \(line \d+ column \d+\)/u.exec((error as Error).message) ?? []; // not the text the error quotes
+    return `${file} is not valid JSON${where}`;
   }
   if (config === null || typeof config !== "object" || Array.isArray(config)) {
     return isSet(baseUrl) ? undefined : `${file} is not a JSON object`;

@@ -24,8 +24,10 @@ import {
   renderBundleCheckLine,
   renderBundleOutcome,
   runUpdateCommand,
-  updateInstructionFor
+  updateInstructionFor,
+  type InstallMethod
 } from "./update-command.js";
+import { runDoctorCommand } from "../doctor/doctor-command.js";
 import { DEFAULT_RELEASE_BASE_URL, resolveReleaseSource, type LatestManifest } from "./release-source.js";
 import { runPrivacyCommand } from "../chat/privacy-surface.js";
 
@@ -541,7 +543,7 @@ describe("F-123 — no default release server: a bundle install makes no network
     ["an address in the config", {}, '{"releaseBaseUrl":"r.example"}', '"releaseBaseUrl" in'],
     ["an address in the config that is no text", {}, '{"releaseBaseUrl":["https://r.example"]}', '"releaseBaseUrl" in'],
     ["a channel in the config", { OMEGA_RELEASE_BASE_URL: "https://r.example" }, '{"releaseChannel":"be ta"}', '"releaseChannel" in'],
-    ["a config that is not JSON", {}, '{"releaseBaseUrl":"https://r.example",}', "is not a JSON object"],
+    ["a config that is not JSON", {}, '{"releaseBaseUrl":"https://r.example",}', "config.json is not valid JSON"],
     ["a config that is a list", {}, "[]", "is not a JSON object"],
   ])("names a release setting it cannot use, and asks no server: %s", async (_label, set, config, problem) => {
     const fetchSpy = manifestFetchSpy();
@@ -563,6 +565,50 @@ describe("F-123 — no default release server: a bundle install makes no network
     expect(spawnSpy).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it("says at the start of a chat that updates have stopped and why, to a person whose install reads the setting", () => {
+    const env = { ...tempHomeEnv(), OMEGA_RELEASE_BASE_URL: "r.example" };
+    const notice = (method: InstallMethod, interactive = true, extra: Record<string, string> = {}): string => {
+      const { io, text } = captureOut({ ...env, ...extra });
+      maybeShowUpdateNotice(io, tmpdir(), { ...env, ...extra }, { spawn: makeSpawnSpy(), detectMethod: () => method, interactive });
+      return text();
+    };
+    expect(notice(BUNDLE)).toBe(
+      'omega updates have stopped: OMEGA_RELEASE_BASE_URL is "r.example", which is not an http:// or https:// address. Correct that to get updates again.\n',
+    );
+    expect(notice(BUNDLE, false)).toBe(""); // a script's output stays as it was
+    expect(notice(BUNDLE, true, { OMEGA_NO_UPDATE_CHECK: "1" })).toBe("");
+    expect(notice(BUNDLE, true, { OMEGA_RELEASE_BASE_URL: "https://r.example" })).toBe("");
+    // These update from elsewhere and never read the setting.
+    expect(notice({ kind: "git-checkout", root: "/repo" })).toBe("");
+    expect(notice({ kind: "npm-registry", packageName: "@futureagi/omega", version: "0.1.0" })).toBe("");
+  });
+
+  it("omega doctor says it too, as a warning, and only while it is so", async () => {
+    const { installDir, entry } = installShLayout();
+    const argv = [...process.argv];
+    process.argv[1] = entry;
+    try {
+      const env: NodeJS.ProcessEnv = { ...tempHomeEnv(), PATH: "" };
+      const file = path.join(env.OMEGA_HOME!, "config.json");
+      const doctor = async (...args: string[]): Promise<string> => {
+        const { io, text } = captureOut(env);
+        await runDoctorCommand(args, { ...io, workspace: path.dirname(installDir) });
+        return text();
+      };
+      writeFileSync(file, '{"releaseBaseUrl":"r.example"}');
+      expect(await doctor()).toContain(`▲ update server · updates have stopped: "releaseBaseUrl" in ${file} is "r.example", which is not an http:// or https:// address`);
+      expect(JSON.parse(await doctor("--json")).checks).toContainEqual(expect.objectContaining({ id: "update-server", status: "warn" }));
+      writeFileSync(file, '{"releaseBaseUrl":"https://r.example"}');
+      expect(await doctor()).not.toContain("update server");
+      process.argv[1] = argv[1]!; // this source checkout
+      writeFileSync(file, '{"releaseBaseUrl":"r.example"}');
+      expect(await doctor()).not.toContain("update server");
+    } finally {
+      process.argv.splice(0, process.argv.length, ...argv);
+      rmSync(path.dirname(path.dirname(installDir)), { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it("does not print a password that is in an address it cannot use", async () => {
     const { io, text } = captureOut({ ...tempHomeEnv(), OMEGA_RELEASE_BASE_URL: "htps://me:pwFAKE@r.example/x?token=pwFAKE" });
