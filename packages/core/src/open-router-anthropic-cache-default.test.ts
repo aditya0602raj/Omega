@@ -65,6 +65,8 @@ const markers = (sent: Record<string, unknown>) =>
   (JSON.stringify(sent).match(/"cache_control"/g) ?? []).length;
 const marker = { type: "ephemeral" };
 const anthropic = "anthropic/claude-sonnet-4.5";
+// A preset that is configured but never sent: `sendPluginFields: false` leaves `preset` off the body.
+const unsentPreset = { preset: "team-default", sendPluginFields: false };
 
 describe("openrouter: Anthropic prompt-cache default", () => {
   it.each([false, true])(
@@ -255,7 +257,7 @@ describe("openrouter: Anthropic prompt-cache default", () => {
     expect(sent[0]).not.toContain("cache_control");
     // Gemini takes only the last-message marker, and only when the caller asks for it.
     expect(markers(JSON.parse(sent[1]!) as Record<string, unknown>)).toBe(1);
-    expect(provider.keepsTurnHints).not.toBe(true);
+    expect(provider.cacheWriteTtl).toBeUndefined();
   });
 
   it("skips the default under an OpenRouter preset, which can choose other models", async () => {
@@ -276,7 +278,84 @@ describe("openrouter: Anthropic prompt-cache default", () => {
     expect(sent[0]).not.toContain("cache_control");
     // A caller's own breakpoints are still sent.
     expect(markers(JSON.parse(sent[1]!) as Record<string, unknown>)).toBe(1);
-    expect(provider.keepsTurnHints).not.toBe(true);
+    expect(provider.cacheWriteTtl).toBeUndefined();
+  });
+
+  it("skips the default under a preset that is configured but not sent (sendPluginFields: false)", async () => {
+    const sent: string[] = [];
+    const provider = createProviderFromModel(`openrouter:${anthropic}`, {
+      apiKey: "placeholder",
+      env: {},
+      retry: false,
+      openRouter: unsentPreset,
+      fetch: async (_url, init) => {
+        sent.push(String(init?.body));
+        return Response.json({ choices: [{ message: { content: "done" } }] });
+      },
+    });
+    await provider.generate(request(anthropic));
+    expect(JSON.parse(sent[0]!)).not.toHaveProperty("preset");
+    expect(sent[0]).not.toContain("cache_control");
+    expect(provider.cacheWriteTtl).toBeUndefined();
+  });
+
+  it.each(["https://OpenRouter.ai/api/v1", "https://openrouter.ai:443/api/v1"])(
+    "gives no default to another spelling of the OpenRouter URL (%s), and declares no write lifetime",
+    async (baseUrl) => {
+      const sent: string[] = [];
+      const provider: ModelProvider = new ChatCompletionsCompatibleProvider({
+        id: "spelled",
+        baseUrl,
+        model: anthropic,
+        apiKey: "placeholder",
+        fetch: async (_url, init) => {
+          sent.push(String(init?.body));
+          return Response.json({ choices: [{ message: { content: "done" } }] });
+        },
+      });
+      await provider.generate(request(anthropic));
+      await provider.generate(
+        request(anthropic, { promptCache: { breakpoints: ["system", "tools", "lastMessage"] } }),
+      );
+      expect(sent[0]).not.toContain("cache_control");
+      expect(provider.cacheWriteTtl).toBeUndefined();
+      // A caller's own breakpoints are sent there as before.
+      expect(markers(JSON.parse(sent[1]!) as Record<string, unknown>)).toBe(3);
+    },
+  );
+
+  it("sends default markers exactly where it declares the 5-minute write lifetime", async () => {
+    type Options = ConstructorParameters<typeof ChatCompletionsCompatibleProvider>[0];
+    const routes: [string, Partial<Options>][] = [
+      ["https://openrouter.ai/api/v1", {}],
+      ["https://openrouter.ai/api/v1/", {}],
+      ["https://OpenRouter.ai/api/v1", {}],
+      ["https://openrouter.ai:443/api/v1", {}],
+      ["https://openrouter.ai/api/v1", { openRouter: { preset: "team-default" } }],
+      ["https://openrouter.ai/api/v1", { openRouter: unsentPreset }],
+      ["https://openrouter.ai/api/v1", { model: `${anthropic}@preset/team-default` }],
+      ["https://openrouter.ai/api/v1", { openRouter: { models: [anthropic, "openai/gpt-4o"] } }],
+      ["https://openrouter.ai/api/v1", { openRouter: { autoRouter: {} } }],
+    ];
+    const defaulted: boolean[] = [];
+    for (const [baseUrl, extra] of routes) {
+      let sent = "";
+      const provider: ModelProvider = new ChatCompletionsCompatibleProvider({
+        id: "route",
+        baseUrl,
+        model: anthropic,
+        apiKey: "placeholder",
+        fetch: async (_url, init) => {
+          sent = String(init?.body);
+          return Response.json({ choices: [{ message: { content: "done" } }] });
+        },
+        ...extra,
+      });
+      await provider.generate(request(anthropic));
+      expect(sent.includes("cache_control")).toBe(provider.cacheWriteTtl === "5m");
+      defaulted.push(provider.cacheWriteTtl === "5m");
+    }
+    expect(defaulted).toEqual([true, true, false, false, false, false, false, false, false]);
   });
 
   it("skips the default for an @preset/ model, which can choose other models", async () => {
@@ -315,7 +394,7 @@ describe("openrouter: Anthropic default keeps the system marker on the stable in
         : [],
     );
 
-  it("declares keepsTurnHints, as the native provider does with caching on", () => {
+  it("leaves keepsTurnHints to the caller's option, as on any other Chat Completions route", () => {
     const route = (model: string, openRouter?: Record<string, unknown>) =>
       createProviderFromModel(`openrouter:${model}`, {
         apiKey: "placeholder",
@@ -323,19 +402,17 @@ describe("openrouter: Anthropic default keeps the system marker on the stable in
         retry: false,
         ...(openRouter !== undefined ? { openRouter } : {}),
       }).keepsTurnHints;
-    expect(route(anthropic)).toBe(true);
-    expect(route(anthropic, { models: [anthropic, "anthropic/claude-haiku-4.5"] })).toBe(true);
+    expect(route(anthropic)).not.toBe(true);
+    expect(route(anthropic, { models: [anthropic, "anthropic/claude-haiku-4.5"] })).not.toBe(true);
     expect(route("openai/gpt-4o")).not.toBe(true);
-    expect(route(anthropic, { models: [anthropic, "openai/gpt-4o"] })).not.toBe(true);
-    // A caller's keepsTurnHints: false still wins.
-    const optedOut: ModelProvider = new ChatCompletionsCompatibleProvider({
-      id: "opted-out",
+    const optedIn: ModelProvider = new ChatCompletionsCompatibleProvider({
+      id: "opted-in",
       baseUrl: "https://openrouter.ai/api/v1",
       model: anthropic,
       apiKey: "placeholder",
-      keepsTurnHints: false,
+      keepsTurnHints: true,
     });
-    expect(optedOut.keepsTurnHints).not.toBe(true);
+    expect(optedIn.keepsTurnHints).toBe(true);
   });
 
   it("keeps the marker on the instructions when a per-turn system message is appended, across two turns", async () => {
@@ -345,7 +422,7 @@ describe("openrouter: Anthropic default keeps the system marker on the stable in
       anthropic,
       request(anthropic, { messages: [instructions, user, call("c1"), result("c1"), hint] }),
     );
-    // Turn 2, the hint kept where it was shown (keepsTurnHints) and, for a route that drops it, without it.
+    // Turn 2, with the hint still in the history (a provider that keeps turn hints) and without it (the default).
     const kept = await body(
       anthropic,
       request(anthropic, {
@@ -451,21 +528,7 @@ describe("openrouter: Anthropic default keeps the system marker on the stable in
       JSON.stringify((one.messages as unknown[]).slice(0, systemMarker(one)[0]! + 1)),
     );
     expect(new Set(prefixes).size).toBe(1);
-    // With turn hints kept, each request's messages (markers aside) open the next one: a shown warning is not dropped.
-    const plain = (one: Record<string, unknown>) =>
-      (one.messages as { content: unknown }[]).map((message) => {
-        const content = Array.isArray(message.content)
-          ? (message.content as { type?: string; text?: string }[]).every(
-              (part) => part.type === "text",
-            )
-            ? (message.content as { text: string }[]).map((part) => part.text).join("")
-            : message.content
-          : message.content;
-        return JSON.stringify({ ...message, content });
-      });
-    for (let i = 1; i < sent.length; i += 1) {
-      const before = plain(sent[i - 1]!);
-      expect(plain(sent[i]!).slice(0, before.length)).toEqual(before);
-    }
+    // Turn hints are handled as on any other Chat Completions route: the provider does not keep them.
+    expect(provider.keepsTurnHints).not.toBe(true);
   });
 });

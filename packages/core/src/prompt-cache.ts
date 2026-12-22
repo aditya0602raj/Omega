@@ -88,8 +88,8 @@ function markLastText(messages: JsonValue[], system: boolean): void {
  * use cache_control on text parts. Its {@link https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request | chat schema}
  * also accepts it on function-tool entries, not inside the function or its parameters. Gemini uses only the last normal message breakpoint.
  */
-export function withOpenRouterCacheBreakpoints(postUrl: string, request: ModelRequest, body: JsonObject): JsonObject {
-  // A request with no promptCache still gets the Anthropic default (openRouterAnthropicDefaultBreakpoints, at the end).
+export function withOpenRouterCacheBreakpoints(postUrl: string, request: ModelRequest, body: JsonObject, anthropicDefault = false): JsonObject {
+  // With no promptCache.breakpoints, only a provider built for the default (anthropicDefault) gets it (see the end).
   const url = URL.parse(postUrl);
   if (url?.origin !== "https://openrouter.ai" || url.pathname !== "/api/v1/chat/completions") return body;
 
@@ -105,7 +105,7 @@ export function withOpenRouterCacheBreakpoints(postUrl: string, request: ModelRe
   }
 
   const points = promptCacheBreakpoints(request) ?? (lastMessageOnly ? undefined : openRouterAnthropicDefaultBreakpoints(request));
-  if (!points?.length || presetSkipsDefault(request, body)) return body;
+  if (!points?.length || (!anthropicDefault && promptCacheBreakpoints(request) === undefined)) return body;
   const agent = Object.hasOwn(request, "agent") ? ownField(request, "agent") : undefined;
   if (agent && ownField(agent, "promptCaching") === false) return body;
   if (Array.isArray(body.messages)) {
@@ -177,27 +177,15 @@ export function chatCompletionsPromptCacheKeyField(
 
 // Declared last so the lines above keep their numbers (docs cite them).
 /**
- * The breakpoints a direct OpenRouter request gets when every model on the wire is `anthropic/*` and the request names
- * none: the native Anthropic provider's default, the last system text, the last function tool and the last message (at
- * most three markers, under Anthropic's limit of four). Like that default it marks only a request that holds an assistant
- * turn or offers tools (an agent loop), so a single tool-less call never pays for a cache write. A caller's own
- * `promptCache.breakpoints` replace it (`[]` sends none), and `agent.promptCaching: false` turns it off.
+ * The breakpoints a request that names none gets from a provider built for the OpenRouter Anthropic default (the caller's
+ * `anthropicDefault`) when every model on the wire is `anthropic/*`: the native provider's default, the last system
+ * text, the last function tool and the last message (three markers, under Anthropic's limit of four). Like that default it
+ * marks only a request that holds an assistant turn or offers tools (an agent loop), so a single tool-less call never pays
+ * for a cache write. `promptCache.breakpoints` replace it (`[]` sends none); `agent.promptCaching: false` turns it off.
  */
 function openRouterAnthropicDefaultBreakpoints(request: ModelRequest): NonNullable<ModelRequest["promptCache"]>["breakpoints"] {
   const agentLoop = request.messages.some((message) => message.role === "assistant") || (request.tools?.length ?? 0) > 0;
   return agentLoop ? ["system", "tools", "lastMessage"] : undefined;
-}
-
-// Declared last so the lines above keep their numbers (docs cite them).
-/**
- * An OpenRouter preset (`body.preset`, or an `@preset/` model such as `anthropic/claude-sonnet-4.5@preset/team`) can
- * choose models other than the ones on the wire: no default under one.
- */
-function presetSkipsDefault(request: ModelRequest, body: JsonObject): boolean {
-  const models = Object.hasOwn(body, "models") && Array.isArray(body.models) ? body.models : [];
-  const preset = (Object.hasOwn(body, "preset") && body.preset !== undefined)
-    || [body.model, ...models].some((id) => typeof id === "string" && id.includes("@preset/"));
-  return preset && promptCacheBreakpoints(request) === undefined;
 }
 
 /**

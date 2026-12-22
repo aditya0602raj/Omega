@@ -955,8 +955,8 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
   /**
    * When `true`, declares `keepsTurnHints = true` so the runtime retains mid-trajectory turn hints
    * in-place instead of replacing trailing system messages at every step (preserving prefix-cache
-   * and recurrent-state reuse). Defaults to `false` (`true` on an all-`anthropic/*` OpenRouter route with no preset) so other
-   * Chat Completions routes keep identical request bytes unless opted in (or `omega chat`, which turns it on by default).
+   * and recurrent-state reuse). Defaults to `false` so existing Chat Completions routes keep
+   * identical request bytes unless opted in (or `omega chat`, which turns it on by default).
    */
   readonly keepsTurnHints?: boolean;
 }
@@ -1159,9 +1159,9 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       throw new TypeError(`Model provider ${options.id} does not take mcpServers: remote MCP servers need the Responses API.`);
     }
     this.options = withHiddenSecretFields(options, ["apiKey"]);
-    if (declareOpenRouterAnthropicCacheDefault(this, options) || options.keepsTurnHints === true) {
-      Object.defineProperty(this, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
-    }
+    if (options.keepsTurnHints === true) Object.defineProperty(this, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
+    // Decided once, here: the OpenRouter Anthropic prompt-cache default and its 5-minute write lifetime (end of the file).
+    declareOpenRouterAnthropicCacheDefault(this, options, Object.hasOwn(this.options, "baseUrl") && this.isDirectOpenRouter());
     declareToolWireAliasRoute(this, "chat", chatToolAliasRules);
     modelServerEndpoints.set(this, parseGenAiServerEndpoint(Object.hasOwn(this.options, "baseUrl") ? this.options.baseUrl : undefined));
     this.fetchImpl = nativeFormatFallbackFetch(options.fetch ?? globalModelFetch(), options, "response_format");
@@ -1691,7 +1691,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
               : { stream_options: this.options.streamOptions ?? { include_usage: true } })
           }
         : {})
-    });
+    }, openRouterAnthropicCacheDefaults.has(this));
   }
 }
 
@@ -10567,12 +10567,13 @@ async function* readChatCompletionsSseData(
 
 // Declared last so the lines above keep their numbers (docs cite them).
 /**
- * True for a Chat Completions provider whose requests get the OpenRouter Anthropic prompt-cache default
- * (`withOpenRouterCacheBreakpoints`): `https://openrouter.ai/api/v1`, an `anthropic/*` model with only `anthropic/*`
- * fallbacks, and no preset (`openRouter.preset` or an `@preset/` model) or Auto Router, which can choose other models.
+ * True for a Chat Completions provider whose requests get the OpenRouter Anthropic prompt-cache default: the direct
+ * route (`direct`, the provider's own exact `https://openrouter.ai/api/v1` test, so another spelling of the URL gets no
+ * default), an `anthropic/*` model with only `anthropic/*` fallbacks, and no `openRouter.preset` (sent or not), `@preset/`
+ * model or Auto Router, any of which can choose other models.
  */
-function openRouterAnthropicCacheDefaultRoute(options: ChatCompletionsCompatibleOptions): boolean {
-  if (!Object.hasOwn(options, "baseUrl") || options.baseUrl.replace(/\/$/, "") !== "https://openrouter.ai/api/v1") return false;
+function openRouterAnthropicCacheDefaultRoute(options: ChatCompletionsCompatibleOptions, direct: boolean): boolean {
+  if (!direct) return false;
   const routing: unknown = ownField(options, "openRouter");
   if (isObject(routing) && (ownField(routing, "preset") !== undefined || ownField(routing, "autoRouter") !== undefined)) return false;
   const fallbacks = isObject(routing) ? ownField(routing, "models") : undefined;
@@ -10580,15 +10581,18 @@ function openRouterAnthropicCacheDefaultRoute(options: ChatCompletionsCompatible
     .every((id) => typeof id === "string" && id.startsWith("anthropic/") && !id.includes("@preset/"));
 }
 
+/** The providers built with the OpenRouter Anthropic default; `chatBody` passes membership to `withOpenRouterCacheBreakpoints`. */
+const openRouterAnthropicCacheDefaults = new WeakSet<ChatCompletionsCompatibleProvider>();
+
 /**
- * On a provider whose requests get the OpenRouter Anthropic default, declares `cacheWriteTtl: "5m"` (its markers are
- * `{ type: "ephemeral" }`), so a hard budget prices cache writes at 1.25 times input even under a caller's price table
- * with no write rate, as it does for Bedrock Claude. Returns whether the provider keeps turn hints, as
- * AnthropicMessagesProvider does while prompt caching is on, so a hint stays where it was shown and the history after it
- * stays cached: yes on such a route unless its `keepsTurnHints` option is `false`.
+ * Decides, once when the provider is built, whether its requests get the OpenRouter Anthropic default, and on such a
+ * provider declares `cacheWriteTtl: "5m"` (the default's markers are `{ type: "ephemeral" }`), so a hard budget prices
+ * cache writes at 1.25 times input even under a caller's price table with no write rate, as it does for Bedrock Claude.
+ * The markers follow the same decision, so a request never gets default markers from a provider that declared no write
+ * lifetime. Turn hints are left alone: `keepsTurnHints` is the caller's option, as on any other Chat Completions route.
  */
-function declareOpenRouterAnthropicCacheDefault(provider: ModelProvider, options: ChatCompletionsCompatibleOptions): boolean {
-  if (!openRouterAnthropicCacheDefaultRoute(options)) return false;
+function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompatibleProvider, options: ChatCompletionsCompatibleOptions, direct: boolean): void {
+  if (!openRouterAnthropicCacheDefaultRoute(options, direct)) return;
+  openRouterAnthropicCacheDefaults.add(provider);
   Object.defineProperty(provider, "cacheWriteTtl", { value: "5m", enumerable: true, configurable: true });
-  return options.keepsTurnHints !== false;
 }
