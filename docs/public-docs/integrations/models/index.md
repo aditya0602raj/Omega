@@ -546,14 +546,14 @@ These have no route in Omega today:
 | --- | --- |
 | Batch APIs | No provider submits batch jobs; every call is a live request |
 | Response caching and client-side rate limits | None built in. Providers built with `createProviderFromModel` retry refused requests by default; `retry` changes or disables that policy ([Retry failed calls](../../components/models-and-providers.md#retry-failed-calls)) |
-| Prompt caching | `AnthropicMessagesProvider` and `BedrockConverseProvider` send cache markers, with `promptCaching` ([Prompt caching](../../components/models-and-providers-options.md#prompt-caching)). The Chat Completions provider sends them only to OpenRouter: by default when its base URL is exactly `https://openrouter.ai/api/v1`, every model it names is an `anthropic/` model, no preset is configured, and the request offers tools or holds an assistant turn; or when a request sets `promptCache.breakpoints` and every model is an `anthropic/` or `google/gemini` model |
+| Prompt caching | `AnthropicMessagesProvider` and `BedrockConverseProvider` send cache markers, with `promptCaching` ([Prompt caching](../../components/models-and-providers-options.md#prompt-caching)). The Chat Completions provider sends them only to OpenRouter: by default when its base URL is exactly `https://openrouter.ai/api/v1`, every model it names is an `anthropic/` model, no preset, `@preset/` model or Auto Router is configured, the agent does not set `promptCaching: false`, and the request offers tools or holds an assistant turn; or when a request sets `promptCache.breakpoints` and every model is an `anthropic/` or `google/gemini` model |
 | Audio and video input | No built-in provider takes `video` parts, and only `createVertexGeminiStreamingProvider` takes `audio`; a request with a part its provider does not take is refused before the call |
 | Generated images or audio | Providers return text and tool calls only |
 | Vendor server-side tools, such as web search | No built-in provider turns them on |
 
 <details><summary>Source</summary>
 
-The routes: `packages/core/src/models.ts:6945-6955`, `packages/core/src/models.ts:7169-7197`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1061-1063`. What each provider accepts: `packages/core/src/models.ts:1121-1122`, `packages/core/src/models.ts:1160`, `packages/core/src/models.ts:2347`, `packages/core/src/models.ts:4466`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5262-5271`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`.
+The routes: `packages/core/src/models.ts:6945-6955`, `packages/core/src/models.ts:7169-7197`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1061-1063`. What each provider accepts: `packages/core/src/models.ts:1121-1122`, `packages/core/src/models.ts:1160`, `packages/core/src/models.ts:2347`, `packages/core/src/models.ts:4466`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5262-5271`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`. The OpenRouter Anthropic default: `packages/core/src/models.ts:10575-10598`, `packages/core/src/prompt-cache.ts:107-110`.
 
 </details>
 
