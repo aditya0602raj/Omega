@@ -26,7 +26,7 @@ The memory recall rows apply to an agent with no `memory.retrieval` policy. Join
 <details><summary>Source</summary>
 
 - `packages/core/src/connectors.ts:1150`
-- `packages/agent-server/src/serve/agent-server.ts:319`
+- `packages/agent-server/src/serve/agent-server.ts:326`
 - `packages/studio-adapter-bridge/src/events.ts:367`
 - `packages/core/src/runtime.ts:2734-2736`
 - `packages/core/src/contexts.ts:167`
@@ -68,7 +68,7 @@ pnpm build
 
 <details><summary>Source</summary>
 
-`packages/cli/src/update/update-command.ts:248-330`; an equivalent directory-selected rebuild is `pnpm --filter ./packages/cli build` (implementation: `packages/cli/src/update/git-update.ts:65-74`).
+`packages/cli/src/update/update-command.ts:249-331`; an equivalent directory-selected rebuild is `pnpm --filter ./packages/cli build` (implementation: `packages/cli/src/update/git-update.ts:65-74`).
 
 </details>
 
@@ -84,7 +84,7 @@ To update such a copy, update your checkout as above, then run `./install.sh` ag
 
 <details><summary>Source</summary>
 
-What `install.sh` installs: `install.sh:1-12`. The install kinds and the update route of each: `packages/cli/src/update/update-command.ts:97-117` and `packages/cli/src/update/update-command.ts:275-278`. The message with no server: `packages/cli/src/update/update-command.ts:347-349`, printed with exit 1 at `packages/cli/src/update/update-command.ts:407-416`. Where the replaced copy is kept: `packages/cli/src/update/bundle-rollback.ts:28-31`, and the swap keeps it at `packages/cli/scripts/apply-bundle-swap.sh:169-196`.
+What `install.sh` installs: `install.sh:1-12`. The install kinds and the update route of each: `packages/cli/src/update/update-command.ts:98-118` and `packages/cli/src/update/update-command.ts:276-279`. The message with no server: `packages/cli/src/update/update-command.ts:348-350`, printed with exit 1 at `packages/cli/src/update/update-command.ts:408-417`. Where the replaced copy is kept: `packages/cli/src/update/bundle-rollback.ts:28-31`, and the swap keeps it at `packages/cli/scripts/apply-bundle-swap.sh:169-196`.
 
 </details>
 
@@ -246,7 +246,7 @@ To keep sending content, as before, set `OMEGA_FI_CAPTURE_CONTENT=true` in the e
 
 <details><summary>Source</summary>
 
-`packages/core/src/futureagi-tracing.ts:80` reads the variable; `packages/core/src/futureagi-content.ts:48` defaults `captureContent` to `false`.
+`packages/core/src/futureagi-tracing.ts:86` reads the variable; `packages/core/src/futureagi-content.ts:48` defaults `captureContent` to `false`.
 
 </details>
 
@@ -324,7 +324,7 @@ What changes for a bot you run:
 
 <details><summary>Source</summary>
 
-The session id of each conversation: `packages/cli/src/gateway/gateway-sessions.ts:29-39`, and the turns run one at a time, with the slash refusal first: `packages/cli/src/gateway/gateway-sessions.ts:203-245`. Each sender's session, stores and project: `packages/cli/src/gateway/gateway-command.ts:113-141`. The flags each user's runner gets: `packages/cli/src/gateway/gateway-turn-policy.ts:59-82`. The project id, the directory and the refusal text: `packages/cli/src/gateway/gateway-turn-policy.ts:91-107` and `packages/cli/src/gateway/gateway-turn-policy.ts:146-148`. `<project>`: `packages/cli/src/chat/agent-runtime.ts:959-974`. The refusals of `--allow-all` and `--session`: `packages/cli/src/gateway/gateway-command.ts:50-60`. Every allowed id is admitted: `packages/cli/src/gateway/gateway-config.ts:38`. The serve channel's thread key: `packages/agent-server/src/serve/mounts/channels-telegram.ts:642-645`.
+The session id of each conversation: `packages/cli/src/gateway/gateway-sessions.ts:29-39`, and the turns run one at a time, with the slash refusal first: `packages/cli/src/gateway/gateway-sessions.ts:203-245`. Each sender's session, stores and project: `packages/cli/src/gateway/gateway-command.ts:113-141`. The flags each user's runner gets: `packages/cli/src/gateway/gateway-turn-policy.ts:59-82`. The project id, the directory and the refusal text: `packages/cli/src/gateway/gateway-turn-policy.ts:91-107` and `packages/cli/src/gateway/gateway-turn-policy.ts:146-148`. `<project>`: `packages/cli/src/chat/agent-runtime.ts:963-978`. The refusals of `--allow-all` and `--session`: `packages/cli/src/gateway/gateway-command.ts:50-60`. Every allowed id is admitted: `packages/cli/src/gateway/gateway-config.ts:38`. The serve channel's thread key: `packages/agent-server/src/serve/mounts/channels-telegram.ts:647-650`.
 
 </details>
 
@@ -426,7 +426,7 @@ Case does not matter. The check reads the name the tool would get, with the serv
 
 <details><summary>Source</summary>
 
-The check: `packages/core/src/mcp.ts:5255-5278`; the names: `packages/core/src/built-in-tool-identity.ts:56-76`. The chat note: `packages/cli/src/chat/mcp-failure-hints.ts:111-165`. The tests: `packages/core/src/mcp-reserved-tool-names.test.ts` and `packages/cli/src/chat/mcp-reserved-tool-names.test.ts`.
+The check: `packages/core/src/mcp.ts:5255-5278`; the names: `packages/core/src/built-in-tool-identity.ts:56-76`. The chat note: `packages/cli/src/chat/mcp-failure-hints.ts:111-172`. The tests: `packages/core/src/mcp-reserved-tool-names.test.ts` and `packages/cli/src/chat/mcp-reserved-tool-names.test.ts`.
 
 </details>
 
@@ -544,7 +544,7 @@ The digest detects edits and drift; it is not tamper-proof, since anyone who can
 
 <details><summary>Source</summary>
 
-The format the members are asked for: `packages/cli/src/society/society-turn.ts:310-319`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-49`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:9964-9985`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:6158-6161`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
+The format the members are asked for: `packages/cli/src/society/society-turn.ts:310-319`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-49`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:10153-10174`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:6276-6279`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
 
 </details>
 
@@ -671,7 +671,7 @@ A tool defined in code or imported from OpenAPI takes the same branch, rated by 
 
 <details><summary>Source</summary>
 
-The identity and the reserved names: `packages/core/src/built-in-tool-identity.ts:1-76`. The sources whose hints count: `packages/core/src/tool-source.ts:1-49`; the chat gate for a tool that is not Omega's own: `packages/cli/src/chat/approval-gate.ts:2533-2557`, plan mode: `packages/cli/src/chat/approval-gate.ts:535-546`, `omega web`: `packages/cli/src/web-approval-gate.ts:185-201`, a reduced directory: `packages/cli/src/chat/unattended-trust-gate.ts:66-95`. The forge refuses a reserved name: `packages/core/src/runtime-tool-forge.ts:1132-1134`; the toolkit: `packages/core/src/agent-toolkit.ts:163`; a saved record: `packages/core/src/forged-tool-persistence.ts:249`. The tests: `packages/core/src/built-in-tool-identity.test.ts`, `packages/cli/src/chat/approval-gate-identity.test.ts` and `packages/cli/src/chat/approval-gate-source.test.ts`, whose table checks every gate, every source and every capability.
+The identity and the reserved names: `packages/core/src/built-in-tool-identity.ts:1-76`. The sources whose hints count: `packages/core/src/tool-source.ts:1-49`; the chat gate for a tool that is not Omega's own: `packages/cli/src/chat/approval-gate.ts:2535-2559`, plan mode: `packages/cli/src/chat/approval-gate.ts:535-546`, `omega web`: `packages/cli/src/web-approval-gate.ts:185-201`, a reduced directory: `packages/cli/src/chat/unattended-trust-gate.ts:66-95`. The forge refuses a reserved name: `packages/core/src/runtime-tool-forge.ts:1132-1134`; the toolkit: `packages/core/src/agent-toolkit.ts:163`; a saved record: `packages/core/src/forged-tool-persistence.ts:249`. The tests: `packages/core/src/built-in-tool-identity.test.ts`, `packages/cli/src/chat/approval-gate-identity.test.ts` and `packages/cli/src/chat/approval-gate-source.test.ts`, whose table checks every gate, every source and every capability.
 
 </details>
 
@@ -913,7 +913,7 @@ The first prints `omega code-worker has no provider: the --provider name given (
 
 <details><summary>Source</summary>
 
-The code worker's names and refusal: `packages/cli/src/code-worker-provider-names.ts:16-67`. Which names a refusal shows: `packages/cli/src/provider-name-refusal.ts:73-104`. `createProvider` and the model smoke kinds: `packages/cli/src/provider-name-refusal.ts:145-177`, mapped to exit 2 at `packages/cli/src/cli-main.ts:10769-10775`. The smoke suite's check before any check runs: `packages/cli/src/model-command.ts:382`. The chat's `--provider`: `packages/cli/src/chat-command/provider-flag-refusal.ts:37-75`. An interactive or piped chat: `packages/cli/src/chat-command/unknown-backend-refusal.ts:22-60`; a one-shot chat: `packages/cli/src/chat/startup-runtime.ts:746-753`, its card's name: `packages/cli/src/chat/startup-runtime.ts:755-763`. `--backend` of `omega run`, `omega web` and `omega mcp serve`: `packages/cli/src/backend-provider.ts:49-55`, and none after it: `packages/cli/src/backend-provider.ts:36`. The code worker's `--provider=<name>`: `packages/cli/src/code-worker-equals-form.ts:132-133`, and with no subcommand `packages/cli/src/code-worker-equals-form.ts:129`. The vendor refusal and its closest names: `packages/cli/src/connect/vendor-argument.ts:96-115`, with `--provider=<name>` at `packages/cli/src/connect/vendor-argument.ts:74-79`; `omega connect` and `omega setup`: `packages/cli/src/setup-command.ts:192-196`; a vendor's setup, `packages/cli/src/setup-command.ts:231-383`, and its refusals, `packages/cli/src/connect/setup-provider-flag.ts:58-120`. `omega models --provider`: `packages/cli/src/model-catalog-list.ts:72-75`.
+The code worker's names and refusal: `packages/cli/src/code-worker-provider-names.ts:16-67`. Which names a refusal shows: `packages/cli/src/provider-name-refusal.ts:73-104`. `createProvider` and the model smoke kinds: `packages/cli/src/provider-name-refusal.ts:145-177`, mapped to exit 2 at `packages/cli/src/cli-main.ts:10828-10834`. The smoke suite's check before any check runs: `packages/cli/src/model-command.ts:382`. The chat's `--provider`: `packages/cli/src/chat-command/provider-flag-refusal.ts:37-75`. An interactive or piped chat: `packages/cli/src/chat-command/unknown-backend-refusal.ts:22-60`; a one-shot chat: `packages/cli/src/chat/startup-runtime.ts:748-755`, its card's name: `packages/cli/src/chat/startup-runtime.ts:757-765`. `--backend` of `omega run`, `omega web` and `omega mcp serve`: `packages/cli/src/backend-provider.ts:49-55`, and none after it: `packages/cli/src/backend-provider.ts:36`. The code worker's `--provider=<name>`: `packages/cli/src/code-worker-equals-form.ts:132-133`, and with no subcommand `packages/cli/src/code-worker-equals-form.ts:129`. The vendor refusal and its closest names: `packages/cli/src/connect/vendor-argument.ts:96-115`, with `--provider=<name>` at `packages/cli/src/connect/vendor-argument.ts:74-79`; `omega connect` and `omega setup`: `packages/cli/src/setup-command.ts:192-196`; a vendor's setup, `packages/cli/src/setup-command.ts:231-383`, and its refusals, `packages/cli/src/connect/setup-provider-flag.ts:58-120`. `omega models --provider`: `packages/cli/src/model-catalog-list.ts:72-75`.
 
 </details>
 
@@ -960,7 +960,7 @@ The provider's headers in both modes, with no Claude Code user-agent or system b
 
 <details><summary>Source</summary>
 
-The default `mode`: `packages/core/src/a2a-client.ts:3933-3961`. The card checked before every call: `packages/core/src/a2a-client.ts:1956-1963`; the warning, just before each request: `packages/core/src/a2a-client.ts:2098-2113`. The card fetched for `endpointUrl`, and the refusal when that fails: `packages/core/src/a2a-client.ts:1012-1094`, `packages/core/src/a2a-client.ts:2115-2125` and `packages/core/src/a2a-client.ts:3966-3981`.
+The default `mode`: `packages/core/src/a2a-client.ts:3961-3989`. The card checked before every call: `packages/core/src/a2a-client.ts:1963-1970`; the warning, just before each request: `packages/core/src/a2a-client.ts:2105-2120`. The card fetched for `endpointUrl`, and the refusal when that fails: `packages/core/src/a2a-client.ts:1019-1101`, `packages/core/src/a2a-client.ts:2122-2132` and `packages/core/src/a2a-client.ts:3994-4009`.
 
 </details>
 
@@ -1046,7 +1046,7 @@ With the old code, the refunds agent is offered no tools and cannot call `issue_
 
 <details><summary>Source</summary>
 
-An agent with no `tools` key and no `toolAccess: "all"` runs with `tools: []` next to another agent (`packages/core/src/agent-tool-allowlist.ts:31-33`): on the app's run methods, for example `app.run` and `app.runJson` (`packages/core/src/framework.ts:1888`, `packages/core/src/framework.ts:2225`), and in workflow agent steps (`packages/core/src/workflow.ts:2646-2658`, `packages/core/src/workflow.ts:5275-5293`). `agent({ tools: "all" })` sets `toolAccess` (`packages/core/src/framework.ts:8467`), `parseAgentSpec` reads a spec file's `"tools": "all"` the same way (`packages/core/src/agent-tool-allowlist.ts:41-50`), and `validateAgentSpec` warns on a missing key (`packages/core/src/schema.ts:2762-2766`).
+An agent with no `tools` key and no `toolAccess: "all"` runs with `tools: []` next to another agent (`packages/core/src/agent-tool-allowlist.ts:31-33`): on the app's run methods, for example `app.run` and `app.runJson` (`packages/core/src/framework.ts:1888`, `packages/core/src/framework.ts:2225`), and in workflow agent steps (`packages/core/src/workflow.ts:2668-2680`, `packages/core/src/workflow.ts:5297-5315`). `agent({ tools: "all" })` sets `toolAccess` (`packages/core/src/framework.ts:8467`), `parseAgentSpec` reads a spec file's `"tools": "all"` the same way (`packages/core/src/agent-tool-allowlist.ts:41-50`), and `validateAgentSpec` warns on a missing key (`packages/core/src/schema.ts:2762-2766`).
 
 </details>
 
@@ -1188,7 +1188,7 @@ export OMEGA_FI_TRACING=off
 
 <details><summary>Source</summary>
 
-The runtime attaches the sink when the configuration allows it: `packages/core/src/runtime.ts:2380` and `packages/core/src/futureagi-tracing.ts:68-83`.
+The runtime attaches the sink when the configuration allows it: `packages/core/src/runtime.ts:2380` and `packages/core/src/futureagi-tracing.ts:74-89`.
 
 </details>
 
@@ -1218,7 +1218,7 @@ The runtime attaches the sink when the configuration allows it: `packages/core/s
 
 <details><summary>Source</summary>
 
-The trace bound: `packages/core/src/default-trace-sink.ts:57` and `packages/core/src/default-trace-sink.ts:271-309`. The split: `packages/memory/src/lexical/tokenize.ts:24-42`. The gateway sessions: `packages/cli/src/gateway/gateway-turn-policy.ts:24-41` and `packages/cli/src/gateway/gateway-sessions.ts:29-39`. The failed-turn reply: `packages/cli/src/gateway/gateway-turn-policy.ts:156-163`. The coverage check: `packages/memory/src/temporal/envelope.ts:86-87`. Handoff targets are resolved only under `requireResolvedHandoffs`: `packages/core/src/runtime.ts:1861-1868`. Stored tools under a forge sandbox: `packages/core/src/agent-toolkit-forge.ts:165-180` and `packages/core/src/agent-toolkit-forge.ts:206-258`. The audio parts: `packages/core/src/speech-audio-parts.ts:74-157`, read with the default at `packages/core/src/runtime.ts:2413`.
+The trace bound: `packages/core/src/default-trace-sink.ts:57` and `packages/core/src/default-trace-sink.ts:279-317`. The split: `packages/memory/src/lexical/tokenize.ts:24-42`. The gateway sessions: `packages/cli/src/gateway/gateway-turn-policy.ts:24-41` and `packages/cli/src/gateway/gateway-sessions.ts:29-39`. The failed-turn reply: `packages/cli/src/gateway/gateway-turn-policy.ts:156-163`. The coverage check: `packages/memory/src/temporal/envelope.ts:86-87`. Handoff targets are resolved only under `requireResolvedHandoffs`: `packages/core/src/runtime.ts:1861-1868`. Stored tools under a forge sandbox: `packages/core/src/agent-toolkit-forge.ts:165-180` and `packages/core/src/agent-toolkit-forge.ts:206-258`. The audio parts: `packages/core/src/speech-audio-parts.ts:74-157`, read with the default at `packages/core/src/runtime.ts:2413`.
 
 </details>
 
@@ -1334,7 +1334,7 @@ omega gateway --platform telegram --allow 111 --allow 222 --session mine
 
 <details><summary>Source</summary>
 
-The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:50-85`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:117-119` and `packages/cli/src/chat/backend-resolution.ts:375-384`. The gate's exit code: `packages/cli/src/cli-main.ts:7142-7183`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:992-1004`.
+The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:50-85`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:117-119` and `packages/cli/src/chat/backend-resolution.ts:375-384`. The gate's exit code: `packages/cli/src/cli-main.ts:7201-7242`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:992-1004`.
 
 </details>
 
@@ -1370,7 +1370,7 @@ An older build's `omega schema migration-plan` reports `blocked` for a spec stam
 
 <details><summary>Source</summary>
 
-`omega update rollback` picks its route from the install: `packages/cli/src/update/update-command.ts:576-590`, and runs it at `packages/cli/src/update/update-command.ts:626-692`. A checkout update records the commit it pulled from: `packages/cli/src/update/update-command.ts:319-332`. The checkout rollback refuses, moves the branch and rebuilds: `packages/cli/src/update/checkout-rollback.ts:118-149`. It finds what the reset would write over, ignored files included, on disk: `packages/cli/src/update/checkout-in-the-way.ts:53-140`. Any git failure while listing those paths is reported, not read as an empty list: `packages/cli/src/update/checkout-in-the-way.ts:24-43`. The kept copy is checked and swapped back: `packages/cli/src/update/bundle-rollback.ts:95-178`. `packages/cli/src/update/update-rollback.test.ts` runs `omega update` and `omega update rollback` end to end on local git repositories and on install.sh's layout, with no network. The `blocked` verdict for a newer version: `packages/core/src/schema-versioning.ts:52-56`.
+`omega update rollback` picks its route from the install: `packages/cli/src/update/update-command.ts:577-591`, and runs it at `packages/cli/src/update/update-command.ts:627-693`. A checkout update records the commit it pulled from: `packages/cli/src/update/update-command.ts:320-333`. The checkout rollback refuses, moves the branch and rebuilds: `packages/cli/src/update/checkout-rollback.ts:118-149`. It finds what the reset would write over, ignored files included, on disk: `packages/cli/src/update/checkout-in-the-way.ts:53-140`. Any git failure while listing those paths is reported, not read as an empty list: `packages/cli/src/update/checkout-in-the-way.ts:24-43`. The kept copy is checked and swapped back: `packages/cli/src/update/bundle-rollback.ts:95-178`. `packages/cli/src/update/update-rollback.test.ts` runs `omega update` and `omega update rollback` end to end on local git repositories and on install.sh's layout, with no network. The `blocked` verdict for a newer version: `packages/core/src/schema-versioning.ts:52-56`.
 
 </details>
 

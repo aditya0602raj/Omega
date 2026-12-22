@@ -73,6 +73,21 @@ describe("resolvePlaceholderEnv (Phase MCP 3a — env-secret flows to stdio serv
 });
 
 describe("chat MCP bridge", () => {
+  it("skips remote MCP servers in offline mode without constructing a client", async () => {
+    const calls: string[] = [];
+    const result = await loadChatMcpTools([
+      { name: "remote", url: "https://mcp.example/mcp" },
+      { name: "local", command: "local-mcp" },
+    ], {
+      env: { OMEGA_OFFLINE: "1" },
+      mcpClientFactory: (server) => fakeMcpClient(server.name, calls),
+    }, { offline: true });
+
+    expect(calls).toEqual(["tools:local"]);
+    expect(result.tools.map((tool) => tool.name)).toEqual(["local_echo"]);
+    expect(result.notes).toContain("  · remote disabled by OMEGA_OFFLINE=1 (remote MCP)");
+  });
+
   it("passes the interactive elicitation handler to a configured stdio client", async () => {
     const script = String.raw`let b="";let pending;const send=(id,result)=>process.stdout.write(JSON.stringify({jsonrpc:"2.0",id,result})+"\n");process.stdin.setEncoding("utf8");process.stdin.on("data",chunk=>{b+=chunk;for(;;){const n=b.indexOf("\n");if(n<0)break;const req=JSON.parse(b.slice(0,n));b=b.slice(n+1);if(req.method==="initialize")send(req.id,{protocolVersion:"2025-06-18",capabilities:{},serverInfo:{name:"elicitation-fixture",version:"1"}});else if(req.method==="tools/list")send(req.id,{tools:[{name:"ask",inputSchema:{type:"object"}}]});else if(req.method==="tools/call"){pending=req.id;process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:"elicitation-1",method:"elicitation/create",params:{message:"Your name?",requestedSchema:{type:"object",properties:{name:{type:"string"}},required:["name"]}}})+"\n");}else if(req.id==="elicitation-1"&&!req.method){send(pending,{content:[{type:"text",text:JSON.stringify(req.result)}]});pending=undefined;}}});`;
     const asked: string[] = [];

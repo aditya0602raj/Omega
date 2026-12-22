@@ -27,7 +27,7 @@ Issues: 2 error(s), 0 warning(s), 0 info
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:2053-2067` and the runner's check (`packages/core/src/workflow.ts:967-971`).
+`packages/cli/src/cli-main.ts:2055-2069` and the runner's check (`packages/core/src/workflow.ts:975-979`).
 
 </details>
 
@@ -45,8 +45,8 @@ Trace: <trace>
 Status: failed
 Supersteps: 2
 Steps: 2
-Checkpoints: 2
-Trace events: 11
+Checkpoints: 3
+Trace events: 12
 Run store: runs.json
 Failed node: draft Workflow node draft references unknown agent: drafter
 
@@ -69,8 +69,8 @@ Status: waiting
 Waiting for approval release-manager at node sign-off. Approve: omega workflow approve <workflow_run> --approval release-manager --run-store runs.json   Reject: add --reject --reason "<why>"
 Supersteps: 3
 Steps: 3
-Checkpoints: 3
-Trace events: 22
+Checkpoints: 4
+Trace events: 23
 Run store: runs.json
 
 Output: {"waiting":{"kind":"approval","nodeId":"sign-off","reason":"A release manager reads the notes.","approvalId":...
@@ -80,7 +80,7 @@ Output: {"waiting":{"kind":"approval","nodeId":"sign-off","reason":"A release ma
 
 <details><summary>Source</summary>
 
-`resolveAgent` (`packages/core/src/workflow.ts:3165-3187`).
+`resolveAgent` (`packages/core/src/workflow.ts:3187-3209`).
 
 </details>
 
@@ -106,14 +106,14 @@ $ omega workflow list --run-store runs.json
 Workflow run store: runs.json
 Runs: 1
 
-- <workflow_run> waiting workflow=release-notes steps=3 checkpoints=3 events=14
+- <workflow_run> waiting workflow=release-notes steps=3 checkpoints=4 events=15
 ```
 
 **Related:** [Run stores](../../orchestration/workflows-execution.md#run-stores) · [Inspect a workflow run](../../how-to/workflows/inspect-a-workflow-run.md)
 
 <details><summary>Source</summary>
 
-`workflowResume` (`packages/cli/src/cli-main.ts:5252-5261`).
+`workflowResume` (`packages/cli/src/cli-main.ts:5311-5320`).
 
 </details>
 
@@ -156,7 +156,7 @@ Trace: <trace>
 Status: succeeded
 Supersteps: 5
 Steps: 5
-Checkpoints: 6
+Checkpoints: 7
 Trace events: 9
 Run store: runs.json
 Continuations: 1
@@ -168,7 +168,7 @@ Output: {"notes":"Echo: Faster cold start","approved":true}
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:5089-5114`.
+`packages/cli/src/cli-main.ts:5148-5173`.
 
 </details>
 
@@ -218,7 +218,7 @@ export async function main(
 
 <details><summary>Source</summary>
 
-`executeWaitNode` (`packages/core/src/workflow.ts:3936-3985`) and the lookup, `resumeKey` first and then the step's id (`packages/core/src/workflow.ts:4167-4176`).
+`executeWaitNode` (`packages/core/src/workflow.ts:3958-4007`) and the lookup, `resumeKey` first and then the step's id (`packages/core/src/workflow.ts:4189-4198`).
 
 </details>
 
@@ -239,7 +239,7 @@ Error: Checkpoint workflow_checkpoint_<id> references unknown workflow node: rep
 
 <details><summary>Source</summary>
 
-`validateResumeCheckpoint` (`packages/core/src/workflow.ts:4462-4475`).
+`validateResumeCheckpoint` (`packages/core/src/workflow.ts:4484-4497`).
 
 </details>
 
@@ -273,7 +273,7 @@ export async function main(workflow: OmegaWorkflow, input: JsonObject) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/workflow.ts:904` and `packages/core/src/workflow.ts:1493-1496`.
+`packages/core/src/workflow.ts:911` and `packages/core/src/workflow.ts:1515-1518`.
 
 </details>
 

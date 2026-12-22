@@ -50,7 +50,7 @@ $ omega chat --backend echo --json --dangerously-allow-all-tools    # then /mode
   full-access: FULL ACCESS — everything auto-approved (use with care)
 $ omega chat --backend echo --json    # then /privacy and /sandbox off
   telemetry=false  phoneHome=false  uploaded=false
-  network checks: updateCheck (opt out: OMEGA_NO_UPDATE_CHECK=1); modelCatalogRefresh (opt out: OMEGA_OFFLINE=1 or OMEGA_MODELS_DEV_REFRESH=0); trajectDbAutodetect (opt out: OMEGA_TRAJECTDB_AUTODETECT=0 or OMEGA_OFFLINE=1)
+  network checks: updateCheck (opt out: OMEGA_NO_UPDATE_CHECK=1 or OMEGA_LOCAL_ONLY=1); modelCatalogRefresh (opt out: OMEGA_OFFLINE=1, OMEGA_MODELS_DEV_REFRESH=0 or OMEGA_LOCAL_ONLY=1); trajectDbAutodetect (opt out: OMEGA_TRAJECTDB_AUTODETECT=0, OMEGA_OFFLINE=1 or OMEGA_LOCAL_ONLY=1)
   /sandbox off: applied=false, A running governed chat cannot weaken or disable its sandbox from inside chat.
 ```
 
@@ -86,7 +86,7 @@ On Linux the first of these runs the namespace probe and, where it fails, `docke
 
 <details><summary>Source</summary>
 
-The denied programs and protected paths: `packages/cli/src/chat/sandbox-policy.ts:18-75`. The launch line and the project check: `packages/cli/src/chat/sandbox-start-line.ts`; `omega doctor sandbox`: `packages/cli/src/doctor/sandbox-command.ts`. The network-"none" report and the earlier first-run note (`chatNetworkNoneNotice`, which only its test calls): `packages/cli/src/chat/sandbox-policy.ts:191-301` and, for the note without the kernel setting, `packages/cli/src/chat/sandbox-policy.ts:275-287`, with Docker's check, `userns-remap` and rootless included, at `packages/core/src/sandbox-network-host.ts:154-209` and the fix at `packages/core/src/sandbox-network-fix.ts:213-224`, and the launch check at `packages/cli/src/chat-command.ts:1683-1687` and, in the full-screen interface, at `packages/cli/src/chat/tui/live-controller.ts:9063-9068`. Confinement and `rm`: `packages/cli/src/chat/sandbox-policy.ts:334-351`; the platform check, `packages/core/src/sandbox-shell-confinement.ts:447-458`. `/sandbox off` is refused at `packages/cli/src/chat/config-surface.ts:771-780`, which `trust.test.ts` pins.
+The denied programs and protected paths: `packages/cli/src/chat/sandbox-policy.ts:18-75`. The launch line and the project check: `packages/cli/src/chat/sandbox-start-line.ts`; `omega doctor sandbox`: `packages/cli/src/doctor/sandbox-command.ts`. The network-"none" report and the earlier first-run note (`chatNetworkNoneNotice`, which only its test calls): `packages/cli/src/chat/sandbox-policy.ts:191-301` and, for the note without the kernel setting, `packages/cli/src/chat/sandbox-policy.ts:275-287`, with Docker's check, `userns-remap` and rootless included, at `packages/core/src/sandbox-network-host.ts:154-209` and the fix at `packages/core/src/sandbox-network-fix.ts:213-224`, and the launch check at `packages/cli/src/chat-command.ts:1702-1706` and, in the full-screen interface, at `packages/cli/src/chat/tui/live-controller.ts:9248-9253`. Confinement and `rm`: `packages/cli/src/chat/sandbox-policy.ts:334-351`; the platform check, `packages/core/src/sandbox-shell-confinement.ts:447-458`. `/sandbox off` is refused at `packages/cli/src/chat/config-surface.ts:786-795`, which `trust.test.ts` pins.
 
 The wording of the earlier first-run note, which `chatNetworkNoneNotice` builds and a test calls, and a launch does not print. It names code scripts and, with Docker:
 
@@ -124,17 +124,17 @@ See [Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-
 
 The hard `--spend-*` flags are refused at launch with a pointer to `omega code-worker`, where they block calls before they are made.
 
-The CLI sends anonymous product analytics and scrubbed crash reports by default, never in CI or test environments. It never asks: the first run prints a one-time notice that says how to turn it off. The transcript above was taken with telemetry off (`telemetry=false`). Studio and the agent server that `omega serve` starts have their own setting ([Telemetry reference](../reference/telemetry.md)); `omega telemetry off` turns both off. Turn it off any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, or `telemetry: false` in config; see [Telemetry and crash reporting](telemetry.md) for the exact allow-listed events, scrubbing rules, and self-hosting options. The CLI also makes three automatic network requests, each with an opt-out:
+The CLI sends anonymous product analytics and scrubbed crash reports by default, never in CI or test environments. It never asks: the first run prints a one-time notice that says how to turn it off. The transcript above was taken with telemetry off (`telemetry=false`). Studio and the agent server that `omega serve` starts have their own setting ([Telemetry reference](../reference/telemetry.md)); `omega telemetry off` turns both off. Turn it off any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, or `telemetry: false` in config. For one local-only switch, set `OMEGA_LOCAL_ONLY=1`; this also disables update checks, model catalog refresh, Future AGI trace export and remote tools. See [Telemetry and crash reporting](telemetry.md) for the exact allow-listed events, scrubbing rules, and self-hosting options. The CLI also makes three automatic network requests, each with an opt-out:
 
-- an update check, at most once a day: `OMEGA_NO_UPDATE_CHECK=1` turns it off;
-- a model list refresh in the full-screen interface, at most every 6 hours (models.dev and each connected provider's own model list; a key goes only to its own provider): `OMEGA_OFFLINE=1` turns it off;
-- a local TrajectDB loopback health probe (`GET http://127.0.0.1:8090/health`, 300 ms timeout) when no TrajectDB URL is set: `OMEGA_TRAJECTDB_AUTODETECT=0` or `OMEGA_OFFLINE=1` turns it off.
+- an update check, at most once a day: `OMEGA_NO_UPDATE_CHECK=1` or `OMEGA_LOCAL_ONLY=1` turns it off;
+- a model list refresh in the full-screen interface, at most every 6 hours (models.dev and each connected provider's own model list; a key goes only to its own provider): `OMEGA_OFFLINE=1`, `OMEGA_MODELS_DEV_REFRESH=0` or `OMEGA_LOCAL_ONLY=1` turns it off;
+- a local TrajectDB loopback health probe (`GET http://127.0.0.1:8090/health`, 300 ms timeout) when no TrajectDB URL is set: `OMEGA_TRAJECTDB_AUTODETECT=0`, `OMEGA_OFFLINE=1` or `OMEGA_LOCAL_ONLY=1` turns it off.
 
-With `FI_API_KEY` and `FI_SECRET_KEY` set, each chat turn's trace also goes to [Future AGI](../integrations/observability/futureagi.md); `OMEGA_FI_TRACING=off` stops it. `/privacy` lists what is stored on your machine and where, and says when traces go to Future AGI.
+With `FI_API_KEY` and `FI_SECRET_KEY` set, each chat turn's trace also goes to [Future AGI](../integrations/observability/futureagi.md); `OMEGA_FI_TRACING=off` or `OMEGA_LOCAL_ONLY=1` stops it. `/privacy` lists what is stored on your machine and where, and says when traces go to Future AGI.
 
 <details><summary>Source</summary>
 
-The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:521-533`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:17-54`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:150-160`).
+The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:528-540`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:26-64`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:369-379`).
 
 </details>
 
@@ -170,7 +170,7 @@ Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:26
 >
 <details><summary>Source</summary>
 
-Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:334-351`. Lines that match no pattern, `npm test` among them: `packages/cli/src/chat/approval-gate.ts:1003-1008`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:40-77` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
+Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:334-351`. Lines that match no pattern, `npm test` among them: `packages/cli/src/chat/approval-gate.ts:1003-1008`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:40-77` and `packages/cli/src/chat/background-merge-review.ts:24-45`.
 
 </details>
 

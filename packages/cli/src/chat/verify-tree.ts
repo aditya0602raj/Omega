@@ -14,8 +14,8 @@
  *   regression), and (d) compact TUI verification receipt summary.
  * - **`off` mode:** Verification disabled cleanly.
  */
-import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { ToolResult } from "@omega/core";
@@ -143,6 +143,80 @@ export interface VerifyTreeAcceptanceCheck {
   readonly command?: string;
   /** Optional custom deterministic evaluator (used by programmatic checks & tests). */
   readonly run?: () => Promise<VerifyTreeCheckExecutionResult> | VerifyTreeCheckExecutionResult;
+}
+
+/**
+ * Turn the user's trusted `setup.verificationCommands` into executable acceptance gates.
+ * Only that explicit list counts: `setup.commands` is filled in automatically by `/setup`,
+ * and nothing should run after every turn that the user did not ask for by name.
+ */
+export function configuredVerifyTreeAcceptanceChecks(
+  config: Pick<ChatConfig, "setup"> | undefined
+): readonly VerifyTreeAcceptanceCheck[] {
+  const setup = config?.setup;
+  if (setup === undefined) return [];
+  const entries: Array<readonly [string, string]> = (setup.verificationCommands ?? [])
+    .map((command, index) => [`gate-${index + 1}`, command] as const);
+  const seen = new Set<string>();
+  const checks: VerifyTreeAcceptanceCheck[] = [];
+  for (const [name, rawCommand] of entries) {
+    const command = rawCommand.trim();
+    if (command.length === 0 || seen.has(command)) continue;
+    seen.add(command);
+    checks.push({
+      id: `config:${name}`,
+      description: name.startsWith("gate-")
+        ? `configured acceptance gate ${name.slice("gate-".length)}`
+        : `configured ${name} gate`,
+      command
+    });
+  }
+  return checks;
+}
+
+/** Files that decide what a gate command runs. A turn that edited one does not get its gates run unreviewed. */
+const GATE_DEFINITION_FILES = new Set([
+  "package.json", ".npmrc", "Makefile", "makefile", "GNUmakefile", "justfile", "Justfile", "Taskfile.yml",
+  "pyproject.toml", "setup.py", "setup.cfg", "tox.ini", "noxfile.py", "Cargo.toml", "build.rs", "Rakefile",
+  "build.gradle", "build.gradle.kts", "pom.xml", "deno.json", "chat.config.json"
+]);
+
+/** A changed runner config, or a file a gate command names (`./scripts/check.sh`), decides what the gate runs. */
+function changedGateDefinition(
+  filesChanged: readonly string[],
+  checks: readonly VerifyTreeAcceptanceCheck[],
+  workspaceRoot: string
+): string | undefined {
+  const named = new Set(gateCommandPaths(checks, workspaceRoot));
+  return filesChanged.find((file) => (
+    GATE_DEFINITION_FILES.has(path.basename(file))
+    || named.has(workspaceRelative(workspaceRoot, file))
+  ));
+}
+
+const GATE_NOT_RUN = "not run:";
+
+function gatesForTurn(
+  checks: readonly VerifyTreeAcceptanceCheck[],
+  definition: string | undefined
+): readonly VerifyTreeAcceptanceCheck[] {
+  if (definition === undefined) return checks;
+  return checks.map((check) => check.command === undefined ? check : {
+    id: check.id,
+    description: check.description,
+    run: () => ({ passed: false, detail: `${GATE_NOT_RUN} ${definition} changed during this goal, which can change what the gate runs; review it and run the gate yourself` })
+  });
+}
+
+/** Whether the configured gates passed this turn; undefined when none ran (for example a turn with no file changes). */
+export function configuredGatesPassed(receipt: VerifyTreeReceipt | undefined): boolean | undefined {
+  const gates = receipt?.checks.filter((check) => check.id.startsWith("config:")) ?? [];
+  return gates.length === 0 ? undefined : gates.every((check) => check.passed);
+}
+
+/** Whether a configured gate was held back this turn because a file that defines it changed. */
+export function configuredGatesRefused(receipt: VerifyTreeReceipt | undefined): boolean {
+  return receipt?.checks.some((check) => check.id.startsWith("config:") && check.detail?.startsWith(GATE_NOT_RUN) === true) ?? false;
 }
 
 export type VerifyTreeCheckStatus = "pass" | "fail" | "timeout";
@@ -1314,6 +1388,20 @@ export async function runDeepVerifyTree(input: RunDeepVerifyTreeInput): Promise<
   // Run fast diff-budget & hygiene baseline first.
   const fastBaseline = await runFastVerifyGate({ ...input, mode: "fast" });
   const findings: VerifyTreeFinding[] = [...fastBaseline.findings];
+  if (fastBaseline.verdict === "skipped" && fastBaseline.reason === "no file mutations detected") {
+    return finalizeReceipt({
+      id,
+      mode: "deep",
+      verdict: "skipped",
+      reason: "no file mutations detected",
+      startedAt,
+      securityRefusalShortCircuit: false,
+      findings,
+      checks: [],
+      rounds: [],
+      rollbacksPerformed: 0
+    });
+  }
 
   const checkpoints: VerifyTreeCheckpointDriver | undefined = input.checkpoints
     ?? (input.rewindStore !== undefined ? createRewindCheckpointDriver(input.rewindStore) : undefined);
@@ -1604,6 +1692,8 @@ export interface VerifyTreeController {
     readonly lastReceipt?: VerifyTreeReceipt;
   };
   recordReceipt(receipt: VerifyTreeReceipt): void;
+  /** Read what the configured gates run, as a goal starts; a later turn that changes any of it, by any means, holds the gates back. */
+  armGates(workspaceRoot: string): void;
   evaluateTurn(input: Omit<RunDeepVerifyTreeInput, "mode">): Promise<VerifyTreeReceipt>;
 }
 
@@ -1612,9 +1702,15 @@ export function createVerifyTreeController(options: {
   readonly initialMode?: VerifyTreeMode;
   readonly env?: NodeJS.ProcessEnv;
   readonly persistToUserConfig?: boolean;
+  /** Explicit user-declared gates. In deep mode, while `acceptanceChecksActive` holds, deep verification runs exactly these checks. */
+  readonly acceptanceChecks?: readonly VerifyTreeAcceptanceCheck[];
+  /** When the gates run (the TUI: only during a `/goal` loop). Default: always in deep mode. */
+  readonly acceptanceChecksActive?: () => boolean;
 } = {}): VerifyTreeController {
   let mode: VerifyTreeMode = options.initialMode ?? "fast";
   let lastReceipt: VerifyTreeReceipt | undefined;
+  let gateDefinitionChanged: string | undefined;
+  let gateDefinitions: ReadonlyMap<string, string> | undefined;
   let totalRuns = 0;
   let totalRollbacks = 0;
 
@@ -1644,10 +1740,28 @@ export function createVerifyTreeController(options: {
         totalRollbacks += receipt.rollbacksPerformed;
       }
     },
+    armGates(workspaceRoot: string): void {
+      gateDefinitionChanged = undefined;
+      gateDefinitions = options.acceptanceChecks === undefined ? undefined : snapshotGateDefinitions(options.acceptanceChecks, workspaceRoot);
+    },
     async evaluateTurn(input: Omit<RunDeepVerifyTreeInput, "mode">): Promise<VerifyTreeReceipt> {
+      const gatesActive = options.acceptanceChecks !== undefined && (options.acceptanceChecksActive?.() ?? true);
+      // Once a gate's definition changed, the gates stay unrun until the goal loop ends: the next
+      // iteration would otherwise run the edited script unreviewed.
+      gateDefinitionChanged = gatesActive
+        ? gateDefinitionChanged
+          ?? changedGateDefinition(input.filesChanged ?? [], options.acceptanceChecks!, input.workspaceRoot)
+          ?? (gateDefinitions !== undefined ? driftedGateDefinition(gateDefinitions, options.acceptanceChecks!, input.workspaceRoot) : undefined)
+        : undefined;
+      if (!gatesActive) gateDefinitions = undefined;
+      const gates = gatesActive ? gatesForTurn(options.acceptanceChecks!, gateDefinitionChanged) : undefined;
       const receipt = mode === "deep"
-        ? await runDeepVerifyTree({ ...input, mode: "deep" })
+        ? await runDeepVerifyTree({ ...input, ...(gates !== undefined ? { acceptanceChecks: gates } : {}), mode: "deep" })
         : await runFastVerifyGate({ ...input, mode });
+      // A gate's own run may rewrite a file it names (`--junit-xml report.xml`): only a change between two runs counts.
+      if (gateDefinitions !== undefined && gateDefinitionChanged === undefined && configuredGatesPassed(receipt) !== undefined) {
+        gateDefinitions = rereadNamedGateFiles(gateDefinitions, options.acceptanceChecks!, input.workspaceRoot);
+      }
       if (receipt.verdict !== "skipped" || receipt.securityRefusalShortCircuit) {
         lastReceipt = receipt;
       }
@@ -1658,4 +1772,71 @@ export function createVerifyTreeController(options: {
       return receipt;
     }
   };
+}
+
+/** A path as the workspace sees it, so a tool's absolute path and a command's `./scripts/check.sh` compare equal. */
+function workspaceRelative(workspaceRoot: string, file: string): string {
+  return path.relative(workspaceRoot, path.resolve(workspaceRoot, file)).split(path.sep).join("/");
+}
+
+/** Where a gate's shell writes its output (`> test.log`, `2>> err.txt`, `| tee -a out.txt`): an output, not what the gate runs. */
+const GATE_OUTPUT_TARGET = /(?:\d*|&)>>?\|?\s*[^\s;&|()<>]+|(?<![^\s;&|(])tee(?:\s+[^\s;&|()<>]+)+/gu;
+
+/** The paths a gate command names, such as `./scripts/check.sh`. */
+function gateCommandPaths(checks: readonly VerifyTreeAcceptanceCheck[], workspaceRoot: string): string[] {
+  return checks.flatMap((check) => (check.command ?? "").replace(GATE_OUTPUT_TARGET, " ").split(/[\s;&|()<>'"`]+/u))
+    .filter((token) => token.length > 0)
+    .map((token) => workspaceRelative(workspaceRoot, token));
+}
+
+/**
+ * The content of every file that decides what a gate runs. Compared after each turn, it shows a change made by any
+ * means (a file tool, a shell command such as `npm pkg set`, a script), not only one a tool reported.
+ */
+function snapshotGateDefinitions(checks: readonly VerifyTreeAcceptanceCheck[], workspaceRoot: string): ReadonlyMap<string, string> {
+  const files = new Set([...GATE_DEFINITION_FILES, ...gateCommandPaths(checks, workspaceRoot), ...listedGateDefinitionFiles(workspaceRoot)]);
+  return new Map([...files].map((file) => [file, fileDigest(path.resolve(workspaceRoot, file))]));
+}
+
+/** Runner configs below the root, such as a workspace package's package.json, as git lists them. */
+function listedGateDefinitionFiles(workspaceRoot: string): string[] {
+  try {
+    return execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
+      cwd: workspaceRoot,
+      encoding: "utf8",
+      timeout: 5_000,
+      maxBuffer: 256 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"]
+    }).split("\0").filter((file) => GATE_DEFINITION_FILES.has(path.posix.basename(file)));
+  } catch {
+    return [];
+  }
+}
+
+function fileDigest(file: string): string {
+  try {
+    return createHash("sha256").update(readFileSync(file)).digest("hex");
+  } catch {
+    return "none";
+  }
+}
+
+/** The snapshot after a gate run: files the commands name are read again, runner configs keep the reading taken when the goal started. */
+function rereadNamedGateFiles(
+  before: ReadonlyMap<string, string>,
+  checks: readonly VerifyTreeAcceptanceCheck[],
+  workspaceRoot: string
+): ReadonlyMap<string, string> {
+  const named = gateCommandPaths(checks, workspaceRoot).filter((file) => !GATE_DEFINITION_FILES.has(path.posix.basename(file)));
+  return new Map([...before, ...named.map((file) => [file, fileDigest(path.resolve(workspaceRoot, file))] as const)]);
+}
+
+/** The first file that decides what a gate runs and no longer matches the snapshot taken at the start or after the last gate run. */
+function driftedGateDefinition(
+  before: ReadonlyMap<string, string>,
+  checks: readonly VerifyTreeAcceptanceCheck[],
+  workspaceRoot: string
+): string | undefined {
+  const after = snapshotGateDefinitions(checks, workspaceRoot);
+  return [...new Set([...before.keys(), ...after.keys()])].find((file) => (before.get(file) ?? "none") !== (after.get(file) ?? "none"));
 }

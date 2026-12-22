@@ -197,7 +197,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6903-6924`, `packages/core/src/models.ts:7110-7158`, `packages/core/src/models.ts:9958-9962`, `packages/core/src/models.ts:10082-10104`. Responses-only option refusal: `packages/core/src/models.ts:7014-7034`, `packages/core/src/models.ts:7048-7050`, `packages/core/src/models.ts:7103-7105`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6903-6924`, `packages/core/src/models.ts:7110-7158`, `packages/core/src/models.ts:9973-9977`, `packages/core/src/models.ts:10097-10119`. Responses-only option refusal: `packages/core/src/models.ts:7014-7034`, `packages/core/src/models.ts:7048-7050`, `packages/core/src/models.ts:7103-7105`.
 
 </details>
 

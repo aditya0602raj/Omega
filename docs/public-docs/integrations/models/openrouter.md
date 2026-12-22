@@ -236,7 +236,7 @@ On a direct `openrouter:` call, a request that sends a response schema (`nativeS
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7247-7270`, `packages/core/src/models.ts:7001-7002`, `packages/core/src/models.ts:7273-7281`, `packages/core/src/open-router-options.ts:7-57`, `packages/core/src/open-router-options.ts:33-57`, `packages/core/src/open-router-options.ts:210-236`, `packages/core/src/models.ts:741-776`, `packages/core/src/models.ts:1589-1627`, `packages/core/src/models.ts:10207-10212`.
+`packages/core/src/models.ts:7247-7270`, `packages/core/src/models.ts:7001-7002`, `packages/core/src/models.ts:7273-7281`, `packages/core/src/open-router-options.ts:7-57`, `packages/core/src/open-router-options.ts:33-57`, `packages/core/src/open-router-options.ts:210-236`, `packages/core/src/models.ts:741-776`, `packages/core/src/models.ts:1589-1627`, `packages/core/src/models.ts:10222-10227`.
 
 </details>
 
@@ -291,7 +291,7 @@ The test checks the `Authorization` header of each request: the vault key over t
 
 <details><summary>Source</summary>
 
-The options and where the key is read: `packages/core/src/models.ts:6976-7072`, `packages/core/src/models.ts:6946-6956`, `packages/core/src/models.ts:7200-7201`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2989-2995`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1141-1158`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10183-10229`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The options and where the key is read: `packages/core/src/models.ts:6976-7072`, `packages/core/src/models.ts:6946-6956`, `packages/core/src/models.ts:7200-7201`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2989-2995`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1141-1158`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10198-10244`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 

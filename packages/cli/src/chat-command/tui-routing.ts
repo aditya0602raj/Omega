@@ -47,7 +47,7 @@ export function shouldRouteToChatTui(
  */
 export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   "--backend", "--model", "--session", "--continue", "--image", "--attach",
-  "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store",
+  "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store", "--events-file",
   "--worktree", // start in a git worktree (chat/chat-worktree.ts; chat-command.ts turns it into --workspace)
   "--learning", "--max-retries", "--retry-window", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd",
   "--input-format", "--output-schema",
@@ -227,6 +227,9 @@ export function chatLaunchError(
   env?: NodeJS.ProcessEnv
 ): { message: string; exitCode: 1 | 2; refusal?: ChatRefusal; stdout?: true } | undefined {
   const json = hasFlag(args, "--json");
+  if (hasFlag(args, "--events-file") && (hasFlag(args, "--classic") || hasFlag(args, "--no-tui") || (json && !hasFlag(args, "--tui")))) {
+    return { message: "omega chat did not start: --events-file requires the full-screen TUI (omit --json/--classic/--no-tui, or pass --tui).\n", exitCode: 2 };
+  }
   if (hasFlag(args, "--events") && !json) {
     return { message: "omega chat did not start: --events requires --json.\n", exitCode: 2 };
   }

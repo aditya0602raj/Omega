@@ -116,8 +116,8 @@ $ omega workflow list
 Workflow run store: .omega/workflow-runs.json
 Runs: 2
 
-- <approved> succeeded workflow=release-notes steps=5 checkpoints=6 events=25
-- <waiting> waiting workflow=release-notes steps=3 checkpoints=3 events=14
+- <approved> succeeded workflow=release-notes steps=5 checkpoints=7 events=26
+- <waiting> waiting workflow=release-notes steps=3 checkpoints=4 events=15
 
 $ omega workflow get <approved>
 Workflow run: <approved>
@@ -126,8 +126,8 @@ Workflow: release-notes
 Trace: <trace>
 Status: succeeded
 Steps: 5
-Checkpoints: 6
-Stream events: 25
+Checkpoints: 7
+Stream events: 26
 
 Output: {"notes":"Echo: Faster cold start","approved":true}
 
@@ -136,7 +136,7 @@ Workflow evidence: <approved>
 Store: .omega/workflow-runs.json
 Workflow: release-notes
 Status: succeeded
-Stream events: 25
+Stream events: 26
 Agent runs: 1 (child workflows included)
 Output: {"notes":"Echo: Faster cold start","approved":true}
 
@@ -178,7 +178,7 @@ The approved run has five step records: `sign-off` waited in superstep 2 and was
 
 <details><summary>Source</summary>
 
-A continuation replaces the record's run and appends to its lineage: `packages/core/src/workflow-run-lineage.ts:121-177`. A store has `save`, `get` and `list` only: `packages/core/src/workflow-runs.ts:242-331`. The `omega workflow` commands: `packages/cli/src/cli-main.ts:2005-2051`.
+A continuation replaces the record's run and appends to its lineage: `packages/core/src/workflow-run-lineage.ts:121-177`. A store has `save`, `get` and `list` only: `packages/core/src/workflow-runs.ts:242-331`. The `omega workflow` commands: `packages/cli/src/cli-main.ts:2007-2053`.
 
 </details>
 
@@ -189,7 +189,7 @@ A continuation replaces the record's run and appends to its lineage: `packages/c
 
 <details><summary>Source</summary>
 
-`packages/cli/src/workflow-run-store-command.ts:73-91`, `packages/cli/src/cli-main.ts:2138-2147`, `packages/cli/src/workflow-run-store-path.ts:43-49`.
+`packages/cli/src/workflow-run-store-command.ts:73-91`, `packages/cli/src/cli-main.ts:2140-2149`, `packages/cli/src/workflow-run-store-path.ts:43-49`.
 
 </details>
 

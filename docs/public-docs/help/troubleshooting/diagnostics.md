@@ -232,7 +232,7 @@ Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--jso
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1026-1043`, `packages/cli/src/connect/models-dev.ts:176`.
+`packages/cli/src/cli-main.ts:1028-1045`, `packages/cli/src/connect/models-dev.ts:177`.
 
 </details>
 
@@ -262,6 +262,7 @@ MCP probe "search" (user scope)
   status:    ✗ not connected (<n>ms)
   ⚠ MCP "search" — command "no-such-mcp-server" not found on PATH · install it, then restart chat to re-bridge
     details: MCP server 'search' unavailable: spawn no-such-mcp-server ENOENT
+    logs: omega mcp logs search
   retry:     omega mcp test search
 (exit status 1)
 ```
@@ -272,7 +273,7 @@ It connects to the server and lists its tools; it reads the configuration and wr
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:525-528`.
+`packages/cli/src/mcp-command.ts:526-529`.
 
 </details>
 
@@ -336,7 +337,7 @@ The last lines list the kinds of the events in the file. The variable works the 
 
 <details><summary>Source</summary>
 
-`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1534-1537`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2377-2379`).
+`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1536-1539`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:288-302`, `packages/core/src/default-trace-sink.ts:415-430`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2377-2379`).
 
 </details>
 
@@ -356,7 +357,7 @@ A local record does not prove that a remote collector accepted a trace:
 
 <details><summary>Source</summary>
 
-Local sink selection: `packages/core/src/default-trace-sink.ts:281-309`; web trace listing: `packages/cli/src/web-command.ts:544-548`; Studio store and startup path: `packages/cli/src/dev/dev-start.ts:203-204`, `packages/cli/src/dev/dev-print.ts:96`; export failures are counted, not thrown into the run: `packages/core/src/futureagi-tracing.ts:150-158`.
+Local sink selection: `packages/core/src/default-trace-sink.ts:289-317`; web trace listing: `packages/cli/src/web-command.ts:544-548`; Studio store and startup path: `packages/cli/src/dev/dev-start.ts:203-204`, `packages/cli/src/dev/dev-print.ts:96`; export failures are counted, not thrown into the run: `packages/core/src/futureagi-tracing.ts:156-164`.
 
 </details>
 
@@ -386,7 +387,7 @@ export async function main(env: Readonly<Record<string, string | undefined>> = p
 
 <details><summary>Source</summary>
 
-Credential, off-switch and content resolution: `packages/core/src/futureagi-tracing.ts:58-82`. The checked snippet uses synthetic credentials and an injected transport, not authentication against the Future AGI cloud.
+Credential, off-switch and content resolution: `packages/core/src/futureagi-tracing.ts:59-88`. The checked snippet uses synthetic credentials and an injected transport, not authentication against the Future AGI cloud.
 
 </details>
 <a id="an-explicit-sink-does-not-always-mean-local-only"></a>
@@ -398,7 +399,7 @@ With both FI credentials nonblank and no off switch (`OMEGA_FI_TRACING` off, `OM
 
 <details><summary>Source</summary>
 
-Current attachment, including for an explicit `trace`: `packages/core/src/runtime.ts:2377-2380`, `packages/core/src/futureagi-tracing.ts:326-333`; agents harness gate: `packages/agent-harness/src/agents/create.ts:169,196-199`.
+Current attachment, including for an explicit `trace`: `packages/core/src/runtime.ts:2377-2380`, `packages/core/src/futureagi-tracing.ts:332-339`; agents harness gate: `packages/agent-harness/src/agents/create.ts:169,196-199`.
 
 </details>
 
@@ -433,7 +434,7 @@ A managed destination requires an operator-provided receiving service, valid wor
 
 <details><summary>Source</summary>
 
-URL and project resolution: `packages/core/src/futureagi-tracing.ts:68-94`; headers and bounded retry: `packages/core/src/futureagi-tracing.ts:146-158`, `packages/core/src/futureagi-tracing.ts:183-215`; counters: `packages/core/src/futureagi-tracing.ts:241-244`.
+URL and project resolution: `packages/core/src/futureagi-tracing.ts:74-100`; headers and bounded retry: `packages/core/src/futureagi-tracing.ts:152-164`, `packages/core/src/futureagi-tracing.ts:189-221`; counters: `packages/core/src/futureagi-tracing.ts:247-250`.
 
 </details>
 

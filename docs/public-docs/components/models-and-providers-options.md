@@ -1234,7 +1234,7 @@ Token counting: `packages/core/src/model-token-count.ts:40-48`.
 
 <details><summary>Source</summary>
 
-Funding declaration and preservation: `packages/core/src/types.ts:923-924`; `packages/core/src/model-provider-declaration.ts:31-68`. The one-key provider's managed declaration: `packages/core/src/models.ts:10206-10229`. Replay authority is independent of the declaration: `packages/core/src/one-key-gateway-evidence.ts:42-77`.
+Funding declaration and preservation: `packages/core/src/types.ts:923-924`; `packages/core/src/model-provider-declaration.ts:31-68`. The one-key provider's managed declaration: `packages/core/src/models.ts:10221-10244`. Replay authority is independent of the declaration: `packages/core/src/one-key-gateway-evidence.ts:42-77`.
 
 </details>
 
@@ -1367,7 +1367,7 @@ For Chat Completions, set `frequencyPenalty` and `presencePenalty` on a direct r
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:2696`, `packages/core/src/runtime.ts:5441`, `packages/core/src/runtime.ts:12956-12961`, `packages/core/src/models.ts:1288-1290`, `packages/core/src/models.ts:2482-2484`, `packages/core/src/models.ts:6306-6312`, `packages/core/src/models.ts:8872-8878`, `packages/core/src/models.ts:9143-9149`, `packages/core/src/models.ts:10325-10336`, `packages/core/src/models.ts:1479-1482`.
+`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:2696`, `packages/core/src/runtime.ts:5441`, `packages/core/src/runtime.ts:12956-12961`, `packages/core/src/models.ts:1288-1290`, `packages/core/src/models.ts:2482-2484`, `packages/core/src/models.ts:6306-6312`, `packages/core/src/models.ts:8872-8878`, `packages/core/src/models.ts:9158-9164`, `packages/core/src/models.ts:10340-10351`, `packages/core/src/models.ts:1479-1482`.
 
 </details>
 

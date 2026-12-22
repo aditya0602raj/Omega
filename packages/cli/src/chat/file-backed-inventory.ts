@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync, type Dirent } from "node:fs";
 import path from "node:path";
-import { loadWorkspaceSubagents } from "./workspace-subagents.js";
+import { definesRemoteAgent } from "./remote-agent-files.js";
+import { chatSubagentsFor, isRemoteA2aWorkspaceAgent } from "./workspace-subagents.js";
 
 const SKILL_INVENTORY_PROTOCOL = "omega-chat-skill-inventory/v0";
 const AGENT_INVENTORY_PROTOCOL = "omega-chat-agent-inventory/v0";
@@ -300,7 +301,7 @@ export function discoverAgentFileInventory(workspaceRoot: string, io: InventoryI
     }
   }
   // A spec the chat admits as a subagent is launchable with /delegate, /background and /agent.
-  const admitted = new Set(loadWorkspaceSubagents(workspaceRoot, io.env !== undefined ? { env: io.env } : {}).map((agent) => agent.path));
+  const admitted = new Set(chatSubagentsFor(workspaceRoot, io.env !== undefined ? { env: io.env } : {}).map((agent) => agent.path));
   for (const [index, row] of rows.entries()) {
     if (row.source !== "agent-spec" || !admitted.has(row.path)) continue;
     const { blockedReason: _blocked, ...rest } = row;
@@ -448,16 +449,19 @@ function agentSpecRow(value: unknown, filePath: string): ChatAgentInventoryRow |
   if (!isObject(value)) {
     return undefined;
   }
+  const remoteA2a = isRemoteA2aWorkspaceAgent(value);
   const id = stringValue(value.id);
-  const name = stringValue(value.name);
-  const instructions = stringValue(value.instructions);
-  const model = stringValue(value.model);
+  const name = stringValue(value.name) ?? (remoteA2a ? id : undefined);
+  const instructions = stringValue(value.instructions) ?? (remoteA2a ? stringValue(value.description) : undefined);
+  const model = stringValue(value.model) ?? (remoteA2a ? "remote-a2a" : undefined);
   if (id === undefined || name === undefined || instructions === undefined || model === undefined) {
     return undefined;
   }
   const version = stringValue(value.version);
   const description = stringValue(value.description);
-  const blockedReason = "discovered AgentSpec is inventory-only until admitted by a reviewed agent policy";
+  const blockedReason = definesRemoteAgent(value)
+    ? "a remote agent loads only from your own config (the agents folder of your Omega home), never from a repository"
+    : "discovered AgentSpec is inventory-only until admitted by a reviewed agent policy";
   return {
     id,
     name,

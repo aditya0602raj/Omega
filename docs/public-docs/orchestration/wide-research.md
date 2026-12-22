@@ -134,7 +134,7 @@ A wide sweep takes up to 100 items per call and runs up to 32 at once. Society f
 
 <details><summary>Source</summary>
 
-`runWideResearch` (`packages/core/src/harness-os/wide-research/wide-research.ts:77-168`); the model worker (`:133-149`); the tool (`:172-266`); the cap (`:50`); the width bounds (`packages/core/src/fan-out-limits.ts:46-48`); the admitted-children limit (`packages/core/src/fan-out-limits.ts:49-52`); the default lane width (`packages/core/src/fan-out-limits.ts:46`); the society lane setting (`packages/core/src/fan-out-limits.ts:55`); the workflow cap (`packages/core/src/workflow.ts:922-925`, `packages/core/src/workflow.ts:1527-1529`).
+`runWideResearch` (`packages/core/src/harness-os/wide-research/wide-research.ts:77-168`); the model worker (`:133-149`); the tool (`:172-266`); the cap (`:50`); the width bounds (`packages/core/src/fan-out-limits.ts:46-48`); the admitted-children limit (`packages/core/src/fan-out-limits.ts:49-52`); the default lane width (`packages/core/src/fan-out-limits.ts:46`); the society lane setting (`packages/core/src/fan-out-limits.ts:55`); the workflow cap (`packages/core/src/workflow.ts:930-933`, `packages/core/src/workflow.ts:1549-1551`).
 
 </details>
 
@@ -199,7 +199,7 @@ The tool's annotations and its report (`packages/core/src/harness-os/wide-resear
 
 <details><summary>Source</summary>
 
-The chat's tool list (`packages/cli/src/chat/agent-runtime.ts:92-123`), built for the chat's provider (`packages/cli/src/chat/tool-runtime.ts:1354-1358`); the run's signal reaching the sweep (`packages/core/src/harness-os/wide-research/wide-research.ts:306-308`).
+The chat's tool list (`packages/cli/src/chat/agent-runtime.ts:95-126`), built for the chat's provider (`packages/cli/src/chat/tool-runtime.ts:1360-1365`); the run's signal reaching the sweep (`packages/core/src/harness-os/wide-research/wide-research.ts:306-308`).
 
 </details>
 

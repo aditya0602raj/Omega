@@ -4,6 +4,7 @@ import path from "node:path";
 import type { AgentSpec, Message, RunOutput, ToolDefinition } from "@omega/core";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { CHAT_SUBAGENTS } from "./subagents.js";
 import { createTeamSlashCommands, DELEGATE_PROTOCOL } from "./team-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
@@ -41,7 +42,7 @@ function commandErrors(output: string): Array<Record<string, unknown>> {
     .filter((value): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value));
 }
 
-function createHarness(globalJson = false, workspaceRoot = "/fixture/workspace", lastWorkflowReceipt?: ChatWorkflowTurnReceipt): {
+function createHarness(globalJson = false, workspaceRoot = "/fixture/workspace", lastWorkflowReceipt?: ChatWorkflowTurnReceipt, extra: Partial<Parameters<typeof createTeamSlashCommands>[0]> = {}): {
   readonly out: ReturnType<typeof capture>;
   readonly calls: { readonly delegated: string[]; persisted: number };
   readonly run: (line: string) => Promise<void>;
@@ -67,7 +68,8 @@ function createHarness(globalJson = false, workspaceRoot = "/fixture/workspace",
     persistTranscript: async (_history: Message[]) => {
       calls.persisted += 1;
     },
-    ...(lastWorkflowReceipt !== undefined ? { getLastWorkflowReceipt: () => lastWorkflowReceipt } : {})
+    ...(lastWorkflowReceipt !== undefined ? { getLastWorkflowReceipt: () => lastWorkflowReceipt } : {}),
+    ...extra
   });
   const allCommands = [...commands.roster, commands.delegate];
   return {
@@ -152,6 +154,19 @@ function workflowReceipt(nextAction = "Inspect /society --json before claiming s
 }
 
 describe("team slash surface", () => {
+  it("does not run /delegate for an agent whose model is not admitted", async () => {
+    const admitAgentModel = () => ({ ok: false as const, reason: "model_blocked_by_policy: denied" });
+    const harness = createHarness(false, "/fixture/workspace", undefined, { admitAgentModel });
+    await harness.run("/delegate researcher inspect retry flow");
+    expect(harness.calls.delegated).toEqual([]);
+    expect(harness.out.text()).toContain("Not delegated to researcher: model_blocked_by_policy: denied");
+
+    const json = createHarness(true, "/fixture/workspace", undefined, { admitAgentModel });
+    await json.run("/delegate researcher inspect retry flow");
+    expect(json.calls.delegated).toEqual([]);
+    expect(jsonLines(json.out.text())[0]?.delegate).toMatchObject({ protocol: DELEGATE_PROTOCOL, ok: false, status: "model-not-admitted" });
+  });
+
   it("renders /society with elastic-first routing guidance", async () => {
     const h = createHarness();
 
@@ -1098,5 +1113,18 @@ describe("team slash surface", () => {
     }));
     expect(h.calls.delegated).toEqual([]);
     expect(h.calls.persisted).toBe(0);
+  });
+});
+
+describe("/delegate model admission", () => {
+  it("runs an agent's own model only once admitted, and the chat model when nothing checked it", async () => {
+    const researcher = CHAT_SUBAGENTS.find((agent) => agent.id === "researcher")!;
+    const models: string[] = [];
+    const harness = createHarness(false, "/fixture/workspace", undefined, {
+      subagents: [{ ...researcher, model: "unvetted:model" }],
+      runSubAgent: async (spec) => { models.push(spec.model); return { content: "done" } as unknown as RunOutput; }
+    });
+    await harness.run("/delegate researcher inspect retry flow");
+    expect(models).toEqual(["fixture-capture"]);
   });
 });

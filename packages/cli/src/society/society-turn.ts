@@ -457,6 +457,27 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
       : (input.signal?.aborted === true || provider.ledger.blockReason() !== undefined ? [] : await bound.run((signal) => deriveTaskRoster(provider, input.text, signal))));
 
   bound.check();
+  const nodeByAgent = new Map<string, string>();
+  const publish = (event: SocietyEvent): void => {
+    if (event.kind === "agent.start") nodeByAgent.set(event.agentId, event.nodeId);
+    fold.apply(event);
+    input.onEvent?.(event);
+    input.onTreeModel?.(fold);
+    if (input.onTree !== undefined) input.onTree(fold.snapshot());
+  };
+  provider.ledger.observeUsage((participant, role, usage, costUsd) => {
+    if (role !== "member" && role !== "peer") return;
+    const event: SocietyEvent = {
+      kind: "agent.usage",
+      ...(nodeByAgent.has(participant) ? { nodeId: nodeByAgent.get(participant)! } : {}),
+      agentId: participant,
+      inputTokens: usage?.inputTokens ?? 0,
+      outputTokens: usage?.outputTokens ?? 0,
+      ...(costUsd !== undefined ? { costUsd } : {}),
+      at: Date.now(),
+    };
+    publish(event);
+  });
   const run = await runSociety(
     {
       text: input.text,
@@ -489,12 +510,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
         ...(input.shareTools.approveTool !== undefined ? { memberApproval: { approveTool: input.shareTools.approveTool } } : {}),
       } : {}),
     },
-    (event) => {
-      fold.apply(event);
-      input.onEvent?.(event);
-      input.onTreeModel?.(fold);
-      if (input.onTree !== undefined) input.onTree(fold.snapshot());
-    }
+    publish
   );
   // SOC-S2: members of one wave can pass the session budget while they run, so it is checked again before the
   // synthesis call (past it the run stopped early at the budget); a run the budget stopped tells the session.

@@ -1,9 +1,10 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { copyFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { ChatBackgroundTask, ChatBackgroundWorktreeArtifact } from "./background-tasks.js";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
+import { isBackgroundWorktreePath } from "./background-worktrees.js";
 import { execGit } from "./git-exec.js";
 import { repositoryRootRedoCommand } from "./task-tree-run/until-done.js";
 import { createIdentifierSuffix } from "../identifiers.js";
@@ -90,6 +91,7 @@ export type TaskTreeLaneBase =
  * released then) makes the workspace a source; one that changed nothing (a read-only lane, a released
  * clean checkout, a society or direct node) adds nothing. A merged dependency whose every merge was
  * `no_changes` and that recorded new files lists them in `newFiles`, for `commitTaskTreeLaneBase` to look for.
+ * A dependency whose latest merge applied only part of its changes refuses the lane until the rest is merged.
  */
 export function taskTreeLaneBaseFor(
   origin: ChatBackgroundTaskOrigin | undefined,
@@ -110,18 +112,21 @@ export function taskTreeLaneBaseFor(
     if (task === undefined) continue;
     const worktree = backgroundObjectField(task, "worktree");
     const worktreePath = worktree === undefined ? undefined : ownField(worktree, "path");
-    if (typeof worktreePath === "string" && exists(worktreePath)) {
-      sources.push({ taskId: task.id, nodeId, path: worktreePath });
-      continue;
-    }
+    // A merged lane whose checkout stayed (the merge turn resolved a conflict its own way) still counts as merged: the
+    // workspace holds what the merge turn made of it.
     const artifact = backgroundObjectField(task, "artifact");
-    const summary = backgroundObjectField(artifact, "worktree") ?? worktree;
-    if (summary === undefined || !worktreeSummaryHasChanges(summary)) continue;
     const receipts = (backgroundArrayField(artifact, "mergeReceipts") ?? []).flatMap((receipt) => {
       if (receipt === null || typeof receipt !== "object" || Array.isArray(receipt)) return [];
       const status = ownField(receipt, "status");
-      return status === "applied" || status === "no_changes" ? [status] : [];
+      return status === "applied" || status === "applied_in_part" || status === "no_changes" ? [status] : [];
     });
+    if (receipts.at(-1) === "applied_in_part") return { kind: "refused", reason: `dependency_applied_in_part:${task.id}` };
+    if (!receipts.includes("applied") && typeof worktreePath === "string" && exists(worktreePath)) {
+      sources.push({ taskId: task.id, nodeId, path: worktreePath });
+      continue;
+    }
+    const summary = backgroundObjectField(artifact, "worktree") ?? worktree;
+    if (summary === undefined || !worktreeSummaryHasChanges(summary)) continue;
     if (receipts.length > 0) {
       mergedTaskIds.push(task.id);
       // M-A: a merge that applied something is a normal merge. One that changed nothing
@@ -334,6 +339,197 @@ export interface BackgroundMergeWorkspaceNote {
   readonly outside: readonly string[];
   /** Set when `outside` is not empty: the command that redoes the lane's work from the repository root. */
   readonly continueCommand?: string;
+}
+
+export interface BackgroundMergeBatchPreview {
+  readonly taskId: string;
+  readonly artifactId: string;
+  readonly status: "clean" | "conflict" | "unavailable";
+  readonly paths: readonly string[];
+  readonly conflicts?: readonly string[];
+  readonly reason?: string;
+}
+
+/**
+ * Preview several completed worktree lanes against the current workspace, in order, without changing either
+ * checkout. `git merge-tree --write-tree` gives the same three-way conflict check a real merge would use while
+ * keeping the preview disposable. A clean lane becomes the base for the next lane; a conflicted lane is skipped.
+ */
+export async function previewBackgroundMergeBatch(input: {
+  readonly workspaceRoot: string;
+  readonly tasks: readonly ChatBackgroundTask[];
+}): Promise<readonly BackgroundMergeBatchPreview[]> {
+  const scope = await taskTreeWorkspaceScope(input.workspaceRoot);
+  if (scope === undefined) {
+    return input.tasks.map((task) => ({
+      taskId: task.id,
+      artifactId: task.artifact?.id ?? `artifact-${task.id}`,
+      status: "unavailable" as const,
+      paths: [],
+      reason: "not_git_workspace"
+    }));
+  }
+  let combined: string;
+  try {
+    combined = await snapshotCheckout(scope.topLevel, "omega: background merge batch preview");
+  } catch (error) {
+    return input.tasks.map((task) => ({
+      taskId: task.id,
+      artifactId: task.artifact?.id ?? `artifact-${task.id}`,
+      status: "unavailable" as const,
+      paths: [],
+      reason: `workspace_snapshot_failed:${errorSummary(error)}`
+    }));
+  }
+  const previews: BackgroundMergeBatchPreview[] = [];
+  for (const task of input.tasks) {
+    const artifact = backgroundObjectField(task, "artifact");
+    const artifactId = typeof artifact?.id === "string" ? artifact.id : `artifact-${task.id}`;
+    const liveWorktree = backgroundObjectField(task, "worktree");
+    const summary = backgroundObjectField(artifact, "worktree") ?? liveWorktree;
+    const worktreePath = typeof liveWorktree?.path === "string" ? liveWorktree.path : undefined;
+    const paths = statusPaths(typeof summary?.status === "string" ? summary.status : "");
+    if (worktreePath === undefined || !existsSync(worktreePath)) {
+      previews.push({
+        taskId: task.id,
+        artifactId,
+        status: "unavailable",
+        paths,
+        reason: "worktree_released"
+      });
+      continue;
+    }
+    let lane: string;
+    try {
+      lane = await snapshotCheckout(worktreePath, `omega: background merge preview ${task.id}`);
+    } catch (error) {
+      previews.push({
+        taskId: task.id,
+        artifactId,
+        status: "unavailable",
+        paths,
+        reason: `lane_snapshot_failed:${errorSummary(error)}`
+      });
+      continue;
+    }
+    try {
+      const tree = (await gitText(scope.topLevel, ["merge-tree", "--write-tree", combined, lane], GIT_SNAPSHOT_TIMEOUT_MS)).split("\n")[0]?.trim();
+      if (tree === undefined || tree.length === 0) {
+        previews.push({ taskId: task.id, artifactId, status: "unavailable", paths, reason: "merge_preview_empty" });
+        continue;
+      }
+      combined = await gitText(scope.topLevel, [
+        ...LANE_BASE_IDENTITY, "commit-tree", tree, "-p", combined, "-p", lane,
+        "-m", `omega: background merge batch preview through ${task.id}`
+      ]);
+      previews.push({ taskId: task.id, artifactId, status: "clean", paths });
+    } catch (error) {
+      const stderr = error instanceof Error && "stderr" in error && typeof error.stderr === "string" ? error.stderr : "";
+      const conflicts = [...stderr.matchAll(/merge conflict in (.+)$/gim)].map((match) => match[1]!.trim());
+      const conflictPaths = conflicts.length > 0 ? conflicts : paths;
+      previews.push({
+        taskId: task.id,
+        artifactId,
+        status: "conflict",
+        paths,
+        ...(conflictPaths.length > 0 ? { conflicts: conflictPaths } : {}),
+        ...(conflictPaths.length === 0 ? { reason: errorSummary(error) } : {})
+      });
+    }
+  }
+  return previews;
+}
+
+/** Whether the workspace holds everything a lane changed, and the files it changed (workspace-relative; outside a subfolder workspace they are left out). */
+export interface BackgroundLaneMergeState {
+  readonly applied: boolean;
+  readonly paths: readonly string[];
+  /**
+   * The files merging the lane now would still change (workspace-relative, `../x` outside a subfolder workspace);
+   * `conflict` where both sides changed the same lines. Absent when git could not compare them.
+   */
+  readonly left?: readonly { readonly path: string; readonly conflict: boolean }[];
+}
+
+/**
+ * Compares content, not paths: merging the lane's checkout (its commits, uncommitted and new files) into the
+ * workspace as it is now must change nothing. A conflict, a git failure or a missing checkout reads as not applied.
+ */
+export async function backgroundLaneMergeState(
+  workspaceRoot: string,
+  worktree: Pick<ChatBackgroundWorktreeArtifact, "path" | "baseRef">
+): Promise<BackgroundLaneMergeState> {
+  const checkout = worktree.path;
+  try {
+    const scope = await taskTreeWorkspaceScope(workspaceRoot);
+    if (scope === undefined || !isBackgroundWorktreePath(checkout) || !existsSync(checkout)) return { applied: false, paths: [] };
+    const git = (...args: string[]) => gitText(scope.topLevel, args, GIT_SNAPSHOT_TIMEOUT_MS);
+    const changedBetween = async (from: string, to: string): Promise<string[]> =>
+      (await git("diff", "--no-renames", "--name-only", "-z", from, to)).split("\0").filter((file) => file.length > 0);
+    // Two messages: equal trees with one message would be one commit, and the lane would read as unchanged.
+    const workspace = await snapshotCheckout(scope.topLevel, "omega: background merge check, workspace");
+    const lane = await snapshotCheckout(checkout, "omega: background merge check, lane");
+    const [merged = "", ...conflicts] = (await execGit(
+      ["-C", scope.topLevel, "merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", workspace, lane],
+      { cwd: scope.topLevel, timeoutMs: GIT_SNAPSHOT_TIMEOUT_MS, acceptExitCode: 1 }
+    )).split("\0").filter((field) => field.length > 0);
+    const conflicted = new Set(conflicts);
+    const start = await git("merge-base", workspace, lane);
+    // A lane that started from another lane's work also holds that lane's files: those are the other lane's to merge.
+    const own = new Set(await changedBetween(worktree.baseRef, lane));
+    const inherited = new Set((await changedBetween(start, worktree.baseRef)).filter((file) => !own.has(file)));
+    const left = [...new Set([...await changedBetween(workspace, merged), ...conflicted])].filter((file) => !inherited.has(file));
+    return {
+      applied: conflicted.size === 0 && merged === await git("rev-parse", `${workspace}^{tree}`),
+      paths: (await changedBetween(start, lane)).flatMap((file) => taskTreeWorkspacePath(file, scope.prefix) ?? []),
+      left: left.sort().map((file) => ({
+        path: path.posix.relative(`/${scope.prefix}`, `/${file}`),
+        conflict: conflicted.has(file)
+      }))
+    };
+  } catch {
+    return { applied: false, paths: [] };
+  }
+}
+
+/**
+ * The lane's files still to merge. A file both sides changed is merged once a merge turn of this lane edited it: that
+ * edit is its reviewed resolution. Where git could not compare (the checkout is gone, or git is older than 2.38), the
+ * files the lane recorded are looked for one by one, and a file nothing shows to be merged is still to merge.
+ */
+export async function backgroundLaneLeftover(
+  workspaceRoot: string,
+  task: ChatBackgroundTask,
+  merge: BackgroundLaneMergeState | undefined,
+  edited: ReadonlySet<string>
+): Promise<readonly string[]> {
+  if (merge?.left !== undefined) {
+    return merge.left.filter((file) => !(file.conflict && edited.has(file.path))).map((file) => file.path);
+  }
+  const receipt = task.artifact?.mergeReceipts?.at(-1);
+  const scope = receipt?.status === "applied" ? undefined : await taskTreeWorkspaceScope(workspaceRoot);
+  if (scope === undefined) return [];
+  const recorded = (ownField(backgroundObjectField(task.artifact, "worktree") ?? { status: "" }, "status") ?? "").split("\n").flatMap((line) => statusPaths(line).map((file) => ({ line, file })));
+  const files = receipt?.leftover?.map((file) => path.posix.join(scope.prefix, file)) ?? recorded.map((entry) => entry.file);
+  const checkout = task.worktree?.path;
+  return files.flatMap((file) => {
+    const shown = path.posix.relative(`/${scope.prefix}`, `/${file}`);
+    if (edited.has(shown) || (file.endsWith("/") && [...edited].some((edit) => edit.startsWith(`${shown}/`)))) return [];
+    const here = path.join(scope.topLevel, file);
+    const line = recorded.find((entry) => entry.file === file || (entry.file.endsWith("/") && file.startsWith(entry.file)))?.line ?? "";
+    const held = checkout !== undefined && existsSync(checkout) && !file.endsWith("/")
+      ? fileContent(path.join(checkout, file)) === fileContent(here)
+      : /^ ?D/u.test(line) ? !existsSync(here) : /^(?:\?\?| ?A)/u.test(line) && existsSync(here);
+    return held ? [] : [shown];
+  });
+}
+
+function fileContent(file: string): string | undefined {
+  try {
+    return readFileSync(file, "latin1");
+  } catch {
+    return undefined;
+  }
 }
 
 /**

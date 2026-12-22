@@ -440,7 +440,6 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
     }
     observeElasticTree(input, tree, event, fold);
   };
-
   const startedAt = bound.startedAt;
   // Conversational, not a router slogan — the live tree and narrator show THIS request, not
   // "elastic society · members scale to the work (fork → solve → join)".
@@ -491,18 +490,21 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
       checkAdmission("member");
       if (spendStop !== undefined) throw new SocietySpendBudgetError(spendStop); // a spent budget starts no further member
       const seat = unit.id === "whole" ? "u0" : unit.id; const agentId = memberIds.get(seat) ?? `elastic-${ctx.round}-${ctx.index}`; memberIds.set(seat, agentId); // a plan's unit i is seat i: run again, or re-planned, it is the same member, so a run never has more members than --max-agents
-      emit({ kind: "agent.start", nodeId: ROOT_ID, agentId, label: `member ${ctx.index + 1}/${ctx.total}`, task: cutForDisplay(unit.subtask, 200), at: Date.now() });
+      emit({ kind: "agent.start", nodeId: ROOT_ID, agentId, label: `member ${ctx.index + 1}/${ctx.total}`, task: cutForDisplay(unit.subtask, 200), model: input.provider.id, at: Date.now() });
       // The ledger counts this member's calls under its name, on either path (provider or memberRunner).
       const participant = ctx.round === 1 ? `member ${ctx.index + 1}` : `member ${ctx.index + 1} (round ${ctx.round})`;
       try {
+        const onUsage = (usage: { readonly inputTokens?: number; readonly outputTokens?: number } | undefined, costUsd?: number): void => {
+          emit({ kind: "agent.usage", nodeId: ROOT_ID, agentId, inputTokens: usage?.inputTokens ?? 0, outputTokens: usage?.outputTokens ?? 0, ...(costUsd !== undefined ? { costUsd } : {}), at: Date.now() });
+        };
         const solved = await bound.run((signal) => solveMember(
-          provider.ledger.providerFor(input.provider, participant, "member"),
+          provider.ledger.providerFor(input.provider, participant, "member", onUsage),
           input.text,
           unit,
           input.history,
           priorKnowledge,
           signal,
-          input.memberRunner !== undefined ? provider.ledger.elasticMemberRunner(input.memberRunner, participant) : undefined,
+          input.memberRunner !== undefined ? provider.ledger.elasticMemberRunner(input.memberRunner, participant, onUsage) : undefined,
           input.splitByParts === true || ctx.index === 0 ? "primary" : "corroborator",
           ctx.index === 0, input.splitByParts === true,
         ));

@@ -849,7 +849,7 @@ The test runs it twice and checks the same challenge, the agent on the request, 
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:185-250`, `packages/model-provider-adapter/src/index.ts:69-83`. Filling them from the descriptor: `packages/model-provider-adapter/src/index.ts:142-200`. The challenge: `packages/core/src/models.ts:9821-9851`. The smoke call and its deadline: `packages/core/src/models.ts:6565-6609`, `packages/core/src/models.ts:9786-9803`. The gates, the verdict and redaction: `packages/core/src/models.ts:6831-6939`, `packages/core/src/models.ts:7398-7501`, `packages/core/src/models.ts:7547-7557`, `packages/core/src/models.ts:7569-7586`. Release evidence and the proof receipt: `packages/core/src/models.ts:7300-7364`. The stream-integrity gate, its cases and its wires: `packages/core/src/model-stream-integrity-kit.ts:19-311`.
+The options: `packages/core/src/models.ts:185-250`, `packages/model-provider-adapter/src/index.ts:69-83`. Filling them from the descriptor: `packages/model-provider-adapter/src/index.ts:142-200`. The challenge: `packages/core/src/models.ts:9836-9866`. The smoke call and its deadline: `packages/core/src/models.ts:6565-6609`, `packages/core/src/models.ts:9801-9818`. The gates, the verdict and redaction: `packages/core/src/models.ts:6831-6939`, `packages/core/src/models.ts:7398-7501`, `packages/core/src/models.ts:7547-7557`, `packages/core/src/models.ts:7569-7586`. Release evidence and the proof receipt: `packages/core/src/models.ts:7300-7364`. The stream-integrity gate, its cases and its wires: `packages/core/src/model-stream-integrity-kit.ts:19-311`.
 
 </details>
 
@@ -868,7 +868,7 @@ The options: `packages/core/src/models.ts:185-250`, `packages/model-provider-ada
 
 <details><summary>Source</summary>
 
-The smoke request: `packages/core/src/models.ts:6581-6609`. The deadline races the call without a signal: `packages/core/src/models.ts:9786-9803`. The exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`, `packages/model-provider-adapter/src/cli.ts:78`.
+The smoke request: `packages/core/src/models.ts:6581-6609`. The deadline races the call without a signal: `packages/core/src/models.ts:9801-9818`. The exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`, `packages/model-provider-adapter/src/cli.ts:78`.
 
 </details>
 

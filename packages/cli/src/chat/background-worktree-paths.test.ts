@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { backgroundLaneMergeState } from "./background-worktree-base.js";
 import {
   prepareBackgroundWorktree,
   removeBackgroundWorktree,
@@ -53,7 +54,7 @@ describe("background worktree paths stay in the worktree area", () => {
       expect(
         await removeBackgroundWorktree({
           workspaceRoot: repo,
-          worktree: { path: target, branch: "omega/chat/x" },
+          worktree: { path: target, branch: "omega/chat/x", baseRef: "HEAD" },
         }),
       ).toBe(false);
     }
@@ -67,7 +68,7 @@ describe("background worktree paths stay in the worktree area", () => {
       expect(
         await removeBackgroundWorktree({
           workspaceRoot: repo,
-          worktree: { path: other, branch: "omega/chat/x" },
+          worktree: { path: other, branch: "omega/chat/x", baseRef: "HEAD" },
         }),
       ).toBe(false);
       expect(existsSync(other)).toBe(true);
@@ -113,5 +114,14 @@ describe("background worktree paths stay in the worktree area", () => {
     });
     expect(summary.status).toBeUndefined();
     expect(summary.diffSummary).toBeUndefined();
+  });
+
+  it("does not compare a recorded path that is not a background checkout with the workspace", async () => {
+    expect(
+      await backgroundLaneMergeState(repo, {
+        path: repo,
+        baseRef: git(repo, ["rev-parse", "HEAD"]).trim(),
+      }),
+    ).toEqual({ applied: false, paths: [] });
   });
 });

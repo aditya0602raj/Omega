@@ -13,6 +13,7 @@ import { offeredChatCommands } from "./command-retirement.js";
 import { mcpServerAuthState, mcpAuthStateTag, type McpAuthStateResult } from "./mcp-auth-state.js";
 import { connectorByConfiguredName } from "./connectors.js";
 import { mcpSecretNames } from "./mcp-secrets.js";
+import { formatMcpServerLog } from "./mcp-log-store.js";
 import type { ChatKeymapMode } from "./operator-state.js";
 import { buildWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -43,6 +44,7 @@ import {
 import { chatOutputColumns } from "./terminal-io.js";
 import { chatStyle, resolveChatColor, sectionRule, type ChatStyle } from "./theme.js";
 import type { ChatCommandIo } from "./types.js";
+import { isOmegaOffline } from "./offline-network-tools.js";
 import { writeOut } from "./utils.js";
 
 /** Color + content-width for a themed inventory render, derived from the live io (TTY/NO_COLOR aware). */
@@ -518,6 +520,7 @@ type McpInventoryAction =
   | { readonly type: "inventory" }
   | { readonly type: "list" }
   | { readonly type: "get"; readonly name: string }
+  | { readonly type: "logs"; readonly name: string }
   | { readonly type: "control"; readonly operation: "reconnect" | "enable" | "disable"; readonly target: string };
 
 interface ChatMcpReleaseLink {
@@ -649,6 +652,9 @@ function parseMcpInventoryArgs(line: string, globalJson: boolean): McpInventoryA
   if (positional.length === 2 && positional[0] === "get" && positional[1]!.trim().length > 0) {
     return { ok: true, json, action: { type: "get", name: positional[1]! } };
   }
+  if (positional.length === 2 && positional[0] === "logs" && positional[1]!.trim().length > 0) {
+    return { ok: true, json, action: { type: "logs", name: positional[1]! } };
+  }
   if (positional.length === 2 && positional[0] === "reconnect" && positional[1]!.trim().length > 0) {
     return { ok: true, json, action: { type: "control", operation: "reconnect", target: positional[1]! } };
   }
@@ -687,6 +693,19 @@ function formatMcpInventoryAction(
   json: boolean,
   action: McpInventoryAction
 ): string {
+  if (action.type === "logs") {
+    const configured = configuredMcpServers(input).find((server) => server.name.toLowerCase() === action.name.toLowerCase());
+    const name = configured?.name ?? action.name;
+    if (configured === undefined) {
+      return json
+        ? `${JSON.stringify({ protocol: "omega-chat-mcp-logs/v0", name: action.name, found: false, serverAutoStart: false })}\n`
+        : `No MCP server named "${action.name}" is configured. /mcp list shows what's configured.\n`;
+    }
+    const log = formatMcpServerLog(name, input.io.env ?? process.env);
+    return json
+      ? `${JSON.stringify({ protocol: "omega-chat-mcp-logs/v0", name, found: true, log, bounded: true, serverAutoStart: false, secretValuesPrinted: false })}\n`
+      : log;
+  }
   const workflow = input.getLastWorkflowReceipt !== undefined
     ? buildWorkflowCockpitSummary(input.getLastWorkflowReceipt())
     : undefined;
@@ -1584,7 +1603,8 @@ async function probeMcpLiveServer(
   const bridgedTools = mcpLiveBridgedTools(server, toolNames);
   let client: McpLiveClient | undefined;
   try {
-    if (input.createMcpClient === undefined) {
+    const offline = transport !== "stdio" && isOmegaOffline(input.io.env ?? process.env);
+    if (input.createMcpClient === undefined || offline) {
       return {
         name: server.name,
         transport,
@@ -1592,7 +1612,7 @@ async function probeMcpLiveServer(
         status: "unsupported" as const,
         bridgedTools,
         gate: "human-review" as const,
-        error: "no MCP client factory available in this chat session",
+        error: offline ? "OMEGA_OFFLINE=1 keeps remote MCP servers disconnected" : "no MCP client factory available in this chat session",
         counts: emptyMcpLiveCounts(kind, action)
       };
     }

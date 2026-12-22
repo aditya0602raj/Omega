@@ -32,6 +32,7 @@ import {
   CHAT_TEAM_COMMAND_REFERENCE,
   chatTeamCommandReferenceFor,
   formatDelegationCard,
+  remoteA2aReceiptFromRun,
   type ChatSubAgentDescriptor,
   type ChatTeamCommandReference
 } from "./subagents.js";
@@ -91,6 +92,8 @@ export interface TeamSlashCommandInput {
   readonly getHistory: () => Message[];
   readonly appendHistory?: (...messages: Message[]) => void;
   readonly runSubAgent: (spec: AgentSpec, task: string, history: Message[]) => Promise<RunOutput>;
+  /** The model an agent runs on here, or why policy refuses it; checked before it runs. */
+  readonly admitAgentModel?: (descriptor: ChatSubAgentDescriptor) => { readonly ok: true; readonly model?: string } | { readonly ok: false; readonly reason: string };
   readonly persistTranscript: (history: Message[]) => Promise<void>;
   readonly buildAgentInventory?: () => ChatAgentFileInventory;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
@@ -148,12 +151,17 @@ export function createTeamSlashCommands<Ctx>(
         writeOut(input.io, formatTeamStatusArgumentError(line, "/agents", parsed.args, parsed.json));
         return;
       }
+      // Name the model each agent actually runs on here (its own, or the chat model when unregistered).
+      const runsOn = roster.map((agent) => {
+        const admission = agent.model === undefined ? undefined : input.admitAgentModel?.(agent);
+        return admission?.ok === true && admission.model !== undefined ? { ...agent, model: admission.model } : agent;
+      });
       writeOut(input.io, formatAgentsStatus({
         json: parsed.json,
         mainAgentId: input.mainAgentId,
         model: input.getModel(),
         delegateToolEnabled: input.tools.some((tool) => tool.name === "delegate_to_society"),
-        manualSubagents: roster,
+        manualSubagents: runsOn,
         backgroundTasks: input.getBackgroundTasks(),
         fileInventory: input.buildAgentInventory?.() ?? discoverAgentFileInventory(input.workspaceRoot, { env: input.io.env ?? process.env }),
         commandReference,
@@ -243,12 +251,30 @@ async function runDelegateCommand(input: TeamSlashCommandInput, line: string): P
     return;
   }
 
-  const sub = buildChatSubAgent(descriptor, input.getAgentSpec(), input.tools);
+  const admission = input.admitAgentModel?.(descriptor);
+  if (admission !== undefined && !admission.ok) {
+    writeOut(input.io, parsed.json
+      ? formatDelegateReceipt({ protocol: DELEGATE_PROTOCOL, ok: false, status: "model-not-admitted", targetId: descriptor.id, reason: admission.reason, mainModelTurn: false })
+      : `\n  \u26a0 Not delegated to ${descriptor.id}: ${admission.reason}. Staying with ${input.getAgentSpec().id}.\n`);
+    return;
+  }
+  const { model: _unadmittedModel, ...onChatModel } = descriptor;
+  const admitted = admission?.ok === true && admission.model !== undefined ? { ...descriptor, model: admission.model } : onChatModel;
+  const sub = buildChatSubAgent(admitted, input.getAgentSpec(), input.tools);
   const carried = [...input.getHistory()];
   if (!parsed.json) {
     writeOut(input.io, `\n  \u2192 delegating to ${descriptor.name}; carrying ${carried.length} turn(s) of context\u2026\n`);
   }
-  const delegated = await input.runSubAgent(sub.spec, parsed.task, carried);
+  let delegated: RunOutput;
+  try {
+    delegated = await input.runSubAgent(sub.spec, parsed.task, carried);
+  } catch (error) {
+    if (!(error instanceof RemoteAgentRefusedError)) throw error;
+    writeOut(input.io, parsed.json
+      ? formatDelegateReceipt({ protocol: DELEGATE_PROTOCOL, ok: false, status: "remote-agent-refused", targetId: descriptor.id, reason: error.message, mainModelTurn: false })
+      : `\n  \u26a0 Not delegated to ${descriptor.id}: ${error.message}\n`);
+    return;
+  }
   const resultText = contentToText(delegated.content);
   const history = input.getHistory();
   (input.appendHistory ?? ((...messages: Message[]) => history.push(...messages)))(
@@ -256,9 +282,10 @@ async function runDelegateCommand(input: TeamSlashCommandInput, line: string): P
     { role: "assistant", content: resultText }
   );
   await input.persistTranscript(history);
+  const remoteA2a = remoteA2aReceiptFromRun(delegated);
   writeOut(input.io, parsed.json
-    ? formatDelegateReceipt(delegateSuccessReceipt(descriptor, parsed.task, carried.length, input.getModel(), resultText))
-    : formatDelegationCard(descriptor, parsed.task, carried.length, input.getModel(), resultText));
+    ? formatDelegateReceipt(delegateSuccessReceipt(descriptor, parsed.task, carried.length, input.getModel(), resultText, remoteA2a))
+    : formatDelegationCard(descriptor, parsed.task, carried.length, input.getModel(), resultText, undefined, remoteA2a));
 }
 
 function parseDelegateArgs(input: TeamSlashCommandInput, line: string): ParsedDelegateArgs {
@@ -494,7 +521,7 @@ function formatSocietyParallelWorkPlanReceipt(args: readonly string[], json: boo
   }
   return [
     "",
-    `  society plan: ${roster.some((agent) => agent.source === "workspace") ? "chat subagents (built-in and workspace)" : "built-in chat subagents"}`,
+    `  society plan: ${roster.some((agent) => agent.source !== undefined) ? `chat subagents (${["built-in", ...new Set(roster.flatMap((agent) => agent.source ?? []))].join(" and ")})` : "built-in chat subagents"}`,
     "    executed       : no",
     "    default        : read-only plan; no launch, schedule, or model turn",
     `    agents         : ${toolScopes.map((agent) => `${agent.agentId}(${agent.scope})`).join(" | ")}`,
@@ -1123,10 +1150,10 @@ function formatSocietyFormPlanReceipt(
   roster: readonly ChatSubAgentDescriptor[]
 ): string {
   const spec = societyInspectionSpec("form");
-  const withWorkspace = roster.some((agent) => agent.source === "workspace");
+  const withWorkspace = roster.some((agent) => agent.source !== undefined);
   const roles = roster.map((agent) => ({
-    // The built-ins keep their role names; a workspace agent's role is its own id (ids are unique).
-    roleId: agent.source === "workspace" ? agent.id : agent.scope === "read-only" ? "research" : "implementation",
+    // The built-ins keep their role names; an added agent's role is its own id (ids are unique).
+    roleId: agent.source !== undefined ? agent.id : agent.scope === "read-only" ? "research" : "implementation",
     agentId: agent.id,
     runtimeAgentId: `chat-sub-${agent.id}`,
     name: agent.name,
@@ -1560,17 +1587,19 @@ function delegateSuccessReceipt(
   task: string,
   carriedTurns: number,
   model: string,
-  resultText: string
+  resultText: string,
+  remoteA2a?: ReturnType<typeof remoteA2aReceiptFromRun>
 ): object {
   return {
     protocol: DELEGATE_PROTOCOL,
     ok: true,
     status: "success",
-    target: { id: descriptor.id, name: descriptor.name, scope: descriptor.scope, agentId: `chat-sub-${descriptor.id}` },
+    target: { id: descriptor.id, name: descriptor.name, scope: descriptor.scope, agentId: descriptor.remoteA2a === undefined ? `chat-sub-${descriptor.id}` : descriptor.id },
     task,
     carriedTurns,
     model,
     result: resultText,
+    ...(remoteA2a !== undefined ? { remoteA2a } : {}),
     transcriptPersisted: true,
     mainModelTurn: false,
     delegatedModelTurn: true
@@ -1617,4 +1646,5 @@ function formatDelegateMissingArgumentError(
 }
 
 // ---- (creation-time turn author): appended so no line above moves ----
+import { RemoteAgentRefusedError } from "./remote-agent-files.js";
 import { withChatTurnAuthor } from "./session-controls.js";

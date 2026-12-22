@@ -83,13 +83,20 @@ import { checkManagedModePolicy, permittedBackend } from "./chat/managed-setting
 import { evaluateChatManagedLaunchPolicy } from "./chat/managed-launch-policy.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./chat/permission-profiles.js";
 import { createNotifyRouter, fileNotifySettingsStore, notifySettingsFilePath } from "./chat/notify-sinks.js";
+import {
+  createRemoteLaneEventRelayFromEnv,
+  formatRemoteLaneEvent,
+  REMOTE_LANE_EVENT_PROTOCOL,
+  remoteLaneEventForSettlement,
+  remoteLaneEventToNotifyEvent,
+} from "./chat/remote-lane-events.js";
 import { turnFailureHeadline, type TuiNotifyEvent } from "./chat/tui/notify-policy.js";
 import { notifyTerminal, resetTerminalTitle } from "./chat/tui/notify.js";
 import type { ChatSandboxPolicyOptions } from "./chat/sandbox-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "./telemetry/index.js";
 import { createChatAutonomyTools } from "./chat/chat-autonomy-tools.js";
 import { chatOrchestrationScriptsRequested, createChatOrchestrationScriptStudioRecorder, ORCHESTRATION_SCRIPT_TOOL_NAME } from "./chat/orchestration-script-tool.js";
-import type { ChatPendingBackgroundMerge } from "./chat/background-merge-receipt.js";
+import { recordChatBackgroundMergeReceipts, type ChatPendingBackgroundMerge } from "./chat/background-merge-receipt.js";
 import {
   runOutputWithAdditionalToolResults
 } from "./chat/elastic-member-tool-events.js";
@@ -790,6 +797,8 @@ async function runChatCommand(
     ),
     args
   ); // --browser-approve, as the full-screen terminal applies it
+  // Keep the legacy headless opt-in, while allowing `/config background-verify=off` to turn it back off.
+  if (chatEnv.OMEGA_BACKGROUND_LANE_VERIFY === "1") operatorState.backgroundLaneVerify = true;
   let activeProfileCache: PermissionProfile | undefined = launchPolicy.profile;
   if (activeProfileCache !== undefined) {
     operatorState.permissionProfile = activeProfileCache.name;
@@ -918,6 +927,7 @@ async function runChatCommand(
   const getSubagents = () => chatSubagentsFor(workspaceRoot, { env: io.env ?? process.env });
   const autonomyTools = createChatAutonomyTools({
     provider: reasoningProvider, workspaceRoot,
+    getSubagents,
     getProvider: () => activeProvider,
     mergeCoordinator: {
       getEditStackSize: () => editUndoStack.length,
@@ -952,6 +962,11 @@ async function runChatCommand(
   process.stderr.write(chatReducedTrustNotice({ workspaceRoot, env: io.env ?? process.env, fullAccess: operatorState.permissionMode === "full-access", nobodyCanAnswer: chatNobodyCanAnswer(io, isTty) })); // ruling 92: one line, in a reduced directory
   startupActivity.setLabel("loading chat tools", "MCP, browser, and local tool inventory");
   startupActivity.start();
+  let chatMailboxAddress = "";
+  const chatMailbox = createChatMailbox({
+    env: io.env ?? process.env,
+    getCurrentAddress: () => chatMailboxAddress,
+  });
   // X9/X20: built-in tools + society delegation + MCP/platform tools, wrapped with `tool_search`, plus the governed sandbox handles.
   const toolRuntime = await (async () => {
     try {
@@ -968,6 +983,7 @@ async function runChatCommand(
         getExtraReadDirs: () => operatorState.extraReadDirs,
         beforeStatusWrite: () => startupActivity.stop(),
         extraTools: autonomyTools.tools, delegateSociety: memberToolBridge.delegateSociety,
+        chatMailbox,
         fullAccess: operatorState.permissionMode === "full-access",
         sandboxPolicyOptions: launchSandboxPolicyOptions
       });
@@ -1474,6 +1490,7 @@ async function runChatCommand(
     model: activeProviderId,
     tools,
     // MCP servers are operator-enabled; Omega MCP v3.1 smart routing auto-defers >12 MCP tools behind tool_search unless opted out.
+    offlineMcpPrefixes: toolRuntime.offlineMcpPrefixes,
     oneShot,
     alwaysVisibleToolNames: [
       ...(toolRuntime.mcpSmartRouting?.active === true
@@ -1495,7 +1512,9 @@ async function runChatCommand(
     // adapter observes only the foreground run's existing lifecycle, never its draft content.
     trace: teeWithDefaultTraceEgress(turnActivityTrace),
     isTty,
-    json, ...chatReducedRunStopOption(io, isTty, workspaceRoot), // nobody can answer: a reduced directory stops the run at its first command or network tool
+    json,
+    piiMaskingEnabled: () => operatorState.piiMasking === true,
+    ...chatReducedRunStopOption(io, isTty, workspaceRoot), // nobody can answer: a reduced directory stops the run at its first command or network tool
     onLifecycleHookAudit: createLifecycleHookConfigWarner((line) => { if (json) process.stderr.write(`omega chat: ${line}\n`); else writeOut(io, `omega chat: ${line}\n`); }), io // skipped .omega/hooks.json entries, once per error set
   });
   runtimeFlagshipOrgans = flagshipOrgans;
@@ -1697,6 +1716,7 @@ async function runChatCommand(
     restoredTurns: liveRestoredTurns, restoredTurnCount,
     restoredInputHistory
   } = sessionRuntime; const restoredTurns = liveRestoredTurns + restoredTurnCount.summarized + restoredTurnCount.uncountedSummaries; // a resumed fold counts its summary
+  chatMailboxAddress = sessionId;
   instructionFileEvents.restore(sessionId, sessionRecord, sessionStore, workspaceRoot);
   activeElasticSessionId = sessionId;
   activeToolSessionId = sessionId;
@@ -1789,7 +1809,13 @@ async function runChatCommand(
   let turn = 0;
   // X6: session cost/token accumulation. Per-turn usage flows on RunOutput.usage; we sum it and (when
   // the model's price is known) a USD estimate, surfaced as a per-turn card + the `/cost` command.
-  const sessionCost: ChatSessionCost = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, unpricedTurns: 0, unpricedReasons: [] }; const liveSessionEntry = !ownsProcessSignals || oneShot || json ? undefined : registerLiveSession({ sessionId, workspace: workspaceRoot, surface: "line", env: io.env ?? process.env, approvalsTracked: false }); const liveSessionTimer = liveSessionEntry === undefined ? undefined : setInterval(() => liveSessionEntry.update({ sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, state: turnInFlight ? "working" : "idle", costUsd: sessionCost.usd, costPriced: sessionCost.priced }), 1000); liveSessionTimer?.unref?.(); // the live view (`omega sessions --live`)
+  const sessionCost: ChatSessionCost = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, unpricedTurns: 0, unpricedReasons: [] }; const liveSessionEntry = !ownsProcessSignals || oneShot || json ? undefined : registerLiveSession({ sessionId, workspace: workspaceRoot, surface: "line", env: io.env ?? process.env, mailboxAddress: sessionId, approvalsTracked: false }); const liveSessionTimer = liveSessionEntry === undefined ? undefined : setInterval(() => liveSessionEntry.update({ sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, mailboxAddress: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, state: turnInFlight ? "working" : "idle", costUsd: sessionCost.usd, costPriced: sessionCost.priced }), 1000); liveSessionTimer?.unref?.(); // the live view (`omega sessions --live`)
+  let stopChatMailboxPolling: (() => void) | undefined;
+  if (!oneShot && !json) {
+    stopChatMailboxPolling = chatMailbox.start((message) => {
+      if (!stopping) writeOut(io, `\n${formatChatMailboxMessage(message)}\n`);
+    });
+  }
   // The full-screen controller already routes these events. Classic line mode and one-shot/headless
   // launches use the same router, while JSON keeps OSC-9/title bytes off stdout.
   const lineNotifySettingsStore = fileNotifySettingsStore(notifySettingsFilePath(io.env ?? process.env));
@@ -1797,6 +1823,7 @@ async function runChatCommand(
     const target = json || !isTty || !isChatOutputTty(io) ? process.stderr : (io.stdout ?? process.stdout);
     target.write(sequence);
   };
+  const lineRemoteLaneEventRelay = createRemoteLaneEventRelayFromEnv(io.env ?? process.env);
   const lineNotifyRouter = createNotifyRouter({
     loadSettings: () => lineNotifySettingsStore.load(),
     env: io.env ?? process.env,
@@ -1807,6 +1834,12 @@ async function runChatCommand(
   const notifyLine = (event: TuiNotifyEvent): void => {
     lineNotifyTitlePending = lineNotifyRouter(event)?.title !== undefined;
   };
+  const lineRemoteLaneEventRelayHandle = lineRemoteLaneEventRelay?.start((event) => {
+    notifyLine(remoteLaneEventToNotifyEvent(event));
+    writeOut(io, json
+      ? `${JSON.stringify({ remoteLane: { protocol: REMOTE_LANE_EVENT_PROTOCOL, event } })}\n`
+      : `\n  ${formatRemoteLaneEvent(event)}\n`);
+  });
   const sentinelTokenBudget = numericValueAfter(cfgArgs, "--token-budget");
   const sentinelCostBudgetUsd = numericValueAfter(cfgArgs, "--cost-budget-usd");
   const sentinel = new ChatSentinel({
@@ -1855,12 +1888,24 @@ async function runChatCommand(
     declinedWritePaths: operatorState.declinedWritePaths,
     permissionMode: () => operatorState.permissionMode,
     browserAutonomy: () => operatorState.browserAutonomy,
+    backgroundLaneVerify: () => operatorState.backgroundLaneVerify === true,
+    piiMaskingEnabled: () => operatorState.piiMasking === true,
     // The policy object the session's browser tools were built with, so the lanes attest what the tools enforce.
     browserOriginPolicy: toolRuntime.browserOriginPolicy,
     maxRetries,
     sleep,
     getSubagents,
     onLaneUsage: (usage) => sessionSpend.add(usage),
+    onTaskSettled: (event) => {
+      if (event.status === "cancelled" || event.status === "waiting") return;
+      const remoteLaneEvent = remoteLaneEventForSettlement({
+        laneId: event.task.id,
+        task: event.task.task,
+        status: event.status,
+        ...(event.task.error !== undefined ? { error: event.task.error } : {}),
+      }, io.env ?? process.env);
+      if (remoteLaneEvent !== undefined) void lineRemoteLaneEventRelay?.publish(remoteLaneEvent);
+    },
     ...(preActionAuthorizer !== undefined ? { preActionAuthorizer } : {})
   });
   const backgroundTasks = backgroundRuntime.tasks;
@@ -1924,6 +1969,7 @@ async function runChatCommand(
     projectId,
     ...(userId !== undefined ? { userId } : {}),
     sessionId,
+    mailbox: chatMailbox,
     config,
     browserOriginPolicy: toolRuntime.browserOriginPolicy,
     provider: reasoningProvider,
@@ -3316,21 +3362,15 @@ async function runChatCommand(
     const completedBackgroundMerge = turnBackgroundMerge ?? pendingBackgroundMerge;
     pendingBackgroundMerge = undefined;
     if (completedBackgroundMerge !== undefined) {
-      const receiptArtifact = await backgroundRuntime.recordMergeReceipt({
-        taskId: completedBackgroundMerge.taskId,
-        artifactId: completedBackgroundMerge.artifactId,
+      // `/merge-task all` carries one entry per applied lane; each lane gets its own receipt.
+      const { notices } = await recordChatBackgroundMergeReceipts({
+        runtime: backgroundRuntime,
+        merge: completedBackgroundMerge,
         turn,
         deltas: editUndoStack.slice(completedBackgroundMerge.editStackStart)
       });
-      if (receiptArtifact !== undefined) {
-        if (!json) {
-          const latestReceipt = receiptArtifact.mergeReceipts?.at(-1);
-          const editCount = latestReceipt?.edits.length ?? 0;
-          writeOut(
-            io,
-            `  merge receipt: ${latestReceipt?.id ?? "recorded"} · ${latestReceipt?.status ?? "recorded"} · ${editCount} file edit${editCount === 1 ? "" : "s"}\n`
-          );
-        }
+      if (!json) {
+        for (const notice of notices) writeOut(io, `  ${notice}\n`);
       }
     }
     // Settle-time capture under the SAME per-result identity the tool-boundary capture used, so
@@ -3490,7 +3530,8 @@ async function runChatCommand(
     }
     throw error;
   } finally {
-    inputCoordinator.close(); if (liveSessionTimer !== undefined) clearInterval(liveSessionTimer); liveSessionEntry?.close();
+    stopChatMailboxPolling?.();
+    inputCoordinator.close(); lineRemoteLaneEventRelayHandle?.stop(); if (liveSessionTimer !== undefined) clearInterval(liveSessionTimer); liveSessionEntry?.close();
     finishLegacySignalTurn?.();
     // Society hang-on-exit (2026-08-05 live audit case 2f): background society lanes outlive the
     // settled turn, and this line-mode exit never closed the runtime — an in-flight lane request
@@ -3629,6 +3670,7 @@ function createCapturingTraceSink(
 
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
 import { registerLiveSession } from "./chat/live-sessions.js";
+import { createChatMailbox, formatChatMailboxMessage } from "./chat/chat-mailbox.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
 import { chatWorktreeArg, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
 

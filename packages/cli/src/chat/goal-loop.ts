@@ -70,6 +70,10 @@ export interface GoalLoopSettleInput {
   /** Caller-captured identity of this turn's output; a mismatched receipt cannot certify this goal. */
   readonly currentRunId?: string | undefined;
   readonly runOutput?: { readonly id: string; readonly metadata?: Readonly<Record<string, unknown>> } | undefined;
+  /** Result of the configured repository gates for this iteration; absent keeps legacy adversarial verification. */
+  readonly verificationPassed?: boolean;
+  /** True when the configured gates could not run because a file defining them changed: the loop stops as blocked. */
+  readonly verificationRefused?: boolean;
 }
 
 export interface GoalLoopSnapshot {
@@ -361,7 +365,7 @@ export function createGoalLoop(): GoalLoop {
       // Provider-reported delta since the loop started; never negative (a reset/echo backend ⇒ 0).
       s.tokensSpent = Math.max(previousSpent, input.tokensNow - s.tokensBaseline);
       const tokensThisIteration = Math.max(0, s.tokensSpent - previousSpent);
-      let outcome = input.turnFailed ? "continue" : detectGoalOutcome(input.assistantText);
+      let outcome = input.turnFailed ? "continue" : input.verificationRefused === true ? "blocked" : detectGoalOutcome(input.assistantText);
       if (outcome === "met") {
         const output = input.runOutput;
         const receipt = output?.metadata?.adversarialVerification;
@@ -369,7 +373,12 @@ export function createGoalLoop(): GoalLoop {
         const verified = receipt !== null && typeof receipt === "object" && !Array.isArray(receipt)
           && Object.hasOwn(fields, "status") && fields.status === "verified"
           && Object.hasOwn(fields, "mode") && (fields.mode === "injected" || fields.mode === "executed_spec");
-        outcome = output !== undefined && output.id !== input.currentRunId ? "continue"
+        const correlated = output === undefined
+          ? input.currentRunId === undefined
+          : output.id === input.currentRunId;
+        outcome = !correlated ? "continue"
+          : input.verificationPassed === false ? "continue"
+          : input.verificationPassed === true ? "met"
           : receipt === undefined ? "unverified" : verified ? "met" : "continue";
       }
       const reason = decideGoalStop({

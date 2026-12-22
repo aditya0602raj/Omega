@@ -48,6 +48,7 @@ function statePriority(state: ContinuationNodeTaskState): number {
     case "done":
       return 5;
     case "running":
+    case "waiting":
       return 4;
     case "failed":
       return 3;
@@ -65,6 +66,7 @@ function dependencyBlocker(
   for (const dependency of node.dependsOn) {
     const state = states.get(dependency);
     if (state?.status === "done") {
+      if (state.mergeInPart === true) return "waiting_on_dependencies";
       continue;
     }
     if (

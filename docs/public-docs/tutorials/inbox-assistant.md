@@ -545,7 +545,7 @@ The test also delivers Ana's reply a second time: it is refused, and afterwards 
 
 <details><summary>Source</summary>
 
-The wait step and its key: `packages/core/src/workflow.ts:3936-3985`. `"latest"` picks the newest checkpoint that has steps left to run: `packages/core/src/workflow-runs.ts:891-907`. Continuing a record: `packages/core/src/workflow-run-lineage.ts:130-177`. The tests, including one that hands the draft to step 3's `reply` and finds the send waiting: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+The wait step and its key: `packages/core/src/workflow.ts:3958-4007`. `"latest"` picks the newest checkpoint that has steps left to run: `packages/core/src/workflow-runs.ts:891-907`. Continuing a record: `packages/core/src/workflow-run-lineage.ts:130-177`. The tests, including one that hands the draft to step 3's `reply` and finds the send waiting: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 
@@ -655,7 +655,7 @@ The CLI bridge starts only servers that could provide a tool the spec names, and
 
 <details><summary>Source</summary>
 
-Why the catalog has no Gmail recipe: `packages/cli/src/chat/connectors.ts:252-261`; the test checks that the command writes exactly the entry above and that the catalog lists none. `omega mcp add`: `packages/cli/src/mcp-command.ts:162-236`. The chat imports a server with its trust setting (`packages/cli/src/chat/mcp-bridge.ts:535-539`), and an untrusted server's tools get risk `high`, `destructive` and `openWorld` (`packages/core/src/mcp.ts:4469-4512`). The chat grades a tool that is not a shell command from those annotations (`packages/cli/src/chat/approval-gate.ts:1374-1420`) and asks before a high-risk call (`packages/cli/src/chat/approval-gate.ts:1264-1363`). `full-access` approves them before that (`packages/cli/src/chat/approval-gate.ts:696-713`), and `/mode full-access` switches to it (`packages/cli/src/chat/command-palette.ts:197`).
+Why the catalog has no Gmail recipe: `packages/cli/src/chat/connectors.ts:252-261`; the test checks that the command writes exactly the entry above and that the catalog lists none. `omega mcp add`: `packages/cli/src/mcp-command.ts:163-237`. The chat imports a server with its trust setting (`packages/cli/src/chat/mcp-bridge.ts:548-552`), and an untrusted server's tools get risk `high`, `destructive` and `openWorld` (`packages/core/src/mcp.ts:4469-4512`). The chat grades a tool that is not a shell command from those annotations (`packages/cli/src/chat/approval-gate.ts:1376-1422`) and asks before a high-risk call (`packages/cli/src/chat/approval-gate.ts:1265-1365`). `full-access` approves them before that (`packages/cli/src/chat/approval-gate.ts:696-713`), and `/mode full-access` switches to it (`packages/cli/src/chat/command-palette.ts:197`).
 
 </details>
 

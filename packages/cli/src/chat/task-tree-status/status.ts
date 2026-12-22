@@ -32,8 +32,12 @@ export function inspectTaskTreeStatus(input: {
   const nodes = input.dispatch.nodes.map((node) => {
     const status = statusNode(node, evidence);
     const task = input.tasks.find((task) => task.id === status.taskId);
-    return task !== undefined && taskTreeBackgroundRetryEligible(task)
-      ? { ...status, backgroundRetryEligible: true } : status;
+    if (task === undefined) return status;
+    return {
+      ...status,
+      ...(task.childStatus !== undefined ? { childStatus: task.childStatus } : {}),
+      ...(taskTreeBackgroundRetryEligible(task) ? { backgroundRetryEligible: true } : {}),
+    };
   });
   const counts = statusCounts(nodes);
   const laneMix = workflowTaskTreeLaneMixFromNodes(input.dispatch.nodes);
@@ -60,7 +64,7 @@ export function inspectTaskTreeStatus(input: {
       node.state === "stale" ||
       node.state === "cancelled"
     ),
-    waitingNodes: nodes.filter((node) => node.state === "waiting"),
+    waitingNodes: nodes.filter((node) => node.state === "waiting" || node.childStatus?.state === "waiting_for_input"),
     mergePendingNodes: nodes.filter((node) => node.state === "merge_pending"),
   };
 }
@@ -183,7 +187,9 @@ function reasonForEvidenceState(
     // landed deliverable. Name that distinctly so operators and receipts stay honest.
     return evidence.worktreeUnavailableReason !== undefined
       ? "artifact_only_pending_merge"
-      : "merge_review_required";
+      : evidence.mergeReceiptStatus === "applied_in_part"
+        ? "merge_applied_in_part"
+        : "merge_review_required";
   }
   return reasonForEvidenceStatus(evidence.status);
 }
@@ -193,6 +199,7 @@ function reasonForEvidenceStatus(status: ChatBackgroundTaskStatus): string {
     case "done":
       return "evidence_done";
     case "running":
+    case "waiting":
       return "already_running";
     case "failed":
       return "already_failed";
