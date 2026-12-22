@@ -89,7 +89,7 @@ function markLastText(messages: JsonValue[], system: boolean): void {
  * also accepts it on function-tool entries, not inside the function or its parameters. Gemini uses only the last normal message breakpoint.
  */
 export function withOpenRouterCacheBreakpoints(postUrl: string, request: ModelRequest, body: JsonObject): JsonObject {
-  if (!Object.hasOwn(request, "promptCache")) return body;
+  // A request with no promptCache still gets the Anthropic default (openRouterAnthropicDefaultBreakpoints, at the end).
   const url = URL.parse(postUrl);
   if (url?.origin !== "https://openrouter.ai" || url.pathname !== "/api/v1/chat/completions") return body;
 
@@ -104,7 +104,7 @@ export function withOpenRouterCacheBreakpoints(postUrl: string, request: ModelRe
     lastMessageOnly = true;
   }
 
-  const points = promptCacheBreakpoints(request);
+  const points = promptCacheBreakpoints(request) ?? (lastMessageOnly ? undefined : openRouterAnthropicDefaultBreakpoints(request));
   if (!points?.length) return body;
   const agent = Object.hasOwn(request, "agent") ? ownField(request, "agent") : undefined;
   if (agent && ownField(agent, "promptCaching") === false) return body;
@@ -173,4 +173,17 @@ export function chatCompletionsPromptCacheKeyField(
 ): JsonObject {
   if (promptCacheKeyUnsupported || isGoogleGeminiOpenAiCompatibleUrl(postUrl)) return {};
   return promptCacheKeyField(request);
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * The breakpoints a direct OpenRouter request gets when every model on the wire is `anthropic/*` and the request names
+ * none: the native Anthropic provider's default, the last system text, the last function tool and the last message (at
+ * most three markers, under Anthropic's limit of four). Like that default it marks only a request that holds an assistant
+ * turn or offers tools (an agent loop), so a single tool-less call never pays for a cache write. A caller's own
+ * `promptCache.breakpoints` replace it (`[]` sends none), and `agent.promptCaching: false` turns it off.
+ */
+function openRouterAnthropicDefaultBreakpoints(request: ModelRequest): NonNullable<ModelRequest["promptCache"]>["breakpoints"] {
+  const agentLoop = request.messages.some((message) => message.role === "assistant") || (request.tools?.length ?? 0) > 0;
+  return agentLoop ? ["system", "tools", "lastMessage"] : undefined;
 }
