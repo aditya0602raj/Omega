@@ -218,14 +218,14 @@ Two kinds of approval outlive one card. `/approve <prefix>`, or "for this sessio
 
 
 
-- They never cover a `shell` line, which bash can chain and redirect. Prefixes apply to `terminal_exec`; other tools match their exact call.
+- They never cover a `shell` line, which bash can chain and redirect. Prefixes apply to `terminal_exec`; other tools match their exact call, except a web-fetch `session` answer (whole host).
 - A saved rule matches the exact command: `npm install` does not cover `npm install other-pkg`.
 - Neither covers a line the sandbox could not check in advance, and neither lifts `plan`, the sandbox or the destructive-shape checks.
 - A rules file is HMAC-chained with a key under your Omega home, not in the workspace. A rules file committed to a repository does not validate, so it cannot unlock anything on your machine.
 
 <details><summary>Source</summary>
 
-Session prefixes and saved rules, and why a `shell` line never consults them: `packages/cli/src/chat/approval-gate.ts:825-839`, `:878-891` and `:1168-1205`; a non-shell tool's exact-call session answer and saved rule: `packages/cli/src/chat/approval-gate.ts:2542-2572`. The rule store, its key and its fail-closed checks: `packages/cli/src/chat/approval-rules.ts:8-25`.
+Session prefixes and saved rules, and why a `shell` line never consults them: `packages/cli/src/chat/approval-gate.ts:825-839`, `:878-891` and `:1168-1205`; a non-shell tool's exact-call session answer and saved rule: `packages/cli/src/chat/approval-gate.ts:2542-2572`, keyed by tool and arguments at `packages/cli/src/chat/approval-gate.ts:2886-2894`; a web-fetch `session` answer allows the host: `packages/cli/src/chat/approval-gate.ts:1281-1300`. The rule store, its key and its fail-closed checks: `packages/cli/src/chat/approval-rules.ts:8-25`.
 
 </details>
 
@@ -368,7 +368,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:72-94`, `:744-762`, 
 >
 >   The full-screen society recap and the line-mode `run_task_tree_society`, `advance_task_tree`, `drive_task_tree` and `run_task_tree` cards say so, and why.
 >
-> - A shell line that matches no risk pattern runs on its own outside `plan`, and so do Git overwrites such as `git checkout <path>` and `git branch -f`.
+> - In a trusted directory, an unflagged low-risk shell line runs on its own outside `plan`, and so do Git overwrites such as `git checkout <path>` and `git branch -f`.
 >
 > - Past a budget in chat (`--cost-budget-usd`, `--token-budget`), no further society member starts (a running member finishes) and the budget does not stop the lead's turn; a `delegate_to_society` call, `plan_task_tree` and `wide_research` are neither counted nor stopped by them.
 >
@@ -378,7 +378,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:72-94`, `:744-762`, 
 >
 <details><summary>Source</summary>
 
-Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:318-335`. Lines that match no pattern count as low and run on their own outside `plan`: `packages/cli/src/chat/approval-gate.ts:991-996`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:56-75` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
+Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:318-335`. Lines that match no pattern count as low (`packages/core/src/worker-command-approval.ts:179-190`) and run on their own only in a trusted directory with no safety-net flag (`packages/cli/src/chat/approval-gate.ts:1145-1162`), never in `plan` (`packages/cli/src/chat/approval-gate.ts:531-534`). The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:56-75` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
 
 </details>
 
