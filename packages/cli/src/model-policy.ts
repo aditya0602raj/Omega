@@ -82,7 +82,10 @@ export function servedModelRefusal(
     if (sent === undefined) return modelRefusal(env, id);
     if (vendor === undefined) return modelRefusal(env, sent, route?.providerId);
     const refusal = modelRefusal(env, id);
-    return refusal ?? (id.endsWith(sent) ? undefined : modelRefusal(env, sent, route?.providerId ?? vendor));
+    return (
+      refusal ??
+      (id.endsWith(sent) ? undefined : modelRefusal(env, sent, route?.providerId ?? vendor))
+    );
   };
 }
 

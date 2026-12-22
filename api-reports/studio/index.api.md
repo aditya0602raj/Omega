@@ -25,6 +25,7 @@ import { JsonObject as JsonObject_2 } from '@omega/studio-protocol';
 import { JsonValue } from '@omega/studio-protocol';
 import type { JsonValue as JsonValue_2 } from '@omega/core';
 import { MemoryStore } from '@omega/core';
+import type { ModelProvider } from '@omega/core';
 import { normalizeStudioOrigin } from '@omega/studio-protocol';
 import { OmegaWorkflowLike } from '@omega/core';
 import { OmegaWorkflowResumeOptions } from '@omega/core';
@@ -2788,6 +2789,9 @@ export class StudioMaskKeyError extends Error {
     constructor();
 }
 
+// @public
+export type StudioModelRefusal = (model: StudioServedModel) => string | undefined;
+
 // @public (undocumented)
 interface StudioObservationOptions {
     // (undocumented)
@@ -3745,6 +3749,9 @@ export function studioSchemaFingerprint(): Promise<{
     readonly fingerprint: string;
 }>;
 
+// @public
+export type StudioServedModel = Pick<ModelProvider, "id" | "requestModel" | "route">;
+
 // @public (undocumented)
 export interface StudioServerHandle {
     readonly allowedOrigins: readonly string[];
@@ -4302,6 +4309,7 @@ export interface StudioWorkerHostOptions {
     // (undocumented)
     readonly graceMs?: number;
     readonly inspectPort?: number;
+    readonly modelRefusal?: StudioModelRefusal;
     readonly observation?: StudioObservationOptions;
     readonly pythonDebug?: {
         readonly port: number;

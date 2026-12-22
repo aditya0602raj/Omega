@@ -133,7 +133,10 @@ const PLACES: Readonly<Record<string, Place>> = {
 
 /** Where a package the CLI depends on turns a model choice into a provider, and what checks it for a CLI command. */
 const ELSEWHERE: Readonly<Record<string, readonly [uses: number, check: string]>> = {
-  "agent-harness/src/agent/create-harness-agent.ts > createHarnessAgent": [1, "no command calls it"],
+  "agent-harness/src/agent/create-harness-agent.ts > createHarnessAgent": [
+    1,
+    "no command calls it",
+  ],
   "agent-harness/src/agent/provider.ts > createVertexMaasProvider": [1, "resolveModelProvider's"],
   "agent-harness/src/agent/provider.ts > createVertexProvider": [1, "resolveModelProvider's"],
   "agent-harness/src/agent/provider.ts > resolveModelProvider": [1, "cli-main.ts > main (agents)"],
@@ -314,9 +317,7 @@ describe("every place that turns a model choice into a provider", () => {
     const files = Object.keys(dependencies)
       .filter((name) => name.startsWith("@omega/") && name !== "@omega/core")
       .map((name) => `${name.slice("@omega/".length)}/src`)
-      .flatMap((folder) =>
-        sources(path.join(PACKAGES, folder)).map((file) => `${folder}/${file}`),
-      )
+      .flatMap((folder) => sources(path.join(PACKAGES, folder)).map((file) => `${folder}/${file}`))
       .map((file) => readSource(file, PACKAGES));
     const found = [...builderUses(new Set(), files)].map(([key, { uses }]) => [key, uses]);
     expect(Object.fromEntries(found)).toEqual(

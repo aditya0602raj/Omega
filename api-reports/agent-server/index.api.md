@@ -28,6 +28,7 @@ import { StudioDeployPhase } from '@omega/studio-protocol';
 import { StudioDevStore } from '@omega/studio';
 import type { StudioEntryLoadError } from '@omega/studio-protocol';
 import type { StudioLangGraphCors } from '@omega/studio';
+import { StudioModelRefusal } from '@omega/studio';
 import { StudioProject } from '@omega/studio';
 import type { StudioRunControl } from '@omega/studio-protocol';
 import { StudioRunEventsOptions } from '@omega/studio';
@@ -114,6 +115,7 @@ export interface AgentServerOptions {
     readonly managedRuntime?: ManagedRuntimeOptions;
     readonly maxConcurrentRuns?: number | false;
     readonly memoryDreaming?: ServeMemoryDreamingOptions;
+    readonly modelRefusal?: StudioModelRefusal;
     readonly outputTruncation?: number | false;
     readonly overloadRetryAfterSeconds?: number;
     // (undocumented)
