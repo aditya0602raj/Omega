@@ -957,6 +957,8 @@ async function applyChange(root: string, relative: string, change: MemberChange,
     if (after.kind === "file" && (await readFileHash(temporary)).sha256 !== after.sha256) throw new Error(COPY_CHANGED);
     const current = await readEntry(destination);
     if (!sameEntry(current, before)) throw new Error("it changed in the work directory while the new version was written");
+    // Its folder must still be the project's own when the file goes in.
+    if (!(await ensureRealParents(root, relative, false))) throw new Error("its folder is gone");
     const folder = current?.kind === "directory";
     if (current !== undefined && folder !== (after.kind === "directory")) await renameOverOtherKind(temporary, destination, folder);
     else await rename(temporary, destination);

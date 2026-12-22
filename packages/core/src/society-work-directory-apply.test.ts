@@ -15,6 +15,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  renameSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -498,6 +499,37 @@ describe.skipIf(process.getuid?.() === 0)("a dry run", () => {
   });
 });
 
+describe("a folder that is no longer part of the work directory", () => {
+  it.skipIf(process.platform === "win32").each([
+    ["a new file", undefined],
+    ["a changed file", "the original\n"],
+  ])("does not get %s", async (_what, before) => {
+    const outside = join(base, "outside");
+    mkdirSync(outside);
+    mkdirSync(join(work, "p"));
+    if (before !== undefined) {
+      writeFileSync(join(work, "p", "b.txt"), before);
+      writeFileSync(join(outside, "b.txt"), before);
+    }
+    const outcome = await merge(
+      (copy) => writeFileSync(join(copy, "p", "b.txt"), "the new version\n"),
+      {
+        temporary: () => {
+          renameSync(join(work, "p"), join(work, "moved"));
+          symlinkSync(outside, join(work, "p"));
+        },
+      },
+    );
+    expect(outcome.merged).toEqual([]);
+    expect(outcome.failed).toEqual([
+      { path: "p/b.txt", reason: "p is not a directory in the work directory" },
+    ]);
+    for (const folder of [outside, join(work, "moved")])
+      expect(
+        readdirSync(folder).map((name) => [name, readFileSync(join(folder, name), "utf8")]),
+      ).toEqual(before === undefined ? [] : [["b.txt", before]]);
+  });
+});
 describe("removing a copy", () => {
   it.skipIf(process.getuid?.() === 0)(
     "removes its read-only folders and never touches what a link in it names",
