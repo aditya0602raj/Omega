@@ -68,18 +68,21 @@ export function resolvedModelRefusal(
 
 /**
  * The check a server is given for the models it serves (`omega serve`, `omega dev`, `omega acp`): it reads the policy
- * at each call, so a rule that changes applies while the server runs. An id such as `openai:gpt-5` names its vendor;
- * a provider that says it requests another model than its id is judged by the model it requests.
+ * at each call, so a rule that changes applies while the server runs. An id that names its vendor (`openai:gpt-5`) is
+ * judged as `omega run` judges it, and a provider that requests another model than its id is judged by that one too.
  */
 export function servedModelRefusal(
   env: PolicyEnv,
 ): (served: Pick<ModelProvider, "id" | "requestModel" | "route">) => string | undefined {
   return ({ id, requestModel, route }) => {
     const sent = route?.modelId ?? requestModel;
-    const vendor = route?.providerId ?? /^\s*([^/:\s]+):/u.exec(id)?.[1];
+    const vendor = /^\s*([^/:\s]+):/u.exec(id)?.[1];
     // `omega acp` gives the endpoint in OMEGA_MODEL_BASE_URL this name; a rule calls it the gateway.
     if (vendor === "omega-acp") return modelRefusal(env, sent ?? id, "gateway");
-    return modelRefusal(env, sent === undefined || id.endsWith(sent) ? id : sent, vendor);
+    if (sent === undefined) return modelRefusal(env, id);
+    if (vendor === undefined) return modelRefusal(env, sent, route?.providerId);
+    const refusal = modelRefusal(env, id);
+    return refusal ?? (id.endsWith(sent) ? undefined : modelRefusal(env, sent, route?.providerId ?? vendor));
   };
 }
 

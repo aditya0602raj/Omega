@@ -242,7 +242,12 @@ describe("the check a server is given", () => {
     expect(refuses({ denylist: ["openai:*"] }, { id: "openai:gpt-5" })).toBe(true);
     expect(refuses({ allowlist: ["openai:*"] }, { id: "openai:gpt-5" })).toBe(false);
     expect(refuses({ denylist: ["gpt-5"] }, { id: "house", requestModel: "gpt-5" })).toBe(true);
-    const route = { providerId: "openai", modelId: "gpt-5" };
+    const alias = { id: "openai:gpt-5", requestModel: "gpt-5-snapshot" };
+    expect(refuses({ denylist: ["openai:gpt-5"] }, alias)).toBe(true);
+    expect(refuses({ denylist: ["gpt-5-snapshot"] }, alias)).toBe(true);
+    expect(refuses({ allowlist: ["gpt-5*"] }, alias)).toBe(false);
+    expect(refuses({ allowlist: ["gpt-5"] }, { id: "house", requestModel: "gpt-5" })).toBe(false);
+    const route = { providerId: "openai", modelId: "gpt-5", endpointId: "e" };
     expect(refuses({ denylist: ["openai:gpt-5"] }, { id: "house", route })).toBe(true);
     expect(refuses({ allowlist: ["house"] }, { id: "house" })).toBe(false);
   });
