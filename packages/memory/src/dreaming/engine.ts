@@ -2943,7 +2943,7 @@ export class DreamingEngine {
           priorStateSha256,
           postDreamStateSha256,
           ...(priorFileSha256 !== undefined ? { priorFileSha256 } : {}),
-          ...(storeFilePath !== undefined ? { storeFilePath } : {}),
+          ...(storeFilePath !== undefined ? { storeFilePath: await resolveStorePath(storeFilePath) } : {}), // links resolved, so the project's other names match it too
           priorRecords: deltaPriorRecords,
           addedRecordIds,
           updatedRecordIds: [...updatedRecordIds],
@@ -3044,7 +3044,7 @@ export class DreamingEngine {
 
     const clock = options.now ?? nowIso;
     const restoredAt = clock();
-    const storeFilePath = receipt.undo.storeFilePath ?? this.storeFilePath;
+    const { storeFilePath, resolvedPath } = await rollbackFile(this.storeFilePath, this.store, receipt); // the file of the store that is open
     const lock = await acquireSingleFlightLock(
       this.store,
       `rollback:${dreamId}`,
@@ -3263,7 +3263,7 @@ export class DreamingEngine {
                   }
                   const skippedConcurrentSentinel = Symbol("rollbackFileChanged");
                   try {
-                    await writeFileExclusively(storeFilePath, async () => {
+                    await writeFileExclusively(storeFilePath, async () => { if ((await resolveStorePath(storeFilePath)) !== resolvedPath) throw new DreamingError("DREAM_NOT_REVERSIBLE", "The memory file is no longer where it was when the rollback started; it was not written.", { dreamId });
                       if (expectedPostRestoreBytes !== undefined) {
                         const currentOnDisk = await readStoreDocument(storeFilePath);
                         if (Buffer.compare(currentOnDisk, expectedPostRestoreBytes) !== 0) {
@@ -3602,3 +3602,24 @@ async function readStoreDocument(storeFilePath: string): Promise<Buffer> {
   return (await readStoreFileDescriptor(await resolveStorePath(storeFilePath), { allowHardlink: true })).bytes;
 }
 import { readStoreFileDescriptor } from "../store-file-read.js"; // at the end of the file so that no line above it moves
+/**
+ * The memory file a rollback of `receipt` works on, and where it is now: the file `opened` with the store, the same one a dream locks. The
+ * receipt has to match it; otherwise the rollback is refused before anything is locked, read or written.
+ */
+async function rollbackFile(
+  opened: string | undefined,
+  store: MemoryStore,
+  receipt: DreamReceipt
+): Promise<{ readonly storeFilePath: string | undefined; readonly resolvedPath: string | undefined }> {
+  const resolvedPath = opened === undefined ? undefined : await resolveStorePath(opened);
+  const named: unknown = receipt.undo?.storeFilePath;
+  if (named !== undefined) {
+    const own = opened === undefined ? [] : [opened, resolvedPath, storeBackingPath(store)];
+    if (typeof named !== "string" || !own.includes(path.resolve(named))) {
+      throw new DreamingError("DREAM_NOT_REVERSIBLE", `Dream "${receipt.dreamId}" was not rolled back: its receipt does not match the memory file that is open. Nothing was changed.`, {
+        dreamId: receipt.dreamId
+      });
+    }
+  }
+  return { storeFilePath: opened, resolvedPath };
+}
