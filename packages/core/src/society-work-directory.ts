@@ -916,8 +916,8 @@ async function renameOverOtherKind(temporary: string, destination: string, folde
  * `before` there. The new version is made under a temporary name in the same directory, a file is checked against the
  * sha256 it was read with, and only then is it renamed into place: until that rename the work directory keeps what it
  * had. No rename puts a folder over a file, or a file over a folder, so there the old one is moved aside, and put back
- * when the rename fails. A process killed between those two steps leaves nothing at the path, and the old file or
- * empty folder beside it under its temporary name.
+ * when the rename fails (or kept aside and named, when it cannot be). A process killed between those two steps leaves
+ * nothing at the path, and both the old and the new one beside it under temporary names.
  */
 async function applyChange(root: string, relative: string, change: MemberChange, source: FileHandle | undefined,
   before: SocietyWorkDirectorySnapshotEntry | undefined): Promise<void> {

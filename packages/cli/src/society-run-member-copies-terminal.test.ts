@@ -405,6 +405,39 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
     expect(await filesIn()).toEqual(["alpha.txt", "beta.txt", "keep.txt"]);
   });
 
+  it.each(["fixed", "tree"])(
+    "a %s run whose limit passes after an approved file could not be applied is not a success",
+    async (route) => {
+      mkdirSync(path.join(workspace, "locked"));
+      let approved = false;
+      const at = terminal((card) => {
+        if (isEndCard(card)) {
+          approved = true;
+          chmodSync(path.join(workspace, "locked"), 0o555);
+        }
+        return "o";
+      });
+      const members = membersThatCall({
+        alpha: [write("alpha.txt", "alpha\n")],
+        beta: [write("locked/new.txt", "beta\n")],
+      });
+      const slowEnd: ModelProvider = {
+        ...members,
+        async generate(request) {
+          if (approved) await new Promise((resolve) => setTimeout(resolve, 9_000));
+          return members.generate(request);
+        },
+      };
+      const { code, report } = await run(slowEnd, at, ["--route", route, "--max-seconds", "8"]);
+      chmodSync(path.join(workspace, "locked"), 0o755);
+      expect(report.memberCopies.applied).toEqual(["alpha.txt"]);
+      expect(report).toMatchObject({
+        deliverable: false,
+        terminatedBy: "applied 1 file, but 1 file could not be applied",
+      });
+      expect(code).toBe(1);
+    },
+  );
   it("keeps the approved version when another member's write of the same file is declined", async () => {
     const at = terminal((card) =>
       card.includes("+ from beta") || card.includes("+from beta") ? "d" : "o",
