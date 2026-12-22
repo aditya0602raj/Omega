@@ -63,6 +63,12 @@ function typedLines(bytes: string): { readonly sent: readonly string[]; readonly
   return { sent, open: open.join("") };
 }
 
+/** What was typed before a card opened waits in the message box as one text, sent lines included: none of it goes out. */
+export function heldTyping(sent: readonly string[], open: string): EarlyTypingProps {
+  const draft = [...sent, open].join("\n").replace(/^\n+|\n+$/g, "");
+  return draft.trim().length > 0 ? { initialDraft: draft } : {};
+}
+
 /**
  * A line ended with Enter is sent as soon as the chat is ready, as it is when typed into the open
  * chat. Several lines of prose are most likely one paste: they wait in the message box as one text,
@@ -70,16 +76,16 @@ function typedLines(bytes: string): { readonly sent: readonly string[]; readonly
  */
 export function earlyTypingProps(bytes: string, cardOpens: boolean): EarlyTypingProps {
   const { sent, open } = typedLines(bytes);
+  if (cardOpens) return heldTyping(sent, open);
   let commands = 0;
-  while (!cardOpens && commands < sent.length && COMMAND_LINE.test(sent[commands]!)) commands += 1;
+  while (commands < sent.length && COMMAND_LINE.test(sent[commands]!)) commands += 1;
   const rest = sent.slice(commands);
-  const sendRest = !cardOpens && rest.filter((line) => line.trim().length > 0).length === 1;
+  const sendRest = rest.filter((line) => line.trim().length > 0).length === 1;
   const submits = (sendRest ? sent : sent.slice(0, commands)).filter(
     (line) => line.trim().length > 0,
   );
-  const draft = sendRest ? open : [...rest, open].join("\n").replace(/^\n+|\n+$/g, "");
   return {
-    ...(draft.trim().length > 0 ? { initialDraft: draft } : {}),
+    ...heldTyping(sendRest ? [] : rest, open),
     ...(submits.length > 0 ? { initialSubmits: submits.map((text) => ({ text })) } : {}),
   };
 }

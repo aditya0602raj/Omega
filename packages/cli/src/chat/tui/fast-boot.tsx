@@ -16,6 +16,7 @@ import { Branding } from "./components/Branding.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
 import { StatusBar } from "./components/StatusBar.js";
 import { TipsBar } from "./components/TipsBar.js";
+import { heldTyping } from "./early-typing.js";
 import { DEFAULT_MOTION_LEVEL, type MotionLevel } from "./motion.js";
 import {
   DEFAULT_TUI_THEME_NAME,
@@ -430,13 +431,19 @@ function BootableChatRoot({
     const CrashBoundary = prepared.CrashBoundaryComponent;
     const draftAtSwap = composerDraft.read();
     const submitsAtSwap = queuedRef.current;
+    // The chat opens on the trust card or on setup: as on the other launch path (early-typing.ts), what was sent before
+    // the card was on screen waits in the message box instead of going out when the card is answered.
+    const cardOpens =
+      prepared.appProps.trustCeremony !== undefined || prepared.appProps.onboarding === true;
+    const typed = cardOpens
+      ? heldTyping(submitsAtSwap.map((submit) => submit.text), draftAtSwap)
+      : {
+          ...(draftAtSwap.length > 0 ? { initialDraft: draftAtSwap } : {}),
+          ...(submitsAtSwap.length > 0 ? { initialSubmits: submitsAtSwap } : {}),
+        };
     return (
       <CrashBoundary onCrash={prepared.exitOnCrash}>
-        <ChatAppComp
-          {...prepared.appProps}
-          {...(draftAtSwap.length > 0 ? { initialDraft: draftAtSwap } : {})}
-          {...(submitsAtSwap.length > 0 ? { initialSubmits: submitsAtSwap } : {})}
-        />
+        <ChatAppComp {...prepared.appProps} {...typed} />
       </CrashBoundary>
     );
   }
