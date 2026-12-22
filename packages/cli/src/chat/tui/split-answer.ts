@@ -14,7 +14,8 @@ const ESC = "\u001b";
 const ANSWER = /^\u001b\[[?>][0-9;]*c/;
 /** The first part of one. No key starts with `ESC [ ?` or `ESC [ >`; `ESC` is a key, and `ESC [` is Alt+[. */
 const FIRST_PART = /^\u001b(?:\[(?:[?>][0-9;]*)?)?$/;
-const NO_KEY = /^\u001b\[[?>]/;
+/** A first part longer than `ESC [` is no key. */
+const isNoKey = (firstPart: string): boolean => firstPart.length > 2;
 /** Longer than any answer (xterm's, the longest known, has 36 characters). */
 const ANSWER_MAX = 64;
 /** How long the rest of an answer may take. It has left the terminal already: only the link is between the two. */
@@ -47,7 +48,7 @@ export function joinSplitAnswers(emitter: GuardableEmitter, asked: boolean): () 
   /** Nothing more belongs to the waiting part: keys are delivered, the first part of an answer is dropped. */
   const release = (): void => {
     clearTimeout(timer);
-    const keys = delivered === 0 && NO_KEY.test(part) ? "" : part.slice(delivered);
+    const keys = delivered === 0 && isNoKey(part) ? "" : part.slice(delivered);
     part = "";
     if (keys.length > 0) deliver(keys);
   };
@@ -79,7 +80,7 @@ export function joinSplitAnswers(emitter: GuardableEmitter, asked: boolean): () 
       }
       release();
     }
-    if (FIRST_PART.test(raw) && (NO_KEY.test(raw) || Date.now() < expectedUntil)) {
+    if (FIRST_PART.test(raw) && (isNoKey(raw) || Date.now() < expectedUntil)) {
       wait(raw, 0);
       return true;
     }
