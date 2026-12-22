@@ -32,7 +32,7 @@ Where an attached check does not reach:
 
 <details><summary>Source</summary>
 
-Agent guardrail checks are attached separately from the spec (`packages/core/src/framework.ts:3314-3327`). Stage selection and the built-in default stages: `packages/core/src/guardrails.ts:189-200`, `packages/core/src/guardrails.ts:235-251`. Tool stages: `packages/core/src/guardrails.ts:648-701` (the checks), `packages/core/src/runtime.ts:7751-7780` (call), `packages/core/src/runtime.ts:8568-8573` (result), `packages/core/src/runtime.ts:7504-7510` (journal replay); the stage union is `packages/core/src/types.ts:2704`. Input checks: `packages/core/src/runtime.ts:3059-3069`. Middleware precedes output checks (`packages/core/src/runtime.ts:6144-6158`, `packages/core/src/runtime.ts:9987-9991`). Hold selection and release: `packages/core/src/runtime.ts:5784-5787`, `packages/core/src/runtime.ts:10141-10142`. Segmented voice consumes arriving text and can fall back to returned text (`packages/core/src/voice-turn-sentences.ts:133-152`). A workflow fails a step whose agent run was blocked (`packages/core/src/workflow.ts:2721-2726`). Generated-agent defaults include the builtin `no-secrets` guardrail (`packages/core/src/builder.ts:360`, `packages/core/src/builder.ts:2457`).
+Agent guardrail checks are attached separately from the spec (`packages/core/src/framework.ts:3314-3327`). Stage selection and the built-in default stages: `packages/core/src/guardrails.ts:189-200`, `packages/core/src/guardrails.ts:235-251`. Tool stages: `packages/core/src/guardrails.ts:648-701` (the checks), `packages/core/src/runtime.ts:7782-7811` (call), `packages/core/src/runtime.ts:8607-8612` (result), `packages/core/src/runtime.ts:7535-7541` (journal replay); the stage union is `packages/core/src/types.ts:2704`. Input checks: `packages/core/src/runtime.ts:3090-3100`. Middleware precedes output checks (`packages/core/src/runtime.ts:6175-6189`, `packages/core/src/runtime.ts:10042-10046`). Hold selection and release: `packages/core/src/runtime.ts:5815-5818`, `packages/core/src/runtime.ts:10196-10197`. Segmented voice consumes arriving text and can fall back to returned text (`packages/core/src/voice-turn-sentences.ts:133-152`). A workflow fails a step whose agent run was blocked (`packages/core/src/workflow.ts:2721-2726`). Generated-agent defaults include the builtin `no-secrets` guardrail (`packages/core/src/builder.ts:360`, `packages/core/src/builder.ts:2457`).
 
 </details>
 
@@ -43,7 +43,7 @@ Agent guardrail checks are attached separately from the spec (`packages/core/src
 
 <details><summary>Source</summary>
 
-`omega run` passes the policy file as the runtime's `routePolicyStore` (`packages/cli/src/cli-main.ts:1531`, `packages/cli/src/run-route-policy.ts:4-8`). The runtime applies the newest promoted policy only when it has one (`packages/core/src/runtime.ts:2531-2563`).
+`omega run` passes the policy file as the runtime's `routePolicyStore` (`packages/cli/src/cli-main.ts:1534`, `packages/cli/src/run-route-policy.ts:4-8`). The runtime applies the newest promoted policy only when it has one (`packages/core/src/runtime.ts:2562-2594`).
 
 </details>
 
@@ -73,7 +73,7 @@ The key and network error lines of the CLI and the library end with a link to a 
 
 <details><summary>Source</summary>
 
-An `output` on an agent adds the contract to its instructions (`packages/core/src/framework.ts:3282-3294`, `packages/core/src/framework.ts:5468-5475`), and each model request of such an agent carries the schema as `responseFormat` (`packages/core/src/runtime.ts:5428`, `packages/core/src/structured-output-native.ts:31-35`). Only `runJson` parses and checks the reply (`packages/core/src/framework.ts:2216-2230`, `packages/core/src/framework.ts:5272-5306`).
+An `output` on an agent adds the contract to its instructions (`packages/core/src/framework.ts:3282-3294`, `packages/core/src/framework.ts:5468-5475`), and each model request of such an agent carries the schema as `responseFormat` (`packages/core/src/runtime.ts:5459`, `packages/core/src/structured-output-native.ts:31-35`). Only `runJson` parses and checks the reply (`packages/core/src/framework.ts:2216-2230`, `packages/core/src/framework.ts:5272-5306`).
 
 </details>
 
@@ -110,7 +110,7 @@ The toolkit from `createFullAccessAgentToolkit()` defaults to `fullAccess: true`
 
 <details><summary>Source</summary>
 
-`fullAccess` defaults to on (`packages/core/src/agent-toolkit.ts:216`). In that profile both tools carry `approval: never` (`packages/core/src/agent-toolkit.ts:151-160`, `packages/core/src/agent-toolkit.ts:260-261`). A composite carries the strictest approval policy of its tools (`packages/core/src/attached-tool-annotations.ts:78-101`) and sends each step through the run's checks, approval among them (`packages/core/src/agent-toolkit-compose.ts:41-75`, `packages/core/src/nested-tool-call.ts:168-293`); with `fullAccess: false`, forged tools get an `always` policy unless `forgedToolApproval` says otherwise (`packages/core/src/agent-toolkit.ts:239-248`).
+`fullAccess` defaults to on (`packages/core/src/agent-toolkit.ts:216`). In that profile both tools carry `approval: never` (`packages/core/src/agent-toolkit.ts:151-160`, `packages/core/src/agent-toolkit.ts:260-261`). A composite carries the strictest approval policy of its tools (`packages/core/src/attached-tool-annotations.ts:78-101`) and sends each step through the run's checks, approval among them (`packages/core/src/agent-toolkit-compose.ts:41-75`, `packages/core/src/nested-tool-call.ts:178-310`); with `fullAccess: false`, forged tools get an `always` policy unless `forgedToolApproval` says otherwise (`packages/core/src/agent-toolkit.ts:239-248`).
 
 </details>
 
@@ -125,7 +125,7 @@ Masking is by shape and by name, so it has a limit. It catches known key shapes 
 
 The assigned-value detector and its entropy rules are in `packages/memory/src/guards/secret-scan.ts`.
 
-With `redactToolResultSecrets: false`, a successful result goes into the tool message after the tool's projection (`packages/core/src/runtime.ts:8984-8987`, `packages/core/src/runtime.ts:7851-7853`, `packages/core/src/runtime.ts:10830-10832`).
+With `redactToolResultSecrets: false`, a successful result goes into the tool message after the tool's projection (`packages/core/src/runtime.ts:9039-9042`, `packages/core/src/runtime.ts:7882-7884`, `packages/core/src/runtime.ts:10885-10887`).
 
 </details>
 
@@ -137,7 +137,7 @@ With `redactToolResultSecrets: false`, a successful result goes into the tool me
 
 <details><summary>Source</summary>
 
-Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:670-688`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:16-195`), called from `packages/cli/src/cli-main.ts:1529` and `packages/cli/src/cli-main.ts:5924`.
+Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:901-919`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:16-195`), called from `packages/cli/src/cli-main.ts:1532` and `packages/cli/src/cli-main.ts:5972`.
 
 </details>
 
@@ -171,7 +171,7 @@ An `approveTool` handler can answer a gated call without running the tool: it re
 
 <details><summary>Source</summary>
 
-`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:8166-8196`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:10982-10990`).
+`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:8197-8227`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:11037-11045`).
 
 </details>
 
@@ -300,7 +300,7 @@ A `global` record is visible to every identity that names no different owner, wo
 
 <details><summary>Source</summary>
 
-The contract takes the identity on both calls (`packages/memory/src/stores/memory.ts:277-286`), and every store in `@omega/memory` and `@omega/core` applies it through `packages/memory/src/stores/memory-tenant-gate.ts:44-410`; the in-memory store does so at `packages/memory/src/stores/memory.ts:3661-3707`. The runtime and chat pass the identity on their own calls (`packages/core/src/contexts.ts:4121-4149`, `packages/core/src/runtime.ts:11720`, `packages/cli/src/chat/memory-transparency-surface.ts:815`, `packages/cli/src/chat/project-init-surface.ts:677`, `packages/cli/src/chat/turn-checkpoint.ts:358`, `packages/cli/src/chat/turn-checkpoint.ts:384`); retracting an owner-less `session` write is the one delete that goes by id alone (`packages/core/src/runtime.ts:11721-11725`). The kit's identity arms are `packages/memory/src/memory-store-conformance-identity.ts:37-57`. A driver checks before it deletes, for example `packages/memory/src/backends/memory-pgvector.ts:437-448`. A supersedes link counts only between records of one scope and tenant (`packages/memory/src/memory-supersession.ts:18-47`), and the view's `put` checks it against the identity's own records (`packages/memory/src/memory-tenant-scoped-store.ts:247-260`). The in-memory and file stores' `put` return the record they hold (`packages/memory/src/stores/memory.ts:3387-3423` and `packages/memory/src/stores/memory.ts:4163-4183`), and the view returns copies (`packages/memory/src/memory-tenant-scoped-store.ts:261-280`). The block filter applies `ownerId` and `workspaceId` only when the filter names them (`packages/memory/src/stores/memory.ts:13491-13514`).
+The contract takes the identity on both calls (`packages/memory/src/stores/memory.ts:277-286`), and every store in `@omega/memory` and `@omega/core` applies it through `packages/memory/src/stores/memory-tenant-gate.ts:44-410`; the in-memory store does so at `packages/memory/src/stores/memory.ts:3661-3707`. The runtime and chat pass the identity on their own calls (`packages/core/src/contexts.ts:4121-4149`, `packages/core/src/runtime.ts:11775`, `packages/cli/src/chat/memory-transparency-surface.ts:859`, `packages/cli/src/chat/project-init-surface.ts:677`, `packages/cli/src/chat/turn-checkpoint.ts:358`, `packages/cli/src/chat/turn-checkpoint.ts:384`); retracting an owner-less `session` write is the one delete that goes by id alone (`packages/core/src/runtime.ts:11776-11780`). The kit's identity arms are `packages/memory/src/memory-store-conformance-identity.ts:37-57`. A driver checks before it deletes, for example `packages/memory/src/backends/memory-pgvector.ts:437-448`. A supersedes link counts only between records of one scope and tenant (`packages/memory/src/memory-supersession.ts:18-47`), and the view's `put` checks it against the identity's own records (`packages/memory/src/memory-tenant-scoped-store.ts:247-260`). The in-memory and file stores' `put` return the record they hold (`packages/memory/src/stores/memory.ts:3387-3423` and `packages/memory/src/stores/memory.ts:4163-4183`), and the view returns copies (`packages/memory/src/memory-tenant-scoped-store.ts:261-280`). The block filter applies `ownerId` and `workspaceId` only when the filter names them (`packages/memory/src/stores/memory.ts:13491-13514`).
 
 </details>
 
@@ -504,7 +504,7 @@ A run reads the clock once and runs every memory search it makes on that instant
 
 <details><summary>Source</summary>
 
-The run's clock is read at `packages/core/src/runtime.ts:3903-3904` and applied to searches by `packages/core/src/agent-memory-recall.ts:464-479`. A search without an explicit query time uses the run clock when set and the wall clock otherwise (`packages/memory/src/stores/memory-run-clock.ts:10-17`, `packages/memory/src/stores/memory-store-guards.ts:87-95`). Recency uses that reference as well (`packages/memory/src/stores/memory.ts:11867-11872`, `packages/memory/src/stores/memory.ts:15169-15170`).
+The run's clock is read at `packages/core/src/runtime.ts:3934-3935` and applied to searches by `packages/core/src/agent-memory-recall.ts:464-479`. A search without an explicit query time uses the run clock when set and the wall clock otherwise (`packages/memory/src/stores/memory-run-clock.ts:10-17`, `packages/memory/src/stores/memory-store-guards.ts:87-95`). Recency uses that reference as well (`packages/memory/src/stores/memory.ts:11867-11872`, `packages/memory/src/stores/memory.ts:15169-15170`).
 
 </details>
 
@@ -536,7 +536,7 @@ Nothing rewrites stored records. To make such a record follow its owner, write i
 
 <details><summary>Source</summary>
 
-The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9717-9731`, `packages/core/src/runtime.ts:9752-9767`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:13192-13205`).
+The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9772-9786`, `packages/core/src/runtime.ts:9807-9822`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:13192-13205`).
 
 </details>
 
@@ -558,7 +558,7 @@ The sweep resumes each due run under a claim (`packages/core/src/workflow-expiry
 
 <details><summary>Source</summary>
 
-The CLI user and the `approvers` check, made before the run is claimed: `packages/cli/src/workflow-approver-identity.ts:53-81`, `packages/cli/src/cli-main.ts:5112-5139`. The CLI's default run store is the file `.omega/workflow-runs.json`: `packages/cli/src/workflow-run-store-path.ts:14`.
+The CLI user and the `approvers` check, made before the run is claimed: `packages/cli/src/workflow-approver-identity.ts:53-81`, `packages/cli/src/cli-main.ts:5117-5144`. The CLI's default run store is the file `.omega/workflow-runs.json`: `packages/cli/src/workflow-run-store-path.ts:14`.
 
 </details>
 
@@ -578,7 +578,7 @@ The JSON-file workflow-run, durable-run, subagent-session and approval stores ar
 
 <details><summary>Source</summary>
 
-The file stores encrypt every write and read a plain store as it is, unless the store was saved encrypted: workflow runs (`packages/core/src/workflow-runs.ts:777`, `packages/core/src/workflow-runs.ts:854`), durable runs (`packages/core/src/runs.ts:712`, `packages/core/src/runs.ts:736`), subagent sessions (`packages/core/src/subagents.ts:664`, `packages/core/src/subagents.ts:689`) and permission requests (`packages/core/src/permissions.ts:589`, `packages/core/src/permissions.ts:611`), through `packages/core/src/store-encryption.ts:122-208`. Still unencrypted: `packages/core/src/sqlite.ts:1561`, `packages/core/src/sqlite.ts:1852`, `packages/core/src/durable-task-journal-store.ts:260`, `packages/cli/src/chat/session-store-v2.ts:376`.
+The file stores encrypt every write and read a plain store as it is, unless the store was saved encrypted: workflow runs (`packages/core/src/workflow-runs.ts:777`, `packages/core/src/workflow-runs.ts:854`), durable runs (`packages/core/src/runs.ts:712`, `packages/core/src/runs.ts:736`), subagent sessions (`packages/core/src/subagents.ts:664`, `packages/core/src/subagents.ts:689`) and permission requests (`packages/core/src/permissions.ts:589`, `packages/core/src/permissions.ts:611`), through `packages/core/src/store-encryption.ts:122-208`. Still unencrypted: `packages/core/src/sqlite.ts:1561`, `packages/core/src/sqlite.ts:1852`, `packages/core/src/durable-task-journal-store.ts:260`, `packages/cli/src/chat/session-store-v2.ts:447`.
 
 </details>
 
@@ -679,7 +679,7 @@ A `memory_write` step of `runOmegaDurableTaskEpoch` reads the store with `memory
 
 <details><summary>Source</summary>
 
-Serve's refusal is in `packages/agent-server/src/serve/agent-server.ts:268-276`. The runtime's default store is built in `packages/core/src/runtime.ts:2417`.
+Serve's refusal is in `packages/agent-server/src/serve/agent-server.ts:268-276`. The runtime's default store is built in `packages/core/src/runtime.ts:2427`.
 
 </details>
 

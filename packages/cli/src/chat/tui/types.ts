@@ -278,6 +278,8 @@ export interface TuiManagedState {
   readonly runStatus?: "active" | "waiting_approval" | "done" | "error" | "canceled";
   readonly phase?: string;
   readonly currentTool?: string;
+  /** True while the remote event stream missed its heartbeat deadline; cancel remains available. */
+  readonly stalled?: boolean;
   readonly browser?: TuiManagedLink;
   readonly artifacts: readonly TuiManagedArtifactLink[];
   /** Current composer selection, applied to the next managed create or follow-up only. */
@@ -443,6 +445,17 @@ export type TuiControllerIdentity =
  * A real controller wraps the existing chat backend (agent runtime, slash registry, tools); a mock
  * controller (scripted events) powers render tests + the first integration milestone.
  */
+export interface TuiSessionDeletedEvent {
+  readonly sessionId: string;
+  readonly prompts: readonly string[];
+}
+
+export interface TuiSessionDeletionResult {
+  readonly ok: boolean;
+  readonly sessionId: string;
+  readonly reason?: "not_found" | "current_session" | "unsupported";
+}
+
 export interface ChatTuiController {
   /**
    * Omitted by legacy/local controllers. Remote controllers expose a sanitized origin so the App never
@@ -509,7 +522,9 @@ export interface ChatTuiController {
   /** Refuse every menu sign-in before opening a browser, reading credentials or showing key entry. */
   readonly signInRefusal?: string;
   /** Label used when the App settles its own backend work; absent means the ordinary ready label. */
-  readonly idleStatusLabel?: string;
+  readonly idleStatusLabel?: string | undefined;
+  /** Whether the chat is incognito now (launched with `--incognito` or switched by `/incognito`). */
+  isIncognito?(): boolean;
   /**
    * Open the Anthropic Console's API-keys page in the system browser, so the user can create a key to
    * paste (F-L04-03: Omega has no Claude plan sign-in). Returns the page's address.
@@ -589,6 +604,10 @@ export interface ChatTuiController {
   onScheduledFire?(cb: (prompt: string, origin: "scheduled") => void): void;
   /** List this project's persisted sessions (for the resume picker, SE1). */
   listSessions?(): Promise<readonly ChatSessionSummary[]>;
+  /** Delete a non-current persisted session from the picker after its confirmation gesture. */
+  deleteSession?(id: string): Promise<TuiSessionDeletionResult>;
+  /** Subscribe the composer to hard-deletion events so recall drops deleted prompts immediately. */
+  subscribeSessionDeleted?(listener: (event: TuiSessionDeletedEvent) => void): () => void;
   /** the id of the session this controller runs now (local controllers), for the live session view. */
   currentSessionId?(): string;
   /** Load a session's transcript as TUI messages (for resume reload, SE1b). */

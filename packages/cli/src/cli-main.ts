@@ -628,10 +628,13 @@ import {
 import {
   createPersonalServicePlan,
   formatPersonalServicePlan,
+  personalServiceInstallConflict,
+  personalServiceProbeRegistered,
   serviceFlagEnabled,
   type PersonalServiceCommand,
   type PersonalServicePlan
 } from "./personal-service.js";
+import { isScheduleDaemonLockHeld, readScheduleDaemonLock } from "./schedule-daemon.js";
 import { createPersonalSupervisorPlan, formatPersonalSupervisorPlan, type PersonalSupervisorPlan } from "./personal-supervisor.js";
 import {
   acknowledgeRemoteAgentMailboxDelivery,
@@ -1789,7 +1792,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     discloseRoutePolicies();
     const answer = withOutputTruncationNotice(renderContent(output.content), output);
     if (livingLearningEnabled && valueAfter(args, "--memory-store") !== undefined) {
-      const { deriveClosedLoopOutcome, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
+      const { deriveClosedLoopOutcome, flushLivingReconciliations, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
       await recordClosedLoopActionEpisode({
         memory: runMemory,
         tenant: livingTenant,
@@ -1801,6 +1804,8 @@ async function runSpec(rawArgs: string[]): Promise<void> {
         traceEvents: trace.events,
         toolResults: output.toolResults
       });
+      // One run, so nothing batches after it: reconcile its recovered episode before the process exits.
+      await flushLivingReconciliations(runMemory);
     }
     if (events !== undefined) {
       events.turn(output.usage, output.usage?.costUsd);
@@ -5659,6 +5664,7 @@ async function personalService(args: string[]): Promise<number> {
   const json = hasFlag(commandArgs, "--json");
   const dryRun = serviceFlagEnabled(commandArgs, "--dry-run") || command === "plan";
   const activate = serviceFlagEnabled(commandArgs, "--activate");
+  const replace = serviceFlagEnabled(commandArgs, "--replace");
 
   if (command === "plan" || dryRun) {
     printPersonalServicePlan(plan, { json, action: command });
@@ -5666,7 +5672,7 @@ async function personalService(args: string[]): Promise<number> {
   }
 
   if (command === "install") {
-    await installPersonalService(plan, activate);
+    await installPersonalService(plan, { activate, replace });
     printPersonalServicePlan(plan, { json, action: "installed", activated: activate });
     return 0;
   }
@@ -5881,7 +5887,27 @@ function exitCodeForChild(result: PersonalSupervisorChildResult): number {
   return result.error !== undefined || result.signal !== null ? 1 : 0;
 }
 
-async function installPersonalService(plan: PersonalServicePlan, activate: boolean): Promise<void> {
+async function installPersonalService(
+  plan: PersonalServicePlan,
+  options: { readonly activate: boolean; readonly replace: boolean }
+): Promise<void> {
+  const artifactExists = await pathExists(plan.installPath);
+  const managerRegistered = plan.managerProbeCommand === undefined
+    ? false
+    : await personalServiceManagerRegistered(plan.managerProbeCommand);
+  const lock = plan.scheduleDaemon.lockPath === undefined ? undefined : readScheduleDaemonLock(plan.scheduleDaemon.lockPath);
+  const conflict = personalServiceInstallConflict(plan, {
+    artifactExists,
+    managerRegistered,
+    ...(lock !== undefined ? { daemonLock: { pid: lock.pid, alive: isScheduleDaemonLockHeld(lock) } } : {})
+  }, options.replace);
+  if (conflict !== undefined) {
+    throw new Error(conflict);
+  }
+  if (options.replace && managerRegistered) {
+    await runPersonalServiceCommands(plan.deactivateCommands);
+  }
+
   await mkdir(path.dirname(plan.installPath), { recursive: true });
   if (plan.logPath) {
     await mkdir(path.dirname(plan.logPath), { recursive: true });
@@ -5890,9 +5916,31 @@ async function installPersonalService(plan: PersonalServicePlan, activate: boole
     await mkdir(path.dirname(plan.errorLogPath), { recursive: true });
   }
   await writeFile(plan.installPath, plan.content, "utf8");
-  if (activate) {
+  if (options.activate) {
     await runPersonalServiceCommands(plan.activateCommands);
   }
+}
+
+async function personalServiceManagerRegistered(command: PersonalServiceCommand): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command.command, [...command.args], {
+      stdio: ["ignore", "pipe", "ignore"],
+      env: process.env
+    });
+    let stdout = "";
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      if (stdout.length < 4096) stdout += chunk;
+    });
+    child.once("error", (error) => {
+      if (isMissingFileError(error)) {
+        resolve(false);
+      } else {
+        reject(error);
+      }
+    });
+    child.once("close", (code) => resolve(personalServiceProbeRegistered({ code, stdout })));
+  });
 }
 
 async function uninstallPersonalService(plan: PersonalServicePlan, activate: boolean): Promise<void> {
@@ -5973,7 +6021,7 @@ async function applyPersonalRecoveryPlan(
       if (context.servicePlan === undefined) {
         continue;
       }
-      await installPersonalService(context.servicePlan, options.activateService);
+      await installPersonalService(context.servicePlan, { activate: options.activateService, replace: false });
       installedService = true;
       applied.push(action.id);
       if (options.activateService) {
@@ -10254,6 +10302,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega chat [--backend <backend>] [--model <model>] [--session <id>] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--json]
   omega chat --worktree <name>   start the chat in a git worktree of this repo (made on first use, reopened after)
   omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]
+  omega sessions rm <session-id> --confirm [--workspace <dir>] [--json]
   omega sessions --live [--json]   list the chat sessions running on this machine (state, cost, pending approvals)
   omega web [--backend echo|gateway|<vendor> [--model <id>]] [--port <n>]   (local web chat GUI)
   omega completions <bash|zsh|fish>   print a shell completion script (omega completions install for setup)
@@ -10497,8 +10546,8 @@ function printPersonalServiceHelp(): void {
 Commands:
   omega personal service plan --spec omega.agent.json [--platform launchd|systemd|windows-task] [--name omega-personal] [--json]
       Print the process-manager artifact that would run omega personal supervise.
-  omega personal service install --spec omega.agent.json [--activate] [--dry-run] [--json]
-      Write a user-level launchd/systemd/Windows scheduled task artifact. Use --activate to ask the platform manager to load it.
+  omega personal service install --spec omega.agent.json [--activate] [--replace] [--dry-run] [--json]
+      Write a user-level launchd/systemd/Windows scheduled task artifact. Existing artifacts or registered units are refused unless --replace is explicit.
   omega personal service uninstall [--name omega-personal] [--activate] [--dry-run] [--json]
       Remove the generated artifact. Use --activate to unload/disable it first.
 

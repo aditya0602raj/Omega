@@ -1036,7 +1036,7 @@ acme, resolved too: 4 conflicts (3 contradictions, 1 supersessions), 1 missing e
 
 <details><summary>Source</summary>
 
-The input: `packages/memory/src/stores/memory.ts:1586-1612`. The review, its filter and its fingerprint: `packages/memory/src/stores/memory.ts:13669-13755`, `packages/memory/src/stores/memory.ts:13956-13970`. How conflicts that share a record or block form clusters: `packages/memory/src/stores/memory.ts:14111-14153`. What counts as resolved, and a missing endpoint: `packages/memory/src/stores/memory.ts:14024-14033`, `packages/memory/src/stores/memory.ts:14084-14089`. The CLI command: `packages/cli/src/memory-command.ts:999-1012`.
+The input: `packages/memory/src/stores/memory.ts:1586-1612`. The review, its filter and its fingerprint: `packages/memory/src/stores/memory.ts:13669-13755`, `packages/memory/src/stores/memory.ts:13956-13970`. How conflicts that share a record or block form clusters: `packages/memory/src/stores/memory.ts:14111-14153`. What counts as resolved, and a missing endpoint: `packages/memory/src/stores/memory.ts:14024-14033`, `packages/memory/src/stores/memory.ts:14084-14089`. The CLI command: `packages/cli/src/memory-command.ts:1023-1036`.
 
 </details>
 
@@ -1158,7 +1158,7 @@ allowMissingEndpoints: review_required (critical) passed passed pending pending
 
 <details><summary>Source</summary>
 
-The options and their defaults: `packages/memory/src/stores/memory.ts:1653-1699`. The gates, the status and the risk: `packages/memory/src/stores/memory.ts:13836-13934`, `packages/memory/src/stores/memory.ts:14275-14296`. Cluster ids: `packages/memory/src/stores/memory.ts:14155-14184`. The CLI and the automatic-write gate call it: `packages/cli/src/memory-command.ts:1014-1033`, `packages/core/src/runtime.ts:11601-11617`.
+The options and their defaults: `packages/memory/src/stores/memory.ts:1653-1699`. The gates, the status and the risk: `packages/memory/src/stores/memory.ts:13836-13934`, `packages/memory/src/stores/memory.ts:14275-14296`. Cluster ids: `packages/memory/src/stores/memory.ts:14155-14184`. The CLI and the automatic-write gate call it: `packages/cli/src/memory-command.ts:1038-1057`, `packages/core/src/runtime.ts:11656-11672`.
 
 </details>
 
@@ -1526,7 +1526,7 @@ still a connector with links: true
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-provenance.ts:1-16`, `packages/memory/src/memory-provenance.ts:195-222`, `packages/memory/src/memory-explain.ts:87-90`, `packages/cli/src/memory-put-provenance.ts:84-91`, `packages/cli/src/memory-command.ts:536-538`.
+`packages/memory/src/memory-provenance.ts:1-16`, `packages/memory/src/memory-provenance.ts:195-222`, `packages/memory/src/memory-explain.ts:87-90`, `packages/cli/src/memory-put-provenance.ts:84-91`, `packages/cli/src/memory-command.ts:560-562`.
 
 </details>
 

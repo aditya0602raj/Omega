@@ -1,5 +1,6 @@
 import { useComposerDraft } from "./composer-draft.js";
 import { getProviderCredential } from "../../auth/keyring.js";
+import { ownField } from "../../own-fields.js";
 import { resolveVendorArgument, unknownVendorMessage } from "../../connect/vendor-argument.js";
 import { parseAutoModelArgument } from "../auto-model-selector.js";
 import { offlineSlashRefusal } from "./backend-bridge.js";
@@ -186,7 +187,7 @@ import {
   savedDirectoryTrustDecision,
   type TrustCeremonyModel,
 } from "../directory-trust.js";
-import { startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
+import { parseTuiModelPickerQuery, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
 const loadModelListRefresh = () => import("../../connect/model-list-refresh.js");
 import {
   renderWorkflowModeInspect,
@@ -236,6 +237,7 @@ import { useLiveState } from "./live-state.js";
 import {
   fileTuiInputHistoryStore,
   memoryTuiInputHistoryStore,
+  readTuiInputHistorySettings,
   tuiInputHistoryFilePath,
   type TuiInputHistoryStore,
 } from "./input-history-store.js";
@@ -731,14 +733,47 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const inputHistoryStoreRef = useRef<TuiInputHistoryStore | undefined>(undefined);
   if (inputHistoryStoreRef.current === undefined) {
     inputHistoryStoreRef.current = workspaceRoot !== undefined
-      ? fileTuiInputHistoryStore(tuiInputHistoryFilePath(env ?? process.env))
-      : memoryTuiInputHistoryStore();
+      ? fileTuiInputHistoryStore(
+          tuiInputHistoryFilePath(env ?? process.env),
+          undefined,
+          undefined,
+          undefined,
+          readTuiInputHistorySettings(env ?? process.env)
+        )
+      : memoryTuiInputHistoryStore([], undefined, undefined, readTuiInputHistorySettings(env ?? process.env));
   }
   const [history, setHistory] = useState<readonly string[]>(() => inputHistoryStoreRef.current!.load());
   // Keyboard handlers can run again before React commits the history state update (notably a fast
   // double-Esc immediately after submit). Keep the current value in a ref too so recall does not
   // depend on render timing under a busy event loop.
   const historyRef = useRef<readonly string[]>(history);
+  const refreshInputHistory = (): void => {
+    const next = inputHistoryStoreRef.current?.load() ?? [];
+    historyRef.current = next;
+    setHistory(next);
+  };
+  // Ctrl-R → Ctrl-D deletes the selected prompt by its text, never by position: the in-session list and
+  // the durable file differ (the file is capped, masked, skips oversized entries and is shared with other
+  // chats). A recalled paste token is matched as the full text that was saved for it.
+  const removeInputHistoryEntry = (value: string): void => {
+    const store = inputHistoryStoreRef.current;
+    const saved = expandPastePlaceholders(value, recalledPastesRef.current.get(value) ?? []).text;
+    if (store?.removeLast(saved) === true || (saved !== value && store?.removeLast(value) === true)) {
+      refreshInputHistory();
+      return;
+    }
+    const current = historyRef.current;
+    const at = current.lastIndexOf(value);
+    if (at < 0) return;
+    const next = [...current.slice(0, at), ...current.slice(at + 1)];
+    historyRef.current = next;
+    setHistory(next);
+  };
+  // An incognito chat keeps its prompts for ↑ and ⌃R in this session only, never in the durable file.
+  const saveInputHistory = (line: string): void => {
+    if (controller.isIncognito?.() === true) return;
+    inputHistoryStoreRef.current?.append(line);
+  };
   const recordInputHistory = (entry: string): void => {
     const current = historyRef.current;
     if (current[current.length - 1] === entry) {
@@ -748,6 +783,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     historyRef.current = next;
     setHistory(next);
   };
+  useEffect(() => {
+    const unsubscribe = controller.subscribeSessionDeleted?.((event) => {
+      const doomed = new Set(event.prompts);
+      const next = historyRef.current.filter((entry) => !doomed.has(entry));
+      historyRef.current = next;
+      setHistory(next);
+    });
+    return () => { unsubscribe?.(); };
+  }, [controller]);
   // W3-11 — durable fired-hint set (never repeat a fired first-touch hint). Real launches persist to
   // `~/.omega/chat-first-touch-hints.json`; bare mounts (tests) stay session-only, same as the stores above.
   const firstTouchHintStoreRef = useRef<FirstTouchHintStore | undefined>(undefined);
@@ -791,7 +835,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     } else {
       recordInputHistory(full);
     }
-    inputHistoryStoreRef.current!.append(full);
+    saveInputHistory(full);
     return full;
   };
   const clearComposerDraft = (): void => {
@@ -951,7 +995,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [apiKeyOverlayOpen, setApiKeyOverlayOpen] = useState(false);
   // TUI-B06 (FR-03): a /model pick of a provider with no key opens the key field for THAT provider; once
   // the key is saved, the switch goes on to the model already chosen.
-  const [apiKeyPick, setApiKeyPick] = useState<{ readonly vendor: string; readonly modelId?: string; readonly requestedName?: string; readonly source?: "login" | "model" } | undefined>(undefined);
+  const [apiKeyPick, setApiKeyPick] = useState<{ readonly vendor: string; readonly modelId?: string; readonly requestedName?: string; readonly sessionOnly?: boolean; readonly source?: "login" | "model" } | undefined>(undefined);
   // WOW-5 — detection stats a known Codex store without reading credentials. The shared menu rule
   // filters the result, so a detected store cannot restore the hidden reuse action.
   const reusableLoginOfferLine = useMemo(
@@ -1531,11 +1575,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
+  const refreshPromptHistoryAfterSlash = (command: string): void => {
+    // The live controller dispatches slash commands asynchronously even though dispatchSlash itself is void.
+    // Let its settlement finish before reloading the Composer's local snapshot.
+    if (/^\/history\s+prompts(?:\s|$)/iu.test(command.trim())) setTimeout(refreshInputHistory, 0);
+  };
   const runBackendSlash = (command: string): void => {
     // Preferred: the controller's LIVE persistent session (stateful commands mutate the real session,
     // output rendered by the controller's own handlers). Fallback: the fresh-session bridge (read-only).
     if (controller.dispatchSlash !== undefined) {
       controller.dispatchSlash(command);
+      refreshPromptHistoryAfterSlash(command);
       return;
     }
     if (remoteIdentity !== undefined) {
@@ -1573,6 +1623,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     void bridge
       .then((output) => {
         if (isCurrentTicket()) dispatch({ type: "system", text: safeTuiText(output) });
+        refreshPromptHistoryAfterSlash(command);
       })
       .catch(() => {
         if (isCurrentTicket()) dispatch({ type: "system", text: safeTuiError("TUI-BRIDGE-002", "The backend command") });
@@ -2082,7 +2133,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     try {
       const draft = liveInput();
       if (draft.trim().length === 0) { return; }
-      inputHistoryStoreRef.current?.append(expandPastePlaceholders(draft, composerDraft.pastes()).text);
+      saveInputHistory(expandPastePlaceholders(draft, composerDraft.pastes()).text);
     } catch {
       // the exit still goes ahead
     }
@@ -2324,10 +2375,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     return true;
   };
-  const switchModelFromPicker = (vendor: string, modelId?: string, requestedName?: string): void => {
-    // W1-06 — a successful live switch persists to the project chat config (next launch starts on it);
-    // the receipt only claims "(saved …)" when the write actually landed.
-    const action = startTuiModelSwitch(controller, vendor, modelId, workspaceRoot !== undefined ? { workspaceRoot } : {}, requestedName);
+  const switchModelFromPicker = (vendor: string, modelId?: string, requestedName?: string, sessionOnly = false): void => {
+    // Model picks are project-scoped by default; --session and the picker scope key make the
+    // temporary choice explicit without changing the next launch's project default.
+    const action = startTuiModelSwitch(
+      controller,
+      vendor,
+      modelId,
+      workspaceRoot !== undefined ? { workspaceRoot, ...(sessionOnly ? { sessionOnly: true } : {}) } : { sessionOnly },
+      requestedName,
+    );
     if (action.kind === "controller-switch") {
       // A rebind can wait on credentials or the network. It used to show nothing while pending, print
       // nothing on an unsaved success, and float a rejection into the process-level handler (a raw
@@ -2345,7 +2402,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // generic "couldn't complete" alone left the operator guessing why the switch refused.
           dispatch({ type: "system", text: safeTuiError("TUI-PROVIDER-001", "Model switch", result.reason) });
         } else {
-          dispatch({ type: "system", text: `✓ model → ${result.model}${result.savedForProject === true ? " (saved for this project)" : ""}` });
+          const scope = ownField(result, "scope");
+          const scopeReceipt = scope === "session"
+            ? " (session only; project default unchanged)"
+            : scope === "project" || result.savedForProject === true
+              ? " (saved for this project)"
+              : "";
+          dispatch({ type: "system", text: `✓ model → ${result.model}${scopeReceipt}` });
         }
       }).catch((error: unknown) => {
         dispatch({ type: "system", text: safeTuiError("TUI-PROVIDER-001", "Model switch", error) });
@@ -2369,16 +2432,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
    * that provider (FR-03): it used to refuse with "not configured; log in before switching to it", a dead end
    * for every provider the API-key field did not list. Everything else switches as before.
    */
-  const pickModelOrAskForKey = (vendor: string, modelId?: string, requestedName?: string): void => {
+  const pickModelOrAskForKey = (vendor: string, modelId?: string, requestedName?: string, sessionOnly = false): void => {
     if (controller.signInRefusal === undefined && controller.loginApiKey !== undefined && modelPickNeedsApiKey(state.modelOptions.find((o) => o.vendor === vendor))) {
-      setApiKeyPick({ vendor, ...(modelId !== undefined ? { modelId } : {}), ...(requestedName !== undefined ? { requestedName } : {}) });
+      setApiKeyPick({ vendor, ...(modelId !== undefined ? { modelId } : {}), ...(requestedName !== undefined ? { requestedName } : {}), ...(sessionOnly ? { sessionOnly: true } : {}) });
       setApiKeyOverlayOpen(true);
       return;
     }
     if (state.status.autoModel === true) {
       controller.setAutoModel?.(false);
     }
-    switchModelFromPicker(vendor, modelId, requestedName);
+    switchModelFromPicker(vendor, modelId, requestedName, sessionOnly);
   };
   /**
    * `/paste` — the clipboard lands in the composer (appended to whatever is there), under the same rules
@@ -3191,8 +3254,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       help: () => { dispatch({ type: "localEcho", text: line }); dispatch({ type: "system", text: renderTuiHelp(commandEntries) }); },
       trust: (reset) => { dispatch({ type: "localEcho", text: line }); runTrustCommand(reset); },
       modelPicker: (query) => {
-        if (isModelListRefreshQuery(query)) { dispatch({ type: "localEcho", text: line }); void runModelListRefresh(dispatch, () => controller.refreshModelOptions?.()); return; } // `/model refresh`, `/models refresh`
-        const autoArg = parseAutoModelArgument(query);
+        const modelQuery = parseTuiModelPickerQuery(query);
+        if (isModelListRefreshQuery(modelQuery.target)) { dispatch({ type: "localEcho", text: line }); void runModelListRefresh(dispatch, () => controller.refreshModelOptions?.()); return; } // `/model refresh`, `/models refresh`
+        const autoArg = parseAutoModelArgument(modelQuery.target);
         if (autoArg !== undefined) {
           dispatch({ type: "localEcho", text: line });
           if (controller.setAutoModel === undefined) {
@@ -3210,11 +3274,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         const activeGw = loadGatewayAuth(env) ?? gatewayAuth;
         const wantsGatewayPicker =
+          !modelQuery.sessionOnly &&
           activeGw !== undefined &&
-          (query === undefined || query.trim() === "" || query.trim().toLowerCase() === "gateway");
+          (modelQuery.target === undefined || modelQuery.target.toLowerCase() === "gateway");
         if (wantsGatewayPicker && activeGw !== undefined) {
           dispatch({ type: "localEcho", text: line });
-          setGatewayModelPicker({ models: [], loading: true, ...(query && query.toLowerCase() !== "gateway" ? { initialQuery: query } : {}) });
+          setGatewayModelPicker({ models: [], loading: true, ...(modelQuery.target !== undefined && modelQuery.target.toLowerCase() !== "gateway" ? { initialQuery: modelQuery.target } : {}) });
           void loadGatewayClient().then((gw) => gw.fetchGatewayModels({ gatewayUrl: activeGw.gatewayUrl, accessToken: activeGw.accessToken }))
             .then((models) => {
               setGatewayModelPicker((prev) => (prev !== undefined ? { ...prev, models, loading: false } : undefined));
@@ -3229,15 +3294,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // `/model <vendor>`, `/model <vendor> <id>`, `/model <known-id>` and a shorthand of the active vendor
         // switch; anything else opens the picker with a note saying why (model-query.ts). A typed id used to reopen
         // the picker every time, so the picker's own "type a custom model id" row was a loop.
-        const target = resolveTypedModelTarget(query, state.modelOptions, undefined, state.status.vendor);
+        const target = resolveTypedModelTarget(modelQuery.target, state.modelOptions, undefined, state.status.vendor);
         if (target.kind === "switch") {
           dispatch({ type: "localEcho", text: line });
-          pickModelOrAskForKey(target.vendor, target.modelId, typedModelName(query, target.modelId));
+          pickModelOrAskForKey(target.vendor, target.modelId, typedModelName(modelQuery.target, target.modelId), modelQuery.sessionOnly);
           return;
         }
         if (target.note !== undefined) {
           dispatch({ type: "localEcho", text: line });
           dispatch({ type: "system", text: target.note });
+        }
+        if (modelQuery.sessionOnly) {
+          dispatch({ type: "system", text: "--session applies when /model names a known model; choose a model below to switch without saving." });
         }
         if (state.status.busy) {
           // The controller refuses a switch mid-turn; say so BEFORE two picker levels of navigation.
@@ -5128,21 +5196,21 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               controller.setAutoModel!(state.status.autoModel !== true);
             }
           } : {})}
-          onSelect={(vendor) => {
+          onSelect={(vendor, sessionOnly) => {
             dispatch({ type: "showModelPicker", show: false });
-            pickModelOrAskForKey(vendor);
+            pickModelOrAskForKey(vendor, undefined, undefined, sessionOnly);
           }}
-          onSelectModel={(vendor, modelId) => {
+          onSelectModel={(vendor, modelId, sessionOnly) => {
             dispatch({ type: "showModelPicker", show: false });
             if (/custom model id/i.test(modelId)) {
-              // The sentinel row: prefill `/model <vendor> ` so the operator types just the id — the
-              // typed form switches directly (model-query.ts) instead of reopening this picker.
-              setInput(`/model ${vendor} `);
+              // The sentinel row carries the selected scope into the typed command, so it switches
+              // directly instead of reopening this picker.
+              setInput(`/model ${vendor}${sessionOnly ? " --session" : ""} `);
               return;
             }
             // Prefer the live controller's cross-vendor switch. The backend `/model` command can only switch
             // inside the backend this process launched with, so it is now only an old-controller fallback.
-            pickModelOrAskForKey(vendor, modelId);
+            pickModelOrAskForKey(vendor, modelId, undefined, sessionOnly);
           }}
           onLogin={() => {
             // Hermes-style "log in" from the picker → open the method menu (reuse · browser OAuth · API key).
@@ -5175,6 +5243,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             resumeSessionInTui(id);
           }}
           onCancel={() => setSessionPickerOpen(false)}
+          {...(controller.deleteSession !== undefined ? {
+            onDelete: (id: string) => {
+              void controller.deleteSession!(id).then((result) => {
+                if (!result.ok) {
+                  const note = result.reason === "current_session"
+                    ? "the current session cannot be deleted from the picker — use /delete confirm"
+                    : result.reason === "not_found"
+                      ? "that session is already gone"
+                      : "session deletion is unavailable";
+                  dispatch({ type: "system", text: note });
+                  return;
+                }
+                return controller.listSessions?.().then((next) => setSessions(next ?? []));
+              }).catch(() => dispatch({ type: "system", text: safeTuiError("TUI-SESSION-001", "Delete session") }));
+            }
+          } : {})}
         />
       ) : processPanelOpen ? (
         <Box flexDirection="column">
@@ -5571,7 +5655,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 : preserveActiveModel
                   ? `✓ ${vendor} API key saved. Keeping ${targetModelId}…`
                   : `✓ ${vendor} API key saved. Switching to it…` });
-              switchModelFromPicker(vendor, targetModelId, targetRequested);
+              switchModelFromPicker(vendor, targetModelId, targetRequested, pick?.sessionOnly === true);
             }).catch(() => {
               // No floating rejection: mirror the !r.ok failure copy so a store/IO throw reads the same.
               if (state.onboarding) {
@@ -5681,6 +5765,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onEscapeConsumed={stableEscapeConsumed}
           {...(slashQuestion === undefined ? {
             history, commands: commandNames, commandEntries, unlistedCommandTokens,
+            onHistoryDelete: removeInputHistoryEntry,
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
             ...(messageDraft !== undefined ? { messageDraft } : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),

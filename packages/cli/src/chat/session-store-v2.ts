@@ -14,7 +14,7 @@
  * — never clobbers newer v2 state) and crash-safe (receipt LAST); the legacy file is never touched.
  */
 import { createHash } from "node:crypto";
-import { chmod, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   checkpointDurableRunRecord,
@@ -31,6 +31,7 @@ import {
   type JsonObject
 } from "@omega/core";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
+import type { ChatSessionRetentionStore } from "./session-retention.js";
 import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
 
 export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as const;
@@ -58,6 +59,11 @@ interface ChatSessionIndexFile {
 /** Capability probe (used by session-controls): resolve a chat session id in O(session), not O(store). */
 export interface ChatSessionRecordLookup {
   findBySessionId(sessionId: string): Promise<DurableRunRecord | undefined>;
+}
+
+/** Capability used by destructive chat-session surfaces to remove a record and its index row. */
+export interface ChatSessionRecordDeletion {
+  deleteRecord(id: string): Promise<boolean>;
 }
 
 export interface ChatSessionStoreV2Options {
@@ -92,7 +98,7 @@ export function chatSessionIndexEntry(record: DurableRunRecord): ChatSessionInde
   };
 }
 
-export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup {
+export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionRecordDeletion, ChatSessionRetentionStore {
   private readonly legacyPath: string;
   private readonly root: string;
   private readonly recordsDir: string;
@@ -127,6 +133,36 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     return this.readRecordFile(chatSessionRecordFileName(id));
   }
 
+  /** Remove one record, its derived index row, and any legacy copy left by migration. */
+  async deleteRecord(id: string): Promise<boolean> {
+    await this.ensureReady();
+    return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
+      let removed = false;
+      const recordFile = path.join(this.recordsDir, chatSessionRecordFileName(id));
+      if (await fileExists(recordFile)) {
+        await rm(recordFile, { force: true });
+        removed = true;
+      }
+      const index = await this.readIndex();
+      if (index.ok) {
+        const kept = index.index.entries.filter((entry) => entry.id !== id);
+        if (kept.length !== index.index.entries.length) {
+          await this.writeIndexLocked(kept);
+          removed = true;
+        }
+      }
+      const legacy = await readJsonArray(this.legacyPath);
+      if (legacy !== undefined) {
+        const kept = legacy.filter((row) => row === null || typeof row !== "object" || Array.isArray(row) || (row as Record<string, unknown>)["id"] !== id);
+        if (kept.length !== legacy.length) {
+          await this.writeJsonAtomic(this.legacyPath, kept);
+          removed = true;
+        }
+      }
+      return removed;
+    });
+  }
+
   /** O(store) by contract (returns full records) — reads record files directly, never trusts the index. */
   async list(status?: DurableRunStatus): Promise<DurableRunRecord[]> {
     await this.ensureReady();
@@ -138,6 +174,41 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       }
     }
     return records.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  /** Remove selected chat records, their index rows, and matching legacy rows under one lock. */
+  async removeSessionRecords(ids: readonly string[]): Promise<number> {
+    await this.ensureReady();
+    const requested = new Set(ids);
+    if (requested.size === 0) return 0;
+    return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
+      const removed = new Set<string>();
+      for (const file of await this.listRecordFiles()) {
+        const record = await this.readRecordFile(file);
+        if (record !== undefined && requested.has(record.id)) {
+          await rm(path.join(this.recordsDir, file), { force: true });
+          removed.add(record.id);
+        }
+      }
+
+      const legacy = await readFile(this.legacyPath, "utf8").then((text) => JSON.parse(text) as unknown).catch(() => undefined);
+      if (Array.isArray(legacy)) {
+        const kept = legacy.filter((entry) => !isDurableRunRecord(entry) || !requested.has(entry.id));
+        if (kept.length !== legacy.length) {
+          for (const entry of legacy) {
+            if (isDurableRunRecord(entry) && requested.has(entry.id)) removed.add(entry.id);
+          }
+          await this.writeJsonAtomic(this.legacyPath, kept);
+        }
+      }
+
+      const index = await this.readIndex();
+      if (index.ok) {
+        const kept = index.index.entries.filter((entry) => !requested.has(entry.id));
+        if (kept.length !== index.index.entries.length) await this.writeIndexLocked(kept);
+      }
+      return removed.size;
+    });
   }
 
   async update(id: string, patch: DurableRunPatch): Promise<DurableRunRecord> {
@@ -420,6 +491,21 @@ async function quarantineFile(filePath: string): Promise<string | undefined> {
 
 async function fileExists(filePath: string): Promise<boolean> {
   return stat(filePath).then(() => true, () => false);
+}
+
+async function readJsonArray(filePath: string): Promise<unknown[] | undefined> {
+  try {
+    const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
+    return Array.isArray(parsed) ? parsed : undefined;
+  } catch (error) {
+    return isMissingFileError(error) ? undefined : undefined;
+  }
+}
+
+/** Remove a session record when the backing store supports the v2 deletion capability. */
+export async function deleteChatSessionRecord(store: DurableRunStore, recordId: string): Promise<boolean> {
+  const candidate = store as Partial<ChatSessionRecordDeletion>;
+  return typeof candidate.deleteRecord === "function" ? candidate.deleteRecord.call(store, recordId) : false;
 }
 
 function isMissingFileError(error: unknown): boolean {

@@ -1,3 +1,6 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   CHAT_UPLOAD_ATTACHMENT_MAX_BYTES,
@@ -90,6 +93,73 @@ describe("chat upload attachment store (the cli's resolveUploadAttachment)", () 
     store.clear();
     expect(store.resolve(id, undefined)).toBeUndefined();
     expect(store.size).toBe(0);
+  });
+
+  it("keeps a validated upload library across store instances and queues a saved file", () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-upload-"));
+    try {
+      const first = createChatUploadAttachmentStore({ persistenceRoot: root });
+      first.add(PNG);
+      expect(first.listSaved?.()).toEqual([expect.objectContaining({ name: "shot.png", mimeType: "image/png", size: 3 })]);
+
+      const reopened = createChatUploadAttachmentStore({ persistenceRoot: root });
+      expect(reopened.listSaved?.()).toHaveLength(1);
+      expect(reopened.queueSaved?.("shot.png")).toBe(true);
+      const input = registerTurnUploadAttachments("reuse it", [], reopened);
+      const id = /att-[0-9a-f-]{36}/u.exec(input)?.[0];
+      expect(id).toBeDefined();
+      expect(reopened.resolve(id!, undefined)).toEqual({ name: "shot.png", mimeType: "image/png", bytes: new Uint8Array([1, 2, 3]) });
+      const opened = reopened.openSaved?.("shot.png");
+      expect(opened).toBeDefined();
+      expect(readFileSync(opened!)).toEqual(Buffer.from([1, 2, 3]));
+      expect(reopened.deleteSaved?.("shot.png")).toBe(true);
+      expect(reopened.listSaved?.()).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps uploads in memory only while the chat is incognito", () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-upload-"));
+    let incognito = true;
+    try {
+      const store = createChatUploadAttachmentStore({ persistenceRoot: path.join(root, "artifacts"), persistUploads: () => !incognito });
+      const id = store.add(PNG)!;
+      expect(store.resolve(id, undefined)?.name).toBe("shot.png");
+      expect(existsSync(path.join(root, "artifacts"))).toBe(false);
+      expect(store.listSaved?.()).toEqual([]);
+      incognito = false;
+      store.add(PNG);
+      expect(store.listSaved?.()).toHaveLength(1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("never writes an opened upload through a planted symlink", () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-upload-"));
+    try {
+      const outside = path.join(root, "outside.txt");
+      writeFileSync(outside, "keep");
+      const artifacts = path.join(root, "artifacts");
+      const store = createChatUploadAttachmentStore({ persistenceRoot: artifacts });
+      store.add(PNG);
+      mkdirSync(path.join(artifacts, "opened"), { recursive: true });
+      symlinkSync(outside, path.join(artifacts, "opened", "shot.png"));
+      const opened = store.openSaved?.("shot.png");
+      expect(opened).toBe(path.join(artifacts, "opened", "shot.png"));
+      expect(readFileSync(outside, "utf8")).toBe("keep");
+      expect(readFileSync(opened!)).toEqual(Buffer.from([1, 2, 3]));
+
+      rmSync(path.join(artifacts, "opened"), { recursive: true, force: true });
+      const elsewhere = path.join(root, "elsewhere");
+      mkdirSync(elsewhere);
+      symlinkSync(elsewhere, path.join(artifacts, "opened"));
+      expect(store.openSaved?.("shot.png")).toBeUndefined();
+      expect(readdirSync(elsewhere)).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("names the ids for the model without any file name", () => {

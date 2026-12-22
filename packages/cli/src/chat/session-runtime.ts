@@ -1,6 +1,7 @@
 import path from "node:path";
 import {
   assertLiveOmegaExecutionCompositionAttestation,
+  InMemoryDurableRunStore,
   omegaExecutionCompositionAttestationToJson,
   parseOmegaExecutionCompositionAttestationJson,
   type AgentSpec,
@@ -23,6 +24,7 @@ import {
   restoreChatUsageAccounting,
   type ChatUsageAccounting
 } from "./session-controls.js";
+import { pruneChatSessionsAtLaunch } from "./session-retention.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
 import {
   latestAssistantMessageText,
@@ -70,6 +72,9 @@ export interface ChatSessionRuntimeOptions {
   readonly io: ChatCommandIo;
   readonly agent: AgentSpec;
   readonly rsiEnabled: boolean;
+  /** Incognito chats use an in-memory session store and never touch the workspace transcript file. */
+  readonly incognito?: boolean;
+  readonly isIncognito?: () => boolean;
 }
 
 export interface ChatSessionRuntime {
@@ -91,6 +96,8 @@ export interface ChatSessionRuntime {
   readonly restoredTitle?: string;
   /** Additive cumulative spend restored from the session record, when valid. */
   readonly restoredUsage?: ChatUsageAccounting;
+  /** Set when the session limits the user set removed saved sessions at this launch. */
+  readonly retentionNotice?: string;
 }
 
 export interface RenderChatSessionStartOptions {
@@ -114,13 +121,37 @@ export interface RenderChatSessionStartOptions {
   readonly keylessFallback?: boolean;
 }
 
+function withIncognitoSessionWrites(store: DurableRunStore, isIncognito: () => boolean): DurableRunStore {
+  return new Proxy(store, {
+    get(target, property) {
+      if (property === "create" || property === "update" || property === "checkpoint") {
+        return (...args: unknown[]) => {
+          if (isIncognito()) {
+            throw new Error("Session writes are disabled while incognito chat is enabled.");
+          }
+          const method = Reflect.get(target, property, target) as (...values: unknown[]) => unknown;
+          return method.apply(target, args);
+        };
+      }
+      const value = Reflect.get(target, property, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    }
+  });
+}
+
 export async function createChatSessionRuntime(options: ChatSessionRuntimeOptions): Promise<ChatSessionRuntime> {
   const sessionId = valueAfter(options.args, "--session") ?? createPrefixedIdentifier("chat");
   const projectId = resolveProjectId(options.args, options.workspaceRoot);
   const userId = resolveChatUserId(options.args);
-  const sessionStore: DurableRunStore = options.io.sessionStore
-    ?? openChatSessionStore(options.args, options.workspaceRoot);
-  const sessionRecord = await resolveSessionRecord(sessionStore, options.agent, sessionId, projectId, userId);
+  const backingSessionStore: DurableRunStore = options.incognito === true
+    ? new InMemoryDurableRunStore()
+    : options.io.sessionStore ?? openChatSessionStore(options.args, options.workspaceRoot);
+  const sessionRecord = await resolveSessionRecord(backingSessionStore, options.agent, sessionId, projectId, userId);
+  const retentionNotice = await pruneChatSessionsAtLaunch(backingSessionStore, projectId, sessionId, userId, options.io.env ?? process.env);
+  const sessionStore = withIncognitoSessionWrites(
+    backingSessionStore,
+    options.isIncognito ?? (() => options.incognito === true)
+  );
   const restored = restoreTranscript(sessionRecord);
   const history: Message[] = [...restored];
   const restoredInputHistory = restored
@@ -144,7 +175,8 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     lastAssistantMessage: latestAssistantMessageText(history),
     ...(restoredRsiSpec !== undefined ? { restoredRsiSpec } : {}),
     ...(restoredTitle !== undefined ? { restoredTitle } : {}),
-    ...(restoredUsage !== undefined ? { restoredUsage } : {})
+    ...(restoredUsage !== undefined ? { restoredUsage } : {}),
+    ...(retentionNotice !== undefined ? { retentionNotice } : {})
   };
 }
 

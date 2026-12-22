@@ -137,7 +137,7 @@ The check after the erasure asks again in the same session, `chat-1`, where an u
 
 <details><summary>Source</summary>
 
-With memory and `writeUserMessages` enabled, the runtime submits the user's semantic goal as a `session` record (`packages/core/src/runtime.ts:9718-9731`); screening or persistence can skip the write (`packages/core/src/runtime.ts:9683-9711`). A session-scoped record requires the same session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:13239-13249`).
+With memory and `writeUserMessages` enabled, the runtime submits the user's semantic goal as a `session` record (`packages/core/src/runtime.ts:9773-9786`); screening or persistence can skip the write (`packages/core/src/runtime.ts:9738-9766`). A session-scoped record requires the same session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:13239-13249`).
 
 </details>
 
@@ -295,7 +295,7 @@ The recipe clears the Google credential variables: a delete never embeds, so the
 
 <details><summary>Source</summary>
 
-The command, its flags and its JSON output: `packages/cli/src/memory-command.ts:736-781`. The default store path and `--store`: `packages/cli/src/memory-command.ts:2168-2174`.
+The command, its flags and its JSON output: `packages/cli/src/memory-command.ts:760-805`. The default store path and `--store`: `packages/cli/src/memory-command.ts:2192-2198`.
 
 </details>
 
@@ -327,7 +327,7 @@ The command, its flags and its JSON output: `packages/cli/src/memory-command.ts:
 
 <details><summary>Source</summary>
 
-The in-process `memory.recalled` trace event includes the context summary's query (`packages/core/src/runtime.ts:10738-10742`, `packages/memory/src/stores/memory.ts:6288-6294`). This is not a claim about external telemetry export. A separate learning store is not reached (`packages/memory/src/memory-deletion.ts:15-17`). The audit-residue flag is set when redaction is declined or unsupported (`packages/memory/src/memory-deletion.ts:164-177`). Plain delete redaction replaces its own before-snapshot with a digest but does not scrub earlier put entries (`packages/memory/src/stores/memory.ts:228-237`). The management event log retains the original bytes after view-layer redaction (`packages/memory/src/mgmt/export.ts:6-8`).
+The in-process `memory.recalled` trace event includes the context summary's query (`packages/core/src/runtime.ts:10793-10797`, `packages/memory/src/stores/memory.ts:6288-6294`). This is not a claim about external telemetry export. A separate learning store is not reached (`packages/memory/src/memory-deletion.ts:15-17`). The audit-residue flag is set when redaction is declined or unsupported (`packages/memory/src/memory-deletion.ts:164-177`). Plain delete redaction replaces its own before-snapshot with a digest but does not scrub earlier put entries (`packages/memory/src/stores/memory.ts:228-237`). The management event log retains the original bytes after view-layer redaction (`packages/memory/src/mgmt/export.ts:6-8`).
 
 </details>
 

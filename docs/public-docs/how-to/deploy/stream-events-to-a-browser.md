@@ -200,7 +200,7 @@ export async function ask(url: string, message: string, onEvent: Send) {
 
 <details><summary>Source</summary>
 
-Live provider events: `packages/core/src/runtime.ts:9634-9666`. Hold selection and terminal publication: `packages/core/src/runtime.ts:5601-5604`, `packages/core/src/runtime.ts:9751-9753`. Request cancellation: `packages/core/src/runtime.ts:1438`, `packages/core/src/runtime.ts:2762-2763`. Stream summaries retain argument keys and content summaries (`packages/core/src/streaming.ts:394-445`, `packages/core/src/streaming.ts:488-501`). See [Publication after checks](../../components/streaming.md#publication-after-checks).
+Live provider events: `packages/core/src/runtime.ts:9689-9721`. Hold selection and terminal publication: `packages/core/src/runtime.ts:5632-5635`, `packages/core/src/runtime.ts:9806-9808`. Request cancellation: `packages/core/src/runtime.ts:1438`, `packages/core/src/runtime.ts:2793-2794`. Stream summaries retain argument keys and content summaries (`packages/core/src/streaming.ts:394-445`, `packages/core/src/streaming.ts:488-501`). See [Publication after checks](../../components/streaming.md#publication-after-checks).
 
 </details>
 
@@ -284,7 +284,7 @@ The page receives `workflow.started` first and `workflow.finished` last, then yo
 
 <details><summary>Source</summary>
 
-The providers emit each tool call after the vendor's stream ends: `packages/core/src/models.ts:1447-1477`, `packages/core/src/models.ts:2920-2957`, `packages/core/src/models.ts:4814-4829`. The model stream event kinds, none of which carries a tool result: `packages/core/src/types.ts:729-753`. `modelStreamEventToJson` keeps a delta's length only: `packages/core/src/streaming.ts:412-422`.
+The providers emit each tool call after the vendor's stream ends: `packages/core/src/models.ts:1453-1486`, `packages/core/src/models.ts:2937-2974`, `packages/core/src/models.ts:4831-4846`. The model stream event kinds, none of which carries a tool result: `packages/core/src/types.ts:729-753`. `modelStreamEventToJson` keeps a delta's length only: `packages/core/src/streaming.ts:412-422`.
 
 </details>
 

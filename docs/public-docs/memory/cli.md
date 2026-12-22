@@ -123,7 +123,7 @@ Every public command: omega help --all
 
 <details><summary>Source</summary>
 
-The default store paths are `packages/cli/src/memory-command.ts:148-150`, and every subcommand opens its store through `storePathFromArgs`, `packages/cli/src/memory-command.ts:2168-2174`. The list flags are parsed by `flagList`, `packages/cli/src/memory-command.ts:2915-2920`. `omega chat` opens `.omega/chat-memory.json` by default, `packages/cli/src/chat-command.ts:1098-1107`.
+The default store paths are `packages/cli/src/memory-command.ts:148-150`, and every subcommand opens its store through `storePathFromArgs`, `packages/cli/src/memory-command.ts:2192-2198`. The list flags are parsed by `flagList`, `packages/cli/src/memory-command.ts:2939-2944`. `omega chat` opens `.omega/chat-memory.json` by default, `packages/cli/src/chat-command.ts:1103-1112`.
 
 </details>
 
@@ -145,7 +145,7 @@ Every group also answers to a second spelling: `block` or `blocks`, `link` or `l
 
 <details><summary>Source</summary>
 
-The subcommands and their second spellings are dispatched in `packages/cli/src/memory-command.ts:162-253`, which hands `export` and `import` to `packages/cli/src/memory-portable-command.ts:61-65`, and the usage text is `packages/cli/src/memory-command.ts:312-441`.
+The subcommands and their second spellings are dispatched in `packages/cli/src/memory-command.ts:162-277`, which hands `export` and `import` to `packages/cli/src/memory-portable-command.ts:61-65`, and the usage text is `packages/cli/src/memory-command.ts:336-465`.
 
 </details>
 
@@ -251,16 +251,17 @@ With `--erase` (`--verify`) the exit status follows the receipt, as for `omega m
 
 | `omega memory erase` flag | What it does |
 | --- | --- |
-| `--user <id>` (`--owner-id`, `--user-id`) | Selects the records whose `ownerId` is the id. It does not match `workspaceId`: `omega chat` stores a remembered fact, and its session records, with the chat project as `workspaceId` and no owner, so a chat project is `--workspace-id <project> --store .omega/chat-memory.json` |
+| `--user <id>` (`--owner-id`, `--user-id`) | Selects the records whose `ownerId` is the id. It does not match `workspaceId`: `omega chat` stores a remembered fact, and its session records, with the chat project as `workspaceId` and no owner, so a chat project is `--workspace-id <project>` |
 | `--workspace-id <id>` | Selects the records of that workspace |
 | `--sessions a,b` (or a repeated `--session-id`) | Selects the records of those sessions that name no other owner and no other workspace, such as the session records `omega chat` wrote without a project. Another owner's record in a session of the same name is left |
 | `--org-id <org>` | Keeps only the selected records of that organization; it selects nothing on its own |
 | Two or more selectors | Selects a record that matches any of them |
+| `--store <path>` | Erases from that store only. Without it, `erase` covers every store this directory uses by default: `.omega/memory.json`, `.omega/chat-memory.json`, the chat store under `OMEGA_CHAT_STATE_DIR`, and the files your chat config routes memory to. A record reads `verified` only when none of them holds its text any more |
 | `--blocks` | Also erases the memory blocks whose `ownerId` is `--user` or whose `workspaceId` is `--workspace-id`, one receipt per block. `--sessions` and `--org-id` select no block |
 | `--transcripts` | Also erases the saved `omega chat` sessions of the `--user` (`omega chat --user <id>`), of the chat project `--workspace-id`, and the `--sessions` that name no other user, one receipt per session. It takes no `--org-id` |
 | `--session-store <path>` | The chat session store `--transcripts` reads (default `.omega/chat-sessions.json`) |
 | `--dry-run` | Prints the matching count and the first three ids (and each selected session), then `… N more (all with --verbose)` when more match, and erases nothing; with `--verbose`, every id |
-| `--verify-receipts` | Erases nothing: re-checks every receipt in `--receipt-dir` against `--store` as the store reads at the call, for example after a restart. Takes `--receipt-dir`, `--store` and `--json` only |
+| `--verify-receipts` | Erases nothing: re-checks every receipt in `--receipt-dir` against `--store`, or every default store, as they read at the call, for example after a restart. Takes `--receipt-dir`, `--store` and `--json` only |
 
 <!-- output-of: node --import tsx examples/docs/memory/cli/erase-user.ts -->
 ```console
@@ -717,7 +718,7 @@ The CLI works on a file store only: no flag selects another backend. To run thes
 
 <details><summary>Source</summary>
 
-None of `explainMemoryRecall`, `createMemoryPromotionQueue`, `buildMemoryContradictionQueue`, `ingestMemoryDocument`, `planSupersession` or `createManagedMemoryService` is referenced under `packages/cli/src` or `packages/sdk/src`, `createMemoryEventLog` is called there only by `event-log verify`, and `repairMemoryEventLog` only by `event-log repair` (`packages/cli/src/memory-event-log-command.ts`), and the query `search` builds sets no `asOf`, `packages/cli/src/memory-command.ts:572-592`. Every other subcommand opens `new FileMemoryStore(path)`, `packages/cli/src/memory-command.ts:2168-2170`.
+None of `explainMemoryRecall`, `createMemoryPromotionQueue`, `buildMemoryContradictionQueue`, `ingestMemoryDocument`, `planSupersession` or `createManagedMemoryService` is referenced under `packages/cli/src` or `packages/sdk/src`, `createMemoryEventLog` is called there only by `event-log verify`, and `repairMemoryEventLog` only by `event-log repair` (`packages/cli/src/memory-event-log-command.ts`), and the query `search` builds sets no `asOf`, `packages/cli/src/memory-command.ts:596-616`. Every other subcommand opens `new FileMemoryStore(path)`, `packages/cli/src/memory-command.ts:2192-2194`.
 
 </details>
 
@@ -797,7 +798,7 @@ A block write whose content is longer than the block limit is refused too, with 
 | --- | --- | --- | --- |
 | `MEMORY_ERASE_NO_SELECTOR` | `input` (exit 2) | No `--user`, `--workspace-id` or `--sessions` was given. Nothing was erased. | Name the records, for example `omega memory erase --user <id> --sessions a,b`, or `--workspace-id <project>` for an `omega chat` project. |
 | `MEMORY_ERASE_FLAG_REFUSED` | `input` (exit 2) | A positional argument, or one field given two different values, such as `--user ada --user-id bob`. Nothing was erased. An unknown flag such as `--tenancy`, `--all-tenants` or `--no-cascade` gets the refusal every `omega memory` command prints (code `unknown-flag`, exit 2). | Run `omega memory erase --help` for its options, and name the records with `--user`, `--workspace-id` or `--sessions`. |
-| `MEMORY_ERASE_NO_RECORDS` | `input` (exit 1) | No record in the store matches the selection. The cause is the same whether the selection has records in another organization or none. | Check the selector and `--store`; an `omega chat` project is `--workspace-id <project>` with `--store .omega/chat-memory.json`. |
+| `MEMORY_ERASE_NO_RECORDS` | `input` (exit 1) | No record in the store matches the selection. The cause is the same whether the selection has records in another organization or none. | Check the selector and `--store`; an `omega chat` project is `--workspace-id <project>`. |
 | `MEMORY_ERASE_RECEIPT_DIR` | `input` (exit 1) | The receipt folder cannot be created or written, or a selected record id is not a plain file name. The check runs before the erase, so nothing was erased. | Pass `--receipt-dir` with a folder you can write; erase an odd id with `omega memory delete <id> --erase`. |
 
 | Exit status | When |
@@ -809,7 +810,7 @@ A block write whose content is longer than the block limit is refused too, with 
 
 <details><summary>Source</summary>
 
-A thrown error is printed on stderr with exit status 1 by `packages/cli/src/index.ts:154-159`. The scope refusals are built in `packages/cli/src/memory-scope-binding.ts:79-108` and `packages/cli/src/memory-scope-binding.ts:222-247`, and rendered as JSON under `--json` by `packages/cli/src/memory-command.ts:3002-3022`. The `rest-cycle` exit statuses are `packages/cli/src/memory-command.ts:1551-1594` and, for a plan that does not match the store, `packages/cli/src/memory-command.ts:1617-1625`. The watch mode exit statuses and cleanup are in `packages/cli/src/memory-command.ts:1467-1534`. `lessons sweep` and `purge-expired` exit 1 when a record fails, `packages/cli/src/memory-command.ts:1197` and `packages/cli/src/memory-command.ts:1219`.
+A thrown error is printed on stderr with exit status 1 by `packages/cli/src/index.ts:154-159`. The scope refusals are built in `packages/cli/src/memory-scope-binding.ts:79-108` and `packages/cli/src/memory-scope-binding.ts:222-247`, and rendered as JSON under `--json` by `packages/cli/src/memory-command.ts:3026-3046`. The `rest-cycle` exit statuses are `packages/cli/src/memory-command.ts:1575-1618` and, for a plan that does not match the store, `packages/cli/src/memory-command.ts:1641-1649`. The watch mode exit statuses and cleanup are in `packages/cli/src/memory-command.ts:1491-1558`. `lessons sweep` and `purge-expired` exit 1 when a record fails, `packages/cli/src/memory-command.ts:1221` and `packages/cli/src/memory-command.ts:1243`.
 
 </details>
 

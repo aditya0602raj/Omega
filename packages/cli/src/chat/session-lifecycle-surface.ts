@@ -1,8 +1,10 @@
 import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { AgentSpec, DurableRunRecord, DurableRunStore, Message } from "@omega/core";
+import type { AgentSpec, DurableRunRecord, DurableRunStore, MemoryStore, Message } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { formatControlReceipt } from "./operator-state.js";
+import { ownField } from "../own-fields.js";
+import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import {
   chatSessionSummaries,
   countTurns,
@@ -46,11 +48,20 @@ import {
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import type { ChatTaskTreeReceiptRecord } from "./task-tree-receipts-tool.js";
+import {
+  fileTuiInputHistoryStore,
+  INPUT_HISTORY_CAP,
+  INPUT_HISTORY_MAX_ENTRY_BYTES,
+  INPUT_HISTORY_MAX_FILE_BYTES,
+  readTuiInputHistorySettings,
+  tuiInputHistoryFilePath
+} from "./tui/input-history-store.js";
 
 export interface SessionLifecycleSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly sessionStore: DurableRunStore;
+  readonly memory?: MemoryStore;
   readonly agent: AgentSpec;
   readonly sessionId: string;
   readonly projectId: string; /** The chat's user: sessions listed, searched and resumed are that user's. */ readonly userId?: string;
@@ -63,7 +74,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
-  readonly afterDelete: () => Promise<void>;
+  readonly afterDelete: (event: { readonly sessionId: string; readonly prompts: readonly string[] }) => Promise<boolean | void>;
   readonly afterResume: (turns: number) => Promise<void>;
   /**
    * Merge the loaded session's durable task-tree receipts into the live session (returns how many were
@@ -178,12 +189,22 @@ function createArchiveSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
 function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/delete",
-    summary: "clear this session transcript - requires /delete confirm",
+    summary: "clear this session or preview a project-wide purge - /delete confirm | /delete --all [confirm]",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/delete",
     run: async (line) => {
       const parsed = parseLifecycleArgs(line, input.json);
+      const all = parsed.values.includes("--all");
+      const confirmAll = all && parsed.values.includes("confirm");
+      if (all) {
+        if (parsed.values.some((value) => value !== "--all" && value !== "confirm") || (parsed.values.filter((value) => value === "confirm").length > 1)) {
+          writeOut(input.io, formatLifecycleArgumentError("/delete", parsed, "/delete --all [confirm] --json"));
+          return;
+        }
+        await runDeleteAll(input, parsed, confirmAll);
+        return;
+      }
       if (parsed.values.length === 0) {
         writeOut(input.io, formatLifecycleMissingArgumentError("/delete", parsed, {
           detail: "missing confirmation",
@@ -204,19 +225,107 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       // the same unverifiable claim the privacy screen used to make about `/clear`.
       const targetRecordId = liveSessionRecordId(input);
       const activeSessionId = liveSessionId(input);
+      const prompts = input.history
+        .filter((message): message is Message & { readonly content: string } => message.role === "user" && typeof message.content === "string")
+        .map((message) => message.content)
+        .filter((content) => content.length > 0);
       const removedMessages = input.history.length;
       input.history.length = 0;
-      await input.afterDelete();
       await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.());
       await updateSessionMetadata(input.sessionStore, targetRecordId, { deletedAt: new Date().toISOString() });
+      const deleted = await input.afterDelete({ sessionId: activeSessionId, prompts });
       writeOut(input.io, formatDeleteReceipt({
         json: parsed.json,
         removedMessages,
         sessionId: activeSessionId,
+        sessionDeleted: deleted === true,
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
     }
   };
+}
+
+function stringOrUndefined(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+async function runDeleteAll(
+  input: SessionLifecycleSlashCommandInput,
+  parsed: ParsedLifecycleArgs,
+  confirmed: boolean
+): Promise<void> {
+  // A session store or memory store can be shared by several users (`--user`): purge only this chat
+  // user's sessions and user memory, never another user's.
+  const userId = ownField(input, "userId");
+  let records: DurableRunRecord[] = [];
+  try {
+    records = (await input.sessionStore.list()).filter((record) =>
+      record.metadata?.projectId === input.projectId &&
+      sessionUserMatches(stringOrUndefined(ownField(record.metadata ?? {}, CHAT_SESSION_USER_METADATA_KEY)), userId)
+    );
+  } catch {
+    records = [];
+  }
+  const memoryRecords = input.memory === undefined
+    ? []
+    : (await Promise.all([
+        input.memory.list("workspace").catch(() => []),
+        input.memory.list("user").catch(() => [])
+      ])).flat().filter((record, index, all) =>
+        ownField(record, "workspaceId") === input.projectId &&
+        (ownField(record, "scope") !== "user" || (userId !== undefined && ownField(record, "ownerId") === userId)) &&
+        all.findIndex((candidate) => candidate.id === record.id) === index
+      );
+  const currentSessionId = liveSessionId(input);
+  if (!confirmed) {
+    const preview = {
+      ok: false,
+      preview: true,
+      projectId: input.projectId,
+      sessionsMatched: records.length,
+      memoryMatched: memoryRecords.length,
+      currentSessionId,
+      next: ["/export --json (optional)", "/delete --all confirm"]
+    };
+    if (parsed.json) {
+      writeOut(input.io, `${JSON.stringify({ delete: preview })}\n`);
+    } else {
+      writeOut(input.io, `\n  Delete-all preview for project ${input.projectId}: ${records.length} session${records.length === 1 ? "" : "s"} and ${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"}.\n  Export first if needed: /export --json\n  Nothing was deleted. To continue: /delete --all confirm\n\n`);
+    }
+    return;
+  }
+  const currentRecordId = liveSessionRecordId(input);
+  const prompts = input.history
+    .filter((message): message is Message & { readonly content: string } => message.role === "user" && typeof message.content === "string")
+    .map((message) => message.content)
+    .filter((content) => content.length > 0);
+  const removedMessages = input.history.length;
+  input.history.length = 0;
+  const currentDeleted = (await input.afterDelete({ sessionId: currentSessionId, prompts })) === true;
+  let memoryDeleted = 0;
+  if (input.memory !== undefined) {
+    for (const record of memoryRecords) {
+      if (await input.memory.delete(record.id).catch(() => false)) memoryDeleted += 1;
+    }
+  }
+  let sessionsCleared = 0;
+  for (const record of records) {
+    if (currentDeleted && record.id === currentRecordId) {
+      sessionsCleared += 1;
+      continue;
+    }
+    try {
+      const persisted = await persistTranscript(input.sessionStore, record.id, []);
+      if (!persisted.saved) continue;
+      await updateSessionMetadata(input.sessionStore, record.id, { deletedAt: new Date().toISOString() });
+      sessionsCleared += 1;
+    } catch {
+      // Keep the receipt honest: a session counts only after both transcript and metadata writes succeed.
+    }
+  }
+  writeOut(input.io, parsed.json
+    ? `${JSON.stringify({ delete: { ok: true, all: true, projectId: input.projectId, sessionsMatched: records.length, sessionsCleared, memoryMatched: memoryRecords.length, memoryDeleted, removedMessages, currentSessionId } })}\n`
+    : `\n  Deleted project history for ${input.projectId}: ${sessionsCleared}/${records.length} session${records.length === 1 ? "" : "s"} cleared and ${memoryDeleted}/${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"} erased.\n  Current transcript: ${removedMessages} message${removedMessages === 1 ? "" : "s"} removed.\n\n`);
 }
 
 function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {
@@ -342,6 +451,19 @@ function createHistorySlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
       const workflow = input.getLastWorkflowReceipt !== undefined
         ? buildWorkflowCockpitSummary(input.getLastWorkflowReceipt())
         : undefined;
+      if (parsed.promptHistory !== undefined) {
+        writeOut(input.io, formatPromptHistoryReceipt({
+          parsed: parsed.promptHistory,
+          store: fileTuiInputHistoryStore(
+            tuiInputHistoryFilePath(input.io.env ?? process.env),
+            INPUT_HISTORY_CAP,
+            INPUT_HISTORY_MAX_ENTRY_BYTES,
+            INPUT_HISTORY_MAX_FILE_BYTES,
+            readTuiInputHistorySettings(input.io.env ?? process.env)
+          )
+        }));
+        return;
+      }
       // W2-09: `--all` searches EVERY saved session in the store (id/title/content, with snippets),
       // not just the live transcript. The current session id is the post-switch truth (finding 31).
       if (parsed.all) {
@@ -893,26 +1015,71 @@ function parseLifecycleArgs(line: string, globalJson: boolean): ParsedLifecycleA
   };
 }
 
+interface ParsedPromptHistoryArgs {
+  readonly action: "list" | "clear" | "delete";
+  readonly json: boolean;
+  /** User-facing index, newest entry first. */
+  readonly index?: number;
+  readonly error?: string;
+}
+
 interface ParsedHistoryArgs {
   readonly query?: string;
   readonly json: boolean;
   /** W2-09: `--all` searches every saved session, not just the live transcript. */
   readonly all: boolean;
   readonly args: readonly string[];
+  readonly promptHistory?: ParsedPromptHistoryArgs;
 }
 
 const HISTORY_RESULT_LIMIT = 12;
+
+function parsePromptHistoryArgs(args: readonly string[], globalJson: boolean): ParsedPromptHistoryArgs | undefined {
+  if (args[0]?.toLowerCase() !== "prompts") return undefined;
+  const json = globalJson || args.includes("--json");
+  let action: ParsedPromptHistoryArgs["action"] = "list";
+  let index: number | undefined;
+  let error: string | undefined;
+  for (let cursor = 1; cursor < args.length; cursor += 1) {
+    const arg = args[cursor]!.toLowerCase();
+    if (arg === "--json") continue;
+    if (arg === "--clear" || arg === "clear") {
+      if (action !== "list") error = "choose either --clear or --delete <n>, not both";
+      action = "clear";
+      continue;
+    }
+    if (arg === "--delete" || arg === "--remove" || arg === "delete" || arg === "remove") {
+      if (action !== "list") error = "choose either --clear or --delete <n>, not both";
+      action = "delete";
+      const rawIndex = args[++cursor];
+      if (rawIndex === undefined || !/^\d+$/u.test(rawIndex)) {
+        error = "--delete expects a positive newest-first entry number";
+      } else {
+        index = Number(rawIndex);
+        if (!Number.isSafeInteger(index) || index < 1) error = "--delete expects a positive newest-first entry number";
+      }
+      continue;
+    }
+    error = `unknown option ${args[cursor]}`;
+  }
+  if (action === "delete" && index === undefined && error === undefined) {
+    error = "--delete expects a positive newest-first entry number";
+  }
+  return { action, json, ...(index !== undefined ? { index } : {}), ...(error !== undefined ? { error } : {}) };
+}
 
 function parseHistoryArgs(line: string, globalJson: boolean): ParsedHistoryArgs {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
   const all = args.includes("--all");
+  const promptHistory = parsePromptHistoryArgs(args, globalJson);
   const query = args.filter((arg) => arg !== "--json" && arg !== "--all").join(" ").trim();
   return {
-    ...(query.length > 0 ? { query } : {}),
+    ...(query.length > 0 && promptHistory === undefined ? { query } : {}),
     json,
     all,
-    args
+    args,
+    ...(promptHistory !== undefined ? { promptHistory } : {})
   };
 }
 
@@ -1024,6 +1191,7 @@ function formatDeleteReceipt(input: {
   readonly removedMessages: number;
   /** The durable record the deletion was applied to. */
   readonly sessionId: string;
+  readonly sessionDeleted?: boolean;
   readonly workflow?: ChatWorkflowCockpitSummary;
   readonly workflowCleared?: true;
 }): string {
@@ -1032,6 +1200,7 @@ function formatDeleteReceipt(input: {
     transcriptCleared: true,
     removedMessages: input.removedMessages,
     sessionId: input.sessionId,
+    ...(input.sessionDeleted === true ? { sessionDeleted: true } : {}),
     memoryPreserved: true,
     ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
     ...(input.workflowCleared === true ? { workflowCleared: true } : {})
@@ -1041,8 +1210,8 @@ function formatDeleteReceipt(input: {
   }
   return [
     "",
-    `  Deleted the stored transcript of session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record.`,
-    "  /history is now empty for this session. Project memory and files were not deleted.",
+    `  Deleted session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record${input.sessionDeleted ? " and the session record was removed" : ""}.`,
+    `${input.sessionDeleted ? "  The session is gone from /sessions and the picker. " : "  /history is now empty for this session. "}Project memory and files were not deleted.`,
     ...(input.workflow !== undefined ? [
       `  Prior workflow: ${formatWorkflowCockpitSummary(input.workflow)}`,
       "  Workflow receipt cleared for deleted transcript."
@@ -1204,6 +1373,87 @@ function formatResumeReceipt(input: ResumeReceiptInput): string {
       `  Prior workflow: ${formatWorkflowCockpitSummaryForUser(input.workflow)}`,
       "  Workflow receipt cleared for resumed context."
     ] : []),
+    ""
+  ].join("\n");
+}
+
+function formatPromptHistoryReceipt(input: {
+  readonly parsed: ParsedPromptHistoryArgs;
+  readonly store: ReturnType<typeof fileTuiInputHistoryStore>;
+}): string {
+  const valid = "/history prompts [--clear | --delete <n>] --json";
+  if (input.parsed.error !== undefined) {
+    if (input.parsed.json) {
+      return `${JSON.stringify({ commandError: {
+        protocol: "omega-chat-command-error/v0",
+        input: "/history prompts",
+        token: "/history",
+        reason: "invalid-arguments",
+        detail: input.parsed.error,
+        valid
+      } })}\n`;
+    }
+    return `\n  Command not run: ${input.parsed.error}.\n  Try: ${valid}\n`;
+  }
+
+  let entries = input.store.load();
+  let removed = 0;
+  let requestedIndex: number | undefined;
+  if (input.parsed.action === "clear") {
+    removed = entries.length;
+    input.store.clear();
+    entries = input.store.load();
+  } else if (input.parsed.action === "delete") {
+    requestedIndex = input.parsed.index;
+    if (requestedIndex === undefined || requestedIndex > entries.length) {
+      const detail = requestedIndex === undefined
+        ? "missing entry number"
+        : `no prompt history entry ${requestedIndex}; there are ${entries.length}`;
+      if (input.parsed.json) {
+        return `${JSON.stringify({ promptHistory: { ok: false, action: "delete", reason: "index_out_of_range", requestedIndex, count: entries.length, detail } })}\n`;
+      }
+      return `\n  Command not run: ${detail}.\n  Try: /history prompts --delete 1\n`;
+    }
+    // Prompt-history numbers are newest-first, while the store's edit primitive is oldest-first.
+    const oldIndex = entries.length - requestedIndex;
+    if (input.store.removeAt(oldIndex)) removed = 1;
+    entries = input.store.load();
+  }
+
+  const rows = [...entries].reverse().slice(0, HISTORY_RESULT_LIMIT).map((text, index) => ({
+    index: index + 1,
+    text
+  }));
+  const receipt = {
+    protocol: "omega-chat-input-history/v0",
+    command: "/history prompts",
+    ok: true,
+    action: input.parsed.action,
+    count: entries.length,
+    shown: rows.length,
+    omitted: Math.max(0, entries.length - rows.length),
+    ...(requestedIndex !== undefined ? { requestedIndex } : {}),
+    ...(input.parsed.action !== "list" ? { removed } : {}),
+    entries: rows,
+    next: ["/history prompts --delete 1", "/history prompts --clear"]
+  };
+  if (input.parsed.json) return `${JSON.stringify({ promptHistory: receipt })}\n`;
+  if (entries.length === 0) {
+    return input.parsed.action === "clear"
+      ? "\n  Prompt history cleared (0 entries removed).\n"
+      : "\n  No saved prompt history.\n  Try: type a prompt, then /history prompts\n";
+  }
+  const actionLine = input.parsed.action === "clear"
+    ? `  Prompt history cleared (${removed} entr${removed === 1 ? "y" : "ies"} removed).`
+    : input.parsed.action === "delete"
+      ? `  Deleted prompt-history entry ${requestedIndex} (newest first).`
+      : `  Prompt history: ${entries.length} entr${entries.length === 1 ? "y" : "ies"} (newest first).`;
+  return [
+    "",
+    actionLine,
+    ...rows.map((row) => `    ${String(row.index).padStart(2)}  ${truncate(sanitizeExternalTerminalText(row.text).replace(/\n/g, "⏎"), 160)}`),
+    "",
+    "  Delete one: /history prompts --delete <number> · clear all: /history prompts --clear",
     ""
   ].join("\n");
 }

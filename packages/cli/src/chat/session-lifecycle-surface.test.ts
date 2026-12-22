@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   InMemoryDurableRunStore,
+  InMemoryMemoryStore,
   type AgentSpec,
   type DurableRunCheckpoint,
   type DurableRunCreate,
@@ -79,6 +80,7 @@ interface Harness {
 interface HarnessOptions {
   readonly globalJson?: boolean;
   readonly workspaceRoot?: string;
+  readonly env?: NodeJS.ProcessEnv;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly handoffStore?: SessionHandoffStore;
   readonly runnerArmed?: () => boolean;
@@ -109,7 +111,7 @@ async function createHarness(options: boolean | HarnessOptions = false): Promise
     restoredTaskTreeReceiptIds: [] as string[]
   };
   const commands = createSessionLifecycleSlashCommands({
-    io: { stdout: { write: (value: string) => { chunks.push(value); return true; } } },
+    io: { ...(typeof options !== "boolean" && options.env !== undefined ? { env: options.env } : {}), stdout: { write: (value: string) => { chunks.push(value); return true; } } },
     json: globalJson,
     sessionStore: store,
     agent: AGENT,
@@ -1597,5 +1599,84 @@ describe("/offload — session handoff to the personal service", () => {
     const settled = await createHarness({ handoffStore: store, runnerArmed: () => false });
     await settled.run("/offload review");
     expect(settled.output()).toContain("completed (run run-9), with no artifact to review");
+  });
+});
+
+describe("/history prompts", () => {
+  it("lists, deletes newest-first, and clears durable prompt history", async () => {
+    const home = await mkdtemp(path.join(tmpdir(), "omega-prompt-history-home-"));
+    try {
+      const h = await createHarness({ env: { OMEGA_HOME: home } });
+      const { fileTuiInputHistoryStore, tuiInputHistoryFilePath } = await import("./tui/input-history-store.js");
+      const store = fileTuiInputHistoryStore(tuiInputHistoryFilePath({ OMEGA_HOME: home }));
+      store.append("older");
+      store.append("newer");
+
+      await h.run("/history prompts --json");
+      expect(JSON.parse(h.output()).promptHistory.entries).toEqual([
+        { index: 1, text: "newer" },
+        { index: 2, text: "older" }
+      ]);
+      await h.run("/history prompts --delete 1 --json");
+      expect(store.load()).toEqual(["older"]);
+      await h.run("/history prompts --clear --json");
+      expect(store.load()).toEqual([]);
+      expect(JSON.parse(h.output().trim().split("\n").at(-1)!).promptHistory.removed).toBe(1);
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("/delete --all in a store shared by several users", () => {
+  it("clears only this user's sessions and user memory", async () => {
+    const store = new InMemoryDurableRunStore();
+    const session = (id: string, userId: string) => store.create({
+      agent: AGENT,
+      input: { input: "", sessionId: id, workspaceId: "project-a" },
+      metadata: {
+        [CHAT_SESSION_METADATA_KEY]: id,
+        [CHAT_TRANSCRIPT_METADATA_KEY]: transcript([{ role: "user", content: `turn of ${userId}` }]),
+        projectId: "project-a",
+        userId
+      }
+    });
+    const mine = await session("alice-session", "alice");
+    const theirs = await session("bob-session", "bob");
+    const memory = new InMemoryMemoryStore();
+    const note = (ownerId: string) => memory.put({
+      scope: "user",
+      ownerId,
+      workspaceId: "project-a",
+      agentId: AGENT.id,
+      content: `note of ${ownerId}`,
+      tags: [],
+      importance: 0.5
+    });
+    await note("alice");
+    await note("bob");
+    const commands = createSessionLifecycleSlashCommands({
+      io: { stdout: { write: () => true } },
+      json: true,
+      sessionStore: store,
+      agent: AGENT,
+      sessionId: "alice-session",
+      projectId: "project-a",
+      userId: "alice",
+      workspaceRoot: "/workspace",
+      sessionRecordId: mine.id,
+      history: [],
+      memory,
+      afterArchive: async () => undefined,
+      afterDelete: async () => true,
+      afterResume: async () => undefined
+    });
+    const deleteCommand = commands.find((candidate) => candidate.name === "/delete")!;
+    await deleteCommand.run("/delete --all confirm", {});
+
+    const bob = await store.get(theirs.id);
+    expect(bob?.metadata?.deletedAt).toBeUndefined();
+    expect(bob?.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY]).toEqual([{ role: "user", content: "turn of bob" }]);
+    expect((await memory.list("user")).map((record) => record.content)).toEqual(["note of bob"]);
   });
 });

@@ -53,6 +53,7 @@ import { createWorkflowRouteSlashCommand } from "./workflow-route-surface.js";
 import type { ChatWorkflowRouteOverride } from "./workflow-route-override.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import { createConfigSafetySlashCommands } from "./config-surface.js";
+import { createFailoverSlashCommand, type ChatFailoverRuntimeState } from "./failover-surface.js";
 import { createSessionsSlashCommand } from "./sessions-surface.js";
 import { createClearSlashCommand } from "./clear-surface.js";
 import { createDiffSlashCommand } from "./diff-surface.js";
@@ -73,6 +74,8 @@ import {
 } from "./onboarding-wizard.js";
 import type { ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
 import { createBrowserSlashCommands, type ChatBrowserTakeover } from "./browser-surface.js";
+import { createArtifactsSlashCommand } from "./artifact-surface.js";
+import type { ChatUploadAttachmentStore } from "./browser-upload-attachments.js";
 import { createContextSlashCommands } from "./context-surface.js";
 import { createOperatorControlSlashCommands } from "./operator-controls-surface.js";
 import { createSideQuestionSlashCommand, runSideQuestionTurn } from "./side-question-surface.js";
@@ -90,9 +93,11 @@ import { createHistoryCharCount, type HistoryCharCount } from "./tui/history-cha
 import { CHECKPOINT_SOURCE_METADATA_KEY, CHECKPOINT_SOURCE_METADATA_VALUE } from "./turn-checkpoint.js";
 import { createRetrySlashCommand } from "./retry-surface.js";
 import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
+import { createIncognitoSlashCommand } from "./incognito-surface.js";
 import { createEditHistorySlashCommands } from "./edit-history-surface.js";
 import path from "node:path";
 import { chatScopeMemoryBlockReader, createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
+import { createMemoryIngestSlashCommand } from "./memory-ingest-surface.js";
 import { createDreamSlashCommand } from "./dream-slash-command.js";
 import { createEvolveSlashCommand } from "./evolve-slash-command.js";
 import type { LivingMemoryCoordinator } from "./living-memory-bridge.js";
@@ -122,6 +127,8 @@ import {
   resolveMemoryStorePath
 } from "./agent-runtime.js";
 import { countTurns, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
+import { deleteChatSessionRecord } from "./session-store-v2.js";
+import { fileTuiInputHistoryStore, tuiInputHistoryFilePath } from "./tui/input-history-store.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 import type { ChatTerminalInputLayer } from "./terminal-input-layer.js";
 import { resolveNewChatResetTarget, type NewChatResetTarget } from "./new-chat-reset-target.js";
@@ -209,6 +216,9 @@ export interface ChatSlashCompositionInput {
   readonly userId?: string;
   readonly sessionId: string;
   readonly config: ChatConfig;
+  /** Live provider failover policy; omitted callers get a session-local command state. */
+  readonly getFailoverConfig?: () => ChatFailoverRuntimeState;
+  readonly setFailoverConfig?: (state: ChatFailoverRuntimeState) => void;
   /** The policy the tool runtime resolved once; `/browser` shows this object, never a re-read of `config`. */
   readonly browserOriginPolicy: ChatBrowserOriginPolicy;
   readonly provider: ModelProvider;
@@ -244,9 +254,14 @@ export interface ChatSlashCompositionInput {
   readonly livingMemory?: LivingMemoryCoordinator;
   /** DEFECT C — the live browser take-over handle, when this surface owns a browser provider. */
   readonly getBrowserTakeover?: () => ChatBrowserTakeover | undefined;
+  /** The browser upload store also owns the project-scoped `/artifacts` library. */
+  readonly uploadAttachments?: ChatUploadAttachmentStore;
   readonly mentionSandbox: LocalSandbox;
   readonly memory: MemoryStore;
   readonly operatorState: ChatOperatorState;
+  /** Current privacy mode; `/incognito` turns this on for the rest of the process. */
+  readonly isIncognito?: () => boolean;
+  readonly enableIncognito?: () => void;
   readonly sessionStore: DurableRunStore;
   readonly sessionRecord: DurableRunRecord;
   readonly history: Message[];
@@ -281,6 +296,8 @@ export interface ChatSlashCompositionInput {
   readonly onRewind?: (event: { readonly remainingTurns: number; readonly removedTurns: number; readonly filesRestored: boolean }) => void;
   /** Invalidate provider usage after a command replaces or folds the live history. */
   readonly invalidateContextLedger?: () => void;
+  /** Notifies the TUI composer so deleted session prompts leave in-memory recall immediately. */
+  readonly onSessionDeleted?: (event: { readonly sessionId: string; readonly prompts: readonly string[] }) => void;
   readonly backgroundRuntime: ChatBackgroundRuntime;
   /** the session's live orchestration-script runs for `/scripts`; absent when orchestration scripts are off. */
   readonly getOrchestrationRuns?: () => OrchestrationRunRegistry | undefined;
@@ -440,7 +457,7 @@ export function createChatSlashComposition(
     getSentinel: () => input.sentinel.status,
     getBackgroundTasks: () => input.backgroundTasks,
     ...(input.getSocietyLanes !== undefined ? { getSocietyLanes: input.getSocietyLanes } : {}),
-    getMemoryStore: () => io.memory === undefined ? resolveMemoryStorePath(input.args, input.workspaceRoot) : "injected",
+    getMemoryStore: () => io.memory === undefined ? resolveMemoryStorePath(input.args, input.workspaceRoot, io.env ?? process.env) : "injected",
     getSessionStore: () => io.sessionStore === undefined ? resolveSessionStorePath(input.args, input.workspaceRoot) : "injected",
     getLastRunId: () => input.getLastRunOutput()?.id,
     getLastTraceEvents: () => input.getLastTraceSink()?.events.length ?? 0,
@@ -547,6 +564,20 @@ export function createChatSlashComposition(
     }
   });
 
+  let sessionFailoverConfig: ChatFailoverRuntimeState = {
+    enabled: input.config.failover?.enabled !== false,
+    chain: input.config.failover?.chain ?? ""
+  };
+  const failoverSlashCommand = createFailoverSlashCommand<ChatSlashContext>({
+    io,
+    json: input.json,
+    getState: () => input.getFailoverConfig?.() ?? sessionFailoverConfig,
+    setState: (state) => {
+      sessionFailoverConfig = state;
+      input.setFailoverConfig?.(state);
+    }
+  });
+
   const configSafetySlashCommands = createConfigSafetySlashCommands<ChatSlashContext>({
     io: io,
     json: input.json,
@@ -595,6 +626,7 @@ export function createChatSlashComposition(
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
     get sessionId() { return liveSessionId(); },
     listSessions: () => input.sessionStore.list(),
+    sessionStore: input.sessionStore,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(io.env !== undefined ? { env: io.env } : {})
   });
@@ -641,6 +673,7 @@ export function createChatSlashComposition(
     input.sessionCost.outputTokens = 0;
     input.sessionCost.usd = 0;
     Object.assign(input.sessionCost, { priced: false, unpricedTurns: 0, unpricedReasons: [] }); // and no unpriced turns
+    input.sessionCost.requestMetrics?.splice(0);
     input.setTurn(0);
     // `/new`/`/clear` promise a FRESH conversation — never erasure of a previously saved session.
     // `new-chat-reset-target.ts` holds that invariant: it only ever empties a record that already
@@ -1054,6 +1087,7 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     sessionStore: input.sessionStore,
+    memory: input.memory,
     agent: input.getAgent().spec,
     sessionId: input.sessionId,
     projectId: input.projectId,
@@ -1071,7 +1105,7 @@ export function createChatSlashComposition(
     afterArchive: async (archivedAt) => {
       input.operatorState.archivedAt = archivedAt;
     },
-    afterDelete: async () => {
+    afterDelete: async (event) => {
       input.invalidateContextLedger?.();
       historyCharCount.clear();
       input.resetChatUsageAccounting?.();
@@ -1084,6 +1118,25 @@ export function createChatSlashComposition(
       input.setLastCognitionClass(undefined);
       input.setLastWorkflowReceipt(undefined);
       input.setTurn(0);
+      const deletedRecordId = liveSessionRecordId();
+      const deleted = await deleteChatSessionRecord(input.sessionStore, deletedRecordId);
+      fileTuiInputHistoryStore(tuiInputHistoryFilePath(io.env ?? process.env)).remove(event.prompts);
+      input.onSessionDeleted?.(event);
+      if (deleted) {
+        const startup = { sessionId: input.sessionId, recordId: input.sessionRecord.id };
+        const target = await resolveNewChatResetTarget({
+          store: input.sessionStore,
+          agent: input.getAgent().spec,
+          projectId: input.projectId,
+          ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
+          startup,
+          live: startup
+        });
+        if (target.kind !== "in-memory-only") {
+          switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
+        }
+      }
+      return deleted;
     },
     afterResume: async (turns) => {
       input.invalidateContextLedger?.();
@@ -1111,6 +1164,23 @@ export function createChatSlashComposition(
         await persistTaskTreeReceipts(input.sessionStore, liveRecordId, target);
       }
       return restored.length;
+    }
+  });
+  const incognitoSlashCommand = createIncognitoSlashCommand<ChatSlashContext>({
+    io,
+    json: input.json,
+    isIncognito: input.isIncognito ?? (() => false),
+    enableIncognito: () => {
+      input.enableIncognito?.();
+      input.history.length = 0;
+      historyCharCount.clear();
+      input.invalidateContextLedger?.();
+      input.setLastAssistantMessage("");
+      input.setLastRunOutput(undefined);
+      input.setLastTraceSink(undefined);
+      input.setLastCognitionClass(undefined);
+      input.setLastWorkflowReceipt(undefined);
+      input.setTurn(0);
     }
   });
   const editHistorySlashCommands = createEditHistorySlashCommands<ChatSlashContext>({
@@ -1146,10 +1216,18 @@ export function createChatSlashComposition(
     get sessionId() { return liveSessionId(); },
     agentId: input.getAgent().spec.id,
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
+    ...(input.config.memoryPolicy !== undefined ? { memoryPolicy: input.config.memoryPolicy } : {}),
     json: input.json,
     io: io,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(input.livingMemory !== undefined ? { getLivingMemoryTelemetry: () => input.livingMemory!.telemetry() } : {})
+  });
+  const memoryIngestSlashCommand = createMemoryIngestSlashCommand<ChatSlashContext>({
+    memory: input.memory, isIncognito: input.isIncognito ?? (() => false),
+    workspaceRoot: input.workspaceRoot,
+    projectId: input.projectId,
+    json: input.json,
+    io
   });
   const memoryDreamSlashCommand = createDreamSlashCommand<ChatSlashContext>({
     memory: input.memory,
@@ -1427,12 +1505,14 @@ export function createChatSlashComposition(
       getLastWorkflowReceipt: input.getLastWorkflowReceipt,
       ...(input.surfaceCommands !== undefined ? { getSurfaceCommands: () => input.surfaceCommands ?? [] } : {})
     },
+    artifacts: createArtifactsSlashCommand<ChatSlashContext>({ io, json: input.json, ...(input.uploadAttachments !== undefined ? { store: input.uploadAttachments } : {}) }),
     scheduleWorkspaceRoot: input.workspaceRoot,
     projectInstructions: {
       io: io,
       json: input.json,
       getStatus: input.getProjectInstructionStatus,
       reload: input.reloadProjectInstructions,
+      ...(input.learnedSkillRows !== undefined ? { getLearnedSkillRows: input.learnedSkillRows } : {}),
       getLastWorkflowReceipt: input.getLastWorkflowReceipt
     },
     handoff: {
@@ -1883,6 +1963,7 @@ export function createChatSlashComposition(
     },
     sessions: sessionsSlashCommand,
     configSafety: configSafetySlashCommands,
+    failover: failoverSlashCommand,
     setup: {
       io: io,
       json: input.json,
@@ -2000,6 +2081,7 @@ export function createChatSlashComposition(
     operatorControls: [
       ...operatorControlSlashCommands,
       sideQuestionSlashCommand,
+      incognitoSlashCommand,
       createPermissionModeSlashCommand<ChatSlashContext>(io, input.json, input.operatorState),
       createDirectoryTrustLineCommand<ChatSlashContext>({ io, promptIo: input.promptIo, workspaceRoot: input.workspaceRoot, isTty: input.isTty, json: input.json, ...(input.applyDirectoryTrust !== undefined ? { applyDirectoryTrust: input.applyDirectoryTrust } : {}) }),
       cdSlashCommand,
@@ -2028,6 +2110,7 @@ export function createChatSlashComposition(
     clear: clearSlashCommand,
     editHistory: editHistorySlashCommands,
     memoryTransparency: memoryTransparencySlashCommand,
+    memoryIngest: memoryIngestSlashCommand,
     memoryDream: memoryDreamSlashCommand,
     memoryEvolve: memoryEvolveSlashCommand,
     trajectdb: trajectDbSlashCommand,

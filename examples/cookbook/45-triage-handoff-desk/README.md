@@ -100,7 +100,7 @@ The runtime never runs `omega_handoff` as a tool:
 
 <details><summary>Source</summary>
 
-The tool is added only for agents with `handoffs`: `packages/core/src/runtime.ts:4831-4840`. Its schema: `packages/core/src/runtime.ts:11188-11229`. A call becomes a request, or an `ok: false` result: `packages/core/src/runtime.ts:7098-7135`, `packages/core/src/runtime.ts:11407-11427`. The run ends after the turn: `packages/core/src/runtime.ts:9124-9138`. The route policy: `packages/core/src/types.ts:1031-1085`.
+The tool is added only for agents with `handoffs`: `packages/core/src/runtime.ts:4862-4871`. Its schema: `packages/core/src/runtime.ts:11243-11284`. A call becomes a request, or an `ok: false` result: `packages/core/src/runtime.ts:7129-7166`, `packages/core/src/runtime.ts:11462-11482`. The run ends after the turn: `packages/core/src/runtime.ts:9179-9193`. The route policy: `packages/core/src/types.ts:1031-1085`.
 
 </details>
 
@@ -220,7 +220,7 @@ The approval check: `packages/core/src/framework.ts:2007-2025` and `packages/cor
 
 <details><summary>Source</summary>
 
-Missing tool list means every tool: `packages/core/src/tools.ts:567-583`, unless the app has more than one agent: `packages/core/src/agent-tool-allowlist.ts:31-33`, `packages/core/src/framework.ts:1888`. `tools: []` is closed: `packages/core/src/framework.ts:5235-5256`, `packages/core/src/workflow.ts:2650-2658`. `runJson` routes through the same loop: `packages/core/src/framework.ts:2297`. `runAgent` registers one agent: `packages/core/src/framework.ts:3000-3005`. Unregistered targets: `packages/core/src/framework.ts:1999-2006`.
+Missing tool list means every tool: `packages/core/src/tools.ts:574-590`, unless the app has more than one agent: `packages/core/src/agent-tool-allowlist.ts:31-33`, `packages/core/src/framework.ts:1888`. `tools: []` is closed: `packages/core/src/framework.ts:5235-5256`, `packages/core/src/workflow.ts:2650-2658`. `runJson` routes through the same loop: `packages/core/src/framework.ts:2297`. `runAgent` registers one agent: `packages/core/src/framework.ts:3000-3005`. Unregistered targets: `packages/core/src/framework.ts:1999-2006`.
 
 </details>
 

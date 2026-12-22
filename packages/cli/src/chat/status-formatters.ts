@@ -10,6 +10,7 @@ import { formatSocietyLaneTreeLine, type SocietyLaneTreeSummary } from "./societ
 import type { CognitionClassification } from "../chat-cognition-header.js";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
+import type { ChatRequestMetric } from "./request-metrics.js";
 import { mcpServerToolPrefix, type ChatMcpBridgeDiagnostic, type ChatMcpToolOutage } from "./mcp-bridge.js";
 import { computeMcpSmartRoutingPlan, type McpSmartRoutingPlan } from "./mcp-tool-selection.js";
 import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
@@ -67,6 +68,7 @@ import { displayChatCommandForHuman } from "./command-center.js";
 import { isMaintainerCommandHidden } from "./command-retirement.js";
 import type { ChatTeamCommandReference } from "./subagents.js";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
+import type { ChatMemoryMode } from "./memory-mode.js";
 import { buildChatSharedHealthRef } from "./shared-health.js";
 import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
 import { confinementReportUnconfined } from "./shell-confinement-posture.js";
@@ -82,6 +84,7 @@ export interface ChatStatusBackgroundTask {
   readonly status: "running" | "done" | "failed" | "stale" | "cancelled";
   readonly startedAt: string;
   readonly carriedTurns: number;
+  readonly memoryMode?: ChatMemoryMode;
   readonly completedAt?: string;
   readonly result?: string;
   readonly error?: string;
@@ -2901,7 +2904,15 @@ export interface ChatUsageStatusInput {
   readonly json: boolean;
   readonly turn: number;
   readonly historyMessages: number;
-  readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[] };
+  readonly cost: {
+    readonly outcomes?: TurnOutcomes;
+    readonly inputTokens: number;
+    readonly outputTokens: number;
+    readonly usd: number;
+    readonly priced: boolean;
+    readonly unpricedReasons?: readonly string[];
+    readonly requestMetrics?: readonly ChatRequestMetric[];
+  };
   readonly sentinel: SentinelStatus;
   readonly backgroundTasks: readonly ChatStatusBackgroundTask[];
   readonly health?: ChatHealthSnapshot;
@@ -2909,6 +2920,7 @@ export interface ChatUsageStatusInput {
 
 export function formatUsageStatus(input: ChatUsageStatusInput): string {
   const background = backgroundTaskCounts(input.backgroundTasks);
+  const requestMetrics = input.cost.requestMetrics ?? [];
   const usage = {
     turns: input.cost.outcomes?.submitted ?? input.turn,
     ...(input.cost.outcomes ? { outcomes: input.cost.outcomes } : {}),
@@ -2916,6 +2928,10 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
     inputTokens: input.cost.inputTokens,
     outputTokens: input.cost.outputTokens,
     ...(input.cost.priced ? { usd: Number(input.cost.usd.toFixed(4)) } : {}),
+    requestMetrics: {
+      count: requestMetrics.length,
+      rows: requestMetrics
+    },
     sentinel: {
       level: input.sentinel.level,
       totalTokens: input.sentinel.totalTokens,
@@ -2932,16 +2948,34 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
   }
   const cost = `${input.cost.inputTokens} tok in · ${input.cost.outputTokens} out` +
     (input.cost.priced ? ` · ~$${input.cost.usd.toFixed(2)}` : ` · ${unpricedCostReason(input.cost) ?? "price unknown"}`);
+  const metricRows = requestMetrics.length === 0
+    ? ["    request metrics  : none yet"]
+    : [
+        "    request metrics  :",
+        "      turn  ttft     latency  out tok/s",
+        ...requestMetrics.map((metric) => `      ${String(metric.turn).padStart(4)}  ${formatRequestDuration(metric.timeToFirstTokenMs).padStart(7)}  ${formatRequestDuration(metric.latencyMs).padStart(7)}  ${formatRequestRate(metric.outputTokensPerSecond).padStart(8)}`)
+      ];
   return [
     "",
     "  usage:",
     input.cost.outcomes ? `    ${outcomeLine(input.cost.outcomes)} · ${input.historyMessages} messages` : `    turns/messages    : ${input.turn} / ${input.historyMessages}`,
     `    tokens/cost       : ${cost}`,
+    `    requests          : ${requestMetrics.length}`,
+    ...metricRows,
     `    sentinel          : ${input.sentinel.level} · ${input.sentinel.summary}`,
     `    background tasks  : ${background.running} running · ${background.done} done · ${background.failed} failed · ${background.stale} stale · ${background.cancelled} cancelled`,
     ...(input.health !== undefined ? [`    health            : ${input.health.status} · ${input.health.healthId}`] : []),
     ""
   ].join("\n");
+}
+
+function formatRequestDuration(milliseconds: number | undefined): string {
+  if (milliseconds === undefined) return "—";
+  return milliseconds < 1000 ? `${milliseconds}ms` : `${(milliseconds / 1000).toFixed(2)}s`;
+}
+
+function formatRequestRate(rate: number | undefined): string {
+  return rate === undefined ? "—" : rate.toFixed(2);
 }
 
 export interface ChatModelsStatusInput {
@@ -4185,6 +4219,7 @@ export function taskSnapshot(task: ChatStatusBackgroundTask): JsonObject {
     status: task.status,
     startedAt: task.startedAt,
     carriedTurns: task.carriedTurns,
+    ...(task.memoryMode !== undefined ? { memoryMode: task.memoryMode } : {}),
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
     ...(task.result !== undefined ? { result: task.result } : {}),
     ...(task.error !== undefined ? { error: task.error } : {}),

@@ -127,7 +127,7 @@ The bot keeps its conversations under `.omega/` in the directory you start it fr
 
 <details><summary>Source</summary>
 
-The memory file's path (`packages/cli/src/chat/agent-runtime.ts:1036`); Vertex AI when a credential is present and no backend is named, with its notice (`packages/cli/src/chat/backend-resolution.ts:380-393`); `TELEGRAM_ALLOWED_USERS` merged into `--allow` (`packages/cli/src/gateway/gateway-config.ts:38`).
+The memory file's path (`packages/cli/src/chat/memory-store-path.ts:18`); Vertex AI when a credential is present and no backend is named, with its notice (`packages/cli/src/chat/backend-resolution.ts:380-393`); `TELEGRAM_ALLOWED_USERS` merged into `--allow` (`packages/cli/src/gateway/gateway-config.ts:38`).
 
 </details>
 
@@ -185,7 +185,7 @@ The recipe waits until the CLI has printed one line per queued message and every
 
 <details><summary>Source</summary>
 
-`getMe`, then the poll loop (`packages/gateway/src/adapters/telegram.ts:388-399`, `packages/gateway/src/adapters/telegram.ts:367-385`); the stop handlers (`packages/cli/src/gateway/gateway-command.ts:171-177`); a queued message's chat (`examples/cookbook/64-telegram-dm-bot/fake-telegram-bot-api.mjs:45`).
+`getMe`, then the poll loop (`packages/gateway/src/adapters/telegram.ts:440-451`, `packages/gateway/src/adapters/telegram.ts:416-437`); the stop handlers (`packages/cli/src/gateway/gateway-command.ts:171-177`); a queued message's chat (`examples/cookbook/64-telegram-dm-bot/fake-telegram-bot-api.mjs:45`).
 
 </details>
 
@@ -318,7 +318,7 @@ Saved facts follow a user from a DM into group chats. Name only users who trust 
 
 <details><summary>Source</summary>
 
-The session ids (`packages/cli/src/gateway/gateway-sessions.ts:33-38`); one runner per session, turns one at a time (`packages/cli/src/gateway/gateway-sessions.ts:88-135`); each user's directory, stores and project (`packages/cli/src/gateway/gateway-command.ts:125-128`, `packages/cli/src/gateway/gateway-turn-policy.ts:62-97`, `packages/cli/src/chat/agent-runtime.ts:1039-1055`); the store-flag and Omega-home refusals (`packages/cli/src/gateway/gateway-command.ts:60-65`, `packages/cli/src/gateway/gateway-command.ts:77-82`); the slash command refusal (`packages/cli/src/gateway/gateway-sessions.ts:100-102`, `packages/cli/src/gateway/gateway-command.ts:136`, `packages/cli/src/gateway/gateway-turn-policy.ts:137-138`); `--new-session` (`packages/cli/src/gateway/gateway-turn-policy.ts:32-36`). The test checks each reply, the refusal, the requests and where the saved fact is stored (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:70-118`).
+The session ids (`packages/cli/src/gateway/gateway-sessions.ts:33-38`); one runner per session, turns one at a time (`packages/cli/src/gateway/gateway-sessions.ts:88-135`); each user's directory, stores and project (`packages/cli/src/gateway/gateway-command.ts:125-128`, `packages/cli/src/gateway/gateway-turn-policy.ts:62-97`, `packages/cli/src/chat/agent-runtime.ts:1035-1052`); the store-flag and Omega-home refusals (`packages/cli/src/gateway/gateway-command.ts:60-65`, `packages/cli/src/gateway/gateway-command.ts:77-82`); the slash command refusal (`packages/cli/src/gateway/gateway-sessions.ts:100-102`, `packages/cli/src/gateway/gateway-command.ts:136`, `packages/cli/src/gateway/gateway-turn-policy.ts:137-138`); `--new-session` (`packages/cli/src/gateway/gateway-turn-policy.ts:32-36`). The test checks each reply, the refusal, the requests and where the saved fact is stored (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:70-118`).
 
 </details>
 
@@ -357,7 +357,7 @@ The refusals (`packages/cli/src/gateway/gateway-command.ts:54-59`, `packages/cli
 
 <details><summary>Source</summary>
 
-Approvals denied in a DM (`packages/cli/src/gateway/chat-turn.ts:70`); `--platform` and the token (`packages/cli/src/gateway/gateway-config.ts:35-46`); turns one at a time in one process (`packages/cli/src/gateway/gateway-sessions.ts:106-133`); a failed poll sleeps and retries with no output (`packages/gateway/src/adapters/telegram.ts:351`, `packages/gateway/src/adapters/telegram.ts:367-385`).
+Approvals denied in a DM (`packages/cli/src/gateway/chat-turn.ts:70`); `--platform` and the token (`packages/cli/src/gateway/gateway-config.ts:35-46`); turns one at a time in one process (`packages/cli/src/gateway/gateway-sessions.ts:106-133`); a failed poll sleeps and retries with no output (`packages/gateway/src/adapters/telegram.ts:375`, `packages/gateway/src/adapters/telegram.ts:416-437`).
 
 </details>
 
