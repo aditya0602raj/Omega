@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { createProviderFromModel, ProviderRegistry } from "./models.js";
+import {
+  ChatCompletionsCompatibleProvider,
+  createProviderFromModel,
+  ProviderRegistry,
+} from "./models.js";
 import { OmegaRuntime } from "./runtime.js";
 import { defineTool, ToolRegistry } from "./tools.js";
 import { InMemoryTraceSink } from "./tracing.js";
-import type { Message, ModelRequest } from "./types.js";
+import type { Message, ModelProvider, ModelRequest } from "./types.js";
 
 // The `openrouter:` route marks Anthropic models with the native provider's default breakpoints. Each test captures
 // the serialized POST body and never contacts the service.
@@ -274,6 +278,21 @@ describe("openrouter: Anthropic prompt-cache default", () => {
     expect(markers(JSON.parse(sent[1]!) as Record<string, unknown>)).toBe(1);
     expect(provider.keepsTurnHints).not.toBe(true);
   });
+
+  it("skips the default for an @preset/ model, which can choose other models", async () => {
+    const preset = `${anthropic}@preset/team-default`;
+    expect(markers(await body(preset, request(preset)))).toBe(0);
+    expect(
+      markers(await body(preset, request(preset, { promptCache: { breakpoints: ["system"] } }))),
+    ).toBe(1);
+    const provider = createProviderFromModel(`openrouter:${preset}`, {
+      apiKey: "placeholder",
+      env: {},
+      retry: false,
+    });
+    expect(provider.keepsTurnHints).not.toBe(true);
+    expect(provider.cacheWriteTtl).toBeUndefined();
+  });
 });
 
 describe("openrouter: Anthropic default keeps the system marker on the stable instructions", () => {
@@ -308,6 +327,15 @@ describe("openrouter: Anthropic default keeps the system marker on the stable in
     expect(route(anthropic, { models: [anthropic, "anthropic/claude-haiku-4.5"] })).toBe(true);
     expect(route("openai/gpt-4o")).not.toBe(true);
     expect(route(anthropic, { models: [anthropic, "openai/gpt-4o"] })).not.toBe(true);
+    // A caller's keepsTurnHints: false still wins.
+    const optedOut: ModelProvider = new ChatCompletionsCompatibleProvider({
+      id: "opted-out",
+      baseUrl: "https://openrouter.ai/api/v1",
+      model: anthropic,
+      apiKey: "placeholder",
+      keepsTurnHints: false,
+    });
+    expect(optedOut.keepsTurnHints).not.toBe(true);
   });
 
   it("keeps the marker on the instructions when a per-turn system message is appended, across two turns", async () => {
@@ -423,5 +451,21 @@ describe("openrouter: Anthropic default keeps the system marker on the stable in
       JSON.stringify((one.messages as unknown[]).slice(0, systemMarker(one)[0]! + 1)),
     );
     expect(new Set(prefixes).size).toBe(1);
+    // With turn hints kept, each request's messages (markers aside) open the next one: a shown warning is not dropped.
+    const plain = (one: Record<string, unknown>) =>
+      (one.messages as { content: unknown }[]).map((message) => {
+        const content = Array.isArray(message.content)
+          ? (message.content as { type?: string; text?: string }[]).every(
+              (part) => part.type === "text",
+            )
+            ? (message.content as { text: string }[]).map((part) => part.text).join("")
+            : message.content
+          : message.content;
+        return JSON.stringify({ ...message, content });
+      });
+    for (let i = 1; i < sent.length; i += 1) {
+      const before = plain(sent[i - 1]!);
+      expect(plain(sent[i]!).slice(0, before.length)).toEqual(before);
+    }
   });
 });

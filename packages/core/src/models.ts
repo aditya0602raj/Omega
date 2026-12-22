@@ -955,8 +955,8 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
   /**
    * When `true`, declares `keepsTurnHints = true` so the runtime retains mid-trajectory turn hints
    * in-place instead of replacing trailing system messages at every step (preserving prefix-cache
-   * and recurrent-state reuse). Defaults to `false` so existing Chat Completions routes keep
-   * identical request bytes unless opted in (or `omega chat`, which turns it on by default).
+   * and recurrent-state reuse). Defaults to `false` (`true` on an all-`anthropic/*` OpenRouter route with no preset) so other
+   * Chat Completions routes keep identical request bytes unless opted in (or `omega chat`, which turns it on by default).
    */
   readonly keepsTurnHints?: boolean;
 }
@@ -1159,7 +1159,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       throw new TypeError(`Model provider ${options.id} does not take mcpServers: remote MCP servers need the Responses API.`);
     }
     this.options = withHiddenSecretFields(options, ["apiKey"]);
-    if (options.keepsTurnHints === true || (options.keepsTurnHints !== false && openRouterAnthropicCacheDefaultRoute(options))) {
+    if (declareOpenRouterAnthropicCacheDefault(this, options) || options.keepsTurnHints === true) {
       Object.defineProperty(this, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
     }
     declareToolWireAliasRoute(this, "chat", chatToolAliasRules);
@@ -10569,14 +10569,26 @@ async function* readChatCompletionsSseData(
 /**
  * True for a Chat Completions provider whose requests get the OpenRouter Anthropic prompt-cache default
  * (`withOpenRouterCacheBreakpoints`): `https://openrouter.ai/api/v1`, an `anthropic/*` model with only `anthropic/*`
- * fallbacks, and no preset or Auto Router, which can choose other models. Such a provider keeps turn hints, as
- * AnthropicMessagesProvider does while prompt caching is on, so a hint stays where it was shown and the history after it
- * stays cached.
+ * fallbacks, and no preset (`openRouter.preset` or an `@preset/` model) or Auto Router, which can choose other models.
  */
 function openRouterAnthropicCacheDefaultRoute(options: ChatCompletionsCompatibleOptions): boolean {
   if (!Object.hasOwn(options, "baseUrl") || options.baseUrl.replace(/\/$/, "") !== "https://openrouter.ai/api/v1") return false;
   const routing: unknown = ownField(options, "openRouter");
   if (isObject(routing) && (ownField(routing, "preset") !== undefined || ownField(routing, "autoRouter") !== undefined)) return false;
   const fallbacks = isObject(routing) ? ownField(routing, "models") : undefined;
-  return [options.model, ...(Array.isArray(fallbacks) ? fallbacks : [])].every((id) => typeof id === "string" && id.startsWith("anthropic/"));
+  return [options.model, ...(Array.isArray(fallbacks) ? fallbacks : [])]
+    .every((id) => typeof id === "string" && id.startsWith("anthropic/") && !id.includes("@preset/"));
+}
+
+/**
+ * On a provider whose requests get the OpenRouter Anthropic default, declares `cacheWriteTtl: "5m"` (its markers are
+ * `{ type: "ephemeral" }`), so a hard budget prices cache writes at 1.25 times input even under a caller's price table
+ * with no write rate, as it does for Bedrock Claude. Returns whether the provider keeps turn hints, as
+ * AnthropicMessagesProvider does while prompt caching is on, so a hint stays where it was shown and the history after it
+ * stays cached: yes on such a route unless its `keepsTurnHints` option is `false`.
+ */
+function declareOpenRouterAnthropicCacheDefault(provider: ModelProvider, options: ChatCompletionsCompatibleOptions): boolean {
+  if (!openRouterAnthropicCacheDefaultRoute(options)) return false;
+  Object.defineProperty(provider, "cacheWriteTtl", { value: "5m", enumerable: true, configurable: true });
+  return options.keepsTurnHints !== false;
 }

@@ -189,9 +189,15 @@ function openRouterAnthropicDefaultBreakpoints(request: ModelRequest): NonNullab
 }
 
 // Declared last so the lines above keep their numbers (docs cite them).
-/** An OpenRouter preset (`body.preset`) can choose models other than the ones on the wire: no default under one. */
+/**
+ * An OpenRouter preset (`body.preset`, or an `@preset/` model such as `anthropic/claude-sonnet-4.5@preset/team`) can
+ * choose models other than the ones on the wire: no default under one.
+ */
 function presetSkipsDefault(request: ModelRequest, body: JsonObject): boolean {
-  return Object.hasOwn(body, "preset") && body.preset !== undefined && promptCacheBreakpoints(request) === undefined;
+  const models = Object.hasOwn(body, "models") && Array.isArray(body.models) ? body.models : [];
+  const preset = (Object.hasOwn(body, "preset") && body.preset !== undefined)
+    || [body.model, ...models].some((id) => typeof id === "string" && id.includes("@preset/"));
+  return preset && promptCacheBreakpoints(request) === undefined;
 }
 
 /**
