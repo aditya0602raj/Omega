@@ -52,6 +52,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: an Esc read together with the next key delivers that key after the Esc deadline
   // (COMPOSER_ALT_ENTER_MS), so it must fire with motion off or the typed key is lost.
   "terminal-input-guard.ts",
+  // Non-animation: how long the first part of the terminal's answer waits for the rest. An Esc that could be that first
+  // part must still become the Esc key with motion off.
+  "split-answer.ts",
   // Non-animation: the live society tree's rate limit. Its trailing flush forwards the newest tree
   // (a member that just started) and must fire with motion off, or Society Watch shows 0 members.
   "society-tree-throttle.ts",
@@ -83,6 +86,8 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "stream-event-batcher.ts",
   // Test-only fixture (never ships): a session store whose transcript writes are deliberately slow.
   "settle-fixture.test-helper.ts",
+  // Test-only (never ships): the waits of the chat tests that run in a pseudo-terminal.
+  "chat-pty.test-helper.ts",
 ];
 
 /** The animation components this packet routed through motion.ts — they must stay raw-timer-free forever. */

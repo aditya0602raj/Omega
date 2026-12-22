@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { noteTerminalReply, useStdin, useStdout } from "ink";
 import { createTerminalInputGuard, installTerminalInputGuard, type GuardableEmitter, type TerminalInputGuard } from "./terminal-input-guard.js";
+import { joinSplitAnswers } from "./split-answer.js";
 import { writeTtyControlSequence } from "./terminal-input.js";
 import { ATTRIBUTES_QUERY, shouldAskTerminalAttributes } from "./terminal-rewrap.js";
 
@@ -60,12 +61,15 @@ export function useTerminalInputGuard(options: TerminalInputGuardHookOptions): T
         // The reporter must never become the next failure on the input path.
       }
     });
-    if (shouldAskTerminalAttributes(process.env, stdin.isTTY === true && stdout.isTTY === true)) {
+    const ask = shouldAskTerminalAttributes(process.env, stdin.isTTY === true && stdout.isTTY === true);
+    const stopJoining = joinSplitAnswers(emitter as unknown as GuardableEmitter, ask);
+    if (ask) {
       writeTtyControlSequence(stdout, ATTRIBUTES_QUERY);
     }
     return () => {
       noteTerminalReply(undefined);
       if (installed.current === guard) { installed.current = undefined; }
+      stopJoining();
       uninstall();
     };
   }, [emitter, stdin, stdout]);
