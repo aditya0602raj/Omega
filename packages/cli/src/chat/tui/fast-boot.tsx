@@ -644,7 +644,7 @@ export async function tryRunFastChatTui(
     process.removeListener("SIGTERM", onSig);
     if (preparedRef !== undefined) {
       preparedRef.disposeRejectionHandler();
-      preparedRef.lifecycle.exitProcess(exitCode);
+      exitCode = preparedRef.lifecycle.exitProcess(exitCode);
     } else if (abortedEarly && altScreen) {
       try {
         out.write("\x1b[?1049l");

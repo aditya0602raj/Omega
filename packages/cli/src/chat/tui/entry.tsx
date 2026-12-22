@@ -402,7 +402,7 @@ export interface TuiLifecycleCleanup {
    * `/exit` and signal paths: restore the terminal, bound shutdown, then terminate the process so a
    * model socket that ignores abort cannot pin the event loop.
    */
-  exitProcess(code?: number): void;
+  exitProcess(code?: number): number; // returns `code`, or 1 once the UI has crashed
 }
 
 /**
@@ -483,7 +483,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     cleanup,
     shutdown,
     dispose,
-    exitProcess: (code: number = 0) => terminate(code),
+    exitProcess: (code: number = 0) => { terminate(code); return code; },
   };
 }
 
@@ -833,7 +833,10 @@ export async function prepareChatTuiLaunch(
   const originalStop = controller.stop.bind(controller);
   let unmountRenderer: (() => void) | undefined = hooks?.existingUnmount;
   let exitText = "";
-  const lifecycle = installTuiLifecycleCleanup({
+  // Set when the UI has crashed for good. Several paths then ask to exit: the crashed App stops its controller
+  // as it unmounts, and Ink's exit settles. None of them may report success, whichever comes first.
+  let crashText: string | undefined;
+  const terminalLifecycle = installTuiLifecycleCleanup({
     controller: { stop: originalStop, ...(controller.shutdown !== undefined ? { shutdown: controller.shutdown.bind(controller) } : {}) },
     freezeRenderer: () => {
       try {
@@ -841,13 +844,21 @@ export async function prepareChatTuiLaunch(
         unmountRenderer?.();
       } finally { terminalTitle?.close((sequence) => writeTerminalRestore(out, sequence)); } // every exit path (/exit, Ctrl-C, a signal, a crash) gets the terminal's own title back, even when the renderer throws
     },
-    afterRestore: () => { if (exitText.length > 0) out.write(exitText); },
+    afterRestore: () => {
+      if (exitText.length > 0) out.write(exitText);
+      // The crash card was drawn on the alternate screen, which is gone now.
+      if (altScreen && crashText !== undefined) out.write(crashText);
+    },
     output: out,
     input: process.stdin,
     alternateScreen: altScreen,
     restoreInputModes: out.isTTY === true,
     restoreKeyboardEnhance: consumeKeyboardEnhanceRestore
   });
+  const lifecycle: TuiLifecycleCleanup = {
+    ...terminalLifecycle,
+    exitProcess: (code = 0) => terminalLifecycle.exitProcess(code === 0 && crashText !== undefined ? 1 : code),
+  };
   let exitArmed = false;
   controller.stop = () => {
     if (exitArmed) return;
@@ -858,6 +869,7 @@ export async function prepareChatTuiLaunch(
   };
 
   const exitOnCrash = (detail: string, error?: unknown, recoverable = false): void => {
+    if (!recoverable) crashText = `✗ omega chat crashed\n${formatTuiRenderCrash(detail)}\n`;
     // Capture scrubbed crash metadata and hand it to the detached flusher without blocking exit.
     const telemetry = getTelemetryClient({ env: process.env });
     telemetry.captureCrash("tui_crash", error instanceof Error ? error : new Error(detail), { surface: "tui_render" });
@@ -929,7 +941,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     }
   } finally {
     prepared.disposeRejectionHandler();
-    prepared.lifecycle.exitProcess(exitCode);
+    exitCode = prepared.lifecycle.exitProcess(exitCode);
   }
   return exitCode;
 }
