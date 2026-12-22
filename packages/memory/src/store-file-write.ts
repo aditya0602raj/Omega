@@ -684,7 +684,9 @@ export class HeldStoreDirectory {
     unlinkSync(this.entry(name));
     if (this.route !== undefined) return;
     this.refuseMovedSync("erase");
-    if (this.isFileSync(name, known)) throw new StoreFileRefusedError("outside_store_root", "erase");
+    const stillHere = this.isFileSync(name, known);
+    this.refuseMovedSync("erase");
+    if (stillHere) throw new StoreFileRefusedError("outside_store_root", "erase");
   }
 
   /**
