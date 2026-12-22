@@ -30,6 +30,7 @@ import { directoryTrustAutoApprovalGate } from "../chat/directory-trust.js";
 import { askingAsLane } from "../chat/lane-approval-origin.js";
 import { chatSandboxPolicy } from "../chat/sandbox-policy.js";
 import { createControlPromptSerializer, createWithControlPrompt, withConfirmSignal } from "../chat/terminal-io.js";
+import { createLaneEnvironment } from "../chat/lane-environment.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "../chat/types.js";
 import { codeWorkerAnswerReader, retainCodeWorkerAnswerReader, type AnswerEnding } from "../code-worker-answer-reader.js";
 import type { CodeWorkerApprovalTerminal } from "../code-worker-forged-tool-approval.js";
@@ -143,12 +144,17 @@ interface SocietyRunToolRuntimeInput {
   readonly sessionId?: string;
 }
 
+/** A sandbox rooted at `root` with the chat's policy and the lane environment that folder has in the run `sessionId`. */
+function laneSandbox(sessionId: string, root: string): LocalSandbox {
+  return new LocalSandbox(chatSandboxPolicy(root, { laneEnvironment: createLaneEnvironment({ laneId: `${sessionId}/${root}` }).variables }));
+}
+
 /** The chat's approval gate as line-mode chat has it: it inspects a command in a session sandbox rooted at `root`. */
-function chatGate(input: SocietyRunToolRuntimeInput, root: string, io: ChatCommandIo): ToolApprovalHandler {
+function chatGate(input: SocietyRunToolRuntimeInput, sessionId: string, root: string, io: ChatCommandIo): ToolApprovalHandler {
   return makeChatApproveTool(
     io,
     input.isTty,
-    new LocalSandbox(chatSandboxPolicy(root)),
+    laneSandbox(sessionId, root),
     false,
     () => [],
     undefined,
@@ -160,15 +166,15 @@ function chatGate(input: SocietyRunToolRuntimeInput, root: string, io: ChatComma
 }
 
 /** The runtime a run's members share: the named chat tools, the chat's sandbox policy and its approval gate (`gate` replaces it). */
-function societyRunToolRuntime(input: SocietyRunToolRuntimeInput, toolNames: readonly string[], instructions: string, gate?: ToolApprovalHandler) {
+function societyRunToolRuntime(input: SocietyRunToolRuntimeInput, toolNames: readonly string[], instructions: string, sessionId: string, gate?: ToolApprovalHandler) {
   const { provider, workspaceRoot, io } = input;
   const tools = chatTools(provider).filter((tool) => toolNames.includes(tool.name));
-  const approveTool = gate ?? chatGate(input, workspaceRoot, io);
+  const approveTool = gate ?? chatGate(input, sessionId, workspaceRoot, io);
   const runtimeFor = (model: ModelProvider) => new OmegaRuntime({
     providers: new ProviderRegistry().register(model),
     tools: tools.reduce((registry, tool) => registry.register(tool), new ToolRegistry()),
     // A run's own sandbox, as chat's; a copy member's tools swap in a sandbox rooted at its copy.
-    sandboxFactory: () => new LocalSandbox(chatSandboxPolicy(workspaceRoot)),
+    sandboxFactory: () => laneSandbox(sessionId, workspaceRoot),
     approveTool,
   });
   const baseAgent: AgentSpec = { id: "omega-society-run", name: "Omega Society", instructions, model: provider.id, tools: tools.map((tool) => tool.name) };
@@ -186,6 +192,7 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput &
   readonly signal?: AbortSignal;
 }): SocietyRunMemberCopies {
   const { workspaceRoot, isTty } = input;
+  const sessionId = input.sessionId ?? createPrefixedIdentifier("society-run");
   const cards = input.io.confirm === undefined && isTty
     ? terminalCards(input.terminal ?? { stdin: process.stdin, stdout: process.stderr }, input.io.env) : undefined;
   const ioFor = (root: string): ChatCommandIo => cards === undefined ? input.io : { ...input.io, confirm: (request) => cards.ask(request, root) };
@@ -195,7 +202,7 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput &
   const gateFor = (root: string, signal?: AbortSignal): ToolApprovalHandler => {
     const declinedWritePaths = declinedWrites.get(root) ?? [];
     declinedWrites.set(root, declinedWritePaths);
-    const approveTool = chatGate(input, root, { ...ioFor(root), getControlPromptSignal: () => signal });
+    const approveTool = chatGate(input, sessionId, root, { ...ioFor(root), getControlPromptSignal: () => signal });
     const gate = enforceDeclinedWrites({
       approveTool,
       declinedWritePaths,
@@ -209,7 +216,7 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput &
   };
   const memberGate = new AsyncLocalStorage<ToolApprovalHandler>();
   const workspaceGate = gateFor(workspaceRoot);
-  const { runtime, tools, baseAgent } = societyRunToolRuntime(input, SOCIETY_MEMBER_COPY_TOOL_NAMES, SOCIETY_RUN_MEMBER_INSTRUCTIONS,
+  const { runtime, tools, baseAgent } = societyRunToolRuntime(input, SOCIETY_MEMBER_COPY_TOOL_NAMES, SOCIETY_RUN_MEMBER_INSTRUCTIONS, sessionId,
     (request, context) => (memberGate.getStore() ?? workspaceGate)(request, context));
   let failedWrites = 0;
   const copyTools = tools.map((tool): ToolDefinition => !FILE_WRITE_TOOL_NAMES.includes(tool.name) ? tool : {
@@ -225,7 +232,6 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput &
       }
     },
   });
-  const sessionId = input.sessionId ?? createPrefixedIdentifier("society-run");
   const runMember = createToolCapableSocietyMemberRunner({
     runtime,
     baseAgent,
@@ -235,7 +241,7 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput &
     memberCopies: {
       workspaceRoot, ...(input.copiesDirectory !== undefined ? { copiesDirectory: input.copiesDirectory } : {}),
       tools: copyTools,
-      sandboxFor: (root) => new LocalSandbox(chatSandboxPolicy(root)),
+      sandboxFor: (root) => laneSandbox(sessionId, root),
     },
   });
   const workerExecutor: FixedSocietyMemberRunner = (member) => memberGate.run(
@@ -252,8 +258,8 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput &
 
 /** Builds the members of an elastic run: omega chat's elastic member runner, reading and searching the workspace. */
 export function createSocietyRunElasticMembers(input: SocietyRunToolRuntimeInput): ElasticMemberRunner {
-  const { runtimeFor, tools, baseAgent } = societyRunToolRuntime(input, SOCIETY_RUN_ELASTIC_TOOL_NAMES, SOCIETY_RUN_ELASTIC_INSTRUCTIONS);
   const sessionId = createPrefixedIdentifier("society-run");
+  const { runtimeFor, tools, baseAgent } = societyRunToolRuntime(input, SOCIETY_RUN_ELASTIC_TOOL_NAMES, SOCIETY_RUN_ELASTIC_INSTRUCTIONS, sessionId);
   const runnerFor = (model: ModelProvider) => createToolCapableElasticMemberRunner({ runtime: runtimeFor(model), baseAgent, tools, sessionId, workspaceId: input.workspaceRoot });
   const fallback = runnerFor(input.provider);
   // A member given its own provider calls the model through it, and the turn's ledger counts every call there, the
