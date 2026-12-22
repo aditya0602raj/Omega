@@ -20,6 +20,10 @@ const savedEnv = vi.hoisted(() => {
     CONTINUOUS_INTEGRATION: "false",
     XTERM_VERSION: undefined,
     TMUX: undefined,
+    STY: undefined,
+    VTE_VERSION: undefined,
+    WT_SESSION: undefined,
+    KONSOLE_VERSION: undefined,
     TERM: "xterm-256color",
     TERM_PROGRAM: "vscode", // the terminal buffer used here is VS Code's
   })) {
@@ -388,6 +392,7 @@ describe("resizing the inline chat in a terminal that nothing in the environment
 describe("the terminal rules a resize uses", () => {
   const TMUX = "/tmp/tmux-1/default,1,0";
   const XTERM_VERSION = "XTerm(390)";
+  const STY = "1.pts-0";
   it.each([
     // Named by the environment: they re-wrap.
     [{ TERM: "xterm-256color", TERM_PROGRAM: "iTerm.app" }, "rewraps"],
@@ -398,19 +403,24 @@ describe("the terminal rules a resize uses", () => {
     [{ TERM: "xterm-kitty" }, "rewraps"],
     [{ TERM: "xterm-kitty", XTERM_VERSION }, "rewraps"],
     [{ TERM: "screen-256color", TMUX }, "rewraps"],
+    [{ TERM: "tmux-256color", TMUX, STY }, "rewraps"],
     [{ TERM: "xterm-256color", TMUX }, "rewraps"],
     // Known to cut.
     [{ TERM: "xterm", XTERM_VERSION }, "cuts"],
     [{ TERM: "xterm", XTERM_VERSION, VTE_VERSION: "7600" }, "cuts"],
     [{ TERM: "linux" }, "cuts"],
     [{ TERM: "screen" }, "cuts"],
+    [{ TERM: "screen", STY, TERM_PROGRAM: "iTerm.app" }, "cuts"],
     // xterm over ssh, PuTTY, mosh, st, and variables another terminal or tmux left behind.
     [{ TERM: "xterm-256color" }, "unknown"],
     [{ TERM: "xterm" }, "unknown"],
     [{ TERM: "xterm-256color", KONSOLE_VERSION: "200400" }, "unknown"],
     [{ TERM: "st-256color", VTE_VERSION: "7600" }, "unknown"],
     [{ TERM: "xterm-256color", TMUX, XTERM_VERSION }, "unknown"],
-    [{ TERM: "screen", TMUX, STY: "1.pts-0" }, "unknown"],
+    [{ TERM: "screen", TMUX, STY }, "unknown"],
+    [{ TERM: "st-256color", TMUX }, "unknown"],
+    [{ TERM: "xterm-256color", STY, TERM_PROGRAM: "iTerm.app" }, "unknown"],
+    [{ TERM: "xterm-256color", STY, VTE_VERSION: "7600" }, "unknown"],
     [{}, "unknown"],
   ])("%j: %s", (env, expected) => {
     expect(terminalOnResize(env)).toBe(expected);

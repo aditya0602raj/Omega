@@ -255,25 +255,29 @@ index 0000000000000000000000000000000000000000..d6cb3869a032a0f5afd358b1e4871b6f
 +export declare function terminalOnResize(env?: NodeJS.ProcessEnv): 'rewraps' | 'cuts' | 'unknown';
 diff --git a/build/terminal-resize.js b/build/terminal-resize.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..02f205d54828503771129a9ae57c9b6336f604e9
+index 0000000000000000000000000000000000000000..7513e35b5af400545772c520c0230b559f3144ab
 --- /dev/null
 +++ b/build/terminal-resize.js
-@@ -0,0 +1,25 @@
-+const rewrappingTerms = ['alacritty', 'foot', 'wezterm', 'xterm-ghostty', 'xterm-kitty'];
+@@ -0,0 +1,29 @@
++// 'tmux' is the TERM of tmux itself, also in a shell reached by ssh from inside it.
++const rewrappingTerms = ['alacritty', 'foot', 'tmux', 'wezterm', 'xterm-ghostty', 'xterm-kitty'];
 +const rewrappingPrograms = ['Apple_Terminal', 'Hyper', 'WezTerm', 'ghostty', 'iTerm.app', 'vscode'];
 +// What the terminal does to the lines on screen when its width changes: 'rewraps' them, or 'cuts' them and keeps one row
-+// each. No terminal reports which, so this goes by what the environment names. 'unknown' is any other terminal,
-+// and every one behind ssh or mosh that TERM alone does not name. A program started from another terminal inherits that
-+// terminal's variables, so TERM is asked first.
++// each. No terminal reports which, so this goes by what the environment names. 'unknown' is any other terminal, and every
++// one behind ssh or mosh that TERM alone does not name. A program started from another terminal inherits that terminal's
++// variables, so TERM is asked first, and a variable another terminal may have left behind proves nothing.
 +export function terminalOnResize(env = process.env) {
 +    const term = env.TERM ?? '';
-+    if (env.TMUX !== undefined) {
-+        // An xterm or a GNU screen that was started inside tmux has TMUX too.
-+        const maybeAnother = env.STY !== undefined || (env.XTERM_VERSION !== undefined && term.startsWith('xterm'));
-+        return maybeAnother && !term.startsWith('tmux') ? 'unknown' : 'rewraps';
-+    }
 +    if (rewrappingTerms.some((name) => term.startsWith(name))) {
 +        return 'rewraps';
++    }
++    const inTmux = env.TMUX !== undefined;
++    if (env.STY !== undefined) {
++        // GNU screen, or something started inside it.
++        return term.startsWith('screen') && !inTmux ? 'cuts' : 'unknown';
++    }
++    if (inTmux) {
++        return term.startsWith('screen') || (term.startsWith('xterm') && env.XTERM_VERSION === undefined) ? 'rewraps' : 'unknown';
 +    }
 +    if (env.XTERM_VERSION !== undefined || term === 'linux' || term.startsWith('screen')) {
 +        return 'cuts';
