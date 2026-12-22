@@ -1,5 +1,8 @@
 ---
 "@omega/cli": patch
+"@omega/agent-server": minor
+"@omega/studio": minor
+"@omega/studio-adapter-omega-agents": minor
 ---
 Fixed: the managed model policy (`models.allowlist` and `models.denylist` in the managed settings file) now also applies to `omega serve`, `omega dev`, `omega studio` and `omega acp`. A run on a model the policy does not permit fails with the words `omega run` uses, and nothing is sent to the provider. The file is read again for each run, so a rule also applies to a server that is already running. A settings file that cannot be read refuses every model. Without a policy nothing changes.
 
