@@ -60,7 +60,7 @@
       "packages/cli/src/chat/tui/slash-fuzzy.ts:145-162": [{ "text": "export function slashRecency(history: readonly string[]): ReadonlyMap<string, number> {", "sha": "3ea8a0f18a2d" }],
       "packages/cli/src/chat/tui/slash-fuzzy.ts:56-129": [{ "text": "export function fuzzyMatch(query: string, target: string): FuzzyMatch | undefined {", "sha": "671000cfe81d" }],
       "packages/cli/src/chat/tui/slash-menu-enter.ts:258-277": [{ "text": "export function resolveSlashArgEnter(input: SlashArgEnterInput): SlashArgEnterOutcome {", "sha": "93055be612af" }],
-      "packages/cli/src/chat/tui/slash-menu-enter.ts:70-74": [{ "text": "export const SLASH_ENTER_GUARDED: ReadonlySet<string> = new Set([", "sha": "850f39724ba7" }],
+      "packages/cli/src/chat/tui/slash-menu-enter.ts:70-74": [{ "text": "export const SLASH_ENTER_GUARDED: ReadonlySet<string> = new Set([", "sha": "a809cdfe2c8f" }],
       "packages/cli/src/chat/tui/slash-menu-enter.ts:91-126": [{ "text": "export function resolveSlashMenuEnter(input: SlashMenuEnterInput): SlashMenuEnterOutcome {", "sha": "f25a287aff80" }],
       "packages/cli/src/chat/tui/slash-menu-state.ts:143-151": [{ "text": "export function slashTabPieces(input: string, draft: string): readonly string[] | undefined {", "sha": "c1fdc6e4b746" }],
       "packages/cli/src/chat/tui/slash-menu-state.ts:60-135": [{ "text": "export function computeSlashMenus(input: SlashMenuInputs): SlashMenus {", "sha": "fb4d2678bb50" }],
