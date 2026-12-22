@@ -19,7 +19,7 @@
  */
 import "./quiet-sqlite-warning.js";
 import "./startup-progress.js";
-import { paintStartupProgress } from "./startup-progress.js";
+import { paintStartupProgress } from "./startup-progress.js"; import { handleStderrError, handleStdoutError } from "./closed-stdio.js"; // both import nothing
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -235,5 +235,3 @@ async function runAsTelemetryFlusher(): Promise<boolean> {
   await telemetryFlushChildMain();
   return true;
 }
-// Imported last (imports are hoisted) so the cited line numbers above keep their place. It imports nothing itself.
-import { handleStderrError, handleStdoutError } from "./closed-stdio.js";
