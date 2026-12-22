@@ -34,7 +34,8 @@ const HANG_UP_EXIT_CODE = 129;
 /**
  * stdout carries the command's result: with nobody left to read it, the command ends quietly with its own exit code. When
  * it has set none, a reader that closed its pipe (`omega help | head -2`) had what it wanted, and that is a success. A
- * terminal that is gone cut the command off: it ends as the hang-up signal ends it, so a script does not go on.
+ * terminal that is gone cut the command off: it ends as the hang-up signal ends it, so a script does not go on. The
+ * command may have set 0 by then, because a failed write is reported on a later tick: its output is lost all the same.
  */
 export function handleStdoutError(error: NodeJS.ErrnoException): void {
   if (!isClosed(process.stdout, error)) throw error;
@@ -42,8 +43,8 @@ export function handleStdoutError(error: NodeJS.ErrnoException): void {
     stdoutOwner();
     return;
   }
-  const unset = isTerminalGone(process.stdout, error) ? HANG_UP_EXIT_CODE : 0;
-  process.exit(typeof process.exitCode === "number" ? process.exitCode : unset);
+  const own = typeof process.exitCode === "number" ? process.exitCode : 0;
+  process.exit(own === 0 && isTerminalGone(process.stdout, error) ? HANG_UP_EXIT_CODE : own);
 }
 
 /** stderr carries diagnostics: the command finishes and exits with its own code, and later writes report nothing. */

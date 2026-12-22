@@ -84,6 +84,21 @@ describe.skipIf(process.platform === "win32")("closing the terminal while a turn
       await chat.end();
     }
   }, 360_000);
+
+  it.each([{ name: "doctor" }, { name: "providers list" }])(
+    "fails `omega $name`, whose result nobody got, when no hang-up signal reaches it",
+    async ({ name }) => {
+      const run = machine.start({ flags: [], command: name.split(" "), noHangUp: true });
+      try {
+        await run.until(() => run.output().includes("ready"), "its start");
+        run.bridge.kill("SIGHUP"); // before it prints its result: it has set its exit code by the time that fails
+        expect(await run.exited).toBe(exitWith(129));
+      } finally {
+        await run.end();
+      }
+    },
+    360_000,
+  );
 });
 
 describe.skipIf(process.platform === "win32")("SIGTERM while a turn runs", () => {

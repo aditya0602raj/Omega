@@ -46,7 +46,7 @@ Line-mode chat starts no queued turn or slash command once shutdown begins. In a
 
 On asynchronous stdout (macOS pipes, sockets, some terminals), a second signal or the 2 s deadline can drop or truncate the final record.
 
-When the terminal itself goes away and no hang-up signal reaches the command (a wrapper script that ignores `SIGHUP`, for example), the next write to that terminal ends the command with exit code 129, or with the code it had already set. A reader that closes its end of a pipe early, as `head` does, ends the command with 0 or its own code.
+When the terminal itself goes away and no hang-up signal reaches the command (a wrapper script that ignores `SIGHUP`, for example), the next write to that terminal ends the command with exit code 129, also when its work was done and only that output is lost. A command that had already failed keeps its own exit code. A reader that closes its end of a pipe early, as `head` does, ends the command with 0 or its own code.
 
 ## Durable runs
 

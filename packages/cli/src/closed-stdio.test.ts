@@ -49,23 +49,28 @@ describe("a closed stdout or stderr", () => {
   );
 
   it.each([
-    { stream: "a closed pipe", isTTY: false, code: "EPIPE", unset: 0 },
-    { stream: "a terminal that is gone", isTTY: true, code: "EIO", unset: 129 },
-  ])("ends a command cut off by $stream with $unset, or with the code it had set", (closed) => {
-    const saved = process.exitCode;
-    const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
-    try {
-      withTerminal(closed.isTTY, () => {
-        process.exitCode = undefined;
-        handleStdoutError(failed(closed.code));
-        process.exitCode = 2;
-        handleStdoutError(failed(closed.code));
-      });
-    } finally {
-      process.exitCode = saved;
-    }
-    expect(exit.mock.calls).toEqual([[closed.unset], [2]]);
-  });
+    { stream: "a closed pipe", isTTY: false, code: "EPIPE", ends: 0 },
+    { stream: "a terminal that is gone", isTTY: true, code: "EIO", ends: 129 },
+  ])(
+    "ends a command cut off by $stream with $ends, or with the failure code it had set",
+    (closed) => {
+      const saved = process.exitCode;
+      const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+      try {
+        withTerminal(closed.isTTY, () => {
+          process.exitCode = undefined;
+          handleStdoutError(failed(closed.code));
+          process.exitCode = 0; // it finished its work, but its last output failed
+          handleStdoutError(failed(closed.code));
+          process.exitCode = 2;
+          handleStdoutError(failed(closed.code));
+        });
+      } finally {
+        process.exitCode = saved;
+      }
+      expect(exit.mock.calls).toEqual([[closed.ends], [closed.ends], [2]]);
+    },
+  );
 
   it("still reports a disk error of a redirected stream, and any other error", () => {
     withTerminal(false, () => {

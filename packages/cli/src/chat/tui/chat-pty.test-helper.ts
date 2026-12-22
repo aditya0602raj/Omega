@@ -88,6 +88,8 @@ export interface ChatLaunch {
   readonly after?: PtyChat;
   /** The shell that starts the chat ignores the hang-up signal, so only a failed write tells the chat. */
   readonly noHangUp?: boolean;
+  /** Runs `omega` with these arguments instead of a chat. It prints `ready` once it has its terminal, before it loads. */
+  readonly command?: readonly string[];
 }
 
 export interface PtyChat {
@@ -146,7 +148,7 @@ export async function startChatMachine(): Promise<ChatMachine> {
 function startChat(
   root: string,
   port: number,
-  { flags, fast, after, noHangUp }: ChatLaunch,
+  { flags, fast, after, noHangUp, command }: ChatLaunch,
 ): PtyChat {
   const base =
     after === undefined ? mkdtempSync(path.join(root, "machine-")) : path.dirname(after.work);
@@ -155,6 +157,8 @@ function startChat(
     mkdirSync(path.join(base, dir), { recursive: true });
   const pidFile = path.join(base, "pid");
   const node = [process.execPath, "--no-warnings", "--import", pathToFileURL(TSX_LOADER).href];
+  if (command !== undefined)
+    node.push("--import", 'data:text/javascript,process.stdout.write("ready ")');
   const entry = fast === true ? ["--input-type=module", "-e", FAST_ENTRY, "--"] : [ENTRY];
   const shell =
     noHangUp === true ? `trap '' HUP; "$@"; exit $?` : `echo $$ > '${pidFile}'; exec "$@"`;
@@ -162,7 +166,7 @@ function startChat(
     "python3",
     [
       ...["-I", BRIDGE, "100", "30", "--", "/bin/sh", "-c", shell, "sh", ...node, ...entry],
-      ...["chat", "--backend", "ollama", "--model", MODEL, ...flags],
+      ...(command ?? ["chat", "--backend", "ollama", "--model", MODEL, ...flags]),
     ],
     {
       cwd: work,
