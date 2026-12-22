@@ -665,7 +665,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         stdout.isTTY === true &&
         bannerNeedsReprint(
           { printed: bannerColsRef.current, previous, next: next.cols },
-          terminalRewraps(env ?? process.env),
+          terminalOnResize(env ?? process.env) === "cuts",
         );
       if (newScreen) {
         stdout.write(`\x1b[${next.rows};1H${"\n".repeat(next.rows)}\x1b[H`);
@@ -5967,7 +5967,7 @@ import { PendingLoginLine } from "./components/PendingLoginLine.js";
 // Imported last for the same reason: the live activity line, its settled summary and the background tray.
 import { BackgroundTray } from "./components/BackgroundTray.js";
 import { useLiveActivity } from "./use-live-activity.js";
-import { bannerNeedsReprint, terminalRewraps } from "./terminal-rewrap.js";
+import { bannerNeedsReprint, terminalOnResize } from "./terminal-rewrap.js";
 import { OUTGOING_KEY_HELD_LINE, lineReachesModel, maskOutgoingKeys, useOutgoingKeyCheck } from "./outgoing-key-check.js";
 
 /** `/model refresh` or `/models refresh`: the picker query is the one word `refresh` (any case). */

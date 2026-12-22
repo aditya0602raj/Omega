@@ -1,7 +1,8 @@
 /**
  * Resizing the terminal with the inline chat open redraws the chat's own live region and nothing else: the shell
  * history above it stays in the scrollback (no ESC[3J), and the screen ends with one current frame, with no row of
- * an earlier size left over. Driven through a real terminal buffer that re-wraps lines, as tmux and most terminals do.
+ * an earlier size left over. Driven through a real terminal buffer that re-wraps lines, as tmux and most terminals do, and
+ * through one that cuts them, as xterm, PuTTY and mosh do.
  *
  * Ink paints no live region when it believes it runs in CI (`is-in-ci`, read once at import): pinned off first.
  */
@@ -10,7 +11,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createElement } from "react";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const savedEnv = vi.hoisted(() => {
   const saved: Record<string, string | undefined> = {};
@@ -37,7 +38,7 @@ vi.mock("../reusable-login.js", async (importOriginal) => ({
 import { render as inkRender } from "ink";
 import { Terminal } from "@xterm/headless";
 import { ChatApp } from "./App.js";
-import { bannerNeedsReprint, terminalRewraps } from "./terminal-rewrap.js";
+import { bannerNeedsReprint, terminalOnResize } from "./terminal-rewrap.js";
 import type {
   ChatTuiController,
   TuiApprovalRequest,
@@ -130,14 +131,19 @@ afterEach(() => {
   for (const app of mounted.splice(0)) app.unmount();
 });
 
-async function chat(columns: number, rows: number, home?: string) {
-  const terminal = new Terminal({
+/** The terminal buffer; with `cuts`, one that cuts its lines on a resize (xterm.js does that for an old ConPTY). */
+function terminalBuffer(columns: number, rows: number, cuts: boolean): Terminal {
+  return new Terminal({
     cols: columns,
     rows,
     scrollback: 2_000,
     convertEol: true,
     allowProposedApi: true,
+    ...(cuts ? { windowsPty: { backend: "conpty", buildNumber: 19_041 } as const } : {}),
   });
+}
+async function chat(columns: number, rows: number, home?: string, cuts = false) {
+  const terminal = terminalBuffer(columns, rows, cuts);
   for (let i = 1; i <= 40; i += 1) terminal.write(`SHELL-${String(i).padStart(2, "0")}\n`);
   const stdout = new TerminalStdout(columns, rows, terminal);
   const stdin = new KeyStdin();
@@ -324,21 +330,96 @@ describe("resizing the inline chat", () => {
   }, 30_000);
 });
 
+describe("resizing the inline chat in a terminal that nothing in the environment names", () => {
+  const program = process.env.TERM_PROGRAM;
+  beforeEach(() => {
+    delete process.env.TERM_PROGRAM;
+  });
+  afterEach(() => {
+    process.env.TERM_PROGRAM = program;
+  });
+  it("uses a buffer that cuts lines, and one that re-wraps them", async () => {
+    const rowsAfterNarrowing = async (cuts: boolean): Promise<number> => {
+      const terminal = terminalBuffer(80, 10, cuts);
+      await new Promise<void>((resolve) => terminal.write(`${"a".repeat(70)}\nb`, resolve));
+      terminal.resize(40, 10);
+      const rows = lines(terminal, true).filter((row) => row !== "").length;
+      terminal.dispose();
+      return rows;
+    };
+    expect(await rowsAfterNarrowing(true)).toBe(2);
+    expect(await rowsAfterNarrowing(false)).toBe(3);
+  });
+  it.each([
+    [80, 24, 40, 24],
+    [80, 24, 70, 24],
+    [100, 30, 40, 30],
+    [110, 30, 52, 18],
+  ])(
+    "%ix%i to %ix%i keeps the messages and one input box when it cuts lines",
+    async (columns, rows, toColumns, toRows) => {
+      const app = await chat(columns, rows, undefined, true);
+      app.stdout.resizeTo(toColumns, toRows);
+      await pause();
+      expectHistoryIntact(app, `${toColumns}x${toRows}`);
+      expect(count(app.screen(), /› ▍?type a task/gu), app.screen()).toBe(1);
+      expect(count(app.region(), /╭/gu), app.screen()).toBe(1);
+    },
+    30_000,
+  );
+  // Whether this terminal re-wraps cannot be known, so a piece of the old frame may stay above the new one. The messages
+  // may not go.
+  it.each([
+    [80, 24, 40, 24],
+    [80, 24, 70, 24],
+    [100, 30, 40, 30],
+  ])(
+    "%ix%i to %ix%i keeps the messages when it re-wraps lines",
+    async (columns, rows, toColumns, toRows) => {
+      const app = await chat(columns, rows);
+      app.stdout.resizeTo(toColumns, toRows);
+      await pause();
+      expectHistoryIntact(app, `${toColumns}x${toRows}`);
+      expect(app.screen(), app.screen()).toMatch(/› ▍?type a task/u);
+    },
+    30_000,
+  );
+});
 describe("the terminal rules a resize uses", () => {
-  it("knows the terminals that cut lines instead of re-wrapping them", () => {
-    expect(terminalRewraps({ TERM: "xterm-256color" })).toBe(true);
-    expect(terminalRewraps({ TERM: "screen-256color", TMUX: "/tmp/tmux-1/default,1,0" })).toBe(
-      true,
-    );
-    expect(terminalRewraps({ TERM: "xterm", XTERM_VERSION: "XTerm(390)" })).toBe(false);
-    expect(terminalRewraps({ TERM: "linux" })).toBe(false);
-    expect(terminalRewraps({ TERM: "screen" })).toBe(false);
+  const TMUX = "/tmp/tmux-1/default,1,0";
+  const XTERM_VERSION = "XTerm(390)";
+  it.each([
+    // Named by the environment: they re-wrap.
+    [{ TERM: "xterm-256color", TERM_PROGRAM: "iTerm.app" }, "rewraps"],
+    [{ TERM: "xterm-256color", TERM_PROGRAM: "vscode" }, "rewraps"],
+    [{ TERM: "xterm-256color", VTE_VERSION: "7600" }, "rewraps"],
+    [{ TERM: "xterm-256color", WT_SESSION: "1" }, "rewraps"],
+    [{ TERM: "xterm-256color", KONSOLE_VERSION: "230800" }, "rewraps"],
+    [{ TERM: "xterm-kitty" }, "rewraps"],
+    [{ TERM: "xterm-kitty", XTERM_VERSION }, "rewraps"],
+    [{ TERM: "screen-256color", TMUX }, "rewraps"],
+    [{ TERM: "xterm-256color", TMUX }, "rewraps"],
+    // Known to cut.
+    [{ TERM: "xterm", XTERM_VERSION }, "cuts"],
+    [{ TERM: "xterm", XTERM_VERSION, VTE_VERSION: "7600" }, "cuts"],
+    [{ TERM: "linux" }, "cuts"],
+    [{ TERM: "screen" }, "cuts"],
+    // xterm over ssh, PuTTY, mosh, st, and variables another terminal or tmux left behind.
+    [{ TERM: "xterm-256color" }, "unknown"],
+    [{ TERM: "xterm" }, "unknown"],
+    [{ TERM: "xterm-256color", KONSOLE_VERSION: "200400" }, "unknown"],
+    [{ TERM: "st-256color", VTE_VERSION: "7600" }, "unknown"],
+    [{ TERM: "xterm-256color", TMUX, XTERM_VERSION }, "unknown"],
+    [{ TERM: "screen", TMUX, STY: "1.pts-0" }, "unknown"],
+    [{}, "unknown"],
+  ])("%j: %s", (env, expected) => {
+    expect(terminalOnResize(env)).toBe(expected);
   });
 
   it("reprints the banner only when it was printed narrow or cut", () => {
     expect(bannerNeedsReprint({ printed: 40, previous: 40, next: 100 }, true)).toBe(true);
-    expect(bannerNeedsReprint({ printed: 100, previous: 40, next: 100 }, true)).toBe(false);
-    expect(bannerNeedsReprint({ printed: 100, previous: 40, next: 100 }, false)).toBe(true);
+    expect(bannerNeedsReprint({ printed: 100, previous: 40, next: 100 }, false)).toBe(false);
+    expect(bannerNeedsReprint({ printed: 100, previous: 40, next: 100 }, true)).toBe(true);
     expect(bannerNeedsReprint({ printed: 40, previous: 40, next: 60 }, false)).toBe(false);
   });
 });
