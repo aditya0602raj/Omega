@@ -25,6 +25,7 @@ import type { SandboxNetworkPolicy, SandboxShellConfinementMode } from "@omega/c
 import { ownField } from "../own-fields.js";
 import type { ChatMcpServerConfig } from "./config.js";
 import type { ChatPermissionMode } from "./operator-state.js";
+import { parseToolArgumentValidators, type ToolArgumentValidator } from "./tool-argument-validators.js";
 
 export const MANAGED_SETTINGS_PROTOCOL = "omega-managed-settings/v1";
 export const MANAGED_SETTINGS_ENV_VAR = "OMEGA_MANAGED_SETTINGS_PATH";
@@ -43,6 +44,7 @@ export type ManagedLoginMethod =
   "api-key" | "oauth-browser" | "oauth-device" | "gateway" | "custom";
 
 export interface ManagedToolPolicy {
+  /** Rules match tool/program names and command arguments. `operation:<class>`, `path:<glob>`, and `risk:<level>` are also supported. */
   readonly allow?: readonly string[];
   readonly deny?: readonly string[];
   readonly ask?: readonly string[];
@@ -103,6 +105,8 @@ export interface ManagedSettings {
   readonly allowManagedHooksOnly?: boolean;
   readonly disableHooks?: boolean;
   readonly hooks?: Record<string, unknown>;
+  /** Declarative pre-execution argument rules; every matching rule must pass. */
+  readonly toolValidators?: readonly ToolArgumentValidator[];
   readonly tools?: ManagedToolPolicy;
   readonly mcp?: ManagedMcpPolicy;
   readonly auth?: ManagedAuthPolicy;
@@ -298,6 +302,15 @@ export function parseManagedSettingsObject(raw: unknown): {
   const hooks = isPlainObject(rawHooks) ? rawHooks : undefined;
 
   const tools = normalizeToolPolicy(ownField(raw, "tools"));
+  // `tools.validators` is accepted as a convenient co-location with allow/deny/ask;
+  // `toolValidators` is the canonical top-level form and wins when both are present.
+  const nestedToolValidators = isPlainObject(ownField(raw, "tools"))
+    ? ownField(ownField(raw, "tools") as Record<string, unknown>, "validators")
+    : undefined;
+  const parsedToolValidators = parseToolArgumentValidators(
+    ownField(raw, "toolValidators") ?? ownField(raw, "toolArgumentValidators") ?? nestedToolValidators
+  );
+  errors.push(...parsedToolValidators.errors.map((error) => `Managed ${error}`));
 
   let mcp: ManagedMcpPolicy | undefined;
   const rawMcp = ownField(raw, "mcp");
@@ -447,6 +460,7 @@ export function parseManagedSettingsObject(raw: unknown): {
       ...(disableHooks !== undefined ? { disableHooks } : {}),
       ...(defaultPermissionProfile !== undefined ? { defaultPermissionProfile } : {}),
       ...(hooks !== undefined ? { hooks } : {}),
+      ...(parsedToolValidators.validators.length > 0 ? { toolValidators: parsedToolValidators.validators } : {}),
       ...(tools !== undefined ? { tools } : {}),
       ...(mcp !== undefined ? { mcp } : {}),
       ...(auth !== undefined ? { auth } : {}),
@@ -512,6 +526,8 @@ function mergeManagedSettingsRestrictive(
           ...(toolsAsk !== undefined ? { ask: toolsAsk } : {}),
         }
       : undefined;
+  // Validators are deny-style policy. Additive overlays can only add checks, never replace one.
+  const toolValidators = [...(base.toolValidators ?? []), ...(extra.toolValidators ?? [])];
 
   const modelsAllow = intersectStrings(base.models?.allowlist, extra.models?.allowlist);
   const modelsDeny = unionStrings(base.models?.denylist, extra.models?.denylist);
@@ -657,6 +673,7 @@ function mergeManagedSettingsRestrictive(
     ...((base.hooks ?? extra.hooks) !== undefined
       ? { hooks: { ...(extra.hooks ?? {}), ...(base.hooks ?? {}) } }
       : {}),
+    ...(toolValidators.length > 0 ? { toolValidators } : {}),
     ...(tools !== undefined ? { tools } : {}),
     ...(mcp !== undefined ? { mcp } : {}),
     ...(auth !== undefined ? { auth } : {}),
@@ -890,56 +907,6 @@ export function inferActiveManagedLoginMethod(input: {
     }
   }
   return undefined;
-}
-
-export type ManagedPolicyDecision =
-  | { readonly decision: "deny"; readonly reason: string }
-  | { readonly decision: "ask"; readonly reason: string }
-  | { readonly decision: "allow"; readonly reason: string }
-  | { readonly decision: "defer" };
-
-/** Evaluate managed tool allow/deny/ask rules. Precedence: deny > ask > allow > defer. */
-export function evaluateManagedToolPolicy(
-  policy: ManagedToolPolicy | undefined,
-  toolName: string,
-  commandLine?: string,
-): ManagedPolicyDecision {
-  if (policy === undefined) return { decision: "defer" };
-  const targets =
-    commandLine !== undefined && commandLine.trim().length > 0
-      ? [toolName, `${toolName}:${commandLine.trim()}`, commandLine.trim()]
-      : [toolName];
-  const matchesAny = (patterns: readonly string[] | undefined): string | undefined => {
-    if (patterns === undefined || patterns.length === 0) return undefined;
-    for (const pattern of patterns) {
-      if (targets.some((target) => matchesPolicyPattern(pattern, target))) {
-        return pattern;
-      }
-    }
-    return undefined;
-  };
-  const denied = matchesAny(policy.deny);
-  if (denied !== undefined) {
-    return {
-      decision: "deny",
-      reason: `Tool "${toolName}" is denied by managed policy rule "${denied}".`,
-    };
-  }
-  const asked = matchesAny(policy.ask);
-  if (asked !== undefined) {
-    return {
-      decision: "ask",
-      reason: `Tool "${toolName}" requires approval by managed policy rule "${asked}".`,
-    };
-  }
-  const allowed = matchesAny(policy.allow);
-  if (allowed !== undefined) {
-    return {
-      decision: "allow",
-      reason: `Tool "${toolName}" is pre-approved by managed policy rule "${allowed}".`,
-    };
-  }
-  return { decision: "defer" };
 }
 
 export interface ManagedMcpFilterResult {
@@ -1230,6 +1197,17 @@ export function checkManagedModePolicy(
     };
   }
   return { allowed: true };
+}
+
+/** Resolve a requested mode to the same fallback used by the approval gate when policy changes. */
+export function resolveManagedMode(
+  settings: ManagedSettings,
+  requestedMode: ChatPermissionMode,
+): { readonly mode: ChatPermissionMode; readonly allowed: boolean; readonly reason?: string } {
+  const check = checkManagedModePolicy(settings, requestedMode);
+  if (check.allowed) return { mode: requestedMode, allowed: true };
+  const fallback = checkManagedModePolicy(settings, "default").allowed ? "default" : "plan";
+  return { mode: fallback, allowed: false, ...(check.reason !== undefined ? { reason: check.reason } : {}) };
 }
 
 /**

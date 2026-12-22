@@ -55,7 +55,7 @@ Agent tools use `Sandbox` through `context.sandbox`, supplied by policy or `sand
 
 <details><summary>Source</summary>
 
-`createSandbox` maps `mode` to a class (`packages/core/src/sandbox.ts:6324-6354`); a `remote` policy whose `provider` is not registered throws (`packages/core/src/sandbox-remote.ts:177-190`). The harness takes `"local"`, `"container"` or any `SandboxProvider` (`packages/core/src/harness-os/sdk/types.ts:139-148`). The machine provider's isolation statement is `MACHINE_EXEC_ISOLATION_SUMMARY` (`packages/core/src/harness-os/machine/machine-exec-provider.ts:1-26`, `packages/core/src/harness-os/machine/machine-exec-provider.ts:77-81`). The container provider's conformance test needs a runnable daemon and a dedicated-uid deletion capability (`packages/core/src/harness-os-sandbox-conformance.test.ts:161-176`).
+`createSandbox` maps `mode` to a class (`packages/core/src/sandbox.ts:6470-6500`); a `remote` policy whose `provider` is not registered throws (`packages/core/src/sandbox-remote.ts:177-190`). The harness takes `"local"`, `"container"` or any `SandboxProvider` (`packages/core/src/harness-os/sdk/types.ts:139-148`). The machine provider's isolation statement is `MACHINE_EXEC_ISOLATION_SUMMARY` (`packages/core/src/harness-os/machine/machine-exec-provider.ts:1-26`, `packages/core/src/harness-os/machine/machine-exec-provider.ts:77-81`). The container provider's conformance test needs a runnable daemon and a dedicated-uid deletion capability (`packages/core/src/harness-os-sandbox-conformance.test.ts:161-176`).
 
 </details>
 
@@ -80,7 +80,7 @@ Agent tools use `Sandbox` through `context.sandbox`, supplied by policy or `sand
 
 ### Containers: a runtime and an image
 
-Install Docker, and pull the image your commands need. `DockerSandbox` runs the Docker CLI and has no default image. The container provider runs `docker` by default, or the CLI you name in `binaryPath`, such as `podman`, and uses `alpine:latest`.
+Install Docker, and pull the image your commands need. `DockerSandbox` runs the Docker CLI and has no default image. The container provider runs `docker` by default, or the CLI you name in `binaryPath`, such as `podman`, and uses `ghcr.io/future-agi/omega-sandbox:latest`.
 
 ```text title="Not run by CI"
 docker pull alpine:latest
@@ -117,7 +117,7 @@ With no runtime on the `PATH`, it prints `docker with alpine:latest: daemon_unav
 
 <details><summary>Source</summary>
 
-The probe and how it classifies a failure (`packages/core/src/harness-os/sandbox-docker/runtime-probe.ts:21-129`); the default image (`packages/core/src/harness-os/sandbox-docker/types.ts:49`).
+The probe and how it classifies a failure (`packages/core/src/harness-os/sandbox-docker/runtime-probe.ts:21-129`); the default image (`packages/core/src/harness-os/sandbox-docker/types.ts:48-49`).
 
 </details>
 
@@ -931,7 +931,7 @@ sleep 5: timedOut true, exit code 124
 
 <details><summary>Source</summary>
 
-The options and their defaults (`packages/core/src/harness-os/machine/machine-exec-provider.ts:83-110`); the checks on `machine` and how the options resolve (`packages/core/src/harness-os/machine/machine-exec-provider.ts:156-184`, `packages/core/src/harness-os/machine/machine-exec-command.ts:45-46`); workspaces under `/workspaces`, created through the CLI (`packages/core/src/harness-os/machine/machine-exec-provider.ts:185-201`); a command, its timeout, the in-machine kill, exit code 124 and a container that has gone away (`packages/core/src/harness-os/machine/machine-exec-provider.ts:259-315`); the artifact ceiling (`packages/core/src/harness-os/machine/machine-exec-provider.ts:581-617`); `destroyWorkspace` removes one directory (`packages/core/src/harness-os/machine/machine-exec-provider.ts:431-441`). The CLI's environment (`packages/core/src/harness-os/machine/machine-exec-command.ts:35-42`, `packages/core/src/harness-os/machine/machine-exec-command.ts:120-138`, `packages/core/src/harness-os/machine/machine-exec-command.ts:200-215`, `packages/core/src/harness-os/sandbox/exec.ts:18`, `packages/core/src/harness-os/sandbox/exec.ts:294-315`); what counts as a missing container (`packages/core/src/harness-os/machine/machine-exec-command.ts:180-187`); the cap on each stream (`packages/core/src/harness-os/sandbox/exec.ts:88-89`); a value that is not a positive number (`packages/core/src/harness-os/sandbox/exec.ts:317-319`).
+The options and their defaults (`packages/core/src/harness-os/machine/machine-exec-provider.ts:83-110`); the checks on `machine` and how the options resolve (`packages/core/src/harness-os/machine/machine-exec-provider.ts:156-184`, `packages/core/src/harness-os/machine/machine-exec-command.ts:45-46`); workspaces under `/workspaces`, created through the CLI (`packages/core/src/harness-os/machine/machine-exec-provider.ts:185-201`); a command, its timeout, the in-machine kill, exit code 124 and a container that has gone away (`packages/core/src/harness-os/machine/machine-exec-provider.ts:259-315`); the artifact ceiling (`packages/core/src/harness-os/machine/machine-exec-provider.ts:581-617`); `destroyWorkspace` removes one directory (`packages/core/src/harness-os/machine/machine-exec-provider.ts:431-441`). The CLI's environment (`packages/core/src/harness-os/machine/machine-exec-command.ts:35-42`, `packages/core/src/harness-os/machine/machine-exec-command.ts:120-138`, `packages/core/src/harness-os/machine/machine-exec-command.ts:200-215`, `packages/core/src/harness-os/sandbox/exec.ts:19`, `packages/core/src/harness-os/sandbox/exec.ts:313-334`); what counts as a missing container (`packages/core/src/harness-os/machine/machine-exec-command.ts:180-187`); the cap on each stream (`packages/core/src/harness-os/sandbox/exec.ts:90-91`); a value that is not a positive number (`packages/core/src/harness-os/sandbox/exec.ts:336-338`).
 
 </details>
 

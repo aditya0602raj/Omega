@@ -206,11 +206,16 @@ export interface ToolCall {
   readonly providerMetadata?: JsonValue;
 }
 
+/** Whether a tool call changed anything: it did not, it started to, or nobody can tell. */
+export type ToolEffectDisposition = "confirmed_no_effect" | "effect_started" | "unknown";
+
 export interface ToolResult {
   readonly id: string;
   readonly name: ToolName;
   readonly ok: boolean;
   readonly content: JsonValue;
+  /** Whether the tool reached a boundary where an external effect may have begun. */
+  readonly effect?: ToolEffectDisposition;
   readonly artifacts?: Artifact[];
   readonly error?: string;
   readonly metadata?: JsonObject;
@@ -1340,6 +1345,18 @@ export interface LearningItem {
   readonly metadata?: JsonObject;
 }
 
+/** A narrow operator-declared exception for one directly executed program. */
+export interface SandboxProgramCapabilityGrant {
+  /** Command name or absolute executable path this grant matches. */
+  readonly program: string;
+  /** Home credential stores this program may read; they remain read-only. */
+  readonly credentialPaths?: readonly string[];
+  /** Host Unix sockets this program may connect to instead of the default socket deny. */
+  readonly socketPaths?: readonly string[];
+  /** Host environment variable names forwarded only to this program. */
+  readonly envVars?: readonly string[];
+}
+
 /**
  * Where an agent's file and command tools execute, and with what environment ({@link createSandbox}). `LocalSandbox`, `DockerSandbox` and `createSandbox` never take a field only `Object.prototype` holds: a field the policy does not hold, itself or through its own class or base object, is absent and its default applies. A `remote` sandbox reads `provider`, `timeoutMs`, `commandAllowlist` and `commandDenylist` that way and hands the policy to the registered provider's sandbox as the caller passed it.
  *
@@ -2249,6 +2266,8 @@ export interface SandboxCommandUnresolved {
 export interface SandboxCommandInspection {
   /** The error `run` would throw before spawning, verbatim; absent when `run` would start it. */
   readonly refusal?: string;
+  /** The directly executed program grant, if one was selected. Paths are names of granted capabilities, never values. */
+  readonly capabilityGrant?: SandboxProgramCapabilityGrant;
   /** For a command `run` would start: what it could not check statically. Gates must ask about these. */
   readonly unresolved: readonly SandboxCommandUnresolved[];
   /** Present when `run` would start the command only after the run's approval gate says yes (a policy with `commandApproval.ask: "approveTool"`, inside a tool call): why. */

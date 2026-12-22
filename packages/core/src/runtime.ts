@@ -116,7 +116,7 @@ import {
 } from "./sandbox.js";
 import { SkillRegistry } from "./skills.js";
 import { collectModelStream, generateViaStream, isStreamingModelProvider, modelStreamEventToJson, streamModelResponse } from "./streaming.js";
-import { noteMaskedSecrets, projectToolErrorForModel, projectToolResultForModel, screenToolResultSecrets, toolErrorForTrace, toolMessageWithMaskedSecretNote, toolResultScreenOption, traceUntrustedScreen, type MaskedSecretNotes } from "./runtime-tool-result-screen.js"; import { modelBoundToolError, raisedToolResultError, toolErrorAsRaised, toolResultAsRaised } from "./tool-result-failure.js"; import { executingRunInjectionParent, linkRunInjectionTaint, noteRunInjection, noteRunInjectionFromCheckpoint, noteRunInjectionFromMessages, runInjectionEscalationOrdersSerially, runInjectionEscalationReason, runInjectionRemoteEscalationReason, runInjectionTaintCheckpointMessages, withRunInjectionParent } from "./run-injection-taint.js"; import { forwardedModelStreamNamespace, hasNoNestedModelStreamForward, withModelStreamForward, type ModelStreamForward } from "./model-stream-forward.js";
+import { noteMaskedSecrets, projectToolErrorForModel, projectToolResultForModel, screenToolResultSecrets, toolErrorForTrace, toolMessageWithMaskedSecretNote, toolResultScreenOption, traceUntrustedScreen, type MaskedSecretNotes } from "./runtime-tool-result-screen.js"; import { carryToolResultFailure, modelBoundToolError, raisedToolResultError, toolErrorAsRaised, toolResultAsRaised } from "./tool-result-failure.js"; import { executingRunInjectionParent, linkRunInjectionTaint, noteRunInjection, noteRunInjectionFromCheckpoint, noteRunInjectionFromMessages, runInjectionEscalationOrdersSerially, runInjectionEscalationReason, runInjectionRemoteEscalationReason, runInjectionTaintCheckpointMessages, withRunInjectionParent } from "./run-injection-taint.js"; import { forwardedModelStreamNamespace, hasNoNestedModelStreamForward, withModelStreamForward, type ModelStreamForward } from "./model-stream-forward.js";
 import { maskedErrorText, maskedEventErrorText } from "./known-value-error-text.js";
 import { assertSandboxPolicyForSpec, validateToolUseBehavior } from "./schema.js";
 import { cleanMcpApprovalReason } from "./mcp-approval-reason.js";
@@ -7290,6 +7290,7 @@ export class OmegaRuntime {
               ok: false,
               content: { error: "runtime tool allowlist denied", reason },
               error: reason,
+              effect: "confirmed_no_effect",
               metadata: { runtimeToolDenied: true }
             };
             await this.trace.record(
@@ -7463,6 +7464,7 @@ export class OmegaRuntime {
               ok: false,
               content: { error: "runtime tool allowlist denied", reason },
               error: reason,
+              effect: "confirmed_no_effect",
               metadata: { runtimeToolDenied: true }
             };
             await this.trace.record(
@@ -7497,6 +7499,7 @@ export class OmegaRuntime {
               ok: false,
               content: { error: "provider tool-result media denied", reason },
               error: reason,
+              effect: "confirmed_no_effect",
               metadata: { providerToolResultMediaDenied: true }
             };
           };
@@ -7555,13 +7558,14 @@ export class OmegaRuntime {
           // parse are refused first, with the real reason, so the model re-sends them instead of
           // reading a schema error about fields it did send.
           const preflightFailure: ToolResult | undefined = toolLimitRefusal
-            ? { id: call.id, name: call.name, ok: false, content: null, error: toolLimitMessage ?? "Tool call limit reached; this call was not run." }
+            ? { id: call.id, name: call.name, ok: false, content: null, effect: "confirmed_no_effect", error: toolLimitMessage ?? "Tool call limit reached; this call was not run." }
             : call.argumentsError !== undefined
             ? {
                 id: call.id,
                 name: call.name,
                 ok: false,
                 content: null,
+                effect: "confirmed_no_effect",
                 error: `Invalid input for ${call.name}: ${call.argumentsError}. Re-send the call with its arguments as one JSON object.`
               }
             : this.tools.validateExecution(
@@ -7569,6 +7573,10 @@ export class OmegaRuntime {
                 { ...call.arguments, callId: call.id },
               );
           if (preflightFailure !== undefined) {
+            const noEffectPreflightFailure: ToolResult = {
+              ...preflightFailure,
+              effect: "confirmed_no_effect"
+            };
             await this.trace.record(
               traceEvent(traceId, runId, "tool.finished", {
                 name: call.name,
@@ -7586,12 +7594,12 @@ export class OmegaRuntime {
                 toolCallId: call.id,
                 content: JSON.stringify({
                   ok: false,
-                  error: preflightFailure.error ?? "tool preflight failed",
+                  error: noEffectPreflightFailure.error ?? "tool preflight failed",
                 }),
               },
               toolResult: argumentsEditedBy.length > 0
-                ? { ...preflightFailure, metadata: { ...(preflightFailure.metadata ?? {}), ...middlewareEditMetadata() } }
-                : preflightFailure,
+                ? { ...noEffectPreflightFailure, metadata: { ...(noEffectPreflightFailure.metadata ?? {}), ...middlewareEditMetadata() } }
+                : noEffectPreflightFailure,
             };
           }
           const repeatGuardEnabled =
@@ -7819,6 +7827,12 @@ export class OmegaRuntime {
                   name: call.name,
                   ok: true,
                   content: replayedContent as JsonValue,
+                  effect: heldMetadataField(existing, "effect") === "confirmed_no_effect" ||
+                    heldMetadataField(existing, "reviewerResponded") === true ||
+                    heldMetadataField(existing, "suppliedByMiddleware") === true ||
+                    heldMetadataField(existing, "toolExecuted") === false
+                    ? "confirmed_no_effect"
+                    : heldMetadataField(existing, "effect") === "unknown" ? "unknown" : "effect_started",
                   metadata: {
                     replayed: true,
                     ...(heldMetadataField(existing, "reviewerResponded") === true ? { reviewerResponded: true, toolExecuted: false } : {}),
@@ -7882,13 +7896,16 @@ export class OmegaRuntime {
                 };
               }
               if (!journalMediaBypass) {
+                const retryableConfirmedNoEffect =
+                  existing?.status === "failed" &&
+                  heldMetadataField(existing, "effect") === "confirmed_no_effect";
                 const retryablePreExecutionMediaDenial =
                   existing?.status === "failed" &&
                   heldMetadataField(existing, "providerToolResultMediaDenied") === true;
                 const retryablePreExecutionWrapFailure =
                   existing?.status === "failed" &&
                   heldMetadataField(existing, "wrapToolCallFailedBeforeExecution") === true;
-                const retryablePreExecution = retryablePreExecutionMediaDenial || retryablePreExecutionWrapFailure;
+                const retryablePreExecution = retryableConfirmedNoEffect || retryablePreExecutionMediaDenial || retryablePreExecutionWrapFailure;
                 // Only a tool that declared it may suspend resumes, and only as the same tool and call it was journaled for
                 // (lens #4425 P2-S2); any other failed record stays indeterminate below.
                 const suspendedCall = existing?.status === "failed" ? heldMetadataField(existing, "toolSuspensionCall") : undefined;
@@ -7962,6 +7979,7 @@ export class OmegaRuntime {
               ...beforeToolSuppliedResult,
               id: call.id,
               name: call.name,
+              effect: beforeToolSuppliedResult.effect ?? "confirmed_no_effect",
               metadata: baseSuppliedMeta
             };
             if (hasAfterToolMiddleware) {
@@ -7981,6 +7999,7 @@ export class OmegaRuntime {
                 ...appliedAfter.value,
                 id: call.id,
                 name: call.name,
+                effect: appliedAfter.value.effect ?? "confirmed_no_effect",
                 metadata: editedMeta
               };
             }
@@ -7991,6 +8010,7 @@ export class OmegaRuntime {
                 ...(suppliedResult.metadata ?? {}),
                 suppliedByMiddleware: true,
                 toolExecuted: false,
+                effect: suppliedResult.effect ?? "confirmed_no_effect",
                 journalClaimId: suppliedClaimId,
                 ownerPid: process.pid,
                 ownerHost: RUNTIME_OWNER_HOST,
@@ -8181,6 +8201,7 @@ export class OmegaRuntime {
                 ok: false,
                 content: { error: mismatchError },
                 error: mismatchError,
+                effect: "confirmed_no_effect",
                 metadata: mismatchMetadata
               };
               await this.trace.record(traceEvent(traceId, runId, "tool.finished", {
@@ -8196,6 +8217,7 @@ export class OmegaRuntime {
               : { approval: "responded", respondedBy: "reviewer", result: reviewerResult! };
             let metadata: JsonObject = {
               reviewerResponded: true, toolExecuted: false,
+              effect: "confirmed_no_effect",
               approvalArgumentsDigest: approvalShownDigest,
               approval: {
                 required: true, approved: false, responded: true,
@@ -8229,7 +8251,7 @@ export class OmegaRuntime {
                 journalOccurrence: journalResponse.identity.occurrence
               };
             }
-            const result: ToolResult = { id: call.id, name: call.name, ok: true, content, metadata };
+            const result: ToolResult = { id: call.id, name: call.name, ok: true, content, effect: "confirmed_no_effect", metadata };
             await this.trace.record(traceEvent(traceId, runId, "tool.finished", {
               name: call.name, callId: call.id, ok: true, ...metadata
             }));
@@ -8273,6 +8295,7 @@ export class OmegaRuntime {
               ok: false,
               content: { error: "guardrail blocked", guardrailId, reason },
               error: reason,
+              effect: "confirmed_no_effect",
               metadata: { guardrailDenied: guardrailId }
             };
             await this.trace.record(
@@ -8316,6 +8339,7 @@ export class OmegaRuntime {
                 ok: false,
                 content: { error: "pre-action authorization denied", reason },
                 error: reason,
+                effect: "confirmed_no_effect",
                 metadata: { preActionDenied: true }
               };
               await this.trace.record(
@@ -8361,6 +8385,7 @@ export class OmegaRuntime {
                 id: call.id, name: call.name, ok: false,
                 content: { error: "syscall denied", reason: syscallDecision.reason },
                 error: syscallDecision.reason,
+                effect: "confirmed_no_effect",
                 metadata: {
                   syscallDenied: true,
                   ...(syscallDecision.unmet
@@ -8409,6 +8434,7 @@ export class OmegaRuntime {
                   metadata: {
                     ...journalExecution.identity.metadata,
                     ...(journalClaimId !== undefined ? { journalClaimId } : {}),
+                    effect: "confirmed_no_effect",
                     runtimeAbortedBeforeExecution: true
                   }
                 })));
@@ -8679,6 +8705,7 @@ export class OmegaRuntime {
                     metadata: {
                       ...journalExecution.identity.metadata,
                       journalClaimId,
+                      effect: "confirmed_no_effect",
                       wrapToolCallFailedBeforeExecution: true
                     }
                   });
@@ -8690,6 +8717,7 @@ export class OmegaRuntime {
               try { errorText = toolErrorForTrace(maskedErrorText(toolErrorAsRaised(error))) ?? errorText; } catch { /* Withhold details. */ }
               const failedResult: ToolResult = {
                 id: call.id, name: call.name, ok: false, content: null, error: errorText,
+                effect: physicalToolExecuted ? "effect_started" : executionRequested ? "unknown" : "confirmed_no_effect",
                 metadata: { durationMs: performance.now() - executionStartedAt, ...(toolRetry !== undefined ? { retryAttempts } : {}) }
               };
               if (executionBodyEntered) {
@@ -8715,7 +8743,7 @@ export class OmegaRuntime {
               const key = canonicalJson(wrapped);
               // Arguments already checked run as this copy of them.
               if (checkedWrappedArguments.has(key)) return { runArguments: wrapped };
-              const refuse = (error: string, metadata: JsonObject): { readonly refused: ToolResult } => ({ refused: { id: call.id, name: call.name, ok: false, content: { error }, error, metadata } });
+              const refuse = (error: string, metadata: JsonObject): { readonly refused: ToolResult } => ({ refused: { id: call.id, name: call.name, ok: false, content: { error }, error, effect: "confirmed_no_effect", metadata } });
               const problem = editedArgumentsProblem(toolDefinition, wrapped);
               if (problem !== undefined) {
                 return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace("The approver's edited arguments", "the arguments")}`, { wrapToolCallRefused: "invalid_arguments" });
@@ -8755,11 +8783,11 @@ export class OmegaRuntime {
             const hasExecutionWraps = hasRuntimeMiddlewareHook(this.callControls.middleware, "wrapToolExecution");
             const notCopyable = (): ToolResult => {
               const error = "The tool's arguments could not be copied for the wrapToolExecution hooks, so the tool was not run.";
-              return { id: call.id, name: call.name, ok: false, content: { error }, error, metadata: { wrapToolExecutionRefused: "arguments_not_copyable" } };
+              return { id: call.id, name: call.name, ok: false, content: { error }, error, effect: "confirmed_no_effect", metadata: { wrapToolExecutionRefused: "arguments_not_copyable" } };
             };
             const settledBeforeExecution = (): ToolResult => {
               const error = "Tool call already failed before execution.";
-              return { id: call.id, name: call.name, ok: false, content: { error }, error };
+              return { id: call.id, name: call.name, ok: false, content: { error }, error, effect: "confirmed_no_effect" };
             };
             const wrapExecution = (snapshot: JsonObject, run: (runArguments: JsonObject) => Promise<ToolResult>): Promise<ToolResult> =>
               applyWrapToolExecutionMiddleware(this.callControls.middleware, { id: call.id, name: call.name, arguments: snapshot }, { ...middlewareContext(turn), ...(toolDefinition !== undefined ? { tool: toolDefinition } : {}) }, async () => {
@@ -8818,7 +8846,7 @@ export class OmegaRuntime {
                   let requested: JsonObject;
                   try { requested = structuredClone(wrappedCall.arguments); } catch {
                     const error = "The arguments a wrapToolCall hook passed could not be copied, so the tool was not run.";
-                    return { id: call.id, name: call.name, ok: false, content: { error }, error, metadata: { wrapToolCallRefused: "arguments_not_copyable", toolExecuted: false } };
+                    return { id: call.id, name: call.name, ok: false, content: { error }, error, effect: "confirmed_no_effect", metadata: { wrapToolCallRefused: "arguments_not_copyable", toolExecuted: false } };
                   }
                   const checked = await recheckWrappedArguments(requested);
                   if ("refused" in checked) return checked.refused;
@@ -8849,12 +8877,15 @@ export class OmegaRuntime {
             if (!physicalToolExecuted) {
               result = {
                 ...result,
+                effect: result.effect ?? "confirmed_no_effect",
                 metadata: {
                   ...(result.metadata ?? {}),
                   wrapAnswered: true,
                   toolExecuted: false
                 }
               };
+            } else if (result.effect === undefined) {
+              result = carryToolResultFailure(result, { ...result, effect: "effect_started" });
             }
             if (sourceTimestamps) resultProducedAtMs = Date.now();
             // Returned failures follow the ordinary result path. This is the exact
@@ -8909,6 +8940,7 @@ export class OmegaRuntime {
             if (argumentsEditedBy.length > 0 || resultEditedBy.length > 0 || !physicalToolExecuted) {
               result = {
                 ...result,
+                effect: result.effect ?? (physicalToolExecuted ? "effect_started" : "confirmed_no_effect"),
                 metadata: {
                   ...(result.metadata ?? {}),
                   ...middlewareEditMetadata(resultEditedBy),
@@ -8946,6 +8978,7 @@ export class OmegaRuntime {
               result: result.content as JsonValue,
               metadata: {
                 ...journalIdentity.metadata,
+                effect: result.effect ?? "effect_started",
                 ...(resultEditedBy.length > 0 ? { resultEditedBy: [...resultEditedBy] } : {}), ...(editedForModel !== undefined ? approvalEditJournalMetadata(editedForModel, declaredField(approval, "reason"), result) : {}),
                 ...(heldMetadataField(result, "toolExecuted") === false ? { toolExecuted: false } : {}),
                 ...(heldMetadataField(result, "wrapAnswered") === true ? { wrapAnswered: true } : {}),
@@ -10821,6 +10854,7 @@ export class OmegaRuntime {
         source: untrusted.source,
         classes: [...untrusted.classes],
         detectors: [...untrusted.detectors],
+        ...(untrusted.paths !== undefined ? { paths: [...untrusted.paths] } : {}),
         complete: untrusted.complete
       }));
     }
@@ -11851,6 +11885,7 @@ function rejectedToolResult(call: ToolCall, decision: ToolApprovalDecision): Too
       reason
     },
     error: reason,
+    effect: "confirmed_no_effect",
     metadata: {
       approval: {
         required: true,

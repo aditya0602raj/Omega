@@ -61,7 +61,7 @@ export function shellCommandWriteTargets(command: string, options: ShellWriteTar
   }
   const targets: string[] = [];
   if (options.shellEvaluated !== false) {
-    collect(targets, redirectTargets(command));
+    collect(targets, shellRedirectWriteTargets(command));
   }
   collect(targets, writerCommandTargets(command));
   return targets;
@@ -90,7 +90,7 @@ function collect(into: string[], found: readonly string[]): void {
  * and writes to standard output sinks (`/dev/null`, `/dev/stdout`). Other /dev spellings must be
  * resolved normally: `/dev/../tmp/file` can name an ordinary file.
  */
-function redirectTargets(command: string): readonly string[] {
+export function shellRedirectWriteTargets(command: string): readonly string[] {
   const targets: string[] = [];
   for (const { op, target } of shellLineRedirects(command)) {
     if (!op.includes(">") || (op === ">&" && /^(?:\d+-?|-)$/u.test(target))) continue;
@@ -234,7 +234,7 @@ function simpleShellWords(command: string, shellEvaluated: boolean): readonly st
 /**
  * Split a command line into the segments a shell would run separately, so `ls | tee out.txt` and
  * `false && cp a b` each get their verb read from the right place. Redirect operators are NOT
- * separators here (they are handled by {@link redirectTargets}), but they do end a segment's argv,
+ * separators here (they are handled by {@link shellRedirectWriteTargets}), but they do end a segment's argv,
  * which is why `>` appears in the split set.
  */
 function splitSegments(command: string): readonly string[] {

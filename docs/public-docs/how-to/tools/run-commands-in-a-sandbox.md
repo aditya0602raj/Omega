@@ -115,7 +115,7 @@ export async function main(workspace = process.cwd()) {
 
 <details><summary>Source</summary>
 
-`LocalSandbox.run` grades the line, resolves the working directory inside the root and builds the environment before it spawns (`packages/core/src/sandbox.ts:925-939`). Without `inheritEnv`, it copies only `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP` and the Windows system keys (`packages/core/src/sandbox.ts:6755-6763`). The grade must not pass `autoApproveMaxRisk`, `moderate` by default (`packages/core/src/sandbox.ts:1715-1743`, `packages/core/src/worker-command-approval.ts:307`). The shell confinement report records Seatbelt on macOS and Landlock on Linux (`packages/core/src/sandbox-shell-confinement.ts:358-370`). The `shell` tool runs `bash -c` or `bash -lc` through `context.sandbox`, with an `on-risk` policy at `high` risk (`packages/core/src/baseline-bash-tools.ts:207`, `packages/core/src/baseline-bash-tools.ts:235-267`). `fetch_url` is added only when `allowNetwork` is not `false` (`packages/core/src/baseline-bash-tools.ts:684`).
+`LocalSandbox.run` grades the line, resolves the working directory inside the root and builds the environment before it spawns (`packages/core/src/sandbox.ts:1051-1065`). Without `inheritEnv`, it copies only `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP` and the Windows system keys (`packages/core/src/sandbox.ts:6901-6909`). The grade must not pass `autoApproveMaxRisk`, `moderate` by default (`packages/core/src/sandbox.ts:1861-1889`, `packages/core/src/worker-command-approval.ts:311`). The shell confinement report records Seatbelt on macOS and Landlock on Linux (`packages/core/src/sandbox-shell-confinement.ts:358-370`). The `shell` tool runs `bash -c` or `bash -lc` through `context.sandbox`, with an `on-risk` policy at `high` risk (`packages/core/src/baseline-bash-tools.ts:207`, `packages/core/src/baseline-bash-tools.ts:235-267`). `fetch_url` is added only when `allowNetwork` is not `false` (`packages/core/src/baseline-bash-tools.ts:684`).
 
 </details>
 
@@ -175,7 +175,7 @@ CI builds this sandbox and checks its file rules. The Docker test under [When to
 
 <details><summary>Source</summary>
 
-Each `run` creates a container from `image`, with the root mounted and the network mode from the policy (`packages/core/src/sandbox.ts:2078-2120`); only `"none"` turns the network off (`packages/core/src/sandbox.ts:6792-6794`). The CLI path must be absolute (`packages/core/src/sandbox.ts:2804-2811`). The field is optional (`packages/core/src/sandbox.ts:1906-1907`); without it, the constructor resolves `docker` from `PATH` (`packages/core/src/sandbox.ts:2789-2803`, `packages/core/src/sandbox.ts:2880-2910`).
+Each `run` creates a container from `image`, with the root mounted and the network mode from the policy (`packages/core/src/sandbox.ts:2224-2266`); only `"none"` turns the network off (`packages/core/src/sandbox.ts:6938-6940`). The CLI path must be absolute (`packages/core/src/sandbox.ts:2950-2957`). The field is optional (`packages/core/src/sandbox.ts:2052-2053`); without it, the constructor resolves `docker` from `PATH` (`packages/core/src/sandbox.ts:2935-2949`, `packages/core/src/sandbox.ts:3026-3056`).
 
 </details>
 
@@ -185,6 +185,10 @@ Each `run` creates a container from `image`, with the root mounted and the netwo
 > - Off macOS, writes are unconfined: `commandApproval` inspects command lines, not child process behavior.
 > - `inheritEnv: true` exposes your full environment; otherwise commands receive `PATH`, `HOME`, temp variables, `env` and `secretEnv`.
 > - `commandApproval` refuses commands above threshold without prompting.
+
+## Add a tool to the managed image for this session
+
+The default image, `ghcr.io/future-agi/omega-sandbox:latest`, includes `uv` and `python3-venv`. With `network: "bridge"` (also on `createContainerSandboxProvider`), the agent can run `uv tool install ruff` in its `shell`, behind the normal command-approval gate. Commands land in `/workspace/.omega-tools/bin`, already on `PATH`, for this session.
 
 ## If something goes wrong
 
@@ -196,7 +200,7 @@ Each `run` creates a container from `image`, with the root mounted and the netwo
 
 <details><summary>Source</summary>
 
-The risk check comes before the `allow` rules (`packages/core/src/worker-command-approval.ts:310-329`). A run with no `sandboxFactory` and no `sandbox` policy gets a `NoopSandbox`, whose `run` throws that message (`packages/core/src/runtime.ts:2392-2396`, `packages/core/src/sandbox.ts:516-518`).
+The risk check comes before the `allow` rules (`packages/core/src/worker-command-approval.ts:314-333`). A run with no `sandboxFactory` and no `sandbox` policy gets a `NoopSandbox`, whose `run` throws that message (`packages/core/src/runtime.ts:2392-2396`, `packages/core/src/sandbox.ts:536-538`).
 
 </details>
 

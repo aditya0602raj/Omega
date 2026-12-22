@@ -50,7 +50,7 @@
       "packages/core/src/models.ts:8930-9036": [{ "text": "readonly index: number;", "sha": "f3a3e018029f" }],
       "packages/core/src/models.ts:9085-9094": [{ "text": "}", "sha": "fccc8bf2b97a" }, { "text": "}", "sha": "fccc8bf2b97a" }],
       "packages/core/src/one-key-gateway.ts:518-579": [{ "text": "export function oneKeyGatewayRoute(", "sha": "428d113cd9c9" }],
-      "packages/core/src/runtime.ts:10494-10497": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }],
+      "packages/core/src/runtime.ts:10527-10530": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }],
       "packages/core/src/runtime.ts:5403-5410": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }, { "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
       "packages/core/src/runtime.ts:5403-5440": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "b0ad0a307b58" }],
       "packages/core/src/runtime.ts:5427-5429": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],

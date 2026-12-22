@@ -26,6 +26,12 @@ import {
   type ChatProjectNetworkSandbox
 } from "../chat/sandbox-start-line.js";
 import type { ChatCommandIo } from "../chat/types.js";
+import {
+  formatSandboxImageInspection,
+  inspectDefaultSandboxImages,
+  type SandboxImageInspection,
+  type SandboxImageProbe
+} from "./sandbox-image.js";
 import { writeOut } from "../chat/utils.js";
 import { maskEchoedSpan } from "../environment-variable-name.js";
 import { ownField } from "../own-fields.js";
@@ -57,6 +63,15 @@ export interface DoctorSandboxReport {
   } | null;
   /** The line a chat launch in this workspace prints, or null where it prints none. */
   readonly line: string | null;
+  /** Local metadata for the built-in Docker images, when this is requested by `omega doctor sandbox`. */
+  readonly images?: readonly SandboxImageInspection[];
+}
+
+export interface DoctorSandboxReportOptions {
+  /** Image inspection is opt-in so host-sandbox checks and chat startup never invoke Docker. */
+  readonly includeImages?: boolean;
+  readonly now?: number;
+  readonly probeImage?: SandboxImageProbe;
 }
 
 /**
@@ -66,7 +81,8 @@ export interface DoctorSandboxReport {
  */
 export function buildDoctorSandboxReport(
   workspaceRoot: string,
-  io: Pick<ChatCommandIo, "sandboxNetworkHost" | "sandboxShellMountNamespace" | "env"> = {}
+  io: Pick<ChatCommandIo, "sandboxNetworkHost" | "sandboxShellMountNamespace" | "env"> = {},
+  options: DoctorSandboxReportOptions = {}
 ): DoctorSandboxReport {
   // The receipt `/sandbox` renders: the network-"none" report in chat's wording and chat's own shell plan, from one build.
   const receipt = chatSandboxReceipt(workspaceRoot, [], io.sandboxNetworkHost === undefined ? {} : { networkHost: io.sandboxNetworkHost });
@@ -110,7 +126,13 @@ export function buildDoctorSandboxReport(
     chatShellMountNamespace: mountNamespace ?? null,
     chatShellAvailability,
     shell,
-    line: chatSandboxLineFor(project, networkNone, shellOnHost ? mountNamespace : undefined) ?? null
+    line: chatSandboxLineFor(project, networkNone, shellOnHost ? mountNamespace : undefined) ?? null,
+    ...(options.includeImages === true
+      ? { images: inspectDefaultSandboxImages({
+          ...(options.now === undefined ? {} : { now: options.now }),
+          ...(options.probeImage === undefined ? {} : { probe: options.probeImage })
+        }) }
+      : {})
   };
 }
 
@@ -205,6 +227,10 @@ export function formatDoctorSandboxReport(workspaceRoot: string, report: DoctorS
   const host = report.networkNone;
   const project = report.project ?? undefined;
   const rows: string[] = ["omega doctor sandbox: this host's sandbox", ""];
+  if (report.images !== undefined) {
+    rows.push("  Docker images:");
+    for (const image of report.images) rows.push(`    ${formatSandboxImageInspection(image)}`);
+  }
   if (host.enforceable) {
     rows.push(`  ✓ Local sandbox, network "none": enforced on this host (${host.mechanism})`);
     rows.push(`    ${projectRow(workspaceRoot, project, host)}`);
@@ -265,7 +291,7 @@ export async function runDoctorSandboxCommand(
     return 2;
   }
   const workspaceRoot = io.workspace ?? process.cwd();
-  const report = buildDoctorSandboxReport(workspaceRoot, io);
+  const report = buildDoctorSandboxReport(workspaceRoot, io, { includeImages: true });
   writeOut(io, args.includes("--json") ? `${JSON.stringify(report)}\n` : formatDoctorSandboxReport(workspaceRoot, report));
   return 0;
 }

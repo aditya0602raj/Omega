@@ -46,6 +46,9 @@ export interface OmegaShellCommandWords {
 
 const MAX_DEPTH = 8;
 
+/** The `NAME=value cmd` entries: text for the rules, but not a command of their own for a words reader. */
+const PREFIXED = new WeakSet<OmegaShellCommandWords>();
+
 /**
  * Split a shell line into its simple commands.
  *
@@ -70,8 +73,9 @@ export function omegaShellCommandWords(line: string): readonly OmegaShellCommand
   const lexed = lexShellLine(line);
   const all: OmegaShellCommandWords[] = [];
   collect(lexed.tokens, 0, { all, leaves: [] });
-  if (lexed.anomalies.length === 0) return all;
-  return all.map(({ words }) => ({ words, exact: words.map(() => false) }));
+  const commands = all.filter((command) => !PREFIXED.has(command));
+  if (lexed.anomalies.length === 0) return commands;
+  return commands.map(({ words }) => ({ words, exact: words.map(() => false) }));
 }
 
 /** One redirect of a simple command: its operator and its target as written (expansions shown as `$NAME`, `$(…)`). */
@@ -172,7 +176,18 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
     const command = { words: event.words.map(renderWord), exact: event.words.map(isExactWord) };
     into.reading?.commands.push(command.words);
     into.all?.push(command);
-    if (!collectInvocation(command, event.words.map(literalText), depth, into)) into.leaves.push(command);
+    // `NAME=value cmd` runs cmd with an environment the bare command does not show (`GIT_SSH_COMMAND=…`,
+    // `PATH=./bin:$PATH`): list the prefixed command too, so a deny still matches the bare command and an
+    // allow must name the prefixed one.
+    const prefixed =
+      event.assignments.length > 0
+        ? { words: [...event.assignments.map(renderWord), ...command.words], exact: [...event.assignments.map(() => false), ...command.exact] }
+        : undefined;
+    if (prefixed !== undefined) {
+      PREFIXED.add(prefixed);
+      into.all?.push(prefixed);
+    }
+    if (!collectInvocation(command, event.words.map(literalText), depth, into) || prefixed !== undefined) into.leaves.push(prefixed ?? command);
   }
 }
 

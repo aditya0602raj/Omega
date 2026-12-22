@@ -147,7 +147,7 @@ These annotations set no `risk` or `destructive` flag at the tool level, and no 
 
 <details><summary>Source</summary>
 
-The surfaces and grants: `packages/core/src/types.ts:1865-1896`. The built-in declarations: `packages/core/src/baseline-bash-tools.ts:244-246`, `packages/core/src/baseline-bash-tools.ts:563`. The annotation-based approval rule reads tool-level `risk`, `destructive` and `approval`, not the risk of an individual permission; the runtime also supports `unannotatedTools` and an `approvalRequired` callback (`packages/core/src/runtime.ts:11726-11759`, `packages/core/src/runtime.ts:10848`).
+The surfaces and grants: `packages/core/src/types.ts:1882-1913`. The built-in declarations: `packages/core/src/baseline-bash-tools.ts:244-246`, `packages/core/src/baseline-bash-tools.ts:563`. The annotation-based approval rule reads tool-level `risk`, `destructive` and `approval`, not the risk of an individual permission; the runtime also supports `unannotatedTools` and an `approvalRequired` callback (`packages/core/src/runtime.ts:11760-11793`, `packages/core/src/runtime.ts:10882`).
 
 </details>
 
@@ -234,7 +234,7 @@ The ledger is `FileOmegaAuditLogStore(file, key)`. Each entry holds the whole au
 
 <details><summary>Source</summary>
 
-The table: `packages/core/src/harness-os/syscall/table.ts:82`. The gates in order and the denied result: `packages/core/src/runtime.ts:7680-7684`, `packages/core/src/runtime.ts:7766`, `packages/core/src/runtime.ts:7829-7880`. The file store: `packages/core/src/audit-log-store.ts:230`. `verifyChain` reads from disk: `packages/core/src/audit-log-store.ts:279-306`. The anchor only moves forward: `packages/core/src/audit-log-store.ts:334-357`.
+The table: `packages/core/src/harness-os/syscall/table.ts:82`. The gates in order and the denied result: `packages/core/src/runtime.ts:7688-7692`, `packages/core/src/runtime.ts:7774`, `packages/core/src/runtime.ts:7843-7894`. The file store: `packages/core/src/audit-log-store.ts:230`. `verifyChain` reads from disk: `packages/core/src/audit-log-store.ts:279-306`. The anchor only moves forward: `packages/core/src/audit-log-store.ts:334-357`.
 
 </details>
 

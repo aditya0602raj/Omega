@@ -172,6 +172,7 @@ interface SandboxBoundedListEntriesOptions extends SandboxListEntriesOptions {
 
 // @public
 interface SandboxCommandInspection {
+    readonly capabilityGrant?: SandboxProgramCapabilityGrant;
     readonly refusal?: string;
     readonly requiresApproval?: string;
     readonly unresolved: readonly SandboxCommandUnresolved[];
@@ -257,6 +258,14 @@ interface SandboxPolicy {
     readonly root?: string;
     readonly secretEnv?: string[];
     readonly timeoutMs?: number;
+}
+
+// @public
+interface SandboxProgramCapabilityGrant {
+    readonly credentialPaths?: readonly string[];
+    readonly envVars?: readonly string[];
+    readonly program: string;
+    readonly socketPaths?: readonly string[];
 }
 
 // @public

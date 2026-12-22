@@ -770,6 +770,7 @@ interface SandboxBoundedListEntriesOptions extends SandboxListEntriesOptions {
 
 // @public
 interface SandboxCommandInspection {
+    readonly capabilityGrant?: SandboxProgramCapabilityGrant;
     readonly refusal?: string;
     readonly requiresApproval?: string;
     readonly unresolved: readonly SandboxCommandUnresolved[];
@@ -855,6 +856,14 @@ interface SandboxPolicy {
     readonly root?: string;
     readonly secretEnv?: string[];
     readonly timeoutMs?: number;
+}
+
+// @public
+interface SandboxProgramCapabilityGrant {
+    readonly credentialPaths?: readonly string[];
+    readonly envVars?: readonly string[];
+    readonly program: string;
+    readonly socketPaths?: readonly string[];
 }
 
 // @public
@@ -1057,6 +1066,9 @@ interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends
 }
 
 // @public
+type ToolEffectDisposition = "confirmed_no_effect" | "effect_started" | "unknown";
+
+// @public
 type ToolErrorPolicy = "return" | "raise" | ((error: unknown, call: ToolCall) => "return" | "raise");
 
 // @public (undocumented)
@@ -1255,6 +1267,7 @@ interface ToolResult {
     readonly artifacts?: Artifact[];
     // (undocumented)
     readonly content: JsonValue;
+    readonly effect?: ToolEffectDisposition;
     // (undocumented)
     readonly error?: string;
     // (undocumented)

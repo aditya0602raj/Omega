@@ -14,6 +14,7 @@ Add work other people wrote to Omega after you have read what it will do. A plug
 | Plugin code inside the Omega process | no | A plugin's only executable part is an MCP server: its own process, or an HTTPS URL |
 | Plugin configuration from the environment | yes | Read when the server starts; not written to the registry at any point |
 | Refuse a plugin whose files changed after approval | yes | A sha256 fingerprint of the manifest and every file |
+| Check installed plugins after an upgrade | yes | `omega plugins check` scans host version, plugin API, configuration and drift |
 | Refuse an incompatible Omega version | yes | `engines.omega` is checked before anything is recorded |
 | Contribution points other than MCP servers | no | Recorded and reported as "declared, NOT loaded" |
 | Install a plugin from an arbitrary URL | no | Use a reviewed `hub:<publisher>/<name>` reference rather than an unverified archive |
@@ -27,7 +28,7 @@ Add work other people wrote to Omega after you have read what it will do. A plug
 
 <details><summary>Source</summary>
 
-The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:19-23`, `packages/core/src/plugin-manifest.ts:381-457`); the registry path and file mode (`packages/cli/src/plugin-store.ts:95-98`, `packages/cli/src/plugin-store.ts:558-572`, `packages/cli/src/connect/store.ts:196-226`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:216-324`, `packages/core/src/mcp.ts:1675-1690`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:72-78`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
+The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:19-25`, `packages/core/src/plugin-manifest.ts:387-475`); the registry path and file mode (`packages/cli/src/plugin-store.ts:95-98`, `packages/cli/src/plugin-store.ts:558-572`, `packages/cli/src/connect/store.ts:196-226`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:225-333`, `packages/core/src/mcp.ts:1675-1690`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:72-78`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
 
 </details>
 
@@ -60,7 +61,7 @@ A plugin is a directory with an `omega.plugin.json`. This one runs [cookbook 16]
   "version": "1.2.0",
   "description": "Saves and lists short notes.",
   "publisher": "Acme",
-  "engines": { "omega": ">=0.0.1" },
+  "engines": { "omega": ">=0.0.1", "pluginApi": "^1.0.0" },
   "config": [
     {
       "name": "NOTES_FILE",
@@ -84,7 +85,7 @@ A plugin is a directory with an `omega.plugin.json`. This one runs [cookbook 16]
 }
 ```
 
-`${pluginRoot}` becomes the directory the plugin is installed from, and `${config:NOTES_FILE}` the value of the declared variable `NOTES_FILE` when the server starts. `commands` here lists names only, so it is recorded and reported, but not acted on; a command with a `prompt` is loaded (see [Options](#options)).
+`${pluginRoot}` becomes the directory the plugin is installed from, and `${config:NOTES_FILE}` the value of the declared variable `NOTES_FILE` when the server starts. `engines.pluginApi` is checked against the API contract in the running Omega build; `commands` here lists names only, so it is recorded and reported, but not acted on; a command with a `prompt` is loaded (see [Options](#options)).
 
 ### Read what it will do, then install it
 
@@ -100,6 +101,7 @@ Install the plugin, configure it, check what would start, and see a changed file
 omega plugins add ./notes-plugin --yes
 NOTES_FILE=$PWD/notes.json omega plugins list
 NOTES_FILE=$PWD/notes.json omega plugins inspect acme.notes
+omega plugins check
 omega plugins verify
 ```
 
@@ -123,7 +125,7 @@ disable: exit 0; remove: exit 0
 
 <details><summary>Source</summary>
 
-`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:256-769`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:500-516`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:97-119`); the fingerprint (`packages/core/src/plugin-manifest.ts:524-545`, `packages/cli/src/plugin-store.ts:113-354`).
+`add`, `list`, `check`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:259-825`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:555-571`); availability, in order: disabled, drifted or unreadable, engine or plugin API mismatch, missing configuration (`packages/core/src/plugin-registry.ts:91-145`); the fingerprint (`packages/core/src/plugin-manifest.ts:547-567`, `packages/cli/src/plugin-store.ts:113-354`).
 
 </details>
 
@@ -208,7 +210,7 @@ A plugin needs no code of its own. This manifest runs the MCP project's `filesys
   "version": "1.0.0",
   "description": "Read-only access to one folder, through the official MCP filesystem server.",
   "publisher": "Acme",
-  "engines": { "omega": ">=0.0.1" },
+  "engines": { "omega": ">=0.0.1", "pluginApi": "^1.0.0" },
   "config": [
     {
       "name": "FILES_ROOT",
@@ -310,12 +312,14 @@ For capability pack structure and loading rules, see [Capability packs](plugins-
 | `publisher` | `string` | none | Shown when installing. |
 | `homepage` | `string` | none | Shown when installing. |
 | `engines.omega` | `string` | `"*"` | The Omega versions it runs on: `*`, `>=X.Y.Z` or `^X.Y.Z`. |
+| `engines.pluginApi` | `string` | legacy v1 contract | The plugin API versions it runs on: `*`, `>=X.Y.Z` or `^X.Y.Z`; current API is `1.0.0`. |
 | `config` | `{ name, description?, required?, secret? }[]` | `[]` | Environment variables the plugin reads. |
 | `contributes.mcpServers` | `{ name, command?, args?, env?, url?, headers?, tools? }[]` | `[]` | The MCP servers the plugin runs. |
 | `contributes.commands` | `{ name, prompt, summary?, usage?, argumentHint? }[]` | `[]` | Prompt commands; each starts a model turn with its `prompt` and runs no plugin code. |
 
 - **`manifest`**, **`id`**, **`name`**, **`version`** and **`description`** are required. The `id` must have a dot, such as `acme.notes`, so a plugin's servers, named `<id>.<server>`, cannot take the name of any server you configured yourself. **`publisher`** and **`homepage`** are shown at install.
 - **`engines.omega`** is checked against the running CLI's version: `add` installs nothing outside its range, and an installed plugin the running CLI no longer meets reads `engine-mismatch` and is not started. Only `*`, `>=X.Y.Z` and `^X.Y.Z` parse; anything else is refused at install.
+- **`engines.pluginApi`** is checked against Omega's plugin API contract. The current API is `1.0.0`; a plugin outside its range reads `plugin-api-mismatch` and is not started. An omitted range keeps the original `omega-plugin/v1` contract for backwards compatibility.
 - **`config`** lists variables by name, in upper snake case. Each is **`required`** and **`secret`** unless it says `false`: a missing required variable holds the plugin in `needs-config`, and the CLI prints a variable's name and at no point its value.
 - **`contributes.mcpServers`** entries each have a **`name`** (lowercase) and exactly one of **`command`** (stdio) or **`url`** (HTTP):
   - **`command`** is a program on `PATH` or a path inside the plugin; an absolute path or `..` is refused, and a path inside the plugin must exist at install.
@@ -392,7 +396,7 @@ engines.omega ^1.0.0 on 0.0.1: false
 
 <details><summary>Source</summary>
 
-Every rule above (`packages/core/src/plugin-manifest.ts:131-137`, `packages/core/src/plugin-manifest.ts:169-330`, `packages/core/src/plugin-manifest.ts:381-457`); engine ranges (`packages/core/src/plugin-manifest.ts:470-495`); the command-exists check at install (`packages/cli/src/plugin-store.ts:392-408`).
+Every rule above (`packages/core/src/plugin-manifest.ts:137-143`, `packages/core/src/plugin-manifest.ts:175-336`, `packages/core/src/plugin-manifest.ts:387-478`); engine ranges (`packages/core/src/plugin-manifest.ts:488-513`); the command-exists check at install (`packages/cli/src/plugin-store.ts:392-408`).
 
 </details>
 
@@ -477,7 +481,7 @@ files changed  not started: drifted
 
 <details><summary>Source</summary>
 
-The options and the resolution (`packages/core/src/plugin-registry.ts:74-119`, `packages/core/src/plugin-registry.ts:200-324`); placeholders (`packages/core/src/plugin-manifest.ts:547-555`).
+The options and the resolution (`packages/core/src/plugin-registry.ts:77-145`, `packages/core/src/plugin-registry.ts:209-292`); placeholders (`packages/core/src/plugin-manifest.ts:570-578`).
 
 </details>
 
@@ -487,6 +491,7 @@ The options and the resolution (`packages/core/src/plugin-registry.ts:74-119`, `
 | --- | --- |
 | `add <dir> [--yes] [--disabled] [--json]` | Validates the manifest, fingerprints the directory, prints what will run and asks. `--yes` skips the question and is required with `--json`; `--disabled` installs it switched off. Adding the same id again replaces the record, which is how you approve a change. |
 | `list [--json]` | Every installed plugin and whether it can currently start, with the same checks as startup. |
+| `check [--json]` | Scans every installed plugin after an upgrade against the host version, plugin API, required configuration and approved fingerprint; exits 1 for any enabled plugin that is blocked. |
 | `inspect <id> [--json]` | The servers that would start, with resolved commands and the names of their variables, and why any would not. |
 | `verify [<id>] [--json]` | Re-digests the plugins on disk; exits 1 when any has changed or cannot be read. |
 | `enable <id>`, `disable <id>` | Switches a plugin on or off without uninstalling it. |
@@ -512,7 +517,7 @@ Every command takes `--json`, and `--store` and `--journal` to move the two file
 
 <details><summary>Source</summary>
 
-The plugin commands and their flags (`packages/cli/src/plugin-command.ts:63-277`); the walk and its caps (`packages/cli/src/plugin-store.ts:39-49`, `packages/cli/src/plugin-store.ts:113-156`); the pack commands (`packages/cli/src/capability-packs-command.ts:62-583`); read options and their defaults (`packages/cli/src/capability-packs-command.ts:844-865`, `packages/core/src/capability-packs.ts:460-466`); the help text (`packages/cli/src/capability-packs-command.ts:1038-1058`).
+The plugin commands and their flags (`packages/cli/src/plugin-command.ts:65-277`); the walk and its caps (`packages/cli/src/plugin-store.ts:39-49`, `packages/cli/src/plugin-store.ts:113-156`); the pack commands (`packages/cli/src/capability-packs-command.ts:62-583`); read options and their defaults (`packages/cli/src/capability-packs-command.ts:844-865`, `packages/core/src/capability-packs.ts:460-466`); the help text (`packages/cli/src/capability-packs-command.ts:1038-1058`).
 
 </details>
 
@@ -523,6 +528,7 @@ The plugin commands and their flags (`packages/cli/src/plugin-command.ts:63-277`
 | The manifest breaks a rule | `add` prints each error, exits 1 and installs nothing. |
 | `add` off a terminal without `--yes` | Nothing is installed; exit 1. |
 | A required variable is unset | The plugin reads `needs-config` and is not started. |
+| The host or plugin API is outside a declared range | `check` exits 1 with `engine-mismatch` or `plugin-api-mismatch`; the plugin is not started. |
 | A plugin file changed after install | `verify` exits 1; the plugin reads `drifted` and is not started before you add it again. |
 | A plugin server's name is already configured | That server is skipped with a note; the configured one is kept. |
 | A pack gate has no evidence | `install` prints the open gates and exits 1; nothing is recorded. |
@@ -532,7 +538,7 @@ The plugin commands and their flags (`packages/cli/src/plugin-command.ts:63-277`
 
 <details><summary>Source</summary>
 
-Plugin failures (`packages/cli/src/plugin-command.ts:357-460`, `packages/core/src/plugin-registry.ts:224-249`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
+Plugin failures (`packages/cli/src/plugin-command.ts:409-553`, `packages/core/src/plugin-registry.ts:233-258`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
 
 </details>
 

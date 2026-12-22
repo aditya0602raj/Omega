@@ -27974,7 +27974,7 @@ export const DEFAULT_CONFORMANCE_TIMEOUT_KILL_MS = 3000;
 export const DEFAULT_CONTAINER_BINARY = "docker";
 
 // @public
-export const DEFAULT_CONTAINER_IMAGE = "alpine:latest";
+export const DEFAULT_CONTAINER_IMAGE = "ghcr.io/future-agi/omega-sandbox:latest";
 
 // @public
 export const DEFAULT_CONTEXT_WINDOW_TOKENS = 180000;
@@ -46107,6 +46107,7 @@ export class LocalSandbox implements Sandbox {
 export type LocalSandboxPolicy = SandboxPolicy & {
     readonly antiLeak?: SandboxAntiLeakPolicy;
     readonly egressAllowedPorts?: readonly number[];
+    readonly programCapabilityGrants?: readonly SandboxProgramCapabilityGrant[];
     readonly commandApproval?: OmegaWorkerCommandApprovalPolicy;
     readonly commandApprover?: (approval: OmegaWorkerCommandApproval, context: OmegaWorkerCommandApproverContext) => boolean | Promise<boolean>;
     readonly confineShell?: SandboxShellConfinementMode;
@@ -56198,6 +56199,9 @@ export const OMEGA_PLAN_ACTION_TOOL_NAME = "omega_plan_action";
 // @public (undocumented)
 export const OMEGA_PLAN_ALIGNMENT_PROTOCOL: "omega-plan-alignment/v0";
 
+// @public
+export const OMEGA_PLUGIN_API_VERSION: "1.0.0";
+
 // @public (undocumented)
 export const OMEGA_PLUGIN_MANIFEST_FILE: "omega.plugin.json";
 
@@ -63510,6 +63514,10 @@ export type OmegaPluginAvailability = {
     readonly required: string;
     readonly actual: string;
 } | {
+    readonly status: "plugin-api-mismatch";
+    readonly required: string;
+    readonly actual: string;
+} | {
     readonly status: "drifted";
     readonly recorded: string;
     readonly actual: string;
@@ -63623,6 +63631,7 @@ export interface OmegaPluginManifest {
     // (undocumented)
     readonly engines: {
         readonly omega: string;
+        readonly pluginApi?: string;
     };
     // (undocumented)
     readonly homepage?: string;
@@ -67792,6 +67801,15 @@ export interface OmegaShellCommandSegments {
 
 // @public
 export function omegaShellCommandSegments(line: string): readonly string[];
+
+// @public
+export interface OmegaShellCommandWords {
+    readonly exact: readonly boolean[];
+    readonly words: readonly string[];
+}
+
+// @public
+export function omegaShellCommandWords(line: string): readonly OmegaShellCommandWords[];
 
 // @public (undocumented)
 export type OmegaSimulationScenarioLike = SimulationScenario | DefineSimulationScenarioOptions;
@@ -77139,6 +77157,9 @@ export function readPromotionRollbackMarker(decision: PromotionDecision): Promot
 export function readServerSentEventData(body: ReadableStream<Uint8Array>, signal?: AbortSignal, context?: SseStreamContext): AsyncIterable<string>;
 
 // @public
+export function readShellLineAtAnyDepth(line: string): ShellLineReading;
+
+// @public
 export function readSocietyLedger(ledgerPath: string): readonly SocietyEvent[];
 
 // @public
@@ -80606,6 +80627,7 @@ export const REMOTE_LOCAL_ONLY_POLICY_FIELDS: {
     readonly extraWritablePaths: "refuse";
     readonly extraReadOnlyPaths: "refuse";
     readonly kernelReadableProtectedPaths: "refuse";
+    readonly programCapabilityGrants: "refuse";
     readonly confinedDeletePrograms: "refuse";
     readonly tempDirectory: "ignore";
     readonly dockerExecutable: "ignore";
@@ -83727,6 +83749,7 @@ export interface RunInjectionFinding {
     readonly classes: readonly string[];
     readonly complete: boolean;
     readonly detectors: readonly string[];
+    readonly paths?: readonly string[];
     readonly source: string;
 }
 
@@ -83736,6 +83759,7 @@ export interface RunInjectionTaint {
     readonly complete: boolean;
     readonly detectors: readonly string[];
     readonly findings: number;
+    readonly paths?: readonly string[];
     readonly sources: readonly string[];
 }
 
@@ -83747,6 +83771,7 @@ export interface RunInjectionTaintRecord {
     readonly classes: readonly string[];
     readonly complete: boolean;
     readonly findings: number;
+    readonly paths?: readonly string[];
     readonly protocol: "omega-run-injection-taint/v1";
     readonly sources: readonly string[];
 }
@@ -85495,6 +85520,7 @@ export interface SandboxCapturedOutput {
 
 // @public
 export interface SandboxCommandInspection {
+    readonly capabilityGrant?: SandboxProgramCapabilityGrant;
     readonly refusal?: string;
     readonly requiresApproval?: string;
     readonly unresolved: readonly SandboxCommandUnresolved[];
@@ -86062,6 +86088,14 @@ export interface SandboxPooledWorkspaceClaimer {
 }
 
 // @public
+export interface SandboxProgramCapabilityGrant {
+    readonly credentialPaths?: readonly string[];
+    readonly envVars?: readonly string[];
+    readonly program: string;
+    readonly socketPaths?: readonly string[];
+}
+
+// @public
 export class SandboxProtectedPathMutationError extends Error {
     constructor(message: string, protectedPath: string, commandResult: SandboxCommandResult | undefined, reverted?: boolean);
     readonly commandResult?: SandboxCommandResult;
@@ -86597,6 +86631,9 @@ export interface SapAiCoreServiceKey {
 
 // @public
 export function satisfiesOmegaEngine(range: string, omegaVersion: string): boolean;
+
+// @public
+export function satisfiesOmegaPluginApi(range: string, pluginApiVersion?: "1.0.0"): boolean;
 
 // @public
 export function saveClaimedWorkflowRun(store: WorkflowRunStore, continuation: WorkflowRunCreate, claimId: string): Promise<WorkflowRunRecord>;
@@ -88774,6 +88811,7 @@ export interface ShellLineGuardPolicy {
     readonly env: Readonly<Record<string, string | undefined>>;
     readonly onProgram?: (words: readonly (string | undefined)[], wrapped: boolean) => void;
     readonly onUnresolvableConstruct?: (detail: string) => void;
+    readonly pathsInWord?: (word: string, directories: readonly string[], input: boolean) => readonly string[];
     readonly protectedGitDirectory?: string;
     readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
     readonly protectedTargets?: readonly {
@@ -88784,6 +88822,21 @@ export interface ShellLineGuardPolicy {
     readonly root: string;
     readonly signal?: AbortSignal;
     readonly stdin?: string;
+}
+
+// @public
+export interface ShellLineReading {
+    readonly commands: (readonly string[])[];
+    readonly redirects: ShellLineRedirect[];
+    tooDeep: boolean;
+}
+
+// @public
+export interface ShellLineRedirect {
+    // (undocumented)
+    readonly op: string;
+    // (undocumented)
+    readonly target: string;
 }
 
 // @public (undocumented)
@@ -88820,6 +88873,31 @@ export interface ShellNetworkIsolationNotice extends JsonObject {
     // (undocumented)
     readonly status: "network-unavailable";
 }
+
+// @public
+export class ShellReadBudget {
+    constructor(characters: number);
+    // (undocumented)
+    static readonly CEILING = 8388608;
+    exhaust(): void;
+    // (undocumented)
+    static readonly FLOOR = 1048576;
+    // (undocumented)
+    readonly limit: number;
+    static readonly PER_CHARACTER = 32;
+    // (undocumented)
+    spend(characters: number): void;
+    // (undocumented)
+    get spent(): number;
+}
+
+// @public
+export class ShellReadingTooLarge extends Error {
+    constructor();
+}
+
+// @public
+export function shellRedirectWriteTargets(command: string): readonly string[];
 
 // @public (undocumented)
 export function shellResolutionDescription(shell: ResolvedShell): string;
@@ -93726,6 +93804,9 @@ export function spendBudgetDecisionToJson(decision: OmegaSpendBudgetDecision): R
 
 // @public
 export function spendBudgetLedgerForProvider(provider: ModelProvider): OmegaSpendBudgetLedger | undefined;
+
+// @public
+export function spendShellReading(characters: number): void;
 
 // @public
 export function spillCommandOutput(sandbox: Sandbox, output: string, options: SpillCommandOutputOptions): Promise<SpilledCommandOutput>;
@@ -98756,6 +98837,9 @@ export interface TokenTokenizer<T extends number | string = number | string> {
 export function toManagedAgentSpec(def: AgentProcessDefinition, opts: GraduationOptions): ManagedAgentSpecInput;
 
 // @public
+export const TOO_LARGE_TO_GRADE = "too_large_to_grade";
+
+// @public
 export function tool<TInput, TOutput extends JsonValue>(definition: Omit<ToolDefinition<JsonObject, TOutput>, "execute" | "inputSchema"> & {
     readonly inputSchema?: JsonObject;
     readonly schema: OmegaStandardSchemaV1<unknown, TInput>;
@@ -99023,6 +99107,9 @@ interface ToolDefinition_2<I = unknown, O = unknown> {
 
 // @public
 export function toolDidNotRun(result: ToolResult): boolean;
+
+// @public
+export type ToolEffectDisposition = "confirmed_no_effect" | "effect_started" | "unknown";
 
 // @public
 export interface ToolEmulationRequest {
@@ -99559,6 +99646,7 @@ export interface ToolResult {
     readonly artifacts?: Artifact[];
     // (undocumented)
     readonly content: JsonValue;
+    readonly effect?: ToolEffectDisposition;
     // (undocumented)
     readonly error?: string;
     // (undocumented)
@@ -102038,6 +102126,7 @@ export interface UntrustedContentEnvelope {
     readonly flagOnly: readonly string[];
     readonly neutralised: number;
     readonly note: typeof UNTRUSTED_TOOL_RESULT_NOTE;
+    readonly paths?: readonly string[];
     readonly screen: typeof UNTRUSTED_TOOL_RESULT_SCREEN_VERSION;
     readonly source: UntrustedResultSource;
     readonly taint: boolean;
@@ -104175,6 +104264,9 @@ export function withFixingParser<T>(parser: OutputParser<T>, options: OutputRepa
 
 // @public
 export function withHiddenSecretFields<T extends object>(options: T, fields: readonly (keyof T)[]): T;
+
+// @public
+export function withinShellReadBudget<T>(budget: ShellReadBudget, judge: () => T): T;
 
 // @public
 export function withMiddlewareTools(options: MiddlewareToolsOptions): MiddlewareToolsBuild;

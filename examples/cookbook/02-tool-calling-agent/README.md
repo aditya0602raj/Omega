@@ -106,7 +106,7 @@ The body also gets the call's id as an extra `callId` field in its input, which 
 
 <details><summary>Source</summary>
 
-The validator and the keywords it covers: `packages/core/src/tool-contract.ts:61-69`. The registry runs it before the body and returns `ok: false` with `Invalid input for <tool>: …` (`packages/core/src/tools.ts:631-665`), and the runtime calls that check before approval or execution (`packages/core/src/runtime.ts:7229-7247`). A failed result reaches the model as `{ ok: false, error }` (`packages/core/src/runtime.ts:7258-7267`). The body is called with `{ ...call.arguments, callId }` (`packages/core/src/runtime.ts:8285-8287`). Validation is on unless `validateToolInput` is `false` (`packages/core/src/runtime.ts:1634-1638`).
+The validator and the keywords it covers: `packages/core/src/tool-contract.ts:61-69`. The registry runs it before the body and returns `ok: false` with `Invalid input for <tool>: …` (`packages/core/src/tools.ts:631-665`), and the runtime calls that check before approval or execution (`packages/core/src/runtime.ts:7229-7247`). A failed result reaches the model as `{ ok: false, error }` (`packages/core/src/runtime.ts:7258-7267`). The body is called with `{ ...call.arguments, callId }` (`packages/core/src/runtime.ts:8308-8310`). Validation is on unless `validateToolInput` is `false` (`packages/core/src/runtime.ts:1634-1638`).
 
 </details>
 

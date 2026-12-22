@@ -240,7 +240,7 @@ When the server answers `isError: true`, the tool throws the server's text, so t
 
 <details><summary>Source</summary>
 
-The approval rule for annotated tools: `packages/core/src/runtime.ts:11726-11759`; the denial with no handler: `packages/core/src/runtime.ts:10965-10981`. An `isError` result throws: `packages/core/src/mcp.ts:4801-4839`.
+The approval rule for annotated tools: `packages/core/src/runtime.ts:11760-11793`; the denial with no handler: `packages/core/src/runtime.ts:10999-11015`. An `isError` result throws: `packages/core/src/mcp.ts:4801-4839`.
 
 </details>
 
@@ -307,7 +307,7 @@ The command family: `packages/cli/src/mcp-command.ts:24`. The config file: `scop
 
 <details><summary>Source</summary>
 
-Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:538`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:843`, `packages/cli/src/chat/mcp-bridge.ts:921-954`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:717-735`.
+Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:538`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:843`, `packages/cli/src/chat/mcp-bridge.ts:921-954`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:725-743`.
 
 </details>
 

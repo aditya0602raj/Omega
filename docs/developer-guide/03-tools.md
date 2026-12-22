@@ -72,7 +72,7 @@ missing or is not an object is refused the same way, with a message that shows t
 
 <details><summary>Source</summary>
 
-`isClosedNoArgumentToolSchema` is `packages/core/src/runtime.ts:11216`, `packages/core/src/tools.ts:528-540`.
+`isClosedNoArgumentToolSchema` is `packages/core/src/runtime.ts:11250`, `packages/core/src/tools.ts:528-540`.
 
 </details>
 
@@ -209,7 +209,7 @@ assert.equal(typeof out2.toolResults[0].metadata.durationMs, "number");
 
 <!-- verified-by: docs/developer-guide/examples/03-tools.mjs -->
 ```text
-failing tool -> [{"id":"c2","name":"boom","ok":false,"content":null,"error":"upstream is down","metadata":{"durationMs":0}}]
+failing tool -> [{"id":"c2","name":"boom","ok":false,"content":null,"error":"upstream is down","metadata":{"durationMs":0},"effect":"effect_started"}]
 run still returned: "I could not do that."
 ```
 

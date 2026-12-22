@@ -29,6 +29,12 @@ import type { DiffSummary } from "./markdown-format.js";
 
 export type TuiRole = "user" | "assistant" | "system" | "tool";
 
+export interface TuiPermissionModeChange {
+  readonly mode: ChatPermissionMode;
+  readonly changed: boolean;
+  readonly reason?: string;
+}
+
 /** A settled tool outcome, persisted either as one card or as part of an exploration group. */
 export interface TuiToolCard {
   readonly name: string;
@@ -205,6 +211,8 @@ export interface TuiStatus {
   readonly statusLabel: string;
   /** Last visible route choice: direct, organism/task-tree, or live society. */
   readonly workflow?: TuiWorkflowStatus;
+  /** The society role currently held by the operator, if any. */
+  readonly societyHeldRole?: string;
   /** Last settled workflow route receipt for audit/debug surfaces. */
   readonly workflowReceipt?: ChatWorkflowTurnReceipt | undefined;
   /**
@@ -331,6 +339,21 @@ export interface TuiBrowserLoginTakeover {
 
 /** Why a deny was sent when the person did not choose it (see `TuiController.resolveApproval`). */
 export type TuiApprovalDenyCause = "interrupted" | "timed_out";
+
+export interface TuiQuestionOption {
+  readonly label: string;
+  readonly value?: string;
+  readonly description?: string;
+}
+
+/** A server-authoritative question that a remote TUI can render and answer. */
+export interface TuiQuestionRequest {
+  readonly id: string;
+  readonly question: string;
+  readonly options: readonly TuiQuestionOption[];
+  readonly multiSelect: boolean;
+  readonly allowFreeText: boolean;
+}
 
 export interface TuiApprovalRequest extends K1DisplayCarrier {
   /** Display-only provenance, retained before previews remove or clip external text. */
@@ -501,6 +524,8 @@ export interface ChatTuiController {
    * not "the operator declined". Absent ⇒ the person chose deny.
    */
   resolveApproval(id: string, decision: TuiApprovalDecision, cause?: TuiApprovalDenyCause): void | Promise<void>;
+  /** Answer a question emitted by a remote workspace run. */
+  resolveQuestion?(id: string, result: import("../elicitation.js").ElicitationResult): void | Promise<void>;
   /**
    * Dispatch a backend slash command against the controller's LIVE persistent session (the real
    * slash registry), rendering its output to the transcript. When present, the App routes backend
@@ -662,6 +687,20 @@ export interface ChatTuiController {
   setAddressee?(solver: string | undefined): void;
   /** The current addressee, if any. */
   addressee?(): string | undefined;
+  /** Take over one society role; the operator's next submitted text is returned as that role's output. */
+  takeSocietyRole?(role: string): { readonly ok: boolean; readonly note: string };
+  /** Hand a held society role back to its agent. */
+  giveSocietyRole?(role: string): { readonly ok: boolean; readonly note: string };
+  /** Submit text as the currently held society role. */
+  submitSocietyRole?(text: string): { readonly ok: boolean; readonly note: string };
+  /** The society role currently held by the operator. */
+  heldSocietyRole?(): string | undefined;
+  /** Internal society runner seam for a held role. */
+  waitForSocietyRole?(role: string, signal?: AbortSignal): Promise<string | undefined>;
+  /** Consume text submitted during the current member call, if the operator still holds the role. */
+  consumeSocietyRoleOutput?(role: string): string | undefined;
+  /** Internal society runner seam for resuming an agent after a handoff. */
+  lastSocietyRoleOutput?(role: string): string | undefined;
   /** List running processes/tasks for the `/processes` manager (Phase U). */
   listProcesses?(): readonly RunningProcess[];
   /** The deliberate facts Omega remembers about the user in this workspace (R14, `/memory`) — inspectable
@@ -690,7 +729,7 @@ export interface ChatTuiController {
   /** The current named permission mode (Phase Y): default | auto-edit | plan | full-access. */
   permissionMode?(): ChatPermissionMode;
   /** Set the named permission mode (Phase Y) — drives the approval-gate policy + HUD tag. */
-  setPermissionMode?(mode: ChatPermissionMode): void;
+  setPermissionMode?(mode: ChatPermissionMode): TuiPermissionModeChange | void;
   /**
    * Operator-only `/mode full-access --task`: full access until the current (or next) task ends,
    * then the session mode returns. Refused from plan mode, by managed settings, or by an untrusted
@@ -736,6 +775,12 @@ export interface TuiEventHandlers {
   onApproval(request: TuiApprovalRequest): void;
   /** Remote-controller hook for a matching approval resolved by another client or a server acknowledgement. */
   onApprovalResolved?(id: string): void;
+  /** Replace the visible transcript after another client rewrites the shared conversation. */
+  onTranscriptReload?(messages: readonly TuiMessage[]): void;
+  /** Remote-controller hook for a question request emitted by a managed workspace. */
+  onQuestion?(request: TuiQuestionRequest): void;
+  /** Remote-controller hook for a matching question resolved by another client or server acknowledgement. */
+  onQuestionResolved?(id: string): void;
   onModelOptions(options: readonly TuiModelOption[]): void;
   /** Replace the visible transcript after a session edit or resume. */
   onTranscriptLoad?(messages: readonly TuiMessage[]): void;

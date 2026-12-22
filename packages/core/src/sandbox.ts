@@ -63,8 +63,11 @@ import { routeWslProcess } from "./wsl.js";
 import { spawn } from "node:child_process";
 import {
   accessSync,
+  closeSync,
   constants as fsConstants,
   lstatSync,
+  openSync,
+  readSync,
   realpathSync,
   type BigIntStats,
   type Dirent,
@@ -92,7 +95,7 @@ import {
   utimes,
   writeFile
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir, userInfo } from "node:os";
 import type { Duplex } from "node:stream";
 import path from "node:path";
 import { isPathInsideRoot } from "./path-containment.js";
@@ -149,6 +152,7 @@ import {
 } from "./sandbox-linux-mount-confinement.js";
 import {
   MACOS_SEATBELT_EXECUTABLE,
+  SANDBOX_DEFAULT_HOME_SECRET_PATHS,
   applySandboxShellConfinement,
   describeSandboxConfinement,
   resolveSandboxShellConfinement,
@@ -193,7 +197,8 @@ import type {
   SandboxListEntriesOptions,
   SandboxMoveOptions,
   SandboxPolicy,
-  SandboxRunCommand
+  SandboxRunCommand,
+  SandboxProgramCapabilityGrant
 } from "./types.js";
 
 /** Stable implementation identity for core-observed Docker verifier attempts. */
@@ -204,6 +209,11 @@ export const OMEGA_CORE_DOCKER_EXECUTED_VERIFIER_IMPLEMENTATION =
 // exact attempt object returned by this module after successful disposal has an entry here.
 const observedDockerVerificationAttempts = new WeakMap<object, ObservedDockerExecutedVerificationAttempt>();
 const LOCAL_SANDBOX_LIST_ENTRY_STAT_CONCURRENCY = 32;
+/** Programs that run code their arguments name; a capability grant on one would grant anything. */
+const CAPABILITY_GRANT_INTERPRETERS: ReadonlySet<string> = new Set([
+  "env", "xargs", "nohup", "timeout", "nice", "ionice", "stdbuf", "time", "sudo", "doas", "setsid", "exec",
+  "deno", "bun", "nodejs", "pwsh", "powershell", "osascript", "awk", "gawk", "mawk", "find", "make", "expect"
+]);
 
 function sandboxDirectoryEntry(dirent: Dirent): SandboxDirectoryEntry {
   const kind: SandboxDirectoryEntryKind = dirent.isDirectory()
@@ -386,6 +396,14 @@ interface AntiLeakProtectedPathSnapshot {
   readonly copy?: SandboxReadOnlyCopy;
 }
 
+/** A program grant with its paths resolved on this host. */
+interface ResolvedProgramCapabilityGrant {
+  readonly grant: SandboxProgramCapabilityGrant;
+  readonly credentialPaths: readonly string[];
+  readonly socketPaths: readonly string[];
+  readonly envVars: readonly string[];
+}
+
 /** A {@link SandboxPolicy} optionally carrying an opt-in {@link SandboxAntiLeakPolicy}. */
 export type LocalSandboxPolicy = SandboxPolicy & {
   /**
@@ -396,6 +414,8 @@ export type LocalSandboxPolicy = SandboxPolicy & {
    * best-effort, because a shell command cannot be resolved to every path it touches.
    */
   readonly antiLeak?: SandboxAntiLeakPolicy; readonly egressAllowedPorts?: readonly number[];
+  /** Per-program credentials, sockets and environment exceptions; never applies through a shell wrapper. */
+  readonly programCapabilityGrants?: readonly SandboxProgramCapabilityGrant[];
   /**
    * Optional risk-graded command approval enforced before execution (opt-in; default off).
    * When set, each command is graded by {@link createOmegaWorkerCommandApproval}, every simple
@@ -577,6 +597,7 @@ export class LocalSandbox implements Sandbox {
   private latestShellPlan: SandboxShellConfinement | undefined;
   private currentTempDirectory: string | undefined;
   private readonly tempDirectory: SandboxTempDirectory;
+  private readonly grantExecutables = new Map<string, string | undefined>();
   private readonly network: SandboxNetworkConfinement;
   private egressProxy: SandboxEgressProxy | undefined;
 
@@ -634,10 +655,13 @@ export class LocalSandbox implements Sandbox {
    * entries under `/tmp` are bind-mounted into the private `/tmp` tmpfs and censused for host sockets;
    * per-command `env.TMPDIR` overrides are never bind-mounted).
    */
-  private shellConfinementInputFor(directory: string | undefined): SandboxShellConfinementInput {
-    if (this.tempDirectory.mode === "shared") return this.shellConfinementInput;
-    const scratchDirectories = [ownFieldOf(ownField(this.policy, "env"), "TMPDIR"), directory].filter((entry): entry is string => entry !== undefined && entry !== "");
-    return { ...this.shellConfinementInput, scratchDirectories };
+  private shellConfinementInputFor(directory: string | undefined, grant?: ResolvedProgramCapabilityGrant): SandboxShellConfinementInput {
+    const base = this.tempDirectory.mode === "shared"
+      ? this.shellConfinementInput
+      : { ...this.shellConfinementInput, scratchDirectories: [ownFieldOf(ownField(this.policy, "env"), "TMPDIR"), directory].filter((entry): entry is string => entry !== undefined && entry !== "") };
+    const current = ownField(base, "kernelReadableProtectedPaths") ?? [];
+    const readable = grant === undefined ? current : [...new Set([...current, ...grant.credentialPaths])];
+    return readable.length > 0 ? { ...base, kernelReadableProtectedPaths: readable } : base;
   }
 
   /** Resolves a shell plan from the facts that enforce it. Overridable only so a test can run it for another host. */
@@ -646,12 +670,13 @@ export class LocalSandbox implements Sandbox {
   }
 
   /** The shell plan a command with this private temp directory runs under. */
-  private shellConfinementFor(directory: string | undefined): SandboxShellConfinement {
+  private shellConfinementFor(directory: string | undefined, grant?: ResolvedProgramCapabilityGrant): SandboxShellConfinement {
     if (!this.shellConfinement.active) return this.shellConfinement;
-    if (this.shellConfinement.replanEachCommand === true) {
+    if (this.shellConfinement.replanEachCommand === true || grant !== undefined) {
       // A credential store holds the workspace: its other children are denied as they exist now, so a child
-      // made by an earlier command (ssh-keygen, aws configure) is denied for the next one.
-      const replanned = this.planShellConfinement(this.shellConfinementInputFor(directory));
+      // made by an earlier command (ssh-keygen, aws configure) is denied for the next one. A program grant
+      // is also replanned per command so its credential exception cannot leak to another executable.
+      const replanned = this.planShellConfinement(this.shellConfinementInputFor(directory, grant));
       if (!replanned.active) {
         if (this.shellConfinement.requested === "required") throw sandboxShellConfinementUnavailableError(replanned);
         throw new Error(`Sandbox shell confinement could not be planned again for this command: ${replanned.inactiveReason ?? "unknown reason"}`);
@@ -708,7 +733,7 @@ export class LocalSandbox implements Sandbox {
    * `undefined` when it is off or the host is not Linux. Fails closed: with no mount namespace the
    * command runs as before and the report says so.
    */
-  private linuxMount(commandEnvironment?: NodeJS.ProcessEnv): { readonly report: SandboxMountNamespaceReport; readonly plan: LinuxMountPlan; readonly tools?: Required<LinuxMountTools> } | undefined {
+  private linuxMount(commandEnvironment?: NodeJS.ProcessEnv, capabilityGrant?: ResolvedProgramCapabilityGrant): { readonly report: SandboxMountNamespaceReport; readonly plan: LinuxMountPlan; readonly tools?: Required<LinuxMountTools> } | undefined {
     if (process.platform !== "linux") return undefined;
     const confineShell = ownField(this.policy, "confineShell");
     const hasProtectedPaths = [...(ownFieldOf(this.antiLeak, "forbiddenPaths") ?? []), ...(ownFieldOf(this.antiLeak, "readOnlyPaths") ?? [])].some((entry) => entry !== "");
@@ -760,7 +785,9 @@ export class LocalSandbox implements Sandbox {
       ...(ownFieldOf(this.antiLeak, "forbiddenPaths") !== undefined ? { protectedPaths: ownFieldOf(this.antiLeak, "forbiddenPaths")! } : {}),
       ...(ownFieldOf(this.antiLeak, "readOnlyPaths") !== undefined ? { readOnlyPaths: ownFieldOf(this.antiLeak, "readOnlyPaths")! } : {}),
       hideHomeSecrets: true,
+      ...(capabilityGrant?.credentialPaths === undefined ? {} : { allowedCredentialPaths: capabilityGrant.credentialPaths }),
       hostSocketPaths: LINUX_MOUNT_HOST_SOCKET_PATHS,
+      ...(capabilityGrant?.socketPaths === undefined ? {} : { allowedSocketPaths: capabilityGrant.socketPaths }),
       // Isolate /tmp behind a private tmpfs whenever the sandbox uses a private temp dir and
       // extraWritablePaths does not name /tmp itself. Operator-configured paths under /tmp
       // (policy.env.TMPDIR and extraWritablePaths entries) are kept and re-censused for sockets;
@@ -829,6 +856,104 @@ export class LocalSandbox implements Sandbox {
       && (ownField(this.policy, "confinedDeletePrograms") ?? []).some((rule) => commandRuleMatches(rule, program));
   }
 
+  /** Resolve a directly executed command against the same environment it will receive. */
+  private resolveProgramExecutable(command: string, cwd: string, env: NodeJS.ProcessEnv): string | undefined {
+    if (command.trim() === "" || command.startsWith("-")) return undefined;
+    const candidates = path.isAbsolute(command) || command.includes(path.sep)
+      ? [path.isAbsolute(command) ? command : path.resolve(cwd, command)]
+      : (env.PATH ?? "").split(path.delimiter).filter((entry) => entry !== "").map((entry) => path.resolve(entry, command));
+    for (const candidate of candidates) {
+      try {
+        accessSync(candidate, fsConstants.X_OK);
+        return realpathSync(candidate);
+      } catch {
+        // Try the next PATH entry. A missing or non-executable command gets no grant.
+      }
+    }
+    return undefined;
+  }
+
+  private normalizeGrantPath(raw: string, homeStoresOnly: boolean): string | undefined {
+    const expanded = raw.startsWith("~/") ? path.join(homedir(), raw.slice(2)) : raw;
+    if (!path.isAbsolute(expanded)) return undefined;
+    const resolved = path.resolve(expanded);
+    if (!homeStoresOnly) return resolved;
+    const homes = new Set<string>();
+    try { homes.add(homedir()); } catch { /* no environment home */ }
+    try { homes.add(userInfo().homedir); } catch { /* no passwd entry */ }
+    const omegaHome = process.env.OMEGA_HOME?.trim();
+    if (omegaHome !== undefined && omegaHome !== "") homes.add(path.resolve(omegaHome));
+    return [...homes].some((home) => SANDBOX_DEFAULT_HOME_SECRET_PATHS.some((store) => {
+      const storePath = path.resolve(home, store);
+      return resolved === storePath || resolved.startsWith(`${storePath}${path.sep}`);
+    })) ? resolved : undefined;
+  }
+
+  /**
+   * The one host executable a grant names: an absolute `program`, or a bare name looked up on the HOST
+   * PATH (never the command's own PATH or cwd), through symlinks. Memoized per program.
+   */
+  private canonicalGrantExecutable(program: string): string | undefined {
+    if (this.grantExecutables.has(program)) return this.grantExecutables.get(program);
+    const name = program.trim();
+    const resolved = name === "" || /[*?]/u.test(name) || (!path.isAbsolute(name) && name.includes(path.sep))
+      ? undefined
+      : this.resolveProgramExecutable(name, this.root, { PATH: process.env.PATH ?? "" });
+    this.grantExecutables.set(program, resolved);
+    return resolved;
+  }
+
+  /**
+   * An executable that may never carry a grant: one the sandboxed command could have written (under the
+   * root, an extra writable path or a temp directory), an interpreter or launcher that runs whatever its
+   * arguments say, or a script (its interpreter would run with the grant).
+   */
+  private grantIneligible(executable: string): boolean {
+    const base = path.basename(executable).toLowerCase();
+    if (isShellProgram(shellProgramName(base)) || GENERIC_LAUNCHERS.has(base) || CAPABILITY_GRANT_INTERPRETERS.has(base)
+      || /^(?:python|pypy|ruby|perl|php|node|lua|tclsh|wish)[\d.]*$/u.test(base)) return true;
+    const writable = [this.root, ...(ownField(this.policy, "extraWritablePaths") ?? []), tmpdir(), this.currentTempDirectory, this.tempDirectory.describe().path]
+      .filter((entry): entry is string => typeof entry === "string" && entry !== "")
+      .map((entry) => { try { return realpathSync(entry); } catch { return path.resolve(entry); } });
+    if (writable.some((dir) => executable === dir || executable.startsWith(dir.endsWith(path.sep) ? dir : `${dir}${path.sep}`))) return true;
+    try {
+      const fd = openSync(executable, "r");
+      try {
+        const head = Buffer.alloc(2);
+        return readSync(fd, head, 0, 2, 0) === 2 && head.toString("latin1") === "#!";
+      } finally {
+        closeSync(fd);
+      }
+    } catch {
+      return true;
+    }
+  }
+
+  private resolveProgramCapabilityGrant(command: SandboxRunCommand, cwd: string, env: NodeJS.ProcessEnv): ResolvedProgramCapabilityGrant | undefined {
+    const grants = ownField(this.policy, "programCapabilityGrants") ?? [];
+    if (grants.length === 0) return undefined;
+    const executable = this.resolveProgramExecutable(command.command, cwd, env);
+    if (executable === undefined || this.grantIneligible(executable)) return undefined;
+    // A grant follows the real host binary, never a same-named file: `./gh` built from bash gets nothing.
+    const matching = grants.filter((grant) =>
+      typeof grant?.program === "string" && this.canonicalGrantExecutable(grant.program) === executable);
+    if (matching.length === 0) return undefined;
+    const credentialPaths = [...new Set(matching.flatMap((grant) => (grant.credentialPaths ?? []).map((entry) => this.normalizeGrantPath(entry, true)).filter((entry): entry is string => entry !== undefined)))];
+    const socketPaths = [...new Set(matching.flatMap((grant) => (grant.socketPaths ?? []).map((entry) => this.normalizeGrantPath(entry, false)).filter((entry): entry is string => entry !== undefined)))];
+    const envVars = [...new Set(matching.flatMap((grant) => (grant.envVars ?? []).filter((entry) => /^[A-Za-z_][A-Za-z0-9_]*$/u.test(entry) && hostVariable(entry) !== undefined)))];
+    return {
+      grant: {
+        program: path.basename(executable),
+        ...(credentialPaths.length > 0 ? { credentialPaths } : {}),
+        ...(socketPaths.length > 0 ? { socketPaths } : {}),
+        ...(envVars.length > 0 ? { envVars } : {})
+      },
+      credentialPaths,
+      socketPaths,
+      envVars
+    };
+  }
+
   /**
    * Runs one command in the root (or `cwd` inside it) after every policy check. The timeout is the
    * smaller of the command's own and the policy's `timeoutMs`, else 30 seconds (0 means none). Only
@@ -842,7 +967,7 @@ export class LocalSandbox implements Sandbox {
     const original = command;
     command = ownRunCommand(original);
     withSpawnObserverOf(original, command);
-    const { cwd, env, shell, proxyPort } = await this.preflightCommand(command, true);
+    const { cwd, env, shell, proxyPort, capabilityGrant } = await this.preflightCommand(command, true);
     const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, "timeoutMs"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(" ");
     const maxOutputBytes = effectiveSandboxMaxOutputBytes(command.maxOutputBytes, ownField(this.policy, "maxOutputBytes"));
     // Where no kernel rule holds the read-only paths, they are copied first and put back after the command, once
@@ -850,7 +975,7 @@ export class LocalSandbox implements Sandbox {
     const protectedPathSnapshot = await this.snapshotAntiLeakProtectedPaths(readOnlyPathsNeedCopy(shell, ownField(this.policy, "confineShell"), this.root, ownFieldOf(this.antiLeak, "readOnlyPaths")));
     const commandToken = protectedPathSnapshot.some((entry) => entry.copy !== undefined) ? newSandboxCommandToken() : undefined;
     // Wrapped AFTER every policy check, so the denylist/allowlist/approval gates still grade the command the caller actually asked for.
-    const confined = withSandboxCommandReaper(this.confineCommand(shell, proxyPort, command.command, command.args ?? [], env), commandToken);
+    const confined = withSandboxCommandReaper(this.confineCommand(shell, proxyPort, command.command, command.args ?? [], env, capabilityGrant), commandToken);
     // `exposed-groups`: watched from before the spawn until the command has ended; a watch that cannot be set up refuses it.
     let watchdog: LinuxMountSocketWatchdog | undefined;
     try {
@@ -896,8 +1021,8 @@ export class LocalSandbox implements Sandbox {
    */
   async inspectCommand(command: SandboxRunCommand): Promise<SandboxCommandInspection> {
     try {
-      const { unresolved, requiresApproval } = await this.preflightCommand(ownRunCommand(command), false);
-      return { unresolved, ...(requiresApproval !== undefined ? { requiresApproval } : {}) };
+      const { unresolved, requiresApproval, capabilityGrant } = await this.preflightCommand(ownRunCommand(command), false);
+      return { unresolved, ...(capabilityGrant === undefined ? {} : { capabilityGrant: capabilityGrant.grant }), ...(requiresApproval !== undefined ? { requiresApproval } : {}) };
     } catch (error) {
       return { refusal: error instanceof Error ? error.message : String(error), unresolved: [] };
     }
@@ -917,6 +1042,7 @@ export class LocalSandbox implements Sandbox {
     readonly env: NodeJS.ProcessEnv;
     readonly unresolved: readonly SandboxCommandUnresolved[];
     readonly shell: SandboxShellConfinement;
+    readonly capabilityGrant?: ResolvedProgramCapabilityGrant;
     readonly proxyPort?: number;
     readonly requiresApproval?: string;
   }> {
@@ -941,7 +1067,11 @@ export class LocalSandbox implements Sandbox {
     if (pathDirectories !== undefined) env["PATH"] = pathDirectories.join(path.delimiter);
     // Before the guard reads `env`, so a `$TMPDIR` in the line expands to what the child will get.
     const directory = await this.tempDirectory.applyTo(env, this.explicitEnvironmentNames(command));
-    const shell = this.shellConfinementFor(directory);
+    const capabilityGrant = this.resolveProgramCapabilityGrant(command, cwd, env);
+    if (capabilityGrant !== undefined) {
+      for (const name of capabilityGrant.envVars) env[name] = hostVariable(name)!;
+    }
+    const shell = this.shellConfinementFor(directory, capabilityGrant);
     // A confined command cannot create `$HOME/.npm`, so npm's cache goes in the private temp directory.
     if (shell.active && directory !== undefined) applySandboxNpmCache(env, { tempDirectory: directory, writableRoots: shell.writableRoots });
     this.currentTempDirectory = directory;
@@ -952,7 +1082,7 @@ export class LocalSandbox implements Sandbox {
       const via = verdict.denied.via !== undefined ? ` (${verdict.denied.via})` : "";
       throw new Error(`Sandbox command is denied by policy: ${verdict.denied.program}${via}`);
     }
-    const programApproval = await this.assertProgramApprovalRules(programs, notify, lineGrade, { command, cwd });
+    const programApproval = await this.assertProgramApprovalRules(programs, notify, lineGrade, { command, cwd, ...(capabilityGrant === undefined ? {} : { capabilityGrant: capabilityGrant.grant }) });
     // The literal token/path scan keeps its own (earlier) verdicts and messages; the guard's
     // expansion-aware verdict covers what that raw-text scan cannot see.
     await this.assertCommandAntiLeakAllowed(command, cwd, notify);
@@ -967,7 +1097,15 @@ export class LocalSandbox implements Sandbox {
     }
     await this.assertPathAntiLeakAllowed("exec", command.cwd ?? ".", cwd, notify);
     await programApproval?.stillApproved?.(); // an approval from the run's gate ends with the gate and covers only the cwd and env it was asked about
-    return { cwd, env, unresolved: verdict?.unresolved ?? [], shell, ...(proxyPort !== undefined ? { proxyPort } : {}), ...(programApproval?.requiresApproval !== undefined ? { requiresApproval: programApproval.requiresApproval } : {}) };
+    return {
+      cwd,
+      env,
+      unresolved: verdict?.unresolved ?? [],
+      shell,
+      ...(capabilityGrant === undefined ? {} : { capabilityGrant }),
+      ...(proxyPort !== undefined ? { proxyPort } : {}),
+      ...(programApproval?.requiresApproval !== undefined ? { requiresApproval: programApproval.requiresApproval } : {})
+    };
   }
 
   /**
@@ -996,7 +1134,8 @@ export class LocalSandbox implements Sandbox {
     proxyPort: number | undefined,
     command: string,
     args: readonly string[],
-    env: NodeJS.ProcessEnv
+    env: NodeJS.ProcessEnv,
+    capabilityGrant?: ResolvedProgramCapabilityGrant
   ): { readonly command: string; readonly args: readonly string[]; readonly env?: NodeJS.ProcessEnv; readonly watchSockets?: readonly string[] } {
     const networkRules = seatbeltNetworkRules(this.network, proxyPort);
     if (shell.active && shell.mechanism === "macos-seatbelt") {
@@ -1009,7 +1148,7 @@ export class LocalSandbox implements Sandbox {
     const landlockWrite = shell.active && shell.mechanism === "linux-landlock";
     const landlockNet = this.network.mechanism === "linux-landlock" && this.network.enforcement === "enforced";
     const namespace = this.network.namespaceCommand, bridge = this.network.egressBridge;
-    const mount = this.linuxMount(env);
+    const mount = this.linuxMount(env, capabilityGrant);
     const mountPlan = mount?.tools !== undefined && (mount.plan.readOnly.length > 0 || mount.plan.hidden.length > 0 || mount.plan.tmpIsolation !== undefined) ? { plan: mount.plan, tools: mount.tools } : undefined;
     const targetCmd = (landlockWrite || landlockNet)
       ? buildLinuxLandlockCommand({
@@ -1159,7 +1298,7 @@ export class LocalSandbox implements Sandbox {
     programs: readonly (readonly (string | undefined)[])[],
     ask: boolean,
     lineGrade: { readonly line: string; readonly approved: boolean; readonly pending?: OmegaWorkerCommandApproval } | undefined,
-    where: { readonly command: SandboxRunCommand; readonly cwd: string }
+    where: { readonly command: SandboxRunCommand; readonly cwd: string; readonly capabilityGrant?: SandboxProgramCapabilityGrant }
   ): Promise<{ readonly stillApproved?: () => Promise<void>; readonly requiresApproval?: string } | undefined> {
     if (this.commandApproval === undefined || lineGrade === undefined) {
       return undefined;
@@ -1192,7 +1331,14 @@ export class LocalSandbox implements Sandbox {
         new Error(`Sandbox command-approval ${outcome} (risk ${merged.riskLevel}): ${lineGrade.line} — ${merged.reasons.join("; ")}`);
       if (gate === undefined) throw refuse("requires_approval");
       const binding = await commandBinding({ cwd: where.cwd, envNames: commandEnvNames(where.command), ...(stdin !== undefined ? { stdin } : {}) });
-      const context: SandboxCommandGateContext = { command: lineGrade.line, programs: heldAll.map((entry) => entry.program), cwd: where.cwd, envNames: binding.envNames, ...(stdin !== undefined ? { stdin } : {}) };
+      const context: SandboxCommandGateContext = {
+        command: lineGrade.line,
+        programs: heldAll.map((entry) => entry.program),
+        cwd: where.cwd,
+        envNames: binding.envNames,
+        ...(stdin !== undefined ? { stdin } : {}),
+        ...(where.capabilityGrant === undefined ? {} : { capabilityGrant: where.capabilityGrant })
+      };
       if ((await gate(merged, context)) !== true) throw refuse("requires_approval, not approved");
       // Between the yes and the spawn: the gate must still be open and the command must still be what was asked about.
       return { stillApproved: async () => {
