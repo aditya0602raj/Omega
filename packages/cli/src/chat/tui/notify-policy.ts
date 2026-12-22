@@ -20,7 +20,12 @@
  * are DATA passed in by the caller (persisted by notify-sinks.ts); an event whose toggle is off
  * decides to nothing. Every kind defaults ON; a lane the operator cancelled stays silent (a cancel
  * is operator-initiated — they are at the keyboard).
+ *
+ * Notifications leave the chat: a desktop notification centre, a lock screen, the operator's hook and Telegram show
+ * them. So every text taken from an event is masked ({@link maskNotificationText}), whole and before it is cut.
  */
+import { maskSecretShapes } from "../../environment-variable-name.js";
+import { redactApprovalVisibleText } from "../sensitive-text-redaction.js";
 import { APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 import { knownTurnFailureHeadline } from "../turn-failure-headlines.js";
 
@@ -113,7 +118,7 @@ export function decideTurnNotification(
   if (event.kind === "approval") {
     // Priority + bell, unchanged from the K7 approval notification (live-controller's confirm site).
     return {
-      message: `${event.hasHiddenControlCharacters === true || hasHiddenApprovalText(event.command) ? `${APPROVAL_HIDDEN_TEXT_WARNING} · ` : ""}Omega needs approval: ${sanitizeExternalTerminalText(event.command)}`,
+      message: `${event.hasHiddenControlCharacters === true || hasHiddenApprovalText(event.command) ? `${APPROVAL_HIDDEN_TEXT_WARNING} · ` : ""}Omega needs approval: ${maskNotificationText(sanitizeExternalTerminalText(event.command))}`,
       title: "● Omega — action required",
       bell: true
     };
@@ -174,9 +179,26 @@ export function turnFailureHeadline(decoratedError: string): string {
   return headline?.replace(/^Message failed:\s*/, "").trim() ?? "";
 }
 
-/** Flatten to one clean line (shared sanitizer rule) and clip to the first 80 chars (+ "…"). */
+/** `text` with key material hidden: the approval card's masking plus known and generated-looking key shapes. */
+function maskNotificationText(text: string): string {
+  return redactApprovalVisibleText(maskSecretShapes(text));
+}
+
+/** `event` as a sink outside the chat may receive it: the same fields, each free text masked. */
+export function maskNotifyEvent(event: TuiNotifyEvent): TuiNotifyEvent {
+  switch (event.kind) {
+    case "turn-complete": return { ...event, replyPreview: maskNotificationText(event.replyPreview) };
+    case "turn-failed": return { ...event, headline: maskNotificationText(event.headline) };
+    case "approval": return { ...event, command: maskNotificationText(event.command) };
+    case "lane-settled": return { ...event, task: maskNotificationText(event.task) };
+    case "schedule-fired": return { ...event, prompt: maskNotificationText(event.prompt) };
+    case "merge-pending": return event;
+  }
+}
+
+/** Flatten to one clean line (shared sanitizer rule), mask, and clip to the first 80 chars (+ "…"). */
 function oneLinePreview(text: string): string {
-  const flat = replaceControlCharsWithSpaces(text).replace(/ {2,}/g, " ").trim();
+  const flat = maskNotificationText(replaceControlCharsWithSpaces(text).replace(/ {2,}/g, " ").trim());
   if (flat.length <= NOTIFY_PREVIEW_CHARS) {
     return flat;
   }
