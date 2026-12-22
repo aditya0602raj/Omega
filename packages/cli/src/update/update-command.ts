@@ -744,7 +744,18 @@ async function runRollbackCommand(input: {
   if (method.kind === "npm-registry") {
     const prefix = registryPrefix(method, seams);
     if (prefix !== undefined) {
-      const outcome = await rollbackRegistryInstall({ env, packageName: method.packageName, runningVersion: method.version, prefix, yes: confirmedYes(input.args), ...(seams.packageManager === undefined ? {} : { seams: seams.packageManager }) });
+      const yes = confirmedYes(input.args);
+      const owned = { ...method, prefix };
+      const pmSeams = seams.packageManager ?? {};
+      const before = readUpdateCheckState(env);
+      // Written first: a background update that starts in this moment must not bring the version back.
+      if (yes && method.version !== undefined) persistUpdateCheckState({ ...(before ?? {}), skippedVersion: method.version }, env);
+      const outcome = await rollbackRegistryInstall({
+        env, packageName: method.packageName, runningVersion: method.version, prefix, yes, seams: pmSeams,
+        place: (copyDir) => placeBesideOthers(owned, pmSeams, copyDir),
+        useKept: (copy) => useKeptCopy(copy, prefix, method.packageName, env)
+      });
+      if (yes && outcome.kind !== "rolled-back") persistUpdateCheckState(before ?? {}, env);
       if (outcome.kind !== "nothing-recorded" || plan.kind !== "npm-command") {
         const [text, code] = renderRegistryRollback(outcome, method.packageName);
         writeOut(io, text);
@@ -765,41 +776,67 @@ async function runRollbackCommand(input: {
   return plan.kind === "npm-command" ? 0 : 1;
 }
 
+/** Test seams; production spawns the real detached child and detects the running install. */
+export interface UpdateCheckSeams {
+  readonly spawn?: (command: string, args: readonly string[], options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }) => { unref(): void };
+  readonly detectMethod?: () => InstallMethod;
+  /** A person at a terminal (default: stdin and stdout are TTYs). Homebrew and npm installs refresh only then. */
+  readonly interactive?: boolean;
+  /** The version this process runs (default: its own package.json). */
+  readonly runningVersion?: string;
+}
+
 /**
- * Startup hook: print the instant cached update notice (no network, per-user cache), and if a refresh is
- * due (24h cadence), kick off a DETACHED `omega update --check --background` so the cache is fresh next
- * launch — never blocking this one. A source checkout's refresh runs `git fetch` against that checkout's
- * own remote; a bundle/unknown install refreshes only when a release server is configured (there is no
- * default), and otherwise nothing is spawned; a Homebrew or npm install refreshes only for a person at a
- * terminal outside CI, because for a global npm install the refresh may update it. Opt out with
- * OMEGA_NO_UPDATE_CHECK (any non-empty value).
+ * Startup hook: print the instant cached update notice (no network, per-user cache), and start the daily check when it
+ * is due. Returns the version the notice named, so an open chat does not say the same again.
  */
 export function maybeShowUpdateNotice(
   io: ChatCommandIo,
   cwd: string,
   env: NodeJS.ProcessEnv,
-  /** Test seams; production spawns the real detached child and detects the running install. */
-  seams: {
-    readonly spawn?: (command: string, args: readonly string[], options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }) => { unref(): void };
-    readonly detectMethod?: () => InstallMethod;
-    /** A person at a terminal (default: stdin and stdout are TTYs). Homebrew and npm installs refresh only then. */
-    readonly interactive?: boolean;
-  } = {}
-): void {
+  seams: UpdateCheckSeams = {}
+): string | undefined {
+  if ((env.OMEGA_NO_UPDATE_CHECK ?? "").length > 0) {
+    return undefined;
+  }
+  const { notice, version } = takeLaunchNotice(env, seams.runningVersion ?? cliVersion());
+  if (notice !== undefined) {
+    writeOut(io, `${notice}\n`);
+  }
+  startUpdateCheck(cwd, env, seams);
+  return version;
+}
+
+/** The launch notice from the cache; a background update is announced once, so its record is cleared here. */
+export function takeLaunchNotice(env: NodeJS.ProcessEnv, running: string): { readonly notice?: string; readonly version?: string } {
+  const state = readUpdateCheckState(env);
+  // The cache can be older than this start: never offer a version the person already has.
+  const stale = state?.installedBy !== undefined && state.updateAvailable === true && state.latestVersion !== undefined && !isNewerVersion(running, state.latestVersion) && isReleaseVersion(running);
+  const notice = stale ? undefined : cachedUpdateNotice(state);
+  if (state?.installedBy !== undefined && state.autoUpdatedTo !== undefined) {
+    const { autoUpdatedFrom: _from, autoUpdatedTo: _to, ...rest } = state;
+    persistUpdateCheckState(rest, env);
+  }
+  return notice === undefined ? {} : { notice, ...(state?.updateAvailable === true && state.latestVersion !== undefined ? { version: state.latestVersion } : {}) };
+}
+
+function isReleaseVersion(version: string): boolean {
+  return /^\d+\.\d+\.\d+/u.test(version) && !version.startsWith("0.0.0");
+}
+
+/**
+ * If a refresh is due (24h cadence), start a DETACHED `omega update --check --background`, never blocking the chat: at
+ * launch, and from a chat that stays open (chat/update-watch.ts). A source checkout's refresh runs `git fetch` against
+ * that checkout's own remote; a bundle/unknown install refreshes only when a release server is configured (there is no
+ * default), and otherwise nothing is spawned; a Homebrew or npm install refreshes only for a person at a terminal
+ * outside CI, because for a global npm install the refresh may update it. Opt out with OMEGA_NO_UPDATE_CHECK (any
+ * non-empty value).
+ */
+export function startUpdateCheck(cwd: string, env: NodeJS.ProcessEnv, seams: UpdateCheckSeams = {}): void {
   if ((env.OMEGA_NO_UPDATE_CHECK ?? "").length > 0) {
     return;
   }
-  const state = readUpdateCheckState(env);
-  const notice = cachedUpdateNotice(state);
-  if (notice !== undefined) {
-    writeOut(io, `${notice}\n`);
-    if (state?.installedBy !== undefined && state.autoUpdatedTo !== undefined) {
-      // A package manager's background update is announced once, on the next launch.
-      const { autoUpdatedFrom: _from, autoUpdatedTo: _to, ...rest } = state;
-      persistUpdateCheckState(rest, env);
-    }
-  }
-  if (updateCheckDue(state, Date.now())) {
+  if (updateCheckDue(readUpdateCheckState(env), Date.now())) {
     const entry = process.argv[1];
     let detected: InstallMethod | undefined;
     const detectMethod = (): InstallMethod => (detected ??= (seams.detectMethod ?? (() => detectInstallMethod(entry)))());
@@ -968,6 +1005,7 @@ function bundleRefreshWithoutServer(env: NodeJS.ProcessEnv, detectMethod: () => 
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { cliVersion } from "../cli-version.js";
 import { maskEchoedSpan } from "../environment-variable-name.js";
 import { installOwnerVerdict } from "./install-owner.js";
 import { isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, isOfflineMode, readAutoUpdateConfig, withAutoUpdateLock } from "./auto-update.js";
@@ -977,7 +1015,9 @@ import {
   homebrewKegOf,
   otherBundleProcesses as defaultOtherBundleProcesses,
   packageManagerAdvice,
+  placeBesideOthers,
   runPackageManagerUpdate,
+  useKeptCopy,
   waitForLauncherExit as defaultWaitForLauncherExit,
   type HomebrewKeg,
   type PackageManagerSeams

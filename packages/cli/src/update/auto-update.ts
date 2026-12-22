@@ -101,9 +101,17 @@ export function isPidAlive(pid: number): boolean {
   }
   try {
     process.kill(pid, 0);
-    return true;
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+  // A process that ended keeps its id until its parent collects it. A chat that restarted itself (/restart) never
+  // collects what it started before, so on Linux such a process is recognized by its state.
+  if (process.platform !== "linux") return true;
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    return stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3) !== "Z";
+  } catch {
+    return true;
   }
 }
 
@@ -168,8 +176,16 @@ export async function withAutoUpdateLock<T>(
   env: NodeJS.ProcessEnv,
   action: () => Promise<T>,
   now: number = Date.now()
-): Promise<{ readonly acquired: true; readonly value: T } | { readonly acquired: false; readonly writeError?: string }> {
-  const lockDir = autoUpdateLockPath(env);
+): Promise<LockOutcome<T>> {
+  return withLock(autoUpdateLockPath(env), action, now);
+}
+
+export type LockOutcome<T> =
+  | { readonly acquired: true; readonly value: T }
+  | { readonly acquired: false; readonly writeError?: string };
+
+/** {@link withAutoUpdateLock} for any lock directory. */
+export async function withLock<T>(lockDir: string, action: () => Promise<T>, now: number = Date.now()): Promise<LockOutcome<T>> {
   const problem = lockProblem(lockDir, now);
   if (problem !== undefined) return problem === "held" ? { acquired: false } : { acquired: false, writeError: problem };
   try {

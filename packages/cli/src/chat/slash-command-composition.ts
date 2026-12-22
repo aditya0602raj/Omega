@@ -175,6 +175,7 @@ import { contentToText, valueAfter, writeOut } from "./utils.js";
 import { hasInteractiveApprovalInput, quickShellEscalation, requestChatConfirmation } from "./approval-gate.js";
 import { createDirectoryTrustLineCommand } from "./directory-trust-line-command.js";
 import { createCdSlashCommand } from "./cd-surface.js";
+import { createRestartSlashCommand } from "./restart-surface.js";
 import { createShareSlashCommand } from "./share-surface.js";
 import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
 import { chatEffortRouteFor, isEchoEffortRoute, type ChatEffortRoute } from "./model-effort-profile.js";
@@ -624,6 +625,19 @@ export function createChatSlashComposition(
     persistCurrent: () => persistTranscript(input.sessionStore, input.sessionRecord.id, input.history),
     ...(io.env !== undefined ? { env: io.env } : {}),
     ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {})
+  });
+  const restartSlashCommand = createRestartSlashCommand<ChatSlashContext>({
+    io,
+    json: input.json,
+    isTty: input.isTty,
+    workspaceRoot: input.workspaceRoot,
+    getSessionId: liveSessionId,
+    getMode: () => input.operatorState.permissionMode,
+    getProfile: () => input.operatorState.permissionProfile,
+    getRoute: () => { const route = input.getActiveRoute?.(); return route === undefined ? undefined : { backend: route.backend, model: input.getModel() }; },
+    runningTasks: () => input.backgroundRuntime.tasks.filter((task) => task.status === "running").length,
+    persistCurrent: () => persistTranscript(input.sessionStore, input.sessionRecord.id, input.history, input.getChatUsageAccounting?.()),
+    ...(io.env !== undefined ? { env: io.env } : {})
   });
   const shareSlashCommand = createShareSlashCommand<ChatSlashContext>({
     io,
@@ -2062,6 +2076,7 @@ export function createChatSlashComposition(
       createPermissionModeSlashCommand<ChatSlashContext>(io, input.json, input.operatorState),
       createDirectoryTrustLineCommand<ChatSlashContext>({ io, promptIo: input.promptIo, workspaceRoot: input.workspaceRoot, isTty: input.isTty, json: input.json, ...(input.applyDirectoryTrust !== undefined ? { applyDirectoryTrust: input.applyDirectoryTrust } : {}) }),
       cdSlashCommand,
+      restartSlashCommand,
       shareSlashCommand,
       {
         name: "/features",

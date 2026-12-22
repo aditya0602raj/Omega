@@ -6396,6 +6396,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         if (modeFlagVal !== undefined && (CHAT_PERMISSION_MODES as readonly string[]).includes(modeFlagVal)) {
           operatorState.permissionMode = modeFlagVal as ChatPermissionMode;
         }
+        const restartMode = restartedChat(options.io.env)?.mode; if (restartMode !== undefined) operatorState.permissionMode = restartMode; // `/restart` keeps it
         if (options.args.includes("--browser-approve")) {
           operatorState.browserAutonomy = "approve";
         }
@@ -14894,6 +14895,7 @@ async function gitCheckIgnoredPaths(
 
 // (appended so no line above moves): `/cd` asks the surface to end so the chat restarts in the new folder.
 import { pendingChatRelaunch } from "../chat-relaunch.js";
+import { restartedChat } from "../restart-note.js";
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import type { OAuthLoginFailure } from "../../auth-command.js";
 import { OAUTH_BROWSER_LOGIN_TIMEOUT_MS, oauthLoginCanWait, oauthLoginWaitInfo } from "./oauth-login-wait.js";

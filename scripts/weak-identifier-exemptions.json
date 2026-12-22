@@ -115,6 +115,12 @@
       "reason": "Human-readable line in auto-update.log saying why a background update did not happen. The time tells the reader when; nothing looks the line up by it."
     },
     {
+      "file": "packages/cli/src/update/package-manager-update.ts",
+      "site": "`${new Date().toISOString()} omega did not look for an update: ${visibleText(why)}.\\n`",
+      "category": "log-line",
+      "reason": "Human-readable line in auto-update.log saying why the daily check did not run. The time tells the reader when; nothing looks the line up by it."
+    },
+    {
       "file": "packages/core/src/agent-orchestration-scheduler.ts",
       "site": "`sched-decision-${input.plan.planId}-${decidedAt.replace(/[^0-9T]/g, \"\")}`",
       "category": "deterministic-contract",

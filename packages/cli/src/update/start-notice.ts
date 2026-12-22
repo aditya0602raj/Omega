@@ -20,6 +20,11 @@ export interface UpdateCheckState {
   readonly autoUpdatedFrom?: string; readonly autoUpdatedTo?: string;
   /** Version the user explicitly rolled back from; auto-update skips re-installing this version. */
   readonly skippedVersion?: string;
+  /**
+   * A version the background update will not put in use by itself here: it does not start on this computer ("start"),
+   * or older windows could not read the data it writes ("data", update/data-version.ts). A newer version clears it.
+   */
+  readonly notReady?: { readonly version: string; readonly why: "start" | "data" };
   /** The package manager that owns the install (package-manager-update.ts); it shapes the notice's command. */
   readonly installedBy?: "homebrew" | "npm";
 }
@@ -58,12 +63,18 @@ export function readUpdateCheckState(env: NodeJS.ProcessEnv = process.env): Upda
       ...(typeof record["autoUpdatedFrom"] === "string" && record["autoUpdatedFrom"].length > 0 ? { autoUpdatedFrom: record["autoUpdatedFrom"] } : {}),
       ...(typeof record["autoUpdatedTo"] === "string" && record["autoUpdatedTo"].length > 0 ? { autoUpdatedTo: record["autoUpdatedTo"] } : {}),
       ...(typeof record["skippedVersion"] === "string" && record["skippedVersion"].length > 0 ? { skippedVersion: record["skippedVersion"] } : {}),
+      ...notReadyOf(record["notReady"]),
       ...(record["installedBy"] === "homebrew" || record["installedBy"] === "npm" ? { installedBy: record["installedBy"] } : {})
     };
   } catch {
     quarantineCorruptCache(file);
     return undefined;
   }
+}
+
+function notReadyOf(value: unknown): Pick<UpdateCheckState, "notReady"> {
+  const { version, why } = (value ?? {}) as { readonly version?: unknown; readonly why?: unknown };
+  return typeof version === "string" && (why === "start" || why === "data") ? { notReady: { version, why } } : {};
 }
 
 /** Atomic (0600 tmp + rename) write of the per-user cache. Fail-soft: returns false, never throws. */
@@ -163,10 +174,10 @@ export function cachedUpdateNotice(state: UpdateCheckState | undefined): string 
   );
 }
 
-/** Is a background refresh due (never checked, or older than the interval)? Pure. */
+/** Is a background refresh due (never checked, older than the interval, or stamped by a clock that was set back)? Pure. */
 export function updateCheckDue(state: UpdateCheckState | undefined, now: number, intervalMs: number = DEFAULT_INTERVAL_MS): boolean {
   if (state?.lastCheck === undefined) {
     return true;
   }
-  return now - state.lastCheck >= intervalMs;
+  return now - state.lastCheck >= intervalMs || state.lastCheck > now;
 }

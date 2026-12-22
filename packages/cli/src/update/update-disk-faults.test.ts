@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { autoUpdateLockPath } from "./auto-update.js";
 import { writeNpmInstall } from "./npm-install.test-helper.js";
+import { npmPackageDir } from "./ready-copy.js";
 import {
   runPackageManagerUpdate,
   type PackageManagerInstall,
@@ -23,7 +24,6 @@ import {
 import {
   defaultProbeVersion,
   installStagedNpm,
-  npmPackageDir,
   type StagedInstallResult,
   type StagedInstallSeams,
 } from "./staged-install.js";
@@ -194,7 +194,6 @@ describe("a disk too full to write the update lock", () => {
         fetchLatestVersion: async () => "1.1.0",
         publishedSize: async () => undefined,
         platform: "linux",
-        waitForLauncherExit: async () => true,
         otherInstallProcesses: () => [],
         runStep: (step) => {
           if (step.tool === "npm") writeNpmInstall(step.prefix, "1.1.0");
@@ -232,7 +231,7 @@ describe("a disk too full to write the update lock", () => {
       text: "",
     });
     expect(readFileSync(path.join(at.env["OMEGA_HOME"]!, "auto-update.log"), "utf8")).toMatch(
-      /omega 1\.0\.0 was not updated to 1\.1\.0: it needs about \d+ MB free .*, and 0 MB is free\. omega 1\.0\.0 is still installed\.\n$/u,
+      /omega did not look for an update: it needs about \d+ MB free .*, and 0 MB is free\.\n$/u,
     );
   });
 

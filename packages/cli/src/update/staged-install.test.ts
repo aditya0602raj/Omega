@@ -20,12 +20,12 @@ import { spawnSync } from "node:child_process";
 import { homedir, hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { writeNpmInstall } from "./npm-install.test-helper.js";
+import { npmPackageDir } from "./ready-copy.js";
 import {
   chatStartProblem,
   installStagedNpm,
   lowSpaceReason,
   npmCacheDir,
-  npmPackageDir,
   npmRetiredPath,
   type StagedInstallSeams,
 } from "./staged-install.js";
@@ -256,9 +256,9 @@ describe("installing a new version beside the installed one", () => {
           writeNpmInstall(staging, "1.1.0");
           return undefined;
         },
-        beforeSwap: () => {
+        place: () => {
           asked.push(run(at.bin, "--version"));
-          return answer;
+          return answer === undefined ? "npm" : { refuse: answer };
         },
         seams: roomy,
       });

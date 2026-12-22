@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -433,6 +434,34 @@ describe("omega-launch.cjs session markers behind a proxy", () => {
       expect(all).toEqual({ [pid]: "", [waiting]: "4242", [running]: "" });
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it("in a copy an update made ready, marks npm's own copy too, where an older updater looks", () => {
+    const live = mkdtempSync(path.join(tmpdir(), "omega-launcher-marker-"));
+    const dir = path.join(live, ".omega-ready", "1.1.0-abcdef", "lib", "node_modules", "@future-agi", "omega");
+    try {
+      mkdirSync(dir, { recursive: true });
+      const launcher = path.join(dir, "omega-launch.cjs");
+      writeFileSync(
+        launcher,
+        renderOmegaLauncher({ minNodeMajor: 22, minNodeMinor: 18, minNodeVersion: "22.18" }),
+      );
+      writeFileSync(
+        path.join(dir, "omega.mjs"),
+        [
+          'import { readdirSync } from "node:fs";',
+          `process.stdout.write(JSON.stringify({ pid: process.pid, own: readdirSync(${JSON.stringify(path.join(dir, ".omega-sessions"))}), npm: readdirSync(${JSON.stringify(path.join(live, ".omega-sessions"))}) }));`,
+        ].join("\n"),
+      );
+      const { HTTP_PROXY: _a, http_proxy: _b, https_proxy: _c, HTTPS_PROXY: _d, ...env } =
+        process.env;
+      const result = runCmd(process.execPath, [launcher], { cwd: dir, env });
+      expect(result.status, result.stderr).toBe(0);
+      const { pid, own, npm } = JSON.parse(result.stdout);
+      expect({ own, npm }).toEqual({ own: [String(pid)], npm: [String(pid)] });
+      for (const at of [dir, live]) expect(readdirSync(path.join(at, ".omega-sessions"))).toEqual([]);
+    } finally {
+      rmSync(live, { recursive: true, force: true });
     }
   });
   it("the launcher that only waits names the process that started it; the Omega below it has an empty marker", () => {

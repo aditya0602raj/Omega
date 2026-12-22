@@ -1,0 +1,240 @@
+/**
+ * `/restart`: start Omega again in this terminal, on the same chat. It is how an open chat moves to a new version that
+ * is ready (update/ready-copy.ts), and it works without one too.
+ *
+ * It uses the `/cd` hand-off (chat-relaunch.ts): the chat is saved, the surface closes, and then this process is
+ * replaced by the install's own `omega` command, which runs whatever version a new start runs. In the full-screen chat
+ * the App waits until nothing is running before it sends the command here (tui/use-update-line.ts).
+ */
+import path from "node:path";
+import { installedCommandProblem } from "@omega/studio";
+import { chatLaunchFlagTakesValue } from "../chat-command/launch-flag-redirects.js";
+import { CHAT_TUI_VALUE_FLAGS } from "../chat-command/tui-routing.js";
+import { chatPromptArgument } from "../chat-command/launch-args.js";
+import type { ChatSlashCommand } from "../chat-slash-registry.js";
+import { cliVersion } from "../cli-version.js";
+import { requestChatRelaunch } from "./chat-relaunch.js";
+import { FULL_ACCESS_LAUNCH_FLAGS, type ChatPermissionMode } from "./operator-state.js";
+import { restartValue, writeRestartNote, type RestartMode } from "./restart-note.js";
+import type { ChatCommandIo } from "./types.js";
+import { writeOut } from "./utils.js";
+
+/** The version this process runs. Read when the chat loads: the file on the disk can change under an open window. */
+export const RUNNING_VERSION = cliVersion();
+
+/** Launch flags a restart sets again itself, or that belong to the first launch only. */
+const REPLACED_VALUE_FLAGS: ReadonlySet<string> = new Set([
+  "--workspace",
+  "--worktree",
+  "--session",
+  "--trust-directory",
+  "--image",
+  "--attach",
+  "-p",
+  "--prompt",
+]);
+const DROPPED_FLAGS: ReadonlySet<string> = new Set(["--onboarding", "--getstarted"]);
+
+/**
+ * The `omega chat` arguments that bring this chat back, from the ones the person typed. A full-access flag stays only
+ * while the chat still has full access. Exported for tests.
+ */
+export function restartArgs(
+  typed: readonly string[],
+  now: {
+    readonly sessionId: string;
+    readonly workspace: string;
+    readonly fullAccess: boolean;
+    readonly profile?: string | undefined;
+    readonly route?: { readonly backend: string; readonly model: string } | undefined;
+  },
+): string[] {
+  const out: string[] = [];
+  const args = chatPromptArgument(typed)?.rest ?? typed;
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]!;
+    const flag = arg.includes("=") ? arg.slice(0, arg.indexOf("=")) : arg;
+    const replaced =
+      REPLACED_VALUE_FLAGS.has(flag) ||
+      flag === "--continue" ||
+      (now.profile !== undefined && flag === "--permission-profile") ||
+      (now.route !== undefined && (flag === "--backend" || flag === "--model"));
+    const next = args[index + 1];
+    const value =
+      !arg.includes("=") &&
+      next !== undefined &&
+      !next.startsWith("--") &&
+      (replaced || chatLaunchFlagTakesValue(arg, CHAT_TUI_VALUE_FLAGS))
+        ? next
+        : undefined;
+    if (value !== undefined) index += 1;
+    if (
+      replaced ||
+      DROPPED_FLAGS.has(flag) ||
+      (!now.fullAccess && FULL_ACCESS_LAUNCH_FLAGS.includes(flag))
+    )
+      continue;
+    out.push(arg, ...(value === undefined ? [] : [value]));
+  }
+  const route =
+    now.route === undefined ? [] : ["--backend", now.route.backend, "--model", now.route.model];
+  const profile = now.profile === undefined ? [] : ["--permission-profile", now.profile];
+  return [...out, ...route, ...profile, "--workspace", now.workspace, "--session", now.sessionId];
+}
+
+/** The arguments the person typed after `omega chat` (bare `omega` opens the same chat). */
+export function typedChatArgs(argv: readonly string[] = process.argv.slice(2)): readonly string[] {
+  return argv[0] === "chat" ? argv.slice(1) : argv;
+}
+
+let readDraft: (() => string) | undefined;
+
+/** The App tells how to read the input box; undefined when it goes away. */
+export function setRestartDraftReader(read: (() => string) | undefined): void {
+  readDraft = read;
+}
+
+export interface RestartSlashCommandInput {
+  readonly io: ChatCommandIo;
+  readonly json: boolean;
+  readonly isTty: boolean;
+  readonly workspaceRoot: string;
+  readonly getSessionId: () => string;
+  readonly getMode: () => ChatPermissionMode;
+  /** The name of the permission profile in use. */
+  readonly getProfile?: () => string | undefined;
+  /** The provider and model in use. */
+  readonly getRoute: () => { readonly backend: string; readonly model: string } | undefined;
+  readonly runningTasks: () => number;
+  readonly persistCurrent: () => Promise<{ readonly saved: boolean; readonly warning?: string }>;
+  /** The command a new start of this install runs; a test names its own. */
+  readonly startCommand?: () => string | undefined;
+  readonly typedArgs?: () => readonly string[];
+  readonly env?: NodeJS.ProcessEnv;
+}
+
+interface ChatRoute {
+  readonly backend: string;
+  readonly model: string;
+}
+/** The route this process started with: only another one is named again, so an unchanged chat keeps the typed arguments. */
+let launchRoute: ChatRoute | undefined;
+/** Full access is kept only when this process started with it: turned on inside the chat, it ends with the chat. */
+let launchMode: ChatPermissionMode | undefined;
+
+/** The command of this install (update/new-start.ts), loaded when it is needed. */
+async function installedCommand(): Promise<string | undefined> {
+  const [{ newStartCommand }, { detectInstallMethod }] = await Promise.all([
+    import("../update/new-start.js"),
+    import("../update/update-command.js"),
+  ]);
+  return newStartCommand(detectInstallMethod());
+}
+
+export function createRestartSlashCommand<Ctx>(
+  input: RestartSlashCommandInput,
+): ChatSlashCommand<Ctx> {
+  launchRoute ??= input.getRoute();
+  launchMode ??= input.getMode();
+  return {
+    name: "/restart",
+    summary: "start Omega again on this chat, on the new version when one is ready",
+    acceptsArgs: true,
+    source: "builtin",
+    run: async () => runRestart(input),
+  };
+}
+
+async function runRestart(input: RestartSlashCommandInput): Promise<void> {
+  const env = input.env ?? input.io.env ?? process.env;
+  const stay = (reason: string, human: string): void => {
+    writeOut(
+      input.io,
+      input.json
+        ? `${JSON.stringify({ restart: { restarted: false, reason } })}\n`
+        : `  Not restarted: ${human}\n`,
+    );
+  };
+  if (input.json || !input.isTty)
+    return stay("not-a-terminal", "this chat does not run in a terminal.");
+  const tasks = input.runningTasks();
+  if (tasks > 0)
+    return stay(
+      "tasks-running",
+      `${tasks === 1 ? "a task is" : `${tasks} tasks are`} still running. Run /restart again when ${tasks === 1 ? "it is" : "they are"} done, or stop ${tasks === 1 ? "it" : "them"} with /cancel-task.`,
+    );
+  const command =
+    input.startCommand !== undefined
+      ? input.startCommand()
+      : await installedCommand().catch(() => undefined);
+  if (command === undefined)
+    return stay(
+      "no-command",
+      "Omega could not find its own command. Close this chat and run omega again.",
+    );
+  const missing = installedCommandProblem(command);
+  if (missing !== undefined)
+    return stay("cannot-start", `${missing}. Close this chat and run omega again.`);
+  const saved = await input.persistCurrent().catch((error: unknown) => ({
+    saved: false,
+    warning: error instanceof Error ? error.message : undefined,
+  }));
+  if (!saved.saved)
+    return stay(
+      "not-saved",
+      `this chat could not be saved${saved.warning === undefined ? "" : ` (${saved.warning})`}. Nothing has changed.`,
+    );
+  const typed = input.typedArgs?.() ?? typedChatArgs();
+  const current = input.getMode();
+  const fullAccess = current === "full-access" && launchMode === "full-access";
+  const fullAccessEnded = current === "full-access" && !fullAccess;
+  const mode = fullAccess ? undefined : fullAccessEnded ? "default" : (current as RestartMode);
+  const sessionId = input.getSessionId();
+  const note = (): Parameters<typeof writeRestartNote>[1] => {
+    const draft = readDraft?.() ?? "";
+    return {
+      sessionId,
+      fromVersion: RUNNING_VERSION,
+      ...(draft.length > 0 ? { draft } : {}),
+      ...(fullAccessEnded ? { fullAccessEnded } : {}),
+    };
+  };
+  let name: string;
+  try {
+    name = writeRestartNote(env, note());
+  } catch (error) {
+    return stay(
+      "no-note",
+      `Omega cannot write to its folder (${(error as NodeJS.ErrnoException).code ?? "failed"}). Nothing has changed.`,
+    );
+  }
+  const active = input.getRoute();
+  const route =
+    active === undefined ||
+    (active.backend === launchRoute?.backend && active.model === launchRoute.model)
+      ? undefined
+      : active;
+  requestChatRelaunch({
+    args: restartArgs(typed, {
+      sessionId,
+      workspace: path.resolve(input.workspaceRoot),
+      fullAccess,
+      profile: input.getProfile?.(),
+      ...(route === undefined ? {} : { route }),
+    }),
+    cwd: process.cwd(),
+    restart: {
+      command,
+      note: restartValue(name, mode),
+      // What was typed while the chat was closing belongs to the draft too.
+      refreshNote: () => {
+        try {
+          writeRestartNote(env, note(), name);
+        } catch {
+          /* the first note stays */
+        }
+      },
+    },
+  });
+  writeOut(input.io, "  Restarting Omega…\n");
+}

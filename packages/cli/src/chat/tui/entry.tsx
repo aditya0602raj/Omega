@@ -313,7 +313,7 @@ interface TuiLifecycleInput {
   pause?(): unknown;
 }
 
-export const TUI_SHUTDOWN_TIMEOUT_MS = 1_500;
+export const TUI_SHUTDOWN_TIMEOUT_MS = 1_500; /** `/restart` comes back to this chat, so its saving is waited for. */ export const RESTART_SHUTDOWN_TIMEOUT_MS = 10_000;
 
 /**
  * Keep the TUI event loop readable while Ink floods the PTY. A blocking stdout write during a live
@@ -461,7 +461,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     if (terminating) return;
     terminating = true;
     cleanup();
-    const requestedTimeout = options.shutdownTimeoutMs ?? TUI_SHUTDOWN_TIMEOUT_MS;
+    const requestedTimeout = options.shutdownTimeoutMs ?? (pendingChatRelaunch()?.restart !== undefined ? RESTART_SHUTDOWN_TIMEOUT_MS : TUI_SHUTDOWN_TIMEOUT_MS);
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
     void awaitBounded(shutdown(), timeoutMs).then(() => {
       dispose();
@@ -866,7 +866,7 @@ export async function prepareChatTuiLaunch(
     controller: { stop: originalStop, ...(controller.shutdown !== undefined ? { shutdown: controller.shutdown.bind(controller) } : {}) },
     freezeRenderer: () => {
       try {
-        exitText = readTuiExitEpilogue(controller);
+        exitText = pendingChatRelaunch()?.restart !== undefined ? "" : readTuiExitEpilogue(controller); // a restart comes right back
         unmountRenderer?.();
       } finally { terminalTitle?.close((sequence) => writeTerminalRestore(out, sequence)); } // every exit path (/exit, Ctrl-C, a signal, a crash) gets the terminal's own title back, even when the renderer throws
     },
@@ -917,6 +917,7 @@ export async function prepareChatTuiLaunch(
       workspaceRoot: path.resolve(workspaceRoot),
       ...(fullscreen ? { fullscreen: true } : {}),
       ...(plain ? { plain: true } : {}),
+      ...(restartedChat(io.env)?.draft !== undefined ? { initialDraft: restartedChat(io.env)!.draft! } : {}),
       ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true),
       onRenderCrash: exitOnCrash,
     },
@@ -966,7 +967,8 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
 // (appended so no line above moves): the live session view and the `/cd` relaunch.
 import { registerLiveSession } from "../live-sessions.js";
 import { createOperatorChannel, operatorSocketPath, type OperatorChannel } from "./operator-channel.js";
-import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
+import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
+import { restartedChat } from "../restart-note.js";
 import { commandOwnsProcess } from "../../bin-process.js";
 
 /** The live entry of this full-screen chat, closed before a `/cd` relaunch so the old folder's row is gone first. */

@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { npmPackageDir } from "./staged-install.js";
+import { npmPackageDir } from "./ready-copy.js";
 
 /**
  * Tests only: write what `npm i -g --prefix <prefix>` writes for one version of omega. The omega it installs is a
@@ -20,7 +20,7 @@ export function writeNpmInstall(
   const dir = npmPackageDir(prefix, packageName);
   mkdirSync(path.join(prefix, "bin"), { recursive: true });
   mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: packageName, version }));
+  writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: packageName, version, bin: { omega: bin } }));
   writeFileSync(
     path.join(dir, bin),
     `#!/bin/sh\nif [ "$1" = chat ]; then ${chat}; fi\n${versionLine}\n`,

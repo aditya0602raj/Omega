@@ -62,6 +62,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // fire with motion off so a slow backend cannot hold the turn before the model is asked.
   "turn-await.ts",
   "turn-retry.ts",
+  // Non-animation: looks for a ready update and for the moment `/restart` waits for. It must run with motion off, or
+  // the chat never says that a new version is ready and `/restart` never happens.
+  "use-update-line.ts",
   "components/ActivityLane.tsx",
   "components/Composer.tsx",
   "components/StreamingAssistant.tsx",

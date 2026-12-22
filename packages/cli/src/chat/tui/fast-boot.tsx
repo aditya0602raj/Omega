@@ -7,6 +7,7 @@ import { markBinOwnsProcess } from "../../bin-process.js";
 import { stopStartupProgress } from "../../startup-progress.js";
 import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-routing.js";
 import { chatPromptArgument, expandBackendModelArgument } from "../../chat-command/launch-args.js";
+import { restartedChat } from "../restart-note.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
 import { DEFAULT_MODELS } from "../../connect/vendor-metadata.js";
@@ -349,7 +350,7 @@ function BootableChatRoot({
   const [ctrlCHint, setCtrlCHint] = useState(false);
   const lastCtrlCRef = useRef(0);
   const queuedRef = useRef<readonly QueuedBootSubmit[]>([]);
-  const composerDraft = useComposerDraft({ subscribeToPaint: false });
+  const composerDraft = useComposerDraft({ subscribeToPaint: false, initialText: restartedChat(env)?.draft ?? "" });
   const { stdout } = useStdout();
   const cols = stdout?.columns ?? 80;
   const rows = stdout?.rows ?? 24;
@@ -434,7 +435,7 @@ function BootableChatRoot({
       <CrashBoundary onCrash={prepared.exitOnCrash}>
         <ChatAppComp
           {...prepared.appProps}
-          {...(draftAtSwap.length > 0 ? { initialDraft: draftAtSwap } : {})}
+          initialDraft={draftAtSwap}
           {...(submitsAtSwap.length > 0 ? { initialSubmits: submitsAtSwap } : {})}
         />
       </CrashBoundary>
@@ -631,7 +632,8 @@ export async function tryRunFastChatTui(
   );
   unmountInstance = unmount;
   if (hooks?.startUpdateNotice === undefined) {
-    void maybeShowChatUpdateNotice(expandedArgs, { workspace: seed.workspaceRoot, env });
+    // The screen is drawn: the App shows the notice as a line of its own (use-update-line.ts).
+    void maybeShowChatUpdateNotice(expandedArgs, { workspace: seed.workspaceRoot, env }, { hold: true });
   }
 
   let exitCode = 0;

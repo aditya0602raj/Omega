@@ -9,9 +9,12 @@ import {
   mkdirSync,
   mkdtempSync,
   openSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -32,6 +35,8 @@ import {
   type PackageManagerStep,
 } from "./package-manager-update.js";
 import { writeNpmInstall } from "./npm-install.test-helper.js";
+import { OMEGA_DATA_VERSION } from "./data-version.js";
+import { npmPackageDir, READY_DIR, readyCopies } from "./ready-copy.js";
 import { cachedUpdateNotice, readUpdateCheckState } from "./start-notice.js";
 import { defaultProbeVersion } from "./staged-install.js";
 import { detectInstallMethod, maybeShowUpdateNotice } from "./update-command.js";
@@ -374,7 +379,7 @@ describe("omega update on a Homebrew install", () => {
         io: out.io,
         env,
         method,
-        seams: { ...latest, waitForLauncherExit: async () => true },
+        seams: latest,
       }),
     ).toBe(0);
     expect(out.text()).toBe("");
@@ -421,26 +426,23 @@ describe("the launch refresh on a global npm install", () => {
         if (typeof output === "object") writeFileSync(output.fd, "added 1 package\n");
         return { status: 0 };
       },
-      waitForLauncherExit: async () => true,
       otherInstallProcesses: () => [],
+      titledOmega: () => [],
       platform: "linux",
       ...overrides,
     };
   }
 
-  it("waits for the launching session, updates under the lock, logs npm's output and announces it once", async () => {
+  it("puts the new version beside the running one under the lock, logs npm's output and announces it once", async () => {
     const { prefix, method, env } = npmInstall();
+    const live = npmPackageDir(prefix, "@future-agi/omega");
+    const files = (): readonly string[] =>
+      readdirSync(live).filter((name) => name !== READY_DIR).map((name) => `${name} ${statSync(path.join(live, name)).ino}`);
+    const before = files();
     const steps: PackageManagerStep[] = [];
-    let waited = false;
-    const order: string[] = [];
     const s = seams(steps, {
-      waitForLauncherExit: async () => {
-        waited = true;
-        order.push("wait");
-        return true;
-      },
+      otherInstallProcesses: () => [4242], // open windows do not hold it up
       runStep: (step, output) => {
-        order.push("npm");
         expect(existsSync(autoUpdateLockPath(env))).toBe(true);
         steps.push(step);
         if (step.tool === "npm") writeNpmInstall(step.prefix, "1.4.0");
@@ -457,8 +459,6 @@ describe("the launch refresh on a global npm install", () => {
         seams: s,
       }),
     ).toBe(0);
-    expect(waited).toBe(true);
-    expect(order).toEqual(["wait", "npm"]);
     const scope = path.join(prefix, "lib", "node_modules", "@future-agi");
     expect(steps).toEqual([
       {
@@ -468,6 +468,11 @@ describe("the launch refresh on a global npm install", () => {
       },
     ]);
     expect(steps.map((step) => step.tool === "npm" && path.dirname(step.prefix))).toEqual([scope]);
+    // No file of the running copy changed; the command runs the new one.
+    expect(files()).toEqual(before);
+    expect(defaultProbeVersion(path.join(live, "omega-launch.cjs"), process.env)).toBe("1.0.1");
+    expect(defaultProbeVersion(path.join(prefix, "bin", "omega"), process.env)).toBe("1.4.0");
+    expect(readdirSync(scope)).toEqual(["omega"]);
     expect(readFileSync(path.join(env["OMEGA_HOME"]!, "auto-update.log"), "utf8")).toBe(
       "added 1 package\n",
     );
@@ -497,25 +502,6 @@ describe("the launch refresh on a global npm install", () => {
       interactive: false,
     });
     expect(second.text()).toBe("");
-  });
-
-  it("behind a proxy, does not wait for its own launcher, which waits for it", async () => {
-    const { prefix, method, env } = npmInstall();
-    const { waitForLauncherExit: _, ...real } = seams([]);
-    const markers = path.join(prefix, "lib/node_modules/@future-agi/omega/.omega-sessions");
-    mkdirSync(markers);
-    // The launcher above this process names the session that started it; that session has ended.
-    writeFileSync(path.join(markers, String(process.ppid)), String(2 ** 22 + 1));
-    const update = runPackageManagerUpdate({
-      args: ["--check", "--background"],
-      io: capture(env).io,
-      env,
-      method,
-      seams: real,
-    });
-    const late = new Promise((resolve) => setTimeout(() => resolve("still waiting"), 3_000));
-    expect(await Promise.race([update, late])).toBe(0);
-    expect(readUpdateCheckState(env)?.autoUpdatedTo).toBe("1.4.0");
   });
 
   it("gives up when the process that started it never exits", async () => {
@@ -551,43 +537,111 @@ describe("the launch refresh on a global npm install", () => {
     expect(limits).toEqual([BACKGROUND_STEP_TIMEOUT_MS]);
   });
 
-  it("does not replace the package while another omega runs from this install, or when it cannot tell", async () => {
-    for (const others of [[4242], undefined] as const) {
-      const { method, env } = npmInstall();
-      const steps: PackageManagerStep[] = [];
-      expect(
-        await runPackageManagerUpdate({
-          args: ["--check", "--background"],
-          io: capture(env).io,
-          env,
-          method,
-          seams: seams(steps, { otherInstallProcesses: () => others }),
-        }),
-      ).toBe(0);
-      expect(steps, String(others)).toEqual([]);
-      expect(readFileSync(path.join(env["OMEGA_HOME"]!, "auto-update.log"), "utf8")).toMatch(
-        /^\S+Z omega 1\.0\.1 was not updated to 1\.4\.0: another omega process runs from this install\. omega 1\.0\.1 is still installed\.\n$/u,
-      );
-      expect(readUpdateCheckState(env)?.updateAvailable, String(others)).toBe(true); // the notice stays
-    }
+  it("asks the registry once a day for each home, however many windows start the check", async () => {
+    const { method, env } = npmInstall();
+    let asked = 0;
+    const s = seams([], { fetchLatestVersion: async () => { asked += 1; return "1.0.1"; } });
+    const check = (): Promise<number> =>
+      runPackageManagerUpdate({ args: ["--check", "--background"], io: capture(env).io, env, method, seams: s });
+    expect(await Promise.all([check(), check(), check()])).toEqual([0, 0, 0]);
+    expect(await check()).toBe(0);
+    expect(asked).toBe(1);
   });
 
-  it("does not replace the package under an omega that was started while npm ran", async () => {
-    const { prefix, method, env } = npmInstall();
+  it("does not download again a version that did not start here, and says which one", async () => {
+    const { method, env } = npmInstall();
     const steps: PackageManagerStep[] = [];
-    await runPackageManagerUpdate({
-      args: ["--check", "--background"],
-      io: capture(env).io,
-      env,
-      method,
-      seams: seams(steps, { otherInstallProcesses: () => (steps.length === 0 ? [] : [4242]) }),
+    const s = seams(steps, {
+      runStep: (step) => {
+        steps.push(step);
+        if (step.tool === "npm") writeNpmInstall(step.prefix, "1.4.0", { chat: "echo broken >&2; exit 1" });
+        return { status: 0 };
+      },
+      // Blamed on the version only when every byte of it arrived.
+      publishedSize: async () => {
+        const step = steps.at(-1)!;
+        const dir = step.tool === "npm" ? npmPackageDir(step.prefix, "@future-agi/omega") : "";
+        const files = readdirSync(dir).map((name) => statSync(path.join(dir, name)).size);
+        return { files: files.length, bytes: files.reduce((sum, size) => sum + size, 0) };
+      },
     });
+    const nextDay = (): void => {
+      const file = path.join(env["OMEGA_HOME"]!, "update-check.json");
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), lastCheck: 0 }));
+    };
+    const check = (): Promise<number> =>
+      runPackageManagerUpdate({ args: ["--check", "--background"], io: capture(env).io, env, method, seams: s });
+    await check();
+    expect(readUpdateCheckState(env)?.notReady).toEqual({ version: "1.4.0", why: "start" });
+    nextDay();
+    await check();
     expect(steps.length).toBe(1);
+    expect(readUpdateCheckState(env)?.notReady).toEqual({ version: "1.4.0", why: "start" });
+  });
+
+  it("leaves a version that stores data in a new way to the user while windows may be open", async () => {
+    const { prefix, method, env } = npmInstall();
+    const newer = (step: PackageManagerStep): { status: number } => {
+      if (step.tool !== "npm") return { status: 0 };
+      writeNpmInstall(step.prefix, "1.4.0");
+      const manifest = path.join(npmPackageDir(step.prefix, "@future-agi/omega"), "package.json");
+      writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), omegaDataVersion: OMEGA_DATA_VERSION + 1 }));
+      return { status: 0 };
+    };
+    await runPackageManagerUpdate({ args: ["--check", "--background"], io: capture(env).io, env, method, seams: seams([], { runStep: newer }) });
+    expect(readUpdateCheckState(env)?.notReady).toEqual({ version: "1.4.0", why: "data" });
     expect(defaultProbeVersion(path.join(prefix, "bin", "omega"), process.env)).toBe("1.0.1");
-    expect(readFileSync(path.join(env["OMEGA_HOME"]!, "auto-update.log"), "utf8")).toMatch(
-      /omega 1\.0\.1 was not updated to 1\.4\.0: another omega process runs from this install\. omega 1\.0\.1 is still installed\.\n$/u,
-    );
-    expect(readUpdateCheckState(env)?.autoUpdatedTo).toBeUndefined();
+    // Asked for by hand: refused while a window is open, done when none is.
+    const update = async (others: readonly number[]): Promise<string> => {
+      const out = capture(env);
+      await runPackageManagerUpdate({ args: [], io: out.io, env, method, seams: seams([], { runStep: newer, otherInstallProcesses: () => others }) });
+      return out.text();
+    };
+    expect(await update([4242])).toContain("Close all Omega windows and run it again");
+    expect(defaultProbeVersion(path.join(prefix, "bin", "omega"), process.env)).toBe("1.0.1");
+    expect(await update([])).toContain("✓ updated omega 1.0.1 → 1.4.0.");
+  });
+
+  it("keeps every copy while an omega window cannot be placed, and at most two ready ones", async () => {
+    const { prefix, method, env } = npmInstall();
+    let unplaced: readonly number[] = [];
+    const next = async (version: string): Promise<void> => {
+      const file = path.join(env["OMEGA_HOME"]!, "update-check.json");
+      if (existsSync(file)) writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), lastCheck: 0 }));
+      await runPackageManagerUpdate({
+        args: ["--check", "--background"], io: capture(env).io, env, method,
+        seams: seams([], {
+          fetchLatestVersion: async () => version,
+          titledOmega: () => unplaced,
+          runStep: (step) => { if (step.tool === "npm") writeNpmInstall(step.prefix, version); return { status: 0 }; },
+        }),
+      });
+    };
+    const versions = (): readonly string[] => readyCopies(prefix, "@future-agi/omega").map((copy) => copy.version).sort();
+    await next("1.4.0");
+    await next("1.5.0");
+    expect(versions()).toEqual(["1.4.0", "1.5.0"]); // 1.4.0 was left a moment ago
+    await next("1.6.0");
+    expect(versions()).toEqual(["1.4.0", "1.5.0"]);
+    expect(readFileSync(path.join(env["OMEGA_HOME"]!, "auto-update.log"), "utf8")).toContain("open Omega windows still use the two versions before it");
+    const old = readyCopies(prefix, "@future-agi/omega").find((copy) => copy.version === "1.4.0")!;
+    const anHourAgo = new Date(Date.now() - 3_600_000);
+    utimesSync(path.join(old.root, "retired"), anHourAgo, anHourAgo);
+    // A window that runs from it keeps it …
+    const markers = path.join(old.packageDir, ".omega-sessions");
+    mkdirSync(markers);
+    writeFileSync(path.join(markers, String(process.ppid)), "");
+    await next("1.6.0");
+    expect(versions()).toEqual(["1.4.0", "1.5.0"]);
+    // … so does an omega that could not say where it runs from …
+    rmSync(markers, { recursive: true });
+    unplaced = [4242];
+    await next("1.6.0");
+    expect(versions()).toEqual(["1.4.0", "1.5.0"]);
+    // … and the next update removes it when they are gone.
+    unplaced = [];
+    await next("1.6.0");
+    expect(versions()).toEqual(["1.5.0", "1.6.0"]);
   });
 
   it("finds another process running this install by its command line, and never itself", async () => {
@@ -675,12 +729,12 @@ describe("the launch refresh on a global npm install", () => {
     }
   });
 
-  it("decides again after the wait: no npm run when the user updated, rolled back or opted out meanwhile", async () => {
+  it("decides again under the lock: no npm run when the user updated, rolled back or opted out meanwhile", async () => {
     for (const variant of ["updated-by-hand", "rolled-back", "opted-out"] as const) {
       const { prefix, method, env } = npmInstall();
       const steps: PackageManagerStep[] = [];
       const s = seams(steps, {
-        waitForLauncherExit: async () => {
+        fetchLatestVersion: async () => {
           if (variant === "updated-by-hand")
             writeFileSync(
               path.join(prefix, "lib", "node_modules", "@future-agi", "omega", "package.json"),
@@ -700,7 +754,7 @@ describe("the launch refresh on a global npm install", () => {
               path.join(env["OMEGA_HOME"]!, "config.json"),
               JSON.stringify({ autoUpdate: false }),
             );
-          return true;
+          return "1.4.0";
         },
       });
       expect(
@@ -717,8 +771,8 @@ describe("the launch refresh on a global npm install", () => {
     }
   });
 
-  it("does not update when the session outlives the wait, when another update holds the lock, or when npm fails", async () => {
-    for (const variant of ["outlived", "locked", "npm-fails"] as const) {
+  it("does not update when another update holds the lock, or when npm fails", async () => {
+    for (const variant of ["locked", "npm-fails"] as const) {
       const { method, env } = npmInstall();
       if (variant === "locked") mkdirSync(autoUpdateLockPath(env), { recursive: true });
       if (variant === "locked")
@@ -728,7 +782,6 @@ describe("the launch refresh on a global npm install", () => {
         );
       const steps: PackageManagerStep[] = [];
       const s = seams(steps, {
-        ...(variant === "outlived" ? { waitForLauncherExit: async () => false } : {}),
         ...(variant === "npm-fails"
           ? {
               runStep: (step: PackageManagerStep) => {
@@ -748,11 +801,9 @@ describe("the launch refresh on a global npm install", () => {
         }),
       ).toBe(0);
       expect(steps.length, variant).toBe(variant === "npm-fails" ? 1 : 0);
-      expect(readUpdateCheckState(env), variant).toMatchObject({
-        latestVersion: "1.4.0",
-        updateAvailable: true,
-        installedBy: "npm",
-      });
+      // The one that holds the lock asks the registry; this one leaves the day to it.
+      if (variant === "locked") expect(readUpdateCheckState(env)).toBeUndefined();
+      else expect(readUpdateCheckState(env)).toMatchObject({ latestVersion: "1.4.0", updateAvailable: true, installedBy: "npm" });
       expect(readUpdateCheckState(env)?.autoUpdatedTo, variant).toBeUndefined();
     }
   });
@@ -790,14 +841,9 @@ describe("the launch refresh on a global npm install", () => {
     ).toBe("a project's own copy is the project's");
   });
 
-  it("writes to the log when the npm prefix cannot be written or the session never ends; not for the user's own choice", async () => {
+  it("writes to the log when the npm prefix cannot be written; not for the user's own choice", async () => {
     for (const [overrides, extra, reason] of [
       [{ writable: () => false }, {}, "the npm prefix is not writable"],
-      [
-        { waitForLauncherExit: async () => false },
-        {},
-        "the omega session that started this update is still open",
-      ],
       [{}, { OMEGA_NO_AUTO_UPDATE: "1" }, undefined],
     ] as const) {
       const { method, env } = npmInstall();
@@ -891,7 +937,7 @@ describe("an update that cannot be completed on a global npm install", () => {
       io: out.io,
       env,
       method,
-      seams: { ...seamsOf(c), waitForLauncherExit: async () => true, otherInstallProcesses: () => [] },
+      seams: { ...seamsOf(c), otherInstallProcesses: () => [] },
     });
     expect([code, out.text()]).toEqual([0, ""]);
     expect(readFileSync(path.join(env["OMEGA_HOME"]!, "auto-update.log"), "utf8")).toMatch(

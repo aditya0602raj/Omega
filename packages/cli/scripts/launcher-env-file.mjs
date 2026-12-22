@@ -44,16 +44,20 @@ if (!Number.isInteger(major) || !Number.isInteger(minor) ||
 
 // Keep a per-install session marker because process.title hides the launcher path from ps and /proc on some
 // platforms. The updater removes dead markers by PID and the exit hook handles normal shutdown; failure to write
-// one is fail-soft because the updater also checks the process table.
-const sessionDir = path.join(__dirname, '.omega-sessions');
-const sessionMarker = path.join(sessionDir, String(process.pid));
-try {
-  fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-  // No other live process has this pid, so a marker already here was left by a killed one; empty it.
-  fs.writeFileSync(sessionMarker, '', { mode: 0o600 });
-} catch {}
-const cleanupSession = () => { try { fs.unlinkSync(sessionMarker); } catch {} };
-process.once('exit', cleanupSession);
+// one is fail-soft because the updater also checks the process table. A copy that an update made ready lies inside
+// npm's own copy (src/update/ready-copy.ts), and an older updater looks only there, so both get a marker.
+const readyAt = __dirname.indexOf(path.sep + '.omega-ready' + path.sep);
+const sessionMarkers = [__dirname, ...(readyAt > 0 ? [__dirname.slice(0, readyAt)] : [])]
+  .map((dir) => path.join(dir, '.omega-sessions', String(process.pid)));
+const markSession = (text) => {
+  for (const marker of sessionMarkers) {
+    try { fs.mkdirSync(path.dirname(marker), { mode: 0o700 }); } catch {}
+    // No other live process has this pid, so a marker already here was left by a killed one; replace its text.
+    try { fs.writeFileSync(marker, text, { mode: 0o600 }); } catch {}
+  }
+};
+markSession('');
+process.once('exit', () => { for (const marker of sessionMarkers) { try { fs.unlinkSync(marker); } catch {} } });
 
 // Parse and load leading top-level --env-file / --env-file-if-exists flags before the subcommand
 // or bare -- using exact Node --env-file precedence: later files override earlier files, and
@@ -161,7 +165,7 @@ if (proxyVersionSupported && proxyConfigured && !proxyAlreadyEnabled) {
   });
   // This process now only waits, and the Omega it started writes a marker of its own. Naming the process that started
   // this one tells the updater so (src/update/package-manager-update.ts).
-  try { fs.writeFileSync(sessionMarker, String(process.ppid)); } catch {}
+  markSession(String(process.ppid));
   const handlers = new Map();
   for (const signal of ['SIGTERM', 'SIGHUP']) {
     const handler = () => child.kill(signal);

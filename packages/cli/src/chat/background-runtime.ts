@@ -118,6 +118,7 @@ import { captureLaneTranscript, laneTranscriptToHistory, legacyLaneTranscript } 
 import { createSteerRegistry, formatSteerRegisteredReceipt, type SteerTarget } from "./steer-delivery.js";
 import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import type { ChatBackgroundTaskStatus } from "./background-tasks.js";
+import { pendingChatRelaunch } from "./chat-relaunch.js";
 
 export interface ChatBackgroundRuntimeInput {
   readonly app: Pick<OmegaApp, "runtime">;
@@ -539,7 +540,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   };
 
   const releaseRegisteredWorktree = async (task: ChatBackgroundTask): Promise<void> => {
-    if (task.worktree === undefined) {
+    // `/restart` opens this chat again at once, so its finished tasks keep the worktrees `/merge-task` needs.
+    if (task.worktree === undefined || pendingChatRelaunch()?.restart !== undefined) {
       return;
     }
     try {
