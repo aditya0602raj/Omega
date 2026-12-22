@@ -535,8 +535,8 @@ export function resolveTuiWorkspaceRoot(args: readonly string[], workspace?: str
  * `--backend` is also authoritative: the operator asked for a concrete route, so startup goes directly to
  * that route and lets its normal credential/error surface handle an unavailable provider. `--model` alone
  * only refines a route; it must not bypass onboarding when no backend/provider route was resolved. Otherwise
- * FIRST-RUN (no project `setup.completedAt`) auto-onboards even when an API key already exists, so a
- * brand-new `omega chat` greets the user with setup instead of silently bypassing the project-level flow.
+ * FIRST-RUN (no project `setup.completedAt`) auto-onboards even when an API key already exists, so a brand-new
+ * `omega chat` greets the user with setup. A saved route that is ready, or a resumed session, is not a first run.
  * A missing provider credential also opens onboarding to avoid an unusable echo prompt.
  * `--demo`/`--no-onboarding` suppress it. W1-11 — a DECLINE sticks: leaving the wizard without finishing persists
  * `setup.dismissedAt`, and a dismissed setup never auto-opens again (the welcome hint still points
@@ -566,12 +566,12 @@ export function shouldOnboard(
   if (globalCredentialStored) { return false; }
   // A saved local Claude Code route uses the user's own `claude` CLI auth (no connect.json secret).
   if (savedRoute?.backend === "claude-code") { return false; }
-  if (!setupCompleted) { return true; }
+  if (!setupCompleted) { return !savedRouteOrResumeIsReady(args, env, savedRoute); }
   // A completed keyless local route does not need an environment credential.
   // Startup still resolves the saved route and reports its own connection failures.
   if ((savedRoute?.backend === "ollama" || savedRoute?.backend === "lmstudio")
     && savedRoute.model !== undefined && savedRoute.model.trim().length > 0) { return false; }
-  return !detectProviders(env).some((p) => p.configured);
+  return !launchProviderOptions(env).some((p) => p.configured);
 }
 
 /**
@@ -1028,6 +1028,34 @@ function launchAutoOpensLoginMenu(input: {
   });
 }
 
+/**
+ * Every provider this launch could use: the built-in vendors plus the ones the user added (`omega providers
+ * add`, `providers.json`). An unreadable provider file leaves the built-in vendors; startup reports the file.
+ */
+function launchProviderOptions(env: NodeJS.ProcessEnv): readonly { readonly vendor: string; readonly configured: boolean }[] {
+  try {
+    return detectAllProviderOptions(env);
+  } catch {
+    return detectProviders(env);
+  }
+}
+
+/**
+ * Whether a project whose setup was never completed can still go straight to the composer: the route saved
+ * by `/model` (or by hand) has its credential, or the launch resumes a session and some provider does.
+ */
+function savedRouteOrResumeIsReady(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  savedRoute: { readonly backend?: string } | undefined,
+): boolean {
+  const resuming = ["--continue", "--session", "--resume"].some((flag) => args.includes(flag));
+  const saved = savedRoute?.backend === undefined ? undefined : chatProviderBackendId(savedRoute.backend);
+  if (!resuming && saved === undefined) return false;
+  return launchProviderOptions(env).some((option) =>
+    option.configured && (resuming || option.vendor.toLowerCase() === saved));
+}
+
 /** `OMEGA_REDUCED_MOTION=1` or a non-TTY stdout starts the session still (see `launchMotionOverride`). */
 function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { readonly motionOverride?: MotionLevel } {
   const motionOverride = launchMotionOverride(env, stdoutIsTTY);
@@ -1036,6 +1064,8 @@ function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { read
 
 // Imported last (imports are hoisted) so the cited line numbers above keep their place.
 import { detectReusableLogins } from "../reusable-login.js";
+import { detectAllProviderOptions } from "../custom-providers/options.js";
+import { chatProviderBackendId } from "../provider-catalog-data.js";
 import { authMenuOffers } from "./auth-menu-offers.js";
 import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
 import { launchMotionOverride, type MotionLevel } from "./motion.js";

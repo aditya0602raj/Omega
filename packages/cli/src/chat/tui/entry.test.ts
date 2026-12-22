@@ -1,4 +1,4 @@
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -222,6 +222,38 @@ describe("shouldOnboard (first-run onboarding)", () => {
   it("explicit --onboarding/--getstarted still open the wizard over a persisted dismissal", () => {
     expect(shouldOnboard(["--onboarding"], noCreds, false, false, true)).toBe(true);
     expect(shouldOnboard(["--getstarted"], withKey, false, false, true)).toBe(true);
+  });
+
+  it("counts a provider the user added, and a saved route or resumed session that is ready to answer", () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "omega-added-provider-"));
+    const env: NodeJS.ProcessEnv = { OMEGA_HOME: home, ADDED_KEY: "present" };
+    try {
+      writeFileSync(path.join(home, "models.json"), JSON.stringify({
+        version: 1,
+        providers: { added: { baseUrl: "http://127.0.0.1:9/v1", auth: { env: "ADDED_KEY" }, defaultModel: "added-model" } },
+        models: [{ id: "added-model", provider: "added" }],
+      }));
+      const saved = { backend: "added", model: "added-model" };
+      const launch = (args: string[], over: NodeJS.ProcessEnv, completed: boolean, route?: { backend?: string; model?: string }): boolean =>
+        shouldOnboard(args, over, false, completed, false, false, false, route);
+      // Setup finished with the added provider: the next launch goes straight to the composer.
+      expect(launch([], env, true, saved)).toBe(false);
+      // `/model` saved the route and setup never ran.
+      expect(launch([], env, false, saved)).toBe(false);
+      expect(launch([], env, false, { ...saved, backend: "Added" })).toBe(false);
+      expect(launch([], withKey, false, { backend: "anthropic" })).toBe(false);
+      // A resumed session is not a first run.
+      expect(launch(["--continue"], env, false)).toBe(false);
+      expect(launch(["--session", "chat-1"], withKey, false)).toBe(false);
+      // Controls: a new project, a saved route with no key, and a resume with nothing usable still get setup.
+      expect(launch([], env, false)).toBe(true);
+      expect(launch([], { OMEGA_HOME: home }, false, saved)).toBe(true);
+      expect(launch([], { OMEGA_HOME: home }, true, saved)).toBe(true);
+      expect(launch(["--continue"], noCreds, false)).toBe(true);
+      expect(launch(["--onboarding"], env, true, saved)).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it("does not block remote workspace mode on local provider onboarding", () => {
