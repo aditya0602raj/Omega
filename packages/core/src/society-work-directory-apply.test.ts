@@ -1,9 +1,11 @@
 /**
  * How a merge replaces one path in the work directory: the new version is written under a temporary name in the same
  * folder, checked, and renamed into place. Whatever fails before the rename, the work directory keeps what it had, the
- * failure gives the true reason, and no temporary name is left. Real temporary directories; a wrapped `copyFile` and
- * `symlink` stand for a full disk and for a copy or a work directory that changes meanwhile.
+ * failure gives the true reason, and no temporary name is left. A member's file is read only as the regular file that
+ * was listed: anything else at its path is left out, never waited for. Real temporary directories; wrapped file-system
+ * calls stand for a full disk and for a copy or a work directory that changes meanwhile.
  */
+import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -23,7 +25,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const hooks = vi.hoisted(() => ({
-  copyFile: undefined as ((from: string, to: string) => void) | undefined,
+  /** A new version is about to be written to this temporary path. */
+  temporary: undefined as ((path: string) => void) | undefined,
+  /** This path was just looked at (`lstat`). */
+  looked: undefined as ((path: string) => void) | undefined,
+  rename: undefined as ((from: string, to: string) => void) | undefined,
+  unlink: undefined as ((path: string) => void) | undefined,
   symlink: undefined as (() => void) | undefined,
 }));
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -31,8 +38,26 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   return {
     ...actual,
     copyFile: async (...args: Parameters<typeof actual.copyFile>) => {
-      hooks.copyFile?.(String(args[0]), String(args[1]));
+      if (String(args[1]).includes(".omega-apply-")) hooks.temporary?.(String(args[1]));
       return actual.copyFile(...args);
+    },
+    open: async (...args: Parameters<typeof actual.open>) => {
+      if (args[1] === "wx" && String(args[0]).includes(".omega-apply-"))
+        hooks.temporary?.(String(args[0]));
+      return actual.open(...args);
+    },
+    lstat: async (...args: Parameters<typeof actual.lstat>) => {
+      const info = await actual.lstat(...args);
+      hooks.looked?.(String(args[0]));
+      return info;
+    },
+    rename: async (...args: Parameters<typeof actual.rename>) => {
+      hooks.rename?.(String(args[0]), String(args[1]));
+      return actual.rename(...args);
+    },
+    unlink: async (...args: Parameters<typeof actual.unlink>) => {
+      hooks.unlink?.(String(args[0]));
+      return actual.unlink(...args);
     },
     symlink: async (...args: Parameters<typeof actual.symlink>) => {
       hooks.symlink?.();
@@ -56,6 +81,8 @@ const diskFull = (): never => {
 };
 let base: string;
 let work: string;
+/** The copy the last `merge` made. */
+let copyAt: string;
 beforeEach(() => {
   base = mkdtempSync(join(tmpdir(), "omega-apply-"));
   work = join(base, "work");
@@ -63,8 +90,7 @@ beforeEach(() => {
   writeFileSync(join(work, "a.txt"), "the original\n");
 });
 afterEach(() => {
-  hooks.copyFile = undefined;
-  hooks.symlink = undefined;
+  for (const name of Object.keys(hooks) as (keyof typeof hooks)[]) hooks[name] = undefined;
   rmSync(base, { recursive: true, force: true });
 });
 /** Copies the work directory, lets `change` edit the copy, and merges it; `during` is set for the merge only. */
@@ -79,6 +105,7 @@ async function merge(
   change(copy.path);
   const expected = afterShown && (await snapshotSocietyWorkDirectory(copy.path, options));
   afterShown?.(copy.path);
+  copyAt = copy.path;
   Object.assign(hooks, during);
   const outcome = await mergeSocietyWorkDirectoryCopies({
     snapshot,
@@ -88,12 +115,46 @@ async function merge(
   });
   return { ...outcome.merges[0]!, conflicts: outcome.conflicts };
 }
+/** Runs `then` once, the first time the merge looks at `path()`. */
+function onceLookedAt(path: () => string, then: () => void): (looked: string) => void {
+  let done = false;
+  return (looked) => {
+    if (done || looked !== path()) return;
+    done = true;
+    then();
+  };
+}
 const read = (name: string): string => readFileSync(join(work, name), "utf8");
+
+const inPlaceOf = (path: string, make: () => void): void => {
+  unlinkSync(path);
+  make();
+};
+/** What can be at a listed file's path (it held 16 bytes) by the time the file is read. */
+const LATER: [string, (path: string) => void][] = [
+  ["other bytes of the same length", (path) => writeFileSync(path, "written later!!\n")],
+  ["more bytes", (path) => writeFileSync(path, "the new version\nand more\n")],
+  ["fewer bytes", (path) => writeFileSync(path, "the new\n")],
+  ["nothing", (path) => unlinkSync(path)],
+  [
+    "a link to another file",
+    (path) => {
+      writeFileSync(join(base, "outside.txt"), "the new version\n");
+      inPlaceOf(path, () => symlinkSync(join(base, "outside.txt"), path));
+    },
+  ],
+  ...(process.platform === "win32"
+    ? []
+    : ([
+        ["a pipe", (path) => inPlaceOf(path, () => execFileSync("mkfifo", [path]))],
+        ["a link to a device", (path) => inPlaceOf(path, () => symlinkSync("/dev/zero", path))],
+      ] satisfies [string, (path: string) => void][])),
+];
 
 describe("a path is replaced only once its new version is whole", () => {
   it("a full disk keeps the original file and says so", async () => {
     const outcome = await merge((copy) => writeFileSync(join(copy, "a.txt"), "the new version\n"), {
-      copyFile: (_from, to) => {
+      temporary: (to) => {
         writeFileSync(to, "the n");
         diskFull();
       },
@@ -120,32 +181,31 @@ describe("a path is replaced only once its new version is whole", () => {
     expect(read("a.txt")).toBe("the original\n");
     expect(outcome.failed).toHaveLength(1);
   });
-  it.each([
-    ["other bytes", (from: string) => writeFileSync(from, "written later\n")],
-    [
-      "a link to another file",
-      (from: string) => {
-        writeFileSync(join(base, "outside.txt"), "from outside\n");
-        unlinkSync(from);
-        symlinkSync(join(base, "outside.txt"), from);
-      },
-    ],
-  ])("a copy that holds %s by the time it is brought in is not", async (_what, swap) => {
-    const outcome = await merge((copy) => writeFileSync(join(copy, "a.txt"), "the new version\n"), {
-      copyFile: swap,
-    });
-    expect(read("a.txt")).toBe("the original\n");
-    expect(outcome.failed).toEqual([
-      {
-        path: "a.txt",
-        reason: "the copy changed while its changes were brought in, so this version was not",
-      },
-    ]);
-    expect(readdirSync(work)).toEqual(["a.txt"]);
-  });
+  it.each(LATER)(
+    "a copy that holds %s by the time it is brought in is not",
+    async (_what, swap) => {
+      const outcome = await merge(
+        (copy) => writeFileSync(join(copy, "a.txt"), "the new version\n"),
+        {
+          looked: onceLookedAt(
+            () => join(work, "a.txt"),
+            () => swap(join(copyAt, "a.txt")),
+          ),
+        },
+      );
+      expect(read("a.txt")).toBe("the original\n");
+      expect(outcome.failed).toEqual([
+        {
+          path: "a.txt",
+          reason: "the copy changed while its changes were brought in, so this version was not",
+        },
+      ]);
+      expect(readdirSync(work)).toEqual(["a.txt"]);
+    },
+  );
   it("a file edited in the work directory while its new version is written keeps the edit", async () => {
     const outcome = await merge((copy) => writeFileSync(join(copy, "a.txt"), "the new version\n"), {
-      copyFile: () => writeFileSync(join(work, "a.txt"), "my edit\n"),
+      temporary: () => writeFileSync(join(work, "a.txt"), "my edit\n"),
     });
     expect(read("a.txt")).toBe("my edit\n");
     expect(outcome.failed).toEqual([
@@ -154,6 +214,51 @@ describe("a path is replaced only once its new version is whole", () => {
         reason: "it changed in the work directory while the new version was written",
       },
     ]);
+  });
+});
+
+describe("a listed file that is something else by the time it is read", () => {
+  it("is left out and named, and the files after it are still brought in", async () => {
+    const outcome = await merge(
+      (copy) => {
+        for (const name of ["a.txt", "b.txt", "c.txt"]) writeFileSync(join(copy, name), "new\n");
+      },
+      {
+        looked: onceLookedAt(
+          () => join(work, "a.txt"),
+          () => LATER.at(-2)![1](join(copyAt, "b.txt")),
+        ),
+      },
+    );
+    expect(outcome.merged.map((change) => change.path)).toEqual(["a.txt", "c.txt"]);
+    expect(outcome.failed?.map((failure) => failure.path)).toEqual(["b.txt"]);
+  });
+  it.skipIf(process.platform === "win32").each(LATER.slice(-2))(
+    "ends the comparison at the start of the merge when it is %s",
+    async (_what, swap) => {
+      const outcome = await merge((copy) => writeFileSync(join(copy, "a.txt"), "new\n"), {
+        looked: onceLookedAt(
+          () => join(copyAt, "a.txt"),
+          () => swap(join(copyAt, "a.txt")),
+        ),
+      });
+      expect(outcome.notMerged).toContain("its copy could not be read");
+      expect(read("a.txt")).toBe("the original\n");
+    },
+  );
+  it.each(LATER)("is not saved as a conflict's version when it is %s", async (_what, swap) => {
+    const outcome = await merge((copy) => writeFileSync(join(copy, "a.txt"), "the new version\n"), {
+      looked: onceLookedAt(
+        () => join(work, "a.txt"),
+        () => {
+          writeFileSync(join(work, "a.txt"), "my edit\n");
+          swap(join(copyAt, "a.txt"));
+        },
+      ),
+    });
+    expect(read("a.txt")).toBe("my edit\n");
+    expect(outcome.conflicts).toHaveLength(1);
+    expect(outcome.conflicts[0]!.members[0]!.savedPath).toBeUndefined();
   });
 });
 
