@@ -1,5 +1,16 @@
+import { terminalOnResize } from "ink";
+
 /** What the terminal does to its lines on a resize. The rule is in the patched Ink, which counts rows with it. */
-export { terminalOnResize } from "ink";
+export { terminalOnResize };
+
+/** Primary and secondary device attributes: what the terminal is. Terminals answer it, through ssh too. */
+export const ATTRIBUTES_QUERY = "\x1b[c\x1b[>c";
+
+/** Whether to ask: only a real terminal that the environment does not name, and that reads escape sequences. */
+export function shouldAskTerminalAttributes(env: NodeJS.ProcessEnv, isTTY: boolean): boolean {
+  const term = env.TERM ?? "";
+  return isTTY && term !== "" && term !== "dumb" && terminalOnResize(env) === "unknown";
+}
 
 /** Columns the welcome banner needs for its full, bordered form. */
 const FULL_BANNER_COLUMNS = 64;

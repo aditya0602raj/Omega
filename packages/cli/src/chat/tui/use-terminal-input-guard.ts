@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
-import { useStdin } from "ink";
+import { noteTerminalReply, useStdin, useStdout } from "ink";
 import { createTerminalInputGuard, installTerminalInputGuard, type GuardableEmitter, type TerminalInputGuard } from "./terminal-input-guard.js";
+import { writeTtyControlSequence } from "./terminal-input.js";
+import { ATTRIBUTES_QUERY, shouldAskTerminalAttributes } from "./terminal-rewrap.js";
 
 export interface TerminalInputGuardHookOptions {
   /** A second Ctrl-C inside this window exits, whatever overlay or turn is active. */
@@ -27,9 +29,13 @@ export interface TerminalInputGuardHandle {
  * Mount the {@link createTerminalInputGuard} in front of Ink's stdin emitter for the life of the app.
  * The callbacks are read through a ref, so the guard is installed exactly once and always calls the
  * latest closures (the exit and hint paths close over App state that changes every render).
+ *
+ * When the environment does not say what the terminal does to its lines on a resize, the terminal is asked what it is
+ * as soon as the guard can catch the answer.
  */
 export function useTerminalInputGuard(options: TerminalInputGuardHookOptions): TerminalInputGuardHandle {
-  const { internal_eventEmitter: emitter } = useStdin();
+  const { internal_eventEmitter: emitter, stdin } = useStdin();
+  const { stdout } = useStdout();
   const latest = useRef(options);
   latest.current = options;
   const installed = useRef<TerminalInputGuard | undefined>(undefined);
@@ -44,6 +50,7 @@ export function useTerminalInputGuard(options: TerminalInputGuardHookOptions): T
       onArmed: () => latest.current.onArmed?.(),
       onMouse: (event) => latest.current.onMouse?.(event) === true,
       metaChordIsLive: (ch) => latest.current.metaChordIsLive?.(ch) ?? true,
+      onAttributes: noteTerminalReply,
     });
     installed.current = guard;
     const uninstall = installTerminalInputGuard(emitter as unknown as GuardableEmitter, guard, (error) => {
@@ -53,10 +60,14 @@ export function useTerminalInputGuard(options: TerminalInputGuardHookOptions): T
         // The reporter must never become the next failure on the input path.
       }
     });
+    if (shouldAskTerminalAttributes(process.env, stdin.isTTY === true && stdout.isTTY === true)) {
+      writeTtyControlSequence(stdout, ATTRIBUTES_QUERY);
+    }
     return () => {
+      noteTerminalReply(undefined);
       if (installed.current === guard) { installed.current = undefined; }
       uninstall();
     };
-  }, [emitter]);
+  }, [emitter, stdin, stdout]);
   return handle.current;
 }

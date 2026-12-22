@@ -39,10 +39,15 @@ vi.mock("../reusable-login.js", async (importOriginal) => ({
   detectReusableLogins: () => [],
 }));
 
-import { render as inkRender } from "ink";
+import { noteTerminalReply, render as inkRender } from "ink";
 import { Terminal } from "@xterm/headless";
 import { ChatApp } from "./App.js";
-import { bannerNeedsReprint, terminalOnResize } from "./terminal-rewrap.js";
+import {
+  ATTRIBUTES_QUERY,
+  bannerNeedsReprint,
+  shouldAskTerminalAttributes,
+  terminalOnResize,
+} from "./terminal-rewrap.js";
 import type {
   ChatTuiController,
   TuiApprovalRequest,
@@ -64,6 +69,7 @@ class TerminalStdout extends EventEmitter {
     public columns: number,
     public rows: number,
     private readonly terminal: Terminal,
+    private readonly cursorOnItsCharacter = false,
   ) {
     super();
   }
@@ -75,7 +81,14 @@ class TerminalStdout extends EventEmitter {
   resizeTo(columns: number, rows: number): void {
     this.columns = columns;
     this.rows = rows;
+    const { cursorX, cursorY } = this.terminal.buffer.active;
+    const line = this.cursorOnItsCharacter ? this.terminal.registerMarker(0) : undefined;
     this.terminal.resize(columns, rows);
+    if (line !== undefined) {
+      // xterm.js moves its cursor when it re-wraps the rows below. tmux and most terminals do not.
+      const row = line.line < 0 ? cursorY : line.line - this.terminal.buffer.active.baseY;
+      this.terminal.write(`\u001b[${row + 1};${(cursorX % columns) + 1}H`);
+    }
     this.emit("resize");
   }
 }
@@ -146,11 +159,20 @@ function terminalBuffer(columns: number, rows: number, cuts: boolean): Terminal 
     ...(cuts ? { windowsPty: { backend: "conpty", buildNumber: 19_041 } as const } : {}),
   });
 }
-async function chat(columns: number, rows: number, home?: string, cuts = false) {
+/** `answers`: what the terminal says when it is asked what it is. By default it says nothing. */
+async function chat(
+  columns: number,
+  rows: number,
+  { home, cuts = false, answers }: { home?: string; cuts?: boolean; answers?: string } = {},
+) {
   const terminal = terminalBuffer(columns, rows, cuts);
   for (let i = 1; i <= 40; i += 1) terminal.write(`SHELL-${String(i).padStart(2, "0")}\n`);
-  const stdout = new TerminalStdout(columns, rows, terminal);
+  const stdout = new TerminalStdout(columns, rows, terminal, answers === TMUX);
   const stdin = new KeyStdin();
+  terminal.parser.registerCsiHandler({ prefix: ">", final: "c" }, () => {
+    if (answers !== undefined) queueMicrotask(() => stdin.type(answers));
+    return true;
+  });
   let handlers: TuiEventHandlers | undefined;
   const controller: ChatTuiController = {
     start(next) {
@@ -247,7 +269,7 @@ describe("resizing the inline chat", () => {
       const home = mkdtempSync(path.join(tmpdir(), "omega-resize-"));
       writeFileSync(path.join(home, "tui-preferences.json"), JSON.stringify({ hardwareCursor }));
       try {
-        const app = await chat(100, 30, home);
+        const app = await chat(100, 30, { home });
         expect(app.stdout.written.includes("G\u001b[?25h"), "the cursor is shown").toBe(
           hardwareCursor,
         );
@@ -334,6 +356,14 @@ describe("resizing the inline chat", () => {
   }, 30_000);
 });
 
+// What terminals answer to ATTRIBUTES_QUERY.
+const XTERM = "\u001b[?64;1;2;6;9;15;16;17;18;21;22;28c\u001b[>41;390;0c";
+const PUTTY = "\u001b[?6c\u001b[>0;136;0c";
+const SCREEN = "\u001b[?1;2c\u001b[>83;40901;0c";
+const MOSH = "\u001b[?62c\u001b[>1;10;0c";
+const TMUX = "\u001b[?1;2;4c\u001b[>84;0;0c";
+const XTERM_JS = "\u001b[?1;2c\u001b[>0;276;0c";
+
 describe("resizing the inline chat in a terminal that nothing in the environment names", () => {
   const program = process.env.TERM_PROGRAM;
   beforeEach(() => {
@@ -355,42 +385,56 @@ describe("resizing the inline chat in a terminal that nothing in the environment
     expect(await rowsAfterNarrowing(false)).toBe(3);
   });
   it.each([
-    [80, 24, 40, 24],
-    [80, 24, 70, 24],
-    [100, 30, 40, 30],
-    [110, 30, 52, 18],
+    ["xterm", 80, 24, 40, 24, XTERM],
+    ["xterm", 80, 24, 70, 24, XTERM],
+    ["xterm", 110, 30, 52, 18, XTERM],
+    ["PuTTY", 100, 30, 40, 30, PUTTY],
+    ["mosh", 100, 30, 40, 30, MOSH],
   ])(
-    "%ix%i to %ix%i keeps the messages and one input box when it cuts lines",
-    async (columns, rows, toColumns, toRows) => {
-      const app = await chat(columns, rows, undefined, true);
+    "%s, which cuts lines, keeps the messages and one input box from %ix%i to %ix%i",
+    async (_name, columns, rows, toColumns, toRows, answers) => {
+      const app = await chat(columns, rows, { cuts: true, answers });
+      expect(app.stdout.written).toContain(ATTRIBUTES_QUERY);
       app.stdout.resizeTo(toColumns, toRows);
       await pause();
       expectHistoryIntact(app, `${toColumns}x${toRows}`);
+      // One input box, and the answer was not typed into it.
       expect(count(app.screen(), /› ▍?type a task/gu), app.screen()).toBe(1);
       expect(count(app.region(), /╭/gu), app.screen()).toBe(1);
     },
     30_000,
   );
-  // Whether this terminal re-wraps cannot be known, so a piece of the old frame may stay above the new one. The messages
-  // may not go.
-  it.each([
-    [80, 24, 40, 24],
-    [80, 24, 70, 24],
-    [100, 30, 40, 30],
-  ])(
-    "%ix%i to %ix%i keeps the messages when it re-wraps lines",
-    async (columns, rows, toColumns, toRows) => {
-      const app = await chat(columns, rows);
-      app.stdout.resizeTo(toColumns, toRows);
+
+  it("leaves one input box in xterm.js, which moves its cursor when it re-wraps lines", async () => {
+    const app = await chat(80, 24, { answers: XTERM_JS });
+    app.stdout.resizeTo(40, 24);
+    await pause();
+    expectHistoryIntact(app, "40x24");
+    expect(count(app.region(), /╭/gu), app.screen()).toBe(1);
+  }, 30_000);
+
+  it("leaves no pieces of the box behind through many sizes when the terminal re-wraps lines", async () => {
+    const app = await chat(120, 36, { answers: TMUX });
+    for (const [columns, rows] of [
+      [80, 24],
+      [120, 36],
+      [80, 24],
+      [120, 36],
+      [100, 36],
+      [80, 36],
+    ] as const) {
+      app.stdout.resizeTo(columns, rows);
       await pause();
-      expectHistoryIntact(app, `${toColumns}x${toRows}`);
-      expect(app.screen(), app.screen()).toMatch(/› ▍?type a task/u);
-    },
-    30_000,
-  );
+      const at = `${columns}x${rows}`;
+      expect(count(app.screen(), /› ▍?type a task/gu), `${at}\n${app.screen()}`).toBe(1);
+      expect(count(app.region(), /╭/gu), `${at}: box tops\n${app.screen()}`).toBe(1);
+      expectHistoryIntact(app, at);
+    }
+  }, 30_000);
 });
+
 describe("the terminal rules a resize uses", () => {
-  const TMUX = "/tmp/tmux-1/default,1,0";
+  const TMUX_SOCKET = "/tmp/tmux-1/default,1,0";
   const XTERM_VERSION = "XTerm(390)";
   const STY = "1.pts-0";
   it.each([
@@ -402,28 +446,55 @@ describe("the terminal rules a resize uses", () => {
     [{ TERM: "xterm-256color", KONSOLE_VERSION: "230800" }, "rewraps"],
     [{ TERM: "xterm-kitty" }, "rewraps"],
     [{ TERM: "xterm-kitty", XTERM_VERSION }, "rewraps"],
-    [{ TERM: "screen-256color", TMUX }, "rewraps"],
-    [{ TERM: "tmux-256color", TMUX, STY }, "rewraps"],
-    [{ TERM: "xterm-256color", TMUX }, "rewraps"],
-    // Known to cut.
+    [{ TERM: "screen-256color", TMUX: TMUX_SOCKET }, "rewraps"],
+    [{ TERM: "tmux-256color", TMUX: TMUX_SOCKET, STY }, "rewraps"],
+    [{ TERM: "xterm-256color", TMUX: TMUX_SOCKET }, "rewraps"],
+    // Known to cut, and GNU screen, where only the rows the chat drew are erased.
     [{ TERM: "xterm", XTERM_VERSION }, "cuts"],
     [{ TERM: "xterm", XTERM_VERSION, VTE_VERSION: "7600" }, "cuts"],
     [{ TERM: "linux" }, "cuts"],
-    [{ TERM: "screen" }, "cuts"],
+    [{ TERM: "st-256color", VTE_VERSION: "7600" }, "cuts"],
+    [{ TERM: "st-256color", TMUX: TMUX_SOCKET }, "cuts"],
     [{ TERM: "screen", STY, TERM_PROGRAM: "iTerm.app" }, "cuts"],
-    // xterm over ssh, PuTTY, mosh, st, and variables another terminal or tmux left behind.
+    // xterm, PuTTY and mosh over ssh, GNU screen or tmux over ssh, and variables another terminal or tmux left behind.
+    [{ TERM: "screen" }, "unknown"],
+    [{ TERM: "screen", TMUX: TMUX_SOCKET, STY }, "unknown"],
     [{ TERM: "xterm-256color" }, "unknown"],
     [{ TERM: "xterm" }, "unknown"],
     [{ TERM: "xterm-256color", KONSOLE_VERSION: "200400" }, "unknown"],
-    [{ TERM: "st-256color", VTE_VERSION: "7600" }, "unknown"],
-    [{ TERM: "xterm-256color", TMUX, XTERM_VERSION }, "unknown"],
-    [{ TERM: "screen", TMUX, STY }, "unknown"],
-    [{ TERM: "st-256color", TMUX }, "unknown"],
+    [{ TERM: "xterm-256color", TMUX: TMUX_SOCKET, XTERM_VERSION }, "unknown"],
     [{ TERM: "xterm-256color", STY, TERM_PROGRAM: "iTerm.app" }, "unknown"],
     [{ TERM: "xterm-256color", STY, VTE_VERSION: "7600" }, "unknown"],
     [{}, "unknown"],
   ])("%j: %s", (env, expected) => {
     expect(terminalOnResize(env)).toBe(expected);
+    // Only an unnamed terminal is asked, and one that says it reads no escape sequences is not.
+    expect(shouldAskTerminalAttributes(env, true)).toBe(
+      expected === "unknown" && "TERM" in env,
+    );
+    expect(shouldAskTerminalAttributes(env, false)).toBe(false);
+  });
+
+  it.each([
+    ["xterm", XTERM, "cuts"],
+    ["PuTTY", PUTTY, "cuts"],
+    ["GNU screen", SCREEN, "cuts"],
+    ["mosh", MOSH, "cuts"],
+    ["Ghostty", "\u001b[?62;22c\u001b[>1;10;0c", "rewraps"],
+    ["tmux", TMUX, "rewraps"],
+    ["xterm.js", XTERM_JS, "rewraps"],
+    ["Alacritty", "\u001b[?6c\u001b[>0;1302;1c", "rewraps"],
+    ["one that answers only the first query", "\u001b[?62c", "unknown"],
+  ])("goes by the answer of a terminal that the environment does not name: %s", (_name, reply, expected) => {
+    try {
+      for (const part of reply.split(/(?=\u001b)/u)) noteTerminalReply(part);
+      expect(terminalOnResize({ TERM: "xterm-256color" })).toBe(expected);
+      expect(terminalOnResize({ TERM: "xterm-kitty" })).toBe("rewraps");
+      expect(terminalOnResize({ TERM: "linux" })).toBe("cuts");
+    } finally {
+      noteTerminalReply(undefined);
+    }
+    expect(terminalOnResize({ TERM: "xterm-256color" })).toBe("unknown");
   });
 
   it("reprints the banner only when it was printed narrow or cut", () => {

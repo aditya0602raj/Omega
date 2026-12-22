@@ -1,29 +1,29 @@
 diff --git a/build/index.d.ts b/build/index.d.ts
-index 91f3bc4f2c03bbf74878f7012e031d602014aee5..b97e1ee4df033e690c2858fbd84826d9d53194a1 100644
+index 91f3bc4f2c03bbf74878f7012e031d602014aee5..9e4bbbcafb49c29151f2a21bad2ef4bbd41a6476 100644
 --- a/build/index.d.ts
 +++ b/build/index.d.ts
 @@ -29,6 +29,7 @@ export { default as useIsScreenReaderEnabled } from './hooks/use-is-screen-reade
  export { default as useCursor } from './hooks/use-cursor.js';
  export type { CursorPosition } from './log-update.js';
  export { default as measureElement } from './measure-element.js';
-+export { terminalOnResize } from './terminal-resize.js';
++export { noteTerminalReply, terminalOnResize } from './terminal-resize.js';
  export type { DOMElement } from './dom.js';
  export { kittyFlags, kittyModifiers } from './kitty-keyboard.js';
  export type { KittyKeyboardOptions, KittyFlagName } from './kitty-keyboard.js';
 diff --git a/build/index.js b/build/index.js
-index 2324f29aa6b00acb66fb7f3a1364aac394d94898..4a0198ca9de35c1b9e71c7e0bcbd20759912d725 100644
+index 2324f29aa6b00acb66fb7f3a1364aac394d94898..5fab8c5ae7aa7b8b01c71abc3aae5c492f5472b2 100644
 --- a/build/index.js
 +++ b/build/index.js
 @@ -16,5 +16,6 @@ export { default as useFocusManager } from './hooks/use-focus-manager.js';
  export { default as useIsScreenReaderEnabled } from './hooks/use-is-screen-reader-enabled.js';
  export { default as useCursor } from './hooks/use-cursor.js';
  export { default as measureElement } from './measure-element.js';
-+export { terminalOnResize } from './terminal-resize.js';
++export { noteTerminalReply, terminalOnResize } from './terminal-resize.js';
  export { kittyFlags, kittyModifiers } from './kitty-keyboard.js';
  //# sourceMappingURL=index.js.map
 \ No newline at end of file
 diff --git a/build/ink.js b/build/ink.js
-index 30019a073d38ed05dca08f6221af187c429a536b..bb6853cd1a87913cb8531a4a23e187ad0b58b44b 100644
+index 30019a073d38ed05dca08f6221af187c429a536b..dff702ef2e80a99b48fbeca08352a9b741863262 100644
 --- a/build/ink.js
 +++ b/build/ink.js
 @@ -9,6 +9,7 @@ import patchConsole from 'patch-console';
@@ -38,11 +38,11 @@ index 30019a073d38ed05dca08f6221af187c429a536b..bb6853cd1a87913cb8531a4a23e187ad
  import App from './components/App.js';
  import { accessibilityContext as AccessibilityContext } from './components/AccessibilityContext.js';
  import { resolveFlags, } from './kitty-keyboard.js';
-+import { terminalOnResize } from './terminal-resize.js';
++import { isXtermJs, terminalOnResize } from './terminal-resize.js';
  const noop = () => { };
 +// Where the cursor is after a re-wrap. Most terminals keep it on its character. xterm.js, the terminal in VS Code and its
 +// forks and in Hyper, keeps it as far above the last row as it was.
-+const cursorKeepsDistanceToEnd = (env = process.env) => env.TMUX === undefined && ['vscode', 'Hyper'].includes(env.TERM_PROGRAM);
++const cursorKeepsDistanceToEnd = (env = process.env) => isXtermJs() || (env.TMUX === undefined && ['vscode', 'Hyper'].includes(env.TERM_PROGRAM));
  const kittyQueryEscapeByte = 0x1b;
  const kittyQueryOpenBracketByte = 0x5b;
  const kittyQueryQuestionMarkByte = 0x3f;
@@ -67,7 +67,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..bb6853cd1a87913cb8531a4a23e187ad
          // This variable is used only in debug mode to store full static output
          // so that it's rerendered every time, not just new static parts, like in non-debug mode
          this.fullStaticOutput = '';
-@@ -202,17 +214,85 @@ export default class Ink {
+@@ -202,17 +214,84 @@ export default class Ink {
          return size?.columns ?? 80;
      };
      resized = () => {
@@ -119,9 +119,8 @@ index 30019a073d38ed05dca08f6221af187c429a536b..bb6853cd1a87913cb8531a4a23e187ad
 +        }
 +        const columns = this.getTerminalWidth();
 +        const rows = this.options.stdout.rows ?? 24;
-+        // A terminal nobody named counts as one that cuts: if it re-wraps after all, an extra row of the old frame stays,
-+        // where counting re-wrapped rows on one that cuts erases the rows above the frame.
-+        const rewraps = terminalOnResize() === 'rewraps';
++        // A terminal that nothing names and that did not answer counts as one that re-wraps, as almost all of them do.
++        const rewraps = terminalOnResize() !== 'cuts';
 +        const rowsOf = (width) => (rewraps ? Math.max(1, Math.ceil(width / columns)) : 1);
 +        const frame = this.lastOutputToRender.split('\n').map((line) => stringWidth(line));
 +        // The cursor is in the message box when the app placed it there, else on the empty row below the frame. What to
@@ -162,7 +161,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..bb6853cd1a87913cb8531a4a23e187ad
      resolveExitPromise = () => { };
      rejectExitPromise = () => { };
      unsubscribeExit = () => { };
-@@ -239,12 +319,13 @@ export default class Ink {
+@@ -239,12 +318,13 @@ export default class Ink {
      };
      calculateLayout = () => {
          const terminalWidth = this.getTerminalWidth();
@@ -177,7 +176,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..bb6853cd1a87913cb8531a4a23e187ad
              return;
          }
          const startTime = performance.now();
-@@ -314,6 +395,7 @@ export default class Ink {
+@@ -314,6 +394,7 @@ export default class Ink {
          }
          if (hasStaticOutput) {
              this.fullStaticOutput += staticOutput;
@@ -185,7 +184,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..bb6853cd1a87913cb8531a4a23e187ad
          }
          // Detect fullscreen: output fills or exceeds terminal height.
          // Only apply when writing to a real TTY — piped output always gets trailing newlines.
-@@ -385,6 +467,7 @@ export default class Ink {
+@@ -385,6 +466,7 @@ export default class Ink {
              this.options.stdout.write(bsu);
          }
          this.log.clear();
@@ -193,7 +192,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..bb6853cd1a87913cb8531a4a23e187ad
          this.options.stdout.write(data);
          this.restoreLastOutput();
          if (sync) {
-@@ -409,6 +492,7 @@ export default class Ink {
+@@ -409,6 +491,7 @@ export default class Ink {
              this.options.stdout.write(bsu);
          }
          this.log.clear();
@@ -248,28 +247,53 @@ index 6934dc529bf94feed37afdf95633e4f36c6aad32..1ecc208de14b331703db9a705aaff17a
  export default measureText;
 diff --git a/build/terminal-resize.d.ts b/build/terminal-resize.d.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d6cb3869a032a0f5afd358b1e4871b6f128781eb
+index 0000000000000000000000000000000000000000..7f68b891491a3c8f6e8da154211417dedb9dd047
 --- /dev/null
 +++ b/build/terminal-resize.d.ts
-@@ -0,0 +1 @@
+@@ -0,0 +1,2 @@
 +export declare function terminalOnResize(env?: NodeJS.ProcessEnv): 'rewraps' | 'cuts' | 'unknown';
++export declare function noteTerminalReply(reply: string | undefined): void;
 diff --git a/build/terminal-resize.js b/build/terminal-resize.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..7513e35b5af400545772c520c0230b559f3144ab
+index 0000000000000000000000000000000000000000..0330824655b4053c2ec367d0b233412a95199c77
 --- /dev/null
 +++ b/build/terminal-resize.js
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,56 @@
 +// 'tmux' is the TERM of tmux itself, also in a shell reached by ssh from inside it.
 +const rewrappingTerms = ['alacritty', 'foot', 'tmux', 'wezterm', 'xterm-ghostty', 'xterm-kitty'];
 +const rewrappingPrograms = ['Apple_Terminal', 'Hyper', 'WezTerm', 'ghostty', 'iTerm.app', 'vscode'];
++// What the terminal answered to the queries for its device attributes (CSI c, CSI > c).
++let answers = '';
++// The app that sent the queries passes on each answer, and undefined to forget them.
++export function noteTerminalReply(reply) {
++    answers = reply === undefined ? '' : answers + reply;
++}
++// xterm.js: the terminal in VS Code, Hyper and most web pages.
++export const isXtermJs = () => answers.includes('[>0;276;');
 +// What the terminal does to the lines on screen when its width changes: 'rewraps' them, or 'cuts' them and keeps one row
-+// each. No terminal reports which, so this goes by what the environment names. 'unknown' is any other terminal, and every
-+// one behind ssh or mosh that TERM alone does not name. A program started from another terminal inherits that terminal's
-+// variables, so TERM is asked first, and a variable another terminal may have left behind proves nothing.
++// each. GNU screen counts as 'cuts': it re-wraps, but leaves its cursor on another row, and counting re-wrapped rows from
++// there erases messages. As it is, rows of the old frame can stay. The environment decides when it names the terminal,
++// else the terminal's own answer, which also comes through ssh.
++// 'unknown' is a terminal that nothing names and that did not answer.
 +export function terminalOnResize(env = process.env) {
++    const named = namedByEnvironment(env);
++    if (named !== 'unknown' || !answers.includes('[>')) {
++        return named;
++    }
++    // GNU screen, PuTTY, xterm with its patch number, and mosh. Ghostty gives mosh's second answer but a longer first one.
++    const cuts = /\[>(?:83;|0;136;|41;[2-9]\d\d;)/.test(answers)
++        || (answers.includes('[?62c') && answers.includes('[>1;10;0c'));
++    return cuts ? 'cuts' : 'rewraps';
++}
++// A program started from another terminal inherits that terminal's variables, so TERM is asked first, and a variable
++// another terminal may have left behind proves nothing.
++function namedByEnvironment(env) {
 +    const term = env.TERM ?? '';
 +    if (rewrappingTerms.some((name) => term.startsWith(name))) {
 +        return 'rewraps';
++    }
++    if (term === 'linux' || term === 'st' || term.startsWith('st-')) {
++        return 'cuts';
 +    }
 +    const inTmux = env.TMUX !== undefined;
 +    if (env.STY !== undefined) {
@@ -279,7 +303,10 @@ index 0000000000000000000000000000000000000000..7513e35b5af400545772c520c0230b55
 +    if (inTmux) {
 +        return term.startsWith('screen') || (term.startsWith('xterm') && env.XTERM_VERSION === undefined) ? 'rewraps' : 'unknown';
 +    }
-+    if (env.XTERM_VERSION !== undefined || term === 'linux' || term.startsWith('screen')) {
++    if (term.startsWith('screen')) {
++        return 'unknown'; // GNU screen or tmux, behind ssh
++    }
++    if (env.XTERM_VERSION !== undefined) {
 +        return 'cuts';
 +    }
 +    const named = rewrappingPrograms.includes(env.TERM_PROGRAM)
