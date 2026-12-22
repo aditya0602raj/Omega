@@ -6,7 +6,7 @@ import {
 } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatCommandIo } from "./types.js";
-import { writeOut } from "./utils.js"; import { memoryFileRefusal } from "../memory-file-problem.js";
+import { writeOut } from "./utils.js"; import { memoryFileRefusal } from "../memory-file-problem.js"; import { dreamState } from "../memory-dream-usage.js";
 
 export interface DreamSlashCommandInput {
   readonly memory: MemoryStore;
@@ -75,7 +75,7 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
           );
           return;
         }
-        await scheduler.loadConfig();
+        requireMemory("read"); await scheduler.loadConfig();
         const status = await scheduler.status();
         if (inlineJson) {
           writeOut(input.io, `${JSON.stringify(status, null, 2)}\n`);
@@ -99,7 +99,7 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
           );
           return;
         }
-        const items = await engine.history({ limit: 10, includeUndo: false });
+        requireMemory("read"); const items = await engine.history({ limit: 10, includeUndo: false });
         if (inlineJson) {
           writeOut(input.io, `${JSON.stringify({ items, total: items.length }, null, 2)}\n`);
         } else if (items.length === 0) {
@@ -108,7 +108,7 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
           const lines = ["Recent dream cycles:"];
           for (const item of items) {
             lines.push(
-              `  ${item.dreamId} [${item.status}] merged=${item.metrics.episodesMerged} conflicts=${item.metrics.conflictsResolved} lessons=${item.metrics.lessonsSynthesized} pruned=${item.metrics.recordsPruned}`
+              `  ${item.dreamId} [${dreamState(item)}] merged=${item.metrics.episodesMerged} conflicts=${item.metrics.conflictsResolved} lessons=${item.metrics.lessonsSynthesized} pruned=${item.metrics.recordsPruned}`
             );
           }
           writeOut(input.io, `${lines.join("\n")}\n`);

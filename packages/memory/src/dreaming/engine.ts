@@ -12,7 +12,7 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { mkdir, open, readdir, readFile, rm, stat } from "node:fs/promises";
 import { resolveStorePath } from "../memory-file-durability.js";
-import { writeFileAtomically, writeFileExclusively } from "../memory-file-lock.js";
+import { writeFileAtomically, writeFileExclusively } from "../memory-file-lock.js"; import { DreamChanges, dropDreamChanges, eraseFromDreamChanges, openDreamChanges, readDreamChanges, undoOfDreamChanges, type DreamChangesFiles, type DreamChangesHeader } from "./dream-changes.js";
 import path from "node:path";
 import { createId, nowIso } from "../internal/id.js";
 import { ownField } from "../internal/own-fields.js";
@@ -567,7 +567,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
       : undefined;
     const scrub = (erasedId: string): Promise<void> =>
       serializeReceiptFileWork(this.filePath, async () => {
-        const all = await this.readAll();
+        await eraseFromDreamChanges(dreamChangesFiles(this)!, erasedId); const all = await this.readAll();
         if (all.length === 0) return;
         let changed = false;
         const updated: DreamReceipt[] = [];
@@ -930,7 +930,7 @@ function registerPathReceiptFile(storePath: string, receiptPath: string): void {
 
 async function scrubReceiptFileIfPresent(receiptPath: string, erasedId: string, keyStore?: object): Promise<void> {
   try {
-    await stat(receiptPath);
+    await stat(receiptPath).catch(() => stat(`${receiptPath}.undo`)); // a first dream that still runs has its copies there and no receipt yet
   } catch (error) {
     const code = (error as NodeJS.ErrnoException | undefined)?.code;
     if (code === "ENOENT") return;
@@ -1539,13 +1539,13 @@ export class DreamingEngine {
 
   /** List persisted dream receipts (newest first), optionally stripping heavy undo payloads. */
   async history(options: { readonly limit?: number; readonly includeUndo?: boolean } = {}): Promise<readonly DreamReceipt[]> {
-    const items = await this.receiptStore.list(options.limit ?? 50);
+    const items = await withInterruptedDreams(this, await this.receiptStore.list(options.limit ?? 50), options.limit ?? 50);
     if (options.includeUndo === true) {
       return Promise.all(
         items.map(async (receipt) =>
           receipt.undo !== undefined || !receipt.reversible
             ? receipt
-            : (await this.receiptStore.get(receipt.dreamId)) ?? receipt
+            : (await this.getReceipt(receipt.dreamId)) ?? receipt
         )
       );
     }
@@ -1554,7 +1554,7 @@ export class DreamingEngine {
 
   /** Retrieve one dream receipt by id. */
   async getReceipt(dreamId: string): Promise<DreamReceipt | undefined> {
-    return this.receiptStore.get(dreamId);
+    return (await this.receiptStore.get(dreamId)) ?? interruptedDream(this, dreamId, () => this.listAllRecords(undefined));
   }
 
   /**
@@ -1636,6 +1636,11 @@ export class DreamingEngine {
         dryRun ? [] : beforeAllRecords.map((r) => [r.id, structuredClone(r)])
       );
       const beforeErasedIds = dryRun ? new Set<string>() : await storeErasedIds(this.store);
+      const changes = dryRun ? undefined : await beginDreamChanges(this, priorRecordsFull, {
+        dreamId, startedAt, trigger: options.trigger ?? "manual", maxCostUsd, maxTokens, recordCount: beforeRecordCount, tokenEstimate: beforeTokenEstimate, priorStateSha256,
+        priorErasedRecordIds: [...beforeErasedIds], ...(options.actorId !== undefined ? { actorId: options.actorId } : {}), ...(options.scope !== undefined ? { scope: options.scope } : {}),
+        ...(storeFilePath !== undefined ? { storeFilePath: await resolveStorePath(storeFilePath) } : {})
+      });
       const addedRecordIds: string[] = [];
       const updatedRecordIds = new Set<string>();
       const tombstonedRecordIds: string[] = [];
@@ -1770,7 +1775,7 @@ export class DreamingEngine {
           let savedId: string;
           if (!dryRun) {
             try {
-              const saved = await this.store.put(newRecordInput, { actor });
+              await changes?.start(); const saved = await this.store.put(newRecordInput, { actor });
               savedId = saved.id;
               addedRecordIds.push(saved.id);
               workingRecords.set(saved.id, structuredClone(saved));
@@ -2658,7 +2663,7 @@ export class DreamingEngine {
         });
 
         const cappedEvictions = eligibleEvictions.slice(0, options.maxEvictions ?? 200);
-        if (!dryRun && cappedEvictions.length > 0) {
+        if (!dryRun && cappedEvictions.length > 0) { await changes?.before("tombstone", cappedEvictions);
           // If no candidates were filtered out, delegate directly to evictDecayedMemories;
           // otherwise tombstone only the source-protected eligible set through the store's tombstone API.
           if (cappedEvictions.length === decayDry.candidates.length && options.scope === undefined) {
@@ -2736,13 +2741,9 @@ export class DreamingEngine {
       }
 
       // 4b: Expired operational lesson purge (REAL purgeExpired organ)
-      const expiredRes = await runInDreamPurgeScope(this.store, () =>
-        purgeExpired(this.store, {
-          apply: !dryRun,
-          now: () => startedMs,
-          limit: options.maxPurges ?? 200
-        })
-      );
+      const expiring = (apply: boolean) => purgeExpired(this.store, { apply, now: () => startedMs, limit: options.maxPurges ?? 200 });
+      const expiredIds = changes === undefined ? [] : (await expiring(false)).candidates.map((candidate) => candidate.id); await changes?.before("purge", expiredIds);
+      const purge = () => runInDreamPurgeScope(this.store, () => expiring(!dryRun)); const expiredRes = await (changes === undefined ? purge() : changes.whilePurging(expiredIds, purge));
       if (!dryRun) {
         const deletedCount = expiredRes.deleted;
         expiredPurged = deletedCount;
@@ -2834,7 +2835,7 @@ export class DreamingEngine {
         for (const dup of ordered.slice(1)) {
           if (protectedSources.has(dup.id)) continue;
           if (!dryRun) {
-            const removed = await this.store.delete(dup.id, { actor });
+            await changes?.before("purge", [dup.id]); const removed = await this.store.delete(dup.id, { actor });
             if (!removed) continue;
             purgedRecordIds.push(dup.id);
           }
@@ -3003,24 +3004,17 @@ export class DreamingEngine {
       };
 
       // SC-006 — dry-run preview promises zero mutations: never persist a dry_run receipt to disk/store.
-      // If saving the receipt fails, roll back the applied dream changes so the store stays as before the dream.
       if (!dryRun) {
-        try {
-          await this.receiptStore.save(receipt);
-        } catch (saveError) {
-          if (undo !== undefined) {
-            try {
-              await this.applySelectiveUndo(undo, { agentId: options.actorId ?? "omega-memory-dreaming-rollback" });
-            } catch {
-              // Best-effort undo on receipt-save failure; original save error still propagates.
-            }
-          }
-          throw saveError;
-        }
+        await this.receiptStore.save(receipt);
+        await changes?.drop().catch(() => undefined); // the receipt has the undo now; what is left of the copies goes with the next dream
       }
       return receipt;
+    } catch (error) {
+      // A dream that fails, the save of its receipt included, takes back what it did. What cannot be taken back now is left for a rollback.
+      await this.takeBack().catch(() => undefined);
+      throw error;
     } finally {
-      await lock.release();
+      runningDreamChanges.delete(this); await lock.release();
     }
   }
 
@@ -3031,7 +3025,7 @@ export class DreamingEngine {
     dreamId: string,
     options: { readonly now?: () => string; readonly actorId?: string } = {}
   ): Promise<DreamRollbackResult> {
-    const receipt = await this.receiptStore.get(dreamId);
+    const saved = await this.receiptStore.get(dreamId), receipt = saved ?? await interruptedDream(this, dreamId, () => this.listAllRecords(undefined), true);
     if (receipt === undefined) {
       throw new DreamingError("DREAM_RECEIPT_NOT_FOUND", `Dream receipt "${dreamId}" was not found.`, { dreamId });
     }
@@ -3326,7 +3320,7 @@ export class DreamingEngine {
         rolledBackAt: restoredAt,
         rollbackSha256: actualStateSha256
       };
-      await this.receiptStore.save(updatedReceipt);
+      await this.receiptStore.save(updatedReceipt); if (saved === undefined) await dropDreamChanges(dreamChangesFiles(this.receiptStore)!, dreamId).catch(() => undefined);
 
       return {
         protocol: OMEGA_MEMORY_DREAMING_PROTOCOL,
@@ -3381,8 +3375,9 @@ export class DreamingEngine {
         }
         try {
           const restored = await this.store.restore(id, { allTenants: true, actor });
-          if (restored === undefined) {
-            skipped.push(id);
+          if (restored === undefined) { // not parked: a rollback that was stopped may have brought it back already
+            const live = (await this.listAllRecords(undefined)).find((record) => record.id === id), before = priorById.get(id);
+            if (live !== undefined && live.content === before?.content) restoreUpdated.push({ id, before, afterSha256: canonicalRecordSha256(live) }); else skipped.push(id);
           } else {
             const before = priorById.get(id);
             if (before !== undefined) restoreUpdated.push({ id, before });
@@ -3492,6 +3487,19 @@ export class DreamingEngine {
     return { skippedRecordIds: [...new Set(skipped)] };
   }
 
+  /** Undo what the dream that runs now has changed, when it cannot go on. */
+  private async takeBack(): Promise<void> {
+    const changes = runningDreamChanges.get(this);
+    if (changes === undefined || !changes.changed) return;
+    const undo = await undoOfDream(this.store, changes.header, changes.changes(), () => this.listAllRecords(undefined));
+    if (undo !== undefined) {
+      const priorErased = new Set(undo.priorErasedRecordIds), erasedByDream = new Set(undo.erasedByDreamRecordIds);
+      const erasedSinceDream = new Set([...await storeErasedIds(this.store)].filter((id) => !priorErased.has(id) && !erasedByDream.has(id)));
+      const { skippedRecordIds } = await this.applySelectiveUndo(undo, { agentId: changes.header.actorId ?? "omega-memory-dreaming-rollback" }, { erasedSinceDream, priorErased, erasedByDream });
+      if (skippedRecordIds.length > 0) return;
+    }
+    await changes.drop();
+  }
   private async listAllRecords(scope?: MemoryScope): Promise<MemoryRecord[]> {
     try {
       return await this.store.list(scope, { allTenants: true });
@@ -3511,7 +3519,7 @@ export class DreamingEngine {
     addedRecordIds: string[]
   ): Promise<string> {
     if (!dryRun) {
-      const saved = await this.store.put(input, { actor });
+      await runningDreamChanges.get(this)?.start(); const saved = await this.store.put(input, { actor });
       addedRecordIds.push(saved.id);
       workingRecords.set(saved.id, structuredClone(saved));
       return saved.id;
@@ -3540,17 +3548,13 @@ export class DreamingEngine {
     workingRecords.set(record.id, nextRecord);
     if (dryRun) return;
 
-    updatedRecordIds.add(record.id);
-    if (supportsUpdate(this.store)) {
-      await this.store.update(record.id, patch, { actor });
-      if (temporalEnvelope !== undefined && supportsApplyTemporalEnvelope(this.store)) {
-        await this.store.applyTemporalEnvelope(record.id, temporalEnvelope, { actor });
-      }
-      return;
-    }
+    updatedRecordIds.add(record.id); const changes = runningDreamChanges.get(this); await changes?.before("update", [record.id]);
+    let left: MemoryRecord | undefined;
+    if (supportsUpdate(this.store)) left = await this.store.update(record.id, patch, { actor });
     if (temporalEnvelope !== undefined && supportsApplyTemporalEnvelope(this.store)) {
-      await this.store.applyTemporalEnvelope(record.id, temporalEnvelope, { actor });
+      left = (await this.store.applyTemporalEnvelope(record.id, temporalEnvelope, { actor })) ?? left;
     }
+    if (left?.id === record.id) await changes?.after(record.id, canonicalRecordSha256(left));
   }
 }
 
@@ -3622,4 +3626,119 @@ async function rollbackFile(
     }
   }
   return { storeFilePath: opened, resolvedPath };
+}
+// ---- a dream that did not finish: `dream-changes.ts` holds what it was about to change, from before its first change ----
+const runningDreamChanges = new WeakMap<DreamingEngine, DreamChanges>();
+/** Where `receiptStore` keeps the changes of a running dream; `undefined` for receipts not kept in a file: they are gone when the process is. */
+function dreamChangesFiles(receiptStore: DreamReceiptStore): DreamChangesFiles | undefined {
+  if (!(receiptStore instanceof FileDreamReceiptStore)) return undefined;
+  return {
+    dir: receiptStore["undoDir"],
+    seal: async (plain) => {
+      const key = await receiptStore["sealKey"]();
+      return key === undefined ? plain : sealDreamReceipts(key, plain);
+    },
+    unseal: async (raw, filePath) => {
+      const parsed = JSON.parse(raw) as unknown;
+      return isSealedDreamReceipts(parsed) ? JSON.parse(openDreamReceipts(await receiptStore["sealKey"](), parsed, filePath)) as unknown : parsed;
+    }
+  };
+}
+async function beginDreamChanges(engine: DreamingEngine, prior: readonly MemoryRecord[], header: DreamChangesHeader): Promise<DreamChanges> {
+  const files = dreamChangesFiles(engine.receiptStore);
+  if (files !== undefined) {
+    // The lock is held, so none of these dreams runs. As many can be rolled back as finished ones; one with a receipt no longer needs its copies.
+    let kept = 0;
+    for (const { dreamId } of await openDreamChanges(files)) {
+      if ((await engine.receiptStore.get(dreamId)) === undefined && ++kept <= MAX_RETAINED_UNDO_CYCLES) continue;
+      await dropDreamChanges(files, dreamId);
+    }
+  }
+  const changes = new DreamChanges(header, new Map(prior.map((record) => [record.id, record])), files);
+  runningDreamChanges.set(engine, changes);
+  return changes;
+}
+async function undoOfDream(
+  store: MemoryStore,
+  header: DreamChangesHeader,
+  changes: ReturnType<DreamChanges["changes"]>,
+  records: () => Promise<readonly MemoryRecord[]>
+): Promise<DreamUndoSnapshot | undefined> {
+  return undoOfDreamChanges(header, changes, {
+    records: await records(),
+    erasedIds: await storeErasedIds(store),
+    erasureCounts: await storeErasureCounts(store),
+    sha256: canonicalRecordSha256
+  });
+}
+/** Whether the dream lock names `dreamId` and its process is there. */
+async function dreamRuns(engine: DreamingEngine, dreamId: string): Promise<boolean> {
+  if (engine.activeDreamId() === dreamId) return true;
+  const lockFile = engine.storeFilePath !== undefined ? `${engine.storeFilePath}.dream.lock` : engine.stateDir !== undefined ? path.join(engine.stateDir, "memory-dream.lock") : undefined;
+  if (lockFile === undefined) return false;
+  try {
+    const held = JSON.parse(await readFile(lockFile, "utf8")) as { readonly dreamId?: unknown; readonly pid?: unknown };
+    if (held.dreamId !== dreamId || typeof held.pid !== "number") return false;
+    process.kill(held.pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+/** The receipt of a dream that was stopped. It ran no phase to its end, so `phases` is empty: that is how a reader tells it from a finished one. */
+function interruptedReceipt(header: DreamChangesHeader, undo?: DreamUndoSnapshot): DreamReceipt {
+  return {
+    protocol: OMEGA_MEMORY_DREAMING_PROTOCOL,
+    dreamId: header.dreamId,
+    status: "applied",
+    dryRun: false,
+    applied: true,
+    reversible: true,
+    trigger: header.trigger ?? "manual",
+    ...(header.actorId !== undefined ? { actorId: header.actorId } : {}),
+    ...(header.scope !== undefined ? { scope: header.scope } : {}),
+    startedAt: header.startedAt,
+    finishedAt: header.startedAt,
+    durationMs: 0,
+    budget: { maxCostUsd: header.maxCostUsd, maxTokens: header.maxTokens, exhausted: false },
+    metrics: {
+      beforeRecordCount: header.recordCount, afterRecordCount: header.recordCount, beforeTokenEstimate: header.tokenEstimate, afterTokenEstimate: header.tokenEstimate,
+      episodesMerged: 0, abstractionsCreated: 0, conflictsDetected: 0, conflictsResolved: 0, conflictsFlagged: 0, echoesDemoted: 0, reweightedRecords: 0, lessonsSynthesized: 0,
+      recordsPruned: 0, decayedEvicted: 0, expiredPurged: 0, eventLogCompacted: 0, tokensReclaimed: 0, tokensUsed: 0, costUsd: 0
+    },
+    phases: [],
+    abstractions: [],
+    resolvedConflicts: [],
+    flaggedConflicts: [],
+    demotedEchoes: [],
+    lessons: [],
+    diff: [],
+    ...(undo !== undefined ? { undo } : {})
+  };
+}
+/**
+ * A stopped dream with its undo, from the records there are now. One with nothing left to undo is only answered for a rollback (`unchanged`), so that a
+ * rollback that was stopped after its last change can be finished.
+ */
+async function interruptedDream(engine: DreamingEngine, dreamId: string, records: () => Promise<readonly MemoryRecord[]>, unchanged = false): Promise<DreamReceipt | undefined> {
+  const files = dreamChangesFiles(engine.receiptStore);
+  const header = files === undefined ? undefined : (await openDreamChanges(files)).find((open) => open.dreamId === dreamId);
+  if (files === undefined || header === undefined || (await dreamRuns(engine, dreamId))) return undefined;
+  const undo = await undoOfDream(engine.store, header, await readDreamChanges(files, dreamId), records);
+  if (undo === undefined && !unchanged) return undefined;
+  return interruptedReceipt(header, undo ?? {
+    capturedAt: header.startedAt, priorStateSha256: header.priorStateSha256, ...(header.storeFilePath !== undefined ? { storeFilePath: header.storeFilePath } : {}),
+    priorRecords: [], addedRecordIds: [], updatedRecordIds: [], tombstonedRecordIds: [], purgedRecordIds: [], priorErasedRecordIds: header.priorErasedRecordIds
+  });
+}
+async function withInterruptedDreams(engine: DreamingEngine, items: readonly DreamReceipt[], limit: number): Promise<readonly DreamReceipt[]> {
+  const files = dreamChangesFiles(engine.receiptStore);
+  const open = files === undefined ? [] : await openDreamChanges(files);
+  if (open.length === 0) return items;
+  const stopped: DreamReceipt[] = [];
+  for (const { dreamId } of open) {
+    const receipt = (await engine.receiptStore.get(dreamId)) === undefined ? await engine.getReceipt(dreamId) : undefined;
+    if (receipt !== undefined) stopped.push(receipt);
+  }
+  return [...stopped, ...items].sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0)).slice(0, Math.max(0, limit));
 }

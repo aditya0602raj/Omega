@@ -1,0 +1,12 @@
+---
+"@omega/cli": patch
+"@omega/memory": patch
+---
+
+Fixed: `/dream` works in a line-mode chat. In earlier releases it stopped partway there with an error, after it had already saved merged memories.
+
+What such a dream left cannot be undone afterwards: it has no receipt, so `/dream rollback` does not find it. The merged memories stay in the memory file, and the memories they came from are still there too. The next dream does not merge those again. To remove one, use `/forget`. That dream may also have marked one of two conflicting memories as replaced, changed the weight of some memories, and set aside operational notes nobody had used. Those changes stay too.
+
+A dream that is interrupted now loses nothing. It keeps a copy of each memory before it changes it. If the dream fails, it takes back its changes and gives the reason. If the process is stopped, `/dream history` lists the dream as `interrupted`, and `/dream rollback <id>` undoes it in full. After a stop, the memory file can stay reserved for the stopped dream for up to 5 minutes; until then a new dream or a rollback is refused.
+
+`/dream status` and `/dream history` now also wait until the folder is trusted. `omega memory dream schedule` is refused for a memory file that is only read.

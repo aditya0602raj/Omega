@@ -8,7 +8,7 @@ import {
   type MemoryScope
 } from "@omega/core";
 import {
-  MEMORY_DREAM_HISTORY_USAGE,
+  dreamState, MEMORY_DREAM_HISTORY_USAGE,
   MEMORY_DREAM_ROLLBACK_USAGE,
   MEMORY_DREAM_RUN_USAGE,
   MEMORY_DREAM_SCHEDULE_USAGE,
@@ -76,7 +76,7 @@ function formatStatusSummary(status: DreamStatus): string {
   if (status.lastReceipt !== undefined) {
     const lr = status.lastReceipt;
     lines.push(
-      `  Last run:  ${lr.dreamId} (${lr.status}) at ${lr.finishedAt} — merged=${lr.metrics.episodesMerged}, conflicts=${lr.metrics.conflictsResolved}, lessons=${lr.metrics.lessonsSynthesized}, pruned=${lr.metrics.recordsPruned}`
+      `  Last run:  ${lr.dreamId} (${dreamState(lr)}) at ${lr.finishedAt} — merged=${lr.metrics.episodesMerged}, conflicts=${lr.metrics.conflictsResolved}, lessons=${lr.metrics.lessonsSynthesized}, pruned=${lr.metrics.recordsPruned}`
     );
   }
   return `${lines.join("\n")}\n`;
@@ -90,7 +90,7 @@ function formatHistorySummary(items: readonly DreamReceipt[]): string {
   for (const r of items) {
     const m = r.metrics;
     lines.push(
-      `  ${r.dreamId}  [${r.status}]  ${r.finishedAt}  merged=${m.episodesMerged} conflicts=${m.conflictsResolved} lessons=${m.lessonsSynthesized} pruned=${m.recordsPruned} reclaimed=${m.tokensReclaimed}tok cost=$${m.costUsd.toFixed(5)}`
+      `  ${r.dreamId}  [${dreamState(r)}]  ${r.finishedAt}  merged=${m.episodesMerged} conflicts=${m.conflictsResolved} lessons=${m.lessonsSynthesized} pruned=${m.recordsPruned} reclaimed=${m.tokensReclaimed}tok cost=$${m.costUsd.toFixed(5)}`
     );
   }
   return `${lines.join("\n")}\n`;
@@ -178,7 +178,7 @@ export async function memoryDreamCommand(
     const enabled =
       enableFlag ? true : disableFlag ? false : cron !== undefined || idleAfterMs !== undefined ? true : undefined;
 
-    const config = await scheduler.configure({
+    requireWritableMemory(store); const config = await scheduler.configure({
       ...(enabled !== undefined ? { enabled } : {}),
       ...(cron !== undefined ? { cron } : {}),
       ...(idleAfterMs !== undefined ? { idleAfterMs } : {}),
