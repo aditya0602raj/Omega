@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -458,6 +459,7 @@ describe("TUI terminal lifecycle cleanup", () => {
       },
       alternateScreen: true,
       process: {
+        on: (signal, listener) => { listeners.set(signal, listener); },
         once: (signal, listener) => { listeners.set(signal, listener); },
         removeListener: (signal) => { removed.push(signal); }
       },
@@ -498,6 +500,31 @@ describe("TUI terminal lifecycle cleanup", () => {
 
     expect(readFileSync(target, "utf8")).toBe("\u001B[?1049l");
     expect(writes).toEqual([]);
+  });
+
+  // Ink's signal-exit re-raises a signal the moment its own listener is the only one left, which ended the process
+  // while the running turn was still being saved. The chat's listener has to stay registered until shutdown is done.
+  it.each(["SIGTERM", "SIGHUP"] as const)("keeps its %s listener until shutdown has finished", async (signal) => {
+    const processRef = new EventEmitter();
+    const exits: number[] = [];
+    let finishShutdown = (): void => {};
+    const lifecycle = installTuiLifecycleCleanup({
+      controller: { stop: () => {}, shutdown: () => new Promise((resolve) => { finishShutdown = () => resolve({ ok: true }); }) },
+      output: { write: () => {} },
+      input: {},
+      alternateScreen: false,
+      process: processRef,
+      terminate: (code) => { exits.push(code); },
+    });
+    const seenByOthers: number[] = [];
+    processRef.on(signal, () => { seenByOthers.push(processRef.listenerCount(signal)); });
+    processRef.emit(signal);
+    expect(seenByOthers).toEqual([2]);
+    expect(exits).toEqual([]);
+    finishShutdown();
+    await vi.waitFor(() => expect(exits).toEqual([signal === "SIGTERM" ? 143 : 129]));
+    expect(processRef.listenerCount(signal)).toBe(1);
+    lifecycle.dispose();
   });
 
   it("falls back to the stream when the output has no file descriptor", () => {
