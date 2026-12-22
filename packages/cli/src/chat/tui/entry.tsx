@@ -789,7 +789,7 @@ export async function prepareChatTuiLaunch(
   // and its measured result is persisted per TERM_PROGRAM profile. Nothing detected registers no
   // background: `auto` opens on the neutral palette, and an explicitly chosen (saved) theme is drawn
   // in full, fill included. Demo stays offline+instant.
-  if (!demo) {
+  const earlyTyping = createEarlyTyping(); if (!demo) {
     const env = io.env ?? process.env;
     const preferencesStore = fileTuiPreferencesStore(tuiPreferencesFilePath(env));
     const preferences = preferencesStore.load();
@@ -801,7 +801,7 @@ export async function prepareChatTuiLaunch(
     const resolved = await resolveTerminalBackground({
       env,
       ...(preferences.backgrounds !== undefined ? { profiles: preferences.backgrounds } : {}),
-      ...(wantsOsc11 ? { io: nodeTerminalBackgroundIo(process.stdin, process.stdout) } : {}),
+      ...(wantsOsc11 ? { io: nodeTerminalBackgroundIo(process.stdin, process.stdout, earlyTyping.add) } : {}),
     });
     setAutoThemeBackground(registeredTerminalBackground(resolved));
     if (resolved.source === "osc11") {
@@ -887,7 +887,7 @@ export async function prepareChatTuiLaunch(
       ...(trustCeremony !== undefined ? { trustCeremony } : {}),
       workspaceRoot: path.resolve(workspaceRoot),
       ...(fullscreen ? { fullscreen: true } : {}),
-      ...(plain ? { plain: true } : {}),
+      ...(plain ? { plain: true } : {}), ...earlyTyping.props(trustCeremony !== undefined || onboarding),
       ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true),
       onRenderCrash: exitOnCrash,
     },
@@ -938,6 +938,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
 import { registerLiveSession } from "../live-sessions.js";
 import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
 import { commandOwnsProcess } from "../../bin-process.js";
+import { createEarlyTyping } from "./early-typing.js";
 
 /** The live entry of this full-screen chat, closed before a `/cd` relaunch so the old folder's row is gone first. */
 let tuiLiveSession: ReturnType<typeof registerLiveSession> | undefined;

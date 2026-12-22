@@ -1706,10 +1706,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (initialSubmits !== undefined && initialSubmits.length > 0 && !consumedInitialSubmitsRef.current) {
         consumedInitialSubmitsRef.current = true;
         queueMicrotask(() => {
-          if (unmounted) return;
+          if (unmounted) return; const held = liveInput(); // text not sent yet: each submit empties the message box
           for (const item of initialSubmits) {
             submitRef.current(item.text, item.options);
-          }
+          } if (held.length > 0) setInput([liveInput(), held].filter((part) => part.length > 0).join("\n"));
         });
       }
     };

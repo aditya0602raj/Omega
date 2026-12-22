@@ -306,6 +306,7 @@ export function persistTerminalBackgroundProfile(
 export function nodeTerminalBackgroundIo(
   stdin: NodeJS.ReadStream = process.stdin,
   stdout: NodeJS.WriteStream = process.stdout,
+  onRead?: (bytes: string) => void,
 ): TerminalBackgroundIo {
   return {
     isTTY: stdin.isTTY === true && stdout.isTTY === true,
@@ -314,7 +315,9 @@ export function nodeTerminalBackgroundIo(
       const wasRaw = stdin.isRaw === true;
       if (stdin.isTTY === true && !wasRaw) stdin.setRawMode(true);
       const onData = (chunk: Buffer | string): void => {
-        listener(typeof chunk === "string" ? chunk : chunk.toString("latin1"));
+        const bytes = typeof chunk === "string" ? chunk : chunk.toString("latin1");
+        onRead?.(bytes);
+        listener(bytes);
       };
       stdin.on("data", onData);
       return () => {
