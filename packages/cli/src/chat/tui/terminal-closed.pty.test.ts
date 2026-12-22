@@ -24,6 +24,8 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 let server: Server;
 let root = "";
+/** Whether the stand-in has received the question of the test that runs now. */
+let asked = false;
 
 function chunk(delta: object, finish: string | null = null): string {
   return `data: ${JSON.stringify({ id: "c1", model: MODEL, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
@@ -48,6 +50,7 @@ async function answer(response: ServerResponse, raw: string): Promise<void> {
     );
     return;
   }
+  asked ||= raw.includes(QUESTION);
   response.writeHead(200, { "content-type": "text/event-stream" });
   if (raw.includes("with a command") && !body.messages!.some((m) => m.role === "tool")) {
     const call = {
@@ -187,10 +190,15 @@ describe.skipIf(process.platform === "win32")("closing the terminal while a turn
       const chat = startChat(flags);
       try {
         await chat.until(() => chat.output().includes("type a task"), "the message box", 240_000);
-        await sleep(1_500);
-        for (const ch of message) chat.bridge.stdin.write(ch);
-        await sleep(500);
-        chat.bridge.stdin.write("\r");
+        // On a busy machine the keys typed while the chat still starts can go missing: type until the question arrives.
+        asked = false;
+        for (let attempt = 0; attempt < 5 && !asked; attempt += 1) {
+          await sleep(1_500);
+          for (const ch of message) chat.bridge.stdin.write(ch);
+          await sleep(500);
+          chat.bridge.stdin.write("\r");
+          for (let waited = 0; waited < 20_000 && !asked; waited += 100) await sleep(100);
+        }
         await chat.until(
           () =>
             command
