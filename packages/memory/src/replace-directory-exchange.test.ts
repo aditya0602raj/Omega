@@ -18,6 +18,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -732,6 +733,19 @@ describe.skipIf(process.platform !== "linux")("files moved aside or removed besi
     });
   }
 
+  it("the evaluation cache stays in the directory it was opened in, and loses no line to a refusal", async () => {
+    const { JsonlContentCache } = await import("./eval/content-cache.js");
+    const cache = await JsonlContentCache.open<number>(path.join(ana, "cache.jsonl"));
+    writeFileSync(path.join(bo, "cache.jsonl"), "Bo's cache\n");
+    cache.set("ana", 1);
+    exchangeNow();
+    await expect(cache.flush()).rejects.toMatchObject({ code: "MEM_STORE_FILE_REFUSED" });
+    expect(readFileSync(path.join(ana, "cache.jsonl"), "utf8")).toBe("Bo's cache\n");
+    exchangeNow();
+    await cache.flush();
+    expect(files(ana)).toEqual({ "cache.jsonl": '{"k":"ana","v":1}\n' });
+  });
+
   it("a read log erase does not rewrite the log of another store that was opened over Ana's path", async () => {
     const { MemoryReadLogSidecar } = await import("./stores/memory-read-log.js");
     const { pinStoreFilePath } = await import("./memory-file-durability.js");
@@ -961,6 +975,26 @@ describe.skipIf(process.platform !== "linux")("without a usable /proc/self/fd", 
     }
   });
 
+  it("a read log erase writes none of the log into the directory that took its place", async () => {
+    const { MemoryReadLogSidecar } = await import("./stores/memory-read-log.js");
+    seam.procOff = true;
+    const name = "m.json.reads.jsonl";
+    const entry = (id: string) =>
+      ({ at: "2026-12-22T00:00:00.000Z", caller: "ana", kind: "get", ids: [id] }) as never;
+    const own = new MemoryReadLogSidecar(path.join(ana, name), 10);
+    await own.append(entry("ana-1"));
+    await own.append(entry("ana-2"));
+    writeFileSync(path.join(bo, name), "Bo's reads\n");
+    exchangeAround("open", /^m\.json\.reads\.jsonl\.[0-9a-f]{16}$/, true);
+    await own.erase(new Set(["ana-1"]));
+    expect(seam.hits).toBe(1);
+    const { [name]: bos, ...left } = files(bo);
+    expect(bos).toBe("Bo's reads\n");
+    expect(Object.values(left)).toEqual([""]); // the temp of the refused rewrite, empty; the second try landed in Ana's log
+    expect(files(ana)[name]).toContain("ana-2");
+    expect(files(ana)[name]).not.toContain("ana-1");
+  });
+
   for (const back of [true, false]) {
     it(`a replace that landed in the other directory is not reported as saved (${back ? "put back" : "left exchanged"})`, async () => {
       seam.procOff = true;
@@ -1036,4 +1070,179 @@ describe.skipIf(process.platform !== "linux")("without a usable /proc/self/fd", 
       }
     });
   }
+});
+
+describe.skipIf(process.platform !== "linux")("the media vault", () => {
+  type Vault = InstanceType<typeof import("./multimodal/vault.js").FileSystemMediaVault>;
+  type Meta = Awaited<ReturnType<Vault["put"]>>;
+  const tenantOf = (ownerId: string) => ({ scope: "user" as const, ownerId });
+  /** A small PNG; `mark` makes another file. */
+  const image = (mark = 0) =>
+    new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, ...Buffer.from("IHDR"), 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, mark]);
+  const open = async (root: string): Promise<Vault> =>
+    new (await import("./multimodal/vault.js")).FileSystemMediaVault(root);
+  const folderOf = (root: string, meta: Meta) =>
+    path.join(root, "_no_org", "_no_ws", meta.artifactRef.split(":")[1]!);
+
+  /**
+   * Ana's and Bo's copies of one image, each named by the record "r1": in two vaults that both serve the same tenant ("roots"), or in the folders of two
+   * tenants of one vault ("tenant folders"). `a` and `b` are the directories to exchange, `anas` and `bos` the folders with the files.
+   */
+  async function twoCopies(which: "roots" | "tenant folders") {
+    for (const each of [ana, bo]) {
+      rmSync(each, { recursive: true, force: true });
+      mkdirSync(each);
+    }
+    const roots = which === "roots";
+    const vault = await open(ana);
+    const tenant = tenantOf("ana");
+    const meta = await vault.put({ tenant, bytes: image(), recordIds: ["r1", "r2"] });
+    const bos = await (roots ? await open(bo) : vault).put({
+      tenant: roots ? tenant : tenantOf("bo"),
+      bytes: image(),
+      recordIds: ["r1", "bo"],
+    });
+    const at = { anas: folderOf(ana, meta), bos: folderOf(roots ? bo : ana, bos) };
+    const [a, b] = roots ? [ana, bo] : [at.anas, at.bos];
+    const inode = statSync(a).ino;
+    /** Put the directories back when a run left them exchanged. */
+    const settle = () => {
+      if (statSync(a).ino === inode) return;
+      renameSync(a, path.join(top, "t"));
+      renameSync(b, a);
+      renameSync(path.join(top, "t"), b);
+    };
+    return { vault, tenant, meta, ...at, a, b, settle };
+  }
+
+  type Copies = Awaited<ReturnType<typeof twoCopies>>;
+  /** Every call that writes or erases; `erases`: success means Ana's two files are gone. */
+  const calls: ReadonlyArray<{
+    readonly what: string;
+    readonly erases?: true;
+    readonly run: (c: Copies, vault: Vault) => Promise<unknown>;
+  }> = [
+    { what: "eraseArtifact", erases: true, run: (c, v) => v.eraseArtifact(c.meta.artifactRef, c.tenant) },
+    {
+      what: "eraseForRecords",
+      erases: true,
+      run: (c, v) => v.eraseForRecords(["r1", "r2"], c.tenant),
+    },
+    {
+      what: "detachRecords, the last ones",
+      erases: true,
+      run: (c, v) => v.detachRecords(c.meta.artifactRef, c.tenant, ["r1", "r2"]),
+    },
+    { what: "detachRecords", run: (c, v) => v.detachRecords(c.meta.artifactRef, c.tenant, ["r1"]) },
+    { what: "attachRecords", run: (c, v) => v.attachRecords(c.meta.artifactRef, c.tenant, ["r3"]) },
+    { what: "put, a new file", run: (c, v) => v.put({ tenant: c.tenant, bytes: image(1) }) },
+    { what: "put, the same file", run: (c, v) => v.put({ tenant: c.tenant, bytes: image(), recordIds: ["r3"] }) },
+  ];
+  const outcome = (run: Promise<unknown>) =>
+    run.then(
+      () => "done",
+      (error: { readonly code?: string }) => error.code,
+    );
+
+  for (const which of ["roots", "tenant folders"] as const)
+    for (const back of [true, false])
+      for (const off of [false, true])
+        it(`directories exchanged around any one call (${which}, ${back ? "put back" : "left exchanged"}${off ? ", without /proc/self/fd" : ""}): Bo's files keep their bytes, and no erase that missed is reported as done`, async () => {
+          seam.procOff = off;
+          for (const { what, erases, run } of calls) {
+            let turn = 0;
+            for (let hit = true; hit; turn += 1) {
+              const c = await twoCopies(which);
+              const before = files(c.bos);
+              const about = `${what}, call ${turn}`;
+              let seen = 0;
+              seam.hits = 0;
+              seam.around = { a: c.a, b: c.b, back, match: () => seen++ === turn };
+              const done = await outcome(run(c, c.vault));
+              hit = seam.hits === 1;
+              seam.around = undefined;
+              c.settle();
+              if (done !== "done" && !(off && done === "ENOENT")) expect(done, about).toBe("MEM_STORE_FILE_REFUSED");
+              if (done === "done" && erases) expect(files(c.anas), about).toEqual({});
+              const after = files(c.bos);
+              if (!off || done === "done") expect(after, about).toEqual(before);
+              // By path, a refused call can have left an empty file there or have removed one, but it wrote no byte.
+              for (const [name, text] of Object.entries(after)) expect(["", before[name]], `${about}, ${name}`).toContain(text);
+            }
+            expect(turn, what).toBeGreaterThan(3); // the exchange reached the calls inside
+          }
+        }, 60_000);
+
+  for (const which of ["roots", "tenant folders"] as const)
+    it(`directories exchanged before the first use of a vault that is open (${which}): every call is refused`, async () => {
+      for (const { what, run } of [
+        ...calls,
+        { what: "get", run: (c: Copies, v: Vault) => v.get(c.meta.artifactRef, c.tenant) },
+        { what: "head", run: (c: Copies, v: Vault) => v.head(c.meta.artifactRef, c.tenant) },
+        { what: "list", run: (c: Copies, v: Vault) => v.list(c.tenant) },
+      ]) {
+        const c = await twoCopies(which);
+        const before = [files(c.anas), files(c.bos)];
+        const unused = await open(ana);
+        const swap = () => {
+          renameSync(c.a, path.join(top, "t"));
+          renameSync(c.b, c.a);
+          renameSync(path.join(top, "t"), c.b);
+        };
+        swap();
+        expect(await outcome(run(c, unused)), what).toBe("MEM_STORE_FILE_REFUSED");
+        swap();
+        expect([files(c.anas), files(c.bos)], what).toEqual(before);
+        expect(await outcome(run(c, unused)), what).toBe("done"); // back in its place: it works again
+      }
+    });
+
+  for (const back of [true, false])
+    it(`directories exchanged inside the rename that saves a record (${back ? "put back" : "left exchanged"}): Bo's record keeps its bytes`, async () => {
+      const c = await twoCopies("roots");
+      const before = files(c.bos);
+      seam.hits = 0;
+      exchangeInside(/\.meta\.json$/, back);
+      await c.vault.attachRecords(c.meta.artifactRef, c.tenant, ["r3"]);
+      expect(seam.hits).toBe(1);
+      seam.exchange = undefined;
+      c.settle();
+      expect(files(c.bos)).toEqual(before);
+      expect((await c.vault.head(c.meta.artifactRef, c.tenant))?.recordIds).toEqual(["r1", "r2", "r3"]);
+    });
+
+  it("a root and a tenant folder that are links work as before, and a removed root is made again", async () => {
+    const link = path.join(top, "vault");
+    symlinkSync(ana, link);
+    const vault = await open(link);
+    expect(vault.rootDir).toBe(link);
+    const tenant = tenantOf("ana");
+    const { artifactRef, ...meta } = await vault.put({ tenant, bytes: image() });
+    const folder = folderOf(ana, { artifactRef, ...meta });
+    renameSync(folder, path.join(top, "volume"));
+    symlinkSync(path.join(top, "volume"), folder);
+    const again = await open(link);
+    expect((await again.get(artifactRef, tenant)).bytes).toEqual(image());
+    expect(await again.eraseArtifact(artifactRef, tenant)).toBe(true);
+    expect(readdirSync(path.join(top, "volume"))).toEqual([]);
+    const removed = await open(bo);
+    await removed.put({ tenant, bytes: image() });
+    rmSync(bo, { recursive: true });
+    expect(await removed.eraseArtifact(artifactRef, tenant)).toBe(false);
+    expect(await removed.list(tenant)).toEqual([]);
+    await removed.put({ tenant, bytes: image() });
+    expect(await removed.list(tenant)).toHaveLength(1);
+  });
+
+  it("an error names the vault's own path", async () => {
+    const vault = await open(ana);
+    const tenant = tenantOf("ana");
+    const meta = await vault.put({ tenant, bytes: image() });
+    const blob = path.join(folderOf(ana, meta), `${meta.sha256}.blob`);
+    rmSync(blob);
+    mkdirSync(blob);
+    await expect(vault.eraseArtifact(meta.artifactRef, tenant)).rejects.toThrow(
+      expect.objectContaining({ code: "EISDIR", path: blob, message: expect.not.stringContaining("/proc/self/fd") as never }) as never,
+    );
+  });
 });

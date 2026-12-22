@@ -46,7 +46,8 @@
 
 import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
-import { appendStoreFile } from "../store-file-write.js";
+import { pinEventLogDirectory, usePin } from "../event-log/persistence.js";
+import { appendStoreFile, type StoreDirectoryPin } from "../store-file-write.js";
 import path from "node:path";
 
 /**
@@ -120,17 +121,19 @@ export class JsonlContentCache<T> implements ContentCache<T> {
   private readonly entries = new Map<string, T>();
   private readonly pending: string[] = [];
 
-  private constructor(private readonly file: string) {}
+  /** `pin`: the directory the cache was opened in; a line for the file is refused in any other one. */
+  private constructor(private readonly file: string, private readonly pin: StoreDirectoryPin | undefined) {}
 
   /** Open (creating the parent directory if needed) and load whatever survived a previous run. */
   static async open<T>(file: string): Promise<JsonlContentCache<T>> {
-    const cache = new JsonlContentCache<T>(file);
+    file = path.resolve(file);
     await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+    const cache = new JsonlContentCache<T>(file, pinEventLogDirectory(file));
     let raw: string;
     try {
       raw = await readFile(file, "utf8");
     } catch {
-      await appendStoreFile(file, "", { mode: 0o600, sync: false }); // no-follow create; refuses a link
+      await cache.append(""); // no-follow create; refuses a link
       return cache;
     }
     for (const line of raw.split("\n")) {
@@ -166,9 +169,16 @@ export class JsonlContentCache<T> implements ContentCache<T> {
     if (this.pending.length === 0) {
       return;
     }
-    const payload = `${this.pending.join("\n")}\n`;
-    this.pending.length = 0;
-    await appendStoreFile(this.file, payload, { mode: 0o600, sync: false }); // no-follow; refuses a link at the name or the directory
+    const lines = this.pending.splice(0);
+    try { await this.append(`${lines.join("\n")}\n`); } catch (error) {
+      this.pending.unshift(...lines); // not on disk: the next flush writes them
+      throw error;
+    }
+  }
+
+  /** No-follow; refuses a link at the name or the directory, and any directory but the one the cache was opened in. */
+  private append(text: string): Promise<void> {
+    return appendStoreFile(this.file, text, { mode: 0o600, sync: false, pin: this.pin && usePin(this.pin) });
   }
 
   get size(): number {
