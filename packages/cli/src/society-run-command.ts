@@ -689,7 +689,7 @@ function cardsAtTerminal(io: SocietyRunIo): boolean {
 
 /**
  * The run with its copies' outcome, also when a time limit or Ctrl-C stopped the runner after the copies settled. A run
- * whose members proposed changes did not deliver when none reached the directory: it says why, and exits 1. A refused
+ * whose members proposed changes did not deliver when none, or only part of what was approved, reached the directory: it says why, and exits 1. A refused
  * write or command counts as proposed (a command can write files), and so does a write that failed. A run that proposed no change keeps its runner's
  * verdict, as a run without `--member-copies` does.
  */
@@ -702,9 +702,11 @@ function withMemberCopiesOutcome(ran: RouteOutcome, watch: MemberCopiesWatch, in
   const text = ran.text.includes(settled.status) ? ran.text.replace(settled.status, () => memberCopies.status) : withSocietyMemberCopiesStatus(ran.text, memberCopies);
   const conflicts = new Set(memberCopies.conflicts.map((conflict) => conflict.path)).size;
   const vague = /^(?:the team stopped early \()?(?:failed|partial)?\)?$/u.test(ran.stopReason ?? reasonInText(ran.text) ?? "");
-  if (!ran.deliverable && !interrupted && ran.timeLimit !== true && conflicts > 0 && vague) {
-    const left = `${files(conflicts)} had conflicts and ${conflicts === 1 ? "was" : "were"} left as in your tree`;
-    return { ...ran, text, memberCopies, copiesStopReason: true, stopReason: memberCopies.applied.length > 0
+  // Approved work that is not in the directory: a run that applied the rest did not deliver all of it.
+  const missed = memberCopies.applied.length > 0 ? new Set([...memberCopies.heldBack, ...(memberCopies.notApplied ?? []).map((failure) => failure.path)]).size : 0;
+  if (!interrupted && ran.timeLimit !== true && (ran.deliverable ? missed > 0 : conflicts + missed > 0 && vague)) {
+    const left = [...(conflicts > 0 ? [`${files(conflicts)} had conflicts and ${conflicts === 1 ? "was" : "were"} left as in your tree`] : []), ...(missed > 0 ? [`${files(missed)} could not be applied`] : [])].join(", and ");
+    return { ...ran, text, memberCopies, deliverable: false, copiesStopReason: true, stopReason: memberCopies.applied.length > 0
       ? `applied ${files(memberCopies.applied.length)}, but ${left}` : `nothing was applied to this directory: ${left}` };
   }
   // The limit cannot end a run after its changes were applied, so the time it took is not why it did not deliver.

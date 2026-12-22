@@ -179,7 +179,7 @@ const RUN_SECTION = [
 
 const RUN_EXIT_CODES = [
   "  0  — the run delivered its result",
-  "  1  — the run stopped without its result, or on elastic left a part of the goal uncovered (the partial result and terminatedBy, such as \"stopped at the <n> s time limit (--max-seconds)\", are printed), or a --member-copies run applied none of the changes its members proposed",
+  "  1  — the run stopped without its result, or on elastic left a part of the goal uncovered (the partial result and terminatedBy, such as \"stopped at the <n> s time limit (--max-seconds)\", are printed), or a --member-copies run applied none of the changes its members proposed, or only part of the approved ones",
   "  2  — usage error: an unknown flag, a bad value, no model to run on, or a budget the model cannot measure",
   "  3  — the run stopped at its --token-budget or --cost-budget-usd (the partial result and terminatedBy, which names the budget, are printed)",
 ].join("\n");

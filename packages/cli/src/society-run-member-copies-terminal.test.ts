@@ -3,7 +3,7 @@
  * what reaches the workspace after approve, deny and a mix of both, and the exit code. The terminal is a pair of
  * streams that say they are TTYs, answered card by card; every model is scripted, with no network.
  */
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -289,6 +289,36 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
     );
     expect(await readFile(path.join(workspace, "keep.txt"), "utf8")).toBe("kept\n");
   });
+  it.each<[string, string, () => void]>([
+    [
+      "its folder is read-only",
+      "locked/new.txt",
+      () => chmodSync(path.join(workspace, "locked"), 0o555),
+    ],
+    ["you changed it", "mine.txt", () => writeFileSync(path.join(workspace, "mine.txt"), "mine\n")],
+  ])(
+    "a run that could not apply one approved file because %s is not a success",
+    async (_why, name, block) => {
+      mkdirSync(path.join(workspace, "locked"));
+      writeFileSync(path.join(workspace, "mine.txt"), "start\n");
+      const at = terminal((card) => {
+        if (isEndCard(card)) block();
+        return "o";
+      });
+      const { code, report } = await run(
+        membersThatCall({ alpha: [write("alpha.txt", "alpha\n")], beta: [write(name, "beta\n")] }),
+        at,
+      );
+      chmodSync(path.join(workspace, "locked"), 0o755);
+      expect(report.memberCopies.applied).toEqual(["alpha.txt"]);
+      expect(report.memberCopies.status).toContain(name);
+      expect(report).toMatchObject({
+        deliverable: false,
+        terminatedBy: "applied 1 file, but 1 file could not be applied",
+      });
+      expect(code).toBe(1);
+    },
+  );
   it("applies nothing when the staged copy changed while the end card was open", async () => {
     const at = terminal((card) => {
       if (isEndCard(card)) {
