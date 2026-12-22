@@ -46,6 +46,8 @@ Line-mode chat starts no queued turn or slash command once shutdown begins. In a
 
 On asynchronous stdout (macOS pipes, sockets, some terminals), a second signal or the 2 s deadline can drop or truncate the final record.
 
+When the terminal itself goes away and no hang-up signal reaches the command (a wrapper script that ignores `SIGHUP`, for example), the next write to that terminal ends the command with exit code 129, or with the code it had already set. A reader that closes its end of a pipe early, as `head` does, ends the command with 0 or its own code.
+
 ## Durable runs
 
 `--retries N` and `--retry-backoff-ms N` store a run-level retry policy on a `--durable` run: `--retries N` allows N more attempts after the first (at most 10), and `--retry-backoff-ms N` sets the wait before the first retry (default 1000 ms, at most 600000 ms). Each later wait doubles, up to 60 s; a `--retry-backoff-ms` above 60000 raises that cap to its own value. `--retries 0` stores no policy. Only a failure core classes as retryable earns another attempt: see [Run-level retry](../../orchestration/durable-runs-options.md#run-level-retry).

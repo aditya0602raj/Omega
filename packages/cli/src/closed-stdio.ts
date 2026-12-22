@@ -28,14 +28,22 @@ export function onStdoutClosed(listener: () => void): () => void {
   };
 }
 
-/** stdout carries the command's result: with nobody left to read it, the command ends quietly with its own exit code. */
+/** The exit code of a program that a closed terminal ended: 128 + SIGHUP. */
+const HANG_UP_EXIT_CODE = 129;
+
+/**
+ * stdout carries the command's result: with nobody left to read it, the command ends quietly with its own exit code. When
+ * it has set none, a reader that closed its pipe (`omega help | head -2`) had what it wanted, and that is a success. A
+ * terminal that is gone cut the command off: it ends as the hang-up signal ends it, so a script does not go on.
+ */
 export function handleStdoutError(error: NodeJS.ErrnoException): void {
   if (!isClosed(process.stdout, error)) throw error;
   if (stdoutOwner !== undefined) {
     stdoutOwner();
     return;
   }
-  process.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
+  const unset = isTerminalGone(process.stdout, error) ? HANG_UP_EXIT_CODE : 0;
+  process.exit(typeof process.exitCode === "number" ? process.exitCode : unset);
 }
 
 /** stderr carries diagnostics: the command finishes and exits with its own code, and later writes report nothing. */
