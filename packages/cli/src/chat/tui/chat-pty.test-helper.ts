@@ -84,6 +84,8 @@ export interface ChatLaunch {
   readonly flags: readonly string[];
   /** Through the launch path that paints first and loads the rest behind it (fast-boot.tsx). */
   readonly fast?: boolean;
+  /** In the home and folder of this earlier chat, with what it saved there. */
+  readonly after?: PtyChat;
   /** The shell that starts the chat ignores the hang-up signal, so only a failed write tells the chat. */
   readonly noHangUp?: boolean;
 }
@@ -141,10 +143,16 @@ export async function startChatMachine(): Promise<ChatMachine> {
   };
 }
 
-function startChat(root: string, port: number, { flags, fast, noHangUp }: ChatLaunch): PtyChat {
-  const base = mkdtempSync(path.join(root, "machine-"));
+function startChat(
+  root: string,
+  port: number,
+  { flags, fast, after, noHangUp }: ChatLaunch,
+): PtyChat {
+  const base =
+    after === undefined ? mkdtempSync(path.join(root, "machine-")) : path.dirname(after.work);
   const work = path.join(base, "work");
-  for (const dir of ["home", "work", "brain", "tmp"]) mkdirSync(path.join(base, dir));
+  for (const dir of ["home", "work", "brain", "tmp"])
+    mkdirSync(path.join(base, dir), { recursive: true });
   const pidFile = path.join(base, "pid");
   const node = [process.execPath, "--no-warnings", "--import", pathToFileURL(TSX_LOADER).href];
   const entry = fast === true ? ["--input-type=module", "-e", FAST_ENTRY, "--"] : [ENTRY];

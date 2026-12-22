@@ -8,7 +8,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   exitWith,
   savedSessions,
-  sleep,
   startChatMachine,
   type ChatMachine,
 } from "./chat-pty.test-helper.js";

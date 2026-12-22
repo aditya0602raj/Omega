@@ -612,7 +612,7 @@ export async function tryRunFastChatTui(
   };
 
   // Runs before the chat's own listener (installTuiLifecycleCleanup in entry.tsx), and the first exit code given is the
-  // one that counts: it is the signal's, as on the other launch path, not the 0 of `/exit`.
+  // one that counts: it is the signal's own, not the 0 of `/exit`.
   const onSig = (signal: "SIGINT" | "SIGTERM"): void => {
     if (preparedRef !== undefined) {
       preparedRef.lifecycle.exitProcess(signal === "SIGTERM" ? 143 : 130);
