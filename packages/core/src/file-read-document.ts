@@ -74,7 +74,7 @@ export function documentFileReadResult(filePath: string, bytes: Uint8Array, requ
 // Declared last so the lines above keep their numbers (docs cite them).
 //
 // A paged read calls file_read once per window, and each call used to extract the whole document again: about
-// 50 ms for a 100-page text PDF and 260 ms for one with images, nine times to page through it. The extraction
+// 27 ms for a 100-page text PDF and 85 ms for one with images, nine times to page through it. The extraction
 // depends only on the bytes and the path (format by extension, path in messages), so its result is kept under that
 // pair: the path plus the sha256 of the bytes. A file that changed has different bytes and misses. A failed
 // extraction is not kept, so it throws again with the same message. The cache keeps the most recently used
@@ -84,7 +84,7 @@ export function documentFileReadResult(filePath: string, bytes: Uint8Array, requ
 import { createHash } from "node:crypto";
 
 const DOCUMENT_TEXT_CACHE_MAX_ENTRIES = 8;
-const DOCUMENT_TEXT_CACHE_MAX_CHARS = 8_000_000;
+const DOCUMENT_TEXT_CACHE_MAX_CHARS = 16_000_000; // DOCUMENT_TEXT_MAX_CHARS: the largest text extraction returns fits
 const documentTextCache = new Map<string, DocumentText>();
 let documentTextCacheChars = 0;
 

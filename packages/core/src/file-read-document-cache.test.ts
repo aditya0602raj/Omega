@@ -74,7 +74,7 @@ describe("documentFileReadResult extraction cache", () => {
   it("bounds the kept text by characters and never keeps a text over the budget", () => {
     extract.mockImplementation((_bytes, filePath) => ({
       format: "DOCX document",
-      text: bigText(filePath.includes("huge") ? 8_000_001 : 5_000_000),
+      text: bigText(filePath.includes("huge") ? 16_000_001 : 10_000_000),
       warnings: [],
     }));
     try {
