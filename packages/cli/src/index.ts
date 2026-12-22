@@ -219,20 +219,8 @@ if (!SKIP_CLI_MAIN && isMainModule()) {
 // do; Node printed an unhandled `write EPIPE` stack trace. Registered in the tick that calls `runMain()`, before
 // any of its writes can fail (a stream reports a write error on a later tick).
 if (isMainModule()) {
-  process.stdout.on("error", (error: NodeJS.ErrnoException) => {
-    if (error.code !== "EPIPE") {
-      throw error;
-    }
-    process.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
-  });
-  // stderr carries diagnostics, not the command's result. When its reader is gone (a parent that closed the pipe),
-  // the command still finishes and exits with its own code; Node crashed on the unhandled `write EPIPE` instead and
-  // exited 1. Later writes to the closed stream report nothing. Any other stream error still throws.
-  process.stderr.on("error", (error: NodeJS.ErrnoException) => {
-    if (error.code !== "EPIPE") {
-      throw error;
-    }
-  });
+  process.stdout.on("error", handleStdoutError); // the rules for each stream: closed-stdio.ts
+  process.stderr.on("error", handleStderrError);
 }
 
 /**
@@ -247,3 +235,5 @@ async function runAsTelemetryFlusher(): Promise<boolean> {
   await telemetryFlushChildMain();
   return true;
 }
+// Imported last (imports are hoisted) so the cited line numbers above keep their place. It imports nothing itself.
+import { handleStderrError, handleStdoutError } from "./closed-stdio.js";

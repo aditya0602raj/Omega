@@ -24,6 +24,7 @@ import {
   TUI_TERMINAL_BENCH_TURN_DIAGNOSTIC_SUFFIX,
   TUI_SIM_LIFECYCLE_DIAGNOSTIC_KIND,
 } from "./entry.js";
+import { handleStdoutError } from "../../closed-stdio.js";
 import type { ManagedTuiClient } from "./managed-controller.js";
 import {
   persistOnboardingDismissal,
@@ -524,6 +525,41 @@ describe("TUI terminal lifecycle cleanup", () => {
     finishShutdown();
     await vi.waitFor(() => expect(exits).toEqual([signal === "SIGTERM" ? 143 : 129]));
     expect(processRef.listenerCount(signal)).toBe(1);
+    lifecycle.dispose();
+  });
+
+  // A closed terminal fails the chat's writes and reads, often before the hang-up signal and sometimes without one. The
+  // entry point's stdout handler used to end the process on the first failed write, before the running turn was saved.
+  it.each(["write", "read"] as const)("finishes shutdown when a %s on the closed terminal fails", async (failed) => {
+    const input = Object.assign(new EventEmitter(), { isTTY: true });
+    const exits: number[] = [];
+    let finishShutdown = (): void => {};
+    let shutdowns = 0;
+    const lifecycle = installTuiLifecycleCleanup({
+      controller: { stop: () => {}, shutdown: () => { shutdowns += 1; return new Promise((resolve) => { finishShutdown = () => resolve({ ok: true }); }); } },
+      output: { write: () => {} },
+      input,
+      alternateScreen: false,
+      process: new EventEmitter(),
+      terminate: (code) => { exits.push(code); },
+    });
+    const gone = Object.assign(new Error("EIO"), { code: "EIO" });
+    const isTty = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
+    Object.defineProperty(process.stdout, "isTTY", { value: true, configurable: true });
+    try {
+      for (let i = 0; i < 3; i += 1) {
+        if (failed === "write") handleStdoutError(gone);
+        else input.emit("error", gone);
+      }
+    } finally {
+      if (isTty === undefined) Reflect.deleteProperty(process.stdout, "isTTY");
+      else Object.defineProperty(process.stdout, "isTTY", isTty);
+    }
+    expect(shutdowns).toBe(1);
+    expect(exits).toEqual([]);
+    finishShutdown();
+    await vi.waitFor(() => expect(exits).toEqual([129]));
+    expect(input.listenerCount("error")).toBe(0);
     lifecycle.dispose();
   });
 

@@ -12,6 +12,8 @@
  *    `OMEGA_ALLOW_INTRINSIC_MUTATION` is set (checked by `index.ts` before importing this module).
  */
 
+import { handleStderrError, handleStdoutError } from "./closed-stdio.js";
+
 const OVERRIDE_KEYS = [
   "constructor",
   "toString",
@@ -123,17 +125,8 @@ let closedStdioHandled = false;
 function handleClosedStdio(): void {
   if (closedStdioHandled) return;
   closedStdioHandled = true;
-  process.stdout.on("error", (error: NodeJS.ErrnoException) => {
-    if (error.code !== "EPIPE") {
-      throw error;
-    }
-    process.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
-  });
-  process.stderr.on("error", (error: NodeJS.ErrnoException) => {
-    if (error.code !== "EPIPE") {
-      throw error;
-    }
-  });
+  process.stdout.on("error", handleStdoutError);
+  process.stderr.on("error", handleStderrError);
 }
 
 /**

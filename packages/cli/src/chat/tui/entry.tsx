@@ -309,8 +309,8 @@ function writeTerminalRestore(output: TuiLifecycleOutput, sequence: string): voi
 }
 
 interface TuiLifecycleInput {
-  setRawMode?(mode: boolean): unknown;
-  pause?(): unknown;
+  readonly isTTY?: boolean; setRawMode?(mode: boolean): unknown;
+  pause?(): unknown; on?(event: "error", listener: (error: Error) => void): unknown; off?(event: "error", listener: (error: Error) => void): unknown;
 }
 
 export const TUI_SHUTDOWN_TIMEOUT_MS = 1_500;
@@ -415,9 +415,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
   let terminating = false;
   let shutdownPromise: Promise<void> | undefined;
   const shutdown = (): Promise<void> => {
-    if (shutdownPromise !== undefined) {
-      return shutdownPromise;
-    }
+    if (shutdownPromise !== undefined) return shutdownPromise;
     try {
       shutdownPromise = Promise.resolve(options.controller.shutdown?.()).then(
         () => undefined,
@@ -455,7 +453,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     for (const [signal, listener] of Object.entries(listeners) as Array<[TuiTerminationSignal, () => void]>) {
       processRef.removeListener(signal, listener);
     }
-    processRef.removeListener("exit", cleanup);
+    processRef.removeListener("exit", cleanup); releaseStdout(); options.input.off?.("error", inputFailed);
   };
   const terminate = (code: number): void => {
     if (terminating) return;
@@ -476,9 +474,11 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
   for (const [signal, listener] of Object.entries(listeners) as Array<[TuiTerminationSignal, () => void]>) {
     processRef.on(signal, listener); // not once: signal-exit (Ink) kills the process at once when its listener is the only one left
   }
-  // An uncaught exception skips every signal path but still emits `exit`; only synchronous work
-  // runs there, which is exactly what the terminal restore is.
-  processRef.once("exit", cleanup);
+  processRef.once("exit", cleanup); // also after an uncaught exception, which skips every signal path: only the synchronous restore runs there
+  // A closed terminal fails the next write or read, before its hang-up signal arrives or without one: it exits as SIGHUP does.
+  const releaseStdout = onStdoutClosed(() => terminate(129));
+  const inputFailed = (error: Error): void => { if (!isTerminalGone(options.input, error)) throw error; terminate(129); };
+  options.input.on?.("error", inputFailed);
   return {
     cleanup,
     shutdown,
@@ -1100,4 +1100,5 @@ import { chatProviderBackendId } from "../provider-catalog-data.js";
 import { authMenuOffers } from "./auth-menu-offers.js";
 import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
 import { launchMotionOverride, type MotionLevel } from "./motion.js";
+import { isTerminalGone, onStdoutClosed } from "../../closed-stdio.js";
 import { attachTerminalTitle, createTerminalTitle, silenceTerminalTitle, terminalTitleEnabled } from "./terminal-title.js";
