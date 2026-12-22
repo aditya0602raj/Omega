@@ -35,7 +35,7 @@
       "packages/cli/src/mcp-command.ts:577-584": [{ "text": "const entry = findMcpServerByName(readServers(file), name);", "sha": "4d29572452a3" }],
       "packages/cli/src/mcp-command.ts:577-599": [{ "text": "const entry = findMcpServerByName(readServers(file), name);", "sha": "0b31bded1bfc" }],
       "packages/cli/src/plugin-command.ts:290-307": [{ "text": "version: plugin.version,", "sha": "afc02375d6db" }],
-      "packages/cli/src/plugin-command.ts:661-666": [{ "text": "for (const result of results) out(`  ${result.status === \"ok\" ? \"ok      \" : `${result.status.padEnd(8)}`} ${result.id}  ${result.detail}\\n`);", "sha": "980520627d0b" }],
+      "packages/cli/src/plugin-command.ts:663-668": [{ "text": "for (const result of results) out(`  ${result.status === \"ok\" ? \"ok      \" : `${result.status.padEnd(8)}`} ${result.id}  ${result.detail}\\n`);", "sha": "980520627d0b" }],
       "packages/cli/src/trace-command.ts:39-44": [{ "text": "if (command === \"list\" || command === \"get\" || command === \"export\") {", "sha": "d866bd1ca684" }],
       "packages/cli/src/trace-command.ts:411-448": [{ "text": "async function traceInspect(command: \"list\" | \"get\" | \"export\", args: readonly string[], io: TraceCommandIo): Promise<number> {", "sha": "3127e3ae559f" }],
       "packages/cli/src/trace-command.ts:438-447": [{ "text": "try {", "sha": "4bb39df5f070" }],

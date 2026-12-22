@@ -4131,7 +4131,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/doctor/doctor-command.ts:518"
+        "packages/cli/src/doctor/doctor-command.ts:536"
       ],
       "named": [],
       "literals": []

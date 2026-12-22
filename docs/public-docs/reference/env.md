@@ -709,7 +709,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_DEEP_VERIFY` | `packages/cli/src/chat/verify-tree.ts:325` | `@omega/cli` |
 | `OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS` | `packages/core/src/context-overflow-guard.ts:606` | `@omega/core` |
 | `OMEGA_DIGITALOCEAN_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:389`, `packages/core/src/model-registry/builtin-providers.ts:385` | `@omega/cli`, `@omega/core` |
-| `OMEGA_DOCTOR_BROWSER_PROBE` | `packages/cli/src/doctor/doctor-command.ts:518` | `@omega/cli` |
+| `OMEGA_DOCTOR_BROWSER_PROBE` | `packages/cli/src/doctor/doctor-command.ts:536` | `@omega/cli` |
 | `OMEGA_EARLY_UNVERIFIED_CHECKPOINT_MS` | `packages/core/src/pid-budget-controller.ts:197`, `packages/core/src/pid-budget-controller.ts:200` | `@omega/core` |
 | `OMEGA_FILE_STORE_LOCK_TIMEOUT_MS` | `packages/core/src/file-store-lock.ts:28`; named at `packages/core/src/file-store-lock.ts:27` | `@omega/core` |
 | `OMEGA_FUSION_API_KEY` | `packages/core/src/clth-fusion.ts:163` | `@omega/core` |
