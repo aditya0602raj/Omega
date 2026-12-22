@@ -469,9 +469,7 @@ describe("the terminal rules a resize uses", () => {
   ])("%j: %s", (env, expected) => {
     expect(terminalOnResize(env)).toBe(expected);
     // Only an unnamed terminal is asked, and one that says it reads no escape sequences is not.
-    expect(shouldAskTerminalAttributes(env, true)).toBe(
-      expected === "unknown" && "TERM" in env,
-    );
+    expect(shouldAskTerminalAttributes(env, true)).toBe(expected === "unknown" && "TERM" in env);
     expect(shouldAskTerminalAttributes(env, false)).toBe(false);
   });
 
@@ -485,17 +483,20 @@ describe("the terminal rules a resize uses", () => {
     ["xterm.js", XTERM_JS, "rewraps"],
     ["Alacritty", "\u001b[?6c\u001b[>0;1302;1c", "rewraps"],
     ["one that answers only the first query", "\u001b[?62c", "unknown"],
-  ])("goes by the answer of a terminal that the environment does not name: %s", (_name, reply, expected) => {
-    try {
-      for (const part of reply.split(/(?=\u001b)/u)) noteTerminalReply(part);
-      expect(terminalOnResize({ TERM: "xterm-256color" })).toBe(expected);
-      expect(terminalOnResize({ TERM: "xterm-kitty" })).toBe("rewraps");
-      expect(terminalOnResize({ TERM: "linux" })).toBe("cuts");
-    } finally {
-      noteTerminalReply(undefined);
-    }
-    expect(terminalOnResize({ TERM: "xterm-256color" })).toBe("unknown");
-  });
+  ])(
+    "goes by the answer of a terminal that the environment does not name: %s",
+    (_name, reply, expected) => {
+      try {
+        for (const part of reply.split(/(?=\u001b)/u)) noteTerminalReply(part);
+        expect(terminalOnResize({ TERM: "xterm-256color" })).toBe(expected);
+        expect(terminalOnResize({ TERM: "xterm-kitty" })).toBe("rewraps");
+        expect(terminalOnResize({ TERM: "linux" })).toBe("cuts");
+      } finally {
+        noteTerminalReply(undefined);
+      }
+      expect(terminalOnResize({ TERM: "xterm-256color" })).toBe("unknown");
+    },
+  );
 
   it("reprints the banner only when it was printed narrow or cut", () => {
     expect(bannerNeedsReprint({ printed: 40, previous: 40, next: 100 }, true)).toBe(true);
