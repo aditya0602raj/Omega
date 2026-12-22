@@ -233,6 +233,10 @@ export interface PressureControllerOptions {
   readonly store?: DurableRunStore;
   /** Record that the operator trusted the workspace (default: undecided, which runs reduced). */
   readonly trusted?: boolean;
+  /** More chat arguments, such as `--session`. */
+  readonly args?: readonly string[];
+  /** Run in this folder (another fixture made it and removes it) instead of a new one. */
+  readonly workspaceRoot?: string;
 }
 
 /**
@@ -243,8 +247,9 @@ export interface PressureControllerOptions {
 export async function createPressureController(options: PressureControllerOptions): Promise<{
   controller: ChatTuiController;
   provider: ContextPressureProvider;
+  workspaceRoot: string;
 }> {
-  const workspaceRoot = await createGitTestWorkspace("omega-tui-settle-");
+  const workspaceRoot = options.workspaceRoot ?? await createGitTestWorkspace("omega-tui-settle-");
   const omegaHome = await mkdtemp(path.join(tmpdir(), "omega-tui-settle-home-"));
   vi.stubEnv("OMEGA_HOME", omegaHome);
   // A society turn opens the shared brain; OMEGA_BRAIN_DIR from the environment would take it outside this home.
@@ -259,7 +264,7 @@ export async function createPressureController(options: PressureControllerOption
       sessionStore: options.store ?? new InMemoryDurableRunStore(),
       workspace: workspaceRoot,
     },
-    args: [...(options.autoFold ? [] : ["--no-auto-compact"]), "--model", "gemini-3.5-flash", "--no-society-auto", "--max-retries", "0"],
+    args: [...(options.autoFold ? [] : ["--no-auto-compact"]), "--model", "gemini-3.5-flash", "--no-society-auto", "--max-retries", "0", ...(options.args ?? [])],
     workspaceRoot,
   });
   registerSettleCleanup(async () => {
@@ -268,7 +273,7 @@ export async function createPressureController(options: PressureControllerOption
     await rm(workspaceRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
     await rm(omegaHome, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
   });
-  return { controller, provider };
+  return { controller, provider, workspaceRoot };
 }
 
 export async function startPressureController(autoFold: boolean, store?: DurableRunStore): Promise<{

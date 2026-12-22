@@ -94,9 +94,10 @@ export interface TuiTurnQueue {
   readonly persistedState: () => TuiTurnQueuePersistedState;
   /**
    * Replace the queue from a validated session record. Invalid or oversized state is ignored.
-   * Restored items are held: they never drain on their own until /queue edit or /queue move.
+   * Restored items are held: they never drain on their own until /queue edit or /queue move. With
+   * `keepQueued` (startup), what this process already queued stays, behind the restored items and not held.
    */
-  readonly restore: (value: unknown) => number;
+  readonly restore: (value: unknown, options?: { readonly keepQueued?: boolean }) => number;
   /** Mirror the App's busy flag so snapshot.activeTurn/status stay honest for /queue. */
   readonly noteTurnActive: (active: boolean) => void;
   /** Subscribe to item changes (add/drain/pop/remove/edit/clear); returns unsubscribe. */
@@ -304,18 +305,13 @@ export function createTuiTurnQueue(): TuiTurnQueue {
         })
       };
     },
-    restore(value) {
+    restore(value, options) {
       const parsed = parsePersistedState(value);
-      if (parsed === undefined) {
-        if (items.length > 0) {
-          items.length = 0;
-          queuedPayloadBytes = 0;
-          displays.clear();
-          suppressDrainEcho.clear();
-          held.clear();
-          notify();
-        }
-        return 0;
+      const kept = (options?.keepQueued === true ? items : [])
+        .filter((item) => !held.has(item.id))
+        .map((item) => ({ item, display: displays.get(item.id), noEcho: suppressDrainEcho.has(item.id) }));
+      if (parsed === undefined && kept.length === items.length) {
+        return 0; // nothing to restore and nothing to drop
       }
       items.length = 0;
       queuedPayloadBytes = 0;
@@ -323,7 +319,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       suppressDrainEcho.clear();
       held.clear();
       let highestId = 0;
-      for (const persisted of parsed.items) {
+      for (const persisted of parsed?.items ?? []) {
         const item = buildTuiQueueItem(persisted.id, persisted.input);
         items.push(item);
         queuedPayloadBytes += utf8ByteLength(item.input);
@@ -336,11 +332,20 @@ export function createTuiTurnQueue(): TuiTurnQueue {
         }
         held.add(item.id);
       }
-      nextId = highestId < Number.MAX_SAFE_INTEGER ? highestId + 1 : 1;
-      if (parsed.items.length > 0 || value !== undefined) {
-        notify();
+      if (parsed !== undefined) {
+        nextId = highestId < Number.MAX_SAFE_INTEGER ? highestId + 1 : 1;
       }
-      return parsed.items.length;
+      // The restored items keep their ids. The kept ones get new ids, so no two items share one.
+      for (const { item, display, noEcho } of kept) {
+        const id = nextId;
+        nextId += 1;
+        items.push({ ...item, id });
+        queuedPayloadBytes += utf8ByteLength(item.input);
+        if (display !== undefined) displays.set(id, display);
+        if (noEcho) suppressDrainEcho.add(id);
+      }
+      notify();
+      return parsed?.items.length ?? 0;
     },
     noteTurnActive(active) {
       turnActive = active;

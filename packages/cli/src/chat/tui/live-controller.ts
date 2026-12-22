@@ -5883,10 +5883,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     queuePersisted = true;
     queuePersistenceWrite = persistTuiTurnQueue(queuePersistenceStore, queuePersistenceRecordId, state);
   };
-  const restorePersistedTurnQueue = (value: unknown): number => {
+  const restorePersistedTurnQueue = (value: unknown, options?: { readonly keepQueued?: boolean }): number => {
     const live = queuePersistenceStore === undefined ? undefined : liveChatSessionRef(queuePersistenceStore);
     if (live !== undefined) queuePersistenceRecordId = live.recordId;
-    const restored = turnQueue.restore(value);
+    const restored = turnQueue.restore(value, options);
     if (value !== undefined) queuePersisted = true;
     persistTurnQueue();
     return restored;
@@ -7492,7 +7492,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         sessionStore = session.sessionStore;
         queuePersistenceStore = session.sessionStore;
         queuePersistenceRecordId = session.sessionRecord.id;
-        const restoredQueueItems = restorePersistedTurnQueue(session.restoredTuiTurnQueue);
+        const restoredQueueItems = restorePersistedTurnQueue(session.restoredTuiTurnQueue, { keepQueued: true }); // lines sent while the chat started stay queued
         if (restoredQueueItems > 0) {
           // Restored work is held (turn-queue skips it on drain); it runs only once /queue edit or move releases it.
           inputHandlers.onMessage({ id: `sys-queue-restored-${createIdentifierSuffix()}`, role: "system", text: `${restoredQueueItems} queued prompt${restoredQueueItems === 1 ? "" : "s"} restored and held — review with /queue; /queue move <id> 1 or /queue edit <id> <text> sends one, /queue clear drops them.` });
@@ -8025,7 +8025,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           editActiveTurnQueueItem: (id, text) => turnQueue.edit(id, text),
           moveActiveTurnQueueItem: (id, position) => turnQueue.move(id, position),
           clearActiveTurnQueue: () => turnQueue.clear(),
-          restoreActiveTurnQueue: restorePersistedTurnQueue,
+          restoreActiveTurnQueue: (value) => restorePersistedTurnQueue(value),
           getModel: () => model, setModel: (next) => { model = next; }, requestedModel: { get: () => requestedModel, set: (next) => { requestedModel = next; } },
           autoModel: {
             get: () => autoModelMode,
