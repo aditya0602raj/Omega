@@ -1211,6 +1211,21 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
       expect((await c.vault.head(c.meta.artifactRef, c.tenant))?.recordIds).toEqual(["r1", "r2", "r3"]);
     });
 
+  for (const bos of ["a folder", "no folder"] as const)
+    it(`directories exchanged around the open of a tenant's folder, without /proc/self/fd (Bo has ${bos}): the call is refused, and works once they are back`, async () => {
+      seam.procOff = true;
+      const c = await twoCopies("roots");
+      if (bos === "no folder") rmSync(c.bos, { recursive: true });
+      const unused = await open(ana);
+      exchangeAround("open", ".", true);
+      const erase = () => unused.eraseArtifact(c.meta.artifactRef, c.tenant);
+      await expect(erase()).rejects.toMatchObject({ code: "MEM_STORE_FILE_REFUSED" });
+      expect(seam.hits).toBe(1);
+      expect(Object.keys(files(c.anas))).toHaveLength(2);
+      expect(await erase()).toBe(true);
+      expect(files(c.anas)).toEqual({});
+    });
+
   it("a root and a tenant folder that are links work as before, and a removed root is made again", async () => {
     const link = path.join(top, "vault");
     symlinkSync(ana, link);
