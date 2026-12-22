@@ -2116,7 +2116,7 @@ export const Composer = memo(function Composer({
                   ? `↑/↓ choose · ⇥ fill in · ${enterHint}${slashArgAll > slashArgMatches.length ? ` · ${slashArgMatches.length} of ${slashArgAll}` : ""} · esc dismiss`
                   : "↑/↓ select · ⇥/⏎ insert path · esc dismiss"
               : messageDraft !== undefined && value === messageDraft
-                ? `${value.trim().split(/\s+/)[0] ?? value} is not a command · ⏎ send this as a message · edit to change it`
+                ? value.trim().startsWith("/") ? `${value.trim().split(/\s+/)[0] ?? value} is not a command · ⏎ send this as a message · edit to change it` : "not sent: a key is in this message · ⏎ send it as it is · edit to take it out"
               : slashHintEntry !== undefined
                 ? `⏎ run command · keep typing args${attachmentsEnabled ? " · @ files" : ""} · esc dismiss`
                 : slashNoMatchToken !== undefined

@@ -710,7 +710,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // which is exact at the instant of the keypress; `input` stays the painted copy that render uses.
   // Same hook as the Composer's folded state (`live-state.ts`) — deliberately one answer, not two.
   const composerDraft = useComposerDraft({ subscribeToPaint: false, ...(initialDraft !== undefined ? { initialText: initialDraft } : {}) });
-  const setInput = composerDraft.replace;
+  const setInput = composerDraft.replace; const outgoingKeys = useOutgoingKeyCheck();
   const liveInput = composerDraft.read;
   const liveStreamStoreRef = useRef<LiveStreamStore | undefined>(undefined);
   if (liveStreamStoreRef.current === undefined) {
@@ -2778,14 +2778,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // footer was promising `⌃S steer now`. The disposition is the shared policy the footer reads.
       const draft = liveInput();
       const queued = draft.trim().length === 0 ? turnQueue.popLast() : undefined;
-      const display = draft.trim().length > 0 ? draft : queued;
-      if (display === undefined || display.trim().length === 0) {
+      const display = maskOutgoingKeys(draft.trim().length > 0 ? draft : queued ?? "");
+      if (display.trim().length === 0) {
         dispatch({ type: "system", text: formatSteerEmptyNotice() });
         return;
       }
       const payload = draft.trim().length > 0
         ? expandPastePlaceholders(draft, composerDraft.pastes()).text
-        : display;
+        : queued ?? display; if (queued === undefined && outgoingKeys.holds(payload)) { dispatch({ type: "system", text: OUTGOING_KEY_HELD_LINE }); return; }
       const disposition = resolveSteerDisposition({
         busy: state.status.busy,
         modelTurnSteerable: steerController.canSteerNow?.() ?? true,
@@ -2985,9 +2985,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       pendingMcpBridgeRef.current = undefined;
       dispatch({ type: "system", text: `(bridge offer dismissed — /mcp reconnect ${offer.name} bridges "${offer.name}" later)` });
     }
-    if (line.length === 0) {
-      return;
-    }
+    if (line.length === 0) return;
+    const wholeMessage = expandPastePlaceholders(line, composerDraft.pastes()).text; // a key pasted by mistake is asked about first
+    if (lineReachesModel(line, options.asMessage === true) && outgoingKeys.holds(wholeMessage)) { setMessageDraft(submittedDraft); setInput(submittedDraft); dispatch({ type: "system", text: OUTGOING_KEY_HELD_LINE }); return; }
     // W1-13 — swap the composer's atomic paste tokens back to their real payloads: what RUNS and
     // what the durable history REMEMBERS is the full paste (so the token's "sent in full" is true and
     // recall works across sessions); the transcript echo and this session's ↑ keep the short token so
@@ -2999,7 +2999,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // A model turn for `text` (echo) carrying `payload`. Enter while busy always queues. Immediate
     // course correction is explicit via Ctrl+S or `/steer`, so a side question can never silently
     // replace the active objective.
-    const sendAsMessage = (echo: string, payload: string): void => {
+    const sendAsMessage = (typed: string, payload: string, echo = maskOutgoingKeys(typed)): void => {
       if (state.status.busy) {
         const queued = turnQueue.add(payload, echo);
         if (!queued.accepted) {
@@ -5660,7 +5660,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   active-turn queue (the ids are the ones /queue manages). */}
               {queuedItems.slice(0, 4).map((q, i) => (
                 <Text key={q.id} color={theme.muted}>
-                  ⏳ {i + 1}. {q.preview.length > Math.max(24, cols - 10) ? q.preview.slice(0, Math.max(21, cols - 13)) + "…" : q.preview}
+                  ⏳ {i + 1}. {((preview) => preview.length > Math.max(24, cols - 10) ? preview.slice(0, Math.max(21, cols - 13)) + "…" : preview)(maskOutgoingKeys(q.preview))}
                 </Text>
               ))}
               <Text color={theme.muted}>   {formatQueuePreviewFooter(queuedItems.length, Math.min(4, queuedItems.length), steerController?.canSteerNow?.() ?? true)}</Text>
@@ -5788,6 +5788,7 @@ import { PendingLoginLine } from "./components/PendingLoginLine.js";
 // Imported last for the same reason: the live activity line, its settled summary and the background tray.
 import { BackgroundTray } from "./components/BackgroundTray.js";
 import { useLiveActivity } from "./use-live-activity.js";
+import { OUTGOING_KEY_HELD_LINE, lineReachesModel, maskOutgoingKeys, useOutgoingKeyCheck } from "./outgoing-key-check.js";
 
 /** `/model refresh` or `/models refresh`: the picker query is the one word `refresh` (any case). */
 function isModelListRefreshQuery(query: string | undefined): boolean {
