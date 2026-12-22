@@ -93,7 +93,7 @@ The run's time limit closes an open card too, unanswered. At the end card that a
 
 Standard input and standard error must both be a terminal. In a script or a CI job, where nobody can answer, `--member-copies` is refused (exit 2) and nothing runs.
 
-When you refused some writes and approved others, the status line says how many were refused. A run that applied some files and left others in conflict exits 1, and so does one that could not apply all the approved files, such as when the disk fills up, a folder is read-only or you changed a file meanwhile. `terminatedBy` says how many of each.
+When you refused some writes and approved others, the status line says how many were refused. A run that applied some files and left others in conflict exits 1, and so does one that could not apply all the approved files, such as when the disk fills up, a folder is read-only, you changed a file meanwhile or a member's change could not be merged into the staged copy. `terminatedBy` says how many of each.
 
 A run whose members proposed changes and applied none exits 1, with `deliverable: false` and a `terminatedBy` that says why: the writes were refused or failed, or you denied the card at the end. A refused command counts as a proposed change, because a command can write files. A run whose members proposed no change, such as one that only answers a question, exits 0 when it delivers its result, as it does without `--member-copies`.
 

@@ -702,8 +702,10 @@ function withMemberCopiesOutcome(ran: RouteOutcome, watch: MemberCopiesWatch, in
   const text = ran.text.includes(settled.status) ? ran.text.replace(settled.status, () => memberCopies.status) : withSocietyMemberCopiesStatus(ran.text, memberCopies);
   const conflicts = new Set(memberCopies.conflicts.map((conflict) => conflict.path)).size;
   const vague = /^(?:the team stopped early \()?(?:failed|partial)?\)?$/u.test(ran.stopReason ?? reasonInText(ran.text) ?? "");
-  // Approved work that is not in the directory: a run that applied the rest did not deliver all of it.
-  const missed = memberCopies.applied.length > 0 ? new Set([...memberCopies.heldBack, ...(memberCopies.notApplied ?? []).map((failure) => failure.path)]).size : 0;
+  // Work that is not in the directory: a run that applied the rest did not deliver all of it. A staged copy that was
+  // kept whole (a deny, the limit) has its own reason.
+  const missed = memberCopies.applied.length > 0 || memberCopies.kept === undefined
+    ? new Set([...memberCopies.heldBack, ...[...(memberCopies.notApplied ?? []), ...(memberCopies.leftOut ?? [])].map((failure) => failure.path)]).size : 0;
   if (!interrupted && ran.timeLimit !== true && (ran.deliverable ? missed > 0 : conflicts + missed > 0 && vague)) {
     const left = [...(conflicts > 0 ? [`${files(conflicts)} had conflicts and ${conflicts === 1 ? "was" : "were"} left as in your tree`] : []), ...(missed > 0 ? [`${files(missed)} could not be applied`] : [])].join(", and ");
     return { ...ran, text, memberCopies, deliverable: false, copiesStopReason: true, stopReason: memberCopies.applied.length > 0

@@ -583,11 +583,42 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
       expect(at.cards.filter(isEndCard)).toHaveLength(0);
       expect(code).toBe(1);
       expect(report.deliverable).toBe(false);
+      expect(report.terminatedBy).toBe(
+        "nothing was applied to this directory: 1 file could not be applied",
+      );
       expect(report.memberCopies.status).toMatch(
         /A change in \d+ member cop(?:y|ies) could not be merged/u,
       );
       expect(report.memberCopies.status).not.toContain("No file changed");
       expect(await filesIn()).toEqual(["keep.txt"]);
+    },
+  );
+  it.each(["fixed", "tree"])(
+    "a change left out of the merge counts as not applied (--route %s)",
+    async (route) => {
+      mkdirSync(path.join(workspace, "docs"));
+      writeFileSync(path.join(workspace, "docs", "old.txt"), "old\n");
+      const { code, report } = await run(
+        membersThatCall({
+          alpha: [
+            { name: "shell", arguments: { command: "rm -r docs && ln -s keep.txt docs" } },
+            write("alpha.txt", "alpha\n"),
+          ],
+          beta: [write("docs/new.txt", "new\n"), write("beta.txt", "beta\n")],
+        }),
+        terminal(() => "o"),
+        ["--route", route],
+      );
+      expect(report.memberCopies.applied).toEqual(
+        expect.arrayContaining(["alpha.txt", "beta.txt"]),
+      );
+      expect(report.memberCopies.applied).not.toContain("docs/new.txt");
+      expect(report.memberCopies.status).toContain("docs/new.txt");
+      expect(report).toMatchObject({
+        deliverable: false,
+        terminatedBy: `applied ${report.memberCopies.applied.length} files, but 1 file could not be applied`,
+      });
+      expect(code).toBe(1);
     },
   );
   it.each([
