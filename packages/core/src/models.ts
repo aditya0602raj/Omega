@@ -1159,7 +1159,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       throw new TypeError(`Model provider ${options.id} does not take mcpServers: remote MCP servers need the Responses API.`);
     }
     this.options = withHiddenSecretFields(options, ["apiKey"]);
-    if (options.keepsTurnHints === true) {
+    if (options.keepsTurnHints === true || (options.keepsTurnHints !== false && openRouterAnthropicCacheDefaultRoute(options))) {
       Object.defineProperty(this, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
     }
     declareToolWireAliasRoute(this, "chat", chatToolAliasRules);
@@ -10563,4 +10563,20 @@ async function* readChatCompletionsSseData(
     }
     throw caught;
   }
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * True for a Chat Completions provider whose requests get the OpenRouter Anthropic prompt-cache default
+ * (`withOpenRouterCacheBreakpoints`): `https://openrouter.ai/api/v1`, an `anthropic/*` model with only `anthropic/*`
+ * fallbacks, and no preset or Auto Router, which can choose other models. Such a provider keeps turn hints, as
+ * AnthropicMessagesProvider does while prompt caching is on, so a hint stays where it was shown and the history after it
+ * stays cached.
+ */
+function openRouterAnthropicCacheDefaultRoute(options: ChatCompletionsCompatibleOptions): boolean {
+  if (!Object.hasOwn(options, "baseUrl") || options.baseUrl.replace(/\/$/, "") !== "https://openrouter.ai/api/v1") return false;
+  const routing: unknown = ownField(options, "openRouter");
+  if (isObject(routing) && (ownField(routing, "preset") !== undefined || ownField(routing, "autoRouter") !== undefined)) return false;
+  const fallbacks = isObject(routing) ? ownField(routing, "models") : undefined;
+  return [options.model, ...(Array.isArray(fallbacks) ? fallbacks : [])].every((id) => typeof id === "string" && id.startsWith("anthropic/"));
 }

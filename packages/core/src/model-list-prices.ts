@@ -80,7 +80,7 @@ function entry(
   row: string,
   builtIn = true
 ): OmegaModelListPrice {
-  return Object.freeze({ ids: Object.freeze([...ids]), price: Object.freeze({ ...price }), source: Object.freeze({ ...source, row }), builtIn });
+  return Object.freeze({ ids: Object.freeze([...ids]), price: Object.freeze({ ...price, ...openRouterAnthropicCacheWrite(ids, price) }), source: Object.freeze({ ...source, row }), builtIn });
 }
 
 /** Both prefixes Omega accepts for an Anthropic model. */
@@ -280,4 +280,17 @@ export function modelListPrice(providerId: string): OmegaModelPrice | undefined 
     if (listed.ids.some((id) => wanted.includes(id.toLowerCase()))) return listed.price;
   }
   return undefined;
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * The cache-write rate of an `openrouter:anthropic/*` entry, which OpenRouter's catalog does not print: Anthropic's own
+ * 5-minute write rate, 1.25 times input, the rate OpenRouter bills an Anthropic cache write at. The OpenRouter route marks
+ * Anthropic requests with `{ type: "ephemeral" }` (the 5-minute cache) by default, so a spend budget reserves and settles
+ * cache writes at this rate and `omega chat` prices them with it. `model-list-prices.test.ts` checks it against the rate
+ * Anthropic's page prints for the same model. Any other entry, or one that carries its own write rate, gets none.
+ */
+function openRouterAnthropicCacheWrite(ids: readonly string[], price: OmegaModelPrice): Pick<OmegaModelPrice, "cacheWritePerMillionUsd"> {
+  if (price.cacheWritePerMillionUsd !== undefined || !ids.every((id) => id.startsWith("openrouter:anthropic/"))) return {};
+  return { cacheWritePerMillionUsd: price.inputPerMillionUsd * 1.25 };
 }

@@ -105,11 +105,11 @@ export function withOpenRouterCacheBreakpoints(postUrl: string, request: ModelRe
   }
 
   const points = promptCacheBreakpoints(request) ?? (lastMessageOnly ? undefined : openRouterAnthropicDefaultBreakpoints(request));
-  if (!points?.length) return body;
+  if (!points?.length || presetSkipsDefault(request, body)) return body;
   const agent = Object.hasOwn(request, "agent") ? ownField(request, "agent") : undefined;
   if (agent && ownField(agent, "promptCaching") === false) return body;
   if (Array.isArray(body.messages)) {
-    if (!lastMessageOnly && points.includes("system")) markLastText(body.messages, true);
+    if (!lastMessageOnly && points.includes("system")) markSystemBreakpoint(body.messages, promptCacheBreakpoints(request) === undefined);
     if (points.includes("lastMessage")) markLastText(body.messages, false);
   }
   if (!lastMessageOnly && points.includes("tools") && Object.hasOwn(body, "tools") && Array.isArray(body.tools)) {
@@ -186,4 +186,24 @@ export function chatCompletionsPromptCacheKeyField(
 function openRouterAnthropicDefaultBreakpoints(request: ModelRequest): NonNullable<ModelRequest["promptCache"]>["breakpoints"] {
   const agentLoop = request.messages.some((message) => message.role === "assistant") || (request.tools?.length ?? 0) > 0;
   return agentLoop ? ["system", "tools", "lastMessage"] : undefined;
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/** An OpenRouter preset (`body.preset`) can choose models other than the ones on the wire: no default under one. */
+function presetSkipsDefault(request: ModelRequest, body: JsonObject): boolean {
+  return Object.hasOwn(body, "preset") && body.preset !== undefined && promptCacheBreakpoints(request) === undefined;
+}
+
+/**
+ * Places the `system` breakpoint. A caller's own list marks the last system text. The default marks the last text of
+ * the leading system messages, the stable instructions, as the native provider marks its system prompt: a system
+ * message the runtime adds later in the conversation (a turn hint, such as the budget warning) never takes the marker,
+ * so the cached prefix up to the instructions holds from one request to the next.
+ */
+function markSystemBreakpoint(messages: JsonValue[], defaulted: boolean): void {
+  if (!defaulted) return markLastText(messages, true);
+  const first = messages.findIndex((message) => !wireObject(message) || message.role !== "system");
+  const leading = messages.slice(0, first === -1 ? messages.length : first);
+  markLastText(leading, true);
+  messages.splice(0, leading.length, ...leading);
 }
