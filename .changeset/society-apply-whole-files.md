@@ -7,6 +7,8 @@ A file that becomes a folder is moved aside first. If the folder cannot take its
 A member's file is read once, as the regular file that was listed and never past its listed size. Anything else found at its path is left out and named, and the rest is still applied.
 Fixed: files are applied only when their folder is still part of the project.
 
+A path that already holds the member's version counts as applied; before, it was reported as changed by you.
+
 A path that cannot be applied is now reported with its own reason, such as `no space left on device` or `permission denied`. Before, the status line said it had changed in your tree.
 A run's copies are removed after the apply also when a member left a read-only folder in one. A folder that still cannot be removed is named in the status line; before, the run said that nothing was applied.
 Added: `mergeSocietyWorkDirectoryCopies` takes `expected` on a copy, the snapshot of what was shown for approval, and does not merge a copy that holds anything else. With `dryRun` it changes nothing and returns what a merge would bring in, hold back and fail on.

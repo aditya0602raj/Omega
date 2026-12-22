@@ -8,8 +8,8 @@
  * with the snapshot, and each path that one member changed, or that every member who touched it changed the same
  * way, is brought into the work directory. A path members changed differently is a conflict: the work directory
  * keeps the bytes it had when the wave started, and each member's version is saved where a reader can find it. A
- * path the work directory itself changed during the wave is held back the same way, and so is every path under a
- * held-back path. A merge never writes through a symbolic link, and replaces a path only by a rename once its new version is whole.
+ * path the work directory itself changed during the wave is held back the same way, unless it already holds the
+ * members' version, and so is every path under a held-back path. A merge never writes through a symbolic link, and replaces a path only by a rename once its new version is whole.
  *
  * In a git repository (a `.git` at the top of the work directory) each copy is the member's own detached git worktree
  * (`git worktree add --detach --no-checkout`) at the work directory's HEAD, filled with the work directory's files as
@@ -1137,8 +1137,13 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
     let source: FileHandle | undefined;
     try {
       // The work directory itself must still hold what it held at the wave's start.
-      if (!sameEntry(await readEntry(under(root, path)), snapshot.entries.get(path))) {
-        hold(path, changes, true);
+      const current = await readEntry(under(root, path));
+      if (!sameEntry(current, snapshot.entries.get(path))) {
+        // The same change made there too leaves nothing to bring in.
+        const there = sameEntry(current, first.after)
+          && (current === undefined || (await ensureRealParents(root, path, false).catch(() => false)));
+        if (there) for (const change of changes) push(merged, change.member, { path, change: change.change });
+        else hold(path, changes, true);
         continue;
       }
       // A version that points into its member's copy would point nowhere once the copy is removed.

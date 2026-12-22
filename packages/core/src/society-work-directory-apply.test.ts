@@ -499,6 +499,46 @@ describe.skipIf(process.getuid?.() === 0)("a dry run", () => {
   });
 });
 
+describe("a path that already holds the member's version", () => {
+  it("counts as merged, not as a conflict", async () => {
+    mkdirSync(join(work, "old"));
+    writeFileSync(join(work, "old", "gone.txt"), "gone\n");
+    writeFileSync(join(work, "mine.txt"), "mine\n");
+    const edit = (root: string): void => {
+      writeFileSync(join(root, "a.txt"), "the new version\n");
+      mkdirSync(join(root, "new"));
+      writeFileSync(join(root, "new", "b.txt"), "new\n");
+      rmSync(join(root, "old"), { recursive: true });
+    };
+    const outcome = await merge((copy) => {
+      edit(copy);
+      writeFileSync(join(copy, "mine.txt"), "the member's\n");
+      edit(work);
+      writeFileSync(join(work, "mine.txt"), "my edit\n");
+    });
+    expect(outcome.merged.map((change) => change.path)).toEqual([
+      "a.txt",
+      "new",
+      "new/b.txt",
+      "old",
+      "old/gone.txt",
+    ]);
+    expect(outcome.conflicts.map((conflict) => conflict.path)).toEqual(["mine.txt"]);
+    expect(read("mine.txt")).toBe("my edit\n");
+  });
+  it.skipIf(process.platform === "win32")("does not count through a link", async () => {
+    mkdirSync(join(work, "p"));
+    const outcome = await merge((copy) => {
+      writeFileSync(join(copy, "p", "b.txt"), "new\n");
+      mkdirSync(join(base, "outside"));
+      writeFileSync(join(base, "outside", "b.txt"), "new\n");
+      rmSync(join(work, "p"), { recursive: true });
+      symlinkSync(join(base, "outside"), join(work, "p"));
+    });
+    expect(outcome.merged).toEqual([]);
+    expect(outcome.conflicts.map((conflict) => conflict.path)).toEqual(["p/b.txt"]);
+  });
+});
 describe("a folder that is no longer part of the work directory", () => {
   it.skipIf(process.platform === "win32").each([
     ["a new file", undefined],

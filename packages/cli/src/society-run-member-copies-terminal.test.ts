@@ -319,6 +319,22 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
       expect(code).toBe(1);
     },
   );
+  it("a file you changed the same way yourself is not missing", async () => {
+    const at = terminal((card) => {
+      if (isEndCard(card)) writeFileSync(path.join(workspace, "beta.txt"), "beta\n");
+      return "o";
+    });
+    const { code, report } = await run(
+      membersThatCall({
+        alpha: [write("alpha.txt", "alpha\n")],
+        beta: [write("beta.txt", "beta\n")],
+      }),
+      at,
+    );
+    expect(report.memberCopies.applied).toEqual(["alpha.txt", "beta.txt"]);
+    expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
+    expect(code).toBe(0);
+  });
   it("applies nothing when the staged copy changed while the end card was open", async () => {
     const at = terminal((card) => {
       if (isEndCard(card)) {
