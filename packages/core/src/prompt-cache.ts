@@ -105,7 +105,7 @@ export function withOpenRouterCacheBreakpoints(postUrl: string, request: ModelRe
   }
 
   const points = promptCacheBreakpoints(request) ?? (lastMessageOnly ? undefined : openRouterAnthropicDefaultBreakpoints(request));
-  if (!points?.length || (!anthropicDefault && promptCacheBreakpoints(request) === undefined)) return body;
+  if (!points?.length || (promptCacheBreakpoints(request) === undefined && (!anthropicDefault || presetOnWire(body)))) return body;
   const agent = Object.hasOwn(request, "agent") ? ownField(request, "agent") : undefined;
   if (agent && ownField(agent, "promptCaching") === false) return body;
   if (Array.isArray(body.messages)) {
@@ -200,4 +200,15 @@ function markSystemBreakpoint(messages: JsonValue[], defaulted: boolean): void {
   const leading = messages.slice(0, first === -1 ? messages.length : first);
   markLastText(leading, true);
   messages.splice(0, leading.length, ...leading);
+}
+
+/**
+ * True when a preset is on the wire: `body.preset`, or an `@preset/` model such as
+ * `anthropic/claude-sonnet-4.5@preset/team`. A preset can choose models other than the ones on the wire, so the default
+ * never marks such a body, even from a provider built for it (its `openRouter` options can change after it is built).
+ */
+function presetOnWire(body: JsonObject): boolean {
+  const models = Object.hasOwn(body, "models") && Array.isArray(body.models) ? body.models : [];
+  return (Object.hasOwn(body, "preset") && body.preset !== undefined)
+    || [body.model, ...models].some((id) => typeof id === "string" && id.includes("@preset/"));
 }

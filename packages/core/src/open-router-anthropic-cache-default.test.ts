@@ -299,6 +299,27 @@ describe("openrouter: Anthropic prompt-cache default", () => {
     expect(provider.cacheWriteTtl).toBeUndefined();
   });
 
+  it("sends no default markers once a preset is added to the options after the provider is built", async () => {
+    const sent: string[] = [];
+    const openRouter: { preset?: string } = {};
+    const provider = createProviderFromModel(`openrouter:${anthropic}`, {
+      apiKey: "placeholder",
+      env: {},
+      retry: false,
+      openRouter,
+      fetch: async (_url, init) => {
+        sent.push(String(init?.body));
+        return Response.json({ choices: [{ message: { content: "done" } }] });
+      },
+    });
+    await provider.generate(request(anthropic));
+    openRouter.preset = "team-default";
+    await provider.generate(request(anthropic));
+    expect(markers(JSON.parse(sent[0]!) as Record<string, unknown>)).toBe(3);
+    expect((JSON.parse(sent[1]!) as { preset: unknown }).preset).toBe("@preset/team-default");
+    expect(sent[1]).not.toContain("cache_control");
+  });
+
   it.each(["https://OpenRouter.ai/api/v1", "https://openrouter.ai:443/api/v1"])(
     "gives no default to another spelling of the OpenRouter URL (%s), and declares no write lifetime",
     async (baseUrl) => {
