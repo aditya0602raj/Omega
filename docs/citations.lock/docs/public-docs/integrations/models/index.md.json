@@ -13,6 +13,7 @@
       "packages/core/src/model-list-prices.test.ts:52-209": [{ "text": "describe(\"vendor list prices match the pinned snapshot of each vendor's price page\", () => {", "sha": "ca35f4d635a6" }],
       "packages/core/src/model-list-prices.ts:105-260": [{ "text": "/**", "sha": "97fb672fe8f0" }],
       "packages/core/src/model-list-prices.ts:264-283": [{ "text": "/**", "sha": "64328d5f5f2f" }],
+      "packages/core/src/model-list-prices.ts:295-298": [{ "text": "function openRouterAnthropicCacheWrite(ids: readonly string[], price: OmegaModelPrice): Pick<OmegaModelPrice, \"cacheWritePerMillionUsd\"> {", "sha": "0ec9bca61e77" }],
       "packages/core/src/model-registry/builtin-models.ts:140-189": [{ "text": "export const BUILTIN_MODELS: readonly ModelDescriptor[] = Object.freeze([", "sha": "c94b13315f1b" }],
       "packages/core/src/model-registry/builtin-providers.ts:36-572": [{ "text": "const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [", "sha": "9b05a3495116" }],
       "packages/core/src/model-registry/transport-flags.ts:82-89": [{ "text": "export function openAiApiSupportsOriginalImageDetail(model: string): boolean {", "sha": "443717134365" }],
