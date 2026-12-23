@@ -6626,7 +6626,7 @@ export class OmegaRuntime {
                 role: "system",
                 content:
                   "Tool call rejected: final-response turns do not execute tools, and the provider returned " +
-                  "nothing. Ignore any earlier instruction to call a tool first. Write the final answer now, " +
+                  "nothing. Do not call a tool first, even if an earlier instruction says to. Write the final answer now, " +
                   "as plain text, from the evidence already in this conversation."
               });
               await onTurnCommitted?.(
