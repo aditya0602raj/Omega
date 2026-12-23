@@ -56,7 +56,7 @@ export function separateFlagValues(args: readonly string[]): readonly string[] {
   return [
     ...flags.flatMap((token) => {
       const joined = joinedFlagValue(flags, token);
-      if (joined === undefined) return [token];
+      if (joined === undefined) return isBlankContinue(token) ? [] : [token];
       if (joined.twice || flagValueLeftOut(joined) !== undefined) return [];
       return joined.flag === "--session" ? [token] : [joined.flag, joined.value];
     }),
@@ -215,8 +215,9 @@ export function splitBackendAndModelFlags(args: readonly string[]): readonly str
 interface JoinedFlagValue { readonly flag: string; readonly value: string; /** Two words give the flag too, and they win. */ readonly twice: boolean }
 
 /**
- * Flags chat accepted and ignored in the joined form up to 1.9, so `--max-turns=--json` ran. Every other flag was read or
- * refused in that form: `chatLaunchError` still refuses a value of theirs that starts with `--`. A new flag stays off this list.
+ * Flags a script's chat accepted and ignored in the joined form up to 1.9, so `--max-turns=--json` ran. Every other flag was read or
+ * refused in that form, so a value of theirs that starts with `-` stays as typed: as a word of its own some readers skip it,
+ * and `--sandbox-network=-1` would protect nothing instead of being refused. A new flag stays off this list.
  */
 const JOINED_IGNORED_BEFORE: ReadonlySet<string> = new Set([
   "--backend", "--model", "--session", "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store",
@@ -226,12 +227,12 @@ const JOINED_IGNORED_BEFORE: ReadonlySet<string> = new Set([
   "--effort", "--reasoning-effort", "--context-window", "--max-output-tokens",
 ]);
 
-/** The flag and value of a `--flag=value` token, or undefined when it stays as typed: an empty value, or a flag 1.9 did not ignore with a refused value or given twice. */
+/** The flag and value of a `--flag=value` token, or undefined when it stays as typed: an empty value, or a flag 1.9 did not ignore, given twice or with a value that starts with `-`. */
 function joinedFlagValue(flags: readonly string[], token: string): JoinedFlagValue | undefined {
   const match = /^(--[a-z-]+)=(.*\S.*)$/su.exec(token);
   if (match === null || !chatLaunchFlagTakesValue(match[1]!, CHAT_TUI_VALUE_FLAGS)) return undefined;
   const joined = { flag: match[1]!, value: match[2]!, twice: flags.includes(match[1]!) };
-  return !JOINED_IGNORED_BEFORE.has(joined.flag) && (joined.twice || joined.value.startsWith("--")) ? undefined : joined;
+  return !JOINED_IGNORED_BEFORE.has(joined.flag) && (joined.twice || joined.value.startsWith("-")) ? undefined : joined;
 }
 
 const isWhole = (value: string): boolean => Number.isSafeInteger(Number(value)) && Number(value) >= 1;
@@ -284,7 +285,7 @@ const JOINED_VALUE_RULES = new Map<string, readonly [usable: (value: string) => 
 
 function flagValueLeftOut(joined: JoinedFlagValue): { readonly why: string; readonly form: string } | undefined {
   const rule = JOINED_VALUE_RULES.get(joined.flag);
-  if (joined.value.startsWith("--")) return { why: "its value reads as another flag", form: `${joined.flag}${rule?.[2] ?? "=<value>"}` };
+  if (joined.value.startsWith("-")) return { why: "its value reads as another flag", form: `${joined.flag}${rule?.[2] ?? "=<value>"}` };
   return rule === undefined || rule[0](joined.value) ? undefined : { why: rule[1], form: `${joined.flag}${rule[2]}` };
 }
 
@@ -295,6 +296,7 @@ function flagValueLeftOut(joined: JoinedFlagValue): { readonly why: string; read
 export function flagsLeftOutLines(args: readonly string[], workspace: string): readonly string[] {
   const { flags } = splitAtPromptText(args);
   return flags.flatMap((token) => {
+    if (isBlankContinue(token)) return ["omega chat: --continue=<title> was left out: its title is empty. Write --continue for the last session.\n"];
     const name = token.slice(0, Math.max(token.indexOf("="), 0));
     if (CHAT_TUI_BOOL_FLAGS.includes(name) && name !== "--continue" && !flags.includes(name)) {
       return regExpTest(/=(?:false|0|no|off)$/iu, token) ? [] : [`omega chat: ${name}=<value> is not on: this flag takes no value. Write ${name}.\n`];
@@ -305,6 +307,11 @@ export function flagsLeftOutLines(args: readonly string[], workspace: string): r
     const folder = name === "--workspace" ? ` This chat works in ${workspace}.` : "";
     return [`omega chat: ${name}=<value> was left out: ${left.why}.${folder} Write ${left.form}.\n`];
   });
+}
+
+/** `--continue=` with no title, which up to 1.9 did not open the last session as `--continue` does. */
+function isBlankContinue(token: string): boolean {
+  return token.startsWith("--continue=") && token.trim() === "--continue=";
 }
 
 /** `--session=<id>` out of the arguments, and whether `--continue=<title>` is there: chat uses each only when it names a saved session. */

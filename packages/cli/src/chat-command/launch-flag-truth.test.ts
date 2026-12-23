@@ -195,6 +195,19 @@ describe("flags only omega code-worker reads are refused by omega chat, naming t
     }
   }, 60_000);
 
+  it("a protecting flag with a value that starts with - is refused, not skipped", async () => {
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      for (const flag of ["--sandbox-network=-1", "--permission-profile=-1", "--sandbox-egress-allowlist=-1"]) {
+        const result = await launch(["--backend=echo", flag, "hello"]);
+        expect(result.code, `${flag}: ${result.text}`).not.toBe(0);
+        expect(result.text).not.toContain("Echo: hello");
+      }
+    } finally {
+      err.mockRestore();
+    }
+  }, 30_000);
+
   it("a --flag=value the chat cannot use is left out with one stderr line, and the run ends as without it", async () => {
     const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {

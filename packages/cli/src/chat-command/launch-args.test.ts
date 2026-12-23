@@ -118,14 +118,27 @@ describe("separateFlagValues", () => {
     expect(flagsLeftOutLines(["--workspace=/other"], "/here")[0]).toContain("This chat works in /here. Write --workspace <dir>.");
   });
 
-  it("takes out a value that starts with -- where 1.9 ignored the joined form, and leaves the others to be refused", () => {
+  it("takes out a value that starts with - where 1.9 ignored the joined form, and leaves the others to their readers", () => {
     for (const flag of ["--max-turns", "--model", "--session", "--trust-directory", "--workspace"]) {
-      expect(separateFlagValues([`${flag}=--json`, "hi"]), flag).toEqual(["hi"]);
-      expect(flagsLeftOutLines([`${flag}=--json`], "/here")[0], flag).toContain(`omega chat: ${flag}=<value> was left out: its value reads as another flag.`);
+      for (const value of ["--json", "-1"]) {
+        expect(separateFlagValues([`${flag}=${value}`, "hi"]), flag).toEqual(["hi"]);
+        expect(flagsLeftOutLines([`${flag}=${value}`], "/here")[0], flag).toContain(`omega chat: ${flag}=<value> was left out: its value reads as another flag.`);
+      }
     }
+    for (const flag of ["--sandbox-network", "--permission-profile", "--sandbox-egress-allowlist", "--user", "--timeout"]) {
+      expect(separateFlagValues([`${flag}=-1`]), flag).toEqual([`${flag}=-1`]);
+    }
+    expect(chatLaunchError(["--user=--json"], {})).toBeUndefined(); // 1.9 ran it for a user of that name
     for (const flag of ["--sandbox-network", "--permission-profile", "--max-budget-usd", "--worktree", "--verify-gate", "--from", "--timeout"]) {
       expect(separateFlagValues([`${flag}=--json`]), flag).toEqual([`${flag}=--json`]);
       expect(chatLaunchError([`${flag}=--json`], {}), flag).toMatchObject({ exitCode: 1 });
+    }
+  });
+
+  it("takes out --continue= with no title, which 1.9 did not read as --continue", () => {
+    for (const token of ["--continue=", "--continue=  "]) {
+      expect(separateFlagValues([token, "hi"])).toEqual(["hi"]);
+      expect(flagsLeftOutLines([token], "/here")).toEqual([expect.stringContaining("omega chat: --continue=<title> was left out: its title is empty.")]);
     }
   });
 

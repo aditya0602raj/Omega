@@ -315,7 +315,7 @@ function otherChatLaunchRefusal(args: readonly string[], env?: NodeJS.ProcessEnv
  */
 const READS_INLINE_DASHES: ReadonlySet<string> = new Set([
   "--image", "--attach", "--workspace-title", "--title", "--workspace-agent", "--agent-id",
-  "--workspace-conversation", "--conversation-id", "--workspace-api-key", "--api-key",
+  "--workspace-conversation", "--conversation-id", "--workspace-api-key", "--api-key", ...CHAT_USER_FLAGS,
 ]);
 
 /** Check every occurrence, not just the first. */
