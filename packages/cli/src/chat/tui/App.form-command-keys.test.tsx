@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FORM_TEXT_DROPPED } from "./form-command.js";
+import { FORM_TEXT_DROPPED, KEY_LEFT_OUT } from "./form-command.js";
 import {
   cleanup,
   KEY,
@@ -144,14 +144,60 @@ describe("a key that comes right after a command", () => {
         await pause(gap);
       }
       await vi.waitFor(() =>
-        expect(frames.join("\n").replace(/\s+/gu, " ")).toContain(FORM_TEXT_DROPPED.slice(0, 40)),
+        expect(frames.join("\n").replace(/\s+/gu, " ")).toContain(KEY_LEFT_OUT.slice(0, 40)),
       );
       if (card === 1) stdin.write("\x1b");
       await pause(300);
       expect(messages).toEqual([]);
-      expect(saved.at(-1) ?? "").toBe("");
+      expect(saved.at(-1)?.trim()).toBe("my");
       expect(frames.at(-1)).not.toContain(KEY.slice(-2));
       expect(saved.join("\n") + frames.join("\n")).not.toContain(KEY);
+    },
+    15_000,
+  );
+
+  it("a log pasted into a long message that was begun early stays", async () => {
+    const log = `node@sha256:${"0f8fad5bd9cb469fa16570867728950e".repeat(2)} failed`;
+    const { stdin, messages, lastFrame, frames, saved } = await open();
+    stdin.write(MARKS_PASTES);
+    stdin.write("/setup\r");
+    await pause(250);
+    for (const letter of "say why it fails: ") {
+      stdin.write(letter);
+      await pause(30);
+    }
+    await pause(1_500);
+    stdin.write(`\x1b[200~${log}\x1b[201~`);
+    await pause(300);
+    expect(saved.at(-1)).toBe(`say why it fails: ${log}`);
+    expect(lastFrame() ?? "").toContain("say why it fails: node@sha256");
+    expect(frames.join("\n")).not.toContain(FORM_TEXT_DROPPED.slice(0, 40));
+    stdin.write("\r"); // it was begun right after /setup, so it takes a second Enter
+    await pause(100);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(messages).toEqual([`say why it fails: ${log}`]));
+  });
+
+  it.each(["/setup", "/connect github"])(
+    "%s: only the key is left out of a sentence",
+    async (command) => {
+      for (const reads of [[`my key ${KEY} is new`], [...`my key ${KEY} is new`]]) {
+        newTerminal();
+        const { stdin, messages, saved, frames, unmount } = await open();
+        stdin.write(MARKS_PASTES);
+        stdin.write(`${command}\r`);
+        await pause(250);
+        for (const read of reads) {
+          stdin.write(read);
+          await pause(20);
+        }
+        await pause(900);
+        expect(saved.at(-1)?.trim()).toBe("my key is new");
+        expect(saved.join("\n") + frames.join("\n")).not.toContain(KEY);
+        expect(frames.join("\n").replace(/\s+/gu, " ")).toContain(KEY_LEFT_OUT.slice(0, 40));
+        expect(messages).toEqual([]);
+        unmount();
+      }
     },
     15_000,
   );
