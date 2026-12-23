@@ -20,7 +20,7 @@ const PACKAGES = path.join(SRC, "../..");
 
 /** The functions that apply the managed model policy, and the local ones that call them. */
 const GATES =
-  /\b(?:requirePermittedModel|modelRefusal|resolvedModelRefusal|permittedBackend|managedModelRefusal|checkCurrentModelPolicy|permittedWebModel|permittedClaudeCodeModel|permittedFetch|servedModelRefusal)\(/gu;
+  /\b(?:requirePermittedModel|modelRefusal|resolvedModelRefusal|permittedBackend|managedModelRefusal|checkCurrentModelPolicy|permittedWebModel|permittedClaudeCodeModel|permittedFetch|servedModelRefusal|managedCredentialRebindRefusal|evaluateChatManagedLaunchPolicy)\(/gu;
 
 /** Names from `@omega/*` that look like provider factories (`create…FromProvider` takes one instead). */
 const FACTORY =
@@ -87,11 +87,11 @@ const PLACES: Readonly<Record<string, Place>> = {
   "ide-command.ts > acpCommand": [1, "checked"], // acp and ide acp
   "web-agent-spec.ts > resolveWebVertexProvider": [1, "passes"],
   // Chat: the launch and each switch are checked, by the functions that call these resolvers.
-  "chat-command.ts > runChatCommand": [2, "checked"],
+  "chat-command.ts > runChatCommand": [2, "checked", 3], // the launch, before and after its model is known, and the automatic pick
   "chat-command/startup.ts > resolveChatCommandStartup": [2, "passes"],
   "chat/startup-runtime.ts > resolveChatStartupRuntime": [1, "passes"],
   // The start, /model, setup, a summary on another model, and three rebinds after a key changed.
-  "chat/tui/live-controller.ts > createLiveTuiController": [7, "checked", 3],
+  "chat/tui/live-controller.ts > createLiveTuiController": [7, "checked", 7],
   "chat/tui/provider-rebind.ts > resolveTuiProviderRebind": [5, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiClaudeCodeProviderRebind": [1, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiConnectProviderRebind": [2, "passes"], // the key's own route, or the gateway
