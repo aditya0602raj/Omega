@@ -8,9 +8,10 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
+import { isatty } from "node:tty";
 import { directoryTrustAllowsRelaxations } from "./chat/directory-trust.js";
 import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
-import { unchangedSinceEarlierRelease } from "./first-start.js";
+import { noteFirstStart, unchangedSinceEarlierRelease } from "./first-start.js";
 import { ownField } from "./own-fields.js";
 import {
   isOwnMemoryKey,
@@ -218,6 +219,7 @@ export function foreignMemoryHold(
   if (projectFolderOf(file, env) === undefined) return undefined; // a file someone keeps elsewhere in a repository, and git does not have it
   if (key === undefined) return "came-with-project";
   if (isOwnMemoryKey(key, env)) return undefined;
+  noteFirstStart(env); // a home this run made itself is not one from before this release
   if (git !== undefined || !unchangedSinceEarlierRelease(key, env)) return "came-with-project";
   noteOwnMemoryKey(key, env);
   return undefined;
@@ -273,14 +275,23 @@ export function foreignMemoryNotice(
   filePath: string,
   use: ForeignMemoryUse,
   env: NodeJS.ProcessEnv = process.env,
+  name = `\`--memory-store ${shownPath(path.resolve(filePath))}\``,
 ): string {
   const file = path.resolve(filePath);
-  const what = ownMemoryKeysCanBeNoted(env)
+  const noted = ownMemoryKeysCanBeNoted(env); // the answer that trusts a folder is saved in the same home
+  const what = noted
     ? `[omega] The memory in ${shownPath(file)} came with this project or from another computer.`
     : `[omega] Omega cannot tell whether the memory in ${shownPath(file)} is yours: it cannot write its own notes in ${connectBaseHomeDir(env)}.`;
-  return use === "used-as-asked"
-    ? `${what} It is used because you asked for it. A chat or server that finds it by itself does not use it until you trust the folder with ${trustCommandFor(file, env)}.`
-    : `${what} It is not used, and nothing is saved in it, until you trust the folder with ${trustCommandFor(file, env)}.`;
+  const trust = noted ? ` until you trust the folder with ${trustCommandFor(file, env)}` : "";
+  if (use === "used-as-asked")
+    return `${what} It is used because you asked for it. A chat or server that finds it by itself does not use it${trust}.`;
+  const named =
+    noted && isatty(0)
+      ? ""
+      : ` ${noted ? "Without a terminal" : "To use it"}, name it with ${name}.`;
+  return noted
+    ? `${what} It is not used, and nothing is saved in it,${trust}.${named}`
+    : `${what} It is not used, and nothing is saved in it.${named}`;
 }
 /** The one line that says why the memory file was left as it is, what that means now, and every step that changes it. */
 export function memoryEncryptionHoldNotice(

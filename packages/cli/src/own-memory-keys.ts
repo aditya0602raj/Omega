@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { connectBaseHomeDir } from "./connect/store.js";
+import { noteFirstStart } from "./first-start.js";
 
 const OWN_KEYS_FILE = "memory-keys";
 const LARGEST_KEY_FILE = 1_024;
@@ -73,6 +74,7 @@ export function noteOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv): void 
     const file = ownKeysPath(env);
     mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     appendFileSync(file, `${line}\n`, { mode: 0o600 }); // one short append: processes that write together do not cut each other's line
+    noteFirstStart(env); // this may be what made the home
   } catch {
     // Not written down, then.
   }

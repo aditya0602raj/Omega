@@ -238,7 +238,9 @@ export function openMind(mindDir: string, named: boolean): OmegaUnifiedMind | un
   const file = path.join(mindDir, "memory.json");
   const foreign = foreignMemoryHold(file) !== undefined;
   if (foreign && !named) {
-    process.stderr.write(`${foreignMemoryNotice(file, "not-used")}\n`);
+    process.stderr.write(
+      `${foreignMemoryNotice(file, "not-used", process.env, `\`--mind-dir\` (\`omega web\`) or give its key in OMEGA_MEMORY_FILE_KEY`)}\n`,
+    );
     return undefined;
   }
   const memory = foreign

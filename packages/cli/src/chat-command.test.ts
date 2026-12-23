@@ -13281,9 +13281,9 @@ describe("chatCommand (welcome banner surfaces the session id for resume)", () =
 describe("chatCommand (X5 diff apply/reject — the edit gate)", () => {
   let workspace: string;
   beforeEach(() => {
-    workspace = mkdtempSync(path.join(tmpdir(), "omega-chat-x5-"));
+    workspace = mkdtempSync(path.join(tmpdir(), "omega-chat-x5-")); vi.stubEnv("OMEGA_HOME", path.join(workspace, "home"));
   });
-  afterEach(() => {
+  afterEach(() => { vi.unstubAllEnvs();
     rmSync(workspace, { recursive: true, force: true });
   });
   function toolCall(name: string, args: Record<string, unknown>, id: string): ToolCall {
@@ -13758,9 +13758,9 @@ describe("chatCommand (X18 /sessions — resumable session picker)", () => {
 describe("chatCommand (file_delete protection — irreversible, gated)", () => {
   let workspace: string;
   beforeEach(() => {
-    workspace = mkdtempSync(path.join(tmpdir(), "omega-chat-del-"));
+    workspace = mkdtempSync(path.join(tmpdir(), "omega-chat-del-")); vi.stubEnv("OMEGA_HOME", path.join(workspace, "home"));
   });
-  afterEach(() => {
+  afterEach(() => { vi.unstubAllEnvs();
     rmSync(workspace, { recursive: true, force: true });
   });
   const toolCall = (name: string, args: Record<string, unknown>, id: string): ToolCall =>

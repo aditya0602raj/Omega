@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { isatty } from "node:tty";
 import { FileMemoryStore } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createChatMemoryStore } from "./chat/chat-memory-policy.js";
@@ -23,6 +24,7 @@ import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 import { main } from "./cli-main.js";
 import { firstStartPath, noteFirstStart } from "./first-start.js";
 import { MemoryFileHeldError } from "./memory-file-problem.js";
+import { foreignMemoryNotice } from "./project-data-gate.js";
 import {
   heldServeMemory,
   memoryFileHold,
@@ -31,6 +33,10 @@ import {
 } from "./project-memory-store.js";
 import { upgradeChatMemoryFile } from "./user-data-migration.js";
 
+vi.mock("node:tty", async (original) => {
+  const tty = await original<typeof import("node:tty")>();
+  return { ...tty, isatty: vi.fn(tty.isatty) };
+});
 const FACT = "The deploy region is eu-west-3.";
 const RECALL = [
   ...["memory", "mcp", "--request"],
@@ -119,6 +125,15 @@ afterEach(() => {
 });
 
 describe("a memory that came with a folder nobody has trusted", () => {
+  it("is named in the line as a script can use it, which has no terminal to trust the folder at", async () => {
+    await memoryFromElsewhere();
+    const terminal = vi.mocked(isatty).mockReturnValueOnce(true);
+    expect(foreignMemoryNotice(file, "not-used")).not.toContain("--memory-store");
+    terminal.mockReturnValueOnce(false);
+    expect(foreignMemoryNotice(file, "not-used")).toContain(
+      "Without a terminal, name it with `--memory-store .omega/chat-memory.json`.",
+    );
+  });
   for (const tracked of [true, false])
     it(`is not used or changed, and works in the same chat once the folder is trusted (${tracked ? "git tracks it" : "no git"})`, async () => {
       await memoryFromElsewhere();
@@ -375,6 +390,9 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
       expect(await contents(chat)).toHaveLength(3);
       const later = await laterProcess();
       expect(later.memoryFileHold(file)).toBe("came-with-project");
+      const line = foreignMemoryNotice(file, "not-used");
+      expect(line).toContain("To use it, name it with `--memory-store .omega/chat-memory.json`.");
+      expect(line).not.toContain("trust"); // the answer could not be saved
       chmodSync(home, 0o700);
       trust();
       expect(await contents(createChatMemoryStore(file))).toHaveLength(3);
@@ -429,6 +447,22 @@ describe.skipIf(process.platform === "win32")("a key from before this release", 
     expect(memoryFileHold(file)).toBe("came-with-project");
   });
 
+  it.each(["its own key", "a memory that came with the folder"])(
+    "is not on a home this release made in the run that met %s",
+    async (met) => {
+      rmSync(home, { recursive: true });
+      noteFirstStart(); // the run starts without a home
+      if (met === "its own key") await createChatMemoryStore(file).put(note(FACT));
+      else {
+        await memoryFromElsewhere();
+        mkdirSync(home); // by something else in this run
+        expect(memoryFileHold(file)).toBe("came-with-project");
+      }
+      expect(JSON.parse(readFileSync(firstStartPath(), "utf8"))).toMatchObject({
+        earlierHome: false,
+      });
+    },
+  );
   it("is not when git tracks it, or cannot say", async () => {
     await memoryFromElsewhere();
     await updated();
