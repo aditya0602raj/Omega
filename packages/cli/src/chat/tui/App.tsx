@@ -2250,7 +2250,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const runningBackgroundTasks = (controller.listProcesses?.() ?? [])
       .filter((process) => process.kind === "background-task" && process.status === "running")
       .map((process) => ({ id: process.id, target: "background", task: process.label, status: "running" as const }));
-    const backgroundExitNotice = formatBackgroundExitNotice(runningBackgroundTasks, false);
+    const backgroundExitNotice = formatBackgroundExitNotice(runningBackgroundTasks, false, false); // its lanes are cancelled at the end
     if (backgroundExitNotice.length > 0) {
       parts.push(backgroundExitNotice);
     }

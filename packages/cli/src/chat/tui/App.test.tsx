@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readTuiExitEpilogue } from "./exit-epilogue.js";
 import { ChatApp, IDLE_CTRL_C_EXIT_WINDOW_MS } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
@@ -1991,6 +1992,21 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     stdin.write("k");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⚠ the scheduled tasks can not be read: EACCES"));
     expect(lastFrame() ?? "").not.toContain("cancelled scheduled");
+  });
+
+  it("the text at the end of the chat does not promise to resume a running background task: ending cancels it", async () => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = {
+      ...base,
+      listProcesses: () => [{ id: "bg-1", kind: "background-task" as const, label: "build the report", status: "running" as const }]
+    } as typeof base;
+    const { lastFrame } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    const text = readTuiExitEpilogue(controller);
+    expect(text).toContain("background lane still running: bg-1");
+    expect(text).toContain("build the report");
+    expect(text).toContain("it cannot be resumed. Start it again in the next session, for example with /background.");
+    expect(text).not.toMatch(/resume-task|resume:|stays saved/u);
   });
 
   it("'k' on a selected background-task row cancels THAT task, not the active turn (R23)", async () => {
