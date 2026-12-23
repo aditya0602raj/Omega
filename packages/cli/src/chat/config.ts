@@ -1157,7 +1157,7 @@ export class UnreadableConfigError extends Error {}
  * Resolve the profile once at chat launch. A project may bind its chat to a profile in either the
  * current project chat config or the compact `.omega/config.json` form; an explicit environment
  * selection remains authoritative. The returned environment is immutable for this session, so
- * background lanes and `/cd` relaunches cannot drift with the host-wide pointer.
+ * background lanes cannot drift with the host-wide pointer. `/cd` leaves a project's profile behind (cd-profile.ts).
  *
  * A profile scopes credentials, spend and memory, so a project binds one only in a trusted directory and only to a
  * profile already registered; otherwise the saved or default profile applies and a `trust-withheld` diagnostic says so.

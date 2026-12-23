@@ -22,6 +22,10 @@ export interface ChatRelaunchRequest {
   readonly cwd: string;
   /** Set by `/restart`: this process becomes the install's own `omega` command instead of waiting for a child. */
   readonly restart?: { readonly command: string; readonly note: string };
+  /** Its environment, when it is not the one of this chat: the profile of a project stays behind with that project. */
+  readonly env?: NodeJS.ProcessEnv;
+  /** One line for the terminal, before the new chat opens. */
+  readonly note?: string;
 }
 
 let pending: ChatRelaunchRequest | undefined;
@@ -62,6 +66,7 @@ export function runChatRelaunchSync(
   request: ChatRelaunchRequest,
   options: { readonly env?: NodeJS.ProcessEnv; readonly spawn?: typeof spawnSync } = {}
 ): number {
+  if (request.note !== undefined) process.stderr.write(`  ${request.note}\n`);
   if (request.restart !== undefined) {
     const { command: installed, note } = request.restart;
     const env = { ...(options.env ?? process.env), [CHAT_RESTART_ENV]: note };
@@ -71,7 +76,7 @@ export function runChatRelaunchSync(
   const { command, args } = chatRelaunchArgv(request);
   const spawn = options.spawn ?? spawnSync;
   try {
-    const result = spawn(command, [...args], { cwd: request.cwd, stdio: "inherit", env: options.env ?? process.env });
+    const result = spawn(command, [...args], { cwd: request.cwd, stdio: "inherit", env: request.env ?? options.env ?? process.env });
     if (result.error !== undefined) {
       process.stderr.write(`omega chat could not start in ${request.cwd}: ${result.error.message}\n`);
       return 1;
