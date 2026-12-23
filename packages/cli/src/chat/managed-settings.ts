@@ -1228,8 +1228,7 @@ export function checkManagedModelPolicy(
   if (models === undefined) return { allowed: true };
   const covers = (rules: readonly string[], [id, provider]: NamedModel, permits: boolean): boolean =>
     rules.some((rule) =>
-      // A denylist rule for Google's models covers them on Vertex too, an allowlist rule names Vertex.
-      modelNames(id, provider).some(([name, by]) => (by === provider || !permits) && ruleNamesModel(rule, name, by, permits)),
+      modelNames(id, provider, permits).some(([name, by]) => ruleNamesModel(rule, name, by, permits)),
     );
   // Claude Code runs Anthropic's models, by their IDs or by a short name, which it is handed as it was typed.
   const claudeCode = providerId !== undefined && sameProvider(providerId, "claude-code");
@@ -1284,12 +1283,13 @@ function ruleNamesModel(rule: string, modelId: string, providerId: string | unde
  * (`gemini-3.5-flash@global`) and as Google's own, unless the id names another publisher: core sends an id without one
  * to Google's models there.
  */
-function modelNames(modelId: string, providerId: string | undefined): readonly NamedModel[] {
+function modelNames(modelId: string, providerId: string | undefined, permits: boolean): readonly NamedModel[] {
   if (providerId === undefined || !["vertex", "vertex-maas"].some((name) => sameProvider(providerId, name))) return [[modelId, providerId]];
   const id = withoutProviderName(modelId, providerId).replace(/(?<!\s)\s*@\s*[a-z][^@]*$/iu, "");
   const googles = withoutProviderName(id, "google");
   if (googles.includes("/") || /^claude/iu.test(googles)) return [[modelId, providerId], [id, providerId]];
-  return [[modelId, providerId], [googles, providerId], [googles, "google"]];
+  // `google:*` in an allowlist is about Google's own service, `google/*` about Google's models, here too.
+  return [[modelId, providerId], [googles, providerId], permits ? [`google/${googles}`, providerId] : [googles, "google"]];
 }
 const deniedModelReason = (model: string): string => `Model "${model}" is blocked by managed policy (models.denylist).`;
 const modelNotPermittedReason = (model: string, allowlist: readonly string[]): string =>

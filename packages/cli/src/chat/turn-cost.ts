@@ -189,7 +189,6 @@ export function chatModelPrice(providerId: string, vendor?: string): OmegaModelP
  * the input and 1.5 times the output price.
  */
 const LONG_PROMPT_ABOVE: readonly (readonly [id: RegExp, inputTokens: number])[] = [
-  [/^openai:gpt-6\.2-sol$/, 272_000],
   [/^(?:google:|gemini:|openrouter:google\/)gemini-(?:2\.5-pro|3-pro|3-pro-preview|3\.1-pro-preview|4|4-pro)$/, 200_000],
 ];
 

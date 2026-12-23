@@ -487,13 +487,10 @@ describe("the names a rule can use", () => {
         "vertex:gemini-3.5-flash",
         "vertex:*",
       ]) {
-        // An allowlist permits them there by the model's id or by the name of Vertex.
-        const permits = !/^(?:google|gemini)[:/]/u.test(rule) || rule === model;
-        expect(refuses(rule, model, "vertex"), `${rule} on ${model}`).toEqual([true, permits]);
-        expect(refuses(rule, `vertex:${model}`), `${rule} on vertex:${model}`).toEqual([
-          true,
-          permits,
-        ]);
+        // In an allowlist, a colon permits only at the provider it names: Google's own service, not Vertex.
+        const said = [true, !/^(?:google|gemini):/u.test(rule)];
+        expect(refuses(rule, model, "vertex"), `${rule} on ${model}`).toEqual(said);
+        expect(refuses(rule, `vertex:${model}`), `${rule} on vertex:${model}`).toEqual(said);
       }
     }
     expect(refuses("google:*", "claude-opus-5-5@global", "vertex")).toEqual([false, false]);

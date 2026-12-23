@@ -329,7 +329,7 @@ describe("failed turn output", () => {
   it("a refused sign-in or key says so and leads to signing in, not to a retry", () => {
     const out = capture();
     renderFailedTurnOutput({
-      io: { stdout: out.stdout }, json: false, turn: 1, line: "hello", attempt: 1, maxAttempts: 4,
+      io: { stdout: out.stdout, isTty: true }, json: false, turn: 1, line: "hello", attempt: 1, maxAttempts: 4,
       message: 'Model provider gpt-4o failed: 401 {"error":{"message":"Incorrect API key provided: sk-fake."}}'
     });
     const text = out.text();

@@ -14,7 +14,7 @@ export async function onceFileIsFree(
   operation: () => Promise<void>,
   still?: () => Promise<boolean>,
 ): Promise<void> {
-  let deadline: number | undefined; // the clock is read only after a refusal
+  let deadline: number | undefined; // Set at the first refusal, so an operation that is not refused never reads the clock.
   for (;;) {
     try {
       return await operation();

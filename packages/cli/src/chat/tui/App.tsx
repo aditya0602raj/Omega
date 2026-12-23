@@ -1673,7 +1673,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const sessionListLoadingRef = useRef(false);
   const sessionListRequestRef = useRef<Promise<readonly ChatSessionSummary[]> | undefined>(undefined);
   const openSessionPicker = (): void => {
-    const listSessions = controller.listSessions;
+    const listSessions = controller.listSessions?.bind(controller); // bound: the remote controller reads private fields
     if (listSessions === undefined) {
       dispatch({ type: "system", text: "session list unavailable (still starting up)" });
       return;

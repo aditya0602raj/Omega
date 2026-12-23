@@ -358,8 +358,8 @@ describe("commandOnPath", () => {
 describe("chosenShell", () => {
   it("accepts what chat accepts and names what it refuses", () => {
     const missing = path.join(tmpdir(), "no-such-folder", "bash");
-    expect(chosenShell({ OMEGA_SHELL: " pwsh ", PATH: "" })).toEqual({ error: "OMEGA_SHELL is pwsh, which is not bash or zsh" });
-    expect(chosenShell({ OMEGA_SHELL: missing, PATH: "" })).toEqual({ error: `OMEGA_SHELL is ${missing}, which was not found` });
+    expect(chosenShell({ OMEGA_SHELL: " pwsh ", PATH: "" })).toMatchObject({ error: "OMEGA_SHELL is pwsh, which is not bash or zsh", fixHint: expect.stringContaining("OMEGA_SHELL") });
+    expect(chosenShell({ OMEGA_SHELL: missing, PATH: "" })).toMatchObject({ error: `OMEGA_SHELL is ${missing}, which was not found` });
     const folder = mkdtempSync(path.join(tmpdir(), "omega-doctor-shell-"));
     try {
       const executable = path.join(folder, "bash");

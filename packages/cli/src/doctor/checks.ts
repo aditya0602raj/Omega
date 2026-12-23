@@ -91,31 +91,31 @@ export function checkNodeVersion(version: string, min = NODE_FLOOR): DoctorCheck
   return { ...base, status: "ok", measured: `Node ${version}` };
 }
 
-/** The shell OMEGA_SHELL names: the one chat starts, or why chat refuses it. */
-export type DoctorShell = { readonly executable: string } | { readonly error: string };
+/** The shell chat starts, or why it has none and what to do. */
+export type DoctorShell =
+  | { readonly executable: string }
+  | { readonly error: string; readonly fixHint: string };
 
 /** On Windows, chat runs command lines with bash and reads the project with Git. Both only warn: the rest works without them. */
 export function checkWindowsPrerequisites(
   platform: NodeJS.Platform | undefined,
   commandOnPath: (command: string) => boolean,
-  shell?: DoctorShell
+  shell: DoctorShell
 ): DoctorCheckResult {
   const base = {
     id: "windows-prerequisites",
     group: "core" as const,
     label: "Windows shell prerequisites",
-    expected: "Windows: Git and bash on PATH; other platforms: no Windows prerequisites"
+    expected: "Windows: Git on PATH, and a bash that chat finds; other platforms: no Windows prerequisites"
   };
   if (platform !== "win32") return { ...base, status: "ok", measured: "not applicable" };
   const git = commandOnPath("git");
-  const refused = shell !== undefined && "error" in shell ? shell.error : undefined;
-  if (refused === undefined && (shell !== undefined || commandOnPath("bash"))) {
+  if (!("error" in shell)) {
     if (!git) return { ...base, status: "warn", measured: "Git is not on PATH", fixHint: "install Git for Windows" };
-    return { ...base, status: "ok", measured: `Git and ${shell !== undefined && "executable" in shell ? shell.executable : "bash"} found` };
+    return { ...base, status: "ok", measured: `Git and ${shell.executable} found` };
   }
-  const why = `${refused ?? "bash is not on PATH"}, so chat cannot run command lines${git ? "" : "; Git is not on PATH either"}`;
-  const fixHint = refused !== undefined ? "set OMEGA_SHELL to the path of bash.exe, or unset it to use bash" : `${git ? "" : "install Git for Windows and "}add the bin folder of Git for Windows to PATH, usually C:\\Program Files\\Git\\bin`;
-  return { ...base, status: "warn", measured: why, fixHint };
+  const why = `${shell.error}, so chat cannot run command lines${git ? "" : "; Git is not on PATH either"}`;
+  return { ...base, status: "warn", measured: why, fixHint: shell.fixHint };
 }
 
 /** A JSON file read result, injected by the command so the check stays pure. */
@@ -400,7 +400,7 @@ export interface DoctorContext {
   /** Additional credential stores (`providers.json`, `auth.json`) checked for read/parse errors. */
   readonly additionalCredentialStores?: readonly DoctorCredentialStoreFile[];
   readonly mcp: DoctorMcpInput;
-  readonly commandOnPath: (command: string) => boolean; /** Given when `OMEGA_SHELL` is set: chat runs it instead of bash. */ readonly shell?: DoctorShell;
+  readonly commandOnPath: (command: string) => boolean; /** The shell chat runs command lines with. */ readonly shell: DoctorShell;
   readonly now: number;
   /** Browser-tools readiness; undefined reports the row as not checked. */
   readonly browser?: DoctorBrowserProbe;

@@ -235,7 +235,7 @@ import {
   type ChatSlashContext
 } from "./chat/slash-command-composition.js"; import { lineModeOpensWizard } from "./chat/onboarding-wizard.js";
 import {
-  DEFAULT_CHAT_MAX_RETRIES, resolveChatMaxRetries, resolveMaxRetries, resolveRetryWindowMs,
+  DEFAULT_CHAT_MAX_RETRIES, resolveChatMaxRetries, resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs,
 } from "./chat/retry-policy.js";
 import {
   applyGovernedChatRsiTurn,
@@ -274,7 +274,7 @@ import {
 import { failedTurnMessage, oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput, turnSaveWarnings } from "./chat/turn-output.js";
 import { savedSessionRoute, sessionRouteChangeNote, trackSessionRoute } from "./chat/session-route.js";
 import { withCaveatsForModel } from "./chat/answer-caveat.js";
-import { canSaveSubmittedMessage, resumeHint, sessionExitLine, takeSharedSessionNotice, unansweredMessageNote } from "./chat/session-saves.js";
+import { canSaveSubmittedMessage, resumeHint, sessionExitForScript, sessionExitLine, takeSharedSessionNotice, unansweredMessageNote } from "./chat/session-saves.js";
 import { saveFailureReason, sessionNotSavedNotice, sessionStoreUnavailableReason } from "./chat/save-failure.js";
 import { resolveChatInitiator } from "./chat/run-initiator.js";
 import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
@@ -1006,7 +1006,7 @@ async function runChatCommand(
   });
   const turnResends = createTurnResends((request) => request.agent.id === agent.spec.id); const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
     lineInnerProvider = nextProvider; const metered = wrapEachDefault(nextProvider, (each) => modelCalls.wrapProvider(each)); // a society's retry goes around the meter: each attempt is counted
-    return withChatTextToolCalling(createChatReasoningEffortProvider(wrapEachDefault(metered, (each) => withLineModelRetry(each, resolveChatMaxRetries(cfgArgs, io.env ?? process.env) ?? (valueAfter(cfgArgs, "--backend") === "bedrock" ? DEFAULT_CHAT_MAX_RETRIES : undefined), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}), script: json || io.oneShot === true || !(io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true)) })), { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveChatMaxRetries(cfgArgs, io.env ?? process.env)),
+    return withChatTextToolCalling(createChatReasoningEffortProvider(wrapEachDefault(metered, (each) => withLineModelRetry(each, resolveChatMaxRetries(cfgArgs, io.env ?? process.env) ?? (valueAfter(cfgArgs, "--backend") === "bedrock" ? DEFAULT_CHAT_MAX_RETRIES : undefined), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}), script: json || !isTypedAtTerminal(io) })), { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveChatMaxRetries(cfgArgs, io.env ?? process.env)),
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,
@@ -2928,6 +2928,9 @@ async function runChatCommand(
       : undefined;
     const phase1StartedAtMs = Date.now();
     let structuredOutputRepairs = 0;
+    // The answer waits for the --output-schema check; a stop or the end of the process prints the first one at once.
+    const held = outputSchemaFlag.schema === undefined ? undefined : holdAnswer(io); const settleHeld = (): void => held?.settle();
+    if (held !== undefined) { controller.signal.addEventListener("abort", settleHeld, { once: true }); process.once("exit", settleHeld); }
     try {
       // Phase 3B recovery plus stream/tool rendering lives in chat-command/run-turn.ts so the
       // command loop only owns session policy, checkpoints, and post-run receipts.
@@ -2984,8 +2987,10 @@ async function runChatCommand(
       const contractCheckWatch = createContractCheckWatch({ gateOff: oneShot && verifyGateSetting === "off" && resolveChatContractVerifierSetting(args, effectiveEnv) === "on" }); turnRuntime = await runChatCommandTurnRuntime({
         run: async (hooks) => {
           repeatedCall = createRepeatedCallStop(io.env ?? process.env); let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
+          const keepFirst = (first: RunOutput, later: readonly RunOutput[]): RunOutput => { hooks.keepFirst(); held?.settle(); return withEarlierAttemptUsage(first, later); };
+          const namedRetries = resolveExplicitMaxRetries(cfgArgs); let retriesLeft: number | undefined; // a number the person gave counts the second try too
           for (;;) {
-            const output = await turnCalls.run(() => turnActivityTrace.run((event) => {
+            const rejected = earlierAttempts[0]; let output: RunOutput; try { output = await withResendLimit(retriesLeft, () => turnCalls.run(() => turnActivityTrace.run((event) => {
               atifRecorder?.observeTrace(event); contractCheckWatch.observe(event);
               hooks.onTraceEvent(event);
             }, () => app.runtime.run(turnAgentSpec, currentRunInput, {
@@ -3021,11 +3026,20 @@ async function runChatCommand(
               runId: `${result.name}:${result.id}`,
             }); const repeats = repeatedCall.record(call, result); if (!json && repeats !== undefined && repeatedCall.stopped !== undefined) writeOut(io, `  ${repeatedCallStopLine(repeatedCall.stopped)}\n`); return repeats;
           },
-            })));
+            })))); } catch (error) {
+              if (rejected === undefined) throw error;
+              const first = keepFirst(rejected, []); // the second request failed or was stopped: the first answer is the turn's
+              if (controller.signal.aborted) throw error;
+              const cause = turnFailureHeadline(decorateTurnError(error instanceof Error ? error.message : String(error)));
+              process.stderr.write(`omega chat: the second request, for an answer that fits --output-schema, failed${cause.length > 0 ? `: ${cause}` : "."}\n`);
+              return first;
+            }
             if (outputSchemaFlag.schema === undefined) return output;
             const check = validateJsonAgainstOutputSchema(contentToText(output.content), outputSchemaFlag.schema);
-            if (check.ok || structuredOutputRepairs >= 1) return withEarlierAttemptUsage(output, earlierAttempts);
-            earlierAttempts.push(output); structuredOutputRepairs += 1;
+            if (check.ok) { held?.accept(); return withEarlierAttemptUsage(output, earlierAttempts); }
+            if (rejected !== undefined) return keepFirst(rejected, [output]);
+            if (namedRetries !== undefined) { retriesLeft = namedRetries - hooks.resent() - 1; if (retriesLeft < 0) return output; }
+            earlierAttempts.push(output); structuredOutputRepairs += 1; held?.askAgain(); hooks.askAgain();
             const priorOmega = currentRunInput.metadata?.omega;
             const omega = priorOmega !== null && typeof priorOmega === "object" && !Array.isArray(priorOmega)
               ? priorOmega as JsonObject
@@ -3046,7 +3060,7 @@ async function runChatCommand(
         },
         controller,
         activity,
-        io,
+        io: held?.io ?? io, ...(held !== undefined ? { held } : {}),
         json,
         recordToolArguments,
         ...(eventStream !== undefined ? { eventStream } : {}),
@@ -3058,6 +3072,7 @@ async function runChatCommand(
         sleep,
       }); const contractCheckNotice = contractCheckWatch.notice(); if (contractCheckNotice !== undefined) process.stderr.write(contractCheckNotice);
     } finally {
+      if (held !== undefined) { settleHeld(); controller.signal.removeEventListener("abort", settleHeld); process.removeListener("exit", settleHeld); }
       if (refreshActiveTurnActivity === refreshThisTurnActivity) {
         refreshActiveTurnActivity = undefined;
       }
@@ -3552,7 +3567,8 @@ async function runChatCommand(
             structuredOutput: structuredOutputReceipt
           })}\n`);
         } else {
-          writeOut(io, `\n  ${schemaMsg}\n`);
+          writeOut(io, `\n  ${schemaMsg}\n`); // where 1.9.0 prints it; a script also gets it on stderr
+          if (oneShot || !isInteractiveChatIo(io)) (io.stderr ?? process.stderr).write(`omega chat: ${schemaMsg}\n`);
         }
         legacyTurnAwaitingRecord = undefined;
       }
@@ -3803,10 +3819,10 @@ async function runChatCommand(
     if (turn > 0) {
       // A one-shot names its own --backend and --model: a bare --continue reopens on the configured default backend.
       const oneShotResume = io.oneShot === true ? oneShotFailureContext(cfgArgs, model, finalSessionId, sessionRecord.id).resume : undefined;
-      writeOut(io, sessionExitLine({
-        recordId: liveChatSessionRef(sessionStore)?.recordId ?? sessionRecord.id,
-        resume: oneShotResume !== undefined ? `continue it: ${oneShotResume}` : resumeHint({ launchArgs: args, launchModel, model, sessionId: finalSessionId, recordId: sessionRecord.id })
-      }));
+      const recordId = liveChatSessionRef(sessionStore)?.recordId ?? sessionRecord.id;
+      const resume = oneShotResume !== undefined ? `continue it: ${oneShotResume}` : resumeHint({ launchArgs: args, launchModel, model, sessionId: finalSessionId, recordId: sessionRecord.id });
+      if (isInteractiveChatIo(io)) writeOut(io, sessionExitLine({ recordId, resume }));
+      else { const exit = sessionExitForScript({ recordId, resume, plainResume: oneShotResume !== undefined ? resume : `resume: omega chat --continue (or --session ${finalSessionId})` }); writeOut(io, exit.stdout); (io.stderr ?? process.stderr).write(exit.stderr); }
     }
   }
   const droppedSchedules = droppedSchedulesNotice(workspaceRoot, io.env ?? process.env);
@@ -3944,12 +3960,17 @@ async function resolveContinueWord(
   try {
     summaries = await continueSessionSummaries(args, io, () => { unreadable += 1; });
   } catch { /* reported below: whether the word is a title is not known */ }
-  const atTerminal = io.stdinIsTty ?? (io.stdin !== undefined ? io.isTty === true : process.stdin.isTTY === true);
+  const atTerminal = isTypedAtTerminal(io);
   const choice = resolveContinueWordAsTitle(summaries, word, { words, unreadable, atTerminal });
   if (choice.kind === "prompt") return { args };
   const json = hasFlag(args, "--json");
   if (choice.kind === "refused") {
-    writeOut(io, formatContinueWordRefusal(choice, json));
+    const asBefore = json || isInteractiveChatIo(io) || summaries === undefined ? undefined : resolveContinueTarget(summaries, word);
+    if (asBefore?.kind === "no-match" || asBefore?.kind === "ambiguous") {
+      // A script reads the refusal as 1.9.0 wrote it; what to do instead goes beside it.
+      writeOut(io, formatContinueResolutionFailure(asBefore, false, "--continue "));
+      (io.stderr ?? process.stderr).write(formatContinueWordRefusal(choice, false));
+    } else writeOut(io, formatContinueWordRefusal(choice, json));
     return { args, exitCode: 1 };
   }
   // A JSON launch keeps stdout for its records.
@@ -4095,7 +4116,7 @@ async function applyChatWorktreeLaunch(
 
 /** A turn's spend is every attempt's usage: a schema-repair re-run adds to the first run, never replaces it. */
 function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[]): RunOutput {
-  if (earlier.length === 0) return output;
+  if (earlier.length === 0 || [output, ...earlier].every((attempt) => attempt.usage === undefined)) return output;
   const usage: Record<string, unknown> = { ...output.usage };
   for (const attempt of earlier) {
     for (const [key, value] of Object.entries(attempt.usage ?? {})) {
@@ -4111,7 +4132,7 @@ import { turnWithoutAnswer } from "./chat/turn-without-answer.js"; import type {
 import { createRepeatedCallStop, repeatedCallStopLine } from "./chat/repeated-call-stop.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { societyCallProvider } from "./society/society-model-retry.js";
-import { createTurnResends, sendOnceAfterText, withLineModelRetry } from "./chat/chat-model-retry.js";
+import { createTurnResends, sendOnceAfterText, withLineModelRetry, withResendLimit } from "./chat/chat-model-retry.js";
 import { isAnswerCutError } from "./chat/cut-answer.js";
 
 /** Between turns and at the end of a line chat. Standard output carries only answers for scripts, so there it goes to stderr. */
@@ -4128,3 +4149,4 @@ import { CHAT_TEXT_TOOL_CALLING_FLAG, withChatTextToolCalling } from "./chat/tex
 import { rememberSavedValues } from "./saved-text-masking.js";
 import { exitFor, noteExitError } from "./telemetry/exit-reason.js";
 import { envFileNotice } from "./chat/allowed-reads.js";
+import { holdAnswer } from "./chat/held-answer.js";

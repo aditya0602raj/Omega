@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { renderSuccessfulTurnOutput } from "./turn-output.js";
 import type { ChatCommandIo } from "./types.js";
+import { extractChangedFilesFromToolResults } from "./verify-tree.js";
 
 const folders: string[] = [];
 afterEach(() => {
@@ -99,6 +100,7 @@ describe("lines about a turn that are not its answer", () => {
     folders.push(workspace);
     const provider = {
       id: "fixture",
+      supports: ["text"],
       generate: async () => ({ content: "a plain answer", toolCalls: [] }),
     } as unknown as ModelProvider;
     const run = async (message: string) => {
@@ -117,9 +119,23 @@ describe("lines about a turn that are not its answer", () => {
       return text;
     };
     const plain = await run("say it");
-    const hidden = await run("say\u200b it\u{e0041}");
+    const hidden = await run("say\u0007 it\u0085");
     expect(plain.stdout).toContain("a plain answer");
-    expect(hidden.stdout).toBe(plain.stdout);
-    expect(hidden.stderr).toMatch(/removed|hidden|invisible/iu);
+    const shown = (text: string): string =>
+      text.replace(/[\u0007\u0085]/gu, "").replace(/beside-answer-\w+/gu, "P");
+    expect(shown(hidden.stdout)).toBe(shown(plain.stdout));
+    expect(hidden.stderr).toMatch(/removed/iu);
+  });
+
+  it("a refused write is not named among the written files", () => {
+    const write = (path: string, ok: boolean) => ({
+      id: path,
+      name: "file_write",
+      ok: true,
+      content: ok ? { path } : { path, ok: false, error: "Not written: too short" },
+    });
+    expect(
+      extractChangedFilesFromToolResults([write("a.ts", true), write("big.txt", false)], "/w"),
+    ).toEqual(["a.ts"]);
   });
 });

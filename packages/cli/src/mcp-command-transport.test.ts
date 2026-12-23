@@ -135,7 +135,7 @@ describe("omega mcp transport options", () => {
     ]);
     const refused = await run(["add-json", "d", '{"url":"h.example/mcp"}']);
     expect(refused.code).toBe(2);
-    expect(refused.output).toContain('add-json requires a "command" string, or a "url" that starts with https://.');
+    expect(refused.output).toContain('Nothing was added: "url" takes an http:// or https:// address. Did you mean https://h.example/mcp ?');
   });
 
   it("says that a header it cannot read was left out, and never shows it", async () => {
