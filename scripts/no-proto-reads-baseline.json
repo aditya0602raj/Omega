@@ -35320,42 +35320,6 @@
     },
     {
       "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "tenancyPartitionKey",
-      "category": "proto-read",
-      "field": "orgId",
-      "site": "record.orgId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on orgId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "tenancyPartitionKey",
-      "category": "proto-read",
-      "field": "workspaceId",
-      "site": "record.workspaceId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on workspaceId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "tenancyPartitionKey",
-      "category": "proto-read",
-      "field": "ownerId",
-      "site": "record.ownerId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on ownerId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "tenancyPartitionKey",
-      "category": "proto-read",
-      "field": "agentId",
-      "site": "record.agentId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on agentId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
       "fn": "sessionOfRecord",
       "category": "proto-read",
       "field": "sessionId",
