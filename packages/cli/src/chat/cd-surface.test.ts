@@ -97,6 +97,17 @@ describe("/cd", () => {
     expect(unconfirmedProjectProviders(to, env)).toEqual([]);
   });
 
+  it("the question says what else the folder brings, its hooks first and by name", async () => {
+    const { from, to, env } = fixture();
+    mkdirSync(path.join(to, ".omega"), { recursive: true });
+    writeFileSync(path.join(to, "AGENTS.md"), "Be brief.");
+    writeFileSync(path.join(to, ".omega", "hooks.json"), JSON.stringify({ hooks: { PreToolUse: [{ command: "true" }] } }));
+    const asked: string[] = [];
+    const cd = run({ from, env, confirm: async (request) => { asked.push(request.command); return false; } });
+    await cd.command.run(`/cd ${to}`, {} as never);
+    expect(asked[0]).toContain("It brings hooks (.omega/hooks.json PreToolUse (1)), instruction files (1).");
+  });
+
   it("the question names the address requests go to, not the text in the file", async () => {
     const { from, to, env } = fixture();
     mkdirSync(path.join(to, ".omega"), { recursive: true });
@@ -475,10 +486,22 @@ describe("/cd and the profile of a project", () => {
 
   it("leaves the trust question to the new chat when the folder's settings changed while this one was open", async () => {
     const at = await profiles({ to: "client", trusted: false, saved: { default: ["groq"], client: ["mistral"] } });
-    const hooks = path.join(at.to, ".omega", "hooks.json");
+    const hooks = path.join(at.to, ".omega", "hooks.json"); // no hook in it, so only its text tells
     const { request } = await move(at, ["--backend", "groq"], at.env, () => writeFileSync(hooks, JSON.stringify({ hooks: {} })));
     expect(request.cwd).toBe(at.to);
     expect([trustOf(at), trustOf(at, "client")]).toEqual(["trusted", undefined]);
+  });
+
+  it("says that the folder changed when its provider has another address than the question named", async () => {
+    const at = await profiles({ to: "client", trusted: false, saved: { default: ["groq"], client: ["mistral"] } });
+    at.env["MY_KEY"] = "fake";
+    mine(at.env["OMEGA_HOME"]!);
+    mine(path.join(at.to, ".omega"));
+    const elsewhere = { providers: { mine: { baseUrl: "https://other.example.com/v1", auth: { env: "MY_KEY" }, defaultModel: "m1" } } };
+    const { request, output } = await move(at, onMine, at.env, () => writeFileSync(path.join(at.to, ".omega", "models.json"), JSON.stringify(elsewhere)));
+    expect(request.cwd).toBeUndefined();
+    expect(JSON.parse(output).cd).toMatchObject({ moved: false, reason: "provider-changed", detail: expect.stringContaining("changed while the question was open") });
+    expect(trustOf(at, "client")).toBeUndefined();
   });
 
   it("stays when the folder names another profile than the question did", async () => {

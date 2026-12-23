@@ -148,7 +148,7 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   const stay = ({ reason, why }: { readonly reason: string; readonly why: string }): void =>
     say({ moved: false, reason, detail: why, target, current }, `  Not moved: ${why} This chat stays in ${current}.`);
   if (provider.refusal !== undefined) return stay(provider.refusal);
-  let saved = true;
+  let [saved, changed] = [true, false];
 
   // Directory trust for the target, as a launch there would ask.
   if (!trusted) {
@@ -164,7 +164,7 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
       return;
     }
     try {
-      saved = await saveCdTrust(question, input.io, env, input.getSessionId());
+      ({ saved, changed } = await saveCdTrust(question, input.io, env, input.getSessionId()));
     } catch (error) {
       say({ moved: false, reason: "trust-not-saved", detail: describeTrustPersistFailure(error), target, current }, `  Not moved: the trust decision for ${target} could not be saved (${describeTrustPersistFailure(error)}). This chat stays in ${current}.`);
       return;
@@ -183,6 +183,7 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   const { profile, carries, carried: routeThere, provider: after } = await lookThere(false, first);
   if (profile.name !== first.profile.name) return stay({ reason: "profile-changed", why: `the profile that ${target} names changed while the question was open. /cd again to go there; the chat there asks for trust if that profile does not trust the folder yet.` });
   if (after.refusal !== undefined) return stay(after.refusal);
+  if (changed && first.carries && !carries) return stay({ reason: "provider-changed", why: `what ${target} brings changed while the question was open, so your yes does not count for its provider. /cd again to go there on the ${profile.name} profile's own provider; the chat there asks for trust.` });
   if (first.carries && !carries) return stay({ reason: "provider-not-started", why: `the provider of this chat does not start in the ${profile.name} profile there. /cd again to go there on that profile's own provider.` });
   if (after.waits === true || after.seen !== provider.seen) return stay({ reason: "provider-changed", why: `what ${target} says about the provider of this chat changed while the question was open; /cd again to see it.` });
 
@@ -216,10 +217,10 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   );
 }
 
-async function askTrust(input: CdSlashCommandInput, json: boolean, { target, profile, providers, content }: CdTrustQuestion, carries: boolean, runsOn?: string): Promise<CdAnswer> {
+async function askTrust(input: CdSlashCommandInput, json: boolean, { target, profile, providers, brings, content }: CdTrustQuestion, carries: boolean, runsOn?: string): Promise<CdAnswer> {
   const listed = providers.length > 0 ? ` Its .omega/models.json connects to: ${providers.map((entry) => printableText(projectProviderLine(entry))).join("; ")}.` : "";
   const runsAs = profile.changed || content !== undefined ? ` The chat runs in the ${profile.name} profile there${carries ? "" : ", on that profile's own provider"}.` : "";
-  const connects = `${listed}${runsOn !== undefined ? ` ${printableText(runsOn)}` : ""}${runsAs}`;
+  const connects = `${brings.length > 0 ? ` It brings ${brings}.` : ""}${listed}${runsOn !== undefined ? ` ${printableText(runsOn)}` : ""}${runsAs}`;
   return askYesNo(
     input,
     json,
