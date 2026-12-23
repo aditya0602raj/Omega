@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import React from "react";
@@ -57,6 +57,10 @@ const controller: ChatTuiController = {
 
 const KEY = (name: string): string => ["sk", "made", "up", name, "0123456789abcdef"].join("-");
 const packed = (text: string): string => text.replace(/[\s│┃|]/gu, "");
+const settings = (home: string): string => path.join(home, "config.json");
+const projectSettings = (project: string): string =>
+  path.join(project, ".omega", "chat.config.json");
+const defaultIn = (file: string): unknown => JSON.parse(readFileSync(file, "utf8")).backend;
 const waits = { timeout: 10_000 };
 
 /** A chat with the saved profile "work" and a key for openai in each of `keys`, after `submit`. */
@@ -67,6 +71,10 @@ async function chat(submit: string, keys: readonly ("base" | "work")[] = ["base"
   setActiveProfile(env, "work");
   const work = path.join(base, "profiles", "work");
   const homes = { base, work };
+  const project = folder();
+  mkdirSync(path.join(project, ".omega"));
+  for (const file of [settings(base), projectSettings(project)])
+    writeFileSync(file, JSON.stringify({ backend: "openai" }), { mode: 0o600 });
   const keyIn = async (home: "base" | "work") =>
     (await new OmegaConnectStore({ dir: homes[home] }).load()).credentials.openai?.secret.reveal();
   for (const home of keys) {
@@ -80,7 +88,7 @@ async function chat(submit: string, keys: readonly ("base" | "work")[] = ["base"
     React.createElement(ChatApp, {
       controller,
       initialStatus: status,
-      workspaceRoot: folder(),
+      workspaceRoot: project,
       env,
       fullscreen: true,
       initialSubmits: [{ text: submit }],
@@ -94,7 +102,7 @@ async function chat(submit: string, keys: readonly ("base" | "work")[] = ["base"
     );
     inst.stdin.write("y");
   };
-  return { inst, seen, yes, keyIn, ...homes };
+  return { inst, seen, yes, keyIn, project, ...homes };
 }
 
 describe("a chat with a profile saved by `omega profiles use`", () => {
@@ -121,6 +129,21 @@ describe("a chat with a profile saved by `omega profiles use`", () => {
     inst.unmount();
   });
 
+  it("leaves the default provider as it is at /logout while the other home still has a key for it", async () => {
+    const { inst, seen, yes, keyIn, base, work, project } = await chat("/logout openai");
+    await new OmegaConnectStore({ dir: work }).setCredential({
+      vendor: "anthropic",
+      authMode: "apiKey",
+      secret: new RedactedSecret(KEY("other")),
+    });
+    await yes(`This deletes from the home ${work} of the profile "work".`);
+    await vi.waitFor(() => expect(seen()).toContain(packed("Signed out")), waits);
+    expect(await keyIn("work")).toBeUndefined();
+    expect(defaultIn(settings(base))).toBe("openai");
+    expect(defaultIn(projectSettings(project))).toBe("openai");
+    inst.unmount();
+  });
+
   it("deletes the key of the other home when the profile has none", async () => {
     const { inst, seen, yes, keyIn, base } = await chat("/logout openai", ["base"]);
     await yes(`This deletes from the home ${base}.`);
@@ -129,6 +152,7 @@ describe("a chat with a profile saved by `omega profiles use`", () => {
       waits,
     );
     expect(await keyIn("base")).toBeUndefined();
+    expect(defaultIn(settings(base))).toBeUndefined();
     inst.unmount();
   });
 
@@ -139,6 +163,7 @@ describe("a chat with a profile saved by `omega profiles use`", () => {
     await vi.waitFor(() => expect(seen()).toContain(packed(`Deleted from ${both}`)), waits);
     expect(seen()).toContain(packed("removed openai credential from disk"));
     expect([await keyIn("base"), await keyIn("work")]).toEqual([undefined, undefined]);
+    expect(defaultIn(settings(base))).toBeUndefined();
     inst.unmount();
   });
 });

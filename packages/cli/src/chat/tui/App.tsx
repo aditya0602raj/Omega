@@ -3564,12 +3564,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   }
                 }
               }
-              repairDefaultUserChatBackendOnLogout(
+              const keyLeft = connectStore.dir !== configHome && keyHomeOf(lowerVendor, chatKeyHomes) === configHome; /* the base home still has a key for its default */ if (!keyLeft) repairDefaultUserChatBackendOnLogout(
                 configHome,
                 lowerVendor,
                 fallbackVendor !== undefined ? { backend: fallbackVendor, model: DEFAULT_MODELS[fallbackVendor] } : undefined
               );
-              if (workspaceRoot !== undefined) {
+              if (!keyLeft && workspaceRoot !== undefined) {
                 repairProjectChatBackendOnLogout(workspaceRoot, lowerVendor);
               }
               if (!removedVendors.includes(lowerVendor)) removedNotes.push(`${vendorKey} credential`);
@@ -6978,4 +6978,4 @@ import { useFoundLoginRows } from "./start-with-found-login.js";
 import { foundLoginRefusal } from "./found-login-rows.js";
 import { useFoundLogins } from "./use-found-logins.js";
 import { optionsWithoutRefusedKeys, withoutRefusedEnvKeys } from "../unnamed-model.js";
-import { keyHomeNote, keyHomes, keyLeftNote, signOutHomes } from "../key-homes.js";
+import { keyHomeNote, keyHomeOf, keyHomes, keyLeftNote, signOutHomes } from "../key-homes.js";
