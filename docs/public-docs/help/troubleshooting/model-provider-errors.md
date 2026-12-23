@@ -267,13 +267,13 @@ The default idle limit is `packages/core/src/models.ts:303`, applied to each cal
 
 **What you see.** In `omega chat`, part of an answer, then `The connection dropped before the answer was complete.`
 
-**Why.** The connection broke off inside the answer. The shown part is kept in the session.
+**Why.** The connection broke off inside the answer. The session keeps the part shown.
 
-- **In the full screen** the chat first asks once more, and the new answer takes the place of the half one. If that one is cut too, the longer part stays. It does not ask again with `--max-retries 0`, nor on Anthropic while its own [web tools](../../integrations/models/anthropic.md) are on.
-- **In a script** (`-p`, piped input, `--json`) it asks again up to `--max-retries` times. Plain output keeps the half answer above the new one and says so on stderr; `--json` holds only the new one.
-- **In a line chat at a terminal, and through the gateway,** it does not ask again.
+- **In the full screen** the chat asks once more and replaces the half answer; if both are cut, the longer part stays. Not with `--max-retries 0`, nor on Anthropic with its own [web tools](../../integrations/models/anthropic.md) on.
+- **In a script** (`-p`, piped input, `--json`) it asks again up to `--max-retries` times. Plain output keeps the half answer; `--json` holds only the new one.
+- **In a line chat at a terminal, or through the gateway,** it does not ask again.
 
-**Fix.** Type `continue` to go on from the part that arrived, or `/retry` to ask again. A one-shot run exits 1 and prints the command that goes on; its `--json` record has the cause `connection-dropped`.
+**Fix.** Type `continue` to go on, or `/retry` to ask again. A failed one-shot run exits 1 and prints the command that goes on (`--json` cause: `connection-dropped`).
 
 **Related:** [Chat](../../chat/index.md)
 
