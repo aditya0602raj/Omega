@@ -364,7 +364,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     // Core's default: above width 1 a planner's chain needs its reason, or the fallback lanes run and the answer says why.
     ...(opts.requireChainReason !== undefined ? { requireChainReason: opts.requireChainReason } : {}),
     ...(opts.capabilityPlane !== undefined ? { capabilityPlane: opts.capabilityPlane } : {}),
-    ...(opts.memberApproval !== undefined ? { memberApproval: opts.memberApproval } : {}), ...memberCopiesRuntimeOptionsOf(opts),
+    ...(opts.memberApproval !== undefined ? { memberApproval: opts.memberApproval } : {}), ...(opts.memberTools !== undefined ? { memberTools: opts.memberTools } : {}), ...memberCopiesRuntimeOptionsOf(opts),
     ...(opts.workerExecutor !== undefined
       ? {
           workerExecutor: async (input) => opts.workerExecutor!({
@@ -820,3 +820,9 @@ function unfinishedOf(log: SocietyPlanLog, root: NodeResult): { readonly unfinis
 }
 // Imported last (imports are hoisted) so the lines above do not move.
 import { createSocietyPlanLog, societyPlanningFailure, type SocietyPlanLog, type SocietyUnfinishedPart } from "./unfinished-parts.js";
+
+/** The members' host tools, merged into the `SocietyRunOptions` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyRunOptions {
+  /** Tools every member built from `provider` gets (core `memberTools`), forwarded to every node's runtime. Not used with a `workerExecutor`. */
+  readonly memberTools?: SocietyRuntimeOptions["memberTools"];
+}
