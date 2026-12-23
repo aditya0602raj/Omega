@@ -903,6 +903,34 @@ describe("sign-ins of other tools on the start screen", () => {
     expect(on.onLogin).not.toHaveBeenCalled();
   });
 
+  it("are left by Backspace after their digit, in the screen itself", async () => {
+    const calls = handlers();
+    const { lastFrame, stdin } = render(<OnboardingWizard theme={defaultTuiTheme} options={cold} {...calls} foundLogins={logins} initialState={chooser} columns={100} />);
+    await readable();
+    stdin.write("3");
+    await vi.waitFor(() => expect(text(lastFrame())).toContain("▸ 3. use your"));
+    stdin.write("\x7f");
+    await vi.waitFor(() => expect(text(lastFrame())).toContain("▸ 1. connect a model"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(calls.onLogin).toHaveBeenCalledTimes(1));
+    expect(calls.onStartWithLogin).not.toHaveBeenCalled();
+  });
+  it.each(["1", "3"])("hand on only what is left after `%s` and Backspace", async (digit) => {
+    const calls = handlers();
+    const { stdin } = render(<OnboardingWizard theme={defaultTuiTheme} options={cold} {...calls} foundLogins={logins} initialState={chooser} columns={100} />);
+    await readable();
+    for (const key of [digit, "\x7f", "a", "b", "c"]) {
+      stdin.write(key);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    await vi.waitFor(() => expect(calls.onStrayInput.mock.calls.map(([sent]) => sent).join("")).toBe("abc"));
+  });
+  it("does not offer the offline echo as a model found on this machine", () => {
+    const echo: TuiModelOption = { vendor: "echo", label: "echo", defaultModel: "echo", configured: true, via: "local" };
+    const { lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={[...cold, echo]} {...handlers()} initialState={chooser} columns={100} />);
+    expect(text(lastFrame())).toContain("how do you want to start?");
+    expect(text(lastFrame())).not.toContain("detected locally");
+  });
   it("are not highlighted when the screen opens again", () => {
     const { lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={cold} {...handlers()} initialState={{ ...chooser, modeSel: 3 }} foundLogins={logins} columns={100} />);
     expect(text(lastFrame())).toContain("▸ 1. connect a model");
