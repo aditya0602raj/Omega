@@ -130,21 +130,21 @@ export function pipesOnlyIntoFilters(line: string): boolean {
   );
 }
 
-function hasOnlyKnownOptions(args: readonly string[], options: KnownOptions): boolean {
+function hasOnlyKnownOptions(args: readonly string[], listed: KnownOptions): boolean {
   for (let at = 0; at < args.length; at += 1) {
     const word = args[at]!;
     if (word === "-" || !word.startsWith("-")) {
-      if (options.operand?.test(word) === false) return false;
+      if (listed.operand?.test(word) === false) return false;
       continue;
     }
     let takesNext: boolean;
     if (word.startsWith("--")) {
       const [name = "", ...rest] = word.slice(2).split("=");
-      if (options.long.has(name) && rest.length === 0) continue;
-      if (name === "" || !options.valued.has(name)) return false;
+      if (listed.long.has(name) && rest.length === 0) continue;
+      if (name === "" || !listed.valued.has(name)) return false;
       takesNext = rest.length === 0;
     } else {
-      const short = options.short.exec(word);
+      const short = listed.short.exec(word);
       if (short === null) return false;
       takesNext = short[1] === "";
     }
