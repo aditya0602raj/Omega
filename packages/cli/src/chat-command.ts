@@ -2552,7 +2552,7 @@ async function runChatCommand(
       } finally {
         restoreTaskTreePlan();
       }
-      if (endsOnReducedStop(line) || pendingChatRelaunch() !== undefined) break; if (slashHandled) { // /cd ends this chat so it restarts in the new folder // a stop its nested run threw or caught ends chat here
+      if (pendingChatRelaunch() !== undefined) showWaitingLines(activeTurnCommands.snapshot().items.map(({ input }) => input)); if (endsOnReducedStop(line) || pendingChatRelaunch() !== undefined) break; if (slashHandled) { // /cd ends this chat so it restarts in the new folder // a stop its nested run threw or caught ends chat here
         if (slashCtx.pendingTurnInput === undefined) {
           if (armsHomeShortcut) {
             homeShortcutArmed = true;
@@ -3949,7 +3949,7 @@ function createCapturingTraceSink(
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
 import { recordEarlierMcpServersAtStart } from "./chat/mcp-earlier-servers.js";
 import { anotherChatNotice, liveSessionMessagingEnabled, registerLiveSession } from "./chat/live-sessions.js";
-import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
+import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js"; import { showWaitingLines } from "./chat/cd-waiting-messages.js";
 import { chatWorktreeOptions, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
 import { browserProfileClearedNotice, chatBrowserControls } from "./chat/browser-surface.js";
 
