@@ -293,6 +293,14 @@ describe("the files closed to a team-written tool", () => {
       (await run(`return fs.readFileSync("config/live.txt", "utf8");`, sandbox)).error,
     ).toContain(".env is closed");
   }, 30_000);
+  it("are told apart without asking a tool's own answer for the number of a file handle", async () => {
+    const asked = `let asked = 0; const note = await fsp.open("notes.txt"), kind = Object.getPrototypeOf(note), { get } = Object.getOwnPropertyDescriptor(kind, "fd"); Object.defineProperty(kind, "fd", { get(){ asked++; return get.call(this); } });`;
+    expect(await run(`${asked} await fsp.open("notes.txt"); return asked;`)).toEqual({
+      ok: true,
+      output: 0,
+    });
+    expect(await run(`${asked} void note.fd; return asked;`)).toEqual({ ok: true, output: 1 });
+  }, 30_000);
   it("are told apart by numbers the tool cannot step in front of", async () => {
     const result = await run(
       `Object.defineProperty(Object.getPrototypeOf(fs.lstatSync(".", { bigint: true })), "ino", { set(){} });`,

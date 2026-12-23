@@ -86,12 +86,19 @@ export function teamToolClosedFiles(
 const PRELOAD = `
 import fs from "node:fs"; import path from "node:path"; import url from "node:url"; import { parseEnv } from "node:util"; import module, { syncBuiltinESMExports } from "node:module";
 const { closed, names, roots, allowed, variable } = __FACTS__;
-const { apply, defineProperty, getPrototypeOf, ownKeys } = Reflect, { isView } = ArrayBuffer, { cwd, env, loadEnvFile, nextTick } = process, { isAbsolute, resolve, sep } = path, { fileURLToPath } = url;
+const { apply, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, ownKeys } = Reflect, { isView } = ArrayBuffer, { cwd, env, loadEnvFile, nextTick } = process, { isAbsolute, resolve, sep } = path, { fileURLToPath } = url;
 const { closeSync, fstatSync, lstatSync, open, openSync, readFile, readFileSync, statSync } = fs, { open: openHandle, readFile: readByHandle } = fs.promises, real = fs.realpathSync.native;
 const Failure = Error, Later = Promise, FileBlob = Blob, words = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }), { decode } = words;
 // The tool cannot put a setter in the way of the two numbers that tell files apart.
 const numbers = getPrototypeOf(lstatSync(".", { bigint: true }));
 for (const key of ["dev", "ino"]) defineProperty(numbers, key, { value: 0n, writable: true });
+// Node's own reading of a file handle's number, which the tool can replace on the handle's class later.
+let numberOf = (handle) => handle.fd;
+try {
+  const probe = await openHandle("."), { get } = getOwnPropertyDescriptor(getPrototypeOf(probe), "fd");
+  await probe.close();
+  numberOf = (handle) => apply(get, handle, []);
+} catch {} // no handle for a folder here: the number is read the plain way
 const under = (folder, target) => {
   if (target.length < folder.length) return false;
   for (let i = 0; i < folder.length; i++) if (target[i] !== folder[i]) return false;
@@ -168,8 +175,14 @@ const content = {
   readFile: (whole, args) => readLater(whole, args.length > 2 ? args[1] : undefined, last(args)),
   openAsBlob: (whole, args) => new Later((done) => done(new FileBlob([readNow(whole)], args[1]))),
 };
+// Handles whose number is closed again: held, or Node would close that number a second time when it drops them.
+const refused = [];
 const contentLater = {
-  open: async (whole, args) => { const handle = await openHandle(whole, args[1], args[2]); proven(handle.fd, whole); return handle; },
+  open: async (whole, args) => {
+    const handle = await openHandle(whole, args[1], args[2]);
+    try { proven(numberOf(handle), whole); } catch (error) { defineProperty(refused, refused.length, { value: handle }); throw error; }
+    return handle;
+  },
 };
 // These put the given path into their result (a stream's or an entry's), and a stream opens through \`fs.open\`.
 const keepsPath = /^(?:readdir|opendir|create)/;
