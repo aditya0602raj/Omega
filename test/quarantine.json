@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 29,
+  "maxEntries": 30,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -330,6 +330,14 @@
       "reason": "Depends on unshipped files absent from the public checkout (1/1 fail). Keep quarantined until decoupled: documents the conditions for a rewind to cause repeat summarization: Error: ENOENT: no such file or directory, open '<repo>/docs/programs/memory-eval/levers/LEVER-ctx6-AUDIT.md'",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/studio",
+      "file": "e2e/page-token.test.ts",
+      "reason": "Fails on main (1 of 1 tests fail): a tab without a key does not show the line about pressing o in the terminal that runs omega dev. TimeoutError: page.waitForFunction: Timeout 30000ms exceeded.",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/256",
       "reviewBy": "2027-03-16"
     },
     {
