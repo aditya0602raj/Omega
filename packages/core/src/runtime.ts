@@ -4732,7 +4732,7 @@ export class OmegaRuntime {
           : undefined;
       const headlessAutonomousMode = pidBudgetController?.isHeadlessAutonomousMode() === true;
       const contractVerifier = ownField(options, "contractVerifier");
-      let contractVerifyCycles = 0;
+      let contractVerifyCycles = 0; let contractVerifySkipped = false;
       let bestContractCounterexampleCount: number | undefined;
       let lastContractPreRepairCheckpointId: string | undefined;
       let initialWorkspaceSnapshotSaved = false;
@@ -6901,7 +6901,7 @@ export class OmegaRuntime {
             }
           }
           // Bounded one-shot CLTH v3.4 final end-to-end verification before STOP when unverified edits remain.
-          if (
+          if (contractVerifier !== undefined && !contractVerifyMaySendBack && contractVerifyCycles === 0 && !contractVerifySkipped && toolGuidance.nonReadOnlyActionCalls > 0 && contractRemainingWallMs !== undefined && contractRemainingWallMs < 25_000) { contractVerifySkipped = true; await this.trace.record(traceEvent(traceId, runId, "model.contract_verify.completed", { turn, cycle: 1, verdict: "abstain", modelCalls: 0, probeCalls: 0, counterexamplesCount: 0, abstainReason: "deadline" })); } if (
             !fromTool && pidFinalVerifyMaySendBack && pidBudgetController !== undefined &&
             runSignal?.aborted !== true &&
             response.decline === undefined && responseHandoff(response, capturedResponseHandoffs) === undefined &&

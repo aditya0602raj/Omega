@@ -48579,6 +48579,9 @@ export function maxMessages(n: number): TerminationCondition;
 export function maybeRunMemoryConsolidation(memory: MemoryStore, options?: AutoConsolidateOptions): Promise<DreamReceipt | undefined>;
 
 // @public
+export function mayRefuseOutputCap(provider: ModelProvider): boolean;
+
+// @public
 export const MCP_MAX_LIST_PAGES = 1000;
 
 // @public
