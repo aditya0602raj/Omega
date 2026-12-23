@@ -3,8 +3,8 @@
  *
  * - The flag sets the run's whole wall clock on `fixed`, `elastic` and `tree`. It takes 1 to 3600 seconds; any other
  *   value is refused (exit 2) before a model resolves. It used to be refused as an unknown option.
- * - Without it, `fixed` keeps 60 s and `elastic` 120 s (omega chat's bounds), and `tree` gets 180 s, where it took the
- *   society runtime's 60 s default (which cut the live tree run on the roster goal before its critic finished).
+ * - Without it, `fixed` and `tree` have 30 minutes and `elastic` a time that grows with its plan (elastic-turn.ts), as in
+ *   omega chat: 60, 180 and 120 s stopped runs of many members with work left.
  * - A run stopped at its time limit says so: `terminatedBy` and the Terminated line name the limit and the flag.
  * - The tree route returns once its result is final: a peer call still running then is aborted, not waited for.
  * - The help and the page state the run's token and cost budgets (society-run-budget.test.ts tests what they do).
@@ -207,24 +207,22 @@ describe("--max-seconds sets the whole run's time limit on every route", () => {
 });
 
 describe("each route's time limit without --max-seconds", () => {
-  it("tree: 180 s, the value runSocietyTree is handed (it was core's 60 s default)", async () => {
+  it("tree: 30 minutes, the value runSocietyTree is handed", async () => {
     const result = await run(["--goal", GOAL, "--route", "tree", "--json"], { resolveModel: fastModel(TREE_ANSWER).resolveModel });
     expect(result.code, result.err).toBe(0);
-    expect(seen.treeWallClockMs).toEqual([180_000]);
+    expect(seen.treeWallClockMs).toEqual([1_800_000]);
   });
 
-  it("fixed keeps 60 s and elastic keeps 120 s: what core is handed", async () => {
+  it("fixed: 30 minutes; elastic: no fixed limit is handed to core", async () => {
     const fixed = await run(["--goal", GOAL, "--route", "fixed", "--json"], { resolveModel: fastModel(ANSWER).resolveModel });
     expect(fixed.code, fixed.err).toBe(0);
     expect(seen.treeWallClockMs.length).toBe(1);
-    expect(seen.treeWallClockMs[0]!).toBeLessThanOrEqual(60_000);
-    expect(seen.treeWallClockMs[0]!).toBeGreaterThan(50_000);
+    expect(seen.treeWallClockMs[0]!).toBeLessThanOrEqual(1_800_000);
+    expect(seen.treeWallClockMs[0]!).toBeGreaterThan(1_790_000);
 
     const elastic = await run(["--goal", GOAL, "--route", "elastic", "--json"], { resolveModel: fastModel(ANSWER).resolveModel });
     expect(elastic.code, elastic.err).toBe(0);
-    expect(seen.elasticDeadlineInMs.length).toBe(1);
-    expect(seen.elasticDeadlineInMs[0]!).toBeLessThanOrEqual(120_000);
-    expect(seen.elasticDeadlineInMs[0]!).toBeGreaterThan(110_000);
+    expect(seen.elasticDeadlineInMs).toEqual([Number.NaN]);
   });
 
   it("a limit above the route's default reaches core on every route (fixed 90, elastic 200, tree 600)", async () => {
@@ -247,9 +245,9 @@ describe("each route's time limit without --max-seconds", () => {
     expect(seen.treeWallClockMs).toEqual([600_000]);
   });
 
-  it("the exported defaults and bound: fixed 60, elastic 120, tree 180; at most 3600", async () => {
+  it("the exported defaults and bound: fixed and tree 1800, elastic none; at most 3600", async () => {
     const { SOCIETY_RUN_DEFAULT_SECONDS, SOCIETY_RUN_MAX_SECONDS } = await import("./society-run-command.js");
-    expect(SOCIETY_RUN_DEFAULT_SECONDS).toEqual({ fixed: 60, elastic: 120, tree: 180 });
+    expect(SOCIETY_RUN_DEFAULT_SECONDS).toEqual({ fixed: 1_800, elastic: undefined, tree: 1_800 });
     expect(SOCIETY_RUN_MAX_SECONDS).toBe(3_600);
   });
 });
@@ -293,7 +291,7 @@ describe("controls", () => {
     expect(out).toContain("fixed (default): a team with roles from the goal, one synthesized answer, 60 s in all.");
     expect(out).toContain("elastic: members scale to the independent parts of the goal, 120 s in all.");
     expect(out).toContain("tree: the society tree with omega chat's execution verifier, 180 s in all;");
-    expect(out).toMatch(/\n {2}--max-seconds <n> {9}The whole run's time limit in seconds, 1 to 3600, on every route \(default: 60 fixed, 120 elastic, 180 tree\)\.\n/u);
+    expect(out).toMatch(/\n {2}--max-seconds <n> {9}The whole run's time limit in seconds, 1 to 3600, on every route \(default: 1800; on elastic it grows with the plan\)\.\n/u);
     expect(out).toContain('"stopped at the <n> s time limit (--max-seconds)"');
   });
 

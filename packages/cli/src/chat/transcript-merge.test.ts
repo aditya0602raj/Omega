@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@omega/core";
 import { foldSteeringInput } from "../chat-steering.js";
 import { liveSessionsDir } from "./live-sessions.js";
@@ -132,6 +132,69 @@ describe("mergeTranscript", () => {
     ).toMatchObject({ rows: ["usummary", "u2", "a2", "u3"], rewrittenElsewhere: true });
     expect(merge(synced(["u1", "a1"]), [], ["u1", "a1", "u2"]).rows).toEqual(["u2"]);
   });
+
+  it("a summary here does not bring back turns the other window removed", () => {
+    const sync = synced(["u1", "a1", "u2", "a2", "u3", "a3"]);
+    // The other window rewound "u2"; and it folded "u1" and "u2" while this one folds only "u1".
+    expect(
+      merge(sync, ["u1", "a1", "u3", "a3"], ["note summary", "u2", "a2", "u3", "a3"]).rows,
+    ).toEqual(["note summary", "u3", "a3"]);
+    expect(
+      merge(sync, ["note other", "u3", "a3"], ["note summary", "u2", "a2", "u3", "a3"]).rows,
+    ).toEqual(["note other", "note summary", "u3", "a3"]);
+  });
+
+  it("a summary here leaves the other window's answer beside its question", () => {
+    // This window loaded "uA" while the other one was answering it; a third window's turn came in before that.
+    expect(
+      merge(
+        { mine: ["u1", "a1", "uA"], at: [0, 1, 2], disk: ["u1", "a1", "uA"] },
+        ["u1", "a1", "uX", "aX", "uA", "aA"],
+        ["note summary", "uA"],
+      ).rows,
+    ).toEqual(["note summary", "uX", "aX", "uA", "aA"]);
+  });
+
+  it("a summary and a new question in one save go to the start and to the end", () => {
+    const disk = ["u1", "a1", "u2", "a2", "uB", "aB"];
+    const sync = synced(["u1", "a1", "u2", "a2"]);
+    expect(merge(sync, disk, ["note summary", "u2", "a2", "u3"]).rows).toEqual([
+      "note summary",
+      "u2",
+      "a2",
+      "uB",
+      "aB",
+      "u3",
+    ]);
+    expect(merge(sync, disk, ["note summary", "u3"]).rows).toEqual([
+      "note summary",
+      "uB",
+      "aB",
+      "u3",
+    ]);
+  });
+
+  it("a note of this window goes into its own turn, never into the other window's answered one", () => {
+    const sync = synced(["uA"]);
+    const mine = ["uA", "note", "aB"];
+    expect(merge(sync, ["uA", "aA"], mine).rows).toEqual(["uA", "aA", "note", "aB"]);
+    expect(merge({ ...sync, asked: true }, ["uA", "aX"], mine).rows).toEqual([
+      "uA",
+      "note",
+      "aB",
+      "aX",
+    ]);
+    // Only a row this window wrote counts as asked here, also after a summary.
+    expect(merge(sync, ["uA"], ["uA", "uB"]).asked).toBe(true);
+    expect(merge(sync, ["uA"], ["uA"]).asked).toBe(false);
+    expect(
+      merge(
+        { ...synced(["u1", "a1", "uB"]), asked: true },
+        ["u1", "a1", "uB"],
+        ["note summary", "uB"],
+      ).asked,
+    ).toBe(true);
+  });
 });
 
 describe("one session open in two windows", () => {
@@ -166,6 +229,41 @@ describe("one session open in two windows", () => {
     const reopened = await runLineChat(workspace, echo(), ["/exit"], ["--session", "shared"]);
     expect(reopened.out).toContain("5 turns restored");
   });
+
+  it("a /compact in both windows brings no turn back and repeats none", async () => {
+    const workspace = sessionWorkspace();
+    const details = " with enough words to be worth a summary".repeat(40); // a short history is not folded
+    const model = () =>
+      new ScriptedModel((request) => {
+        const last = String(request.messages.filter((row) => row.role === "user").at(-1)?.content);
+        return last.endsWith(details) ? `reply to ${last}` : "a summary of the turns before";
+      });
+    const seed = ["one", "two", "three", "four"].map((name) => name + details);
+    await runLineChat(workspace, model(), [...seed, "/exit"], ["--session", "shared"]);
+    const first = await openWindow(workspace, model(), ["--session", "shared"]);
+    const second = await openWindow(workspace, model(), ["--session", "shared"]);
+    /** Every saved row but the summaries. */
+    const saved = () => {
+      const texts = savedTexts(workspace, "shared").filter((text) => !text.startsWith("[Earlier"));
+      return texts.map((text) => text.replace(details, ""));
+    };
+    const compact = async (window: typeof first, keep: number) => {
+      const before = savedTexts(workspace, "shared").join();
+      window.controller.dispatchSlash!(`/compact --keep-recent ${keep}`);
+      await vi.waitFor(() => {
+        const now = savedTexts(workspace, "shared").join();
+        expect(now.length > 0 && now !== before).toBe(true);
+      }, 20_000);
+    };
+    await compact(first, 1);
+    expect(saved()).toEqual(["four", "reply to four"]);
+    await compact(second, 3); // this window still shows "two" and "three"
+    expect(saved()).toEqual(["four", "reply to four"]);
+    await first.ask(`five${details}`);
+    await second.ask(`six${details}`);
+    const turns = ["four", "reply to four", "five", "reply to five", "six", "reply to six"];
+    expect(saved()).toEqual(turns);
+  }, 60_000);
 
   it("keeps turns that overlap, and each question beside its answer", async () => {
     const workspace = sessionWorkspace();
@@ -217,7 +315,11 @@ describe("one session open in two windows", () => {
     // A message sent into a running turn is saved with that turn's answer, and stays with its question.
     await first(user("three"));
     await second(user("four"), answer("reply to four"));
-    for (const steered of [frameTurnSteer("shorter"), frameSocietySteer("writer", "shorter")])
+    for (const steered of [
+      frameTurnSteer("shorter"),
+      frameSocietySteer("writer", "shorter"),
+      frameSocietySteer("writer [draft]", "shorter"),
+    ])
       expect(isSteerIntoRunningTurn(steered)).toBe(true);
     const steered = frameTurnSteer("shorter");
     expect((await first(user(steered), answer("reply to three"))).slice(4)).toEqual([

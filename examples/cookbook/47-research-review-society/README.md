@@ -98,7 +98,7 @@ Leave `roles` out and a society with a model first asks it, in one call, for the
 
 <details><summary>Source</summary>
 
-The default bidder: `packages/core/src/society-runtime.ts:3126`, `packages/core/src/society-default-bidder.ts:225-227`. The roles, from the goal or the fixed set: `packages/core/src/society-runtime.ts:3207-3231`, `packages/core/src/society-goal-roles.ts:29-33`. A blocked formation throws, as an empty candidate list does: `packages/core/src/society-runtime.ts:3297-3301`, `packages/core/src/society-runtime.test.ts:1099-1110`.
+The default bidder: `packages/core/src/society-runtime.ts:3126`, `packages/core/src/society-default-bidder.ts:229-231`. The roles, from the goal or the fixed set: `packages/core/src/society-runtime.ts:3207-3231`, `packages/core/src/society-goal-roles.ts:29-33`. A blocked formation throws, as an empty candidate list does: `packages/core/src/society-runtime.ts:3297-3301`, `packages/core/src/society-runtime.test.ts:1099-1110`.
 
 </details>
 

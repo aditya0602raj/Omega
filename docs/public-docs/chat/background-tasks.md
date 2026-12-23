@@ -251,7 +251,7 @@ The branch and the path are `packages/cli/src/chat/background-worktrees.ts:132-1
 
 ## Plan a task tree
 
-`/task-tree run <task>` asks a planner for a dependency tree (at most 8 nodes, acyclic). Each node has an id, title, objective, role, lane, dependencies, success criteria and expected evidence.
+`/task-tree run <task>` asks a planner for a dependency tree (at least 2 nodes, acyclic). Each node has an id, title, objective, role, lane, dependencies, success criteria and expected evidence.
 
 - Roles: `researcher`, `coder`, `reviewer`, `integrator`, `memory_steward`, `critic` and `owner`.
 - Lanes: `researcher` and `coder` run in the background; `society` runs a team (elastic by default); `direct` decides without tools from dependencies' evidence.
@@ -430,11 +430,11 @@ The routes, aliases and descriptions are `packages/cli/src/chat/workflow-route-o
 - `/society-mode on|elastic|auto|off` controls team replies (bare `/society-mode` toggles). In `auto`, a zero-call heuristic picks one agent, a fixed team or an elastic team. `--society-auto`, `--no-society-auto` and `OMEGA_SOCIETY_AUTO=1|0` set the launch default.
 - `/society-mode status` shows the route; `/society-mode last` prints the last routing receipt.
 - A fixed team runs `runSocietyTree` with a recalled, model-derived or default roster (`manager`, `researcher`, `implementer`, `critic`), stopping in-flight calls once the result is final (as in `delegate_to_society`).
-- An elastic team runs one member per independent part through `runElasticSociety`, then joins the answers.
+- An elastic team (`runElasticSociety`) gives large parts their own member, lets small ones share, then joins the answers. 4 members work at once, up to 32 unless calls are refused or a budget is set.
 - `/talk <role>` directs messages to one member while keeping team replies on; bare `/talk` lists members, and `/talk all` (`off`, `none`) resets.
-- `/society-config depth <0-4>` and `/society-config agents <n>` cap split depth and member count.
+- `/society-config depth <n>` and `/society-config agents <n>` cap split depth (2 unless set) and member count (no cap unless set).
 
-Short questions get a direct answer regardless of team mode. In the full-screen terminal, a zero-call check reads your typed words before any team starts. Messages of 14 words or fewer (such as "What happened?", "status" or "how's it going?") go to one agent when they contain no file, link, `@` mention, work order, or planning/analysis words ("debug", "compare", "review", "pros and cons"); "What are the pros and cons of these two caching approaches?" still goes to the team. Under `/society-mode on|elastic` and team-mode `/route society|elastic` turns, chat prints `answered directly — conversational question — answered directly, no agents assigned. Say "use the team" to fan this one out anyway.` Under `/society-mode auto`, one agent answers with no notice. Recalled facts and added context do not count toward the 14 words.
+Short questions get a direct answer regardless of team mode. In the full-screen terminal, a zero-call check reads your typed words before any team starts. Messages of 14 words or fewer (such as "What happened?" or "status") go to one agent when they contain no file, link, `@` mention, work order, or planning/analysis words ("debug", "compare", "review", "pros and cons"). Under `/society-mode on|elastic` and team-mode `/route society|elastic` turns, chat prints `answered directly — conversational question — answered directly, no agents assigned. Say "use the team" to fan this one out anyway.` Under `/society-mode auto`, one agent answers with no notice. Recalled facts and added context do not count toward the 14 words.
 
 Include "use the team", "fan this out", "in parallel" or "split this up" to lift the short-question check for that turn. Requests that edit files or run commands also go to one agent because team members are read-only, even if you ask for the team; chat prints `answered directly — this task changes files or runs commands, and team members can only read, so one agent does it.` instead. `delegate_to_society` applies the same check and refuses conversational tasks with `This is a conversational turn — answer it directly. delegate_to_society is for decomposable multi-lane work.`
 
@@ -508,8 +508,8 @@ The grammar is `parseScheduleCommand`, `packages/cli/src/chat/scheduler.ts:87-20
 | `OMEGA_WORKTREE_SWEEP_MAX_AGE_H` | hours | `24` | The age after which an unprotected worktree is swept |
 | `OMEGA_CHAT_ORGANISM_AUTO` | `1` or unset | unset | `1` routes turns to the task tree on complexity signals, not only when you ask |
 | `--society-auto`, `OMEGA_SOCIETY_AUTO` | flag; `1` or `0` | off | Starts the full-screen terminal with team replies on `auto` |
-| `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY` | whole number from 1 to 32 | `4` | How many team members run at once; any other value stops the chat at startup |
-| `OMEGA_SOCIETY_MAX_WALL_CLOCK_MS` | whole number of milliseconds from 1 to 2147483647 | `1800000` | The total time of a fixed team's reply: roster, members and synthesis; any other value fails the reply with an error that names the variable |
+| `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY` | whole number from 1 to 32 | `4` | How many team members run at once; unset, an elastic team grows to 32. Any other value stops the chat at startup |
+| `OMEGA_SOCIETY_MAX_WALL_CLOCK_MS` | whole number of milliseconds from 1 to 2147483647 | `1800000` | The total time of a team's reply or a `delegate_to_society` call; unset, a large plan gets more. Any other value fails the reply with an error that names the variable |
 | `OMEGA_SOCIETY_SHARE_TOOLS` | `1` or `0` | `0` | `1` lets a fixed team's members share a tool one of them writes on a `FORGED_TOOL:` line with its tests. The plane publishes the tool if its tests pass, even without `"publish": true`. Its tests and calls run confined, as the paragraph under this table says. The terminal passes no approval handler, so each call of a shared tool is refused, and a member that runs through the chat's tool runner sees it as advisory text only |
 | `OMEGA_SOCIETY_VERIFY_UNCONFINED` | `1` or `0` | `0` | `1` lets the execution check run `bash` and `python` answers, with no approval, and chat says so at startup (on stderr with `--json`). They inherit only `PATH`, `HOME` and temp variables, and have network. `bash` runs in the workspace: it reads any file you can (on macOS the kernel denies `~/.ssh`, `~/.aws`, `~/.gnupg` and `~/.config/gcloud`, unless `OMEGA_SHELL_CONFINEMENT=off`) and writes the workspace and temp folders on macOS (Seatbelt) and Linux 5.13+ (Landlock), or anywhere you can without kernel confinement (`OMEGA_SHELL_CONFINEMENT=off`). `python` runs on macOS and Linux 5.13+ only, in its own temp folder: it reads any file you can and writes only there and in temp folders. With `0`, empty or unset, they are not run and the answer stays unverified. `node` answers run either way, only confined: in their own temp folder, reading only it, with no network and only `PATH`, `HOME` and temp variables; where the host cannot hold that (Linux or Windows with Node older than 25) they are not run. Any other value is refused with an error that names the variable and the values it takes: line-mode chat stops at startup, and the full-screen chat says so at startup, fails a team run that would check its answers, and answers `TUI-BRIDGE-001` to the slash commands it runs offline when its session failed to start |
 | `OMEGA_SOCIETY_TREE` | set or unset | unset | Keeps the full live team tree on screen |
@@ -528,9 +528,9 @@ The protected paths and the network rule: `packages/cli/src/society/share-tools-
 
 </details>
 
-The run's other bounds: an elastic node gets 6 members by default and at most 8, runs 3 at a time by default and at most 6, and a delegated team recurses at most 4 levels deep.
+By default an elastic node runs 3 members at a time, and a delegated team recurses 2 levels deep.
 
-Team members ask each other. The fixed team (`/route society`, `/task-tree run --route society`, team replies) and a `delegate_to_society` delegation run with core's `askMember: true`: up to 2 asks per member per subtask, with up to 60 seconds to wait for each reply, or less if the subtask's time runs out first.
+Team members ask each other. The fixed team (`/route society`, `/task-tree run --route society`, team replies) and a `delegate_to_society` delegation run with core's `askMember: true`: up to 2 asks per member per subtask, waiting up to 60 seconds for each reply, within the subtask's time.
 
 The read-only member runner offers the ask as the `ask_member` tool, in line mode as in the full-screen terminal; a member that cannot ask is told why in one line. These teams run no peer review rounds (`maxPeerRounds: 0`). Elastic crew members do not ask each other, and are told so.
 

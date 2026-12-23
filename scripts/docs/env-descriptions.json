@@ -929,7 +929,7 @@
     },
     "OMEGA_SOCIETY_FAN_OUT_CONCURRENCY": {
       "group": "Chat and the terminal CLI",
-      "description": "How many society members the interactive chat runs at once. An integer from 1 to 32; the default is 4. Any other value is a configuration error, not a silent clamp (`packages/core/src/fan-out-limits.ts:92`)."
+      "description": "How many society members the interactive chat runs at once. An integer from 1 to 32; the default is 4, and an elastic team then grows to 32 while the provider refuses no call and no budget is set. Any other value is a configuration error, not a silent clamp (`packages/core/src/fan-out-limits.ts:92`)."
     },
     "OMEGA_SOCIETY_SHARE_TOOLS": {
       "group": "Chat and the terminal CLI",
@@ -941,7 +941,7 @@
     },
     "OMEGA_SOCIETY_MAX_WALL_CLOCK_MS": {
       "group": "Chat and the terminal CLI",
-      "description": "The total time of a fixed team reply in `omega chat` (roster, members and synthesis), in milliseconds: a whole number from 1 to 2147483647; the default is 1800000 (30 minutes). Any other value fails the reply with an error that names the variable, not a silent clamp (`packages/cli/src/society/society-turn.ts:357-364`)."
+      "description": "The total time of a fixed team reply in `omega chat` (roster, members and synthesis) of an elastic team reply and of a `delegate_to_society` call, in milliseconds: a whole number from 1 to 2147483647; the default is 1800000 (30 minutes), more for a `delegate_to_society` call when its plan needs it, and for an elastic team as long as its plan needs. Any other value fails the reply or the call with an error that names the variable, not a silent clamp (`packages/cli/src/society/society-turn.ts:357-364`)."
     },
     "OMEGA_BRAIN_DIR": {
       "group": "Chat and the terminal CLI",

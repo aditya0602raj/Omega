@@ -614,6 +614,8 @@ export function createChatSessionSpend(input: {
   readonly getModel: () => string;
   readonly tokenBudget?: number;
   readonly costBudgetUsd?: number;
+  /** A hard cap in dollars is set (`--max-budget-usd`), which the calls' own meter enforces. */
+  readonly capped?: boolean;
   /** Production callers bind the actual provider id, model and route to priceChatTurn; retain the original usage object. */
   readonly priceUsage?: (usage: TurnUsageTokens, attribution?: ChatSpendAttribution) => ChatTurnCost | undefined;
   /** Called after each `add` to move the HUD; dollars have already been recorded once. */
@@ -836,12 +838,12 @@ export function createChatSessionSpend(input: {
     blockReason,
     society(options) {
       const stopped = (reason: string): void => { societyStops.push(reason); };
-      const prefix = options?.childPrefix;
+      const prefix = options?.childPrefix, limited = input.tokenBudget !== undefined || input.costBudgetUsd !== undefined || input.capped === true;
       const childIdentity = (child?: SocietySpendAttribution): ChatSpendChild | undefined =>
         child === undefined ? undefined : { ...child, id: prefix === undefined ? child.id : `${prefix}:${child.id}`, model: child.model ?? input.getModel() };
       return options?.live === true
-        ? { add: (usage, child) => spend.add(usage, "society", childIdentity(child)), blockReason: () => blockReason(), stopped }
-        : { blockReason: (own) => blockReason(own), stopped };
+        ? { add: (usage, child) => spend.add(usage, "society", childIdentity(child)), blockReason: () => blockReason(), stopped, limited }
+        : { blockReason: (own) => blockReason(own), stopped, limited };
     },
   };
   return spend;

@@ -12,6 +12,8 @@ export interface TranscriptSync {
   readonly at: readonly (number | undefined)[];
   /** The rows on disk at that moment, as they read back. */
   readonly disk: readonly string[];
+  /** This window wrote the last of `mine` itself. When that is a question, the answer to it comes from here. */
+  readonly asked?: boolean;
 }
 
 export interface TranscriptMerge {
@@ -19,6 +21,8 @@ export interface TranscriptMerge {
   readonly rows: readonly ({ readonly disk: number } | { readonly mine: number })[];
   /** Index in `rows` for each of this window's rows. */
   readonly at: readonly (number | undefined)[];
+  /** See {@link TranscriptSync.asked}. */
+  readonly asked: boolean;
   /** Rows on disk that this window did not know before. */
   readonly foreign: readonly number[];
   /** Another window removed or rewrote rows this window still shows. */
@@ -33,40 +37,88 @@ export function mergeTranscript(
   opensTurn: (ownIndex: number) => boolean,
 ): TranscriptMerge {
   const moved = alignRows(sync.disk, disk);
-  const at = sync.at.map((index) => (index === undefined ? undefined : moved[index]));
-  let kept = 0;
-  while (kept < mine.length && kept < sync.mine.length && mine[kept] === sync.mine[kept]) kept += 1;
-  const removed = new Set(at.slice(kept).filter((index) => index !== undefined));
-  const last = kept > 0 ? at[kept - 1] : undefined;
-  // New rows replace the ones this window dropped, or answer its open question. A new turn goes at the end: the open
-  // question can be another window's, whose answer is on disk by now or still to come.
-  const insertAt =
-    removed.size > 0
-      ? Math.min(...removed)
-      : last !== undefined && isUser(last) && kept < mine.length && !opensTurn(kept)
-        ? last + 1
-        : disk.length;
+  const placeOf = (old: number): number | undefined => {
+    const index = sync.at[old];
+    return index === undefined ? undefined : moved[index];
+  };
+  // Which of this window's rows it already had, wherever a summary or a rewind changed the rest.
+  const was = new Array<number | undefined>(mine.length).fill(undefined);
+  const removed = new Set<number>();
+  alignRows(sync.mine, mine).forEach((own, old) => {
+    const place = placeOf(old);
+    if (own !== undefined) was[own] = old;
+    else if (place !== undefined) removed.add(place);
+  });
+  const kept = was.map((old) => (old === undefined ? undefined : placeOf(old)));
+
+  const added = new Map<number, number[]>();
+  const add = (at: number, from: number, to: number): void => {
+    const rows = added.get(at) ?? [];
+    for (let own = from; own < to; own += 1) rows.push(own);
+    added.set(at, rows);
+  };
+  for (let from = 0, old = 0; from < mine.length; ) {
+    if (was[from] !== undefined) {
+      old = was[from]! + 1;
+      from += 1;
+      continue;
+    }
+    let to = from + 1;
+    while (to < mine.length && was[to] === undefined) to += 1;
+    const atEnd = to === mine.length;
+    // New rows take the place of the rows this window dropped there.
+    let place: number | undefined;
+    for (
+      const end = atEnd ? sync.mine.length : was[to]!;
+      old < end && place === undefined;
+      old += 1
+    )
+      place = placeOf(old);
+    if (!atEnd) {
+      add(place ?? kept.slice(to).find((index) => index !== undefined) ?? disk.length, from, to);
+    } else {
+      // Rows after a new question belong to it, and a new turn goes at the end.
+      let turn = from + 1;
+      while (turn < to && !opensTurn(turn)) turn += 1;
+      add(place ?? placeAfterQuestion(from), from, turn);
+      add(disk.length, turn, to);
+    }
+    from = to;
+  }
+
+  /** Where rows go that follow this window's last known row. */
+  function placeAfterQuestion(from: number): number {
+    const last = from > 0 ? kept[from - 1] : undefined;
+    if (last === undefined || !isUser(last) || opensTurn(from)) return disk.length;
+    // Another window's question can be answered by now; what this window adds then is no part of that turn.
+    const answered = last + 1 < disk.length && !isUser(last + 1);
+    return answered && sync.asked !== true ? disk.length : last + 1;
+  }
+
   const rows: ({ readonly disk: number } | { readonly mine: number })[] = [];
   const newIndex: number[] = [];
-  const mergedAt: (number | undefined)[] = [];
+  const mergedAt = new Array<number | undefined>(mine.length).fill(undefined);
   for (let index = 0; index <= disk.length; index += 1) {
-    if (index === insertAt) {
-      for (let own = kept; own < mine.length; own += 1) {
-        mergedAt[own] = rows.length;
-        rows.push({ mine: own });
-      }
+    for (const own of added.get(index) ?? []) {
+      mergedAt[own] = rows.length;
+      rows.push({ mine: own });
     }
     if (index < disk.length && !removed.has(index)) {
       newIndex[index] = rows.length;
       rows.push({ disk: index });
     }
   }
-  for (let own = 0; own < kept; own += 1)
-    mergedAt[own] = at[own] === undefined ? undefined : newIndex[at[own]!];
+  kept.forEach((index, own) => {
+    if (index !== undefined) mergedAt[own] = newIndex[index];
+  });
   const known = new Set(moved.filter((index) => index !== undefined));
+  const lastWas = was.at(-1);
   return {
     rows,
     at: mergedAt,
+    asked:
+      mine.length > 0 &&
+      (lastWas === undefined || (lastWas === sync.mine.length - 1 && sync.asked === true)),
     foreign: disk.flatMap((_, index) => (known.has(index) ? [] : [index])),
     rewrittenElsewhere: moved.includes(undefined),
   };

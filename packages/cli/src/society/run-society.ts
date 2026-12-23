@@ -92,7 +92,7 @@ export interface SocietyRunOptions {
   /** Phase L2 (owner ask 2026-06-25) — a CAP-ONLY budget. Instead of prescribing the shape, give only ceilings:
    *  `maxAgents` (Darwinian carrying capacity) + `maxDepth` (recursion ceiling). The society then self-configures
    *  WITHIN the cap via the grow-on-struggle gate + survival selection (already in the engine) — it decides its own
-   *  depth/breadth, never exceeding the budget. Omitted → the prior defaults (depth 2, capacity 5). */
+   *  depth/breadth, never exceeding the budget. Omitted → depth 2 and no member limit. */
   readonly budget?: { readonly maxAgents?: number; readonly maxDepth?: number };
   /** Outer cancellation (TUI Esc/Ctrl-C). Forwarded to `runSocietyTree`, which propagates it into every
    *  society node and member execution — the whole run aborts, not just the outer turn. */
@@ -120,9 +120,9 @@ export interface SocietyRunOptions {
   readonly memberApproval?: SocietyRuntimeOptions["memberApproval"];
 }
 
-/** Default recursion ceiling + Darwinian carrying capacity when no cap-only budget is given (prior behavior). */
+/** The depth a run starts with, and its member limit: none unless one is set. The width, the time limit and the budgets bound a run. */
 export const DEFAULT_MAX_DEPTH = 2;
-export const DEFAULT_MAX_AGENTS = 5;
+export const DEFAULT_MAX_AGENTS = Number.POSITIVE_INFINITY;
 
 /**
  * Phase L2 — resolve the society's CAP from opts: the budget is the single fixed input; `depth` is honored for
@@ -133,7 +133,7 @@ export const DEFAULT_MAX_AGENTS = 5;
  *  Returns only the keys present (so it composes with `--society-depth` / defaults). Invalid values are ignored. */
 export function resolveSocietyBudgetFromArgs(args: readonly string[]): { maxAgents?: number; maxDepth?: number } | undefined {
   const num = (flag: string): number | undefined => {
-    const idx = args.indexOf(flag);
+    const idx = args.indexOf(flag); if (idx >= 0 && args[idx + 1] === "unlimited") return Number.POSITIVE_INFINITY;
     const raw = idx >= 0 && idx + 1 < args.length ? args[idx + 1] : undefined;
     if (raw === undefined) { return undefined; }
     const n = Number.parseInt(raw, 10);
@@ -703,18 +703,18 @@ import type { ChatConfirmRequest } from "../chat/types.js";
 import { societyTreeWorkDirectoryReports, startSocietyMemberCopies, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesLimits, type SocietyMemberCopiesOutcome, type SocietyMemberCopiesRun } from "./member-copies.js";
 
 /**
- * The members one team of the society tree seats by default: core's spanOfControl default (society-tree.ts). A larger
- * `budget.maxAgents` seats that many (`societyTreeSeatsOf`); unlimited seats any number.
+ * The members one team of the society tree seats under a member limit of up to 5: core's spanOfControl default
+ * (society-tree.ts). A larger limit seats that many (`societyTreeSeatsOf`); with no limit, the default, any number.
  */
 export const SOCIETY_TREE_SEATS = 5;
 
 /**
- * A node's subtask runs (its charter's steps): 16 up to the default 5 members, then 16 for every 5 members (rounded
+ * A node's subtask runs (its charter's steps): 16 up to 5 members, then 16 for every 5 members (rounded
  * up); with unlimited members, no per-node cap, so the run's budgets and time limit bound it.
  */
 export function societyNodeSteps(maxAgents: number): number {
   if (!Number.isFinite(maxAgents)) return Number.MAX_SAFE_INTEGER;
-  return Math.max(DEFAULT_STEPS, Math.ceil((DEFAULT_STEPS * maxAgents) / DEFAULT_MAX_AGENTS));
+  return Math.max(DEFAULT_STEPS, Math.ceil((DEFAULT_STEPS * maxAgents) / SOCIETY_TREE_SEATS));
 }
 
 /** A count for a charter (a safe whole number): unlimited is the largest one. */
@@ -722,7 +722,7 @@ function charterCount(count: number): number {
   return Number.isFinite(count) ? count : Number.MAX_SAFE_INTEGER;
 }
 
-/** The tree's seats per team and child teams at once: the default 5, or more when `maxAgents` or the seeded teams need more. */
+/** The tree's seats per team and child teams at once: 5, or more when `maxAgents` or the seeded teams need more. */
 function societyTreeSeatsOf(maxAgents: number, seededTeams: number): Partial<RunSocietyTreeOptions> {
   const seats = Math.max(maxAgents, seededTeams);
   return seats > SOCIETY_TREE_SEATS ? { spanOfControl: seats } : {};
@@ -741,7 +741,7 @@ import { createSocietyRunLimiter, DEFAULT_SOCIETY_WORKER_MAX_WALL_CLOCK_MS, OMEG
 const SOCIETY_NODE_MESSAGES = 1000;
 
 /**
- * A team's run limits past the default 5 members: its subtask runs and rounds (`societyNodeSteps`) and the messages its
+ * A team's run limits past 5 members: its subtask runs and rounds (`societyNodeSteps`) and the messages its
  * room may deliver (1000 for every 5 members, rounded up) grow with `maxAgents`; with unlimited members none caps a
  * team, so the run's budgets and time limit bound it. At 5 members or fewer, core's defaults, as before.
  */
@@ -749,26 +749,26 @@ export function societyNodeTermination(maxAgents: number): NonNullable<SocietyRu
   const steps = societyNodeSteps(maxAgents);
   if (steps <= DEFAULT_STEPS) return {};
   const maxMessages = Number.isFinite(maxAgents)
-    ? Math.max(SOCIETY_NODE_MESSAGES, Math.ceil((SOCIETY_NODE_MESSAGES * maxAgents) / DEFAULT_MAX_AGENTS))
+    ? Math.max(SOCIETY_NODE_MESSAGES, Math.ceil((SOCIETY_NODE_MESSAGES * maxAgents) / SOCIETY_TREE_SEATS))
     : Number.MAX_SAFE_INTEGER;
   return { maxSubtaskRuns: steps, maxRounds: steps, maxMessages };
 }
 
 /**
  * The run-wide member limit (core `createSocietyRunLimiter`), only when the width was set on purpose: a caller's
- * `maxConcurrentSubtasks` (`--max-concurrent-subtasks`), `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`, unlimited members, or more
- * than 4 seeded teams. Then at most that many model calls run at once across every team (their planning included) and
- * every society a member starts. Otherwise each team runs its own width at once, as before. Up to 4 teams have a width
- * each (4 x 4 = 16 calls at once by default), so a run of more teams, with no width set, shares that same total: it is
- * never slower than 4 teams were, and never sends more at once.
+ * `maxConcurrentSubtasks` (`--max-concurrent-subtasks`), `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY` or `--max-agents unlimited`,
+ * or when no small member limit bounds the run. Then at most that many model calls run at once across every team (their planning included) and
+ * every society a member starts. With no width set the teams share the width of 4 teams (4 x 4 = 16 calls at once by
+ * default): up to 4 teams have a width each, and more take turns, so a run is never slower than 4 teams were. Under a
+ * member limit, a run of up to 4 teams keeps a width for each team, as before.
  */
 function societyRunWideLimiter(opts: SocietyRunOptions, maxAgents: number): Partial<SocietyRuntimeOptions> {
   const width = opts.maxConcurrentSubtasks ?? resolveSocietyFanOutConcurrency(process.env);
   const explicit = opts.maxConcurrentSubtasks !== undefined ||
     (process.env[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV] ?? "").trim().length > 0 ||
-    !Number.isFinite(maxAgents);
+    opts.budget?.maxAgents === Number.POSITIVE_INFINITY;
   if (explicit) return { runLimiter: createSocietyRunLimiter(width) };
-  if ((opts.maxParallelTeams ?? opts.parallelTeams?.length ?? 0) <= TEAMS_WITH_OWN_WIDTH) return {};
+  if (Number.isFinite(maxAgents) && (opts.maxParallelTeams ?? opts.parallelTeams?.length ?? 0) <= TEAMS_WITH_OWN_WIDTH) return {};
   return { runLimiter: createSocietyRunLimiter(TEAMS_WITH_OWN_WIDTH * width) };
 }
 /**

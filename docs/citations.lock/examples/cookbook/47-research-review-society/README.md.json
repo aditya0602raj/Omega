@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/47-research-review-society/README.md": {
-      "packages/core/src/society-default-bidder.ts:225-227": [{ "text": "export function createDefaultBidder(model: ModelProvider | undefined, roster: ModelBidderRoster): ModelProvider {", "sha": "69ccb2c83d7d" }],
+      "packages/core/src/society-default-bidder.ts:229-231": [{ "text": "export function createDefaultBidder(model: ModelProvider | undefined, roster: ModelBidderRoster): ModelProvider {", "sha": "69ccb2c83d7d" }],
       "packages/core/src/society-goal-roles.ts:29-33": [{ "text": "export const FIXED_SOCIETY_ROLES: readonly SocietyRole[] = Object.freeze([", "sha": "13e36a906391" }],
       "packages/core/src/society-peer-review.ts:62-119": [{ "text": "export async function runSocietyPeerReview(input: {", "sha": "0072f333a906" }],
       "packages/core/src/society-runtime.test.ts:1099-1110": [{ "text": "it(\"formSociety-blocked-fail-closed: empty candidates → throws\", async () => {", "sha": "ef89dac5f2ae" }],

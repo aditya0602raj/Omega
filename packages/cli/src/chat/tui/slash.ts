@@ -502,7 +502,7 @@ const TUI_ARGUMENT_HINTS: Readonly<Record<string, string>> = {
   "/focus": "/focus [on|off|status]",
   "/access": "/access [on|off|status]",
   "/ime": "/ime [on|off|status]",
-  "/society-config": "/society-config [depth <0-4>|agents <n>]",
+  "/society-config": "/society-config [depth <n|unlimited>|agents <n|unlimited>]",
   "/memory": "/memory [search <query>|ops <id>|conflicts|conflict policy]",
 };
 
@@ -907,8 +907,8 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
         const raw = parts.slice(1).join(" ");
         if (parts.length === 2 && /^\d+$/.test(raw)) {
           return { kind: "societyConfig", verb, value: Number(raw) };
-        }
-        const range = verb === "depth" ? "a whole number from 0 to 4" : "a whole number, 1 or more";
+        } if (parts.length === 2 && raw.toLowerCase() === "unlimited") return { kind: "societyConfig", verb, value: Number.POSITIVE_INFINITY };
+        const range = verb === "depth" ? "a whole number, 0 or more, or unlimited" : "a whole number, 1 or more, or unlimited";
         const got = raw.length === 0 ? "no value was given" : `got "${raw.length > 40 ? `${raw.slice(0, 40)}…` : raw}"`;
         return {
           kind: "usage",

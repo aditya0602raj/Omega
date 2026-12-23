@@ -1972,7 +1972,7 @@ async function runChatCommand(
     ...(sentinelCostBudgetUsd !== undefined ? { costBudgetUsd: sentinelCostBudgetUsd } : {})
   });
   // SOC-S2 — side calls (societies, task-tree and background lanes) join `sessionCost` as they finish; budgets bind a society.
-  const sessionSpend = createChatSessionSpend({
+  const sessionSpend = createChatSessionSpend({ ...(hardBudgetFlag.present ? { capped: true } : {}),
     cost: sessionCost,
     getModel: () => model,
     priceUsage: (usage, attribution) => priceChatTurn({
