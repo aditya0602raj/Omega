@@ -12,13 +12,27 @@ import {
 // Only a file that root owns counts as an overlay, and a test does not run as root.
 vi.mock("node:fs", async (importOriginal) => {
   const fs = await importOriginal<typeof Fs>();
+  const isOverlay = (file: unknown) => String(file).endsWith("overlay.json");
+  const rootOwned = (stat: Fs.Stats) => Object.assign(stat, { uid: 0, mode: 0o100644 });
+  const overlays = new Set<number>();
   return {
     ...fs,
     statSync: (file: string) => {
       const stat = fs.statSync(file);
-      return String(file).endsWith("overlay.json")
-        ? Object.assign(stat, { uid: 0, mode: 0o100644 })
-        : stat;
+      return isOverlay(file) ? rootOwned(stat) : stat;
+    },
+    openSync: (file: string, flags: number) => {
+      const fd = fs.openSync(file, flags);
+      if (isOverlay(file)) overlays.add(fd);
+      return fd;
+    },
+    fstatSync: (fd: number) => {
+      const stat = fs.fstatSync(fd);
+      return overlays.has(fd) ? rootOwned(stat) : stat;
+    },
+    closeSync: (fd: number) => {
+      overlays.delete(fd);
+      fs.closeSync(fd);
     },
   };
 });
