@@ -588,4 +588,36 @@ describe.skipIf(process.platform === "win32")("shell lines from the model — on
       expect(ws.prompts, line).toHaveLength(1);
     }
   });
+
+  /** The workspace here runs its shell with confinement off, so these hold on every platform. */
+  it.each([
+    "export PATH=\"./bin:$PATH\" && git status",
+    "export PATH=./bin:${PATH} && git status",
+    "export PATH=\"$PWD/bin:$PATH\"; git status",
+    "export PATH=$PWD/bin:$PATH && git status",
+    "export PATH=bin:$PATH; git status",
+    "export PATH=.:$PATH; ls",
+    "export PATH=:$PATH; git status",
+    "export PATH=node_modules/.bin:$PATH && tsc",
+    "export PATH=$PATH:$PWD/bin && git status",
+    "export PATH=$PATH:./bin:$PATH && git status",
+    "PATH=./bin:$PATH; export PATH=$PATH:/usr/bin; git status",
+    "X=./bin; export PATH=$X:$PATH; git status",
+    "readonly PATH=./bin:$PATH; git status",
+    "declare PATH=./bin:$PATH; git status",
+    "declare -x PATH=./bin:$PATH; git status",
+    "typeset PATH=./bin:$PATH; git status",
+    "typeset -x PATH=./bin:$PATH; git status",
+    "export \"PATH=./bin:$PATH\"; git status",
+    "export A=1 PATH=./bin:$PATH; git status",
+    "env PATH=./bin:$PATH git status"
+  ])("asks once, and says why, when PATH may find another program first: %s", async (line) => {
+    const ws = await chatWorkspace();
+    for (const tool of ["shell", "terminal_exec"] as const) {
+      ws.prompts.length = 0;
+      await ws.approve(call(tool, line));
+      expect(ws.prompts.map(({ factor }) => factor), tool).toEqual(["env_command_injection"]);
+    }
+    expect(describeApprovalFactor("env_command_injection")).toContain("PATH");
+  });
 });
