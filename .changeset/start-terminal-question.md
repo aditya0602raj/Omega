@@ -2,4 +2,4 @@
 "@omega/cli": patch
 ---
 
-Fixed: the full-screen chat opens faster in a terminal that answers questions about itself. The last letter of the question for the background color was held back, so the terminal never answered it and every start waited 0.3 seconds.
+Fixed: in a terminal that answers questions about itself, the full-screen chat waited 0.3 seconds at every start for an answer that could not come. The last letter of the question for the background color was held back; it is now sent with the rest.
