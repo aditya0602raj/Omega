@@ -160,7 +160,7 @@ const STREAM_CUT_AFTER_OUTPUT_REASON = "stream_cut_after_output";
  * refused request, a 5xx, a dropped connection, a timeout, and an answer that ended before any of it arrived. The
  * wrapper asks this only while nothing of the answer was shown.
  *
- * A connection the server closed or reset is waited out longer than the rest: those tries are spread over 6 to 9 s, so
+ * A connection the server closed or reset is waited out longer than the rest: those tries are spread over 6 to 10 s, so
  * that they outlast a server that restarts. A caller that asks for waits without a random part keeps its own.
  */
 export function chatModelRetryOptions(options: ModelRetryOptions): ModelRetryOptions {
