@@ -55,7 +55,7 @@ const shell = (command: string): ToolResult => ({
 async function judge(
   goal: string,
   toolResults: ToolResult[],
-  extra: { baselines?: Map<string, string | null>; mode?: "fast" | "deep" } = {},
+  extra: { baselines?: Map<string, string | null>; mode?: "fast" | "deep"; since?: number } = {},
 ): Promise<VerifyTreeReceipt> {
   return createVerifyTreeController({ initialMode: extra.mode ?? "fast" }).evaluateTurn({
     workspaceRoot: workspace,
@@ -64,6 +64,7 @@ async function judge(
     toolResults,
     filesChanged: extractChangedFilesFromToolResults(toolResults, workspace),
     ...(extra.baselines !== undefined ? { baselines: extra.baselines } : {}),
+    ...(extra.since !== undefined ? { turnStartedAtMs: extra.since } : {}),
   });
 }
 const codes = (receipt: VerifyTreeReceipt): string[] => [
@@ -225,6 +226,62 @@ describe("a turn that rewrote the tests", () => {
         }),
       ),
     ).toEqual(["warn", "test-files-changed"]);
+  });
+});
+
+describe("files the user changed before the turn", () => {
+  const TEST = "test/cart.test.js";
+  /** The user's own edits, then a turn that starts clearly after them. */
+  const userEdits = async (...files: string[]): Promise<number> => {
+    for (const file of files) put(file, "// changed by the user\n");
+    await new Promise((done) => setTimeout(done, 200));
+    return Date.now();
+  };
+
+  it("are not the turn's when its commands only read them", async () => {
+    const since = await userEdits(TEST);
+    for (const command of [
+      `cp ${TEST} /tmp/x.js`,
+      `cat ${TEST} > /tmp/x`,
+      `cat ${TEST} | tee /tmp/x`,
+      `git show HEAD:${TEST} > /tmp/old.js; diff /tmp/old.js ${TEST}`,
+      `sha256sum ${TEST} > /tmp/s`,
+      `mkdir -p /tmp/w && cp src/cart.js ${TEST} /tmp/w && cd /tmp/w && node --test`,
+      `rm -f /tmp/x; cat ${TEST}`,
+      `mv /tmp/a /tmp/b; cat ${TEST}`,
+    ]) {
+      const receipt = await judge("Explain the test", [shell(command)], { since });
+      expect([command, ...receipt.findings.map((finding) => finding.code)]).toEqual([command]);
+    }
+  });
+
+  it("do not make a turn that wrote only a document a code change", async () => {
+    const since = await userEdits("src/cart.js", TEST);
+    rmSync(path.join(workspace, "test/__snapshots__"), { recursive: true });
+    await new Promise((done) => setTimeout(done, 200));
+    const receipt = await judge("Rewrite the README", [edit("README.md", "# Cart\n")], {
+      since: Math.max(since, Date.now()),
+    });
+    expect(codes(receipt)).toEqual(["pass"]);
+    expect(receipt.diff?.files.map((file) => file.path)).toEqual(["README.md"]);
+  });
+
+  it("are the turn's once it changes or deletes them", async () => {
+    let since = await userEdits(TEST);
+    put(TEST, "assert.ok(true);\n");
+    const rewrite = [shell(`sed -i 's/equal/ok/' ${TEST}`), shell("npm test")];
+    expect(codes(await judge(FIX, rewrite, { since }))).toEqual(["warn", "test-files-changed"]);
+
+    since = await userEdits(TEST);
+    rmSync(path.join(workspace, TEST));
+    expect(codes(await judge(FIX, [shell(`rm ${TEST}`), shell("npm test")], { since }))).toEqual([
+      "warn",
+      "test-files-changed",
+    ]);
+
+    since = await userEdits("src/cart.js");
+    const code = await judge(FIX, [edit("src/cart.js", "export const total = 2;\n")], { since });
+    expect(codes(code)).toContain("missing-verification-signal");
   });
 });
 

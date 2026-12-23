@@ -16,7 +16,7 @@
  */
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { ToolResult } from "@omega/core";
 import { startCache } from "../compile-cache-folder.js"; import { ownField } from "../own-fields.js";
@@ -237,6 +237,8 @@ export interface RunFastVerifyGateInput {
   readonly mode?: VerifyTreeMode;
   /** The surface's own re-check of the finished answer was declined, so an earlier passing check is all there is. */
   readonly recheckDeclined?: boolean;
+  /** When the turn began. The Git diff also holds what the user changed before it, and this leaves those files out. */
+  readonly turnStartedAtMs?: number;
 }
 
 export interface RunDeepVerifyTreeInput extends RunFastVerifyGateInput {
@@ -742,6 +744,32 @@ export async function collectWorkspaceDiffStats(
   }
 }
 
+/** A file system's clock can be a little behind the process's. */
+const FILE_CLOCK_SLACK_MS = 50;
+
+/**
+ * The files of a workspace diff that were written since the turn began, and those the turn's results name. The change
+ * time decides, since a program cannot set it back the way it can the modification time.
+ */
+function changedSince(
+  workspaceRoot: string,
+  stats: readonly VerifyTreeFileDiffStat[],
+  named: readonly string[],
+  sinceMs: number | undefined
+): readonly VerifyTreeFileDiffStat[] {
+  if (sinceMs === undefined) return stats;
+  const keep = new Set(named.map(baselineKey));
+  return stats.filter((stat) => {
+    if (keep.has(baselineKey(stat.path))) return true;
+    // A deleted file has no time of its own: the nearest folder that is left changed when it went.
+    for (let at = path.resolve(workspaceRoot, stat.path); ; at = path.dirname(at)) {
+      const found = lstatSync(at, { throwIfNoEntry: false });
+      if (found !== undefined) return found.ctimeMs >= sinceMs - FILE_CLOCK_SLACK_MS;
+      if (at === path.dirname(at)) return true;
+    }
+  });
+}
+
 function summarizeDiffStats(stats: readonly VerifyTreeFileDiffStat[]): VerifyTreeDiffSummary {
   let linesAdded = 0;
   let linesRemoved = 0;
@@ -837,7 +865,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
   const stats = input.diffStats !== undefined
     ? input.diffStats
     : inferredFiles.length > 0 || rewritesTestFiles(input.toolResults, input.workspaceRoot)
-      ? await collectWorkspaceDiffStats(input.workspaceRoot, inferredFiles, input.baselines)
+      ? changedSince(input.workspaceRoot, await collectWorkspaceDiffStats(input.workspaceRoot, inferredFiles, input.baselines), inferredFiles, input.turnStartedAtMs)
       : [];
 
   if (stats.length === 0 && inferredFiles.length === 0) {

@@ -13705,7 +13705,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   assistantText: finalText,
                   filesChanged: turnFilesChanged,
                   toolResults: settledRun.toolResults,
-                  baselines: turnBaselines, recheckDeclined
+                  baselines: turnBaselines, recheckDeclined, turnStartedAtMs
                 }).catch(() => undefined)
               : undefined;
             turnVerifyVerdict = verifyReceipt?.verdict;
