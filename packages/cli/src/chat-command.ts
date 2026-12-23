@@ -2907,7 +2907,7 @@ async function runChatCommand(
     // Hand the test (or SIGINT wiring) a trigger bound to THIS turn's controller.
     io.onTurnStart?.(turn, () => controller.abort());
 
-    let lastCallContextTokens = 0; let repeatedCall = createRepeatedCallStop(io.env ?? process.env);
+    let lastCallContextTokens = 0; let repeatedCall = createRepeatedCallStop(io.env ?? process.env, { script: json || !isInteractiveChatIo(io) });
     // The turn's own model calls, failed attempts and the verifier's check included; its price is the sum of theirs.
     const turnRequests: ChatTurnRequests = {};
     const turnLedgerCalls: ChatLedgerCall[] = [];
@@ -2986,7 +2986,7 @@ async function runChatCommand(
       const headlessContractVerifier: ReturnType<typeof chatHeadlessContractVerifierOption> = oneShot ? chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, effectiveEnv), explicitlyOff: isChatContractVerifierExplicitlyOff(args, effectiveEnv), verifyGateSetting, verifyMode: verifyTreeController.getMode(), env: effectiveEnv, provider: activeProvider, workspaceRoot, checkLastRepair: resolveChatMaxRetries(cfgArgs, effectiveEnv) !== 0 && commandAsksForContractCheck(args, effectiveEnv) }) : {};
       const contractCheckWatch = createContractCheckWatch({ gateOff: oneShot && verifyGateSetting === "off" && resolveChatContractVerifierSetting(args, effectiveEnv) === "on" }); turnRuntime = await runChatCommandTurnRuntime({
         run: async (hooks) => {
-          repeatedCall = createRepeatedCallStop(io.env ?? process.env); let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
+          repeatedCall = createRepeatedCallStop(io.env ?? process.env, { script: json || !isInteractiveChatIo(io) }); let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
           const keepFirst = (first: RunOutput, later: readonly RunOutput[]): RunOutput => { hooks.keepFirst(); held?.settle(); return withEarlierAttemptUsage(first, later); };
           const namedRetries = resolveExplicitMaxRetries(cfgArgs); let retriesLeft: number | undefined; // a number the person gave counts the second try too
           for (;;) {
@@ -3273,7 +3273,7 @@ async function runChatCommand(
         emitHardBudgetStop(hardBudgetHit);
         break;
       }
-      const noAnswer = turnWithoutAnswer(runError, cfgArgs, repeatedCall.stopped); const message = failedTurnMessage(noAnswer?.detail ?? runError);
+      const noAnswer = turnWithoutAnswer(runError, cfgArgs, repeatedCall.ended); const message = failedTurnMessage(noAnswer?.detail ?? runError);
       atifRecorder?.endTurn({ status: "failed", error: message });
       const reducedStop = reducedDirectoryRunStop(runError);
       if (eventStream !== undefined) {
@@ -3616,7 +3616,7 @@ async function runChatCommand(
         ? { trajectDbWarning: `TrajectDB turn span dropped (${trajectDbBridge.getStatus().lastRemoteError ?? "ingest failed"})` }
         : {})
     });
-    if (repeatedCall.stopped !== undefined) writeRepeatedCallStop(io, repeatedCall.stopped, { answered: content.trim().length > 0, json, record: json && eventStream === undefined });
+    if (repeatedCall.stopped !== undefined && (repeatedCall.ended !== undefined || content.trim().length === 0)) writeRepeatedCallStop(io, repeatedCall.stopped, { answered: content.trim().length > 0, json, record: json && eventStream === undefined });
     await emitLineModeNotification("turn-complete", content);
     legacyTurnAwaitingRecord = undefined;
     {

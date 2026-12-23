@@ -232,7 +232,8 @@ describe("a turn that used every round and gave no answer", () => {
 describe("a model that repeats one call without end", () => {
   const sameFile = (): string => "f1.txt";
   const REPEATED = "the model made the same file_read call 16 times with the same result";
-  const FIX = "Word the request differently, or pick another model.";
+  const FIX =
+    "Type continue in this session to let it go on, word the request differently, or pick another model.";
   const reads = (stdout: string): number =>
     stdout.split("\n").filter((line) => line.endsWith(" → 1 line")).length;
 
@@ -293,32 +294,75 @@ describe("a model that repeats one call without end", () => {
     );
   });
 
-  it("is stopped with --lean too, where 1.9.0 went on, in the form of a turn that used every round", async () => {
+  it("is stopped at a terminal with --lean too, where 1.9.0 went on", async () => {
     const provider = new ToolLoopProvider(sameFile);
-    const { stdout, stderr } = await run(["--lean"], provider, {
-      stdin: ["look around", "/cost --json"],
-    });
+    const { stdout } = await run(["--lean", "look around"], provider, { terminal: true });
     // Sixteen rounds, the answer Omega asks for, and core's one retry of it.
     expect(provider.calls).toBe(18);
-    expect(stdout).toContain("  Turn failed.\n");
-    expect(stdout).not.toContain("the same file_read call");
-    expect(stderr).toContain(`  ${REPEATED}, and called a tool again instead of answering.\n`);
-    expect(stdout + stderr).not.toContain("--max-turns");
-    expect(stdout).toContain(`"inputTokens":${100 * provider.calls}`);
+    expect(stdout).toContain(
+      `The message failed: ${REPEATED}, and called a tool again instead of answering`,
+    );
+    expect(stdout).toContain(`Fix: ${FIX}`);
   });
 
   it("answers when it heeds the last notice, or the request without tools", async () => {
     const heeds = new ToolLoopProvider(sameFile, 15);
-    const answered = await run(["look around"], heeds);
+    const answered = await run(["look around"], heeds, { terminal: true });
     expect(heeds.calls).toBe(16);
     expect(answered.stdout).toContain("ran away");
     expect(answered.stdout + answered.stderr).not.toContain("the same file_read call");
     const late = new ToolLoopProvider(sameFile, 16);
-    const { stdout, stderr } = await run(["--lean", "look around"], late);
+    const { stdout, stderr } = await run(["--lean", "look around"], late, { terminal: true });
     expect(late.calls).toBe(17);
     expect(stdout).toContain("ran away");
-    expect(stdout).not.toContain("the same file_read call");
     expect(stderr).toContain(`  stopped: ${REPEATED}\n`);
+  });
+
+  /** Asks for the state of a build and waits, in turn, until the state is another. */
+  class PollingProvider implements ModelProvider {
+    readonly id = "fixture-polling";
+    readonly supports = ["text"] as const;
+    calls = 0;
+    readonly notices: string[] = [];
+    async generate(request: ModelRequest): Promise<ModelResponse> {
+      const seen = JSON.stringify(request.messages);
+      if (!seen.includes("look around")) return { content: "VERDICT: CORRECT" };
+      if (seen.includes("tool convergence guard")) this.notices.push(`call ${this.calls + 1}`);
+      this.calls += 1;
+      if (this.calls > 60) return { content: "The build is ready.", usage: { ...USAGE } };
+      const command = this.calls % 2 === 1 ? "echo pending" : "sleep 0";
+      return {
+        content: "",
+        toolCalls: [{ id: `call-${this.calls}`, name: "shell", arguments: { command } }],
+        usage: { ...USAGE },
+      };
+    }
+  }
+
+  it.each([
+    ["-p", ["-p", "look around"]],
+    ["--lean", ["--lean", "look around"]],
+    ["--json", ["--json", "look around"]],
+  ])("lets a script wait for a build as long as 1.9.0 did (%s)", async (_name, args) => {
+    const provider = new PollingProvider();
+    const { stdout, stderr, code } = await run(args, provider);
+    expect(provider.calls).toBe(61);
+    expect(provider.notices).toEqual([]);
+    expect(code).toBe(0);
+    expect(stdout).toContain("The build is ready.");
+    expect(stdout).not.toContain("noAnswer");
+    expect(stderr).not.toContain("the same shell call");
+  });
+
+  it("names the used rounds, not the repeats, when --max-turns ends a script that waits", async () => {
+    const { stdout, stderr, code } = await run(
+      ["--lean", "--max-turns", "20", "look around"],
+      new ToolLoopProvider(sameFile),
+    );
+    expect(code).toBe(1);
+    expect(stdout).toContain("required final-response turn");
+    expect(stderr).toContain("the turn used all 20 rounds that --max-turns allows");
+    expect(stderr).not.toContain("the same file_read call");
   });
 
   it("leaves alone different calls, and a guard that is off or advisory", async () => {
@@ -327,7 +371,7 @@ describe("a model that repeats one call without end", () => {
       env: Record<string, string> = {},
     ): Promise<number> => {
       const provider = new ToolLoopProvider(pathFor, 24);
-      await chat(["--lean", "look around"], provider, { env });
+      await chat(["--lean", "look around"], provider, { env, terminal: true });
       return provider.calls;
     };
     expect(await calls(everyFile)).toBe(25);
@@ -342,13 +386,13 @@ describe("a model that repeats one call without end", () => {
       args: { [key: string]: string },
     ) =>
       guard.record({ id: "1", name, arguments: args }, { id: "1", name, ok: true, content: "ok" });
-    const working = createRepeatedCallStop({});
+    const working = createRepeatedCallStop({}, { script: false });
     for (let i = 0; i < 40; i += 1) {
       run(working, "file_write", { path: "a.ts", content: `v${i}` });
       expect(run(working, "shell", { command: "npx tsc --noEmit" })).toBeUndefined();
     }
     expect(working.stopped).toBeUndefined();
-    const looping = createRepeatedCallStop({});
+    const looping = createRepeatedCallStop({}, { script: false });
     let calls = 0;
     while (looping.stopped === undefined && calls < 100) {
       run(looping, "shell", { command: calls % 2 === 0 ? "git status" : "git diff" });
@@ -358,7 +402,7 @@ describe("a model that repeats one call without end", () => {
   });
 
   it("prints a tool name the model made up without its control characters", () => {
-    const guard = createRepeatedCallStop({});
+    const guard = createRepeatedCallStop({}, { script: false });
     const call = { id: "1", name: "x\u001b]0;title\u0007y", arguments: {} };
     for (let i = 0; i < 16; i += 1)
       guard.record(call, {

@@ -1,11 +1,15 @@
 /**
- * Ends a line-mode or one-shot turn whose model makes the same tool call again and again with the same result.
+ * Watches a line-mode or one-shot turn for a model that makes the same tool call again and again with the same result.
  *
- * Core's tracker says when one call came back unchanged three times. The model is then told to change its approach, and
- * told again after every three more. With notice {@link LAST_NOTICE} for one call it is told to answer now, late enough
- * to leave a model that polls something slow alone for a while. The same call once more ends the turn: core's context
- * manager stops it there, as in 1.9.0, with an empty answer. Where that does not happen (`--lean`, or calls that take
- * turns) 1.9.0 went on without end, and the tools are taken away for a last request instead.
+ * For a script (stdout is not a terminal) it only watches. Asking a build or a deployment for its state, with a pause
+ * between, is the same few calls with the same answers, and must go on as long as it did in 1.9.0; a word to the model
+ * could end it as well. Core's context manager ends a turn after sixteen identical rounds in a row, as in 1.9.0, with an
+ * empty answer: then `stopped` says why there is none.
+ *
+ * For a person at a terminal core's tracker says when one call came back unchanged three times. The model is then told to
+ * change its approach, and told again after every three more. With notice {@link LAST_NOTICE} for one call it is told to
+ * answer now, late enough to leave a model that polls something slow alone for a while, and the same call once more ends
+ * the turn. The person can let it go on with one word.
  * Any call or result the turn has not seen before starts the count again, so running one passing check after each of many
  * edits is no loop. A read refused because it was repeated unchanged counts as the unchanged result it stands for.
  * `OMEGA_TOOL_REPETITION_GUARD=advisory` keeps only the notices, and `off` neither, as in the full-screen chat.
@@ -38,14 +42,17 @@ export interface RepeatedCall {
 }
 
 export interface RepeatedCallStop {
-  /** The call that ended the turn. */
+  /** The call that came back unchanged more than fifteen times, with nothing new since. */
   readonly stopped: RepeatedCall | undefined;
+  /** The same call, when this guard took the tools away for it: never for a script. */
+  readonly ended: RepeatedCall | undefined;
   /** What the runtime's `onToolResult` hook answers for this result. */
   record(call: ToolCall, result: ToolResult): ToolRepetitionGuardResponse;
 }
 
 export function createRepeatedCallStop(
   env: Readonly<Record<string, string | undefined>>,
+  options: { readonly script: boolean },
 ): RepeatedCallStop {
   const mode = resolveToolRepetitionGuardMode(env.OMEGA_TOOL_REPETITION_GUARD);
   const tracker = createToolRepetitionTracker();
@@ -54,12 +61,16 @@ export function createRepeatedCallStop(
   const lastByCall = new Map<string, ToolResult>();
   let last: { readonly outcome: string; readonly times: number } | undefined;
   let stopped: RepeatedCall | undefined;
+  let ended: RepeatedCall | undefined;
   return {
     get stopped() {
       return stopped;
     },
+    get ended() {
+      return ended;
+    },
     record(call, settled) {
-      if (mode === "off" || stopped !== undefined) return undefined;
+      if (mode === "off" || ended !== undefined) return undefined;
       const callKey = JSON.stringify([call.name, call.arguments]);
       const result = isRepeatedReadRefusal(settled)
         ? (lastByCall.get(callKey) ?? settled)
@@ -71,9 +82,13 @@ export function createRepeatedCallStop(
         tracker.reset();
         noticesByCall.clear();
         last = undefined;
+        stopped = undefined;
       }
       if (outcome === last?.outcome) {
-        stopped = { tool: safeTuiDetailText(call.name, 64), times: last.times + 1 };
+        last = { outcome, times: last.times + 1 };
+        stopped = { tool: safeTuiDetailText(call.name, 64), times: last.times };
+        if (options.script) return undefined;
+        ended = stopped;
         return { action: "finalize" };
       }
       const notice = tracker
@@ -86,6 +101,7 @@ export function createRepeatedCallStop(
       noticesByCall.set(key, notices);
       const isLast = mode === "enforce" && notices >= LAST_NOTICE;
       if (isLast) last = { outcome, times: notices * notice.count };
+      if (options.script) return undefined;
       const messages: Message[] = [
         {
           role: "user",
@@ -117,7 +133,7 @@ export function repeatedCallWithoutAnswer(
   return {
     kind: "repeated-call",
     detail: `the model made the same ${stopped.tool} call ${stopped.times} times with the same result${end}`,
-    fix: "Word the request differently, or pick another model.",
+    fix: "Type continue in this session to let it go on, word the request differently, or pick another model.",
   };
 }
 
