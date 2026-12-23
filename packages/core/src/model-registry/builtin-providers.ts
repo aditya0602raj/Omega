@@ -338,11 +338,11 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
   },
   {
     // Doc: https://docs.doubleword.ai/inference-api/realtime-inference (https://api.doubleword.ai/v1, Bearer; verified 2026-10-08).
-    // UNVERIFIED: no key variable or literal model id in the docs; DOUBLEWORD_API_KEY is LangChain's, the model is a slug guess.
+    // UNVERIFIED: no key variable in the docs; DOUBLEWORD_API_KEY is LangChain's.
     id: "doubleword",
     label: "Doubleword",
     baseUrl: "https://api.doubleword.ai/v1",
-    defaultModel: "openai/gpt-oss-20b",
+    defaultModel: "deepseek-ai/DeepSeek-V4-Flash-0731",
     apiKeyEnv: "DOUBLEWORD_API_KEY",
     modelEnv: "OMEGA_DOUBLEWORD_MODEL"
   },
