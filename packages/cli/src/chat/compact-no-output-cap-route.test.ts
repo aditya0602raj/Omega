@@ -22,7 +22,11 @@ const isSummary = (request: ModelRequest): boolean =>
   );
 
 /** Four long turns, then `last`; returns the summary requests and the last /compact receipt. */
-async function longChat(honorsMaxOutputTokens: boolean, last: readonly string[]) {
+async function longChat(
+  honorsMaxOutputTokens: boolean,
+  last: readonly string[],
+  summaryError?: string,
+) {
   const workspace = mkdtempSync(path.join(tmpdir(), "omega-compact-no-cap-"));
   onTestFinished(() => rmSync(workspace, { recursive: true, force: true }));
   vi.stubEnv("OMEGA_HOME", workspace);
@@ -41,6 +45,7 @@ async function longChat(honorsMaxOutputTokens: boolean, last: readonly string[])
         throw new Error("Unsupported parameter: max_output_tokens");
       if (isSummary(request)) {
         summaries.push(request);
+        if (summaryError !== undefined) throw new Error(summaryError);
         return { content: "summary", usage: { inputTokens: 71, outputTokens: 3 } };
       }
       const text = request.messages.filter((m) => m.role === "user").at(-1)?.content;
@@ -65,13 +70,12 @@ async function longChat(honorsMaxOutputTokens: boolean, last: readonly string[])
       stdin: scriptedLines(["one", "two", "three", "four", "recent", ...last, "/exit"]),
     },
   );
-  const receipt = out
-    .text()
-    .split("\n")
+  const lines = out.text().split("\n");
+  const receipt = lines
     .filter((line) => line.startsWith('{"compact":'))
     .map((line) => JSON.parse(line).compact)
     .at(-1);
-  return { summaries, receipt, exit };
+  return { summaries, receipt, exit, lines };
 }
 
 it.each([
@@ -92,6 +96,19 @@ it.each([
   },
   60_000,
 );
+
+it("says why a typed /compact got no summary, and answers the next message", async () => {
+  const full = "400 context_length_exceeded: sk-FAKE";
+  const chat = await longChat(false, ["/compact", "after"], full);
+  expect(chat.exit).toBe(0);
+  expect(chat.receipt).toMatchObject({
+    status: "refused",
+    reason:
+      "the chat is too long for the model to summarize in one request — /new starts a fresh chat",
+  });
+  expect(JSON.parse(chat.lines.at(-2)!)).toMatchObject({ input: "after", content: "ok" });
+  expect(chat.lines.join("\n")).not.toContain("sk-FAKE");
+}, 60_000);
 
 it("leaves the cap out when any route in a chain takes none, and keeps it when none refuses", () => {
   const leg = (honorsMaxOutputTokens?: boolean): ModelProvider => ({
