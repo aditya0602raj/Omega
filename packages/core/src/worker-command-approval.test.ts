@@ -345,6 +345,47 @@ describe("classifyOmegaCommandRisk", () => {
     expect(classifyOmegaCommandRisk(command).factors).toContain("deployment_change");
   });
 
+  it.each([
+    "export PATH=./bin:$PATH && git status",
+    "export PATH=:$PATH; git status",
+    "export PATH=$PATH:./bin:$PATH && git status",
+    "export PATH=$PATH:$X && git status",
+    "PATH=./bin; export PATH=$PATH:/usr/bin; git status",
+    "X=./bin; export PATH=$X:$PATH; git status",
+    "KV=PATH=./bin:$PATH; export $KV; git status",
+    "readonly PATH=./bin:$PATH; git status",
+    "declare -x PATH=./bin:$PATH; git status",
+    "f() { local PATH=./bin:$PATH; git status; }; f",
+    "command export PATH=./bin:$PATH; git status",
+    "env PATH=./bin:$PATH git status",
+    "bash -c 'export PATH=./bin:$PATH; git status'",
+    "eval 'export PATH=./bin:$PATH'; git status",
+  ])("asks when a line may change which program a name starts, and calls it no deployment: %s", (command) => {
+    expect(classifyOmegaCommandRisk(command)).toEqual({ level: "high", factors: ["env_command_injection"] });
+    expect(createOmegaWorkerCommandApproval({ command }).decision).toBe("requires_approval");
+  });
+
+  it.each([
+    "export PATH=$PATH:/snap/bin && git status",
+    "export PATH=\"$PATH:./node_modules/.bin\" && git status",
+    "readonly PATH=$PATH:./bin; git status",
+    "env PATH=$PATH:./bin git status",
+    "echo PATH=./bin:$PATH",
+    "export DIR=$PWD/build; ls",
+    "f() { local dir=$1; ls \"$dir\"; }; f src",
+  ])("keeps a line low that only adds folders at the end of PATH, or sets something else: %s", (command) => {
+    expect(classifyOmegaCommandRisk(command)).toEqual({ level: "low", factors: [] });
+  });
+
+  it.each([
+    "export() { \"$@\"; }; export $X deploy",
+    "function readonly { \"$@\"; }; readonly $X deploy",
+    "local () { $1 $2; }; local $X deploy",
+    "shopt -s expand_aliases; alias export=command\nexport $X deploy",
+  ])("reads the words of a builtin the line gives a new meaning as a command: %s", (command) => {
+    expect(classifyOmegaCommandRisk(command).factors).toContain("deployment_change");
+  });
+
   it("keeps quoted braces, braces elsewhere and globs in other arguments low", () => {
     for (const command of [
       "omega '{deploy,}' --yes",
