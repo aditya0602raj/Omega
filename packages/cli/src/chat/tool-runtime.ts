@@ -55,7 +55,7 @@ import type { McpFailureHintSurface } from "./mcp-failure-hints.js";
 import type { AskPluginUnconfined } from "./plugin-confinement.js";
 import { mergePluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
 import { maskForDisplay } from "../environment-variable-name.js";
-import { listMissedSandboxApprovals, untoldWithoutSandboxLines } from "../plugin-earlier-approval.js"; import { sandboxAdvice } from "../plugin-outlook.js"; import { readPluginRegistry } from "../plugin-store.js";
+import { listMissedSandboxApprovals, untoldWithoutSandboxLines } from "../plugin-earlier-approval.js"; import { sandboxAdviser } from "../plugin-outlook.js"; import { readPluginRegistry } from "../plugin-store.js";
 import { withProjectProfile } from "./project-profile.js";
 import { createReadRootSandbox } from "./read-root-sandbox.js";
 import { chatSandboxPolicy, resolveChatSecretEnvNames } from "./sandbox-policy.js";
@@ -1450,7 +1450,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   );
   if (pluginServers !== undefined) mcp.notes.push(...pluginMcpSkipNotes(pluginServers.plugins, options.io.profile));
   if (pluginServers !== undefined) await listMissedSandboxApprovals(readPluginRegistry(runtimeEnv, () => undefined).plugins, runtimeEnv);
-  for (const line of await untoldWithoutSandboxLines(pluginServers?.plugins.withoutSandbox ?? [], runtimeEnv, sandboxAdvice)) {
+  for (const line of await untoldWithoutSandboxLines(pluginServers?.plugins.withoutSandbox ?? [], runtimeEnv, sandboxAdviser())) {
     say(`plugin ${line}`);
   }
   // A plugin server that was not started is named on stderr in a script too, so its own output holds only the answer.
