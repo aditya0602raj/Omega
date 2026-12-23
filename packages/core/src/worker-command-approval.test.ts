@@ -30,8 +30,8 @@ describe("writtenOutAdvice", () => {
     expect(createOmegaWorkerCommandApproval({ command }).decision).toBe("allowed");
   });
 
-  it("gives no such advice for a line that sets nothing or names a deployment", () => {
-    for (const command of ["omega $X", "declare o=omega; $o deploy", "omega deploy"]) {
+  it("gives no such advice for a line that uses no variable it sets or names a deployment", () => {
+    for (const command of ["omega $X", "CI=1 omega $X", "CI=1 omega d*", "declare o=omega; $o deploy", "omega deploy"]) {
       expect(writtenOutAdvice(command), command).toBeUndefined();
       expect(createOmegaWorkerCommandApproval({ command }).reasons.join("; "), command).not.toContain("write the value out");
     }
