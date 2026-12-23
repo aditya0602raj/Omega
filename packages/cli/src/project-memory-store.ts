@@ -21,6 +21,7 @@ import {
 } from "./memory-file-problem.js";
 import { memoryKeyFile, noteOwnMemoryKey } from "./own-memory-keys.js";
 import {
+  closedMemoryNotice,
   dreamScheduleHeld,
   dreamScheduleNotice,
   foreignMemoryHold,
@@ -182,12 +183,12 @@ for (const name of ["load", "flush"] as const) {
     },
   });
 }
-/** What a chat has instead of a project's memory when its workspace could not be used as it started: nothing here ever reaches the file. */
+/** What a chat, a run or a server has in place of a memory that could not be opened as it started: nothing here ever reaches the file. */
 export class NoProjectMemory extends FileMemoryStore {
   /** Why there is none. */
   fileRefusal(): Error {
     return new Error(
-      "This chat has no project memory, because the folder it is kept in could not be used when the chat started.",
+      "Omega has no project memory here, because its folder, its file or its key could not be opened at the start.",
     );
   }
 }
@@ -221,13 +222,15 @@ function openForeignMemory(filePath: string, options?: FileMemoryStoreOptions): 
 /**
  * The store of a memory file for a command about it; a file that is only read is opened so without a word (`omega memory` has said it by then).
  * `asked` is false for a command that hands the memory to a model and was given no file: it refuses, before anything is read, a memory that waits for
- * the trust of its folder.
+ * the trust of its folder. One that cannot be opened gives a command about it the system's own error, and a model nothing.
  */
 export function openMemoryFile(
   filePath: string,
   options?: FileMemoryStoreOptions,
   asked = true,
 ): FileMemoryStore {
+  if (closedMemoryNotice(filePath) !== undefined)
+    return new (asked ? FileMemoryStore : NoProjectMemory)(filePath, options);
   const hold = memoryFileHold(filePath);
   if (hold === "came-with-project") {
     if (!asked)
@@ -239,11 +242,16 @@ export function openMemoryFile(
     : new ReadOnlyMemoryFile(filePath, options);
 }
 
-/** {@link openMemoryFile} for a command that takes `--memory-store`: one line on stderr when the file is only read. */
+/** {@link openMemoryFile} for a command that takes `--memory-store`: one line on stderr when the file is only read, or cannot be opened and is not used. */
 export function openNamedMemoryFile(
   filePath: string,
   options?: FileMemoryStoreOptions,
 ): FileMemoryStore {
+  const closed = closedMemoryNotice(filePath);
+  if (closed !== undefined) {
+    process.stderr.write(`${closed}\n`);
+    return new NoProjectMemory(filePath, options);
+  }
   const hold = memoryFileHold(filePath);
   if (hold !== undefined && hold !== "came-with-project")
     process.stderr.write(`${memoryEncryptionHoldNotice(filePath, hold, "read-only")}\n`);
@@ -258,10 +266,15 @@ function heldSchedule(memoryStorePath: string): boolean {
 }
 /**
  * The mind in `mindDir` with its memory opened as any project's memory is. `named`: the person gave the directory on the command line. One that comes
- * from the environment is undefined, said in one line, while its memory waits for the folder's trust.
+ * from the environment is undefined, said in one line, while its memory waits for the folder's trust or cannot be opened.
  */
 export function openMind(mindDir: string, named: boolean): OmegaUnifiedMind | undefined {
   const file = path.join(mindDir, "memory.json");
+  const closed = closedMemoryNotice(file);
+  if (closed !== undefined) {
+    process.stderr.write(`${closed}\n`);
+    return named ? mindWith(mindDir, new NoProjectMemory(file, { graph: true })) : undefined;
+  }
   const foreign = foreignMemoryHold(file) !== undefined;
   if (foreign && !named) {
     process.stderr.write(
@@ -272,6 +285,9 @@ export function openMind(mindDir: string, named: boolean): OmegaUnifiedMind | un
   const memory = foreign
     ? openForeignMemory(file, { graph: true })
     : new ProjectMemoryFile(file, process.env, { graph: true }, named);
+  return mindWith(mindDir, memory);
+}
+function mindWith(mindDir: string, memory: FileMemoryStore): OmegaUnifiedMind {
   return {
     ...createLocalUnifiedMind(mindDir),
     memory: createProvenanceStampingMemoryStore(memory, { source: "unified-mind" }),
@@ -289,9 +305,9 @@ export function heldServeMemory(
   readonly memoryDreaming?: { readonly enabled: false };
 } {
   if (memoryStorePath !== undefined) {
-    const named = memoryFileHold(memoryStorePath);
     const projectMemory = openNamedMemoryFile(memoryStorePath, { graph: true });
-    return named !== undefined || heldSchedule(memoryStorePath)
+    const unused = projectMemory instanceof NoProjectMemory;
+    return unused || memoryFileHold(memoryStorePath) !== undefined || heldSchedule(memoryStorePath)
       ? { projectMemory, memoryDreaming: { enabled: false } }
       : { projectMemory };
   }
