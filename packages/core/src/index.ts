@@ -1535,3 +1535,4 @@ export {
   type ToolRateLimitReading,
   type ToolRateLimitsOptions
 } from "./tool-rate-limits.js";
+export { inModelCallResends } from "./model-call-resends.js";
