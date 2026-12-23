@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 21,
+  "maxEntries": 19,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -47,17 +47,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/chat/tui-self-awareness.test.ts",
-      "tests": [
-        "Omega TUI Self-Awareness end-to-end on createLiveTuiController stays under 25K physical chars on coding turns, expands on capability questions, and reflects live posture changes"
-      ],
-      "reason": "Fails on main (1 of 6 tests fail). First failure: Omega TUI Self-Awareness end-to-end on createLiveTuiController stays under 25K physical chars on coding turns, expands on capability questions, and reflects live posture changes: AssertionError: expected 25221 to be less than 25000",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/chat/tui/golive-g3-input.test.tsx",
       "tests": [
         "G3 real Ink input journeys CT-26: /exit after denied-card typing does not submit the retained draft"
@@ -74,24 +63,6 @@
         "the full-screen omega chat sends the project's memory blocks each turn a TUI chat with no block sends the BASE model request bytes"
       ],
       "reason": "Fails on main (1 of 4 tests fail). First failure: the full-screen omega chat sends the project's memory blocks each turn a TUI chat with no block sends the BASE model request bytes: AssertionError: expected 'dd85e196aad85eaa94617300a8dba1e7ea398…' to be '670ca65061d076920b17c...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/tui/live-controller-tool-surface.test.ts",
-      "tests": [
-        "chat tool surface on the real TUI assembly sends a coding turn only the core tools and a prompt under 25K chars",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"The button does not render in the browser; fix src/Button.tsx so it shows its label.\"",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"Fix the lexer bug in packages/cli/src/chat/task-tree-direct/run.ts that drops the last token.\"",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"Rename the subagent class in src/agents/subagent.ts to Worker and update its imports.\"",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"The worker runs in the background and leaks memory; find the leak in src/worker.ts.\"",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"Run the task tree tests and fix what fails.\"",
-        "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"Use the browser API to detect dark mode in src/theme.ts.\"",
-        "chat tool surface on the real TUI assembly keeps the complete registered inventory when Chromium is unavailable (core)"
-      ],
-      "reason": "Fails on main (8 of 14 tests fail): a coding turn sends more than the limit of 25,000 characters. First failure: chat tool surface on the real TUI assembly sends a coding turn only the core tools and a prompt under 25K chars: AssertionError: expected 28680 to be less than 25000",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"

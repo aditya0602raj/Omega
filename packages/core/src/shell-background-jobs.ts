@@ -785,20 +785,20 @@ export function createShellJobTools(options: ShellJobToolOptions): ToolDefinitio
     defineTool({
       name: "shell_output",
       description:
-        "Read a background shell job started with shell background:true. Without jobId, list this run's jobs. With jobId, " +
-        "return its state (running, exited, killed, timed_out or failed), exitCode once it ended, and the stdout and stderr " +
-        "written since the last read (or since `cursor`), plus the cursor to pass next. waitMs waits for the job to end first.",
+        "Read a background shell job started with shell background:true. Without jobId, list this run's jobs. With it, " +
+        "return its state, exitCode once it ended, the stdout and stderr " +
+        "written since the last read (or since `cursor`), and the next cursor.",
       inputSchema: {
         type: "object",
         properties: {
-          jobId: { type: "string", description: "The job id shell returned (job_ and 12 hex characters)." },
+          jobId: { type: "string" },
           cursor: {
             type: "object",
-            description: "Byte offsets to read from, as a previous read returned them (default: where the last read stopped).",
+            description: "The cursor a read returned.",
             properties: { stdout: { type: "integer", minimum: 0 }, stderr: { type: "integer", minimum: 0 } },
             additionalProperties: false
           },
-          waitMs: { type: "integer", minimum: 0, maximum: MAX_WAIT_MS, description: "Wait up to this long for the job to end (0 to 600000, default 0)." }
+          waitMs: { type: "integer", minimum: 0, maximum: MAX_WAIT_MS, description: "First wait up to this long for the job to end (default 0)." }
         },
         additionalProperties: false
       },
@@ -838,10 +838,10 @@ export function createShellJobTools(options: ShellJobToolOptions): ToolDefinitio
     }),
     defineTool({
       name: "shell_kill", mutating: true,
-      description: "Stop a background shell job of this run (its whole process group, or its container). Returns its final state.",
+      description: "Stop a background shell job of this run with its whole process group or container. Returns its final state.",
       inputSchema: {
         type: "object",
-        properties: { jobId: { type: "string", description: "The job id shell returned." } },
+        properties: { jobId: { type: "string" } },
         required: ["jobId"],
         additionalProperties: false
       },
