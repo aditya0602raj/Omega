@@ -14,6 +14,7 @@ import {
   createBaselineBashTools,
   LocalSandbox,
   runAgent,
+  type SandboxCommandInspection,
   type SandboxRunCommand,
   type ToolApprovalRequest,
 } from "@omega/core";
@@ -35,6 +36,7 @@ import { createReadRootSandbox, LaneSandbox, type ReadRootSandbox } from "./read
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import { admitScheduleTrigger, checkMonitorTick } from "./schedule-monitor-admission.js";
 import type { ChatConfirmRequest } from "./types.js";
+import { startsWithoutQuestion } from "./unfinished-line.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -387,6 +389,22 @@ describe("a line with more levels, words or values than the check follows, in th
       expect(warnings).toEqual([]);
       expect(ran()).toBe(false);
     });
+    it("is not started with a program in the rest that is asked about every time", () => {
+      const inspection = (
+        ...more: SandboxCommandInspection["unresolved"]
+      ): SandboxCommandInspection => ({
+        unresolved: [
+          { factor: "line_not_fully_checked", detail: "refused" },
+          { factor: "unresolvable_shell_construct", detail: "command lines nested too deeply" },
+          ...more,
+        ],
+      });
+      const starts = (of: SandboxCommandInspection): boolean =>
+        startsWithoutQuestion(of, sandbox, undefined, {}) !== undefined;
+      expect(starts(inspection())).toBe(true);
+      expect(starts(inspection({ factor: "confined_file_delete", detail: "runs rm" }))).toBe(false);
+    });
+
     it("does not start when a rule is added after the gate let it through", async () => {
       const command = await letThrough();
       manage({ tools: { deny: ["web_fetch"] } });
