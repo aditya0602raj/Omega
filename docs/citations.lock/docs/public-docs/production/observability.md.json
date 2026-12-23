@@ -82,7 +82,7 @@
       "packages/core/src/runtime.ts:2283-2288": [{ "text": "readonly conversationFactWriter: ConversationFactWriter | undefined;", "sha": "e62d2fa9e379" }],
       "packages/core/src/runtime.ts:2379": [{ "text": "* The resolved `executedVerifierTaskEligibility` option; see {@link", "sha": "4d2e8f50ae54" }],
       "packages/core/src/runtime.ts:2504-2509": [{ "text": "}", "sha": "88db7bfe32a8" }],
-      "packages/core/src/runtime.ts:5400-5426": [{ "text": "// taken here; for any hard ledger the run cap rides as a default allowance, which the ledger lowers", "sha": "505a6262f471" }],
+      "packages/core/src/runtime.ts:5400-5426": [{ "text": "// taken here; for any hard ledger the run cap rides as a default allowance, which the ledger lowers", "sha": "044c6e770e6a" }],
       "packages/core/src/runtime.ts:5496-5497": [{ "text": "// One monotonic origin across provider attempts/backoff, before the logical request starts.", "sha": "36781b246007" }],
       "packages/core/src/runtime.ts:5507-5511": [{ "text": "// A refit records a new call; transport retries/backoff still share their request's origin.", "sha": "d4aa64967711" }],
       "packages/core/src/runtime.ts:5925": [{ "text": "streamTiming.startedAt = performance.now(); streamTiming.firstChunkMs = undefined; streamTiming.outputSeen = false; streamTiming.userVisibleTextEmitted = false;", "sha": "847b5a3c99dc" }],

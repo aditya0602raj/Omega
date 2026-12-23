@@ -93,7 +93,7 @@
       "packages/core/src/runtime.ts:4041-4052": [{ "text": "}", "sha": "9ea4cb34016c" }],
       "packages/core/src/runtime.ts:5284": [{ "text": "}];", "sha": "ede728693b8a" }],
       "packages/core/src/runtime.ts:5390-5392": [{ "text": "const initialToolChoice = resumedToolTurn === undefined && initialToolChoicePending", "sha": "10339f1e6b44" }],
-      "packages/core/src/runtime.ts:5399-5449": [{ "text": "// A run-level cap never raises a spend budget's per-call cap. A warn plan's cap (when present) is", "sha": "d4c76ddc4fc5" }],
+      "packages/core/src/runtime.ts:5399-5449": [{ "text": "// A run-level cap never raises a spend budget's per-call cap. A warn plan's cap (when present) is", "sha": "6fca7e5d2721" }],
       "packages/core/src/runtime.ts:5428-5431": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "57ecd8de66e9" }],
       "packages/core/src/runtime.ts:6192-6202": [{ "text": "withTraceEventDetail(traceEvent(traceId, runId, \"model.responded\", {", "sha": "1bb5e10b9ba7" }],
       "packages/core/src/spend-budget.ts:1005-1007": [{ "text": "/** The route's effective price, or undefined when a paid (or undeclared) provider has no valid entry. */", "sha": "cc2042f757e6" }],

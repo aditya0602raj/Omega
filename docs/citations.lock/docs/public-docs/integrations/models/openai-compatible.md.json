@@ -16,7 +16,7 @@
       "packages/core/src/models.ts:8189-8209": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],
       "packages/core/src/models.ts:937-948": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/models.ts:949-954": [{ "text": "/**", "sha": "6bc3d8c74469" }],
-      "packages/core/src/runtime.ts:5402-5409": [{ "text": "// The pacing cap is Omega's own, never the caller's: a route that takes no output cap (a ChatGPT sign-in) runs", "sha": "a04c2a606923" }]
+      "packages/core/src/runtime.ts:5402-5409": [{ "text": "// On a route that takes no output cap (a ChatGPT sign-in) the plan above already left the controller's cap out.", "sha": "41fba1c0461a" }]
     }
   }
 }
