@@ -8,6 +8,7 @@
  *    managed settings and the environment), so the home credential stores are hidden where the host can hide them;
  *  - the environment is scrubbed: no host variable but `PATH`, `HOME` and the temp directories, and no credential
  *    `OMEGA_CHAT_SECRET_ENV` names for chat's commands;
+ *  - the protected files of the workspace stay closed (team-tool-closed-files.ts);
  *  - none of chat's extra writable folders: Node refuses this code every write, and the workspace stays read-only.
  *
  * The text rules for command lines (`commandDenylist`, `antiLeak`) are left out on purpose: the "command" is the
@@ -23,6 +24,7 @@ import {
 import os from "node:os";
 import type { ForgeSandbox } from "./forged-tools.js";
 import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
+import { teamToolClosedFiles } from "./team-tool-closed-files.js";
 /** Whether `target` is `folder` or below it. */
 const within = (folder: string, target: string): boolean =>
   target === folder ||
@@ -81,6 +83,7 @@ export function teamToolSandbox(
 ): ForgeSandbox {
   let sandbox: Sandbox | undefined;
   return {
+    closedFiles: teamToolClosedFiles(root, options.env ?? process.env),
     run: async (command) =>
       (sandbox ??= wrap(new LocalSandbox(teamToolSandboxPolicy(root, options)))).run({
         ...command,
