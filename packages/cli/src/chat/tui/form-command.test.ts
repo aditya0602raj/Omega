@@ -1,3 +1,4 @@
+import { redactSecretsInText } from "@omega/core";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +11,7 @@ import {
   waitsForSecondEnter,
   cutAfterFormCommand,
   formOpening,
-  holdsKey,
+  keysIn,
 } from "./form-command.js";
 
 const CHAT = fileURLToPath(new URL("..", import.meta.url));
@@ -301,6 +302,7 @@ it.each([
 });
 
 describe("the shape of a key", () => {
+  const holdsKey = (text: string): boolean => keysIn(text).length > 0;
   it.each([
     "",
     "3",
@@ -318,6 +320,8 @@ describe("the shape of a key", () => {
     "typed-too-early-5d1f",
     "use gpt-5.6-mini or claude-opus-4-8-20260115",
     "C:\\Users\\me\\Projects2026\\app",
+    "revert 9F5A0AE1C0B7D3E6F4A2958B1C7D0E3F6A9B2C5D",
+    "send it to 0x3b7e19c04d5f8a62b1c9e07d4f3a58623b7e19c0 today",
   ])("%j is none, also while it is typed", (text) => {
     for (let length = 0; length <= text.length; length += 1)
       expect(holdsKey(text.slice(0, length)), text.slice(0, length)).toBe(false);
@@ -334,5 +338,154 @@ describe("the shape of a key", () => {
     "hK3/d9Qw2+Zx7Lm4Tn8/Vb5Rc1Yg6Pj0+Sf3Hd9A",
   ])("%j has one", (text) => {
     expect(holdsKey(text)).toBe(true);
+  });
+
+  it.each([
+    ["my key sk-fake-745ddb889cd777e9 ok", ["sk-fake-745ddb889cd777e9"]],
+    [
+      "a sk-fake-745ddb889cd777e9\nq7Zr2mXv9LtB4nKc8WdY",
+      ["sk-fake-745ddb889cd777e9", "q7Zr2mXv9LtB4nKc8WdY"],
+    ],
+  ])("only the words that are one: %j", (text, words) => {
+    expect(keysIn(text).map(({ start, end }) => text.slice(start, end))).toEqual(words);
+  });
+});
+
+describe("a long text", () => {
+  const line = (n: number) =>
+    `2026-12-23T10:${n % 60}:00Z info step ${n} src/module${n % 97}.ts:42 took ${n % 900} ms\n`;
+  const log = (length: number): string =>
+    Array.from({ length: Math.ceil(length / 60) }, (_, n) => line(n))
+      .join("")
+      .slice(0, length);
+  // Made up, one for each way a key can look.
+  const KEYS = [
+    "sk-fake-745ddb889cd777e9",
+    "q7Zr2mXv9LtB4nKc8WdY",
+    "3b7e19c04d5f8a62b1c9e07d4f3a5862.Qw8Zk2Lm9XcV4bTn",
+    "3b7e19c04d5f8a62b1c9e07d4f3a58623b7e19c04d5f8a62b1c9e07d4f3a5862",
+    "hK3/d9Qw2+Zx7Lm4Tn8/Vb5Rc1Yg6Pj0+Sf3Hd9A",
+    `AKIA${"Q7Z2MXV9LTB4NKC8"}`,
+    `ghp_${"aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5"}`,
+    `xoxb-${"123456789012-abcdefGHIJKL"}`,
+    "postgres://app:s3cr3tpass@db.example.com/app",
+    `password=${"Tr0ub4dor3xYz9"}`,
+    "https://me:s3cr3tpass@example.com/x",
+  ];
+
+  it("has the same keys in it as each of its words has alone", () => {
+    const text = KEYS.map((key, n) => `${log(900 + 40 * n)} ${key} `).join("");
+    const words = text.split(/\s+/u).filter((word) => word !== "");
+    const keys = words.filter((word) => keysIn(`a ${word}`).length > 0);
+    expect(keys).toEqual(expect.arrayContaining(KEYS));
+    expect(keysIn(text).map(({ start, end }) => text.slice(start, end))).toEqual(keys);
+  });
+
+  it("is looked at in one pass", () => {
+    const text = `${log(200_000)} ${KEYS[0]} ${log(200_000)}`;
+    const fastest = (run: () => unknown): number =>
+      Math.min(
+        ...[1, 2, 3].map(() => {
+          const start = performance.now();
+          run();
+          return performance.now() - start;
+        }),
+      );
+    const onePass = fastest(() => redactSecretsInText(text));
+    expect(fastest(() => keysIn(text))).toBeLessThan(12 * onePass);
+    expect(keysIn(text)).toHaveLength(1);
+  });
+});
+
+describe("a key in the draft", () => {
+  const KEY = "sk-fake-745ddb889cd777e9";
+  const LOG = `node@sha256:${"0f8fad5bd9cb469fa16570867728950e".repeat(2)} failed`;
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  /** A box behind `command`, which opened nothing. Each piece is typed at the end after its wait. */
+  const typed = (
+    command: string,
+    draft: string,
+    ...pieces: (readonly [number, string, "card"?])[]
+  ) => {
+    vi.useFakeTimers();
+    const hold = createFormInputHold();
+    let box = draft;
+    hold.start("opens", command);
+    hold.end();
+    const give = (text: string, at?: "card"): void => {
+      if (hold.active()) return void hold.add(() => give(text), text);
+      const rest = hold.withoutKey(box, box.length, text, at === undefined ? give : undefined, at);
+      if (rest === undefined) box += text;
+      else box = rest.draft;
+    };
+    const settle = (): boolean => {
+      if (!hold.active() || hold.readsKey()) return false;
+      const held = hold.end();
+      for (const again of held.again) again();
+      box += held.text;
+      return held.dropped;
+    };
+    let dropped = false;
+    for (const [wait, text, at] of pieces) {
+      for (let passed = 0; passed < wait; passed += 50) {
+        vi.advanceTimersByTime(50);
+        dropped = settle() || dropped;
+      }
+      give(text, at);
+    }
+    vi.advanceTimersByTime(700);
+    dropped = settle() || dropped;
+    return { box, dropped };
+  };
+  const letters = (wait: number, text: string) => Array.from(text, (one) => [wait, one] as const);
+
+  it.each(["/setup", "/model gpt-5.5", "/login"])(
+    "%s: a log pasted into it later stays",
+    (command) => {
+      const text = "please read what I paste and say why the build fails: ";
+      const whole = { box: text + LOG, dropped: false };
+      expect(typed(command, "", ...letters(50, text), [6_000, LOG])).toEqual(whole);
+      expect(typed(command, "", [100, text], [6_000, LOG])).toEqual(whole);
+    },
+  );
+
+  it("an id typed into it later stays", () => {
+    const text = "why did req_011CQx7TzKmP4vW9hLbN2aXs fail";
+    expect(typed("/model gpt-5.5", "", ...letters(150, text))).toEqual({
+      box: text,
+      dropped: false,
+    });
+  });
+
+  it("an older draft stays when a key is typed at a card", () => {
+    for (const old of ["look at the tests ", "look at the tests", `old ${KEY} `])
+      expect(typed("/login", old, [2_000, KEY, "card"])).toEqual({ box: old, dropped: true });
+  });
+
+  it("only the key is left out", () => {
+    const rest = { box: "my key ok then", dropped: true };
+    expect(typed("/setup", "", ...letters(30, `my key ${KEY} ok then`))).toEqual(rest);
+    expect(typed("/setup", "", ...letters(150, `a ${KEY} ok then`))).toEqual({
+      ...rest,
+      box: "a ok then",
+    });
+    expect(typed("/setup", "", [100, `my key ${KEY} ok then`])).toEqual(rest);
+    expect(
+      typed(
+        "/setup",
+        "",
+        [100, "my key sk-fa"],
+        [300, "ke-745ddb889"],
+        [300, "cd777e9"],
+        [100, " ok then"],
+      ),
+    ).toEqual(rest);
+  });
+
+  it("a key begun in time is one also when it ends later", () => {
+    expect(typed("/setup", "", ...letters(200, KEY))).toEqual({ box: "", dropped: true });
+    expect(typed("/cd ..", "", [100, KEY])).toEqual({ box: KEY, dropped: false });
   });
 });
