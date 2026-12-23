@@ -537,14 +537,14 @@ export function createGatewayChatProvider(
     readonly fetch?: typeof fetch | undefined;
     readonly firstByteTimeoutMs?: number | undefined;
     readonly streamIdleTimeoutMs?: number | undefined;
-    readonly contextWindow?: number | undefined;
+    readonly contextWindow?: number | undefined; /** The caller knows that this is the Future AGI gateway. */ readonly futureAgi?: boolean;
   }
 ): ModelProvider {
   const modelId = resolveGatewayModelId(env, requestedModel);
   const replayReasoningRecentTurns = resolveGatewayReplayReasoningRecentTurns(env);
   const defaultMaxOutputTokens = resolveGatewayDefaultMaxOutputTokens(env);
   const anthropicNative = resolveGatewayAnthropicNative(env);
-  const recordingFetch = gatewayCostRecordingFetch(options?.fetch ?? globalModelFetch());
+  const costFetch = gatewayCostRecordingFetch(options?.fetch ?? globalModelFetch()); const futureAgi = options?.futureAgi === true || env.OMEGA_MODEL_API_KEY?.trim().startsWith("sk-agentcc-") === true; const recordingFetch = futureAgi ? silentAnswerAskedOnce(costFetch) : costFetch;
   let inner: ModelProvider;
   let endpointId: string;
   if (anthropicNative) {
@@ -607,7 +607,7 @@ export function createGatewayChatProvider(
         : "chat-completions";
   }
   const route = { providerId: "gateway", endpointId, modelId };
-  declareRouteBilling(route, "gateway");
+  declareRouteBilling(route, "gateway"); if (futureAgi) declareFutureAgiRoute(route);
   const provider: ModelProvider = {
     id: inner.id,
     get supports() { return inner.supports; },
@@ -646,3 +646,5 @@ export function createGatewayChatProvider(
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { modelRetryOption } from "./retry-policy.js";
+import { declareFutureAgiRoute } from "../society/tools-refused.js";
+import { silentAnswerAskedOnce } from "./gateway-silent-answer.js";

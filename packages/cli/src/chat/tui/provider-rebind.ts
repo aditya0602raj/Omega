@@ -263,6 +263,7 @@ export async function resolveTuiProviderRebind(
         ? loadChatConfig(options.workspaceRoot ?? process.cwd(), gatewayEnv).gateway?.contextWindow
         : undefined;
     const provider = createGatewayChatProvider(effectiveEnv, resolvedModel, {
+      futureAgi: effectiveEnv !== gatewayEnv,
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
       ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}),
     });
