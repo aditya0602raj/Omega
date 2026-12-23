@@ -184,10 +184,14 @@ class Lexer {
     this.spans.set(target, [start, this.i]);
     const result: { kind: "redirect"; op: string; target: ShellWord; heredoc?: readonly ShellPart[]; heredocSpan?: readonly [number, number] } = { kind: "redirect", op, target };
     if (op === "<<" || op === "<<-") {
+      // The end word is not expanded: `<<E$x` ends at a line `E$x`, and only quotes in it keep the body as it is.
+      const literal = target.parts.every((part) => part.kind === "text");
+      const written = this.src.slice(start, this.i);
+      if (!literal && /["'\\]/.test(written)) this.anomalies.push("a here-document that ends at a word with quotes and `$`");
       this.pending.push({
-        delimiter: target.parts.map((part) => (part.kind === "text" ? part.text : "")).join(""),
+        delimiter: literal ? target.parts.map((part) => (part.kind === "text" ? part.text : "")).join("") : written,
         stripTabs: op === "<<-",
-        quoted: target.parts.some((part) => part.kind !== "text" || part.quoted),
+        quoted: literal && target.parts.some((part) => part.kind === "text" && part.quoted),
         redirect: result
       });
       result.heredoc = [];
