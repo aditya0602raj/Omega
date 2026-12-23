@@ -317,7 +317,7 @@ const SKIPPED_RE = /^Tool call skipped:\s/u;
  * messages — `Sandbox byte-read maxBytes must be…`, `Sandbox destination already exists…`,
  * `Sandbox copy source is a directory…` — are genuine failures and keep the failure card.
  */
-const SANDBOX_DENIED_RE = /^Sandbox (?:anti-leak policy\b|path escapes root\b|command is denied by policy\b|command is not in commandAllowlist\b|command-approval\b)/u;
+const SANDBOX_DENIED_RE = /^Sandbox (?:anti-leak policy forbids\b|path escapes root\b|command is denied by policy\b|command is not in commandAllowlist\b|command-approval\b)/u;
 
 /** A sandbox rule that kept a READ outside the folder: the only refusal a granted read directory can change. */
 const SANDBOX_READ_OUTSIDE_RE = /^Sandbox path escapes root\b/u;
@@ -341,6 +341,7 @@ const TUI_TOOL_NOT_IN_SESSION_CODE = "TUI-TOOL-009";
 const TUI_TOOL_HOOK_CODE = "TUI-TOOL-011";
 const TUI_TOOL_RULE_CODE = "TUI-TOOL-012";
 const TUI_TOOL_NETWORK_RULE_CODE = "TUI-TOOL-013";
+const TUI_TOOL_RAN_THEN_REFUSED_CODE = "TUI-TOOL-014";
 
 /**
  * The choice that allows a declined tool the next time its card shows. An orchestration-script card offers once or
@@ -386,6 +387,13 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   if (error.startsWith(DECLINED_WRITE_REFUSAL_PREFIX)) {
     // A test run or a script is refused because its writes are unknown, not because it named the declined path.
     const unproven = error.includes("can't prove this command avoids");
+    if (error.includes("a rule (a permission profile or managed settings) refused a write to")) {
+      return [
+        `Tool ${toolName} was refused — a rule refused a write ${unproven ? "earlier in this turn, and Omega can't prove this command leaves that path alone" : "to this path earlier in this turn"}. [${TUI_TOOL_DECLINED_WRITE_CODE}]`,
+        detail,
+        "Nothing was written. The rule comes from the permission profile or the managed settings and stays in force. After your next message, commands go back through the approval gate."
+      ].join("\n");
+    }
     return [
       `Tool ${toolName} was refused — you declined a write ${unproven ? "earlier in this turn, and Omega can't prove this command leaves that path alone" : "to this path earlier in this turn"}. [${TUI_TOOL_DECLINED_WRITE_CODE}]`,
       detail,
@@ -505,4 +513,17 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
     ].join("\n");
   }
   return undefined;
+}
+
+/**
+ * The card of a command that ran and that the sandbox objected to afterwards (core `SandboxProtectedPathMutationError`).
+ * It is a failure, and what the command changed is on disk, so it never says "did not run" or "nothing was changed".
+ */
+export function formatTuiToolRanThenRefused(toolName: string, error: string): string {
+  const putBack = error.includes("; reverted to its contents before the command)");
+  return [
+    `Tool ${toolName} ran, and the sandbox then reported a protected path. [${TUI_TOOL_RAN_THEN_REFUSED_CODE}]`,
+    safeTuiDetailText(error),
+    `${putBack ? "That path was put back. Everything else the command changed stays." : "What the command changed stays."} Check its changes before you go on. Type /sandbox to see what this session may read, write and run.`
+  ].join("\n");
 }

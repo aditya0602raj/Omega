@@ -11,7 +11,6 @@ import {
   LocalSandbox,
   type JsonObject,
   type ToolApprovalDecision,
-  type ToolResult,
 } from "@omega/core";
 import { sandboxPolicyRefusalReason } from "../approval-decline-copy.js";
 import { makeChatApproveTool } from "../approval-gate.js";
@@ -21,6 +20,7 @@ import { createChatLifecycleHooksMiddleware } from "../lifecycle-hooks.js";
 import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
 import type { PermissionProfile } from "../permission-profiles.js";
 import { chatSandboxPolicy } from "../sandbox-policy.js";
+import { stoppedBy, type StoppedBy } from "./stopped-call.test-helper.js";
 import { previewToolResult } from "./tool-output-preview.js";
 
 const roots: string[] = [];
@@ -36,9 +36,8 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-function card(name: string, error: string, content: JsonObject | null = null): string {
-  return previewToolResult({ id: "c1", name, ok: false, content, error } as unknown as ToolResult)
-    .output;
+function card(name: string, error: string, by?: StoppedBy): string {
+  return previewToolResult({ id: "c1", name, ...stoppedBy(by, error) }).output;
 }
 
 interface GateCall {
@@ -107,8 +106,7 @@ async function chatGate(
 /** The card of a refused call, with the content core records for a rejected call. */
 function decisionCard(call: GateCall, decision: ToolApprovalDecision): string {
   expect(decision.approved).toBe(false);
-  const reason = decision.reason ?? "";
-  return card(call.name, reason, { approval: "rejected", reason });
+  return card(call.name, decision.reason ?? "", "gate");
 }
 
 /** The card of a call the real approval gate refuses. */
@@ -152,7 +150,7 @@ async function hookRefusal(
   );
   expect(refused).toMatchObject({ limit: "refuse" });
   const { message } = refused as { message: string };
-  return { message, text: card("shell", message) };
+  return { message, text: card("shell", message, "hook") };
 }
 
 /** A PreToolUse hook that refuses every shell call whose input contains `word`. */
@@ -265,7 +263,7 @@ describe("a tool stopped by a rule", () => {
     );
     expect(text).toContain("managed settings failed closed");
     expect(text).not.toMatch(/declin|confirmation|Ask again/iu);
-    expect(gate.declinedWritePaths).toEqual([]);
+    expect(gate.declinedWritePaths).toHaveLength(1);
   });
 
   it("names the sandbox when it refuses a command that writes and that a profile would ask about", async () => {
@@ -286,19 +284,36 @@ describe("a tool stopped by a rule", () => {
     expect(gate.declinedWritePaths).toEqual([]);
   });
 
-  it("is not remembered as a write the operator declined", async () => {
-    const gate = await chatGate(denies("edit_file"), { ...process.env });
-    await gate.decide(EDIT);
-    expect(gate.declinedWritePaths).toEqual([]);
-    // A later command asks on its own approval card, and only that answer is a decline.
-    const shell: GateCall = { name: "shell", arguments: { command: "echo after > note.txt" } };
-    const asked = await gate.decide(shell);
-    expect(gate.questions()).toBe(1);
-    expect(asked.reason).toMatch(/^Declined: /u);
-    expect(asked.reason).not.toContain(DECLINED_WRITE_REFUSAL_PREFIX);
-    expect((await gate.decide(shell)).reason).toContain(DECLINED_WRITE_REFUSAL_PREFIX);
-    expect(gate.questions()).toBe(1);
-  });
+  it.each(["the permission profile", "the managed settings"])(
+    "stays refused for other ways to write the file in the same turn, and names a rule, not you: %s",
+    async (source) => {
+      const byProfile = source === "the permission profile";
+      const gate = await chatGate(
+        byProfile ? denies("edit_file") : undefined,
+        byProfile ? { ...process.env } : await managedBy({ tools: { deny: ["edit_file"] } }),
+      );
+      await gate.decide(EDIT);
+      for (const [command, why] of [
+        ["echo after > note.txt", "a rule refused a write to this path earlier in this turn."],
+        [
+          "sh run.sh",
+          "a rule refused a write earlier in this turn, and Omega can't prove this command leaves that path alone.",
+        ],
+        [
+          "npm test",
+          "a rule refused a write earlier in this turn, and Omega can't prove this command leaves that path alone.",
+        ],
+      ] as const) {
+        const call: GateCall = { name: "shell", arguments: { command } };
+        const decision = await gate.decide(call);
+        expect(decision.reason).toContain(DECLINED_WRITE_REFUSAL_PREFIX);
+        const text = decisionCard(call, decision);
+        expect(text).toContain(`Tool shell was refused — ${why} [TUI-TOOL-005]`);
+        expect(text).not.toMatch(/you declined|operator declined/iu);
+      }
+      expect(gate.questions()).toBe(0);
+    },
+  );
 
   it("shows the whole fix when this computer cannot enforce the network rule", () => {
     // sandboxNetworkRefusedError (core sandbox-network-confinement.ts) on a Linux host without user namespaces.
@@ -309,6 +324,7 @@ describe("a tool stopped by a rule", () => {
       sandboxPolicyRefusalReason(
         `Sandbox network 'none' cannot be enforced for a local command on this host, so the command was refused: ${"unshare failed ".repeat(12)}. Fix: ${fix}.`,
       ),
+      "gate",
     );
     expect(text).toContain(
       "Tool shell was not run — the sandbox network is off, and this computer can't enforce that for a command. [TUI-TOOL-013]",
@@ -320,14 +336,14 @@ describe("a tool stopped by a rule", () => {
 
   it("does not call another gate rejection a failure", () => {
     const reason = "The tool request was rejected by policy.";
-    const text = card("shell", reason, { approval: "rejected", reason });
+    const text = card("shell", reason, "gate");
     expect(text).toContain("Tool shell was not run.");
     expect(text).toContain(reason);
     expect(text).not.toContain(CONNECTION);
   });
 
   it("offers a read directory only for a refused read", () => {
-    expect(card("file_read", "Sandbox path escapes root: ../notes.md")).toContain(
+    expect(card("file_read", "Sandbox path escapes root: ../notes.md", "sandbox")).toContain(
       "/sandbox-add-read-dir",
     );
     for (const [name, error] of [
@@ -335,10 +351,10 @@ describe("a tool stopped by a rule", () => {
       ["file_write", "Sandbox path escapes root: ../notes.md"],
       ["shell", "Sandbox command is denied by policy: rm"],
     ] as const) {
-      expect(card(name, error), name).toContain(
+      expect(card(name, error, "sandbox"), name).toContain(
         "Type /sandbox to see what this session may read, write and run.",
       );
-      expect(card(name, error), name).not.toContain("/sandbox-add-read-dir");
+      expect(card(name, error, "sandbox"), name).not.toContain("/sandbox-add-read-dir");
     }
   });
 });

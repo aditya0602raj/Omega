@@ -14,10 +14,10 @@
  * STRUCTURED VALUE here, before any cap, so a cap can never break a parser again.
  */
 
-import { formatTuiToolNotRun, toolFailureNextStep } from "./turn-error-copy.js";
+import { formatTuiToolNotRun, formatTuiToolRanThenRefused, toolFailureNextStep } from "./turn-error-copy.js";
 import type { JsonObject, ToolResult } from "@omega/core";
 import { ownField } from "../../own-fields.js";
-import { NO_INTERACTIVE_CHANNEL_REFUSAL } from "../approval-decline-copy.js"; import { toolAllowlistRefusal } from "../tool-allowlist-refusal.js";
+import { NO_INTERACTIVE_CHANNEL_REFUSAL } from "../approval-decline-copy.js"; import { toolAllowlistRefusal } from "../tool-allowlist-refusal.js"; import { loadSkillTrustRefusal } from "../load-skill-trust-refusal.js";
 import { safeTuiDetailText, safeTuiText } from "./error-safety.js";
 import { redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
@@ -442,6 +442,25 @@ function isJsonObject(value: unknown): value is JsonObject {
 /** What decides whether a settled call ran at all. */
 type SettledCall = Pick<ToolResult, "name" | "ok" | "content" | "error" | "metadata">;
 
+/** What the runtime writes on the result of a call it stopped itself (core `runtime.ts`). */
+const RUNTIME_STOP_MARKS = ["runtimeToolDenied", "runtimeToolCallBudgetDenied", "runtimeFinalizationToolCallDenied", "runtimeToolCallRefused"] as const;
+
+/**
+ * Whether Omega itself knows that this call was not made: the approval gate rejected it, or the runtime or the sandbox
+ * stopped it and marked the result. A tool writes the text of its own error, after whatever it did, so no text counts.
+ */
+function stoppedBeforeItRan(result: SettledCall): boolean {
+  if (isJsonObject(result.content) && ownField(result.content, "approval") === "rejected") return true;
+  // No other tool may take the name `load_skill`, so its trust refusal is Omega's own.
+  if (loadSkillTrustRefusal(result.name, result.error, "tui") !== undefined) return true;
+  const metadata = result.metadata;
+  if (metadata == null) return false;
+  const approval = ownField(metadata, "approval");
+  return (isJsonObject(approval) && ownField(approval, "approved") === false)
+    || ownField(metadata, "sandboxRefusal") === "before_run"
+    || RUNTIME_STOP_MARKS.some((mark) => ownField(metadata, mark) !== undefined);
+}
+
 /** The card of a call that never ran (declined, refused by a rule, skipped), or undefined when it ran. */
 function notRunPreview(result: SettledCall): ToolOutputPreview | undefined {
   if (result.ok === false && result.metadata?.toolWithdrawn === true && result.error === "tool withdrawn") {
@@ -460,6 +479,7 @@ function notRunPreview(result: SettledCall): ToolOutputPreview | undefined {
     }
     // GATE-CT-009 — a decline and a skip are not failures; they get their own card and their own
     // next step.
+    if (!stoppedBeforeItRan(result)) return undefined;
     const notRun = formatTuiToolNotRun(result.name, result.error, result.content);
     if (notRun !== undefined) {
       return { output: notRun };
@@ -467,8 +487,8 @@ function notRunPreview(result: SettledCall): ToolOutputPreview | undefined {
     if (result.error.startsWith(NO_INTERACTIVE_CHANNEL_REFUSAL) && isJsonObject(result.content) && ownField(result.content, "approval") === "rejected") {
       return { output: safeTuiText(result.error) };
     }
-    // The gate rejected the call for a reason no card above names. It still did not run.
-    if (isJsonObject(result.content) && ownField(result.content, "approval") === "rejected") {
+    // The gate or a hook stopped the call for a reason no card above names. It still did not run.
+    if ((isJsonObject(result.content) && ownField(result.content, "approval") === "rejected") || (result.metadata != null && ownField(result.metadata, "runtimeToolCallRefused") !== undefined)) {
       return { output: `Tool ${result.name} was not run. [TUI-TOOL-012] ${safeTuiDetailText(result.error)}\nNothing failed and nothing was changed.` };
     }
   }
@@ -491,6 +511,7 @@ export function previewToolResult(result: ToolResult, summary?: string): ToolOut
   const notRun = notRunPreview(result);
   if (notRun !== undefined) return notRun;
   if (result.ok === false && typeof result.error === "string" && result.error.length > 0) {
+    if (result.metadata != null && ownField(result.metadata, "sandboxRefusal") === "after_run") return { output: formatTuiToolRanThenRefused(result.name, result.error) };
     // The CAUSE is in hand and must be rendered. Dropping it left every failed tool reading
     // "Tool X couldn't complete. [TUI-TOOL-001] Check the connection and configuration, then retry." — the
     // same eleven words whether the selector was wrong, the site served a CAPTCHA, or the browser had died.

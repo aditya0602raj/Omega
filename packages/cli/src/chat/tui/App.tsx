@@ -5230,6 +5230,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           if (!result.ok) dispatch({ type: "system", text: result.reason });
           return;
         }
+        const forbidden = controller.permissionModeRefusal?.(resolved.mode);
+        if (forbidden !== undefined) {
+          dispatch({ type: "system", text: `Not applied: ${forbidden}` });
+          return;
+        }
         controller.setPermissionMode?.(resolved.mode); // while the session starts, the controller says what happens to the choice
         if (controller.permissionModePending?.() !== true) dispatch({ type: "system", text: `permission mode → ${describePermissionMode(resolved.mode)}` });
       },
