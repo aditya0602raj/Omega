@@ -734,3 +734,14 @@ function noteFastKeyHome(env: NodeJS.ProcessEnv, io: FastPathIo): void {
 
 /** The one key name that other services use too: read after everything saved. The test compares it with the vendor table. */
 export const FAST_SHARED_KEY_ENV = "GOOGLE_API_KEY";
+
+/**
+ * Whether a key in `GOOGLE_API_KEY` is all there is: no other key, key file, sign-in or gateway login of any provider. It may belong to
+ * another Google service, so nothing is sent to the Gemini API with it while there is another key.
+ */
+export function onlySharedKeySet(env: NodeJS.ProcessEnv): boolean {
+  const report = inspectFastAuthStatus(env);
+  const found = report.vendors.filter((entry) => entry.source !== "none");
+  return found.length === 1 && found[0]!.source === "env" && found[0]!.envVar === FAST_SHARED_KEY_ENV &&
+    report.gatewayAuthenticated !== true && report.oneKeyGateway === undefined && report.credentialStoreErrors === undefined;
+}

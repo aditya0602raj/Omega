@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { markTestFetch } from "@omega/core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { envKeyToAsk } from "../chat-command/env-key-question.js";
 import { chatCommand } from "../chat-command.js";
+import { projectChatConfigPath } from "../chat/config.js";
 import { savedKeyNotInUseLine } from "../chat/auth-actions.js";
 import { buildLineModeAutoModelCandidates } from "../chat/auto-model-selector.js";
 import { firstEnvKeyVendor } from "../chat/backend-resolution.js";
@@ -15,6 +16,7 @@ import { chatProviderCredentialCheck } from "../chat/provider-catalog.js";
 import { resolveLiveCredentialSnapshot } from "../chat/tui/live-credential-guard.js";
 import { storedChatChoice } from "../chat/unnamed-model.js";
 import { foundLoginWelcome } from "../found-logins.js";
+import { runDoctorCommand } from "../doctor/doctor-command.js";
 import { setupCommand } from "../setup-command.js";
 import { FAST_SHARED_KEY_ENV, inspectFastAuthStatus } from "../startup-fast-path.js";
 import { refreshModelList } from "./model-list-refresh.js";
@@ -258,6 +260,100 @@ describe("GOOGLE_API_KEY for the google provider", () => {
     };
     expect(await asked("startup")).not.toContain("generativelanguage.googleapis.com");
     expect(await asked("manual")).toContain("generativelanguage.googleapis.com");
+  });
+
+  it("is not asked for Google's model list while another provider has a key", async () => {
+    const at = place({ GOOGLE_API_KEY: "shared-key", OPENAI_API_KEY: "openai-key" });
+    const hosts: string[] = [];
+    const result = await refreshModelList({
+      env: at.env,
+      homeDir: at.home,
+      trigger: "manual",
+      fetch: (async (url) => {
+        hosts.push(new URL(String(url)).host);
+        return Response.json({});
+      }) as typeof fetch,
+    });
+    expect(hosts).toContain("api.openai.com");
+    expect(hosts).not.toContain("generativelanguage.googleapis.com");
+    expect(result.sources.find((entry) => entry.source === "google")).toMatchObject({
+      status: "skipped",
+      reason: expect.stringContaining("GEMINI_API_KEY"),
+    });
+  });
+
+  /** `omega doctor` where Google refuses the shared key and every other key is good. */
+  async function doctor(at: ReturnType<typeof place>, ...args: readonly string[]) {
+    const hosts: string[] = [];
+    let out = "";
+    const code = await runDoctorCommand(["--json", ...args], {
+      env: { ...at.env, PATH: "" },
+      workspace: at.workspace,
+      fetch: (async (url, init) => {
+        hosts.push(new URL(String(url)).host);
+        const sent = `${String(url)} ${JSON.stringify([...new Headers(init?.headers)])}`;
+        return sent.includes("shared-key")
+          ? Response.json({ error: { message: "API key not valid" } }, { status: 400 })
+          : Response.json({ data: [], models: [] });
+      }) as typeof fetch,
+      stdout: { write: (chunk: string) => ((out += chunk), true) },
+    });
+    const { checks } = JSON.parse(out) as {
+      checks: { id: string; status: string; measured: string }[];
+    };
+    const row = (id: string) => checks.find((check) => check.id === id);
+    return { code, hosts, credentials: row("credentials"), backend: row("chat-backend") };
+  }
+
+  it("is not checked by `omega doctor --online` beside another provider's key", async () => {
+    const at = place({ GOOGLE_API_KEY: "shared-key", GROQ_API_KEY: "groq-key" });
+    const seen = await doctor(at, "--online");
+    expect(seen.credentials).toMatchObject({ status: "ok", measured: "verified: groq" });
+    expect(seen).toMatchObject({ code: 0, hosts: ["api.groq.com"] });
+  });
+
+  it("gives way to the key file or the saved key that the chat uses, in `omega doctor --online`", async () => {
+    const file = place({ GOOGLE_API_KEY: "shared-key" });
+    writeFileSync(path.join(file.home, "google.key"), "file-key\n", { mode: 0o600 });
+    const saved = place({ GOOGLE_API_KEY: "shared-key" });
+    await save(saved.home, "google");
+    const gemini = place({ GOOGLE_API_KEY: "shared-key", GEMINI_API_KEY: "gemini-key" });
+    for (const at of [file, saved, gemini]) {
+      expect(await doctor(at, "--online")).toMatchObject({
+        code: 0,
+        hosts: ["generativelanguage.googleapis.com"],
+        credentials: { status: "ok", measured: "verified: google" },
+      });
+    }
+    const other = place({ GOOGLE_API_KEY: "shared-key" });
+    await save(other.home, "groq");
+    expect(await doctor(other, "--online")).toMatchObject({ code: 0, hosts: ["api.groq.com"] });
+  });
+
+  it("is sent nowhere by `omega doctor --online` when it is all there is", async () => {
+    const at = place({ GOOGLE_API_KEY: "shared-key" });
+    for (const args of [[], ["--online"]]) {
+      const seen = await doctor(at, ...args);
+      expect(seen).toMatchObject({ code: 0, hosts: [], credentials: { status: "warn" } });
+      expect(seen.credentials?.measured).toMatch(/^none connected \(GOOGLE_API_KEY is set/);
+    }
+    const none = await doctor(place({}), "--online");
+    expect(none).toMatchObject({ code: 0, credentials: { measured: "none connected" } });
+  });
+
+  it("is never what `omega doctor --fix` moves a chat to", async () => {
+    const fixed = async (keys: NodeJS.ProcessEnv): Promise<string> => {
+      const at = place(keys);
+      const config = projectChatConfigPath(at.workspace);
+      mkdirSync(path.dirname(config), { recursive: true });
+      writeFileSync(config, JSON.stringify({ chat: { backend: "echo", model: "echo" } }));
+      await doctor(at, "--fix");
+      return (JSON.parse(readFileSync(config, "utf8")) as { chat: { backend: string } }).chat
+        .backend;
+    };
+    expect(await fixed({ GOOGLE_API_KEY: "shared-key" })).toBe("echo");
+    expect(await fixed({ GOOGLE_API_KEY: "shared-key", ZAI_API_KEY: "zai-key" })).toBe("zai");
+    expect(await fixed({ GEMINI_API_KEY: "gemini-key" })).toBe("google");
   });
 
   it("is named where setup was closed, and does not hide a sign-in that was found", () => {
