@@ -13,7 +13,7 @@
       "packages/cli/src/chat-command/tui-routing.ts:49-92": [{ "text": "*/", "sha": "c821026567ab" }],
       "packages/cli/src/chat/approval-gate.ts:77-134": [{ "text": "/**", "sha": "4aa6a51bdfe0" }],
       "packages/cli/src/chat/approval-gate.ts:860-866": [{ "text": "session: lane?.orchestration ?? foregroundOrchestration", "sha": "63bfdff8cb00" }],
-      "packages/cli/src/chat/backend-resolution.ts:344-387": [{ "text": "// is not the vendor's model set, and gating on it refused models the vendor still serves", "sha": "e1844f84eb05" }],
+      "packages/cli/src/chat/backend-resolution.ts:344-387": [{ "text": "// is not the vendor's model set, and gating on it refused models the vendor still serves", "sha": "b508ab83b306" }],
       "packages/cli/src/chat/backend-resolution.ts:548-570": [{ "text": "}", "sha": "92dd71c7a730" }],
       "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "8e7cee5683a6" }],
       "packages/cli/src/chat/background-runtime.ts:1041-1085": [{ "text": "// An artifact-only lane runs on the CHAT's runtime and would inherit its interactive adversarial", "sha": "7a1141ce3b30" }],

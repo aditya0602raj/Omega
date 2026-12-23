@@ -141,7 +141,7 @@ Open-source Omega schedules no learning steps. Call each function or command fro
 
 <details><summary>Source</summary>
 
-Capture during a run and the default mode (`packages/core/src/runtime.ts:3869-3904`, `packages/core/src/runtime.ts:9574-9575`, `packages/core/src/learning.ts:1561-1796`, `packages/core/src/learning.ts:1881-1889`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1891-1925`, `packages/core/src/learning.ts:6693-6701`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3668-3735`, `packages/core/src/learning.ts:3737-3769`). Apply needs an approved review (`packages/core/src/learning.ts:4452-4454`).
+Capture during a run and the default mode (`packages/core/src/runtime.ts:3869-3904`, `packages/core/src/runtime.ts:9575-9576`, `packages/core/src/learning.ts:1561-1796`, `packages/core/src/learning.ts:1881-1889`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1891-1925`, `packages/core/src/learning.ts:6693-6701`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3668-3735`, `packages/core/src/learning.ts:3737-3769`). Apply needs an approved review (`packages/core/src/learning.ts:4452-4454`).
 
 </details>
 
@@ -1724,7 +1724,7 @@ For benchmark-scale runs, evidence is imported and gated in separate steps:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:7166-7203`, `packages/cli/src/cli-main.ts:6840-6875`, `packages/cli/src/cli-main.ts:10233-10238`, `packages/cli/src/cli-main.ts:10736-10738`.
+`packages/cli/src/cli-main.ts:7167-7204`, `packages/cli/src/cli-main.ts:6841-6876`, `packages/cli/src/cli-main.ts:10234-10239`, `packages/cli/src/cli-main.ts:10737-10739`.
 
 </details>
 

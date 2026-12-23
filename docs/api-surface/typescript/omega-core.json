@@ -2662,7 +2662,7 @@
   {"id":"typescript:omega-core/index/AnthropicMessageBatchErrorCode","kind":"type","signature":"ed7223e023069656","doc":"918dae12c832b602","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/AnthropicMessageBatches","kind":"class","signature":"4a0d2e67193f04c8","doc":"c3624f590c16f596","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/AnthropicMessagesOptions","kind":"interface","signature":"3f45742940939925","doc":"e8ba53af38f716cf","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
-  {"id":"typescript:omega-core/index/AnthropicMessagesProvider","kind":"class","signature":"cc8af3a976597c6b","doc":"9686ff00385f683f","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
+  {"id":"typescript:omega-core/index/AnthropicMessagesProvider","kind":"class","signature":"cc8af3a976597c6b","doc":"ecce7e9361aaf215","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/AnthropicServerTools","kind":"interface","signature":"114524f0b351e5c7","doc":"1947efc1b31766b2","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/AnthropicTokenResolver","kind":"type","signature":"252dc1dc73dad41f","doc":"9dbcdca324fa7647","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/AnthropicUserLocation","kind":"interface","signature":"afa788135c450f86","doc":"f875f0a01a0e0ce2","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
