@@ -99,6 +99,13 @@ describe("which models a rule of the admin's model policy is about", () => {
             false,
           );
         }
+        for (const name of picked === full ? [full] : [short, full]) {
+          for (const rule of [`anthropic/${name}`, `anthropic:${name}`]) {
+            expect(allowed("denylist", rule, picked, "claude-code"), `${rule}, ${picked}`).toBe(
+              false,
+            );
+          }
+        }
         expect(allowed("denylist", "claude-code:claude-other", picked, "claude-code")).toBe(true);
         expect(allowed("denylist", `claude-code/${full}`, full, "anthropic")).toBe(true);
       }
