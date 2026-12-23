@@ -10,7 +10,6 @@ import * as privateWriter from "./private-file-write.js";
 
 const realPlatform = process.platform;
 const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform")!;
-const dpapiPrefix = "omega-dpapi:";
 const probe = vi.hoisted(() => ({
   observe: false, effects: 0, moveParent: "", movedParent: "", moveHits: 0,
   bytesBeforeMove: false, needle: "", replaceStage: "", movedStage: "", replacement: "", stageHits: 0,
@@ -137,40 +136,24 @@ describe("W", () => {
   const noNeedle = (directory: string): boolean => filesUnder(directory).every((file) =>
     fs.lstatSync(file).isFile() && !fs.readFileSync(file, "utf8").includes(needle));
 
-  it("W-1", () => {
+  // Pretending to be Windows: the programs that know the rights are missing, so nothing can be proven private.
+  // private-file-windows.test.ts and private-file-windows.win32.test.ts cover the saves that work.
+  it.skipIf(realPlatform === "win32")("W-1", () => {
     stubWindows();
-    const absent = path.join(root, "absent");
-    const absentFile = path.join(absent, "case.json");
-    privateWriter.writePrivateFileAtomic(absentFile, needle);
-    expect(fs.readFileSync(absentFile).toString().startsWith(dpapiPrefix), "W-1: persisted bytes are protected").toBe(true);
-    expect(probe.dpapiCalls).toBe(1);
-    expect(privateWriter.readPrivateFile(absentFile)).toBe(needle);
-    const replacement = `${needle}-replacement`;
-    privateWriter.writePrivateFileAtomic(absentFile, replacement);
-    expect(privateWriter.readPrivateFile(absentFile)).toBe(replacement);
-    expect(probe.dpapiCalls).toBe(4);
-    // Windows PowerShell 5.1 only finds ProtectedData after loading System.Security.
-    expect(probe.scripts.every((script) => script.startsWith("Add-Type -AssemblyName System.Security\n"))).toBe(true);
-  });
-
-  it("W-2", () => {
-    stubWindows();
-    const home = path.join(root, "home");
-    const env = { OMEGA_HOME: home };
-    for (const store of stores) {
-      store.save(needle, key, env);
-      expect(store.read(key, env)).toBe(needle);
+    for (const [index, store] of stores.entries()) {
+      const home = path.join(root, `home-${index}`);
+      const env = { OMEGA_HOME: home };
+      const error = caught(() => store.save(needle, key, env));
+      expect.soft(error instanceof privateWriter.PrivateFileUnsafePathError, "W-1: unproven rights refuse").toBe(true);
+      expect.soft(noNeedle(home), "W-1: no secret byte is written").toBe(true);
+      const exposed = String(error);
+      expect.soft([root, home, store.file(env), key, needle].every((value) => !exposed.includes(value)),
+        "W-1: diagnostic has no fixture data").toBe(true);
+      const file = store.file(env);
+      fs.writeFileSync(file, "{}\n", { mode: 0o600 });
+      expect.soft(caught(() => store.save(needle, key, env)) !== undefined, "W-1: an existing store refuses too").toBe(true);
+      expect.soft(fs.readFileSync(file, "utf8") === "{}\n", "W-1: prior bytes unchanged").toBe(true);
     }
-    expect(probe.dpapiCalls).toBe(4);
-  });
-
-  it("W-3", () => {
-    stubWindows();
-    const file = path.join(root, "screened", "case.json");
-    let screened = "";
-    privateWriter.writePrivateFileAtomic(file, needle, { screen: (bytes) => { screened = Buffer.from(bytes).toString("utf8"); } });
-    expect(screened).toBe(needle);
-    expect(privateWriter.readPrivateFile(file)).toBe(needle);
   });
 
   it.skipIf(realPlatform === "win32")("W-5", () => {

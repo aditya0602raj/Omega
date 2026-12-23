@@ -33,7 +33,7 @@ import {
   type McpFailureKind
 } from "./mcp-failure-hints.js";
 import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js";
-import { PrivateFileUnsafePathError } from "./private-file-write.js";
+import { PrivateFileWriteError } from "./private-file-write.js";
 import {
   computeMcpSmartRoutingPlan,
   estimateMcpToolSchemaTokens,
@@ -1422,8 +1422,9 @@ function currentMcpOAuthEntry(server: ChatMcpServerConfig, env: NodeJS.ProcessEn
 export class McpCredentialStoreError extends Error {
   readonly path: string;
 
-  constructor(file: string) {
-    super(`MCP credential store is unreadable at ${JSON.stringify(file)}; fix its permissions or remove the file, then sign in again.`);
+  /** `reason`: the sentence of the Windows store, which says what to do there. */
+  constructor(file: string, reason?: string) {
+    super(reason !== undefined ? `MCP credential store is unreadable: ${reason}` : `MCP credential store is unreadable at ${JSON.stringify(file)}; fix its permissions or remove the file, then sign in again.`);
     this.name = "McpCredentialStoreError";
     this.path = file;
   }
@@ -1445,12 +1446,15 @@ export function resolveMcpHttpAuthToken(
     // This includes legacy records; their presence is not evidence of a valid login.
     storedTokenPresent = getMcpToken(server.name, env) !== undefined;
   } catch (error) {
-    // Windows has no supported private credential store yet; preserve the explicit
-    // env/public transport fallback there. Every other read failure needs a useful
-    // repair instruction instead of being misreported as a remote 401.
-    if (process.platform !== "win32" || !(error instanceof PrivateFileUnsafePathError)) {
-      throw new McpCredentialStoreError(mcpTokenStorePath(env));
-    }
+    // A missing store reads as empty, so this one exists but cannot be opened or trusted.
+    // It may hold the login for this server, so no other credential is sent instead.
+    // Every read failure needs a useful repair instruction and must not be
+    // misreported as a remote 401.
+    if (process.platform !== "win32") throw new McpCredentialStoreError(mcpTokenStorePath(env));
+    // Windows does not decrypt in every session (a remote login with a key). A server without a login and without
+    // a key has nothing to send, so it still connects there.
+    if (entry.oauth === undefined && !server.authTokenEnv) return undefined;
+    throw new McpCredentialStoreError(mcpTokenStorePath(env), error instanceof PrivateFileWriteError ? error.message : undefined);
   }
   const requiresReauth = entry.oauth !== undefined || storedTokenPresent;
   if (requiresReauth) {

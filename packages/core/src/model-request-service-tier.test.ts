@@ -58,7 +58,7 @@ it("a streamed answer names the tier that served it in `raw`, as an unstreamed o
 
 describe("the service tier a provider says it will ask for", () => {
   it.each([
-    ["OpenAI's own API", {}, {}, "priority"],
+    ["OpenAI's own API", {}, {}, undefined],
     ["a request for standard speed", {}, { speed: "standard" }, "default"],
     ["a request for fast speed", {}, { speed: "fast" }, "priority"],
     ["another server", { OPENAI_BASE_URL: "https://proxy.example/v1" }, {}, undefined],
@@ -71,15 +71,29 @@ describe("the service tier a provider says it will ask for", () => {
     expect(asked).toEqual([tier]);
   });
 
-  it("says none once a hard spend budget has turned the default tier off", () => {
+  it("says none under a hard spend budget either, when the request names none", () => {
     const provider = openai(recorder().fetch);
     provider.hardBudget?.estimateInputTokens(request);
     expect(modelRequestServiceTier(provider, request)).toBeUndefined();
   });
 
+  it("says the tier the provider was made with", async () => {
+    const { asked, fetch } = recorder();
+    const provider = createProviderFromModel("openai:gpt-5.4", {
+      apiKey: "test-key",
+      env: {},
+      fetch,
+      providerDefaults: { serviceTier: "priority" },
+    });
+    expect(modelRequestServiceTier(provider, request)).toBe("priority");
+    await provider.generate(request);
+    expect(asked).toEqual(["priority"]);
+  });
+
   it("is kept by a wrapper, given by the adaptive provider, and absent on a provider with no tiers", () => {
     const { fetch } = recorder();
-    expect(modelRequestServiceTier(createRetryingModelProvider(openai(fetch)), request)).toBe(
+    const fast: ModelRequest = { ...request, speed: "fast" };
+    expect(modelRequestServiceTier(createRetryingModelProvider(openai(fetch)), fast)).toBe(
       "priority",
     );
     const options = { id: "own", model: "gpt-5.4", apiKey: "test-key", fetch };
@@ -89,8 +103,8 @@ describe("the service tier a provider says it will ask for", () => {
         apiMode,
         baseUrl: "https://api.openai.com/v1",
       });
-    expect(modelRequestServiceTier(adaptive("responses"), request)).toBe("priority");
-    expect(modelRequestServiceTier(adaptive("chat"), request)).toBeUndefined();
+    expect(modelRequestServiceTier(adaptive("responses"), fast)).toBe("priority");
+    expect(modelRequestServiceTier(adaptive("chat"), fast)).toBeUndefined();
     const claude = createProviderFromModel("anthropic:claude-sonnet-5", {
       apiKey: "test-key",
       env: {},

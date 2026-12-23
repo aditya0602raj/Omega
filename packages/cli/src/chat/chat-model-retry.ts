@@ -54,6 +54,10 @@ export function chatModelRetryOptions(options: ModelRetryOptions): ModelRetryOpt
  * again. The wrapper counts, and an error it lets through is final to the runtime's own retry and to the turn loop, so
  * no second count runs on top. That is also why it is there with 0: the one request that failed is the last.
  *
+ * The waits are the whole 0.5, 1 and 2 s, never a random part: that can be over in a moment, and a script would lose its
+ * answer to an outage of a second. (`random` is for a 502, 503, 504 or an early end, which wait a random part whatever
+ * `jitter` says.)
+ *
  * A provider that brings its own retry (the gateway) keeps its count until the user gives one.
  */
 export function withLineModelRetry(
@@ -64,7 +68,12 @@ export function withLineModelRetry(
   if (maxRetries === undefined && isRetryingModelProvider(provider)) return provider;
   return createRetryingModelProvider(
     provider,
-    chatModelRetryOptions({ ...options, maxRetries: maxRetries ?? DEFAULT_CHAT_MAX_RETRIES }),
+    chatModelRetryOptions({
+      ...options,
+      jitter: "none",
+      random: () => 1 - Number.EPSILON,
+      maxRetries: maxRetries ?? DEFAULT_CHAT_MAX_RETRIES,
+    }),
   );
 }
 

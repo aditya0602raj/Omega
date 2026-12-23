@@ -423,7 +423,7 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { readFile as readFileAsync } from "node:fs/promises";
+import { setImmediate as nextEventLoopTurn } from "node:timers/promises";
 import path from "node:path";
 import { resetTerminalTitle } from "./notify.js";
 import { backgroundTaskAttention } from "../background-tasks.js";
@@ -1780,35 +1780,8 @@ async function darwinProcessMetadataAsync(): Promise<ReadonlyMap<number, Process
   return metadata;
 }
 
-async function processLifetimeTokenAsync(pid: number): Promise<string | undefined> {
-  if (!Number.isInteger(pid) || pid <= 0 || process.platform !== "linux") {
-    return undefined;
-  }
-  try {
-    const stat = await readFileAsync(`/proc/${pid}/stat`, "utf8");
-    const close = stat.lastIndexOf(")");
-    const fields = close >= 0 ? stat.slice(close + 1).trim().split(/\s+/u) : [];
-    const startTicks = fields[19];
-    return startTicks !== undefined ? `linux:${startTicks}` : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-async function processProvenanceTokenAsync(pid: number): Promise<string | undefined> {
-  if (!Number.isInteger(pid) || pid <= 0 || process.platform !== "linux") {
-    return undefined;
-  }
-  try {
-    const prefix = `${GOVERNED_PROCESS_PROVENANCE_ENV}=`;
-    return (await readFileAsync(`/proc/${pid}/environ`, "utf8"))
-      .split("\0")
-      .find((entry) => entry.startsWith(prefix))
-      ?.slice(prefix.length);
-  } catch {
-    return undefined;
-  }
-}
+/** How many processes one turn of the event loop reads. */
+const GOVERNED_PROCESS_ROWS_PER_TURN = 32;
 
 async function governedProcessSnapshotAsync(
   rows?: readonly PsProcessRow[]
@@ -1818,14 +1791,22 @@ async function governedProcessSnapshotAsync(
   }
   const processRows = rows ?? await readProcessTableAsync();
   const darwinMetadata = process.platform === "darwin" ? await darwinProcessMetadataAsync() : undefined;
-  return Promise.all(processRows.map(async (row) => {
+  // Two reads in /proc take microseconds. One promise for each read costs far more than the read itself, so the rows
+  // are read in short runs, and the event loop gets its turn after each run.
+  const readsProc = process.platform === "linux"; // Elsewhere the two token functions start a program for each row.
+  const snapshot: GovernedProcessLifetimeRow[] = [];
+  for (const row of processRows) {
+    if (snapshot.length > 0 && snapshot.length % GOVERNED_PROCESS_ROWS_PER_TURN === 0) {
+      await nextEventLoopTurn();
+    }
     const metadata = darwinMetadata?.get(row.pid);
-    return {
+    snapshot.push({
       ...row,
-      lifetime: darwinMetadata === undefined ? await processLifetimeTokenAsync(row.pid) : metadata?.lifetime,
-      provenance: darwinMetadata === undefined ? await processProvenanceTokenAsync(row.pid) : metadata?.provenance,
-    };
-  }));
+      lifetime: readsProc ? processLifetimeToken(row.pid) : metadata?.lifetime,
+      provenance: readsProc ? processProvenanceToken(row.pid) : metadata?.provenance,
+    });
+  }
+  return snapshot;
 }
 
 /**
@@ -13835,13 +13816,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           turnError = err; // W1-04 — the settle hook below notifies "turn failed" instead of "done"
           lastProviderUsageStatus = providerUsageStatusFromError(err);
           // The request that replaced a cut answer failed too: the longer of the two parts goes back on screen and is kept.
-          const restored = turnAnswerCommitted || candidateResolutionStreamBoundaryActive || uiSettledLen > (withdrawnCutAnswer?.from ?? 0) ? undefined : restoreCutAnswer(turnAcc, withdrawnCutAnswer);
-          if (restored !== undefined && !signal.aborted && ownsTurn()) {
-            const shorterShown = turnAcc.length > withdrawnCutAnswer!.from;
-            if (shorterShown) h.onMessage({ id: `stream-restored-${createIdentifierSuffix()}`, role: "system", text: "The answer was cut again; the longer part of the two is shown.", liveStream: "discard" });
-            h.onStreamDelta(restored.slice(shorterShown ? uiSettledLen : turnAcc.length));
-            turnAcc = restored;
-          }
+          if (!turnAnswerCommitted && !candidateResolutionStreamBoundaryActive && !signal.aborted && ownsTurn())
+            turnAcc = putBackCutAnswer(turnAcc, uiSettledLen, withdrawnCutAnswer, h);
           const disposition = turnFailureDisposition({
             error: err,
             streamedText: turnAcc,
@@ -14858,6 +14834,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // streamed reply into the visible transcript, so the same text joins model history (with an
       // interrupted marker the model can see) and the persisted transcript. Without this, "your next
       // message steers from here" is false for anything referencing the visible half-reply.
+      // Stopped while the answer that replaces a cut one was on its way: the longer part goes back on screen first.
+      if (handlers !== undefined && !candidateResolutionStreamBoundaryActive) turnAcc = putBackCutAnswer(turnAcc, uiSettledLen, withdrawnCutAnswer, handlers, "The longer part of the two answers is shown.");
       const interruptSafeAssistantText = candidateResolutionStreamBoundaryActive ? "" : turnAcc;
       if (interruptSafeAssistantText.length > 0) {
         appendHistory({ role: "assistant", content: interruptSafeAssistantText }, { role: "system", content: "[the assistant reply above was cut off — the user interrupted the turn before it finished]" });
@@ -16655,7 +16633,7 @@ function managedCredentialRebindRefusal(
   return loginCheck.allowed ? undefined : loginCheck.reason;
 }
 import { createBedrockModelRow } from "../bedrock-backend.js";
-import { restoreCutAnswer, type WithdrawnCutAnswer } from "../cut-answer.js";
+import { putBackCutAnswer, type WithdrawnCutAnswer } from "../cut-answer.js";
 import { backgroundVerificationCommand } from "../package-scripts.js";
 
 // Appended so no line above moves.
