@@ -1,5 +1,5 @@
 import { resolveEgressOnlyTraceSink } from "./default-trace-sink.js";
-import { createRetryingModelProvider, isRetryingModelProvider, type ModelRetryOptions } from "./model-retry.js";
+import { createRetryingModelProvider, defaultModelRetries, isRetryingModelProvider, type ModelRetryOptions } from "./model-retry.js";
 import { countModelInputTokens } from "./model-token-count.js";
 import { executingRunInjectionParent, runInjectionTaintRecord, withRunInjectionChain, withRunInjectionRecord, type RunInjectionTaintRecord } from "./run-injection-taint.js";
 import {
@@ -4370,11 +4370,11 @@ function wrapDefaultSdkModelRetry(
   retry: boolean | ModelRetryOptions | undefined,
   env: Readonly<Record<string, string | undefined>> = typeof process !== "undefined" ? process.env : {}
 ): ModelProvider {
-  if (retry === false || isRetryingModelProvider(provider) || (retry === undefined && /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? ""))) return provider;
+  if (isRetryingModelProvider(provider)) return provider; if (retry === false || (retry === undefined && /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? ""))) return markSendsOnce(provider);
   return carryDefaultRetryTelemetry(provider, createRetryingModelProvider(
     provider,
     withRefusedRetry({
-      maxRetries: 6,
+      ...defaultModelRetries(6),
       jitter: "full",
       ...(typeof retry === "object" ? retry : {})
     })
@@ -9422,3 +9422,4 @@ function textAfterTurnRecallBlock(text: string): string | undefined {
   const after = text.slice(end + TURN_RECALL_BLOCK_CLOSE.length);
   return after === "" ? "" : after.startsWith("\n\n") ? after.slice(2) : undefined;
 }
+import { markSendsOnce } from "./model-call-resends.js";

@@ -4,6 +4,8 @@ import path from "node:path";
 import {
   InMemoryDurableRunStore,
   InMemoryMemoryStore,
+  ModelStreamStalledError,
+  chatCompletionsModel,
   type ModelProvider,
   type ModelStreamEvent,
 } from "@omega/core";
@@ -18,11 +20,35 @@ afterEach(() => {
 const GOOD = '{"count":7}';
 const WRONG = '{"count":"seven"}';
 const WORSE = '{"other":1}';
-type Reply = string | "fails" | "busy" | "hangs";
+type Reply = string | "fails" | "busy" | "hangs" | "silent";
+
+/** A provider whose server gives `replies` in turn. A silent one is a request that gets no first byte. */
+function served(replies: readonly Reply[], sent: () => void): ModelProvider {
+  const left = [...replies];
+  return chatCompletionsModel({
+    baseUrl: "http://127.0.0.1:9/v1",
+    model: "fixture",
+    retry: false,
+    fetch: async () => {
+      sent();
+      const reply = left.shift();
+      if (reply === "silent")
+        throw new ModelStreamStalledError({ phase: "first-byte", afterMs: 1 });
+      if (reply === "busy") return new Response("{}", { status: 503 });
+      const frames = [{ content: reply }, {}].map((delta, index) => ({
+        id: "c",
+        object: "chat.completion.chunk",
+        choices: [{ index: 0, delta, finish_reason: index === 0 ? null : "stop" }],
+      }));
+      const body = frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join("");
+      return new Response(body, { headers: { "content-type": "text/event-stream" } });
+    },
+  });
+}
 
 async function ask(
   replies: readonly Reply[],
-  options: { flags?: readonly string[]; typed?: boolean; schema?: boolean } = {},
+  options: { flags?: readonly string[]; typed?: boolean; schema?: boolean; served?: boolean } = {},
 ) {
   const workspace = mkdtempSync(path.join(tmpdir(), "held-answer-"));
   folders.push(workspace);
@@ -80,7 +106,7 @@ async function ask(
       ...(options.typed === true ? { stdinIsTty: true } : {}),
       isTty: false,
       sleep: async () => undefined,
-      provider,
+      provider: options.served === true ? served(replies, () => void (calls += 1)) : provider,
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore: new InMemoryDurableRunStore(),
@@ -145,6 +171,23 @@ describe("omega chat --output-schema prints one answer", () => {
     const spent = await ask(["busy", WRONG, GOOD], { flags: ["--max-retries", "1"] });
     expect(spent).toMatchObject({ code: 2, calls: 2 });
   });
+
+  it.each([
+    [1, ["silent", WRONG, GOOD], 2, 2],
+    [2, ["silent", WRONG, GOOD], 0, 3],
+    [1, [WRONG, "silent", GOOD], 2, 2],
+    [2, [WRONG, "silent", GOOD], 0, 3],
+    [2, ["silent", "busy", WRONG, GOOD], 2, 3],
+    [2, ["busy", "silent", WRONG, GOOD], 2, 3],
+    [3, ["busy", "silent", WRONG, GOOD], 0, 4],
+    [2, ["busy", "busy", WRONG, GOOD], 2, 3],
+  ] as const)(
+    "--max-retries %i holds for the second try too: %j",
+    async (most, replies, code, calls) => {
+      const result = await ask(replies, { served: true, flags: ["--max-retries", String(most)] });
+      expect(result).toMatchObject({ code, calls });
+    },
+  );
 
   it("--json: one record, with the good answer or with the first one", async () => {
     const good = await ask([WRONG, GOOD], { flags: ["--json"] });

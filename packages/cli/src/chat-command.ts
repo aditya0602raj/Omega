@@ -235,7 +235,7 @@ import {
   type ChatSlashContext
 } from "./chat/slash-command-composition.js"; import { lineModeOpensWizard } from "./chat/onboarding-wizard.js";
 import {
-  DEFAULT_CHAT_MAX_RETRIES, resolveChatMaxRetries, resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs,
+  resolveChatMaxRetries, resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs,
 } from "./chat/retry-policy.js";
 import {
   applyGovernedChatRsiTurn,
@@ -1007,7 +1007,7 @@ async function runChatCommand(
   });
   const turnResends = createTurnResends((request) => request.agent.id === agent.spec.id); const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
     lineInnerProvider = nextProvider; const metered = wrapEachDefault(nextProvider, (each) => modelCalls.wrapProvider(each)); // a society's retry goes around the meter: each attempt is counted
-    return withChatTextToolCalling(createChatReasoningEffortProvider(wrapEachDefault(metered, (each) => withLineModelRetry(each, resolveChatMaxRetries(cfgArgs, io.env ?? process.env) ?? (valueAfter(cfgArgs, "--backend") === "bedrock" ? DEFAULT_CHAT_MAX_RETRIES : undefined), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}), script: json || !isTypedAtTerminal(io) })), { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveChatMaxRetries(cfgArgs, io.env ?? process.env)),
+    return withChatTextToolCalling(createChatReasoningEffortProvider(wrapEachDefault(metered, (each) => withLineModelRetry(each, resolveChatMaxRetries(cfgArgs, io.env ?? process.env), { ...turnResends, always: valueAfter(cfgArgs, "--backend") === "bedrock", ...(io.sleep !== undefined ? { sleep: io.sleep } : {}), script: json || !isTypedAtTerminal(io) })), { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveChatMaxRetries(cfgArgs, io.env ?? process.env)),
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,
@@ -2988,11 +2988,11 @@ async function runChatCommand(
         run: async (hooks) => {
           let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
           const keepFirst = (first: RunOutput, later: readonly RunOutput[]): RunOutput => { hooks.keepFirst(); held?.settle(); return withEarlierAttemptUsage(first, later); };
-          const namedRetries = resolveExplicitMaxRetries(cfgArgs); let retriesLeft: number | undefined; // a number the person gave counts the second try too
+          const namedRetries = resolveExplicitMaxRetries(cfgArgs); const resends: RunResends = { left: Number.POSITIVE_INFINITY, sent: 0 }; // a number the person gave counts the second try too
           for (;;) {
-            const rejected = earlierAttempts[0]; let output: RunOutput; try { output = await withResendLimit(retriesLeft, () => turnCalls.run(() => turnActivityTrace.run((event) => {
+            const rejected = earlierAttempts[0]; let output: RunOutput; try { output = await withResendLimit(resends, () => turnCalls.run(() => turnActivityTrace.run((event) => {
               atifRecorder?.observeTrace(event); contractCheckWatch.observe(event);
-              hooks.onTraceEvent(event);
+              hooks.onTraceEvent(event); if (event.kind === "model.requested") resends.sent = 0;
             }, () => app.runtime.run(turnAgentSpec, currentRunInput, {
           // One stable run id per turn: when the turn is re-run after a transient model failure, the
           // journal replays every tool that already succeeded instead of firing it a second time.
@@ -3038,7 +3038,7 @@ async function runChatCommand(
             const check = validateJsonAgainstOutputSchema(contentToText(output.content), outputSchemaFlag.schema);
             if (check.ok) { held?.accept(); return withEarlierAttemptUsage(output, earlierAttempts); }
             if (rejected !== undefined) return keepFirst(rejected, [output]);
-            if (namedRetries !== undefined) { retriesLeft = namedRetries - hooks.resent() - 1; if (retriesLeft < 0) return output; }
+            if (namedRetries !== undefined) { resends.left = namedRetries - hooks.resent(resends.sent) - 1; if (resends.left < 0) return output; }
             earlierAttempts.push(output); structuredOutputRepairs += 1; held?.askAgain(); hooks.askAgain();
             const priorOmega = currentRunInput.metadata?.omega;
             const omega = priorOmega !== null && typeof priorOmega === "object" && !Array.isArray(priorOmega)
@@ -4133,7 +4133,7 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
 import { withRefusedAddress } from "./model-network-error.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { societyCallProvider } from "./society/society-model-retry.js";
-import { createTurnResends, sendOnceAfterText, withLineModelRetry, withResendLimit } from "./chat/chat-model-retry.js";
+import { createTurnResends, sendOnceAfterText, withLineModelRetry, withResendLimit, type RunResends } from "./chat/chat-model-retry.js";
 import { isAnswerCutError } from "./chat/cut-answer.js";
 
 /** Between turns and at the end of a line chat. Standard output carries only answers for scripts, so there it goes to stderr. */

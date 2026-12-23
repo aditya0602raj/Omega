@@ -135,17 +135,17 @@ export function modelCall(
       }
     }
   };
-  const fail = (message: string): void => abortWith(new DOMException(message, "TimeoutError"));
+  const fail = (message: string): void => abortWith(new DOMException(message, "TimeoutError")); const startIdle = (): void => { if (idleMs === undefined) return; clearIdle(); idleTimer = setTimeout(() => fail(`The operation was aborted due to timeout: the model call received nothing for ${idleMs} ms (timeoutMs, the idle limit). To wait longer, pass a larger timeoutMs, or 0 to turn this limit off${totalMs !== undefined ? `; totalTimeoutMs, ${totalMs} ms, still bounds the whole call` : ""}.`), idleMs); unref(idleTimer); };
   /** Starts a stream-idle guard timer; the returned function stops it. */
-  const stallTimer = (phase: "first-byte" | "idle", ms: number): (() => void) => {
-    const timer = setTimeout(() => {
-      stallTimers.delete(timer);
-      abortWith(new ModelStreamStalledError({ phase, afterMs: ms, ...(stream?.providerId !== undefined ? { providerId: stream.providerId } : {}) }));
+  const stallTimer = (phase: "first-byte" | "idle", ms: number, period = 1): (() => void) => {
+    let stopSecond: (() => void) | undefined; const timer = setTimeout(() => {
+      stallTimers.delete(timer); if (phase === "first-byte" && period === 1 && notSentAgain?.() === true) { if (waiting > 0) startIdle(); stopSecond = stallTimer(phase, ms, 2); return; } // model-stall-wait.ts
+      abortWith(new ModelStreamStalledError({ phase, afterMs: ms * period, waitedTwice: period === 2, ...(stream?.providerId !== undefined ? { providerId: stream.providerId } : {}) }));
     }, ms);
     unref(timer);
     stallTimers.add(timer);
     return () => {
-      clearTimeout(timer);
+      clearTimeout(timer); stopSecond?.();
       stallTimers.delete(timer);
     };
   };
@@ -153,9 +153,9 @@ export function modelCall(
   const waitOnVendor = async <T>(work: () => Promise<T>): Promise<T> => {
     if (idleMs !== undefined && !controller.signal.aborted) {
       waiting += 1;
-      clearIdle();
-      idleTimer = setTimeout(() => fail(`The operation was aborted due to timeout: the model call received nothing for ${idleMs} ms (timeoutMs, the idle limit). To wait longer, pass a larger timeoutMs, or 0 to turn this limit off${totalMs !== undefined ? `; totalTimeoutMs, ${totalMs} ms, still bounds the whole call` : ""}.`), idleMs);
-      unref(idleTimer);
+      // Also starts in full with the second period of the first-byte limit (stallTimer), so that it does not end
+      // that period early.
+      startIdle();
     }
     try {
       return await work();
@@ -169,7 +169,7 @@ export function modelCall(
     ? withOneKeyGatewayEvidence(controller.signal.reason, oneKeyGatewayEvidenceOf(error))
     : error);
 
-  let started = false;
+  let started = false; const notSentAgain = modelStallWaitRule();
   const callFetch = (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     if (!started) {
       started = true;
@@ -341,3 +341,4 @@ function trackedFetch(fetchImpl: typeof fetch): typeof fetch {
   return trackModelFetch(fetchImpl);
 }
 import { withAddressMaskedInErrors } from "./model-address-mask.js";
+import { modelStallWaitRule } from "./model-stall-wait.js";

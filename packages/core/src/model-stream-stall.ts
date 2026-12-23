@@ -84,7 +84,7 @@ export interface ModelStreamStallDetails {
   /** The provider whose stream stalled, when known. */
   readonly providerId?: string;
   /** Attempts made, the retry included (1 or 2). */
-  readonly attempts?: number;
+  readonly attempts?: number; /** The request is not sent again and stayed open for its first-byte limit twice; `afterMs` is the whole wait. */ readonly waitedTwice?: boolean;
 }
 
 const MAX_TIMER_MS = 2_147_483_647;
@@ -168,7 +168,7 @@ export class ModelStreamStalledError extends Error implements ModelStreamStalled
       : `sent nothing for ${seconds(details.afterMs)} in the middle of its streamed answer`;
     const fields = {
       kind: "limit", code: MODEL_STREAM_STALLED_ERROR_CODE, retryable: true,
-      cause: `${who} ${what} (${optionKey(details.phase)}${attempts > 1 ? `; ${attempts} attempts, each stalled` : ""}).`,
+      cause: `${who} ${what} (${optionKey(details.phase)}${attempts > 1 ? `; ${attempts} attempts, each stalled` : details.waitedTwice === true ? ", waited twice; the request is not sent again" : ""}).`,
       next: `Send the turn again, or pick another model. To wait longer, raise ${optionKey(details.phase)} on the provider or set ${envKey(details.phase)} (milliseconds; 0 turns the limit off).`
     } as const;
     const envelope = stalledEnvelope(fields);

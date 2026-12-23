@@ -1,0 +1,6 @@
+---
+"@omega/core": patch
+"@omega/cli": patch
+---
+
+Fixed: a request to Anthropic whose only tools run on your machine is sent again like any other. Anthropic has its own form for the shell, the file editor and the memory tool, and Omega took those for tools that run at Anthropic, which may act twice. So `omega chat -p`, piped input, `--json`, line mode, and the full-screen chat once files are in play, sent a request that went silent once and gave up. In the full-screen chat a later message without Anthropic's web tools that goes silent is now sent, and may be charged, twice, so you get an answer instead of an error. The same goes for a stream cut before its answer began, and for a 502, 503 or 504, where a program allows those to be sent again. The same also goes for a stream that is cut after it has reported its usage, even in the middle of a tool call: Omega asks again, within the default number of retries. Each of these requests is billed, and `/usage` and the budgets count them all. The tool of the cut answer does not run. With `--max-retries` there are never more extra requests to one provider than that number, and `--max-retries 0` turns it off. A request with Anthropic's web tools that goes silent is still not sent again.
