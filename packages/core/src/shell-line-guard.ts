@@ -368,6 +368,8 @@ class ShellLineWalk implements ShellProgramHost {
   private subDepth = 0;
   /** The command being checked is git itself, at the top of the line. */
   private gitIsCommand = false;
+  /** Neither `set` nor `shift` stands in the line being walked, so `$1…` are read as they were given. */
+  private keepsParameters = false;
   private readonly facts: ShellVariableFacts = { unknown: new Set(), all: false, doubtful: new Set(), fixed: new Set() };
   /**
    * The values a variable may hold at this point of the walk — `for NAME in …` values, and literal
@@ -440,6 +442,7 @@ class ShellLineWalk implements ShellProgramHost {
   }
 
   program(words: readonly (string | undefined)[], wrapped: boolean): void {
+    if (this.keepsParameters && (words[0] === "set" || words[0] === "shift")) this.unresolve("unresolvable_shell_construct", `\`${words[0]}\`, which changes $1, $2 and so on, under a name the line puts together`);
     this.policy.onProgram?.(words, wrapped);
   }
 
@@ -516,7 +519,15 @@ class ShellLineWalk implements ShellProgramHost {
     this.mayLackWords ||= !this.isBash && BASH_WORDS.test(names);
     if (/\bfailglob\b/.test(names)) this.facts.doubtful.add("*"); // a command may not run
     for (const [, name] of text.matchAll(/\{([A-Za-z_]\w*)\}[<>]/g)) this.facts.doubtful.add(name!); // `{name}>file` sets it to a number
-    await this.tokens(lexed.tokens, { positional: /\b(?:shift|set)\b/.test(text) ? undefined : positional });
+    // `$1…` keep their values in a line without `set` and `shift`. Either may be written in parts, as in `s''et`; see `program` too.
+    const keeps = ![text, names.replace(/['"\\]/g, "")].some((written) => /\b(?:shift|set)\b/.test(written));
+    const outer = this.keepsParameters;
+    this.keepsParameters = keeps;
+    try {
+      await this.tokens(lexed.tokens, { positional: keeps ? positional : undefined });
+    } finally {
+      this.keepsParameters = outer;
+    }
   }
 
   private async tokens(tokens: readonly ShellToken[], frame: Frame): Promise<void> {

@@ -113,6 +113,29 @@ describe("`time` with an option", () => {
   });
 });
 
+describe("`set` and `shift`, however the line writes them", () => {
+  it.each([
+    "s''et -- prog; $1",
+    's"e"t prog; $1',
+    "\\s\\et prog; $1",
+    "se\\\nt prog; $1",
+    "x=e; s${x}t prog; $1",
+    "x=e; [ a ] && command s${x}t prog; $@",
+    "s{et,xx} prog; $2",
+    "x=e; for i in 1 2; do $1; s${x}t prog; done",
+    "x=e; s${x}t prog; for y; do $y; done",
+  ])("change what $1 is: %j", async (line) => {
+    for (const shell of shells) if (runsIn(shell, line)) expect(await passes(shell, line)).toBe(false);
+    expect(await passes("bash", line)).toBe(false);
+  });
+  it.each(["ls \"$1\"; echo reset", "x=se; echo ${x}t $1", "git config --get x; ls \"$@\""])(
+    "are not asked about in %j, which has none",
+    async (line) => {
+      expect(await passes("bash", line)).toBe(true);
+    },
+  );
+});
+
 it("joins the lines that a backslash continues", () => {
   expect(joinedLines("a\\\nb \\\n c\n")).toBe("ab  c\n");
 });
