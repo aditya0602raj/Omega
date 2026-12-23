@@ -873,15 +873,17 @@ describe("compaction cache fork in omega chat", () => {
   }, 60_000);
 
   it("forks at a real 90% fill, carrying the turns the working view left out, on each fold", async () => {
-    // Long turns fill the 64k window for real (usage follows request size) and cross 90% twice.
+    // Long turns fill the 64k window for real (usage follows request size) and cross 90% at least twice. How often
+    // depends on the size of the chat's own prompt on this machine, so the test counts folds, not turns.
     // Before each automatic fold the runtime's working view has dropped the oldest turns, so the
     // last request lacks them; the fork carries them after its cached prefix.
     const filler = (turn: number) => `turn ${turn}: ${"amber ".repeat(FILL_WORDS).trimEnd()}`;
     const turns = Array.from({ length: 60 }, (_, turn) => filler(turn + 1));
     const { provider, out } = await run(true, [...turns, "/exit"], true);
-    expect(out.match(/\{"autoCompaction":\{"kind":"auto-run"/g), out).toHaveLength(2);
+    const folds = out.match(/\{"autoCompaction":\{"kind":"auto-run"/g) ?? [];
+    expect(folds.length, out).toBeGreaterThanOrEqual(2);
     expect(provider.helperRequests, out).toHaveLength(0);
-    expect(provider.forkRequests, out).toHaveLength(2);
+    expect(provider.forkRequests, out).toHaveLength(folds.length);
     const [first, second] = provider.forkRequests as [ModelRequest, ModelRequest];
     const lastTurn = lastTurnBefore(provider, 0);
     expect(second.messages.slice(0, lastTurnBefore(provider, 1).messages.length)).toEqual(
