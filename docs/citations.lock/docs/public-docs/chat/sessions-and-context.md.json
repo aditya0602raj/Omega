@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/chat/sessions-and-context.md": {
       "packages/cli/src/chat-command.ts:664-690": [{ "text": "const promptArgument = chatPromptArgument([...args, ...promptText]); const contractCheckLaunch = contractCheckLaunchNotice({ setting: launchedContractVerifier, oneShot: promptArgument !== undefined }); if (contractCheckLaunch !== undefined) process.stderr.write(`${process.stderr.isTTY ? \"\\r\\x1b[K\" : \"\"}${contractCheckLaunch}`); // on a terminal the start line gives way", "sha": "fa7fb6c367b4" }, { "text": "const promptArgument = chatPromptArgument([...args, ...promptText]); const contractCheckLaunch = contractCheckLaunchNotice({ setting: launchedContractVerifier, oneShot: promptArgument !== undefined }); if (contractCheckLaunch !== undefined) process.stderr.write(`${process.stderr.isTTY ? \"\\r\\x1b[K\" : \"\"}${contractCheckLaunch}`); // on a terminal the start line gives way", "sha": "fa7fb6c367b4" }],
-      "packages/cli/src/chat-command.ts:824-825": [{ "text": "keylessFallback", "sha": "2ec466bbcaaf" }],
+      "packages/cli/src/chat-command.ts:836-837": [{ "text": "// Same backfill as the TUI entry: an existing `.omega/` gets its self-ignoring `.gitignore` first.", "sha": "ca1006c902e9" }],
       "packages/cli/src/chat/session-lifecycle-surface.ts:241-245": [{ "text": "const removedMessages = input.history.length;", "sha": "fd8934f52dc6" }],
       "packages/cli/src/chat/session-store-v2.ts:1-15": [{ "text": "/**", "sha": "2c8924f9c1f6" }],
       "packages/cli/src/chat/session-store-v2.ts:11-14": [{ "text": "* Fix-pass durability conventions: atomic 0600 tmp+rename writes; corrupt files quarantined to", "sha": "b39a2349075f" }],
