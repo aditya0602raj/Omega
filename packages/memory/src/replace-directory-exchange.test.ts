@@ -1158,16 +1158,17 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
       for (const off of [false, true])
         it(`directories exchanged around any one call (${which}, ${back ? "put back" : "left exchanged"}${off ? ", without /proc/self/fd" : ""}): Bo's files keep their bytes, and no erase that missed is reported as done`, async () => {
           seam.procOff = off;
-          for (const { what, erases, run } of calls) {
+          for (const used of [true, false]) for (const { what, erases, run } of calls) {
             let turn = 0;
             for (let hit = true; hit; turn += 1) {
               const c = await twoCopies(which);
               const before = files(c.bos);
-              const about = `${what}, call ${turn}`;
+              const vault = used ? c.vault : await open(ana);
+              const about = `${what}, call ${turn}${used ? "" : " of a vault not used before"}`;
               let seen = 0;
               seam.hits = 0;
               seam.around = { a: c.a, b: c.b, back, match: () => seen++ === turn };
-              const done = await outcome(run(c, c.vault));
+              const done = await outcome(run(c, vault));
               hit = seam.hits === 1;
               seam.around = undefined;
               c.settle();
