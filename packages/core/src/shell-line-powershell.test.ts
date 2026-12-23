@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { LocalSandbox } from "./sandbox.js";
 import { hasPipedCodeReadingInterpreter } from "./sandbox-command-risk.js";
-import { scanShellInvocation } from "./shell-line-wrappers.js";
+import { givesNoInput, scanShellInvocation } from "./shell-line-wrappers.js";
 
 /** What the words after `powershell` or `pwsh` are: the text of a command, a script file, input, or nothing to run. */
 function kind(...words: readonly (string | undefined)[]): string {
@@ -72,6 +73,22 @@ describe("the words PowerShell is given", () => {
   it("reads what is piped to it as commands, unless it was given a command or a script", () => {
     for (const line of ["cat a | powershell", "cat a | pwsh -nop", "cat a | pwsh -ExecutionPolicy Bypass", "cat a | powershell -ep Bypass -"]) expect(hasPipedCodeReadingInterpreter(line)).toBe(true);
     for (const line of ["cat a | pwsh -File build.ps1", "cat a | pwsh -nop -File build.ps1", "cat a | pwsh build.ps1"]) expect(hasPipedCodeReadingInterpreter(line)).toBe(false);
+  });
+
+  it("is left alone without a command only where the whole line shows that it gets no input", async () => {
+    const sandbox = new LocalSandbox({ mode: "local", root: process.cwd(), commandDenylist: ["shutdown"] });
+    const unresolved = async (line: string) => {
+      const { refusal, unresolved: found } = await sandbox.inspectCommand({ command: "bash", args: ["-c", line] });
+      expect(refusal, line).toBeUndefined();
+      return found.length;
+    };
+    for (const line of ["P", "P -nop", "P -Version", "P -Version 2>&1", "cd src && P -Version; echo 'a, b'", "P -Version > v.txt"]) expect(await unresolved(line.replaceAll("P", "pwsh")), line).toBe(0);
+    for (const line of ["cat a | { P; }", "cat a | ( P -nop )", "cat a |& P", "(cat a) | (P\n)", "cat a | { P\n}", "cat a | if :; then P; fi", "cat a | while :; do P; done", "{ P; } <<<'a'", "( P ) <<<'a'",
+      "f() { P; }; f <<<'a'", "f() { P; }; cat a | f", "exec 0<<<'a'; P", "exec <a; P", "P < a", "{ P; } < a", "coproc P; echo a >&63", "echo a > b & P", "P -Version <<<'a'", "cat a | P | cat", "timeout 5 P", "nohup P"]) {
+      expect(await unresolved(line.replaceAll("P", "pwsh")), line).toBeGreaterThan(0);
+    }
+    for (const text of ["a >&2", "a\nb", "a && b"]) expect(givesNoInput(text), text).toBe(true);
+    for (const text of ["a >&3", "a >&12", "a & b", "a $B", "a `b`", "a <&3"]) expect(givesNoInput(text), text).toBe(false);
   });
 
   it("leaves other shells as they are", () => {

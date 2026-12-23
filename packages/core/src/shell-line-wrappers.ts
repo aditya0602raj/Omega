@@ -365,6 +365,14 @@ export function isPowerShell(name: string): boolean {
   return regExpTest(/^(?:powershell|pwsh)(?:-?\d+(?:\.\d+)*)?$/u, name);
 }
 
+/**
+ * Whether a line, or a word of one, is plain enough to show that it hands no program input: its commands follow each other with
+ * `;`, `&&` or a new line, and hold no pipe, input redirection, group, function, expansion, background command or `coproc`.
+ */
+export function givesNoInput(text: string): boolean {
+  return regExpTest(/^(?:[\p{L}\p{N}\p{Pd}\s_.,:;/\\=+@%~?*!#"'>]|&&|(?<=>)&[12](?!\d))*$/u, text) && !regExpTest(/\bcoproc\b/u, text);
+}
+
 /** What PowerShell does after an option: runs the text or the script file that follows, takes one value, only informs, or goes on. */
 type PowerShellOption = "text" | "script" | "value" | "informs" | "flag";
 

@@ -216,7 +216,9 @@ describe("chat's commands on a host with no kernel sandbox", () => {
         expect(await decide(request), args.join(" ")).toMatchObject({ approved: true, asked: 0 });
       }
     }
-    expect(await decide(shell("echo 'Get-Date' | powershell"))).toMatchObject({ approved: false, asked: 1 });
+    for (const line of ["echo 'Get-Date' | powershell", "echo 'Get-Date' |& powershell", "echo 'Get-Date' | { powershell; }", "f() { pwsh; }; f <<<'Get-Date'", "exec 0<<<'Get-Date'; pwsh", "pwsh < hello.txt"]) {
+      expect(await decide(shell(line)), line).toMatchObject({ approved: false, asked: 1 });
+    }
     for (const line of ["echo powershell Get-Date", "cat powershell.md"]) expect(await decide(shell(line)), line).toMatchObject({ approved: true, asked: 0 });
   });
 
