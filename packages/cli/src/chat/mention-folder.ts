@@ -136,8 +136,9 @@ async function readFolder(sandbox: FolderSandbox, dir: string): Promise<Folder> 
     ),
   ]);
   const entries = listed
-    .map(({ name, kind }): FolderEntry =>
-      kind === "symlink" ? { name } : { name, kind: kind === "directory" ? kind : "file" },
+    .map(
+      ({ name, kind }): FolderEntry =>
+        kind === "symlink" ? { name } : { name, kind: kind === "directory" ? kind : "file" },
     )
     .sort(byName);
   return { entries, ...(protection === undefined ? {} : { refused: protection }) };
