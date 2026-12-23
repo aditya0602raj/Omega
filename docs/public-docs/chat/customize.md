@@ -341,7 +341,7 @@ The keys of `~/.omega/config.json` and `.omega/chat.config.json`. Either file ma
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
 | `backend`, `model` | string | none | The backend and model a launch uses when it names none; the model applies only while you stay on that backend, and never on `echo`, which runs no model; a launch says so when the project's file chose `echo`. See [Set up and log in](setup-and-login.md) |
-| `maxRetries` | whole number | `3`, or `6` through the gateway | How often one failed model request is sent again, as `--max-retries`. A society's model calls follow it too; unset, one refused with a rate limit is sent again up to 6 times. While such calls wait, the full-screen chat shows how many and when the next one is sent. `omega society run` ignores a saved `0`. Until you trust the directory, a project can only lower yours |
+| `maxRetries` | whole number | `3`, or `6` through the gateway | How often one failed model request is sent again, as `--max-retries`. A society's model calls follow it too; unset, one refused with a rate limit is sent again up to 6 times. While such calls wait, the full-screen chat shows how many and when the next one is sent. `omega society run` and `omega society form --model` ignore a saved `0`. Until you trust the directory, a project can only lower yours |
 | `plain` | boolean | `false` | No rich rendering, as `--plain` |
 | `learning` | boolean | `true` | `false` turns off capturing lessons, as `--no-learning`; a project cannot turn it back on |
 | `memoryBlocks` | boolean | `true` | `false` sends no project memory block to the model, as `--no-memory-blocks` |
