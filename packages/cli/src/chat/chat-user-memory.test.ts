@@ -1104,6 +1104,24 @@ describe("omega chat with several users in one project", () => {
     120_000,
   );
 
+  it.each([undefined, "dana"])(
+    "/delete leaves the turn records of another project's session with the same id (--user %s)",
+    async (user) => {
+      const elsewhere = place(),
+        at = place(),
+        other = { ...elsewhere, file: at.file, env: at.env };
+      await lineChat(other, user, "main", [PROMPT, `${PROMPT} Once more.`]);
+      const { text } = await lineChat(at, user, "main", [PROMPT, "/delete confirm"]);
+      expect(text).toContain("Erased 1 record of its past turns.");
+      const rows = readFileSync(path.join(path.dirname(at.file), "trajectories.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => (JSON.parse(line) as { workspace: string }).workspace);
+      expect(rows).toEqual([other.workspace, other.workspace]);
+    },
+    120_000,
+  );
+
   it("an erase keeps the turns other chats record while it runs, counts what is there then, and finds the files of ids the redaction changes", async () => {
     const at = place(),
       shared = path.join(path.dirname(at.file), "trajectories.jsonl"),
@@ -1134,16 +1152,23 @@ describe("omega chat with several users in one project", () => {
     expect(goals(shared)).toEqual(["lee 1", "lee 2"]);
     // A chat without a store path writes to the user's own file, named after the id the rows carry.
     await record(KEY, "key turn");
-    // An earlier release named every id that looks like a key the same.
+    // An earlier release named every id that looks like a key the same, so these rows may be anybody's: they stay.
     const earlier = defaultTrajectDbStorePath(at.env, earlierTrajectoryUserId(KEY));
     expect(earlier).not.toContain("dana");
-    writeFileSync(
-      earlier,
-      `${JSON.stringify({ ...(JSON.parse(readFileSync(shared, "utf8").split("\n")[0]!) as object), goal: "old key turn", userId: earlierTrajectoryUserId(KEY) })}\n`,
+    const old = [KEY, ["sk", "lee1234567890abcdef"].join("-")].map((id, index) =>
+      JSON.stringify({
+        ...(JSON.parse(readFileSync(shared, "utf8").split("\n")[0]!) as object),
+        goal: `old key turn ${index}`,
+        userId: earlierTrajectoryUserId(id),
+      }),
     );
-    expect(findUserTrajectories(KEY, options)).toMatchObject({ rows: 2, masked: 1 });
-    expect(findUserTrajectories(KEY, options).erase()).toEqual({ rows: 2, masked: 1, failed: [] });
-    expect(filesUnder(at.env.OMEGA_HOME!).filter((file) => file.endsWith(".jsonl"))).toEqual([]);
+    writeFileSync(earlier, `${old.join("\n")}\n`);
+    expect(findUserTrajectories(KEY, options)).toMatchObject({ rows: 1, masked: 2 });
+    expect(findUserTrajectories(KEY, options).erase()).toEqual({ rows: 1, masked: 2, failed: [] });
+    expect(filesUnder(at.env.OMEGA_HOME!).filter((file) => file.endsWith(".jsonl"))).toEqual([
+      earlier,
+    ]);
+    expect(goals(earlier)).toEqual(["old key turn 0", "old key turn 1"]);
   });
 
   it("an erase loses no row while another process keeps adding rows", async () => {

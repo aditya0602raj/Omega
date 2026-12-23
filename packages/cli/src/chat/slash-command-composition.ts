@@ -1208,7 +1208,7 @@ export function createChatSlashComposition(
       input.setLastCognitionClass(undefined);
       input.setLastWorkflowReceipt(undefined);
       input.setTurn(0);
-      return eraseTurnRecords([liveSessionId()], { file: trajectDbBridge.storePath, userId: ownField(input, "userId"), env: io.env ?? process.env });
+      return eraseTurnRecords([liveSessionId()], { file: trajectDbBridge.storePath, workspaceRoot: input.workspaceRoot, userId: ownField(input, "userId"), env: io.env ?? process.env });
     },
     afterResume: async (turns) => {
       refreshPlanContext();

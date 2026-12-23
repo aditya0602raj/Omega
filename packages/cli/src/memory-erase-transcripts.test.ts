@@ -12,6 +12,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
 import { chatSessionSummaries, createForkedSession, loadSessionTranscript, persistTranscript, resolveSessionRecord } from "./chat/session-controls.js";
 import { ChatSessionStoreV2, chatSessionStoreV2Root } from "./chat/session-store-v2.js";
+import { earlierTrajectoryUserId, trajectoryUserId } from "./chat/trajectdb-bridge.js";
 
 const PROJECT = "synth-proj-1160";
 const OTHER_PROJECT = "synth-other-1160";
@@ -101,6 +102,28 @@ describe("omega memory erase --transcripts", () => {
     await new FileMemoryStore(seeded.memory).put({ scope: "user", ownerId: user, content: "SYNTH record", tags: [], importance: 0.5, metadata: {} } as Parameters<FileMemoryStore["put"]>[0]);
     const result = await erase(seeded, "--user", user, "--transcripts", "--blocks");
     expect(result.stdout.trimEnd().split("\n").at(-1)).toBe(`not erased here: 1 chat session saved under a masked user name, which may be this user's ${DOCS}`);
+  });
+
+  it("records of past turns saved under a masked user name stay, and every answer says so", async () => {
+    const seeded = await seed(), file = path.join(seeded.dir, "trajectories.jsonl");
+    const [dana, lee] = ["dana", "lee"].map((name) => ["sk", `${name}1234567890abcdef`].join("-")) as [string, string];
+    const row = (id: string, userId: string): string => `${JSON.stringify({ id, sessionId: id, userId })}\n`;
+    const old = row("old-dana", earlierTrajectoryUserId(dana)) + row("old-lee", earlierTrajectoryUserId(lee));
+    const words = "2 trajectories (records of past turns) saved under a masked user name";
+    await writeFile(file, old);
+    const nothing = await erase(seeded, "--user", dana, "--transcripts", "--blocks");
+    expect([nothing.code, nothing.stderr]).toEqual([1, expect.stringContaining(`${words} may be this user's.`)]);
+    expect(await readFile(file, "utf8")).toBe(old);
+    await writeFile(file, old + row("new-dana", trajectoryUserId(dana)));
+    const preview = await erase(seeded, "--user", dana, "--transcripts", "--blocks", "--dry-run");
+    expect(preview.stdout).toContain(`  1 trajectory (records of past turns)\n  not in the erase: ${words}, which may be this user's\n`);
+    const result = await erase(seeded, "--user", dana, "--transcripts", "--blocks");
+    expect([result.code, result.stdout]).toEqual([0, expect.stringContaining("1 trajectory (records of past turns) erased")]);
+    expect(result.stdout.trimEnd().split("\n").at(-1)).toBe(`not erased here: ${words}, which may be this user's ${DOCS}`);
+    expect(await readFile(file, "utf8")).toBe(old);
+    await writeFile(file, old + row("new-dana", trajectoryUserId(dana)));
+    const json = await erase(seeded, "--user", dana, "--transcripts", "--blocks", "--json");
+    expect(JSON.parse(json.stdout)).toMatchObject({ trajectoriesMatched: 1, trajectoriesErased: 1, trajectoriesOfMaskedNames: 2 });
   });
 
   it("an erase by project or session names the records of past turns it leaves", async () => {

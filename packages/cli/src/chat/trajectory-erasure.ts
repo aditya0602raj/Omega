@@ -12,12 +12,16 @@ import {
   defaultTrajectDbStorePath,
   earlierTrajectoryUserId,
   trajectoryUserId,
+  trajectoryWorkspace,
 } from "./trajectdb-bridge.js";
 
 /** How many rows of a user there are, or were erased. */
 export interface TrajectoryRows {
   readonly rows: number;
-  /** Those among them that an earlier release stored under a masked name: other users whose ids are masked too share it. */
+  /**
+   * The rows an earlier release stored under the masked form of the user's id. Other users whose ids are masked share that name
+   * and nothing in a row says whose it is, so these are not in `rows`, and an erase keeps them.
+   */
   readonly masked: number;
 }
 
@@ -59,8 +63,9 @@ function sharedFiles({ memoryStorePath, workspaceRoot, env }: TrajectoryPlaces):
 }
 
 /**
- * How many trajectories there still are of these chat sessions. An erase by session or project leaves them: a row does not
- * name its project, and another project's chat can have the same session id.
+ * How many trajectories there still are of these chat sessions. An erase by session or project leaves them, and counts them by
+ * session and user only: a saved session does not name the folder a row names, so rows of another project's session with the
+ * same id are counted too.
  */
 export function countSessionTrajectories(
   sessions: readonly { readonly sessionId: string; readonly userId: string | undefined }[],
@@ -103,46 +108,51 @@ export function findUserTrajectories(userId: string, places: TrajectoryPlaces): 
     defaultTrajectDbStorePath(env, earlier),
     ...sharedFiles(places),
   ];
-  const total = (count: (file: string, goes: RowRule) => number): TrajectoryRows => {
-    const rowsOf = (name: string): number =>
-      distinct(files).reduce((sum, file) => sum + count(file, (row) => row("userId") === name), 0);
-    const rows = rowsOf(own),
-      masked = earlier === own ? 0 : rowsOf(earlier);
-    return { rows: rows + masked, masked };
-  };
+  type Work = (file: string, goes: RowRule) => number;
+  const rowsOf = (name: string, work: Work): number =>
+    distinct(files).reduce((sum, file) => sum + work(file, (row) => row("userId") === name), 0);
+  const maskedRows = (count: Work): number => (earlier === own ? 0 : rowsOf(earlier, count));
   return {
-    ...total(countRows),
+    rows: rowsOf(own, countRows),
+    masked: maskedRows(countRows),
     erase() {
       const failed: TrajectoryFileError[] = [];
-      const gone = total((file, goes) => {
-        try {
-          return eraseRows(file, goes);
-        } catch (error) {
-          if (!(error instanceof TrajectoryFileError)) throw error;
-          if (!failed.some((known) => known.file === error.file)) failed.push(error);
-          return 0;
-        }
-      });
-      return { ...gone, failed };
+      const orFailed =
+        (work: Work): Work =>
+        (file, goes) => {
+          try {
+            return work(file, goes);
+          } catch (error) {
+            if (!(error instanceof TrajectoryFileError)) throw error;
+            if (!failed.some((known) => known.file === error.file)) failed.push(error);
+            return 0;
+          }
+        };
+      const rows = rowsOf(own, orFailed(eraseRows)),
+        masked = maskedRows(orFailed(countRows));
+      return { rows, masked, failed };
     },
   };
 }
 
 /**
  * Erase the trajectories of deleted chat sessions, which hold the text of their turns: from `file`, where the chat records them,
- * and from the default files, which a chat with another store path may have copied rows from. A session id is not unique across
- * users, so only rows of the same user (or of no user) go. Returns how many rows are gone.
+ * and from the default files, which a chat with another store path may have copied rows from. These files hold the rows of every
+ * project, and a session id is unique neither across projects nor across users, so only rows of the same project folder and the
+ * same user (or of no user) go. Returns how many rows are gone.
  */
 export function eraseSessionTrajectories(
   sessionIds: readonly string[],
   options: {
     readonly file: string;
+    readonly workspaceRoot: string;
     readonly userId: string | undefined;
     readonly env: NodeJS.ProcessEnv;
   },
 ): number {
-  const { file, userId, env } = options,
+  const { file, workspaceRoot, userId, env } = options,
     ids = new Set<unknown>(sessionIds),
+    workspace = trajectoryWorkspace(workspaceRoot),
     own = userId === undefined ? undefined : trajectoryUserId(userId);
   const files = [
     file,
@@ -151,7 +161,12 @@ export function eraseSessionTrajectories(
   ];
   return distinct(files).reduce(
     (sum, item) =>
-      sum + eraseRows(item, (row) => ids.has(row("sessionId")) && row("userId") === own),
+      sum +
+      eraseRows(
+        item,
+        (row) =>
+          ids.has(row("sessionId")) && row("workspace") === workspace && row("userId") === own,
+      ),
     0,
   );
 }
@@ -167,6 +182,7 @@ export function eraseTurnRecords(
   sessionIds: readonly string[],
   options: {
     readonly file: string;
+    readonly workspaceRoot: string;
     readonly userId: string | undefined;
     readonly env: NodeJS.ProcessEnv;
   },
@@ -180,7 +196,7 @@ export function eraseTurnRecords(
 }
 
 /** Whether a row goes, by its fields; a line that is no JSON object has none. */
-type RowRule = (row: (key: "sessionId" | "userId") => unknown) => boolean;
+type RowRule = (row: (key: "sessionId" | "userId" | "workspace") => unknown) => boolean;
 
 function distinct(files: readonly string[]): string[] {
   return [...new Set(files.map((file) => path.resolve(file)))];
@@ -196,7 +212,9 @@ function lineGoes(line: string, goes: RowRule): boolean {
   return (
     row !== null &&
     typeof row === "object" &&
-    goes((key) => ownField(row as { sessionId?: unknown; userId?: unknown }, key))
+    goes((key) =>
+      ownField(row as { sessionId?: unknown; userId?: unknown; workspace?: unknown }, key),
+    )
   );
 }
 

@@ -1311,3 +1311,8 @@ export function createTrajectDbSlashCommand<Ctx>(
 export function earlierTrajectoryUserId(userId: string): string {
   return sanitizeText(userId.trim(), 120);
 }
+
+/** A project folder as a row names it: redacted and shortened. */
+export function trajectoryWorkspace(workspaceRoot: string): string {
+  return sanitizeText(workspaceRoot, 320);
+}
