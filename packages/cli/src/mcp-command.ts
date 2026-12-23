@@ -460,7 +460,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       out(`${JSON.stringify({ protocol: "omega-mcp-get/v1", scope, found: true, server: shown, safety: { secretValuesPrinted: false } })}\n`);
       return 0;
     }
-    out(JSON.stringify(shown, null, 2) + "\n");
+    out(`${JSON.stringify(withoutProgramPasswords(shown), null, 2)}\n`);
     return 0;
   }
 
@@ -939,6 +939,51 @@ function withoutCredentials(entry: McpServerEntry): McpServerEntry {
     ...(typeof command === "string" ? { command: masked(secrets.command(command)) } : {}),
     ...(Array.isArray(args) ? { args: maskedArgs(args) } : {}),
     ...(typeof url === "string" ? { url: masked(secrets.url(url)) } : {})
+  };
+}
+
+/** Programs with a short option of their own for a password. In other programs the same letter means something else. */
+const PASSWORD_OPTIONS: ReadonlyMap<string, string> = new Map([["redis-cli", "-a"], ["sqlcmd", "-P"]]);
+/** The words of a command line with their quotes, and what stands between two commands. */
+const LINE_WORDS = /\\\r?\n|[;|&\n]+|(?:"(?:[^"\\]|\\[\s\S])*"|'[^']*'|\\[\s\S]|[^\s;|&\\])+/gu;
+
+/** A copy of the entry for a person, with the word after `redis-cli -a` and `sqlcmd -P` masked too. */
+function withoutProgramPasswords(entry: McpServerEntry): McpServerEntry {
+  let option: string | undefined;
+  let isPassword = false;
+  /** The words of a line within the command. A `;` in it, such as in a query, does not end the program around it. */
+  const line = (text: string): string => {
+    const around = option;
+    const shown = regExpReplace(text, LINE_WORDS, word);
+    option = around ?? option;
+    return shown;
+  };
+  const word = (text: string): string => {
+    if (/^\\\r?\n$/u.test(text)) return text;
+    if (/^[;|&\n]+$/u.test(text)) {
+      option = undefined;
+      isPassword = false;
+      return text;
+    }
+    if (isPassword) {
+      isPassword = false;
+      return /^["']?\$\{?[\w:]+\}?["']?$/u.test(text) ? text : REDACTED_VALUE;
+    }
+    const [, quote = "", quoted = ""] = /^(["'])([\s\S]*)\1$/u.exec(text) ?? [];
+    if (quote !== "") return quote + line(quoted) + quote;
+    const own = PASSWORD_OPTIONS.get(programName(text));
+    if (own !== undefined) option = own;
+    else if (text === option) isPassword = true;
+    else if (option === "-P" && text.startsWith(option)) return option + REDACTED_VALUE;
+    return text;
+  };
+  /** An argument of its own: a password in it may have spaces, and a line such as that of `sh -c` has words. */
+  const argument = (text: string): string => (!isPassword && /\s/u.test(text) ? line(text) : word(text));
+  const [command, args] = [ownField(entry, "command"), ownField(entry, "args")];
+  return {
+    ...entry,
+    ...(typeof command === "string" ? { command: argument(command) } : {}),
+    ...(Array.isArray(args) ? { args: args.map((arg) => (typeof arg === "string" ? argument(arg) : arg)) } : {})
   };
 }
 
@@ -1442,7 +1487,7 @@ async function missingCommandNote(entry: McpServerEntry, io: McpCommandIo): Prom
 }
 
 import { shownMcpCommand, shownMcpServer, shownMcpUrl } from "./mcp-shown-server.js";
-import { createMcpSecretPlaceholders } from "./migrate/mcp-secrets.js";
+import { createMcpSecretPlaceholders, programName } from "./migrate/mcp-secrets.js";
 import { replacedMcpEntry, replacedMcpEntryNote, type ReplacedMcpEntry } from "./mcp-replaced-entry.js";
 import { mcpJsonEntryProblem, mcpKeyValueProblem, mcpUrlProblem } from "./mcp-entry-check.js";
 import { clashingMcpServerName, findMcpServerByName, mcpNameClashReason } from "./chat/mcp-server-names.js";
