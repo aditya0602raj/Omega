@@ -357,7 +357,7 @@ export const SECTIONS = [
         args: ["connect", "--provider", "opneai"],
         expect: 2,
         says: "Unsupported vendor 'opneai'.",
-        note: "`omega connect` is `omega setup`; before anything is read or written (`packages/cli/src/setup-command.ts:194-198`, `packages/cli/src/connect/setup-provider-flag.ts:79`)."
+        note: "`omega connect` is `omega setup`; before anything is read or written (`packages/cli/src/setup-command.ts:198-202`, `packages/cli/src/connect/setup-provider-flag.ts:79`)."
       },
       {
         args: ["setup", "--provider", "openai"],

@@ -547,7 +547,7 @@ describe("a workspace that cannot be opened", () => {
         chmodSync(folder, 0o755); // before the first read
         await expect(chat.list()).rejects.toThrow(/has no project memory/u);
         await expect(chat.put(note("one"))).rejects.toThrow(/has no project memory/u);
-        recordDirectoryTrustDecision({ workspaceRoot: folder, trust: "trusted" });
+        recordDirectoryTrustDecision({ workspaceRoot: folder, decision: "trusted", sessionId: "s1" });
         const lines: string[] = [];
         await upgradeChatMemoryFile(file, process.env, (line) => lines.push(line));
         await expect(createChatMemoryStore(file).list()).rejects.toThrow(/has no project memory/u);

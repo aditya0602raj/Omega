@@ -7,6 +7,7 @@
  * Only the masking of secrets is today's. script-failure-text.test.ts holds what 1.9.0 printed.
  */
 import { VENDOR_PROFILES } from "../connect/backend.js";
+import { ownField } from "../own-fields.js";
 import { isAuthError } from "./auth-error-hint.js";
 import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
 import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT } from "./cut-answer.js";
@@ -145,10 +146,11 @@ function fixIn190(input: OneShotTurnFailureInput): string {
 function failureIn190(input: OneShotTurnFailureInput) {
   const detail = detailIn190(input.message);
   const fix = fixIn190(input);
+  const sessionId = ownField(input, "sessionId");
   const saved =
-    input.sessionId === undefined
+    sessionId === undefined
       ? "  The message was not saved."
-      : `  The message is saved in session ${input.sessionId}. After the fix, \`${input.resume ?? `omega chat --session ${input.sessionId}`}\` reopens it.`;
+      : `  The message is saved in session ${sessionId}. After the fix, \`${input.resume ?? `omega chat --session ${sessionId}`}\` reopens it.`;
   const text = ["", `  ✗ The message failed: ${detail}`, `  Fix: ${fix}`, saved, ""].join("\n");
   return { detail, fix, text };
 }

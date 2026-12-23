@@ -282,10 +282,11 @@ describe.skipIf(!existsSync(bin))("omega chat --json from a script (built CLI, n
       expect(result.status, `${text}: ${result.stdout}${result.stderr}`).toBe(0);
       expect(records(result.stdout)).toEqual([expect.objectContaining({ turn: 1, input: text })]);
     }
-    // The start before the chat reads no flag there either: the checks that a help page skips are made.
-    const refused = run(["chat", "--backend", "echo", "--", "--help"], { OMEGA_PROFILE: "../x" });
-    expect(refused.status, refused.stdout).toBe(2);
-    expect(refused.stderr).toContain("OMEGA_PROFILE");
+    // The start before the chat reads no flag there either: the line about a profile name, which a help page skips, is there.
+    const named = run(["chat", "--backend", "echo", "--", "--help"], { OMEGA_PROFILE: "../x" });
+    expect(named.status, named.stderr).toBe(0);
+    expect(named.stdout).toContain("Echo: --help");
+    expect(named.stderr).toContain("OMEGA_PROFILE");
   }, 300_000);
 
   it("--json --model echo is an explicit quiet offline choice", () => {
