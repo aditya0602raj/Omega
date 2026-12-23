@@ -14340,9 +14340,12 @@ describe("live TUI controller — agent-callable background task tool (task dist
     } finally {
       provider.releaseBackgroundTask();
     }
-    await tick(500);
+    // The line comes with the decision not to fire, about 400 ms after the release and later on a busy machine.
+    await vi.waitFor(() => {
+      expect(c.messages.some((message) => message.role === "system" && message.text.includes("Coordination cycle paused"))).toBe(true);
+    }, { timeout: 8_000 });
+    await tick(100);
     expect(fired).toEqual(["start a background researcher on the docs"]);
-    expect(c.messages.some((message) => message.role === "system" && message.text.includes("Coordination cycle paused"))).toBe(true);
   }, 45000);
 
   it("fires scheduled task-tree continuation through drive_task_tree instead of replanning", async () => {
