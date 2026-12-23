@@ -12,7 +12,11 @@ import { noteConnectedAddress } from "./custom-providers/connected-address.js";
 import { recordDirectoryTrustDecision, savedDirectoryTrustDecision } from "./directory-trust.js";
 import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
 import { findChatSessionRecord, openChatSessionStore, restoreTranscript } from "./session-controls.js";
-import type { ChatCommandIo } from "./types.js";
+import { resolveChatProfileEnvironment } from "./config.js";
+import { createProfile } from "./profiles.js";
+import type { ChatCommandIo, ChatProfileSelection } from "./types.js";
+import { RedactedSecret } from "../connect/redacted-secret.js";
+import { OmegaConnectStore, type ConnectVendor } from "../connect/store.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -36,9 +40,9 @@ const history: Message[] = [
   { role: "assistant", content: "two files" }
 ];
 
-function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: { command: string }) => Promise<boolean>; launchArgs?: readonly string[]; json?: boolean; route?: CdRoute }) {
+function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: { command: string }) => Promise<boolean>; launchArgs?: readonly string[]; json?: boolean; route?: CdRoute; profile?: ChatProfileSelection }) {
   let out = "";
-  const io: ChatCommandIo = { env: input.env, stdout: { write: (text: string) => { out += text; return true; } } } as ChatCommandIo;
+  const io: ChatCommandIo = { env: input.env, ...(input.profile !== undefined ? { profile: input.profile } : {}), stdout: { write: (text: string) => { out += text; return true; } } } as ChatCommandIo;
   const promptIo: ChatCommandIo = { ...io, ...(input.confirm !== undefined ? { confirm: input.confirm as ChatCommandIo["confirm"] } : {}) } as ChatCommandIo;
   let persisted = 0;
   const command = createCdSlashCommand<unknown>({
@@ -351,6 +355,96 @@ describe("/cd", () => {
   });
 });
 
+describe("/cd and the profile of a project", () => {
+  /** `from` and `to` name a profile or none; every profile has the providers given for it. */
+  async function profiles(input: { from?: string; to?: string; trusted?: boolean; saved: Record<string, readonly ConnectVendor[]> }) {
+    const at = fixture();
+    const home = at.env["OMEGA_HOME"]!;
+    for (const [name, vendors] of Object.entries(input.saved)) {
+      if (name !== "default") createProfile({ name, env: at.env });
+      const store = new OmegaConnectStore({ dir: name === "default" ? home : path.join(home, "profiles", name) });
+      for (const vendor of vendors) await store.setCredential({ vendor, authMode: "apiKey", secret: new RedactedSecret(`fake-${name}-${vendor}`, "test"), source: "manual" });
+    }
+    for (const [folder, name] of [[at.from, input.from], [at.to, input.to]] as const) {
+      mkdirSync(path.join(folder, ".omega"), { recursive: true });
+      if (name !== undefined) writeFileSync(path.join(folder, ".omega", "chat.config.json"), JSON.stringify({ profile: name }));
+      if (folder === at.from || input.trusted !== false) recordDirectoryTrustDecision({ workspaceRoot: folder, decision: "trusted", sessionId: "test", env: at.env });
+    }
+    return at;
+  }
+  /** `/cd` as the chat started in `from` runs it, and what the restart in `to` then resolves. */
+  async function move(at: Awaited<ReturnType<typeof profiles>>, args: readonly string[], env: NodeJS.ProcessEnv = at.env) {
+    const launch = resolveChatProfileEnvironment(at.from, env);
+    const asked: string[] = [];
+    const cd = run({ from: at.from, env: launch.env, profile: launch.profile, launchArgs: [...args, "--session", "chat-1"], json: true, confirm: async (request) => { asked.push(request.command); return true; } });
+    await cd.command.run(`/cd ${at.to}`, {} as never);
+    const request = pendingChatRelaunch()!;
+    expect(request.cwd).toBe(at.to);
+    return { launch, asked, request, output: cd.output(), next: resolveChatProfileEnvironment(at.to, request.env ?? env) };
+  }
+
+  it("leaves it behind for a folder that names none, with its provider", async () => {
+    const at = await profiles({ from: "work", saved: { default: ["groq"], work: ["openai"] } });
+    const { launch, asked, request, output, next } = await move(at, ["--backend", "openai", "--model", "gpt-4o"]);
+    expect(launch.profile).toEqual({ name: "work", source: "project" });
+    expect(asked).toEqual([]); // trusted in the person's own profile, which the chat runs in there
+    expect(request.env).toEqual(at.env);
+    expect(next.profile).toEqual({ name: "default", source: "default" });
+    expect(request.args).toEqual(["--workspace", at.to, "--session", "chat-1"]);
+    expect(request.note).toBe("This chat runs in the default profile now.");
+    expect(JSON.parse(output).cd).toMatchObject({ moved: true, profile: "default" });
+  });
+
+  it("keeps the provider the other profile has too", async () => {
+    const at = await profiles({ from: "work", saved: { default: ["groq", "openai"], work: ["openai"] } });
+    const { request } = await move(at, ["--backend", "openai"]);
+    expect(request.args).toEqual(["--backend", "openai", "--workspace", at.to, "--session", "chat-1"]);
+    expect(request.env).toEqual(at.env);
+  });
+
+  it("uses the one of the new folder, from the person's own profile and from another project's", async () => {
+    for (const from of [undefined, "work"]) {
+      const at = await profiles({ ...(from !== undefined ? { from } : {}), to: "client", saved: { default: ["groq"], work: ["openai"], client: ["mistral"] } });
+      const { request, next } = await move(at, ["--backend", from === undefined ? "groq" : "openai"]);
+      expect(next.profile).toEqual({ name: "client", source: "project" });
+      expect(request.args).toEqual(["--workspace", at.to, "--session", "chat-1"]);
+      expect(request.note).toBe("This chat runs in the client profile now.");
+    }
+  });
+
+  it("counts the new folder's one only after its trust question", async () => {
+    const at = await profiles({ to: "client", trusted: false, saved: { default: ["groq"], client: ["mistral"] } });
+    const { asked, request, next } = await move(at, ["--backend", "groq"]);
+    expect(asked).toEqual([expect.stringContaining(`trust ${at.to}`)]);
+    expect(savedDirectoryTrustDecision({ workspaceRoot: at.to, env: at.env })).toBe("trusted");
+    expect(next.profile.name).toBe("client");
+    expect(request.args).not.toContain("groq");
+  });
+
+  it("asks about trust and saves the answer in the person's own profile", async () => {
+    const at = await profiles({ from: "work", trusted: false, saved: { default: ["groq"], work: ["openai"] } });
+    const { launch, asked } = await move(at, []);
+    expect(asked).toHaveLength(1);
+    expect(savedDirectoryTrustDecision({ workspaceRoot: at.to, env: at.env })).toBe("trusted");
+    expect(savedDirectoryTrustDecision({ workspaceRoot: at.to, env: launch.env })).toBeUndefined();
+  });
+
+  it("says nothing and changes nothing when both folders use the same profile", async () => {
+    const same = await profiles({ from: "work", to: "work", saved: { default: ["groq"], work: ["openai"] } });
+    const moved = await move(same, ["--backend", "openai"]);
+    expect(moved.next.profile.name).toBe("work");
+    expect(moved.request).toEqual({ args: ["--backend", "openai", "--workspace", same.to, "--session", "chat-1"], cwd: same.to, env: same.env });
+    expect(JSON.parse(moved.output).cd).not.toHaveProperty("profile");
+  });
+
+  it("takes a profile that the person chose along", async () => {
+    const at = await profiles({ from: "work", to: "client", saved: { default: ["groq"], work: ["openai"], client: ["mistral"] } });
+    const { request, next } = await move(at, ["--backend", "openai"], { ...at.env, OMEGA_PROFILE: "work" });
+    expect(next.profile).toEqual({ name: "work", source: "environment" });
+    expect(request).toEqual({ args: ["--backend", "openai", "--workspace", at.to, "--session", "chat-1"], cwd: at.to });
+  });
+});
+
 describe("cd relaunch helpers", () => {
   it("replaces --workspace, --worktree, --session and --continue and keeps the rest", () => {
     expect(cdRelaunchArgs(["--worktree", "fix", "--model", "m", "--continue=my title", "--fullscreen", "--workspace=/a", "--session", "s1"], "/b", "s2"))
@@ -375,5 +469,9 @@ describe("cd relaunch helpers", () => {
     });
     expect(code).toBe(7);
     expect(calls).toEqual([expect.objectContaining({ cwd: "/b", stdio: "inherit" })]);
+    const own: unknown[] = [];
+    const spawn = ((_command: string, _args: readonly string[], options: { env: unknown }) => { own.push(options.env); return { status: 0 }; }) as never;
+    runChatRelaunchSync({ args: [], cwd: "/b", env: { B: "2" } }, { env: { A: "1" }, spawn });
+    expect(own).toEqual([{ B: "2" }]);
   });
 });

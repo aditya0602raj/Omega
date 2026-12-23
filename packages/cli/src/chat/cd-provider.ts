@@ -68,6 +68,8 @@ export function checkCdProvider(input: {
   readonly current: string;
   readonly target: string;
   readonly env: NodeJS.ProcessEnv;
+  /** The environment of this chat here, when it runs in another profile there. */
+  readonly envHere?: NodeJS.ProcessEnv;
 }): CdProviderCheck {
   const { args, route, current, target, env } = input;
   const policy = route !== undefined ? policyRefusal(route, env) : undefined;
@@ -79,7 +81,7 @@ export function checkCdProvider(input: {
   // The id of a built-in provider is not free for a file.
   if (chatProviderCatalogEntryForBackend(id) !== undefined) return {};
   const there = connection(id, target, env);
-  const now = connection(id, current, env);
+  const now = connection(id, current, input.envHere ?? env);
   if (there.address === undefined) {
     if (now.address === undefined) return {};
     const why =
