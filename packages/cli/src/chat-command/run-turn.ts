@@ -300,7 +300,7 @@ export async function runChatCommandTurnRuntime(
       && (attempt > input.maxRetries || !transientFailure);
     if (withinNormalBudget || withinRetryWindow) {
       input.activity.stop();
-      const detail = cutForDisplay(maskCaughtErrorText(runError, runError instanceof Error ? runError.message : String(runError)), 60);
+      const detail = cutForDisplay(oneShotFailureDetail(maskCaughtErrorText(runError, runError instanceof Error ? runError.message : String(runError))), 60);
       let delayMs = retryDelayMs(attempt);
       let windowRemainingMs: number | undefined;
       if (withinRetryWindow) {
@@ -421,3 +421,4 @@ function trackCutAnswer(events: JsonObject[], toolCalls: ChatToolCallRecord[]) {
 const CUT_ANSWER_ASKED_AGAIN = "omega chat: the answer was cut off and is asked for again; the new answer replaces the part already printed.\n";
 import { isCutAnswerWithdrawn, type TurnResends } from "../chat/chat-model-retry.js";
 import { restoreCutAnswer, type WithdrawnCutAnswer } from "../chat/cut-answer.js";
+import { oneShotFailureDetail } from "../chat/one-shot-turn-failure.js";

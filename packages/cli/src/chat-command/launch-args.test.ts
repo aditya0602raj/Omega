@@ -4,8 +4,22 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText } from "./launch-args.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, splitBackendAndModelFlags } from "./launch-args.js";
 import { CHAT_TUI_BOOL_FLAGS, CHAT_TUI_VALUE_FLAGS, chatLaunchError, unknownChatTuiFlags } from "./tui-routing.js";
+
+describe("expandBackendModelArgument: the glued form and the echo model", () => {
+  it("reads --backend=x and --model=x as --backend x and --model x, and leaves prompt text after -- alone", () => {
+    expect(expandBackendModelArgument(["--backend=echo", "hi"])).toEqual(["--backend", "echo", "hi"]);
+    expect(expandBackendModelArgument(["--model=openai:gpt-4o"])).toEqual(["--backend", "openai", "--model", "gpt-4o"]);
+    expect(expandBackendModelArgument(["--backend="])).toEqual(["--backend="]);
+    expect(expandBackendModelArgument(["--", "--model=echo"])).toEqual(["--", "--model=echo"]);
+  });
+
+  it("--model echo names the echo backend, so a saved backend does not answer for it", () => {
+    expect(expandBackendModelArgument(["--model", "echo"])).toEqual(["--backend", "echo", "--model", "echo"]);
+    expect(expandBackendModelArgument(["--backend", "groq", "--model", "echo"])).toEqual(["--backend", "groq", "--model", "echo"]);
+  });
+});
 
 describe("chatPromptArgument", () => {
   it("collects the positional tokens into one prompt and keeps the flags", () => {
@@ -334,4 +348,15 @@ describe.skipIf(!existsSync(bin))("omega chat --json from a script (built CLI, n
     expect(result.stdout).toContain("start again with --model <vendor>:gpt-4o-mini");
     expect(result.stdout).not.toMatch(/echo could not start|<vendor>\/<model>|\/retry-start|Echo:/u);
   }, 150_000);
+});
+
+describe("splitBackendAndModelFlags", () => {
+  it("reads --backend=<name> and --model=<id> as the two-word form", () => {
+    expect(splitBackendAndModelFlags(["--backend=openai", "--model=gpt-4o-mini", "hi"])).toEqual(["--backend", "openai", "--model", "gpt-4o-mini", "hi"]);
+  });
+
+  it("leaves other flags, an empty value and everything after -- alone", () => {
+    const args = ["--max-turns=3", "--backend=", "--", "--model=x"];
+    expect(splitBackendAndModelFlags(args)).toEqual(args);
+  });
 });

@@ -674,7 +674,7 @@ let { deploymentCommand } = {} as typeof import("./deployment-command.js");
 let { frameworkCommand } = {} as typeof import("./framework-command.js");
 let { prototypeCommand } = {} as typeof import("./prototype-command.js");
 let { firstRunCommand } = {} as typeof import("./first-run-command.js");
-import { initCommand, INIT_DECLARED_COMMANDS } from "./init-command.js";
+import { initCommand, initFailureLines, INIT_DECLARED_COMMANDS } from "./init-command.js";
 // model-command (@omega/studio): imported by its dispatch branch in main() (startup slice 2, #12848).
 let { modelCatalogList } = {} as typeof import("./model-catalog-list.js");
 let { speechProviderCommand } = {} as typeof import("./speech-provider-command.js");
@@ -876,7 +876,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     const allowedHelpTokens = new Set(["--all", "all", "full", "--full", "--internal", "society"]);
     const unknownHelpFlag = restHelp.find((a) => !allowedHelpTokens.has(a));
     if (unknownHelpFlag !== undefined) {
-      process.stderr.write(`Unknown option for ${command}: ${unknownHelpFlag}. Use --all, --full, or --internal.\n`);
+      const wordHint = unknownHelpFlag.startsWith("-") ? "" : ` ${(await import("./help-public.js")).unknownCommandHint(unknownHelpFlag)}`; process.stderr.write(`Unknown option for ${command}: ${unknownHelpFlag}. Use --all, --full, or --internal.${wordHint}\n`);
       process.exitCode = 2;
       return;
     }
@@ -10035,6 +10035,7 @@ Get chatting in two steps:
   1.  omega setup      connect a model (guided)
   2.  omega chat       start the terminal chat experience
 
+  omega migrate        bring your setup from Claude Code, Cursor, Codex and others
   omega --help         see all commands
   omega doctor         check your environment
 `);
@@ -10970,10 +10971,10 @@ async function runMainUnmasked(args: string[]): Promise<void> {
       }
       // `main()` ends its dispatch with `throw new Error(\`Unknown command: ...\`)` (the command readers key on that
       // line, so it stays as it is). On the way to the terminal the message gains the nearest public command.
-      const { unknownCommandHint } = await import("./help-public.js");
-      const message = error instanceof Error ? error.message : "";
-      const hint = /^Unknown command: /u.test(message) ? unknownCommandHint(message.slice("Unknown command: ".length)) : "";
-      throw maskedCliError(hint === "" ? error : new Error(`${message}. ${hint}`));
+      // What was typed after it (`args`) tells a question without quotes from a mistyped name. A help request for a
+      // word that is no command ends in the same line (the second branch below).
+      const { explainUnknownCommand } = await import("./help-public.js");
+      throw maskedCliError(explainUnknownCommand(error, args));
     }
     });
   }
@@ -11000,7 +11001,7 @@ async function runMainUnmasked(args: string[]): Promise<void> {
     );
   process.stdout.write = folded as typeof process.stdout.write;
   try {
-    await main(args).catch(async (error: unknown) => { if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; } throw maskedCliError(error); });
+    await main(args).catch(async (error: unknown) => { if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; } throw maskedCliError((await import("./help-public.js")).explainUnknownCommand(error, args)); });
   } finally {
     process.stdout.write = write;
   }
@@ -11011,7 +11012,7 @@ export { hardenOmegaEntryPoint } from "@omega/core";
 
 // The usage error (exit 2) and `omega worker --max-turns` (audit L13-F01, L01-F5). Imported last
 // (imports are hoisted) so the lines above keep the numbers the docs cite.
-import { DEFAULT_CLI_RUN_MAX_TURNS, isOmegaCliUsageError, maxTurnsArg, turnLimitHint } from "./cli-strict-flags.js";
+import { DEFAULT_CLI_RUN_MAX_TURNS, isOmegaCliUsageError, maxTurnsArg, turnLimitHint } from "./cli-strict-flags.js"; import { commandAsTyped } from "./typed-command.js";
 import { profilesCommand, profilesHelpRequested } from "./profiles-command.js";
 
 // What the bin prints for a failed command passes through core's free-text secret redactor, so
@@ -11029,9 +11030,9 @@ function maskedCliError(error: unknown): unknown {
   return message === error.message ? error : new Error(message);
 }
 
-/** The bin's entry point: {@link runMainUnmasked} inside {@link withSecretsMaskedOnStderr}. */
-export async function runMain(args = process.argv.slice(2)): Promise<void> {
-  registerStoredSecretValuesForProviders(); await withSecretsMaskedOnStderr(() => withTypedEchoMaskedOnOutput(args, () => runMainUnmasked(args)));
+/** The bin's entry point: {@link runMainUnmasked} inside {@link withSecretsMaskedOnStderr}, for `typed` as {@link commandAsTyped} reads it. */
+export async function runMain(typed = process.argv.slice(2)): Promise<void> {
+  const args = commandAsTyped(typed, (await import("./help-public.js")).publicHelpFamilies()); registerStoredSecretValuesForProviders(); await withSecretsMaskedOnStderr(() => withTypedEchoMaskedOnOutput(args, () => runMainUnmasked(args)));
 }
 
 /**
@@ -11296,7 +11297,7 @@ export function writeStderrUnmasked(text: string): void {
 }
 
 /** The bin prints a Studio boundary refusal's refused file and admitted directories under its message (boundary-refusal-details.ts). */
-export { boundaryRefusalDetailLines } from "./boundary-refusal-details.js";
+export { boundaryRefusalDetailLines } from "./boundary-refusal-details.js"; export { explainOmegaHomePermission } from "./omega-home-permission.js";
 
 let outputMaskedUntilExit = false;
 let originalStderrWrite: typeof process.stderr.write | undefined;
@@ -11653,7 +11654,7 @@ async function workflowFailureExitCode(error: unknown): Promise<number> {
   const { isUnknownProviderNameError } = await import("./provider-name-refusal.js");
   const code = isOmegaCliUsageError(error) || isUnknownProviderNameError(error) ? 2 : 1;
   const message = error instanceof Error ? error.message : String(error);
-  writeWorkflowOutput(workflowOutputWriter("stderr"), { text: maskBinError(error, message) });
+  const lines = initFailureLines(error); writeWorkflowOutput(workflowOutputWriter("stderr"), lines === undefined ? { text: maskBinError(error, message) } : { lines: lines.map((line) => maskBinError(error, line)) });
   return code;
 }
 
@@ -11987,14 +11988,14 @@ import { fileReadReason } from "./file-read-reason.js";
 async function readPlanJson(filePath: string, shownAs: string, what: string): Promise<unknown> {
   let text: string;
   try {
-    text = await readFile(filePath, "utf8");
+    text = await readTextFile(filePath);
   } catch (error) {
     throw new Error(`${what} ${shownAs} could not be read: ${fileReadReason(error)}.`);
   }
   try {
-    return JSON.parse(text.replace(/^\uFEFF/u, "")) as unknown;
-  } catch {
-    throw new Error(`${what} ${shownAs} is not valid JSON.`);
+    return parseJsonText(text);
+  } catch (error) {
+    throw new Error(`${what} ${shownAs} is not valid JSON. It has ${(error as Error).message}.`);
   }
 }
 
@@ -12112,8 +12113,8 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
   const command = args[0];
   const isJsonCli = args.includes("--json");
   const telemetryMod = await import("./telemetry/index.js");
-  // `"telemetry": false` counts in the project the command works in, here or behind --workspace.
-  const workspaceRoot = valueAfter(args, "--workspace") ?? args.find((arg) => arg.startsWith("--workspace="))?.slice("--workspace=".length);
+  const startsServer = telemetrySurfaceForCommand(telemetryMod.sanitizeCliSubcommand(command)) === "agent-server"; // `"telemetry": false` counts in the project the command works in, here or behind a flag.
+  const workspaceRoot = telemetryMod.namedProject(args, startsServer);
   const telemetry = telemetryMod.getTelemetryClient({
     env: process.env,
     version: cliVersion(),
@@ -12135,7 +12136,7 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
     }
   }
   const safeSubcommand = telemetryMod.sanitizeCliSubcommand(command);
-  const surface = telemetrySurfaceForCommand(safeSubcommand);
+  const surface = telemetrySurfaceForCommand(safeSubcommand); if (startsServer) telemetryMod.passOnNamedProject(workspaceRoot, process.env);
   if (telemetry.isEnabled()) {
     telemetryMod.installCrashHook({ subcommand: safeSubcommand, surface, start: "standard", version: cliVersion(), ...(workspaceRoot !== undefined ? { workspaceRoot } : {}), sender: () => telemetryMod });
   }
@@ -12223,3 +12224,4 @@ async function printFoundLoginWelcome(): Promise<boolean> {
 import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js"; import { openNamedMemoryFile } from "./project-memory-store.js"; import { noteFirstStart } from "./first-start.js";
 import { pathSegment } from "./path-segment.js";
 import { requirePermittedModel } from "./model-policy.js";
+import { parseJsonText, readTextFile } from "./json-file.js";

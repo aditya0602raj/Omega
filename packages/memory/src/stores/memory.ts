@@ -1,4 +1,4 @@
-import { mkdir, readFile, readlink, rename, rmdir, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readlink, rename, rmdir, stat, unlink, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { memoryCallerQueryCopy, memoryCallerQueryTenancy, memoryRecapTenancyOf, predicatePairCaller } from "./memory-tenant-gate.js";
@@ -776,11 +776,11 @@ async function memoryDispatchDomain(): Promise<string | undefined> {
  * `held`: the lease, or the claim of a process that was stopped while it released one, which names its maker too. */
 async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefined, held = lock): Promise<boolean> {
   let owner: string;
-  try { owner = await readlink(held); }
+  try { owner = await readMemoryDispatchOwner(held); }
   catch (cause) {
     const code = (cause as NodeJS.ErrnoException).code;
     if (code === "ENOENT") return true;
-    if (code === "EINVAL") return held !== lock && removeUnnamedReapClaim(held);
+    if (code === "EINVAL" || code === "EISDIR") return held !== lock && removeUnnamedReapClaim(held);
     throw cause;
   }
   const match = /^omega-memory-dispatch-v1-([a-f0-9]{16})-(\d+)-[a-f0-9-]{36}$/.exec(owner);
@@ -790,13 +790,13 @@ async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefi
   try { process.kill(pid, 0); return false; }
   catch (cause) { if ((cause as NodeJS.ErrnoException).code !== "ESRCH") return false; }
   const claim = `${lock}.reap-${owner}`;
-  try { await symlink(memoryDispatchOwner(domain), claim); }
+  try { await takeMemoryDispatchLock(memoryDispatchOwner(domain), claim); }
   catch (cause) { if ((cause as NodeJS.ErrnoException).code === "EEXIST") return reapDeadMemoryDispatchOwner(lock, domain, claim); throw cause; }
   try {
-    if (await readlink(held) === owner) await unlink(held);
+    if (await readMemoryDispatchOwner(held) === owner) await onceFileIsFree(() => unlink(held));
     return true;
   } catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOENT") return true; throw cause; }
-  finally { await unlink(claim); }
+  finally { await onceFileIsFree(() => unlink(claim)); }
 }
 /**
  * Canonical-path outer dispatch -> publication lease. Never age-steal a paused live owner.
@@ -819,7 +819,7 @@ async function withMemoryFileDispatchTurn<T>(filePath: string, call: (remainingM
   let delayMs = 1;
   for (;;) {
     if (signal?.aborted) throw aborted();
-    try { await symlink(owner, lock); break; }
+    try { await takeMemoryDispatchLock(owner, lock); break; }
     catch (cause) {
       if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
       const released = await reapDeadMemoryDispatchOwner(lock, domain);
@@ -16924,7 +16924,7 @@ function newestMemoryStampFirst(a: MemoryRecord, b: MemoryRecord): number {
 const NO_WRITE_GATE = Object.freeze({ writeGate: false as const });
 
 // Encryption at rest (known issue "The file store keeps clear text"); at the end so no line above moves.
-import { MemoryFileCipher, memoryFileEncryptionOption, memoryFilePlaintextMigrationOption, type FileMemoryEncryption } from "./memory-file-encryption.js";
+import { readMemoryDispatchOwner, takeMemoryDispatchLock } from "../memory-dispatch-lock.js"; import { onceFileIsFree } from "../windows-open-file.js"; import { MemoryFileCipher, memoryFileEncryptionOption, memoryFilePlaintextMigrationOption, type FileMemoryEncryption } from "./memory-file-encryption.js";
 import { dreamMayChange, dreamOfThisWrite } from "../dreaming/dream-write.js"; import { automaticRecordLogImage, forgetSurplusCopies, isAutomaticMemoryRecord, logWithoutRecords, resolveAutomaticRecordLimit, resolveAutomaticRecordLogText, surplusAutomaticRecords, type MemoryAutomaticRecordOptions } from "./automatic-records.js"; export type { MemoryAutomaticRecordOptions } from "./automatic-records.js"; export { MEMORY_FILE_KEY_ENV, MemoryFileCipher, MemoryFileKeyError, isSealedMemoryFile, type FileMemoryEncryption, type FileMemoryEncryptionKeySource } from "./memory-file-encryption.js";
 
 /** Options for {@link FileMemoryStore}: the shared store options plus how the file is protected at rest. */
@@ -19468,7 +19468,7 @@ async function applySingleRecordConsolidationCandidateIfCurrent(
 import { PinnedStoreFile } from "../pinned-store-file.js"; import { HeldStoreDirectory } from "../store-file-write.js";
 /** Release the dispatch lease `owner` took. One that is gone, or that another process holds now, is left as it is: a finished save is not reported as failed for it. */
 async function releaseMemoryDispatchTurn(lock: string, owner: string): Promise<void> {
-  try { if (await readlink(lock) === owner) await unlink(lock); }
+  try { if (await readMemoryDispatchOwner(lock) === owner) await onceFileIsFree(() => unlink(lock)); }
   catch (error) { const code = (error as NodeJS.ErrnoException).code; if (code !== "ENOENT" && code !== "EINVAL") throw error; }
 }
 

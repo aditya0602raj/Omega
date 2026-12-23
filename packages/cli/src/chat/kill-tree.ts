@@ -84,16 +84,21 @@ export function readProcessTable(): PsProcessRow[] {
   if (process.platform === "win32") {
     return [];
   }
-  try {
-    const out = execFileSync("ps", ["-axo", "pid=,pgid=,ppid=,command="], {
-      encoding: "utf8",
-      timeout: 2_000,
-      maxBuffer: 4 * 1024 * 1024
-    });
-    return parsePsProcessTable(out);
-  } catch {
-    return [];
+  // The second form is for the BusyBox ps of Alpine, which has no -ax and no `command` column; the parser skips its header.
+  for (const args of [["-axo", "pid=,pgid=,ppid=,command="], ["-o", "pid,pgid,ppid,args"]]) {
+    try {
+      const out = execFileSync("ps", args, {
+        encoding: "utf8",
+        timeout: 2_000,
+        maxBuffer: 4 * 1024 * 1024,
+        stdio: ["ignore", "pipe", "ignore"] // a refused option prints ps's usage text, which would land in the chat
+      });
+      return parsePsProcessTable(out);
+    } catch {
+      // Try the next form.
+    }
   }
+  return [];
 }
 
 /** Read the process table without blocking the TUI event loop. */

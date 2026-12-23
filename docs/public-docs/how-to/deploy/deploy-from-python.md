@@ -17,7 +17,7 @@ Create, read and roll back deployments from Python, and choose their region, wit
 
 ## Before you start
 
-- Python 3.10 or newer with the client installed from a checkout: `pip install ./sdks/python/omega_client`. From PyPI, use `omega-client` after 1.9.0; older versions do not apply all the upload rules below, so do not deploy a folder with them.
+- Python 3.10 or newer with the client installed from a checkout: `pip install ./sdks/python/omega_client`. From PyPI, use `omega-client` 1.9.3 or newer, which applies the upload rules below.
 - A control plane URL and workspace token, read here from `CONTROL_PLANE` and `OMEGA_CONTROL_PLANE_TOKEN`.
 - A project folder that `omega deploy` accepts.
 

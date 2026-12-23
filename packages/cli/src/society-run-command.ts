@@ -111,15 +111,18 @@ export async function resolveSocietyModel(
   env: NodeJS.ProcessEnv,
   workspace: string = process.cwd()
 ): Promise<SocietyModelResolution> {
-  const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }] = await Promise.all([
+  const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }, { storedChatChoice }] = await Promise.all([
     import("./chat/backend-resolution.js"),
-    import("./chat/config.js")
+    import("./chat/config.js"),
+    import("./chat/unnamed-model.js")
   ]);
   // Read only: unlike the chat's startup load, this never migrates the project config file.
   const config = withoutSavedRetryOff(loadChatConfig(workspace, env)); // its maxRetries applies with and without --model
   if (spec === undefined) {
     // As omega chat with no flags (chat/startup-runtime.ts): the saved config becomes its --backend/--model.
-    const chat = await resolveChatBackend({ env }, augmentArgsWithConfig([], config), { config });
+    const saved = augmentArgsWithConfig([], config);
+    const choice = await storedChatChoice(saved, env);
+    const chat = await resolveChatBackend({ env }, choice === undefined ? saved : [...saved, "--backend", choice.vendor], { config });
     if (!chat.ok) return { ok: false, message: chat.message };
     if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL }; const refusal = resolvedModelRefusal(env, chat, config); if (refusal !== undefined) return { ok: false, message: refusal };
     const { wrapCliModelRetry } = await import("./backend-provider.js");

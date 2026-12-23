@@ -614,7 +614,7 @@ export function resolveOmegaConfigPath(env: NodeJS.ProcessEnv = process.env): st
 export function readConfigRecord(filePath: string): Record<string, unknown> {
   try {
     if (!existsSync(filePath)) return {};
-    const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
+    const parsed: unknown = readJsonFileSync(filePath);
     return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : {};
@@ -796,3 +796,5 @@ export async function themeCliCommand(args: readonly string[], io: ThemeCliIo): 
   );
   return 0;
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { readJsonFileSync } from "../../json-file.js";

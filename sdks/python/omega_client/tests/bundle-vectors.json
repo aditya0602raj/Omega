@@ -1107,7 +1107,7 @@
       "error": "langgraph.json exists but cannot be read as JSON, so the bundle cannot tell which file is its env file. Fix langgraph.json and deploy again."
     },
     {
-      "id": "langgraph-config-with-byte-order-mark-refused",
+      "id": "langgraph-config-with-byte-order-mark",
       "error": "langgraph.json exists but cannot be read as JSON, so the bundle cannot tell which file is its env file. Fix langgraph.json and deploy again."
     },
     {

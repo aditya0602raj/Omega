@@ -11,9 +11,9 @@ import { discoverSkillFileInventory, type ChatSkillFileInventory } from "./file-
 import { mcpBridgeToolOutages, mcpServerToolPrefix, type ChatMcpBridgeDiagnostic } from "./mcp-bridge.js";
 import type { McpSmartRoutingPlan } from "./mcp-tool-selection.js";
 import { offeredChatCommands } from "./command-retirement.js";
-import { mcpServerAuthState, mcpAuthStateTag, type McpAuthStateResult } from "./mcp-auth-state.js";
+import { mcpAuthStateAfterConnect, mcpServerAuthState, mcpAuthStateTag, type McpAuthStateResult } from "./mcp-auth-state.js";
 import { connectorByConfiguredName } from "./connectors.js";
-import { mcpSecretNames } from "./mcp-secrets.js"; import { mcpStoreNotes } from "./mcp-token-store.js";
+import { storedMcpSecretNames } from "./mcp-stored-secrets.js"; import { mcpStoreNotes } from "./mcp-token-store.js";
 import type { ChatKeymapMode } from "./operator-state.js";
 import { buildWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -742,18 +742,18 @@ function formatMcpInventoryAction(
     // Phase MCP slice 2/3b: per-server auth-state (names + presence only — never a secret value). A secret the
     // user stored in-chat (mcp-secrets) counts as satisfied, so a stored server shows `ready`, not `needs-key`.
     const env = input.io.env ?? process.env;
-    const stored = new Set(mcpSecretNames(env));
+    const stored = new Set(storedMcpSecretNames(env));
     const authByServer = new Map<string, McpAuthStateResult>(
       inventory.servers.map((server) => {
-        const catalog = connectorByConfiguredName(server.name);
+        const catalog = inventoryRecipe(server); const failure = diagnostics.mcpDiagnostics?.find((entry) => entry.name === server.name)?.failure;
         return [
           server.name,
-          mcpServerAuthState(
+          mcpAuthStateAfterConnect(mcpServerAuthState(
             { name: server.name, envKeys: server.config.envKeys, ...(server.config.authTokenEnv !== undefined ? { authTokenEnv: server.config.authTokenEnv } : {}) },
             env,
             catalog !== undefined ? { auth: catalog.auth, ...(catalog.requiresEnv !== undefined ? { requiresEnv: catalog.requiresEnv } : {}) } : undefined,
             stored
-          )
+          ), failure, mcpSignInCommand(server.name))
         ];
       })
     );
@@ -1903,4 +1903,12 @@ function formatCapabilityArgumentError(token: string, args: string, json: boolea
     `  Search: /help ${helpToken}`,
     ""
   ].join("\n");
+}
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { mcpSignInCommand } from "./mcp-failure-hints.js";
+
+/** The recipe a server's name stands for. A URL entry that names no key states its own sign-in, so no recipe applies. */
+function inventoryRecipe(server: ReturnType<typeof buildMcpInventory>["servers"][number]): ReturnType<typeof connectorByConfiguredName> {
+  return server.config.urlConfigured && server.config.authTokenEnv === undefined ? undefined : connectorByConfiguredName(server.name);
 }

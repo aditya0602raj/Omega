@@ -66,7 +66,7 @@ describe("omega mcp command", () => {
     expect(await mcpCommand(command.split(" "), io())).toBe(1);
     expect(await readFile(cfg(), "utf8")).toBe(text);
     expect(await readdir(path.dirname(cfg()))).toEqual(["chat.config.json"]);
-    expect(out.join("")).toMatch(/^omega mcp: refusing to overwrite .*not valid JSON/);
+    expect(out.join("")).toContain(`${cfg()} is not valid JSON, so nothing was written: `);
   });
 
   it("adds to a blank config file", async () => {

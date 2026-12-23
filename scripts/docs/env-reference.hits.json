@@ -1927,7 +1927,7 @@
       ],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:40",
-        "packages/bench/src/memory-eval-embedder.ts:123",
+        "packages/bench/src/memory-eval-embedder.ts:124",
         "packages/cli/src/chat/connector-recipes.generated.ts:558",
         "packages/cli/src/chat/onboarding-wizard.ts:94",
         "packages/cli/src/chat/provider-catalog-data.ts:10",
@@ -3970,6 +3970,18 @@
       ],
       "literals": []
     },
+    "OMEGA_DAEMON_URL": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/chat-command/env-key-question.ts:43"
+      ],
+      "literals": []
+    },
     "OMEGA_DATASETS_SERVER": {
       "group": "Chat and the terminal CLI",
       "documented": true,
@@ -4251,7 +4263,7 @@
       ],
       "named": [],
       "literals": [
-        "packages/agent-server/src/serve/token.ts:178",
+        "packages/agent-server/src/serve/token.ts:183",
         "packages/core/src/child-env-scrub.ts:47"
       ]
     },
@@ -5276,6 +5288,18 @@
       ],
       "literals": []
     },
+    "OMEGA_MANAGED_DAEMON_URL": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/chat-command/env-key-question.ts:44"
+      ],
+      "literals": []
+    },
     "OMEGA_MANAGED_POLICY_CACHE_PATH": {
       "group": "Undocumented",
       "documented": false,
@@ -5353,7 +5377,7 @@
         "@omega/bench"
       ],
       "reads": [
-        "packages/bench/src/memory-eval-embedder.ts:170"
+        "packages/bench/src/memory-eval-embedder.ts:171"
       ],
       "named": [],
       "literals": []
@@ -5694,7 +5718,7 @@
         "packages/cli/src/chat/retry-policy.ts:59",
         "packages/cli/src/cli-main.ts:12017",
         "packages/cli/src/cli-model-providers.ts:164",
-        "packages/cli/src/run-spec-file.ts:184",
+        "packages/cli/src/run-spec-file.ts:171",
         "packages/core/src/framework.ts:4373",
         "packages/core/src/model-transient-retry.ts:287",
         "packages/core/src/models.ts:7239"
@@ -6377,7 +6401,7 @@
       "reads": [],
       "named": [
         "packages/agent-server/src/deploy/protocol.ts:129",
-        "packages/agent-server/src/serve/token.ts:157"
+        "packages/agent-server/src/serve/token.ts:162"
       ],
       "literals": [
         "packages/cli/src/connect/project-provider-boundary.ts:136",
@@ -8403,7 +8427,8 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/telemetry/config.ts:238"
+        "packages/cli/src/telemetry/config.ts:238",
+        "packages/cli/src/telemetry/named-project.ts:43"
       ],
       "named": [
         "packages/core/src/oss-telemetry/config.ts:9"
@@ -9140,7 +9165,7 @@
       ],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:40",
-        "packages/bench/src/memory-eval-embedder.ts:123",
+        "packages/bench/src/memory-eval-embedder.ts:124",
         "packages/core/src/testing/live-model.ts:33",
         "packages/core/src/vertex-credentials.ts:4"
       ],
@@ -9212,7 +9237,7 @@
       ],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:40",
-        "packages/bench/src/memory-eval-embedder.ts:123",
+        "packages/bench/src/memory-eval-embedder.ts:124",
         "packages/cli/src/chat/vertex-backend.ts:49",
         "packages/core/src/vertex-credentials.ts:5"
       ],
@@ -9310,6 +9335,30 @@
       ],
       "named": [
         "packages/cli/src/sandbox-command.ts:828"
+      ],
+      "literals": []
+    },
+    "OMEGA_WORKSPACE_TUI": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/chat-command/env-key-question.ts:41"
+      ],
+      "literals": []
+    },
+    "OMEGA_WORKSPACE_TUI_SERVER_URL": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/chat-command/env-key-question.ts:42"
       ],
       "literals": []
     },

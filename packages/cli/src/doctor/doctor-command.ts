@@ -4,7 +4,7 @@
  * `/doctor` renders the SAME registry through `collectDoctorChecks`, so the two surfaces agree by
  * construction. `--json` emits an `omega-doctor-report/v1` document for support bundles.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { CONNECT_VENDORS, vendorEnvApiKey } from "../connect/vendor-metadata.js";
 import { connectStorePath } from "../connect/store.js";
@@ -44,7 +44,7 @@ function readJsonFile(file: string): DoctorJsonFile {
     return { exists: false };
   }
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const parsed = readJsonFileSync(file);
     if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
       return { exists: true, parsed: parsed as Record<string, unknown> };
     }
@@ -123,7 +123,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
     ...(modelSource !== undefined ? { model: modelSource } : {})
   };
   const userMcpEntries = rawMcpServers(userConfigFile.parsed);
-  const results = runDoctorChecks({
+  const results = applyDoctorMcpRemoteState(runDoctorChecks({
     nodeVersion: process.version,
     platform: process.platform,
     configuredVendors,
@@ -162,7 +162,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
         fix: { ...result.fix, description: `${result.fix.description} in project config ${chatConfigPath}` }
       } : {})
     };
-  });
+  }), userMcpEntries, env);
   return { results: withInitFindings(results, workspaceRoot), chatConfigPath };
 }
 
@@ -241,7 +241,7 @@ export async function runDoctorCommand(
     results = collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env)).results;
   }
   if (online) {
-    results = await applyDoctorOnlineCredentialChecks(results, env, io.fetch);
+    results = await applyDoctorOnlineMcpChecks(await applyDoctorOnlineCredentialChecks(results, env, io.fetch), rawMcpServers(readJsonFile(userChatConfigPath(env)).parsed), env, io.mcpClientFactory);
   }
 
   const doctorTelemetry = getTelemetryClient({ env });
@@ -546,3 +546,7 @@ function withFoundLoginLine(rows: readonly string[], env: NodeJS.ProcessEnv): re
 import { foundLoginDoctorLine } from "../found-logins.js";
 import type { DoctorBrowserProbe } from "./checks.js";
 import { collectGatewayAccessDoctorCheck } from "./access-control.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "../json-file.js";
+import { applyDoctorMcpRemoteState, applyDoctorOnlineMcpChecks } from "./mcp-sign-in.js";

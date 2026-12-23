@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, renameSyncWithRetry, withFileLockSync } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
@@ -263,7 +263,7 @@ type MutableChatConfig = {
 
 export function readJsonFileSafely(file: string): Record<string, unknown> | undefined {
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const parsed = readJsonFileSync(file);
     return parsed !== null && typeof parsed === "object" ? (parsed as Record<string, unknown>) : undefined;
   } catch {
     return undefined;
@@ -278,7 +278,7 @@ function readJsonFileWithDiagnostics(
     return { raw: undefined, diagnostics: [] };
   }
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const parsed = readJsonFileSync(file);
     if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
       return { raw: parsed as Record<string, unknown>, diagnostics: [] };
     }
@@ -583,7 +583,7 @@ export function persistDefaultUserChatBackend(
     return withChatConfigFileLock(file, () => {
       let raw: Record<string, unknown> = {};
       if (existsSync(file)) {
-        const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+        const parsed: unknown = readJsonFileSync(file);
         if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
           return false;
         }
@@ -636,7 +636,7 @@ export function repairDefaultUserChatBackendOnLogout(
   if (!existsSync(file)) return false;
   try {
     return withChatConfigFileLock(file, () => {
-      const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+      const parsed: unknown = readJsonFileSync(file);
       if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
         return false;
       }
@@ -678,7 +678,7 @@ export function repairProjectChatBackendOnLogout(
   const file = projectChatConfigPath(workspaceRoot);
   if (!existsSync(file)) return false;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    const parsed: unknown = readJsonFileSync(file);
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
       return false;
     }
@@ -786,7 +786,7 @@ export function removeSavedOldDefault(saved: NonNullable<ChatConfig["savedOldDef
       const file = realpathSync(saved.file); // a link to the person's own settings stays a link
       const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
       writeFileSync(tmp, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 });
-      renameSync(tmp, file);
+      renameSyncWithRetry(tmp, file);
       return true;
     });
   } catch {
@@ -1218,15 +1218,16 @@ export function readChatConfigFileForWrite(file: string, keepCopy = true): Recor
   if (!existsSync(file)) {
     return {};
   }
+  let reason = "";
   try {
-    const text = readFileSync(file, "utf8");
-    if (text.trim() === "") return {};
-    const parsed = JSON.parse(text) as unknown;
+    const text = readTextFileSync(file);
+    if (text.trim() === "") return {}; // an empty file (`touch config.json`) holds no setting that could be lost
+    const parsed = parseJsonText(text);
     if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
       return parsed as Record<string, unknown>;
     }
-  } catch {
-    // fall through — quarantine and refuse below
+  } catch (error) {
+    reason = `: ${(error as Error).message}`; // quarantine and refuse below
   }
   const quarantine = `${file}.corrupt-${new Date().toISOString().replace(/[:.]/g, "-")}`;
   let preserved = false;
@@ -1237,7 +1238,7 @@ export function readChatConfigFileForWrite(file: string, keepCopy = true): Recor
     // even without a quarantine copy, the refusal below still protects the original
   }
   throw new UnreadableConfigError(
-    `refusing to overwrite ${file}: the existing file is not valid JSON, and rewriting it would destroy every setting in it.` +
+    `refusing to overwrite ${file}: the existing file is not valid JSON, and rewriting it would destroy every setting in it${reason}.` +
     (preserved ? ` A byte-for-byte copy is preserved at ${quarantine}.` : "") +
     " Repair or delete the file, then retry (`omega doctor` diagnoses it)."
   );
@@ -1813,3 +1814,5 @@ export function persistUserChatTrajectDbConfig(
     return { saved: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonText, readJsonFileSync, readTextFileSync } from "../json-file.js";

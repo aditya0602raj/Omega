@@ -85,9 +85,12 @@ _CONFIG_MAX_BYTES = 1024 * 1024
 
 
 def _read_text(path):
-    # Undecodable bytes become U+FFFD and a byte-order mark is kept, as the JS client reads these files.
+    # UTF-8, or UTF-16 with its byte-order mark, as Windows writes; undecodable bytes become U+FFFD. The JS client reads these files the same way.
     with open(path, "rb") as source:
-        return source.read().decode("utf-8", "replace")
+        data = source.read()
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data[2:].decode("utf-16-le" if data[0] == 0xFF else "utf-16-be", "replace")
+    return data.decode("utf-8", "replace").removeprefix("\ufeff")
 
 
 def _refuse_constant(name):
@@ -298,6 +301,14 @@ def _ignored(rules, relative, is_directory):
     return ignored
 
 
+# Windows has no O_NOFOLLOW, and there the two stat calls need not give one file the same identity.
+_CHECK_OPENED = hasattr(os, "O_NOFOLLOW")
+
+
+def _open_checked(path, flags):
+    return os.open(path, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+
+
 def _split_path(path):
     if not path or path.startswith("/") or any(part in ("", ".", "..") for part in path.split("/")):
         raise BundleError(f"A bundle path must be relative and plain: {json.dumps(path, ensure_ascii=False)}")
@@ -383,17 +394,21 @@ def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_
             if reason is not None:
                 excluded.append((rel, reason))
                 continue
-            total += info.st_size
-            if total > max_bytes:
-                raise BundleError(f"The project is larger than {math.floor(max_bytes / 1024 / 1024 + 0.5)} MB without its excluded files; a bundle holds source, not data.")
-            if len(entries) + 1 > max_files:
-                raise BundleError(f"The project has more than {max_files} files; a bundle holds source, not data.")
-            with open(full, "rb") as source:
+            # Read the file that was checked: one put in its place after the check is refused, not bundled.
+            with open(full, "rb", opener=_open_checked) as source:
+                opened = os.fstat(source.fileno())
+                if not stat.S_ISREG(opened.st_mode) or (_CHECK_OPENED and not os.path.samestat(opened, info)):
+                    raise BundleError("A project file changed while bundling. Retry the deploy.")
+                total += opened.st_size
+                if total > max_bytes:
+                    raise BundleError(f"The project is larger than {math.floor(max_bytes / 1024 / 1024 + 0.5)} MB without its excluded files; a bundle holds source, not data.")
+                if len(entries) + 1 > max_files:
+                    raise BundleError(f"The project has more than {max_files} files; a bundle holds source, not data.")
                 data = source.read()
             label = None if _allowed_path(rel) in allowed else _content_secret(rel, data)
             if label is not None:
                 raise BundleError(f"Refusing to bundle {rel}: it appears to contain {label}. Remove the secret from project files and pass it with --secret NAME or --env-file instead.")
-            entries.append({"path": rel, "data": data, "executable": bool(info.st_mode & 0o111)})
+            entries.append({"path": rel, "data": data, "executable": bool(opened.st_mode & 0o111)})
 
     walk(absolute, "")
     if not entries:

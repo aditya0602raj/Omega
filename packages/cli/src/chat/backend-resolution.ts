@@ -249,7 +249,7 @@ export async function resolveChatBackend(
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
   }
-
+  await dropRefusedEnvKeys(io.env ?? process.env);
   const stallOptions = modelStallTimeoutOptions(options?.config);
   const backend = valueAfter(args, "--backend");
   const rawRequestedModel = valueAfter(args, "--model");
@@ -687,3 +687,4 @@ export function isKeylessFallbackRefusal(message: string): boolean {
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
 import { modelRetryOption, resolveExplicitMaxRetries, type ModelRetryOption } from "./retry-policy.js";
 import { bedrockModelNamed, builtInBedrock } from "./bedrock-backend.js";
+import { dropRefusedEnvKeys } from "./unnamed-model.js";
