@@ -4515,8 +4515,8 @@
         "@omega/cli"
       ],
       "reads": [
+        "packages/cli/src/auth-command.ts:698",
         "packages/cli/src/auth-command.ts:699",
-        "packages/cli/src/auth-command.ts:700",
         "packages/cli/src/chat/backend-resolution.ts:206",
         "packages/cli/src/chat/provider-catalog.ts:88",
         "packages/cli/src/chat/provider-catalog.ts:89",
@@ -5841,7 +5841,7 @@
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:562",
+        "packages/cli/src/auth-command.ts:561",
         "packages/cli/src/auth-command.ts:891",
         "packages/cli/src/auth-command.ts:1302",
         "packages/cli/src/auth-command.ts:1352",

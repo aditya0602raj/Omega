@@ -21,7 +21,7 @@ import { localServerNextStep, setupProviderFlag, setupProviderRefusal, setupVend
 import { authCommand, loginViaOAuth, readLine, closeInteractivePrompt, PromptInterruptedError, type AuthCommandIo } from "./auth-command.js";
 import { claudeCodeSubscriptionRoute, replaceUnusedClaudeTokenWithApiKey } from "./auth-claude-routes.js";
 import { CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, claudeCodeBinaryPresent } from "./chat/claude-code-backend.js";
-import { detectReusableLogins, reusableLoginLabel, type ReusableLoginVendor } from "./chat/reusable-login.js";
+import { detectReusableLoginEntries, reusableLoginDetectedNotice, type ReusableLoginEntry } from "./chat/reusable-login.js";
 import { checkManagedLoginPolicy, loadManagedSettings } from "./chat/managed-settings.js";
 import { defaultOpenBrowser } from "./open-browser.js";
 import {
@@ -258,9 +258,9 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       return 0;
     }
   }
-  const detectedReusables: readonly ReusableLoginVendor[] =
+  const detectedReusables: readonly ReusableLoginEntry[] =
     interactive && namedVendor === undefined && !claudeCodeConfiguredReady
-      ? detectReusableLogins({
+      ? detectReusableLoginEntries({
           ...(env.HOME?.trim() || env.USERPROFILE?.trim() ? { home: env.HOME?.trim() || env.USERPROFILE?.trim() } : {}),
           ...(env.CODEX_HOME?.trim() ? { codexHome: env.CODEX_HOME.trim() } : {}),
           ...(env.CLAUDE_CONFIG_DIR?.trim() ? { claudeConfigDir: env.CLAUDE_CONFIG_DIR.trim() } : {}),
@@ -290,7 +290,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     }
   } else if (interactive && namedVendor === undefined && !claudeCodeConfiguredReady) {
     if (detectedReusables.length > 0) {
-      writeOut(io, `Found on this computer: ${reusableLoginLabel(detectedReusables[0]!)} sign-in. Type "reuse" to use it (or press Enter to skip).\n`);
+      writeOut(io, `${reusableLoginDetectedNotice(detectedReusables[0]!)}. Type "reuse" to use it (or press Enter to skip).\n`);
     }
     writeOut(io, "No model backend is configured yet. Ways to connect:\n");
     writeOut(io, "  • API key: choose a vendor below and paste a key.\n");
@@ -319,7 +319,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     const which = namedVendor ?? await prompt("Configure which? [claude-code/anthropic/openai/xai/opencode/google/ollama/… or '<vendor> oauth', skip]: "); // --provider names it
     const chosenRaw = which.trim();
     if (detectedReusables.length > 0 && /^(?:reuse|y|yes)$/iu.test(chosenRaw)) {
-      const firstReuse = detectedReusables[0]!;
+      const firstReuse = detectedReusables[0]!.vendor;
       if (firstReuse === "claude-code") {
         return await runSetupClaudeCode(io, store, env, workspaceRoot, args.includes("--default") || args.includes("--set-default"), args);
       }

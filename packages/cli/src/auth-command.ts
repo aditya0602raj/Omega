@@ -33,7 +33,6 @@ import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod }
 import { getTelemetryClient } from "./telemetry/index.js";
 import {
   OAuthError,
-  classifyBrowserSignInFailureKind,
   resolveOAuthFlowVariant,
   runCodePasteLogin,
   runDeviceCodeLogin,
@@ -746,17 +745,18 @@ async function authStatus(
     })
   );
   const home = env.HOME?.trim() || env.USERPROFILE?.trim();
-  const detectedUnused = detectReusableLogins({
+  const detectedUnused = detectReusableLoginEntries({
     ...(home ? { home } : {}),
     ...(env.CODEX_HOME?.trim() ? { codexHome: env.CODEX_HOME.trim() } : {}),
     ...(env.CLAUDE_CONFIG_DIR?.trim() ? { claudeConfigDir: env.CLAUDE_CONFIG_DIR.trim() } : {}),
     env
-  }).filter((vendor) => {
-    const mapped = vendor === "codex" ? "openai" : vendor === "claude-code" ? "anthropic" : "github-copilot";
+  }).filter((entry) => {
+    if (entry.source !== "file") return false;
+    const mapped = entry.vendor === "codex" ? "openai" : entry.vendor === "claude-code" ? "anthropic" : "github-copilot";
     return config.credentials[mapped] === undefined;
   });
   if (detectedUnused.length > 0) {
-    writeOut(io, `  found, not used yet: ${detectedUnused.map(reusableLoginLabel).join(", ")}\n`);
+    writeOut(io, `  found, not used yet: ${detectedUnused.map((entry) => reusableLoginLabel(entry.vendor)).join(", ")}\n`);
   }
   return 0;
 }
@@ -1510,20 +1510,11 @@ async function oauthLogin(
     }
     const status = error instanceof OAuthError ? error.status : undefined;
     reportFailure(oauthLoginFailureOf(error, status));
-    const failureKind = classifyBrowserSignInFailureKind(error);
-    const kindNote =
-      failureKind === "refused"
-        ? " (refused by provider)"
-        : failureKind === "expired"
-          ? " (expired)"
-          : failureKind === "not_reachable"
-            ? " (provider not reachable)"
-            : "";
     const hint =
       status === 403
         ? " — subscription login appears unavailable for this client/region; use `--api-key` instead."
         : "";
-    writeErr(io, `OAuth login failed${kindNote}: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}${maskCaughtErrorText(error, hint)}\n`);
+    writeErr(io, `OAuth login failed: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}${maskCaughtErrorText(error, hint)}\n`);
     return 1;
   }
 }
@@ -1696,7 +1687,7 @@ async function runInteractiveLoginPicker(
   const pickerEnv = io.env ?? process.env;
   const isTerminal = io.isTty ?? Boolean(process.stdin.isTTY);
   const detectedReusables = isTerminal
-    ? detectReusableLogins({
+    ? detectReusableLoginEntries({
         ...(pickerEnv.HOME?.trim() || pickerEnv.USERPROFILE?.trim() ? { home: pickerEnv.HOME?.trim() || pickerEnv.USERPROFILE?.trim() } : {}),
         ...(pickerEnv.CODEX_HOME?.trim() ? { codexHome: pickerEnv.CODEX_HOME.trim() } : {}),
         ...(pickerEnv.CLAUDE_CONFIG_DIR?.trim() ? { claudeConfigDir: pickerEnv.CLAUDE_CONFIG_DIR.trim() } : {}),
@@ -1704,7 +1695,7 @@ async function runInteractiveLoginPicker(
       })
     : [];
   if (detectedReusables.length > 0) {
-    writeOut(io, `Found on this computer: ${reusableLoginLabel(detectedReusables[0]!)} sign-in. Choose 0 or type "reuse" to use it.\n`);
+    writeOut(io, `${reusableLoginDetectedNotice(detectedReusables[0]!)}. Choose 0 or type "reuse" to use it.\n`);
   }
   writeOut(io, "Connect a model to Omega:\n");
   writeOut(io, "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker\n");
@@ -1714,7 +1705,7 @@ async function runInteractiveLoginPicker(
   writeOut(io, "  5) Other vendor API key — any supported model provider\n");
   const choice = (await prompt("Choose [1-5] or type a vendor name: ")).trim();
   if (detectedReusables.length > 0 && (choice === "0" || /^(?:reuse|y|yes)$/iu.test(choice))) {
-    const firstReuse = detectedReusables[0]!;
+    const firstReuse = detectedReusables[0]!.vendor;
     if (firstReuse === "claude-code") {
       const env = io.env ?? process.env;
       const store = io.store ?? new OmegaConnectStore({ env });
@@ -1808,4 +1799,4 @@ function oauthLoginFailureOf(error: unknown, status: number | undefined): OAuthL
 }
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";
-import { detectReusableLogins, reusableLoginLabel } from "./chat/reusable-login.js";
+import { detectReusableLoginEntries, reusableLoginDetectedNotice, reusableLoginLabel } from "./chat/reusable-login.js";

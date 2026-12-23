@@ -716,7 +716,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_FUSION_TRIGGER_FRACTION` | `packages/core/src/clth-fusion.ts:177` | `@omega/core` |
 | `OMEGA_FUSION_TRIGGER_TURNS` | `packages/core/src/clth-fusion.ts:171` | `@omega/core` |
 | `OMEGA_GATEWAY_API_KEY` | `packages/agent-server/src/acp-server.ts:380`, `packages/cli/src/chat/model-surface.ts:363`, `packages/cli/src/gateway-cli-commands.ts:83` | `@omega/agent-server`, `@omega/cli` |
-| `OMEGA_GATEWAY_URL` | `packages/cli/src/auth-command.ts:699`, `packages/cli/src/chat/backend-resolution.ts:206`, `packages/cli/src/chat/provider-catalog.ts:88` (+8 more) | `@omega/cli` |
+| `OMEGA_GATEWAY_URL` | `packages/cli/src/auth-command.ts:698`, `packages/cli/src/chat/backend-resolution.ts:206`, `packages/cli/src/chat/provider-catalog.ts:88` (+8 more) | `@omega/cli` |
 | `OMEGA_GITHUB_COPILOT_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:337`, `packages/core/src/model-registry/builtin-providers.ts:355` | `@omega/cli`, `@omega/core` |
 | `OMEGA_GITLAB_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:380`, `packages/core/src/model-registry/builtin-providers.ts:395` | `@omega/cli`, `@omega/core` |
 | `OMEGA_IDE_BRIDGE` | `packages/cli/src/ide-command.ts:62` | `@omega/cli` |
@@ -750,7 +750,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_OPENAI_API_MODE` | `packages/core/src/openai-responses-adapter.ts:46`; named at `packages/core/src/openai-responses-adapter.ts:36` | `@omega/core` |
 | `OMEGA_OPENCODE_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:354`, `packages/core/src/model-registry/builtin-providers.ts:375` | `@omega/cli`, `@omega/core` |
 | `OMEGA_OPENCODE_ORG_ID` | `packages/cli/src/connect/providers.ts:1092` | `@omega/cli` |
-| `OMEGA_ORG_ID` | `packages/cli/src/auth-command.ts:562`, `packages/cli/src/auth/cli-commands.ts:283`, `packages/cli/src/chat/claude-code-backend.ts:1255` (+7 more) | `@omega/cli`, `@omega/sandbox-hosted-provider` |
+| `OMEGA_ORG_ID` | `packages/cli/src/auth-command.ts:561`, `packages/cli/src/auth/cli-commands.ts:283`, `packages/cli/src/chat/claude-code-backend.ts:1255` (+7 more) | `@omega/cli`, `@omega/sandbox-hosted-provider` |
 | `OMEGA_PGVECTOR_BRIDGE` | `packages/memory/src/backends/memory-pgvector-client.ts:162` | `@omega/memory` |
 | `OMEGA_POE_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:87`, `packages/core/src/model-registry/builtin-providers.ts:83` | `@omega/cli`, `@omega/core` |
 | `OMEGA_POSTGRES_BRIDGE` | named only: `packages/core/src/harness-os/runtime/psql-bridge.ts:616` | `@omega/core` |

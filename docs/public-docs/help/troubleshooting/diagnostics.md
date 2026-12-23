@@ -459,7 +459,7 @@ Use the existing refusal rather than adding FI credentials: these errors concern
 
 [Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:162-197`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1568-1625`; request origin checks: `packages/cli/src/web-command.ts:331-366`.
 
-Connect's vendor list: `packages/cli/src/connect/store.ts:52-90`; login vendor validation: `packages/cli/src/auth-command.ts:443-450`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:45-59`, `packages/cli/src/run-spec-file.ts:154-175`.
+Connect's vendor list: `packages/cli/src/connect/store.ts:52-90`; login vendor validation: `packages/cli/src/auth-command.ts:442-449`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:45-59`, `packages/cli/src/run-spec-file.ts:154-175`.
 
 </details>
 

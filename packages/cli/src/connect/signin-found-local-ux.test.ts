@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { authCommand } from "../auth-command.js";
+import { loginCommand } from "../auth-command.js";
+import { reusableLoginDetectedNotice } from "../chat/reusable-login.js";
 import { providersCommand } from "../providers/providers-command.js";
 import { setupCommand } from "../setup-command.js";
 import { runFastAuthStatus } from "../startup-fast-path.js";
@@ -79,7 +80,7 @@ describe("omega setup and omega login found-on-this-computer sign-in prompt (TTY
 
       const out: string[] = [];
       const loginStore = new OmegaConnectStore({ dir: path.join(home, "store-login") });
-      const code = await authCommand(["login"], {
+      const code = await loginCommand([], {
         stdout: { write: (s: string) => (out.push(s), true) },
         stderr: { write: () => true },
         env,
@@ -93,6 +94,9 @@ describe("omega setup and omega login found-on-this-computer sign-in prompt (TTY
       );
       expect(out.join("")).toContain("No choice made; nothing changed.");
       expect((await loginStore.load()).credentials.openai).toBeUndefined();
+      expect(
+        reusableLoginDetectedNotice({ vendor: "claude-code", source: "binary-unchecked" }),
+      ).toBe("Detected Claude Code CLI (sign-in not checked yet)");
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

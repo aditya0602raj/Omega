@@ -2,7 +2,7 @@ import { Box, Text, useInput, type Key } from "ink";
 import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
-import { reusableLoginEntryHint, reusableLoginLabel, type ReusableLoginEntry } from "../../reusable-login.js";
+import { reusableLoginEntryHint, reusableLoginEntryLabel, reusableLoginLabel, type ReusableLoginEntry } from "../../reusable-login.js";
 import {
   AUTH_MENU_REUSABLE_LOGINS,
   OAUTH_PROVIDER_MENU_ENTRIES,
@@ -108,35 +108,39 @@ export const OAUTH_PROVIDER_METHODS: readonly AuthMethodEntry[] = OAUTH_PROVIDER
 
 /**
  * Order the auth methods when one or more reusable logins were detected on this machine.
- * Put each detected login as its own row starting at row 1 (highlighted by default), ahead of
- * "Use an API key". Detection can reorder only already-offered reuse rows; it cannot create one.
+ * Keeps "Use an API key" at row 1 (highlighted by default, preserving X03 / bare-Enter safety),
+ * and places each detected login as its own explicit-pick row right below it.
+ * Detection can reorder only already-offered reuse rows; it cannot create one.
  */
 export function orderAuthMethods(
   detectedOffer?: string,
   detectedReusables?: readonly ReusableLoginEntry[]
 ): readonly AuthMethodEntry[] {
   const reuse = AUTH_METHODS.find((m) => m.method === "reuse");
-  if (reuse === undefined) {
+  const apikey = AUTH_METHODS.find((m) => m.method === "apikey");
+  if (reuse === undefined || apikey === undefined) {
     return AUTH_METHODS;
   }
   const offeredEntries = (detectedReusables ?? []).filter((entry) => authMenuOffers({ reuse: entry.vendor }));
   if (offeredEntries.length > 0) {
     const reuseRows: AuthMethodEntry[] = offeredEntries.map((entry) => ({
       method: vendorToReuseMethod(entry.vendor),
-      label: `Continue with your ${reusableLoginLabel(entry.vendor)} login`,
+      label: reusableLoginEntryLabel(entry),
       hint: reusableLoginEntryHint(entry)
     }));
     return [
+      apikey,
       ...reuseRows,
-      ...AUTH_METHODS.filter((m) => m.method !== "reuse")
+      ...AUTH_METHODS.filter((m) => m.method !== "reuse" && m.method !== "apikey")
     ];
   }
   if (detectedOffer === undefined || detectedOffer.length === 0) {
     return AUTH_METHODS;
   }
   return [
+    apikey,
     { ...reuse, label: detectedOffer, hint: "found on this machine — no browser, no key, ready in seconds" },
-    ...AUTH_METHODS.filter((m) => m.method !== "reuse")
+    ...AUTH_METHODS.filter((m) => m.method !== "reuse" && m.method !== "apikey")
   ];
 }
 

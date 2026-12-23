@@ -123,6 +123,20 @@ export function detectReusableLogins(options: ReusableLoginProbeOptions = {}): r
   return detectReusableLoginEntries(options).map((entry) => entry.vendor);
 }
 
+/** Short menu label for a detected reusable login entry (never claims sign-in for binary-only Claude Code). */
+export function reusableLoginEntryLabel(entry: ReusableLoginEntry): string {
+  return entry.source === "binary-unchecked"
+    ? `Check and reuse ${reusableLoginLabel(entry.vendor)} login`
+    : `Continue with your ${reusableLoginLabel(entry.vendor)} login`;
+}
+
+/** Terminal notice for a detected reusable login entry (never claims sign-in for binary-only Claude Code). */
+export function reusableLoginDetectedNotice(entry: ReusableLoginEntry): string {
+  return entry.source === "binary-unchecked"
+    ? "Detected Claude Code CLI (sign-in not checked yet)"
+    : `Found on this computer: ${reusableLoginLabel(entry.vendor)} sign-in`;
+}
+
 /** Short menu hint for a detected reusable login entry. */
 export function reusableLoginEntryHint(entry: ReusableLoginEntry): string {
   return entry.source === "binary-unchecked"

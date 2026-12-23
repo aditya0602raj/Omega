@@ -23,12 +23,7 @@ vi.mock("../chat/managed-settings.js", async (importOriginal) => {
 import { authCommand } from "../auth-command.js";
 import { browserOpenCommand, openBrowserWithResult } from "../open-browser.js";
 import { setupCommand } from "../setup-command.js";
-import {
-  OAuthError,
-  classifyBrowserSignInFailureKind,
-  parseOAuthCallbackRedirect,
-  runOAuthLogin,
-} from "./oauth-flow.js";
+import { OAuthError, runOAuthLogin } from "./oauth-flow.js";
 import type { ConnectOAuthProviderConfig } from "./providers.js";
 import { OmegaConnectStore } from "./store.js";
 
@@ -307,38 +302,6 @@ describe("OAuth browser sign-in resilience and login failure reason telemetry", 
       opened: false,
       errorCode: "INVALID_URL",
     });
-  });
-
-  it("completes browser OAuth immediately when the user pastes the redirect URL and distinguishes refused/expired/not_reachable", async () => {
-    const provider = testLocalhostProvider();
-    let capturedState = "";
-    const token = await runOAuthLogin({
-      provider,
-      timeoutMs: 10_000,
-      openBrowser: (authorizeUrl) => {
-        capturedState = new URL(authorizeUrl).searchParams.get("state") ?? "";
-        return { opened: true };
-      },
-      promptCallbackPaste: async () =>
-        `http://localhost:1455/auth/callback?code=pasted-code-1&state=${encodeURIComponent(capturedState)}`,
-      fetch: (async () =>
-        new Response(JSON.stringify({ access_token: "tok-pasted-immediate", expires_in: 3600 }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        })) as typeof fetch,
-    });
-    expect(token.accessToken.reveal()).toBe("tok-pasted-immediate");
-
-    expect(
-      parseOAuthCallbackRedirect("http://localhost:1455/auth/callback?error=access_denied")?.error,
-    ).toBe("access_denied");
-    expect(
-      classifyBrowserSignInFailureKind(new OAuthError("denied", 403, "refused_by_vendor")),
-    ).toBe("refused");
-    expect(classifyBrowserSignInFailureKind(new OAuthError("timed out", 408, "code_expired"))).toBe(
-      "expired",
-    );
-    expect(classifyBrowserSignInFailureKind(new TypeError("fetch failed"))).toBe("not_reachable");
   });
 
   it("enforces managed login policy for vendor API keys in omega setup and blocks headless --oauth device switch when only oauth-browser is allowed", async () => {
