@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { validateAll } from "../src/index.mjs";
+import { SECRET_PATTERNS, validateAll } from "../src/index.mjs";
 import { SECRET_FILES, SECRET_FOLDERS, SECRET_SHAPES } from "../src/secret-rules.mjs";
 import { addEntry, tempRepo } from "./helpers.mjs";
 
@@ -131,6 +131,45 @@ test("a source folder is checked in every file, whatever its kind or size", () =
       [...holding, "long.txt"].map((rel) => ["R11", `kit/${rel}`]).sort(),
     );
     assert.ok(!JSON.stringify(found).includes("AAAA"));
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test("every repeat in a value rule has an upper limit", () => {
+  for (const [label, pattern] of [...SECRET_PATTERNS, ...SECRET_SHAPES]) {
+    const repeats = pattern.source.replace(/\\./g, "x").replace(/\[[^\]]*\]/g, "x");
+    assert.doesNotMatch(repeats, /[*+]|\{\d+,\}/, label);
+  }
+});
+
+test("a source folder is checked when a file holds a very long run of characters", () => {
+  const repo = tempRepo();
+  try {
+    addEntry(repo.root, "good", { manifest: { author: { kind: "maintainer" }, source: "kit" } });
+    mkdirSync(path.join(repo.root, "kit"));
+    const run = "A".repeat(12 * 1024 * 1024);
+    const starts = {
+      "blob.txt": "sk-",
+      "claude.txt": "sk-ant-",
+      "slack.txt": "xoxb-",
+      "gitlab.txt": "glpat-",
+      "face.txt": "hf_",
+      "plain.txt": "",
+      "path.txt": "/home/",
+      "label.txt": "-----BEGIN ",
+      "address.txt": "postgres://svc:",
+    };
+    for (const [rel, start] of Object.entries(starts)) {
+      writeFileSync(path.join(repo.root, "kit", rel), `${start}${run}\n`);
+    }
+    const found = validateAll(repo.root, { today: "2026-10-08" }).findings.filter((item) =>
+      item.message.startsWith("holds what looks like"),
+    );
+    assert.deepEqual(
+      found.map((item) => item.file).sort(),
+      ["blob", "claude", "face", "gitlab", "slack"].map((name) => `kit/${name}.txt`),
+    );
   } finally {
     repo.cleanup();
   }

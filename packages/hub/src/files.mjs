@@ -222,14 +222,15 @@ export function checkSelfContained(walked, root, where) {
 
 /**
  * Values that look like credentials. Names (OPENAI_API_KEY) are fine; values never belong in an entry.
+ * Every repeat has an upper limit, as in the shared shapes.
  * @type {[string, RegExp][]}
  */
 export const SECRET_PATTERNS = [
   // Wider than the shared shapes: an older key without a kind, and a shorter Slack token.
-  ["an OpenAI or Anthropic key", /\bsk-(?!ant-|proj-|live-|test-)[A-Za-z0-9_-]{24,}/],
-  ["a Slack token", /\bxox[abprs]-[A-Za-z0-9-]{10,}/],
+  ["an OpenAI or Anthropic key", /\bsk-(?!ant-|proj-|live-|test-)[A-Za-z0-9_-]{24,65536}/],
+  ["a Slack token", /\bxox[abprs]-[A-Za-z0-9-]{10,65536}/],
   ...SECRET_SHAPES.filter(([label]) => label !== "a Slack token"),
-  ["a personal home path", new RegExp("(?:/" + "Users/|/home/)[A-Za-z0-9._-]+/")]
+  ["a personal home path", new RegExp("(?:/" + "Users/|/home/)[A-Za-z0-9._-]{1,65536}/")]
 ];
 
 const LARGEST_CHECKED = 64 * 1024 * 1024;
