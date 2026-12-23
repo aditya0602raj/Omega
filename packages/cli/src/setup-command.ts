@@ -730,7 +730,7 @@ async function detectReadySetupBackends(
       });
     }
   }
-  return ready;
+  const shared = (backend: ReadySetupBackend): boolean => backend.source === "env" && vendorEnvApiKey(backend.backend, env)?.shared === true; return [...ready.filter((backend) => !shared(backend)), ...ready.filter(shared)]; // GOOGLE_API_KEY last
 }
 
 function buildSetupChatOnboardingReceipt(input: {

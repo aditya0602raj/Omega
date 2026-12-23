@@ -65,7 +65,7 @@
     },
     "GOOGLE_API_KEY": {
       "group": "Model endpoints",
-      "description": "Gemini API key. The CLI model resolver checks it before `GEMINI_API_KEY`. The Gemini embedder reads it only when `GEMINI_API_KEY` is unset: `createGeminiEmbedder`, and the CLI's memory recall under `OMEGA_SEMANTIC_RECALL=1`, which sends memory text to the Gemini API when `OMEGA_EMBEDDER=gemini` names it or when no provider earlier in the order is configured (see `OMEGA_EMBEDDER`)."
+      "description": "Gemini API key. The CLI model resolver checks it before `GEMINI_API_KEY`. `omega chat --backend google` uses it only when `GEMINI_API_KEY` is unset and no Google key or sign-in is saved. The Gemini embedder reads it only when `GEMINI_API_KEY` is unset: `createGeminiEmbedder`, and the CLI's memory recall under `OMEGA_SEMANTIC_RECALL=1`, which sends memory text to the Gemini API when `OMEGA_EMBEDDER=gemini` names it or when no provider earlier in the order is configured (see `OMEGA_EMBEDDER`)."
     },
     "OMEGA_AGENT_LOOP_MODEL": {
       "group": "Model endpoints",

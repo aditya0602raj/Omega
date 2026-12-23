@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolveVertexCredentialsPath } from "@omega/core";
-import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor, vendorEnvApiKey } from "../connect/backend.js";
+import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor, vendorEnvApiKey, vendorsByEnvKey } from "../connect/backend.js";
 import { connectStorePath, isUnusedClaudeToken } from "../connect/store.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
@@ -185,7 +185,7 @@ function connectProviderStatuses(
   connectVendors: ReadonlySet<ConnectVendor>,
   connectAuthModes: ReadonlyMap<ConnectVendor, "oauth" | "apiKey">
 ): readonly ProviderStatus[] {
-  return CONNECT_VENDORS.map((vendor) => {
+  return vendorsByEnvKey(env, connectVendors).map((vendor) => {
     const profile = VENDOR_PROFILES[vendor];
     const hasEnv = vendorEnvApiKey(vendor, env) !== undefined;
     // Legacy quarantined Claude tokens are already filtered by connectConfiguredVendors / AuthModes.

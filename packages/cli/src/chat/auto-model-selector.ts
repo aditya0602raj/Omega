@@ -1,4 +1,4 @@
-import { VENDOR_PROFILES, isCodexBackend, vendorForBackend } from "../connect/backend.js";
+import { VENDOR_PROFILES, isCodexBackend, vendorEnvApiKey, vendorForBackend } from "../connect/backend.js";
 import { rememberedLocalServerModels } from "../connect/local-server-probe.js";
 import { codexOfferedModels } from "../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../connect/model-aliases.js";
@@ -514,7 +514,7 @@ export function buildLineModeAutoModelCandidates(input: {
     const profile = VENDOR_PROFILES[vendor];
     const cred = Object.hasOwn(input.storeCreds, vendor) ? input.storeCreds[vendor] : undefined;
     const hasCred = cred !== undefined && !input.isUnusedClaudeToken(vendor, cred.authMode);
-    const hasEnv = Boolean(profile.apiKeyEnv && input.env[profile.apiKeyEnv]?.trim());
+    const hasEnv = Boolean(profile.apiKeyEnv && input.env[profile.apiKeyEnv]?.trim()) || ((resolvedPinned ?? resolvedActive) === vendor && vendorEnvApiKey(vendor, input.env) !== undefined);
     const probedLocalModels =
       profile.keyless === true
         ? rememberedLocalServerModels(vendor, profile.defaultModel)

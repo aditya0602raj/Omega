@@ -476,7 +476,7 @@ async function planProviderListing(
       ? { kind: "skip", reason: "a Claude sign-in token is never used; add an Anthropic API key" }
       : { kind: "list", key };
   }
-  const key = vendorEnvApiKey(vendor, env)?.value ?? (await fileKey()) ?? storedKey;
+  const fromEnv = vendorEnvApiKey(vendor, env), key = (fromEnv?.shared === true ? undefined : fromEnv?.value) ?? (await fileKey()) ?? storedKey ?? fromEnv?.value;
   return key !== undefined ? { kind: "list", key } : { kind: "absent" };
 }
 

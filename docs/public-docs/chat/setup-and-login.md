@@ -605,7 +605,7 @@ Setup mode and the held message: the `setupRequired` record and the startup bloc
 >
 > - The two credential files ([Log in](#log-in)) exist by design; `auth.json` holds the Future AGI AI Gateway sessions of `--device` and `--api-key <key> --gateway-url`. `omega auth remove <provider>` leaves the copy that `--provider` put in `connect.json`; `omega auth logout <vendor>` removes both.
 >
-> - The `google` backend reads `GEMINI_API_KEY` only, not `GOOGLE_API_KEY`.
+> - The `google` backend reads `GEMINI_API_KEY`. Without it, and with no Google key or sign-in saved, it reads `GOOGLE_API_KEY`. That name may belong to another Google service, so with no provider chosen any other provider's key comes first.
 >
 ## Related
 

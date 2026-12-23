@@ -10,7 +10,7 @@ import {
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import { resolveModelSelection } from "../providers/resolve-selection.js";
 import { catalogBackedRegistry } from "../providers/catalog-registry.js";
-import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor, defaultModelLimits, isCodexBackend, vendorEnvApiKey } from "../connect/backend.js";
+import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor, defaultModelLimits, isCodexBackend, vendorEnvApiKey, vendorsByEnvKey } from "../connect/backend.js";
 import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { isCodexSupportedModel } from "../connect/codex-models.js";
 import { catalogModelIdsForVendor } from "../connect/models-dev.js";
@@ -83,7 +83,7 @@ export function envKeyFallbackNotice(vendor: ConnectVendor, envVarName?: string)
 
 /** The first vendor (in catalog order) whose API-key variable is set; local servers (no key needed) are skipped. */
 export function firstEnvKeyVendor(env: NodeJS.ProcessEnv): ConnectVendor | undefined {
-  return CONNECT_VENDORS.find((vendor) =>
+  return vendorsByEnvKey(env).find((vendor) =>
     VENDOR_PROFILES[vendor].keyless !== true && vendorEnvApiKey(vendor, env) !== undefined);
 }
 

@@ -55,7 +55,7 @@ import {
   anthropicBaseUrlFromEnv,
   normalizeAnthropicBaseUrl,
   vendorApiKeyEnvNames,
-  vendorEnvApiKey,
+  vendorEnvApiKey, vendorsByEnvKey,
   vendorForBackend,
   type VendorProfile
 } from "./vendor-metadata.js";
@@ -65,7 +65,7 @@ export {
   CONNECT_VENDORS,
   vendorForBackend,
   vendorApiKeyEnvNames,
-  vendorEnvApiKey,
+  vendorEnvApiKey, vendorsByEnvKey,
   normalizeAnthropicBaseUrl,
   anthropicBaseUrlFromEnv,
   type VendorProfile
@@ -1079,7 +1079,7 @@ export async function resolveConnectBackend(
   // Honors vendor env aliases too (e.g. ANTHROPIC_AUTH_TOKEN alongside ANTHROPIC_API_KEY).
   const envKeyEntry = vendorEnvApiKey(vendor, env);
   const envKey = envKeyEntry?.value;
-  if (envKey) {
+  if (envKey && envKeyEntry?.shared !== true) { // a shared name (GOOGLE_API_KEY) is read last, before the refusal below
     const credential: ConnectCredential = {
       vendor,
       authMode: "apiKey",
@@ -1242,7 +1242,7 @@ export async function resolveConnectBackend(
   } catch {
     // Best-effort fallback.
   }
-
+  if (envKey) return credentialResolution({ vendor, authMode: "apiKey", secret: new RedactedSecret(envKey, `${vendor}-apiKey-env`), source: "manual" }, "env"); // only a shared name is left here
   // Tier 5 — LOCAL keyless server (Ollama / LM Studio): no key is required. Resolve with a placeholder token
   // (the local server ignores it) so a running local model works with zero setup. A non-running
   // server surfaces at request time as a connection error, not here — resolution is credential-only.

@@ -129,7 +129,7 @@ Only the key variable changes:
 | --- | --- | --- |
 | OpenAI | `openai:gpt-4o-mini` | `OPENAI_API_KEY` |
 | Anthropic | `anthropic:claude-sonnet-4-6` | `ANTHROPIC_API_KEY` |
-| Google Gemini | `google:gemini-3.5-flash` | `GEMINI_API_KEY` (not `GOOGLE_API_KEY`) |
+| Google Gemini | `google:gemini-3.5-flash` | `GEMINI_API_KEY`, else `GOOGLE_API_KEY` |
 | Groq | `groq:openai/gpt-oss-120b` | `GROQ_API_KEY` |
 | OpenRouter | `openrouter:qwen/qwen3-coder` | `OPENROUTER_API_KEY` |
 | xAI | `xai:grok-4.3` | `XAI_API_KEY` |
