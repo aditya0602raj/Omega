@@ -5595,7 +5595,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const slashQuestionIdRef = useRef(slashQuestion?.id);
   slashQuestionIdRef.current = slashQuestion?.id;
 
-  const [earlyText] = useState(() => createEarlyText(() => dispatch({ type: "system", text: EARLY_TEXT_KEPT })));
+  const [earlyText] = useState(() => createEarlyText((draft, first) => {
+    const key = outgoingKeys.asks(expandPastePlaceholders(draft, composerDraft.pastes()).text); // one question for both
+    if (key || first) dispatch({ type: "system", text: key ? OUTGOING_KEY_HELD_LINE : EARLY_TEXT_KEPT });
+  }));
   const holdsEnter = useCallback((draft: string) => trustEnterHold.holds(draft) || (earlyText.holds(draft) && "line"), []);
   const stableComposerChange = useCallback((next: string) => {
     const live = liveSlashAnswer();

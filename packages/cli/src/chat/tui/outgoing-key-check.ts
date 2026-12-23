@@ -11,15 +11,27 @@ export interface OutgoingKeyCheck {
    * a known key shape is sent; the same text sent again is the user's yes, and any other text starts over.
    */
   holds(text: string): boolean;
+  /**
+   * The same question, put by a check that holds this Enter anyway: true when the person has to be asked about `text`
+   * now. The next Enter then sends it, so nobody is asked twice about one message.
+   */
+  asks(text: string): boolean;
 }
 
 export function createOutgoingKeyCheck(): OutgoingKeyCheck {
   let asked: string | undefined;
   return {
     holds: (text) => {
-      const ask = asked !== text && secretValueShape(text) !== undefined;
-      asked = ask ? text : undefined;
+      const message = text.trim();
+      const ask = asked !== message && secretValueShape(message) !== undefined;
+      asked = ask ? message : undefined;
       return ask;
+    },
+    asks: (text) => {
+      const message = text.trim();
+      if (asked === message) return false;
+      asked = secretValueShape(message) === undefined ? undefined : message;
+      return asked !== undefined;
     },
   };
 }

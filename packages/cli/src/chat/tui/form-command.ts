@@ -272,8 +272,8 @@ export interface EarlyText {
   readonly holds: (draft: string) => boolean;
 }
 
-/** `onKept` runs when Enter did not send, once for all of them in that time. */
-export function createEarlyText(onKept: () => void): EarlyText {
+/** `onKept` runs when Enter did not send `draft`. `first`: nothing was said about it yet in that time. */
+export function createEarlyText(onKept: (draft: string, first: boolean) => void): EarlyText {
   const clock = createReadingClock(CONSENT_SHORTCUT_ARM_MS);
   let waits = false; // the command is one of those after which it goes on
   let replaying = false; // `kept` runs
@@ -311,7 +311,7 @@ export function createEarlyText(onKept: () => void): EarlyText {
         setImmediate(() => {
           early = false; // another Enter of the same read does not send it either
         });
-      if (!told || !now) onKept();
+      onKept(draft, !told || !now);
       told = true;
       return true;
     },

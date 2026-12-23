@@ -10,6 +10,9 @@ import {
 } from "./outgoing-key-check.js";
 import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
 import type { TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const KEY = "sk-proj-" + "FAKE0123456789abcdefABCDEF0123456789";
 const { render, cleanup } = createTrackedInkRenderer();
@@ -70,6 +73,31 @@ describe("a message with a key in it", () => {
     await vi.waitFor(() => expect(sent).toEqual([`connect ${KEY} please`]));
     await vi.waitFor(() => expect(frame()).toContain("connect [redacted] please"));
     expect(frame()).not.toContain(KEY);
+  });
+
+  it("is one question when the message was also begun right after a command", async () => {
+    const { sent, view, frame } = chat();
+    const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    await vi.waitFor(() => expect(frame()).toContain("type a task"));
+    view.stdin.write("/setup\r");
+    await pause(250);
+    for (const letter of "say what is wrong with ") {
+      view.stdin.write(letter);
+      await pause(20);
+    }
+    await pause(1_000);
+    view.stdin.write(KEY);
+    await vi.waitFor(() => expect(frame()).toContain(KEY.slice(-6)));
+    await settle();
+    view.stdin.write("\r");
+    await vi.waitFor(() =>
+      expect(frame()).toContain("Not sent: this message has what looks like an API key"),
+    );
+    await pause(100);
+    expect(sent).toEqual([]);
+    expect(frame()).not.toContain("this was typed right after the command");
+    view.stdin.write("\r"); // at once, or behind the command while it still runs
+    await vi.waitFor(() => expect(frame()).toContain("say what is wrong with [redacted]"));
   });
 
   it("stays in the message box when it was typed while the chat started and another message came after it", async () => {

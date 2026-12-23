@@ -352,6 +352,8 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
         return marked;
       }
       // The terminal's answer about paste markers is never inside a paste.
+      const name = pasting ? null : /^\u001b\[>[0-9;]*c/.exec(read);
+      if (name !== null) options.onAttributes?.(name[0]);
       const raw = pasting ? read : markers.read(read);
       if (raw === undefined) {
         return undefined;

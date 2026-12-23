@@ -17,6 +17,9 @@ import {
 import { CHAT_TRANSCRIPT_METADATA_KEY } from "../session-controls.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const SKEPTIC = {
   content:

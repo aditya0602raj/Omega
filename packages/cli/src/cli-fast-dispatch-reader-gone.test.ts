@@ -1,5 +1,8 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { tryRunFastCommand } from "./cli-fast-dispatch.js";
+import { useOwnOmegaHome } from "./chat/own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 type ErrorListener = (error: NodeJS.ErrnoException) => void;
 

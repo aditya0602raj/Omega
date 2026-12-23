@@ -10,10 +10,10 @@ import { TERMINAL_REPLY_WINDOW_MS } from "./terminal-input.js";
  */
 
 const ESC = "\u001b";
-/** An answer from its first character on: `ESC [ ?` or `ESC [ >`, numbers, `c`. */
-const ANSWER = /^\u001b\[[?>][0-9;]*c/;
+/** An answer from its first character on: `ESC [ ?` or `ESC [ >`, numbers, `c`, or `$y` for the state of a mode. */
+const ANSWER = /^\u001b\[[?>][0-9;]*(?:c|\$y)/;
 /** The first part of one. No key starts with `ESC [ ?` or `ESC [ >`; `ESC` is a key, and `ESC [` is Alt+[. */
-const FIRST_PART = /^\u001b(?:\[(?:[?>][0-9;]*)?)?$/;
+const FIRST_PART = /^\u001b(?:\[(?:[?>][0-9;]*\$?)?)?$/;
 /** A first part longer than `ESC [` is no key. */
 const isNoKey = (firstPart: string): boolean => firstPart.length > 2;
 /** Longer than any answer (xterm's, the longest known, has 36 characters). */

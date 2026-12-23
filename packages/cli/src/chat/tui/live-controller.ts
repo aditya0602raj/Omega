@@ -16270,13 +16270,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       stopped = true; mentionSandboxWired();
       countStoppedTurnCalls();
       controlPrompts.close();
-      if (modelTurnActive) {
-        // Closing mid-turn keeps the reply so far, as Esc does, unless the turn already joined its answer to history.
-        if (turnAcc.length > 0 && !candidateResolutionStreamBoundaryActive && history.at(-1)?.role !== "assistant") {
-          appendHistory({ role: "assistant", content: turnAcc }, { role: "system", content: "[the assistant reply above was cut off — the chat closed before it finished]" });
-        }
-        checkpointUsageFn();
-      }
       rollbackActiveAutomaticFailover(false);
       settleOutstandingForegroundToolCalls(
         "Tool was cancelled because the chat session stopped.",
