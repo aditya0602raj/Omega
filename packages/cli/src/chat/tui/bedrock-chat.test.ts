@@ -207,6 +207,7 @@ describe("what a Bedrock chat sends again", { timeout: 60_000 }, () => {
       });
     }
     for (const reply of ["end after text", "drop after text", "drop after stop"] as const) {
+      if (surface === "full screen" && reply === "drop after text") continue; // replaced once: the test below
       it(`${surface}: ${reply} is sent once, whatever the retry count`, async () => {
         const chat = world(reply, "whole");
         const shown = await ask(chat, "2");
@@ -215,6 +216,13 @@ describe("what a Bedrock chat sends again", { timeout: 60_000 }, () => {
       });
     }
   }
+  it("full screen: an answer that drops after some text is replaced by one new answer", async () => {
+    const chat = world("drop after text", "whole");
+    const screen = await chat.fullScreen(bedrock(MODEL, "--max-retries", "2"));
+    await screen.turn("hello");
+    expect(screen.said()).toContain("All of it.");
+    expect(chat.sent).toEqual([MODEL, MODEL]);
+  });
   it("the backend adds no resend of its own with --max-retries 0", async () => {
     const chat = world(500);
     const args = bedrock(MODEL, "--max-retries", "0");
