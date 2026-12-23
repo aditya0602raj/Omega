@@ -2274,7 +2274,7 @@ async function runChatCommand(
   // follow-up line is folded as a course-correction over the preserved (partial) work, not a cold-start prompt.
   // Undefined except in the one turn immediately after an interrupt. See chat-steering.ts.
   let steerContext: SteerContext | undefined;
-  let oneShotFailed = false; let answerCheckFailed = false; const leftOutLimitNote = createLeftOutOutputLimitNote(args, io.env ?? process.env, { oneShot }); const sayLeftOutLimit = (): void => { const note = leftOutLimitNote(activeProvider); if (note !== undefined) process.stderr.write(`omega chat: ${note}\n`); }; // stderr also under --json, before the turn draws
+  let oneShotFailed = false; const leftOutLimitNote = createLeftOutOutputLimitNote(args, io.env ?? process.env, { oneShot }); const sayLeftOutLimit = (): void => { const note = leftOutLimitNote(activeProvider); if (note !== undefined) process.stderr.write(`omega chat: ${note}\n`); }; // stderr also under --json, before the turn draws
   let hardBudgetExitCode: number | undefined;
   let structuredIoExitCode: number | undefined;
   let lastTurnFailed = false;
@@ -2951,7 +2951,7 @@ async function runChatCommand(
       if (json && eventsOutput === undefined) legacyTurnAwaitingRecord = { turn, line, sessionId: liveSessionId };
       // Core runs a contract verifier only when no other completion gate is set, so the claimed-file
       // check below steps aside for a one-shot run that opted into the verifier.
-      const headlessContractVerifier: ReturnType<typeof chatHeadlessContractVerifierOption> = oneShot ? chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, effectiveEnv), explicitlyOff: isChatContractVerifierExplicitlyOff(args, effectiveEnv), verifyGateSetting, verifyMode: verifyTreeController.getMode(), env: effectiveEnv, provider: activeProvider, workspaceRoot }) : {};
+      const headlessContractVerifier: ReturnType<typeof chatHeadlessContractVerifierOption> = oneShot ? chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, effectiveEnv), explicitlyOff: isChatContractVerifierExplicitlyOff(args, effectiveEnv), verifyGateSetting, verifyMode: verifyTreeController.getMode(), env: effectiveEnv, provider: activeProvider, workspaceRoot, checkLastRepair: resolveChatMaxRetries(cfgArgs, effectiveEnv) !== 0 && commandAsksForContractCheck(args, effectiveEnv) }) : {};
       const contractCheckWatch = createContractCheckWatch({ gateOff: oneShot && verifyGateSetting === "off" && resolveChatContractVerifierSetting(args, effectiveEnv) === "on" }); turnRuntime = await runChatCommandTurnRuntime({
         run: async (hooks) => {
           repeatedCall = createRepeatedCallStop(io.env ?? process.env); let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
@@ -3602,11 +3602,11 @@ async function runChatCommand(
     }
     // The same one-line caveat the TUI shows beside an answer the interactive verifier delivered
     // but could not confirm (interactive-verification.ts). The transcript keeps it beside the answer (answer-caveat.ts).
-    const verificationCaveat = json ? undefined : formatVerificationCaveat(run); const contractFailure = contractVerificationFailure(run); if (contractFailure !== undefined) answerCheckFailed = true; // the answer stands, the exit code says the check failed
+    const verificationCaveat = json ? undefined : formatVerificationCaveat(run); const contractFailure = contractVerificationFailure(run); // the answer stands, so stderr says it and the exit code does not
     if (verificationCaveat !== undefined) {
       writeOut(io, `${verificationCaveat}\n`);
     }
-    if (!json && contractFailure !== undefined) writeOut(io, `\n${contractFailure}\n`); const misleading = !json && oneShot ? misleadingCheckLine(verifyTreeReceipt) : undefined; if (misleading !== undefined) writeOut(io, `  ${misleading}\n`); if (!json && !oneShot && verifyTreeReceipt !== undefined && verifyTreeReceipt.verdict !== "skipped") {
+    if (contractFailure !== undefined) process.stderr.write(contractFailure); const misleading = !json && oneShot ? misleadingCheckLine(verifyTreeReceipt) : undefined; if (misleading !== undefined) process.stderr.write(`omega chat: ${misleading}\n`); if (!json && !oneShot && verifyTreeReceipt !== undefined && verifyTreeReceipt.verdict !== "skipped") {
       const verifyLine = verifyTreeReceiptLineForChat(verifyTreeReceipt, showDebugReceiptLines(), verificationCaveat !== undefined); if (verifyLine !== undefined) writeOut(io, `  ${verifyLine}\n`); const testFilesLine = changedTestFilesLine(verifyTreeReceipt, showDebugReceiptLines(), verificationCaveat !== undefined); if (testFilesLine !== undefined) writeOut(io, `  ${testFilesLine}\n`);
     }
     if (!json && !oneShot && capturedEpisode.dreamNotice !== undefined) {
@@ -3694,7 +3694,7 @@ async function runChatCommand(
     renderPostTurnActions(io, { json, isTty });
     if (eventStream !== undefined) {
       eventStream.turn(settledTurn.usage, turnCostUsd);
-      eventStream.finish(contractFailure === undefined ? "completed" : "failed", content, contractFailure, undefined, structuredOutputReceipt);
+      eventStream.finish("completed", content, undefined, undefined, structuredOutputReceipt);
       eventStream = undefined;
     }
     notifyLine({
@@ -3836,7 +3836,7 @@ async function runChatCommand(
   if (hardBudgetExitCode !== undefined) return hardBudgetExitCode;
   if (structuredIoExitCode !== undefined) return structuredIoExitCode;
   const headlessTurnFailed = !isTty && lastTurnFailed && (json || !explicitExit);
-  return oneShotFailed || pipedCommandFailed || headlessTurnFailed || answerCheckFailed || pipedTurnsFailTheCommand({ failed: failedPipedTurns.length, answered: turnsAnswered, json }) ? 1 : 0;
+  return oneShotFailed || pipedCommandFailed || headlessTurnFailed || pipedTurnsFailTheCommand({ failed: failedPipedTurns.length, answered: turnsAnswered, json }) ? 1 : 0;
 }
 
 /**
@@ -3938,7 +3938,7 @@ import { chatHeadlessVerifyGateOption, chatVerifyGateLaunchError, chatVerifyGate
 import { EpistemicLedger, PidBudgetController, WorkspaceTransactionManager, createWorkspaceSnapshotTool, resolvePidBudgetControllerOptionsFromEnv, type ClthFusionTelemetry, type ToolDefinition } from "@omega/core";
 import { failedPipedTurnsLine, pipedTurnsFailTheCommand } from "./chat-command/piped-turn-status.js"; import { chatPromptCacheOptions } from "./chat/prompt-cache-options.js";
 import { countsAsReadOnlyTool } from "./chat/approval-tool-source.js";
-import { contractCheckLaunchNotice, createContractCheckWatch } from "./chat/contract-check-notice.js"; import { CHAT_CONTRACT_VERIFIER_ENV, chatHeadlessContractVerifierOption, isChatContractVerifierExplicitlyOff, parseContractVerifierLaunchArgs, resolveChatContractVerifierSetting } from "./chat/headless-contract-verifier.js";
+import { contractCheckLaunchNotice, createContractCheckWatch } from "./chat/contract-check-notice.js"; import { CHAT_CONTRACT_VERIFIER_ENV, chatHeadlessContractVerifierOption, commandAsksForContractCheck, isChatContractVerifierExplicitlyOff, parseContractVerifierLaunchArgs, resolveChatContractVerifierSetting } from "./chat/headless-contract-verifier.js";
 import { executeClthFusionPhase2 } from "./chat/clth-fusion-runner.js";
 import { withChatUserBrain, withChatUserMemory } from "./chat/chat-user-memory.js";
 import { chatLivingTenant, createLivingMemoryCoordinator, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "./chat/living-memory-bridge.js";

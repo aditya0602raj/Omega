@@ -1595,6 +1595,8 @@ export interface OmegaRuntimeRunOptions {
     readonly graderPaths?: readonly string[];
     readonly allowShellProbes?: boolean;
     readonly maxRepairCycles?: number;
+    /** Check the last repair too, when it called tools. It is never sent back again. @default true */
+    readonly checkLastRepair?: boolean;
     readonly maxTurns?: number;
     readonly maxOutputTokens?: number;
     readonly timeoutMs?: number;
@@ -5712,7 +5714,7 @@ export class OmegaRuntime {
         const contractRemainingWallMs = pidBudgetController?.remainingDeadlineMs();
         const contractRepairLeft = contractVerifyCycles < (contractVerifier?.maxRepairCycles ?? 2); const contractVerifyMayRun = // the last repair is checked too, but not sent back
           contractVerifier !== undefined &&
-          (contractRepairLeft || workedSinceFailedCheck(contractFinding, toolResults.length)) &&
+          (contractRepairLeft || (contractVerifier.checkLastRepair !== false && workedSinceFailedCheck(contractFinding, toolResults.length))) &&
           (contractRemainingWallMs === undefined || contractRemainingWallMs >= 25_000) &&
           completionGate === undefined &&
           completionAuditPending.length === 0 &&
