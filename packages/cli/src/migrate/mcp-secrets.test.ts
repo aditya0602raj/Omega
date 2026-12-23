@@ -438,7 +438,7 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
       await migrateCommand(args, {
         stdout: { write },
         stderr: { write },
-        env: { HOME: home },
+        env: { HOME: home, OMEGA_HOME: path.join(home, ".omega") },
         workspaceRoot: workspace,
       }),
     ).toBe(0);
