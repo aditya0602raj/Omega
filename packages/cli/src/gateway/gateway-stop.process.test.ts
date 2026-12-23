@@ -320,6 +320,11 @@ async function startWorld(mcp?: "deaf" | "silent") {
       return {
         output: () => output,
         kill: (name: NodeJS.Signals) => bot.kill(name),
+        /** As when its terminal is closed: what it writes from now on fails. */
+        closeOutput: () => {
+          bot.stdout!.destroy();
+          bot.stderr!.destroy();
+        },
         /** The exit, or "still running" once the bound passed. */
         async exit(boundMs = EXIT_BOUND_MS) {
           let timer: NodeJS.Timeout | undefined;
@@ -445,6 +450,24 @@ describe("omega gateway on SIGTERM, SIGINT and SIGHUP", () => {
       await w.until("the stopping line", () => bot.output().includes("Signal again"));
       bot.kill(signals[1]);
       await new Promise((done) => setTimeout(done, 300));
+      w.model.waiting.shift()!();
+      expect(await bot.exit()).toEqual({ code: 0, signal: null });
+      expect(w.sent).toEqual(["re:one"]);
+      expect(w.pending).toEqual([]);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "lets the running message finish when its closed terminal takes no more output",
+    { timeout: 120_000 },
+    async () => {
+      const w = (world = await startWorld());
+      w.message(1, "one");
+      const bot = await w.start();
+      await w.until("the model call", () => w.asked.length === 1);
+      bot.closeOutput();
+      bot.kill("SIGHUP");
+      await new Promise((done) => setTimeout(done, 1_000)); // its first line about the stop has failed
       w.model.waiting.shift()!();
       expect(await bot.exit()).toEqual({ code: 0, signal: null });
       expect(w.sent).toEqual(["re:one"]);

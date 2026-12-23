@@ -23,8 +23,8 @@
       "packages/gateway/src/adapters/slack.ts:31-46": [{ "text": "export function verifySlackSignature(secret: string, rawBody: string, header: HeaderAccessor, now: number = Date.now()): boolean {", "sha": "ffc58dc7548b" }],
       "packages/gateway/src/runner.ts:144": [{ "text": "const authorize = options.authorize ?? (() => false);", "sha": "5d0b717f13b3" }],
       "packages/gateway/src/runner.ts:237-289": [{ "text": "if (event.messageId !== undefined) {", "sha": "80b4f0ebc70e" }],
-      "packages/gateway/src/webhook-registry.ts:229-232": [{ "text": "platform: entry.platform,", "sha": "f8837c3353b8" }],
-      "packages/gateway/src/webhook-registry.ts:274-330": [{ "text": "if (result.delivered === false) {", "sha": "db13c851d769" }]
+      "packages/gateway/src/webhook-registry.ts:233-236": [{ "text": "platform: entry.platform,", "sha": "f8837c3353b8" }],
+      "packages/gateway/src/webhook-registry.ts:279-336": [{ "text": "if (result.delivered === false) {", "sha": "ff837aaf64bd" }]
     }
   }
 }

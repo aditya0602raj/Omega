@@ -284,7 +284,7 @@ export function webhookServer(webhooks: GatewayWebhookRegistry): Server {
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/webhook-registry.ts:283-290` and `verifyHmacSignature` (`packages/gateway/src/signature.ts:46-65`).
+`packages/gateway/src/webhook-registry.ts:289-296` and `verifyHmacSignature` (`packages/gateway/src/signature.ts:46-65`).
 
 </details>
 
@@ -334,7 +334,7 @@ export function webhooksFor(runner: GatewayRunner) {
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/webhook-registry.ts:275-282`.
+`packages/gateway/src/webhook-registry.ts:280-288`.
 
 </details>
 
@@ -355,7 +355,7 @@ export function webhooksFor(runner: GatewayRunner) {
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/webhook-registry.ts:301-306` and the echo decoder (`packages/gateway/src/adapters/echo.ts:33-53`).
+`packages/gateway/src/webhook-registry.ts:307-312` and the echo decoder (`packages/gateway/src/adapters/echo.ts:33-53`).
 
 </details>
 
@@ -376,7 +376,7 @@ export function webhooksFor(runner: GatewayRunner) {
 
 <details><summary>Source</summary>
 
-The runner denies a sender `authorize` refuses (`packages/gateway/src/runner.ts:266-268`), and the registry answers `200`, or `202` for a platform with an adapter (`packages/gateway/src/webhook-registry.ts:239-257`).
+The runner denies a sender `authorize` refuses (`packages/gateway/src/runner.ts:266-268`), and the registry answers `200`, or `202` for a platform with an adapter (`packages/gateway/src/webhook-registry.ts:243-261`).
 
 </details>
 

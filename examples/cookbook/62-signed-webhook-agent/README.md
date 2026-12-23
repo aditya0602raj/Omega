@@ -154,7 +154,7 @@ export function createGateway({ brain, secret = DEMO_SECRET, allowed = ALLOWED_U
 
 <details><summary>Source</summary>
 
-Deny by default (`packages/gateway/src/runner.ts:144`); dedupe, then `authorize`, then the turn (`packages/gateway/src/runner.ts:233-271`); one turn at a time per session (`packages/gateway/src/runner.ts:281-284`); `onEvent` errors swallowed (`packages/gateway/src/runner.ts:147`). The echo decoder (`packages/gateway/src/adapters/echo.ts:33-53`); the default verifier (`packages/gateway/src/webhook-registry.ts:284-287`, `packages/gateway/src/signature.ts:46-65`).
+Deny by default (`packages/gateway/src/runner.ts:144`); dedupe, then `authorize`, then the turn (`packages/gateway/src/runner.ts:233-271`); one turn at a time per session (`packages/gateway/src/runner.ts:281-284`); `onEvent` errors swallowed (`packages/gateway/src/runner.ts:147`). The echo decoder (`packages/gateway/src/adapters/echo.ts:33-53`); the default verifier (`packages/gateway/src/webhook-registry.ts:290-293`, `packages/gateway/src/signature.ts:46-65`).
 
 </details>
 
@@ -206,7 +206,7 @@ No command in the open-source CLI serves this endpoint: you host it, as here. Th
 
 <details><summary>Source</summary>
 
-Every outcome of `handle` (`packages/gateway/src/webhook-registry.ts:274-329`); the 503 for an empty secret (`packages/gateway/src/webhook-registry.ts:279-282`); the callbacks that reject `handle` (`packages/gateway/src/webhook-registry.ts:11-16`, `packages/gateway/src/runner.ts:82-88`). `omega gateway` accepts only `--platform telegram` (`packages/cli/src/gateway/gateway-config.ts:41-43`), and the hosted gateway needs a hosted Omega server (`packages/gateway/package.json:7`).
+Every outcome of `handle` (`packages/gateway/src/webhook-registry.ts:279-335`); the 503 for an empty secret (`packages/gateway/src/webhook-registry.ts:284-288`); the callbacks that reject `handle` (`packages/gateway/src/webhook-registry.ts:11-16`, `packages/gateway/src/runner.ts:82-88`). `omega gateway` accepts only `--platform telegram` (`packages/cli/src/gateway/gateway-config.ts:41-43`), and the hosted gateway needs a hosted Omega server (`packages/gateway/package.json:7`).
 
 </details>
 
@@ -245,7 +245,7 @@ export async function post(url, rawBody, { sign = signTimestampedRequest(DEMO_SE
 
 <details><summary>Source</summary>
 
-The body-only scheme (`packages/gateway/src/signature.ts:43-44`); only a string `messageId` is kept (`packages/gateway/src/adapters/echo.ts:51`); the 4096-id ring (`packages/gateway/src/runner.ts:21`, `packages/gateway/src/runner.ts:151-158`) and its key (`packages/gateway/src/runner.ts:240-242`); `register` replaces an entry (`packages/gateway/src/webhook-registry.ts:246-248`).
+The body-only scheme (`packages/gateway/src/signature.ts:43-44`); only a string `messageId` is kept (`packages/gateway/src/adapters/echo.ts:51`); the 4096-id ring (`packages/gateway/src/runner.ts:21`, `packages/gateway/src/runner.ts:151-158`) and its key (`packages/gateway/src/runner.ts:240-242`); `register` replaces an entry (`packages/gateway/src/webhook-registry.ts:250-252`).
 
 </details>
 

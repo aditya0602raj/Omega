@@ -34,7 +34,7 @@
       "packages/gateway/src/runner.ts:264": [{ "text": "accountId = decision.accountId;", "sha": "ed03419c1156" }],
       "packages/gateway/src/runner.ts:279": [{ "text": "try { opts?.onAdmitted?.(); } catch { /* a caller hook must not break the turn */ }", "sha": "f2e514928af5" }],
       "packages/gateway/src/signature.ts:88-102": [{ "text": "export function verifySecretToken(secret: string, provided: string | undefined): boolean {", "sha": "a118cb6490e0" }],
-      "packages/gateway/src/webhook-registry.ts:205-215": [{ "text": "} else {", "sha": "759232380ae1" }]
+      "packages/gateway/src/webhook-registry.ts:209-219": [{ "text": "} else {", "sha": "759232380ae1" }]
     }
   }
 }

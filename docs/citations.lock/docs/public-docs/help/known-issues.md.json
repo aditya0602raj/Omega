@@ -215,7 +215,7 @@
       "packages/core/src/workflow.ts:2721-2726": [{ "text": "// A guardrail block is a refusal, not an answer: the next step must not run on it. Throwing fails", "sha": "308c0d4c557a" }],
       "packages/core/src/workflow.ts:3611-3650": [{ "text": "/**", "sha": "bee6c251c1c4" }],
       "packages/gateway/src/webhook-registry.ts:143-144": [{ "text": "/** Handle a GET verification handshake (WhatsApp/Meta). Returns 404/400 when the platform has none. */", "sha": "7c40a5683811" }],
-      "packages/gateway/src/webhook-registry.ts:229-232": [{ "text": "platform: entry.platform,", "sha": "f8837c3353b8" }],
+      "packages/gateway/src/webhook-registry.ts:233-236": [{ "text": "platform: entry.platform,", "sha": "f8837c3353b8" }],
       "packages/memory/src/backends/memory-pgvector.ts:437-448": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "30a0ac2b6bc0" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:292-298": [{ "text": "/** The identical retrieval law, over records that happen to live in SQLite — the same body as the", "sha": "7332cc3fa8bb" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:317-337": [{ "text": "private async loadAll(): Promise<MemoryRecord[]> {", "sha": "ab8f0ce93057" }],

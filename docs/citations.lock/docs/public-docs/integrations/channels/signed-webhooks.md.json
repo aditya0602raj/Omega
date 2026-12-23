@@ -16,11 +16,11 @@
       "packages/gateway/src/signature.ts:60-64": [{ "text": "try {", "sha": "190326bf1096" }],
       "packages/gateway/src/webhook-registry.ts:117-119": [{ "text": "", "sha": "a7227bb8d879" }],
       "packages/gateway/src/webhook-registry.ts:14-16": [{ "text": "* becomes the runner's error reply. It does NOT catch everything: errors thrown by the platform's `verify` or", "sha": "2eb2dca44d98" }],
-      "packages/gateway/src/webhook-registry.ts:226-246": [{ "text": "if (result.delivered === false) {", "sha": "e24a0e2a7e41" }],
-      "packages/gateway/src/webhook-registry.ts:261-267": [{ "text": "if (adapter !== undefined && entry.ackFirst !== false) {", "sha": "b5f1883d0715" }],
-      "packages/gateway/src/webhook-registry.ts:274-329": [{ "text": "if (result.delivered === false) {", "sha": "ef2c80ac023e" }],
+      "packages/gateway/src/webhook-registry.ts:230-250": [{ "text": "if (result.delivered === false) {", "sha": "e24a0e2a7e41" }],
+      "packages/gateway/src/webhook-registry.ts:265-271": [{ "text": "if (adapter !== undefined && entry.ackFirst !== false) {", "sha": "c3c336a68d08" }],
+      "packages/gateway/src/webhook-registry.ts:279-335": [{ "text": "if (result.delivered === false) {", "sha": "caaeac0da1bd" }],
       "packages/gateway/src/webhook-registry.ts:33-95": [{ "text": "", "sha": "7fb4a8d7efcc" }],
-      "packages/gateway/src/webhook-registry.ts:331-345": [{ "text": "}", "sha": "585cfdd37e1d" }]
+      "packages/gateway/src/webhook-registry.ts:337-351": [{ "text": "}", "sha": "585cfdd37e1d" }]
     }
   }
 }

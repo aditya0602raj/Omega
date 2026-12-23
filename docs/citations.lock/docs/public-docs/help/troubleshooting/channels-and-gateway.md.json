@@ -26,10 +26,10 @@
       "packages/gateway/src/runner.ts:202-217": [{ "text": "// Dedupe FIRST so a provider retry never re-runs a turn OR re-issues a pairing code. The key is scoped", "sha": "b699f1e52192" }],
       "packages/gateway/src/runner.ts:235-237": [{ "text": "if (!(await authorize(event.source))) {", "sha": "d2caff46630f" }],
       "packages/gateway/src/signature.ts:46-65": [{ "text": "export function verifyHmacSignature(secret: string, rawBody: string | Uint8Array, signatureHeader: string | undefined): boolean {", "sha": "7059868a796e" }],
-      "packages/gateway/src/webhook-registry.ts:239-257": [{ "text": "event,", "sha": "ffabfc5301c3" }],
-      "packages/gateway/src/webhook-registry.ts:275-282": [{ "text": "return { status: 202, body: { ok: false, status: \"send_failed\", sessionKey: result.sessionKey, ...(result.deliveryError !== undefined ? { error: result.deliveryError } : {}) } };", "sha": "30e3960812d1" }],
-      "packages/gateway/src/webhook-registry.ts:283-290": [{ "text": "return { status: 200, body: { ok: true, status: \"duplicate\", sessionKey: result.sessionKey } };", "sha": "fb37bb9b9473" }],
-      "packages/gateway/src/webhook-registry.ts:301-306": [{ "text": "return [...entries.keys()];", "sha": "5103665b09df" }]
+      "packages/gateway/src/webhook-registry.ts:243-261": [{ "text": "event,", "sha": "ffabfc5301c3" }],
+      "packages/gateway/src/webhook-registry.ts:280-288": [{ "text": "return { status: 202, body: { ok: false, status: \"send_failed\", sessionKey: result.sessionKey, ...(result.deliveryError !== undefined ? { error: result.deliveryError } : {}) } };", "sha": "87e83a47fed1" }],
+      "packages/gateway/src/webhook-registry.ts:289-296": [{ "text": "return { status: 200, body: { ok: true, status: \"duplicate\", sessionKey: result.sessionKey } };", "sha": "fb37bb9b9473" }],
+      "packages/gateway/src/webhook-registry.ts:307-312": [{ "text": "return [...entries.keys()];", "sha": "5103665b09df" }]
     }
   }
 }

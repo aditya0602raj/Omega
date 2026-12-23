@@ -11,10 +11,10 @@
       "packages/gateway/src/signature.ts:43-44": [{ "text": "* @remarks Security: this checks integrity only. It carries no timestamp, so it does not stop a replay", "sha": "128a208e91e2" }],
       "packages/gateway/src/signature.ts:46-76": [{ "text": "export function verifyHmacSignature(secret: string, rawBody: string | Uint8Array, signatureHeader: string | undefined): boolean {", "sha": "e868fb117ff6" }],
       "packages/gateway/src/webhook-registry.ts:14-16": [{ "text": "* becomes the runner's error reply. It does NOT catch everything: errors thrown by the platform's `verify` or", "sha": "2eb2dca44d98" }],
-      "packages/gateway/src/webhook-registry.ts:249-257": [{ "text": "", "sha": "dc0181a79b55" }],
-      "packages/gateway/src/webhook-registry.ts:261-266": [{ "text": "if (adapter !== undefined && entry.ackFirst !== false) {", "sha": "676258b884ff" }],
-      "packages/gateway/src/webhook-registry.ts:274-329": [{ "text": "if (result.delivered === false) {", "sha": "ef2c80ac023e" }],
-      "packages/gateway/src/webhook-registry.ts:283-290": [{ "text": "return { status: 200, body: { ok: true, status: \"duplicate\", sessionKey: result.sessionKey } };", "sha": "fb37bb9b9473" }],
+      "packages/gateway/src/webhook-registry.ts:253-261": [{ "text": "", "sha": "dc0181a79b55" }],
+      "packages/gateway/src/webhook-registry.ts:265-270": [{ "text": "if (adapter !== undefined && entry.ackFirst !== false) {", "sha": "676258b884ff" }],
+      "packages/gateway/src/webhook-registry.ts:279-335": [{ "text": "if (result.delivered === false) {", "sha": "caaeac0da1bd" }],
+      "packages/gateway/src/webhook-registry.ts:289-296": [{ "text": "return { status: 200, body: { ok: true, status: \"duplicate\", sessionKey: result.sessionKey } };", "sha": "fb37bb9b9473" }],
       "packages/gateway/src/webhook-registry.ts:69": [{ "text": "* supplies its own — it receives the secret, the raw body, and a header accessor.", "sha": "800fa3d6c427" }]
     }
   }

@@ -33,7 +33,7 @@
       "packages/gateway/src/adapters/telegram.ts:68-71": [{ "text": "/** Verify Telegram's webhook secret-token header (its auth model — a shared token, not an HMAC). */", "sha": "3765f31eced3" }],
       "packages/gateway/src/adapters/telegram.ts:74-90": [{ "text": "export function buildSendMessageRequest(", "sha": "b29bc73de68c" }],
       "packages/gateway/src/runner.ts:230-276": [{ "text": "emit({ kind: \"received\", source: event.source });", "sha": "e287a087f47a" }, { "text": "emit({ kind: \"received\", source: event.source });", "sha": "e287a087f47a" }],
-      "packages/gateway/src/webhook-registry.ts:274-330": [{ "text": "if (result.delivered === false) {", "sha": "db13c851d769" }]
+      "packages/gateway/src/webhook-registry.ts:279-336": [{ "text": "if (result.delivered === false) {", "sha": "ff837aaf64bd" }]
     }
   }
 }
