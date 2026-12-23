@@ -63,14 +63,14 @@ export async function exportBackgroundWorktreePatch(input: {
     }
     // Patch text is kept byte for byte (a trimmed trailing blank context line corrupts the hunk), and any
     // git read that fails means no patch at all: the caller then keeps the checkout instead of deleting it.
-    const tracked = await gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "--ignore-submodules=none", "HEAD", "--"], GIT_DIFF_TIMEOUT_MS, [], false);
+    const tracked = await gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "--submodule=short", "--ignore-submodules=none", "HEAD", "--"], GIT_DIFF_TIMEOUT_MS, [], false);
     const untrackedList = await gitOutput(input.worktree.path, ["ls-files", "--others", "--exclude-standard", "-z"], GIT_METADATA_TIMEOUT_MS, [], false);
     if (tracked === undefined || untrackedList === undefined || /^[-+]Subproject commit /mu.test(tracked)) { // not what is inside it
       return undefined;
     }
     const untracked = untrackedList.split("\0").filter((file) => file.length > 0);
     const untrackedPatches = await Promise.all(untracked.map((file) =>
-      gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "--no-index", "--", "/dev/null", file], GIT_DIFF_TIMEOUT_MS, [1], false)
+      gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "--no-index", "--", "/dev/null", file], GIT_DIFF_TIMEOUT_MS, [1], false)
     ));
     if (untrackedPatches.some((patch) => patch === undefined)) {
       return undefined;

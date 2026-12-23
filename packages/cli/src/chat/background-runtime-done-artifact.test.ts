@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -222,8 +222,16 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     expect(git(workspaces[0]!, "show", `${branch}:new.txt`)).toBe("work");
   });
 
-  it("keeps the checkout of a cancelled lane that changed a submodule, which no patch can hold", async () => {
-    const { runtime, release, lane } = await coderLaneSummarizing(withQuietSubmodule);
+  it.each([
+    ["", ""],
+    [" with diff.submodule set to log", "diff.submodule=log"],
+    [" with diff.submodule set to diff", "diff.submodule=diff"],
+    [" with colors always on", "color.ui=always"],
+  ])("keeps the checkout of a cancelled lane that changed a submodule, which no patch can hold%s", async (_with, setting) => {
+    const { runtime, release, lane } = await coderLaneSummarizing((workspace) => {
+      withQuietSubmodule(workspace);
+      if (setting !== "") git(workspace, "config", ...setting.split("="));
+    });
     const checkout = lane.worktree!.path;
     changeSubmodule(checkout);
     await runtime.cancelBackgroundTask("bg-1", true);
@@ -231,5 +239,21 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     await Promise.allSettled(runtime.tasks.map((task) => task.promise));
     expect(existsSync(checkout)).toBe(true);
     expect(lane.worktree?.path).toBe(checkout);
+  });
+
+  it.skipIf(process.platform === "win32")("saves what a cancelled lane wrote, not what a text converter shows of it", async () => {
+    const { runtime, release, lane } = await coderLaneSummarizing((workspace) => {
+      writeFileSync(path.join(workspace, ".gitattributes"), "*.dat diff=short\n");
+      writeFileSync(path.join(workspace, "a.dat"), "one\n");
+      git(workspace, "add", "-A");
+      git(workspace, "commit", "-qm", "data");
+      git(workspace, "config", "diff.short.textconv", "head -c 1");
+    });
+    writeFileSync(path.join(lane.worktree!.path, "a.dat"), "one more\n");
+    await runtime.cancelBackgroundTask("bg-1", true);
+    release();
+    await Promise.allSettled(runtime.tasks.map((task) => task.promise));
+    expect(lane.recoveryPatch?.bytes).toBeGreaterThan(0);
+    expect(readFileSync(lane.recoveryPatch!.path, "utf8")).toContain("+one more\n");
   });
 });
