@@ -475,6 +475,10 @@ describe("a login menu that opened by itself", () => {
     ["behind the digit of another row", ["3", "sk-fake-0123456789"], false],
     ["without a digit", ["sk-fake-0123456789"], false],
     ["without a digit, in a menu that was asked for", ["sk-fake-0123456789"], true],
+    ["in two short reads", ["sk-fake-0", "123456789"], false],
+    ["in two short reads, in a menu that was asked for", ["sk-fake-0", "123456789"], true],
+    ["with a short end in its own read", ["sk-fake-0123456789", "abcdef"], true],
+    ["marked, in two short reads", ["\u001b[200~sk-fake-0", "123456789\u001b[201~"], true],
   ])("a long word pasted at the menu is not handed to the message box: %s", async (_name, reads, asked) => {
     const menu = open(asked ? {} : { openedItself: true });
     await pause(CONSENT_SHORTCUT_ARM_MS + 200);
@@ -483,6 +487,31 @@ describe("a login menu that opened by itself", () => {
     expect(menu.onChoose).not.toHaveBeenCalled();
     expect(menu.onStrayInput).not.toHaveBeenCalled();
     expect(menu.onKeyText).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["one read", ["fix the tests"], "fix the tests"],
+    ["two reads inside a word", ["fix the te", "sts of the parser"], "fix the tests of the parser"],
+    ["two reads and a letter", ["fix ", "th", "e"], "fix the"],
+  ])("a sentence that comes in pieces is kept whole: %s", async (_name, reads, text) => {
+    const menu = open({});
+    await pause(CONSENT_SHORTCUT_ARM_MS + 200);
+    for (const read of reads) { menu.stdin.write(read); await pause(20); }
+    menu.stdin.write("\r");
+    await vi.waitFor(() => expect(menu.lastFrame()).toContain("Enter did not choose"));
+    expect(menu.onChoose).not.toHaveBeenCalled();
+    expect(menu.onStrayInput.mock.calls.map(([part]) => part as string).join("")).toBe(text);
+  });
+
+  it.each([
+    ["text", ["fix the te"], "fix the te"],
+    ["a word that may be a key", ["sk-fake-0", "123456789"], ""],
+  ])("what still waits when the menu goes away is kept only when it is text: %s", async (_name, reads, text) => {
+    const menu = open({});
+    await pause(CONSENT_SHORTCUT_ARM_MS + 200);
+    for (const read of reads) { menu.stdin.write(read); await pause(20); }
+    menu.unmount();
+    expect(menu.onStrayInput.mock.calls.map(([part]) => part as string).join("")).toBe(text);
   });
 
   it("an Enter that text follows chooses nothing", async () => {
