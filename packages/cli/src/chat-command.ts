@@ -310,7 +310,7 @@ import { registerChatWorkflowRuntimeProvider } from "./chat/workflow-runtime-pro
 import { onPreviousDefault, wrapEachDefault } from "./chat/previous-default-model.js";
 import { isUnusedClaudeToken, type ConnectVendor } from "./connect/store.js";
 import { profileConnectStore } from "./chat/profiles.js";
-import { createChatToolRuntime } from "./chat/tool-runtime.js";
+import { createChatToolRuntime } from "./chat/tool-runtime.js"; import { fullAccessApprovesPageSave } from "./chat/fetched-page-save-consent.js";
 import { readUnconfinedAnswer } from "./chat/plugin-confinement.js";
 import { buildChatWorkflowRunInput } from "./chat/workflow-run-input.js";
 import { operatorRouteOptsIntoSignalRouting, organismSignalAutoRouteEnabled } from "./chat/organism-workflow-choice.js";
@@ -1050,7 +1050,7 @@ async function runChatCommand(
         provider: reasoningProvider,
         browserDismissConsent: ["1", "true", "yes", "on"].includes((io.env ?? process.env).OMEGA_BROWSER_DISMISS_CONSENT?.trim().toLowerCase() ?? ""),
         browserConfirm: () => (request) => requestChatConfirmation(promptIo, isTty && !json, request), // read when asked: the prompt is built after the runtime
-        getSessionSpend: () => sessionSpend,
+        pageSavePreapproved: (path) => fullAccessApprovesPageSave({ path, mode: operatorState.permissionMode, profile: promptIo.getPermissionProfile(), env: io.env ?? process.env }), getSessionSpend: () => sessionSpend,
         config,
         workspaceRoot,
         ...(pluginDirectories.length > 0 ? { pluginDirectories } : {}),

@@ -659,9 +659,9 @@ function makeChatApproveToolBase(
   /**
    * F3 — did the OPERATOR ask for task-tree orchestration on the current turn? Read per call (the
    * route is per turn). Absent ⇒ never, so every orchestration call asks (in plain words). See
-   * `taskTreeOrchestrationRequested` for what counts as asking.
+   * `turnAsksForOrchestration` for what counts as asking.
    */
-  orchestrationRequested?: () => boolean,
+  orchestrationRequested?: (request: ToolApprovalRequest) => boolean,
   /** The live roster offered on orchestration-script approval cards. */
   getOrchestrationRoster: () => readonly ChatSubAgentDescriptor[] = () => CHAT_SUBAGENTS,
   /** Optional observer invoked whenever `web_fetch` / `web_fetch_many` contacts or grants an egress host (AC3). */
@@ -856,7 +856,7 @@ function makeChatApproveToolBase(
     }
     if (isTaskTreeOrchestrationRequest(request)) {
       return approveTaskTreeOrchestration(request, io, isTty, sandbox, {
-        requested: !forcedAskByPolicy && lane === undefined && orchestrationRequested?.() === true,
+        requested: !forcedAskByPolicy && lane === undefined && orchestrationRequested?.(request) === true,
         trusted: trustAllowsAutoApprovals?.() === true,
         session: lane?.orchestration ?? foregroundOrchestration
       });
@@ -1253,13 +1253,13 @@ async function approveTerminalCommand(
   // mechanisms are scoped to the structured, no-shell-evaluation `terminal_exec` tool only.
   // Interpreter stdin payloads and outside-workspace path/symlink reads also withhold remembered grants
   // because prefix/exact-command matching never covers stdin contents or mutated symlinks.
-  if (honorRememberedApprovals && !hiddenInput && !stdinEscalated && !untrustedArtifactEscalated && outsidePath === undefined) {
-    const autoApprovalsAllowed = trustAllowsAutoApprovals?.() === true;
+  const remembersNothing = !honorRememberedApprovals || hiddenInput || stdinEscalated || untrustedArtifactEscalated || unresolved !== undefined || trustAllowsAutoApprovals?.() !== true;
+  if (!remembersNothing && outsidePath === undefined) {
     const approvedPrefix = canonicalArgv === undefined ? undefined
       : approvedCommandPrefixes().find((prefix) => commandMatchesApprovedPrefix(canonicalArgv, prefix));
     // A session grant, like a saved rule below, never covers a call the sandbox guard could not check in
     // advance: `/approve nice` must not let a later structured `nice sh -c <anything>` skip the card.
-    if (autoApprovalsAllowed && approvedPrefix !== undefined && unresolved === undefined) {
+    if (approvedPrefix !== undefined) {
       return {
         approved: true,
         reason: `Session approval matched '${approvedPrefix}' (risk ${level}${factor !== undefined ? `, ${factor}` : ""}).`,
@@ -1272,7 +1272,7 @@ async function approveTerminalCommand(
     // this branch, a destructive/opaque command shape refuses the skip right here (the command keeps
     // prompting even with a matching rule), the sandbox denylist/anti-leak still governs at execution time
     // (1B), and outside a trusted directory it is withheld entirely — a rule is not a free pass.
-    if (autoApprovalsAllowed && durableApprovalRules !== undefined && unresolved === undefined && !looksUnclassifiedDestructive(command) && !rateAskedLine(() => looksOpaqueOrEgressCapable(command))) {
+    if (durableApprovalRules !== undefined && !looksUnclassifiedDestructive(command) && !rateAskedLine(() => looksOpaqueOrEgressCapable(command))) {
       const rule = matchApprovalRule(durableApprovalRules(), command);
       if (rule !== undefined) {
         return {
@@ -1296,13 +1296,13 @@ async function approveTerminalCommand(
     // command (not a broad prefix) keeps the auto-approval as narrow as possible. Withheld entirely
     // when `addApprovedCommandPrefix` is undefined (the shell-like path) — nothing this approval
     // decides should land in the prefix list the structured tool consults.
-    ...(honorRememberedApprovals && addApprovedCommandPrefix !== undefined && confinedDelete === undefined && unfinished === undefined && !untrustedArtifactEscalated && !askEveryTime
+    ...(!remembersNothing && outsidePath === undefined && addApprovedCommandPrefix !== undefined
       ? { onApprovalScope: laneLocalApprovalGrant(() => addApprovedCommandPrefix(grantCommand)) }
       : {}),
-    // A confined delete, untrusted artifact execution, or shell-like call (where remembered grants are intentionally never honored)
-    // is once-or-deny: never advertise `2 session` / `3 always` choices that would silently no-op (SC-003). so is a
-    // command on a host that gives chat's shell no mount namespace, where session grants and saved rules are withheld.
-    ...(confinedDelete !== undefined || unfinished !== undefined || !honorRememberedApprovals || trifectaEgress || untrustedArtifactEscalated || askEveryTime ? { grants: [] } : {})
+    // The card offers only what will be honored (SC-003): a call no remembered approval covers is once-or-deny. A path outside the
+    // workspace is asked about again in the same session, so never `session`; `always` (the full-screen card matches the exact command)
+    // stays when the command spells every such path out, not with a cwd, stdin or a link on the way, which can lead elsewhere next time.
+    ...(remembersNothing ? { grants: [] } : outsidePath === undefined ? {} : { grants: cwd === undefined && stdin === undefined && outsideWorkspacePathForCommand(request, sandbox, io, true) === undefined ? ["always"] as const : [] })
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
   if (approved) { sayYes?.();
@@ -1782,28 +1782,28 @@ function isInsideDirectory(root: string, candidate: string): boolean {
 }
 
 function isSafeVirtualDevice(token: string): boolean {
-  return SAFE_VIRTUAL_DEVICE_PATHS.has(token) || token.startsWith("/dev/fd/");
+  return SAFE_VIRTUAL_DEVICE_PATHS.has(token) || (token.startsWith("/dev/fd/") && !token.includes("/.."));
 }
 
 function expandKnownHomeToken(token: string): string | undefined {
   const home = os.homedir();
   const omegaHome = process.env["OMEGA_HOME"]?.trim();
   if (token === "~" || token.startsWith("~/")) {
-    return home ? path.resolve(home, token.slice(2)) : undefined;
+    return home ? [home, token.slice(2)].join("/") : undefined;
   }
   if (token === "$HOME" || token.startsWith("$HOME/")) {
-    return home ? path.resolve(home, token.slice(6)) : undefined;
+    return home ? [home, token.slice(6)].join("/") : undefined;
   }
   if (token === "${HOME}" || token.startsWith("${HOME}/")) {
-    return home ? path.resolve(home, token.slice(8)) : undefined;
+    return home ? [home, token.slice(8)].join("/") : undefined;
   }
   if (token === "$OMEGA_HOME" || token.startsWith("$OMEGA_HOME/")) {
     const base = omegaHome && omegaHome.length > 0 ? omegaHome : (home ? path.join(home, ".omega") : undefined);
-    return base ? path.resolve(base, token.slice(12)) : undefined;
+    return base ? [base, token.slice(12)].join("/") : undefined;
   }
   if (token === "${OMEGA_HOME}" || token.startsWith("${OMEGA_HOME}/")) {
     const base = omegaHome && omegaHome.length > 0 ? omegaHome : (home ? path.join(home, ".omega") : undefined);
-    return base ? path.resolve(base, token.slice(14)) : undefined;
+    return base ? [base, token.slice(14)].join("/") : undefined;
   }
   return undefined;
 }
@@ -2117,8 +2117,8 @@ function checkTokenOutsideWorkspace(
   if (EXTERNAL_HOME_OR_VAULT_PREFIX.test(token)) {
     const expanded = expandKnownHomeToken(token);
     if (expanded !== undefined && canonicalRoot !== undefined) {
-      const real = tryRealpath(expanded) ?? expanded;
-      if (isInsideDirectory(canonicalRoot, real)) return undefined;
+      const real = tryRealpath(expanded) ?? path.resolve(expanded);
+      if (isInsideDirectory(canonicalRoot, real) && isInsideDirectory(canonicalRoot, pathAsWritten(process.cwd(), expanded).target)) return undefined;
     }
     return token;
   }
@@ -2129,8 +2129,9 @@ function checkTokenOutsideWorkspace(
     }
     const resolved = path.resolve(effectiveCwd, token);
     if (!isInsideDirectory(resolvedRoot, resolved)) return token;
-    const real = tryRealpath(resolved);
-    if (real !== undefined && !isInsideDirectory(canonicalRoot, real)) return `${token} -> ${real}`;
+    // A program follows the link before the `..`; the shell's own `cd` takes `link/..` away as text first. Both must stay inside.
+    for (const real of [tryRealpath(resolved) ?? canonicalRoot, pathAsWritten(effectiveCwd, token).target])
+      if (!isInsideDirectory(canonicalRoot, real)) return `${token} -> ${real}`;
     return undefined;
   }
   // 3. Absolute paths outside the workspace root (ignoring safe /dev/* virtual devices and non-path regex expressions).
@@ -2146,7 +2147,7 @@ function checkTokenOutsideWorkspace(
     }
     const resolved = path.resolve(token);
     const real = tryRealpath(resolved) ?? resolved;
-    if (!isInsideDirectory(canonicalRoot, real)) {
+    if (!isInsideDirectory(canonicalRoot, real) || !isInsideDirectory(canonicalRoot, pathAsWritten(resolved, token).target)) {
       return token;
     }
     return undefined;
@@ -2161,17 +2162,17 @@ function checkTokenOutsideWorkspace(
       }
       return undefined;
     }
-    // Handle dangling symlinks pointing outside the workspace.
-    try {
-      const stat = lstatSync(candidatePath);
-      if (stat.isSymbolicLink()) {
-        const linkTarget = path.resolve(path.dirname(candidatePath), readlinkSync(candidatePath));
-        if (!isInsideDirectory(canonicalRoot, linkTarget)) {
-          return `${token} -> ${linkTarget}`;
-        }
-      }
-    } catch {
-      // Path does not exist on disk (e.g. regex pattern or grep literal) — not a symlink escape.
+    // Nothing is there yet, but the name can still lead out of the workspace:
+    //  - a dangling link leads where it points;
+    //  - a new name under a link (`link/new`) is made in the folder the link points to.
+    // Following the names one by one finds both. A link that stays inside the workspace is no escape, and
+    // neither is a word that is no path at all (a regex, a grep literal): with no link on the way it stays
+    // under the working folder. A command that would make the file asks before it runs, not after, so what
+    // is not there now has to count, too. A name nobody can look at is taken as it is written.
+    // (`..` never reaches this step: step 2 above answers for every path that holds one.)
+    const { target } = pathAsWritten(effectiveCwd, token);
+    if (!isInsideDirectory(canonicalRoot, target)) {
+      return `${token} -> ${target}`;
     }
   }
   return undefined;
@@ -2186,14 +2187,14 @@ function checkTokenOutsideWorkspace(
 export function outsideWorkspacePathForCommand(
   request: ToolApprovalRequest,
   sandbox: LocalSandbox,
-  io: ChatCommandIo
+  io: ChatCommandIo, throughLinkOnly = false
 ): string | undefined {
-  return outsideWorkspacePathForWorkspace(request, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io));
+  return outsideWorkspacePathForWorkspace(request, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io), throughLinkOnly);
 }
 
 export function outsideWorkspacePathForWorkspace(
   request: ToolApprovalRequest,
-  workspaceRoot: string | undefined
+  workspaceRoot: string | undefined, /** Only a path that a link leads to. */ throughLinkOnly = false
 ): string | undefined {
   const resolvedRoot = workspaceRoot !== undefined ? path.resolve(workspaceRoot) : undefined;
   const canonicalRoot = resolvedRoot !== undefined ? (tryRealpath(resolvedRoot) ?? resolvedRoot) : undefined;
@@ -2223,7 +2224,7 @@ export function outsideWorkspacePathForWorkspace(
   for (const raw of rawCandidates) {
     for (const token of normalizeCandidatePathValues(raw)) {
       const outside = checkTokenOutsideWorkspace(token, resolvedRoot, canonicalRoot, effectiveCwd);
-      if (outside !== undefined) return outside;
+      if (outside !== undefined && (!throughLinkOnly || outside.includes(" -> ") || pathAsWritten(effectiveCwd ?? path.sep, expandKnownHomeToken(token) ?? token).throughLink)) return outside;
     }
   }
   return undefined;
@@ -2701,12 +2702,12 @@ function withRememberedNonShellScope<T extends Record<string, unknown>>(
   effectiveFactor: string | undefined,
   preview: string,
   sessionApprovedNonShellCommands?: Set<string>
-): T | (T & { readonly onApprovalScope: NonNullable<ChatConfirmRequest["onApprovalScope"]> }) {
+): T | (T & { readonly grants: readonly ["always"] }) | (T & { readonly onApprovalScope: NonNullable<ChatConfirmRequest["onApprovalScope"]> }) {
   const isDestructive = effectiveFactor === "destructive_tool" || effectiveLevel === "critical";
   const ownGrants = ownField(baseRuleFields, "grants");
   const grantsEmpty = Array.isArray(ownGrants) && ownGrants.length === 0;
   if (allowSessionHostGrant || highEntropy || isDestructive || sessionApprovedNonShellCommands === undefined || grantsEmpty) {
-    return baseRuleFields;
+    return isDestructive && ownGrants === undefined ? { ...baseRuleFields, grants: ["always"] as const } : baseRuleFields; // A destructive call asks again in the same session: never offer `session`.
   }
   return {
     ...baseRuleFields,
@@ -3560,4 +3561,38 @@ function windowsSlashes(token: string): string {
 /** `//server/share`, and the folders Git Bash shows at its root (`/c/Users`, `/tmp`), which Windows itself does not have. */
 function isWindowsRootedPath(token: string): boolean {
   return process.platform === "win32" && /^\/(?:\/[^/]|(?:[a-z]|bin|cygdrive|dev|etc|home|lib|mingw\d*|mnt|proc|sys|tmp|usr|var)(?:\/|$))/iu.test(token);
+}
+
+/**
+ * Where a path leads when it is read name by name, the way the system reads it: a link is followed before the `..` that
+ * comes after it (`link/../x` lies beside the link's target), while `path.resolve` takes `link/..` away as text.
+ * `throughLink`: a link stands on the way, so the same text can lead elsewhere next time. A name that cannot be looked at
+ * counts as one.
+ */
+function pathAsWritten(from: string, written: string): { readonly target: string; readonly throughLink: boolean } {
+  const names = (text: string): string[] => text.split(process.platform === "win32" ? /[\\/]/u : "/").reverse();
+  const whole = path.isAbsolute(written) ? written : [from, written].join("/");
+  let at = path.parse(whole).root;
+  const left = names(whole.slice(at.length));
+  let throughLink = false;
+  for (let links = 0, name = left.pop(); name !== undefined; name = left.pop()) {
+    if (name === "" || name === ".") continue;
+    if (name === "..") {
+      at = path.dirname(at);
+      continue;
+    }
+    at = path.join(at, name);
+    try {
+      if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink() !== true) continue;
+      const to = readlinkSync(at);
+      // macOS keeps /tmp, /var and /etc as links into /private.
+      if (tryRealpath(at) !== `/private${at}`) throughLink = true;
+      if (++links > 40) continue; // links that lead to each other
+      at = path.isAbsolute(to) ? path.parse(to).root : path.dirname(at);
+      left.push(...names(path.isAbsolute(to) ? to.slice(at.length) : to));
+    } catch {
+      throughLink = true;
+    }
+  }
+  return { target: at, throughLink };
 }
