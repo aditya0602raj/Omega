@@ -135,11 +135,10 @@ describe("a save that failed", () => {
       timeout: 20_000,
     });
     const disk = full();
-    window.controller.submit(texts[2]!);
+    // Until the turn is over: closed before that, the chat saves the answer as one that was cut off.
+    await window.ask(texts[2]!);
     await vi.waitFor(() => expect(printed(window.seen)).toContain("(ENOSPC)"), { timeout: 20_000 });
-    await vi.waitFor(() => expect(JSON.stringify(window.seen)).toContain("answer 2"), {
-      timeout: 20_000,
-    });
+    expect(JSON.stringify(window.seen)).toContain("answer 2");
     expect(savedTexts(workspace)).toEqual(texts.slice(0, 2));
     disk.mockRestore();
     await window.controller.shutdown?.();
