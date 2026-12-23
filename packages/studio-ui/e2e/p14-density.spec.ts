@@ -23,7 +23,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, Page } from "playwright";
 import { STUDIO_SELECTORS as S, showOptional, takenEdgeIds, toggleStepRaw, turnAction } from "../src/testing/page-objects.js";
-import { AT_REST_BUDGET, density, RUNNING_BUDGET, type Density } from "./density.js";
+import { AT_REST_BUDGET, CHATS_LIST_BUDGET, density, RUNNING_BUDGET, type Density } from "./density.js";
 import { e2eEngines, killAllDevServers, launchEngine, startDev, watchedContext, workspace, type DevServer, type EngineName, type WatchedContext } from "./harness.js";
 import { axeSerious, evidenceDir } from "./u2-support.js";
 
@@ -80,12 +80,14 @@ describe.each(e2eEngines())("P14 the density budget in %s (built omega dev; func
         return true;
       }, { width: size.width, workspace: state !== "home" });
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      const found = await density(page);
+      const found = await density(page, { chatsOpened: state === "conversations" });
       counts[state]![size.width] = found;
       // Compare lives in the Tests sheet (⋯ > Tests…, read-only at 390): no state at rest says it on the page itself.
       if (size.width === 390) expect(await page.locator("body").innerText(), `${state} at 390 says nothing of Compare at rest`).not.toMatch(/\bCompare\b/);
       await page.screenshot({ path: path.join(evidenceDir(), `p14-${engine}-${state}-${size.width}.png`) });
       expect(found.count, `${state} at ${size.width}: ${found.counted.join(", ")}`).toBeLessThanOrEqual(budget);
+      // The chats list the person opened (the state "conversations") is an area of its own, counted apart from the work.
+      expect(found.chats.length, `${state} at ${size.width}, the chats list: ${found.chats.join(", ")}`).toBeLessThanOrEqual(CHATS_LIST_BUDGET);
     }
     if (sizes.length > 1) {
       await page.setViewportSize({ ...SIZES[0] });

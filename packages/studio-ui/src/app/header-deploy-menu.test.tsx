@@ -234,29 +234,6 @@ describe("the Deploy menu inside an agent", () => {
     expect(q(`[data-testid="${menu}"]`)!.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("Help is the list's last item inside an agent, where the header's own button leaves the row", async () => {
-    use(["deployment:deploy"]);
-    const onHelp = vi.fn();
-    host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
-    await act(async () =>
-      root!.render(
-        <header className="header" data-testid="header" data-workspace="true">
-          <DeployAction />
-          <DeployMenu onHelp={onHelp} />
-        </header>,
-      ),
-    );
-    await openMenu();
-    const items = [...host.querySelectorAll(".header-deploy-menu-list button")];
-    expect(items.map(label).at(-1)).toBe("Help");
-    await act(async () => q('[data-testid="header-deploy-menu-help"]')!.click());
-    expect(onHelp).toHaveBeenCalledTimes(1);
-    expect(menuButton()!.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(menuButton());
-  });
-
   it("Escape closes the list and gives focus back to the menu button; a click outside closes it too", async () => {
     use(["deployment:deploy"]);
     await header();
@@ -328,16 +305,11 @@ describe("the stylesheet draws it only inside an agent from 900 px (each control
     );
   });
 
-  it("Monitor and Help leave an agent's row where the Deploy menu or the ☰ menu lists them, and only there", () => {
+  it("Monitor leaves an agent's row where the Deploy menu or the ☰ menu lists it, and only there", () => {
     expect(outside).toContain(
-      '.header[data-workspace="true"]:has(.header-deploy-menu-button) :is(.header-monitor, .header-help) { display: none; }',
+      '.header[data-workspace="true"]:has(.header-deploy-menu-button) .header-monitor { display: none; }',
     );
-    expect(narrow).toContain(
-      '.header[data-workspace="true"] :is(.header-monitor, .header-help) { display: none; }',
-    );
-    expect(narrow).toContain(
-      '.header[data-workspace="true"] .header-places .header-menu-help { display: flex; }',
-    );
+    expect(narrow).toContain('.header[data-workspace="true"] .header-monitor { display: none; }');
     expect(phone).toContain(
       '.header[data-workspace="true"] .header-side > .button { display: none; }',
     );
