@@ -56,23 +56,33 @@ async function* lines(values: readonly string[]): AsyncIterable<string> {
   for (const value of values) yield value;
 }
 
-async function chat(
+interface ChatOptions {
+  stdin?: string[];
+  stdinIsTty?: boolean;
+  /** Stdout is a terminal. Without it, a script reads stdout. */
+  terminal?: boolean;
+  env?: Record<string, string>;
+  onTurnStart?: (turn: number, stop: () => void) => void;
+}
+
+/** What the chat writes on stdout and on stderr. */
+async function run(
   args: string[],
   provider: ModelProvider,
-  options: {
-    stdin?: string[];
-    stdinIsTty?: boolean;
-    env?: Record<string, string>;
-    onTurnStart?: (turn: number, stop: () => void) => void;
-  } = {},
-): Promise<string> {
+  options: ChatOptions = {},
+): Promise<{ stdout: string; stderr: string }> {
   const workspace = mkdtempSync(path.join(scratch, "ws-"));
   const home = mkdtempSync(path.join(scratch, "home-"));
   for (let i = 0; i <= 60; i += 1) writeFileSync(path.join(workspace, `f${i}.txt`), `text ${i}\n`);
   const chunks: string[] = [];
+  const errors: string[] = [];
   await chatCommand(["--yolo", "--trust-directory", "trusted", ...args], {
-    stdout: { write: (value: string) => (chunks.push(value), true) },
-    isTty: false,
+    stdout: {
+      ...(options.terminal === true ? { isTTY: true } : {}),
+      write: (value: string) => (chunks.push(value), true),
+    },
+    stderr: { write: (value: string) => (errors.push(value), true) },
+    isTty: options.terminal === true,
     color: false,
     env: {
       PATH: process.env.PATH ?? "/usr/bin:/bin",
@@ -89,43 +99,67 @@ async function chat(
     ...(options.onTurnStart !== undefined ? { onTurnStart: options.onTurnStart } : {}),
     ...(options.stdinIsTty !== undefined ? { stdinIsTty: options.stdinIsTty } : {}),
   });
-  return chunks.join("");
+  return { stdout: chunks.join(""), stderr: errors.join("") };
 }
+
+const chat = async (args: string[], provider: ModelProvider, options: ChatOptions = {}) =>
+  (await run(args, provider, options)).stdout;
 
 const everyFile = (call: number): string => `f${call}.txt`;
 
 describe("a turn that used every round and gave no answer", () => {
+  const USED = "the turn used all 2 rounds that --max-turns allows";
+  const RAISE = "Raise --max-turns to give it more.";
+
   it("names --max-turns in a one-shot", async () => {
-    const text = await chat(["--max-turns", "2", "look around"], new ToolLoopProvider(everyFile));
-    expect(text).toContain(
-      "✗ The message failed: the turn used all 2 rounds that --max-turns allows, and the model called another tool instead of answering",
-    );
-    expect(text).toContain("Fix: Raise --max-turns to give it more.");
-    expect(text).not.toContain("required final-response turn");
-  });
-
-  it("names it in line mode, counts the tokens, and offers a script no /retry", async () => {
     const provider = new ToolLoopProvider(everyFile);
-    const text = await chat(["--max-turns", "2"], provider, {
-      stdin: ["look around", "/cost --json"],
-    });
-    expect(text).toContain("Turn failed: the turn used all 2 rounds that --max-turns allows");
-    expect(text).toContain("Raise --max-turns to give it more.");
-    expect(text).not.toContain("Details withheld");
-    expect(text).not.toContain("/retry");
-    expect(text).toMatch(/resume: omega chat --continue \(or --session chat-/u);
-    expect(text).toContain(
-      `"cost":{"protocol":"omega-chat-cost/v0","inputTokens":${100 * provider.calls},"outputTokens":${10 * provider.calls},"priced":false`,
+    const { stdout } = await run(["--max-turns", "2", "look around"], provider, { terminal: true });
+    expect(stdout).toContain(
+      `✗ The message failed: ${USED}, and the model called another tool instead of answering`,
+    );
+    expect(stdout).toContain(`Fix: ${RAISE}`);
+    expect(stdout).not.toContain("required final-response turn");
+  });
+
+  it("keeps the words of 1.9.0 on the stdout of a script's one-shot, and names --max-turns on stderr", async () => {
+    const provider = new ToolLoopProvider(everyFile);
+    const { stdout, stderr } = await run(["--max-turns", "2", "look around"], provider);
+    expect(stdout).toMatch(
+      /✗ The message failed: The model called a tool during the required final-response turn \d+\.\n {2}Fix: Fix the cause above, then run this command again\.\n/u,
+    );
+    expect(stdout).not.toContain("--max-turns");
+    expect(stderr).toContain(
+      `  ${USED}, and the model called another tool instead of answering.\n  Fix: ${RAISE}\n`,
     );
   });
 
-  it("still offers /retry to a person at the prompt", async () => {
-    const text = await chat(["--max-turns", "2"], new ToolLoopProvider(everyFile), {
+  it("names it at a terminal, and offers /retry to a person at the prompt", async () => {
+    const { stdout } = await run(["--no-tui", "--max-turns", "2"], new ToolLoopProvider(everyFile), {
       stdin: ["look around"],
       stdinIsTty: true,
+      terminal: true,
     });
-    expect(text).toContain("Turn failed: the turn used all 2 rounds");
+    const text = stdout.replace(/\s+/gu, " ");
+    expect(text).toContain(`Turn failed: ${USED}`);
+    expect(text).toContain(RAISE);
+    expect(text).not.toContain("Details withheld");
     expect(text).toContain("/retry --json");
+  });
+
+  it("names it on the stderr of a piped chat, whose stdout is as in 1.9.0, and counts the tokens", async () => {
+    const provider = new ToolLoopProvider(everyFile);
+    const { stdout, stderr } = await run(["--max-turns", "2"], provider, {
+      stdin: ["look around", "/cost --json"],
+    });
+    expect(stdout).toContain("  Turn failed.\n  Use /retry --json to preview the last request.\n");
+    expect(stdout).toContain("  Details withheld.\n");
+    expect(stdout).not.toContain("--max-turns");
+    expect(stderr).toContain(`  ${USED}`);
+    expect(stderr).toContain(`  ${RAISE}\n`);
+    expect(stdout).toMatch(/resume: omega chat --continue \(or --session chat-/u);
+    expect(stdout).toContain(
+      `"cost":{"protocol":"omega-chat-cost/v0","inputTokens":${100 * provider.calls},"outputTokens":${10 * provider.calls},"priced":false`,
+    );
   });
 
   it("counts the tokens of a turn that was stopped", async () => {
@@ -153,12 +187,15 @@ describe("a model that repeats one call without end", () => {
 
   it("is stopped in line mode, with no --max-turns", async () => {
     const provider = new ToolLoopProvider(sameFile);
-    const text = await chat(["--lean"], provider, { stdin: ["look around", "/cost --json"] });
+    const { stdout, stderr } = await run(["--lean"], provider, {
+      stdin: ["look around", "/cost --json"],
+    });
     // Fifteen rounds, the answer Omega asks for, and core's one retry of it.
     expect(provider.calls).toBe(17);
-    expect(text.replace(/\s+/gu, " ")).toContain(`Turn failed: ${REPEATED}.`);
-    expect(text).not.toContain("--max-turns");
-    expect(text).toContain(`"inputTokens":${100 * provider.calls}`);
+    expect(stdout).toContain("  Turn failed.\n");
+    expect(stderr).toContain(`  ${REPEATED}.\n`);
+    expect(stdout + stderr).not.toContain("--max-turns");
+    expect(stdout).toContain(`"inputTokens":${100 * provider.calls}`);
   });
 
   it("is stopped in a one-shot", async () => {

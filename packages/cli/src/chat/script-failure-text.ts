@@ -54,15 +54,16 @@ function sampleIn190(message: string): string {
 
 /** The failure as 1.9.0 described it: its kind of cause and its fix, with the message as the provider sent it. */
 function failureIn190(input: OneShotTurnFailureInput): OneShotTurnFailure {
-  const { noAnswer: _newer, ...known } = input;
+  const { noAnswer, ...known } = input;
+  const message = noAnswer?.thrown ?? input.message;
   const failure = buildOneShotTurnFailure({
     ...known,
     answerCut: false,
-    message: sampleIn190(input.message),
+    message: sampleIn190(message),
   });
   return {
     ...failure,
-    cause: { ...failure.cause, detail: oneShotFailureDetail(input.message) },
+    cause: { ...failure.cause, detail: oneShotFailureDetail(message) },
   };
 }
 
@@ -76,6 +77,8 @@ export function writeOneShotFailureForScript(
   writeOut(io, formatOneShotTurnFailure(before));
   if (now.cause.kind === "connection-dropped")
     writeBesideAnswer(io, `\n  ${now.summary}\n  Cause: ${now.cause.detail}\n  Next: ${now.fix}\n`);
+  else if (input.noAnswer?.thrown !== undefined)
+    writeBesideAnswer(io, `  ${now.cause.detail}.\n  Fix: ${now.fix}\n`);
   else if (now.fix !== before.fix) writeBesideAnswer(io, `  Fix: ${now.fix}\n`);
 }
 

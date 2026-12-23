@@ -11,6 +11,8 @@ export interface TurnWithoutAnswer {
   readonly kind: "turn-limit" | "repeated-call" | "no-answer";
   readonly detail: string;
   readonly fix: string;
+  /** Omega's own error, which 1.9.0 printed. Not set for a repeated call: 1.9.0 did not end a turn for one. */
+  readonly thrown?: string;
 }
 
 export function turnWithoutAnswer(
@@ -39,11 +41,13 @@ export function turnWithoutAnswer(
       kind: "turn-limit",
       detail: `the turn used ${used} that --max-turns allows, and the model called another tool instead of answering`,
       fix: "Raise --max-turns to give it more.",
+      thrown: error.message,
     };
   }
   return {
     kind: "no-answer",
     detail: "Omega asked the model for its final answer, and it called another tool instead",
     fix: "Send the request again, or pick another model.",
+    thrown: error.message,
   };
 }
