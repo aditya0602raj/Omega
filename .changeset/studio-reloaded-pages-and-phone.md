@@ -5,6 +5,8 @@
 
 Fixed: a Studio page opened or reloaded on Runs, on Projects or on one project shows that page. It stayed on "Still loading Studio…" until you went to Home by hand, because only Home and an agent's page took the loading screen away.
 
+**Stop** stops a run that is open in Studio when you press it. With a running agent's step open, the page held six streams, four of them of the same run, and six is all a browser opens to one server: the stop, like any other request, was sent only after the run had ended by itself. A page now reads a run through one stream, whatever is open on it.
+
 Home's **Show chats** opens the agent's list on the first click. The first click after a page load only showed a closed list, and it took a second one.
 
 On a phone:
