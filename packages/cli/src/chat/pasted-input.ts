@@ -338,7 +338,11 @@ export function submitEditedLine(rl: Interface): void {
 
 const PASTE_MODE_ON = "\u001b[?2004h";
 const PASTE_MODE_OFF = "\u001b[?2004l";
-const FATAL_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+/**
+ * Not SIGHUP: the terminal is gone then, and with a listener readline fails on the closed terminal (a crash, exit
+ * status 1) before the signal ends the process.
+ */
+const FATAL_SIGNALS = ["SIGINT", "SIGTERM"] as const;
 let pasteModeHolders = 0;
 
 /** Written to the terminal itself: the secret-masking stdout wrapper can hold back the end of the sequence. */
