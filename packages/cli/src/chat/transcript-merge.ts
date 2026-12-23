@@ -36,7 +36,7 @@ export function mergeTranscript(
   isUser: (diskIndex: number) => boolean,
   opensTurn: (ownIndex: number) => boolean,
 ): TranscriptMerge {
-  const moved = alignRows(sync.disk, disk);
+  const moved = leftmost(sync.disk, disk) ?? alignRows(sync.disk, disk);
   const placeOf = (old: number): number | undefined => {
     const index = sync.at[old];
     return index === undefined ? undefined : moved[index];
@@ -122,6 +122,17 @@ export function mergeTranscript(
     foreign: disk.flatMap((_, index) => (known.has(index) ? [] : [index])),
     rewrittenElsewhere: moved.includes(undefined),
   };
+}
+
+/**
+ * Where the rows of `old` are in `next` when none is gone, each at the first place it can have: other windows add at the
+ * end, so of two rows with the same text the first is the one known before. Undefined when a row is gone.
+ */
+function leftmost(old: readonly string[], next: readonly string[]): number[] | undefined {
+  const out: number[] = [];
+  for (let index = 0; index < next.length && out.length < old.length; index += 1)
+    if (next[index] === old[out.length]) out.push(index);
+  return out.length === old.length ? out : undefined;
 }
 
 /** Largest table the row alignment fills; past it the rows between the common start and end count as rewritten. */
