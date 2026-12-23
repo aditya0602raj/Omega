@@ -213,11 +213,14 @@ function withoutExtglobs(command: string): string {
  * (the exact word `--help` or `-h`, as the CLI checks, and not `deploy import`) changes nothing, but
  * that exemption holds only for a plain line: no expansion (`$`), process substitution, backtick or
  * here-document, nothing the lexer could not read, and no quoted word that itself spells a deploy.
- * A line with an extglob group is read twice: as the lexer sees it, and with each group as `*`.
+ * A line with an extglob group is read twice: as the lexer sees it, and with each group as `*`. On Windows a line is
+ * also read with its programs and folders named plainly ({@link withPlainPrograms}).
  */
 function isDeploymentChange(command: string, depth = 0): boolean {
   const globbed = withoutExtglobs(command);
-  return readsAsDeployment(command, depth) || (globbed !== command && readsAsDeployment(globbed, depth));
+  const plain = process.platform === "win32" ? withPlainPrograms(globbed) : globbed;
+  return readsAsDeployment(command, depth) || (globbed !== command && readsAsDeployment(globbed, depth))
+    || (plain !== globbed && readsAsDeployment(plain, depth));
 }
 
 function readsAsDeployment(command: string, depth: number): boolean {
@@ -1147,4 +1150,9 @@ function windowsCommandRisks(command: string): Omit<RiskRule, "pattern">[] {
     risks.push({ level: hidden ? "high" : "moderate", factor: "opaque_or_egress_shape" });
   }
   return risks;
+}
+
+/** `C:\npm\omega.cmd` as `C:/npm/omega`: npm starts `omega` on Windows through `omega.cmd` or `omega.ps1`. */
+function withPlainPrograms(command: string): string {
+  return command.replace(/(?<=[\w.:~%-])\\+(?=[\w.@-])/g, "/").replace(/\.(?:exe|cmd|bat|com|ps1)\.*(?=["'\s]|$)/gi, "");
 }
