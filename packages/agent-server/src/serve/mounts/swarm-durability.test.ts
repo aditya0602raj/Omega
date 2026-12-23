@@ -144,6 +144,30 @@ describe("swarm hub results across a restart", () => {
     expect(await again.lease({ swarmId: "alpha", workerId: "w", waitMs: 0 })).toBeUndefined();
   });
 
+  it("keeps results and their order after the queue dropped the members and the hub restarted", async () => {
+    let now = 1_000;
+    vi.useFakeTimers();
+    const first = open({ now: () => now });
+    for (const id of ["a", "b"]) enqueue(first, id);
+    for (const artifact of ["A", "B"]) complete(first, await lease(first), artifact);
+    now += 120_000;
+    vi.advanceTimersByTime(1_000);
+    vi.useRealTimers();
+    const kept = first.results("alpha");
+    shut(first);
+    const store = createWorkQueueSqliteEventStore({ databasePath: databasePath() });
+    const queue = createWorkQueue({ eventStore: store });
+    expect(queue.size()).toBe(0);
+    queue.close?.();
+
+    const second = open({ now: () => now });
+    expect(second.results("alpha")).toEqual(kept);
+    enqueue(second, "c");
+    complete(second, await lease(second), "C");
+    const after = second.results("alpha", kept.at(-1)!.sequence);
+    expect(after.map((r) => r.result?.artifact)).toEqual(["C"]);
+  });
+
   it("keeps the result and the board row of a member that settled just before a crash", async () => {
     const store = createWorkQueueSqliteEventStore({ databasePath: databasePath() });
     const queue = createWorkQueue({ eventStore: store });
