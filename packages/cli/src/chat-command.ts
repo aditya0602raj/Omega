@@ -2950,8 +2950,9 @@ async function runChatCommand(
         run: async (hooks) => {
           let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
           const keepFirst = (first: RunOutput, later: readonly RunOutput[]): RunOutput => { hooks.keepFirst(); held?.settle(); return withEarlierAttemptUsage(first, later); };
+          const namedRetries = resolveExplicitMaxRetries(cfgArgs); let retriesLeft: number | undefined; // a number the person gave counts the second try too
           for (;;) {
-            const rejected = earlierAttempts[0]; let output: RunOutput; try { output = await turnCalls.run(() => turnActivityTrace.run((event) => {
+            const rejected = earlierAttempts[0]; let output: RunOutput; try { output = await withResendLimit(retriesLeft, () => turnCalls.run(() => turnActivityTrace.run((event) => {
               atifRecorder?.observeTrace(event);
               hooks.onTraceEvent(event);
             }, () => app.runtime.run(turnAgentSpec, currentRunInput, {
@@ -2987,7 +2988,7 @@ async function runChatCommand(
               runId: `${result.name}:${result.id}`,
             });
           },
-            }))); } catch (error) {
+            })))); } catch (error) {
               if (rejected === undefined) throw error;
               const first = keepFirst(rejected, []); // the second request failed or was stopped: the first answer is the turn's
               if (controller.signal.aborted) throw error;
@@ -2999,6 +3000,7 @@ async function runChatCommand(
             const check = validateJsonAgainstOutputSchema(contentToText(output.content), outputSchemaFlag.schema);
             if (check.ok) { held?.accept(); return withEarlierAttemptUsage(output, earlierAttempts); }
             if (rejected !== undefined) return keepFirst(rejected, [output]);
+            if (namedRetries !== undefined) { retriesLeft = namedRetries - hooks.resent() - 1; if (retriesLeft < 0) return output; }
             earlierAttempts.push(output); structuredOutputRepairs += 1; held?.askAgain(); hooks.askAgain();
             const priorOmega = currentRunInput.metadata?.omega;
             const omega = priorOmega !== null && typeof priorOmega === "object" && !Array.isArray(priorOmega)
@@ -3922,7 +3924,12 @@ async function resolveContinueWord(
   if (choice.kind === "prompt") return { args };
   const json = hasFlag(args, "--json");
   if (choice.kind === "refused") {
-    writeOut(io, formatContinueWordRefusal(choice, json));
+    const asBefore = json || isInteractiveChatIo(io) || summaries === undefined ? undefined : resolveContinueTarget(summaries, word);
+    if (asBefore?.kind === "no-match" || asBefore?.kind === "ambiguous") {
+      // A script reads the refusal as 1.9.0 wrote it; what to do instead goes beside it.
+      writeOut(io, formatContinueResolutionFailure(asBefore, false, "--continue "));
+      (io.stderr ?? process.stderr).write(formatContinueWordRefusal(choice, false));
+    } else writeOut(io, formatContinueWordRefusal(choice, json));
     return { args, exitCode: 1 };
   }
   // A JSON launch keeps stdout for its records.
@@ -4077,7 +4084,7 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { societyCallProvider } from "./society/society-model-retry.js";
-import { createTurnResends, sendOnceAfterText, withLineModelRetry } from "./chat/chat-model-retry.js";
+import { createTurnResends, sendOnceAfterText, withLineModelRetry, withResendLimit } from "./chat/chat-model-retry.js";
 import { isAnswerCutError } from "./chat/cut-answer.js";
 
 /** Between turns and at the end of a line chat. Standard output carries only answers for scripts, so there it goes to stderr. */

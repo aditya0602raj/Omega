@@ -18,7 +18,7 @@ afterEach(() => {
 const GOOD = '{"count":7}';
 const WRONG = '{"count":"seven"}';
 const WORSE = '{"other":1}';
-type Reply = string | "fails" | "hangs";
+type Reply = string | "fails" | "busy" | "hangs";
 
 async function ask(
   replies: readonly Reply[],
@@ -44,6 +44,7 @@ async function ask(
     },
     async *stream(request: { signal?: AbortSignal }): AsyncIterable<ModelStreamEvent> {
       const reply = replies[calls++] ?? "fails";
+      if (reply === "busy") throw Object.assign(new Error("HTTP 503 busy"), { status: 503 });
       if (reply === "fails") throw new Error("the provider said no");
       if (reply === "hangs") {
         await new Promise((_, reject) => {
@@ -68,8 +69,6 @@ async function ask(
       "held",
       "--lean",
       "--no-learning",
-      "--max-retries",
-      "0",
       ...(options.schema === false ? [] : ["--output-schema", schema]),
       ...(options.flags ?? []),
       "-p",
@@ -80,6 +79,7 @@ async function ask(
       stderr: { write: (text: string) => ((stderr += text), true) },
       ...(options.typed === true ? { stdinIsTty: true } : {}),
       isTty: false,
+      sleep: async () => undefined,
       provider,
       workspace,
       memory: new InMemoryMemoryStore(),
@@ -133,6 +133,19 @@ describe("omega chat --output-schema prints one answer", () => {
     }, 20_000);
   }
 
+  it("a --max-retries the person gives counts the second try", async () => {
+    const none = await ask([WRONG, GOOD], { flags: ["--max-retries", "0"] });
+    expect(none).toMatchObject({ code: 2, calls: 1 });
+    expect(times(none.stdout, WRONG)).toBe(1);
+    // One try is left for the second request, and none to send that one again.
+    const one = await ask([WRONG, "busy", GOOD], { flags: ["--max-retries", "1"] });
+    expect(one).toMatchObject({ code: 2, calls: 2 });
+    const two = await ask([WRONG, "busy", GOOD], { flags: ["--max-retries", "2"] });
+    expect(two).toMatchObject({ code: 0, calls: 3 });
+    const spent = await ask(["busy", WRONG, GOOD], { flags: ["--max-retries", "1"] });
+    expect(spent).toMatchObject({ code: 2, calls: 2 });
+  });
+
   it("--json: one record, with the good answer or with the first one", async () => {
     const good = await ask([WRONG, GOOD], { flags: ["--json"] });
     expect(good.code).toBe(0);
@@ -156,7 +169,7 @@ describe("omega chat --output-schema prints one answer", () => {
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line) as { type: string; text?: string; output?: string });
-      const from = lines.findLastIndex((line) => line.type === "model.retracted");
+      const from = lines.map((line) => line.type).lastIndexOf("model.retracted");
       expect(from).toBeGreaterThan(0);
       const text = lines
         .slice(from)
