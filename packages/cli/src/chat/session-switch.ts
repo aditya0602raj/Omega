@@ -57,7 +57,7 @@ export function liveChatSessionRef(store: object): ChatLiveSessionRef | undefine
  * becomes an alias so in-flight call sites still holding it keep writing to the LIVE record.
  * Returns the previous ref (undefined when nothing was bound — the target is then simply bound).
  */
-export function switchLiveChatSession(store: object, target: ChatLiveSessionRef): ChatLiveSessionRef | undefined {
+export function switchLiveChatSession(store: object, target: ChatLiveSessionRef, how: ChatSessionSwitchKind = "leave"): ChatLiveSessionRef | undefined {
   const state = liveSessionsByStore.get(store);
   if (state === undefined) {
     bindLiveChatSession(store, target);
@@ -69,7 +69,7 @@ export function switchLiveChatSession(store: object, target: ChatLiveSessionRef)
   }
   state.sessionId = target.sessionId;
   state.recordId = target.recordId;
-  state.aliasRecordIds.delete(target.recordId);
+  state.aliasRecordIds.delete(target.recordId); switchListeners.get(store)?.(previous.sessionId, target.sessionId, how);
   return previous;
 }
 
@@ -284,4 +284,22 @@ export function formatContinueResolutionFailure(
     "  pick one: omega chat --session <id> · most recently active: omega chat --continue",
     ""
   ].join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// Who else follows a switch. At the end so that no line above it moves (the docs cite this file by line number).
+// ---------------------------------------------------------------------------
+
+/**
+ * `branch`: the target continues the previous conversation (`/fork`). `cut-branch`: it continues an earlier point of it
+ * (`/fork <turn>`, an edited earlier message), without the turns after that. `leave`: it is another conversation.
+ */
+export type ChatSessionSwitchKind = "branch" | "cut-branch" | "leave";
+type ChatSessionSwitchListener = (previousSessionId: string, sessionId: string, how: ChatSessionSwitchKind) => void;
+
+const switchListeners = new WeakMap<object, ChatSessionSwitchListener>();
+
+/** Calls `listener` on each later switch of `store`'s live session, once the switch is made. One listener per store. */
+export function followLiveChatSession(store: object, listener: ChatSessionSwitchListener): void {
+  switchListeners.set(store, listener);
 }

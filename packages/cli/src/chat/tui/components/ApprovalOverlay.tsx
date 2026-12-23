@@ -401,7 +401,7 @@ export function ApprovalOverlay({
   const executionTargetLine = request.executionTarget === undefined
     ? undefined
     : `on remote workspace ${sanitizeExternalTerminalText(request.executionTarget)}`;
-  const queueBits = [originLine, executionTargetLine, kindBit, queueLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
+  const queueBits = [originLine, executionTargetLine, request.background, kindBit, queueLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
   let truncation: ReturnType<typeof omegaCommandTruncation>;
   const labelOf = (option: TuiApprovalDecision): string => browserLoginTakeover && option === "once"
     ? "resume"
@@ -930,6 +930,7 @@ export function ApprovalOverlay({
           : theme.muted;
   // X06 — `v` shows everything the request carries, scrolled inside the card's own rows.
   const fullViewRows: ReadonlyArray<ApprovalDetailRow & { readonly main?: true }> = [
+    ...(request.background !== undefined ? wrapWords(request.background, plan.bodyWidth).map((text) => ({ text, tone: "hunk" as const })) : []),
     { text: approvalBodyLabel(cardKind), tone: "hunk" },
     ...displayRequest.command.split("\n").flatMap((l) => wrapWords(l, plan.bodyWidth)).map((text) => ({ text, tone: "plain" as const, main: true as const })),
     ...(displayRequest.detail !== undefined
@@ -961,7 +962,7 @@ export function ApprovalOverlay({
   fullViewSizeRef.current = { total: fullViewRows.length, page: viewRows };
   // Row identities are positional. Same-looking additions and revisits never
   // stand in for an unseen continuation. Authority and width changes reset them.
-  const reviewKey = JSON.stringify([request.id, request.command, request.origin, request.detail, request.takeover, plan.bodyWidth]);
+  const reviewKey = JSON.stringify([request.id, request.command, request.origin, request.background, request.detail, request.takeover, plan.bodyWidth]);
   if (editReviewRef.current.key !== reviewKey) {
     editReviewRef.current = { key: reviewKey, seen: new Set<number>(), allowed: false };
   }

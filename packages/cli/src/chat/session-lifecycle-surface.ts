@@ -156,7 +156,7 @@ function createForkSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): 
       // with `forkedFrom` lineage recorded on the new record's metadata.
       const switched = fork.ok && fork.durableRunId !== undefined;
       if (switched) {
-        switchLiveChatSession(input.sessionStore, { sessionId: fork.sessionId, recordId: fork.durableRunId! });
+        switchLiveChatSession(input.sessionStore, { sessionId: fork.sessionId, recordId: fork.durableRunId! }, requestedTurn === undefined ? "branch" : "cut-branch");
         if (requestedTurn !== undefined) {
           input.history.splice(0, input.history.length, ...forkHistory);
           await input.afterFork?.(countTurns(forkHistory));

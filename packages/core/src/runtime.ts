@@ -1454,7 +1454,7 @@ export interface OmegaRuntimeRunOptions {
   readonly receiptCarry?: SocietyReceiptCarry;
   /** Aborts the run, like `RunInput.signal`; the input's signal wins when both are set. */
   readonly signal?: AbortSignal;
-  /** Reuse a host-owned background shell table instead of making one that ends with this run. */
+  /** Keeps this run's background shell jobs in a host session's table (`createRunShellJobs({ persistent: true })`) instead of ending them with the run. The sandbox must outlive the run too. A child run keeps its own table. */
   readonly shellJobs?: RunShellJobs;
   /**
    * The provider-enforced tool choice (`"auto"`, `"none"` or `"required"`) for the first model request
@@ -3192,7 +3192,7 @@ export class OmegaRuntime {
       );
       throw error;
     }
-    let sandboxForCleanup: Sandbox | undefined; const runShellJobs = options.shellJobs ?? createRunShellJobs({ onEvent: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind as string as TraceEvent["kind"], data)) }); const reapRunShellJobs = options.shellJobs === undefined; const blockingShellJobs = reapRunShellJobs ? runShellJobs : createRunShellJobs({ onEvent: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind as string as TraceEvent["kind"], data)) }); // background jobs may outlive this invocation, but blocking-shell orphans stay run-scoped
+    let sandboxForCleanup: Sandbox | undefined; const runShellJobs = createRunShellJobs({ onEvent: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind as string as TraceEvent["kind"], data)) }); // this run's own background shell jobs, and what its blocking calls leave behind, reaped in `finally`; their two event kinds are plain strings outside `TraceEventKind`
     let unsubscribeSpendLedger: (() => void) | undefined;
     let executedVerifierSandbox: Sandbox | undefined;
     let primaryFailed = false;
@@ -8546,7 +8546,7 @@ export class OmegaRuntime {
             recallMemory: pinRecallNow(recallMemory, runRecallNow),
             sandbox,
             ...(resumedSuspension === undefined ? {} : { suspended: resumedSuspension }),
-            ...(journalExecution !== undefined && isSuspendableTool(toolDefinition) ? { [SUSPENSION_JOURNALED]: true } : {}), ...{ [RUN_SHELL_JOBS]: runShellJobs, [RUN_BLOCKING_SHELL_JOBS]: blockingShellJobs },
+            ...(journalExecution !== undefined && isSuspendableTool(toolDefinition) ? { [SUSPENSION_JOURNALED]: true } : {}), ...{ [RUN_SHELL_JOBS]: ownField(options, "shellJobs") ?? runShellJobs, [RUN_BLOCKING_SHELL_JOBS]: runShellJobs },
             // The run's own cancel reaches the tool body (a nested model call or fan-out would
             // otherwise keep spending after the owner stopped the run). A background lane's run
             // carries its own signal, so a foreground Esc never reaches a lane's tools this way.
@@ -10344,7 +10344,7 @@ export class OmegaRuntime {
       this.responsesChains.delete(runId);
       discardInputTrace();
       pendingInputPublications.length = 0;
-      if (parallelInputState.pending) parallelInputAbort?.abort(primaryFailureError ?? new Error("Runtime run ended.")); if (reapRunShellJobs) await runShellJobs.reap(); else await blockingShellJobs.reap(); // run-owned jobs and blocking-shell left-behind groups end before the sandbox is disposed
+      if (parallelInputState.pending) parallelInputAbort?.abort(primaryFailureError ?? new Error("Runtime run ended.")); await runShellJobs.reap(); // every job of the run and left-behind process group ends with the run, before the sandbox is disposed
       try { unsubscribeSpendLedger?.();
       let cleanupFailureKind: "executed_verifier" | "primary" | undefined;
       // A remote machine the runtime built itself from the spec (no sandboxFactory) is the runtime's to delete.
@@ -13541,7 +13541,7 @@ import { RUN_BLOCKING_SHELL_JOBS, RUN_SHELL_JOBS, createRunShellJobs, type RunSh
 function shellJobReadSucceeded(result: ToolResult): boolean {
   const content = result.content;
   if (!result.ok || content === null || typeof content !== "object" || Array.isArray(content)) return false;
-  return ownField(content, "state") === "exited" && ownField(content, "exitCode") === 0 && ownField(content, "timedOut") !== true;
+  return ownField(content, "state") === "exited" && ownField(content, "exitCode") === 0 && ownField(content, "timedOut") !== true && ownField(content, "warning") === undefined;
 }
 
 /** Run option: a host check in the same synchronous step as the run's first provider request. */

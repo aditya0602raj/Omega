@@ -2573,7 +2573,7 @@ The options of one `runtime.run(agent, input, options)` call, as the runtime API
 | `pendingToolTurn` | `RuntimePendingToolTurn` | No | — | Resume one previously persisted tool-call turn without another model dispatch. |
 | `receiptCarry` | `SocietyReceiptCarry` | No | — | Criterion receipts from an earlier part of this run that a transcript rewrite dropped, read back from the same checkpoint as the restored history (see `onTurnCommitted`). When it is absent, the run starts with no carried receipts. |
 | `signal` | `AbortSignal` | No | — | Aborts the run, like `RunInput.signal`; the input's signal wins when both are set. |
-| `shellJobs` | `RunShellJobs` | No | — | Reuse a host-owned background shell table instead of making one that ends with this run. |
+| `shellJobs` | `RunShellJobs` | No | — | Keeps this run's background shell jobs in a host session's table (`createRunShellJobs({ persistent: true })`) instead of ending them with the run. The sandbox must outlive the run too. A child run keeps its own table. |
 | `initialToolChoice` | `"auto"` \| `"none"` \| `"required"` \| `{ type: "tool"; name: ToolName }` | No | — | The provider-enforced tool choice (`"auto"`, `"none"` or `"required"`) for the first model request of this invocation only. Later turns, and the first one when it is absent, use the ordinary automatic choice. |
 | `parallelToolCalls` | `boolean` | No | — | Provider-side parallel tool-call policy for every model request in this invocation. Omit for provider defaults. Does not change `toolConcurrency`, which controls tool execution. See `ModelRequest.parallelToolCalls` for transport support. |
 | `initialReasoningEffort` | `string` | No | — | Explicit native reasoning effort for the first model request in this invocation. An empty string deliberately suppresses wrapper-injected thinking for protocol-only tool boundaries; later tool-result turns return to the provider's ordinary effort policy. |
@@ -2644,6 +2644,8 @@ The options of one `runtime.run(agent, input, options)` call, as the runtime API
 `OmegaRuntimeRunOptions.deadlineCounters` takes an object that the run zeroes when it starts and fills with `deadlineNudgeFired`. It is updated as the run goes, so a run that rejects still leaves it complete. It is read only when `deadline` is set.
 
 `OmegaRuntimeRunOptions.continueOnOutputTruncation` handles a tool-free reply that stops at the provider's output cap. It is off by default, and the partial text is then accepted as the answer. Set it to `true` in a bounded run to keep a visible partial in the conversation and ask the model to continue. Output guardrails check the partial first, and a partial that a guardrail blocks is dropped. Each continuation uses an ordinary turn, so `maxTurns` still bounds the run. It has no effect in an unbounded run.
+
+`OmegaRuntimeRunOptions.shellJobs` keeps this run's background shell jobs in a table the host owns, made with `createRunShellJobs({ persistent: true })`. Without it, a job ends with its run. Set it in a chat or another host whose runs share one sandbox that outlives them: a later run given the same table can read and stop the job. Call `reap()` on the table when the session ends, or its jobs run until they exit, reach their time limit or the process ends. A table that was reaped refuses new background jobs. A run started inside this one keeps its own table.
 
 `OmegaRuntimeRunOptions.failOnOutputTruncation` ends the run with `OmegaFinalResponseRequiredError("output_truncated")` when a tool-free reply with visible text stops at the output limit. It defaults to `false`. Set it when a cut-off answer is worse than an error. The error is thrown before output checks, `run.finished` and every output callback, so no trace or output sink sees the draft as a final answer. A recovery by `continueOnOutputTruncation` runs first, so this option decides what happens where that does not apply, for example in an unbounded run.
 
@@ -2725,8 +2727,6 @@ Declaration (`packages/core/src/runtime.ts:1372-1373`); dispatch (`packages/core
 Declaration (`packages/core/src/runtime.ts:1374-1375`); response and collection checks (`packages/core/src/runtime.ts:5673-5678`, `packages/core/src/runtime.ts:5363-5374`, `packages/core/src/runtime.ts:5998-5999`); error fields and marked failures (`packages/core/src/model-refusal.ts:1-31`).
 
 </details>
-
-`shellJobs` hands the run a host-owned table of background shell jobs instead of one that ends with the run. A chat session passes one so a later turn can read or stop a job an earlier turn started; the host reaps the table when its session ends, and any job still running is stopped when the process exits. Leave it unset for a single run, which gets its own table.
 
 ### Subagent model
 
@@ -2973,7 +2973,7 @@ The test asserts both tool choices, both tool lists and the `reasoning` field of
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/runtime.ts:1443-1489`).
+The options (`packages/core/src/runtime.ts:1459-1476`).
 
 </details>
 

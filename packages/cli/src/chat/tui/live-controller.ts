@@ -62,8 +62,6 @@ import {
   type RunInput,
   type RunOutput,
   type RuntimeToolCallBudget,
-  createRunShellJobs,
-  type RunShellJobs,
   type ToolDefinition,
   type ToolCall,
   type ToolResult,
@@ -726,7 +724,7 @@ import {
   type ChatUsageAccounting
 } from "../session-controls.js";
 import { createSessionSearchTool } from "../session-search.js"; import { formatTuiRecallSourcesLine, sessionSearchRecall } from "../session-search-recall-line.js";
-import { liveChatSessionRef, resolveLiveChatSessionRecordId, switchLiveChatSession } from "../session-switch.js";
+import { followLiveChatSession, liveChatSessionRef, resolveLiveChatSessionRecordId, switchLiveChatSession } from "../session-switch.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
 import { requestLedgerFromCalls, type ChatLedgerCall } from "../request-ledger.js";
 import { formatContextRecoveryNotices } from "./context-recovery-notice.js";
@@ -4615,7 +4613,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    * claim the same command (its words appear in order in the row's command line, the program possibly
    * path-qualified), so nothing is listed twice.
    */
-  const liveShellJobs = (governed: readonly PsProcessRow[]): SnapshotShellJob[] => {
+  const chatShellJobs = createChatShellJobs(); const liveShellJobs = (governed: readonly PsProcessRow[]): SnapshotShellJob[] => {
     const words = (text: string): string[] => text.replace(/["']/g, "").split(/\s+/).filter((word) => word.length > 0);
     const governedWords = governed.map((row) => words(row.command));
     const coveredByPidRow = (command: string): boolean => {
@@ -4655,9 +4653,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
       });
     return [
-      ...governed.map((row): SnapshotShellJob => ({ id: `pid-${row.pid}`, command: row.command })),
+      ...chatShellJobs.withoutJobs(governed).map((row): SnapshotShellJob => ({ id: `pid-${row.pid}`, command: row.command })),
       ...quickShells,
-      ...toolShells,
+      ...toolShells, ...chatShellJobs.rows(currentSessionId()),
     ];
   };
   // A timer that never keeps the process alive — the cancel VERIFICATION waits on it, and a pending
@@ -5582,18 +5580,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // active route chat S6: facts and playbooks this turn's recall put in front of the model, for the turn-end recall line
   // Builds a live process snapshot (Phase U) from background tasks + society + MCP — set at startup.
   let buildProcessSnapshot: (() => ProcessSnapshot) | undefined;
-  // Background shell jobs belong to this chat session, not one model invocation. Their output cursor is a
-  // separate UI cursor so the model can still read its own shell_output stream independently.
-  const sessionShellJobs: RunShellJobs = createRunShellJobs({ persistent: true });
-  const sessionShellCursors = new Map<string, { stdout: number; stderr: number }>();
-  const sessionShellOutput = new Map<string, string>();
-  const rememberSessionShellOutput = (jobId: string, chunk: string): string => {
-    if (chunk.length > 0) {
-      const next = `${sessionShellOutput.get(jobId) ?? ""}${chunk}`;
-      sessionShellOutput.set(jobId, next.slice(-4_000));
-    }
-    return sessionShellOutput.get(jobId) ?? "";
-  };
   // R23 — per-process kill: set during start (the background runtime is start-scoped), so `/processes` can cancel a
   // specific background task by id (not just interrupt the active turn).
   let cancelBackgroundTaskImpl: ((id: string) => void) | undefined;
@@ -7104,7 +7090,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 risk: String(request.risk),
                 ...(request.factor !== undefined ? { factor: request.factor } : {}),
                 // F3/F4 — what the card is about and its reviewable body (an edit's diff).
-                ...(request.kind !== undefined ? { kind: request.kind } : {}),
+                ...(request.kind !== undefined ? { kind: request.kind } : {}), ...(request.backgroundLimitMs !== undefined ? { background: backgroundShellLine(request.backgroundLimitMs, options.headless !== true && request.origin === undefined) } : {}),
                 ...(request.refusalReason !== undefined ? { detail: request.refusalReason }
                   : request.detail !== undefined ? { detail: request.detail } : {}),
                 // Where the edit lands, as the gate resolved it — the only input that can open an edit
@@ -7790,7 +7776,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ? []
           : resumedTranscriptMessages(restoreTranscript(session.sessionRecord));
         resumedTurnCount = session.restoredTurnCount;
-        sessionStore = session.sessionStore;
+        sessionStore = session.sessionStore; followLiveChatSession(session.sessionStore, (previous, next, how) => { if (how !== "leave") chatShellJobs.share(previous, next); if (how === "cut-branch") chatShellJobs.rewound(next); });
         const restoredQueueItems = queuePersistence.begin(
           session.sessionStore, session.sessionRecord.id, session.restoredTuiTurnQueue
         );
@@ -8162,38 +8148,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // W2-05 — LIVE controller-owned shell children only. The process table can also include
           // detached test/runtime helpers, so it is not itself an ownership boundary.
           // f0000 — plus the shell work the controller itself knows is running (see liveShellJobs).
-          shellJobs: (() => {
-            const governed = ownedGovernedChildren(readProcessTable());
-            const sessionJobs = sessionShellJobs.list();
-            const runningSessionJobs = sessionJobs.filter((job) => job.state === "running");
-            // Persistent jobs expose their spawned pid when the sandbox has one. Remove those exact
-            // process-table rows before adding the session-owned row, so `/ps` has one killable identity
-            // instead of a `job_` row plus a duplicate `pid-` row. The command match is a fallback for
-            // sandboxes that cannot expose a pid.
-            const sessionGoverned = governed.filter((row) => runningSessionJobs.some((job) =>
-              (job.pid !== undefined && job.pid === row.pid) ||
-              (job.pid === undefined && row.command.includes(job.commandLine ?? job.command))
-            ));
-            const visibleGoverned = governed.filter((row) => !sessionGoverned.includes(row));
-            return [
-              ...liveShellJobs(visibleGoverned),
-              ...sessionJobs.map((job): SnapshotShellJob => {
-                const previous = sessionShellCursors.get(job.jobId) ?? { stdout: 0, stderr: 0 };
-                const polled = sessionShellJobs.poll(job.jobId, previous);
-                sessionShellCursors.set(job.jobId, polled.cursor);
-                const output = rememberSessionShellOutput(job.jobId, `${polled.stdout}${polled.stderr}`);
-                return {
-                  id: job.jobId,
-                  command: job.commandLine ?? job.command,
-                  state: job.state === "exited" && job.exitCode === 0 ? "done" : job.state,
-                  ...(job.exitCode !== undefined ? { exitCode: job.exitCode } : {}),
-                  startedAt: job.startedAt,
-                  detail: "shell tool · chat session",
-                  ...(output.length > 0 ? { output } : {})
-                };
-              }),
-            ];
-          })(),
+          shellJobs: liveShellJobs(ownedGovernedChildren(readProcessTable())),
           societyActive: (foregroundSocietyEpoch === turnEpoch && modelTurnActive) || societyLaneTree.summary().running > 0,
           // W1-09 — per-SERVER bridge truth for `/processes`: one row per configured/bridged server
           // (imported + LIVE tool count, or unavailable + why), not one always-green row per tool.
@@ -8429,10 +8384,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           rsiEnabled: liveRsiEnabled, flagshipOrgans: omega.flagshipOrgans, forgeEnabled: omega.forgeEnabled, forgeTools: omega.forgeTools,
           preactionDeny: omega.preactionDeny, editUndoStack: structuredEditUndoStack, editRedoStack: structuredEditRedoStack,
           getEditStackSize: structuredEditUndoCursor,
-          onClearEditUndoStack: () => { structuredEditUndoTrimmed = 0; },
+          onClearEditUndoStack: () => { structuredEditUndoTrimmed = 0; }, onNewChat: (previous, next) => { if (previous === next) chatShellJobs.setAside(previous); },
           ...(omega.rewindCheckpoints !== undefined ? { rewindCheckpoints: omega.rewindCheckpoints } : {}),
           invalidateContextLedger: () => { contextLedger.invalidateReportedPromptTokens(); },
-          onRewind: ({ remainingTurns, filesRestored }) => {
+          onRewind: ({ remainingTurns, removedTurns, filesRestored }) => { if (removedTurns > 0) chatShellJobs.rewound(currentSessionId());
             // SC-001 — pop stale undo entries from rewound turns so subsequent `/undo` operates on
             // the previous intact turn rather than failing against Turn N's already-reverted diff.
             while (undoStack.length > 0 && undoStack[undoStack.length - 1]!.turn > remainingTurns) {
@@ -8877,7 +8832,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             dispatchAgent,
             input,
             {
-            signal,
+            signal, ...(options.headless === true ? {} : { shellJobs: chatShellJobs.forSession(currentSessionId()) }),
             ...chatPromptCacheOptions(currentSessionId()),
             // A reply cut mid-stream by the connection is sent once more and replaces the half-shown text
             // (core's opt-in post-output resend; replaceableStreamDraft below withdraws the cut text). Core still
@@ -8922,7 +8877,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // This also keeps read-only recovery passes from re-acquiring forge controls.
             strictToolAllowlist:
               recoveryReadOnly || toolCallBudgetExhaustedForRun || allowedToolNames !== undefined,
-            shellJobs: sessionShellJobs,
             onModelResponse: (response: ModelResponse, context: { readonly turn: number }) => {
               // A completed provider request refreshes the prompt cache. Record the route/session pair
               // here rather than at submit time so a failed or still-running turn never starts the idle clock.
@@ -13679,7 +13633,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         turn = countTurns(history);
         return { ok: false, reason: persisted.warning ?? "the edited branch could not be saved; the original branch is still intact." };
       }
-      switchLiveChatSession(store, { sessionId: fork.sessionId, recordId: fork.durableRunId });
+      switchLiveChatSession(store, { sessionId: fork.sessionId, recordId: fork.durableRunId }, "cut-branch");
       handlers?.onTranscriptLoad?.(history.flatMap((message, index) => {
         if ((message.role !== "user" && message.role !== "assistant") || typeof message.content !== "string") return [];
         return [{ id: `edited-${index}`, role: message.role, text: message.content }];
@@ -14032,7 +13986,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         void verifyQuickShellCancel({
           settled: cancelledQuickShells.settled,
           hints: cancelledQuickShells.commands,
-          killTree: (hints) => killGovernedShellTree({ rootPid: process.pid, commandHints: hints }),
+          killTree: (hints) => killGovernedShellTree({ rootPid: process.pid, commandHints: hints, io: chatShellJobs.turnOnly }),
           wait: waitUnref,
         })
           .then((verdict) => {
@@ -14124,7 +14078,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       toolStart.clear();
       toolSettledAt.clear();
       const killSweep = shellKillHints.length > 0
-        ? killGovernedShellTree({ rootPid: process.pid, commandHints: shellKillHints })
+        ? killGovernedShellTree({ rootPid: process.pid, commandHints: shellKillHints, io: chatShellJobs.turnOnly })
         : undefined;
       abort.abort();
       restoreTaskPermissionMode();
@@ -15404,7 +15358,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       backgroundRuntime?.detachForExit();
       void stopBackgroundRuntime();
       void closeBrowser();
-      void startGovernedChildShutdown();
+      void startGovernedChildShutdown(); void chatShellJobs.close(); // background shells end with the chat, also for a host that only calls stop()
       sleepInhibitor.release(); // W4-09 — teardown must never leave a caffeinate/systemd-inhibit child alive
       if (schedulerTimer !== undefined) { clearInterval(schedulerTimer); schedulerTimer = undefined; }
       if (elicitationPollTimer !== undefined) { clearInterval(elicitationPollTimer); elicitationPollTimer = undefined; }
@@ -15431,7 +15385,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         try {
           for (const ac of offlineBridgeControllers) { ac.abort(); }
           offlineBridgeControllers.clear();
-          await Promise.all([stopBackgroundRuntime(), closeBrowser(), childSweep]);
+          await Promise.all([stopBackgroundRuntime(), closeBrowser(), childSweep, chatShellJobs.close()]);
           // If stop won a race with start(), start sees `stopped` and either returns before runtime
           // creation or closes the runtime it just made. Await it before taking the final teardown pass.
           await startup;
@@ -15516,15 +15470,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ? { ok: true, note: `stopping ! ${command.replace(/\s+/gu, " ").slice(0, 60)} — its output shows how it ended.` }
           : { ok: false, note: "that ! command has already finished — nothing to stop." };
       }
-      // A persistent shell job belongs to this chat session and can outlive the turn that started it.
-      if (id.startsWith("job_")) {
-        try {
-          const stoppedJob = await sessionShellJobs.stop(id);
-          return { ok: true, note: `✓ stopped ${stoppedJob.commandLine ?? stoppedJob.command}` };
-        } catch {
-          return { ok: false, note: `shell job ${id} has already finished — nothing to stop.` };
-        }
-      }
+      const backgroundShell = await chatShellJobs.stop(id);
+      if (backgroundShell !== undefined) return backgroundShell;
       // A shell tool call belongs to the running turn; Esc is its stop (it also kills what the turn spawned).
       if (id.startsWith("tool-")) {
         return { ok: false, note: "that command belongs to the running turn — Esc stops the turn and the commands it started." };
@@ -15608,6 +15555,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
 // SOC-S2: the per-member token line of a society recap. Imported at the end so the lines the docs cite keep their numbers.
 import { withSocietyUsageRecap } from "../../society/society-usage-ledger.js";
+import { createChatShellJobs } from "./session-shell-jobs.js"; import { backgroundShellLine } from "../background-shell-approval.js";
 
 // NT03: capture the registry API at module load. No local latch, message, or reset path.
 const assertControllerHeldAdmission = heldValueRegistry.assertHeldSecretAdmission;

@@ -457,7 +457,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     for (const [signal, listener] of Object.entries(listeners) as Array<[TuiTerminationSignal, () => void]>) {
       processRef.removeListener(signal, listener);
     }
-    processRef.removeListener("exit", cleanup);
+    processRef.removeListener("exit", cleanup); endOnClosedTerminal(undefined);
   };
   const terminate = (code: number): void => {
     if (terminating) return;
@@ -471,16 +471,16 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     });
   };
   const listeners: Readonly<Record<TuiTerminationSignal, () => void>> = {
-    SIGTERM: () => terminate(143),
-    SIGHUP: () => terminate(129),
-    disconnect: () => terminate(1)
+    SIGTERM: heldListener(processRef, "SIGTERM", () => terminate(143)),
+    SIGHUP: heldListener(processRef, "SIGHUP", () => terminate(129)),
+    disconnect: heldListener(processRef, "disconnect", () => terminate(1))
   };
   for (const [signal, listener] of Object.entries(listeners) as Array<[TuiTerminationSignal, () => void]>) {
     processRef.once(signal, listener);
   }
   // An uncaught exception skips every signal path but still emits `exit`; only synchronous work
   // runs there, which is exactly what the terminal restore is.
-  processRef.once("exit", cleanup);
+  processRef.once("exit", cleanup); endOnClosedTerminal(() => terminate(129)); // as SIGHUP does: the failed write can come before the signal, and more follow it
   return {
     cleanup,
     shutdown,
@@ -880,7 +880,7 @@ export async function prepareChatTuiLaunch(
     alternateScreen: altScreen,
     restoreInputModes: out.isTTY === true,
     restoreKeyboardEnhance: consumeKeyboardEnhanceRestore
-  });
+  }); watchTerminalInput(process.stdin);
   let exitArmed = false;
   controller.stop = () => {
     if (exitArmed) return;
@@ -1091,5 +1091,15 @@ function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { read
 import { detectReusableLogins } from "../reusable-login.js";
 import { authMenuOffers } from "./auth-menu-offers.js";
 import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
-import { launchMotionOverride, type MotionLevel } from "./motion.js";
+import { launchMotionOverride, type MotionLevel } from "./motion.js"; import { endOnClosedTerminal, watchTerminalInput } from "../../closed-terminal.js";
 import { attachTerminalTitle, createTerminalTitle, silenceTerminalTitle, terminalTitleEnabled } from "./terminal-title.js";
+
+/**
+ * A termination listener that stays on while the shutdown runs. The renderer's own signal hook (signal-exit) ends the
+ * process at once when it finds itself the only listener left, and the shutdown that stops the chat's child processes
+ * would never finish. At the end of the file so that no line above it moves (the docs cite this file by line number).
+ */
+function heldListener(host: TuiLifecycleProcess, signal: TuiTerminationSignal, end: () => void): () => void {
+  const listener = (): void => { host.once(signal, listener); end(); };
+  return listener;
+}
