@@ -298,7 +298,7 @@ export interface SandboxAntiLeakPolicy {
    */
   readonly forbiddenPaths?: readonly string[];
   /** Names refused at any depth below the root, such as `.env`: a file or folder with exactly that name and everything in it, as `forbiddenPaths` refuses an entry (`.env.example` is another name). `.env.*` refuses `.env.local` and the like, except templates (a last part of `example`, `sample`, `template` or `dist`). One name each, no path. A command is refused when it names such a path in a folder that exists; for `.env.*`, one of the usual variants (`local`, `production` and the like). It is not refused when it only prints or stores the name (`echo`, `printf`, the message of `git commit -m`) or searches for it as text (the pattern of `grep`, `rg` or `git grep`). It is reported in `unresolved`, so that an approval gate asks and a sandbox without one runs it, when it only lists names (`ls`, `find`, `git ls-files`, `git log --oneline`), creates or changes the file (`cp` to it, `touch`, `>`), or has a program load it (`source`, `node --env-file`, `docker run --env-file`). */ readonly forbiddenNames?: readonly string[];
-  /** Names that may be read at any depth below the root and never written, such as `.git`: a file or folder with exactly that name and everything in it. One name each, no path. The file tools read, list and search it and refuse a write. A command may read it with a program known only to read its files (`cat`, `head`, `grep`, `rg`, `ls`, `find`, `git log` and the like). Any other command that names it is treated as one that names a `forbiddenNames` entry. An entry of `forbiddenPaths` or `forbiddenNames` that covers the same path decides first. */ readonly readOnlyNames?: readonly string[];
+  /** Names that may be read at any depth below the root and never written, such as `.git`: a file or folder with exactly that name and everything in it. One name each, no path. The file tools read, list and search it and refuse a write. A command may read it with a program known only to read its files (`cat`, `head`, `grep`, `rg`, `ls`, `find`, `git log` and the like). A command known to change files (`mv`, `sed -i`, `truncate`) is refused when it names one. Any other command that names one is reported in `unresolved`, so that an approval gate asks and a sandbox without one runs it. An entry of `forbiddenPaths` or `forbiddenNames` that covers the same path decides first. */ readonly readOnlyNames?: readonly string[];
   /**
    * Paths that may be read and executed but never written. Use this for the
    * grading harness (e.g. `run-tests.sh`, the `tests/` directory) so a worker
@@ -1976,13 +1976,13 @@ export class LocalSandbox implements Sandbox {
     }
     const listed = listedPaths(this.root, ownFieldOf(this.antiLeak, "forbiddenPaths") ?? []);
     const unmentioned = withoutSearchText(command, verdict?.unmentioned);
-    const read = unmentioned === undefined ? undefined : commandPathTokenCandidates({ ...command, command: unmentioned[0]!, args: unmentioned.slice(1) }, false); const unread = withoutSearchText(command, verdict?.unread), notRead = unread === undefined ? undefined : commandPathTokenCandidates({ ...command, command: unread[0]!, args: unread.slice(1) }, false);
+    const read = unmentioned === undefined ? undefined : commandPathTokenCandidates({ ...command, command: unmentioned[0]!, args: unmentioned.slice(1) }, false); const unread = withoutSearchText(command, verdict?.unread), notRead = unread === undefined ? undefined : commandPathTokenCandidates({ ...command, command: unread[0]!, args: unread.slice(1) }, false), asked = new Set((verdict?.unresolved ?? []).map((entry) => entry.path));
     await checkReadingOnce(async ({ realPath }) => { const { protectedPathOf, mayRead } = commandPathRules(this.root, ownFieldOf(this.antiLeak, "forbiddenPaths") ?? [], this.antiLeak, realPath); for (const [candidate, inWord] of commandPathTokenCandidates(command)) {
       const resolved = this.resolveCommandPathToken(candidate, cwd);
       if (resolved === undefined) continue;
       const forbidden = await protectedPathOf(resolved);
       const onlyMentioned = read?.has(candidate) === false && (inWord || !listed.includes(forbidden ?? ""));
-      if (forbidden !== undefined && !onlyMentioned && !(notRead?.has(candidate) === false && (await mayRead?.(resolved)) === true)) {
+      if (forbidden !== undefined && !onlyMentioned && !((notRead?.has(candidate) === false || asked.has(forbidden)) && (await mayRead?.(resolved)) === true)) {
         this.raiseAntiLeakViolation({
           operation: "exec",
           rule: "forbidden-path",
@@ -8385,7 +8385,7 @@ function protectedNameOf(roots: readonly string[], candidates: readonly string[]
 }
 
 /** What a refusal adds for a path that may be read. */
-const READ_IT_WITH = "It may be read and not changed: read it with a command that only reads, such as `cat`, `head` or `grep`";
+const READ_IT_WITH = "It may be read and not changed: read it with a command that does not change files, such as `cat`, `head` or `grep`";
 
 /** The refusal of a command that names a protected path. `inWord`: the path was read out of a longer word (`HEAD:.env`), so the message says why. */
 function protectedPathRefusal(matched: string, inWord = false, instead?: string): string {
