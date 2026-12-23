@@ -313,6 +313,8 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | `/logout` | `/signout` | how to log out of connected providers | instant |
 | `/trust` |  | trust this folder so Omega reads its AGENTS.md — `/trust reset` forgets a saved trust | instant |
 
+With `/language auto` the screen copy follows the operating-system locale; it does not tell the model to answer in that language. The model receives a reply-language instruction only after you choose a language with `/language`, `/config locale=...`, or `OMEGA_LOCALE`; `LANG` and `LC_ALL` alone never change it.
+
 ### Operator Controls
 
 | Command | Aliases | What it does | Effect |

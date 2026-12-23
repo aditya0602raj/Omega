@@ -329,6 +329,8 @@ export interface McpProgress {
 export interface McpClient {
   /** Every tool the server offers, following pagination. */
   listTools(): Promise<McpTool[]>;
+  /** The capabilities the server declared in its handshake. Connects first when needed. */
+  getServerCapabilities?(): Promise<JsonObject | undefined>;
   /** Discard this client's discovered tools so the next list request fetches them again. */
   invalidateToolsList?(): void;
   /**
@@ -1433,6 +1435,12 @@ export class McpStdioClient implements McpClient {
   /** Lists every tool (`tools/list`), following `nextCursor` until the last page. */
   listTools(): Promise<McpTool[]> {
     return this.toolsListCache.read(() => this.discoverTools());
+  }
+
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> {
+    await this.connect();
+    return this.serverCapabilities;
   }
 
   /** Snapshot the raw names of imported tools withheld after losing the child, without sending a request. */
@@ -2550,6 +2558,12 @@ export class McpHttpClient implements McpClient {
   /** See {@link McpStdioClient.listTools}. */
   listTools(): Promise<McpTool[]> {
     return this.toolsListCache.read(() => this.discoverTools());
+  }
+
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> {
+    await this.connect();
+    return this.serverCapabilities;
   }
 
   /** Discard the tool list without starting a request. */
@@ -5580,6 +5594,11 @@ export class McpSseClient implements McpClient {
     return this.toolsListCache.read(() => this.discoverTools());
   }
 
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> {
+    return (await this.connect()).capabilities;
+  }
+
   /** Discard the tool list without starting a request. */
   invalidateToolsList(): void { this.toolsListCache.invalidate(); }
 
@@ -6290,6 +6309,12 @@ export class McpWebSocketClient implements McpClient {
   }
 
   listTools(): Promise<McpTool[]> { return this.toolsListCache.read(() => this.discoverTools()); }
+
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> {
+    return (await this.connect()).capabilities;
+  }
+
   invalidateToolsList(): void { this.toolsListCache.invalidate(); }
 
   private async discoverTools(): Promise<McpTool[]> {
@@ -6723,6 +6748,9 @@ export class McpAutoClient implements McpClient {
 
   /** See {@link McpStdioClient.listTools}. */
   async listTools(): Promise<McpTool[]> { return await (await this.pick()).listTools(); }
+
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> { return await (await this.pick()).getServerCapabilities(); }
 
   /** Discard the tool list without starting a request. */
   invalidateToolsList(): void { this.chosen?.client.invalidateToolsList(); }

@@ -4848,6 +4848,7 @@ interface McpClient {
     close?(): Promise<void>;
     complete?(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult>;
     getPrompt?(name: string, args?: JsonObject): Promise<McpGetPromptResult>;
+    getServerCapabilities?(): Promise<JsonObject | undefined>;
     invalidateToolsList?(): void;
     listPrompts?(): Promise<McpPrompt[]>;
     listResources?(): Promise<McpResource[]>;

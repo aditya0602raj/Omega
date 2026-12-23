@@ -64,6 +64,10 @@ The display commands are `createTerminalPreferenceSlashCommands`, `packages/cli/
 
 </details>
 
+## Open work answers
+
+In the full-screen chat, an answer that says requested steps are still open does not start another model call. One line says so, and you go on by sending `continue`. To have the chat go on once by itself after such an answer, start it with `OMEGA_TUI_AUTO_CONTINUE=on`, or put `"autoContinue": true` in `.omega/chat.config.json` or your user config. Line mode, JSON output and piped chat print no such line.
+
 ## What the model sees
 
 <!-- model-view -->

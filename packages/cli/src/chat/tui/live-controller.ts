@@ -148,7 +148,7 @@ import {
   CHAT_AGENT_ID,
   type ChatOperatingEnvironment,
 } from "../agent-runtime.js";
-import { localeReplyInstruction, resolveOmegaLocale, type OmegaLocale } from "../locale.js";
+import { localeReplyInstruction, resolveOmegaLocale, resolveOmegaReplyLocale, type OmegaLocale } from "../locale.js";
 import { isTrivialChatPrompt } from "../trivial-turn.js";
 import { createChatExplorationBudget } from "../exploration-budget.js";
 import { CHAT_SESSION_USER_METADATA_KEY } from "../chat-user-id.js";
@@ -305,6 +305,7 @@ import {
   NORMAL_TURN_CONTINUATION_MAX_PASSES,
   assessNormalTurnContinuation,
   formatNormalTurnContinuationStart,
+  formatNormalTurnContinuationHint,
   normalTurnContinuationEnabled,
   normalTurnContinuationInstruction,
   settleNormalTurnContinuation,
@@ -4431,6 +4432,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let liveLivingMemory: LivingMemoryCoordinator | undefined;
   let liveMcpSmartRoutingFn: () => McpSmartRoutingPlan | undefined = () => undefined;
   let refreshLiveSelfAwareness: (() => void) | undefined;
+  let adoptLateLiveMcpTools: (() => void) | undefined;
   let lastLiveSelfAwarenessKey = "";
   const liveSelfAwarenessSnapshot = (modelId = model || activeProviderId): OmegaTuiSelfAwarenessInput => {
     const mcp = liveSelfAwarenessMcpFn();
@@ -4512,7 +4514,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     modelId = model || activeProviderId,
     tuiSelfAwarenessDetail?: "compact" | "detailed",
   ): ChatOperatingEnvironment => {
-    const replyLanguageInstruction = localeReplyInstruction(activeLocale());
+    const replyLanguageInstruction = localeReplyInstruction(
+      resolveOmegaReplyLocale(options.io.env ?? process.env, localePreferenceFn()),
+    );
     return {
     cwd: options.workspaceRoot,
     date: new Date().toISOString().slice(0, 10),
@@ -7907,6 +7911,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           return { servers: [...rows.values()], toolCount: toolRuntime.mcpToolNames.size };
         };
+        // A server that filled an empty resource or prompt list since the last turn gets its context tools now.
+        adoptLateLiveMcpTools = () => {
+          if (!toolRuntime.adoptLateMcpTools(tools)) return;
+          rebuildToolSearchIndex(tools);
+          replanMcpRouting();
+          agent = buildComposedLiveAgent();
+          omega.app.registerAgent(agent);
+        };
         applyMcpReauth = async (target) => {
           const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
           const server = configuredServers("user", cmdIo).find((entry) => entry.name.toLowerCase() === target.trim().toLowerCase());
@@ -8068,7 +8080,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           // W3-03 — a reconnect is a supervised (re)spawn: the bridge records ready/failure and REFUSES
           // any server whose breaker is still open, so the verdict the model reads is enforced here too.
-          const bridged = await loadChatMcpTools(wanted, options.io, { supervisor: mcpSupervisor, elicitation: mcpElicitation });
+          const bridged = await loadChatMcpTools(wanted, options.io, { supervisor: mcpSupervisor, elicitation: mcpElicitation, onLateTools: toolRuntime.onLateMcpTools });
           const fresh = await attachBridgedMcpTools(bridged);
           const unavailable = bridged.diagnostics.filter((d) => d.status === "unavailable");
           if (fresh.length === 0) {
@@ -9172,6 +9184,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             });
           }
           const runtimeRunIndex = releaseRuntimeObservation?.beginRuntimeRun();
+          adoptLateLiveMcpTools?.();
           refreshLiveSelfAwareness?.();
           // Capture this turn's ledger object. Nested plans consume the same object, while a later
           // user turn replaces only the controller's active pointer.
@@ -12831,15 +12844,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             && out.handoff === undefined
             && !providerRecoveryFailed
             && !suppressAutomaticContinuations
-            && normalTurnContinuationOn
             && goalLoop.workflowRouteTextFor(text) === undefined
             && societyTaskTreeEntry === undefined
           ) {
             const assessment = assessNormalTurnContinuation(routeText, textOf(out.content));
             if (assessment.shouldContinue && assessment.reason !== undefined) {
-              const pass = 1;
-              const cap = NORMAL_TURN_CONTINUATION_MAX_PASSES;
-              const continuation = await dispatchAutomaticContinuation({
+              if (!normalTurnContinuationOn) {
+                h.onMessage({
+                  id: `normal-turn-goal-open-${turn}-${createIdentifierSuffix()}`,
+                  role: "system",
+                  text: formatNormalTurnContinuationHint(),
+                });
+              } else {
+                const pass = 1;
+                const cap = NORMAL_TURN_CONTINUATION_MAX_PASSES;
+                const continuation = await dispatchAutomaticContinuation({
                 id: "normal-turn-goal-continuation",
                 statusLabel: "continuing toward the goal",
                 visibleReceipt: formatNormalTurnContinuationStart({ pass, cap, reason: assessment.reason }),
@@ -12854,19 +12873,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 labelShownAnswerAsProgress: true,
                 showVisibleReceipt: true,
               });
-              if (continuation.ran && continuation.firstOut !== undefined) {
-                // A failed pass keeps the first answer; its receipt says the pass failed, not "goal met".
-                const failed = continuation.failed === true;
-                const settledOut = failed
-                  ? runOutputWithRecoveredToolTrace(continuation.firstOut, turnToolTraceResults)
-                  : mergeAutomaticContinuationOutput(continuation.firstOut, continuation.continuationOut);
-                const settled = settleNormalTurnContinuation({ answer: textOf(settledOut.content), pass, cap, failed });
-                out = { ...settledOut, content: settled.answer };
-                h.onMessage({
-                  id: `normal-turn-goal-stop-${turn}-${createIdentifierSuffix()}`,
-                  role: "system",
-                  text: settled.receipt,
-                });
+                if (continuation.ran && continuation.firstOut !== undefined) {
+                  // A failed pass keeps the first answer; its receipt says the pass failed, not "goal met".
+                  const failed = continuation.failed === true;
+                  const settledOut = failed
+                    ? runOutputWithRecoveredToolTrace(continuation.firstOut, turnToolTraceResults)
+                    : mergeAutomaticContinuationOutput(continuation.firstOut, continuation.continuationOut);
+                  const settled = settleNormalTurnContinuation({ answer: textOf(settledOut.content), pass, cap, failed });
+                  out = { ...settledOut, content: settled.answer };
+                  h.onMessage({
+                    id: `normal-turn-goal-stop-${turn}-${createIdentifierSuffix()}`,
+                    role: "system",
+                    text: settled.receipt,
+                  });
+                }
               }
             }
           }

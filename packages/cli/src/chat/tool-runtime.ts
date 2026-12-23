@@ -47,7 +47,8 @@ import { getMcpSecret } from "./mcp-secrets.js";
 import {
   loadChatMcpTools,
   type ChatMcpBridgeDiagnostic,
-  type ChatMcpBridgeResult
+  type ChatMcpBridgeResult,
+  type ChatMcpLateTools
 } from "./mcp-bridge.js";
 import type { McpFailureHintSurface } from "./mcp-failure-hints.js";
 import { mergePluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
@@ -86,6 +87,10 @@ export interface ChatToolRuntime {
   readonly addChatSecret?: (name: string, value: string) => void;
   /** Extend the live `tool_search` index when a caller appends late-bound tools after startup. */
   readonly addSearchableTools: (tools: readonly ToolDefinition[]) => void;
+  /** Where a later connection (`/mcp reconnect`) reports resource and prompt tools that came after it. */
+  readonly onLateMcpTools: (late: ChatMcpLateTools) => void;
+  /** Between turns: add the waiting ones to the live tool list. True when there were any, so the agent is registered again. */
+  readonly adoptLateMcpTools: (liveTools: ToolDefinition[]) => boolean;
   /** Remove provider-gated names from the live `tool_search` index after a capability downgrade. */
   readonly removeSearchableTools: (names: readonly string[]) => void;
   /** True when this surface launched a browser the human can SEE (and therefore take over). */
@@ -1408,12 +1413,15 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     : undefined;
   // Every client the startup bridge opens, kept so `dispose()` can stop the stdio children.
   const openMcpClients = new Set<McpClient>();
+  const lateMcpTools: ChatMcpLateTools[] = [];
+  const onLateMcpTools = (late: ChatMcpLateTools): void => { lateMcpTools.push(late); };
   const mcp: ChatMcpBridgeResult = await loadMcpTools(
     pluginServers?.servers ?? [],
     options.io,
     {
       hintSurface: options.mcpHintSurface ?? "interactive",
       onClient: (client) => { openMcpClients.add(client); },
+      onLateTools: onLateMcpTools,
       ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {}),
       ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
     }
@@ -1741,6 +1749,15 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     } : {}),
     addSearchableTools,
     removeSearchableTools,
+    onLateMcpTools,
+    adoptLateMcpTools: (liveTools) => {
+      const names = new Set(liveTools.map((tool) => tool.name));
+      const added = lateMcpTools.splice(0).filter((late) => late.isCurrent()).flatMap((late) => late.tools).filter((tool) => !names.has(tool.name));
+      for (const tool of added) mcpToolNames.add(tool.name);
+      liveTools.push(...added);
+      addSearchableTools(added);
+      return added.length > 0;
+    },
     browserVisible,
     // DEFECT C — the provider HANDLE, kept instead of discarded. Without it `close()`, `lockAgentInput()`
     // and the tab/screencast API were unreachable from the CLI: no browser to take over, and no handle
