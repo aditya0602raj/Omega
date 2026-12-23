@@ -174,6 +174,7 @@ export async function migrateCommand(args: readonly string[], io: MigrateCliIo):
   }
 
   try {
+    const [{ detectMigrationSources }, { buildMigrationPlan, formatMigrationPreview }] = await Promise.all([import("./detect.js"), import("./plan.js")]);
     const report = detectMigrationSources({
       workspaceRoot,
       env,
@@ -196,6 +197,7 @@ export async function migrateCommand(args: readonly string[], io: MigrateCliIo):
     }
 
     // subcommand === "apply"
+    const { migrateIntoChat } = await import("./chat-takeover.js");
     const { applied, notes } = await migrateIntoChat(plan, { env, dryRun });
     if (json) {
       writeOut(io, `${JSON.stringify({ ...applied, notes }, null, 2)}\n`);

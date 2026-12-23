@@ -1092,21 +1092,3 @@ const TOO_LONG_TO_CHECK =
 const NESTED_TOO_DEEPLY =
   "The command line is nested too deeply to check, so it was not run. "
   + "Save it as a script file and run that file, or split it into shorter commands.";
-
-/** The output of a command may go to another one, or a name may stand for something else. */
-const OUTPUT_READ_AGAIN = /(?:^|[^|])\|(?!\|)|[<>]\(|\b(?:exec|coproc|alias|enable|hash)\b/;
-/**
- * Whether the shell reads no startup file before the line: not a login or interactive shell (`bash -lc`, as the shell tool
- * starts it, is one), and no file named by the environment.
- */
-function readsNoProfile(argv: readonly string[], command: number, env: ShellLineGuardPolicy["env"]): boolean {
-  return /^(?:bash|dash|sh)$/.test(path.basename(argv[0]!)) && argv.slice(1, command).every((word) => /^-[a-z]+$/.test(word) && !/[ilo]/.test(word))
-    && !env["BASH_ENV"] && !env["ENV"];
-}
-/** What a variable held at a point of the line; `values` undefined: not known, `sure` false: perhaps something else too. */
-interface Held {
-  readonly values: readonly string[] | undefined;
-  readonly sure: boolean;
-  /** The line has not set it so far, and it is not in the environment. */
-  readonly unset?: boolean;
-}
