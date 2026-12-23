@@ -125,7 +125,11 @@ function budgetFromRunContext(runContext: object | undefined): ChatExplorationBu
     : undefined;
 }
 
-export function createChatExplorationBudget(request: string): ChatExplorationBudget {
+/** `refuseRepeats: false` lets a repeated, unchanged read run: a script reads its result on stdout, as in 1.9.0. */
+export function createChatExplorationBudget(
+  request: string,
+  options: { readonly refuseRepeats?: boolean } = {},
+): ChatExplorationBudget {
   const targetFiles = targetFilesInRequest(request);
   const budget: MutableChatExplorationBudget = {
     limit: estimateChatExplorationCalls(request),
@@ -145,7 +149,10 @@ export function createChatExplorationBudget(request: string): ChatExplorationBud
         signals: [toolName, typeof input.path === "string" ? input.path : "."],
       });
       const decision = budget.controller.decide(key);
-      if (decision.kind === "explore" || decision.kind === "abandon") {
+      if (
+        options.refuseRepeats !== false &&
+        (decision.kind === "explore" || decision.kind === "abandon")
+      ) {
         return {
           allowed: false,
           remaining: Math.max(0, budget.limit - budget.used),

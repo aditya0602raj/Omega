@@ -143,7 +143,7 @@ export interface RenderSuccessfulTurnOutputInput {
   readonly sessionId?: string;
   readonly events: readonly JsonObject[];
   readonly run: RunOutput;
-  readonly content: string;
+  readonly content: string; /** Set when the turn ended without an answer and without an error. */ readonly noAnswer?: TurnWithoutAnswer;
   readonly completionFileCheck?: ChatCompletionFileCheck;
   readonly toolCalls: readonly ChatToolCallRecord[];
   readonly initiator?: ChatInitiator;
@@ -355,7 +355,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       input: input.line,
       ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
       events: input.events,
-      content: input.content,
+      content: input.content, ...(input.noAnswer !== undefined ? { noAnswer: input.noAnswer } : {}),
       ...(input.completionFileCheck !== undefined ? { completionFileCheck: input.completionFileCheck } : {}),
       ...(input.run.outputTruncation !== undefined ? { outputTruncation: input.run.outputTruncation } : {}),
       ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}), ...(input.run.metadata?.contractVerification !== undefined ? { contractVerification: input.run.metadata.contractVerification } : {}),

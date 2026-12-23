@@ -67,6 +67,13 @@ describe("chat exploration budget", () => {
     expect(budget.used).toBe(2);
   });
 
+  it("lets every repeated read of a script run, as 1.9.0 did", () => {
+    const budget = createChatExplorationBudget("read a.ts", { refuseRepeats: false });
+    for (let i = 0; i < 6; i += 1)
+      expect(budget.claim("file_read", { path: "a.ts" }).allowed).toBe(true);
+    expect(budget.used).toBe(6);
+  });
+
   it("pages through one large file without calling it a repeated route", () => {
     const budget = createChatExplorationBudget("read big.ts");
     for (const offset of [1, 201, 401]) {

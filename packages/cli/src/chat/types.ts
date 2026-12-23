@@ -1,3 +1,4 @@
+import type { TurnWithoutAnswer } from "./turn-without-answer.js";
 import type { WithControlPrompt } from "./terminal-io.js";
 import type { K1DisplayCarrier } from "./decision-surface-envelope.js";
 import type {
@@ -309,6 +310,8 @@ export interface ChatTurnRecord {
   readonly input: string;
   readonly events: readonly JsonObject[];
   readonly content: string;
+  /** Why the turn ended without an answer, when no error ended it. */
+  readonly noAnswer?: Pick<TurnWithoutAnswer, "kind" | "detail" | "fix">;
   /** The session this turn belongs to: `omega chat --session <id>` continues it. */
   readonly sessionId?: string;
   readonly completionFileCheck?: {

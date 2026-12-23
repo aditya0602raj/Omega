@@ -3007,7 +3007,7 @@ async function runChatCommand(
           ...chatHeadlessVerifyGateOption({ oneShot, setting: verifyGateSetting, workspaceRoot }),
           ...(workspaceTransactions !== undefined ? { workspaceTransactions } : {}), ...(oneShot ? { ...(verifyGateSetting === "off" ? { preFinishCheck: false } : {}), completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...headlessContractVerifier } : {}), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
           signal: hooks.signal, ...(slashTurnInput === undefined && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
-          runContext: { explorationBudget: createChatExplorationBudget(turnInquiryText) },
+          runContext: { explorationBudget: createChatExplorationBudget(turnInquiryText, { refuseRepeats: !json && isInteractiveChatIo(io) }) },
           // A multi-call run's total usage is spend, not the size of one context window.
           onModelResponse: (response) => {
             lastCallContextTokens = (response.usage?.inputTokens ?? 0) + (response.usage?.outputTokens ?? 0);
@@ -3024,7 +3024,7 @@ async function runChatCommand(
             appendTaskTreeReceiptsFromToolResults(taskTreeReceipts, [result], {
               turn,
               runId: `${result.name}:${result.id}`,
-            }); const repeats = repeatedCall.record(call, result); if (!json && repeats !== undefined && repeatedCall.stopped !== undefined) writeOut(io, `  ${repeatedCallStopLine(repeatedCall.stopped)}\n`); return repeats;
+            }); return repeatedCall.record(call, result);
           },
             })))); } catch (error) {
               if (rejected === undefined) throw error;
@@ -3595,6 +3595,7 @@ async function runChatCommand(
       run,
       content,
       ...(completionFileReceipt !== undefined ? { completionFileCheck: completionFileReceipt } : {}),
+      ...(repeatedCall.stopped !== undefined && content.trim().length === 0 ? { noAnswer: repeatedCallWithoutAnswer(repeatedCall.stopped) } : {}),
       toolCalls,
       ...(initiator !== undefined ? { initiator } : {}),
       ...(learned !== undefined ? { learned } : {}),
@@ -3615,6 +3616,7 @@ async function runChatCommand(
         ? { trajectDbWarning: `TrajectDB turn span dropped (${trajectDbBridge.getStatus().lastRemoteError ?? "ingest failed"})` }
         : {})
     });
+    if (repeatedCall.stopped !== undefined) writeRepeatedCallStop(io, repeatedCall.stopped, { answered: content.trim().length > 0, json, record: json && eventStream === undefined });
     await emitLineModeNotification("turn-complete", content);
     legacyTurnAwaitingRecord = undefined;
     {
@@ -4130,7 +4132,7 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
 import { withRefusedAddress } from "./model-network-error.js";
 import { contractVerificationFailure } from "./chat/contract-verification-failure.js";
 import { turnWithoutAnswer } from "./chat/turn-without-answer.js"; import type { ModelUsage } from "@omega/core";
-import { createRepeatedCallStop, repeatedCallStopLine } from "./chat/repeated-call-stop.js";
+import { createRepeatedCallStop, repeatedCallWithoutAnswer, writeRepeatedCallStop } from "./chat/repeated-call-stop.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { societyCallProvider } from "./society/society-model-retry.js";
 import { createTurnResends, sendOnceAfterText, withLineModelRetry, withResendLimit } from "./chat/chat-model-retry.js";

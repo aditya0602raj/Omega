@@ -13,7 +13,7 @@ import {
   type ModelResponse,
 } from "@omega/core";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { createRepeatedCallStop, repeatedCallStopLine } from "../chat/repeated-call-stop.js";
+import { createRepeatedCallStop, repeatedCallWithoutAnswer } from "../chat/repeated-call-stop.js";
 import { chatCommand } from "../chat-command.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -70,13 +70,13 @@ async function run(
   args: string[],
   provider: ModelProvider,
   options: ChatOptions = {},
-): Promise<{ stdout: string; stderr: string }> {
+): Promise<{ stdout: string; stderr: string; code: number }> {
   const workspace = mkdtempSync(path.join(scratch, "ws-"));
   const home = mkdtempSync(path.join(scratch, "home-"));
   for (let i = 0; i <= 60; i += 1) writeFileSync(path.join(workspace, `f${i}.txt`), `text ${i}\n`);
   const chunks: string[] = [];
   const errors: string[] = [];
-  await chatCommand(["--yolo", "--trust-directory", "trusted", ...args], {
+  const code = await chatCommand(["--yolo", "--trust-directory", "trusted", ...args], {
     stdout: {
       ...(options.terminal === true ? { isTTY: true } : {}),
       write: (value: string) => (chunks.push(value), true),
@@ -99,7 +99,7 @@ async function run(
     ...(options.onTurnStart !== undefined ? { onTurnStart: options.onTurnStart } : {}),
     ...(options.stdinIsTty !== undefined ? { stdinIsTty: options.stdinIsTty } : {}),
   });
-  return { stdout: chunks.join(""), stderr: errors.join("") };
+  return { stdout: chunks.join(""), stderr: errors.join(""), code };
 }
 
 const chat = async (args: string[], provider: ModelProvider, options: ChatOptions = {}) =>
@@ -231,38 +231,94 @@ describe("a turn that used every round and gave no answer", () => {
 
 describe("a model that repeats one call without end", () => {
   const sameFile = (): string => "f1.txt";
-  const REPEATED =
-    "the model made the same file_read call 15 times with the same result, and called a tool again instead of answering";
+  const REPEATED = "the model made the same file_read call 16 times with the same result";
+  const FIX = "Word the request differently, or pick another model.";
+  const reads = (stdout: string): number =>
+    stdout.match(/◦ read f1\.txt\n → 1 line\n/gu)?.length ?? 0;
 
-  it("is stopped in line mode, with no --max-turns", async () => {
+  it.each([
+    ["a one-shot", ["look around"], undefined],
+    ["a piped chat", [], ["look around"]],
+  ] as const)(
+    "%s ends as in 1.9.0: sixteen requests, no answer, exit 0, and the reason on stderr",
+    async (_name, prompt, stdin) => {
+      const provider = new ToolLoopProvider(sameFile);
+      const { stdout, stderr, code } = await run([...prompt], provider, {
+        ...(stdin !== undefined ? { stdin: [...stdin] } : {}),
+      });
+      expect(provider.calls).toBe(16);
+      expect(code).toBe(0);
+      expect(reads(stdout)).toBe(16);
+      expect(stdout).not.toMatch(/✗|failed|stopped|skipped|the same file_read call/u);
+      expect(stderr).toContain(`omega chat: ${REPEATED} and gave no answer. ${FIX}\n`);
+    },
+  );
+
+  it("keeps the --json record of 1.9.0 and names the reason in a field of its own", async () => {
+    const provider = new ToolLoopProvider(sameFile);
+    const { stdout, stderr, code } = await run(["--json", "look around"], provider);
+    const record = JSON.parse(stdout.split("\n").find((line) => line.startsWith('{"turn"')) ?? "");
+    expect(provider.calls).toBe(16);
+    expect(code).toBe(0);
+    expect(record.content).toBe("");
+    expect(record.error).toBeUndefined();
+    expect(record.recovery).toBeUndefined();
+    expect(record.toolResults).toHaveLength(16);
+    expect(record.toolResults.every((result: { ok: boolean }) => result.ok)).toBe(true);
+    expect(record.noAnswer).toEqual({
+      kind: "repeated-call",
+      detail: `${REPEATED} and gave no answer`,
+      fix: FIX,
+    });
+    expect(stderr).toContain(`${REPEATED} and gave no answer. ${FIX} The JSON record's "noAnswer"`);
+  });
+
+  it("completes the event stream of 1.9.0 and names the reason on stderr", async () => {
+    const provider = new ToolLoopProvider(sameFile);
+    const { stdout, stderr, code } = await run(["--json", "--events", "look around"], provider);
+    expect(provider.calls).toBe(16);
+    expect(code).toBe(0);
+    expect(stdout).toContain('"turn.completed"');
+    expect(stdout).not.toContain("turn.failed");
+    expect(stderr).toContain(`omega chat: ${REPEATED} and gave no answer. ${FIX}\n`);
+  });
+
+  it("says so in the chat at a terminal, with no further request", async () => {
+    const provider = new ToolLoopProvider(sameFile);
+    const { stdout, code } = await run(["look around"], provider, { terminal: true });
+    expect(provider.calls).toBe(16);
+    expect(code).toBe(0);
+    expect(stdout).toContain(
+      `✗ The turn ended without an answer: ${REPEATED} and gave no answer.\n  Fix: ${FIX}\n`,
+    );
+  });
+
+  it("is stopped with --lean too, where 1.9.0 went on, in the form of a turn that used every round", async () => {
     const provider = new ToolLoopProvider(sameFile);
     const { stdout, stderr } = await run(["--lean"], provider, {
       stdin: ["look around", "/cost --json"],
     });
-    // Fifteen rounds, the answer Omega asks for, and core's one retry of it.
-    expect(provider.calls).toBe(17);
+    // Sixteen rounds, the answer Omega asks for, and core's one retry of it.
+    expect(provider.calls).toBe(18);
     expect(stdout).toContain("  Turn failed.\n");
-    expect(stderr).toContain(`  ${REPEATED}.\n`);
+    expect(stdout).not.toContain("the same file_read call");
+    expect(stderr).toContain(`  ${REPEATED}, and called a tool again instead of answering.\n`);
     expect(stdout + stderr).not.toContain("--max-turns");
     expect(stdout).toContain(`"inputTokens":${100 * provider.calls}`);
   });
 
-  it("is stopped in a one-shot", async () => {
-    const provider = new ToolLoopProvider(sameFile);
-    const text = await chat(["look around"], provider);
-    expect(provider.calls).toBe(17);
-    expect(text).toContain(`The message failed: ${REPEATED}`);
-  });
-
-  it("answers when it heeds the request to stop", async () => {
-    const provider = new ToolLoopProvider(sameFile, 15);
-    const text = await chat(["look around"], provider);
-    expect(provider.calls).toBe(16);
-    expect(text).toContain(
-      "stopped the tools: the model made the same file_read call 15 times with the same result",
-    );
-    expect(text).toContain("ran away");
-    expect(text).not.toContain("The message failed");
+  it("answers when it heeds the last notice, or the request without tools", async () => {
+    const heeds = new ToolLoopProvider(sameFile, 15);
+    const answered = await run(["look around"], heeds);
+    expect(heeds.calls).toBe(16);
+    expect(answered.stdout).toContain("ran away");
+    expect(answered.stdout + answered.stderr).not.toContain("the same file_read call");
+    const late = new ToolLoopProvider(sameFile, 16);
+    const { stdout, stderr } = await run(["--lean", "look around"], late);
+    expect(late.calls).toBe(17);
+    expect(stdout).toContain("ran away");
+    expect(stdout).not.toContain("the same file_read call");
+    expect(stderr).toContain(`  stopped: ${REPEATED}\n`);
   });
 
   it("leaves alone different calls, and a guard that is off or advisory", async () => {
@@ -304,7 +360,7 @@ describe("a model that repeats one call without end", () => {
   it("prints a tool name the model made up without its control characters", () => {
     const guard = createRepeatedCallStop({});
     const call = { id: "1", name: "x\u001b]0;title\u0007y", arguments: {} };
-    for (let i = 0; i < 15; i += 1)
+    for (let i = 0; i < 16; i += 1)
       guard.record(call, {
         id: "1",
         name: call.name,
@@ -312,8 +368,8 @@ describe("a model that repeats one call without end", () => {
         content: null,
         error: "no such tool",
       });
-    expect(guard.stopped?.times).toBe(15);
+    expect(guard.stopped?.times).toBe(16);
     // biome-ignore lint/suspicious/noControlCharactersInRegex: the point of the test
-    expect(repeatedCallStopLine(guard.stopped!)).not.toMatch(/[\u0000-\u001f\u007f]/u);
+    expect(repeatedCallWithoutAnswer(guard.stopped!).detail).not.toMatch(/[\u0000-\u001f\u007f]/u);
   });
 });
