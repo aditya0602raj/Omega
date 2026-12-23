@@ -139,6 +139,9 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     writes: ["state-version.json", "backups"],
     other: ["config.json", "connect.json", "chat.config.json", "memory.json", "chat-memory.json", "profiles", "brain"]
   },
+  // When this release first ran on an existing home, and a hash of each project memory key it made.
+  [cli("first-start.ts")]: { writes: ["first-start.json"] },
+  [cli("own-memory-keys.ts")]: { writes: ["memory-keys"] },
   [cli("user-data-migration-probe.ts")]: {
     writes: [],
     other: ["state-version.json", "memory.json", "chat-memory.json", "chat.config.json", "config.json", "connect.json"]
