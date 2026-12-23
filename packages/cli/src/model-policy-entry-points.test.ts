@@ -131,23 +131,54 @@ const PLACES: Readonly<Record<string, Place>> = {
   ],
 };
 
-/** Where a package the CLI depends on turns a model choice into a provider, and what checks it for a CLI command. */
-const ELSEWHERE: Readonly<Record<string, readonly [uses: number, check: string]>> = {
+/**
+ * Where a package the CLI depends on turns a model choice into a provider, with the file and the text that checks it for
+ * a CLI command, or why none is needed.
+ */
+type Check = `exempt: ${string}` | readonly [file: string, text: string];
+const ELSEWHERE: Readonly<Record<string, readonly [uses: number, check: Check]>> = {
   "agent-harness/src/agent/create-harness-agent.ts > createHarnessAgent": [
     1,
-    "no command calls it",
+    "exempt: no command calls it",
   ],
-  "agent-harness/src/agent/provider.ts > createVertexMaasProvider": [1, "resolveModelProvider's"],
-  "agent-harness/src/agent/provider.ts > createVertexProvider": [1, "resolveModelProvider's"],
-  "agent-harness/src/agent/provider.ts > resolveModelProvider": [1, "cli-main.ts > main (agents)"],
-  "agent-server/src/acp-server.ts > resolveOmegaAcpProvider": [3, "its modelRefusal option"],
-  "agent-server/src/serve/agent-server.ts > startWithProjectAuth": [1, "its modelRefusal option"],
-  "bench/src/memory-eval-codex-model.ts > createCodexProvider": [1, "no command calls it"],
-  "bench/src/memory-eval-provider.ts > resolveMemoryEvalProvider": [2, "no command calls it"],
+  "agent-harness/src/agent/provider.ts > createVertexMaasProvider": [
+    1,
+    "exempt: only resolveModelProvider calls it",
+  ],
+  "agent-harness/src/agent/provider.ts > createVertexProvider": [
+    1,
+    "exempt: only resolveModelProvider calls it",
+  ],
+  "agent-harness/src/agent/provider.ts > resolveModelProvider": [
+    1,
+    "exempt: `cli-main.ts > main` asks first (agents)",
+  ],
+  "agent-server/src/acp-server.ts > resolveOmegaAcpProvider": [
+    3,
+    ["agent-server/src/acp-server.ts", "options.modelRefusal?.(provider)"],
+  ],
+  "agent-server/src/serve/agent-server.ts > startWithProjectAuth": [
+    1,
+    ["agent-server/src/serve/agent-server.ts", "modelRefusal: options.modelRefusal"],
+  ],
+  "bench/src/memory-eval-codex-model.ts > createCodexProvider": [1, "exempt: no command calls it"],
+  "bench/src/memory-eval-provider.ts > resolveMemoryEvalProvider": [
+    2,
+    "exempt: no command calls it",
+  ],
   // A project's models, in the worker that runs it: studio/src/worker/model-policy.ts asks the host.
-  "studio/src/call-try/try-model.ts > providerOf": [1, "worker-runtime.ts > tryCall"],
-  "studio/src/keys/one-key.ts > oneKeyTryRoute": [1, "worker-runtime.ts > tryCall"],
-  "studio/src/keys/one-key.ts > studioModelProvider": [1, "exec.ts > executeWorkerAttempt"],
+  "studio/src/call-try/try-model.ts > providerOf": [
+    1,
+    ["studio/src/worker/worker-runtime.ts", "await applyModelPolicy("],
+  ],
+  "studio/src/keys/one-key.ts > oneKeyTryRoute": [
+    1,
+    ["studio/src/worker/worker-runtime.ts", "await applyModelPolicy("],
+  ],
+  "studio/src/keys/one-key.ts > studioModelProvider": [
+    1,
+    ["studio/src/worker/exec.ts", "await applyModelPolicy("],
+  ],
 };
 
 function sources(folder: string): readonly string[] {
@@ -323,6 +354,9 @@ describe("every place that turns a model choice into a provider", () => {
     expect(Object.fromEntries(found)).toEqual(
       Object.fromEntries(Object.entries(ELSEWHERE).map(([key, [uses]]) => [key, uses])),
     );
+    for (const [key, [, check]] of Object.entries(ELSEWHERE))
+      if (typeof check !== "string")
+        expect(readFileSync(path.join(PACKAGES, check[0]), "utf8"), key).toContain(check[1]);
   }, 60_000);
 
   it("lists as `passes` only a function whose callers are scanned in turn", () => {

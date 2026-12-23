@@ -196,12 +196,12 @@ describe("a server whose project names a model the managed policy refuses", () =
         ["{ not json", unreadable],
       ] as const) {
         policy(rules);
+        // "Try this call" sends one recorded call again, without a run. First, so that no run has asked the policy yet.
+        const tried = await api(served, `/${before.json.id}/calls/${String(callId)}/try`, {});
+        expect(tried.json).toMatchObject({ error: { code: "model_unavailable", message: words } });
         const refused = await api(served, "", RUN);
         expect(refused.json.status, words).toBe("failed");
         expect(refused.text).toContain(JSON.stringify(words).slice(1, -1));
-        // "Try this call" sends one recorded call again, without a run.
-        const tried = await api(served, `/${before.json.id}/calls/${String(callId)}/try`, {});
-        expect(tried.text).toContain(JSON.stringify(words).slice(1, -1));
       }
       expect(requested).toEqual([]);
       noPolicy();
@@ -316,6 +316,11 @@ describe("the names a rule can use", () => {
     }
     expect(refuses("google:*", "claude-opus-5-5@global", "vertex")).toEqual([false, false]);
     expect(refuses("google:*", "meta/llama-4", "vertex")).toEqual([false, false]);
+    expect(refuses("google:*", "zai-org/glm-5-maas", "vertex-maas")).toEqual([false, false]);
+    expect(refuses("zai-org/glm-5-maas", "vertex-maas:zai-org/glm-5-maas@global")).toEqual([
+      true,
+      true,
+    ]);
     expect(refuses("vertex:*", "gemini-3.5-flash", "google")).toEqual([false, false]);
   });
 });

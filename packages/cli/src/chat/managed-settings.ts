@@ -1170,10 +1170,11 @@ function ruleNamesModel(rule: string, modelId: string, providerId: string | unde
 }
 /**
  * The names a rule can give a model: as it was asked for and, on Vertex, without the region at the end of its id
- * (`gemini-3.5-flash@global`) and as Google's own, unless the id names another publisher.
+ * (`gemini-3.5-flash@global`) and as Google's own, unless the id names another publisher: core sends an id without one
+ * to Google's models there.
  */
 function modelNames(modelId: string, providerId: string | undefined): readonly (readonly [id: string, providerId: string | undefined])[] {
-  if (providerId === undefined || !sameProvider(providerId, "vertex")) return [[modelId, providerId]];
+  if (providerId === undefined || !["vertex", "vertex-maas"].some((name) => sameProvider(providerId, name))) return [[modelId, providerId]];
   const id = withoutProviderName(modelId, providerId).replace(/@[a-z]+(?:-[a-z]+\d+)?$/u, "");
   const googles = withoutProviderName(id, "google");
   if (googles.includes("/") || /^claude/iu.test(googles)) return [[modelId, providerId], [id, providerId]];
