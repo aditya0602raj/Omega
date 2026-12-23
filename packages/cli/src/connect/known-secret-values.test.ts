@@ -1,5 +1,63 @@
-import { describe, expect, it } from "vitest";
-import { createRedactionMemo, environmentSecretValues, stringifyRedacted } from "./known-secret-values.js";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { OmegaProviderStore } from "../providers/provider-store.js";
+import { createRedactionMemo, environmentSecretValues, heldSecretValuesNow, knownSecretValues, stringifyRedacted } from "./known-secret-values.js";
+import { RedactedSecret } from "./redacted-secret.js";
+
+describe("knownSecretValues: keys saved with `omega providers add`", () => {
+  let dir: string;
+  let env: NodeJS.ProcessEnv;
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), "omega-known-provider-keys-"));
+    env = { OMEGA_HOME: dir };
+  });
+  afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
+  const key = (start: string): string => `${start}7f3a9c2e5d8b1064a7f3c9e2d5b80`;
+  const add = async (label: string, value: string) =>
+    await new OmegaProviderStore({ env }).addAccount({
+      providerId: "fixture", label, authMethod: "api-key", material: { kind: "api-key", secret: new RedactedSecret(value, label) }
+    });
+
+  it("holds the key of every stored account, in use or not", async () => {
+    await add("in use", key("a1"));
+    await add("not in use", key("b2"));
+    expect(await knownSecretValues(env)).toEqual(expect.arrayContaining([key("a1"), key("b2")]));
+    expect(heldSecretValuesNow({})).toEqual(expect.arrayContaining([key("a1"), key("b2")]));
+  });
+
+  it("holds both tokens of an account that has a pair", async () => {
+    await new OmegaProviderStore({ env }).addAccount({
+      providerId: "fixture", label: "pair", authMethod: "oauth",
+      material: { kind: "oauth", access: new RedactedSecret(key("c3"), "access"), refresh: new RedactedSecret(key("d4"), "refresh") }
+    } as Parameters<OmegaProviderStore["addAccount"]>[0]);
+    expect(await knownSecretValues(env)).toEqual(expect.arrayContaining([key("c3"), key("d4")]));
+  });
+
+  it("holds a key added later, and keeps one that was removed", async () => {
+    const first = await add("first", key("e5"));
+    await knownSecretValues(env);
+    await add("added while the chat is open", key("f6"));
+    await new OmegaProviderStore({ env }).removeAccount(first.id);
+    expect(await knownSecretValues(env)).toEqual(expect.arrayContaining([key("e5"), key("f6")]));
+  });
+
+  it("keeps the other accounts' keys when one entry is damaged", async () => {
+    const damaged = await add("damaged", key("b8"));
+    await add("intact", key("c9"));
+    const file = path.join(dir, "providers.json");
+    const stored = JSON.parse(await readFile(file, "utf8")) as { secrets: Record<string, unknown> };
+    stored.secrets[damaged.id] = null;
+    await writeFile(file, JSON.stringify(stored), { mode: 0o600 });
+    expect(await knownSecretValues(env)).toContain(key("c9"));
+  });
+
+  it("keeps the other values when the file cannot be read", async () => {
+    await writeFile(path.join(dir, "providers.json"), "{ not json", { mode: 0o600 });
+    expect(await knownSecretValues({ ...env, FIXTURE_API_KEY: key("a7") })).toContain(key("a7"));
+  });
+});
 
 describe("environmentSecretValues: a passphrase variable is not collected as an exact value", () => {
   it("collects the same names as before passphrase joined the field-name rule", () => {
@@ -56,5 +114,34 @@ describe("stringifyRedacted with a memo", () => {
     for (let write = 0; write < 200; write += 1) stringifyRedacted({ log: `${write} ${"text ".repeat(4_000)}` }, [], 2, memo);
     expect(memo.heldChars).toBeLessThan(1_200_000);
     expect([...memo.forms.keys()].reduce((sum, text) => sum + text.length, 0)).toBe(memo.heldChars);
+  });
+});
+
+describe("stringifyRedacted: names and ids", () => {
+  const word = "assistant";
+  const random = "Fixture7Value9Without3Prefix5Here";
+  const masked = (value: unknown, memo?: ReturnType<typeof createRedactionMemo>): unknown => JSON.parse(stringifyRedacted(value, [word, random], undefined, memo));
+
+  it("keeps a role, a type, an id and a tool name that equal a saved word, and hides the word in every text", () => {
+    const record = {
+      id: "assistant-1", agent: { tools: ["assistant"] }, input: { input: "ask the assistant", sessionId: "assistant" },
+      metadata: { transcript: [{ role: "assistant", type: "assistant", toolName: "assistant", content: "I am an assistant", error: "no assistant" }] }
+    };
+    for (const memo of [undefined, createRedactionMemo()]) {
+      expect(masked(record, memo)).toEqual({
+        ...record,
+        input: { input: "ask the [redacted]", sessionId: "assistant" },
+        metadata: { transcript: [{ role: "assistant", type: "assistant", toolName: "assistant", content: "I am an [redacted]", error: "no [redacted]" }] }
+      });
+    }
+  });
+
+  it("hides the word in a tool's input and output, whatever the field is called", () => {
+    const call = { name: "assistant", input: { name: "assistant", ids: ["assistant"], deep: { type: "assistant" } }, output: { id: "assistant" } };
+    expect(masked({ calls: [call] })).toEqual({ calls: [{ name: "assistant", input: { name: "[redacted]", ids: ["[redacted]"], deep: { type: "[redacted]" } }, output: { id: "[redacted]" } }] });
+  });
+
+  it("hides a value that is no word in a name or an id too", () => {
+    expect(masked({ calls: [{ id: `call_${random}`, name: random, tools: [random] }] })).toEqual({ calls: [{ id: "call_[redacted]", name: "[redacted]", tools: ["[redacted]"] }] });
   });
 });

@@ -14,7 +14,7 @@ import { TurnRetryWindowExpiredError } from "../chat/tui/turn-retry.js";
 import {
   handleStreamRender,
   renderToolResultCard,
-  toolCallRecordsFromModelStreamEvent,
+  toolCallRecordsFromModelStreamEvent, writeAnswer,
 } from "../chat/stream-records.js";
 import type { ChatCommandIo, ChatToolCallRecord } from "../chat/types.js";
 import { contentToText, writeOut } from "../chat/utils.js";
@@ -129,7 +129,7 @@ export async function runChatCommandTurnRuntime(
     let foregroundRunId: string | undefined;
     if (!input.json) input.activity.set({ phase: "thinking", attempt });
 
-    let activeAttempt = true;
+    let activeAttempt = true; const answer = input.json ? undefined : knownValueStream();
     input.eventStream?.beginAttempt(attempt);
     try {
       output = await input.run({
@@ -224,7 +224,7 @@ export async function runChatCommandTurnRuntime(
           }
           handleStreamRender(event, input.io, (text) => {
             streamed += text;
-          }, input.turnRich, input.turnLiveStream);
+          }, input.turnRich, input.turnLiveStream, answer);
           if (event.kind === "model.stream.retracted") {
             // A held rejection retracts before the repair request is assembled. Keep a neutral
             // clock running during that gap, without treating the withdrawn draft as live text.
@@ -265,7 +265,7 @@ export async function runChatCommandTurnRuntime(
       runError = error;
     } finally {
       // Each retry is a fresh runtime run; keep the logical stream, not the old detail subscription.
-      activeAttempt = false;
+      activeAttempt = false; writeAnswer(input.io, answer?.end() ?? "", input.turnRich);
       input.eventStream?.close();
     }
 
@@ -346,3 +346,6 @@ import { maskCaughtErrorText } from "../environment-variable-name.js";
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutForDisplay } from "../display-cut.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { knownValueStream } from "../environment-variable-name.js";

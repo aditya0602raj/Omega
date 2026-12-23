@@ -968,7 +968,7 @@ function scrubHookValue(
 ): unknown {
   if (value === null || value === undefined) return value;
   if (typeof value === "string") {
-    let scrubbed = redactSecretsInText(value, { values: secretValues });
+    let scrubbed = shapesAcrossHidden(maskKnownValues(value), (text) => redactSecretsInText(text, { values: secretValues }));
     for (const secret of secretValues) {
       if (secret.length >= 6 && scrubbed.includes(secret)) {
         scrubbed = splitLiteral(scrubbed, secret).join("[REDACTED]");
@@ -1747,3 +1747,6 @@ export function createLifecycleHookConfigWarner(
     write(warning);
   };
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { maskKnownValues, shapesAcrossHidden } from "../environment-variable-name.js";

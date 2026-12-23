@@ -112,7 +112,7 @@ import { cancelElicitation, createTuiElicitationController, openElicitationQueue
 import { handleQuickShell, resolveFileMentions } from "../input-workflow.js";
 import { cliVersion } from "../../cli-version.js";
 import { applyPinnedContext } from "../context-files.js";
-import { recordDiagnosticEvent, redactSensitiveText } from "../local-diagnostics.js";
+import { recordDiagnosticEvent } from "../local-diagnostics.js";
 import { withholdRedactedText } from "../withhold-redacted.js";
 import {
   attachmentHistoryText,
@@ -242,7 +242,7 @@ import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEna
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
 import { clearMcpScopeChallenge, loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, mcpSignInScopes, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelRetryEnabled, modelStreamStallStatusOf } from "@omega/core";
-import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
+import { registerHeldSecretValues, rememberKnownValues } from "../../connect/known-secret-values.js";
 import * as heldValueRegistry from "../../connect/known-secret-values.js";
 import { formatMcpReauthNote, loginMcpServer, resolveMcpOAuthProvider } from "../mcp-oauth.js";
 import { McpProcessSupervisor, ingestMcpBridgeOutcomes } from "../mcp-supervisor.js";
@@ -2396,7 +2396,7 @@ function scrubRecoveryJson(value: unknown, key = "", depth = 0): unknown {
     if (binaryField || base64Like || value.startsWith("data:image/")) {
       return `[binary content omitted from provider recovery; ${value.length} chars]`;
     }
-    return clipRawRecoveryText(redactSensitiveText(value), RECOVERY_MAX_STRING_CHARS);
+    return clipRawRecoveryText(cleanExternalText(value), RECOVERY_MAX_STRING_CHARS);
   }
   if (Array.isArray(value)) {
     const admitted = value.slice(0, RECOVERY_MAX_COLLECTION_ITEMS).map((item) => scrubRecoveryJson(item, key, depth + 1));
@@ -2420,9 +2420,9 @@ function clipRecoveryText(value: string, maxChars = RECOVERY_TOOL_MESSAGE_MAX_CH
   let safe: string;
   if (value.length <= Math.max(32_000, maxChars * 4)) {
     try { safe = JSON.stringify(scrubRecoveryJson(JSON.parse(value))); }
-    catch { safe = redactSensitiveText(value); }
+    catch { safe = cleanExternalText(value); }
   } else {
-    safe = redactSensitiveText(value);
+    safe = cleanExternalText(value);
   }
   return clipRawRecoveryText(safe, maxChars);
 }
@@ -6217,7 +6217,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       startupSettled = new Promise<void>((resolve) => {
         resolveStartup = resolve;
       });
-      const safeHandlers = safeTuiHandlers(inputHandlers);
+      const safeHandlers = safeTuiHandlers(inputHandlers); rememberKnownValues(process.env);
       const h: TuiEventHandlers = {
         ...safeHandlers,
         onStatus: (status) => {
@@ -7210,7 +7210,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(toolRuntime.executedVerifierSandboxFactory !== undefined
             ? { executedVerifierSandboxFactory: wrapGovernedSandboxFactory(toolRuntime.executedVerifierSandboxFactory) }
             : {}),
-          hardIsolationProven: toolRuntime.hardIsolationProven, forgeHost: { workspaceRoot: options.workspaceRoot, toolSearch: toolRuntime, writeReceipt: (text) => h.onMessage({ id: `forge-receipt-${createIdentifierSuffix()}`, role: "system", text: redactSensitiveText(text.trim()) }) }, // Visible repair receipts, including explicit full-access calls.
+          hardIsolationProven: toolRuntime.hardIsolationProven, forgeHost: { workspaceRoot: options.workspaceRoot, toolSearch: toolRuntime, writeReceipt: (text) => h.onMessage({ id: `forge-receipt-${createIdentifierSuffix()}`, role: "system", text: cleanExternalText(text.trim()) }) }, // Visible repair receipts, including explicit full-access calls.
           trace,
           ...(runtimeUnbounded ? { unboundedTurns: true } : {}),
           // The skeptic judges every effectful turn it is armed for with the turn's reproducer
@@ -9020,9 +9020,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 // as streamed answer text and is never buffered for later disclosure.
                 if (thought.length > 0 && !candidateResolutionStreamBoundaryActive) {
                   turnReasoning += thought;
-                  if (turnReasoning.length > 4000) { turnReasoning = turnReasoning.slice(-4000); }
+                  if (turnReasoning.length > 4000) { turnReasoning = maskKnownValues(turnReasoning, { isAnswer: true }).slice(-4000); }
                   h.onThinking?.({ text: turnReasoning, streaming: true });
-                  const phrase = reasoningStatusPhrase(turnReasoning);
+                  const phrase = reasoningStatusPhrase(growingTextMasked(turnReasoning));
                   if (phrase.length > 0) { h.onStatus?.({ statusLabel: phrase }); }
                 } else if (thought.length > 0) { h.onStreamHeld?.(thought.length); }
               } else if (event.kind === "model.stream.raw") { h.onStreamHeld?.(0); /* a provider chunk with nothing to show (Chat Completions reasoning is kept, not streamed) still proves the stream is alive */ } else if (event.kind === "model.stream.completed") {
@@ -10231,8 +10231,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   name: playbook.slug
                 }));
                 const playbookHints = recalledPlaybooks.map(({ playbook }) => {
-                  const title = redactSensitiveText(playbook.title).replace(/\s+/gu, " ").trim();
-                  const description = redactSensitiveText(playbook.description).replace(/\s+/gu, " ").trim();
+                  const title = cleanExternalText(playbook.title).replace(/\s+/gu, " ").trim();
+                  const description = cleanExternalText(playbook.description).replace(/\s+/gu, " ").trim();
                   return `- ${title}: ${description}`;
                 });
                 modelInput = `Relevant procedural playbooks (guidance only — verify before trusting):\n${playbookHints.join("\n")}\n\n${modelInput}`;
@@ -15722,3 +15722,7 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { cleanExternalText } from "../external-text.js";
+import { growingTextMasked, maskKnownValues } from "../../environment-variable-name.js";

@@ -1,6 +1,6 @@
 import { drawnApprovalText, hasUnseenText, sanitizeApprovalText } from "../../approval-visible-text.js";
 import type { K1SemanticIdentity, K1DisplayEnvelope } from "../../decision-surface-envelope.js";
-import { countAddedRedactionSpans, formatApprovalMaskedNotice, APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, redactApprovalTextWithCount, sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
+import { countAddedRedactionSpans, formatApprovalMaskedNotice, APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import { Box, Text, useInput, useStdout } from "ink";
 import { useApprovalAutoDeny } from "./useApprovalAutoDeny.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -366,13 +366,13 @@ export function ApprovalOverlay({
   const detailSanitized = request.detail !== undefined ? sanitizeApprovalText(request.detail) : undefined;
   const shouldRedactUnscreened = request.maskedSpanCount === undefined && request.kind !== "orchestration-script";
   const originSanitized = request.origin !== undefined ? sanitizeApprovalText(request.origin) : undefined;
-  const commandRedacted = shouldRedactUnscreened ? redactApprovalTextWithCount(commandSanitized) : { text: commandSanitized, maskedSpans: 0 };
+  const commandRedacted = shouldRedactUnscreened ? approvalTextWithCount(commandSanitized) : { text: commandSanitized, maskedSpans: 0 };
   const detailRedacted = detailSanitized === undefined
     ? undefined
-    : shouldRedactUnscreened ? redactApprovalTextWithCount(detailSanitized) : { text: detailSanitized, maskedSpans: 0 };
+    : shouldRedactUnscreened ? approvalTextWithCount(detailSanitized) : { text: detailSanitized, maskedSpans: 0 };
   const originRedacted = originSanitized === undefined
     ? undefined
-    : shouldRedactUnscreened ? redactApprovalTextWithCount(originSanitized) : { text: originSanitized, maskedSpans: 0 };
+    : shouldRedactUnscreened ? approvalTextWithCount(originSanitized) : { text: originSanitized, maskedSpans: 0 };
   const k1RedactedSpans = request.decisionDisplay?.fields.reduce((total, field) => {
     if (field.redactions.length === 0) return total;
     const added = field.redactions.reduce((sum, redaction) => sum + Math.max(1, countAddedRedactionSpans(field.original, redaction.replacement)), 0);
@@ -1072,4 +1072,7 @@ export function browserLoginDestination(value: string | undefined): string | und
 
 import { approvalScriptFooterHint } from "./approval-script-compact.js";
 import { asConsentKey } from "../terminal-input-guard.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { approvalTextWithCount } from "../../external-text.js";
 import { useShownMs } from "./use-shown-ms.js";

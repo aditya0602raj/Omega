@@ -11114,7 +11114,7 @@ export async function withTypedEchoMaskedOnOutput<T>(args: readonly string[], ru
       const spellings = byteSpellings(spellingsOf(found.values));
       // fw107b r21 (fi-security (a)): a saved value longer than OUTPUT_MASK_MAX_PATTERN is masked as segments, not refused.
       stored = { version: now, spellings, unreadable: found.unreadable };
-      if (stored.unreadable) noteMaskingFailedClosed(found.reason ?? "too many or too long saved values");
+      if (stored.unreadable) noteMaskingFailedClosed(found.reason ?? "too many or too long saved values", found.store);
     }
     return stored;
   };
@@ -11240,11 +11240,11 @@ let failedClosedNotice: ((text: string) => boolean) | undefined;
  * run. Fixed words only: the file's name and a closed reason, never a path,
  * a home directory, typed text or an error's message.
  */
-function noteMaskingFailedClosed(reason: StoredSecretValuesUnreadableReason): void {
+function noteMaskingFailedClosed(reason: StoredSecretValuesUnreadableReason, store: SecretStoreName = "connect.json"): void {
   if (maskingFailedClosedNoted || failedClosedNotice === undefined) return;
   maskingFailedClosedNoted = true;
   try {
-    failedClosedNotice(`omega: connect.json could not be used (${reason}), so long strings of letters and digits in this output are shown as [redacted] in case they are saved keys.\n`);
+    failedClosedNotice(`omega: ${store} could not be used (${reason}), so long strings of letters and digits in this output are shown as [redacted] in case they are saved keys.\n`);
   } catch {
     // The notice is best-effort; masking already failed closed.
   }
@@ -11253,7 +11253,7 @@ function noteMaskingFailedClosed(reason: StoredSecretValuesUnreadableReason): vo
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { REDACTED_PLACEHOLDER } from "@omega/core";
 import { environmentSecretValues } from "./connect/known-secret-values.js";
-import { connectStoreIdentity, connectStoreWriteCount, readStoredSecretValues, type StoredSecretValuesUnreadableReason } from "./connect/stored-secret-values.js";
+import { connectStoreIdentity, connectStoreWriteCount, readStoredSecretValues, type SecretStoreName, type StoredSecretValuesUnreadableReason } from "./connect/stored-secret-values.js";
 import { outputSpellingsOf, spelledForms } from "./environment-variable-name.js";
 import { OutputMaskStream, onOutputMaskFailure, onStoreUnreadable, peekSharedStore, restoreSharedStoreState, setSharedStoreReader, sharedStoreState, type OutputMaskFailure } from "./output-mask-stream.js";
 export { OutputMaskStream };
@@ -11525,7 +11525,7 @@ function maskBinError(error: unknown, text: string): string {
     const mask = new OutputMaskStream({ always: byteSpellings(secrets.spellings), triggers: [], gated: () => [], gatedFailClosed: () => secrets.unreadable, placeholder: REDACTED_PLACEHOLDER });
     const out = mask.push(Buffer.from(text, "utf8").toString("latin1")) + mask.flush();
     if (mask.failure !== undefined) return REDACTED_PLACEHOLDER;
-    if (secrets.unreadable) noteMaskingFailedClosed(secrets.reason ?? "too many or too long saved values");
+    if (secrets.unreadable) noteMaskingFailedClosed(secrets.reason ?? "too many or too long saved values", secrets.store);
     const shaped = Buffer.from(maskPrintedError(error, Buffer.from(out, "latin1").toString("utf8")), "utf8").toString("latin1"); const final = new OutputMaskStream({ always: byteSpellings(secrets.spellings), triggers: [], gated: () => [], gatedFailClosed: () => secrets.unreadable, placeholder: REDACTED_PLACEHOLDER }); const last = final.push(shaped) + final.flush(); return final.failure !== undefined ? REDACTED_PLACEHOLDER : Buffer.from(last, "latin1").toString("utf8"); // core's shapes can insert [redacted] after a start the first pass kept: the marker rule again (review R32S7-SEC-STDERR-POSTPASS-INSERTS-A-MARKER-AFTER-THE-FINAL-STREAM-CHECK)
   } catch {
     // A masker that threw is a closed failure (N5, sticky, exit 1), never a silent placeholder (site gate r27, lens a P2).

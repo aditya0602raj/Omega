@@ -47,7 +47,7 @@ Launcher files: `packages/cli/src/chat/orchestration-script-launcher.ts:498-512`
 
 <details><summary>Source</summary>
 
-Startup checks: `packages/cli/src/chat/orchestration-script-host.ts:1-19` and `packages/cli/src/chat/orchestration-script-host.ts:559-602`. Run status of host failures: `packages/cli/src/chat/orchestration-script-run.ts:964-969`. Card outcome: `packages/cli/src/chat/orchestration-script-outcome.ts:24` and `packages/cli/src/chat/orchestration-script-outcome.ts:42-69`. Line-mode wrapping: `packages/cli/src/chat/stream-records.ts:196-206`. Node releases: `packages/cli/src/chat/forged-tools.ts:99-103`. Tool result: `packages/cli/src/chat/orchestration-script-tool.ts:387-403`. Directory selection: `packages/cli/src/chat/orchestration-script-launcher.ts:744-752`.
+Startup checks: `packages/cli/src/chat/orchestration-script-host.ts:1-19` and `packages/cli/src/chat/orchestration-script-host.ts:559-602`. Run status of host failures: `packages/cli/src/chat/orchestration-script-run.ts:964-969`. Card outcome: `packages/cli/src/chat/orchestration-script-outcome.ts:24` and `packages/cli/src/chat/orchestration-script-outcome.ts:42-69`. Line-mode wrapping: `packages/cli/src/chat/stream-records.ts:198-208`. Node releases: `packages/cli/src/chat/forged-tools.ts:99-103`. Tool result: `packages/cli/src/chat/orchestration-script-tool.ts:387-403`. Directory selection: `packages/cli/src/chat/orchestration-script-launcher.ts:744-752`.
 
 </details>
 

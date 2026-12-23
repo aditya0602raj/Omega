@@ -8,7 +8,7 @@
       "packages/cli/src/chat-command.ts:3162": [{ "text": "if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, stop: reducedStop });", "sha": "25a1788c744f" }],
       "packages/cli/src/chat-command.ts:3224": [{ "text": "oneShotFailed = oneShot || reducedStop !== undefined;", "sha": "d0e73c736d45" }],
       "packages/cli/src/chat-command.ts:3471": [{ "text": "sessionCost, ...takeReducedRunRefusals(reducedRunStop), traceEvents: turnTraceEvents,", "sha": "c1d46415a537" }],
-      "packages/cli/src/chat-command.ts:668-736": [{ "text": "// U1: on a real interactive launch, print an INSTANT cached \"update available\" notice and refresh in the", "sha": "47b0bbc2c442" }],
+      "packages/cli/src/chat-command.ts:668-736": [{ "text": "// U1: on a real interactive launch, print an INSTANT cached \"update available\" notice and refresh in the", "sha": "5bda1968f1da" }],
       "packages/cli/src/chat/approval-gate.ts:1176-1224": [{ "text": "// §6.1 auto-run tiers: a low command runs without a confirmation prompt UNLESS the safety net flagged it, or", "sha": "a5b77d9937ad" }],
       "packages/cli/src/chat/approval-gate.ts:2649-2663": [{ "text": "export function chatApprovalRequirement(", "sha": "676506646102" }],
       "packages/cli/src/chat/approval-gate.ts:2703-2705": [{ "text": "function reducedDirectoryNetworkCall(request: ToolApprovalRequest, trustAllowsAutoApprovals: (() => boolean) | undefined): boolean {", "sha": "c6c51f8b570f" }],

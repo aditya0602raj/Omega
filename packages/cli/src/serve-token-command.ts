@@ -99,7 +99,7 @@ function maskedLineReason(line: string, env: NodeJS.ProcessEnv): string | undefi
   }
   const stored = readStoredSecretValues(env);
   if (stored.unreadable) {
-    return `the local credential store (connect.json) is there but cannot be used (${stored.reason ?? "not readable"}), so the CLI would print the digest as sha256:[redacted]. Fix or move that file and run it again.`;
+    return `the local credential store (${stored.store ?? "connect.json"}) is there but cannot be used (${stored.reason ?? "not readable"}), so the CLI would print the digest as sha256:[redacted]. Fix or move that file and run it again.`;
   }
   if (stored.values.some((value) => outputSpellingsOf(value).some((spelling) => line.includes(spelling)))) {
     return "a key saved in the local credential store equals what this command would print, and the CLI hides saved keys in what it prints.";

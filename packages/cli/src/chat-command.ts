@@ -263,7 +263,7 @@ import {
   turnMadeProgress,
   usageTokenCount
 } from "./chat/stream-records.js";
-import { oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput } from "./chat/turn-output.js";
+import { failedTurnMessage, oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput } from "./chat/turn-output.js";
 import { resolveChatInitiator } from "./chat/run-initiator.js";
 import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
 import { openSocietyBrain } from "./society/brain-store.js";
@@ -708,7 +708,7 @@ async function runChatCommand(
   const tuiCode = (await import("./chat-command/unknown-backend-refusal.js")).refuseUnknownChatBackend(args, io) ?? await maybeRunChatTui(args, io); // exit 2 for an unknown backend
   if (tuiCode !== undefined) {
     return tuiCode;
-  }
+  } rememberKnownValues(io.env ?? process.env);
 
   // The trust question comes before the session reads anything from the directory (its config, instruction files,
   // agents and skills). `--trust-directory trusted|reduced` answers it in advance; otherwise a person at a terminal is
@@ -3139,7 +3139,7 @@ async function runChatCommand(
         emitHardBudgetStop(hardBudgetHit);
         break;
       }
-      const message = runError instanceof Error ? runError.message : String(runError);
+      const message = failedTurnMessage(runError);
       atifRecorder?.endTurn({ status: "failed", error: message });
       const reducedStop = reducedDirectoryRunStop(runError);
       if (eventStream !== undefined) {
@@ -3685,13 +3685,13 @@ async function runChatCommand(
     // After a signal the interrupted record is the terminal one; a throwing finish keeps the original error.
     // A provisional stream belongs to no model turn: a slash command's error writes no run for it.
     if (!stopping && !eventStreamProvisional) {
-      try { eventStream?.finish("failed", undefined, error instanceof Error ? error.message : String(error)); } catch { /* keep the original error */ }
+      try { eventStream?.finish("failed", undefined, failedTurnMessage(error)); } catch { /* keep the original error */ }
     }
     // A legacy JSON turn whose error escaped the loop has no record: it gets the failure record a failed run writes.
     const pending = legacyTurnAwaitingRecord;
     legacyTurnAwaitingRecord = undefined;
     if (pending !== undefined) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = failedTurnMessage(error);
       try {
         renderFailedTurnOutput({ io: legacyRecordIo, json: true, turn: pending.turn, line: pending.line, message, ...(initiator !== undefined ? { initiator } : {}), ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, pending.sessionId, sessionRecord.id) } : {}) });
       } catch { /* keep the original error */ }
@@ -3938,3 +3938,4 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
   }
   return { ...output, usage: usage as NonNullable<RunOutput["usage"]> };
 }
+import { rememberKnownValues } from "./connect/known-secret-values.js";

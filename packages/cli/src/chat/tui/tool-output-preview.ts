@@ -247,7 +247,7 @@ function jsonStringText(value: string): string {
 
 /** What the receipt's final safeTuiText pass does to one JSON string value, applied before a cut instead. */
 function redactedJsonString(value: string): string {
-  return redactVisibleCredentialAndPathText(terminalSafeJsonString(value));
+  return maskExternalText(terminalSafeJsonString(value), { shapes: redactVisibleCredentialAndPathText });
 }
 
 const JSON_REDACTED_VALUE = JSON.stringify("[redacted]");
@@ -522,3 +522,6 @@ export function parseReceipt(raw: string): JsonObject | undefined {
     return undefined;
   }
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { maskExternalText } from "../../environment-variable-name.js";

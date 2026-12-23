@@ -86,9 +86,9 @@ describe("memory storage documentation matches the retained conversation contrac
     const docs = read("docs/public-docs/chat/sessions-and-context.md");
     expect(docs).toContain("A session record keeps your messages and replies, including personal data as typed.");
     // The c2.1 CREDSTORE delta-2 site row (0dfe011568) replaced the lead ruling 488 (d) key-shape sentence: it masks by shape
-    // and by knownSecretValues (environmentSecretValues plus the connect store, connect/known-secret-values.ts), and
+    // and by knownSecretValues (environmentSecretValues plus every saved key, connect/known-secret-values.ts), and
     // redactSecretsInText (packages/core/src/secret-redaction.ts) keeps only exact values of 8+ characters.
-    expect(docs).toContain("On save, the session store masks known credential patterns and selected credential values of at least eight characters from its environment and connect store. Unknown credentials can remain as typed.");
+    expect(docs).toContain("On save, the session store masks known credential patterns and credential values of at least eight characters from its environment and from every key saved on this machine. Unknown credentials can remain as typed");
     expect(docs).toContain("a masked-memory notice does not mean a session record was redacted");
     expect(docs).toContain("Records have no size or age limit and stay unless you delete them: `/delete confirm` empties the current session's stored transcript");
     expect(docs).toContain("There is no setting to turn session saving off");

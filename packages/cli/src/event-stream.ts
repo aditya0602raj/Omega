@@ -2,7 +2,7 @@ import {
   redactSecretsInText, registerTraceEventDetailConsumer, screenToolResultSecrets,
   traceEventDetail, type JsonObject, type JsonValue, type ModelStreamEvent, type ModelUsage, type TraceEvent
 } from "@omega/core";
-import { maskKnownSecretValuesInJson, printedErrorSecrets } from "./environment-variable-name.js";
+import { hiddenKeyShapes, maskKnownSecretValuesInJson, printedErrorSecrets } from "./environment-variable-name.js";
 import { OutputMaskStream } from "./output-mask-stream.js";
 import { regExpExec, regExpReplace, regExpTester } from "./own-fields.js";
 
@@ -97,7 +97,7 @@ function screen(value: JsonValue): JsonValue {
 const credentialName = regExpTester(/authorization|\b(?:bearer|basic)\b|passw(?:or)?d|passwd|passphrase|pwd|token|credential|secret|(?:api|access|private|auth)[_-]?key/i);
 const contextContinuation = regExpTester(/^(?:["'\\:=]+|(?:access|key)["'\\:=]*)$/i);
 const awsId = regExpTester(/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/);
-const whitespace = regExpTester(/\s/);
+const whitespace = regExpTester(/[^\S\ufeff\u2028\u2029]/); // an invisible character does not end a word: a key can have one inside
 const maxPending = 64 * 1024;
 
 export function createEventStream(write: (line: string) => void, options: { approvals?: boolean; recordArguments?: boolean; refusalReason?: RefusalReason } = {}) {
@@ -142,7 +142,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
     if (!frames.active && !whitespace(next)) pending += next;
     else {
       const text = frames.active ? pending + frames.push(next) : frames.push(pending + next);
-      const gaps = /\s+/g;
+      const gaps = /[^\S\ufeff\u2028\u2029]+/g;
       let safe = 0, from = 0, context = false;
       for (let gap = regExpExec(gaps, text); gap; gap = regExpExec(gaps, text)) {
         const word = text.slice(from, gap.index);
@@ -329,7 +329,7 @@ function withheldWhereKnown(value: JsonValue): JsonValue {
         return [shown, pick(child as JsonValue, (seen as JsonObject)[key] as JsonValue)];
       }));
     }
-    return seen === raw ? raw : "[redacted]";
+    return seen === raw ? typeof raw === "string" ? hiddenKeyShapes(raw, redactSecretsInText) : raw : "[redacted]";
   };
   return pick(value, masked);
 }

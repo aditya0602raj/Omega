@@ -1,25 +1,23 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { knownSecretValues } from "../connect/known-secret-values.js";
 import { ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root } from "./session-store-v2.js";
 
-const fixture = vi.hoisted(() => ({ current: [] as string[], unreadable: false }));
-vi.mock("../connect/store.js", () => ({
-  OmegaConnectStore: class {
-    async load() {
-      if (fixture.unreadable) throw new Error("synthetic store unavailable");
-      return { credentials: Object.fromEntries(fixture.current.map((value, index) => [String(index), {
-        secret: { reveal: () => value }
-      }])) };
-    }
-  }
-}));
+/** What the connect store of this test's own Omega home holds: set it to write the file. */
+const fixture = {
+  home: "",
+  set current(values: readonly string[]) {
+    writeFileSync(path.join(fixture.home, "connect.json"), JSON.stringify({ credentials: Object.fromEntries(values.map((secret, index) => [String(index), { secret }])) }), { mode: 0o600 });
+  },
+  breakStore(): void { writeFileSync(path.join(fixture.home, "connect.json"), "{ not json", { mode: 0o600 }); }
+};
 vi.mock("../connect/known-secret-values.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../connect/known-secret-values.js")>();
   // The real collector and held registry, but never the test runner's environment or real connect store.
-  return { ...actual, knownSecretValues: (env: NodeJS.ProcessEnv = {}) => actual.knownSecretValues(env) };
+  return { ...actual, knownSecretValues: (env: NodeJS.ProcessEnv = {}) => actual.knownSecretValues({ OMEGA_HOME: fixture.home, ...env }) };
 });
 
 const FIRST = "Fa7Qm2Xc9Vb4Nn8Kk1Pp6Rr3Tt0Yy5Ww";
@@ -28,9 +26,10 @@ const agent = { id: "fixture-chat", name: "Fixture", instructions: "offline", mo
 let directory: string;
 let legacyPath: string;
 beforeEach(async () => {
-  fixture.current = [];
-  fixture.unreadable = false;
   directory = await mkdtemp(path.join(tmpdir(), "omega-session-refresh-"));
+  fixture.home = path.join(directory, "home");
+  await mkdir(fixture.home);
+  fixture.current = [];
   legacyPath = path.join(directory, "chat-sessions.json");
 });
 afterEach(async () => { await rm(directory, { recursive: true, force: true }); });
@@ -86,7 +85,7 @@ describe("J08-F03 dynamic session credential redaction", () => {
     const held = "Ge1Op6Bg3Zf8Rr2Oo5Tt0Vv7Xx4Cc9Aa";
     fixture.current = [held];
     await knownSecretValues({});
-    fixture.unreadable = true;
+    fixture.breakStore();
     expect(await knownSecretValues({})).toContain(held);
   });
 

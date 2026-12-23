@@ -4,7 +4,7 @@
  * prefix) from other text; masking the exact values the process holds can.
  */
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, redactSecretsInText } from "@omega/core";
-import { OmegaConnectStore } from "./store.js";
+import { isCredentialVariable, savedSecretValues } from "./stored-secret-values.js";
 
 /**
  * The values of the environment's credential variables (`*_API_KEY`, `*_TOKEN`, `*_SECRET`, ...), 8+ characters.
@@ -12,18 +12,16 @@ import { OmegaConnectStore } from "./store.js";
  * write to disk keep their set; the output boundary passes `passphrase` true (fw107b r13, fi-security) to mask those too.
  */
 export function environmentSecretValues(env: NodeJS.ProcessEnv = process.env, passphrase = false): string[] {
-  return Object.entries(env).flatMap(([name, value]) => (value !== undefined && value.length >= 8 && isSensitiveSecretFieldName(name, [], { passphrase }) ? heldForms(value) : []));
+  return Object.entries(env).flatMap(([name, value]) => (value !== undefined && value.length >= 8 && (isCredentialVariable(name) || isSensitiveSecretFieldName(name, [], { passphrase })) ? heldForms(value) : []));
 }
 
 /**
- * {@link environmentSecretValues}, plus every key and OAuth token in the connect store `env` points at. A store
- * that cannot be read (missing, loose permissions) adds nothing.
+ * {@link environmentSecretValues}, plus every key and token saved on this machine, for every account, in use or not
+ * (savedSecretValues: the one reader the output boundary and core use too), plus the values held so far. A store that
+ * cannot be read adds nothing.
  */
 export async function knownSecretValues(env: NodeJS.ProcessEnv = process.env): Promise<string[]> {
-  const stored = await new OmegaConnectStore({ env }).load().then(
-    (config) => Object.values(config.credentials).flatMap((credential) => (credential === undefined ? [] : [credential.secret.reveal(), ...(credential.refreshToken !== undefined ? [credential.refreshToken.reveal()] : [])])),
-    () => [] as string[]
-  );
+  const stored = savedSecretValues(env);
   const environment = environmentSecretValues(env);
   // Rotation/removal must not declassify content this process already handled. Reuse the
   // bounded held-value registry (including its trimmed forms and fail-closed capacity check).
@@ -70,6 +68,14 @@ function heldSecretValues(): string[] {
 }
 
 /**
+ * {@link knownSecretValues} without reading the connect store again, for a caller that cannot wait: the environment's
+ * values and every value registered so far (a session save registers the connect store's keys).
+ */
+export function heldSecretValuesNow(env: NodeJS.ProcessEnv = process.env): string[] {
+  return [...new Set([...environmentSecretValues(env), ...heldSecretValues()])];
+}
+
+/**
  * A credential as the collector supplies it: the value and, when it differs, its trimmed form, because a reader can trim
  * before use (core futureagi-tracing.ts trims FI_API_KEY and FI_SECRET_KEY); each kept when 8+ characters.
  */
@@ -88,7 +94,9 @@ function heldForms(value: string): string[] {
  */
 export function stringifyRedacted(value: unknown, values: readonly string[], space?: number, memo?: RedactionMemo): string {
   assertHeldSecretAdmission();
-  const redact = memo === undefined ? (text: string) => redactSecretsInText(text, { values }) : rememberingRedactor(memo, values);
+  const inNames = hiddenInNames(values);
+  const form = (text: string, name: boolean) => redactedForm(text, name ? inNames : values);
+  const redact = memo === undefined ? form : rememberingRedactor(memo, values, form);
   const text = stringifyWithPrivateKeyBodySweep(value, redact, space); // fw111c: the per-string pass, then one key-body sweep of the final JSON
   assertHeldSecretAdmission();
   return text;
@@ -102,13 +110,15 @@ export interface RedactionMemo {
   /** The values every form in `forms` was masked with, in the order given. */
   values: readonly string[];
   forms: Map<string, string>;
-  /** Characters held as keys of `forms`, and characters of string values in the last document. */
+  /** The same for names and ids (see {@link hiddenInNames}). */
+  nameForms: Map<string, string>;
+  /** Characters held as keys of both, and characters of string values in the last document. */
   heldChars: number;
   documentChars: number;
 }
 
 export function createRedactionMemo(): RedactionMemo {
-  return { values: [], forms: new Map(), heldChars: 0, documentChars: 0 };
+  return { values: [], forms: new Map(), nameForms: new Map(), heldChars: 0, documentChars: 0 };
 }
 
 /** Whether two value lists hold the same values in the same order (each write appends newly learned values). */
@@ -122,22 +132,24 @@ export function sameSecretValues(left: readonly string[], right: readonly string
 const MEMO_SPARE_CHARS = 1_000_000;
 
 /**
- * {@link redactSecretsInText} through `memo`. Every form is dropped when `values` differs in any way from the ones it was
+ * {@link redactedForm} through `memo`. Every form is dropped when `values` differs in any way from the ones it was
  * masked with, so a newly learned key is masked in old strings too, and when forms of strings that left the document pile up.
  */
-function rememberingRedactor(memo: RedactionMemo, values: readonly string[]): (text: string) => string {
+function rememberingRedactor(memo: RedactionMemo, values: readonly string[], redacted: (text: string, name: boolean) => string): (text: string, name: boolean) => string {
   if (!sameSecretValues(memo.values, values) || memo.heldChars > 4 * memo.documentChars + MEMO_SPARE_CHARS) {
     memo.values = [...values];
     memo.forms = new Map();
+    memo.nameForms = new Map();
     memo.heldChars = 0;
   }
   memo.documentChars = 0;
-  return (text) => {
+  return (text, name) => {
     memo.documentChars += text.length;
-    const known = capturedApply(capturedMapGet, memo.forms, [text]) as string | undefined;
+    const forms = name ? memo.nameForms : memo.forms;
+    const known = capturedApply(capturedMapGet, forms, [text]) as string | undefined;
     if (known !== undefined) return known;
-    const form = redactSecretsInText(text, { values });
-    capturedApply(capturedMapSet, memo.forms, [text, form]);
+    const form = redacted(text, name);
+    capturedApply(capturedMapSet, forms, [text, form]);
     memo.heldChars += text.length;
     return form;
   };
@@ -154,13 +166,15 @@ function rememberingRedactor(memo: RedactionMemo, values: readonly string[]): (t
  * marker that no original member name and no other replacement uses, so no object loses a member when the record is read
  * back. The sweep only replaces and runs no other redactor on its result. Linear in the input.
  */
-function stringifyWithPrivateKeyBodySweep(value: unknown, redact: (text: string) => string, space?: number): string {
+function stringifyWithPrivateKeyBodySweep(value: unknown, redact: (text: string, name: boolean) => string, space?: number): string {
   const originals: string[] = [];
-  const out = JSON.stringify(value, (key, item: unknown) => {
+  const isName = namingFields();
+  const out = JSON.stringify(value, function (this: unknown, key, item: unknown) {
     originals.push(key);
+    if (typeof item !== "string") isName(this, key, item);
     if (typeof item !== "string") return item;
     originals.push(item);
-    return redact(item);
+    return redact(item, isName(this, key, item));
   }, space) as string | undefined;
   if (typeof out !== "string") return out as unknown as string; // JSON.stringify(undefined) and friends: unchanged
   const windows = new Set<string>();
@@ -336,4 +350,23 @@ export function isHeldSecretAdmissionRefused(): boolean {
 /** Refuse use of an incomplete held-value set at the last synchronous effect boundary. */
 export function assertHeldSecretAdmission(): void {
   if (heldAdmissionRefused) throw heldAdmissionRefusal();
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { maskValuesWithHidden, shapesAcrossHidden } from "../environment-variable-name.js";
+import { hiddenInNames, namingFields } from "../json-field-kinds.js";
+
+/** `text` with `values` hidden, also with hidden characters inside, then the shape rules. */
+function redactedForm(text: string, values: readonly string[]): string {
+  return shapesAcrossHidden(maskValuesWithHidden(text, values), (shown) => redactSecretsInText(shown, { values }));
+}
+
+/**
+ * Keeps every value known now for as long as this process runs. A chat calls it when it starts: it goes on with the key it
+ * started with after that key is replaced on disk, and a provider can still repeat it.
+ */
+export function rememberKnownValues(env: NodeJS.ProcessEnv = process.env): void {
+  try {
+    registerHeldSecretValues([...environmentSecretValues(env), ...savedSecretValues(env)]);
+  } catch { /* the registry says so itself where values are saved (assertHeldSecretAdmission) */ }
 }

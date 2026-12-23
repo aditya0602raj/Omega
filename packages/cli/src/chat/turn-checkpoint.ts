@@ -12,7 +12,7 @@ import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from 
 import { toToolResultRecord } from "./stream-records.js";
 import type { ChatToolCallRecord, ChatToolResultRecord } from "./types.js";
 import { isQuestionOnlyUserInput } from "./question-only.js";
-import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { maskExternalText } from "../environment-variable-name.js";
 import {
   CHAT_FAILED_TURN_METADATA_KEY,
   CHAT_FAILED_TURN_PROTOCOL,
@@ -171,9 +171,10 @@ const FAILED_TURN_RECORD_MAX_JSON_CHARS = 120_000;
 
 async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistantContent" | "error" | "cause" | "toolCalls" | "toolResults">): Promise<ChatFailedTurnRecord> {
   const secrets = await knownSecretValues().catch(() => [] as string[]);
-  const safe = (value: string, max: number): string => {
-    const screened = sanitizeExternalTerminalText(String(screenToolResultSecrets(value).value));
-    const serialized = stringifyRedacted(screened, secrets);
+  const names = hiddenInNames(secrets);
+  const safe = (value: string, max: number, isName = false): string => {
+    const screened = maskExternalText(value, { mayBeCut: true, isName, shapes: (known) => String(screenToolResultSecrets(known).value) });
+    const serialized = stringifyRedacted(screened, isName ? names : secrets);
     const redacted = (() => {
       try {
         const parsed: unknown = JSON.parse(serialized);
@@ -188,8 +189,8 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
   const rawResults = (input.toolResults ?? []).slice(-FAILED_TURN_MAX_TOOL_ROWS);
   const toolResults = rawResults.map(toToolResultRecord).map((result) => ({
     ...result,
-    id: safe(result.id, FAILED_TURN_CALL_ID_MAX_CHARS),
-    name: safe(result.name, FAILED_TURN_CALL_ID_MAX_CHARS),
+    id: safe(result.id, FAILED_TURN_CALL_ID_MAX_CHARS, true),
+    name: safe(result.name, FAILED_TURN_CALL_ID_MAX_CHARS, true),
     summary: safe(result.summary, FAILED_TURN_ERROR_MAX_CHARS),
     ...(result.error !== undefined ? { error: safe(result.error, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
     ...(result.refusal !== undefined ? {
@@ -212,8 +213,8 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
     const stdoutFile = typeof evidence?.stdoutFile === "string" ? safe(evidence.stdoutFile, 512) : undefined;
     const stderrFile = typeof evidence?.stderrFile === "string" ? safe(evidence.stderrFile, 512) : undefined;
     return [{
-      id: safe(result.id, FAILED_TURN_CALL_ID_MAX_CHARS),
-      name: safe(result.name, FAILED_TURN_CALL_ID_MAX_CHARS),
+      id: safe(result.id, FAILED_TURN_CALL_ID_MAX_CHARS, true),
+      name: safe(result.name, FAILED_TURN_CALL_ID_MAX_CHARS, true),
       ...(stdout !== undefined ? { stdout } : {}),
       ...(stderr !== undefined ? { stderr } : {}),
       ...(typeof content.exitCode === "number" ? { exitCode: content.exitCode } : {}),
@@ -242,8 +243,8 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
         }
       }
       return {
-        id: safe(call.id, FAILED_TURN_CALL_ID_MAX_CHARS),
-        name: safe(call.name, FAILED_TURN_CALL_ID_MAX_CHARS),
+        id: safe(call.id, FAILED_TURN_CALL_ID_MAX_CHARS, true),
+        name: safe(call.name, FAILED_TURN_CALL_ID_MAX_CHARS, true),
         argumentKeys: call.argumentKeys.slice(0, FAILED_TURN_CALL_MAX_KEYS).map((key) => safe(key, FAILED_TURN_CALL_KEY_MAX_CHARS)),
         ...(call.argumentDigest !== undefined ? { argumentDigest: safe(call.argumentDigest, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
         ...(argumentsValue !== undefined ? { arguments: argumentsValue } : {})
@@ -423,3 +424,4 @@ async function deleteOlderCheckpointCopies(memory: MemoryStore, record: MemoryRe
 // ---- (creation-time turn author): appended so no line above moves ----
 import { ownField } from "../own-fields.js";
 import { withChatTurnAuthor } from "./session-controls.js";
+import { hiddenInNames } from "../json-field-kinds.js";
