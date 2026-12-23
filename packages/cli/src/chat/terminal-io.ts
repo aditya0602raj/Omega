@@ -492,3 +492,16 @@ export function reportUnreadableInput(io: ChatCommandIo, json: boolean, failure:
   (io.stderr ?? process.stderr).write(`${message}\n`);
   if (json) writeOut(io, `${JSON.stringify({ ok: false, code: "OMEGA_INPUT_UNREADABLE", error: message })}\n`);
 }
+
+/**
+ * True when a person types the chat's input at a terminal, false for a pipe, a script or a prompt argument. An injected
+ * `stdin` that does not say what it is counts as typed only under a terminal the caller declares.
+ */
+export function isTypedAtTerminal(
+  io: Pick<ChatCommandIo, "isTty" | "oneShot" | "stdin" | "stdinIsTty">,
+): boolean {
+  if (io.oneShot === true) return false;
+  return (
+    io.stdinIsTty ?? (io.stdin !== undefined ? io.isTty === true : process.stdin.isTTY === true)
+  );
+}

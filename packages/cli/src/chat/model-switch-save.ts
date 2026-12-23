@@ -1,4 +1,5 @@
 import { setProjectChatModelChoice } from "./config.js";
+import { isTypedAtTerminal } from "./terminal-io.js";
 import type { ChatCommandIo } from "./types.js";
 /**
  * Keeps the model a line-mode `/model` switched to for the project, under the backend name the chat runs on, so the next
@@ -12,18 +13,11 @@ export function saveSwitchedModel(
   backend: string | undefined,
   model: string,
 ): { readonly savedForProject?: true } {
-  if (backend === undefined || !typedAtTerminal(io)) return {};
+  if (backend === undefined || !isTypedAtTerminal(io)) return {};
   try {
     setProjectChatModelChoice(workspaceRoot, backend.trim(), model);
     return { savedForProject: true };
   } catch {
     return {};
   }
-}
-/** An injected `stdin` that does not say what it is counts as typed only under a terminal the caller declares. */
-function typedAtTerminal(io: Parameters<typeof saveSwitchedModel>[0]): boolean {
-  if (io.oneShot === true) return false;
-  return (
-    io.stdinIsTty ?? (io.stdin !== undefined ? io.isTty === true : process.stdin.isTTY === true)
-  );
 }
