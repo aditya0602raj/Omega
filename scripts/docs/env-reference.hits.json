@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 146,
-    "readSites": 730,
+    "readSites": 729,
     "namedSites": 887
   },
   "describedButNotFound": [
@@ -7430,20 +7430,17 @@
       "group": "Sandbox and skills",
       "documented": true,
       "packages": [
-        "@omega/cli",
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/doctor/doctor-command.ts:145",
         "packages/core/src/baseline-bash-tools.ts:222",
         "packages/core/src/personal-tools.ts:469",
-        "packages/core/src/shell-resolution.ts:145"
+        "packages/core/src/shell-resolution.ts:148"
       ],
       "named": [],
       "literals": [
-        "packages/cli/src/doctor/checks.ts:403",
-        "packages/core/src/shell-resolution.ts:11",
-        "packages/core/src/shell-resolution.ts:147"
+        "packages/core/src/shell-resolution.ts:12",
+        "packages/core/src/shell-resolution.ts:150"
       ]
     },
     "OMEGA_SHELL_CONFINEMENT": {

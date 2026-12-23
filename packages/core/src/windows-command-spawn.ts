@@ -48,6 +48,29 @@ function gitForWindowsBash(host: WindowsSpawnHost): string | undefined {
     .find((candidate) => path.win32.isAbsolute(candidate) && host.isFile(candidate));
 }
 
+/** WSL's bash, which Windows puts on PATH by itself: it runs in a Linux system, without the programs and paths of Windows. */
+function isWslBash(file: string, hostEnv: NodeJS.ProcessEnv): boolean {
+  const folder = path.win32.dirname(file).toLowerCase();
+  return (
+    folder === path.win32.dirname(systemProgram("bash.exe", hostEnv)).toLowerCase() ||
+    folder.endsWith("\\microsoft\\windowsapps")
+  );
+}
+
+/**
+ * The bash that runs Omega's command lines on Windows: the one on PATH, else the one of Git for Windows, which its
+ * installer leaves off PATH. WSL's is taken only when there is no other. `undefined`: this computer has none.
+ */
+export function windowsBash(host: WindowsSpawnHost): string | undefined {
+  const found = onPath("bash", host, ".COM;.EXE");
+  if (found !== undefined && !isWslBash(found, host.hostEnv)) return "bash";
+  return gitForWindowsBash(host) ?? (found !== undefined ? "bash" : undefined);
+}
+
+/** What to say on a Windows computer without bash. */
+export const NO_WINDOWS_BASH =
+  "Omega runs shell commands with bash, and this computer has none. Install Git for Windows (winget install --id Git.Git), then try again.";
+
 /**
  * What to spawn for `command`. Only a bare name is looked up, so a command is always the one its
  * approval named: `npm` can become the npm.cmd on PATH, and a path or a name with an extension stays as it is.
@@ -57,9 +80,9 @@ export function windowsCommandSpawn(
   args: readonly string[],
   host: WindowsSpawnHost,
 ): McpStdioSpawnPlan {
+  if (command === "bash") return { command: windowsBash(host) ?? command, args };
   if (!/^[\w-]+$/.test(command) || onPath(command, host, ".COM;.EXE") !== undefined)
     return { command, args };
-  if (command === "bash") return { command: gitForWindowsBash(host) ?? command, args };
   const plan = mcpStdioSpawnPlan(command, args, {
     ...host,
     env: { ...host.env, PATHEXT: ".CMD;.BAT", COMSPEC: systemProgram("cmd.exe", host.hostEnv) },
@@ -75,13 +98,7 @@ export function windowsMissingCommandMessage(
   host: WindowsSpawnHost,
 ): string | undefined {
   if ((error as NodeJS.ErrnoException).code !== "ENOENT") return undefined;
-  if (
-    command === "bash" &&
-    onPath(command, host, ".COM;.EXE") === undefined &&
-    gitForWindowsBash(host) === undefined
-  ) {
-    return "Omega runs shell commands with bash, and this computer has none. Install Git for Windows (winget install --id Git.Git), then try again.";
-  }
+  if (command === "bash" && windowsBash(host) === undefined) return NO_WINDOWS_BASH;
   if (!CMD_WORDS.has(command.toLowerCase())) return undefined;
   return `${command} is a word of cmd, not a program. Run it as: cmd /c ${[command, ...args].join(" ")}`;
 }
