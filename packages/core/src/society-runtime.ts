@@ -322,7 +322,7 @@ import {
   readSocietyWorkDirectoryPath,
   removeSocietyWorkDirectoryCopy,
   resolveSocietyMemberWorkDirectoryOptions,
-  sameSocietyWorkDirectoryEntry,
+  sameSocietyWorkDirectoryEntry, societyMergeLeftWorkOut,
   snapshotSocietyWorkDirectory,
   type SocietyWorkDirectoryCopy,
   type SocietyWorkDirectorySnapshot,
@@ -1899,7 +1899,7 @@ export interface SocietyRuntimeOptions {
    *
    * A skip-named entry a member makes in its copy itself (a `node_modules` where it was given none or its own in place
    * of the link, a `.git`), and a file that holds the copy's own path, are not merged: each is a failed path named for
-   * its member, and the run is not `completed`. Tool caches are never copied, compared or merged. `node_modules` is
+   * its member. Only the file keeps the run from `completed`. `node_modules` is
    * linked into each copy, read-only by convention: dependencies and environments are installed by a subtask of their
    * own before the parts. See `memberWorkDirectories` for what is copied and the limits.
    *
@@ -5935,7 +5935,7 @@ export async function runSociety(
       workDirectoryConflictsPath = outcome.conflictsDirectory ?? workDirectoryConflictsPath;
       workDirectoryMerges.push(...outcome.merges);
       workDirectoryConflicts.push(...outcome.conflicts);
-      endMerge(outcome.merges.some((merge) => (merge.failed?.length ?? 0) > 0 || merge.notMerged !== undefined || merge.conflicted.length > 0) ? "failure" : "success");
+      endMerge(outcome.merges.some((merge) => societyMergeLeftWorkOut(merge) || merge.conflicted.length > 0) ? "failure" : "success");
     } catch (error) {
       endMerge("failure");
       const reason = `the merge failed, so nothing from this copy was merged: ${error instanceof Error ? error.message : String(error)}`;
@@ -7271,9 +7271,9 @@ export async function runSociety(
     terminatedBy = `shared-memory-degraded:${sharedMemoryFailures[0]!.code}`;
   }
   // A member's change to the work directory that was held back (a conflict the integrator did not resolve) or could
-  // not be brought in.
+  // not be brought in. An entry that is never merged is not one.
   const workDirectoryShortfall = openConflicts.length > 0 ||
-    workDirectoryMerges.some((merge) => merge.failed !== undefined || merge.notMerged !== undefined);
+    workDirectoryMerges.some(societyMergeLeftWorkOut);
   const status =
     abortFailure !== undefined
       ? (doneCount > 0 || degradedCount > 0 ? "partial" : "failed")

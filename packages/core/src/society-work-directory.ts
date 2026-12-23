@@ -34,8 +34,8 @@
  * The other skipped entries (`node_modules` by default) are linked into each copy and are read-only by convention:
  * what a member writes through the link reaches the work directory at once and is neither compared nor merged.
  * Dependencies and environments belong in a subtask of their own before the parts. A skip-named entry a member makes
- * in its copy itself, instead of the link or worktree `.git` it was given, is not merged and is named as a failed
- * path, so the run is not completed. Tool caches (`ignoreNames`) are never copied, compared or merged.
+ * in its copy itself, instead of the link or worktree `.git` it was given, is not merged and is named as a failed path
+ * (`neverMerged`); the run can still be completed. Tool caches (`ignoreNames`) are never copied, compared or merged.
  *
  * A merged regular file (up to 1 MiB) or symbolic link that holds the absolute path of its member's copy is not
  * merged and is named as a failed path: the copy is removed after the merge, so that path would point nowhere (a
@@ -120,7 +120,7 @@ export interface SocietyWorkDirectoryMergeFailure {
   /** The path, relative to the work directory. */
   readonly path: string;
   /** Why it could not be brought in. */
-  readonly reason: string;
+  readonly reason: string; /** Set for an entry of a name that is never merged (`skipNames`), such as `node_modules`; it does not keep the run from `completed`. */ readonly neverMerged?: true;
 }
 
 /** What one member's copy brought into the work directory after its wave. */
@@ -1071,7 +1071,7 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
         const name = entryName(relative);
         push(failed, member, {
           path: relative,
-          reason: `the member made this ${name} in its copy; entries named ${name} are never merged, so it was not brought in`,
+          reason: `the member made this ${name} in its copy; entries named ${name} are never merged, so it was not brought in`, neverMerged: true,
         });
       }
       needles.set(member, await copyPathNeedles(copy.copy.path));
@@ -1233,4 +1233,10 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
     };
   });
   return { merges, conflicts, ...(conflictsDirectory !== undefined ? { conflictsDirectory } : {}) };
+}
+
+/** Whether a member's work is missing after its merge: its copy was not merged, or a path was left out for good. */
+export function societyMergeLeftWorkOut(merge: SocietyWorkDirectoryMerge): boolean {
+  return merge.notMerged !== undefined
+    || (merge.failed ?? []).some((failure) => failure.neverMerged !== true);
 }

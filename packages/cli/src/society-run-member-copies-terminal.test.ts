@@ -656,6 +656,65 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
       expect(code).toBe(1);
     },
   );
+  it.each(["fixed", "tree"])(
+    "packages a member installs in its copy are not missing work (--route %s)",
+    async (route) => {
+      const { code, report } = await run(
+        membersThatCall({
+          alpha: [
+            {
+              name: "shell",
+              arguments: {
+                command:
+                  "mkdir -p node_modules/pkg && echo x > node_modules/pkg/index.js && echo {} > package-lock.json",
+              },
+            },
+          ],
+          beta: [write("beta.txt", "beta\n")],
+        }),
+        terminal(() => "o"),
+        ["--route", route],
+      );
+      expect(report.memberCopies).toMatchObject({
+        applied: ["beta.txt", "package-lock.json"],
+        notApplied: [],
+        kept: null,
+      });
+      expect(report.memberCopies.status).toContain(
+        "Never merged, so not brought in: node_modules.",
+      );
+      expect(report.memberCopies.status).not.toMatch(/could not be|Left out/u);
+      expect(existsSync(path.join(workspace, "node_modules"))).toBe(false);
+      expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
+      expect(code).toBe(0);
+    },
+  );
+  it.each(["fixed", "tree"])(
+    "a run whose members only installed packages has nothing to apply and is a success (--route %s)",
+    async (route) => {
+      const at = terminal(() => "o");
+      const { code, report } = await run(
+        membersThatCall({
+          alpha: [
+            {
+              name: "shell",
+              arguments: { command: "mkdir node_modules && echo x > node_modules/x.js" },
+            },
+          ],
+          beta: [],
+        }),
+        at,
+        ["--route", route],
+      );
+      expect(at.cards.filter(isEndCard)).toHaveLength(0);
+      expect(report.memberCopies).toMatchObject({ applied: [], notApplied: [], kept: null });
+      expect(report.memberCopies.status).toContain(
+        "No file changed, so nothing was applied. Never merged, so not brought in: node_modules.",
+      );
+      expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
+      expect(code).toBe(0);
+    },
+  );
   it("each member's commands run with a lane of their own, and its gate inspects them with the same one", async () => {
     gates.length = 0;
     const names = ["OMEGA_LANE_ID", "COMPOSE_PROJECT_NAME", "OMEGA_LANE_PORT"];

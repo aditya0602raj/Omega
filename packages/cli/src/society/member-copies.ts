@@ -95,7 +95,7 @@ export interface SocietyMemberCopiesOutcome {
   readonly heldBack: readonly string[];
   /** The other approved paths that could not be applied, with why; the user's tree keeps what it had at them. */
   readonly notApplied?: readonly SocietyWorkDirectoryMergeFailure[];
-  /** Members' changes that never reached the staged copy, with why and whose they were. */
+  /** Members' changes that never reached the staged copy, with why and whose they were; entries that are never merged (`node_modules`) are not among them. */
   readonly leftOut?: readonly SocietyWorkDirectoryMergeFailure[];
   /** The run's folder, when it was kept (deny, conflicts, a held-back path, or an error) or could not be removed. */
   readonly kept?: string;
@@ -462,9 +462,13 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
         dryRun,
       });
       const check = await apply(true);
-      const blocked = [...check.conflicts.map((conflict) => ({ path: conflict.path, reason: heldReason(conflict) })), ...(check.merges[0]?.failed ?? [])];
-      const leftOut = leftOutOf([...reports.flatMap((report) => report.merges), ...teamMerges]);
-      const leftOutLine = leftOut.length > 0 ? ` Left out, as they could not be merged: ${failureList(leftOut)}.` : "";
+      const blocked = [...check.conflicts.map((conflict) => ({ path: conflict.path, reason: heldReason(conflict) })), ...workOf(check.merges[0]?.failed)];
+      const memberMerges = [...reports.flatMap((report) => report.merges), ...teamMerges];
+      const leftOut = leftOutOf(memberMerges);
+      const neverMerged = [...new Set([...memberMerges, ...check.merges].flatMap((merge) => merge.failed ?? [])
+        .filter((failure) => failure.neverMerged === true).map((failure) => failure.path))].sort();
+      const leftOutLine = (leftOut.length > 0 ? ` Left out, as they could not be merged: ${failureList(leftOut)}.` : "")
+        + (neverMerged.length > 0 ? ` Never merged, so not brought in: ${neverMerged.slice(0, 3).map(shownName).join(", ")}${neverMerged.length > 3 ? ` and ${neverMerged.length - 3} more` : ""}.` : "");
       const diff = diffOf(startSnapshot, staged, new Set(blocked.map((failure) => failure.path)));
       const leftoverLine = `The run's folder could not be removed, so it is left at ${runDirectory}; you can delete it.`;
       const keptLine = (why: string): string => `${why}; your tree is as it was, and the staged copy is kept at ${stagingRoot}.`;
@@ -475,8 +479,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       if (diffSize(diff) === 0 && conflicts.length === 0) {
         await removeSocietyWorkDirectoryCopy(staging);
         const left = await removeRunDirectory(runDirectory) ? "" : ` ${leftoverLine}`;
-        const unmerged = [...reports.flatMap((report) => report.merges), ...teamMerges]
-          .filter((merge) => merge.notMerged !== undefined || (merge.failed?.length ?? 0) > 0).length;
+        const unmerged = memberMerges.filter((merge) => leftOutOf([merge]).length > 0).length;
         const why = unmerged > 0 ? `A change in ${plural(unmerged, "member copy", "member copies")} could not be merged` : "No file changed";
         return { runId, mergedCopies, diff, conflicts, asked: false, approved: false, applied: [], heldBack: [], ...(leftOut.length > 0 ? { leftOut } : {}),
           status: `${mergeLine(mergedCopies, conflicts)} ${why}, so nothing was applied.${leftOutLine}${left}` };
@@ -500,7 +503,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       const appliedPaths = (record?.merged ?? []).map((change) => change.path).sort();
       const heldBack = applied.conflicts.filter((conflict) => conflict.underConflict === undefined).map((conflict) => conflict.path).sort();
       const notApplied = [...applied.conflicts.filter((conflict) => conflict.underConflict !== undefined)
-        .map((conflict) => ({ path: conflict.path, reason: heldReason(conflict) })), ...(record?.failed ?? [])];
+        .map((conflict) => ({ path: conflict.path, reason: heldReason(conflict) })), ...workOf(record?.failed)];
       const failed = record?.notMerged;
       const keep = conflicts.length > 0 || heldBack.length > 0 || notApplied.length > 0 || failed !== undefined;
       let left = "";
@@ -571,11 +574,15 @@ function heldReason(conflict: SocietyWorkDirectoryConflict): string {
     ? `it is under ${conflict.underConflict}, which changed in your tree during the run`
     : HELD_BACK_REASON;
 }
+/** The failures that are work a person would miss: not an entry that is never merged. */
+function workOf(failures: readonly SocietyWorkDirectoryMergeFailure[] | undefined): readonly SocietyWorkDirectoryMergeFailure[] {
+  return (failures ?? []).filter((failure) => failure.neverMerged !== true);
+}
 /** The changes core's merges could not bring in, or a whole copy that was not merged, with why and whose they were. */
 function leftOutOf(merges: readonly SocietyWorkDirectoryMerge[]): SocietyWorkDirectoryMergeFailure[] {
   return merges.flatMap((merge) => [
     ...(merge.notMerged !== undefined ? [{ path: `the copy of ${merge.memberId} (${merge.subtaskId})`, reason: merge.notMerged }] : []),
-    ...(merge.failed ?? []).map((failure) => ({ path: failure.path, reason: `${failure.reason}; changed by ${merge.memberId} (${merge.subtaskId})` })),
+    ...workOf(merge.failed).map((failure) => ({ path: failure.path, reason: `${failure.reason}; changed by ${merge.memberId} (${merge.subtaskId})` })),
   ]);
 }
 /** The paths that were not applied, each with why: the first ten, then how many more. */
