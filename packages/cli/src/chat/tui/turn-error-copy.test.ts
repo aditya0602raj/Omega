@@ -1,8 +1,54 @@
 import { describe, expect, it } from "vitest";
 import { ModelRequestTooLargeError } from "@omega/core";
+import { createChatHardBudgetController } from "../hard-budget.js";
+import { turnFailureHeadline } from "./notify-policy.js";
 import { formatTuiRenderCrash, formatTuiStartupException, formatTuiTurnError } from "./turn-error-copy.js";
 
 const SECRET = "sk-ant-turn-copy-secret-424242";
+
+describe("a message that --max-budget-usd stopped", () => {
+  const priced = { providerId: "anthropic", model: "claude-sonnet-4-6" };
+  const refusal = (act: (cap: ReturnType<typeof createChatHardBudgetController>) => void, pricing = priced): unknown => {
+    const cap = createChatHardBudgetController({ budgetUsd: 0.05, getContext: () => pricing });
+    act(cap);
+    try {
+      cap.beforeCall(pricing);
+    } catch (error) {
+      return error;
+    }
+    throw new Error("the cap refused nothing");
+  };
+
+  it("says that the cap is reached, what was spent and how to go on", () => {
+    const error = refusal((cap) =>
+      cap.recordCall({ usage: { inputTokens: 100_000, outputTokens: 2_000 } } as never, priced),
+    );
+    const text = formatTuiTurnError(new Error("run failed", { cause: error }));
+    expect(text).toBe(
+      [
+        "Message stopped: this chat has reached its spend cap.",
+        "Spent $0.33 of the $0.05 set with --max-budget-usd. No more model calls are made in this chat.",
+        "To go on: close this chat and start it again as you did before, with --continue and a new --max-budget-usd <amount>. The new cap counts from zero.",
+        "[TUI-TURN-001]",
+      ].join("\n"),
+    );
+    expect(turnFailureHeadline(text)).toContain("reached its spend cap");
+  });
+
+  it("points at /model when the chosen model has no known price", () => {
+    const text = formatTuiTurnError(refusal(() => {}, { providerId: "acme", model: "acme-1" }));
+    expect(text).toContain("cannot price this model");
+    expect(text).toContain("The call was not made.");
+    expect(text).toContain("/model");
+  });
+
+  it("does not offer /model once an answer came without a cost", () => {
+    const text = formatTuiTurnError(refusal((cap) => cap.recordCall(undefined, priced)));
+    expect(text).toContain("cannot count what this model costs");
+    expect(text).not.toContain("/model");
+    expect(text).toContain("with --continue and without --max-budget-usd");
+  });
+});
 
 describe("formatTuiTurnError", () => {
   it("a 401 names the credential failure and points at /login", () => {
