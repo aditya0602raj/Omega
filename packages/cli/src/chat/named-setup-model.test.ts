@@ -130,7 +130,8 @@ describe("setup inside a chat", () => {
         currentModel: "gpt-4o",
         env,
         switchModel,
-        namedModel: (backend) => modelNamedFor(backend, ["--model", "openai/gpt-4o"], root, env),
+        namedModel: (backend: string) =>
+          modelNamedFor(backend, ["--model", "openai/gpt-4o"], root, env),
       } as unknown as Parameters<typeof runOnboarding>[0],
       "/getstarted use openai",
     );
