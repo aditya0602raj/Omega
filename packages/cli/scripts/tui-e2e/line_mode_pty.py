@@ -2,8 +2,10 @@
 """Drive `omega chat --classic` (the readline line source) under a real PTY.
 
 Usage: line_mode_pty.py <cli-index.js> <workspace> <home> <steps-json>
-Each step is ["send", text] (escape sequences as \\xNN / \\n / \\t are decoded) or ["wait", needle, seconds].
-Prints a JSON object { "ok": bool, "transcript": str, "pasteMode": "on"|"off"|null }. Exits 0 when every wait was met.
+Each step is ["send", text] (escape sequences as \\xNN / \\n / \\t are decoded), ["wait", needle, seconds],
+["sleep", seconds] or, as the last step, ["hangup", seconds]: close the terminal, wait for the child to exit and record its
+exit status, minus the signal number when a signal ended it.
+Prints a JSON object { "ok": bool, "exitStatus": int|null, "transcript": str, "pasteMode": "on"|"off"|null }. Exits 0 when every wait was met.
 pasteMode is the last bracketed-paste switch the child wrote, read after SIGTERM ended it.
 LINE_PTY_BACKEND names another backend than echo; its model comes from the environment.
 """
@@ -25,11 +27,26 @@ buf = b""
 
 ok = True
 failed = None
+exit_status = None
 mark = 0
 for step in steps:
     if step[0] == "sleep":
         time.sleep(step[1])
         continue
+    if step[0] == "hangup":
+        os.close(fd)
+        fd = None
+        end = time.time() + step[1]
+        while time.time() < end and exit_status is None:
+            done, status = os.waitpid(pid, os.WNOHANG)
+            if done == pid:
+                exit_status = os.waitstatus_to_exitcode(status)
+            else:
+                time.sleep(0.02)
+        if exit_status is None:
+            ok = False
+            failed = "<hangup>"
+        break
     if step[0] == "send":
         mark = len(buf)
         os.write(fd, step[1].encode().decode("unicode_escape").encode("latin1"))
@@ -65,12 +82,13 @@ for step in steps:
             ok = False
             failed = step[1]
             break
-try:
-    os.kill(pid, 15)
-except ProcessLookupError:
-    pass
+if exit_status is None:
+    try:
+        os.kill(pid, 15)
+    except ProcessLookupError:
+        pass
 t_end = time.time() + 10
-while time.time() < t_end:
+while fd is not None and time.time() < t_end:
     ready, _, _ = select.select([fd], [], [], 0.2)
     if not ready:
         continue
@@ -84,5 +102,5 @@ while time.time() < t_end:
 on, off = buf.rfind(b"\x1b[?2004h"), buf.rfind(b"\x1b[?2004l")
 paste_mode = None if on == off else "on" if on > off else "off"
 text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07", "", buf.decode("utf8", "replace"))
-print(json.dumps({"ok": ok, "failedWait": failed, "transcript": text, "pasteMode": paste_mode}))
+print(json.dumps({"ok": ok, "failedWait": failed, "exitStatus": exit_status, "transcript": text, "pasteMode": paste_mode}))
 sys.exit(0 if ok else 1)
