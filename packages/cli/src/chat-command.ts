@@ -133,7 +133,7 @@ import {
   formatOutputSchemaPromptInstruction,
   loadOutputSchemaFlag,
   parseChatInputFormatFlag,
-  jsonlSpeakerLine, parseJsonlChatLine,
+  brokenSchemaLine, jsonlSpeakerLine, parseJsonlChatLine,
   validateJsonAgainstOutputSchema
 } from "./chat/structured-io.js";
 import { restartedChat } from "./chat/restart-note.js";
@@ -3545,7 +3545,7 @@ async function runChatCommand(
     };
     let outputSchemaFailed = false;
     if (outputSchemaFlag.schema !== undefined) {
-      const check = validateJsonAgainstOutputSchema(content, outputSchemaFlag.schema);
+      const check = validateJsonAgainstOutputSchema(content, outputSchemaFlag.schema); if (check.ok && check.broken !== undefined) process.stderr.write(brokenSchemaLine(check.broken));
       if (!check.ok) {
         outputSchemaFailed = true;
         structuredIoExitCode = 2;

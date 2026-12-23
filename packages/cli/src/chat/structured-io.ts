@@ -1,7 +1,8 @@
 import { parseJsonText, readTextFileSync } from "../json-file.js";
 import path from "node:path";
 import { cutForDisplay } from "../display-cut.js";
-import { type OutputJsonSchema, compileOutputSchema, outputSchemaErrors } from "./output-schema.js";
+import { schemaErrorsOf1x } from "./output-schema-1x.js";
+import { type OutputJsonSchema, compileOutputSchema, namedSchemaErrors } from "./output-schema.js";
 
 export type ChatInputFormat = "text" | "jsonl";
 
@@ -191,9 +192,18 @@ export function loadOutputSchemaFlag(
 const MOST_NAMED = 5;
 function uncheckedSchemaLine(unchecked: readonly string[]): string | undefined {
   if (unchecked.length === 0) return undefined;
-  const named = unchecked.slice(0, MOST_NAMED).map((part) => cutForDisplay(part, 200));
-  const more = unchecked.length > MOST_NAMED ? `; and ${unchecked.length - MOST_NAMED} more` : "";
-  return `omega chat: --output-schema: Omega cannot check ${named.join("; ")}${more}. The rest of the schema is checked.\n`;
+  return `omega chat: --output-schema: Omega cannot check ${listed(unchecked)}. The rest of the schema is checked.\n`;
+}
+
+/** What stderr says of an answer that is printed although it breaks what 1.9 did not check yet. */
+export function brokenSchemaLine(broken: readonly string[]): string {
+  return `omega chat: --output-schema: the answer is printed, but it breaks ${listed(broken)}.\n`;
+}
+
+function listed(parts: readonly string[]): string {
+  const named = parts.slice(0, MOST_NAMED).map((part) => cutForDisplay(part, 200));
+  const more = parts.length > MOST_NAMED ? `; and ${parts.length - MOST_NAMED} more` : "";
+  return `${named.join("; ")}${more}`;
 }
 
 export function formatOutputSchemaPromptInstruction(schema: OutputJsonSchema): string {
@@ -204,11 +214,15 @@ export function formatOutputSchemaPromptInstruction(schema: OutputJsonSchema): s
   );
 }
 
+/**
+ * Only what 1.9 checked refuses an answer. `broken` names the rest of what does not fit: the answer counts, and stderr
+ * says so. An answer that fits the whole schema counts too where 1.9 misread the schema.
+ */
 export function validateJsonAgainstOutputSchema(
   rawText: string,
   schema: OutputJsonSchema,
 ):
-  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: true; readonly value: unknown; readonly broken?: readonly string[] }
   | { readonly ok: false; readonly errors: readonly string[] } {
   const trimmed = rawText.trim();
   let parsed: unknown;
@@ -218,6 +232,8 @@ export function validateJsonAgainstOutputSchema(
     const detail = err instanceof Error ? err.message : "invalid JSON";
     return { ok: false, errors: [`Output is not valid JSON (${detail}).`] };
   }
-  const errors = outputSchemaErrors(parsed, schema);
-  return errors.length > 0 ? { ok: false, errors } : { ok: true, value: parsed };
+  const broken = namedSchemaErrors(parsed, schema);
+  if (broken.length === 0) return { ok: true, value: parsed };
+  const errors = schemaErrorsOf1x(parsed, schema);
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, value: parsed, broken };
 }

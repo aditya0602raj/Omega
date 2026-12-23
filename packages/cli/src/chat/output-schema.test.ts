@@ -5,6 +5,7 @@ import type { ModelProvider } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { type OutputJsonSchema, compileOutputSchema, outputSchemaErrors } from "./output-schema.js";
+import { validateJsonAgainstOutputSchema } from "./structured-io.js";
 
 const cleanup: string[] = [];
 
@@ -69,7 +70,7 @@ const tree = {
   },
 };
 
-describe("--output-schema enforces every constraint it knows", () => {
+describe("--output-schema checks every constraint it knows", () => {
   it.each<[string, OutputJsonSchema, unknown, unknown]>([
     ["uniqueItems", { uniqueItems: true }, ["a", "b"], ["a", "a"]],
     ["contains", { contains: { const: "z" } }, ["a", "z"], ["a"]],
@@ -182,17 +183,64 @@ describe("--output-schema enforces every constraint it knows", () => {
   });
 });
 
+describe("the answer 1.9 accepts and the whole schema refuses", () => {
+  it.each<[OutputJsonSchema, unknown, readonly string[]]>([
+    [{ contains: { const: "z" } }, ["a"], ["contains at $"]],
+    [{ properties: { at: { format: "date" } } }, { at: "soon" }, ["format at $/at"]],
+    [{ patternProperties: { "^n": { type: "number" } } }, { n: "" }, ["patternProperties at $/n"]],
+    [{ prefixItems: [{ type: "string" }] }, [1], ["prefixItems at $/0"]],
+    [{ if: { required: ["a"] }, then: { required: ["b"] } }, { a: 1 }, ["then at $/b"]],
+    [{ dependentRequired: { a: ["b"] } }, { a: 1 }, ["dependentRequired at $/b"]],
+    [{ propertyNames: { maxLength: 1 }, uniqueItems: true }, { long: 1 }, ["propertyNames at $/long"]],
+    [{ minimum: 1, exclusiveMinimum: true }, 1, ["exclusiveMinimum at $"]],
+  ])("%j", (schema, answer, places) => {
+    const check = validateJsonAgainstOutputSchema(JSON.stringify(answer), schema);
+    expect(check).toMatchObject({
+      ok: true,
+      broken: places.map((place) => expect.stringContaining(`${place} (`)),
+    });
+  });
+
+  it("keeps what 1.9 refused, and takes an answer that fits where 1.9 misread the schema", () => {
+    const tree = { type: "object", properties: { child: { $ref: "#" } } };
+    expect(validateJsonAgainstOutputSchema('{"child":{}}', tree)).toEqual({
+      ok: true,
+      value: { child: {} },
+    });
+    expect(validateJsonAgainstOutputSchema('{"child":1}', tree)).toMatchObject({ ok: false });
+    expect(validateJsonAgainstOutputSchema("1", { uniqueItems: true, type: "array" })).toEqual({
+      ok: false,
+      errors: ["$: expected type array"],
+    });
+  });
+});
+
 describe("omega chat --output-schema", () => {
   const unique = {
     type: "object",
     properties: { failing: { type: "array", uniqueItems: true } },
   };
 
-  it("exits 2 on an answer that breaks uniqueItems, and 0 on one that keeps it", async () => {
+  it("prints an answer that breaks what 1.9 did not check, exits 0 as it did and names the place on stderr", async () => {
     const broken = await answerWith('{"failing":["a","a"]}', unique);
-    expect(broken).toMatchObject({ code: 2, calls: 2 }); // the refused answer is asked for once more
-    expect(broken.stdout).toContain("OMEGA_OUTPUT_SCHEMA_MISMATCH");
-    expect(await answerWith('{"failing":["a","b"]}', unique)).toMatchObject({ code: 0, calls: 1 });
+    expect(broken).toMatchObject({ code: 0, calls: 1 }); // no second request: 1.9 sent one
+    expect(broken.stdout).not.toContain("SCHEMA");
+    expect(broken.stderr).toContain(
+      "omega chat: --output-schema: the answer is printed, but it breaks uniqueItems at $/failing (must have unique items (items 0 and 1 are equal)).\n",
+    );
+    const kept = await answerWith('{"failing":["a","b"]}', unique);
+    expect(kept).toMatchObject({ code: 0, calls: 1 });
+    expect(kept.stderr).not.toContain("--output-schema");
+  });
+
+  it("exits 2 with the words of 1.9 on an answer that breaks what 1.9 checked", async () => {
+    const run = await answerWith('{"failing":[1]}', {
+      type: "object",
+      properties: { failing: { type: "array", uniqueItems: true, items: { type: "string" } } },
+    });
+    expect(run).toMatchObject({ code: 2, calls: 2 }); // the refused answer is asked for once more
+    expect(run.stdout).toContain("OMEGA_OUTPUT_SCHEMA_MISMATCH");
+    expect(run.stdout).toContain('"schemaErrors":["$.failing[0]: expected type string"]');
   });
 
   it("goes on with a constraint it cannot check, and names it on stderr", async () => {

@@ -91,7 +91,11 @@ const MAX_SCHEMA_DEPTH = 256;
 /** No value passes. */
 const NOTHING: JsonObject = { not: {} };
 
-export function compileOutputSchema(root: OutputJsonSchema): CompiledOutputSchema {
+/** `leftOut` names a keyword to pass over, which tells whether an error comes from it. */
+export function compileOutputSchema(
+  root: OutputJsonSchema,
+  leftOut?: string,
+): CompiledOutputSchema {
   const targets = new Map<string, string>();
   const definitions: JsonObject = Object.create(null);
   const unchecked: string[] = [];
@@ -126,6 +130,7 @@ export function compileOutputSchema(root: OutputJsonSchema): CompiledOutputSchem
     /** What must hold beside the keywords of the schema itself. */
     const also: JsonObject[] = [];
     for (const [keyword, value] of Object.entries(schema)) {
+      if (keyword === leftOut) continue;
       const instead = UNCHECKED_KEYWORDS.get(keyword);
       if (instead !== undefined) {
         unchecked.push(`${keyword} at ${at} (${instead})`);
@@ -232,12 +237,42 @@ export function compileOutputSchema(root: OutputJsonSchema): CompiledOutputSchem
 
 /** Every way `value` breaks `schema`; empty when it conforms. A check that cannot finish is an error, not a pass. */
 export function outputSchemaErrors(value: unknown, schema: OutputJsonSchema): readonly string[] {
+  return findErrors(value, schema).map(({ place, message }) => `${place}: ${message}`);
+}
+
+/** The keywords 1.9 passed over that are checked now. */
+const CHECKED_SINCE_1X = [
+  ...["uniqueItems", "contains", "minContains", "maxContains", "prefixItems", "format"],
+  ...["patternProperties", "propertyNames", "dependentRequired", "dependentSchemas"],
+  ...["then", "else", "exclusiveMinimum", "exclusiveMaximum"],
+];
+
+/** The same errors, each with the newly checked keyword it comes from: `uniqueItems at $/failing (must have ...)`. */
+export function namedSchemaErrors(value: unknown, schema: OutputJsonSchema): readonly string[] {
+  const text = JSON.stringify(schema);
+  const rest = CHECKED_SINCE_1X.filter((keyword) => text.includes(`"${keyword}"`)).map(
+    (keyword) => ({ keyword, left: new Set(findErrors(value, schema, keyword).map(keyOf)) }),
+  );
+  return findErrors(value, schema).map((error) => {
+    const from = rest.find(({ left }) => !left.has(keyOf(error)))?.keyword;
+    const { place, message } = error;
+    return from === undefined ? `${place}: ${message}` : `${from} at ${place} (${message})`;
+  });
+}
+
+interface FoundError {
+  readonly place: string;
+  readonly message: string;
+}
+const keyOf = ({ place, message }: FoundError): string => `${place}\n${message}`;
+
+function findErrors(value: unknown, schema: OutputJsonSchema, leftOut?: string): readonly FoundError[] {
   try {
-    return validateAgainstSchema(value, compileOutputSchema(schema).schema).errors.map(
-      (error) => `$${error.path}: ${error.message}`,
+    return validateAgainstSchema(value, compileOutputSchema(schema, leftOut).schema).errors.map(
+      ({ path, message }) => ({ place: `$${path}`, message }),
     );
   } catch (err) {
-    if (err instanceof RangeError) return ["$: nested too deep to check"];
+    if (err instanceof RangeError) return [{ place: "$", message: "nested too deep to check" }];
     throw err;
   }
 }
