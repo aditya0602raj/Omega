@@ -45,7 +45,7 @@
       "packages/cli/src/memory-command.ts:816-817": [{ "text": "const deleted = await store.delete(id);", "sha": "270869912064" }],
       "packages/cli/src/memory-erase-command.ts:138": [{ "text": "// `omega memory` command prints it; nothing is read or erased.", "sha": "bb7da0bd85d6" }],
       "packages/cli/src/memory-erase-command.ts:175": [{ "text": "if (ownerId === undefined && workspaceId === undefined && sessionIds.length === 0) {", "sha": "a23b9d2ce3d5" }],
-      "packages/cli/src/memory-erase-command.ts:186": [{ "text": "if (records.length === 0 && blocks.length === 0 && (transcripts?.records.length ?? 0) === 0 && (trajectories?.rows ?? 0) === 0) {", "sha": "af69d32d1293" }],
+      "packages/cli/src/memory-erase-command.ts:186": [{ "text": "if (records.length === 0 && blocks.length === 0 && (transcripts?.records.length ?? 0) === 0 && (trajectories?.rows ?? 0) === 0 && (tasks?.count ?? 0) === 0) {", "sha": "46075f5e3c60" }],
       "packages/cli/src/memory-erase-command.ts:253": [{ "text": "]);", "sha": "0ae47a13980f" }, { "text": "]);", "sha": "0ae47a13980f" }],
       "packages/cli/src/model-catalog-list.ts:41-45": [{ "text": "function providerIdMissing(args: readonly string[]): boolean {", "sha": "dad0c2f6de86" }],
       "packages/cli/src/model-catalog-list.ts:66-69": [{ "text": "// No id after `--provider` listed every provider, or read the next flag as an id.", "sha": "f9d523a8a42d" }],
