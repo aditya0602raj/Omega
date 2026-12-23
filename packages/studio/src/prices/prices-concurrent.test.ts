@@ -48,18 +48,18 @@ describe("prices.json shared by two omega dev servers", () => {
   const models = () =>
     Object.keys((JSON.parse(readFileSync(file, "utf8")) as { prices: object }).prices).sort();
 
-  it("makes the other server wait while it writes, so neither price is lost", () => {
+  it("makes the other server wait while it writes, so neither price is lost", async () => {
     const first = server(),
       second = server();
     let held: string | undefined;
     arrive.before = () => {
       held = readFileSync(`${file}.lock`, "utf8");
     };
-    first.set("a:one", price(1));
+    await changeStudioPrices(first, () => first.set("a:one", price(1)));
     expect(held).toMatch(new RegExp(`^${String(process.pid)} `));
-    second.set("b:two", price(2));
-    first.set("a:three", price(3));
-    second.remove("a:one");
+    await changeStudioPrices(second, () => second.set("b:two", price(2)));
+    await changeStudioPrices(first, () => first.set("a:three", price(3)));
+    await changeStudioPrices(second, () => second.remove("a:one"));
     expect(models()).toEqual(["a:three", "b:two"]);
     expect(() => readFileSync(`${file}.lock`)).toThrow();
   });
