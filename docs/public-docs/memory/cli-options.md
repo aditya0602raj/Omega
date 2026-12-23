@@ -258,7 +258,7 @@ The quarantined record in this store was written with `--metadata '{"omegaQuaran
 
 <details><summary>Source</summary>
 
-`search` builds its query in `packages/cli/src/memory-command.ts:558-592`, and the same tenant ids feed the binding check at `packages/cli/src/memory-command.ts:702-710`. The quarantine check is `isQuarantinedMemoryRecord`, `packages/memory/src/memory-quarantine.ts:79-84`.
+`search` builds its query in `packages/cli/src/memory-command.ts:630-646`, and the same tenant ids feed the binding check at `packages/cli/src/memory-command.ts:702-710`. The quarantine check is `isQuarantinedMemoryRecord`, `packages/memory/src/memory-quarantine.ts:79-84`.
 
 </details>
 

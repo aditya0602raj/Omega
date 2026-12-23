@@ -116,7 +116,7 @@ For recall, the chat also copies each turn's question and answer, and a one-line
 
 A session record keeps your messages and replies, including personal data as typed. On save, the session store masks known credential patterns and selected credential values of at least eight characters from its environment and connect store. Unknown credentials can remain as typed.
 
-The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Records have no size or age limit and stay unless you delete them: `/delete confirm` empties the current session's stored transcript (`/clear` and `/new` do not), or delete the session's file under `.omega/chat-sessions.v2/records/`.
+The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Records have no size or age limit and stay unless you delete them: `/delete confirm` empties the current session's stored transcript and erases the local records of its past turns (`/clear` and `/new` do neither), or delete the session's file under `.omega/chat-sessions.v2/records/`.
 
 If the workspace was upgraded from an earlier Omega, an older copy of its transcripts also stays in `.omega/chat-sessions.json`; delete that file too.
 
@@ -193,7 +193,7 @@ For project instructions, adding files to context and what the model sees after 
 
 <details><summary>Source</summary>
 
-Title matching: `packages/cli/src/chat-command.ts:634-658`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1866-2106`.
+Title matching: `packages/cli/src/chat-command.ts:634-658`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1867-2107`.
 
 </details>
 

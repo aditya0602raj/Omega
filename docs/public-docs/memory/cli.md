@@ -716,7 +716,7 @@ The CLI works on a file store only: no flag selects another backend. To run thes
 
 <details><summary>Source</summary>
 
-None of `explainMemoryRecall`, `createMemoryPromotionQueue`, `buildMemoryContradictionQueue`, `ingestMemoryDocument`, `planSupersession` or `createManagedMemoryService` is referenced under `packages/cli/src` or `packages/sdk/src`, `createMemoryEventLog` is called there only by `event-log verify`, and `repairMemoryEventLog` only by `event-log repair` (`packages/cli/src/memory-event-log-command.ts`), and the query `search` builds sets no `asOf`, `packages/cli/src/memory-command.ts:572-592`. Every other subcommand opens `new FileMemoryStore(path)`, `packages/cli/src/memory-command.ts:2168-2170`.
+None of `explainMemoryRecall`, `createMemoryPromotionQueue`, `buildMemoryContradictionQueue`, `ingestMemoryDocument`, `planSupersession` or `createManagedMemoryService` is referenced under `packages/cli/src` or `packages/sdk/src`, `createMemoryEventLog` is called there only by `event-log verify`, and `repairMemoryEventLog` only by `event-log repair` (`packages/cli/src/memory-event-log-command.ts`), and the query `search` builds sets `asOf` only when `--as-of` is given, `packages/cli/src/memory-command.ts:630-646`. Every other subcommand opens `new FileMemoryStore(path)`, `packages/cli/src/memory-command.ts:2168-2170`.
 
 </details>
 

@@ -23,15 +23,42 @@ export function findUserTrajectories(userId: string, options: { readonly memoryS
   let configured: string | undefined;
   try { configured = loadChatConfig(options.workspaceRoot, env).trajectdb?.storePath; } catch { /* a config that cannot be read names no file */ }
   const files = [defaultTrajectDbStorePath(env, userId), defaultTrajectDbStorePath(env), path.join(path.dirname(path.resolve(options.memoryStorePath)), "trajectories.jsonl"), ...(configured !== undefined ? [configured] : [])];
+  return trajectoriesIn(files, (line) => rowField(line, "userId") === rowUserId);
+}
+
+/** The files among `files` with a row that is to go, and the lines of them that stay. A missing file has none. */
+function trajectoriesIn(files: readonly string[], goes: (line: string) => boolean): UserTrajectories[] {
   return [...new Set(files.map((file) => path.resolve(file)))].flatMap((file) => {
     let text: string;
     try { text = readFileSync(file, "utf8"); } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
       throw error;
     }
-    const lines = text.split("\n").filter((line) => line.trim().length > 0), kept = lines.filter((line) => rowUser(line) !== rowUserId);
+    const lines = text.split("\n").filter((line) => line.trim().length > 0), kept = lines.filter((line) => !goes(line));
     return kept.length === lines.length ? [] : [{ file, rows: lines.length - kept.length, kept }];
   });
+}
+
+/**
+ * Erase the trajectories of deleted chat sessions, which hold the text of their turns: from `file`, where the chat records them,
+ * and from the default files, which a chat with another store path may have copied rows from. A session id is not unique across
+ * users, so only rows of the same user (or of no user) go. Returns how many rows are gone.
+ */
+export function eraseSessionTrajectories(sessionIds: readonly string[], options: { readonly file: string; readonly userId: string | undefined; readonly env: NodeJS.ProcessEnv }): number {
+  const { file, userId, env } = options, ids = new Set<unknown>(sessionIds), rowUserId = userId === undefined ? undefined : trajectoryUserId(userId);
+  const files = [file, defaultTrajectDbStorePath(env), ...(userId !== undefined ? [defaultTrajectDbStorePath(env, userId)] : [])];
+  return eraseUserTrajectories(trajectoriesIn(files, (line) => ids.has(rowField(line, "sessionId")) && rowField(line, "userId") === rowUserId));
+}
+
+/** What `/delete` says about the records of the past turns: how many are gone, or why they are still there. */
+export interface TurnRecordErasure { readonly turnRecordsErased: number; readonly turnRecordsKept?: string }
+
+/** {@link eraseSessionTrajectories} for `/delete`, which empties the transcript also when the file of the records cannot be read or written. */
+export function eraseTurnRecords(sessionIds: readonly string[], options: { readonly file: string; readonly userId: string | undefined; readonly env: NodeJS.ProcessEnv }): TurnRecordErasure {
+  try { return { turnRecordsErased: eraseSessionTrajectories(sessionIds, options) }; } catch (error) {
+    const code: unknown = error instanceof Error ? ownField(error, "code") : undefined;
+    return { turnRecordsErased: 0, turnRecordsKept: typeof code === "string" ? code : "the file cannot be changed" };
+  }
 }
 
 /** Erase the rows {@link findUserTrajectories} found; a file with no other row is removed. Returns how many rows are gone. */
@@ -43,6 +70,7 @@ export function eraseUserTrajectories(found: readonly UserTrajectories[]): numbe
   return found.reduce((sum, item) => sum + item.rows, 0);
 }
 
-function rowUser(line: string): unknown {
-  try { const row: unknown = JSON.parse(line); return row !== null && typeof row === "object" ? ownField(row, "userId") : undefined; } catch { return undefined; }
+/** A field of a stored row; a line that is no JSON object has none. */
+function rowField(line: string, key: "sessionId" | "userId"): unknown {
+  try { const row: unknown = JSON.parse(line); return row !== null && typeof row === "object" ? ownField(row, key) : undefined; } catch { return undefined; }
 }

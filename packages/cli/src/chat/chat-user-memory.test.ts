@@ -416,6 +416,26 @@ describe("omega chat with several users in one project", () => {
     expect((await recordsIn(at)).filter((record) => record.ownerId === "dana")).toEqual([]);
   }, 120_000);
 
+  it.each([undefined, "dana"])("/delete erases the turn records of its own session and user only (--user %s)", async (user) => {
+    const at = place();
+    const other = user === undefined ? "dana" : undefined;
+    await lineChat(at, user, "kept", [PROMPT]);
+    await lineChat(at, other, "gone", [PROMPT]);
+    const gone = await lineChat(at, user, "gone", [PROMPT, `${PROMPT} Once more.`, "/delete confirm"]);
+    expect(gone.text).toContain("Erased 2 records of its past turns.");
+    const file = path.join(path.dirname(at.file), "trajectories.jsonl");
+    const rows = readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { userId?: string; sessionId?: string });
+    expect(rows.map((row) => [row.sessionId, row.userId])).toEqual([["kept", user], ["gone", other]]);
+  }, 120_000);
+
+  it("/delete empties the transcript and says so when the turn records cannot be erased", async () => {
+    const at = place();
+    mkdirSync(path.join(path.dirname(at.file), "trajectories.jsonl"), { recursive: true });
+    const { text } = await lineChat(at, "dana", "stuck", [PROMPT, "/delete confirm"]);
+    expect(text).toContain("Deleted the stored transcript of session stuck");
+    expect(text).toContain("The records of its past turns could not be erased (EISDIR).");
+  }, 60_000);
+
   it("/forget in a chat without --user says that a named user's records match, and leaves them", async () => {
     const at = place();
     await new FileMemoryStore(at.file, { graph: true }).put({ scope: "user", ownerId: "dana", workspaceId: PROJECT, agentId: CHAT_AGENT_ID, content: `My dog is ${WORD}`, tags: ["user-fact"], importance: 0.9 });
