@@ -121,9 +121,12 @@ function resendCutAnswers(
         );
         return;
       } catch (error) {
-        const mayAskAgain =
-          request.signal?.aborted !== true && request.metadata?.idempotent !== false;
-        if (call.cut === undefined || !mayAskAgain) throw error;
+        const { metadata } = request;
+        const onlyOnce =
+          metadata !== undefined &&
+          Object.hasOwn(metadata, "idempotent") &&
+          metadata.idempotent === false;
+        if (call.cut === undefined || onlyOnce || request.signal?.aborted === true) throw error;
         const retry = call.sends;
         const delayMs = retryDelayMs(retry);
         options.onRetry?.({ attempt: retry, delayMs, error: call.cut.error, request });
