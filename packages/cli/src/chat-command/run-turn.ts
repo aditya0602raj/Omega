@@ -326,7 +326,7 @@ export async function runChatCommandTurnRuntime(
       && (attempt > input.maxRetries || !transientFailure);
     if (withinNormalBudget || withinRetryWindow) {
       input.activity.stop();
-      const detail = cutForDisplay(oneShotFailureDetail(maskCaughtErrorText(runError, runError instanceof Error ? runError.message : String(runError))), 60);
+      const detail = retryDetail(input.io, runError);
       let delayMs = retryDelayMs(attempt);
       let windowRemainingMs: number | undefined;
       if (withinRetryWindow) {
@@ -402,7 +402,7 @@ function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number) {
       waiting = true;
       ofRequest = retry;
       input.activity.stop();
-      const detail = cutForDisplay(oneShotFailureDetail(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))), 60);
+      const detail = retryDetail(input.io, error);
       if (!input.json) writeOut(input.io, `\n  ↻ transient error (${detail}); retrying ${retry}/${input.maxRetries}…\n  `);
       input.activity.set({ phase: "retrying", attempt: attempt + retry, detail });
     },
@@ -449,3 +449,12 @@ import { isCutAnswerWithdrawn, type TurnResends } from "../chat/chat-model-retry
 import { restoreCutAnswer, type WithdrawnCutAnswer } from "../chat/cut-answer.js";
 import { oneShotFailureDetail } from "../chat/one-shot-turn-failure.js";
 import type { HeldAnswer } from "../chat/held-answer.js";
+
+/**
+ * What a line about a request that is sent again says of the error: the provider's own sentence at a terminal, and on a
+ * script's stdout the start of the whole message, as 1.9.0 printed it. Both are masked.
+ */
+function retryDetail(io: ChatCommandIo, error: unknown): string {
+  const text = maskCaughtErrorText(error, error instanceof Error ? error.message : String(error));
+  return cutForDisplay(isInteractiveChatIo(io) ? oneShotFailureDetail(text) : text, 60);
+}

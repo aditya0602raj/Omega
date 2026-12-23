@@ -92,12 +92,14 @@ describe("chat command turn runtime", () => {
     expect(await written({ isTty: true, oneShot: true })).toBe(plain);
   });
 
-  it("names a web page in the reply when a request inside the turn is sent again", async () => {
+  /** The line about a request that is sent again, inside one run or as a new one, and the status that goes with it. */
+  const sentAgain = async (message: string, isTty: boolean, inside: boolean) => {
     const { io, text } = makeIo();
     const { activity, updates } = makeActivity();
     let sendAgain: ((error: unknown) => void) | undefined;
+    let runs = 0;
     await runChatCommandTurnRuntime({
-      io,
+      io: { ...io, isTty },
       activity,
       controller: new AbortController(),
       json: false,
@@ -113,15 +115,35 @@ describe("chat command turn runtime", () => {
       },
       sleep: async () => undefined,
       run: async () => {
-        sendAgain?.(
-          new Error("Model provider bedrock:amazon.nova-lite-v1:0 failed: 502 <html><body>Bad</body></html>"),
-        );
+        runs += 1;
+        if (inside) sendAgain?.(new Error(message));
+        else if (runs === 1) throw new Error(message);
         return makeRunOutput();
       },
     });
+    return { line: /↻ transient error \((.*)\); retrying 1\/3…/su.exec(text())?.[1], updates };
+  };
+  const WEB_PAGE = "Model provider bedrock:amazon.nova-lite-v1:0 failed: 502 <html><body>Bad</body></html>";
+  const REFUSED = `Model provider m1 failed: 503 ${JSON.stringify({ error: { message: "slow" } })}`;
+
+  it("names a web page in the reply when a request inside the turn is sent again", async () => {
     const detail = "502 with a web page in place of an answer";
-    expect(text()).toContain(`↻ transient error (${detail}); retrying 1/3…`);
+    const { line, updates } = await sentAgain(WEB_PAGE, true, true);
+    expect(line).toBe(detail);
     expect(updates).toContainEqual({ phase: "retrying", attempt: 2, detail });
+  });
+
+  it.each([true, false])("prints 1.9.0's words for it on a script's stdout (inside one run: %s)", async (inside) => {
+    expect((await sentAgain(REFUSED, false, inside)).line).toBe(REFUSED.slice(0, 60));
+    expect((await sentAgain(WEB_PAGE, false, inside)).line).toBe(WEB_PAGE.slice(0, 60));
+    expect((await sentAgain(REFUSED, true, inside)).line).toBe("503 slow");
+  });
+
+  it.each([true, false])("masks a key the provider repeats in it (terminal: %s)", async (isTty) => {
+    const key = ["sk-test", "0123456789abcdefghijklmnopqrstuv"].join("-");
+    const { line } = await sentAgain(`Model provider m1 failed: 503 {"error":{"message":"${key}"}}`, isTty, true);
+    expect(line).toBeDefined();
+    expect(line).not.toContain("0123456789");
   });
 
   it("streams text, records tool calls, renders tool results, and captures completed content", async () => {
