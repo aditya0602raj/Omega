@@ -3,13 +3,14 @@ import { type JsonObject, type JsonValue, validateAgainstSchema } from "@omega/c
 export type OutputJsonSchema = Record<string, unknown> | boolean;
 
 /**
- * `--output-schema` promises to fail closed, so every constraint in the schema is either enforced or refused before
- * the first model call. Core's validator does the checking, but it skips what it does not know. The compile step
- * below therefore hands it only keywords it checks, and names the first constraint it cannot check.
+ * Core's validator does the checking, but it skips what it does not know. The compile step below hands it only keywords
+ * it checks, and names every constraint that is left out, so that the launch can say so. Such a schema is still used:
+ * 1.9 used it too, without a word. `unchecked` also has the places where no value can pass, such as a `$ref` to nothing.
  */
-export type CompiledOutputSchema =
-  | { readonly ok: true; readonly schema: JsonObject }
-  | { readonly ok: false; readonly problem: string };
+export interface CompiledOutputSchema {
+  readonly schema: JsonObject;
+  readonly unchecked: readonly string[];
+}
 
 type Shape =
   | "any"
@@ -66,7 +67,7 @@ const CHECKED_KEYWORDS: ReadonlyMap<string, Shape> = new Map<string, Shape>([
 ]);
 
 /** Constraints from the JSON Schema drafts that nothing here checks, each with what to write instead. */
-const REFUSED_KEYWORDS: ReadonlyMap<string, string> = new Map([
+const UNCHECKED_KEYWORDS: ReadonlyMap<string, string> = new Map([
   ["unevaluatedProperties", "use additionalProperties"],
   ["unevaluatedItems", "use items after prefixItems"],
   ["additionalItems", "use prefixItems with items"],
@@ -87,22 +88,24 @@ const CHECKED_FORMATS: ReadonlySet<string> = new Set([
 ]);
 const MAX_SCHEMA_DEPTH = 256;
 
-class SchemaProblem extends Error {}
+/** No value passes. */
+const NOTHING: JsonObject = { not: {} };
 
 export function compileOutputSchema(root: OutputJsonSchema): CompiledOutputSchema {
   const targets = new Map<string, string>();
   const definitions: JsonObject = Object.create(null);
+  const unchecked: string[] = [];
 
-  const compileRef = (ref: unknown, at: string): string => {
-    if (typeof ref !== "string") throw malformed("$ref", at);
+  const compileRef = (ref: string, at: string): string | undefined => {
     if (ref === "#") return ref;
     const known = targets.get(ref);
     if (known !== undefined) return known;
     const target = localRefTarget(root, ref);
-    if (target === undefined) {
-      throw new SchemaProblem(
-        `$ref ${JSON.stringify(ref)} at ${at} does not name a schema in this file`,
+    if (typeof target !== "boolean" && !isObject(target)) {
+      unchecked.push(
+        `$ref ${JSON.stringify(ref)} at ${at} names no schema in this file, so no value passes there`,
       );
+      return undefined;
     }
     const name = `ref${targets.size}`;
     const compiledRef = `#/$defs/${name}`;
@@ -112,80 +115,125 @@ export function compileOutputSchema(root: OutputJsonSchema): CompiledOutputSchem
     return compiledRef;
   };
 
-  const compile = (schema: unknown, at: string, depth: number): JsonObject => {
+  const compile = (schema: OutputJsonSchema, at: string, depth: number): JsonObject => {
     if (schema === true) return {};
-    if (schema === false) return { not: {} };
-    if (!isObject(schema)) throw new SchemaProblem(`${at} is not a schema`);
-    if (depth > MAX_SCHEMA_DEPTH) throw new SchemaProblem(`${at} is nested too deep`);
+    if (schema === false) return NOTHING;
+    if (depth > MAX_SCHEMA_DEPTH) {
+      unchecked.push(`${at} is nested too deep, so no value passes there`);
+      return NOTHING;
+    }
     const compiled: JsonObject = Object.create(null);
+    /** What must hold beside the keywords of the schema itself. */
+    const also: JsonObject[] = [];
     for (const [keyword, value] of Object.entries(schema)) {
-      const instead = REFUSED_KEYWORDS.get(keyword);
+      const instead = UNCHECKED_KEYWORDS.get(keyword);
       if (instead !== undefined) {
-        throw new SchemaProblem(`${keyword} at ${at} is not supported (${instead})`);
-      }
-      if (keyword === "$ref") {
-        compiled[keyword] = compileRef(value, at);
-      } else if (keyword === "format") {
-        if (typeof value !== "string") throw malformed(keyword, at);
+        unchecked.push(`${keyword} at ${at} (${instead})`);
+      } else if (keyword === "$ref" && typeof value === "string") {
+        const ref = compileRef(value, at);
+        if (ref === undefined) also.push(NOTHING);
+        else compiled[keyword] = ref;
+      } else if (keyword === "format" && typeof value === "string") {
         if (CHECKED_FORMATS.has(value)) compiled[keyword] = value;
       } else if (keyword === "items" && Array.isArray(value)) {
-        throw new SchemaProblem(`a list of items at ${at} is not supported (use prefixItems)`);
+        unchecked.push(`a list of items at ${at} (use prefixItems)`);
+      } else if (keyword === "$ref" || keyword === "format") {
+        unchecked.push(malformed(keyword, at));
       } else {
         const shape = CHECKED_KEYWORDS.get(keyword);
         // Anything else is a note to the reader (title, description, x-...), which JSON Schema never enforces.
-        if (shape !== undefined) compiled[keyword] = compileValue(shape, keyword, value, at, depth);
+        if (shape === undefined) continue;
+        const checked = compileValue(shape, keyword, value, at, depth, also);
+        if (checked !== undefined) compiled[keyword] = checked;
       }
     }
-    return compiled;
+    if (also.length === 0) return compiled;
+    const all = compiled.allOf;
+    return { ...compiled, allOf: [...(Array.isArray(all) ? all : []), ...also] };
   };
 
+  /** The value to check for `keyword`, or undefined when it says nothing that can be checked. */
   const compileValue = (
     shape: Shape,
     keyword: string,
     value: unknown,
     at: string,
     depth: number,
-  ): JsonValue => {
+    also: JsonObject[],
+  ): JsonValue | undefined => {
     const inside = `${at}/${keyword}`;
+    const inner = (entry: unknown, place: string): JsonObject | undefined => {
+      if (typeof entry === "boolean" || isObject(entry)) return compile(entry, place, depth + 1);
+      unchecked.push(`${place} is not a schema`);
+      return undefined;
+    };
     if (shape === "schema") {
       if (keyword === "additionalProperties" && value === false) return false;
-      return compile(value, inside, depth + 1);
+      return inner(value, inside);
     }
-    if (shape === "schema-list") {
-      if (!Array.isArray(value) || value.length === 0) throw malformed(keyword, at);
-      return value.map((entry, index) => compile(entry, `${inside}/${index}`, depth + 1));
+    if (shape === "schema-list" && Array.isArray(value)) {
+      const list = value.flatMap((entry, index) => inner(entry, `${inside}/${index}`) ?? []);
+      if (list.length > 0) return list;
+      if (keyword !== "anyOf" && keyword !== "oneOf") return undefined;
+      unchecked.push(`${keyword} at ${at} lists no schema, so no value passes there`);
+      also.push(NOTHING);
+      return undefined;
     }
-    if (shape === "schema-map") {
-      if (!isObject(value)) throw malformed(keyword, at);
+    if (shape === "schema-map" && isObject(value)) {
       const compiled: JsonObject = Object.create(null);
       for (const [name, entry] of Object.entries(value)) {
-        if (keyword === "patternProperties" && !compiles(name)) throw badPattern(name, inside);
-        compiled[name] = compile(entry, `${inside}/${pointerToken(name)}`, depth + 1);
+        if (keyword === "patternProperties" && !compiles(name)) {
+          unchecked.push(badPattern(name, inside));
+          continue;
+        }
+        const checked = inner(entry, `${inside}/${pointerToken(name)}`);
+        if (checked !== undefined) compiled[name] = checked;
       }
       return compiled;
     }
     if (shape === "pattern" && typeof value === "string" && !compiles(value)) {
-      throw badPattern(value, at);
+      unchecked.push(`${badPattern(value, at)}, so no text passes there`);
+      also.push({ not: { type: "string" } });
+      return undefined;
     }
-    if (!hasShape(shape, value)) throw malformed(keyword, at);
+    if (shape === "types") return compileTypes(value, at, also);
+    if (shape === "names" && Array.isArray(value) && !isStringList(value)) {
+      unchecked.push(malformed(keyword, at));
+      return value.filter((entry) => typeof entry === "string");
+    }
+    if (shape.startsWith("schema-") || !hasShape(shape, value)) {
+      unchecked.push(malformed(keyword, at));
+      return undefined;
+    }
     return value as JsonValue;
   };
 
-  try {
-    const schema = compile(root, "#", 0);
-    return { ok: true, schema: { ...schema, $defs: definitions } };
-  } catch (err) {
-    if (err instanceof SchemaProblem) return { ok: false, problem: err.message };
-    throw err;
-  }
+  const compileTypes = (value: unknown, at: string, also: JsonObject[]): JsonValue | undefined => {
+    const types = Array.isArray(value) ? value : [value];
+    const known = types.filter((type) => typeof type === "string" && TYPES.has(type));
+    if (known.length === types.length && known.length > 0) return value as JsonValue;
+    const named = types.some((type) => typeof type === "string") || Array.isArray(value);
+    if (!named) {
+      unchecked.push(malformed("type", at));
+      return undefined;
+    }
+    if (known.length > 0) {
+      unchecked.push(`a type at ${at} that JSON Schema does not have`);
+      return known;
+    }
+    unchecked.push(`type at ${at} names no type of JSON Schema, so no value passes there`);
+    also.push(NOTHING);
+    return undefined;
+  };
+
+  const schema = compile(root, "#", 0);
+  return { schema: { ...schema, $defs: definitions }, unchecked: [...new Set(unchecked)] };
 }
 
 /** Every way `value` breaks `schema`; empty when it conforms. A check that cannot finish is an error, not a pass. */
 export function outputSchemaErrors(value: unknown, schema: OutputJsonSchema): readonly string[] {
-  const compiled = compileOutputSchema(schema);
-  if (!compiled.ok) return [compiled.problem];
   try {
-    return validateAgainstSchema(value, compiled.schema).errors.map(
+    return validateAgainstSchema(value, compileOutputSchema(schema).schema).errors.map(
       (error) => `$${error.path}: ${error.message}`,
     );
   } catch (err) {
@@ -194,14 +242,12 @@ export function outputSchemaErrors(value: unknown, schema: OutputJsonSchema): re
   }
 }
 
-function malformed(keyword: string, at: string): SchemaProblem {
-  return new SchemaProblem(`${keyword} at ${at} does not have a valid value`);
+function malformed(keyword: string, at: string): string {
+  return `${keyword} at ${at}, whose value is not valid`;
 }
 
-function badPattern(pattern: string, at: string): SchemaProblem {
-  return new SchemaProblem(
-    `the pattern ${JSON.stringify(pattern)} at ${at} is not a valid regular expression`,
-  );
+function badPattern(pattern: string, at: string): string {
+  return `the pattern ${JSON.stringify(pattern)} at ${at}, which is not a valid regular expression`;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -232,10 +278,6 @@ function hasShape(shape: Shape, value: unknown): boolean {
       return typeof value === "string";
     case "positive-number":
       return typeof value === "number" && value > 0;
-    case "types": {
-      const types = Array.isArray(value) ? value : [value];
-      return types.length > 0 && types.every((type) => typeof type === "string" && TYPES.has(type));
-    }
     default:
       return true;
   }

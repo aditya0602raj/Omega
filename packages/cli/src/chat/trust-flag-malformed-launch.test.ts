@@ -60,24 +60,19 @@ describe("omega chat with a --trust-directory value it cannot read", () => {
   it.each([
     [["--trust-directory", "trust"], 'must be trusted or reduced, got "trust"'],
     [["--trust-directory=maybe"], 'must be trusted or reduced, got "maybe"'],
-    [["--trust-directory", "trusted", "--trust-directory=reduced"], "two different decisions"],
-  ])("%j stops with exit 2 before any model call", async (flags, reason) => {
-    const run = await launch(flags);
-    expect(run).toMatchObject({ code: 2, calls: 0, saved: undefined });
-    expect(run.stderr).toContain("omega chat did not start: --trust-directory");
-    expect(run.stderr).toContain(reason);
+    [["--trust-directory", "trusted", "--trust-directory=reduced"], "two different decisions: trusted, reduced"],
+  ])("%j runs as in 1.9, takes no trust from it and says so on stderr", async (flags, reason) => {
+    const run = await launch([...flags, "--json"]);
+    expect(run).toMatchObject({ code: 0, calls: 1, saved: undefined });
+    expect(run.stderr).toContain("omega chat: --trust-directory ");
+    expect(run.stderr).toContain(
+      `${reason}. It was not used, so this directory keeps the trust it has\n`,
+    );
+    expect(run.stderr).toContain("running REDUCED");
+    expect(run.stdout).not.toContain("--trust-directory");
   });
 
-  it("prints the refusal as JSON with --json", async () => {
-    const run = await launch(["--trust-directory=maybe", "--json"]);
-    expect(run).toMatchObject({ code: 2, calls: 0 });
-    expect(JSON.parse(run.stdout)).toEqual({
-      ok: false,
-      error: 'omega chat did not start: --trust-directory must be trusted or reduced, got "maybe".',
-    });
-  });
-
-  it("still runs with a value it can read", async () => {
+  it("takes a value it can read", async () => {
     const run = await launch(["--trust-directory", "trusted", "--json"]);
     expect(run).toMatchObject({ code: 0, calls: 1, saved: "trusted" });
   });

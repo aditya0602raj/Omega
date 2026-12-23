@@ -133,7 +133,7 @@ import {
   formatOutputSchemaPromptInstruction,
   loadOutputSchemaFlag,
   parseChatInputFormatFlag,
-  parseJsonlChatLine,
+  jsonlSpeakerLine, parseJsonlChatLine,
   validateJsonAgainstOutputSchema
 } from "./chat/structured-io.js";
 import { restartedChat } from "./chat/restart-note.js";
@@ -261,7 +261,7 @@ import {
   directoryTrustWithheldLine,
   resolveGitRoot
 } from "./chat/directory-trust.js";
-import { budgetStopLine, budgetStoppedTurnLine } from "./chat/budget-stop.js"; import { applyDirectoryTrustArgv, readDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "./chat/directory-trust-argv.js"; import { lineModeTrustAnswerReader, lineModeTrustCardAsks, runLineModeTrustCard } from "./chat/directory-trust-line-card.js"; import { LOAD_SKILL_TOOL_NAME, learnedSkillRows, loadLiveLearnedSkillSet } from "./chat/learned-skills-loader.js";
+import { budgetStopLine, budgetStoppedTurnLine } from "./chat/budget-stop.js"; import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "./chat/directory-trust-argv.js"; import { lineModeTrustAnswerReader, lineModeTrustCardAsks, runLineModeTrustCard } from "./chat/directory-trust-line-card.js"; import { LOAD_SKILL_TOOL_NAME, learnedSkillRows, loadLiveLearnedSkillSet } from "./chat/learned-skills-loader.js";
 import { sanitizeSkillToken } from "./chat/skills-registry.js"; import { directoryTrustChangedNotice } from "./chat/unattended-trust-gate.js";
 import {
   shouldEmitSentinel,
@@ -636,7 +636,7 @@ async function runChatCommand(
     else (io.stderr ?? process.stderr).write(`${timeoutSpec.error}\n`);
     return 2;
   }
-  const trustFlagRefused = refuseMalformedTrustFlag(args, io); if (trustFlagRefused !== undefined) return trustFlagRefused; const hardBudgetFlag = parseMaxBudgetUsdFlag(args);
+  const hardBudgetFlag = parseMaxBudgetUsdFlag(args);
   if (hardBudgetFlag.error !== undefined) {
     if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: hardBudgetFlag.error })}\n`);
     else process.stderr.write(`${hardBudgetFlag.error}\n`);
@@ -648,7 +648,7 @@ async function runChatCommand(
     else process.stderr.write(`${inputFormatFlag.error}\n`);
     return 2;
   }
-  const outputSchemaFlag = loadOutputSchemaFlag(args, chatWorkspaceRoot(args, io));
+  const outputSchemaFlag = loadOutputSchemaFlag(args, chatWorkspaceRoot(args, io)); if (outputSchemaFlag.notice !== undefined) process.stderr.write(outputSchemaFlag.notice);
   if (outputSchemaFlag.error !== undefined) {
     if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: outputSchemaFlag.error })}\n`);
     else process.stderr.write(`${outputSchemaFlag.error}\n`);
@@ -753,7 +753,7 @@ async function runChatCommand(
   // asked (directory-trust-line-card.ts). A directory left undecided, and every run with nobody to ask, is reduced.
   // GATE-CMP-019 (producer side) — the flag is documented for "scripted launches" (help-text.ts), and a scripted
   // launch is the one that passes `--no-tui`, so line mode applies it through the same receipted API as the TUI: a
-  // malformed assertion never gets here (refuseMalformedTrustFlag), and (TUI-B08) a re-decision of a recorded directory
+  // malformed assertion is reported rather than read as consent, and (TUI-B08) a re-decision of a recorded directory
   // prints its receipt; turning a recorded `reduced` into `trusted` needs stdin and stdout at a terminal.
   const messagesTypedAtTrust: string[] = []; {
     const trustWorkspaceRoot = chatWorkspaceRoot(args, io);
@@ -766,7 +766,7 @@ async function runChatCommand(
       ...(trustGitRoot !== undefined ? { gitRoot: trustGitRoot } : {}),
       interactive: io.isTty ?? (process.stdin.isTTY === true && process.stdout.isTTY === true)
     });
-    // Reported, not swallowed: a refused re-decision keeps the directory's recorded trust, and the
+    // Reported, not swallowed: a malformed assertion or a refused re-decision keeps the directory's trust, and the
     // operator has to see that their answer did not land. F29 — a VALID assertion whose receipt could not be saved
     // is still applied to this process (held in hand); the line says it was not saved and the next launch asks again.
     if (trustArgv.error !== undefined) {
@@ -2478,7 +2478,7 @@ async function runChatCommand(
   })();
   // With no model at all, a person's first message leads into setup and is sent afterwards, instead of being echoed.
   const holdsKeylessMessage = keylessFallback && person && io.firstMessage === undefined && !hasFlag(args, "--no-onboarding");
-  let jsonlLineNumber = 0;
+  let jsonlLineNumber = 0; let jsonlSpeakerNamed = false;
   const emitHardBudgetStop = (budgetErr: { readonly message: string; readonly budgetUsd: number; readonly spentUsd: number }): void => {
     hardBudgetExitCode = CHAT_HARD_BUDGET_EXIT_CODE;
     if (json) {
@@ -2524,7 +2524,7 @@ async function runChatCommand(
         }
         break;
       }
-      line = parsedJsonl.text;
+      line = parsedJsonl.text; if (parsedJsonl.speaker !== undefined && !jsonlSpeakerNamed) { jsonlSpeakerNamed = true; process.stderr.write(jsonlSpeakerLine(jsonlLineNumber, parsedJsonl.speaker)); }
       jsonlTypedMessage = true;
     }
     const sanitizedLine = operatorInput ? sanitizeUserMessageText(line) : undefined;
@@ -4112,19 +4112,6 @@ async function applyChatWorktreeLaunch(
     args: [...withoutWorktreeAndWorkspaceArgs(args), "--workspace", prepared.path],
     io: { ...io, workspace: prepared.path }
   };
-}
-
-/**
- * A `--trust-directory` value that cannot be read (unknown, missing, or two different ones) stops the launch with
- * exit 2, on both chat surfaces and before any model call. Going on would run the prompt at a trust level nobody chose.
- */
-function refuseMalformedTrustFlag(args: readonly string[], io: ChatCommandIo): number | undefined {
-  const { error } = readDirectoryTrustArgv(args);
-  if (error === undefined) return undefined;
-  const message = `omega chat did not start: ${error}.`;
-  if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: message })}\n`);
-  else process.stderr.write(`${message}\n`);
-  return 2;
 }
 
 /** A turn's spend is every attempt's usage: a schema-repair re-run adds to the first run, never replaces it. */
