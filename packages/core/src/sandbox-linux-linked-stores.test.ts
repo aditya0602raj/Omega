@@ -181,6 +181,22 @@ describe.runIf(LINUX)("a list that cannot be used stops no command", () => {
     expect(plan.linkedStores).toEqual({ file: list, unlinked: [], problem: "is not a file" });
     expect(plan).not.toHaveProperty("refusal");
   });
+  it("a list that is too big, which is left as it is", async () => {
+    mkdirSync(path.dirname(list));
+    writeFileSync(list, "\n".repeat(1024 * 1024 + 1));
+    const plan = await session();
+    expect(plan.hidden).toContain(kept);
+    expect(plan.linkedStores?.problem).toBe("is too big");
+    expect(statSync(list).size).toBe(1024 * 1024 + 1);
+  });
+  it("a list that a place could not be added to, as on a full disk", async () => {
+    mkdirSync(path.dirname(list));
+    writeFileSync(list, "");
+    expect((await session({ report: true })).linkedStores?.problem).toBe(
+      "lacks 1 place that a link leads to now",
+    );
+    expect(await session()).not.toHaveProperty("linkedStores");
+  });
   it.skipIf(ROOT_USER)("a folder that is read-only", async () => {
     mkdirSync(path.dirname(list), { mode: 0o500 });
     for (const report of [false, true]) {

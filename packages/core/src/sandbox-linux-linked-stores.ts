@@ -70,6 +70,8 @@ interface StoredList {
   readonly problem?: string;
   /** Whether nothing may be added: the list could not be read. */
   readonly unread?: true;
+  /** Whether there is a list at all. */
+  readonly exists: boolean;
   /** Whether the last line was cut off, so that a new one has to start on a line of its own. */
   readonly cutOff?: true;
 }
@@ -89,12 +91,13 @@ function readList(file: string, keep: readonly string[]): StoredList {
         return { problem: `cannot be read (${codeOf(error)})` };
       }
     });
-    if (found.closed !== undefined) return { places: [], unread: true, closed: found.closed };
+    if (found.closed !== undefined)
+      return { places: [], exists: true, unread: true, closed: found.closed };
     if (found.value?.problem !== undefined)
-      return { places: [], unread: true, problem: found.value.problem };
+      return { places: [], exists: true, unread: true, problem: found.value.problem };
     text = found.value?.text;
   } catch {
-    return { places: [], unread: true, problem: "cannot be read" };
+    return { places: [], exists: true, unread: true, problem: "cannot be read" };
   }
   const places = new Set<string>();
   let damaged = 0;
@@ -111,6 +114,7 @@ function readList(file: string, keep: readonly string[]): StoredList {
   }
   return {
     places: [...places],
+    exists: text !== undefined,
     ...(damaged > 0
       ? { problem: `has ${damaged} damaged ${damaged === 1 ? "line" : "lines"}` }
       : {}),
@@ -199,6 +203,9 @@ export function linuxLinkedStores(input: {
         (input.remember ? addToList(file, added, list.cutOff === true) : writeProblem(file)) ??
         problem;
     if (missing.length > added.length) problem ??= `is full (${MAX_PLACES} places)`;
+    // A command would have added them: it could not, as on a full disk, or the link is new.
+    if (added.length > 0 && !input.remember && list.exists)
+      problem ??= `lacks ${added.length} ${added.length === 1 ? "place" : "places"} that a link leads to now`;
   }
   const there = list.places.filter((place) => {
     const at = lookUpLinuxPath(place);
