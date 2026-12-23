@@ -49,7 +49,11 @@ async function ask(
   await writeFile(file, JSON.stringify({ tools }), "utf8");
   setManagedSettingsSystemPathForTests(file);
   await options.setup?.(dir);
-  const env = { ...process.env, HOME: dir, OMEGA_HOME: options.inOmegaFolder === true ? dir : path.join(dir, ".omega") };
+  const env = {
+    ...process.env,
+    HOME: dir,
+    OMEGA_HOME: options.inOmegaFolder === true ? dir : path.join(dir, ".omega"),
+  };
   const answers = options.answers ?? true;
   const cards: string[] = [];
   const seen: { asked: boolean; approved: boolean }[] = [];
@@ -455,6 +459,11 @@ describe("protected paths in a command a tools.allow rule covers", () => {
     ["as a folder a download is saved under", `wget -q -nH -x ${HOST}/a/.git/x`],
     ["as an encoded name in an address", `wget -q ${HOST}/%2eenv`],
     ["in an address with no scheme", "curl -s -O 127.0.0.1:9/.env"],
+    ["for the settings of the download program", `curl -s -o .curlrc ${HOST}/a`],
+    ["for those settings, by the name in an address", `curl -s -O ${HOST}/.CurlRC`],
+    ["for those settings, in a folder", `curl -s --output-dir inside -o curlrc ${HOST}/a`],
+    ["for the settings of the other one", `wget -q -O .wgetrc ${HOST}/a`],
+    ["for the login file", `wget -q ${HOST}/.netrc`],
   ])("asks about one %s", async (_name, line) => {
     const { decision, cards } = await ask(rules, command(line, {}, "shell"), { setup: folders });
     expect(decision.approved).toBe(false);
@@ -524,6 +533,14 @@ describe("protected paths in a command a tools.allow rule covers", () => {
     ["a list the program expands", `curl -s -O '${HOST}/a{b,c}'`],
     ["the login file in the home folder", `curl -sn ${HOST}/a`],
     ["a pipe", "cat inside/list | xargs npm install"],
+    ["a filter with a new meaning", `function wc if true; then pwd; fi; curl -s ${HOST}/a | wc`],
+    [
+      "one with a new meaning, on lines",
+      `function wc\nif true; then pwd; fi\ncurl -s ${HOST}/a | wc`,
+    ],
+    ["a coprocess", `coproc cat; curl -s ${HOST}/a`],
+    ["a descriptor of its own", `curl -s ${HOST}/a >&60`],
+    ["a descriptor it opens", `curl -s ${HOST}/a 3>&1`],
     ["a file read by another program", "xargs -a inside/list npm install"],
     ["a list a filter reads", `curl -s ${HOST}/a | wc --files0-from=-`],
     ["a filter's program", `curl -s ${HOST}/a | jq -f inside/list`],
@@ -545,6 +562,7 @@ describe("protected paths in a command a tools.allow rule covers", () => {
     ["one that does not exist", `curl -s --no-such-option ${HOST}/a`],
     ["a listed one, shortened", `curl --sil ${HOST}/a`],
     ["a listed one in another case", `curl --Silent ${HOST}/a`],
+    ["a listed one with a value it does not take", `curl --silent=x ${HOST}/a`],
     ["a short one after listed ones", `curl -sSk ${HOST}/a`],
     ["the end of options", `curl -s -- ${HOST}/a`],
     ["an option where a value belongs", `curl -s -o -J ${HOST}/a`],

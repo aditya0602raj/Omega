@@ -190,6 +190,9 @@ function commandStarts(command: string): string[] {
 const NOT_AS_WRITTEN = /[$`\\]|(?:^|[\s'";&|(){}])(?:[A-Za-z_]\w*(?:\[|\+?=)|(?:for|select)\s)/u;
 /** What is more than words when it is not quoted: a glob, a brace list, a function, a home folder, zsh's `=name`; `<` reads input. */
 const REWRITTEN_UNQUOTED = /[<*?[\]{}()]|(?:^|\s)[=~]|[=:]~/u;
+/** What gives a name another meaning, or sends output where no word shows it: a function, a coprocess, a descriptor above 2. */
+const REDIRECTED_ELSEWHERE =
+  /(?<![\w.-])(?:function|coproc)(?![\w.-])|(?:[3-9]|\d\d)>|>&[ \t]*(?:[3-9]|\d\d)/u;
 const QUOTED = /'[^']*'|"[^"]*"/gu;
 
 /**
@@ -203,6 +206,7 @@ function readsAsWritten(call: ManagedAllowCommand): boolean {
   const unquoted = shellLine.replace(QUOTED, "_");
   return (
     !REWRITTEN_UNQUOTED.test(unquoted) &&
+    !REDIRECTED_ELSEWHERE.test(unquoted) &&
     pipesOnlyIntoFilters(unquoted) &&
     !(shellLine.match(QUOTED) ?? []).some((quoted) => /\s/u.test(quoted))
   );

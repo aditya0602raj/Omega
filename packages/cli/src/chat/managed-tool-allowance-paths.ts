@@ -17,6 +17,10 @@ const REMOTE_ADDRESS = /\b(?:https?|ssh|git|ftps?):\/\/[^/,\s][^,\s]*/giu;
 /** How many folders a call may name (each could be where it starts, as in `git -C sub`), and how many paths, before it is asked about. */
 const MAX_START_FOLDERS = 8;
 const MAX_PATHS_IN_CALL = 200;
+/** Settings that `curl` and `wget` read on their own: a later download would do what a saved one says. */
+const DOWNLOAD_SETTINGS: ReadonlySet<string> = new Set(
+  ".curlrc _curlrc curlrc .wgetrc wgetrc .netrc _netrc".split(" "),
+);
 const OUTPUT_DEVICES: ReadonlySet<string> = new Set(["/dev/null", "/dev/stdout", "/dev/stderr"]);
 
 /**
@@ -55,7 +59,7 @@ export function usesPathNoRuleCovers(
       const target = path.resolve(from, name);
       const place = placeOnDisk(target);
       if (place === undefined || !isInside(root, place)) return true;
-      if (isProtected(place)) return true;
+      if (isProtected(place) || [target, place].some(isDownloadSettings)) return true;
       if (isFolder(place)) folders.add(place);
       if (folders.size > MAX_START_FOLDERS + 1) return true;
     }
@@ -120,6 +124,10 @@ function protectedPathCheck(root: string): (place: string) => boolean {
     .flatMap((entry) => [entry, placeOnDisk(entry) ?? entry])
     .map(foldedName);
   return (place) => entries.some((entry) => isInside(entry, foldedName(place)));
+}
+
+function isDownloadSettings(place: string): boolean {
+  return DOWNLOAD_SETTINGS.has(foldedName(path.basename(place)));
 }
 
 function isInside(folder: string, target: string): boolean {
