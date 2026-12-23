@@ -467,7 +467,7 @@ export function createCapabilitySlashCommands<Ctx>(
             return;
           }
           writeOut(input.io, formatIntegrationStatus("plugins", {
-            json: parsed.json, installed: installedPluginStatus(input.io.env ?? process.env),
+            json: parsed.json, installed: await installedPluginStatus(input.io.env ?? process.env),
             workspaceRoot: input.workspaceRoot,
             mcpServerCount: configuredMcpServers(input).length,
             mcpToolCount: input.mcpToolNames.size,

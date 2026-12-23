@@ -1,4 +1,3 @@
-import { regExpExec } from "../../own-fields.js";
 import { useReducer, useRef } from "react";
 import { useInput, type Key } from "ink";
 import { regExpExec } from "../../own-fields.js";

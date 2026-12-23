@@ -1025,6 +1025,7 @@ describe("capability chat surface", () => {
       expect(out.text(), line).toContain("acme.notes@1.0.0 · available");
       expect(out.text(), line).toContain("Acme Notes · servers: acme.notes.notes");
       expect(out.text(), line).toContain("commands: /plugin:acme.notes:note");
+      expect(out.text(), line).toContain("runs without limits, because a script added the plugin with --yes");
       expect(out.text(), line).toContain("declared, NOT loaded: hooks");
     }
 

@@ -109,6 +109,14 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --worker-question-responder --worker-question-responder-file --worker-question-responder-json
 --worker-recovery-execution --worker-recovery-execution-record --worker-session-store --worker-supervisor-pool-eval
 --workspace --workspace-id --workspace-ref --worktree-lease-id --write-memory --yes
+--accept-subscription-terms --account --adc --all --auth --auth-env --auth-token-env --available-secret
+--background --browser --client-id --default --default-effort --default-model --device --dir --disable
+--discover --enable --enterprise-url --eval --eval-result --evidence --fast-tier --fast-variant --file
+--first-run --format --framework --global --header --headless --hidden --input-price --key-stdin
+--keyless --label --no-tools --no-vision --online --only --openai-compatible --org --output-price
+--price-unknown --project --reasoning --release-record --replace --require-complete --reset --resource
+--secret --set --set-default --simulation --simulation-result --source-provider --spec --tools --trace
+--transport --trusted --url --visible --vision --workflow --workflow-run
 `
     .trim()
     .split(/\s+/)

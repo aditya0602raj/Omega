@@ -39,7 +39,7 @@ import { allowedWithoutLimitsLine, notStartedHereLine, pluginServersNow, runsAsB
 import { approvedBeforeSandbox, forgetSandboxApproval, listSandboxApproval } from "./plugin-earlier-approval.js";
 import { ownField, regExpTest } from "./own-fields.js";
 
-import { installedPluginRows } from "./installed-plugin-rows.js";
+import { listedPluginRows } from "./installed-plugin-rows.js";
 import {
   installedPluginRecord,
   isLegacyDependencyRecord,
@@ -343,14 +343,7 @@ async function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t
   }
   const env = io.env ?? process.env;
   const registry = readPluginRegistry(env);
-  const rows = await Promise.all(installedPluginRows(env, { plugins: registry.plugins, ...(io.integrityOf !== undefined ? { integrityOf: io.integrityOf } : {}) }).map(async (row, index) => {
-    const plugin = registry.plugins[index]!;
-    return {
-      ...row,
-      ...(plugin.manifest.compatibility !== undefined ? { compatibility: plugin.manifest.compatibility } : {}),
-      ...(await withoutLimitsNote(plugin, env).then((line) => (line === undefined ? {} : { withoutSandbox: line })))
-    };
-  }));
+  const rows = await listedPluginRows(env, { plugins: registry.plugins, ...(io.integrityOf !== undefined ? { integrityOf: io.integrityOf } : {}) });
   if (args.includes("--json")) {
     out(`${JSON.stringify({
       protocol: OMEGA_PLUGINS_LIST_PROTOCOL,
