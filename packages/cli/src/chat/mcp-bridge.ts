@@ -979,7 +979,7 @@ export async function loadChatMcpTools(
   const admittedServers = await settlePluginConfinement(managedFiltered.allowed, env, options.askPluginUnconfined);
   // Config reloads, injected factories and disabled servers can bypass client creation. Admit all
   // inline values before any concurrent client or callback can persist them.
-  for (const server of activeServers) registerMcpEnvironmentValues(server.env ?? {});
+  for (const server of admittedServers) registerMcpEnvironmentValues(server.env ?? {});
   const storedSecretNamesCache: { value?: ReadonlySet<string> } = {};
   const openedClients = admittedServers.map((): McpClient[] => []);
   const waits = admittedServers.map((): McpServerWait => ({ abandoned: false, late: false }));
