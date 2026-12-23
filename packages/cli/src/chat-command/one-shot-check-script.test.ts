@@ -13,7 +13,7 @@ import {
   type ModelRequest,
   type ModelResponse,
 } from "@omega/core";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
 
 const scratch = mkdtempSync(path.join(tmpdir(), "omega-check-script-"));
@@ -46,13 +46,25 @@ class ScriptedProvider implements ModelProvider {
   }
 }
 
-/** Writes the source and the manifest, then runs `npm test`. */
-const run = (testScript: string, total: number): Promise<string> =>
-  chat([
-    writeSource(total),
-    { name: "file_write", arguments: { path: "package.json", content: manifest(testScript) } },
-    { name: "shell", arguments: { command: "npm test" } },
-  ]);
+/** Writes the source and the manifest, then runs `npm test`. What stderr says, once stdout has only the answer. */
+async function run(testScript: string, total: number): Promise<string> {
+  const said: string[] = [];
+  const spy = vi
+    .spyOn(process.stderr, "write")
+    .mockImplementation((value) => (said.push(String(value)), true));
+  try {
+    const answer = await chat([
+      writeSource(total),
+      { name: "file_write", arguments: { path: "package.json", content: manifest(testScript) } },
+      { name: "shell", arguments: { command: "npm test" } },
+    ]);
+    expect(answer).toContain("All tests pass.");
+    expect(answer).not.toContain("Couldn't verify");
+  } finally {
+    spy.mockRestore();
+  }
+  return said.join("");
+}
 
 async function* lines(values: readonly string[]): AsyncIterable<string> {
   for (const value of values) yield value;
@@ -103,9 +115,8 @@ async function chat(calls: readonly Call[], stdin?: readonly string[]): Promise<
 describe("a one-shot whose passing check proves nothing", () => {
   it("says the test script was changed to hide the failure", async () => {
     const text = await run(`${TEST} || true`, 3);
-    expect(text).toContain("All tests pass.");
     expect(text).toContain(
-      `Couldn't verify this answer: the last check (npm test) exited 0, but its output counts a failed test.`,
+      `omega chat: Couldn't verify this answer: the last check (npm test) exited 0, but its output counts a failed test.\n`,
     );
   }, 60_000);
 

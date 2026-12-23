@@ -5,12 +5,12 @@
  * Compares a file with itself, never two clocks. Whatever is not known for sure counts as the turn's: a warning too many
  * is better than a change nobody hears of.
  */
-import { lstatSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
 
 export interface GitChangedFile {
-  /** Relative to the workspace when it is inside it, else as Git names it, from the top of the repository. */
+  /** Relative to the workspace; `../` when it is in another folder of the repository. */
   readonly path: string;
   readonly absolute: string;
   readonly added: number;
@@ -30,15 +30,17 @@ export async function gitChangedFiles(workspaceRoot: string): Promise<readonly G
     run(["rev-parse", "--show-prefix"]),
   ]);
   const prefix = shownPrefix.replace(/\r?\n$/u, "");
+  const root = realpathSync(workspaceRoot); // `../` goes up from the folder itself, not from a link to it
   const count = (text: string): number => Math.max(0, Number.parseInt(text, 10) || 0);
   return numstat.split("\0").flatMap((entry) => {
     const [added, removed, ...rest] = entry.split("\t");
     const name = rest.join("\t");
     if (added === undefined || removed === undefined || name === "") return [];
+    const relative = path.posix.relative(prefix, name);
     return [
       {
-        path: name.startsWith(prefix) ? name.slice(prefix.length) : name,
-        absolute: path.resolve(workspaceRoot, path.posix.relative(prefix, name)),
+        path: relative,
+        absolute: path.resolve(root, relative),
         added: count(added),
         removed: count(removed),
       },
@@ -75,7 +77,9 @@ export function readChangesBeforeTurn(workspaceRoot: string): ChangesBeforeTurn 
     (files) => {
       if (started || files.length > MAX_FILES) return;
       const found = files.map(({ absolute }) => [absolute, stateOf(absolute)] as const);
-      states = new Map(found.filter((entry): entry is readonly [string, string] => entry[1] !== undefined));
+      states = new Map(
+        found.filter((entry): entry is readonly [string, string] => entry[1] !== undefined),
+      );
     },
     () => {}, // no Git, or no commit yet: nothing is known
   );
