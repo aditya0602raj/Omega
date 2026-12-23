@@ -341,6 +341,12 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
       return splits[index] === true ? value.split(/\s+/).filter((word) => word !== "") : [value];
     }));
   };
+  const redefined = new Map<string, boolean>(); // the whole line answers this, so it is read once per builtin
+  const runsItsWords = (program: string): boolean => {
+    let answer = redefined.get(program);
+    if (answer === undefined) redefined.set(program, answer = givesNewMeaning(program, command));
+    return answer;
+  };
   let exemptSeen = false;
   for (const lexed of commands) {
     const literals = lexed.literals.map((literal, index) => literal ?? resolve(lexed.texts[index]!, lexed.splits[index] === true));
@@ -349,7 +355,7 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
     let spells: boolean | undefined; // a guess about unknown words holds unless the command's words, spelled out, show no deploy
     const spellsDeploy = (): boolean => spells ??= spelled(lexed)?.every((argv) => !isDeploymentChange(formatOmegaShellArgv(argv), depth + 1)) !== true;
     const program = literals[0] === undefined ? "" : baseName(literals[0]);
-    const runs = !TEXT_PROGRAMS.has(program) || givesNewMeaning(program, command) || (program === ":" && hidden); if (found !== undefined && movesProgramSearch(words, command, assigned)) found.programSearch = true;
+    const runs = !TEXT_PROGRAMS.has(program) || runsItsWords(program) || (program === ":" && hidden); if (found !== undefined && movesProgramSearch(words, command, assigned)) found.programSearch = true;
     const firstRuntime = literals.findIndex((word) => word !== undefined && RUNTIMES.has(baseName(word)));
     // `export PATH=$PATH:./bin` runs none of its words, unless the line gives `export` another meaning or sets PATH in another place too.
     const exported = (index: number): boolean => literals[0] === "export" && index > 0 && regExpTest(APPENDS_TO_PATH, texts[index]!) && !REDEFINES.test(command) && !regExpTest(SETS_PATH_OTHERWISE, command);
