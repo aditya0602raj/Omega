@@ -256,6 +256,11 @@ a.brand:hover { background: var(--ds-bg-hover); }
 .header-act > .header-nav:disabled { cursor: not-allowed; }
 .header-act > .refused-note { white-space: nowrap; }
 .header[data-workspace="true"] .header-act { display: none; }
+/* Monitor leaves an agent's row the same way: it is in the Deploy menu, and below 900 px in the ☰ menu. With no Deploy menu it stays. */
+.header[data-workspace="true"]:has(.header-deploy-menu-button) .header-monitor { display: none; }
+@media (min-width: 900px) {
+  .header-places .header-menu-monitor { display: none; }
+}
 /* Projects, Runs and Review stand in the row; below 900 px they are one menu button's list (below). */
 .header-places .header-menu { display: none; }
 .header-places .header-menu-home, .header-places .header-menu-help { display: none; }
@@ -274,6 +279,7 @@ a.brand:hover { background: var(--ds-bg-hover); }
    agent): they are the phone's one menu button, its list under the header (32 px rows here), ending with the Deployment items, and the
    header's own Deploy, Schedules and Stop or resume leave the row, as on a phone. The Deploy menu is drawn from 900 px. */
 @media (min-width: 600px) and (max-width: 899px) {
+  .header[data-workspace="true"] .header-monitor { display: none; }
   .header-places .header-menu { display: inline-flex; align-items: center; justify-content: center; }
   .header-places-list { display: none; }
   .header-places[data-open="true"] .header-places-list {

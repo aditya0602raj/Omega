@@ -552,7 +552,8 @@ own.
   they sit in its panel), and a refused Deploy or Stop or resume says its reason on the line under the button, inside the header.
   A 403 on Deploy, Stop or Resume in their panel reads in the role's words ("Your role can't stop the deployment"), with the
   server's reason after them when the list had allowed it; any other failure reads as before.
-  Each of them is reachable once at every width. From 600 px, inside an agent, the theme stays in view as well, without a hover.
+  Monitor is a header button on Home, Projects and Runs; inside an agent it is an item of the Deploy menu, and of the menu button's list
+  below 900 px. Each of them is reachable once at every width. From 600 px, inside an agent, the theme stays in view as well, without a hover.
 
 - The run's ⋯ menu in the map's head (`src/run-options/`, `src/events/`), absent while nothing in it applies: Events,
   a drawer over the map with the run's stream read in any of the eight stream modes together (events by default), one row
