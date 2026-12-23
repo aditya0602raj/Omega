@@ -1223,8 +1223,9 @@ function modelNames(modelId: string, providerId: string | undefined, permits: bo
   const id = withoutProviderName(modelId, providerId).replace(/(?<!\s)\s*@\s*[a-z][^@]*$/iu, "");
   const googles = withoutProviderName(id, "google");
   if (googles.includes("/") || /^claude/iu.test(googles)) return [[modelId, providerId], [id, providerId]];
-  // `google:*` in an allowlist is about Google's own service, `google/*` about Google's models, here too.
-  return [[modelId, providerId], [googles, providerId], permits ? [`google/${googles}`, providerId] : [googles, "google"]];
+  const own = [[modelId, providerId], [googles, providerId]] as const;
+  // An allowlist names `vertex:*` or the model's id here; a denylist rule for Google blocks its models here too.
+  return permits ? own : [...own, [googles, "google"]];
 }
 function checkModelRules(
   models: NonNullable<ManagedSettings["models"]>,

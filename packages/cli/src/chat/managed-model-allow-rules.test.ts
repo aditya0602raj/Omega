@@ -28,7 +28,7 @@ const TABLE: readonly (readonly [string, string, string, string])[] = [
   ["huggingface", "moonshotai/Kimi-K2", "* moonshotai/*", "huggingface:*"],
   ["moonshotai", "kimi-k2", "* moonshotai/*", "moonshotai:*"],
   ["google", "gemini-3.5-flash", "* google/*", "google:* gemini:*"],
-  ["vertex", "gemini-3.5-flash", "*", "vertex:* google/*"],
+  ["vertex", "gemini-3.5-flash", "*", "vertex:*"],
   ["vertex", "google/gemini-3.5-flash", "* google/*", "vertex:*"],
   ["anthropic", "claude-opus-5-5", "* anthropic/*", "anthropic:*"],
   ["xai", "grok-4", "*", "xai:* x-ai:* x-ai/*"],
