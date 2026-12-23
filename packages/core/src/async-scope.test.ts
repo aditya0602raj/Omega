@@ -79,6 +79,22 @@ describe("AsyncScope", () => {
     );
   });
 
+  it("keeps the outer value hidden after a run inside exit has ended", async () => {
+    const scope = new AsyncScope<string>();
+    await scope.run("outer", async () => {
+      await scope.exit(async () => {
+        await scope.run("inner", async () => {
+          await wait(1);
+          expect(scope.getStore()).toBe("inner");
+        });
+        expect(scope.getStore()).toBeUndefined();
+        await wait(1);
+        expect(scope.getStore()).toBeUndefined();
+      });
+      expect(scope.getStore()).toBe("outer");
+    });
+  });
+
   it("passes arguments on, and a callback that comes after the end of its run still sees the value of that run", async () => {
     const scope = new AsyncScope<string>();
     let late: Promise<string | undefined> | undefined;

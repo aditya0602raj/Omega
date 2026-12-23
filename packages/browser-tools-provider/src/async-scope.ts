@@ -34,7 +34,10 @@ export class AsyncScope<T> {
     return frames.run([...this.others(), frame], operation, ...args);
   }
 
-  /** Runs `operation`, and all async work it starts, without a value of this scope. */
+  /**
+   * Runs `operation`, and all async work it starts, without a value of this scope. The value stays hidden after an inner
+   * `run` in it has ended, as on Node 24. `AsyncLocalStorage.exit` of Node 22 gives the outer value back there.
+   */
   exit<R>(operation: () => R): R {
     return frames.run(this.others(), operation);
   }
