@@ -14905,7 +14905,7 @@ describe("live TUI controller — background shutdown lifecycle", () => {
         }
         const live = await readGovernedCommandRetention(script);
         expect(live.lifecycles).toBeGreaterThan(0);
-        expect(live.baselineEntries).toBeGreaterThan(0);
+        expect(live.baselineEntries).toBe(0); // no process list is taken before a command starts
         await writeFile(releaseFile, "exit normally\n");
         await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 4_000 });
         // No panel refresh or shutdown may be needed to retire completed commands. Poll
@@ -15084,7 +15084,7 @@ describe("live TUI controller — background shutdown lifecycle", () => {
         // child readiness or shutdown. Eight real failed ps calls must complete before the fork.
         const timerSpy = vi.spyOn(globalThis, "setTimeout").mockImplementation(((
           callback: Parameters<typeof setTimeout>[0], delay?: number, ...args: unknown[]
-        ) => realSetTimeout(callback, callback.name === "observeSettledGovernedCommands" ? 10 : delay, ...args)
+        ) => realSetTimeout(callback, String(callback).includes("observeSettledGovernedCommands") ? 10 : delay, ...args)
         ) as typeof setTimeout);
         restoreTimer = () => timerSpy.mockRestore();
         failingPs.install();
@@ -17698,6 +17698,9 @@ class NarrateToolThenFailProvider implements ModelProvider {
 
 describe("live TUI controller — narration ids across a failed turn", () => {
   it("keeps the failed turn's narration when the next turn narrates before its tool", async () => {
+    // A folder of its own: the chat adds earlier goals of the workspace to a request, and the fake model reads the whole request.
+    const ws = await mkdtemp(path.join(tmpdir(), "omega-narration-"));
+    onTestFinished(() => rm(ws, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
     const events: TuiEvent[] = [];
     let controller: ReturnType<typeof createLiveTuiController>;
     const handlers: TuiEventHandlers = {
@@ -17712,15 +17715,15 @@ describe("live TUI controller — narration ids across a failed turn", () => {
       onExit: () => {}
     };
     controller = createLiveTuiController({
-      io: { provider: new NarrateToolThenFailProvider(), memory: new InMemoryMemoryStore(), workspace: process.cwd() },
+      io: { provider: new NarrateToolThenFailProvider(), memory: new InMemoryMemoryStore(), workspace: ws },
       args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"],
-      workspaceRoot: process.cwd()
+      workspaceRoot: ws
     });
     await controller.start(handlers);
     controller.setWorkflowMode?.("direct");
     controller.submit("first turn please");
-    await vi.waitFor(() => expect(events.filter((e) => e.type === "streamEnd").length).toBeGreaterThanOrEqual(1), { timeout: 10_000 });
-    await vi.waitFor(() => expect(events.some((e) => e.type === "status" && e.status.busy === false)).toBe(true), { timeout: 10_000 });
+    // The session is idle before the first turn too, so wait for the end of the turn itself.
+    await vi.waitFor(() => expect(events.some((e) => e.type === "status" && e.status.settledTurn === true)).toBe(true), { timeout: 10_000 });
     controller.submit("second turn please");
     await vi.waitFor(() => expect(events.some((e) => e.type === "streamDelta" && e.text.includes("Second turn done."))
       || events.some((e) => e.type === "message" && e.message.text.includes("Second turn done."))).toBe(true), { timeout: 10_000 });
