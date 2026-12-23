@@ -72,7 +72,7 @@ describe("how an MCP server's command is shown", () => {
     ["env API_TOKEN=pwFAKE srv", "env API_TOKEN=[hidden] srv"],
     ["docker run -e DB=pwFAKE img", "docker run -e DB=[hidden] img"],
     ["docker run -eDB=pwFAKE img", "docker run -e[hidden] img"],
-  ])("hides every other value: %s", (line, shown) => {
+  ])("hides other values: %s", (line, shown) => {
     expect(stdio(line)).toBe(shown);
   });
 
@@ -99,6 +99,8 @@ describe("how an MCP server's command is shown", () => {
     ],
     ["sudo -u me npx -y srv pwFAKE", "sudo -u [hidden] npx -y srv [hidden]"],
     ["npx ${PKG} pwFAKE", "npx ${PKG} [hidden]"],
+    ["npx -- -p pwFAKE", "npx -- -p [hidden]"],
+    ["sudo -- npx -y srv pwFAKE", "sudo -- npx -y srv [hidden]"],
   ])("shows what a launcher runs, and hides the arguments of that: %s", (line, shown) => {
     expect(stdio(line)).toBe(shown);
   });

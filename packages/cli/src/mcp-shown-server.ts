@@ -166,6 +166,8 @@ function shownArgs(args: readonly string[], first: string): string[] {
   // What the next word without a dash is to the program: a word such as `run`, a package, a file, or nothing known.
   let next = expected(program);
   let option = "";
+  // After `--` the launcher has no more options: a word with a dash is what runs, or an argument of that.
+  let ended = false;
   const shown: string[] = [];
   for (const [index, arg] of args.entries()) {
     const name = option;
@@ -191,7 +193,11 @@ function shownArgs(args: readonly string[], first: string): string[] {
     if (arg.startsWith("-") && arg !== "-" && !isSecretName(name)) {
       const text = arg === "--" ? arg : shownOption(arg, name);
       shown.push(text);
-      if (arg === "--") continue;
+      if (arg === "--") {
+        ended = true;
+        continue;
+      }
+      if (ended) next = "";
       if (text === arg && !/[=:]/u.test(arg)) {
         option = next !== "" && takesNoValue(program, arg) ? "" : arg;
       } else if (!isBeforeProgram(program, /^--[^=:]+/u.exec(arg)?.[0] ?? arg.slice(0, 2))) {
@@ -209,6 +215,7 @@ function shownArgs(args: readonly string[], first: string): string[] {
     if (role === "program" && isPlainPath(arg)) {
       program = programName(arg);
       next = expected(program);
+      ended = false;
       shown.push(arg);
     } else if (role === "verb" && regExpTest(VERB, arg)) {
       if (arg === "tool" || arg === "compose") next = "verb";
