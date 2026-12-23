@@ -68,6 +68,14 @@ const DIRECT: readonly (readonly [string, string, string])[] = [
 ];
 
 describe("vendors only Omega's table routes", () => {
+  it("aimlapi: defaults to Gemini Flash Lite and keeps the model override", () => {
+    const endpoint = BUILTIN_ENDPOINTS.find((entry) => entry.providerId === "aimlapi" && entry.id === "api");
+    expect(endpoint).toMatchObject({
+      defaultModel: "google/gemini-2.5-flash-lite",
+      modelEnv: "OMEGA_AIMLAPI_MODEL"
+    });
+  });
+
   it.each(DIRECT)("%s: posts a tool-calling request to %s with the key as a Bearer token", async (prefix, base, keyEnv) => {
     const { seen, fetch } = recorder();
     const provider = createProviderFromModel(`${prefix}:org/probe-model:v1`, { env: { [keyEnv]: "k-probe" }, fetch });
