@@ -139,7 +139,7 @@ describe("the risk of Windows commands", () => {
       classifyOmegaCommandRisk(word.repeat(5_000));
       expect(performance.now() - started, word).toBeLessThan(5_000);
     }
-  }, 60_000);
+  }, 60_000); // eight measurements, each with its own limit
 
   it("reads the last of many words that may be the program start runs", () => {
     on("win32");
