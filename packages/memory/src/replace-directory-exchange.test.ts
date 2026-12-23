@@ -1469,19 +1469,21 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
   it("a tenant folder is remembered only while it is held open, 64 of them in the process: where folder numbers do not last, no tenant is locked out", async () => {
     const vault = await open(ana);
     const metas: Meta[] = [];
-    for (let n = 0; n < 70; n += 1)
+    for (let n = 0; n < 70; n += 1) {
       metas.push(await vault.put({ tenant: tenantOf(`u${n}`), bytes: image(), recordIds: ["r"] }));
+      await vault.list(tenantOf("u0")); // in use all along, so it is not the one to be forgotten
+    }
     const folders = metas.map((meta) => folderOf(ana, meta));
-    expect(held().sort()).toEqual(folders.slice(6).sort());
-    renumber(folders[0]!);
-    expect((await vault.get(metas[0]!.artifactRef, tenantOf("u0"))).bytes).toEqual(image());
-    expect((await vault.eraseForRecords(["r"], tenantOf("u0"))).erasedArtifactRefs).toHaveLength(1);
+    expect(held().sort()).toEqual([folders[0], ...folders.slice(7)].sort());
+    renumber(folders[1]!);
+    expect((await vault.get(metas[1]!.artifactRef, tenantOf("u1"))).bytes).toEqual(image());
+    expect((await vault.eraseForRecords(["r"], tenantOf("u1"))).erasedArtifactRefs).toHaveLength(1);
     renumber(folders[69]!); // still held, so its number stands for it: another folder there is refused
     expect(await outcome(vault.get(metas[69]!.artifactRef, tenantOf("u69")))).toBe(
       "MEM_STORE_FILE_REFUSED",
     );
     for (let n = 0; n < 200; n += 1)
-      await (await open(ana)).get(metas[(n % 60) + 1]!.artifactRef, tenantOf(`u${(n % 60) + 1}`));
+      await (await open(ana)).get(metas[(n % 60) + 2]!.artifactRef, tenantOf(`u${(n % 60) + 2}`));
     expect(held()).toHaveLength(64); // a vault is never closed, so the bound is one for all of them
   });
 
