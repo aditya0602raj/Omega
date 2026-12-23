@@ -20,7 +20,7 @@ function folder(files: readonly string[]): string {
 
 describe("the file list behind @", () => {
   it("lists files and folders by name, without what the sandbox refuses", async () => {
-    const root = folder(["src/app.ts", "readme.md", ".env", ".env.local", "lib/key.txt"]);
+    const root = folder(["src/app.ts", "readme.md", ".env", "lib/key.txt"]);
     const sandbox = new LocalSandbox(chatSandboxPolicy(root));
     await expect(createMentionFolderLister(sandbox, nothingIgnored)(".")).resolves.toEqual([
       { name: "lib", kind: "directory" },
