@@ -32,7 +32,7 @@ import {
 } from "./utils.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { formatSessionSearchClause, sessionSearchRecall } from "./session-search-recall-line.js";
 import { chatStyleFor } from "./theme.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
-import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { TURN_CREDENTIAL_REFUSED, TURN_SIGN_IN_AGAIN, writeOneShotFailureForScript, writeTurnFailureBesideOutput } from "./script-failure-text.js"; import { ownField } from "../own-fields.js";
+import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { TURN_CREDENTIAL_REFUSED, TURN_REPLY_FORMAT, TURN_SIGN_IN_AGAIN, writeOneShotFailureForScript, writeTurnFailureBesideOutput } from "./script-failure-text.js"; import { ownField } from "../own-fields.js";
 import { memoryWriteFailureReason } from "./save-failure.js";
 import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js";
 import { commandsAfterLastEdit, formatCommandsAfterEdit } from "./commands-after-edit.js";
@@ -217,7 +217,6 @@ export function buildTurnFailureRecovery(input: {
   };
 }
 
-const TURN_REPLY_FORMAT = "Claude's reply did not match the required format, so nothing in it was used.";
 
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
   if (input.oneShot !== undefined) {
@@ -246,7 +245,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   ].flatMap((line) => wrapReceiptLine(line, columns)).map((line) => style.muted(line));
   writeOut(input.io, [
     "",
-    ...(refused || isReplyFormatError(input.message) ? wrapReceiptLine(`  Turn failed. ${refused ? TURN_CREDENTIAL_REFUSED : TURN_REPLY_FORMAT}`, columns) : ["  Turn failed."]),
+    ...(refused || (!script && isReplyFormatError(input.message)) ? wrapReceiptLine(`  Turn failed. ${refused ? TURN_CREDENTIAL_REFUSED : TURN_REPLY_FORMAT}`, columns) : ["  Turn failed."]),
     ...(full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`]
       : [input.answerCut === true && !script ? `  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}` : refused ? `  ${TURN_SIGN_IN_AGAIN}` : `  Use ${recovery.commands.previewRetry} to preview the last request.`])
       .flatMap((line) => wrapReceiptLine(line, columns))
