@@ -152,7 +152,7 @@ import {
 } from "./keymap.js";
 import type { TuiSlashCommandInfo } from "./slash.js";
 import type { TuiManagedControlAction } from "./types.js";
-import { allSlashCommandEntries, unlistedSlashTokens, withOwnSlashCommands } from "./slash.js"; import { setOwnSlashNames } from "./slash-newer-commands.js"; import { ownSlashCommandReader } from "../own-slash-commands.js";
+import { allSlashCommandEntries, unlistedSlashTokens, withOwnSlashCommands } from "./slash.js"; import { ownSlashCommands, setOwnSlashCommands } from "./slash-newer-commands.js"; import { readOwnSlashCommands } from "../own-slash-commands.js";
 import { applyTuiEvent, initialTuiState, type TuiAppState, type TuiEvent } from "./state.js";
 import { formatExitStats, filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
 import { formatBackgroundExitNotice } from "../background-tasks.js";
@@ -1837,13 +1837,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     dispatch({ type: "system", text: `${tab} · ${item.label}${item.detail !== undefined ? ` — ${item.detail}` : ""}` });
   };
 
-  // The session reads the same commands when it has started; until then a line typed early goes to the right one.
-  const [readOwnCommands] = useState(() => {
-    if (remoteIdentity !== undefined || workspaceRoot === undefined) return () => [];
-    const read = ownSlashCommandReader(workspaceRoot, env ?? process.env);
-    setOwnSlashNames(() => read().map(({ name }) => name));
-    return read;
-  });
+  // The session puts what it has loaded in this place when it has started, which can be after the trust question.
+  // Until then a line typed early goes to the right command.
+  useState(() => setOwnSlashCommands(remoteIdentity === undefined && workspaceRoot !== undefined ? readOwnSlashCommands(workspaceRoot, env ?? process.env) : undefined));
+  const toldRefused = useRef(new Set<string>());
 
   // Load native/backend commands plus trusted project commands. Project metadata is re-read so edits and
   // trust decisions are reflected in both the composer picker and Ctrl-P without restarting the chat.
@@ -1855,7 +1852,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       const projectEntries = remoteIdentity === undefined
         ? projectSlashCommandEntries(workspaceRoot, env ?? process.env, new Set(baseEntries.flatMap((entry) => [entry.name, ...(entry.aliases ?? [])])))
         : [];
-      const own = readOwnCommands();
+      const { read, refused } = ownSlashCommands();
+      const own = read();
+      for (const text of refused) if (!toldRefused.current.has(text)) { toldRefused.current.add(text); dispatch({ type: "system", text }); }
       const projectSignature = JSON.stringify([...projectEntries.map((entry) => [entry.name, entry.summary, entry.usage]), ...own.map((entry) => [entry.name, entry.summary])]);
       if (projectSignature === lastProjectSignature) return;
       lastProjectSignature = projectSignature;
@@ -1894,7 +1893,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command list") });
     });
     return () => { live = false; if (refreshTimer !== undefined) clearInterval(refreshTimer); };
-  }, [remoteIdentity, workspaceRoot, env, readOwnCommands]);
+  }, [remoteIdentity, workspaceRoot, env]);
 
   // Best-effort model-list refresh on mount (models.dev plus each connected provider's own list, at most every
   // 6 hours; connect/model-list-refresh.ts) so the picker shows new models without a release. Fire-and-forget:

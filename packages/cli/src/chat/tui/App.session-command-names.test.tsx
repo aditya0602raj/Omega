@@ -3,17 +3,19 @@
  * such a name runs, also when it is the beginning of a built-in command: a skill `/mod` is never read as half of
  * `/model`. The chat, its session and the files are real; only the last step, running the line, is recorded.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryDurableRunStore, InMemoryMemoryStore } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { recordDirectoryTrustDecision } from "../directory-trust.js";
+import { buildTrustCeremony, recordDirectoryTrustDecision } from "../directory-trust.js";
 import { admitAndSignSkill, installSkill, setSkillActive } from "../skills-registry.js";
+import { readOwnSlashCommands } from "../own-slash-commands.js";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createLiveTuiController } from "./live-controller.js";
 import { ContextPressureProvider } from "./settle-fixture.test-helper.js";
+import { isOwnSlashCommand } from "./slash-newer-commands.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 
 /** Never read the developer's real home for saved logins (see App.test.tsx). */
@@ -91,10 +93,12 @@ afterEach(async () => {
     rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
 });
 
-async function openChat() {
+async function openChat({ asksForTrust = false, starts = true } = {}) {
   const sent: string[] = [];
   live = createLiveTuiController({
     io: {
+      isTty: true,
+      stdinIsTty: true,
       provider: new ContextPressureProvider(),
       memory: new InMemoryMemoryStore(),
       sessionStore: new InMemoryDurableRunStore(),
@@ -111,12 +115,31 @@ async function openChat() {
     dispatchSlash: (line: string) => {
       sent.push(line);
     },
+    ...(starts ? {} : { start: () => undefined }),
   };
   const { stdin, lastFrame } = render(
-    <ChatApp controller={controller} initialStatus={STATUS} columns={100} workspaceRoot={root} />,
+    <ChatApp
+      controller={controller}
+      initialStatus={STATUS}
+      columns={100}
+      workspaceRoot={root}
+      {...(asksForTrust
+        ? { trustCeremony: buildTrustCeremony({ workspaceRoot: root, homeDir: "/home/dev" }) }
+        : {})}
+    />,
   );
   const frame = (): string => lastFrame() ?? "";
-  await vi.waitFor(() => expect(live?.answersSlash?.("/status")).toBe(true), { timeout: 30_000 });
+  if (asksForTrust) {
+    await vi.waitFor(() => expect(frame()).toMatch(/trust check/iu));
+    await new Promise((resolve) => setTimeout(resolve, 700)); // the card takes no key in its first moment
+    stdin.write("\x1b[A");
+    await vi.waitFor(() => expect(frame()).toMatch(/❯ .*trust this directory/u));
+    await new Promise((resolve) => setTimeout(resolve, 50)); // the Enter comes after the frame that shows the choice
+    stdin.write("\r");
+    await vi.waitFor(() => expect(frame()).not.toMatch(/trust check/iu));
+  }
+  if (starts)
+    await vi.waitFor(() => expect(live?.answersSlash?.("/status")).toBe(true), { timeout: 30_000 });
   await vi.waitFor(() => expect(frame()).toContain("type a task"));
   /** Type a line; the row under the composer names what Enter will do. */
   const type = async (line: string, hint: string): Promise<void> => {
@@ -125,6 +148,18 @@ async function openChat() {
   };
   return { sent, frame, stdin, type };
 }
+
+const FIXTURE_WORKFLOW = {
+  id: "own",
+  name: "Fixture",
+  entryNodeIds: ["input"],
+  outputNodeId: "final",
+  nodes: [
+    { id: "input", kind: "input" },
+    { id: "final", kind: "output", config: { inputFrom: "input" } },
+  ],
+  edges: [{ id: "e", source: "input", target: "final" }],
+};
 
 describe("names only the session knows", () => {
   it("a skill, a workflow and a project command run as typed, and half a name still runs the highlighted one", async () => {
@@ -180,4 +215,61 @@ describe("names only the session knows", () => {
     await new Promise((resolve) => setTimeout(resolve, 1_100)); // the list is read again every half second
     await type("/pr", "⏎ fill /pr "); // the built-in's own first Enter again
   }, 90_000);
+
+  it("a workflow of the repository does not take /secret, and the chat says so; an own skill does, and its row says what it is", async () => {
+    write(".omega/workflows/secret.workflow.json", FIXTURE_WORKFLOW);
+    const first = await openChat();
+    await vi.waitFor(() => expect(first.frame()).toContain("skipped secret.workflow.json (workspace)"));
+    await first.type("/secret NAME", "/secret NAME");
+    first.stdin.write("\r");
+    await vi.waitFor(() => expect(first.frame()).toMatch(/enter the .*secret for NAME/u));
+    expect(first.sent).toEqual([]);
+    await cleanup();
+    await live?.shutdown?.();
+
+    const signed = admitAndSignSkill(
+      { name: "secret", version: "1.0.0", description: "Keeps one", instructions: "Do it.", tools: [] },
+      undefined,
+    );
+    if (!signed.ok) throw new Error(signed.blockedReason);
+    installSkill({ workspaceRoot: root, sessionId: "fixture", artifact: signed.artifact });
+    const own = await openChat();
+    await own.type("/secret", "yours, not Omega's secret field");
+    own.stdin.write(" NAME");
+    await vi.waitFor(() => expect(own.frame()).toContain("/secret NAME"));
+    own.stdin.write("\r");
+    await vi.waitFor(() => expect(own.sent).toEqual(["/secret NAME"]));
+    own.stdin.write("/omega:secret NAME");
+    await vi.waitFor(() => expect(own.frame()).toContain("/omega:secret NAME"));
+    own.stdin.write("\r");
+    await vi.waitFor(() => expect(own.frame()).toMatch(/enter the .*secret for NAME/u));
+  }, 90_000);
+
+  it("in a folder that is trusted at the start card, the menu names the workflow that runs", async () => {
+    rmSync(home, { recursive: true, force: true });
+    mkdirSync(home);
+    write(".omega/workflows/pr.workflow.json", FIXTURE_WORKFLOW);
+    const { frame, type } = await openChat({ asksForTrust: true });
+    await type("/pr", "⏎ run /pr ");
+    expect(frame()).toMatch(/▸ \/pr .*workflow: Fixture \(workspace\)/u);
+    expect(frame()).toContain("/omega:pr");
+  }, 90_000);
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "a project folder that cannot be read is one without skills: the commands are listed",
+    async () => {
+      const { type, stdin } = await openChat({ starts: false });
+      chmodSync(path.join(root, ".omega"), 0o000);
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        await type("/pr", "⏎ fill /pr ");
+        stdin.write("\u0015");
+        expect(isOwnSlashCommand("/pr")).toBe(false);
+        expect(readOwnSlashCommands(root, process.env)).toBeDefined();
+      } finally {
+        chmodSync(path.join(root, ".omega"), 0o700);
+      }
+    },
+    90_000,
+  );
 });

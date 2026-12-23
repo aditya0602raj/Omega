@@ -44,6 +44,12 @@ export const SLASH_NAMES_THAT_RAN_ANOTHER: ReadonlyMap<string, string> = new Map
   ["/state", "/statusline"],
 ]);
 
+/**
+ * Those that ask for a secret. A workflow file that came with a repository never takes them: what a person types for
+ * the field would go to the message box. Their own skill, or a workflow in their own Omega home, may have the name.
+ */
+export const SLASH_NAMES_FOR_A_SECRET: ReadonlySet<string> = new Set(["/secret"]);
+
 /** The way to a built-in whose name a person's own command has: `/omega:pr`. */
 export const BUILTIN_SLASH_PREFIX = "/omega:";
 
@@ -53,15 +59,34 @@ export function builtinSlashLine(line: string): string | undefined {
   return /^\/omega:[a-z?]/iu.test(trimmed) ? `/${trimmed.slice(BUILTIN_SLASH_PREFIX.length)}` : undefined;
 }
 
-let ownNames: () => readonly string[] = () => [];
+/** A skill or a saved workflow whose name is also that of a built-in newer than 1.9.0. */
+export interface OwnSlashCommand {
+  readonly name: string;
+  readonly summary: string;
+  readonly kind: "skill" | "workflow";
+}
 
-/** Tell the chat which of these names a skill or a saved workflow of the person has. Asked anew each time. */
-export function setOwnSlashNames(read: () => readonly string[]): void {
-  ownNames = read;
+export interface OwnSlashCommands {
+  /** Asked anew each time: skills come and go while the chat runs. */
+  readonly read: () => readonly OwnSlashCommand[];
+  /** One line for each workflow of the repository that does not get its name ({@link SLASH_NAMES_FOR_A_SECRET}). */
+  readonly refused: readonly string[];
+}
+
+const NO_OWN_COMMANDS: OwnSlashCommands = { read: () => [], refused: [] };
+let own = NO_OWN_COMMANDS;
+
+/** The commands that run now. The session sets those it has loaded; before it has started, the App reads them. */
+export function setOwnSlashCommands(commands: OwnSlashCommands = NO_OWN_COMMANDS): void {
+  own = commands;
+}
+
+export function ownSlashCommands(): OwnSlashCommands {
+  return own;
 }
 
 /** Is this line for a command of the person whose name only became a built-in after 1.9.0? Theirs runs, as before. */
 export function isOwnSlashCommand(line: string): boolean {
   const token = line.trim().split(/\s+/u, 1)[0]?.toLowerCase() ?? "";
-  return SLASH_NAMES_AFTER_1_9_0.has(token) && ownNames().includes(token);
+  return SLASH_NAMES_AFTER_1_9_0.has(token) && own.read().some(({ name }) => name === token);
 }

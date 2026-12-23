@@ -20,7 +20,7 @@ import { SPINNER_STYLE_NAMES, TUI_THEME_NAMES } from "./theme.js";
 import { SKIN_NAMES } from "./skin.js";
 import { MOTION_LEVELS } from "./motion.js";
 import { sessionMutatingBackendSlash } from "./busy-input-policy.js";
-import { BUILTIN_SLASH_PREFIX, builtinSlashLine, isOwnSlashCommand } from "./slash-newer-commands.js";
+import { BUILTIN_SLASH_PREFIX, builtinSlashLine, isOwnSlashCommand, type OwnSlashCommand, SLASH_NAMES_FOR_A_SECRET } from "./slash-newer-commands.js";
 import type { ExtensionCommandSpec } from "../../chat-slash-registry.js";
 
 export type TuiSlashAction =
@@ -1410,7 +1410,7 @@ export function projectSlashCommandEntriesFromSpecs(specs: readonly ExtensionCom
 /** The list with the person's own commands: a built-in that has the name of one is listed as `/omega:<name>`. */
 export function withOwnSlashCommands(
   entries: readonly TuiSlashCommandInfo[],
-  own: readonly { readonly name: string; readonly summary: string; readonly kind: "skill" | "workflow" }[],
+  own: readonly OwnSlashCommand[],
 ): readonly TuiSlashCommandInfo[] {
   if (own.length === 0) return entries;
   const owned = new Set(own.map(({ name }) => name));
@@ -1425,7 +1425,7 @@ export function withOwnSlashCommands(
     const turnEffect = kind === "skill" ? "model-turn" : "model-workflow";
     return {
       name,
-      summary,
+      summary: SLASH_NAMES_FOR_A_SECRET.has(name) ? `yours, not Omega's secret field · ${summary}` : summary,
       source: "own",
       usage: `${name} [args]`,
       acceptsArgs: true,

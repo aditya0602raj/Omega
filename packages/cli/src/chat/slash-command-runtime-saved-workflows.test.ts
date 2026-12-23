@@ -47,6 +47,7 @@ const workflowJson = (id: string) => JSON.stringify({
 async function fixtureRuntime(home: string, root: string, options: {
   readonly getBackgroundTasks?: () => readonly ChatBackgroundTask[];
   readonly discoverExtensions?: ChatSlashRuntimeInput<ChatSlashRuntimeContext>["discoverExtensions"];
+  readonly io?: { readonly oneShot?: boolean; readonly stdinIsTty?: boolean };
 } = {}) {
   const { createChatSlashRuntime } = await import("./slash-command-runtime.js");
   const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
@@ -54,7 +55,7 @@ async function fixtureRuntime(home: string, root: string, options: {
   // the workspace in this scratch Omega home (the paired test keeps an undecided folder from loading its slash commands).
   recordDirectoryTrustDecision({ workspaceRoot: root, decision: "trusted", sessionId: "fixture-session", env });
   const out: string[] = [];
-  const io = { stdout: { write: (chunk: string) => { out.push(chunk); return true; } }, env };
+  const io = { stdout: { write: (chunk: string) => { out.push(chunk); return true; } }, env, ...options.io };
   const runtime = createChatSlashRuntime({
     workspaceRoot: root,
     io,
@@ -170,10 +171,40 @@ describe("createChatSlashRuntime with saved workflows", () => {
     expect(registry.resolve("/omega:my-own")).toBeUndefined();
     expect(registry.palette().map(({ name }) => name).filter((name) => /pr$|state$/u.test(name))).toEqual(["/omega:pr", "/omega:state", "/pr", "/state"]);
     expect(registry.completionNames()).toEqual(expect.arrayContaining(["/pr", "/omega:pr"]));
+    // Its name could be taken for the built-in field: it says so each time, apart from what a script reads.
+    const told = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    out.length = 0;
+    expect(await registry.dispatch("/secret NAME", context)).toBe(true);
+    expect(await registry.dispatch("/state", context)).toBe(true);
+    const lines = told.mock.calls.map(([text]) => text);
+    told.mockRestore();
+    expect(lines).toEqual(["/secret here is your own command, not Omega's secret field. For that: /omega:secret in the full-screen chat.\n"]);
+    expect(out).toEqual([]);
     // The full-screen chat opens nothing of its own for such a name.
     expect(resolveTuiSlash("/secret NAME")).toEqual({ kind: "passthrough", text: "/secret NAME" });
     expect(resolveTuiSlash("/omega:secret NAME")).toMatchObject({ kind: "secret", envVar: "NAME" });
     expect(resolveTuiSlash("/omega:pr")).toEqual({ kind: "passthrough", text: "/omega:pr" });
+  }, 120_000);
+
+  it("a project workflow named /secret runs for a script, and leaves the name to Omega where a person types", async () => {
+    const home = dir("omega-scr-home-");
+    const root = dir("omega-scr-ws-", { ".omega/workflows/secret.workflow.json": workflowJson("repo-secret") });
+    const told = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      for (const io of [{ oneShot: true, stdinIsTty: true }, { stdinIsTty: false }]) {
+        const { runtime, out } = await fixtureRuntime(home, root, { io });
+        const { command } = runtime.registry.resolve("/secret NAME")!;
+        expect(command.summary).toBe("workflow: Fixture repo-secret (workspace)");
+        expect(out).toEqual([]);
+        await Promise.resolve(command.run("/secret NAME", runtime.context)).catch(() => undefined); // the fixture has no model
+      }
+      expect(told.mock.calls.map(([text]) => text)).toEqual(Array(2).fill("/secret here is this project's own command, not Omega's secret field. For that: /omega:secret in the full-screen chat.\n"));
+    } finally {
+      told.mockRestore();
+    }
+    const { runtime, out } = await fixtureRuntime(home, root, { io: { stdinIsTty: true } });
+    expect(runtime.registry.resolve("/secret NAME")).toBeUndefined();
+    expect(out).toEqual(["  workflows: skipped secret.workflow.json (workspace): /secret is Omega's own command for a secret. To run this project's workflow: omega workflow run .omega/workflows/secret.workflow.json\n"]);
   }, 120_000);
 
   it("undecided folder: the repo slash commands are not discovered, so the extension command is not registered", async () => {

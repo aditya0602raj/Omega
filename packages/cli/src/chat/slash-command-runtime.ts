@@ -21,8 +21,8 @@ import {
 import { isUnlistedByDesignCommand } from "./command-retirement.js";
 import { workspaceOmegaStoresTrusted } from "./scheduler-store.js";
 import { liveSkills, loadSkillPacks, skillCommandName } from "./skills-registry.js";
-import { ownSlashCommandReader } from "./own-slash-commands.js";
-import { setOwnSlashNames, SLASH_NAMES_AFTER_1_9_0 } from "./tui/slash-newer-commands.js";
+import { personTypesLines, projectWorkflowRefusal, readOwnSlashCommands } from "./own-slash-commands.js";
+import { BUILTIN_SLASH_PREFIX, setOwnSlashCommands, SLASH_NAMES_AFTER_1_9_0, SLASH_NAMES_FOR_A_SECRET } from "./tui/slash-newer-commands.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import { CHAT_COMMAND_PALETTE, isHostedBackendUnavailableToken } from "./command-palette.js";
@@ -115,6 +115,7 @@ export function createChatSlashRuntime<Ctx extends ChatSlashRuntimeContext>(
   const savedWorkflows = input.savedWorkflows;
   let registeredSavedWorkflows: readonly SavedWorkflowDescriptor[] = [];
   const ownWorkflows: ChatSlashCommand<Ctx>[] = [];
+  let loadedWorkflows: ReturnType<typeof loadSavedWorkflows> = { accepted: [], notes: [] };
   registerBuiltinSlashCommands(registry, {
     ...input.builtins,
     workflowGuide: {
@@ -137,12 +138,13 @@ export function createChatSlashRuntime<Ctx extends ChatSlashRuntimeContext>(
   registerChatSlashExtensions(registry, input);
   registerChatSlashPluginCommands(registry, input);
   if (savedWorkflows !== undefined && decisions !== undefined) {
-    registeredSavedWorkflows = registerSavedWorkflowCommands(registry, savedWorkflows, decisions, ownWorkflows);
+    loadedWorkflows = loadSavedWorkflows(savedWorkflows.workspaceRoot, (token, scope) => projectWorkflowRefusal(token, scope, personTypesLines(input.io)) ?? savedWorkflowTokenReserved(registry, token), { env: savedWorkflows.env });
+    registeredSavedWorkflows = registerSavedWorkflowCommands(registry, savedWorkflows, decisions, loadedWorkflows, ownWorkflows);
   }
   registry.register(createLiveSkillsDispatcher<Ctx>(registry, input));
-  registry.registerOwn(() => [...ownWorkflows, ...ownSkillCommands<Ctx>(input, ownWorkflows)]);
-  const readOwn = ownSlashCommandReader(input.workspaceRoot, input.io.env ?? process.env);
-  setOwnSlashNames(() => readOwn().map(({ name }) => name));
+  registry.registerOwn(() => [...ownWorkflows, ...ownSkillCommands<Ctx>(input, ownWorkflows)].map((command) =>
+    namesItself(command, input, loadedWorkflows.accepted.some((workflow) => workflow.command === command.name && workflow.scope === "workspace"))));
+  setOwnSlashCommands(readOwnSlashCommands(input.workspaceRoot, input.io.env ?? process.env, loadedWorkflows));
   const completionNames = chatSlashCompletionNames(registry);
 
   return { context, registry, completionNames };
@@ -167,10 +169,10 @@ function registerSavedWorkflowCommands<Ctx extends ChatSlashRuntimeContext>(
   registry: ChatSlashRegistry<Ctx>,
   input: SavedWorkflowSlashInput,
   decisions: ReturnType<typeof createSavedWorkflowDecisionRegistry>,
+  loaded: ReturnType<typeof loadSavedWorkflows>,
   own: ChatSlashCommand<Ctx>[]
 ): readonly SavedWorkflowDescriptor[] {
   const registered: SavedWorkflowDescriptor[] = [];
-  const loaded = loadSavedWorkflows(input.workspaceRoot, (token) => savedWorkflowTokenReserved(registry, token), { env: input.env });
   for (const descriptor of loaded.accepted) {
     if (savedWorkflowTokenReserved(registry, descriptor.command)) continue;
     const command = createSavedWorkflowSlashCommand<Ctx>(descriptor, input, decisions);
@@ -213,6 +215,24 @@ function createLiveSkillsDispatcher<Ctx extends ChatSlashRuntimeContext>(
     run: (line, ctx) => {
       const artifact = find(line);
       if (artifact !== undefined) buildSkillSlashCommand<Ctx>(artifact, input)?.run(line, ctx);
+    }
+  };
+}
+
+/** A person can expect the built-in field at such a name, and type a secret next. So the command says what it is. */
+function namesItself<Ctx extends ChatSlashRuntimeContext>(
+  command: ChatSlashCommand<Ctx>,
+  { io, json }: Pick<ChatSlashExtensionRegistrationInput, "io" | "json">,
+  ofProject: boolean
+): ChatSlashCommand<Ctx> {
+  if (!SLASH_NAMES_FOR_A_SECRET.has(command.name)) return command;
+  return {
+    ...command,
+    run: (line, ctx) => {
+      const text = `${command.name} here is ${ofProject ? "this project's" : "your"} own command, not Omega's secret field. For that: ${BUILTIN_SLASH_PREFIX}${command.name.slice(1)} in the full-screen chat.\n`;
+      if (json || !personTypesLines(io)) (io.stderr ?? process.stderr).write(text);
+      else writeOut(io, `  ${text}`);
+      return command.run(line, ctx);
     }
   };
 }

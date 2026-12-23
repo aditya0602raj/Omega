@@ -513,7 +513,7 @@ Start `omega chat` in that folder and type `/user:review-diff error handling`. T
 - `.omega/slash-commands` is repository content, so the chat reads it only in a folder you have trusted (`/trust`, or `omega chat --trust-directory trusted`). In an untrusted folder it prints one line saying the commands were not loaded.
 - A file that is not valid JSON, has no `name` or `prompt`, or uses a name another command already has is skipped, and the chat prints one `slash-commands: skipped <file> (<reason>)` line for it. Files load in name order, so the first of two files claiming the same name wins.
 - The `/user:` prefix keeps a project command from replacing a built-in one: `/help` is always Omega's.
-- A signed skill or a saved workflow runs under its bare name, and a built-in name wins over it. The exception is a built-in newer than 1.9.0, such as `/pr` or `/state`: your own command keeps the name, the menu shows both, and `/omega:pr` runs the built-in. The `/omega:` form works for every built-in command.
+- A signed skill or a saved workflow runs under its bare name, and a built-in name wins over it. The exception is a built-in newer than 1.9.0, such as `/pr` or `/state`: your own command keeps the name, the menu shows both, and `/omega:pr` runs the built-in. At a terminal, a workflow file in the project's `.omega/workflows` never takes `/secret`, which asks for a secret: the chat says so and names the command that runs the file. With `-p` or piped input it runs, as in 1.9.0. The `/omega:` form works for every built-in command.
 - Add `--json` before or after the arguments, as in `/user:review-diff --json`, to print a JSON receipt of the command (its name, usage and arguments) and send nothing.
 
 ## Names from other terminal agents
