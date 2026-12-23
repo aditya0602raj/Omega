@@ -3856,6 +3856,7 @@ async function runChatCommand(
     // held the event loop open 5.5+ minutes until the process was killed. Detach aborts each lane's
     // transport so exit is prompt; records stay "running" and restore as resumable "stale" next session.
     backgroundRuntime.detachForExit();
+    await backgroundRuntime.reportKeptWork().catch(() => undefined);
     // Stop the stdio MCP children (and the browser) this session opened; their pipes otherwise hold
     // the event loop open and the process never exits after `/exit` or Ctrl-D. In a `finally`, so an
     // error a slash command lets out of the loop still stops them before it reaches the caller.
