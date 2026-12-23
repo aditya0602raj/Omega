@@ -311,6 +311,10 @@ In its default `block` mode, a spend budget refuses a call to a paid model that 
 | `vertex-maas:zai-org/glm-5-maas` | $1.00 | $3.20 |
 | `vertex-maas:zai-org/glm-5-maas@global` | $1.00 | $3.20 |
 | `openrouter:google/gemini-3.5-flash` | $1.50 | $9.00 |
+| `anthropic:claude-fable-5-2` | $8.00 | $40.00 |
+| `claude:claude-fable-5-2` | $8.00 | $40.00 |
+| `anthropic:claude-mythos-5-2` | $8.00 | $40.00 |
+| `claude:claude-mythos-5-2` | $8.00 | $40.00 |
 | `anthropic:claude-fable-5-1` | $10.00 | $50.00 |
 | `claude:claude-fable-5-1` | $10.00 | $50.00 |
 | `anthropic:claude-fable-5` | $10.00 | $50.00 |
@@ -468,6 +472,8 @@ The rates in Omega's snapshot of the [models.dev](models-dev.md) catalog are not
 | `vertex:gemini-3.5-flash@<region>` | $1.65 | $0.165 | — | $9.90 | [Google Cloud](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing), read 2026-10-24 | yes |
 | `vertex-maas:zai-org/glm-5-maas`, `vertex-maas:zai-org/glm-5-maas@global` | $1.00 | $0.10 | — | $3.20 | [Google Cloud](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing), read 2026-10-24 | yes |
 | `openrouter:google/gemini-3.5-flash` | $1.50 | $0.15 | $1.58333 | $9.00 | [OpenRouter](https://openrouter.ai/google/gemini-3.5-flash), read 2026-10-24 | yes |
+| `anthropic:claude-fable-5-2`, `claude:claude-fable-5-2` | $8.00 | $0.20 | $10.00 | $40.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing.md), read 2026-12-23 | yes |
+| `anthropic:claude-mythos-5-2`, `claude:claude-mythos-5-2` | $8.00 | $0.20 | $10.00 | $40.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing.md), read 2026-12-23 | yes |
 | `anthropic:claude-fable-5-1`, `claude:claude-fable-5-1` | $10.00 | $0.25 | $12.50 | $50.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
 | `anthropic:claude-fable-5`, `claude:claude-fable-5` | $10.00 | $1.00 | $12.50 | $50.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
 | `anthropic:claude-opus-5-5`, `claude:claude-opus-5-5` | $4.00 | $0.20 | $5.00 | $20.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
