@@ -134,11 +134,15 @@ describe("a turn that used every round and gave no answer", () => {
   });
 
   it("names it at a terminal, and offers /retry to a person at the prompt", async () => {
-    const { stdout } = await run(["--no-tui", "--max-turns", "2"], new ToolLoopProvider(everyFile), {
-      stdin: ["look around"],
-      stdinIsTty: true,
-      terminal: true,
-    });
+    const { stdout } = await run(
+      ["--no-tui", "--max-turns", "2"],
+      new ToolLoopProvider(everyFile),
+      {
+        stdin: ["look around"],
+        stdinIsTty: true,
+        terminal: true,
+      },
+    );
     const text = stdout.replace(/\s+/gu, " ");
     expect(text).toContain(`Turn failed: ${USED}`);
     expect(text).toContain(RAISE);
@@ -160,6 +164,45 @@ describe("a turn that used every round and gave no answer", () => {
     expect(stdout).toContain(
       `"cost":{"protocol":"omega-chat-cost/v0","inputTokens":${100 * provider.calls},"outputTokens":${10 * provider.calls},"priced":false`,
     );
+  });
+
+  const THROWN = /^The model called a tool during the required final-response turn \d+\.$/u;
+
+  it.each([
+    ["a one-shot", ["look around"], undefined],
+    ["a piped chat", [], ["look around"]],
+  ] as const)(
+    "%s with --json keeps the error of 1.9.0 and names the reason in a field of its own",
+    async (_name, prompt, stdin) => {
+      const provider = new ToolLoopProvider(everyFile);
+      const { stdout } = await run(["--json", "--max-turns", "2", ...prompt], provider, {
+        ...(stdin !== undefined ? { stdin: [...stdin] } : {}),
+      });
+      const record = stdout
+        .split("\n")
+        .filter((line) => line.startsWith("{"))
+        .map((line) => JSON.parse(line))
+        .find((entry) => entry.error !== undefined);
+      expect(record.error).toMatch(THROWN);
+      expect(record.recovery.cause?.detail ?? record.recovery.failure.detail).toMatch(THROWN);
+      expect(record.noAnswer).toEqual({
+        kind: "turn-limit",
+        detail: `${USED}, and the model called another tool instead of answering`,
+        fix: RAISE,
+      });
+    },
+  );
+
+  it("an event stream keeps the error of 1.9.0", async () => {
+    const provider = new ToolLoopProvider(everyFile);
+    const { stdout } = await run(
+      ["--json", "--events", "--max-turns", "2", "look around"],
+      provider,
+    );
+    expect(stdout).toMatch(
+      /"The model called a tool during the required final-response turn \d+\."/u,
+    );
+    expect(stdout).not.toContain("--max-turns allows");
   });
 
   it("counts the tokens of a turn that was stopped", async () => {

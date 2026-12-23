@@ -221,22 +221,30 @@ export function buildTurnFailureRecovery(input: {
   };
 }
 
+/** The failure for a `--json` record: the error keeps the words of 1.9.0, and why there is no answer has a field of its own. */
+function failureForRecord(input: RenderFailedTurnOutputInput): { readonly message: string; readonly beside: { readonly noAnswer?: Omit<TurnWithoutAnswer, "thrown"> } } {
+  if (input.noAnswer === undefined) return { message: input.message, beside: {} };
+  const { thrown, ...noAnswer } = input.noAnswer;
+  return { message: thrown === undefined ? input.message : failedTurnMessage(thrown), beside: { noAnswer: { ...noAnswer, detail: input.message } } };
+}
+
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
+  const record = failureForRecord(input);
   if (input.oneShot !== undefined) {
     const failed: OneShotTurnFailureInput = { ...input.oneShot, message: input.message, ...(input.noAnswer !== undefined ? { noAnswer: input.noAnswer } : {}), ...(input.answerCut === true ? { answerCut: true } : {}) };
-    if (input.json) writeOut(input.io, `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: input.message, stopReason: "failed", recovery: buildOneShotTurnFailure(failed) })}\n`);
+    if (input.json) writeOut(input.io, `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: record.message, stopReason: "failed", recovery: buildOneShotTurnFailure(input.noAnswer?.thrown === undefined ? failed : { ...input.oneShot, message: record.message }), ...record.beside })}\n`);
     else if (isInteractiveChatIo(input.io)) writeOut(input.io, formatOneShotTurnFailure(buildOneShotTurnFailure(failed)));
     else writeOneShotFailureForScript(input.io, failed);
     return;
   }
-  const recovery = buildTurnFailureRecovery(input);
+  const recovery = buildTurnFailureRecovery(input.json ? { ...input, message: record.message } : input);
   if (input.json) {
     writeOut(input.io, `${JSON.stringify({
       turn: input.turn,
       input: input.line, sessionId: ownField(input, "sessionId"),
       ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
-      error: input.message, stopReason: "failed",
-      recovery
+      error: record.message, stopReason: "failed",
+      recovery, ...record.beside
     })}\n`);
     return;
   }

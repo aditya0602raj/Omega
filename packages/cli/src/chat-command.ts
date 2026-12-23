@@ -3278,7 +3278,7 @@ async function runChatCommand(
       const reducedStop = reducedDirectoryRunStop(runError);
       if (eventStream !== undefined) {
         takeReducedRunRefusals(reducedRunStop);
-        eventStream.finish("failed", undefined, reducedStop?.message ?? message);
+        eventStream.finish("failed", undefined, reducedStop?.message ?? (noAnswer?.thrown === undefined ? message : failedTurnMessage(noAnswer.thrown)));
         eventStream = undefined;
       } else {
         reportReducedRunRefusals({ io: legacyRecordIo, json, turn, line, latch: reducedRunStop });
