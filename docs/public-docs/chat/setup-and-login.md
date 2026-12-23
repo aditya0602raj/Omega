@@ -31,7 +31,7 @@ The live test checks two things with real services: `--backend gateway` answers 
 
 ## Smallest working example
 
-Store an Anthropic key, list stored vendors, run an offline turn, and check which model the next chat uses.
+Store an Anthropic key, list stored vendors, run an offline turn, and check the next chat's model.
 
 <!-- verified-by: examples/docs/chat/ch1/login.test.ts -->
 ```bash
