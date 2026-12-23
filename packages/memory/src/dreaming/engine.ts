@@ -12,7 +12,7 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { mkdir, open, readdir, readFile, rm, stat } from "node:fs/promises";
 import { resolveStorePath } from "../memory-file-durability.js";
-import { writeFileAtomically, writeFileExclusively } from "../memory-file-lock.js"; import { dreamLockHost, dreamLockHolder, removeLockOfGoneProcess } from "./dream-lock-owner.js"; import { askingStore, DreamChanges, dreamUndoTooLarge, dropDreamChanges, eraseFromDreamChanges, openDreamChanges, readDreamChanges, undoChangesSomething, undoOfDreamChanges, type DreamChange, type DreamChangesFiles, type DreamChangesHeader } from "./dream-changes.js";
+import { writeFileAtomically, writeFileExclusively } from "../memory-file-lock.js"; import { dreamLockHost, dreamLockHolder, removeLockOfGoneProcess } from "./dream-lock-owner.js"; import { askingStore, damagedDreamFile, DreamChanges, dreamUndoTooLarge, dropDreamChanges, eraseFromDreamChanges, openDreamChanges, readDreamChanges, undoChangesSomething, undoOfDreamChanges, type DreamChange, type DreamChangesFiles, type DreamChangesHeader } from "./dream-changes.js";
 import path from "node:path";
 import { createId, nowIso } from "../internal/id.js";
 import { ownField } from "../internal/own-fields.js";
@@ -567,6 +567,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     const scrub = (erasedId: string): Promise<void> =>
       serializeReceiptFileWork(this.filePath, async () => {
         await eraseFromDreamChanges(dreamChangesFiles(this)!, new Set([erasedId])); const all = await this.readAll();
+        await this.scrubUnsavedUndos(erasedId, all);
         if (all.length === 0) return;
         let changed = false;
         const updated: DreamReceipt[] = [];
@@ -691,6 +692,23 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     return parsed !== null && typeof parsed === "object" ? (parsed as DreamUndoSnapshot) : undefined;
   }
 
+  /** A dream that was stopped right before its receipt was saved leaves an undo file that no receipt names. */
+  private async scrubUnsavedUndos(erasedId: string, receipts: readonly DreamReceipt[]): Promise<void> {
+    const saved = new Set(receipts.map((receipt) => safeUndoFileName(receipt.dreamId)));
+    for (const name of await undoFileNames(this.undoDir)) {
+      if (saved.has(name)) continue;
+      const dreamId = name.slice(0, -UNDO_FILE_SUFFIX.length);
+      let undo: DreamUndoSnapshot | undefined, scrubbed: DreamUndoSnapshot | undefined;
+      try {
+        undo = await this.readUndoPayload(dreamId);
+        scrubbed = undo === undefined ? undefined : scrubUndoSnapshotForErasedId(undo, erasedId);
+      } catch (error) {
+        if (!damagedDreamFile(error)) throw error;
+        await this.deleteUndoPayload(dreamId); // it can undo nothing, and may hold the record
+      }
+      if (scrubbed !== undefined && scrubbed !== undo && !(await this.writeUndoPayload(dreamId, scrubbed))) await this.deleteUndoPayload(dreamId);
+    }
+  }
   private async deleteUndoPayload(dreamId: string): Promise<void> {
     await rm(this.undoFilePath(dreamId), { force: true }).catch(() => {});
   }

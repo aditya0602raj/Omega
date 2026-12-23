@@ -6,6 +6,7 @@ import { ownField } from "../internal/own-fields.js";
 import { writeFileAtomically } from "../memory-file-lock.js";
 import type { MemoryStore } from "../stores/memory.js";
 import type { MemoryRecord, MemoryScope } from "../types.js";
+import { isThere } from "./dream-lock-owner.js";
 import {
   asDreamWrite,
   type DreamChangeKind,
@@ -337,7 +338,7 @@ async function entries(dir: string): Promise<readonly string[]> {
 }
 
 /** Whether a file that could not be read is cut or changed; a missing key says nothing about the file. */
-function damaged(error: unknown): boolean {
+export function damagedDreamFile(error: unknown): boolean {
   return error instanceof SyntaxError || ownField(error, "code") === "sealed_damaged";
 }
 
@@ -347,7 +348,7 @@ async function readEntry(files: DreamChangesFiles, filePath: string): Promise<un
     return await files.unseal(await readFile(filePath, "utf8"), filePath);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    if (damaged(error)) return "damaged";
+    if (damagedDreamFile(error)) return "damaged";
     throw error;
   }
 }
@@ -402,23 +403,37 @@ const HALF_WRITTEN_MS = 200;
 /** After this a temporary file is of a write that was stopped. */
 const LEFT_TEMP_MS = 60_000;
 
+/** Remove what stopped writes left in `dir`: temporary files whose process is gone, or that are old. The name holds the process id. */
+async function removeLeftTemps(dir: string, prefix = ""): Promise<void> {
+  const left = async (name: string): Promise<boolean> => {
+    const pid = Number(/\.(\d+)\.\d+\.[0-9a-f]+\.tmp$/u.exec(name)?.[1]);
+    const written = (await stat(path.join(dir, name)).catch(() => undefined))?.mtimeMs;
+    if (written === undefined) return false;
+    if (Date.now() - written > LEFT_TEMP_MS) return true;
+    // This process may have the id of one that was stopped before it, as in a container.
+    return pid === process.pid ? written < Date.now() - process.uptime() * 1_000 : !isThere(pid);
+  };
+  const found: string[] = [];
+  for (const name of await entries(dir))
+    if (name.startsWith(prefix) && name.endsWith(".tmp") && (await left(name))) found.push(name);
+  if (found.length === 0) return;
+  await wait(HALF_WRITTEN_MS); // a process of another machine or container may be about to rename it
+  for (const name of found) await rm(path.join(dir, name), { force: true });
+}
+
 /**
  * Remove every copy of the records in `gone`, which were erased or trimmed. A dream that removes a record itself keeps its copy, for its undo. A file
- * that cannot be read may hold such a record, so it goes too; so does what a stopped write of an undo left beside the undo copies.
+ * that cannot be read may hold such a record, so it goes too; so does what a stopped write left.
  */
 export async function eraseFromDreamChanges(
   files: DreamChangesFiles,
   gone: ReadonlySet<string>,
 ): Promise<void> {
   const dream = dreamOfThisWrite();
+  await removeLeftTemps(files.dir);
+  await removeLeftTemps(path.dirname(files.dir), `${path.basename(files.dir, ".undo")}.`); // of the receipts, which are beside the folder
   for (const name of await entries(files.dir)) {
     const folder = path.join(files.dir, name);
-    if (name.endsWith(".tmp")) {
-      const made = await stat(folder).catch(() => undefined);
-      if (made !== undefined && Date.now() - made.mtimeMs > LEFT_TEMP_MS)
-        await rm(folder, { force: true });
-      continue;
-    }
     if (!name.endsWith(SUFFIX) || (dream instanceof DreamChanges && dream.owns(folder))) continue;
     for (const entry of await entries(folder)) {
       if (!NOTE.test(entry)) continue;

@@ -84,7 +84,8 @@ export async function dreamLockHolder(
   };
 }
 
-function isThere(pid: number): boolean {
+/** Whether a process with this id is there now. */
+export function isThere(pid: number): boolean {
   if (!Number.isSafeInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);

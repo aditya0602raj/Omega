@@ -1,5 +1,6 @@
 /** People and other programs go on while a dream runs. What they change, erase, remove or decide stays, however the dream ends. */
 import { AsyncResource } from "node:async_hooks";
+import { spawnSync } from "node:child_process";
 import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -388,6 +389,35 @@ it("a memory somebody removed right before the dream failed to erase it stays aw
   expect(receipt.metrics.expiredPurged).toBe(0);
   await engine.rollbackDreamCycle(receipt.dreamId);
   expect((await byId(open(file))).has(ids.lesson!)).toBe(false);
+});
+
+it("an erase reaches an undo without a receipt and what stopped writes left, and leaves the files that are being written", async () => {
+  const file = await memoryFile();
+  const store = open(file);
+  const ids = await seed(store);
+  await new DreamingEngine({ store }).runDreamCycle(dream);
+  const undo = `${file}.dreams.json.undo`;
+  const [name] = await readdir(undo);
+  const text = await readFile(path.join(undo, name!), "utf8");
+  expect(text).toContain("Deploy region: west");
+  const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+  const left = [
+    path.join(undo, `dream_x.undo.enc.${gone}.1.0a1b2c3d.tmp`),
+    `${file}.dreams.json.${gone}.2.0a1b2c3d.tmp`,
+  ];
+  const writing = [
+    path.join(undo, `dream_y.undo.enc.${process.ppid}.1.0a1b2c3d.tmp`),
+    path.join(undo, `dream_z.undo.enc.${process.pid}.9.0a1b2c3d.tmp`),
+  ];
+  for (const temp of [...left, ...writing]) await writeFile(temp, text);
+  await writeFile(path.join(undo, "dream_cut.undo.enc"), text.slice(0, 200));
+  await rm(`${file}.dreams.json`);
+  await store.delete(ids.west!, { redactContent: true });
+  expect((await readdir(undo)).sort()).toEqual(
+    [name, ...writing.map((temp) => path.basename(temp))].sort(),
+  );
+  expect(await readFile(path.join(undo, name!), "utf8")).not.toContain("region: west");
+  expect(await readdir(path.dirname(file))).not.toContain(path.basename(left[1]!));
 });
 
 describe("a copy that is cut", () => {

@@ -772,14 +772,8 @@ async function memoryDispatchDomain(): Promise<string | undefined> {
   return createHash("sha256").update(domain).digest("hex").slice(0, 16);
 }
 
-const memoryDispatchOwner = (domain: string | undefined): string => `omega-memory-dispatch-v1-${domain ?? "unknown"}-${process.pid}-${randomUUID()}`;
-/** How long a claim that names no process, as earlier releases made them, is watched before it is taken for a leftover. Its maker needs it for an instant. */
-const UNNAMED_REAP_CLAIM_MS = 2_000;
-const unnamedReapClaims = new Map<string, number>();
-/**
- * Only proven local process death releases a lease, never age or a failed lookup. `held` is the lease, or the claim of a process that was itself stopped
- * while it released one: that claim names its maker, and is released by the same rule under a claim of its own.
- */
+/** Only proven local process death releases a lease, never age or a failed lookup.
+ * `held`: the lease, or the claim of a process that was stopped while it released one, which names its maker too. */
 async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefined, held = lock): Promise<boolean> {
   let owner: string;
   try { owner = await readlink(held); }
@@ -804,16 +798,6 @@ async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefi
   } catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOENT") return true; throw cause; }
   finally { await unlink(claim); }
 }
-/** `rmdir` cannot remove a claim that names its maker, so one made here meanwhile is safe. */
-async function removeUnnamedReapClaim(claim: string): Promise<boolean> {
-  const name = path.basename(claim), first = unnamedReapClaims.get(name), now = performance.now();
-  if (first === undefined) unnamedReapClaims.set(name, now);
-  if (first === undefined || now - first < UNNAMED_REAP_CLAIM_MS) return false;
-  unnamedReapClaims.delete(name);
-  try { await rmdir(claim); return true; }
-  catch (cause) { const code = (cause as NodeJS.ErrnoException).code; if (code === "ENOENT" || code === "ENOTDIR") return true; throw cause; }
-}
-
 /**
  * Canonical-path outer dispatch -> publication lease. Never age-steal a paused live owner.
  * Dispatch returns an envelope, releasing the lease at invocation rather than model completion.
@@ -19486,4 +19470,17 @@ import { PinnedStoreFile } from "../pinned-store-file.js"; import { HeldStoreDir
 async function releaseMemoryDispatchTurn(lock: string, owner: string): Promise<void> {
   try { if (await readlink(lock) === owner) await unlink(lock); }
   catch (error) { const code = (error as NodeJS.ErrnoException).code; if (code !== "ENOENT" && code !== "EINVAL") throw error; }
+}
+const memoryDispatchOwner = (domain: string | undefined): string => `omega-memory-dispatch-v1-${domain ?? "unknown"}-${process.pid}-${randomUUID()}`;
+/** How long a claim that names no process, as earlier releases made them, is watched before it is taken for a leftover. Its maker needs it for an instant. */
+const UNNAMED_REAP_CLAIM_MS = 2_000;
+const unnamedReapClaims = new Map<string, number>();
+/** `rmdir` cannot remove a claim that names its maker, so one made here meanwhile is safe. */
+async function removeUnnamedReapClaim(claim: string): Promise<boolean> {
+  const name = path.basename(claim), first = unnamedReapClaims.get(name), now = performance.now();
+  if (first === undefined) unnamedReapClaims.set(name, now);
+  if (first === undefined || now - first < UNNAMED_REAP_CLAIM_MS) return false;
+  unnamedReapClaims.delete(name);
+  try { await rmdir(claim); return true; }
+  catch (cause) { const code = (cause as NodeJS.ErrnoException).code; if (code === "ENOENT" || code === "ENOTDIR") return true; throw cause; }
 }
