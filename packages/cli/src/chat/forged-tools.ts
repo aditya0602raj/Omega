@@ -14,13 +14,13 @@
  *    directory a command starts in) has a stable `--permission` (22.13+, 23.5+), the child runs as
  *    `node --permission --allow-fs-read=<that absolute directory>`: it may read only the sandbox root, and may
  *    not write files, spawn child processes, start workers or load native addons. On an older Node, or one
- *    that cannot be asked, a call runs without it and a one-time warning says so, and a test does not run.
- *    The host's own Node version is not consulted: the sandbox may run another;
+ *    that cannot be asked, nothing runs, neither a call nor a test, and the error says why.
+ *    In chat the sandbox (team-tool-sandbox.ts) runs the Node that runs Omega, which has the model;
  *    A symlink inside that directory that leads out of it would defeat this (Node follows it), so a prelude
  *    (forge-symlink-guard.ts) first refuses the run when any link under the root leaves it;
  *  - sandbox command/timeout policy — bounds the `node` invocation + runtime.
- * Network: a member's TESTS run with it denied (FORGE_TEST_NETWORK_DENY); Omega does not confine a CALL's network (a
- * `node` whose permission model has `--allow-net` denies it by itself; use a DockerSandbox with `network: "none"`).
+ * Network: a member's TESTS run with it denied (FORGE_TEST_NETWORK_DENY); a CALL has the network of
+ * its sandbox, in chat the one chat's own commands have (a `node` whose permission model has `--allow-net` denies it by itself).
  * So: "runs in a scrubbed-env, read-confined subprocess", NOT "fully sandboxed". See forge-admission.ts.
  *
  * Contract: `code` defines `function run(input) { … }` (sync or async) returning a JSON-serializable value; input
@@ -112,10 +112,10 @@ function warnOnce(warn: (message: string) => void, message: string): void {
 }
 
 /** The `node` flags that confine a forged tool to reading `readRoot` (an absolute path: the sandbox root), with no
- *  file writes, child processes, workers or addons. Empty, with a one-time warning, on an older Node. */
+ *  file writes, child processes, workers or addons. Empty, with a one-time warning, on an older Node (the tool then does not run). */
 export function nodePermissionArgs(version: string, readRoot: string, warn: (message: string) => void = defaultWarn): string[] {
   if (nodeHasStablePermissionModel(version)) return ["--permission", `--allow-fs-read=${readRoot}`];
-  warnOnce(warn, `Node ${version} in the forge sandbox has no stable --permission model: forged tools run without file-read confinement. Put Node 22.13 or later first on its PATH.`);
+  warnOnce(warn, `Node ${version} in the forge sandbox has no stable --permission model, so it cannot confine a forged tool's file reads and forged tools do not run there. Put Node 22.13 or later first on its PATH.`);
   return [];
 }
 
@@ -134,7 +134,7 @@ async function probeSandboxNode(sandbox: ForgeSandbox): Promise<SandboxNode | un
       return { version: parsed[0], cwd: parsed[1] };
     }
   } catch {
-    // a sandbox whose node cannot be asked: run unconfined (below), as on an older Node
+    // a sandbox whose node cannot be asked: nothing runs (below), as on an older Node
   }
   return undefined;
 }
@@ -152,7 +152,7 @@ export async function sandboxNodePermissionArgs(sandbox: ForgeSandbox, warn: (me
   const node = await pending;
   if (node === undefined) {
     sandboxNodes.delete(sandbox);
-    warnOnce(warn, "The forge sandbox's node did not report its version: forged tools run without file-read confinement.");
+    warnOnce(warn, "The forge sandbox's node did not report its version, so forged tools do not run there.");
     return [];
   }
   return nodePermissionArgs(node.version, node.cwd, warn);
@@ -216,12 +216,10 @@ async function spawnForgedTool(
   const signal = options.signal === undefined ? stop.signal : AbortSignal.any([stop.signal, options.signal]);
   try {
     const confinement = await sandboxNodePermissionArgs(sandbox);
-    if (options.test === true && confinement.length === 0) return { ok: false, stop: "unconfined", error: "the forge sandbox's node cannot confine a test (it needs the stable permission model of Node 22.13+, 23.5+ or 24+)" };
-    if (confinement.length > 0) {
-      // The link walk is its own spawn, finished before any model code is parsed (see forge-symlink-guard.ts).
-      const guard = await sandbox.run({ command: "node", args: [...confinement, "-e", forgeLinkGuardPrelude(undefined, forgeLinkAllowList(confinement[1]?.replace("--allow-fs-read=", "") ?? ""))], timeoutMs });
-      if (guard.exitCode !== 0) return { ok: false, error: (guard.stderr ?? "").trim() || `link check exited ${guard.exitCode}` };
-    }
+    if (confinement.length === 0) return { ok: false, stop: "unconfined", error: `the forge sandbox's node cannot confine a ${options.test === true ? "test" : "call, so the tool did not run"} (it needs the stable permission model of Node 22.13+, 23.5+ or 24+)` };
+    // The link walk is its own spawn, finished before any model code is parsed (see forge-symlink-guard.ts).
+    const guard = await sandbox.run({ command: "node", args: [...confinement, "-e", forgeLinkGuardPrelude(undefined, forgeLinkAllowList(confinement[1]?.replace("--allow-fs-read=", "") ?? ""))], timeoutMs });
+    if (guard.exitCode !== 0) return { ok: false, error: (guard.stderr ?? "").trim() || `link check exited ${guard.exitCode}` };
     const networkDeny = options.test === true ? ["--import", `data:text/javascript,${encodeURIComponent(FORGE_TEST_NETWORK_DENY)}`] : [];
     res = await sandbox.run({
       command: "node", args: [...confinement, ...networkDeny, "--disallow-code-generation-from-strings", "-e", `${tool.code}\n${HARNESS}`, JSON.stringify(input ?? null)], timeoutMs,
@@ -251,7 +249,7 @@ export const forgedToolAnnotations = (name: string): ToolAnnotations => attached
 export function forgedToolsAsDefinitions(tools: readonly ForgedTool[], sandbox: ForgeSandbox): readonly ToolDefinition[] {
   return tools.filter((t) => admitForgedTool({ name: t.name, code: t.code, description: t.description }).ok && forgedToolRecordProblem(t) === undefined).map((t) => ({
     name: t.name,
-    description: `${t.description} (forged tool — runs in a scrubbed-env subprocess that reads only its sandbox root; network not confined)`,
+    description: `${t.description} (forged tool — runs in a scrubbed-env subprocess that reads only its sandbox root; network as for chat's own commands)`,
     inputSchema: (t.inputSchema as ToolDefinition["inputSchema"]) ?? { type: "object", additionalProperties: true },
     annotations: forgedToolAnnotations(t.name),
     async execute(input) {

@@ -402,7 +402,7 @@ The tests run after the turn's answer is shown, one tool at a time. A tool that 
 
 Then the session asks once, on the approval card, when your approval mode would ask before a call of that tool: `default` and `auto-edit` ask, `full-access` does not, and `plan` refuses. A run nobody can answer, such as a gateway chat, refuses instead of asking.
 
-Each test runs in a `node` subprocess using the sandbox environment allowlist: `PATH`, `HOME`, temporary-directory variables and Windows system-directory variables. Its permission model confines reads to the project folder and denies file writes and child processes; the test harness also denies network access. A sandbox `node` without the stable permission model (22.13+, 23.5+ or 24+) cannot confine reads, so no test runs there. A test may run 10 seconds, one tool's tests 20 seconds together, and a test may print 64 KiB.
+Each test runs in a `node` subprocess using the sandbox environment allowlist: `PATH`, `HOME`, temporary-directory variables and Windows system-directory variables. Its permission model confines reads to the project folder and denies file writes and child processes; the test harness also denies network access. The `node` is the one that runs Omega, whatever is first on `PATH`. A test may run 10 seconds, one tool's tests 20 seconds together, and a test may print 64 KiB.
 
 Each test counts as one tool call against the turn's budget, and a turn tests at most 4 tools; a tool refused for either may be offered again next turn.
 
@@ -410,7 +410,7 @@ A line with no test, a malformed test, a failing test or a refusal saves nothing
 
 Each record holds a test-result digest, a SHA-256 of its name, description, code, input schema and tests, written when its tests passed; it is attached only while the digest matches, and the tests are not run again.
 
-A record with no test, a malformed test, more than 8 tests, no digest or a digest that does not match is not attached, and the transcript names it with that reason. It is not tamper-proof: anyone who can edit the file can recompute it. An attached tool runs in the same subprocess, and a call goes through the same approvals as any high-risk tool; Omega does not confine a call's network. `/skills` lists them.
+A record with no test, a malformed test, more than 8 tests, no digest or a digest that does not match is not attached, and the transcript names it with that reason. It is not tamper-proof: anyone who can edit the file can recompute it. An attached tool runs in the same subprocess, and a call goes through the same approvals as any high-risk tool. A call has the network and the shell confinement chat's own commands have (`OMEGA_SANDBOX_NETWORK`, `OMEGA_SHELL_CONFINEMENT`). `/skills` lists them.
 
 The forge, tool memory and the tool lifecycle are on [Tool forge](../components/tool-forge.md).
 

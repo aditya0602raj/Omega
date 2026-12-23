@@ -590,7 +590,7 @@ import { summarizeSocietyRun } from "../../society/fold-tree.js";
 import { societyFanOutPlan, type SocietyRoute } from "../../society/engagement-gate.js";
 import { guardTaskTreeTurnFinalAnswer, presentSocietyFinalAnswer } from "../../society/final-answer.js";
 import { createExecutionVerifier, societyVerifyUnconfinedNotice } from "../../society/execution-verifier.js";
-import { parseForgedTools, forgedToolsAsDefinitions, type ForgedTool } from "../forged-tools.js";
+import { parseForgedTools, forgedToolsAsDefinitions, type ForgedTool, type ForgeSandbox } from "../forged-tools.js"; import { teamToolSandbox } from "../team-tool-sandbox.js";
 import { forgedToolRefusalFeedback, forgedToolsNotAttachedNotice, forgedToolsRefusedNotice, forgedToolsSavedNotice, type ForgedToolTestApproval } from "../forged-tool-tests.js";
 import { forgedToolTestApproval } from "../forged-tool-test-approval.js";
 import { ForgedToolStore, resolveForgedToolStorePath } from "../forged-tools-store.js"; import { LOAD_SKILL_TOOL_NAME, emptyLearnedSkillSet, fixedLiveLearnedSkillSet, learnedSkillRows, loadLiveLearnedSkillSet, type LearnedSkillSet } from "../learned-skills-loader.js";
@@ -5360,13 +5360,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // tool set at start; society members forge them (as text), extracted+persisted after a turn. SECURITY: forged code
   // runs in a DEDICATED, ENV-SCRUBBED sandbox (`inheritEnv:false` → minimalProcessEnv: PATH/HOME only, NO API keys /
   // connect.json path), so an obfuscated `process['en'+'v']` read that the admission regex can't catch finds NO
-  // secrets in the process. (Network/fs confinement is a named follow-up via node --permission flags.)
+  // secrets in the process. It runs under chat's own shell confinement and network, in Omega's own Node (team-tool-sandbox.ts).
   const forgedToolStore = new ForgedToolStore(resolveForgedToolStorePath(options.workspaceRoot));
   // Forged code is scrubbed-env, but it is still a process admission and must carry the same
   // provenance token and shutdown ownership as every normal chat sandbox command.
-  const forgeSandbox = wrapGovernedSandbox(
-    new LocalSandbox({ mode: "local", root: options.workspaceRoot, inheritEnv: false })
-  );
+  // Set at start, as soon as the launch policy chat's own commands run under is known (below).
+  let forgeSandbox: ForgeSandbox;
   // The repo's `.omega` stores are read only in a trusted folder (`workspaceOmegaStoresTrusted`, read fresh). In any
   // other folder the scheduler holds this session's own schedules only, and it is rebuilt when the answer changes.
   const omegaStoresTrusted = (): boolean => workspaceOmegaStoresTrusted({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env });
@@ -6593,6 +6592,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...tuiLaunchPolicy.sandboxPolicyOptions,
           ...(rt.config.sandbox?.protectIgnoredPaths === true ? { protectIgnoredPaths: true } : {})
         };
+        forgeSandbox = teamToolSandbox(options.workspaceRoot, { env: options.io.env ?? process.env, ...tuiSandboxPolicyOptions }, wrapGovernedSandbox);
         let activeTuiProfileCache: PermissionProfile | undefined = tuiLaunchPolicy.profile;
         activeManagedAllowedProviders = tuiLaunchPolicy.managed.settings.auth?.allowedProviders;
         // f0000 — the configured MCP servers as they are NOW. `rt.config` is the startup snapshot, but
