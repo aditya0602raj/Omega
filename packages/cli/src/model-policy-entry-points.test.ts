@@ -72,10 +72,11 @@ const PLACES: Readonly<Record<string, Place>> = {
   "chat-command.ts > runChatCommand": [2, "checked"],
   "chat-command/startup.ts > resolveChatCommandStartup": [2, "passes"],
   "chat/startup-runtime.ts > resolveChatStartupRuntime": [1, "passes"],
-  "chat/tui/live-controller.ts > createLiveTuiController": [4, "checked"],
+  // The start, /model, setup, a summary on another model, and three rebinds after a key changed.
+  "chat/tui/live-controller.ts > createLiveTuiController": [7, "checked"],
   "chat/tui/provider-rebind.ts > resolveTuiProviderRebind": [5, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiClaudeCodeProviderRebind": [1, "passes"],
-  "chat/tui/provider-rebind.ts > resolveTuiConnectProviderRebind": [1, "passes"],
+  "chat/tui/provider-rebind.ts > resolveTuiConnectProviderRebind": [2, "passes"], // the key's own route, or the gateway
   "chat/tui/provider-rebind.ts > resolveTuiVertexProviderRebind": [1, "passes"],
   "chat/slash-command-composition.ts > createChatSlashComposition": [
     1,
@@ -97,6 +98,10 @@ const PLACES: Readonly<Record<string, Place>> = {
   "providers/resolve-selection.ts > buildTransport": [3, "passes"],
   "providers/resolve-selection.ts > resolveModelSelection": [2, "passes"],
   // Built to read a name or a route, never called.
+  "auth-command.ts > anthropicStillResolves": [
+    1,
+    "exempt: asks whether a key is left after a logout; sends nothing",
+  ],
   "auth-command.ts > storeApiKey": [1, "exempt: names the model a new key will use; sends nothing"],
   "backend-name-refusal.ts > isCoreModelVendor": [
     1,
