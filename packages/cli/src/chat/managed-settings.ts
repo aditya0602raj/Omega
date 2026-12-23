@@ -1325,16 +1325,17 @@ export function checkLoadedModelPolicy(
     : checkManagedModelPolicy(managed.settings, modelId, providerId, typed);
 }
 
-/** A resolved backend, or the policy's refusal when its model is not permitted. */
+/** A resolved backend, or the policy's refusal when its model is not permitted. `typed` is the name it was chosen by. */
 export function permittedBackend<
   T extends { readonly ok: true; readonly model: string } | { readonly ok: false },
 >(
   resolution: T,
   env: NodeJS.ProcessEnv,
   providerId: string,
+  typed?: string,
 ): T | { readonly ok: false; readonly reason: string } {
   if (!resolution.ok) return resolution;
-  const check = checkCurrentModelPolicy(env, resolution.model, providerId);
+  const check = checkCurrentModelPolicy(env, resolution.model, providerId, undefined, typed);
   return check.allowed ? resolution : { ok: false, reason: check.reason };
 }
 

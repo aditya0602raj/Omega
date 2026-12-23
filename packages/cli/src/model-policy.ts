@@ -80,7 +80,7 @@ export function resolvedModelRefusal(
  * The check a server is given for the models it serves (`omega serve`, `omega dev`, `omega acp`): it reads the policy
  * at each call, so a rule that changes applies while the server runs. An id that names its vendor (`openai:gpt-5`) is
  * judged as `omega run` judges it, and also by the model and vendor its provider says it requests. The words go to the
- * caller of the server, so they never say which settings file cannot be read or what is in it: that goes to the
+ * caller of the server, so they never say which settings file cannot be read or what is wrong in it: that goes to the
  * server's own `log`, once until the settings change. `print` gets a line for each refused model of the project, when it
  * starts and after each reload.
  */

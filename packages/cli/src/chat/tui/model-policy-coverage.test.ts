@@ -7,6 +7,7 @@ import { InMemoryMemoryStore } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../../chat-command.js";
 import { forgetLocalServerProbes } from "../../connect/local-server-probe.js";
+import { canonicalizeModelAlias } from "../../connect/model-aliases.js";
 import { setupCommand } from "../../setup-command.js";
 import {
   checkManagedProviderSwitchPolicy,
@@ -745,6 +746,17 @@ describe("choosing a provider saves nothing the policy refuses", () => {
         ],
       },
       {
+        name: "model shorthand opus denied by its own name",
+        policy: deny("opus"),
+        extraEnv: { ANTHROPIC_API_KEY: "anthropic-stub" },
+        args: [
+          "--answers",
+          JSON.stringify({ backend: "anthropic", model: "opus" }),
+          "--dry-run",
+          "--live",
+        ],
+      },
+      {
         name: "model shorthand opus denied by canonical id",
         policy: deny(VENDOR_PROFILES.anthropic.defaultModel),
         extraEnv: { ANTHROPIC_API_KEY: "anthropic-stub" },
@@ -832,6 +844,48 @@ describe("choosing a provider saves nothing the policy refuses", () => {
     expect(detectedOut.join("")).toMatch(/Blocked by managed policy/u);
     expect(detectedOut.join("")).not.toMatch(/✓ Ready|Ready\. Model:/u);
   }, 60_000);
+
+  it("omega setup decides about a short name as chat does", async () => {
+    const saved = { ANTHROPIC_API_KEY: "anthropic-stub", OMEGA_ANTHROPIC_MODEL: "opus" };
+    const claudeCode = { backend: "claude-code", model: "sonnet" };
+    const cases = [
+      [deny("opus"), saved, undefined, false],
+      [deny("anthropic/opus"), saved, undefined, false],
+      [allow("opus"), saved, undefined, true],
+      [allow("sonnet"), saved, undefined, false],
+      [deny("sonnet"), {}, claudeCode, false],
+      [deny("anthropic:*"), {}, claudeCode, false],
+      [deny(`claude-code/${canonicalizeModelAlias("anthropic", "sonnet")}`), {}, claudeCode, false],
+      [deny("claude-code:claude-sonnet-*"), {}, claudeCode, false],
+      [allow("sonnet"), {}, claudeCode, true],
+      [allow("claude-code:*"), {}, claudeCode, true],
+      [allow("opus"), {}, claudeCode, false],
+    ] as const;
+    for (const [policy, extraEnv, config, permitted] of cases) {
+      const w = world(policy, { TOGETHER_API_KEY: "", ...extraEnv }, config);
+      const out: string[] = [];
+      const write = (text: string) => (out.push(text), true);
+      const code = await setupCommand([], {
+        stdout: { write },
+        stderr: { write },
+        isTty: false,
+        locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+        env: w.env,
+        workspaceRoot: w.workspaceRoot,
+      } as Parameters<typeof setupCommand>[1]);
+      const name = `${JSON.stringify(policy)} ${JSON.stringify(config ?? extraEnv)}: ${out.join("")}`;
+      expect(code, name).toBe(permitted ? 0 : 1);
+      expect(/Ready\. Model:/u.test(out.join("")), name).toBe(permitted);
+      const { backend, model } = config ?? { backend: "anthropic", model: "opus" };
+      const chat = evaluateChatManagedLaunchPolicy({
+        args: ["--backend", backend, "--model", model],
+        env: w.env,
+        workspaceRoot: w.workspaceRoot,
+        resolvedModel: config === undefined ? canonicalizeModelAlias("anthropic", model) : model,
+      });
+      expect(chat.ok, `chat, ${name}`).toBe(permitted);
+    }
+  }, 60_000);
 });
 
 describe("line-mode /model enforces managed model policy end to end", () => {
@@ -905,11 +959,15 @@ describe("provider-switch refusals name the managed policy", () => {
     writeFileSync(path.join(chat.root, "managed-settings.json"), "{ not json");
     await expect(controller.switchModel?.("openai")).resolves.toMatchObject({
       ok: false,
-      reason: expect.stringMatching(/managed settings failed closed\. .*managed-settings\.json": /i),
+      reason: expect.stringMatching(
+        /managed settings failed closed\. .*managed-settings\.json": /i,
+      ),
     });
     await expect(controller.completeOnboarding?.("openai")).resolves.toMatchObject({
       ok: false,
-      reason: expect.stringMatching(/managed settings failed closed\. .*managed-settings\.json": /i),
+      reason: expect.stringMatching(
+        /managed settings failed closed\. .*managed-settings\.json": /i,
+      ),
     });
   }, 60_000);
 

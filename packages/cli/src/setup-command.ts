@@ -976,7 +976,7 @@ async function runHeadlessChatSetup(args: readonly string[], io: AuthCommandIo):
       : `omega setup: unknown backend ${maskEchoedSpan(backend)}: it is neither a catalog backend nor a registered custom provider; nothing was written.\n  next: ${next}\n`);
     return 1;
   }
-  const model = config.model ?? defaultSetupModel(backend); const resolvedTarget = resolveSetupBackendAndModel(backend, config.model); const headlessPolicyCode = (check || apply || smokeRequested || liveModelSmokeRequested) ? writeHeadlessModelPolicyBlock(io, env, { json, backend: resolvedTarget.backend, model: resolvedTarget.model }) : undefined; if (headlessPolicyCode !== undefined) return headlessPolicyCode;
+  const model = config.model ?? defaultSetupModel(backend); const resolvedTarget = resolveSetupBackendAndModel(backend, config.model); const headlessPolicyCode = (check || apply || smokeRequested || liveModelSmokeRequested) ? writeHeadlessModelPolicyBlock(io, env, { json, backend: resolvedTarget.backend, model: resolvedTarget.model, typed: model }) : undefined; if (headlessPolicyCode !== undefined) return headlessPolicyCode;
   const hasMcpServers = (config.mcpServers?.length ?? 0) > 0;
   const plan = buildChatSetupPlan({
     workspaceRoot,
@@ -1264,7 +1264,7 @@ async function standaloneLiveModelSmokeCheck(input: {
     env: input.env,
     ...(input.io.store !== undefined ? { store: input.io.store } : {}),
     ...(input.io.fetch !== undefined ? { fetch: input.io.fetch } : {})
-  }), input.env, input.backend);
+  }), input.env, input.backend, input.model);
   if (!resolved.ok) {
     return async () => ({
       name: "modelProvider",
@@ -1533,8 +1533,7 @@ function managedEnvModelOverrideForSetup(vendor: ConnectVendor, env: NodeJS.Proc
   if (!modelPolicyInForce(env)) return undefined;
   const envModel = env[VENDOR_PROFILES[vendor].modelEnv]?.trim();
   if (envModel === undefined || envModel.length === 0) return undefined;
-  const canonical = canonicalizeModelAlias(vendor, envModel);
-  return checkSetupModelPolicy(env, canonical, vendor).allowed ? canonical : undefined;
+  return checkSetupModelPolicy(env, envModel, vendor).allowed ? canonicalizeModelAlias(vendor, envModel) : undefined;
 }
 
 function userDefaultModelForSetup(
@@ -1549,6 +1548,7 @@ function userDefaultModelForSetup(
   return checkSetupModelPolicy(env, vendorDefault, vendor).allowed ? vendorDefault : undefined;
 }
 
+/** The model that setup would use for a vendor, by the name it was saved or set with. */
 function setupTargetModelForVendor(
   vendor: ConnectVendor,
   workspaceRoot: string,
@@ -1557,24 +1557,22 @@ function setupTargetModelForVendor(
 ): string {
   const cfg = loadChatConfig(workspaceRoot, env);
   const configured = cfg.backend !== undefined && vendorForBackend(cfg.backend) === vendor;
-  const raw = (configured ? cfg.model?.trim() : undefined)
+  return (configured ? cfg.model?.trim() : undefined)
     || env[VENDOR_PROFILES[vendor].modelEnv]?.trim()
     || defaultModelForVendor(vendor, authMode);
-  return canonicalizeModelAlias(vendor, raw);
 }
 
+/** What chat decides about `model` on `backend`: a rule counts for the name as it was typed or saved and for the ID it means. */
 function checkSetupModelPolicy(
   env: NodeJS.ProcessEnv,
   model: string,
   backend: string
 ): { readonly allowed: true } | { readonly allowed: false; readonly reason: string } {
   const resolved = resolveSetupBackendAndModel(backend, model);
-  const providers = resolved.backend === CLAUDE_CODE_BACKEND ? [CLAUDE_CODE_BACKEND, "anthropic"] : [resolved.backend];
-  for (const provider of providers) {
-    const check = checkCurrentModelPolicy(env, resolved.model, provider);
-    if (!check.allowed) return check;
-  }
-  return { allowed: true };
+  const typed = model.trim() || resolved.model;
+  // Claude Code is handed a short name as it was typed; the check knows the ID behind it.
+  const sent = resolved.backend === CLAUDE_CODE_BACKEND ? typed : resolved.model;
+  return checkCurrentModelPolicy(env, sent, resolved.backend, undefined, typed);
 }
 
 function setupBackendPolicyBlock(env: NodeJS.ProcessEnv, model: string, backend: string): string | undefined {
@@ -1600,7 +1598,7 @@ function filterSetupReadyByPolicy(
     if (check.allowed) {
       allowed.push(entry);
     } else {
-      blocked.push({ backend: entry.backend, model, reason: check.reason });
+      blocked.push({ backend: entry.backend, model: canonicalizeModelAlias(entry.backend, model), reason: check.reason });
     }
   }
   return { allowed, blocked };
@@ -1674,9 +1672,9 @@ function writeHeadlessFailClosed(
 function writeHeadlessModelPolicyBlock(
   io: AuthCommandIo,
   env: NodeJS.ProcessEnv,
-  context: { readonly json: boolean; readonly backend: string; readonly model: string }
+  context: { readonly json: boolean; readonly backend: string; readonly model: string; readonly typed: string }
 ): number | undefined {
-  const policy = checkSetupModelPolicy(env, context.model, context.backend);
+  const policy = checkSetupModelPolicy(env, context.typed, context.backend);
   if (policy.allowed) return undefined;
   writeOut(io, context.json
     ? `${JSON.stringify({ setupBootstrap: { ok: false, writes: false, reason: "managed_policy_blocked", backend: context.backend, model: context.model, detail: policy.reason, next: "choose a model allowed by managed policy" } })}\n`
