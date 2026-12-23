@@ -441,7 +441,7 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
         );
         // The status line is cut at the terminal's width, so only the start of the reason is matched.
         await session.until(
-          /✗ failed after \d+s — couldn/, // the clock may need two digits, which cuts the reason sooner
+          /✗ failed after \d+s — couldn't reach/,
           "the unreachable-provider failure and its reason",
           120_000,
         );

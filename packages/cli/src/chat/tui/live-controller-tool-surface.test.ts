@@ -37,7 +37,6 @@ const SKEPTIC_REPLY: ModelResponse = { content: "VERDICT: CORRECT\n{}" };
 
 /** The mission's default core surface: coding + research tools (no MCP servers configured here). */
 const DEFAULT_TOOLS = [
-  "create_visualization",
   "edit_file",
   "file_delete",
   "file_list",
