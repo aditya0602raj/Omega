@@ -23,7 +23,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants as fsConstants, lstatSync, readFileSync, readdirSync, realpathSync, statSync, watch, type Dirent } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import path from "node:path";
-import { SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "./sandbox-shell-confinement.js"; import { isNotThere, linuxClosedFolderRefusal, LinuxPathUnsettledError, linuxStorePaths, lookUntilSettled, lookUpLinuxPath, mayBeLinuxSocket, movableFoldersAbove } from "./sandbox-linux-hidden-folders.js";
+import { SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "./sandbox-shell-confinement.js"; import { isNotThere, linuxClosedFolderRefusal, LinuxPathUnsettledError, linuxStorePaths, lookUntilSettled, lookUpLinuxPath, mayBeLinuxSocket, movableFoldersAbove } from "./sandbox-linux-hidden-folders.js"; import { linuxLinkedStores, type LinuxLinkedStoresReport } from "./sandbox-linux-linked-stores.js";
 
 /**
  * The home directory's credential stores, relative to it: the full shared list
@@ -33,7 +33,7 @@ import { SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "./sandbox-shell-confinement.j
 export const LINUX_MOUNT_HOME_SECRET_PATHS: readonly string[] = SANDBOX_DEFAULT_HOME_SECRET_PATHS;
 
 /** What the plan binds read-only and hides, as real paths, and what it left out and why. */
-export interface LinuxMountPlan {
+export interface LinuxMountPlan { /** What there is to say about the credential stores an earlier session found through a link. */ readonly linkedStores?: LinuxLinkedStoresReport;
   readonly readOnly: readonly string[];
   readonly hidden: readonly string[];
   /**
@@ -314,7 +314,7 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
   const identities: Record<string, string> = {};
   const skipped: { path: string; reason: string }[] = [];
   const censusFound = new Set<string>();
-  let refusal: string | undefined; const add = (target: Set<string>, requested: string, absolute: string, what: string): void => {
+  let refusal: string | undefined, linkedStores: LinuxLinkedStoresReport | undefined; const add = (target: Set<string>, requested: string, absolute: string, what: string): void => {
     const at = lookUpLinuxPath(absolute), real = at.real ?? (at.closed?.own === true ? at.closed.folder : undefined); // a closed folder of the caller's own is bound as a whole
     if (real === undefined) {
       skipped.push({ path: requested, reason: at.closed !== undefined ? `${what} is below a closed folder of another user, so the command cannot reach it either` : `${what} does not exist yet, so nothing can be bound over it (it is put back after the command instead)` });
@@ -331,13 +331,8 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
     add(readOnly, entry, path.resolve(input.root, entry), "the protected path");
   }
   if (input.hideHomeSecrets === true) {
-    let homes = input.homeDirectories;
-    if (homes === undefined) {
-      const found: string[] = [];
-      try { found.push(homedir()); } catch { /* no $HOME; the account's own may answer */ }
-      try { found.push(userInfo().homedir); } catch { /* no passwd entry */ }
-      homes = found;
-    }
+    // Both homes count: a changed $HOME must not leave the account's own stores readable.
+    const homes = callerHomes(input.homeDirectories);
     for (const home of new Set(homes.filter((entry) => path.isAbsolute(entry)))) {
       for (const store of LINUX_MOUNT_HOME_SECRET_PATHS) {
         const absolute = path.join(home, store), found = linuxStorePaths(absolute); // none for a store the user never made
@@ -354,6 +349,11 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
         // The store itself, or the closed folder it is below.
       }
     }
+    // What this session or an earlier one found through a link stays hidden, whether or not the link is still there. The list was
+    // written before the command's protected paths were looked at ({@link rememberLinuxLinkedStores}); here it is only read.
+    linkedStores = hideLinkedStores(homes, input, (requested, place, what) => {
+      add(hidden, requested, place, what);
+    });
     // Hidden credential stores take precedence over read-only protected paths so they are never left readable.
     for (const entry of hidden) {
       readOnly.delete(entry);
@@ -487,7 +487,7 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
     socketParents: [...socketParents].sort(), socketMechanisms,
     ...(socketCensusComplete === undefined ? {} : { socketCensusComplete }),
     ...(groupIsolation === undefined ? {} : { groupIsolation }),
-    ...(groupIsolation === "refused-groups" ? { groupRefusal: LINUX_MOUNT_GROUP_REFUSAL } : {}), ...(refusal === undefined ? {} : { refusal }), ...(heldFolders.length === 0 ? {} : { heldFolders }),
+    ...(groupIsolation === "refused-groups" ? { groupRefusal: LINUX_MOUNT_GROUP_REFUSAL } : {}), ...(refusal === undefined ? {} : { refusal }), ...(heldFolders.length === 0 ? {} : { heldFolders }), ...(linkedStores === undefined ? {} : { linkedStores }),
     ...(groupIsolation === "exposed-groups" ? { groupExposure: LINUX_MOUNT_GROUP_EXPOSURE_WARNING, groupExposedSockets: groupExposedSockets ?? [] } : {}),
     ...(tmpIsolation === undefined ? {} : { tmpIsolation })
   };
@@ -1867,4 +1867,43 @@ export function setLinuxSocketCensusTmpPrefixForTests(prefix: string | undefined
 }
 function leftOutForTests(realRoot: string, name: string): boolean {
   return socketCensusTmpPrefixForTests !== undefined && realRoot === "/tmp" && !name.startsWith(socketCensusTmpPrefixForTests);
+}
+/** The homes whose credential stores are hidden: the given ones, else the environment's and the account's own. */
+function callerHomes(given: readonly string[] | undefined): readonly string[] {
+  if (given !== undefined) return given;
+  const found: string[] = [];
+  try { found.push(homedir()); } catch { /* no $HOME; the account's own may answer */ }
+  try { found.push(userInfo().homedir); } catch { /* no passwd entry */ }
+  return found;
+}
+type LinkedStoresInput = Pick<LinuxMountPlanInput, "root" | "homeDirectories">;
+/** The list of the stores found through a link, in Omega's own folder: `OMEGA_HOME`, else `.omega` in the first home. */
+function linkedStoresOf(homes: readonly string[], input: LinkedStoresInput, remember: boolean): (ReturnType<typeof linuxLinkedStores> & { readonly folder: string }) | undefined {
+  const absolute = [...new Set(homes.filter((home) => path.isAbsolute(home)))];
+  const own = input.homeDirectories === undefined && Object.hasOwn(process.env, "OMEGA_HOME") ? process.env.OMEGA_HOME?.trim() : undefined;
+  const folder = own !== undefined && own.length > 0 ? path.resolve(own) : absolute[0] === undefined ? undefined : path.join(absolute[0], ".omega");
+  if (folder === undefined) return undefined;
+  return { folder, ...linuxLinkedStores({ homes: absolute, stores: LINUX_MOUNT_HOME_SECRET_PATHS, folder, root: input.root, remember }) };
+}
+/**
+ * Writes the credential stores that a link leads to now into the list, for later sessions. Called before every command, and before
+ * its protected paths are looked at, so that a workspace that holds Omega's folder does not count the write as the command's. Never throws.
+ */
+export function rememberLinuxLinkedStores(input: LinkedStoresInput): void {
+  try {
+    const homes = callerHomes(input.homeDirectories).filter((home) => path.isAbsolute(home));
+    for (const home of homes) for (const store of LINUX_MOUNT_HOME_SECRET_PATHS) linuxStorePaths(path.join(home, store));
+    linkedStoresOf(homes, input, true);
+  } catch (error) {
+    if (!(error instanceof LinuxPathUnsettledError)) throw error; // the plan meets it again, and refuses the command
+  }
+}
+/** Hides the stores on the list, and returns what there is to say about it. */
+function hideLinkedStores(homes: readonly string[], input: LinkedStoresInput, hide: (requested: string, place: string, what: string) => void): LinuxLinkedStoresReport | undefined {
+  const found = linkedStoresOf(homes, input, false);
+  if (found === undefined) return undefined;
+  const what = "the credential store found through a link";
+  if (found.closed?.own === true) hide(found.folder, found.closed.folder, what);
+  for (const place of found.places) hide(place, place, what);
+  return found.report;
 }

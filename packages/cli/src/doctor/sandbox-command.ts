@@ -245,6 +245,7 @@ export function formatDoctorSandboxReport(workspaceRoot: string, report: DoctorS
     const shell = chatShellRow(report.chatShellMountNamespace, report.chatShellAvailability);
     if (shell !== undefined) rows.push(`    ${shell}`);
     if (report.chatShellWrites === "unenforced") rows.push(`    ${CHAT_SHELL_WRITES_ROW}`);
+    rows.push(...linkedStoreRows(report.chatShellMountNamespace));
     rows.push(`    chat notice: ${report.line ?? "no sandbox line (this host confines the local sandbox)"}`);
     return `${rows.join("\n")}\n`;
   }
@@ -264,6 +265,7 @@ export function formatDoctorSandboxReport(workspaceRoot: string, report: DoctorS
   const shell = chatShellRow(report.chatShellMountNamespace, report.chatShellAvailability);
   if (shell !== undefined) rows.push(`    ${shell}`);
   if (report.chatShellWrites === "unenforced") rows.push(`    ${CHAT_SHELL_WRITES_ROW}`);
+  rows.push(...linkedStoreRows(report.chatShellMountNamespace));
   const options = host.fixParts?.options ?? [];
   if (options.length > 0) {
     rows.push("    fix, any one of:");
@@ -354,3 +356,14 @@ export function checkHostSandbox(report: DoctorSandboxReport): (DoctorCheckResul
 }
 
 import type { DoctorCheckResult } from "./checks.js";
+/** The credential stores that stay hidden though no link leads to them now, with the way to show one again, and what is wrong with their list. */
+function linkedStoreRows(mountNamespace: SandboxMountNamespaceReport | null): string[] {
+  const linked = mountNamespace?.enforced === true ? ownField(mountNamespace, "linkedStores") : undefined;
+  if (linked === undefined) return [];
+  const shown = (value: string): string => value.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "?");
+  const file = shown(linked.file);
+  return [
+    ...linked.unlinked.map((place) => `    hidden from chat's shell: ${shown(place)} (a credential store was found there through a link that is gone now; to show it again, delete the line ${shown(JSON.stringify(place))} from ${file})`),
+    ...(linked.problem === undefined ? [] : [`    credential stores behind links: ${file} ${linked.problem}, so one whose link is removed may be readable in a later session (commands still run)`])
+  ];
+}

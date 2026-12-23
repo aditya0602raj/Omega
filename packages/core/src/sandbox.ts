@@ -141,7 +141,7 @@ import {
   warnUnrecognisedLinuxMountGate,
   planLinuxMountConfinement,
   probeLinuxGroupIsolation,
-  probeLinuxMountConfinement,
+  probeLinuxMountConfinement, rememberLinuxLinkedStores,
   warnLinuxMountGroupExposure,
   watchLinuxMountExposedSockets,
   type LinuxMountPlan,
@@ -841,8 +841,8 @@ export class LocalSandbox implements Sandbox {
   private linuxMount(commandEnvironment?: NodeJS.ProcessEnv): { readonly report: SandboxMountNamespaceReport; readonly plan: LinuxMountPlan; readonly tools?: Required<LinuxMountTools> } | undefined {
     if (process.platform !== "linux") return undefined;
     const confineShell = ownField(this.policy, "confineShell");
-    const hasProtectedPaths = [...(ownFieldOf(this.antiLeak, "forbiddenPaths") ?? []), ...(ownFieldOf(this.antiLeak, "readOnlyPaths") ?? [])].some((entry) => entry !== "");
-    const gate = linuxMountGate(confineShell, hasProtectedPaths);
+    // Protected paths ask for it too, unless `confineShell` is "off".
+    const gate = linuxMountGate(confineShell, namesProtectedPaths(this.antiLeak));
     if (!gate.active) return undefined;
     if (gate.unrecognised) warnUnrecognisedLinuxMountGate();
     const tryRealpath = (target: string): string | undefined => {
@@ -913,7 +913,7 @@ export class LocalSandbox implements Sandbox {
     const lists = {
       readOnlyPaths: plan.readOnly, hiddenPaths: plan.hidden, skipped: plan.skipped,
       socketMechanisms: Object.entries(plan.socketMechanisms ?? {}).map(([socket, mechanism]) => ({ path: socket, mechanism })),
-      ...(plan.groupIsolation === undefined ? {} : { groupIsolation: plan.groupIsolation })
+      ...(plan.groupIsolation === undefined ? {} : { groupIsolation: plan.groupIsolation }), ...(plan.linkedStores === undefined ? {} : { linkedStores: plan.linkedStores })
     };
     if (!probe.ok) return { plan, report: { enforced: false, ...lists, reason: probe.reason } };
     return { plan, tools: probe, report: { enforced: true, ...lists } };
@@ -974,7 +974,7 @@ export class LocalSandbox implements Sandbox {
     withSpawnObserverOf(original, command);
     const { cwd, env, shell, proxyPort } = await this.preflightCommand(command, true);
     const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, "timeoutMs"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(" ");
-    const maxOutputBytes = effectiveSandboxMaxOutputBytes(command.maxOutputBytes, ownField(this.policy, "maxOutputBytes"));
+    const maxOutputBytes = effectiveSandboxMaxOutputBytes(command.maxOutputBytes, ownField(this.policy, "maxOutputBytes")); if (process.platform === "linux" && linuxMountGate(ownField(this.policy, "confineShell"), namesProtectedPaths(this.antiLeak)).active && probeLinuxMountConfinement().ok) rememberLinuxLinkedStores({ root: this.root });
     // Where no kernel rule holds the read-only paths, they are copied first and put back after the command, once
     // everything it started has ended (`commandToken`).
     const protectedPathSnapshot = await this.snapshotAntiLeakProtectedPaths(readOnlyPathsNeedCopy(shell, ownField(this.policy, "confineShell"), this.root, ownFieldOf(this.antiLeak, "readOnlyPaths")));
@@ -8345,4 +8345,9 @@ export interface SandboxAttendancePolicy {
    * and one that fails on it says so on stderr. Without it, it can. @default false
    */
   readonly unattended?: boolean;
+}
+
+/** Whether the policy names a path to protect. */
+function namesProtectedPaths(antiLeak: SandboxAntiLeakPolicy | undefined): boolean {
+  return [...(ownFieldOf(antiLeak, "forbiddenPaths") ?? []), ...(ownFieldOf(antiLeak, "readOnlyPaths") ?? [])].some((entry) => entry !== "");
 }

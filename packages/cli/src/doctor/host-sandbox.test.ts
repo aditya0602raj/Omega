@@ -188,3 +188,21 @@ describe("the host sandbox row's cause, in a few words", () => {
     expect(checkHostSandbox(report(MOUNT_RESTRICTED))?.measured).toBe(SHELL_CLAUSE);
   });
 });
+describe("omega doctor sandbox and the credential stores behind links", () => {
+  const rows = (mount: SandboxMountNamespaceReport): string => {
+    const host = { sandboxNetworkHost: ubuntu(DOCKER_ABSENT), sandboxShellMountNamespace: () => mount };
+    return formatDoctorSandboxReport("/w", buildDoctorSandboxReport("/w", host));
+  };
+  const linkedStores = { file: "/h/.omega/linked-credential-stores.jsonl", unlinked: ["/h/dot files/a\nws"], problem: "is full (64 places)" };
+  it("names what stays hidden with the line to delete, and what is wrong with the list", () => {
+    const shown = rows({ ...MOUNT_HOLDS, linkedStores });
+    expect(shown).toContain(
+      `hidden from chat's shell: /h/dot files/a?ws (a credential store was found there through a link that is gone now; to show it again, delete the line "/h/dot files/a\\nws" from ${linkedStores.file})`
+    );
+    expect(shown).toContain(`credential stores behind links: ${linkedStores.file} is full (64 places), so one whose link is removed may be readable in a later session`);
+  });
+  it("says nothing where there is nothing to say, or where nothing is hidden", () => {
+    expect(rows(MOUNT_HOLDS)).not.toContain("credential store was found");
+    expect(rows({ ...MOUNT_RESTRICTED, linkedStores })).not.toContain(linkedStores.file);
+  });
+});

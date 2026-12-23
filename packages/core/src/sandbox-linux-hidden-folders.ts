@@ -166,6 +166,10 @@ function identityOf(target: string): string | undefined {
 /** Where this process found each store it was asked to hide: every real path, with the inode of the folder that held it. */
 const seenStores = new Map<string, Map<string, string | undefined>>();
 
+/** Every real path this process found the credential store at. */
+export function linuxStorePlaces(store: string): Iterable<string> {
+  return seenStores.get(store)?.keys() ?? [];
+}
 /**
  * The paths to hide for a credential store: the store itself, and every place an earlier command found it at while something is
  * still there. None when it is not there, or a folder of another user keeps it from this one. `refusal` when it is nowhere and the folder an earlier command found it in is gone or is another one now;

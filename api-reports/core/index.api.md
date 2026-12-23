@@ -85981,6 +85981,11 @@ export interface SandboxMountNamespaceReport {
     readonly groupIsolation?: "helpers" | "refused-groups" | "exposed-groups" | "no-risky-groups";
     // (undocumented)
     readonly hiddenPaths: readonly string[];
+    readonly linkedStores?: {
+        readonly file: string;
+        readonly unlinked: readonly string[];
+        readonly problem?: string;
+    };
     // (undocumented)
     readonly readOnlyPaths: readonly string[];
     // (undocumented)
