@@ -116,6 +116,8 @@ describe("background shell jobs in the full-screen chat", () => {
     home = await mkdtemp(path.join(tmpdir(), "omega-chat-jobs-home-"));
     vi.stubEnv("OMEGA_HOME", home);
     vi.stubEnv("OMEGA_BRAIN_DIR", path.join(home, "brain"));
+    // A confined shell has process ids of its own on Linux, and these tests look for the ids it prints.
+    vi.stubEnv("OMEGA_SHELL_CONFINEMENT", "off");
   });
   afterEach(async () => {
     for (const controller of open.splice(0)) await (controller.shutdown?.() ?? controller.stop());
@@ -335,6 +337,26 @@ describe("background shell jobs in the full-screen chat", () => {
     },
     60_000,
   );
+
+  it("shutdown ends a job that ignores SIGTERM also where the host confines the shell", async () => {
+    vi.stubEnv("OMEGA_SHELL_CONFINEMENT", "auto");
+    const { controller, turn, rows } = await chat();
+    const file = path.join(workspace, "beat.txt");
+    const command = `trap '' TERM; while :; do echo beat >> ${file}; sleep 0.2; done`;
+    await turn("start it", { name: "shell", arguments: { command, background: true } });
+    const size = () => (existsSync(file) ? readFileSync(file).length : 0);
+    await vi.waitFor(
+      () => {
+        expect(size()).toBeGreaterThan(10);
+      },
+      { timeout: 10_000 },
+    );
+    expect(rows()).toMatchObject([{ status: "running" }]);
+    await controller.shutdown!();
+    const after = size();
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(size()).toBe(after);
+  }, 60_000);
 
   it.each(["stop", "shutdown"] as const)(
     "%s ends what a finished job left running",

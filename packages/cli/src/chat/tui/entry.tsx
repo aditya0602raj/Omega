@@ -965,7 +965,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   } finally {
     prepared.disposeRejectionHandler();
     prepared.lifecycle.exitProcess(exitCode);
-  }
+  } if (pendingChatRelaunch() !== undefined) await awaitBounded(prepared.lifecycle.shutdown(), RELAUNCH_SHUTDOWN_TIMEOUT_MS); // the caller starts the next chat as soon as this returns
   return exitCode;
 }
 
