@@ -6,7 +6,7 @@
  * raw URLs, environment values, API keys/tokens, MCP URLs, emails, or usernames.
  */
 import { ownField, regExpTest } from "../own-fields.js";
-import { isCrashMessage, isCrashStack, KNOWN_ERROR_NAMES } from "./crash-frames.js"; import { acceptTelemetryValue, builtText, FINGERPRINT, KNOWN_CHAT_COMMANDS, KNOWN_PROVIDERS, KNOWN_TERMINALS, KNOWN_TOOLS, listOf, LOCALE_TAG, MODEL_ID, NUMBER, oneOf, RELEASE_VERSION, shape, TELEMETRY_UUID, type TelemetryValueKind, YES_NO } from "./value-kinds.js";
+import { isOwnStreamGone } from "./crash-hook.js"; import { isCrashMessage, isCrashStack, KNOWN_ERROR_NAMES } from "./crash-frames.js"; import { acceptTelemetryValue, builtText, FINGERPRINT, KNOWN_CHAT_COMMANDS, KNOWN_PROVIDERS, KNOWN_TERMINALS, KNOWN_TOOLS, listOf, LOCALE_TAG, MODEL_ID, NUMBER, oneOf, RELEASE_VERSION, shape, TELEMETRY_UUID, type TelemetryValueKind, YES_NO } from "./value-kinds.js";
 export type TelemetryEventName =
   | "cli_invoked"
   | "tui_session_started"
@@ -29,7 +29,7 @@ export type TelemetryEventName =
   | "cli_doctor_failed"
   | "tui_error_rendered"
   | "tui_crash"
-  | "cli_crash"
+  | "cli_crash" | "tui_unhandled_rejection"
   | "cli_startup_failed";
 
 export type TelemetryPrimitive = string | number | boolean | readonly string[];
@@ -145,9 +145,10 @@ export const EVENT_PROPERTY_ALLOWLIST: Readonly<Record<TelemetryEventName, reado
       "crash_fingerprint",
       "subcommand",
       "signal",
-      "surface",
+      "surface", "start",
       "breadcrumbs",
     ],
+    tui_unhandled_rejection: ["error_name", "error_message", "stack_trace", "error_fingerprint", "surface", "start"],
     cli_startup_failed: ["stage", "error_name", "error_category", "crash_fingerprint"],
   });
 
@@ -360,7 +361,6 @@ const EXPECTED_CLI_ERRNO_CODES: ReadonlySet<string> = new Set([
   "ENOTFOUND",
   "EAI_AGAIN",
   "ETIMEDOUT",
-  "EPIPE",
   "EADDRINUSE",
 ]);
 
@@ -407,6 +407,8 @@ export function isExpectedCliUserError(error: unknown): boolean {
     if (rawCode === "OMEGA_CLI_USAGE" || EXPECTED_CLI_ERRNO_CODES.has(rawCode)) {
       return true;
     }
+    // Expected when Omega's own terminal or pipe is gone; the same code from a child process or a socket is a fault.
+    if (rawCode === "EPIPE" || rawCode === "EIO") return isOwnStreamGone(error);
   }
   if (rawName === "OmegaCliUsageError" || rawName === "UnknownProviderNameError") {
     return true;
@@ -560,6 +562,8 @@ export const TELEMETRY_PROPERTY_KINDS: ReadonlyMap<string, TelemetryValueKind> =
   ["error_message", builtText(isCrashMessage)],
   ["stack_trace", builtText(isCrashStack)],
   ["crash_fingerprint", shape(FINGERPRINT)],
+  ["error_fingerprint", shape(FINGERPRINT)],
+  ["start", oneOf(["fast", "standard"])],
   ["signal", oneOf(["uncaughtException", "unhandledRejection", "unhandledError"])],
   ["breadcrumbs", listOf(Object.keys(EVENT_PROPERTY_ALLOWLIST), 10)],
   ["stage", oneOf(NOTHING_SENDS_IT)],

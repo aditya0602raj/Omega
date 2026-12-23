@@ -6,7 +6,7 @@ import { stopStartupProgress } from "../../startup-progress.js";
 import { createElement } from "react";
 import { ChatApp, type ChatAppProps } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
-import { getTelemetryClient } from "../../telemetry/index.js";
+import { getTelemetryClient, reportUnhandledRejection } from "../../telemetry/index.js";
 import { formatTuiRenderCrash } from "./turn-error-copy.js";
 import {
   createLiveTuiController,
@@ -496,9 +496,9 @@ interface TuiRejectionProcess {
  */
 export function installTuiUnhandledRejectionHandler(
   processRef: TuiRejectionProcess = process,
-  write: (line: string) => void = (line) => { process.stderr.write(line); },
+  write: (line: string) => void = (line) => { process.stderr.write(line); }, report: (reason: unknown) => void = reportUnhandledRejection,
 ): () => void {
-  const listener = (reason: unknown): void => {
+  const listener = (reason: unknown): void => { report(reason);
     try {
       write(`${formatTuiRenderCrash(reason)}\n`);
     } catch {

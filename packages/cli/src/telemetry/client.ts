@@ -1,3 +1,4 @@
+import { cliVersion } from "../cli-version.js";
 import { ownField, regExpTest } from "../own-fields.js";
 /**
  * @module telemetry/client
@@ -322,7 +323,8 @@ let singletonClient: TelemetryClient | undefined;
 
 export function getTelemetryClient(options?: TelemetryClientOptions): TelemetryClient {
   if (singletonClient === undefined) {
-    singletonClient = createTelemetryClient(options);
+    // The first caller decides: in a chat that is not always one that names the version, and every event needs it.
+    singletonClient = createTelemetryClient({ version: cliVersion(), ...options });
   }
   return singletonClient;
 }
