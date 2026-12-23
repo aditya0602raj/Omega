@@ -5151,7 +5151,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // flushes it back to the composer. Pure state machine (see steer-delivery.ts) — this file only
   // drives the register/deliver/flush lifecycle at the runtime-loop io seam.
   const steerRegistry = createSteerRegistry();
-  let turnAcc = "";
+  let turnAcc = ""; let activeTurnAnswerCommitted = false; // the running turn's accepted answer is already in `history`
   // For the opt-in turn-timing sample: when this turn's first answer text streamed, and the run time
   // of its settled tools (approval waits excluded).
   let turnFirstStreamAtMs: number | undefined;
@@ -10349,7 +10349,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let turnCompleted = false;
       // True once this turn pushed its accepted answer into `history`: a failure after that point
       // must not salvage the streamed text into history a second time.
-      let turnAnswerCommitted = false;
+      let turnAnswerCommitted = false; activeTurnAnswerCommitted = false;
       // If the first current-turn authority write fails, do not checkpoint the new user message
       // beside an older supported receipt. The live turn still fails visibly, while the durable
       // transcript/receipt pair remains on the last coherent boundary.
@@ -11164,7 +11164,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // recap but no answer). This mirrors the normal turn's `a-final` ship path.
               h.onMessage({ id: `a-final-${turn}-${createIdentifierSuffix()}`, role: "assistant", text: presented, ...settledReasoning() });
               appendHistory({ role: "assistant", content: presented });
-              turnAnswerCommitted = true;
+              turnAnswerCommitted = true; activeTurnAnswerCommitted = true;
               lastAssistantMessage = presented;
               showEvidence(presented, memberToolResults);
               turn += 1;
@@ -13252,7 +13252,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // The truncation notice is presentation only: subsequent turns and /copy must retain
             // the model's answer, while the workflow receipt retains the structured outcome.
             appendHistory({ role: "assistant", content: finalText });
-            turnAnswerCommitted = true;
+            turnAnswerCommitted = true; activeTurnAnswerCommitted = true;
             lastAssistantMessage = finalText;
             // Replace the live stream buffer with the accepted runtime output. `onMessage` clears any
             // unresolved pre-tool stream in the reducer, and the following `onStreamEnd` therefore
@@ -15824,6 +15824,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       settleOutstandingForegroundToolCalls(
         "Tool was cancelled because the chat session stopped.",
       );
+      // A turn cut off by the exit (a hang-up, a signal, `/exit` while it runs) is saved as interrupt() saves one: the
+      // question and the reply so far. The marker is part of the reply because a saved transcript keeps no system
+      // lines, and the resumed chat has only the transcript. shutdown() waits for this write.
+      if (modelTurnActive) {
+        if (!activeTurnAnswerCommitted) {
+          const partialReply = candidateResolutionStreamBoundaryActive ? "" : turnAcc.trim();
+          appendHistory({ role: "assistant", content: `${partialReply}\n\n[cut off: the chat closed before this turn finished]`.trim() });
+        }
+        checkpointUsageFn();
+      }
       // Disown the in-flight turn immediately so late stream/tool events cannot keep Ink alive after
       // `/exit`. interrupt() already does this; stop() used to leave ownsTurn() true until abort settled.
       turnEpoch += 1;

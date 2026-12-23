@@ -1,4 +1,4 @@
-import { useComposerDraft, type ComposerDraft } from "./composer-draft.js";
+import { joinDrafts, useComposerDraft, type ComposerDraft } from "./composer-draft.js";
 import { fileComposerDraftStore, memoryComposerDraftStore, type ComposerDraftStore } from "./composer-draft-store.js";
 import { getProviderCredential } from "../../auth/keyring.js";
 import { resolveVendorArgument, unknownVendorMessage } from "../../connect/vendor-argument.js";
@@ -680,54 +680,54 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   }
   const { exit } = useApp();
   const { stdout, write: writeAroundFrame, holdFrames } = useStdout();
-  // Resize-aware width: seed from the launch width, then track the terminal's `resize` events so the live chat
+  // Resize-aware size: seed from the launch size, then track the terminal's `resize` events so the live chat
   // area (composer, status bar, overlays, streaming region) reflows when the window changes — Ink doesn't re-read
   // `stdout.columns` for us on resize. A fixed `columns` prop (tests) wins and skips the subscription.
-  const [termCols, setTermCols] = useState(() => columns ?? stdout?.columns ?? 80);
-  const [termRows, setTermRows] = useState(() => rowsProp ?? stdout?.rows ?? 24);
+  //
+  // Both numbers live in one state: two updates could commit a frame with the new width and the old
+  // height, and Ink clears the screen and the scrollback when a frame fills the terminal.
+  const [termSize, setTermSize] = useState(() => ({ cols: stdout?.columns ?? 80, rows: stdout?.rows ?? 24 }));
   const prevLiveColsRef = useRef(columns ?? stdout?.columns ?? 80);
-  const firstRunCardActiveRef = useRef(false);
+  const bannerColsRef = useRef(columns ?? stdout?.columns ?? 80); // the width the transcript was last started at
   useEffect(() => {
     if ((columns !== undefined && rowsProp !== undefined) || stdout === undefined) return; // fixed size (tests) → no live tracking
-    const onPreResize = (): void => {
-      const nextCols = stdout.columns ?? 80;
-      const prevCols = prevLiveColsRef.current;
-      prevLiveColsRef.current = nextCols;
-      // When the terminal narrows in scrollback mode, the 3 full-width composer border/body lines wrap into
-      // extra physical rows that Ink's `log.clear()` (using pre-reflow lineCount) cannot reach, leaving ghost
-      // composer fragments behind. Erase only those extra reflow rows before Ink runs `log.clear()`, never
-      // emitting ESC[3J so scrollback stays completely intact.
-      if (!fullscreen && stdout.isTTY && nextCols > 0 && prevCols > nextCols) {
-        const activeRows = firstRunCardActiveRef.current ? 20 : 3;
-        const extraRows = Math.min(
-          (Math.ceil(prevCols / nextCols) - 1) * activeRows,
-          Math.max(0, (stdout.rows ?? 24) - 2),
+    // Ink's own resize listener runs first: it erases the old frame, exactly the rows it takes after the
+    // terminal re-wrapped it (patches/ink@6.8.0.patch, `resized`), and paints nothing until this size is
+    // committed. So this listener only has to say what the new size is.
+    const onResize = (): void => {
+      const next = { cols: stdout.columns ?? 80, rows: stdout.rows ?? 24 };
+      const previous = prevLiveColsRef.current;
+      prevLiveColsRef.current = next.cols;
+      // BUG-019: a Welcome Banner printed on a very narrow terminal (<64 cols) stays truncated/borderless
+      // after the window grows. Start a new screen and bump transcriptKey so the banner renders cleanly at
+      // the new width. The rows on screen are scrolled into the scrollback first: ESC[2J alone would drop
+      // the shell's own rows that are still showing, and ESC[3J is never sent.
+      const newScreen =
+        !fullscreen &&
+        stdout.isTTY === true &&
+        bannerNeedsReprint(
+          { printed: bannerColsRef.current, previous, next: next.cols },
+          terminalOnResize(env ?? process.env) === "cuts",
         );
-        if (extraRows > 0) {
-          stdout.write(`\r\x1b[2K${"\x1b[1A\x1b[2K".repeat(extraRows)}`);
-        }
+      if (newScreen) {
+        stdout.write(`\x1b[${next.rows};1H${"\n".repeat(next.rows)}\x1b[H`);
       }
-      // BUG-019: Recovering from a very narrow shrink (<64 cols, e.g. 40x14 -> 100x30) leaves the
-      // static Welcome Banner permanently truncated/borderless on the visible screen. Redraw the
-      // visible viewport (ESC[2J ESC[H — NEVER ESC[3J so scrollback stays intact) and bump
-      // transcriptKey so the banner renders cleanly at the new width.
-      if (!fullscreen && stdout.isTTY === true && prevCols > 0 && prevCols < 64 && nextCols >= 64) {
-        stdout.write("\x1b[2J\x1b[H");
+      setTermSize((size) =>
+        size.cols === next.cols && size.rows === next.rows ? size : next,
+      );
+      if (newScreen) {
         setTranscriptKey((k) => k + 1);
       }
     };
-    const onResize = (): void => { setTermCols(stdout.columns ?? 80); setTermRows(stdout.rows ?? 24); };
-    onResize(); // sync once in case the size changed before this mounted
     prevLiveColsRef.current = stdout.columns ?? 80;
-    stdout.prependListener("resize", onPreResize);
+    onResize(); // sync once in case the size changed before this mounted
     stdout.on("resize", onResize);
     return () => {
-      stdout.off("resize", onPreResize);
       stdout.off("resize", onResize);
     };
   }, [columns, rowsProp, stdout, fullscreen]);
-  const cols = columns ?? termCols;
-  const rows = rowsProp ?? termRows;
+  const cols = columns ?? termSize.cols;
+  const rows = rowsProp ?? termSize.rows;
   // F16 — the live streaming block's row budget, derived from the measured layout of everything else in
   // Ink's repainting region, plus a hard Yoga cap on that region in scrollback mode (see
   // use-live-block-budget.ts). Applies in every mode, verbose included.
@@ -784,11 +784,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   if (persistedDraftRef.current === undefined) {
     persistedDraftRef.current = draftStore.load(draftSessionId);
   }
+  // Text typed before this chat was on screen joins a saved draft; it never replaces it or gets lost.
+  const openingDraft = joinDrafts(persistedDraftRef.current, { text: initialDraft ?? "", pastes: [] });
   const composerDraft = useComposerDraft({
     subscribeToPaint: false,
-    ...(persistedDraftRef.current !== undefined
-      ? { initialDraft: persistedDraftRef.current }
-      : initialDraft !== undefined ? { initialText: initialDraft } : {}),
+    initialDraft: openingDraft,
     onDraftChange: (draft) => draftStore.save(draftSessionIdRef.current, draft),
   });
   const syncDraftSession = (sessionId: string): void => {
@@ -796,16 +796,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (sessionId === previous) return;
     const current = composerDraft.snapshot();
     const hasDraft = current.text.length > 0 || current.held !== undefined || current.boundary !== undefined || current.pastes.length > 0;
+    draftSessionIdRef.current = sessionId; // first: a draft restored below is saved for this session, not for the old one
+    const saved = draftStore.load(sessionId);
     if (hasDraft) {
-      draftStore.save(sessionId, current);
+      const all = joinDrafts(saved, current);
+      if (all !== current) returnText(() => composerDraft.restore(all));
+      draftStore.save(sessionId, all);
       draftStore.clear(previous);
-    } else {
-      const restored = draftStore.load(sessionId);
-      if (restored !== undefined) composerDraft.restore(restored);
-    }
-    draftSessionIdRef.current = sessionId;
+    } else if (saved !== undefined) composerDraft.restore(saved);
   };
-  const setInput = composerDraft.replace;
+  const setInput = composerDraft.replace; const outgoingKeys = useOutgoingKeyCheck();
   const liveInput = composerDraft.read;
   const liveStreamStoreRef = useRef<LiveStreamStore | undefined>(undefined);
   if (liveStreamStoreRef.current === undefined) {
@@ -1254,7 +1254,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [resourceManagerOpen, setResourceManagerOpen] = useState(false);
   const [resourceManagerTabs, setResourceManagerTabs] = useState<readonly ResourceManagerTab[]>([]);
   // Bumped to remount the transcript's <Static> (clear / resume reload, SE1b).
-  const [transcriptKey, setTranscriptKey] = useState(0);
+  const [transcriptKey, setTranscriptKey] = useState(0); useEffect(() => { bannerColsRef.current = columns ?? stdout?.columns ?? 80; }, [transcriptKey]);
   // Clear the screen + scrollback so /clear and resume redraw fresh; full-screen has Ink repaint its whole frame instead.
   const ESC = String.fromCharCode(27);
   const clearScreen = (): void => { if (fullscreen) writeAroundFrame(""); else stdout?.write(ESC + "[2J" + ESC + "[3J" + ESC + "[H"); };
@@ -2146,10 +2146,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         consumedInitialSubmitsRef.current = true;
         queueMicrotask(() => {
           if (unmounted) return; const held = liveInput(); // text not sent yet: each submit empties the message box
-          returnText(() => {
+          returnText(() => { const back: string[] = []; // a message with a key in it is not sent: it goes back into the box, where the next submit would drop it
             for (const item of initialSubmits) {
-              submitRef.current(item.text, item.options);
-            }
+              submitRef.current(item.text, item.options); if (liveInput().length > 0) { back.push(liveInput()); composerDraft.restore({ text: "", pastes: composerDraft.pastes() }); }
+            } if (back.length > 0) setInput(back.join("\n"));
           }); if (held.length > 0) queueMicrotask(() => returnText(() => setInput([liveInput(), held].filter((part) => part.length > 0).join("\n")))); // after what a `/stop` among them puts back
         });
       }
@@ -2509,8 +2509,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
-  // state — an open overlay, a wedged overlay, or a running turn included.
-  firstRunCardActiveRef.current = (state.onboarding && slashQuestion === undefined) || (trustCeremonyOpen && trustCeremony !== undefined);
+  // state — an open overlay, a wedged overlay, or
+  // a running turn included.
   const [ctrlCExitHint, setCtrlCExitHint] = useState(false);
   const ctrlCExitHintTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const disarmCtrlCExitRef = useRef<() => void>(() => undefined);
@@ -3264,14 +3264,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // footer was promising `⌃S steer now`. The disposition is the shared policy the footer reads.
       const draft = liveInput();
       const queued = draft.trim().length === 0 ? turnQueue.popLast({ messagesOnly: true }) : undefined;
-      const display = draft.trim().length > 0 ? draft : queued;
-      if (display === undefined || display.trim().length === 0) {
+      const display = maskOutgoingKeys(draft.trim().length > 0 ? draft : queued ?? "");
+      if (display.trim().length === 0) {
         dispatch({ type: "system", text: formatSteerEmptyNotice() });
         return;
       }
       const payload = draft.trim().length > 0
         ? expandPastePlaceholders(draft, composerDraft.pastes()).text
-        : display;
+        : queued ?? display; if (queued === undefined && outgoingKeys.holds(payload)) { dispatch({ type: "system", text: OUTGOING_KEY_HELD_LINE }); return; }
       const disposition = resolveSteerDisposition({
         busy: state.status.busy,
         modelTurnSteerable: steerController.canSteerNow?.() ?? true,
@@ -3493,9 +3493,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       pendingMcpBridgeRef.current = undefined;
       dispatch({ type: "system", text: `(bridge offer dismissed — /mcp reconnect ${offer.name} bridges "${offer.name}" later)` });
     }
-    if (line.length === 0) {
-      return;
-    }
+    if (line.length === 0) return;
+    const wholeMessage = expandPastePlaceholders(line, composerDraft.pastes()).text; // a key pasted by mistake is asked about first
+    if (lineReachesModel(line, options.asMessage === true) && outgoingKeys.holds(wholeMessage)) { setMessageDraft(submittedDraft); setInput(submittedDraft); dispatch({ type: "system", text: OUTGOING_KEY_HELD_LINE }); return; }
     // W1-13 — swap the composer's atomic paste tokens back to their real payloads: what RUNS and
     // what the durable history REMEMBERS is the full paste (so the token's "sent in full" is true and
     // recall works across sessions); the transcript echo and this session's ↑ keep the short token so
@@ -3511,7 +3511,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       const queued = turnQueue.add(payload, echo, options);
       if (!queued.accepted) dispatch({ type: "system", text: formatTuiTurnQueueAddRefusal(queued) });
     };
-    const sendAsMessage = (echo: string, payload: string): void => {
+    const sendAsMessage = (typed: string, payload: string, echo = maskOutgoingKeys(typed)): void => {
       // The ref knows about a busy period before it is painted: the start of the session, or a turn that
       // began just now.
       if (state.status.busy || controllerBusyRef.current) { queueMessage(echo, payload); return; }
@@ -6336,7 +6336,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   active-turn queue (the ids are the ones /queue manages). */}
               {queuedItems.slice(0, 4).map((q, i) => (
                 <Text key={q.id} color={theme.muted}>
-                  ⏳ {i + 1}. {q.preview.length > Math.max(24, cols - 10) ? q.preview.slice(0, Math.max(21, cols - 13)) + "…" : q.preview}
+                  ⏳ {i + 1}. {((preview) => preview.length > Math.max(24, cols - 10) ? preview.slice(0, Math.max(21, cols - 13)) + "…" : preview)(maskOutgoingKeys(q.preview))}
                 </Text>
               ))}
               <Text color={theme.muted}>   {formatQueuePreviewFooter(queuedItems.length, Math.min(4, queuedItems.length), steerController?.canSteerNow?.() ?? true)}</Text>
@@ -6474,6 +6474,8 @@ import { BackgroundTray } from "./components/BackgroundTray.js";
 import { useLiveActivity } from "./use-live-activity.js";
 import { useChatOnlyNote } from "./use-chat-only-note.js";
 import { createTrustEnterHold } from "./trust-enter-hold.js";
+import { bannerNeedsReprint, terminalOnResize } from "./terminal-rewrap.js";
+import { OUTGOING_KEY_HELD_LINE, lineReachesModel, maskOutgoingKeys, useOutgoingKeyCheck } from "./outgoing-key-check.js";
 
 /** `/model refresh` or `/models refresh`: the picker query is the one word `refresh` (any case). */
 function isModelListRefreshQuery(query: string | undefined): boolean {

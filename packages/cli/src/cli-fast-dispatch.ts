@@ -12,7 +12,7 @@
  *    `OMEGA_ALLOW_INTRINSIC_MUTATION` is set (checked by `index.ts` before importing this module).
  */
 
-import { installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
+import { handleStderrError, handleStdoutError } from "./closed-stdio.js";
 
 const OVERRIDE_KEYS = [
   "constructor",
@@ -126,12 +126,8 @@ let closedStdioHandled = false;
 function handleClosedStdio(): void {
   if (closedStdioHandled) return;
   closedStdioHandled = true;
-  installBrokenPipeHandlers([process.stdout]);
-  process.stderr.on("error", (error: NodeJS.ErrnoException) => {
-    if (!isReaderGone(error)) {
-      throw error;
-    }
-  });
+  process.stdout.on("error", handleStdoutError);
+  process.stderr.on("error", handleStderrError);
 }
 
 /**

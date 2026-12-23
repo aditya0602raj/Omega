@@ -307,7 +307,7 @@ export interface TerminalInputGuard {
 
 export function createTerminalInputGuard(options: TerminalInputGuardOptions): TerminalInputGuard {
   const now = options.now ?? (() => Date.now());
-  const replies = createTerminalReplyFilter({ now });
+  const replies = createTerminalReplyFilter({ now, ...(options.onAttributes !== undefined ? { onAttributes: options.onAttributes } : {}) });
   let pasting = false;
   let lastEventAt = 0;
   let lastCtrlCAt = options.firstCtrlCAt;
@@ -602,6 +602,8 @@ export interface TerminalInputGuardOptions {
    * splits it into Esc then `ch`. Omitted: every chord is live (the event passes as before).
    */
   readonly metaChordIsLive?: (ch: string) => boolean;
+  /** The terminal's answer to a device attributes query. It is never delivered as a key (rule 5). */
+  readonly onAttributes?: (reply: string) => void;
 }
 
 /**

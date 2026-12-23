@@ -19,7 +19,7 @@
  */
 import "./quiet-sqlite-warning.js";
 import "./startup-progress.js";
-import { installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
+import { handleStderrError, handleStdoutError } from "./closed-stdio.js"; // imports nothing, as startup-progress does
 import { paintStartupProgress } from "./startup-progress.js";
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
@@ -221,15 +221,8 @@ if (!SKIP_CLI_MAIN && isMainModule()) {
 // any of its writes can fail (a stream reports a write error on a later tick). Terminals report the same disconnect
 // as EIO.
 if (isMainModule()) {
-  installBrokenPipeHandlers([process.stdout]);
-  // stderr carries diagnostics, not the command's result. When its reader is gone (a parent that closed the pipe),
-  // the command still finishes and exits with its own code; Node crashed on the unhandled `write EPIPE` instead and
-  // exited 1. Later writes to the closed stream report nothing. Any other stream error still throws.
-  process.stderr.on("error", (error: NodeJS.ErrnoException) => {
-    if (!isReaderGone(error)) {
-      throw error;
-    }
-  });
+  process.stdout.on("error", handleStdoutError); // the rules for each stream: closed-stdio.ts
+  process.stderr.on("error", handleStderrError);
 }
 
 /**

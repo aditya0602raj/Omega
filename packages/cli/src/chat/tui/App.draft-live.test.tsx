@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
+import { joinDrafts } from "./composer-draft.js";
+import { memoryComposerDraftStore } from "./composer-draft-store.js";
 import { createTuiTurnQueue, type TuiTurnQueue } from "./turn-queue.js";
 import {
   createSteerRegistry,
@@ -282,5 +284,75 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
 
     await vi.waitFor(() => expect(opened.length).toBe(1));
     expect(opened[0]).toBe("fix the flaky test");
+  });
+});
+
+describe("the draft a chat opens with", () => {
+  it.each([
+    { saved: "a saved draft", typed: undefined, box: "a saved draft" },
+    { saved: "", typed: "typed while it started", box: "typed while it started" },
+    {
+      saved: "a saved draft",
+      typed: "typed while it started",
+      box: "a saved draft\ntyped while it started",
+    },
+  ])(
+    "holds the saved draft ($saved) and the text typed before the chat was on screen ($typed)",
+    async ({ saved, typed, box }) => {
+      const store = memoryComposerDraftStore(new Map([["tui-session", { text: saved, pastes: [] }]]));
+      const controller = createSteeringController(createTuiTurnQueue());
+      const ui = render(
+        <ChatApp
+          controller={controller}
+          initialStatus={STATUS}
+          columns={100}
+          composerDraftStore={store}
+          {...(typed !== undefined ? { initialDraft: typed } : {})}
+        />,
+      );
+      await settle();
+      expect(composerDraft(ui.lastFrame() ?? "")).toBe(box);
+    },
+  );
+
+  it.each([
+    { typed: undefined, box: "a saved draft" },
+    { typed: "typed while it started", box: "a saved draft\ntyped while it started" },
+  ])(
+    "holds both when the saved draft belongs to a session that opens later ($typed)",
+    async ({ typed, box }) => {
+      const store = memoryComposerDraftStore(
+        new Map([["resumed", { text: "a saved draft", pastes: [] }]]),
+      );
+      const controller = createSteeringController(createTuiTurnQueue());
+      const start = controller.start.bind(controller);
+      controller.start = (handlers) => {
+        setTimeout(() => handlers.onSessionId?.("resumed"), 50);
+        return start(handlers);
+      };
+      const ui = render(
+        <ChatApp
+          controller={controller}
+          initialStatus={STATUS}
+          columns={100}
+          composerDraftStore={store}
+          {...(typed !== undefined ? { initialDraft: typed } : {})}
+        />,
+      );
+      await settle();
+      expect(composerDraft(ui.lastFrame() ?? "")).toBe(box);
+      expect(store.load("resumed")?.text).toBe(box);
+      expect(store.load("tui-session")).toBeUndefined();
+    },
+  );
+
+  it("keeps a command typed while the chat starts a command, and does not double a draft saved twice", () => {
+    const saved = { text: "a saved draft", pastes: [] };
+    expect(joinDrafts(saved, { text: "/help", pastes: [] })).toEqual({
+      text: "/help",
+      held: "a saved draft",
+      pastes: [],
+    });
+    expect(joinDrafts(saved, { text: "a saved draft", pastes: [] })).toBe(saved);
   });
 });

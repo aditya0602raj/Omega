@@ -16,6 +16,7 @@ import { Branding } from "./components/Branding.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
 import { StatusBar } from "./components/StatusBar.js";
 import { TipsBar } from "./components/TipsBar.js";
+import { heldTyping } from "./early-typing.js";
 import { DEFAULT_MOTION_LEVEL, type MotionLevel } from "./motion.js";
 import {
   DEFAULT_TUI_THEME_NAME,
@@ -418,6 +419,7 @@ function BootableChatRoot({
   };
   const inputGuard = useTerminalInputGuard({
     isActive: prepared === undefined,
+    asksTerminal: false, // the chat asks, with its own guard
     exitWindowMs: 1500,
     takesText: () => hydrationFailure === undefined,
     onExit: () => {
@@ -456,12 +458,21 @@ function BootableChatRoot({
     const CrashBoundary = prepared.CrashBoundaryComponent;
     const draftAtSwap = composerDraft.read();
     const submitsAtSwap = queuedRef.current;
+    // The chat opens on the trust card or on setup: as on the other launch path (early-typing.ts), what was sent before
+    // the card was on screen waits in the message box instead of going out when the card is answered.
+    const cardOpens =
+      prepared.appProps.trustCeremony !== undefined || prepared.appProps.onboarding === true;
+    const typed = cardOpens
+      ? heldTyping(submitsAtSwap.map((submit) => submit.text), draftAtSwap)
+      : {
+          ...(draftAtSwap.length > 0 ? { initialDraft: draftAtSwap } : {}),
+          ...(submitsAtSwap.length > 0 ? { initialSubmits: submitsAtSwap } : {}),
+        };
     return (
       <CrashBoundary onCrash={prepared.exitOnCrash}>
         <ChatAppComp
           {...prepared.appProps}
-          {...(draftAtSwap.length > 0 ? { initialDraft: draftAtSwap } : {})}
-          {...(submitsAtSwap.length > 0 ? { initialSubmits: submitsAtSwap } : {})}
+          {...typed}
           {...(lastCtrlCRef.current > 0 ? { firstCtrlCAt: lastCtrlCRef.current } : {})}
         />
       </CrashBoundary>
@@ -631,9 +642,11 @@ export async function tryRunFastChatTui(
     }
   };
 
-  const onSig = (): void => {
+  // Runs before the chat's own listener (installTuiLifecycleCleanup in entry.tsx), and the first exit code given is the
+  // one that counts: it is the signal's own, not the 0 of `/exit`.
+  const onSig = (signal: "SIGINT" | "SIGTERM"): void => {
     if (preparedRef !== undefined) {
-      preparedRef.lifecycle.exitProcess(0);
+      preparedRef.lifecycle.exitProcess(signal === "SIGTERM" ? 143 : 130);
       return;
     }
     abortEarly();
@@ -671,7 +684,7 @@ export async function tryRunFastChatTui(
     process.removeListener("SIGTERM", onSig);
     if (preparedRef !== undefined) {
       preparedRef.disposeRejectionHandler();
-      preparedRef.lifecycle.exitProcess(exitCode);
+      exitCode = preparedRef.lifecycle.exitProcess(exitCode);
     } else if (abortedEarly && altScreen) {
       try {
         out.write("\x1b[?1049l");
