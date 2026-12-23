@@ -244,6 +244,6 @@ function candidateWords(candidate: { id: string; name: string; capabilities: str
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskModelRequestForProvider, carryProviderRequestMask } from "./provider-secret-mask.js";
-import { capabilityPoints } from "./society-local-seats.js";
+import { capabilityPoints } from "./society-bid-scoring.js";
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";
