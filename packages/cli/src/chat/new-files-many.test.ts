@@ -33,11 +33,8 @@ vi.mock("./git-exec.js", async (importOriginal) => {
   };
 });
 
-const {
-  exportBackgroundWorktreePatch,
-  prepareBackgroundWorktree,
-  sweepStaleBackgroundWorktrees,
-} = await import("./background-worktrees.js");
+const { exportBackgroundWorktreePatch, prepareBackgroundWorktree, sweepStaleBackgroundWorktrees } =
+  await import("./background-worktrees.js");
 const { computeReviewDiff, parseReviewScope } = await import("./git-diff.js");
 const { createPromptWorkflowSlashCommands } = await import("./prompt-workflow-surface.js");
 
@@ -81,7 +78,9 @@ describe("a diff with many new files", () => {
   it("keeps the order of the files and says nothing when all are there", async () => {
     writeNew(repo, 200);
     const result = await uncommitted();
-    const numbers = [...(result.diff ?? "").matchAll(/^\+line of (\d+)$/gmu)].map((line) => +line[1]!);
+    const numbers = [...(result.diff ?? "").matchAll(/^\+line of (\d+)$/gmu)].map(
+      (line) => +line[1]!,
+    );
     expect(numbers).toEqual(Array.from({ length: 200 }, (_, index) => index + 1));
     expect(result.leftOut).toBeUndefined();
   });
@@ -131,7 +130,14 @@ describe("a diff with many new files", () => {
 
     beforeEach(() => {
       writeFileSync(path.join(repo, "a.txt"), "after\n");
-      for (const file of [".env", ".env.local", "sub/.env", "secrets/key.txt", "other.txt", "plain.txt"]) {
+      for (const file of [
+        ".env",
+        ".env.local",
+        "sub/.env",
+        "secrets/key.txt",
+        "other.txt",
+        "plain.txt",
+      ]) {
         mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
         writeFileSync(path.join(repo, file), "not for the model\n");
       }
@@ -147,7 +153,9 @@ describe("a diff with many new files", () => {
       expect(person.out).toContain(`  ${line}\n`);
       for (const { out, prompt } of [script, json, person]) {
         expect(prompt).toContain("+after");
-        expect(prompt).not.toMatch(/not for the model|not in this review|(?:plain|other)\.txt|\.env\.local|sub\//u);
+        expect(prompt).not.toMatch(
+          /not for the model|not in this review|(?:plain|other)\.txt|\.env\.local|sub\//u,
+        );
         expect(out).not.toContain("not for the model");
       }
       for (const { out } of [script, json]) expect(out).not.toContain("not in this review");
