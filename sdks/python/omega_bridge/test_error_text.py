@@ -1,0 +1,279 @@
+"""An exception's text for a caller or a log line: the class, the field and the expectation, never a value from the run.
+
+The unit rows call the shared masking. The child rows start the real bootstrap.py with its own log captured, once with a
+callable and once with a LangGraph graph that has a typed context. No model and no external network.
+Run with the langgraph-python fixture's Python: python test_error_text.py
+"""
+from __future__ import annotations
+
+import http.client
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from typing import Annotated, Literal, Union
+import unittest
+from unittest import mock
+
+BRIDGE = Path(__file__).resolve().parent
+sys.path.insert(0, str(BRIDGE.parent))
+from pydantic import BaseModel, Field, TypeAdapter, field_validator
+from typing_extensions import TypedDict
+from omega_bridge._error_text import HIDDEN, error_text, one_line, run_strings
+
+
+class Settings(TypedDict):
+    user_id: int
+    limit: int
+
+
+def refusal(schema, value):
+    try:
+        TypeAdapter(schema).validate_json(json.dumps(value), strict=True)
+    except Exception as error:
+        return error
+    raise AssertionError("the value was accepted")
+
+
+class ErrorText(unittest.TestCase):
+    def setUp(self):
+        environment = mock.patch.dict(os.environ, {"PATH": os.defpath}, clear=True)
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def text(self, error, **request):
+        return error_text(error, run_strings(request))
+
+    def test_a_refused_value_is_hidden_whatever_its_type_and_length(self):
+        for value in ("abc", "planted-" + "0123456789" * 9, "it's \"quoted\"\nand a line", 424242.5, [424242, "x"], {"deep": "abc"}, True):
+            context = {"user_id": 7, "limit": value}
+            text = self.text(refusal(Settings, context), context=context)
+            self.assertTrue(text.startswith("1 validation error for Settings limit Input should be a valid integer"), text)
+            self.assertTrue(text.endswith(f", input_value={HIDDEN}, input_type={type(value).__name__}]"), text)
+
+    def test_field_and_expectation_stay_readable_when_the_caller_sent_the_same_words(self):
+        class Turn(BaseModel):
+            user_id: str
+            role: Literal["user", "assistant"]
+        request = {"input": {"messages": [{"role": "user"}, {"role": "limit"}]}, "context": {"role": "assistant!"}}
+        self.assertEqual(self.text(refusal(Turn, {"role": "assistant!"}), **request),
+                         "2 validation errors for Turn user_id Field required [type=missing, input_value=[REDACTED], input_type=dict] "
+                         "role Input should be 'user' or 'assistant' [type=literal_error, input_value=[REDACTED], input_type=str]")
+
+    def test_a_message_that_repeats_the_value_is_hidden_or_left_out(self):
+        class Cat(BaseModel):
+            kind: Literal["cat"]
+
+        class Dog(BaseModel):
+            kind: Literal["dog"]
+        pet = {"kind": "owl"}
+        text = self.text(refusal(Annotated[Union[Cat, Dog], Field(discriminator="kind")], pet), input=pet)
+        self.assertNotIn("owl", text)
+        self.assertIn("[type=union_tag_invalid,", text)
+
+        class Region(BaseModel):
+            region: str
+
+            @field_validator("region")
+            @classmethod
+            def known(cls, value):
+                raise ValueError(f"no region {value}, use eu or us")
+        region = {"region": "planted-region"}
+        self.assertIn("region Value error, no region [REDACTED], use eu or us [type=value_error,", self.text(refusal(Region, region), input=region))
+
+    def test_a_refused_key_is_hidden(self):
+        text = self.text(refusal(dict[Literal["eu"], int], {"planted-key": 1}), input={})
+        self.assertNotIn("planted-key", text)
+        self.assertIn("Input should be 'eu'", text)
+
+    def test_validation_text_inside_another_exception_is_hidden_too(self):
+        value = "planted-" + "0123456789" * 9
+        context = {"user_id": 424242.5, "limit": value}
+        for wrapped in (RuntimeError(f"context refused: {refusal(Settings, context)}"),
+                        RuntimeError(" ".join(str(refusal(Settings, context)).split())),
+                        RuntimeError("cut: [type=int_type, input_value='planted-01234")):
+            text = self.text(wrapped, context=context)
+            self.assertNotIn("planted-0", text)
+            self.assertNotIn("424242", text)
+        self.assertIn("limit\n  Input should be a valid integer", self.text(RuntimeError(str(refusal(Settings, context))), context=context))
+
+    def test_a_value_is_found_as_an_error_prints_it(self):
+        for value in ("planted-line\nplanted-second", "planted-\"both\" 'quotes'", "planted-\u96ea", "planted's", "  planted-spaces\n", "planted\\slash"):
+            for printed in (value, repr(value), repr(f"a \"b\" 'c' {value}"), json.dumps(value), json.dumps(value, ensure_ascii=False), value.strip()):
+                text = one_line(self.text(ValueError(f"cannot use {printed}"), input={"items": [value]}))
+                self.assertNotIn("planted", text)
+                self.assertTrue(text.startswith("cannot use "))
+
+    def test_overlapping_values_are_hidden_together(self):
+        text = self.text(ValueError("cannot use id-planted-value now"), input=["id-pl", "planted-value"])
+        self.assertEqual(text, "cannot use [REDACTED] now")
+
+    def test_every_value_of_a_run_counts_and_its_ids_do_not(self):
+        fields = ("history", "previous", "serverAuthUser", "input", "resume", "context", "configurable")
+        request = {name: {"nested": ["planted-" + name]} for name in fields}
+        text = self.text(ValueError(" ".join("planted-" + name for name in fields) + " in thread-one"), threadId="thread-one", **request)
+        self.assertEqual(text, " ".join([HIDDEN] * len(fields)) + " in thread-one")
+
+    def test_the_fixed_words_of_a_chat_message_do_not_spoil_names(self):
+        request = {"input": {"messages": [{"role": "user", "content": [{"type": "text", "text": "planted"}]}]}}
+        self.assertEqual(self.text(KeyError("user_id"), **request), "'user_id'")
+        self.assertEqual(self.text(ValueError("no context for planted"), **request), "no context for [REDACTED]")
+
+    def test_an_error_without_a_text_has_none(self):
+        class Silent(Exception):
+            def __str__(self):
+                raise RuntimeError("no text")
+        self.assertEqual(self.text(ValueError()), "")
+        self.assertEqual(self.text(Silent()), "")
+
+
+PROJECT = '''
+import typing
+from typing_extensions import TypedDict
+
+
+def refuse(body):
+    token = body.pop("context")["token"]
+    raise ValueError(f"cannot use {token} here")
+
+
+def graphs():
+    from langgraph.graph import END, START, StateGraph
+    from langgraph.runtime import Runtime
+
+    class State(TypedDict, total=False):
+        value: object
+
+    class Settings(TypedDict):
+        token: str
+        limit: int
+
+    def step(state, runtime: Runtime):
+        if state.get("value"):
+            raise ValueError(f"cannot use {state['value']} here")
+        if len(runtime.context["token"]) > 1:
+            raise ValueError(f"cannot use {runtime.context['token']} " + '"here"')
+        return {"value": ""}
+
+    builder = StateGraph(State, context_schema=Settings)
+    builder.add_node("step", step)
+    builder.add_edge(START, "step")
+    builder.add_edge("step", END)
+    return builder.compile()
+
+
+agent = graphs()
+'''
+
+
+class Child(unittest.TestCase):
+    """The real child, its log in a file. (The fixtures' shared runtime_child.py sends the child's log to /dev/null.)"""
+
+    def run_child(self, bodies, *arguments, replay=None, state=False):
+        with tempfile.TemporaryDirectory(prefix="error-text-") as directory, tempfile.TemporaryFile() as log:
+            root = Path(directory).resolve()
+            (root / "project").mkdir()
+            (root / "data").mkdir(mode=0o700)
+            (root / "project/planted_project.py").write_text(PROJECT)
+            (root / "project/langgraph.json").write_text(json.dumps({"dependencies": ["."], "graphs": {"typed": "./planted_project.py:agent"}}))
+            with socket.socket() as reservation:
+                reservation.bind(("127.0.0.1", 0))
+                port = reservation.getsockname()[1]
+            token = secrets.token_urlsafe(32)
+            child = subprocess.Popen([sys.executable, "-I", "-B", str(BRIDGE / "bootstrap.py"), *arguments], cwd=root / "project",
+                                     stdin=subprocess.DEVNULL, stdout=log, stderr=log, env={
+                                         "PATH": os.defpath, "LANG": "C.UTF-8", "HOME": str(root), "LANGSMITH_TRACING": "false",
+                                         "OMEGA_BRIDGE_PORT": str(port), "OMEGA_BRIDGE_TOKEN": token, "OMEGA_BRIDGE_DATA": str(root / "data"),
+                                         "OMEGA_BRIDGE_PROTOCOL": "omega-bridge/1", "OMEGA_BRIDGE_SERDE_RESTRICTED": "0"})
+
+            def request(method, path, body=None):
+                connection = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+                try:
+                    connection.request(method, "/omega-bridge/v1/" + path, None if body is None else json.dumps(body),
+                                       {"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+                    response = connection.getresponse()
+                    return response.status, response.read().decode()
+                finally:
+                    connection.close()
+            try:
+                deadline = time.monotonic() + 30
+                while True:
+                    try:
+                        if request("GET", "health")[0] == 200:
+                            break
+                    except OSError:
+                        pass
+                    if child.poll() is not None or time.monotonic() > deadline:
+                        log.seek(0)
+                        raise RuntimeError("the child did not start: " + log.read().decode()[-2000:])
+                    time.sleep(0.05)
+                answers = [request("POST", "runs", {
+                    "runId": f"run-{index}", "entryId": "typed" if not arguments else "agent", "threadId": "stable", "input": {}, "previous": None,
+                    "history": [], "resume": None, "traceparent": "", "contentLane": True, **body}) for index, body in enumerate(bodies)]
+                if state:
+                    answers.append(request("POST", "threads/stable/history", {"entryId": "typed", "limit": 10, "snapshot": True}))
+                if replay is not None:
+                    rows = json.loads(request("POST", "threads/stable/history", {"entryId": "typed", "limit": 10})[1])["checkpoints"]
+                    checkpoint = next(row["checkpoint_id"] for row in rows if row["next"] == ["step"])
+                    answers.append(request("POST", "threads/stable/replay", {
+                        "entryId": "typed", "runId": "replayed", "checkpointId": checkpoint, "traceparent": "", "contentLane": True, **replay}))
+            finally:
+                child.terminate()
+                child.wait(timeout=10)
+            log.seek(0)
+            return answers, log.read().decode()
+
+    def error(self, answer):
+        status, raw = answer
+        self.assertEqual(status, 200)
+        self.assertIn("event: error\n", raw)
+        return json.loads([line[6:] for line in raw.splitlines() if line.startswith("data: ")][-1])
+
+    def test_typed_context_names_the_field_and_not_the_value(self):
+        planted = "planted-" + secrets.token_hex(40)
+        answers, log = self.run_child([{"context": {"token": planted, "limit": planted}}, {"context": {"token": planted}},
+                                       {"context": {"token": planted[:20], "limit": 424242.5}}, {"context": {"token": "t", "limit": 1}, "input": {"value": planted}}])
+        errors = [self.error(answer) for answer in answers]
+        self.assertEqual([error["code"] for error in errors], ["adapter_failed"] * 4)
+        for message, parts in zip([error["message"] for error in errors], (
+                ("Adapter execution failed: ValidationError: ", " limit Input should be a valid integer [type=int_type,"),
+                ("Adapter execution failed: ValidationError: ", " limit Field required [type=missing,"),
+                ("Adapter execution failed: ValidationError: ", " limit Input should be a valid integer"),
+                ("Adapter execution failed: ValueError: cannot use [REDACTED] here",))):
+            for part in parts:
+                self.assertIn(part, message)
+            self.assertIn(message.split("execution failed: ")[1][:60], log)  # The log says it too, so its check below is not vacuous.
+        for text in ("".join(raw for _, raw in answers), log):
+            self.assertNotIn("planted-", text)
+            self.assertNotIn("424242", text)
+
+    def test_a_replayed_run_masks_its_own_context(self):
+        planted = "planted-" + secrets.token_hex(8)
+        answers, log = self.run_child([{"context": {"token": "t", "limit": 1}}], replay={"context": {"token": planted, "limit": 1}})
+        self.assertIn("event: final\n", answers[0][1])
+        self.assertEqual(self.error(answers[1]), {"message": 'Adapter execution failed: ValueError: cannot use [REDACTED] "here"', "code": "adapter_failed"})
+        self.assertIn("(replayed) failed: ValueError: cannot use [REDACTED] ", log)
+        self.assertNotIn(planted, answers[1][1] + log)
+
+    def test_the_stored_error_of_a_failed_task_is_masked(self):
+        planted = "planted's-" + secrets.token_hex(8)
+        answers, log = self.run_child([{"context": {"token": planted, "limit": 1}}], state=True)
+        self.assertEqual(self.error(answers[0])["code"], "adapter_failed")
+        self.assertEqual(answers[1][0], 200)
+        self.assertIn("ValueError('cannot use [REDACTED] ", answers[1][1])
+        self.assertNotIn(planted[-16:], "".join(raw for _, raw in answers) + log)
+
+    def test_callable_error_repeats_no_value_even_when_the_callable_takes_it_out_of_the_request(self):
+        answers, log = self.run_child([{"context": {"token": "planted-" + secrets.token_hex(8)}}], "planted_project:refuse")
+        self.assertEqual(self.error(answers[0]), {"message": "Callable execution failed: ValueError: cannot use [REDACTED] here", "code": "callable_failed"})
+        self.assertIn("failed: ValueError: cannot use [REDACTED] here", log)
+        self.assertNotIn("planted-", answers[0][1] + log)
+
+
+if __name__ == "__main__":
+    unittest.main()
