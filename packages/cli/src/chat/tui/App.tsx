@@ -144,7 +144,7 @@ import { isChatNativeEffortLevel } from "../model-effort-profile.js";
 import { modelAwareSlashArgChoices } from "./effort-slash-args.js";
 import type { ChatSessionSummary } from "../session-controls.js"; import { formatTranscriptTurnCount, resumedTurnCount } from "../transcript-turns.js";
 import { currentLiveChatSessionRef } from "../session-switch.js";
-import { sessionExitLine } from "../session-saves.js";
+import { sessionExitLine } from "../session-saves.js"; import { olderWindowExitNote } from "../live-sessions.js";
 import { renderKeybindings } from "./keybindings.js";
 import { editLineInEditor, type EditLineInEditorOptions } from "../input-source.js";
 import { clipboardEmptyMessage, readSystemClipboard, type TuiClipboardContent, type TuiClipboardReader } from "./clipboard.js";
@@ -2292,7 +2292,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           if (exitStats !== undefined) { parts.push(`${exitStats}\n`); }
         }
         if (hasSavedTurn) {
-          parts.push(sessionExitLine({ recordId: liveSession.recordId, resume: controller.resumeHint?.(liveSession) ?? `resume: omega chat --continue (or --session ${liveSession.sessionId})` }));
+          parts.push(sessionExitLine({ recordId: liveSession.recordId, resume: controller.resumeHint?.(liveSession) ?? `resume: omega chat --continue (or --session ${liveSession.sessionId})` }) + olderWindowExitNote(liveSession.sessionId));
         }
         // Zero turns: stay silent (line-mode parity) — nothing durable worth resuming, no claim to make.
       }
