@@ -9,7 +9,9 @@ import os from "node:os";
 import path from "node:path";
 import { encodeAwsEventStreamMessage, InMemoryMemoryStore } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { resolveBackendProvider } from "../../backend-provider.js";
 import { chatCommand } from "../../chat-command.js";
+import { coreRouteModelId } from "../../run-spec-file.js";
 import { resolveChatBackend } from "../backend-resolution.js";
 import { setProjectChatModelChoice } from "../config.js";
 import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
@@ -300,5 +302,72 @@ describe("/model in a Bedrock chat", { timeout: 60_000 }, () => {
     setProjectChatModelChoice(chat.workspace, "bedrock", PRO);
     await chat.line([]);
     expect(chat.sent).toEqual([PRO]);
+  });
+});
+describe("a Bedrock model named with its backend in front", { timeout: 60_000 }, () => {
+  for (const lead of ["bedrock:", "bedrock/", "Bedrock:"]) {
+    it(`--backend bedrock --model ${lead}<id> asks Bedrock for <id>`, async () => {
+      const chat = world("whole");
+      const { out } = await chat.line(bedrock(`${lead}${MODEL}`), [
+        "/model --json\n",
+        "hello\n",
+        `/model ${lead}us.${MODEL}\n`,
+        "hello\n",
+        "/exit\n",
+      ]);
+      expect(out).toMatch(/"model":\s*"amazon\.nova-lite-v1:0"/u);
+      const screen = await chat.fullScreen(bedrock(`${lead}${MODEL}`));
+      expect(screen.list().find((option) => option.vendor === "bedrock")?.defaultModel).toBe(MODEL);
+      await screen.turn("hello");
+      expect(chat.sent).toEqual([MODEL, `us.${MODEL}`, MODEL]);
+    });
+  }
+  it("a command that runs one agent asks Bedrock for <id> too", async () => {
+    const chat = world("whole");
+    const args = bedrock(`bedrock:${MODEL}`);
+    const backend = await resolveBackendProvider(args, chat.env);
+    if (!backend.ok) throw new Error(backend.message);
+    expect(backend.provider.id).toBe(`bedrock:${MODEL}`);
+  });
+  it.each(["bedrock:", "bedrock/"])(
+    "--model %s<id> alone says which flags start it",
+    async (lead) => {
+      const chat = world("whole");
+      const { code, out } = await chat.line(["--model", `${lead}${MODEL}`]);
+      expect(code).not.toBe(0);
+      expect(out).toContain(`--backend bedrock --model ${MODEL}`);
+      expect(out).not.toContain("<vendor>");
+      expect(chat.sent).toEqual([]);
+    },
+  );
+  it("refuses a denied model whichever way it is named", async () => {
+    const chat = world("whole");
+    const managed = path.join(chat.env.HOME!, "managed.json");
+    writeFileSync(managed, JSON.stringify({ models: { denylist: [MODEL] } }));
+    setManagedSettingsSystemPathForTests(managed);
+    for (const lead of ["", "bedrock:", "bedrock/"]) {
+      expect((await chat.line(bedrock(`${lead}${MODEL}`))).code).not.toBe(0);
+      expect(await resolveBackendProvider(bedrock(`${lead}${MODEL}`), chat.env)).toMatchObject({
+        ok: false,
+      });
+    }
+    expect(chat.sent).toEqual([]);
+  });
+});
+describe("coreRouteModelId", () => {
+  it.each([
+    ["cohere", "cohere:command-a", "command-a"],
+    ["cohere", "cohere/command-a", "cohere/command-a"],
+    ["bedrock", "bedrock:bedrock:x", "bedrock:x"],
+    ["bedrock", "bedrock:", "bedrock:"],
+    ["bedrock", MODEL, MODEL],
+    [
+      "bedrock",
+      "arn:aws:bedrock:us-east-1:123456789012:x/y",
+      "arn:aws:bedrock:us-east-1:123456789012:x/y",
+    ],
+    ["watsonx", "ibm/granite-4", "ibm/granite-4"],
+  ])("--backend %s --model %s is %s", (backend, model, id) => {
+    expect(coreRouteModelId(backend, model)).toBe(id);
   });
 });

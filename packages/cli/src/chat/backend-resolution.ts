@@ -90,8 +90,8 @@ export const KEYLESS_FALLBACK_SCRIPT_NOTICE =
   "No model is connected, so this non-interactive run was not sent. Connect one with `omega login <vendor> --api-key`, then run `omega chat --backend <vendor>`.";
 
 /** The refusal for `--model <id>` when no backend is named or configured, so the model has nowhere to run. */
-export function formatModelWithoutBackendMessage(model: string): string {
-  return (
+export function formatModelWithoutBackendMessage(model: string): string { const bedrock = bedrockModelNamed(model);
+  return bedrock !== undefined ? `--model ${model} names no backend, and none is configured. Pass --backend bedrock --model ${bedrock}.` : (
     `--model ${model} names no backend, and none is configured. ` +
     `Pass --model <vendor>:${model} (for example --model openai:gpt-4o-mini), or --backend <vendor> --model ${model}.`
   );
@@ -668,4 +668,4 @@ export function isKeylessFallbackRefusal(message: string): boolean {
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
 import { modelRetryOption, resolveExplicitMaxRetries, type ModelRetryOption } from "./retry-policy.js";
-import { builtInBedrock } from "./bedrock-backend.js";
+import { bedrockModelNamed, builtInBedrock } from "./bedrock-backend.js";

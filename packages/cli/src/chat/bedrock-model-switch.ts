@@ -1,6 +1,6 @@
 import type { ModelProvider } from "@omega/core";
 import { resolveChatBackend } from "./backend-resolution.js";
-import { isBuiltInBedrockProvider } from "./bedrock-backend.js";
+import { builtInBedrockModel } from "./bedrock-backend.js";
 import type { ChatConfig } from "./config.js";
 import { managedModelRefusal } from "./managed-settings.js";
 import type { ChatCommandIo } from "./types.js";
@@ -30,10 +30,7 @@ export async function resolveBedrockModel(options: {
   );
   if (!resolved.ok) return { ok: false, reason: resolved.message };
   const { provider } = resolved;
-  const own = isBuiltInBedrockProvider(provider)
-    ? provider.id.slice("bedrock:".length)
-    : provider.id;
-  const model = resolved.model ?? own;
+  const model = resolved.model ?? builtInBedrockModel(provider) ?? provider.id;
   const reason = managedModelRefusal(env ?? process.env, model, "bedrock");
   return reason !== undefined ? { ok: false, reason } : { ok: true, provider, model };
 }

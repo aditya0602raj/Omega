@@ -181,7 +181,7 @@ export function coreRouteProvider(
   }
   try {
     // `omega run` sends a call the vendor refuses (429, 502, 503, 504, 529) again, as `runAgent` does.
-    return { provider: createProviderFromModel(`${backend}:${model}`, { ...call, env, retry: maxRetries !== 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, ...(isAdditionalReplaySafe !== undefined ? { isAdditionalReplaySafe } : {}), ...(maxRetries === undefined ? { connectionBackoff: {} } : { maxRetries, connectionBackoff: { maxResends: maxRetries } }) } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env) }) };
+    return { provider: createProviderFromModel(`${backend}:${coreRouteModelId(backend, model)}`, { ...call, env, retry: maxRetries !== 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, ...(isAdditionalReplaySafe !== undefined ? { isAdditionalReplaySafe } : {}), ...(maxRetries === undefined ? { connectionBackoff: {} } : { maxRetries, connectionBackoff: { maxResends: maxRetries } }) } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env) }) };
   } catch (error) {
     return { reason: maskCaughtErrorText(error, (error as Error).message) };
   }
@@ -205,4 +205,14 @@ export async function readJsonInput(filePath: string, command: string): Promise<
   } catch (error) {
     throw new Error(`${command}: invalid JSON in ${filePath}: ${sanitizeJsonParseError(error)}`);
   }
+}
+/**
+ * `model` without its own backend's name in front, once: `--backend cohere --model cohere:command-a` names the backend
+ * twice, and the vendor has no model `cohere:command-a`. `bedrock/<id>` is read the same way; for the other vendors a
+ * slash can be part of the id.
+ */
+export function coreRouteModelId(backend: string, model: string): string {
+  const lead = model.slice(0, backend.length + 1).toLowerCase();
+  const named = lead === `${backend.toLowerCase()}:` || lead === "bedrock/" && backend.toLowerCase() === "bedrock";
+  return named && model.length > lead.length ? model.slice(lead.length) : model;
 }

@@ -1,6 +1,6 @@
 import type { ModelProvider } from "@omega/core";
 import { overlayBackendUnavailable } from "../connect/model-registry-providers.js";
-import { coreRouteProvider } from "../run-spec-file.js";
+import { coreRouteModelId, coreRouteProvider } from "../run-spec-file.js";
 import { isTransientChatError } from "./retry-policy.js";
 import type { TuiModelOption } from "./tui/types.js";
 export interface BuiltInBedrockOptions {
@@ -25,10 +25,7 @@ export interface BuiltInBedrockOptions {
  */
 export function builtInBedrock(
   options: BuiltInBedrockOptions,
-):
-  | { readonly provider: ModelProvider; readonly model: string }
-  | { readonly reason: string }
-  | undefined {
+): { readonly provider: ModelProvider } | { readonly reason: string } | undefined {
   const { backend, refusal, model, env, maxRetries } = options;
   if (backend !== "bedrock") return undefined;
   const unusedEntry = overlayBackendUnavailable(backend, env) === refusal;
@@ -38,7 +35,7 @@ export function builtInBedrock(
     return {
       reason: "--backend bedrock needs a model: pass --model <id>, such as amazon.nova-lite-v1:0.",
     };
-  const core = coreRouteProvider(backend, model, env, {
+  return coreRouteProvider(backend, model, env, {
     maxRetries,
     ...(options.chatTurns ? bedrockTurnRetry : {}),
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
@@ -49,7 +46,6 @@ export function builtInBedrock(
       ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs }
       : {}),
   });
-  return "provider" in core ? { provider: core.provider, model } : core;
 }
 /**
  * What a Bedrock chat sends again, up to `--max-retries`: the failures the chat's turn retry covers for every other
@@ -61,6 +57,10 @@ export const bedrockTurnRetry = { isAdditionalReplaySafe: isTransientChatError }
 /** True for the built-in Bedrock route's provider (`bedrock:<model id>`). */
 export function isBuiltInBedrockProvider(provider: Pick<ModelProvider, "id">): boolean {
   return provider.id.startsWith("bedrock:");
+}
+/** The id that provider sends to Bedrock: `<id>` for `--model bedrock:<id>` and `--model bedrock/<id>` too. */
+export function builtInBedrockModel(provider: Pick<ModelProvider, "id">): string | undefined {
+  return isBuiltInBedrockProvider(provider) ? provider.id.slice("bedrock:".length) : undefined;
 }
 /**
  * True for a name only Bedrock uses: an ARN, or `<provider>.<model>` with or without a region in front
@@ -86,4 +86,9 @@ export function createBedrockModelRow(
       { vendor: "bedrock", label: "Amazon Bedrock", defaultModel, configured: true, via: "env" },
     ];
   };
+}
+/** `<id>` of a `--model bedrock:<id>` or `bedrock/<id>` with no `--backend`: `--backend bedrock` is what starts it. */
+export function bedrockModelNamed(model: string): string | undefined {
+  const id = coreRouteModelId("bedrock", model);
+  return id === model ? undefined : id;
 }
