@@ -8,6 +8,7 @@ import { resolveConnectBackend } from "../../connect/backend.js";
 import { providerCredential, type ProviderCredential } from "../../connect/provider-credential.js";
 import { RedactedSecret } from "../../connect/redacted-secret.js";
 import { OmegaConnectStore, type ConnectVendor } from "../../connect/store.js";
+import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
 import { OmegaProviderStore } from "../../providers/provider-store.js";
 import { createProfile, setActiveProfile } from "../profiles.js";
 import { createLiveTuiController } from "./live-controller.js";
@@ -243,6 +244,8 @@ describe("the running chat after a sign-out", () => {
       const key = (new Headers(init?.headers).get("authorization") ?? "").replace("Bearer ", "");
       keys.push(key);
       if (withheld !== undefined && String(init?.body).includes(`"model":"${withheld}"`)) {
+        if (!url.includes("/codex/"))
+          return Response.json({ error: { code: "model_not_found" } }, { status: 404 });
         const detail = `The '${withheld}' model is not supported when using Codex with a ChatGPT account.`;
         return Response.json({ detail }, { status: 400 });
       }
@@ -665,6 +668,25 @@ describe("the running chat after a sign-out", () => {
     await vi.waitFor(() => expect(idle()).toBe(true), long);
     expect(all()).toContain("using gpt-6.2-sol");
     await store.clearCredential("openai");
+    const sent = keys.length;
+    controller.submit("two");
+    await vi.waitFor(() => expect(all()).toContain("OPENAI_API_KEY is still set"), long);
+    expect(keys).toHaveLength(sent);
+    expect(keys).not.toContain(FROM_ENV);
+    controller.stop();
+  }, 60_000);
+
+  it("stops as well on the model a saved key goes on with when the default is refused", async () => {
+    const { defaultModel } = VENDOR_PROFILES.openai;
+    const keys = vendor(false, undefined, defaultModel);
+    await saveKey("openai", KEY);
+    const { controller, all, idle } = await chat("openai", null);
+    controller.submit("one");
+    await vi.waitFor(() => expect(all()).toContain("a long answer"), long);
+    await vi.waitFor(() => expect(idle()).toBe(true), long);
+    expect(all()).toContain(`${defaultModel} is not available to this`);
+    env.OPENAI_API_KEY = FROM_ENV;
+    await new OmegaConnectStore({ env }).clearCredential("openai");
     const sent = keys.length;
     controller.submit("two");
     await vi.waitFor(() => expect(all()).toContain("OPENAI_API_KEY is still set"), long);

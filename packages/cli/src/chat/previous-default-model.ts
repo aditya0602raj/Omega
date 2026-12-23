@@ -131,9 +131,11 @@ export function wrapEachDefault(
   wrap: (provider: ModelProvider) => ModelProvider,
 ): ModelProvider {
   const found = pairs.get(provider);
+  // The wrapper sends the same credential, so a chat that goes on with either model stops as well when it is removed.
+  const carried = (each: ModelProvider) => withProviderCredential(wrap(each), providerCredential(each));
   return found === undefined
-    ? wrap(provider)
-    : pairDefaults(wrap(found.primary), wrapEachDefault(found.previous, wrap), found.pair);
+    ? carried(provider)
+    : pairDefaults(carried(found.primary), wrapEachDefault(found.previous, wrap), found.pair);
 }
 
 /**
@@ -501,7 +503,9 @@ function withSavedSignIn(
   const current = async () => {
     if (built !== undefined) return built;
     const now = await resolve();
-    if (now.ok) built = now.provider;
+    // Without the sign-in, a key may have been found in its place: that one is not taken here.
+    const { authMode } = providerCredential(provider) ?? {};
+    if (now.ok && providerCredential(now.provider)?.authMode === authMode) built = now.provider;
     return built ?? provider;
   };
   const { [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: _whole, ...own } = provider;
