@@ -47,6 +47,7 @@ import {
   resolveLiveCredentialSnapshot,
 } from "./live-credential-guard.js";
 import { resolveTuiSlash, TUI_NATIVE_COMMANDS } from "./slash.js";
+import { promptTakesEnter } from "./prompt-ready.test-helper.js";
 import { SLASH_ENTER_GUARDED } from "./slash-menu-enter.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
 
@@ -412,10 +413,67 @@ describe("live session credential invalidation, redaction, and logout hardening"
       { timeout: 5_000 },
     );
 
+    await promptTakesEnter();
     inst.stdin.write("y");
     await flushAsync(80);
     expect((await connectStore.load()).credentials.openai).toBeDefined();
     expect(invalidate).not.toHaveBeenCalled();
+    inst.unmount();
+  });
+
+  it.each<[string, (press: (keys: string) => void) => Promise<void>]>([
+    ["typed as the question opens", async (press) => press("y")],
+    [
+      "held down since the question opened",
+      async (press) => {
+        for (let repeat = 0; repeat < 40; repeat += 1) {
+          press("y");
+          await flushAsync(30);
+        }
+      },
+    ],
+    [
+      "in a paste",
+      async (press) => {
+        await promptTakesEnter();
+        press("\u001b[200~y\u001b[201~");
+      },
+    ],
+    [
+      "in one read with a Backspace",
+      async (press) => {
+        await promptTakesEnter();
+        press("y\u007f");
+      },
+    ],
+  ])("a y %s does not confirm sign-out, and a y of its own does", async (_what, early) => {
+    const env: NodeJS.ProcessEnv = { OMEGA_HOME: makeTempDir("omega-logout-early-y-") };
+    const connectStore = new OmegaConnectStore({ env });
+    const secret = new RedactedSecret(["sk", "early", "y", "1234567890abcdef"].join("-"));
+    await connectStore.setCredential({ vendor: "openai", authMode: "apiKey", secret });
+    const invalidate = vi.fn(async () => ({ invalidatedActive: true }));
+    const inst = render(
+      React.createElement(ChatApp, {
+        controller: createStubController(invalidate),
+        initialStatus: makeInitialStatus(),
+        workspaceRoot: makeTempDir("omega-logout-early-y-ws-"),
+        env,
+        initialSubmits: [{ text: "/logout openai" }],
+      }),
+    );
+    await vi.waitFor(() => expect(inst.lastFrame()).toContain("Confirm sign-out"), {
+      timeout: 5_000,
+    });
+    await early((keys) => inst.stdin.write(keys));
+    await flushAsync(150);
+    expect(inst.lastFrame()).toContain("Press y to confirm");
+    expect((await connectStore.load()).credentials.openai).toBeDefined();
+    expect(invalidate).not.toHaveBeenCalled();
+
+    await promptTakesEnter();
+    inst.stdin.write("y");
+    await vi.waitFor(() => expect(invalidate).toHaveBeenCalledWith(["openai"]), { timeout: 5_000 });
+    expect((await connectStore.load()).credentials.openai).toBeUndefined();
     inst.unmount();
   });
 
@@ -454,6 +512,7 @@ describe("live session credential invalidation, redaction, and logout hardening"
       },
       { timeout: 5_000 },
     );
+    await promptTakesEnter();
     inst.stdin.write("y");
     await vi.waitFor(
       async () => {
@@ -1671,6 +1730,7 @@ describe("live session credential invalidation, redaction, and logout hardening"
       { timeout: 5_000 },
     );
 
+    await promptTakesEnter();
     inst.stdin.write("y");
     await new Promise((r) => setTimeout(r, 150));
 
