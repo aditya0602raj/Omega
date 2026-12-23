@@ -716,7 +716,9 @@ describe("an answer cut after some text", { timeout: 60_000 }, () => {
         /Next: To go on from the part that arrived, run `omega chat --session \S+ .*"continue"`/u,
       );
       const session = await world(vendor, ["drop after text"]).line([], ["hello\n", "/exit\n"]);
-      const said = session.out.replace(/\s+/gu, " ");
+      expect(session.out).toContain("Use /retry --json to preview the last request.");
+      expect(session.out).not.toContain("The connection dropped");
+      const said = session.err.replace(/\s+/gu, " ");
       expect(said).toContain("The connection dropped before the answer was complete.");
       expect(said).toContain('Type "continue" to go on from there, or /retry to ask again.');
       const { out } = await world(vendor, ["drop after text"]).line(["--json"]);
