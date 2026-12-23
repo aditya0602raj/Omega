@@ -174,7 +174,6 @@ async function mountApp(columns: number, rows: number): Promise<Harness> {
       rows,
       keymapStore: { load: () => ({}), save: () => {} },
       detectReusableLogins: () => [],
-  detectReusableLoginEntries: () => [],
     }),
     { stdout: stdout as unknown as NodeJS.WriteStream, stdin: stdin as unknown as NodeJS.ReadStream, stderr: stdout as unknown as NodeJS.WriteStream, exitOnCtrlC: false, patchConsole: false }
   );
