@@ -43,7 +43,9 @@ describe("a 404 for a model that exists", () => {
     expect(failure.next).toEqual(["omega models"]);
     const chat = formatTuiTurnError(new Error(failed(text)));
     expect(chat).toContain("this model cannot take the request");
-    expect(chat).toContain("status=HTTP 404 · cause=model_cannot_take_request · next=choose another model with /model");
+    expect(chat).toContain(
+      "status=HTTP 404 · cause=model_cannot_take_request · next=choose another model with /model",
+    );
     expect(knownTurnFailureHeadline(chat.split("\n")[0]!)).toBeDefined();
     for (const out of [formatOneShotTurnFailure(failure), chat]) {
       expect(out).toContain("cannot take the request");
@@ -65,8 +67,10 @@ describe("a 404 for a model that exists", () => {
       );
       expect(oneShot(text).cause.detail).toBe(`404 ${text}`);
     }
-    expect(formatTuiTurnError(new Error(failed(UNKNOWN)))).toContain(
-      "Message failed.\nUse /model to choose another model.\nDetails withheld.",
+    const chat = formatTuiTurnError(new Error(failed(UNKNOWN)));
+    expect(chat).toContain("Message failed.\nUse /model to choose another model.\n");
+    expect(chat).toContain(
+      "cause=model_or_endpoint_not_found · next=check the model name and base URL",
     );
     // What a reply only quotes decides nothing.
     expect(

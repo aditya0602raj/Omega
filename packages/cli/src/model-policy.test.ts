@@ -684,6 +684,29 @@ describe("the shared check", () => {
   });
 });
 
+describe("a model typed by a shorthand", () => {
+  const judge = (models: object) => {
+    policy({ models });
+    return resolvedModelRefusal(
+      {},
+      { provider: { id: "corp" }, model: "real-model" },
+      { backend: "corp", model: "short" },
+    );
+  };
+
+  it("is refused by a deny rule for the name typed and by one for the model sent", () => {
+    expect(judge({ denylist: ["short"] })).toMatch(/"short" .*managed policy/u);
+    expect(judge({ denylist: ["corp:short"] })).toMatch(/managed policy/u);
+    expect(judge({ denylist: ["real-*"] })).toBe(denied("real-model"));
+    expect(judge({ denylist: ["other"] })).toBeUndefined();
+  });
+
+  it("is allowed only by a rule for the model sent", () => {
+    expect(judge({ allowlist: ["short"] })).toMatch(/managed policy/u);
+    expect(judge({ allowlist: ["real-model"] })).toBeUndefined();
+  });
+});
+
 describe("a refused full-screen /model", () => {
   const CONNECTION = "Check the connection and configuration, then retry.";
   it("says who can change it, not to check the connection", () => {

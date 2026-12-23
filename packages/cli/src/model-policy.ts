@@ -7,6 +7,7 @@
  */
 import type { ModelProvider } from "@omega/core";
 import {
+  checkManagedModelPolicy,
   checkLoadedModelPolicy,
   failedClosedRefusal,
   loadManagedSettings,
@@ -60,15 +61,20 @@ export function resolvedModelRefusal(
   // The offline echo provider: the one resolution that names no model.
   if (resolved.provider.id === "echo" && resolved.model === undefined) return undefined;
   const route = resolved.provider.route;
-  return modelRefusal(
-    env,
+  const provider = asked.backend ?? resolved.impliedBackend ?? route?.providerId;
+  const sent =
     resolved.model ??
-      asked.model ??
-      route?.modelId ??
-      resolved.provider.requestModel ??
-      resolved.provider.id,
-    asked.backend ?? resolved.impliedBackend ?? route?.providerId,
-  );
+    asked.model ??
+    route?.modelId ??
+    resolved.provider.requestModel ??
+    resolved.provider.id;
+  const refusal = modelRefusal(env, sent, provider);
+  if (refusal !== undefined || asked.model === undefined || asked.model === sent) return refusal;
+  // A deny rule may also use the name that was typed, such as a shorthand.
+  const denylist = loadManagedSettings(env as NodeJS.ProcessEnv).settings.models?.denylist;
+  if (denylist === undefined) return undefined;
+  const typed = checkManagedModelPolicy({ models: { denylist } }, asked.model, provider);
+  return typed.allowed ? undefined : typed.reason;
 }
 
 /**

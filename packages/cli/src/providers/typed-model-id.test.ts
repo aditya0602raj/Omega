@@ -226,3 +226,58 @@ describe("a model whose own id starts with the provider's name", () => {
     expect(ids.filter((id) => !id.includes("/") || id.startsWith("openrouter:"))).toEqual([]);
   });
 });
+
+describe("a company rule for an id that starts with the provider's name", () => {
+  const RULES = [
+    [
+      "openrouter",
+      "openrouter/free",
+      ["openrouter/free", "openrouter:openrouter/free", "openrouter/openrouter/*", "free"],
+    ],
+    ["nvidia", NEMOTRON, [NEMOTRON, `nvidia:${NEMOTRON}`, `nvidia/${NEMOTRON}`]],
+  ] as const;
+  for (const [provider, id, rules] of RULES) {
+    for (const rule of rules) {
+      it.each([id, `${provider}:${id}`, `${provider}/${id}`])(
+        `${rule} judges %s on ${provider}`,
+        (typed) => {
+          expect(
+            checkManagedModelPolicy({ models: { denylist: [rule] } }, typed, provider).allowed,
+          ).toBe(false);
+          expect(
+            checkManagedModelPolicy({ models: { allowlist: [rule] } }, typed, provider).allowed,
+          ).toBe(true);
+        },
+      );
+    }
+  }
+
+  it("a denied id that no list knows is denied as well; an allowlist does not guess", () => {
+    const rule = "nvidia:nvidia/not-in-the-list";
+    const model = "nvidia/not-in-the-list";
+    expect(checkManagedModelPolicy({ models: { denylist: [rule] } }, model, "nvidia").allowed).toBe(
+      false,
+    );
+    expect(
+      checkManagedModelPolicy({ models: { allowlist: [rule] } }, model, "nvidia").allowed,
+    ).toBe(false);
+  });
+
+  it("says nothing about the provider's other models", () => {
+    for (const [provider, model, own] of [
+      ["openrouter", "openai/gpt-4o-mini", "openrouter:openrouter/*"],
+      ["openrouter", "openrouter/openai/gpt-4o-mini", "openrouter:openrouter/*"],
+      ["groq", "allam-2-7b", "groq:groq/*"],
+      ["groq", "groq/allam-2-7b", "groq:groq/*"],
+    ] as const) {
+      expect(
+        checkManagedModelPolicy({ models: { denylist: [own] } }, model, provider).allowed,
+        model,
+      ).toBe(true);
+      expect(
+        checkManagedModelPolicy({ models: { allowlist: [own] } }, model, provider).allowed,
+        model,
+      ).toBe(false);
+    }
+  });
+});
