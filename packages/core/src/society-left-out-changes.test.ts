@@ -355,7 +355,9 @@ describe("a member's change that was left out of its merge", () => {
     // The record as it was while the first wave ran: the process died there.
     writeFileSync(`${queueFilePath}.unmerged.json`, kept);
     const { result } = await society(task, parts, { queueFilePath, resume: true });
-    expect(result.finalAnswer).toMatch(/\(a\).*the run ended before this copy was merged/u);
+    expect(result.finalAnswer).toMatch(
+      /\(a\).*the run ended before it recorded the merge of this copy/u,
+    );
     expect(result.status).toBe("partial");
   });
 

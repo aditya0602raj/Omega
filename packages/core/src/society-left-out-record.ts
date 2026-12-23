@@ -40,7 +40,8 @@ import { ownField } from "./own-fields.js";
 
 /** The end of the record's name, after the queue file's. */
 export const SOCIETY_LEFT_OUT_RECORD_SUFFIX = ".unmerged.json";
-const RUN_ENDED = "the run ended before this copy was merged, so nothing from it was merged";
+const RUN_ENDED =
+  "the run ended before it recorded the merge of this copy, so changes of it may be missing";
 const UNREADABLE =
   "the record of what this part's copy left out could not be read, so changes of it may be missing";
 
