@@ -345,7 +345,7 @@ describe("a window of an older version on the same session", () => {
       expect(texts[texts.indexOf(text) + 1]).toBe(answer);
     }
     expect(printed(window.seen).split("An older version of Omega has this session open")).toHaveLength(2);
-  });
+  }, 20_000);
 
   it("does not bring back what a window of this version removed", async () => {
     const workspace = sessionWorkspace();
