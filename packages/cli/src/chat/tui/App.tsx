@@ -403,6 +403,8 @@ export interface ChatAppProps {
   readonly keysWereTaken?: boolean;
   /** Prompts submitted during fast-boot before the full controller finished hydrating. */
   readonly initialSubmits?: readonly { readonly text: string; readonly options?: ComposerSubmitOptions }[];
+  /** What was typed on the first screen behind the last of them, which can open a form ({@link InputHold.add}). */
+  readonly initialHeld?: readonly string[];
   /** When the first screen took a Ctrl-C (`Date.now()`): a second one inside the exit window ends the chat. */
   readonly firstCtrlCAt?: number;
   /** The launch's session-only motion level (`OMEGA_REDUCED_MOTION`, a non-TTY stdout); beats the saved `/motion`. */
@@ -615,7 +617,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
 });
 
 const EMPTY_LIVE_LAYOUT_SNAPSHOT = { streaming: "", thinking: undefined, statusLabel: undefined } as const;
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, composerDraftStore, fromTerminal = false, modelListEnv, keysWereTaken = false, initialSubmits, firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, composerDraftStore, fromTerminal = false, modelListEnv, keysWereTaken = false, initialSubmits, initialHeld = [], firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -2202,7 +2204,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           returnText(() => { const back: string[] = []; // a message with a key in it is not sent: it goes back into the box, where the next submit would drop it
             for (const item of initialSubmits) {
               submitRef.current(item.text, item.options); if (liveInput().length > 0) { back.push(liveInput()); composerDraft.restore({ text: "", pastes: composerDraft.pastes() }); }
-            } if (back.length > 0) setInput(back.join("\n"));
+            } if (back.length > 0) setInput(back.join("\n")); const last = initialSubmits.at(-1); const opening = last === undefined || last.options?.asMessage === true ? undefined : formOpening(last.text);
+            if (opening !== undefined && last !== undefined) { formHold.start(opening, last.text); for (const text of initialHeld) formHold.add(undefined, text); nextLaterLine(); }
           }); if (held.length > 0) queueMicrotask(() => { returnText(() => setInput([liveInput(), held].filter((part) => part.length > 0).join("\n"))); composerDraft.setPastes([...composerDraft.pastes(), ...heldPastes]); }); // after what a `/stop` among them puts back
         });
       }

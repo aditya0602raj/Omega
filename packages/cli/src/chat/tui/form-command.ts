@@ -133,6 +133,13 @@ export function asksForSecret(line: string): boolean {
   return opening === "secret" || opening === "may-ask-secret";
 }
 
+/** Does this line open a field for one secret, so that nothing else can be meant for it? */
+function asksOnlyForSecret(line: string): boolean {
+  if (!line.trimStart().startsWith("/")) return false;
+  const { kind } = resolveTuiSlash(line);
+  return kind === "secret" || kind === "mcpKey";
+}
+
 const KEY_START = /^(?:sk|pk|rk|whsec|ghp|gho|glpat|hf|gsk|xai|nvapi|csk|fw|tvly|r8|pplx)[-_]/iu;
 /** A key can look like these too. Alone it counts as one; in a sentence it is a session, a commit or a trace. */
 const ID = /^(?:[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}|[\da-f]{32,40})$/iu;
@@ -242,6 +249,9 @@ export function afterQuietInput(more: () => void, quiet: () => void): () => void
 /** What the chat says about text that it did not take. It never repeats the text. */
 export const FORM_TEXT_DROPPED =
   "Text that followed a command that can open a form was not used. Type it again.";
+
+/** What the first screen says about text behind a command that runs when the chat is ready. */
+export const FORM_TEXT_WAITS = "This text goes in the message box after the command has run.";
 
 /** What the chat says when it left out a part of the text only. */
 export const KEY_LEFT_OUT =
@@ -415,6 +425,7 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
   let kept: KeptInput[] = [];
   let secondEnter = false;
   let secret = false;
+  let onlySecret = false;
   let opened = false;
   let open = false;
   let aroundForm = false; // some of `kept` was typed before the form, or at it
@@ -440,9 +451,13 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
     kept = [{ again: undefined, text: without(text, keys) }];
     return keys.at(-1)?.end === text.length;
   };
-  /** What the form asks for is a secret of any shape. A line of one word that was pasted can be it; a sentence is not. */
-  const holdsPastedWord = (): boolean => {
+  /**
+   * What the form asks for is a secret of any shape. A line of one word that was pasted can be it; a sentence is not,
+   * except where the form has only the field for the secret.
+   */
+  const holdsSecret = (): boolean => {
     if (!secret) return false;
+    if (onlySecret) return typedText(kept) !== "";
     let line = "";
     let pasted = false;
     for (const { text } of [...kept, { text: "\n" }]) {
@@ -549,6 +564,7 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
       opening = next;
       secondEnter = waitsForSecondEnter(command);
       secret = asksForSecret(command);
+      onlySecret = asksOnlyForSecret(command);
       early = undefined;
       clock.stop();
     },
@@ -577,7 +593,7 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
     },
     end() {
       dropKeys();
-      if ((open || aroundForm) && holdsPastedWord()) {
+      if ((open || aroundForm) && holdsSecret()) {
         dropped = true;
         kept = [];
       }
