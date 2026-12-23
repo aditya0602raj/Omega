@@ -35,7 +35,16 @@ type Point = "headers" | "start" | "text" | "more text";
  * going silent (`stall`) after the named point.
  */
 type Reply =
-  429 | 500 | 502 | 503 | 504 | "reset" | "whole" | `${"end" | "drop" | "stall"} after ${Point}`;
+  | Refusal
+  | 429
+  | 500
+  | 502
+  | 503
+  | 504
+  | "reset"
+  | "whole"
+  | `${"end" | "drop" | "stall"} after ${Point}`;
+type Refusal = { readonly status: number; readonly message: string; readonly code?: string };
 type Frames = Record<"start" | "stop", readonly Uint8Array[]> & { text(text: string): Uint8Array };
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -130,6 +139,10 @@ function respond(vendor: Vendor, reply: Reply, signal: AbortSignal | null | unde
     const body = { message: "refused", error: { type: "api_error", message: "refused" } };
     return Response.json(body, { status: reply });
   }
+  if (typeof reply === "object") {
+    const { status, message, code = "error" } = reply;
+    return Response.json({ message, error: { type: code, code, message } }, { status });
+  }
   if (reply === "reset") {
     const cause = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
     throw new TypeError("fetch failed", { cause });
@@ -202,6 +215,8 @@ function world(name: VendorName, replies: readonly Reply[]) {
   const sentAt: number[] = [];
   const fetchStub = (async (target: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(target instanceof Request ? target.url : String(target));
+    if (url.host === VENDORS.openrouter.host && env.OMEGA_BENCH_FAILOVER !== undefined)
+      return respond(VENDORS.openrouter, "whole", init?.signal);
     if (url.host !== vendor.host || typeof init?.body !== "string")
       return Response.json({ data: [] });
     sent += 1;
@@ -290,7 +305,16 @@ function world(name: VendorName, replies: readonly Reply[]) {
     const agent = { id: "one-run", name: "One run", instructions: "Answer.", model: provider.id };
     return await runtime.run(agent, { input: "hello" });
   };
-  return { line, fullScreen, command, waits, sentAt, sent: () => sent, lastBody: () => lastBody };
+  return {
+    env,
+    line,
+    fullScreen,
+    command,
+    waits,
+    sentAt,
+    sent: () => sent,
+    lastBody: () => lastBody,
+  };
 }
 const LINE_SURFACES = {
   "line mode": (chat: ReturnType<typeof world>, args: readonly string[]) => chat.line(args),
@@ -511,6 +535,72 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
     ]);
     expect(records.filter((row) => row.type === "run.started")).toHaveLength(1);
     expect(records.at(-1)).toMatchObject({ type: "run.finished", status: "completed" });
+  });
+});
+
+const NO_CREDIT: Readonly<Record<string, Refusal>> = {
+  "no quota": {
+    status: 429,
+    code: "insufficient_quota",
+    message: "You exceeded your current quota, please check your plan and billing details.",
+  },
+  "a billing limit": {
+    status: 429,
+    code: "billing_hard_limit_reached",
+    message: "Billing hard limit has been reached",
+  },
+  "a low balance": { status: 429, message: "Your credit balance is too low to access the API." },
+  "used credits": {
+    status: 429,
+    message:
+      "Your team has either used all available credits or reached its monthly spending limit.",
+  },
+  "no credits": {
+    status: 402,
+    message: "This request requires more credits, or fewer max_tokens. You can only afford 12.",
+  },
+};
+describe("an account without credit is asked once, and the chat says so at once", {
+  timeout: 60_000,
+}, () => {
+  for (const vendor of VENDOR_NAMES)
+    for (const [name, refusal] of Object.entries(NO_CREDIT)) {
+      for (const [surface, ask] of Object.entries(LINE_SURFACES))
+        it(`${vendor}, ${surface}: ${name}`, async () => {
+          const chat = world(vendor, [refusal, "whole"]);
+          const { code } = await ask(chat, []);
+          expect(chat.sent()).toBe(1);
+          expect(chat.waits).toEqual([]);
+          expect(code).toBe(1);
+        });
+      it(`${vendor}, full screen: ${name}`, async () => {
+        const chat = world(vendor, [refusal, "whole"]);
+        const { out } = await chat.fullScreen([]);
+        expect(chat.sent()).toBe(1);
+        expect(out).toContain("your provider account is out of credit");
+      });
+      it(`${vendor}, a command with --backend: ${name}`, async () => {
+        const chat = world(vendor, [refusal, "whole"]);
+        await expect(chat.command([])).rejects.toThrow();
+        expect(chat.sent()).toBe(1);
+      });
+    }
+  it("the fallback model is asked at once", async () => {
+    const chat = world("anthropic", [NO_CREDIT["a low balance"]!]);
+    chat.env.OPENROUTER_API_KEY = ["stand", "in", "key"].join("-");
+    chat.env.OMEGA_BENCH_FAILOVER = "openrouter:openai/gpt-5.5";
+    const { out } = await chat.fullScreen([]);
+    expect(chat.sent()).toBe(1);
+    expect(out).toContain("switched to openrouter (openai/gpt-5.5)");
+    expect(out).toContain(WHOLE);
+  });
+  it("a plain rate limit is still sent again", async () => {
+    const chat = world("openrouter", [
+      { status: 429, code: "rate_limit_exceeded", message: "Rate limit reached for requests" },
+      "whole",
+    ]);
+    expect((await chat.fullScreen([])).out).toContain(WHOLE);
+    expect(chat.sent()).toBe(2);
   });
 });
 
