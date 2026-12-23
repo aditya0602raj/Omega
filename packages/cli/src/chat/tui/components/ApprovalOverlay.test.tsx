@@ -29,7 +29,7 @@ import { makeChatApproveTool } from "../../approval-gate.js";
 import { asBuiltInCall } from "../../built-in-request.test-helper.js";
 import type { ChatConfirmRequest } from "../../types.js";
 import { safeTuiHandlers } from "../error-safety.js";
-import { APPROVAL_FULL_VIEW_HINT, APPROVAL_MIN_DIFF_ROWS, APPROVAL_WINDOW_TOO_SMALL, approvalCardRowBudget, planApprovalCard } from "./approval-card-layout.js";
+import { APPROVAL_FULL_VIEW_HINT, APPROVAL_MIN_DIFF_ROWS, approvalCardRowBudget, planApprovalCard } from "./approval-card-layout.js";
 import { defaultTuiTheme } from "../theme.js";
 import type { TuiApprovalDecision, TuiApprovalRequest } from "../types.js";
 
@@ -1991,19 +1991,20 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"), { timeout: 5_000 });
   }, 30_000);
 
-  it.each([[16, true], [20, false]])("says near the top that the window is too small to approve, only when it is: 80x%i", async (rows, tooSmall) => {
+  it.each([[6, true], [7, false], [16, false], [20, false]])("says that the window is too small only when the card does not fit: 80x%i", async (rows, tooSmall) => {
     const onDecide = vi.fn();
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={bigWrite} onDecide={onDecide} columns={80} rows={rows} />);
     await sleep(ARMED_AFTER_MS);
-    // A terminal of this height never shows the last rows of a card that is taller, the choices among them.
-    const top = (): string => readable((lastFrame() ?? "").split("\n").slice(0, 4).join("\n"));
-    expect(top().includes(APPROVAL_WINDOW_TOO_SMALL)).toBe(tooSmall);
+    const frame = (): string => readable(lastFrame() ?? "");
+    expect(frame().includes("window too small")).toBe(tooSmall);
+    // A card that fits shows the file and every choice.
+    if (!tooSmall) for (const text of ["write src/app.py", "esc deny", "once", "session"]) expect(frame()).toContain(text);
+    expect((lastFrame() ?? "").split("\n").length).toBeLessThanOrEqual(approvalCardRowBudget(rows));
     stdin.write("1");
-    // The refusal gives the same reason again, below; to read the hidden lines first would not help here.
-    const count = (text: string): number => readable(lastFrame() ?? "").split(text).length - 1;
-    await vi.waitFor(() => expect([count(APPROVAL_WINDOW_TOO_SMALL), count("review hidden lines first")]).toEqual(tooSmall ? [2, 0] : [0, 1]), { timeout: 5_000 });
+    if (!tooSmall) await vi.waitFor(() => expect(frame()).toMatch(/review hidden lines first|read it all first/u), { timeout: 5_000 });
+    await sleep(100);
     expect(onDecide).not.toHaveBeenCalled();
-    stdin.write(ENTER);
+    stdin.write(ESC);
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"), { timeout: 5_000 });
   }, 30_000);
 
