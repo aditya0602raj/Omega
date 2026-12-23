@@ -39,7 +39,7 @@ omega doctor — checking your setup
   ▲ 1 warning: AI connection. Next: omega login
 ```
 
-Each row reads: status, check, what it measured, and the command that fixes it when one does. A failing or warning row with no such command ends with what a healthy setup looks like, in parentheses; `--json` carries that for every check. The last line counts the warnings, names them and gives the first fix command. On Windows `core` has one row more, `Windows shell prerequisites`, because chat needs a `bash` there that Linux and macOS already have. The `▲ AI connection` warning is expected before you connect a vendor; the keyless examples need none. On Linux without unprivileged user namespaces, as on stock Ubuntu 24.04, a `▲ shell sandbox` row in `core` adds a second warning; the table below says what it means.
+Each row reads: status, check, what it measured, and the command that fixes it when one does. A failing or warning row with no such command ends with what a healthy setup looks like, in parentheses; `--json` carries that for every check. The last line counts the warnings, names them and gives the first fix command. On Windows `core` has one row more, for Git and chat's `bash`. The `▲ AI connection` warning is expected before you connect a vendor; the keyless examples need none. On Linux without unprivileged user namespaces, as on stock Ubuntu 24.04, a `▲ shell sandbox` row in `core` adds a second warning; the table below says what it means.
 
 **What it checks.** Without `--fix` it only reads. It exits 1 when any check fails (`✗`), and 0 otherwise, warnings included:
 
