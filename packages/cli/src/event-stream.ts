@@ -110,7 +110,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
   let secrets: ReturnType<typeof printedErrorSecrets> | undefined;
   let masker: OutputMaskStream | undefined, pending = "", sawAwsId = false, overflow = false;
 
-  let frames = new PrivateFrameScreen(), rejectedAnswer: string | undefined;
+  let frames = new PrivateFrameScreen(), rejectedAnswer: string | undefined, heldBack = "", heldBackCut = false;
 
   function emit(type: string, fields: JsonObject = {}, at = new Date().toISOString(), writer = write) {
     if (!finished) writer(JSON.stringify({ protocol: "omega-events/v1", type, at, ...maskKnownSecretValuesInJson(fields, "mask") }) + "\n");
@@ -201,8 +201,8 @@ export function createEventStream(write: (line: string) => void, options: { appr
       const field = (key: string) => Object.hasOwn(data, key) ? data[key] : undefined;
       const label = (key: string) => { const v = field(key); return typeof v === "string" ? screen(v) : undefined; };
       switch (kind) {
-        case "model.requested": flushResponse(); break;
-        case "model.responded":
+        case "model.requested": flushResponse(); heldBack = ""; break;
+        case "model.responded": heldBack = "";
           if (!completedBeforeTrace) respondedAt = timestamp;
           completedBeforeTrace = false;
           break;
@@ -273,7 +273,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
               if (typeof n === "number" && Number.isSafeInteger(n) && n >= 0) outputTruncation[key] = n;
             }
           }
-          close(); break;
+          close(); heldBack = ""; break;
         }
         case "run.failed": close(); break;
       }
@@ -307,11 +307,24 @@ export function createEventStream(write: (line: string) => void, options: { appr
       if (finished) return;
       ensureStarted(); close();
       // No second answer took its place: the first one is the text of this run again.
-      if (status !== "completed" && rejectedAnswer !== undefined) { emit("model.retracted"); pushText(rejectedAnswer); flushText(); emit("model.completed"); }
+      if (status !== "completed" && rejectedAnswer !== undefined) { emit("model.retracted"); pushText(rejectedAnswer); flushText(); emit("model.completed"); } else if (status === "failed" && heldBack !== "") { pushText(heldBack); flushText(); } // broke off: no model.completed
       emit("run.finished", { status, ...(status === "completed" && outputTruncation !== undefined ? { outputTruncation } : {}), ...(output !== undefined ? { output: screen(output) } : {}), ...(error !== undefined ? { error: screen(error) } : {}), ...(structuredOutput !== undefined ? { structured_output: screen(structuredOutput) } : {}) }, undefined, writeFinal);
       finished = true;
     },
-    close
+    close,
+    /**
+     * An answer the runtime may still send back: not printed. When the run fails while it comes, `finish` prints the
+     * last part that came. A whole draft is dropped here, because a check may have refused it.
+     */
+    heldBack(event: ModelStreamEvent): void {
+      if (event.kind === "model.stream.completed") heldBack = "";
+      if (event.kind === "model.stream.retracted") heldBackCut = true;
+      if (event.kind !== "model.stream.delta") return;
+      const text = contentToText(event.content);
+      if (text.length === 0) return;
+      heldBack = heldBackCut ? text : heldBack + text;
+      heldBackCut = false;
+    }
   };
 }
 
@@ -369,3 +382,6 @@ function approvalRefusalReason(data: JsonObject, refusalReason: RefusalReason | 
   }
   return refusalReason?.(name);
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { contentToText } from "./chat/utils.js";
