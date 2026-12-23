@@ -202,6 +202,12 @@ The vendors, their aliases, key and model variables, default models and wire for
 
 </details>
 
+### The default model
+
+When you name no model, a backend uses the newest generally available model of its line, in about the same price range; the [provider list](../integrations/models/index.md) has each one. When that default changes, the next interactive chat says so in one line. `/model`, `--model` and `OMEGA_<VENDOR>_MODEL` name another model. When the provider answers that your account cannot use the new default, Omega goes on with the previous one, says so in one line and remembers it; a model you named is never replaced. With `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` at a server of your own, the default stays `gpt-4o` or `claude-opus-5-5`, because that server may not have the new one: name the model it serves.
+
+OpenAI bills a request with more than 272,000 input tokens at a higher price, so the default `gpt-6.2-sol` is given no longer prompt. `--max-budget-usd` counts the higher price either way.
+
 ### Model shorthands
 
 On the backends below, `/model <name>` takes a shorthand, in any letter case, and switches the backend you are on to the model it stands for. The line-mode chat and the full-screen terminal both do this. At launch, `--model` takes the same shorthands, as in `omega chat --backend anthropic --model fable`, and the catalog check reads the model a shorthand names. Any name the table does not list is used as typed. `gpt-5` is a shorthand here and names `gpt-5.5`.
@@ -214,7 +220,7 @@ In `/model --json` under `current`, and in `/status --json`, `model` is `claude-
 
 | Backend | Shorthands | Model |
 | --- | --- | --- |
-| `anthropic` | `opus` | `claude-opus-5-5` |
+| `anthropic` | `opus` | `claude-opus-5-6` |
 | `anthropic` | `sonnet` | `claude-sonnet-5-5` |
 | `anthropic` | `haiku` | `claude-haiku-5-5` |
 | `anthropic` | `fable` | `claude-fable-5-1`: Claude Fable 5.1, the newest Claude Fable. For Claude Fable 5, give its id, `claude-fable-5` |
@@ -222,10 +228,12 @@ In `/model --json` under `current`, and in `/status --json`, `model` is `claude-
 | `openai` | `4o`, `gpt-4o` | `gpt-4o` |
 | `google` | `gemini`, `gemini-flash` | `gemini-3.5-flash-lite` |
 | `google` | `gemini-pro` | `gemini-2.5-pro` |
-| `qwen` | `qwen`, `qwen-max` | `qwen-max` |
+| `qwen` | `qwen` | `qwen4-max` |
+| `qwen` | `qwen-max` | `qwen-max` |
 | `qwen` | `qwen-plus` | `qwen-plus` |
 | `moonshot` | `kimi`, `kimi-k2` | `kimi-k3.1-pro` |
-| `zai` | `glm`, `glm-4.6` | `glm-4.6` |
+| `zai` | `glm` | `glm-5.3-flashx` |
+| `zai` | `glm-4.6` | `glm-4.6` |
 | `zai` | `glm-4.5` | `glm-4.5` |
 | `zai` | `glm-air` | `glm-4.5-air` |
 | `perplexity` | `sonar` | `sonar` |
@@ -252,7 +260,7 @@ With no `--backend`, the chat decides in this order:
 
 Environment API keys cannot select a backend: `OPENAI_API_KEY` alone leaves chat on `echo`; pass `--backend openai` for OpenAI.
 
-Named vendors resolve credentials in order: stored OAuth/subscription token, vendor environment variable, `~/.omega/<vendor>.key`, `omega login` API key, then keyless `ollama`/`lmstudio`. These `/model` launches resolve without model turns or network calls:
+Named vendors resolve credentials in order: stored OAuth/subscription token, vendor environment variable, `~/.omega/<vendor>.key`, `omega login` API key, then keyless `ollama`/`lmstudio`. These `/model` launches resolve without model turns or calls to a vendor:
 
 <!-- verified-by: examples/docs/chat/ch1/backends.test.ts -->
 ```bash
@@ -285,7 +293,7 @@ $ omega chat --backend vertex
   setup required: No Vertex service-account credential found.
 ```
 
-Local backends resolve with no server running: the chat contacts a model only when you send a message. `OMEGA_OPENROUTER_MODEL` changed one vendor's default model. `omega setup --answers` saved a backend for the project, so a plain `omega chat` used it. The last three found no credential and opened setup mode, naming what to set.
+Local backends resolve with no server running: the chat contacts a model only when you send a message. With the server running and no model named, `ollama` and `lmstudio` use a model it has. `OMEGA_OPENROUTER_MODEL` changed one vendor's default model. `omega setup --answers` saved a backend for the project, so a plain `omega chat` used it. The last three found no credential and opened setup mode, naming what to set.
 
 <details><summary>Source</summary>
 

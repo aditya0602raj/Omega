@@ -8,6 +8,7 @@ import {
   VENDOR_PROFILES,
   vendorApiKeyEnvNames,
   vendorEnvApiKey,
+  vendorForBackend,
 } from "../connect/vendor-metadata.js";
 import { readProviderKeyFile } from "../connect/key-file.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
@@ -16,6 +17,7 @@ import { OmegaProviderStore } from "../providers/provider-store.js";
 import { writeChatConfigFileAtomically } from "./config.js";
 import { profileConnectStore, profileHome } from "./profiles.js";
 import { ciEnvironment } from "./directory-trust-line-card.js";
+import { takeEnvKey } from "./taken-env-keys.js";
 import type { ChatCommandIo } from "./types.js";
 import { valueAfter } from "./utils.js";
 
@@ -242,9 +244,8 @@ function names(value: unknown): readonly string[] {
 
 function writeChatModelMemory(env: NodeJS.ProcessEnv, memory: ChatModelMemory): boolean {
   try {
-    writeChatConfigFileAtomically(path.join(profileHome(env), CHAT_MODEL_MEMORY_FILE), {
-      ...memory,
-    });
+    const file = path.join(profileHome(env), CHAT_MODEL_MEMORY_FILE);
+    writeChatConfigFileAtomically(file, { ...memory }, false);
     return true;
   } catch {
     return false; // A read-only home costs the memory, never the chat.
@@ -309,6 +310,28 @@ export function optionsWithoutRefusedKeys<
   );
 }
 
+/**
+ * The line for a chat that runs on a key variable the person once said no to: the command or the folder's settings name
+ * its provider, and nothing else is saved for it. Read it after the provider is resolved, when {@link dropRefusedEnvKeys}
+ * has taken out the variables that gave way.
+ */
+export function refusedKeyInUseLine(
+  backend: string | undefined,
+  model: string,
+  env: NodeJS.ProcessEnv,
+  person = startedByPerson(env),
+): string | undefined {
+  const vendor = person ? vendorForBackend(backend) : undefined;
+  if (vendor === undefined || VENDOR_PROFILES[vendor].keyless === true) return undefined;
+  const envVar = vendorEnvApiKey(vendor, env)?.envVar;
+  if (envVar === undefined || !readChatModelMemory(env).refusedEnvKeys.includes(envVar))
+    return undefined;
+  return (
+    `Using ${chatVendorName(vendor)} (${model}) with the key in ${envVar}. You said no to this key before: ` +
+    `nothing else is saved for ${chatVendorName(vendor)}. To use another key: omega login ${vendor}.`
+  );
+}
+
 /** Whether a person started this run: its input or its output is a terminal. A pipe on one side does not change who pays. */
 function startedByPerson(env: NodeJS.ProcessEnv): boolean {
   return (process.stdin.isTTY === true || process.stdout.isTTY === true) && !ciEnvironment(env);
@@ -318,7 +341,7 @@ function startedByPerson(env: NodeJS.ProcessEnv): boolean {
  * A variable wins over a saved key everywhere ({@link storedChatChoice}). Once the person said no to it and saved
  * something else for that provider, the saved one has to answer. So the provider's key variables are taken out of `env`
  * itself: then nothing in this process reads them, and neither does an `omega` it starts, which has no terminal of its
- * own to ask. With nothing saved they stay, for a launch that names the provider. A script keeps the order it always
+ * own to ask; only a tool server that names one still gets it (`taken-env-keys.ts`). With nothing saved they stay, for a launch that names the provider. A script keeps the order it always
  * had: nobody said no for it.
  */
 export async function dropRefusedEnvKeys(
@@ -340,6 +363,6 @@ export async function dropRefusedEnvKeys(
       (await readProviderKeyFile(dir, vendor, VENDOR_PROFILES[vendor].aliases ?? [])) === undefined
     )
       continue;
-    for (const name of vendorApiKeyEnvNames(vendor)) Reflect.deleteProperty(env, name);
+    for (const name of vendorApiKeyEnvNames(vendor)) takeEnvKey(env, name);
   }
 }

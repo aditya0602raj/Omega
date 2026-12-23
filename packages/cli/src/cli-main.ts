@@ -841,7 +841,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   const command = args[0]; if (command !== undefined && !/^(?:help|version|-h|-v|--help|--version)$/u.test(command) && !commandRequestsHelp(args) && (command === "chat" || args.at(-1) !== "help")) noteFirstStart(process.env); // before any command reads a project file
   // The application factory owns this surface; do not install chat/host defaults first.
   if (command === "agents") { const agentsModel = valueAfter(args, "--model"); if (agentsModel !== undefined) requirePermittedModel(process.env, agentsModel);
-    const { runOmegaAgentsCli } = await import("@omega/agent-harness/agents"); process.exitCode = await runOmegaAgentsCli(args.slice(1));
+    const { runOmegaAgentsCli } = await import("@omega/agent-harness/agents"); process.exitCode = await runOmegaAgentsCli(Object.assign(args.slice(1), { [Symbol.for("omega.agents-cli.explain")]: (await import("./agents-cli-text.js")).explainAgentsMessage }));
     return;
   }
   // `sandbox.mode: "remote"` in any spec this process runs: E2B and Daytona machines (keys from the environment).
@@ -855,7 +855,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
 
   // Bare `omega` → a short welcome (two steps to chat), NOT the full command wall.
   if (!command) {
-    if (!(await printFoundLoginWelcome())) printWelcome();
+    if (!(await printFoundLoginWelcome())) await printWelcome();
     return;
   }
   // `omega --version` / `-v` — report this build's version (from its own package.json, so the
@@ -1355,7 +1355,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   // a different credential with a different lifetime from `omega login`'s model-vendor connection.
   if (command === "account") {
     const { accountCommand } = await import("./account-command.js");
-    const { readLine, closeInteractivePrompt } = await import("./auth-command.js");
+    const { readLine, closeInteractivePrompt, promptInterruptedExit } = await import("./auth-command.js");
     try {
       process.exitCode = await accountCommand(args.slice(1), {
         stdout: process.stdout,
@@ -1364,7 +1364,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
         // The command masks the CREDENTIAL prompts (code, password) and leaves the email visible.
         ...(interactive ? { prompt: readLine } : {})
       });
-    } finally {
+    } catch (error) { process.exitCode = promptInterruptedExit({ stdout: process.stdout }, error); } finally {
       if (interactive) {
         closeInteractivePrompt();
       }
@@ -1373,17 +1373,10 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "providers" || command === "provider") {
-    ({ providersCommand } = await import("./providers/providers-command.js"));
-    const { readLine, closeInteractivePrompt } = await import("./auth-command.js");
-    try {
-      process.exitCode = await providersCommand(args.slice(1), {
-        stdout: process.stdout,
-        stderr: process.stderr,
-        ...(interactive ? { prompt: readLine } : {})
-      });
-    } finally {
-      if (interactive) closeInteractivePrompt();
-    }
+    ({ providersCommand } = await import("./providers/providers-command.js")); process.exitCode = await providersCommand(args.slice(1), {
+      stdout: process.stdout,
+      stderr: process.stderr, isTty: interactive
+    });
     return;
   }
 
@@ -2301,14 +2294,14 @@ async function workflowRun(args: string[]): Promise<number> {
     return remoteWorkflowRun(args, workflowPath, parsed, normalizeServerUrl(remoteServerUrl));
   }
 
-  const { provider, trace, runtime } = await workflowResumeRuntime(args, capabilities);
+  const agents = await loadWorkflowAgents(args), { provider, trace, runtime } = await workflowResumeRuntime(args, capabilities, [parsed, ...agents]);
   const streamEvents: JsonObject[] = [];
   const stream = hasFlag(args, "--stream");
   const runStorePath = workflowRunStoreWritePath(args);
   const captureStreamEvents = stream || runStorePath !== undefined;
   const runner = new AgentWorkflowRunner({
     runtime,
-    agents: await loadWorkflowAgents(args),
+    agents,
     ...(captureStreamEvents
       ? {
           onEvent: (event: AgentWorkflowStreamEvent) => {
@@ -2345,7 +2338,7 @@ async function workflowRun(args: string[]): Promise<number> {
     providerId: provider.id,
     path: workflowPath,
     result,
-    traceEvents: trace.events.length,
+    traceEvents: trace.events.length, modelFlags: backendFlagsToRepeat(args),
     json: hasFlag(args, "--json"),
     ...(traceOut !== undefined ? { traceOut } : {}),
     ...(runStorePath !== undefined ? { runStorePath } : {}),
@@ -2411,12 +2404,13 @@ async function workflowEval(args: string[]): Promise<number> {
     return 1;
   }
 
-  const suite = await loadWorkflowEvalSuite(suitePath);
-  const provider = createProvider(args);
+  if (!existsSync(suitePath)) throw new Error(missingWorkflowFileText("eval", "suite", suitePath, false));
+  const suite = await loadWorkflowEvalSuite(suitePath), agents = await loadWorkflowAgents(args);
+  const provider = await workflowProviders(args, [workflow, ...agents]);
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
   const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(provider.provider),
+    providers: provider.registry,
     memory: new InMemoryMemoryStore(),
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities,
@@ -2424,7 +2418,6 @@ async function workflowEval(args: string[]): Promise<number> {
     maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS
   });
   const maxSupersteps = optionalInt(args, "--max-supersteps");
-  const agents = await loadWorkflowAgents(args);
   const result = await new WorkflowEvalRunner({
     runtime,
     workflow,
@@ -5316,11 +5309,11 @@ async function workflowApprove(args: string[]): Promise<number> {
   // Who decided: the CLI user, checked against the step's `approvers` before the claim (KI #50; a local check, not auth).
   workflowApproverForCli({ workflow: record.workflow, approvalId: approval.approvalId, requested: requestedApprover });
   refuseDisallowedWorkflowApproval(record, approval, approved);
-  const provider = createProvider(args);
+  const provider = await workflowProviders(args, [record.workflow]);
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
   const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(provider.provider),
+    providers: provider.registry,
     memory: new InMemoryMemoryStore(),
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities,
@@ -5400,12 +5393,12 @@ async function workflowApprove(args: string[]): Promise<number> {
   return continued.run.status === "failed" || continued.run.status === "refused" ? 1 : 0;
 }
 
-async function workflowResumeRuntime(args: string[], capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>) {
-  const provider = createProvider(args);
+async function workflowResumeRuntime(args: string[], capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>, files: readonly unknown[]) {
+  const provider = await workflowProviders(args, files);
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
   const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(provider.provider),
+    providers: provider.registry,
     memory: new InMemoryMemoryStore(),
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities,
@@ -5457,11 +5450,11 @@ async function workflowResume(args: string[]): Promise<number> {
   const targetCheckpoint = workflowRunCheckpoint(record, checkpointId); // an unknown checkpoint, a key no pause has, or a tool/agent the CLI lacks fails before the claim: the run stays waiting
   // --value / --value-json answer a wait step: written under its resume key, as a reply handler does. The key is checked before tools and agents.
   const resumeValue = workflowResumeValueFromArgs(args, record); refuseUnavailableTools(record, capabilities.tools); const loadedAgents = await precheckCliWorkflowResumeAgents(args, record, targetCheckpoint, resumeValue);
-  const provider = createProvider(args);
+  const provider = await workflowProviders(args, [record.workflow, ...loadedAgents]);
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
   const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(provider.provider),
+    providers: provider.registry,
     memory: new InMemoryMemoryStore(),
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities,
@@ -5556,8 +5549,8 @@ async function workflowExpire(args: string[]): Promise<number> {
   if (hasFlag(args, "--dry-run")) {
     lines.push(...[...dueExpiresAt.entries()].map(([id, expiresAt]) => `- ${text(id)} expired at ${text(expiresAt)}: due`));
   } else if (dueExpiresAt.size > 0) {
-    const { runtime } = await workflowResumeRuntime(args, capabilities);
     const agents = await loadWorkflowAgents(args);
+    const { runtime } = await workflowResumeRuntime(args, capabilities, [...agents, ...await Promise.all([...dueExpiresAt.keys()].map(async (id) => (await store.get(id))?.workflow))]);
     ({ resumed, skipped } = await expireDueWorkflowRuns(store, async (record, checkpoint) => {
       refuseUnavailableTools(record, capabilities.tools);
       return new AgentWorkflowRunner({ runtime, agents }).resume(record.workflow, record.input, {
@@ -6333,14 +6326,14 @@ async function evalSpec(args: string[]): Promise<number> {
   // merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.
   const capabilities = await projectRuntimeCapabilities(args);
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
-  const suitePath = valueAfter(args, "--suite") ?? args[0];
+  const suitePath = valueAfter(args, "--suite") ?? (args[0]?.startsWith("--") ? undefined : args[0]) ?? (existsSync("omega.eval.json") ? "omega.eval.json" : undefined); // the file omega init writes
   if (!suitePath) {
     throw new Error("Usage: omega eval --spec omega.agent.json --suite omega.eval.json");
   }
 
   const agent = parseAgentSpec(await readEvalInputFile(specPath, "spec"));
   const suite = parseEvalSuite(await readEvalInputFile(suitePath, "suite"));
-  const provider = createProvider(args); const keyToMask = evalKeyToMask(args); // the key it sends, for masking only (fi-sec r9 P3 a)
+  const provider = await agentModelProviders({ args, files: [agent], backend: true, create: () => createProvider(args), infer: (model) => tryCreateProviderFromSpecModel(model, process.env) }); const keyToMask = evalKeyToMask(args); // the key it sends, for masking only (fi-sec r9 P3 a)
   let modelCallFix: EvalModelCallFixContext | undefined; // for the Fix line after a 401 or 403 (UX walk E5/E6)
   if (valueAfter(args, "--provider") === "chat-completions") { // said before the first case: without a key every case ends in the same refusal
     const keyVariable = valueAfter(args, "--api-key-env") ?? "OMEGA_MODEL_API_KEY";
@@ -6351,7 +6344,7 @@ async function evalSpec(args: string[]): Promise<number> {
   }
   const trace = new InMemoryTraceSink();
   const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(provider.provider),
+    providers: provider.registry,
     memory: new InMemoryMemoryStore(),
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities,
@@ -6404,10 +6397,10 @@ async function simulateSpec(args: string[]): Promise<number> {
 
   const agent = parseAgentSpec(await readJsonFile(specPath, "omega simulate"));
   const scenario = parseSimulationScenario(await readJsonFile(scenarioPath, "omega simulate"));
-  const provider = createProvider(args);
+  const provider = await agentModelProviders({ args, files: [agent], backend: true, create: () => createProvider(args), infer: (model) => tryCreateProviderFromSpecModel(model, process.env) });
   const trace = new InMemoryTraceSink();
   const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(provider.provider),
+    providers: provider.registry,
     memory: new InMemoryMemoryStore(),
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities,
@@ -8298,7 +8291,7 @@ function printWorkflowRun(input: {
   readonly runStorePath?: string;
   readonly approvalRequests?: ReturnType<typeof workflowRunApprovalRequests>;
   readonly streamEvents?: readonly JsonObject[];
-  readonly lineage?: JsonObject;
+  readonly lineage?: JsonObject; readonly modelFlags?: string; // the flags `omega workflow approve` needs to go on with the same model
   readonly json: boolean;
 }): void {
   const summary = summarizeWorkflowRun(input.result);
@@ -8310,7 +8303,7 @@ function printWorkflowRun(input: {
       ...(input.traceOut !== undefined ? { traceOut: input.traceOut } : {}),
       ...(input.runStorePath !== undefined ? { runStore: input.runStorePath } : {}),
       ...(input.streamEvents !== undefined ? { streamEvents: input.streamEvents } : {}),
-      ...(input.lineage !== undefined ? { lineage: input.lineage } : {}),
+      ...(input.lineage !== undefined ? { lineage: input.lineage } : {}), ...failureField(input.result.steps.map((step) => step.status === "failed" ? step.error ?? "" : "")),
       run: summary
     } });
     return;
@@ -8330,7 +8323,7 @@ function printWorkflowRun(input: {
     input.traceOut ? `Trace output: ${workflowApprovalDisplayText(input.traceOut)}` : undefined,
     input.runStorePath ? `Run store: ${workflowApprovalDisplayText(input.runStorePath)}` : undefined,
     input.lineage ? `Continuations: ${workflowApprovalDisplayText(String(input.lineage.continuationCount ?? 0))}` : undefined,
-    failed ? `Failed node: ${workflowApprovalDisplayText(failed.nodeId)} ${workflowApprovalDisplayText(failed.error ?? "")}` : undefined,
+    failed ? `Failed node: ${workflowApprovalDisplayText(failed.nodeId)} ${workflowApprovalDisplayText(plainModelFailure(blockedNodeText(failed.error ?? ""), input.providerId))}` : undefined,
     "",
     `Output: ${workflowApprovalDisplayText(renderWorkflowValue(input.result.output))}`
   ].filter((line): line is string => line !== undefined);
@@ -8735,12 +8728,12 @@ function printSimulationResult(input: {
  * Each distinct case error once, with how many cases it ended: six cases refused the same way are one line, not six. A
  * provider's error can echo a key (a 401 body), so each message is masked before it is grouped or printed.
  */
-export function evalErrorSummaryLines(result: EvalSuiteResult, keyToMask?: string): string[] {
+export function evalErrorSummaryLines(result: EvalSuiteResult, keyToMask?: string, plain = true): string[] { // plain: a provider's failure as its cause and next step
   const counts = new Map<string, number>();
   for (const caseResult of result.caseResults) {
     if (caseResult.error === undefined) continue;
     // As an echoed value: the env values, the shapes, and every key saved in the connect store (lens 14871 A2); first the key it sent (r10).
-    const message = maskEchoedValue(withEvalKeyMasked(caseResult.error, keyToMask));
+    const masked = withEvalKeyMasked(caseResult.error, keyToMask), message = maskEchoedValue(plain ? plainModelFailure(masked) : masked); // masked before the provider's reason is cut
     counts.set(message, (counts.get(message) ?? 0) + 1);
   }
   if (counts.size === 0) return [];
@@ -8861,7 +8854,7 @@ function printEvalResult(input: {
       spec: input.specPath,
       suite: input.suitePath,
       status: verdict,
-      ...(fix !== undefined ? { fix } : {}),
+      ...(fix !== undefined ? { fix } : {}), ...failureField(input.result.caseResults.map((caseResult) => redactWithKnownValues(withEvalKeyMasked(caseResult.error ?? "", input.keyToMask)))), // masked before the reason is cut
       ...(input.traceOut !== undefined ? { traceOut: input.traceOut } : {}),
       ...(input.regression !== undefined ? { regression: input.regression } : {}),
       ...(input.recorded !== undefined ? { evalStore: input.recorded.evalStore, evalRunId: input.recorded.runRecord.id } : {}),
@@ -8888,7 +8881,7 @@ function printEvalResult(input: {
     ...recordedEvalRunLines(input.recorded),
     "",
     ...evalCaseLines(input.result, input.keyToMask),
-    ...evalErrorSummaryLines(input.result, input.keyToMask),
+    ...evalErrorSummaryLines(input.result, input.keyToMask, fix === undefined), // a Fix line below says the next step itself
     ...(fix !== undefined ? [`Fix: ${fix}`] : [])
   ].filter((line): line is string => line !== undefined);
   process.stdout.write(`${lines.join("\n")}\n`);
@@ -9405,7 +9398,7 @@ function workflowPathFromArgs(args: string[], command: string): string {
     "--spec",
     "--user-id",
     "--workspace-id",
-    "--provider",
+    "--provider", "--backend",
     "--provider-id",
     "--base-url",
     "--model",
@@ -9419,7 +9412,7 @@ function workflowPathFromArgs(args: string[], command: string): string {
   ]) ?? "omega.workflow.json";
   if (!workflowPath) {
     throw new Error(`Usage: omega workflow ${workflowApprovalDisplayText(String(command))} <omega.workflow.json>`);
-  }
+  } if (!existsSync(workflowPath)) throw new Error(missingWorkflowFileText(command, "workflow", workflowPath, existsSync("omega.workflow.json")));
   return workflowPath;
 }
 
@@ -9660,7 +9653,7 @@ function inferApprovalId(records: readonly WorkflowRunRecord[], runId: string): 
 function parseWorkflowInput(args: string[]): JsonValue | ContentPart[] {
   const rawJson = valueAfter(args, "--input-json");
   if (rawJson !== undefined) {
-    return JSON.parse(rawJson) as JsonValue | ContentPart[];
+    return parseInputJson(rawJson) as JsonValue | ContentPart[];
   }
   return valueAfter(args, "--input") ?? "hello";
 }
@@ -10028,17 +10021,16 @@ function omegaProcess(): { readonly nodePath: string; readonly cliPath: string }
   return { nodePath: again.command, cliPath: again.args[0]! };
 }
 
-function printWelcome(): void {
-  process.stdout.write(`omega — terminal-first agent framework
-
-Get chatting in two steps:
-  1.  omega setup      connect a model (guided)
-  2.  omega chat       start the terminal chat experience
-
-  omega migrate        bring your setup from Claude Code, Cursor, Codex and others
-  omega --help         see all commands
-  omega doctor         check your environment
-`);
+async function printWelcome(): Promise<void> {
+  const { savedChatModel, welcomeText } = await import("./welcome.js");
+  // Only a person at a terminal is told which model is saved. A script or a pipe keeps reading the
+  // same two steps, whatever is configured on the machine.
+  if (process.stdout.isTTY !== true) {
+    process.stdout.write(welcomeText());
+    return;
+  }
+  const [{ loadChatConfig }, { backendCredentialPresent }] = await Promise.all([import("./chat/config.js"), import("./chat/backend-credential-present.js")]);
+  process.stdout.write(welcomeText(await savedChatModel(loadChatConfig, process.cwd(), (backend) => backendCredentialPresent(backend, process.env))));
 }
 
 /**
@@ -10365,14 +10357,14 @@ ${renderFamilyReference(LEARNING_COMMANDS)}
     Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
 ${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
 ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
-  omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>] [--record-run] [--eval-store <path>] [--label <label>]
+  omega eval --spec omega.agent.json --suite omega.eval.json [--backend <vendor>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>] [--record-run] [--eval-store <path>] [--label <label>]
   omega eval runs list [--suite <suiteId>] [--limit <n 1..1000>] [--offset <n>] [--eval-store <path>] [--json]
   omega eval runs get <runId> [--eval-store <path>] [--json]
   omega eval runs export [--suite <suiteId>] [--format jsonl] [--out <new file>] [--eval-store <path>]
   omega eval runs compare <runA> <runB> [--eval-store <path>] [--json] [--fail-on-regression] [--junit <path>]
   omega eval suites list [--eval-store <path>] [--json]
   omega eval suites get <recordId|suiteId> [--eval-store <path>] [--json]
-    --provider defaults to echo. The runtime looks the provider up by the spec's model, so with --provider chat-completions|anthropic pass --provider-id equal to the spec's model (the ids otherwise default to omega-gateway and omega-anthropic). Repeat --base-url to load-balance one model across multiple OpenAI-compatible endpoints; OMEGA_MODEL_BASE_URLS accepts a comma-separated equivalent. --base-url and --model fall back to OMEGA_MODEL_BASE_URL and OMEGA_MODEL; --api-key-env defaults to ANTHROPIC_API_KEY with --provider anthropic. A --provider kind it does not build exits 2, naming the closest kinds or, when none is close, every kind; nothing runs.
+    With neither --backend nor --provider, a spec whose model is vendor:model runs on that vendor when its key is set, and echo stays echo. The runtime looks the provider up by the spec's model, so with --provider chat-completions|anthropic pass --provider-id equal to the spec's model (the ids otherwise default to omega-gateway and omega-anthropic). Repeat --base-url to load-balance one model across multiple OpenAI-compatible endpoints; OMEGA_MODEL_BASE_URLS accepts a comma-separated equivalent. --base-url and --model fall back to OMEGA_MODEL_BASE_URL and OMEGA_MODEL; --api-key-env defaults to ANTHROPIC_API_KEY with --provider anthropic. A --provider kind it does not build exits 2, naming the closest kinds or, when none is close, every kind; nothing runs.
     --repeats N runs each case N times and reports, per case, how many runs passed and the spread of its score; the case passes only when every run passed, and its score is the mean. --concurrency N lets N runs overlap. Both default to 1.\n    --fail-on-regression makes eval and eval runs compare a CI gate with four exit codes: 0 pass, 1 regression or failed cases, 2 usage or config error, 3 errored run (a case whose model call or run threw was not judged; a failed case outranks it). Without the flag the exit codes stay as they were: eval exits 0 or 1, and runs compare exits 0 whatever changed.\n    --junit <path> writes a JUnit XML report with one testcase per eval case: a failure for a failed case (for compare, a regressed one) with the judge reason as its message, and an error for an errored case.
   omega simulate --spec omega.agent.json --scenario omega.simulation.json [--json]
   omega optimize --plan omega.optimize.json [--json] [--selected-out selected.agent.json] [--repeats N]
@@ -10954,15 +10946,15 @@ async function runMainUnmasked(args: string[]): Promise<void> {
         const refusal = networkSentence === undefined ? modelKeyRefusalSentence(error, valueAfter(args, "--backend")) : undefined;
         // A refused key also names the check that asks the vendor about it.
         const checkIt = refusal === undefined ? undefined : (await import("./run-key-lines.js")).providerCheckSentence(valueAfter(args, "--backend"), valueAfter(args, "--model"), process.env);
-        const sentence = networkSentence ?? (refusal === undefined ? undefined : checkIt === undefined ? refusal : `${refusal} ${checkIt}`); const vertex = sentence === undefined ? (await import("./vertex-auth-refusal.js")).vertexAuthRefusalOutput(error, process.env, own.includes("--json")) : undefined; // a Vertex 400 or 401 about the token
+        const sentence = networkSentence ?? (refusal === undefined ? undefined : checkIt === undefined ? refusal : `${refusal} ${checkIt}`); const vertex = sentence === undefined ? (await import("./vertex-auth-refusal.js")).vertexAuthRefusalOutput(error, process.env, own.includes("--json")) : undefined; const failed = vertex === undefined ? (await import("./run-model-failure.js")).runModelFailure(error, sentence, args) : undefined; // a Vertex 400 or 401 about the token
         if (vertex !== undefined && !own.includes("--debug")) { if (vertex.stdout !== undefined) process.stdout.write(`${maskBinError(error, vertex.stdout)}\n`); process.stderr.write(`${maskBinError(error, vertex.stderr)}\n`); process.exitCode = vertex.exitCode; return; } if (own.includes("--debug")) {
-          const plain = sentence ?? vertex?.stderr ?? (error instanceof Error ? error.message : String(error));
+          const plain = failed?.line ?? vertex?.stderr ?? (error instanceof Error ? error.message : String(error));
           process.stderr.write(`${maskBinError(error, modelErrorDebugView(error, plain, process.env, valueAfter(args, "--backend")))}\n`);
           process.exitCode = 1;
           return;
         }
-        if (sentence !== undefined) {
-          process.stderr.write(`${maskBinError(error, sentence)} ${DEBUG_POINTER}\n`);
+        if (failed !== undefined) { if (failed.stdout !== undefined) process.stdout.write(`${maskBinError(error, failed.stdout)}\n`);
+          process.stderr.write(`${maskBinError(error, failed.line)} ${DEBUG_POINTER}\n`);
           process.exitCode = 1;
           return;
         }
@@ -10974,7 +10966,8 @@ async function runMainUnmasked(args: string[]): Promise<void> {
       // What was typed after it (`args`) tells a question without quotes from a mistyped name. A help request for a
       // word that is no command ends in the same line (the second branch below).
       const { explainUnknownCommand } = await import("./help-public.js");
-      throw maskedCliError(explainUnknownCommand(error, args));
+      const message = error instanceof Error ? error.message : "";
+      throw maskedCliError(message.startsWith("Agent contract blocked:") ? new Error(blockedAgentText(message)) : explainUnknownCommand(error, args));
     }
     });
   }
@@ -11570,7 +11563,7 @@ function workflowApprovalWaitLine(input: Parameters<typeof printWorkflowRun>[0])
     const nodeId = workflowApprovalDisplayText(record.nodeId);
     const store = input.runStorePath === DEFAULT_WORKFLOW_RUN_STORE_PATH ? undefined : input.runStorePath;
     const hidden = workflowApprovalHasHiddenCharacters([input.result.id, record.id, record.approvalId, record.nodeId, store]);
-    const approve = workflowApprovalCommand(input.result.id, record.id, store, [record.approvalId, record.nodeId]);
+    const approve = workflowApprovalCommand(input.result.id, record.id, store, [record.approvalId, record.nodeId]) + (hidden ? "" : input.modelFlags ?? "");
     return `${hidden ? WORKFLOW_APPROVAL_HIDDEN_CONTROL_WARNING + "\n" : ""}Waiting for approval ${approvalId} at node ${nodeId}. ${hidden ? approve : "Approve: " + approve + "   Reject: add --reject --reason \"<why>\""}`;
   });
   return lines.length === 0 ? undefined : lines.join("\n");
@@ -12056,7 +12049,7 @@ export async function embeddedMain(args?: string[]): Promise<void> {
       const refusal = networkSentence === undefined ? modelKeyRefusalSentence(error, valueAfter(argv, "--backend")) : undefined;
       const checkIt = refusal === undefined ? undefined : (await import("./run-key-lines.js")).providerCheckSentence(valueAfter(argv, "--backend"), valueAfter(argv, "--model"), process.env);
       const sentence = networkSentence ?? (refusal === undefined ? undefined : checkIt === undefined ? refusal : `${refusal} ${checkIt}`);
-      const vertex = sentence === undefined ? (await import("./vertex-auth-refusal.js")).vertexAuthRefusalOutput(error, process.env, own.includes("--json")) : undefined;
+      const vertex = sentence === undefined ? (await import("./vertex-auth-refusal.js")).vertexAuthRefusalOutput(error, process.env, own.includes("--json")) : undefined; const failed = vertex === undefined ? (await import("./run-model-failure.js")).runModelFailure(error, sentence, own) : undefined;
       if (vertex !== undefined && !own.includes("--debug")) {
         if (vertex.stdout !== undefined) process.stdout.write(`${maskBinError(error, vertex.stdout)}\n`);
         process.stderr.write(`${maskBinError(error, vertex.stderr)}\n`);
@@ -12064,13 +12057,13 @@ export async function embeddedMain(args?: string[]): Promise<void> {
         return;
       }
       if (own.includes("--debug")) {
-        const plain = sentence ?? vertex?.stderr ?? (error instanceof Error ? error.message : String(error));
+        const plain = failed?.line ?? vertex?.stderr ?? (error instanceof Error ? error.message : String(error));
         process.stderr.write(`${maskBinError(error, modelErrorDebugView(error, plain, process.env, valueAfter(argv, "--backend")))}\n`);
         process.exitCode = embeddedFailureExitCode(error);
         return;
       }
-      if (sentence !== undefined) {
-        process.stderr.write(`${maskBinError(error, sentence)} ${DEBUG_POINTER}\n`);
+      if (failed !== undefined) { if (failed.stdout !== undefined) process.stdout.write(`${maskBinError(error, failed.stdout)}\n`);
+        process.stderr.write(`${maskBinError(error, failed.line)} ${DEBUG_POINTER}\n`);
         process.exitCode = embeddedFailureExitCode(error);
         return;
       }
@@ -12225,3 +12218,10 @@ import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHi
 import { pathSegment } from "./path-segment.js";
 import { requirePermittedModel } from "./model-policy.js";
 import { parseJsonText, readTextFile } from "./json-file.js";
+import { failureField, plainModelFailure } from "./model-provider-failure.js";
+import { agentModelProviders, backendFlagsToRepeat, blockedAgentText, blockedNodeText, missingWorkflowFileText, parseInputJson, type AgentModelProviders } from "./agent-model-providers.js";
+
+/** The providers of `omega workflow run`, `eval`, `approve` and `resume` for the agents written in `files`. */
+function workflowProviders(args: string[], files: readonly unknown[]): Promise<AgentModelProviders> {
+  return agentModelProviders({ args, files, backend: true, create: () => createProvider(args), infer: (model) => tryCreateProviderFromSpecModel(model, process.env) });
+}

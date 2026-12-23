@@ -204,6 +204,7 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
         writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
       } else {
         writeErr(io, `Login failed: ${msg}\n`);
+        writeErr(io, "This form of omega login is for a key of the Future AGI gateway. For another vendor's key, name the vendor: omega login openai\n");
       }
       return 1;
     }

@@ -10,7 +10,7 @@ import { ANTHROPIC_MESSAGES_VERSION, globalModelFetch, normalizeOpenAIBaseUrl } 
 import { hasUnfilledPart } from "../connect/configured-endpoint.js";
 import { VENDOR_PROFILES, normalizeAnthropicBaseUrl } from "../connect/vendor-metadata.js";
 import type { ConnectVendor } from "../connect/store.js";
-import { saysKeyRefused } from "../chat/auth-error-hint.js";
+import { saysKeyRefused } from "../chat/key-refused-words.js";
 import { keyRefusedSentence, MODEL_NETWORK_ERROR_DOCS, modelNetworkErrorSentence, vendorLabel, vendorReplyReason } from "../model-network-error.js";
 
 /** The vendors `--live` checks, each with its own endpoint: the only URL its key is sent to. */
@@ -169,8 +169,8 @@ export function vendorApiKeyCheckEndpoint(vendor: ConnectVendor): { readonly url
     return { url: LIVE_CHECK_MODELS_URLS.openai, authHeader: "bearer" };
   }
   const profile = VENDOR_PROFILES[vendor];
-  if (profile === undefined || profile.keyless === true || profile.baseUrl === undefined) {
-    return undefined;
+  if (profile === undefined || profile.keyless === true || profile.baseUrl === undefined || vendor === "gitlab") {
+    return undefined; // GitLab: this address takes only a token exchanged at gitlab.com and would refuse a valid personal one
   }
   // `https://{resource}.openai.azure.com` names no host: the key is not sent until the user's own address is known.
   if (hasUnfilledPart(profile.baseUrl)) return undefined;
@@ -242,6 +242,9 @@ export async function verifyVendorApiKey(
   }
   if (response.status >= 200 && response.status < 300) {
     await response.body?.cancel().catch(() => undefined);
+    if (PUBLIC_MODEL_LIST_VENDORS.has(vendor)) {
+      return { status: "unsupported", reason: `${vendor} shows its model list without a key, so this check cannot tell whether the key is right` };
+    }
     return { status: "verified", httpStatus: response.status, url: endpoint.url };
   }
   const reply = withoutKey(await replyText(response), key);
@@ -261,3 +264,8 @@ export async function verifyVendorApiKey(
     url: endpoint.url
   };
 }
+
+/** Vendors whose `/models` answers 200 to a request without any key: there a 2xx says nothing about the key. */
+const PUBLIC_MODEL_LIST_VENDORS: ReadonlySet<ConnectVendor> = new Set<ConnectVendor>([
+  "ai21", "aimlapi", "deepinfra", "featherless", "huggingface", "nvidia", "opencode", "poe", "sambanova", "sarvam"
+]);

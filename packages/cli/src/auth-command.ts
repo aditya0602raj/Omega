@@ -83,6 +83,8 @@ export interface AuthCommandIo {
    */
   readonly prompt?: (question: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>;
   readonly isTty?: boolean;
+  /** How often a wrong or empty key is asked for before the command ends: 3 at a real terminal, once for an injected `prompt`. */
+  readonly keyAttempts?: number;
   /**
    * Terminal width the subscription terms notice is wrapped to. Absent: the width of `stdout` when it is
    * a terminal; otherwise the notice is one unwrapped line, so a log or pipe never gets a fixed hard wrap.
@@ -232,6 +234,7 @@ async function readOneLine(question: string, masked: boolean): Promise<{ readonl
     let settled = false;
     let answered: string | undefined;
     let more = false;
+    const extraLines: string[] = [];
     let quiet: NodeJS.Timeout | undefined;
     const settle = (): void => {
       settled = true;
@@ -241,8 +244,19 @@ async function readOneLine(question: string, masked: boolean): Promise<{ readonl
       rl.off("line", onExtraLine);
       process.stdin.off("data", onData);
     };
-    const finish = (): void => {
+    const finish = (closed = false): void => {
       if (settled || answered === undefined) return;
+      if (masked && answered.trim() === "") {
+        // A key copied with the line end before it arrives as an empty line and then the key.
+        answered = extraLines.shift() ?? "";
+        more = extraLines.length > 0;
+        if (answered === "" && !closed && process.stdin.isTTY === true && rl.line.trim() !== "") {
+          answered = undefined;
+          rl.off("line", onExtraLine);
+          process.stdin.off("data", onData);
+          return ask("");
+        }
+      }
       // An unfinished last line waits in the editor, where the next question would show it.
       if (rl.line.trim() !== "") more = true;
       if (rl.line !== "") rl.write(null, { ctrl: true, name: "u" });
@@ -253,13 +267,15 @@ async function readOneLine(question: string, masked: boolean): Promise<{ readonl
     };
     const waitForQuiet = (): void => {
       clearTimeout(quiet);
-      quiet = setTimeout(finish, PASTE_REST_MS);
+      quiet = setTimeout(() => finish(), PASTE_REST_MS);
     };
     const onData = (): void => {
       if (answered !== undefined) waitForQuiet();
     };
     const onExtraLine = (line: string): void => {
-      if (line.trim() !== "") more = true;
+      if (line.trim() === "") return;
+      more = true;
+      extraLines.push(line);
     };
     const onSigint = (): void => {
       if (settled) return;
@@ -272,7 +288,7 @@ async function readOneLine(question: string, masked: boolean): Promise<{ readonl
     const onClose = (): void => {
       if (settled) return;
       sharedRl = undefined;
-      if (answered !== undefined) return finish();
+      if (answered !== undefined) return finish(true);
       settle();
       sharedMuted = false;
       process.stdout.write("\n");
@@ -280,7 +296,7 @@ async function readOneLine(question: string, masked: boolean): Promise<{ readonl
     };
     rl.once("SIGINT", onSigint);
     rl.once("close", onClose);
-    rl.question(question, (answer) => {
+    const ask = (text: string): void => rl.question(text, (answer) => {
       if (settled) return;
       answered = answer;
       // Piped input has no paste to wait for: its next line answers the next question.
@@ -289,6 +305,7 @@ async function readOneLine(question: string, masked: boolean): Promise<{ readonl
       process.stdin.on("data", onData);
       waitForQuiet();
     });
+    ask(question);
     if (masked) {
       sharedMuted = true;
     }
@@ -399,17 +416,13 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
     writeErr(io, `Unknown auth subcommand: ${maskEchoedSpan(sub)}\n\n${authHelp()}`);
     return 1;
   } catch (error) {
-    if (error instanceof PromptInterruptedError) {
-      if (sub === "login") {
-        captureLoginCompleted(false, "cancelled");
-      }
-      writeOut(io, "Cancelled; nothing stored.\n");
-      return error.signal === "SIGINT" ? 130 : 1;
-    }
     if (sub === "login") {
-      captureLoginCompleted(false, failureReason ?? classifyLoginFailureReason(error));
+      captureLoginCompleted(
+        false,
+        error instanceof PromptInterruptedError ? "cancelled" : failureReason ?? classifyLoginFailureReason(error)
+      );
     }
-    throw error;
+    return promptInterruptedExit(io, error);
   } finally {
     // Close the shared interactive interface if any prompt opened it (no-op when tests inject prompts).
     if (io.prompt === undefined) {
@@ -419,6 +432,13 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
 }
 
 const LOGIN_VALUE_FLAGS = new Set(["--key", "--vendor", "--provider", "--enterprise-url", "--client-id", "--account", "--org", "--resource"]);
+/** Ctrl-C (130) or a closed input (1) at a prompt ends the command with one line; any other error goes on. */
+export function promptInterruptedExit(io: Pick<AuthCommandIo, "stdout">, error: unknown): number {
+  if (!(error instanceof PromptInterruptedError)) throw error;
+  io.stdout.write("Cancelled; nothing stored.\n");
+  return error.signal === "SIGINT" ? 130 : 1;
+}
+
 const LOGIN_BOOL_FLAGS = new Set([
   "--api-key",
   "--key-stdin",
@@ -626,7 +646,9 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
     const env = io.env ?? process.env;
     const store = io.store ?? new OmegaConnectStore({ env });
     try {
-      return await anthropicConsoleLogin(io, store, env, valueAfter(args, "--key"), hasFlag(args, "--yes"));
+      return await anthropicConsoleLogin(io, store, env, valueAfter(args, "--key") ?? (await misplacedLoginKey(args, store)), hasFlag(args, "--yes"));
+    } catch (error) {
+      return promptInterruptedExit(io, error);
     } finally {
       // The key prompt may have opened the shared readline on a terminal; close it so the CLI exits.
       if (io.prompt === undefined) closeInteractivePrompt();
@@ -634,7 +656,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   }
   if (explicitVendor !== undefined || explicitMethod !== undefined) {
     const vendorFlag = `--${explicitVendor ?? "anthropic"}`;
-    const keyValue = valueAfter(args, "--key");
+    const keyValue = valueAfter(args, "--key") ?? (await misplacedLoginKey(args, io.store ?? new OmegaConnectStore({ env: io.env ?? process.env })));
     const method = explicitMethod ?? (keyValue !== undefined
       ? "--api-key"
       : explicitVendor === "azure"
@@ -678,6 +700,8 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   const prompt = io.prompt ?? readLine;
   try {
     return await runInteractiveLoginPicker(io, prompt);
+  } catch (error) {
+    return promptInterruptedExit(io, error);
   } finally {
     if (io.prompt === undefined) {
       closeInteractivePrompt();
@@ -776,7 +800,8 @@ async function anthropicConsoleLogin(
   if (pasted === undefined) {
     return 1;
   }
-  return await storeApiKey(io, store, env, "anthropic", pasted, yes);
+  const again = key === undefined ? async () => await (io.prompt ?? readLine)("Paste the API key (input hidden): ", { masked: true }) : undefined;
+  return await storeApiKey(io, store, env, "anthropic", pasted, yes, false, undefined, again);
 }
 
 /**
@@ -1826,7 +1851,8 @@ async function authLogin(
     writeErr(io, "Pass either --key-stdin or --key, not both.\n");
     return 2;
   }
-  let key = inlineKey;
+  let key = inlineKey ?? (keyStdin ? undefined : await misplacedLoginKey(rest, store));
+  let again: (() => Promise<string>) | undefined;
   if (keyStdin) {
     if (io.readStdin !== undefined) {
       key = (await io.readStdin()).trim();
@@ -1844,7 +1870,15 @@ async function authLogin(
       writeErr(io, `No API key provided. Pass --key-stdin or --key <value>, or run interactively.\n`);
       return 1;
     }
-    key = await prompt(`Paste your ${vendor} API key (input hidden): `, { masked: true });
+    const local = LOCAL_SERVER_VENDORS.includes(vendor);
+    again = async () => await prompt(local
+      ? `${vendor} is a local model server and needs no key. Paste one only if your server asks for it, else press Enter: `
+      : `Paste your ${vendor} API key (input hidden): `, { masked: true });
+    key = await again();
+    if (local && pastedApiKey(key).length === 0) {
+      writeOut(io, `Nothing to store. Start with: omega chat --backend ${vendor}\n`);
+      return 0;
+    }
   }
   return await storeApiKey(
     io,
@@ -1854,14 +1888,44 @@ async function authLogin(
     key,
     hasFlag(rest, "--yes"),
     hasFlag(rest, "--default") || hasFlag(rest, "--set-default"),
-    onFailureReason
+    onFailureReason,
+    again
   );
+}
+
+/** The key of `rawKey` once it can be stored: whole, and not refused by the vendor. Else `undefined`, after saying why. */
+async function checkedApiKey(
+  io: AuthCommandIo,
+  env: NodeJS.ProcessEnv,
+  vendor: ConnectVendor,
+  rawKey: string,
+  onFailureReason?: (reason: LoginFailureReason) => void
+): Promise<{ readonly key: string; readonly verification: VendorApiKeyVerification } | undefined> {
+  const key = pastedApiKey(rawKey);
+  if (key.length === 0) {
+    writeErr(io, "No key entered; nothing stored.\n");
+    return undefined;
+  }
+  const incomplete = incompleteApiKeyReason(vendor, key);
+  if (incomplete !== undefined) {
+    writeErr(io, `${incomplete} Nothing stored.\n`);
+    return undefined;
+  }
+  const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
+  if (verification.status === "rejected") {
+    onFailureReason?.("refused_by_vendor");
+    const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
+    writeErr(io, `Rejected ${vendor} API key (HTTP ${verification.httpStatus}${detail}); nothing stored.\n`);
+    return undefined;
+  }
+  return { key, verification };
 }
 
 /**
  * Store a pasted or given API key for a vendor and confirm the backend builds (no network call). An anthropic
  * key that would replace a Claude subscription token an earlier version stored says so and asks first; `yes`
- * (`--yes`) answers for the caller ({@link replaceUnusedClaudeTokenWithApiKey}).
+ * (`--yes`) answers for the caller ({@link replaceUnusedClaudeTokenWithApiKey}). `again` asks for the key once more: at a
+ * terminal a wrong or empty paste is asked again (`io.keyAttempts`) instead of ending the command.
  */
 async function storeApiKey(
   io: AuthCommandIo,
@@ -1871,21 +1935,22 @@ async function storeApiKey(
   rawKey: string,
   yes: boolean,
   setDefault = false,
-  onFailureReason?: (reason: LoginFailureReason) => void
+  onFailureReason?: (reason: LoginFailureReason) => void,
+  again?: () => Promise<string>
 ): Promise<number> {
-  const key = rawKey.trim();
-  if (key.length === 0) {
-    writeErr(io, "No key entered; nothing stored.\n");
+  let typed = rawKey;
+  let checked = await checkedApiKey(io, env, vendor, typed, onFailureReason);
+  const atTerminal = io.prompt === undefined || io.prompt === readLine;
+  for (let left = (io.keyAttempts ?? (atTerminal ? 3 : 1)) - 1; checked === undefined && again !== undefined && left > 0; left -= 1) {
+    writeErr(io, `${typed.trim().length === 0 ? `${pasteHint()} ` : ""}Paste the key again, or press Enter to stop.\n`);
+    typed = await again();
+    if (typed.trim().length === 0) return 1; // it was said already that nothing is stored
+    checked = await checkedApiKey(io, env, vendor, typed, onFailureReason);
+  }
+  if (checked === undefined) {
     return 1;
   }
-
-  const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
-  if (verification.status === "rejected") {
-    onFailureReason?.("refused_by_vendor");
-    const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
-    writeErr(io, `Rejected ${vendor} API key (HTTP ${verification.httpStatus}${detail}); nothing stored.\n`);
-    return 1;
-  }
+  const { key, verification } = checked;
 
   const credential: ConnectCredential = {
     vendor,
@@ -1928,7 +1993,7 @@ async function storeApiKey(
     writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
     if (verification.status === "verified") {
       writeOut(io, `API key verified with ${vendor}.\n`);
-    } else if (verification.note !== undefined) writeOut(io, `${verification.note}\n`);
+    } else if (verification.status === "unsupported" && verification.note !== undefined) writeOut(io, `${verification.note}\n`);
   }
   if (!defaultUpdated && !setDefault) {
     writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
@@ -2736,7 +2801,7 @@ function oauthLoginFailureOf(error: unknown, status: number | undefined): OAuthL
   return { kind: "error" };
 }
 
-import { verifyVendorApiKey } from "./providers/live-key-check.js";
+import { verifyVendorApiKey, type VendorApiKeyVerification } from "./providers/live-key-check.js";
 
 // Declared last so the lines above keep their numbers (docs cite them).
 /**
@@ -2757,3 +2822,14 @@ function logoutProviderStore(store: OmegaConnectStore, env: NodeJS.ProcessEnv): 
   return fromEnv.file !== defaultFromEnv.file ? fromEnv : new OmegaProviderStore({ env, dir: store.dir });
 }
 import { detectReusableLoginEntries, reusableLoginDetectedNotice, reusableLoginLabel } from "./chat/reusable-login.js";
+import { incompleteApiKeyReason, keyUnlessStored, misplacedApiKey, pastedApiKey, pasteHint } from "./auth/pasted-api-key.js";
+import { LOCAL_SERVER_VENDORS, VENDOR_ARGUMENT_VALUE_FLAGS } from "./connect/vendor-argument.js";
+
+/** The key of `omega login openai sk-...`, unless the command signs in another way or the word could replace a stored credential by mistake. */
+async function misplacedLoginKey(args: readonly string[], store: OmegaConnectStore): Promise<string | undefined> {
+  if (["--oauth", "--reuse", "--device", "--headless", "--browser", "--adc"].some((flag) => args.includes(flag))) return undefined;
+  const named = resolveVendorArgument(args);
+  const vendor = named.kind === "vendor" ? named.vendor : "anthropic"; // the default of `auth login`
+  const word = misplacedApiKey(named.kind === "vendor" ? vendor : undefined, args, [...VENDOR_ARGUMENT_VALUE_FLAGS, "--provider", "--org", "--resource"], vendorForBackend);
+  return await keyUnlessStored(word, async () => Object.hasOwn((await store.load()).credentials, vendor));
+}

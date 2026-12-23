@@ -4,7 +4,7 @@ import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, renameSync
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { isOmegaDefaultModel, oldDefaultModel } from "./old-default-models.js";
-import { applyConfigMigrations } from "./config-migrations.js"; import { projectConfigHold } from "../project-data-gate.js";
+import { applyConfigMigrations, CONFIG_VERSION_KEY, CURRENT_CONFIG_VERSION } from "./config-migrations.js"; import { projectConfigHold } from "../project-data-gate.js";
 import { appendConfigHistory, loadConfigHistory, recordConfigWrite } from "./config-forensics.js";
 import { ensurePrivateOmegaDir } from "./omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
@@ -1258,9 +1258,11 @@ export function withChatConfigFileLock<T>(file: string, operation: () => T): T {
  * Write a chat config document atomically (owner-only temp file + rename), so an interrupted write
  * can never leave a half-written — i.e. corrupt — chat.config.json behind: the exact file the
  * corrupt-file guard above then refuses to clobber. The previous valid settings are retained in a
- * single rolling `.bak` snapshot for recovery after an accidental overwrite.
+ * single rolling `.bak` snapshot for recovery after an accidental overwrite. A NEW file is stamped with the current
+ * schema version, so the next start has nothing to upgrade, back up or announce; `isConfig` is false for the small
+ * notes kept beside a config.
  */
-export function writeChatConfigFileAtomicallyWhileLocked(file: string, raw: Record<string, unknown>): void {
+export function writeChatConfigFileAtomicallyWhileLocked(file: string, raw: Record<string, unknown>, isConfig = true): void {
   ensurePrivateOmegaDir(path.dirname(file));
   // Onboarding / `/model` can write this before any session store opens: keep `.omega/` out of git.
   ensureOmegaDirGitignoreFor(file);
@@ -1268,7 +1270,7 @@ export function writeChatConfigFileAtomicallyWhileLocked(file: string, raw: Reco
     copyFileSync(file, `${file}.bak`);
   }
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
-  writeFileSync(tmp, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(tmp, `${JSON.stringify(!isConfig || existsSync(file) ? raw : { [CONFIG_VERSION_KEY]: CURRENT_CONFIG_VERSION, ...raw }, null, 2)}\n`, { mode: 0o600 });
   try {
     renameSyncWithRetry(tmp, file);
   } catch (error) {
@@ -1277,8 +1279,8 @@ export function writeChatConfigFileAtomicallyWhileLocked(file: string, raw: Reco
   }
 }
 
-export function writeChatConfigFileAtomically(file: string, raw: Record<string, unknown>): void {
-  withChatConfigFileLock(file, () => writeChatConfigFileAtomicallyWhileLocked(file, raw));
+export function writeChatConfigFileAtomically(file: string, raw: Record<string, unknown>, isConfig = true): void {
+  withChatConfigFileLock(file, () => writeChatConfigFileAtomicallyWhileLocked(file, raw, isConfig));
 }
 
 export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig): void {
@@ -1326,9 +1328,9 @@ export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig
  * Surgically persist just the chosen provider/model into the project chat config (preserving every other
  * field). This is what makes the onboarding model pick "stick": on the next launch `mergeConfigIntoArgs`
  * re-injects `--backend`/`--model`, so the next session runs on the chosen provider — the execute-not-
- * inspect contract for the wizard.
+ * inspect contract for the wizard. With `named` false the person chose only the provider: its default is not saved.
  */
-export function setProjectChatModelChoice(workspaceRoot: string, backend: string, model: string): void {
+export function setProjectChatModelChoice(workspaceRoot: string, backend: string, model: string, named = true): void {
   const file = projectChatConfigPath(workspaceRoot);
   withChatConfigFileLock(file, () => {
     const raw = readChatConfigFileForWrite(file);
@@ -1337,7 +1339,9 @@ export function setProjectChatModelChoice(workspaceRoot: string, backend: string
       ? raw.chat as Record<string, unknown>
       : raw;
     target.backend = backend;
-    target.model = model;
+    if (named) target.model = model;
+    else if (oldDefaultModel(backend, model) !== undefined) delete target.model; // used because the provider refused the default
+    else setModelUnlessDefault(target, backend, model);
     writeChatConfigFileAtomicallyWhileLocked(file, raw);
     // W3-09 — attribute the provider/model pick in the config history (fail-soft, only if changed).
     recordConfigWrite(workspaceRoot, { before, after: { ...before, backend, model }, actor: "model-pick" });

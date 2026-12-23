@@ -235,7 +235,7 @@ export function vendorReplyMessage(parsed: unknown): string | undefined {
 export function vendorReplyReason(body: string): string | undefined {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(body);
+    parsed = JSON.parse(body); if (Array.isArray(parsed)) [parsed] = parsed; // Google's OpenAI-compatible address answers with a list of one error
   } catch {
     return undefined;
   }
@@ -476,7 +476,7 @@ function own(value: unknown, key: string): unknown {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { displayText, maskForDisplay } from "./display-cut.js";
-import { saysKeyRefused } from "./chat/auth-error-hint.js";
+import { saysKeyRefused } from "./chat/key-refused-words.js";
 
 /**
  * `text` with a `[redacted]` placeholder extended over the masked echo of a key right after it (`[redacted]****…0000`):
