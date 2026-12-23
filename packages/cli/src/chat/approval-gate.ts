@@ -1298,7 +1298,7 @@ async function approveTerminalCommand(
     reason: unfinished !== undefined && cause === "no_interactive_channel" ? sandboxPolicyRefusalReason(unfinished) : approvalDeclineReason(
       `this ${level}-risk command${factor !== undefined ? ` (${factor})` : ""}`,
       cause,
-      `Declined: ${level}-risk command not confirmed${factor !== undefined ? ` (${factor})` : ""}.`
+      `Declined: ${level}-risk command not confirmed${factor !== undefined ? ` (${factor})` : ""}.`, named.length > 0
     ),
     reviewerId: CHAT_CONFIRM_REVIEWER,
     ...approvalDeclineMetadata(cause)

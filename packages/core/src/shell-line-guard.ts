@@ -42,7 +42,7 @@ import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
 import { charactersIn, expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
 import { lexShellLine, plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import { exclusionOperands, literalShellField, readsGitObjects, shellFieldInfo, ShellPathTracker, WORD_BREAK, type ShellFieldInfo } from "./shell-line-paths.js";
-import { insteadOfPattern, insteadOfReading, mentionedWords, mentionOfInput, messageWords, patternUse, readWords, showsItsInput, type PatternUse, type ShellMention } from "./shell-line-mentions.js";
+import { insteadOfPattern, insteadOfReading, mentionedWords, mentionOfInput, messageWords, patternUse, changesFiles, readWords, showsItsInput, type PatternUse, type ShellMention } from "./shell-line-mentions.js";
 import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, UNFOLLOWED_PROGRAMS, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected, type PathKind } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, assignmentTargets, collectFunctionNames, collectShellVariableFacts, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
@@ -354,12 +354,15 @@ class ShellLineWalk implements ShellProgramHost {
     const git = readsGitObjects(fields.map((field) => field.literal)); // `git show REV:FILE` reads from the top of the repository
     const moved = await this.paths.enterCommand(fields);
     const words = fields.map((field) => field.literal);
-    const mentions = mentionedWords(words, { shown: true, listed: true }), reads = readWords(words, { shown: true });
+    const mentions = mentionedWords(words, { shown: true, listed: true }), reads = readWords(words, { shown: true }), changes = changesFiles(words, reads);
     this.instead = insteadOfReading(words);
     const patterns = patternUse(words);
     for (const [index, field] of fields.entries()) {
       const mention = mentions.get(index);
-      if (moved || (mention !== undefined && mention !== "text") || (git && field.literal?.includes(":") === true)) await this.checkPath(field, { git, mention, patterns: patterns(index), reads: reads.has(index) });
+      const known = moved || (mention !== undefined && mention !== "text") || (git && field.literal?.includes(":") === true);
+      // The sandbox's scan refuses every other word that names a protected path, but for one that may be read: that is asked about.
+      if (known || this.policy.mayRead !== undefined) await this.checkPath(field, { git, mention, patterns: patterns(index), reads: reads.has(index), changes, readableOnly: !known });
+      if (!changes && mention === undefined) await this.checkCode(field);
     }
     this.paths.leaveCommand();
     await checkShellPrograms(this, fields, 0, stdin);
@@ -533,8 +536,10 @@ class ShellLineWalk implements ShellProgramHost {
     const patterns = output === undefined ? (): PatternUse => "yes" : patternUse(words);
     const messages = output === undefined ? new Set<number>() : messageWords(words);
     const reads = output === undefined ? new Set<number>() : readWords(words, output);
+    const changes = (output === undefined && this.mayBeRenamed(words)) || changesFiles(words, reads, this.rawAll);
     const refused = this.paths.hit !== undefined;
-    for (const [index, field] of fields.entries()) await this.checkPath(field, { excluded: excluded.has(field), git, mention: mentions.get(index), patterns: patterns(index), reopens: mentions.get(index) === "writes" && this.namesOpenFile(), reads: reads.has(index) });
+    for (const [index, field] of fields.entries()) await this.checkPath(field, { excluded: excluded.has(field), git, mention: mentions.get(index), patterns: patterns(index), reopens: mentions.get(index) === "writes" && this.namesOpenFile(), reads: reads.has(index), changes });
+    if (!changes && reads.size === 0) for (const [index, field] of fields.entries()) if (mentions.get(index) === undefined) await this.checkCode(field);
     for (const [index, mention] of mentions) {
       const text = fields[index]!.literal ?? "";
       if (mention === "asks" && /\s/.test(text)) for (const part of text.split(/\s+/)) await this.checkPath(literalShellField(part), { mention, inText: messages.has(index) });
@@ -545,7 +550,7 @@ class ShellLineWalk implements ShellProgramHost {
       const mention = output !== undefined && />/.test(redirect.op) && !/[<]/.test(redirect.op) ? "writes" : undefined;
       const read = output !== undefined && redirect.op === "<";
       if (read) this.markRead([redirect.target!], [targets], new Set(targets));
-      for (const field of targets) await this.checkPath(field, { opened: true, reads: read, mention, reopens: mention !== undefined && this.namesOpenFile() });
+      for (const field of targets) await this.checkPath(field, { opened: true, reads: read, changes: !read, mention, reopens: mention !== undefined && this.namesOpenFile() });
       if (mention !== undefined) this.markMentioned([redirect.target!], [targets], new Set(targets));
     }
     if (!refused && this.paths.hit !== undefined) this.instead = insteadOfReading(fields.map((field) => field.literal)) ?? (this.paths.hit.byPattern === true ? insteadOfPattern(this.paths.hit.matched) : undefined);
@@ -699,9 +704,14 @@ class ShellLineWalk implements ShellProgramHost {
   private output(fields: readonly ShellFieldInfo[], certain: boolean, opened: readonly ShellFieldInfo[]): Parameters<typeof mentionedWords>[1] | undefined {
     const words = fields.map((field) => field.literal);
     this.renamed ||= /^(?:alias|hash|enable)$/.test(words.find((word) => word !== "command" && word !== "builtin") ?? "");
-    if (this.renamed || this.functionNames().size > 0 || regExpTest(/[<>]\(|\bcoproc\b|\bPATH=/, this.rawAll)) return undefined;
+    if (this.functionNames().size > 0 || this.mayBeRenamed(words)) return undefined;
     const shown = this.subDepth === 0 && ((certain && this.depth === 0) || !this.piped);
     return { shown, listed: shown && !this.kept && opened.every((target) => target.literal === "/dev/null"), reused: this.written.some((file) => this.namedAgain(file)) };
+  }
+
+  /** Whether a word of a command may be another program than it says: an alias, a function of the line, or a changed `PATH`. */
+  private mayBeRenamed(words: readonly (string | undefined)[]): boolean {
+    return this.renamed || words.some((word) => word !== undefined && this.functionNames().has(word)) || regExpTest(/[<>]\(|\bcoproc\b|\bPATH=/, this.rawAll);
   }
 
   /** Whether a file the line writes stands in it a second time, where a program may read the names back. */
@@ -829,7 +839,14 @@ class ShellLineWalk implements ShellProgramHost {
     if (!this.unresolved.has(key) && this.unresolved.size < MAX_UNRESOLVED) this.unresolved.set(key, { factor, detail, ...(file !== undefined ? { path: file } : {}) });
   }
 
-  private async checkPath(field: ShellFieldInfo, options?: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean; readonly reopens?: boolean; readonly reads?: boolean }): Promise<void> {
+  /** Report the paths that may be read inside a longer word, such as the code of `python3 -c`, for a program that may read or change them. */
+  private async checkCode(field: ShellFieldInfo): Promise<void> {
+    if (this.policy.mayRead === undefined || field.literal === undefined) return;
+    const parts = field.literal.split(/[^\w.\/~+@%-]+/);
+    if (parts.length > 1) for (const part of new Set(parts)) if (/[./]/.test(part)) await this.checkPath(literalShellField(part), { readableOnly: true });
+  }
+
+  private async checkPath(field: ShellFieldInfo, options?: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean; readonly reopens?: boolean; readonly reads?: boolean; readonly changes?: boolean; readonly readableOnly?: boolean }): Promise<void> {
     if (this.denied === undefined) await this.paths.check(field, options);
   }
 }

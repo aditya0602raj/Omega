@@ -467,10 +467,10 @@ export function insteadOfPattern(matched: string): string {
   return `The pattern matches this path too. Put the names of the files you want in its place${example}.`;
 }
 
-/** Programs that open the files they are given only to read them, whatever their options, and print no names of files. */
+/** Programs that open the files they are given only to read them, whatever their options. Some print the names too (`wc`). */
 const READERS =
   /^(?:cat|cksum|cmp|comm|cut|diff|head|hexdump|jq|md5sum|nl|od|sha1sum|sha256sum|strings|tac|tail|wc)$/;
-/** The same for programs that print names, which another program may be given. */
+/** The same for programs whose output is names, which another program may be given. */
 const LISTERS = /^(?:\[|du|ls|readlink|realpath|stat|test)$/;
 const NAMES_FILES = /^(?:-\w*[LRlr]|--(?:dereference|files|recursive))/;
 const FIND_ACTS = /^-(?:exec|ok|delete|fprint|fls|files0)/;
@@ -561,4 +561,68 @@ function gitReads(args: readonly string[]): boolean {
       !rest.some((word) => GIT_CONFIG_WRITES.test(word))
     );
   return GIT_READS.test(args[at] ?? "") && !rest.some((word) => GIT_WRITES_OUT.test(word));
+}
+
+const CHANGERS =
+  /^(?:chattr|chgrp|chown|dd|ed|ex|install|ln|mkdir|mkfifo|mv|patch|rm|rmdir|setfacl|shred|split|tee|truncate|unlink|unzip)$/;
+/** The same behind `xargs`, for the names a command prints. */
+const CHANGES_NAMES =
+  /\bxargs\b[^|;&\n]*\b(?:chgrp|chown|ln|mv|rm|rmdir|sed\s+-\w*i|shred|tee|truncate|unlink)\b/;
+const GIT_CHANGES =
+  /^(?:add|am|apply|checkout|cherry-pick|clean|commit|fetch|filter-branch|gc|init|merge|mv|prune|pull|push|read-tree|rebase|repack|reset|restore|revert|rm|switch|update-index|update-ref)$/;
+
+/**
+ * Whether a command is known to change files it names, or to have their names (`line` is the whole line) changed. `reads` is what
+ * {@link readWords} says of it. A program that is not known, or whose use here is not, is neither: it may do both.
+ */
+export function changesFiles(
+  words: readonly (string | undefined)[],
+  reads: ReadonlySet<number>,
+  line = "",
+): boolean {
+  if (reads.size > 0) return false;
+  const at = startedProgram(words);
+  const name = (words[at] ?? "").replace(/^.*\//, "");
+  const args = words.slice(at + 1).map((word) => word ?? "");
+  if (name === "" || CHANGERS.test(name)) return true;
+  const some = (pattern: RegExp) => args.some((word) => pattern.test(word));
+  switch (name) {
+    case "cp":
+      return some(/^(?:-\w*[ls]|--(?:link|symbolic))/);
+    case "find":
+      return (
+        some(/^-(?:delete|fprint|fls)/) ||
+        args.some((word, index) => CHANGERS.test(word) && /^-(?:exec|ok)/.test(args[index - 1] ?? "")) ||
+        CHANGES_NAMES.test(line)
+      );
+    case "git":
+      return gitChanges(args);
+    case "perl":
+      return some(/^-\w*i/);
+    case "sed":
+      return some(/^(?:-\w*i|--in-place)/) || some(/(?:^|[;{\d$/ ])[gpIi]*w\s+\S/);
+    case "awk":
+    case "gawk":
+    case "mawk":
+      return some(/^(?:-i|--include)|[>|]\s*"|\bsystem\b/);
+    default:
+      return CHANGES_NAMES.test(line);
+  }
+}
+
+/** Whether a `git` command is known to change the repository or a file it is given. */
+function gitChanges(args: readonly string[]): boolean {
+  let at = 0;
+  while (args[at]?.startsWith("-") === true)
+    at += /^(?:-C|-c|--git-dir|--work-tree)$/.test(args[at]!) ? 2 : 1;
+  const rest = args.slice(at + 1);
+  if (args[at] !== "config")
+    return GIT_CHANGES.test(args[at] ?? "") || rest.some((word) => /^--output/.test(word));
+  const named = rest.filter(
+    (word, index) => !word.startsWith("-") && !/^(?:-f|--file)$/.test(rest[index - 1] ?? ""),
+  );
+  return (
+    rest.some((word) => GIT_CONFIG_WRITES.test(word)) ||
+    (named.length > 1 && !rest.some((word) => GIT_CONFIG_READS.test(word)))
+  );
 }

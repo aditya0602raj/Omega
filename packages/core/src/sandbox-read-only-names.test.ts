@@ -126,9 +126,6 @@ describe("antiLeak.readOnlyNames", () => {
       "sed 'w sub/.git/HEAD' sub/a.txt",
       "echo sub/.git/HEAD",
       "git commit -m 'about sub/.git/HEAD'",
-      "f=sub/.git/HEAD; cat $f",
-      "tar -cf x.tar sub/.git",
-      "source sub/.git/HEAD",
     ]) {
       const [now, then] = await Promise.all(
         [local(), before].map((each) => each.inspectCommand(bash(line))),
@@ -136,6 +133,13 @@ describe("antiLeak.readOnlyNames", () => {
       expect(now!.refusal?.split(". It may")[0], line).toBe(then!.refusal);
       expect(now!.unresolved, line).toEqual(then!.unresolved);
     }
+  });
+
+  it("does not start a command in such a folder", async () => {
+    for (const cwd of ["sub/.git", ".git"])
+      await expect(local().run({ ...bash("cat HEAD"), cwd }), cwd).rejects.toThrow(
+        `protected path: ${cwd}`,
+      );
   });
 
   it("runs a program that only reads it without a shell too", async () => {
@@ -156,6 +160,7 @@ describe("antiLeak.readOnlyNames", () => {
     "git config --file=sub/.git/config --unset core.bare",
     "git --git-dir=sub/.git commit --allow-empty -m x",
     "git log --output=sub/.git/HEAD",
+    "sed -e 'w out' sub/.git/HEAD",
     "find sub/.git -name HEAD -delete",
     "find sub/.git -name HEAD -exec truncate -s 0 {} +",
     "ls sub/.git/HEAD | xargs truncate -s 0",
@@ -163,17 +168,55 @@ describe("antiLeak.readOnlyNames", () => {
     "truncate -s 0 sub/.git/HEAD",
     "ln -s sub/.git other",
     "cp -s sub/.git/HEAD other",
-    "python3 -c \"open('sub/.git/HEAD','w')\"",
     "cat sub/.git/HEAD; mv sub/.git/HEAD x",
-    "cat sub/.git/HEAD; python3 -c \"open('sub/.git/HEAD','w')\"",
     "for p in cat truncate; do $p sub/.git/HEAD; done",
     'cat() { truncate -s 0 "$1"; }; cat sub/.git/HEAD',
     "alias cat=truncate; cat sub/.git/HEAD",
-    "cd sub/.git && ls",
+    "cd sub/.git && mv HEAD x",
+    "f=sub/.git/HEAD; mv $f x",
+    "tar -cf x.tar sub/.git; rm -r sub/.git",
+    "xargs rm < sub/a.txt sub/.git/HEAD",
     "cat 1<> sub/.git/HEAD",
-  ])("refuses a command that may change it: %s", async (line) => {
+  ])("refuses a command that changes it: %s", async (line) => {
     for (const each of [local(), docker()])
       expect((await each.inspectCommand(bash(line))).refusal).toContain("protected path: sub/.git");
+  });
+
+  it.each([
+    "python3 -c \"print(open('sub/.git/HEAD').read())\"",
+    "tar -cf x.tar sub/.git",
+    "cd sub/.git && ls",
+    "f=sub/.git/HEAD; cat $f",
+    "cat sub/.git/HEAD; python3 -c \"print(open('sub/.git/HEAD').read())\"",
+    "for p in sub/.git/HEAD; do cat $p; done",
+    "sort sub/.git/HEAD",
+    "sed -n -e 1p sub/.git/HEAD",
+    "git --git-dir=sub/.git branch",
+    "git --git-dir=sub/.git symbolic-ref HEAD",
+    "git config -f sub/.git/config core.bare",
+    "git clone -q sub/.git copy",
+    "find sub/.git -name HEAD | xargs cat",
+    "n=$(ls sub/.git | wc -l); echo $n",
+  ])("reports a command that may read or change it, and runs it unasked: %s", async (line) => {
+    for (const each of [local(), docker()]) {
+      const inspection = await each.inspectCommand(bash(line));
+      expect(inspection.refusal).toBeUndefined();
+      expect(inspection.unresolved.map((entry) => entry.path)).toContain("sub/.git");
+    }
+    const result = await local().run(bash(line));
+    expect(result.exitCode, result.stderr).toBe(0);
+  });
+
+  it("still refuses such a command for what another entry protects", async () => {
+    for (const line of [
+      "tar -cf x.tar .git",
+      "tar -cf x.tar sub/.git .git",
+      "tar -cf x.tar sub/.git/.ssh",
+      "cd .git && ls",
+      "f=.git/HEAD; cat $f",
+      "python3 -c \"print(open('.git/HEAD').read(), 'sub/.git/HEAD')\"",
+    ])
+      expect((await local().inspectCommand(bash(line))).refusal, line).toContain("protected path");
   });
 
   it("says that it may be read", async () => {
