@@ -24,10 +24,12 @@ end = time.monotonic() + 150
 while b"type a task, or /help" not in seen and time.monotonic() < end:
   if select.select([master], [], [], 0.1)[0]:
     seen += os.read(master, 65536)
-quiet = time.monotonic() + 3
-while time.monotonic() < quiet:
+# It waits for a message once it has drawn everything: no output for five seconds.
+quiet = time.monotonic() + 5
+while time.monotonic() < min(quiet, end + 30):
   if select.select([master], [], [], 0.1)[0]:
     os.read(master, 65536)
+    quiet = time.monotonic() + 5
 os.close(master)
 try:
   code = chat.wait(10)

@@ -142,8 +142,10 @@ afterAll(() => {
 
 type Step = readonly [string, ...(string | number)[]];
 type Size = readonly [columns: number, rows: number];
-/** Reads the preview to its end, one Enter for each screen, up to the question itself. */
-const READ: Step = ["read", READ_ON.slice(-20), ANSWER, 90];
+/** Reads the preview to its end, one Enter for each screen, up to the question itself. A small window has a hundred screens. */
+const READ: Step = ["read", READ_ON.slice(-20), ANSWER, 300];
+/** Room for all of the text, also with the lines it has where no sandbox works: the next Enter answers the question itself. */
+const TALL: Step = ["resize", 90, 200];
 
 /** `omega plugins add` from this source tree in a pseudo-terminal; the screens of each `read` step, at that step's size. */
 async function drive(
@@ -208,7 +210,7 @@ async function drive(
   };
   const result = spawnSync("python3", ["-I", DRIVER, JSON.stringify(spec)], {
     encoding: "utf8",
-    timeout: 160_000,
+    timeout: 380_000,
     maxBuffer: 64 * 1024 * 1024,
   });
   const parsed = JSON.parse(result.stdout) as {
@@ -310,15 +312,7 @@ describe("omega plugins add in a pseudo-terminal", () => {
     const before = await drive(
       CASES[1]!,
       [80, 40],
-      [
-        ["send", "y"],
-        // Large enough for all of the text, so that the next Enter answers the question itself.
-        ["resize", 90, 40],
-        ["quiet", 0.8, 10],
-        ["send", "\\r"],
-        ["quiet", 0.8, 10],
-        ["mark"],
-      ],
+      [["send", "y"], TALL, ["quiet", 0.8, 10], ["send", "\\r"], ["quiet", 0.8, 10], ["mark"]],
     );
     expect(before.raw).toContain("Nothing was installed.");
     expect(before.installed).toBe(false);
@@ -368,7 +362,7 @@ describe("omega plugins add in a pseudo-terminal", () => {
         CASES[1]!,
         [80, 40],
         [
-          ["resize", 90, 40],
+          TALL,
           ["sleep", ms / 1000],
           ["send", "y"],
           ["quiet", 0.8, 10],
