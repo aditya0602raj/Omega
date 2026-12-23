@@ -330,9 +330,10 @@ describe("the names a rule can use", () => {
 
   it("knows every provider of the CLI by its models.dev name too", () => {
     for (const [vendor, name] of Object.entries(MODELS_DEV_VENDOR_MAP))
+      // `zai` runs on api.z.ai; models.dev's `zhipuai` is its other endpoint.
       expect(refuses(`${vendor}:*`, "some-model", name), `${vendor} is ${name}`).toEqual([
         true,
-        true,
+        vendor !== "zai",
       ]);
   });
 
