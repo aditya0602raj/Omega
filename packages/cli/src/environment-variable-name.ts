@@ -1000,7 +1000,7 @@ export interface MaskExternalTextOptions {
   readonly mayBeCut?: boolean;
   /** The text is a name or an id (json-field-kinds.ts): a known value that reads like a name itself stays. */
   readonly isName?: boolean;
-  /** The text is what a person or the model wrote: a saved value under 16 characters stays, because it can be an ordinary word. */
+  /** The text is what a person or the model wrote: a saved value under 16 characters stays, because it can be an ordinary word (on the screen: under 12). */
   readonly isAnswer?: boolean;
   /** The text is drawn live or stands on an approval card: an environment value that reads like ordinary text stays (readable-value.ts). A saved one never does. */
   readonly onScreen?: boolean;
@@ -1394,7 +1394,7 @@ function knownSpellingsFor(text: string, always: boolean, { isAnswer = false, on
     const saved = new Set(currentHeldStoreSecretValues());
     held = held.filter((value) => saved.has(value) || !readsLikeOrdinaryText(value));
   }
-  if (isAnswer) held = held.filter((value) => value.length >= STORED_VALUE_FLOOR);
+  if (isAnswer) held = held.filter((value) => value.length >= (onScreen ? SCREEN_ANSWER_FLOOR : STORED_VALUE_FLOOR));
   const environment = spellingsOnce([...new Set([...shownEnvironmentValues(credentialEnvironmentValues(process.env, true), onScreen), ...held])], `${isAnswer} ${onScreen}`);
   const plain = isPrintableAsciiOnly(text) ? text : regExpReplace(text, HIDDEN_ANYWHERE, "");
   const boundary = always || hasCandidateRun(asLatin1Bytes(plain)) ? storeForSourceMasking() : { values: [], unreadable: false, spellings: peekSharedStore()?.spellings ?? [] };
@@ -1424,6 +1424,9 @@ function spellingsOnce(values: readonly string[], use: string): readonly string[
 }
 
 type ScreenOption = Pick<MaskExternalTextOptions, "onScreen">;
+
+/** From this length on a saved value is hidden in an answer on the screen. */
+const SCREEN_ANSWER_FLOOR = 12;
 
 /** The environment values hidden in a text: on the screen not the ones that read like ordinary text. */
 function shownEnvironmentValues(values: readonly string[], onScreen: boolean): readonly string[] {

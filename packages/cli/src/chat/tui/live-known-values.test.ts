@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import { registerCredentialVariables } from "../../connect/stored-secret-values.js";
-import { maskExternalText } from "../../environment-variable-name.js";
+import { maskExternalText, maskKnownValues } from "../../environment-variable-name.js";
 import {
   createStreamTerminalSanitizer,
   createThinkingText,
@@ -53,6 +53,55 @@ describe("known values in live text", () => {
       thinking.add(piece);
     thinking.settle();
     expect(thinking.shown()).toBe("First I use [redacted]");
+  });
+
+  it("adds the end of the thinking text that waited when the model's reply is complete", () => {
+    registerHeldSecretValues([EARLIER]);
+    const thinking = createThinkingText();
+    expect(thinking.add(`I look at ${EARLIER.slice(0, 5)}`).text).toBe("I look at ");
+    thinking.settle();
+    expect(thinking.shown()).toBe(`I look at ${EARLIER.slice(0, 5)}`);
+    expect(thinking.add(" next").text).toBe(`I look at ${EARLIER.slice(0, 5)} next`);
+  });
+
+  it.each(["Fix1Val2Sav3", "Fix4Val5Save6a", "Fix7Val8Saved9b"])(
+    "hides the saved value %s in the answer, the message and the thinking",
+    (saved) => {
+      registerHeldSecretValues([saved]);
+      const stream = createStreamTerminalSanitizer();
+      let shown = "";
+      for (const piece of ["It is ", saved.slice(0, 6), `${saved.slice(6)} now`])
+        shown += stream.push(piece);
+      expect(shown + stream.flush()).toBe("It is [redacted] now");
+      const messages: TuiMessage[] = [];
+      const handlers = safeTuiHandlers({
+        onMessage: (message: TuiMessage) => {
+          messages.push(message);
+        },
+      } as unknown as TuiEventHandlers);
+      handlers.onMessage({
+        id: "a",
+        role: "assistant",
+        text: `It is ${saved} now`,
+        reasoning: `I use ${saved} here`,
+      });
+      expect(messages[0]).toMatchObject({
+        text: "It is [redacted] now",
+        reasoning: "I use [redacted] here",
+      });
+      const thinking = createThinkingText();
+      for (const piece of ["I use ", saved.slice(0, 6), `${saved.slice(6)} here`])
+        thinking.add(piece);
+      thinking.settle();
+      expect(thinking.shown()).toBe("I use [redacted] here");
+    },
+  );
+
+  it("keeps the length rule of a printed answer", () => {
+    registerHeldSecretValues(["Fix4Val5Save6a"]);
+    expect(maskKnownValues("It is Fix4Val5Save6a now", { isAnswer: true })).toBe(
+      "It is Fix4Val5Save6a now",
+    );
   });
 
   it("keeps an environment value that reads like ordinary text on the screen, and hides any other", () => {
