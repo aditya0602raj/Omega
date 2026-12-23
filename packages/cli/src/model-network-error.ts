@@ -496,9 +496,11 @@ export function localServerNotRunning(error: unknown): { readonly what: string; 
   };
 }
 
-/** The error text `omega chat "..."` prints: the error's own words, which scripts look for, then the address that refused. */
-export function failedTurnMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
+/**
+ * The error text `omega chat "..."` prints: `message`, the error's own words with secrets already hidden, which scripts
+ * look for, then the address that refused.
+ */
+export function withRefusedAddress(message: string, error: unknown): string {
   const notRunning = localServerNotRunning(error);
   return notRunning === undefined ? message : `${message}: ${notRunning.what}`;
 }
