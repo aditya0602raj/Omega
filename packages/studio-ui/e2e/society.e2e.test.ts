@@ -236,6 +236,14 @@ describe.each(e2eEngines())("Society view in %s (built omega dev; scripted biddi
         expect(box.x, `${name} at ${width} px`).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width, `${name} at ${width} px`).toBeLessThanOrEqual(width);
       }
+      // Beside "Needs you" on a wide screen, under it and as wide as it on a phone.
+      const needs = (await page.locator(S.needsYou).boundingBox())!;
+      const table = (await page.locator(S.memberTable).boundingBox())!;
+      if (width === 1280) expect(table.x).toBeGreaterThan(needs.x + needs.width);
+      else {
+        expect(table.y).toBeGreaterThan(needs.y + needs.height);
+        expect([table.x, table.width]).toEqual([needs.x, needs.width]);
+      }
       await page.screenshot({ path: path.join(artifactsDir(), `society-${engine}-done-${width}.png`), caret: "initial" });
     }
     await page.setViewportSize({ width: 1280, height: 800 });
