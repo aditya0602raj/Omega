@@ -26,6 +26,21 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
   const { storePathOf } = await import("./held-directory.test-support.js");
   const handlePaths = new WeakMap<object, string>();
+  const takingLease = async (at: unknown, take: () => Promise<void>): Promise<void> => {
+    try {
+      await take();
+      const leased = String(at).endsWith(".selection-dispatch.lock") ? hooks.leased : undefined;
+      if (leased !== undefined) {
+        hooks.leased = undefined;
+        await leased();
+      }
+    }
+    catch (error) {
+      if (String(at).endsWith(".selection-dispatch.lock")
+        && (error as NodeJS.ErrnoException).code === "EEXIST") hooks.contended?.();
+      throw error;
+    }
+  };
   return {
     ...actual,
     async open(...args: Parameters<typeof actual.open>) {
@@ -44,7 +59,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     },
     async link(...args: Parameters<typeof actual.link>) {
       if (hooks.refuse?.has("link")) throw Object.assign(new Error("EPERM: operation not permitted, link"), { code: "EPERM" });
-      return await actual.link(...args);
+      return await takingLease(args[1], () => actual.link(...args)); // Windows takes the lease with it
     },
     async unlink(...args: Parameters<typeof actual.unlink>) {
       if (String(args[0]).endsWith(".selection-dispatch.lock")) {
@@ -55,19 +70,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     },
     async symlink(...args: Parameters<typeof actual.symlink>) {
       if (hooks.refuse?.has("symlink")) throw Object.assign(new Error("EPERM: operation not permitted, symlink"), { code: "EPERM" });
-      try {
-        await actual.symlink(...args);
-        const leased = String(args[1]).endsWith(".selection-dispatch.lock") ? hooks.leased : undefined;
-        if (leased !== undefined) {
-          hooks.leased = undefined;
-          await leased();
-        }
-      }
-      catch (error) {
-        if (String(args[1]).endsWith(".selection-dispatch.lock")
-          && (error as NodeJS.ErrnoException).code === "EEXIST") hooks.contended?.();
-        throw error;
-      }
+      await takingLease(args[1], () => actual.symlink(...args));
     }
   };
 });
@@ -328,7 +331,7 @@ describe("file read-to-dispatch lease", () => {
       const lock = `${await realpath(file)}.selection-dispatch.lock`;
       let taken = "";
       hooks.leased = async () => {
-        taken = await readlink(lock);
+        taken = await (process.platform === "win32" ? readFile(lock, "utf8") : readlink(lock));
         await rm(lock);
         if (state !== "gone") await symlink("another process", lock);
       };
