@@ -2343,8 +2343,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["run-spec-file.ts", "const lead = model.slice(0, backend.length + 1).toLowerCase();", "not-display", 1, ["BC-439"]],
 // society/final-answer.ts:86: asks about one whole sentence of the answer; the answer keeps every other one.
 ["society/final-answer.ts", "if (end === 1 || !isStatusPreambleSentence(text.slice(0, end))) break;", "not-display", 1, ["BC-440"]],
-// society/member-copies.ts:471: names three paths and counts the rest; slices an array to whole items; no text is cut.
-["society/member-copies.ts", "+ (neverMerged.length > 0 ? ` Never merged, so not brought in: ${neverMerged.slice(0, 3).map(shownName).join(\", \")}${neverMerged.length > 3 ? ` and ${neverMerged.length - 3} more` : \"\"}.` : \"\");", "not-display", 1, ["BC-441"]],
+// society/member-copies.ts:484: names three paths and counts the rest; slices an array to whole items; no text is cut.
+["society/member-copies.ts", "+ (neverMerged.length > 0 ? ` Never merged, so not brought in: ${neverMerged.slice(0, 3).map(shownName).join(\", \")}${neverMerged.length > 3 ? ` and ${neverMerged.length - 3} more` : \"\"}.` : \"\")", "not-display", 1, ["BC-441"]],
 // society/member-copies.ts:590: names ten paths and counts the rest; slices an array to whole items; no text is cut.
 ["society/member-copies.ts", "return `${failures.slice(0, 10).map((failure) => `${shownName(failure.path)} (${shownName(failure.reason)})`).join(\", \")}${more > 0 ? ` and ${more} more` : \"\"}`;", "not-display", 1, ["BC-442"]],
 // startup-progress.ts:67: looks for a flag before a bare --; slices an array to whole items; no text is cut.
@@ -2442,7 +2442,11 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // memory-erase-command.ts:606: names the first three whole ids and counts the others; slices an array to whole items; no text is cut.
 ["memory-erase-command.ts", "const named = `${ids.slice(0, SHOWN_HOLDERS).join(\", \")}${ids.length > SHOWN_HOLDERS ? ` and ${ids.length - SHOWN_HOLDERS} more` : \"\"}`;", "not-display", 1, ["BC-490"]],
 // model-policy.ts:135: shows the first five refusal reasons and counts the others; slices an array to whole items; no text is cut.
-["model-policy.ts", ".slice(0, REFUSED_MODELS_SHOWN)", "not-display", 1, ["BC-491"]]
+["model-policy.ts", ".slice(0, REFUSED_MODELS_SHOWN)", "not-display", 1, ["BC-491"]],
+// society/member-copies.ts:633: names the first five kept paths and counts the others; slices an array to whole items; no text is cut.
+["society/member-copies.ts", "return ` Not merged, and kept for you to look at: ${keptWork.slice(0, 5).map(shownName).join(\", \")}${more}.`;", "not-display", 1, ["BC-501"]],
+// society/unfinished-parts.ts:215: names the first parts that were not done and counts the others; slices an array to whole items; no text is cut.
+["society/unfinished-parts.ts", "const said = parts.slice(0, SAID_PARTS).map(({ team, part, reason }) => {", "not-display", 1, ["BC-502"]]
 ];
 /** Census sites bound to the helpers, with the helper calls each file holds (cutForDisplay/cutShaped/maskCutText/maskCapturedCut/maskForDisplay/displayText). */
 const HELPER_CALLS: Readonly<Record<string, number>> = {"deploy-agents-output.ts": 1, "bench-repair-artifacts-command.ts": 2, "update/checkout-rollback.ts": 1, "account-command.ts": 2, "bench-readiness-command.ts": 2, "capability-packs-command.ts": 2, "chat-command/run-turn.ts": 1, "chat-plan.ts": 1, "cli-main.ts": 3, "code-worker-case-file-read-model.ts": 1, "code-worker-chat-run-receipt.ts": 1, "code-worker-continuity-next-commands.ts": 1, "code-worker-delegated-session-persistence.ts": 1, "code-worker-interactive-session.ts": 1, "code-worker-mailbox-bridge.ts": 1, "code-worker-patch-capture-persistence.ts": 1, "code-worker-proof-learning-feedback.ts": 1, "code-worker-repl-command.ts": 1, "code-worker-supervisor-answer-response.ts": 1, "code-worker-tool-results.ts": 1, "hub/hub-command.ts": 1, "hub/registry/blocklist.ts": 2, "hub/registry/login.ts": 1, "hub/registry/outdated.ts": 3, "hub/registry/publish.ts": 2, "hub/registry/read.ts": 3, "hub/registry/resolve.ts": 1, "hub/registry/submissions.ts": 2, "plugin-command.ts": 3, "society-run-command.ts": 2, "society/elastic-turn.ts": 3, "society/execution-verifier.ts": 1, "society/fold-tree.ts": 6, "society/society-turn.ts": 3, "web-command.ts": 3, "web-turn-failure.ts": 1,
