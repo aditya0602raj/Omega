@@ -3007,7 +3007,7 @@ async function runChatCommand(
           ...chatHeadlessVerifyGateOption({ oneShot, setting: verifyGateSetting, workspaceRoot }),
           ...(workspaceTransactions !== undefined ? { workspaceTransactions } : {}), ...(oneShot ? { ...(verifyGateSetting === "off" ? { preFinishCheck: false } : {}), completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...headlessContractVerifier } : {}), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
           signal: hooks.signal, ...(slashTurnInput === undefined && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
-          runContext: { explorationBudget: createChatExplorationBudget(turnInquiryText) },
+          runContext: json || !isInteractiveChatIo(io) ? {} : { explorationBudget: createChatExplorationBudget(turnInquiryText) }, // a script reads as often as it asks to, as in 1.9.0
           // A multi-call run's total usage is spend, not the size of one context window.
           onModelResponse: (response) => {
             lastCallContextTokens = (response.usage?.inputTokens ?? 0) + (response.usage?.outputTokens ?? 0);

@@ -103,7 +103,7 @@ no userId: recalled 0
 
 <details><summary>Source</summary>
 
-The fields on a run: `packages/core/src/types.ts:1504-1557`. The recall query: `packages/core/src/contexts.ts:242-254`. The automatic writes: `packages/core/src/runtime.ts:9786-9839`. The query fields and their fail-closed rule: `packages/memory/src/types.ts:1071-1096`. The tenant gate: `packages/memory/src/stores/memory.ts:12010-12016`, `packages/memory/src/stores/memory.ts:12244-12296`.
+The fields on a run: `packages/core/src/types.ts:1504-1557`. The recall query: `packages/core/src/contexts.ts:242-254`. The automatic writes: `packages/core/src/runtime.ts:9787-9840`. The query fields and their fail-closed rule: `packages/memory/src/types.ts:1071-1096`. The tenant gate: `packages/memory/src/stores/memory.ts:12010-12016`, `packages/memory/src/stores/memory.ts:12244-12296`.
 
 </details>
 
@@ -135,7 +135,7 @@ The fields on a run: `packages/core/src/types.ts:1504-1557`. The recall query: `
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1523-1541`, `packages/gateway/src/runner.ts:139-140`, `packages/core/src/runtime.ts:9788-9839`, `packages/memory/src/stores/memory.ts:337-341`, `packages/memory/src/stores/memory.ts:12221-12227`, `packages/core/src/learning.ts:1841-1848`, `packages/core/src/learning.ts:7547-7548`.
+`packages/core/src/types.ts:1523-1541`, `packages/gateway/src/runner.ts:139-140`, `packages/core/src/runtime.ts:9788-9839`, `packages/memory/src/stores/memory.ts:285-289`, `packages/memory/src/stores/memory.ts:13184-13190`, `packages/core/src/learning.ts:1841-1848`, `packages/core/src/learning.ts:7547-7548`.
 
 </details>
 

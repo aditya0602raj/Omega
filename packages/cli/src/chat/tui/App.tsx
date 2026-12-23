@@ -706,6 +706,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [termRows, setTermRows] = useState(() => rowsProp ?? stdout?.rows ?? 24);
   const prevLiveColsRef = useRef(columns ?? stdout?.columns ?? 80);
   const firstRunCardActiveRef = useRef(false);
+  const cursorInInputRef = useRef(false);
   useEffect(() => {
     if ((columns !== undefined && rowsProp !== undefined) || stdout === undefined) return; // fixed size (tests) → no live tracking
     const onPreResize = (): void => {
@@ -715,8 +716,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // When the terminal narrows in scrollback mode, the 3 full-width composer border/body lines wrap into
       // extra physical rows that Ink's `log.clear()` (using pre-reflow lineCount) cannot reach, leaving ghost
       // composer fragments behind. Erase only those extra reflow rows before Ink runs `log.clear()`, never
-      // emitting ESC[3J so scrollback stays completely intact.
-      if (!fullscreen && stdout.isTTY && nextCols > 0 && prevCols > nextCols) {
+      // emitting ESC[3J so scrollback stays completely intact. They are counted from the line below the frame. With
+      // the cursor in the input, Ink clears all that wrapped below it, and going up from there would erase the answer
+      // above.
+      if (!fullscreen && stdout.isTTY && !cursorInInputRef.current && nextCols > 0 && prevCols > nextCols) {
         const activeRows = firstRunCardActiveRef.current ? 20 : 3;
         const extraRows = Math.min(
           (Math.ceil(prevCols / nextCols) - 1) * activeRows,
@@ -1048,7 +1051,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         readonly currentGateway: StoredGatewayAuth | undefined;
         readonly vendorsToRemove: readonly string[];
         readonly summaryLabels: readonly string[];
-        readonly requestedAll: boolean;
+        readonly requestedAll: boolean; readonly homes: readonly string[];
       }
     | undefined
   >(undefined);
@@ -1144,7 +1147,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const foundLoginRows = useFoundLoginRows({ found: foundLogins.now, controller, env, say: (text) => dispatch({ type: "system", text }), onStarted: () => { setOnboardingNotice(undefined); dispatch({ type: "onboarding", show: false }); }, onFailed: openLoginMenuUnasked }); // the start screen's rows for these logins
   // Phase MCP 3b — when set, the masked secret overlay is open for this env var.
   const [mcpSecretEnvVar, setMcpSecretEnvVar] = useState<string | undefined>(undefined);
-  const [chatSecretOverlay, setChatSecretOverlay] = useState(false); const withKeyHome = (what: "deletes" | "deleted"): string => { const note = keyHomeNote(what, env ?? process.env); return note === undefined ? "" : ` ${note}`; }; const sayKeyHome = (what: "start" | "stores" | "stored"): void => { const text = keyHomeNote(what, env ?? process.env); if (text !== undefined) dispatch({ type: "system", text }); }; useEffect(() => { if (fullscreen) sayKeyHome("start"); }, []); // an ignored OMEGA_PROFILE name (key-homes.ts)
+  const [chatSecretOverlay, setChatSecretOverlay] = useState(false); const [chatKeyHomes] = useState(() => keyHomes(env ?? process.env)); /* the profile of the start, as in the controller */ const withKeyHome = (what: "deletes" | "deleted", from: readonly string[], removed: readonly string[] = []): string => { const notes = [keyHomeNote(what, chatKeyHomes, from), keyLeftNote(removed, chatKeyHomes, from)].filter((note) => note !== undefined); return notes.map((note) => ` ${note}`).join(""); }; const sayKeyHome = (what: "start" | "stores" | "stored"): void => { const text = keyHomeNote(what, chatKeyHomes); if (text !== undefined) dispatch({ type: "system", text }); }; useEffect(() => { if (fullscreen) sayKeyHome("start"); }, []); // an ignored OMEGA_PROFILE name (key-homes.ts)
   // W4-02 — the open live-preview configurator (`/theme`, `/skin`, or the busy-spinner picker), or
   // undefined when none is open. Set by `openConfigurator` (snapshots the current appearance for the
   // Esc-restore), cleared on commit/cancel.
@@ -3423,7 +3426,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       readonly dropGateway: boolean;
       readonly currentGateway: StoredGatewayAuth | undefined;
       readonly vendorsToRemove: readonly string[];
-      readonly requestedAll: boolean;
+      readonly requestedAll: boolean; readonly homes: readonly string[];
     }): void => {
       void (async () => {
         const removedNotes: string[] = [];
@@ -3433,22 +3436,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const authPath = resolveGatewayAuthPath(env);
 
         const [
-          { OmegaConnectStore, connectHomeDir, isUnusedClaudeToken, scrubConnectStoreBackup },
-          { OmegaProviderStore },
+          { connectHomeDir, isUnusedClaudeToken, scrubConnectStoreBackup },
+          { keyStores },
           { repairDefaultUserChatBackendOnLogout, repairProjectChatBackendOnLogout },
           { CONNECT_VENDORS, DEFAULT_MODELS },
           { scrubConnectBackups }
         ] = await Promise.all([
           import("../../connect/store.js"),
-          import("../../providers/provider-store.js"),
+          import("../key-stores.js"),
           import("../config.js"),
           import("../../connect/backend.js"),
           import("../../user-data-migration.js")
         ]);
-        const connectStore = new OmegaConnectStore(env !== undefined ? { env } : {});
-        const providerStore = env?.["OMEGA_PROVIDERS_FILE"]?.trim()
-          ? new OmegaProviderStore({ env })
-          : new OmegaProviderStore({ ...(env !== undefined ? { env } : {}), dir: connectStore.dir });
+        // The keys are in the homes that the chat reads (key-homes.ts), the default backend is in the config of the base home.
+        const stores = keyStores(plan.homes, env ?? process.env);
+        const configHome = connectHomeDir(env);
+
 
         if (plan.dropGateway && plan.currentGateway !== undefined) {
           const revokedRemote = await loadGatewayClient()
@@ -3469,7 +3472,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             setGatewayAuth(undefined);
             setCreditsOverlay(undefined);
             setInsufficientCredits(undefined);
-            repairDefaultUserChatBackendOnLogout(connectStore.dir, "gateway", undefined);
+            repairDefaultUserChatBackendOnLogout(configHome, "gateway", undefined);
             if (workspaceRoot !== undefined) {
               repairProjectChatBackendOnLogout(workspaceRoot, "gateway");
             }
@@ -3484,7 +3487,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // Remove stored provider API key / OAuth credentials from connect.json, providers.json, and auth.json
         // and clear any stale user/project default backend pointing at a removed provider.
         const shouldInspectProviderStores = plan.requestedAll || plan.vendorsToRemove.length > 0;
-        if (shouldInspectProviderStores) {
+        for (const { connectStore, providerStore } of shouldInspectProviderStores ? stores : []) {
           let loadedCredentials: Record<string, unknown> | undefined;
           try {
             const loaded = await connectStore.load();
@@ -3560,7 +3563,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   storeErrors.push(formatLogoutStoreError("update", "auth store backup", `${authPath}.bak`, error));
                 }
               }
-              if (scrubConnectBackups(connectHomeDir(env), lowerVendor) > 0 && !removedAny) {
+              if (scrubConnectBackups(connectStore.dir, lowerVendor) > 0 && !removedAny) {
                 removedNotes.push(`${vendorKey} upgrade backup`);
                 removedVendors.push(lowerVendor);
               }
@@ -3591,15 +3594,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   }
                 }
               }
-              repairDefaultUserChatBackendOnLogout(
-                connectStore.dir,
+              const keyLeft = connectStore.dir !== configHome && keyHomeOf(lowerVendor, chatKeyHomes) === configHome; /* the base home still has a key for its default */ if (!keyLeft) repairDefaultUserChatBackendOnLogout(
+                configHome,
                 lowerVendor,
-                fallbackVendor !== undefined ? { backend: fallbackVendor, model: DEFAULT_MODELS[fallbackVendor] } : undefined
+                fallbackVendor !== undefined && chatKeyHomes.own === configHome /* a key of only one profile is no default for all */ ? { backend: fallbackVendor, model: DEFAULT_MODELS[fallbackVendor] } : undefined
               );
-              if (workspaceRoot !== undefined) {
+              if (!keyLeft && workspaceRoot !== undefined) {
                 repairProjectChatBackendOnLogout(workspaceRoot, lowerVendor);
               }
-              removedNotes.push(`${vendorKey} credential`);
+              if (!removedVendors.includes(lowerVendor)) removedNotes.push(`${vendorKey} credential`);
               removedVendors.push(lowerVendor);
             }
           }
@@ -3620,7 +3623,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             } catch (error) {
               storeErrors.push(formatLogoutStoreError("update", "auth store backup", `${authPath}.bak`, error));
             }
-            if (scrubConnectBackups(connectHomeDir(env)) > 0 && removedNotes.length === 0) {
+            if (scrubConnectBackups(connectStore.dir) > 0 && removedNotes.length === 0) {
               removedNotes.push("upgrade backup credentials");
             }
           }
@@ -3644,7 +3647,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           : "";
         if (storeErrors.length > 0) {
           const header = removedNotes.length > 0
-            ? `⚠ Partial sign-out — removed ${removedNotes.join(" and ")} from disk, but some credential stores could not be read or updated.${withKeyHome("deleted")}${sessionSuffix}${remoteWarningSuffix}`
+            ? `⚠ Partial sign-out — removed ${removedNotes.join(" and ")} from disk, but some credential stores could not be read or updated.${withKeyHome("deleted", plan.homes, removedVendors)}${sessionSuffix}${remoteWarningSuffix}`
             : "⚠ Sign-out could not complete — some credential stores could not be read or updated.";
           dispatch({
             type: "system",
@@ -3654,7 +3657,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         dispatch({
           type: "system",
-          text: `✓ Signed out — removed ${removedNotes.join(" and ")} from disk.${withKeyHome("deleted")}${sessionSuffix}${remoteWarningSuffix}`
+          text: `✓ Signed out — removed ${removedNotes.join(" and ")} from disk.${withKeyHome("deleted", plan.homes, removedVendors)}${sessionSuffix}${remoteWarningSuffix}`
         });
       })();
     },
@@ -4995,30 +4998,28 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
         void (async () => {
           const candidateVendors = new Map<string, string>();
-          const [{ OmegaConnectStore }, { OmegaProviderStore }] = await Promise.all([
-            import("../../connect/store.js"),
-            import("../../providers/provider-store.js")
-          ]);
-          const connectStore = new OmegaConnectStore(env !== undefined ? { env } : {});
-          const providerStore = env?.["OMEGA_PROVIDERS_FILE"]?.trim()
-            ? new OmegaProviderStore({ env })
-            : new OmegaProviderStore({ ...(env !== undefined ? { env } : {}), dir: connectStore.dir });
-
-          let loadedCredentials: Record<string, unknown> = {};
+          const { keyStores } = await import("../key-stores.js");
+          const signsOutOf = resolvedVendor ?? activeVendor, homes = signOutHomes(requestedAll ? undefined : signsOutOf, chatKeyHomes, controller.keyHomeInUse?.(signsOutOf));
+          const loadedCredentials: Record<string, unknown> = {};
+          const nativeAccounts: Awaited<ReturnType<ReturnType<typeof keyStores>[number]["providerStore"]["list"]>>["accounts"][number][] = [];
+          for (const { connectStore, providerStore } of keyStores(homes, env ?? process.env)) {
           try {
-            loadedCredentials = (await connectStore.load()).credentials as Record<string, unknown>;
+            Object.assign(loadedCredentials, (await connectStore.load()).credentials);
           } catch (error) {
             preErrors.push(formatLogoutStoreError("read", "connect store", connectStore.file, error));
           }
 
-          let nativeAccounts: Awaited<ReturnType<typeof providerStore.list>>["accounts"] = [];
           try {
-            nativeAccounts = (await providerStore.list()).accounts.filter(
+            nativeAccounts.push(...(await providerStore.list()).accounts.filter(
               (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
-            );
+            ));
           } catch (error) {
             preErrors.push(formatLogoutStoreError("read", "providers store", providerStore.file, error));
           }
+          }
+
+
+
 
           let keyring: MultiProviderKeyring | undefined;
           try {
@@ -5069,11 +5070,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               });
               return;
             }
+            const left = resolvedVendor === undefined ? undefined : keyLeftNote([resolvedVendor], chatKeyHomes, homes);
             const inUse = resolvedVendor !== undefined ? await controller.invalidateCredentials?.([resolvedVendor]).catch(() => undefined) : undefined;
             dispatch({
               type: "system",
               text: resolvedVendor !== undefined
-                ? `No stored credential found for "${safeTuiText(resolvedVendor)}".${inUse?.note !== undefined ? ` ${inUse.note}` : ""}`
+                ? `No stored credential found for "${safeTuiText(resolvedVendor)}".${inUse?.note !== undefined ? ` ${inUse.note}` : ""}${left !== undefined ? ` ${left}` : ""}`
                 : "Not logged in to any stored provider or Future AGI AI Gateway. Use /login to sign in."
             });
             return;
@@ -5084,7 +5086,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             currentGateway,
             vendorsToRemove,
             summaryLabels,
-            requestedAll
+            requestedAll, homes
           };
           if (skipConfirm) {
             executeLogoutPlan(plan);
@@ -5093,7 +5095,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           setPendingLogoutConfirm(plan);
           dispatch({
             type: "system",
-            text: `Confirm sign-out: delete ${summaryLabels.join(" and ")} from disk?${withKeyHome("deletes")} Press y to confirm, or n / Esc / Enter to cancel.`
+            text: `Confirm sign-out: delete ${summaryLabels.join(" and ")} from disk?${withKeyHome("deletes", homes)} Press y to confirm, or n / Esc / Enter to cancel.`
           });
         })();
       },
@@ -6417,7 +6419,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         />
       ) : authOverlayOpen ? (
         <AuthOverlay
-          theme={theme}
+          theme={theme} {...(chatKeyHomes.own !== chatKeyHomes.base ? { keyHome: chatKeyHomes.own } : {})}
           columns={cols}
           {...(reusableLoginOfferLine !== undefined ? { reusableOffer: reusableLoginOfferLine } : {})}
           {...(loginMenuUnaskedRef.current ? { openedItself: true, typedBefore: composerDraft.hasNonWhitespace() } : {})}
@@ -6910,7 +6912,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ) : pendingLogoutConfirm !== undefined ? (
         <Box flexDirection="column" borderStyle="round" borderColor={theme.warn} paddingX={1}>
           <Text color={theme.warn} bold>Confirm sign-out</Text>
-          <Text>Delete {pendingLogoutConfirm.summaryLabels.join(" and ")} from disk?{withKeyHome("deletes")}</Text>
+          <Text>Delete {pendingLogoutConfirm.summaryLabels.join(" and ")} from disk?{withKeyHome("deletes", pendingLogoutConfirm.homes)}</Text>
           <Text color={theme.muted}>Press y to confirm, or n / Esc / Enter to cancel.</Text>
         </Box>
       ) : societyWatchOpen ? (
@@ -6979,6 +6981,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           submitBinding={resolvedKeymap.get("submit")}
           attachmentsEnabled={slashQuestion === undefined && remoteIdentity === undefined}
           hardwareCursor={hardwareCursor}
+          cursorInInputRef={cursorInInputRef}
           busy={composerBusy}
           columns={cols}
           placeholder={
@@ -7114,4 +7117,4 @@ import { useFoundLogins } from "./use-found-logins.js";
 
 // Imported last (imports are hoisted) so the lines above keep their numbers.
 import { optionsWithoutRefusedKeys, withoutRefusedEnvKeys } from "../unnamed-model.js";
-import { keyHomeNote } from "../key-homes.js";
+import { keyHomeNote, keyHomeOf, keyHomes, keyLeftNote, signOutHomes } from "../key-homes.js";

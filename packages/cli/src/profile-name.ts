@@ -94,8 +94,8 @@ export async function settleProfileName(
     dropped = error.rawValue;
   }
   delete env[OMEGA_PROFILE_ENV];
-  const { commandEnvironment, keyHomesText } = await import("./chat/key-homes.js");
-  const homes = keyHomesText(await commandEnvironment(args, env));
+  const { commandEnvironment, keyHomes, keyHomesText } = await import("./chat/key-homes.js");
+  const homes = keyHomesText(keyHomes(await commandEnvironment(args, env)));
   stopStartupProgress(); // "starting Omega… 2.6s" stands on the same line of a terminal
   stderr.write(
     `${OMEGA_PROFILE_ENV} "${droppedProfileName()}" is not a valid profile name, so omega goes on as if it were not set, with ${homes}. ` +

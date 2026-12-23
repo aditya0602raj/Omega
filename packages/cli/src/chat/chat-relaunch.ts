@@ -13,37 +13,10 @@
  */
 import { spawnSync } from "node:child_process";
 import { becomeInstalledCommand } from "@omega/studio";
+import type { ChatRelaunchRequest } from "./chat-relaunch-request.js";
 import { CHAT_RESTART_ENV } from "./restart-note.js";
 
-export interface ChatRelaunchRequest {
-  /** The `omega chat` arguments (without `chat`). */
-  readonly args: readonly string[];
-  /** The folder the new chat runs in. */
-  readonly cwd: string;
-  /** Set by `/restart`: this process becomes the install's own `omega` command instead of waiting for a child. */
-  readonly restart?: { readonly command: string; readonly note: string };
-  /** Its environment, when it is not the one of this chat: the profile of a project stays behind with that project. */
-  readonly env?: NodeJS.ProcessEnv;
-  /** One line for the terminal, before the new chat opens. */
-  readonly note?: string;
-}
-
-let pending: ChatRelaunchRequest | undefined;
-
-export function requestChatRelaunch(request: ChatRelaunchRequest): void {
-  pending = request;
-}
-
-export function pendingChatRelaunch(): ChatRelaunchRequest | undefined {
-  return pending;
-}
-
-/** Return the pending request and clear it. */
-export function takeChatRelaunch(): ChatRelaunchRequest | undefined {
-  const request = pending;
-  pending = undefined;
-  return request;
-}
+export { pendingChatRelaunch, requestChatRelaunch, takeChatRelaunch, type ChatRelaunchRequest } from "./chat-relaunch-request.js";
 
 /** The process argv that runs `omega chat <args>` again with this process's own entry point. */
 export function chatRelaunchArgv(

@@ -6,7 +6,7 @@ import { formatSocietyBudgetStops, type ChatSessionUsageBreakdown } from "./turn
 import { renderRecallStrip } from "../chat-recall-strip.js";
 import { learnedConventionRecord, renderLearnedCard } from "./learning-workflow.js";
 import { formatMemoryMaskedNotice, withMaskedMemoryWrites } from "./memory-masked-notice.js"; import { formatRememberSecretsNotice, toolSecretNoticeLines, type ToolSecretTraceEvent } from "./tool-secret-notice.js";
-import { isAuthError } from "./auth-error-hint.js";
+import { isAuthError, isReplyFormatError } from "./auth-error-hint.js";
 import { buildOneShotTurnFailure, formatOneShotTurnFailure, type OneShotTurnFailureInput } from "./one-shot-turn-failure.js";
 export { oneShotFailureContext } from "./one-shot-turn-failure.js";
 import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
@@ -217,6 +217,8 @@ export function buildTurnFailureRecovery(input: {
   };
 }
 
+const TURN_REPLY_FORMAT = "Claude's reply did not match the required format, so nothing in it was used.";
+
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
   if (input.oneShot !== undefined) {
     const failed: OneShotTurnFailureInput = { ...input.oneShot, message: input.message, ...(input.answerCut === true ? { answerCut: true } : {}) };
@@ -244,7 +246,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   ].flatMap((line) => wrapReceiptLine(line, columns)).map((line) => style.muted(line));
   writeOut(input.io, [
     "",
-    ...(refused ? wrapReceiptLine(`  Turn failed. ${TURN_CREDENTIAL_REFUSED}`, columns) : ["  Turn failed."]),
+    ...(refused || isReplyFormatError(input.message) ? wrapReceiptLine(`  Turn failed. ${refused ? TURN_CREDENTIAL_REFUSED : TURN_REPLY_FORMAT}`, columns) : ["  Turn failed."]),
     ...(full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`]
       : [input.answerCut === true && !script ? `  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}` : refused ? `  ${TURN_SIGN_IN_AGAIN}` : `  Use ${recovery.commands.previewRetry} to preview the last request.`])
       .flatMap((line) => wrapReceiptLine(line, columns))

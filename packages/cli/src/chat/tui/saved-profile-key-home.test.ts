@@ -3,10 +3,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RedactedSecret } from "../../connect/redacted-secret.js";
+import { knownSecretValues } from "../../connect/known-secret-values.js";
 import { OmegaConnectStore } from "../../connect/store.js";
+import {
+  connectStoreIdentity,
+  readStoredSecretValues,
+} from "../../connect/stored-secret-values.js";
 import { keyHomeOf, keyHomes } from "../key-homes.js";
 import { createProfile, setActiveProfile } from "../profiles.js";
 import { createLiveTuiController } from "./live-controller.js";
+import type { TuiModelOption } from "./types.js";
 
 const folders: string[] = [];
 const running: Array<{ stop?: () => unknown }> = [];
@@ -54,6 +60,7 @@ const forget = (home: string) => new OmegaConnectStore({ dir: home }).clearCrede
 async function chat(homes: Homes, args = ["--backend", "openai", "--model", "gpt-4o-mini"]) {
   const keys: string[] = [];
   const said: string[] = [];
+  let listed: readonly TuiModelOption[] = [];
   let turn = 0;
   const reply = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
@@ -86,7 +93,9 @@ async function chat(homes: Homes, args = ["--backend", "openai", "--model", "gpt
     onThinking: () => {},
     onStatus: () => {},
     onApproval: () => {},
-    onModelOptions: () => {},
+    onModelOptions: (options) => {
+      listed = options;
+    },
     onExit: () => {},
   });
   const ask = async (): Promise<readonly string[]> => {
@@ -103,7 +112,8 @@ async function chat(homes: Homes, args = ["--backend", "openai", "--model", "gpt
     );
     return [...new Set(keys)];
   };
-  return { controller, ask, said };
+  const row = (vendor: string) => listed.find((option) => option.vendor === vendor);
+  return { controller, ask, said, row };
 }
 
 describe("a chat with a profile saved by `omega profiles use`", () => {
@@ -137,6 +147,26 @@ describe("a chat with a profile saved by `omega profiles use`", () => {
     expect(await ask()).toEqual([KEY("fresh")]);
     await forget(homes.work);
     expect(await ask()).toEqual([]);
+  }, 60_000);
+
+  it("is signed out of the key it used, not of a newer one that another chat saved in the profile", async () => {
+    const homes = twoHomes();
+    await save(homes.base, "base");
+    const { controller, ask } = await chat(homes, ["--model", "openai/gpt-4o-mini"]);
+    expect(await ask()).toEqual([KEY("base")]);
+    await save(homes.work, "newer");
+    expect(await ask()).toEqual([KEY("base")]);
+    expect(controller.keyHomeInUse?.("openai")).toBe(homes.base);
+    await forget(homes.base);
+    await controller.invalidateCredentials?.(["openai"]);
+    expect(await ask()).toEqual([]);
+    expect(controller.keyHomeInUse?.("openai")).toBeUndefined();
+    await vi.waitFor(async () => {
+      const switched = await controller.switchModel?.("openai", "gpt-4o-mini");
+      expect(switched).toEqual(expect.objectContaining({ ok: true, vendor: "openai" }));
+    });
+    expect(await ask()).toEqual([KEY("newer")]);
+    expect(controller.keyHomeInUse?.("openai")).toBe(homes.work);
   }, 60_000);
 
   it("answers after /model with a key that only the other home has", async () => {
@@ -194,6 +224,101 @@ describe("a chat with a profile saved by `omega profiles use`", () => {
     expect(await ask()).toEqual([KEY("env")]);
     expect(await ask()).toEqual([KEY("env")]);
   }, 60_000);
+});
+
+describe("/login in a chat with a saved profile", () => {
+  const keyIn = async (home: string, vendor: "openai" | "groq" = "openai") =>
+    (await new OmegaConnectStore({ dir: home }).load()).credentials[vendor]?.secret.reveal();
+
+  it("saves the key in the home of the profile, and this chat and the next one use it", async () => {
+    const homes = twoHomes();
+    await save(homes.base, "base");
+    await save(homes.work, "work");
+    const { controller, ask } = await chat(homes);
+    expect(await ask()).toEqual([KEY("work")]);
+    expect(await controller.loginApiKey?.("openai", KEY("fresh"))).toMatchObject({ ok: true });
+    expect(await ask()).toEqual([KEY("fresh")]);
+    expect([await keyIn(homes.base), await keyIn(homes.work)]).toEqual([KEY("base"), KEY("fresh")]);
+    const next = await chat(homes, ["--model", "openai/gpt-4o-mini"]);
+    expect(await next.ask()).toEqual([KEY("fresh")]);
+  }, 60_000);
+
+  it("answers with the new key without /model in a chat that ran on the key of the other home", async () => {
+    const homes = twoHomes();
+    await save(homes.base, "base");
+    const { controller, ask } = await chat(homes, ["--model", "openai/gpt-4o-mini"]);
+    expect(await ask()).toEqual([KEY("base")]);
+    await controller.loginApiKey?.("openai", KEY("fresh"));
+    expect(await ask()).toEqual([KEY("fresh")]);
+    expect(await keyIn(homes.base)).toBe(KEY("base"));
+  }, 60_000);
+
+  it("sends nothing after /login and then /logout, also with a key in the other home", async () => {
+    const homes = twoHomes();
+    await save(homes.base, "base");
+    const { controller, ask } = await chat(homes, ["--model", "openai/gpt-4o-mini"]);
+    expect(await ask()).toEqual([KEY("base")]);
+    await controller.loginApiKey?.("openai", KEY("fresh"));
+    expect(controller.keyHomeInUse?.("openai")).toBe(homes.work);
+    await forget(homes.work);
+    await controller.invalidateCredentials?.(["openai"]);
+    expect(await ask()).toEqual([]);
+  }, 60_000);
+
+  it("lists a provider that got its first key as configured, and /model goes to it", async () => {
+    const homes = twoHomes();
+    await save(homes.work, "work", "groq");
+    const { controller, ask, row } = await chat(homes, ["--backend", "groq"]);
+    expect(await ask()).toEqual([KEY("work")]);
+    expect(row("groq")).toMatchObject({ configured: true, via: "connect" });
+    expect(row("openai")?.configured).toBe(false);
+    await controller.loginApiKey?.("openai", KEY("fresh"));
+    expect(row("openai")).toMatchObject({ configured: true, via: "connect" });
+    await vi.waitFor(async () => {
+      expect(await controller.switchModel?.("openai", "gpt-4o-mini")).toMatchObject({ ok: true });
+    }); // refused while the first turn is still closing
+    expect(await ask()).toEqual([KEY("fresh")]);
+  }, 60_000);
+
+  it("keeps saving in the home of the start after `omega profiles use` in another window", async () => {
+    const homes = twoHomes();
+    await save(homes.work, "work");
+    const { controller, ask, row } = await chat(homes);
+    setActiveProfile(homes.env, "default");
+    await controller.loginApiKey?.("openai", KEY("fresh"));
+    expect(row("openai")).toMatchObject({ configured: true, via: "connect" });
+    expect(await controller.switchModel?.("openai", "gpt-4o-mini")).toMatchObject({ ok: true });
+    expect(await ask()).toEqual([KEY("fresh")]);
+    expect(await keyIn(homes.base)).toBeUndefined();
+  }, 60_000);
+
+  it("saves in the home that OMEGA_PROFILE names, whatever is saved", async () => {
+    const homes = twoHomes();
+    homes.env.OMEGA_PROFILE = "default";
+    await save(homes.base, "base");
+    await save(homes.work, "work");
+    const { controller, ask } = await chat(homes);
+    await controller.loginApiKey?.("openai", KEY("fresh"));
+    expect(await ask()).toEqual([KEY("fresh")]);
+    expect(await keyIn(homes.work)).toBe(KEY("work"));
+  }, 60_000);
+});
+
+describe("the keys that Omega hides in its output", () => {
+  it("are those of the saved profile and those of the other home", async () => {
+    const homes = twoHomes();
+    await save(homes.base, "base");
+    await save(homes.work, "work");
+    const both = [KEY("base"), KEY("work")];
+    expect(await knownSecretValues(homes.env)).toEqual(expect.arrayContaining(both));
+    expect([...readStoredSecretValues(homes.env).values].sort()).toEqual(both);
+    const before = connectStoreIdentity(homes.env);
+    await save(homes.work, "fresh");
+    expect(connectStoreIdentity(homes.env)).not.toBe(before);
+    expect(readStoredSecretValues(homes.env).values).toContain(KEY("fresh"));
+    setActiveProfile(homes.env, "default");
+    expect(readStoredSecretValues(homes.env).values).toEqual([KEY("base")]);
+  });
 });
 
 describe("a chat without a saved profile", () => {

@@ -838,7 +838,7 @@ export async function resolveConnectBackend(
   const modelEnv = vendor === "vertex" ? "OMEGA_AGENT_LOOP_MODEL" : MODEL_ENV[vendor];
   const explicitModel = options.model ?? (modelEnv !== undefined ? env[modelEnv]?.trim() || undefined : undefined);
 
-  const store = options.store ?? new OmegaConnectStore({ env });
+  const store = options.store ?? (await import("../chat/key-stores.js")).keyStoreFor(vendor, env); options = { ...options, store };
   const config = await store.load();
   const stored = await synchronizeReusedCredential({
     vendor,
@@ -876,7 +876,7 @@ export async function resolveConnectBackend(
   }
   const model = canonicalizeModelAlias(
     vendor,
-    explicitModel ?? configuredOAuthForModel?.defaultModel ?? await installedLocalDefaultModel(vendor, options) ?? defaultModelForVendor(vendor, storedUsable?.authMode)
+    explicitModel ?? configuredOAuthForModel?.defaultModel ?? await (await import("./local-server-probe.js")).installedLocalDefaultModel(vendor, options) ?? defaultModelForVendor(vendor, storedUsable?.authMode)
   );
 
   if (vendor === "vertex") {
@@ -1112,7 +1112,7 @@ export async function resolveConnectBackend(
   try {
     const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
       ? new OmegaProviderStore({ env })
-      : new OmegaProviderStore({ env, ...(options.store !== undefined ? { dir: store.dir } : {}) });
+      : new OmegaProviderStore({ env, dir: store.dir });
     const configuredAccounts = await providerStore.accountsFor(vendor);
     // Rotate only between accounts billed the same way as the default (its sign-in, or its key), even while the
     // default is cooling down: a plan sign-in that runs out never moves the turn onto a metered key, or back.
@@ -1910,8 +1910,7 @@ import {
   resolveGoogleAdcCredential
 } from "./vertex-adc.js";
 import { createGitLabOAuthFetch } from "./gitlab-token-exchange.js";
-// A local server answers with a model it has, and Ollama with a window the chat fits in.
-import { installedLocalDefaultModel } from "./local-server-probe.js";
+// Ollama answers with a window the chat fits in.
 import { withOllamaContextWindow } from "./ollama-context.js";
 // The live chat asks these whether the credential a provider sends is still saved.
 import { connectCredentialHeld, providerAccountHeld, withProviderCredential } from "./provider-credential.js";

@@ -73,7 +73,7 @@ export interface ChatCommandTurnRuntimeInput {
   readonly json: boolean;
   readonly eventStream?: Pick<ReturnType<typeof import("../event-stream.js").createEventStream>, "beginAttempt" | "retried" | "askedAgain" | "trace" | "model" | "heldBack" | "close">;
   /** Set when the answer waits for a check before it is printed: `io` is then the one that keeps it back. */
-  readonly held?: Pick<HeldAnswer, "hold" | "pass" | "withdraw">;
+  readonly held?: Pick<HeldAnswer, "hold" | "pass" | "withdraw" | "drop">;
   /** Keep masked tool-call arguments on the turn record (default true). */
   readonly recordToolArguments?: boolean;
   readonly turnRich: boolean;
@@ -212,8 +212,11 @@ export async function runChatCommandTurnRuntime(
           const eventText = event.kind === "model.stream.completed"
             ? contentToText(event.response?.content)
             : event.kind === "model.stream.delta" && event.content !== undefined ? contentToText(event.content) : "";
-          const cutPart = cutAnswer && turnText.streamed; turnText.observe(event, eventText, context, cutAnswer);
-          if (cutAnswer) {
+          // Nothing of a reply that missed its format is kept, so a failed turn does not save or print its text either.
+          const wrongFormat = event.kind === "model.stream.retracted" && streamRetractionReason(event.metadata) === SCHEMA_FAILURE_REASON;
+          const dropped = wrongFormat && input.held?.drop() === true;
+          const textBefore = (cutAnswer || wrongFormat) && turnText.streamed; turnText.observe(event, eventText, context, cutAnswer);
+          if (cutAnswer || wrongFormat) {
             // The new answer takes the place of the part: its text, events and tool calls leave the turn too.
             shown = shown.slice(0, requestedAt.shown);
             events.length = Math.min(events.length, requestedAt.events);
@@ -265,7 +268,8 @@ export async function runChatCommandTurnRuntime(
           }, input.turnRich, input.turnLiveStream, answer);
           // Printed text stays where it is, so say that it does not count.
           const unprinted = cutAnswer && input.held?.withdraw() === true;
-          if (cutAnswer && !unprinted && cutPart !== turnText.streamed && (!input.turnRich || input.turnLiveStream)) (input.io.stderr ?? process.stderr).write(CUT_ANSWER_ASKED_AGAIN);
+          const askedAgain = cutAnswer && !unprinted ? CUT_ANSWER_ASKED_AGAIN : wrongFormat && !dropped && typeof event.metadata?.retry === "number" ? SCHEMA_FAILURE_ASKED_AGAIN : "";
+          if (askedAgain !== "" && textBefore !== turnText.streamed && (!input.turnRich || input.turnLiveStream)) (input.io.stderr ?? process.stderr).write(askedAgain);
           if (event.kind === "model.stream.tool_call") input.held?.pass();
           if (event.kind === "model.stream.retracted") {
             // A held rejection retracts before the repair request is assembled. Keep a neutral
@@ -446,3 +450,4 @@ function retryDetail(io: ChatCommandIo, error: unknown): string {
   const text = maskCaughtErrorText(error, error instanceof Error ? error.message : String(error));
   return cutForDisplay(isInteractiveChatIo(io) ? oneShotFailureDetail(text) : text, 60);
 }
+import { SCHEMA_FAILURE_ASKED_AGAIN, SCHEMA_FAILURE_REASON, streamRetractionReason } from "../chat/tui/live-controller-stream-draft.js";

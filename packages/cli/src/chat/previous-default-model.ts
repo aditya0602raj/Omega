@@ -1,4 +1,5 @@
 import {
+  carryModelProviderDefaults,
   isOneKeyFailoverForbidden,
   ModelFallbackError,
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
@@ -154,6 +155,7 @@ function pairDefaults(primary: ModelProvider, previous: ModelProvider, pair: Pai
     const answered = (): void => {
       if (!refused || pair.inUse) return;
       pair.inUse = true;
+      carryModelProviderDefaults(previous, both);
       for (const listener of pair.listeners) listener({ model: pair.model, provider: previous });
     };
     return { chain, answered };
@@ -207,6 +209,7 @@ function pairDefaults(primary: ModelProvider, previous: ModelProvider, pair: Pai
         pairDefaults(map(primary), map(previous), pair),
     });
   }
+  carryModelProviderDefaults(active(), both); // so the trace still tells which defaults and settings a request has
   pairs.set(both, { primary, previous, pair });
   return withProviderCredential(both, providerCredential(primary));
 }

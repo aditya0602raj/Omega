@@ -59,6 +59,15 @@ async function runningSession(policy: string) {
           defaultModel: DEFAULT_MODEL,
           models: [DEFAULT_MODEL, RUNNING_MODEL],
         },
+        {
+          id: "desk",
+          label: "Corp",
+          kind: "openai-compatible",
+          baseUrl: "https://corp.test/v1",
+          apiKeyEnv: "CORP_KEY",
+          defaultModel: RUNNING_MODEL,
+          models: [RUNNING_MODEL],
+        },
       ],
     }),
   );
@@ -102,7 +111,8 @@ async function runningSession(policy: string) {
     onExit: () => {},
   };
   const controller = createLiveTuiController({
-    args: ["--backend", "corp", "--model", RUNNING_MODEL, "--no-society-auto", "--lean"],
+    // Setup keeps a model that `--model` names for the provider it sets up, so the chat runs on another one.
+    args: ["--backend", "desk", "--model", RUNNING_MODEL, "--no-society-auto", "--lean"],
     workspaceRoot,
     io: {
       memory: new InMemoryMemoryStore(),

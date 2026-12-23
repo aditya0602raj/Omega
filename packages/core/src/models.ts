@@ -86,7 +86,7 @@ import { vendorChatCompletionsOptions, withPdfFileParts, withVendorToolChoiceNon
 import { ModelProviderHttpError, isRefusedModelRequest, modelProviderHttpError, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
 import { forwardedCountTokens, type ModelTokenCount, type ModelTokenCountOmitted } from "./model-token-count.js";
 import { globalModelFetch } from "./model-http-fetch.js";
-import { keepModelFetchOnHost, singlePostModelFetch } from "./model-no-send.js";
+import { isMarkedNonIdempotentRequest, keepModelFetchOnHost, singlePostModelFetch } from "./model-no-send.js";
 import { createOneKeyGatewayReplayScope, isOneKeyResendForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, trackOneKeyGatewayResponse, maskOneKeyGatewayDiagnostic, type OneKeyGatewayEvidence } from "./one-key-gateway-evidence.js";
 import { modelCall, modelCallDeadlineOptions, type ModelCall } from "./model-call-deadline.js";
 import { isLocalModelBaseUrl } from "./model-stream-stall.js";
@@ -4353,77 +4353,6 @@ function contextThreshold(
   return { type, value: count };
 }
 
-/** The validated `contextManagement` option as the request field `context_management`, copied; `undefined` when unset. */
-function readAnthropicContextManagement(options: AnthropicMessagesOptions): JsonObject | undefined {
-  const option: unknown = ownField(options, "contextManagement");
-  if (option === undefined || option === false) return undefined;
-  if (!isObject(option) || Array.isArray(option)) throw contextManagementError(options, "must be { edits }");
-  for (const key of Object.keys(option)) {
-    if (key !== "edits") throw contextManagementError(options, `has an unknown field "${key}"`);
-  }
-  const edits: unknown = ownField(option, "edits");
-  if (!Array.isArray(edits) || edits.length === 0) throw contextManagementError(options, "edits must be a non-empty array");
-  const wire: JsonObject[] = [];
-  edits.forEach((edit: unknown, index) => {
-    const where = `edits[${index}]`;
-    if (!isObject(edit) || Array.isArray(edit)) throw contextManagementError(options, `${where} must be an object`);
-    const type: unknown = ownField(edit, "type");
-    const field = (name: string): unknown => ownField(edit, name);
-    const allowed = type === "clear_tool_uses_20250919"
-      ? ["type", "trigger", "keep", "clear_at_least", "exclude_tools", "clear_tool_inputs"]
-      : type === "clear_thinking_20251015" ? ["type", "keep"]
-      : type === "compact_20260112" ? ["type", "trigger", "pause_after_compaction", "instructions"] : undefined;
-    if (allowed === undefined) {
-      throw contextManagementError(options, `${where}.type must be "clear_thinking_20251015", "clear_tool_uses_20250919" or "compact_20260112"`);
-    }
-    for (const key of Object.keys(edit)) {
-      if (!allowed.includes(key)) throw contextManagementError(options, `${where} has an unknown field "${key}"`);
-    }
-    const out: JsonObject = { type: type as string };
-    if (type === "clear_thinking_20251015") {
-      if (index > 0 && wire.some((earlier) => earlier.type !== "clear_thinking_20251015")) {
-        throw contextManagementError(options, `${where}: a clear_thinking_20251015 edit must come before the other edits`);
-      }
-      const keep = field("keep");
-      if (keep !== undefined) out.keep = keep === "all" ? "all" : contextThreshold(options, `${where}.keep`, keep, ["thinking_turns"], 1);
-    } else if (type === "compact_20260112") {
-      const trigger = field("trigger");
-      if (trigger !== undefined) out.trigger = contextThreshold(options, `${where}.trigger`, trigger, ["input_tokens"], 50000);
-      const pause = field("pause_after_compaction");
-      if (pause !== undefined) {
-        if (typeof pause !== "boolean") throw contextManagementError(options, `${where}.pause_after_compaction must be a boolean`);
-        out.pause_after_compaction = pause;
-      }
-      const instructions = field("instructions");
-      if (instructions !== undefined) {
-        if (typeof instructions !== "string" || instructions === "") throw contextManagementError(options, `${where}.instructions must be a non-empty string`);
-        out.instructions = instructions;
-      }
-    } else {
-      const trigger = field("trigger");
-      if (trigger !== undefined) out.trigger = contextThreshold(options, `${where}.trigger`, trigger, ["input_tokens", "tool_uses"], 0);
-      const keep = field("keep");
-      if (keep !== undefined) out.keep = contextThreshold(options, `${where}.keep`, keep, ["tool_uses"], 0);
-      const atLeast = field("clear_at_least");
-      if (atLeast !== undefined) out.clear_at_least = contextThreshold(options, `${where}.clear_at_least`, atLeast, ["input_tokens"], 0);
-      const excluded = field("exclude_tools");
-      if (excluded !== undefined) {
-        if (!Array.isArray(excluded) || excluded.some((name: unknown) => typeof name !== "string")) {
-          throw contextManagementError(options, `${where}.exclude_tools must be an array of strings`);
-        }
-        out.exclude_tools = [...excluded] as string[];
-      }
-      const inputs = field("clear_tool_inputs");
-      if (inputs !== undefined) {
-        if (typeof inputs !== "boolean") throw contextManagementError(options, `${where}.clear_tool_inputs must be a boolean`);
-        out.clear_tool_inputs = inputs;
-      }
-    }
-    wire.push(out);
-  });
-  return { edits: wire };
-}
-
 /** A non-negative whole number the API reported, else `undefined`. */
 function reportedCount(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
@@ -4684,7 +4613,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     }
     const manualThinking = typeof options.thinkingBudget === "number" && options.thinkingBudget >= 1024
       && (typeof options.thinkingEffort !== "string" || options.thinkingEffort === "")
-      && isAnthropicApiBaseUrl((options.baseUrl ?? "https://api.anthropic.com").replace(/\/$/, ""));
+      && isAnthropicApiBaseUrl((options.baseUrl ?? "https://api.anthropic.com").replace(/\/$/, "")) && !anthropicRefusesSampling(options.model);
     this.interleavedBeta = (interleaved ?? manualThinking) === true;
     this.betas = this.computeBetas();
     const cacheTtl: unknown = options.promptCacheTtl;
@@ -4849,16 +4778,33 @@ export class AnthropicMessagesProvider implements ModelProvider {
 
   /** Makes one `/v1/messages` call and returns the whole response. */
   async generate(unmaskedRequest: ModelRequest): Promise<ModelResponse> { const request = maskRequestWithReasoning(unmaskedRequest, 1024);
-    const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
-    const response = await this.send(
-      providerRequest,
-      false,
-      modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS)
-    );
-    const raw = (await response.json()) as JsonObject;
-    assertNoDeniedProviderSearch(providerRequest.agent, this.id, raw, this.vendorQualifiedId);
-    assertNoDeniedMcpToolUse(providerRequest.agent, this.id, raw);
-    return this.parseMessage(raw, providerRequest.tools, this.continuesCompaction(response));
+    let providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
+    let discarded: ModelUsage | undefined;
+    for (let resent = false; ; resent = true) {
+      const response = await this.send(
+        providerRequest,
+        false,
+        modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS)
+      );
+      const raw = (await response.json()) as JsonObject;
+      assertNoDeniedProviderSearch(providerRequest.agent, this.id, raw, this.vendorQualifiedId);
+      assertNoDeniedMcpToolUse(providerRequest.agent, this.id, raw);
+      const parsed = withUnmetToolChoice(this.parseMessage(raw, providerRequest.tools, this.continuesCompaction(response)), providerRequest, this.options.model);
+      if (raw.stop_reason !== ANTHROPIC_SCHEMA_FAILURE) {
+        const both = withDiscardedReply(parsed.usage, discarded);
+        return both.metadata === undefined ? parsed : { ...parsed, ...both, metadata: { ...(parsed.metadata ?? {}), ...both.metadata } };
+      }
+      // Nothing of this reply is used. The request goes out once more when the caller's retries allow it.
+      if (resent || !this.mayResendAfterSchemaFailure(providerRequest, response, raw.content)) throw anthropicSchemaFailure(this.id, raw.content);
+      discarded = parsed.usage ?? {};
+      providerRequest = refreshProviderRequestMask(providerRequest);
+    }
+  }
+
+  /** A tool that ran at Anthropic (a remote MCP tool, code execution) may have acted: asking again could act twice. */
+  private mayResendAfterSchemaFailure(request: ModelRequest, response: Response, content: unknown): boolean {
+    return request.signal?.aborted !== true && !isMarkedNonIdempotentRequest(request) && !ranAtAnthropic(content) &&
+      !isOneKeyResendForbidden(response) && takeModelResend();
   }
 
   /** Maps one `/v1/messages` answer to a response; `tools` are the request's, for restoring tool names. */
@@ -4883,10 +4829,28 @@ export class AnthropicMessagesProvider implements ModelProvider {
 
   /**
    * Makes one streaming `/v1/messages` call and yields its events. Throws when the response has no
-   * body.
+   * body. A reply that missed its required format is withdrawn with `model.stream.retracted` before any of its tool calls
+   * is reported, and the request is sent once more when the caller's retries allow it.
    */
   async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskRequestWithReasoning(unmaskedRequest, 1024);
-    const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
+    let providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
+    let discarded: ModelUsage | undefined;
+    for (let resent = false; ; resent = true) {
+      const failed = yield* this.streamReply(providerRequest, discarded);
+      if (failed === undefined) return;
+      const again = !resent && this.mayResendAfterSchemaFailure(providerRequest, failed.response, failed.content);
+      yield {
+        kind: "model.stream.retracted",
+        metadata: { reason: ANTHROPIC_SCHEMA_FAILURE, providerId: this.id, ...(again ? { retry: 1, maxRetries: 1 } : {}) }
+      };
+      if (!again) throw anthropicSchemaFailure(this.id, failed.content);
+      discarded = failed.usage ?? {};
+      providerRequest = refreshProviderRequestMask(providerRequest);
+    }
+  }
+
+  /** One streamed reply. Returns its response and usage when it missed its required format, else undefined after `model.stream.completed`. */
+  private async *streamReply(providerRequest: ModelRequest, discarded: ModelUsage | undefined): AsyncGenerator<ModelStreamEvent, { readonly response: Response; readonly usage: ModelUsage | undefined; readonly content: readonly JsonObject[] } | undefined, undefined> {
     const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id, local: isLocalModelBaseUrl(this.baseUrl) });
     const signal = call.signal;
     const response = await this.send(providerRequest, true, call);
@@ -4917,6 +4881,8 @@ export class AnthropicMessagesProvider implements ModelProvider {
     if (!state.finished) {
       throw new ModelStreamInterruptedError(this.id, "anthropic.messages", "message_stop");
     }
+    const replyUsage = this.readsCompactionUsage() ? withAnthropicCompactionUsage(normalizeModelUsage(state.usage), state.usage) : normalizeModelUsage(state.usage);
+    if (state.stopReasonValue() === ANTHROPIC_SCHEMA_FAILURE) return { response, usage: replyUsage, content: state.providerTurnContent() };
 
     const toolCalls = state.toolCalls().map((toolCall) => adaptClientToolCall({
       ...toolCall,
@@ -4947,12 +4913,14 @@ export class AnthropicMessagesProvider implements ModelProvider {
       ...anthropicStopSequenceMetadata(state.stopReasonValue(), state.stopSequenceValue()),
       ...(contextReport !== undefined ? { contextManagement: contextReport } : {})
     };
-    const responseMetadata = Object.keys(merged).length > 0 ? merged : undefined;
-    const completedUsage = this.readsCompactionUsage() ? withAnthropicCompactionUsage(normalizeModelUsage(state.usage), state.usage) : normalizeModelUsage(state.usage);
+    const both = withDiscardedReply(replyUsage, discarded);
+    const withDiscarded = { ...merged, ...both.metadata };
+    const responseMetadata = Object.keys(withDiscarded).length > 0 ? withDiscarded : undefined;
+    const completedUsage = both.usage ?? replyUsage;
     const decline = state.decline();
     yield {
       kind: "model.stream.completed",
-      response: {
+      response: withUnmetToolChoice({
         content: state.content,
         ...(toolCalls.length ? { toolCalls } : {}),
         ...(completedUsage ? { usage: completedUsage } : {}),
@@ -4961,13 +4929,14 @@ export class AnthropicMessagesProvider implements ModelProvider {
         ...typedContentFields(anthropicReasoning(turnContent), anthropicTypedCitations(turnContent)),
         ...(responseMetadata !== undefined ? { metadata: responseMetadata } : {}),
         raw: state.rawSummary()
-      },
+      }, providerRequest, this.options.model),
       metadata: {
         providerId: this.id,
         api: "anthropic.messages",
         ...(state.usage ? { usage: state.usage } : {})
       }
     };
+    return undefined;
   }
 
   /**
@@ -5186,7 +5155,10 @@ export class AnthropicMessagesProvider implements ModelProvider {
     // Why the default server tools are not on this request: the agent lists no tools (reporting only; the request is as built).
     const leftOut = this.serverTools.length === 0 && this.defaultServerTools.length > 0 && !hint.hardBudget && !this.hardBudgeted &&
       serverTools.every((name) => !this.defaultServerTools.some((tool) => tool.name === name)) && offersNoServerTools(request.agent);
-    if (betas.length === 0 && edits.length === 0 && ttl === undefined && serverTools.length === 0 && optedOut.length === 0) return { appliedDefaults: undefined, ...counts };
+    // Adaptive thinking with no effort is only sent in place of a budget the model refuses.
+    const budgetRefused = isObject(ownField(body, "thinking")) && (ownField(body, "thinking") as JsonObject).type === "adaptive" && ownField(ownField(body, "output_config") ?? {}, "effort") === undefined;
+    const notSent = [...anthropicNotSent(request, this.options.model, { topK: this.topK }), ...(budgetRefused ? ["thinkingBudget"] : [])];
+    if (betas.length === 0 && edits.length === 0 && ttl === undefined && serverTools.length === 0 && optedOut.length === 0 && notSent.length === 0) return { appliedDefaults: undefined, ...counts };
     const outputConfig = ownField(body, "output_config");
     const effort = isObject(outputConfig) && typeof ownField(outputConfig, "effort") === "string" ? String(ownField(outputConfig, "effort")) : undefined;
     // The defaults this provider turned on itself; an option that set one explicitly is not a default.
@@ -5200,6 +5172,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
       appliedDefaults: {
         provider: "anthropic", betas, contextManagement: edits, ...(ttl !== undefined ? { cacheTtl: ttl } : {}), serverTools,
         ...(leftOut ? { serverToolsLeftOut: "the agent lists no tools (next to other agents, an agent with no tools list gets none)" } : {}),
+        ...(notSent.length > 0 ? { notSent } : {}),
         ...(effort !== undefined ? { effort } : {}), optedOut, optOut: defaultsOptOut(this, defaulted, ["serverTools"]),
         // What each billed default costs (the billed-defaults table); a five-minute cache bills nothing extra.
         ...costsField(defaulted.filter((name) => name !== "promptCacheTtl" || ttl === "1h"), serverTools)
@@ -5449,11 +5422,14 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const thinkingEffort = typeof requestThinkingEffort === "string" && requestThinkingEffort.length > 0
       ? requestThinkingEffort
       : undefined;
-    const adaptiveThinking = thinkingEffort !== undefined;
-    const budgetThinking = !requestExplicitlySuppressesThinking
-      && !adaptiveThinking
+    const budgetSet = !requestExplicitlySuppressesThinking
+      && thinkingEffort === undefined
       && typeof thinkingBudget === "number"
       && thinkingBudget >= 1024;
+    // A model that refuses a budget decides itself how much to think; the room a budget would get is kept.
+    const budgetRefused = budgetSet && anthropicRefusesSampling(this.options.model);
+    const adaptiveThinking = thinkingEffort !== undefined || budgetRefused;
+    const budgetThinking = budgetSet && !budgetRefused;
     const thinkingOn = adaptiveThinking || budgetThinking;
     const baseMax = this.options.maxTokens ?? 4096;
     // Extended thinking shares the `max_tokens` budget with the VISIBLE answer. Adaptive thinking
@@ -5468,7 +5444,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const configuredMaxTokens = budgetThinking
       ? Math.max(baseMax, (thinkingBudget ?? 0) + 8192)
       : adaptiveThinking
-        ? Math.max(baseMax, adaptiveFloor)
+        ? Math.max(baseMax, adaptiveFloor, budgetRefused ? thinkingBudget! + 8192 : 0)
         : baseMax;
     const maxTokens = resolvedOutputTokenCap(request.maxOutputTokens, configuredMaxTokens, this.id)!;
     // Anthropic rejects a request whose max_tokens does not exceed thinking.budget_tokens. A smaller cap
@@ -5503,8 +5479,11 @@ export class AnthropicMessagesProvider implements ModelProvider {
     // `tool_choice` object (never top level); with no explicit choice it rides on the default `auto`. `none` offers no
     // tool call, so it carries no flag. `parallelToolCalls: true` or absent leaves the body unchanged.
     const serial = request.parallelToolCalls === false;
+    const forced = namedTool !== undefined || request.toolChoice === "required";
     const baseToolChoice: JsonObject | undefined = anthropicToolList.length === 0
       ? (historyOnlyTools.size > 0 ? { type: "none" } : undefined)
+      // A model that refuses a forced tool is offered it; `withUnmetToolChoice` marks a reply that calls none.
+      : forced && anthropicRefusesForcedTool(this.options.model) ? { type: "auto" }
       : namedTool !== undefined
         ? { type: "tool", name: toolNames.forward.get(namedTool) ?? sanitizeChatToolName(namedTool) }
         : request.toolChoice === "required"
@@ -5527,13 +5506,14 @@ export class AnthropicMessagesProvider implements ModelProvider {
       throw new TypeError("stop must be an array of 1 to 4 non-empty strings.");
     }
     assertMcpBetaFilterable(request.agent, this.id, this.betas); // decided from the beta and the deny list, before any request is built or sent
-    if (thinkingOn && this.topK !== undefined) {
+    const noSampling = anthropicRefusesSampling(this.options.model); // the model takes none of the three: they are left out
+    if (thinkingOn && !noSampling && this.topK !== undefined) {
       throw new Error(
         `Model provider ${this.id} cannot send topK ${this.topK} with Anthropic extended thinking: Anthropic does not allow top_k ` +
         `with thinking. Remove topK, or send reasoningEffort: "" to turn thinking off for this request.`
       );
     }
-    if (thinkingOn && typeof topP === "number" && topP < 0.95) {
+    if (thinkingOn && !noSampling && typeof topP === "number" && topP < 0.95) {
       throw new Error(
         `Model provider ${this.id} cannot send top_p ${topP} with Anthropic extended thinking: Anthropic only accepts top_p ` +
         `from 0.95 to 1 with thinking. Use a value in that range, or send reasoningEffort: "" to turn thinking off for this request.`
@@ -5558,9 +5538,9 @@ export class AnthropicMessagesProvider implements ModelProvider {
       ...(container !== undefined ? { container } : {}),
       ...(toolChoice !== undefined ? { tool_choice: toolChoice } : {}),
       // Anthropic forces temperature=1 when thinking is enabled — only pass an explicit temperature when it's OFF.
-      ...(!thinkingOn && request.temperature !== undefined ? { temperature: request.temperature } : {}),
-      ...(topP !== undefined ? { top_p: topP } : {}),
-      ...(this.topK !== undefined ? { top_k: this.topK } : {}),
+      ...(!thinkingOn && !noSampling && request.temperature !== undefined ? { temperature: request.temperature } : {}),
+      ...(topP !== undefined && !noSampling ? { top_p: topP } : {}),
+      ...(this.topK !== undefined && !noSampling ? { top_k: this.topK } : {}),
       ...(stop !== undefined ? { stop_sequences: [...(stop as readonly string[])] } : {}),
       ...(() => {
         const rawKey = promptCacheKeyField(request).prompt_cache_key;
@@ -7212,6 +7192,16 @@ function refuseResponsesOnlyOptions(modelSpec: string, options: CreateProviderFr
   );
 }
 
+function modelProviderConformanceSummary(providerId: string, status: OmegaProofReceiptStatus): string {
+  if (status === "passed") {
+    return `Model provider ${providerId} passed conformance.`;
+  }
+  if (status === "warning") {
+    return `Model provider ${providerId} passed conformance with warnings.`;
+  }
+  return `Model provider ${providerId} failed conformance.`;
+}
+
 /**
  * Build a {@link ModelProvider} from a `vendor:model` string (e.g. `openai:gpt-4o-mini`,
  * `anthropic:claude-sonnet-4-6`, `groq:openai/gpt-oss-120b`), reading the key from the vendor's
@@ -7358,6 +7348,77 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
     ...((vendor === "google" || vendor === "gemini") && hostedChatRouteReadsImages(vendor, model) ? { pdfAsImageUrl: true } : {}),
     ...keyRouteFetch(options.fetch, apiKey === undefined, modelSpec, keyEnv)
   }), modelSpec, keyEnv, apiKey !== undefined);
+}
+
+/** The validated `contextManagement` option as the request field `context_management`, copied; `undefined` when unset. */
+function readAnthropicContextManagement(options: AnthropicMessagesOptions): JsonObject | undefined {
+  const option: unknown = ownField(options, "contextManagement");
+  if (option === undefined || option === false) return undefined;
+  if (!isObject(option) || Array.isArray(option)) throw contextManagementError(options, "must be { edits }");
+  for (const key of Object.keys(option)) {
+    if (key !== "edits") throw contextManagementError(options, `has an unknown field "${key}"`);
+  }
+  const edits: unknown = ownField(option, "edits");
+  if (!Array.isArray(edits) || edits.length === 0) throw contextManagementError(options, "edits must be a non-empty array");
+  const wire: JsonObject[] = [];
+  edits.forEach((edit: unknown, index) => {
+    const where = `edits[${index}]`;
+    if (!isObject(edit) || Array.isArray(edit)) throw contextManagementError(options, `${where} must be an object`);
+    const type: unknown = ownField(edit, "type");
+    const field = (name: string): unknown => ownField(edit, name);
+    const allowed = type === "clear_tool_uses_20250919"
+      ? ["type", "trigger", "keep", "clear_at_least", "exclude_tools", "clear_tool_inputs"]
+      : type === "clear_thinking_20251015" ? ["type", "keep"]
+      : type === "compact_20260112" ? ["type", "trigger", "pause_after_compaction", "instructions"] : undefined;
+    if (allowed === undefined) {
+      throw contextManagementError(options, `${where}.type must be "clear_thinking_20251015", "clear_tool_uses_20250919" or "compact_20260112"`);
+    }
+    for (const key of Object.keys(edit)) {
+      if (!allowed.includes(key)) throw contextManagementError(options, `${where} has an unknown field "${key}"`);
+    }
+    const out: JsonObject = { type: type as string };
+    if (type === "clear_thinking_20251015") {
+      if (index > 0 && wire.some((earlier) => earlier.type !== "clear_thinking_20251015")) {
+        throw contextManagementError(options, `${where}: a clear_thinking_20251015 edit must come before the other edits`);
+      }
+      const keep = field("keep");
+      if (keep !== undefined) out.keep = keep === "all" ? "all" : contextThreshold(options, `${where}.keep`, keep, ["thinking_turns"], 1);
+    } else if (type === "compact_20260112") {
+      const trigger = field("trigger");
+      if (trigger !== undefined) out.trigger = contextThreshold(options, `${where}.trigger`, trigger, ["input_tokens"], 50000);
+      const pause = field("pause_after_compaction");
+      if (pause !== undefined) {
+        if (typeof pause !== "boolean") throw contextManagementError(options, `${where}.pause_after_compaction must be a boolean`);
+        out.pause_after_compaction = pause;
+      }
+      const instructions = field("instructions");
+      if (instructions !== undefined) {
+        if (typeof instructions !== "string" || instructions === "") throw contextManagementError(options, `${where}.instructions must be a non-empty string`);
+        out.instructions = instructions;
+      }
+    } else {
+      const trigger = field("trigger");
+      if (trigger !== undefined) out.trigger = contextThreshold(options, `${where}.trigger`, trigger, ["input_tokens", "tool_uses"], 0);
+      const keep = field("keep");
+      if (keep !== undefined) out.keep = contextThreshold(options, `${where}.keep`, keep, ["tool_uses"], 0);
+      const atLeast = field("clear_at_least");
+      if (atLeast !== undefined) out.clear_at_least = contextThreshold(options, `${where}.clear_at_least`, atLeast, ["input_tokens"], 0);
+      const excluded = field("exclude_tools");
+      if (excluded !== undefined) {
+        if (!Array.isArray(excluded) || excluded.some((name: unknown) => typeof name !== "string")) {
+          throw contextManagementError(options, `${where}.exclude_tools must be an array of strings`);
+        }
+        out.exclude_tools = [...excluded] as string[];
+      }
+      const inputs = field("clear_tool_inputs");
+      if (inputs !== undefined) {
+        if (typeof inputs !== "boolean") throw contextManagementError(options, `${where}.clear_tool_inputs must be a boolean`);
+        out.clear_tool_inputs = inputs;
+      }
+    }
+    wire.push(out);
+  });
+  return { edits: wire };
 }
 
 /** `{ costs }` for the billed defaults among `names` (server tools by the tools the request carries), else `{}`. */
@@ -7670,16 +7731,6 @@ function modelProviderConformanceStatus(
     return "warning";
   }
   return "passed";
-}
-
-function modelProviderConformanceSummary(providerId: string, status: OmegaProofReceiptStatus): string {
-  if (status === "passed") {
-    return `Model provider ${providerId} passed conformance.`;
-  }
-  if (status === "warning") {
-    return `Model provider ${providerId} passed conformance with warnings.`;
-  }
-  return `Model provider ${providerId} failed conformance.`;
 }
 
 function redactModelProviderConformanceSecrets(value: unknown, forbiddenSubstrings: readonly string[]): unknown {
@@ -10638,6 +10689,8 @@ import { withAddressMaskedInCopy } from "./model-address-mask.js";
 import { capDefaultModelOutputAllowance, isOwnOutputAllowance } from "./default-output-allowance.js";
 import { ThinkingBinding, anthropicBindsThinking } from "./anthropic-thinking-binding.js";
 import { takeModelResend } from "./model-resend-allowance.js";
+import { anthropicNotSent, anthropicRefusesForcedTool, anthropicRefusesSampling, withUnmetToolChoice } from "./anthropic-model-refusals.js";
+import { ANTHROPIC_SCHEMA_FAILURE, anthropicSchemaFailure, ranAtAnthropic, withDiscardedReply } from "./anthropic-schema-failure.js";
 
 /** Local model servers refuse a tool whose schema has no `properties` object ("properties must be an object"), which a tool without arguments may leave out. */
 function withToolProperties(schema: JsonObject): JsonObject {

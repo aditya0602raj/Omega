@@ -139,7 +139,7 @@ Three more prefixes speak the vendor's own API, not Chat Completions. watsonx.ai
 
 <details><summary>Source</summary>
 
-`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6976-7159`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:10068-10123`.
+`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6956-7139`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:10119-10174`.
 
 </details>
 
@@ -299,7 +299,7 @@ The last column says whether `@omega/core` has a `vendor:` prefix under the same
 
 <details><summary>Source</summary>
 
-`BUILTIN_PROVIDERS` and `BUILTIN_ENDPOINTS`: `packages/core/src/model-registry/builtin-providers.ts:36-572`. The Azure and Snowflake addresses: `packages/cli/src/connect/configured-endpoint.ts:59-110`. A `--model` route is sent to the configured address or refused: `packages/cli/src/providers/resolve-selection.ts:653-661`. The Azure sign-in and Vertex AI refusals: `packages/cli/src/providers/resolve-selection.ts:334-349`. The `azure:` prefix: `packages/core/src/azure-openai-provider.ts:205-230`.
+`BUILTIN_PROVIDERS` and `BUILTIN_ENDPOINTS`: `packages/core/src/model-registry/builtin-providers.ts:36-572`. The Azure and Snowflake addresses: `packages/cli/src/connect/configured-endpoint.ts:59-110`. A `--model` route is sent to the configured address or refused: `packages/cli/src/providers/resolve-selection.ts:652-660`. The Azure sign-in and Vertex AI refusals: `packages/cli/src/providers/resolve-selection.ts:333-348`. The `azure:` prefix: `packages/core/src/azure-openai-provider.ts:205-230`.
 
 </details>
 
@@ -574,7 +574,7 @@ The list leaves out some models whose price changes with the prompt's length (Ge
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:112-284`, `packages/core/src/model-list-prices.ts:288-307`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:319-322`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:253-317`, `packages/cli/src/chat/turn-cost.ts:154-241`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:125-141`, `packages/cli/src/os-serve-provider.ts:195-208`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:112-284`, `packages/core/src/model-list-prices.ts:288-307`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:319-322`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:232-296`, `packages/cli/src/chat/turn-cost.ts:154-220`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:125-141`, `packages/cli/src/os-serve-provider.ts:195-209`.
 
 </details>
 
@@ -590,7 +590,7 @@ OpenAI charges by the call's service tier and prompt length, and Anthropic by it
 
 <details><summary>Source</summary>
 
-The rate of one OpenAI or Claude call, by its tier, speed and prompt length: `packages/core/src/model-list-prices.ts:336-425`. The chat applies it to each call of a turn: `packages/cli/src/chat/turn-cost.ts:253-317`.
+The rate of one OpenAI or Claude call, by its tier, speed and prompt length: `packages/core/src/model-list-prices.ts:336-425`. The chat applies it to each call of a turn: `packages/cli/src/chat/turn-cost.ts:232-296`.
 
 </details>
 
@@ -609,7 +609,7 @@ These have no route in Omega today:
 
 <details><summary>Source</summary>
 
-The routes: `packages/core/src/models.ts:6976-6986`, `packages/core/src/models.ts:7205-7233`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1086-1088`. What each provider accepts: `packages/core/src/models.ts:1140-1141`, `packages/core/src/models.ts:1179`, `packages/core/src/models.ts:2390`, `packages/core/src/models.ts:4485`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5291-5300`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`. The OpenRouter Anthropic default: `packages/core/src/models.ts:10613-10636`, `packages/core/src/prompt-cache.ts:107-110`.
+The routes: `packages/core/src/models.ts:6956-6966`, `packages/core/src/models.ts:7185-7223`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1086-1088`. What each provider accepts: `packages/core/src/models.ts:1140-1141`, `packages/core/src/models.ts:1179`, `packages/core/src/models.ts:2390`, `packages/core/src/models.ts:4414`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5264-5273`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`. The OpenRouter Anthropic default: `packages/core/src/models.ts:10664-10687`, `packages/core/src/prompt-cache.ts:107-110`.
 
 </details>
 

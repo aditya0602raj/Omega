@@ -17,7 +17,7 @@ import {
 import { scrubConnectBackups } from "./user-data-migration.js";
 import { CONNECT_VENDORS, defaultModelForVendor, resolveConnectBackend, vendorEnvApiKey, vendorForBackend } from "./connect/backend.js";
 import {
-  persistDefaultUserChatBackend,
+  persistDefaultUserChatBackend, chatConfigHome,
   pickChatConfig,
   projectChatConfigPath,
   repairDefaultUserChatBackendOnLogout,
@@ -378,7 +378,8 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
   const sub = args[0];
   const rest = args.slice(1);
   const env = io.env ?? process.env;
-  const store = io.store ?? new OmegaConnectStore({ env });
+  const store = io.store ?? (sub === "logout" ? await signOutStore(rest, env, io.isTty ?? Boolean(process.stdin.isTTY)) : savedKeyStore(env));
+  const noteHome = (used?: readonly string[]): void => { if (io.store === undefined) noteSavedProfileHome(env, io.stderr ?? process.stderr, used); };
   let failureReason: LoginFailureReason | undefined;
 
   const captureLoginCompleted = (success: boolean, reason?: LoginFailureReason): void => {
@@ -399,16 +400,20 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
 
   try {
     if (sub === "status") {
+      noteHome();
       return await authStatus(io, store, env, rest);
     }
     if (sub === "logout") {
-      return await authLogout(io, store, env, rest);
+      const code = await authLogout(io, store, env, rest);
+      if (code === 0 && (hasFlag(rest, "--all") || resolveVendorArgument(rest, undefined, env).kind !== "unknown")) noteHome(hasFlag(rest, "--all") ? [...new Set([store.dir, connectHomeDir(env)])] : [store.dir]);
+      return code;
     }
     if (sub === "login") {
       const code = await authLogin(io, store, env, rest, (reason) => {
         failureReason ??= reason;
       });
       captureLoginCompleted(code === 0, failureReason);
+      if (code === 0) noteHome();
       return code;
     }
     writeErr(io, `Unknown auth subcommand: ${maskEchoedSpan(sub)}\n\n${authHelp()}`);
@@ -598,7 +603,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
       return 2;
     }
     const env = io.env ?? process.env;
-    const store = io.store ?? new OmegaConnectStore({ env });
+    const store = io.store ?? savedKeyStore(env);
     return await runClaudeCodeLoginAndPersist(io, store, env, hasFlag(args, "--default") || hasFlag(args, "--set-default"), args);
   }
 
@@ -607,7 +612,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   const initialVendorArgument = resolveVendorArgument(args);
   if (hasFlag(args, "--reuse") && initialVendorArgument.kind === "none") {
     const env = io.env ?? process.env;
-    const store = io.store ?? new OmegaConnectStore({ env });
+    const store = io.store ?? savedKeyStore(env);
     return await runClaudeCodeLoginAndPersist(io, store, env, hasFlag(args, "--default") || hasFlag(args, "--set-default"), args);
   }
 
@@ -640,9 +645,11 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   if (explicitVendor === "anthropic" && explicitMethod === undefined) {
     // `omega login claude`: the Anthropic Console, for a metered API key.
     const env = io.env ?? process.env;
-    const store = io.store ?? new OmegaConnectStore({ env });
+    const store = io.store ?? savedKeyStore(env);
     try {
-      return await anthropicConsoleLogin(io, store, env, valueAfter(args, "--key") ?? (await misplacedLoginKey(args, store, env)), hasFlag(args, "--yes"));
+      const code = await anthropicConsoleLogin(io, store, env, valueAfter(args, "--key") ?? (await misplacedLoginKey(args, store, env)), hasFlag(args, "--yes"));
+      if (code === 0 && io.store === undefined) noteSavedProfileHome(env, io.stderr ?? process.stderr);
+      return code;
     } catch (error) {
       return promptInterruptedExit(io, error);
     } finally {
@@ -652,7 +659,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   }
   if (explicitVendor !== undefined || explicitMethod !== undefined) {
     const vendorFlag = `--${explicitVendor ?? "anthropic"}`;
-    const keyValue = valueAfter(args, "--key") ?? (await misplacedLoginKey(args, io.store ?? new OmegaConnectStore({ env: io.env ?? process.env }), io.env ?? process.env));
+    const keyValue = valueAfter(args, "--key") ?? (await misplacedLoginKey(args, io.store ?? savedKeyStore(io.env ?? process.env), io.env ?? process.env));
     const method = explicitMethod ?? (keyValue !== undefined
       ? "--api-key"
       : explicitVendor === "azure"
@@ -751,7 +758,7 @@ async function runClaudeCodeLoginAndPersist(
   const code = await claudeCodeSubscriptionRoute(claudeRouteContext(io, env));
   if (code === 0) {
     const replaceQuarantinedAnthropic = await hasOnlyQuarantinedAnthropicCredential(store, env);
-    persistDefaultUserChatBackend(store.dir, CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, {
+    persistDefaultUserChatBackend(chatConfigHome(store.dir, env), CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, {
       onlyIfUnset: !setDefault,
       ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
     });
@@ -883,7 +890,7 @@ async function authStatus(
   // Use the same resolver that requests use for the effective source. The fast report supplies
   // display-safe previews and shadowing notes; the resolver is authoritative for precedence.
   const { inspectFastAuthStatus } = await import("./startup-fast-path.js");
-  const fastReport = inspectFastAuthStatus({ ...env, OMEGA_HOME: store.dir });
+  const fastReport = inspectFastAuthStatus(io.store === undefined && savedProfileHomes(env) !== undefined ? env : { ...env, OMEGA_HOME: store.dir });
   for (const storeError of fastReport.credentialStoreErrors ?? []) {
     if (storeError.path === store.file) continue; // connect.json failures already returned above
     writeErr(io, `omega auth · store: ${storeError.path}\n  ⚠ WARNING: unreadable credential store (${storeError.error}) — stored credentials could not be loaded.\n  Fix: repair or remove ${storeError.path}, then re-run \`omega login\`.\n`);
@@ -1033,7 +1040,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
         else writeErr(io, `${msg}\n`);
         return 1;
       }
-      scrubConnectBackups(connectHomeDir(env), "anthropic-claude-token");
+      scrubConnectBackups(backupsHome(store, env), "anthropic-claude-token");
     }
     if (code === 0 && repairStaleDefault) {
       const remaining = await store.load().catch(() => undefined);
@@ -1041,14 +1048,14 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
         const fallback = await findFallbackLogoutVendor(
           "anthropic", remaining, logoutProviderStore(store, env), env
         );
-        const repaired = repairDefaultUserChatBackendOnLogout(
-          store.dir,
+        const repaired = !defaultStillWorks(store, "anthropic", env) && repairDefaultUserChatBackendOnLogout(
+          chatConfigHome(store.dir, env),
           "anthropic",
-          fallback.vendor !== undefined
+          fallback.vendor !== undefined && (io.store !== undefined || savedProfileHomes(env) === undefined)
             ? { backend: fallback.vendor, model: defaultModelForVendor(fallback.vendor, remaining.credentials[fallback.vendor]?.authMode ?? "apiKey") }
             : undefined
         );
-        repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), "anthropic");
+        if (!defaultStillWorks(store, "anthropic", env)) repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), "anthropic");
         if (!json && repaired && fallback.vendor === undefined && fallback.skippedByPolicy.length > 0) {
           writeOut(
             io,
@@ -1078,22 +1085,28 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   };
   if (hasFlag(rest, "--all")) {
     const storeErrors: string[] = [];
-    let credentialsById: Partial<Record<string, ConnectCredential>> = {};
-    try {
-      const loaded = await store.load();
-      credentialsById = loaded.credentials as Partial<Record<string, ConnectCredential>>;
-    } catch (error) {
-      storeErrors.push(formatStoreError("read", "connect store", store.file, error));
+    // With a profile saved by `omega profiles use`, the keys of both homes go: a chat can use either.
+    const homes: { readonly store: OmegaConnectStore; readonly providerStore: OmegaProviderStore; credentials: Partial<Record<string, ConnectCredential>>; accounts: Awaited<ReturnType<OmegaProviderStore["list"]>>["accounts"] }[] =
+      [{ store, providerStore, credentials: {}, accounts: [] }];
+    if (io.store === undefined && savedProfileHomes(env) !== undefined) {
+      const [other] = keyStores([connectHomeDir(env)], env);
+      homes.push({ store: other!.connectStore, providerStore: other!.providerStore, credentials: {}, accounts: [] });
+    }
+    for (const home of homes) {
+      try {
+        home.credentials = (await home.store.load()).credentials as Partial<Record<string, ConnectCredential>>;
+      } catch (error) {
+        storeErrors.push(formatStoreError("read", "connect store", home.store.file, error));
+      }
+      try {
+        home.accounts = (await home.providerStore.list()).accounts.filter(
+          (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+        );
+      } catch (error) {
+        storeErrors.push(formatStoreError("read", "providers store", home.providerStore.file, error));
+      }
     }
     const removedVendors: string[] = [];
-    let allProviderAccounts: Awaited<ReturnType<OmegaProviderStore["list"]>>["accounts"] = [];
-    try {
-      allProviderAccounts = (await providerStore.list()).accounts.filter(
-        (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
-      );
-    } catch (error) {
-      storeErrors.push(formatStoreError("read", "providers store", providerStore.file, error));
-    }
     let authKeyring: MultiProviderKeyring | undefined;
     let storedGateway: StoredGatewayAuth | undefined;
     try {
@@ -1105,17 +1118,17 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     const logoutCandidates = Array.from(new Set<string>([
       ...VENDORS,
       ...configuredOAuthProviderIds(env),
-      ...Object.keys(credentialsById),
+      ...homes.flatMap((home) => Object.keys(home.credentials)),
       ...ALL_AUTH_PROVIDERS.filter((id) => id !== "future-agi"),
-      ...allProviderAccounts.map((a) => a.providerId)
+      ...homes.flatMap((home) => home.accounts.map((a) => a.providerId))
     ]));
     let oauthRevokedAny = false;
     for (const candidate of logoutCandidates) {
-      const stored = credentialsById[candidate];
-      const providerAccounts = allProviderAccounts.filter((a) => a.providerId === candidate);
       const authProviderId = normalizeProviderId(candidate);
       let removedAny = false;
-      if (stored !== undefined) {
+      for (const home of homes) {
+        const stored = home.credentials[candidate];
+        if (stored === undefined) continue;
         let oauthProvider: ReturnType<typeof resolveOAuthProviderConfig>;
         if (stored.authMode === "oauth") {
           try {
@@ -1135,19 +1148,19 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
           if (revoked) oauthRevokedAny = true;
         }
         try {
-          await store.clearCredential(candidate as ConnectVendor);
+          await home.store.clearCredential(candidate as ConnectVendor);
           removedAny = true;
         } catch (error) {
-          storeErrors.push(formatStoreError("update", "connect store", store.file, error));
+          storeErrors.push(formatStoreError("update", "connect store", home.store.file, error));
         }
       }
-      for (const acct of providerAccounts) {
+      for (const home of homes) for (const acct of home.accounts.filter((a) => a.providerId === candidate)) {
         try {
-          if (await providerStore.removeAccount(acct.id)) {
+          if (await home.providerStore.removeAccount(acct.id)) {
             removedAny = true;
           }
         } catch (error) {
-          storeErrors.push(formatStoreError("update", "providers store", providerStore.file, error));
+          storeErrors.push(formatStoreError("update", "providers store", home.providerStore.file, error));
         }
       }
       if (authProviderId !== undefined && authKeyring !== undefined && authKeyring.providers[authProviderId] !== undefined) {
@@ -1161,7 +1174,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
       }
       if (removedAny) {
         removedVendors.push(candidate);
-        repairDefaultUserChatBackendOnLogout(store.dir, candidate, undefined);
+        repairDefaultUserChatBackendOnLogout(chatConfigHome(store.dir, env), candidate, undefined);
         repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), candidate);
       }
     }
@@ -1181,25 +1194,27 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     }
     if (removedGateway) {
       removedVendors.push("gateway");
-      repairDefaultUserChatBackendOnLogout(store.dir, "gateway", undefined);
+      repairDefaultUserChatBackendOnLogout(chatConfigHome(store.dir, env), "gateway", undefined);
       repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), "gateway");
     }
-    try {
-      await scrubConnectStoreBackup(store.file, "all");
-    } catch (error) {
-      storeErrors.push(formatStoreError("update", "connect store backup", `${store.file}.bak`, error));
-    }
-    try {
-      await providerStore.scrubBackupForProvider("all");
-    } catch (error) {
-      storeErrors.push(formatStoreError("update", "providers store backup", `${providerStore.file}.bak`, error));
+    for (const home of homes) {
+      try {
+        await scrubConnectStoreBackup(home.store.file, "all");
+      } catch (error) {
+        storeErrors.push(formatStoreError("update", "connect store backup", `${home.store.file}.bak`, error));
+      }
+      try {
+        await home.providerStore.scrubBackupForProvider("all");
+      } catch (error) {
+        storeErrors.push(formatStoreError("update", "providers store backup", `${home.providerStore.file}.bak`, error));
+      }
     }
     try {
       scrubAuthKeyringBackup("all", env);
     } catch (error) {
       storeErrors.push(formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error));
     }
-    const scrubbedUpgradeBackups = scrubConnectBackups(connectHomeDir(env));
+    const scrubbedUpgradeBackups = [...new Set([backupsHome(store, env), connectHomeDir(env)])].reduce((sum, home) => sum + scrubConnectBackups(home), 0);
     const revokedRemote = removedGateway ? gatewayRemoteRevoked : oauthRevokedAny;
     const removedLocal = removedVendors.length > 0 || scrubbedUpgradeBackups > 0;
     if (json) {
@@ -1398,7 +1413,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
         return 1;
       }
       if (removedGateway) {
-        repairDefaultUserChatBackendOnLogout(store.dir, "gateway", undefined);
+        repairDefaultUserChatBackendOnLogout(chatConfigHome(store.dir, env), "gateway", undefined);
         repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), "gateway");
         if (json) {
           writeJson({ ok: true, loggedOut: true, revokedRemote, removedLocal: true, removed: ["gateway"] });
@@ -1464,7 +1479,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
         return 1;
       }
       if (removedCustom) {
-        repairDefaultUserChatBackendOnLogout(store.dir, "custom", undefined);
+        repairDefaultUserChatBackendOnLogout(chatConfigHome(store.dir, env), "custom", undefined);
         repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), "custom");
         if (json) {
           writeJson({ ok: true, loggedOut: true, revokedRemote: false, removedLocal: true, vendor: "custom", removed: ["custom"] });
@@ -1594,16 +1609,17 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   const removedAny = removedFromConnect || removedProviderAccounts > 0 || removedFromKeyring;
   if (removedAny) {
     // Repair global default backend in config.json if it pointed at the removed vendor so other projects stay usable.
-    const remaining = await store.load().catch(() => undefined);
-    const fallback = await findFallbackLogoutVendor(vendor, remaining, providerStore, env);
-    const repaired = repairDefaultUserChatBackendOnLogout(
-      store.dir,
+    const next = io.store ?? savedKeyStore(env);
+    const remaining = await next.load().catch(() => undefined);
+    const fallback = await findFallbackLogoutVendor(vendor, remaining, next.dir === store.dir ? providerStore : logoutProviderStore(next, env), env);
+    const repaired = !defaultStillWorks(store, vendor, env) && repairDefaultUserChatBackendOnLogout(
+      chatConfigHome(store.dir, env),
       vendor,
-      fallback.vendor !== undefined
+      fallback.vendor !== undefined && (io.store !== undefined || savedProfileHomes(env) === undefined) // a key of only one profile is no default for all
         ? { backend: fallback.vendor, model: defaultModelForVendor(fallback.vendor, remaining?.credentials[fallback.vendor]?.authMode ?? "apiKey") }
         : undefined
     );
-    repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), vendor);
+    if (!defaultStillWorks(store, vendor, env)) repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), vendor);
     if (!json) {
       const removedLocations: string[] = [];
       if (removedFromConnect) removedLocations.push(store.file);
@@ -1636,7 +1652,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     }
     return 1;
   }
-  const scrubbedBackups = scrubConnectBackups(connectHomeDir(env), vendor);
+  const scrubbedBackups = scrubConnectBackups(backupsHome(store, env), vendor);
   const removedLocal = removedAny || scrubbedBackups > 0;
   if (json) {
     if (removedLocal) {
@@ -1968,7 +1984,7 @@ async function storeApiKey(
   const replaceQuarantinedAnthropic =
     vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
   const defaultUpdated = persistDefaultUserChatBackend(
-    store.dir,
+    chatConfigHome(store.dir, env),
     vendor,
     resolved.ok ? resolved.model : defaultModelForVendor(vendor, "apiKey"),
     { onlyIfUnset: !setDefault, ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {}) }
@@ -2058,7 +2074,7 @@ async function ensureTosAcknowledged(
   opts: TosGateOptions
 ): Promise<boolean> {
   const config = await store.load();
-  if (isTosAcknowledgedForVendor(config, opts.vendor)) {
+  if (isTosAcknowledgedForVendor(config, opts.vendor) || (await acceptedInMainHome(store, opts.vendor, io.env ?? process.env))) {
     return true;
   }
   if (opts.acceptSubscriptionTerms === true) {
@@ -2201,7 +2217,7 @@ async function oauthLogin(
       }
     };
     await store.setCredential(credential);
-    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, "oauth"), { onlyIfUnset: true });
+    persistDefaultUserChatBackend(chatConfigHome(store.dir, env), vendor, defaultModelForVendor(vendor, "oauth"), { onlyIfUnset: true });
     writeOut(io, `Stored ${vendor} ADC OAuth credential (${credential.secret.preview()}) in ${store.file}.\n`);
     return 0;
   }
@@ -2432,7 +2448,7 @@ async function oauthLogin(
     const replaceQuarantinedAnthropic =
       vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
     if (CONNECT_OAUTH_PROVIDERS[vendor] !== undefined) {
-      persistDefaultUserChatBackend(store.dir, vendor, options.defaultModelOverride ?? defaultModelForVendor(vendor, storedAuthMode), {
+      persistDefaultUserChatBackend(chatConfigHome(store.dir, env), vendor, options.defaultModelOverride ?? defaultModelForVendor(vendor, storedAuthMode), {
         onlyIfUnset: true,
         ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
       });
@@ -2485,7 +2501,7 @@ async function reuseForeignCredential(
       return 1;
     }
     await store.setCredential(result.credential);
-    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, result.credential.authMode), { onlyIfUnset: true });
+    persistDefaultUserChatBackend(chatConfigHome(store.dir, env), vendor, defaultModelForVendor(vendor, result.credential.authMode), { onlyIfUnset: true });
     writeOut(io, `Imported azure oauth credential from ${result.origin ?? "Azure CLI"} (${result.credential.secret.preview()}; read-only, the source was not modified).\n`);
     return 0;
   }
@@ -2525,7 +2541,7 @@ async function reuseForeignCredential(
   // Copy into Omega's OWN store; the foreign store was read-only and is never written/refreshed.
   await store.setCredential(result.credential);
   const replaceQuarantinedAnthropic = await hasOnlyQuarantinedAnthropicCredential(store, env);
-  persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, result.credential.authMode), {
+  persistDefaultUserChatBackend(chatConfigHome(store.dir, env), vendor, defaultModelForVendor(vendor, result.credential.authMode), {
     onlyIfUnset: true,
     ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
   });
@@ -2665,7 +2681,7 @@ async function runInteractiveLoginPicker(
     const firstReuse = detectedReusables[0]!.vendor;
     if (firstReuse === "claude-code") {
       const env = io.env ?? process.env;
-      const store = io.store ?? new OmegaConnectStore({ env });
+      const store = io.store ?? savedKeyStore(env);
       return await runClaudeCodeLoginAndPersist(io, store, env, false);
     }
     const reuseFlag = firstReuse === "github-copilot" ? "--github-copilot" : "--openai";
@@ -2673,13 +2689,15 @@ async function runInteractiveLoginPicker(
   }
   if (choice === "1" || /^(?:claude-code|claude-sub|claude-subscription|claude\s+(?:--)?oauth|anthropic\s+(?:--)?oauth)$/iu.test(choice)) {
     const env = io.env ?? process.env;
-    const store = io.store ?? new OmegaConnectStore({ env });
+    const store = io.store ?? savedKeyStore(env);
     return await runClaudeCodeLoginAndPersist(io, store, env, false);
   }
   if (choice === "2") {
     const env = io.env ?? process.env;
-    const store = io.store ?? new OmegaConnectStore({ env });
-    return await anthropicConsoleLogin({ ...io, prompt }, store, env, undefined, false);
+    const store = io.store ?? savedKeyStore(env);
+    const code = await anthropicConsoleLogin({ ...io, prompt }, store, env, undefined, false);
+    if (code === 0 && io.store === undefined) noteSavedProfileHome(env, io.stderr ?? process.stderr);
+    return code;
   }
   if (choice === "3") {
     return await authCommand(["login", "--openai", "--api-key"], { ...io, prompt });
@@ -2700,7 +2718,7 @@ async function runInteractiveLoginPicker(
     const idx = Number.parseInt(pick, 10);
     if (isClaudeCodeLoginAlias(pick) || vendorForBackend(pick) === "anthropic") {
       const env = io.env ?? process.env;
-      const store = io.store ?? new OmegaConnectStore({ env });
+      const store = io.store ?? savedKeyStore(env);
       return await runClaudeCodeLoginAndPersist(io, store, env, false);
     }
     const chosenVendor: ConnectVendor | undefined =
@@ -2821,3 +2839,42 @@ async function misplacedLoginKey(args: readonly string[], store: OmegaConnectSto
   return await keyUnlessStored(word, async () => Object.hasOwn((await store.load()).credentials, vendor));
 }
 import { detectReusableLoginEntries, reusableLoginDetectedNotice, reusableLoginLabel } from "./chat/reusable-login.js";
+
+/** The store that a sign-out of one vendor deletes from: the one whose key a chat sends, so the saved profile's first. */
+async function signOutStore(rest: readonly string[], env: NodeJS.ProcessEnv, person: boolean): Promise<OmegaConnectStore> {
+  const own = savedKeyStore(env);
+  const homes = savedProfileHomes(env);
+  if (homes === undefined || hasFlag(rest, "--all")) return own;
+  if (rest.some((arg) => arg === "--claude-token" || arg.startsWith("--claude-token="))) {
+    // This token is never sent, so no chat uses the home that has it: the profile's own home first, then the other one.
+    const here = await own.load().then((config) => config.credentials.anthropic?.authMode === "oauth", () => true);
+    return here ? own : new OmegaConnectStore({ dir: homes.base });
+  }
+  const named = resolveVendorArgument(rest, undefined, env);
+  if (named.kind === "unknown" || (named.kind === "none" && person)) return own; // the gateway, or the list of what is stored
+  // Without a name a script signs out of anthropic, as it always did.
+  return keyStoreFor(named.kind === "vendor" ? named.vendor : "anthropic", env);
+}
+
+/** The terms were accepted before the profile had its own sign-ins: the same person is not asked again, and `store` notes it. */
+async function acceptedInMainHome(store: OmegaConnectStore, vendor: ConnectVendor, env: NodeJS.ProcessEnv): Promise<boolean> {
+  const homes = savedProfileHomes(env);
+  if (homes === undefined || store.dir !== homes.own) return false;
+  const main = await new OmegaConnectStore({ dir: homes.base }).load().catch(() => undefined);
+  if (main === undefined || !isTosAcknowledgedForVendor(main, vendor)) return false;
+  await store.acknowledgeTos(main.tosAcknowledgedVendors?.[vendor] ?? main.tosAcknowledgedAt ?? new Date().toISOString(), vendor);
+  return true;
+}
+
+/** After a sign-out in the saved profile's home: the main home, whose config names the default provider, still has its key. */
+function defaultStillWorks(store: OmegaConnectStore, vendor: string, env: NodeJS.ProcessEnv): boolean {
+  const homes = savedProfileHomes(env);
+  return homes !== undefined && store.dir === homes.own && holdsKeyFor(vendor, homes.base);
+}
+
+/** The home with the copies that an upgrade made of the keys in `store`. */
+function backupsHome(store: OmegaConnectStore, env: NodeJS.ProcessEnv): string {
+  return store.dir === savedProfileHomes(env)?.own ? store.dir : connectHomeDir(env);
+}
+import { keyStoreFor, keyStores, noteSavedProfileHome, savedKeyStore, savedProfileHomes } from "./chat/key-stores.js";
+import { holdsKeyFor } from "./chat/key-homes.js";

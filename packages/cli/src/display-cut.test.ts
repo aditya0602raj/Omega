@@ -2367,9 +2367,11 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // environment-variable-name.ts:1162: bounds a provider's error at 65,536 characters before it is read; the three callers mask it after that with `mayBeCut`, which hides the start of a known value at the mark.
 ["environment-variable-name.ts", "return text.length <= ERROR_TEXT_MAX ? text : `${text.slice(0, isHighSurrogate(text.charCodeAt(ERROR_TEXT_MAX - 1)) ? ERROR_TEXT_MAX - 1 : ERROR_TEXT_MAX)}\\u2026`;", "cut-before-mask", 1, ["BC-447"]],
 // environment-variable-name.ts:1221: a piece of a masked answer; the end that can be the start of a known value waits for the next piece.
-["environment-variable-name.ts", "return text.slice(0, from);", "masked-before-cut", 1, ["BC-448"]],
+["environment-variable-name.ts", "return shown(text.slice(0, from), false);", "masked-before-cut", 1, ["BC-448"]],
+// environment-variable-name.ts:1240: the same masked piece; a period right after a hidden value waits, because the value can go on behind it.
+["environment-variable-name.ts", "const kept = open === \"\" ? text : text.slice(0, -open.length);", "masked-before-cut", 1, ["BC-448"]],
 // environment-variable-name.ts:1248: a growing answer, masked whole; leaves out the end that can be the start of a known value.
-["environment-variable-name.ts", "return masked.slice(0, knownStart(masked, spellings));", "masked-before-cut", 1, ["BC-449"]],
+["environment-variable-name.ts", "return restHidden(masked.slice(0, knownStart(masked, spellings)));", "masked-before-cut", 1, ["BC-449"]],
 // environment-variable-name.ts:1270: compares the end of a text with the start of a known value; no text comes out.
 ["environment-variable-name.ts", "if (spelling.charCodeAt(length - 1) === last && plain.endsWith(spelling.slice(0, length))) longest = length;", "not-display", 1, ["BC-450"]],
 // features/feature-command.ts:304: reads the name in `name=value`; the name is whole.

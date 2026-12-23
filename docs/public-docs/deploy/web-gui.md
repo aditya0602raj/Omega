@@ -231,7 +231,7 @@ curl -s -H "x-omega-web-session: $session" http://127.0.0.1:8919/api/eval -H 'co
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:116-140`, `packages/cli/src/web-command.ts:539-670`, the run-log entry `packages/cli/src/web-command.ts:221-237`, the traces route `packages/cli/src/web-command.ts:596-600`, the memory handler `packages/cli/src/web-command.ts:876-904`, `packages/cli/src/web-command.ts:260`, and the stream handler at `packages/cli/src/web-command.ts:774-869`.
+`packages/cli/src/web-command.ts:116-140`, `packages/cli/src/web-command.ts:533-671`, the run-log entry `packages/cli/src/web-command.ts:221-237`, the traces route `packages/cli/src/web-command.ts:596-600`, the memory handler `packages/cli/src/web-command.ts:876-904`, `packages/cli/src/web-command.ts:260`, and the stream handler at `packages/cli/src/web-command.ts:774-869`.
 
 </details>
 

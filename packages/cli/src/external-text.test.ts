@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerHeldSecretValues } from "./connect/known-secret-values.js";
 import { stringifyForSaving, valuesToMaskWhenSaving } from "./saved-text-masking.js";
 import {
+  growingTextMasked,
   knownValueStream,
   maskExternalText,
   maskKnownValues,
@@ -313,6 +314,50 @@ describe("text Omega did not write is cleaned in one order", () => {
     }
   });
 
+  it("hides the rest of a longer key that starts with a known value, whole and in pieces", () => {
+    const rows: ReadonlyArray<readonly [string, string]> = [
+      [`Authorization: Bearer ${SAVED}Rest9Of7Key`, "Authorization: Bearer [redacted]"],
+      [`Bearer ${SAVED}/Rest9Of7Key now`, "Bearer [redacted] now"],
+      [`bearer ${SAVED}+Rest9.Of7~Key== now`, "bearer [redacted] now"],
+      [`Basic ${SAVED}.Rest9Of7Key.`, "Basic [redacted]."],
+      [`key ${SAVED}Rest9Of7Key, then`, "key [redacted], then"],
+      [`key ${SAVED}-Rest9_Of7Key.`, "key [redacted]."],
+      [`key ${SAVED}\u200bRest9Of7Key.`, "key [redacted]."],
+      [
+        `curl -H "Authorization: Bearer ${SAVED}Rest9Of7Key" https://example.com/a`,
+        'curl -H "Authorization: Bearer [redacted]" https://example.com/a',
+      ],
+      [`Bearer ${SAVED}. Then more...`, "Bearer [redacted]. Then more..."],
+      [`/home/${SAVED}/notes.md`, "/home/[redacted]/notes.md"],
+      [`key=${SAVED}\nNext line`, "key=[redacted]\nNext line"],
+    ];
+    for (const [text, whole] of rows) {
+      expect(maskKnownValues(text)).toBe(whole);
+      expect(maskExternalText(text)).not.toMatch(/Rest9|Of7Key/u);
+      expect(maskExternalText(text, { mayBeCut: true })).not.toMatch(/Rest9|Of7Key/u);
+      for (let size = 1; size <= text.length; size += 1) {
+        const stream = knownValueStream();
+        let out = "";
+        for (let index = 0; index < text.length; index += size) {
+          out += stream.push(text.slice(index, index + size));
+          expect(growingTextMasked(text.slice(0, index + size))).not.toMatch(/Rest|Of7/u);
+        }
+        expect(out + stream.end(), `${size}`).toBe(whole);
+      }
+    }
+  });
+  it("a long text after a hidden value takes no more than linear time", () => {
+    for (const tail of ["a".repeat(320_000), ".".repeat(320_000), "\u200b".repeat(160_000)]) {
+      const text = `Bearer ${SAVED}${tail}!`;
+      const start = performance.now();
+      maskKnownValues(text);
+      const stream = knownValueStream();
+      for (let index = 0; index < text.length; index += 1_000)
+        stream.push(text.slice(index, index + 1_000));
+      stream.end();
+      expect(performance.now() - start).toBeLessThan(2_000);
+    }
+  });
   it("text that ends inside a value with a hidden character shows no part of it", () => {
     const stream = knownValueStream();
     expect(stream.push(`sent ${SAVED.slice(0, 9)}\u200b${SAVED.slice(9, 20)}`) + stream.end()).toBe(
