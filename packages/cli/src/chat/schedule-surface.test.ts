@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
-import { runLineModeSchedule } from "./schedule-surface.js";
+import { createScheduleSlashCommand, runLineModeSchedule } from "./schedule-surface.js";
 
 /** The on-disk store is read and written only in a trusted folder: record `trusted` for `dir` in a scratch Omega home. */
 function trustedEnv(dir: string): NodeJS.ProcessEnv {
@@ -59,5 +59,24 @@ describe("runLineModeSchedule (on-disk)", () => {
     expect(runLineModeSchedule(dir, "/schedule when-url https://example.com x", false, NOW, env)).toContain("interactive");
     expect(runLineModeSchedule(dir, "/schedule fire-event deploy", false, NOW, env)).toContain("interactive");
     expect(tasks(dir)).toHaveLength(1);
+  });
+});
+
+describe("/schedule in line mode on a scheduled-task file that cannot be read", () => {
+  it.each([false, true])("answers with the reason and the file, and does not throw (json: %s)", async (json) => {
+    const dir = mkdtempSync(join(tmpdir(), "omega-sched-line-"));
+    const env = trustedEnv(dir);
+    const file = join(dir, ".omega", "scheduled-tasks.json");
+    mkdirSync(file, { recursive: true }); // a folder in the place of the file
+    let out = "";
+    const io = { stdout: { write: (text: string) => { out += text; return true; } }, env };
+    const command = createScheduleSlashCommand({ io, json, workspaceRoot: dir });
+    for (const line of ["/schedule list", "/schedule in 5m hello"]) {
+      out = "";
+      await command.run(line, undefined);
+      const said = json ? (JSON.parse(out) as { schedule: { error: string } }).schedule.error : out;
+      expect(said).toMatch(/^the scheduled tasks can not be read: E/u);
+      expect(said).toContain("scheduled-tasks.json");
+    }
   });
 });

@@ -1977,6 +1977,22 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     expect(interrupted).toBe(0); // did NOT interrupt the active turn
   });
 
+  it("'k' on a scheduled row says why when the schedule file cannot be read, and the chat goes on", async () => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = {
+      ...base,
+      listProcesses: () => [{ id: "sch_9", kind: "scheduled" as const, label: "nightly", status: "running" as const }],
+      cancelScheduledTask: () => { throw new Error("the scheduled tasks can not be read: EACCES: permission denied"); }
+    } as typeof base;
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/processes");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("nightly"));
+    stdin.write("k");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⚠ the scheduled tasks can not be read: EACCES"));
+    expect(lastFrame() ?? "").not.toContain("cancelled scheduled");
+  });
+
   it("'k' on a selected background-task row cancels THAT task, not the active turn (R23)", async () => {
     const killed: string[] = [];
     let interrupted = 0;

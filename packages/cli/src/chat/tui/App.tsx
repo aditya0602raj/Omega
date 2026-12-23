@@ -3689,8 +3689,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const killSelectedProcess = (proc: RunningProcess | undefined): void => {
     if (proc === undefined) { return; }
     if (proc.kind === "scheduled" && controller.cancelScheduledTask !== undefined) {
-      controller.cancelScheduledTask(proc.id);
-      dispatch({ type: "system", text: `cancelled scheduled ${proc.id}.` });
+      sayWhatFailed((text) => dispatch({ type: "system", text }), () => { controller.cancelScheduledTask?.(proc.id);
+      dispatch({ type: "system", text: `cancelled scheduled ${proc.id}.` }); });
     } else if (proc.kind === "background-task" && controller.cancelBackgroundTask !== undefined) {
       controller.cancelBackgroundTask(proc.id);
       dispatch({ type: "system", text: `cancelled background task ${proc.id}.` });

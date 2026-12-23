@@ -16686,5 +16686,5 @@ function withKeysOfSavedProfile(found: readonly TuiModelOption[], env: NodeJS.Pr
 /** Said once in a chat whose scheduled-task file cannot be read; the scheduler goes on trying. */
 function schedulesUnreadableText(error: unknown): string {
   const reason = safeTuiText(error instanceof Error ? error.message : String(error)).trim();
-  return `⏰ ${reason.charAt(0).toUpperCase()}${reason.slice(1)}. None of them runs until Omega can read the file; it keeps trying.`;
+  return `⏰ ${reason.charAt(0).toUpperCase()}${reason.slice(1)}. None of the saved ones runs until Omega can read the file; it keeps trying.`;
 }
