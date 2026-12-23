@@ -66,12 +66,12 @@ function refusalOf(target: string, replace: boolean): StoreFileRefusedError | un
   return undefined;
 }
 
-/** Sync the directory entry of a rename or an unlink to disk. A platform that cannot open a directory for reading keeps the rename's own durability. */
+/** Sync the directory entry of a rename or an unlink to disk. Where a directory cannot be opened for reading (the platform, or a folder that may be written but not listed) the rename keeps its own durability. */
 export function fsyncStoreDirectorySync(directory: string): void {
   let fd: number | undefined;
   try { fd = openSync(directory, constants.O_RDONLY | constants.O_DIRECTORY); fsyncSync(fd); } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "EINVAL" && code !== "EPERM" && code !== "EISDIR" && code !== "ENOTSUP") throw error;
+    if (code !== "EINVAL" && code !== "EPERM" && code !== "EACCES" && code !== "EISDIR" && code !== "ENOTSUP") throw error;
   } finally { if (fd !== undefined) closeSync(fd); }
 }
 
@@ -633,9 +633,29 @@ export class HeldStoreDirectory {
   /** The descriptor, for an fsync of the directory; undefined when the directory could not be opened. */
   get descriptor(): number | undefined { return this.fd; }
 
-  /** What `name` holds now (a link is not followed); undefined when there is no such entry. */
+  /** What `name` holds before a rename onto it (a link is not followed), for {@link refuseUnlandedSync}; undefined when there is no such entry. */
   identityOfSync(name: string): StoreEntryIdentity | undefined {
-    try { const stats = lstatSync(this.entry(name)); return { dev: stats.dev, ino: stats.ino }; } catch { return undefined; }
+    const kept = this.keepNumber(name);
+    try { const stats = kept === undefined ? lstatSync(this.entry(name)) : fstatSync(kept); return { dev: stats.dev, ino: stats.ino }; } catch { return undefined; }
+  }
+
+  /** Whether `name` is there for an open to find: a link whose target is gone is not. */
+  hasSync(name: string): boolean { return !this.isFileSync(name, undefined); }
+
+  /** The file {@link keepNumber} holds open. */
+  private kept: number | undefined;
+  /**
+   * By path on Linux: hold the file `name` open until the next call or `closeSync`. A look by path knows a file by its number, and Linux file systems give the
+   * number of a file that is gone to the next new one, so another process that saves the same name would seem to have put the old file back. A number in
+   * use is not given away. Not on Windows, where an open file can stop the rename over it; NTFS and APFS do not give a number out again.
+   */
+  private keepNumber(name?: string): number | undefined {
+    if (this.kept !== undefined) closeSync(this.kept);
+    this.kept = undefined;
+    if (name !== undefined && this.route === undefined && process.platform === "linux") {
+      try { this.kept = openSync(this.entry(name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch { /* not there, a link, or not readable: known by its number only */ }
+    }
+    return this.kept;
   }
 
   /** Throw `StoreFileRefusedError` unless the directory's path still names the directory held. */
@@ -663,13 +683,16 @@ export class HeldStoreDirectory {
   }
 
   /**
-   * After a rename onto `name`, which held `before`: throw unless the name changed hands here. A writer that replaced the same name again since then is
-   * fine; a name that still holds the old file (or, by path, nothing at all or another directory) means the rename landed in a directory swapped in.
+   * After a rename onto `name`, which held `before`: by path, throw unless the name changed hands here. A writer that replaced the same name again since
+   * then is fine; a name that still holds the old file, or nothing at all, or another directory at the path means the rename landed in a directory
+   * swapped in. Through the descriptor a rename cannot leave this directory, whatever the name holds since.
    */
   refuseUnlandedSync(name: string, before: StoreEntryIdentity | undefined): void {
-    if (this.route === undefined) this.refuseMovedSync("replace");
-    const now = this.identityOfSync(name);
-    if (now === undefined ? this.route === undefined : before !== undefined && sameIdentity(now, before)) throw new StoreFileRefusedError("outside_store_root", "replace");
+    if (this.route !== undefined) return;
+    this.refuseMovedSync("replace");
+    let now: StoreEntryIdentity | undefined;
+    try { now = lstatSync(this.entry(name)); } catch { now = undefined; }
+    if (now === undefined || (before !== undefined && sameIdentity(now, before))) throw new StoreFileRefusedError("outside_store_root", "replace");
   }
 
   /** After an open for reading, before a byte is read: by path, throw unless the path still names this directory (through the descriptor the open cannot leave it). */
@@ -680,6 +703,7 @@ export class HeldStoreDirectory {
    * file: the look after it finds the directory moved, or the file still here, and throws, so that such an erase is not reported as done.
    */
   unlinkSync(name: string, known: StoreEntryIdentity): void {
+    this.keepNumber(name);
     this.refuseOpenedElsewhereSync(name, known);
     unlinkSync(this.entry(name));
     if (this.route !== undefined) return;
@@ -713,6 +737,7 @@ export class HeldStoreDirectory {
 
   /** Close the descriptor. No call that used {@link entry} may still be running. */
   closeSync(): void {
+    this.keepNumber();
     const fd = this.fd;
     this.fd = undefined;
     if (fd !== undefined) try { closeSync(fd); } catch { /* the descriptor is gone either way */ }

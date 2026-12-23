@@ -9,15 +9,19 @@
  * Synthetic fixtures (Ana, Bo); the real filesystem; Linux only (the mock needs directory descriptors with `/proc/self/fd`).
  */
 import {
+  chmodSync,
+  cpSync,
   existsSync,
   lstatSync,
   mkdtempSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   renameSync,
   rmSync,
+  statfsSync,
   statSync,
   symlinkSync,
   writeFileSync,
@@ -45,6 +49,8 @@ const seam = vi.hoisted(() => ({
         readonly back: boolean;
       }
     | undefined,
+  /** What another process does right after the next rename onto a name or unlink of one. */
+  after: undefined as ((name: string) => void) | undefined,
   /** True: `/proc/self/fd/<fd>/.` answers with another directory's identity, as a stand-in for `/proc` would. */
   procOther: false,
   /** Calls that were run with an exchange inside or around them. */
@@ -83,6 +89,16 @@ vi.mock("node:fs", async (importOriginal) => {
         if (plan.back) trade(plan.a, plan.b);
       }
     }) as unknown as F;
+  /** `fn`, then what another process does right after it. */
+  const followed = <F extends (...args: never[]) => unknown>(fn: F): F =>
+    ((...args: Parameters<F>) => {
+      const after = seam.after;
+      seam.after = undefined;
+      const out = fn(...args);
+      after?.(path.basename(args.at(-1) as string));
+      seam.after ??= after;
+      return out;
+    }) as unknown as F;
   const trade = (a: string, b: string): void => {
     real.renameSync(a, `${a}.trade`);
     real.renameSync(b, a);
@@ -117,7 +133,7 @@ vi.mock("node:fs", async (importOriginal) => {
     };
   const mocked = {
     ...real,
-    renameSync: twoNames(real.renameSync as (from: string, to: string) => void),
+    renameSync: followed(twoNames(real.renameSync as (from: string, to: string) => void)),
     linkSync: twoNames(real.linkSync as (from: string, to: string) => void),
     openSync: guard("open", real.openSync),
     copyFileSync: guard("copyFile", real.copyFileSync),
@@ -131,7 +147,7 @@ vi.mock("node:fs", async (importOriginal) => {
       !(seam.procOff && isProc(file)) && real.existsSync(file)) as typeof real.existsSync,
     readdirSync: guard("scandir", real.readdirSync as never),
     opendirSync: guard("opendir", real.opendirSync as never),
-    unlinkSync: guard("unlink", real.unlinkSync as never),
+    unlinkSync: followed(guard("unlink", real.unlinkSync)),
     fsyncSync: (fd: number): void => {
       seam.synced.push(real.realpathSync(`/proc/self/fd/${fd}`));
       real.fsyncSync(fd);
@@ -221,6 +237,7 @@ beforeEach(async () => {
 afterEach(() => {
   seam.exchange = undefined;
   seam.around = undefined;
+  seam.after = undefined;
   seam.hits = 0;
   seam.procOff = false;
   seam.procOther = false;
@@ -1322,6 +1339,100 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
       expect(files(c.anas)).toEqual({});
       if (bos === "a folder") expect(files(c.bos)).toEqual(before);
     });
+
+  for (const off of [false, true])
+    it(`another process saves the same file right after a save or an erase, and its file gets the number of the one just gone${off ? " (without /proc/self/fd)" : ""}: every call works`, async () => {
+      seam.procOff = off;
+      const c = await twoCopies("roots");
+      const png = { tenant: c.tenant, bytes: image() };
+      let given = 0;
+      /** Save `name` again as another process does, once, right after the call that changed it. */
+      const savedAgain = async (suffix: string, run: () => Promise<unknown>) => {
+        const name = readdirSync(c.anas).find((each) => each.endsWith(suffix))!;
+        const file = path.join(c.anas, name);
+        const { ino } = statSync(file);
+        const text = readFileSync(file);
+        let ran = false;
+        seam.after = (changed) => {
+          if (changed !== name || ran) return;
+          ran = true;
+          writeFileSync(`${file}.second`, text);
+          if (statSync(`${file}.second`).ino === ino) given += 1;
+          renameSync(`${file}.second`, file);
+        };
+        expect(await outcome(run())).toBe("done");
+        seam.after = undefined;
+        expect(ran).toBe(true);
+      };
+      for (let n = 0; n < 20; n += 1) {
+        await savedAgain(".meta.json", () => c.vault.attachRecords(c.meta.artifactRef, c.tenant, ["r3"]));
+        await savedAgain(".meta.json", () => c.vault.detachRecords(c.meta.artifactRef, c.tenant, ["r1"]));
+        await savedAgain(".meta.json", () => c.vault.put({ ...png, recordIds: ["r1"] }));
+        await savedAgain(".blob", () => c.vault.eraseArtifact(c.meta.artifactRef, c.tenant));
+        await c.vault.put({ ...png, recordIds: ["r1", "r2"] });
+      }
+      // The normal route does not look at numbers. By path the old file is held open, so its number is not given away.
+      const ext4 = statfsSync(top).type === 0xef53;
+      if (off) expect(given).toBe(0);
+      else if (ext4) expect(given).toBeGreaterThan(0);
+    });
+
+  it("a tenant folder is remembered only while it is held open, 64 of them in the process: where folder numbers do not last, no tenant is locked out", async () => {
+    const vault = await open(ana);
+    const held = () =>
+      readdirSync("/proc/self/fd").flatMap((fd) => {
+        try {
+          const at = readlinkSync(`/proc/self/fd/${fd}`);
+          return at.startsWith(`${top}${path.sep}`) && at.includes("_no_ws") ? [at] : [];
+        } catch {
+          return []; // the descriptor of this listing
+        }
+      });
+    const metas: Meta[] = [];
+    for (let n = 0; n < 70; n += 1) metas.push(await vault.put({ tenant: tenantOf(`u${n}`), bytes: image(), recordIds: ["r"] }));
+    const folders = metas.map((meta) => folderOf(ana, meta));
+    expect(held().sort()).toEqual(folders.slice(6).sort());
+    /** The folder with another number, as after a network mount or an overlay dropped it from its cache. */
+    const renumber = (folder: string) => {
+      cpSync(folder, `${folder}.new`, { recursive: true });
+      renameSync(folder, path.join(top, path.basename(folder)));
+      renameSync(`${folder}.new`, folder);
+    };
+    renumber(folders[0]!);
+    expect((await vault.get(metas[0]!.artifactRef, tenantOf("u0"))).bytes).toEqual(image());
+    expect((await vault.eraseForRecords(["r"], tenantOf("u0"))).erasedArtifactRefs).toHaveLength(1);
+    renumber(folders[69]!); // still held, so its number stands for it: another folder there is refused
+    expect(await outcome(vault.get(metas[69]!.artifactRef, tenantOf("u69")))).toBe("MEM_STORE_FILE_REFUSED");
+    for (let n = 0; n < 200; n += 1) await (await open(ana)).get(metas[n % 60 + 1]!.artifactRef, tenantOf(`u${n % 60 + 1}`));
+    expect(held()).toHaveLength(64); // a vault is never closed, so the bound is one for all of them
+  });
+
+  it("a blob that is a link whose target is gone is not there: put stores the file again", async () => {
+    const vault = await open(ana);
+    const tenant = tenantOf("ana");
+    const meta = await vault.put({ tenant, bytes: image(), recordIds: ["r1"] });
+    const blob = path.join(folderOf(ana, meta), `${meta.sha256}.blob`);
+    rmSync(blob);
+    symlinkSync(path.join(top, "gone"), blob);
+    expect(await vault.head(meta.artifactRef, tenant)).toBeUndefined();
+    await expect(vault.attachRecords(meta.artifactRef, tenant, ["r2"])).rejects.toMatchObject({ code: "MM_ARTIFACT_NOT_FOUND" });
+    await vault.put({ tenant, bytes: image() });
+    expect((await vault.get(meta.artifactRef, tenant)).bytes).toEqual(image());
+  });
+
+  it.skipIf(process.getuid?.() === 0)("a tenant folder that may be written but not listed: a file is stored with its record", async () => {
+    const vault = await open(ana);
+    const tenant = tenantOf("ana");
+    const folder = folderOf(ana, await vault.put({ tenant, bytes: image() }));
+    chmodSync(folder, 0o300);
+    try {
+      const { artifactRef } = await vault.put({ tenant, bytes: image(1), recordIds: ["r1"] });
+      expect((await vault.get(artifactRef, tenant)).meta.recordIds).toEqual(["r1"]);
+      expect(await vault.eraseArtifact(artifactRef, tenant)).toBe(true);
+    } finally {
+      chmodSync(folder, 0o700);
+    }
+  });
 
   it("a root and a tenant folder that are links work as before, and a removed root is made again", async () => {
     const link = path.join(top, "vault");

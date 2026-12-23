@@ -21,7 +21,7 @@ import type { MemorySourceModality } from "../ingest/connector-types.js";
 import type { MemoryDocumentBinding } from "../ingest/types.js";
 import { ownField, regExpTester } from "../internal/own-fields.js";
 import { verifiablyDeleteMemory, type MemoryDeletionReceipt, type VerifiableDeleteOptions } from "../memory-deletion.js";
-import { HeldStoreDirectory, replaceInHeldDirectorySync, StoreFileRefusedError, type StoreDirectoryPin, type StoreEntryIdentity } from "../store-file-write.js";
+import { HeldStoreDirectory, replaceInHeldDirectorySync, StoreFileRefusedError, type StoreDirectoryPin } from "../store-file-write.js";
 import type { MemoryStore } from "../stores/memory.js";
 import type { MemoryScope } from "../types.js";
 import {
@@ -514,6 +514,26 @@ function belongsToOtherTenant(held: HeldStoreDirectory, tenantKey: string): bool
   } finally { entries.closeSync(); }
 }
 
+/**
+ * The tenant folders the vaults of this process remember, by vault and tenant, least recently used first. Each is held open: a file system may give a folder
+ * nobody holds another number (a network mount, some overlays), or its number to a new folder, and a call would then be refused or let through wrongly.
+ * One bound for the process, as a vault is never closed.
+ */
+const knownFolders = new Map<string, HeldStoreDirectory>();
+const KNOWN_FOLDERS = 64;
+
+/** Remember `held` as the folder of `key`, or forget the one there when undefined. A folder past the bound is forgotten, so its next use is a first one again. */
+function rememberFolder(key: string, held: HeldStoreDirectory | undefined): void {
+  const known = knownFolders.get(key);
+  if (known !== held) known?.closeSync();
+  knownFolders.delete(key);
+  if (held === undefined) return;
+  knownFolders.set(key, held);
+  if (knownFolders.size > KNOWN_FOLDERS) rememberFolder(knownFolders.keys().next().value as string, undefined);
+}
+
+let vaults = 0;
+
 const META_SUFFIX = ".meta.json";
 const blobName = (sha256: string): string => `${sha256}.blob`;
 const metaName = (sha256: string): string => `${sha256}${META_SUFFIX}`;
@@ -525,8 +545,8 @@ const metaName = (sha256: string): string => `${sha256}${META_SUFFIX}`;
  * and `<sha256>.meta.json`, all written atomically with `openSync(0o600) + fsyncSync + renameSync`.
  * Cryptographic erasure overwrites blobs with random + zero bytes + fsync before unlinking.
  *
- * The vault stays in the root directory it was opened in, and in each tenant folder it used: when another directory takes the place of one of them,
- * calls are refused (`MEM_STORE_FILE_REFUSED`) instead of reading, writing or erasing there. Each call holds its folder open. Where Node cannot look a
+ * The vault stays in the root directory it was opened in, and in each tenant folder it remembers (the 64 used last in the process, when they can be listed):
+ * when another directory takes the place of one of them, calls are refused (`MEM_STORE_FILE_REFUSED`) instead of reading, writing or erasing there. Each call holds its folder open. Where Node cannot look a
  * name up in a held directory (macOS, Windows, a Linux host without `/proc/self/fd`), an exchange inside one file system call can still reach the
  * other directory; an erase that finds its file still here, or the directory moved, is then an error and not a `true`.
  */
@@ -535,8 +555,8 @@ export class FileSystemMediaVault implements MediaVault {
   /** The root with links resolved, and the pin of it taken when the vault was opened. */
   private readonly root: string;
   private pin: StoreDirectoryPin | undefined;
-  /** The folder each tenant had at its first use, by tenant hash. */
-  private readonly folders = new Map<string, StoreEntryIdentity>();
+  /** This vault's part of the keys in `knownFolders`. */
+  private readonly id = (vaults += 1);
 
   constructor(rootDir: string) {
     if (typeof rootDir !== "string" || rootDir.trim().length === 0) {
@@ -551,7 +571,7 @@ export class FileSystemMediaVault implements MediaVault {
   /** Run `work` in the tenant's folder, held for the whole call. Undefined when there is none; `create` makes it. */
   private inFolder<T>(tenant: ReturnType<typeof normalizeMediaVaultTenant>, work: (held: HeldStoreDirectory) => T, create = false): T | undefined {
     if (create && mkdirSync(this.root, { recursive: true, mode: 0o700 }) !== undefined) this.pin = pinEventLogDirectory(path.join(this.root, "vault")); // it had been removed
-    const folder = path.join(tenant.orgPartition, tenant.workspacePartition, tenant.tenantHash);
+    const folder = path.join(tenant.orgPartition, tenant.workspacePartition, tenant.tenantHash), key = `${this.id}/${tenant.tenantHash}`;
     let root: HeldStoreDirectory | undefined, held: HeldStoreDirectory | undefined;
     try {
       root = HeldStoreDirectory.openSync(this.root, this.pin === undefined ? null : usePin(this.pin));
@@ -560,17 +580,18 @@ export class FileSystemMediaVault implements MediaVault {
       held = openFolder(root, folder, create);
       if (held === undefined) return undefined;
       root.refuseOpenedElsewhereSync(folder, held.identity);
-      const known = created ? undefined : this.folders.get(tenant.tenantHash);
-      held.refuseOtherThan(known);
+      if (created) rememberFolder(key, undefined);
+      const known = knownFolders.get(key);
+      held.refuseOtherThan(known?.identity);
       if (known === undefined && belongsToOtherTenant(held, tenant.tenantKey)) throw new StoreFileRefusedError("outside_store_root"); // also when it was just made
       held.refuseMovedReadSync(); // the records just read are this folder's
-      this.folders.set(tenant.tenantHash, held.identity);
+      if (known !== undefined || held.descriptor !== undefined) rememberFolder(key, known ?? held);
       return work(held);
     } catch (error) {
       if (!create && root === undefined && isMissing(error)) return undefined;
       throw root === undefined ? error : root.namedByPath(held === undefined ? error : held.namedByPath(error));
     } finally {
-      held?.closeSync();
+      if (held !== knownFolders.get(key)) held?.closeSync();
       root?.closeSync();
     }
   }
@@ -587,7 +608,7 @@ export class FileSystemMediaVault implements MediaVault {
     const sha256 = createHash("sha256").update(input.bytes).digest("hex");
     return this.inFolder(normalized, (held) => {
       const existing = readMeta(held, metaName(sha256));
-      const present = existing !== undefined && held.identityOfSync(blobName(sha256)) !== undefined;
+      const present = existing !== undefined && held.hasSync(blobName(sha256));
       const recordIds = present ? mergeRecordIds(existing.recordIds, input.recordIds) : uniqueNonEmptyStrings(input.recordIds);
       const meta: MediaArtifactMeta = present ? { ...existing, recordIds, refCount: recordIds.length } : {
         artifactRef: buildArtifactRef(normalized.tenantHash, sha256),
@@ -621,14 +642,14 @@ export class FileSystemMediaVault implements MediaVault {
 
   async head(artifactRef: string, tenant: MediaVaultTenant): Promise<MediaArtifactMeta | undefined> {
     const resolved = assertRefMatchesTenant(artifactRef, tenant);
-    return this.inFolder(resolved, (held) => held.identityOfSync(blobName(resolved.sha256)) === undefined ? undefined : readMeta(held, metaName(resolved.sha256)));
+    return this.inFolder(resolved, (held) => held.hasSync(blobName(resolved.sha256)) ? readMeta(held, metaName(resolved.sha256)) : undefined);
   }
 
   async attachRecords(artifactRef: string, tenant: MediaVaultTenant, recordIds: readonly string[]): Promise<MediaArtifactMeta> {
     const resolved = assertRefMatchesTenant(artifactRef, tenant);
     const updated = this.inFolder(resolved, (held) => {
       const existing = readMeta(held, metaName(resolved.sha256));
-      if (existing === undefined || held.identityOfSync(blobName(resolved.sha256)) === undefined) return undefined;
+      if (existing === undefined || !held.hasSync(blobName(resolved.sha256))) return undefined;
       const merged = mergeRecordIds(existing.recordIds, recordIds);
       const meta: MediaArtifactMeta = { ...existing, recordIds: merged, refCount: merged.length };
       writeMeta(held, resolved.sha256, meta);
