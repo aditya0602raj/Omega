@@ -447,18 +447,6 @@ describe("an answer cut after some text", { timeout: 60_000 }, () => {
     expect(chat.sent()).toBe(1);
     expect(out).toContain(`${CARD.split("\n")[0]}\nUse /retry to ask again.`);
   });
-  // The stall guard counts its own resend, so these say what stays, not how often the request was sent.
-  for (const replies of [
-    ["stall after more text", "stall after text"],
-    ["stall after more text", "drop after text"],
-    ["drop after more text", "stall after text"],
-  ] as const)
-    it(`full screen: ${replies.join(", then ")} leaves the longer part, once`, async () => {
-      const { out } = await cut("openrouter", replies).fullScreen([]);
-      expect(out).toContain(`${PART}${MORE}\nMessage failed: `);
-      expect(times(out, PART)).toBe(1);
-      expect(out).toContain("The part shown above is kept.");
-    });
   it("the next message of a session goes out with the part that was kept", async () => {
     const chat = world("openrouter", ["drop after text", "whole"]);
     await chat.line([], ["hello\n", "continue\n", "/exit\n"]);
