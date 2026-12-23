@@ -297,7 +297,7 @@ $ omega chat --backend vertex
   setup required: No Vertex service-account credential found.
 ```
 
-With the server running and no model named, `ollama` and `lmstudio` use a model it has. `OMEGA_OPENROUTER_MODEL` changed one vendor's default model. `omega setup --answers` saved a backend for the project, so a plain `omega chat` used it. The last three found no credential and opened setup mode, naming what to set.
+With a local server running and no model named, `ollama` and `lmstudio` use a model it has. `OMEGA_OPENROUTER_MODEL` changed one vendor's default model. `omega setup --answers` saved a backend for the project, so a plain `omega chat` used it. The last three found no credential and opened setup mode, naming what to set.
 
 <details><summary>Source</summary>
 
