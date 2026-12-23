@@ -10,6 +10,7 @@ import {
   waitsForSecondEnter,
   cutAfterFormCommand,
   formOpening,
+  holdsKey,
 } from "./form-command.js";
 
 const CHAT = fileURLToPath(new URL("..", import.meta.url));
@@ -295,4 +296,41 @@ it.each([
   ["a message about /setup", false],
 ])("%s: text right after it waits for a second Enter: %s", (line, waits) => {
   expect(waitsForSecondEnter(line)).toBe(waits);
+});
+
+describe("the shape of a key", () => {
+  it.each([
+    "",
+    "3",
+    "what time is it",
+    "fix packages/cli/src/chat/tui/App2.tsx and packages/cli/src/chat/tui/form-command3.test.ts",
+    "read https://docs.example.com/v2/guide/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms please",
+    "merge feature/api-gateway-v2-refactor-2026",
+    "merge api-gateway-v2-refactor-2026 into token-bucket-2026-rework",
+    "revert 9f5a0ae1c0b7d3e6f4a2958b1c7d0e3f6a9b2c5d",
+    "revert 9f5a0ae1",
+    "why did chat-0651d865-a6a8-4aff-9d4b-160b9ee44b12 stop",
+    "why did run_01HF8Z5K3Q9V7N2M4X6B8C0D1E stop",
+    "rename useOAuth2TokenRefreshV3 to iso8601timestampformat",
+    "internationalization2 and Donaudampfschifffahrtsgesellschaft and benchmark20261101",
+    "typed-too-early-5d1f",
+    "use gpt-5.6-mini or claude-opus-4-8-20260115",
+    "C:\\Users\\me\\Projects2026\\app",
+  ])("%j is none, also while it is typed", (text) => {
+    for (let length = 0; length <= text.length; length += 1)
+      expect(holdsKey(text.slice(0, length)), text.slice(0, length)).toBe(false);
+  });
+  it.each([
+    "sk-fake-745ddb889cd777e9",
+    "q7Zr2mXv9LtB4nKc8WdY",
+    "0f8fad5b-d9cb-469f-a165-70867728950e",
+    "3b7e19c04d5f8a62b1c9e07d4f3a5862",
+    "3b7e19c04d5f8a62b1c9e07d4f3a5862.Qw8Zk2Lm9XcV4bTn",
+    "here it is: q7Zr2mXv9LtB4nKc8WdY, thanks",
+    "SERVICE=q7Zr2mXv9LtB4nKc8WdY",
+    "use 3b7e19c04d5f8a62b1c9e07d4f3a58623b7e19c04d5f8a62b1c9e07d4f3a5862",
+    "hK3/d9Qw2+Zx7Lm4Tn8/Vb5Rc1Yg6Pj0+Sf3Hd9A",
+  ])("%j has one", (text) => {
+    expect(holdsKey(text)).toBe(true);
+  });
 });

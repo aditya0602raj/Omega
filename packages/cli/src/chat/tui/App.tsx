@@ -3762,10 +3762,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   /** Text typed at a card goes to the message box. Its line breaks may be Enters typed before the card was seen. */
   const keepStrayText = (add: (text: string) => void, text: string): void => {
-    if (formHold.active()) {
-      formHold.add(undefined, text); // it goes to the box together with what was typed before the card came
-      return;
-    }
+    if (formHold.active()) { formHold.add(undefined, text); return; } // it goes to the box with what was typed before the card
+    if (formHold.refusesKey(liveInput(), liveInput() + text, true)) { composerDraft.edit(""); return; }
     const before = liveInput().length;
     add(text);
     const added = liveInput().length - before;
@@ -5583,7 +5581,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // The message box is not the place for text now: a form, a card or a question has the keys.
   const formOpenRef = useRef((): boolean => false);
   formOpenRef.current = () => overlayActive || liveSlashAnswer() !== undefined || modelRegistrySlash.pending();
-  const [formHold] = useState(() => createFormInputHold());
+  const [formHold] = useState(() => createFormInputHold(nextLaterLine));
   const formOpenNow = formOpenRef.current();
   useEffect(() => {
     const [next, ...rest] = laterLinesRef.current;
@@ -5592,11 +5590,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (formHold.opening() === undefined) return;
       formHold.drawn(formOpenNow);
       if (formHold.opening() === "may-open" && !formHold.wasOpen()) {
-        for (const again of formHold.end().again) again();
+        const held = formHold.end(); for (const again of held.again) again();
+        if (held.dropped) dispatch({ type: "system", text: FORM_TEXT_DROPPED });
         return;
       }
       return afterQuietInput(nextLaterLine, () => {
-        formHold.drawn(formOpenRef.current());
+        if (formHold.readsKey()) { nextLaterLine(); return; } formHold.drawn(formOpenRef.current());
         const held = formHold.end();
         if (!formOpenRef.current()) earlyText.start(held.secondEnter, held.again);
         const lost = held.dropped || (held.text !== "" && liveSlashAnswer() !== undefined); // the box is a question's now
@@ -5621,7 +5620,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   }, [laterLines, pendingTurnSubmit, formOpenNow]);
   const stableComposerSubmit = useCallback((text: string, options?: ComposerSubmitOptions) => {
     const command = joinedLines.split(text)?.command ?? text; const opening = options?.asMessage === true ? undefined : formOpening(command);
-    if (opening !== undefined) formHold.start(opening, command);
+    if (opening !== undefined) formHold.start(opening, command); else formHold.forget();
     if (options?.later !== true && laterLinesRef.current.length === 0) {
       submitRef.current(text, options);
       if (opening !== undefined) nextLaterLine();

@@ -28,11 +28,12 @@ vi.mock("../reusable-login.js", async (importOriginal) => ({
 }));
 
 const { render, cleanup } = createTrackedInkRenderer();
-beforeEach(() => {
+const newTerminal = (): void => {
   pasteMarkers.forget();
   pasteMarkers.request(); // the test output is no terminal, so the App does not ask
   pasteMarkers.read("\x1b[>0;276;0c"); // the terminal's name
-});
+};
+beforeEach(newTerminal);
 afterEach(() => cleanup());
 
 const STATUS = {
@@ -316,6 +317,7 @@ describe("text that comes together with a command", () => {
     "%s: what is typed before its card and at it is one message, %d Enter sends it",
     async (command, enters) => {
       for (const gap of [60, 150]) {
+        newTerminal();
         const { stdin, messages, frames, unmount } = await open({ trust: command === "/trust" });
         stdin.write(MARKS_PASTES);
         stdin.write(`${command}\r`);
@@ -340,6 +342,94 @@ describe("text that comes together with a command", () => {
     },
     20_000,
   );
+
+  const KEY = "sk-fake-745ddb889cd777e9"; // made up
+  describe("a key that is typed early", () => {
+    const key = KEY;
+    it.each([
+      ["/setup", 0, false],
+      ["/setup", 250, false],
+      ["/setup", 450, false],
+      ["/tools", 250, false],
+      ["/login", 0, true],
+      ["/login", 700, true],
+      ["/model anthropic", 0, false],
+      ["/connect github", 0, false],
+    ])(
+      "%s, %d ms later: is in no box",
+      async (command, gap, card) => {
+        for (const reads of [
+          [`${key}\r`],
+          [key.slice(0, 3), key.slice(3, 9), key.slice(9), "\r"],
+          [...key],
+        ]) {
+          newTerminal();
+          const { stdin, messages, saved, frames, unmount } = await open();
+          stdin.write(MARKS_PASTES);
+          stdin.write(`${command}\r`);
+          await pause(gap);
+          for (const read of reads) {
+            stdin.write(read);
+            await pause(2);
+          }
+          // The sign-in menu takes a pasted key for its own key field, which hides it.
+          if (card) await pause(900);
+          else
+            await vi.waitFor(() =>
+              expect(frames.join("\n").replace(/\s+/gu, " ")).toContain(
+                FORM_TEXT_DROPPED.slice(0, 40),
+              ),
+            );
+          await pause(150);
+          if (card) stdin.write("\x1b");
+          await pause(150);
+          expect(messages).toEqual([]);
+          expect(frames.at(-1)).not.toContain(key.slice(-6));
+          expect(saved.at(-1) ?? "").not.toContain(key.slice(-6));
+          expect(saved.join("\n") + frames.join("\n")).not.toContain(key);
+          unmount();
+        }
+      },
+      20_000,
+    );
+  });
+
+  it.each([
+    ["/setup", 0, 150, 0],
+    ["/setup", 300, 90, 0],
+    ["/login", 0, 150, 1],
+  ])(
+    "%s, then after %d ms a word and a key, one letter every %d ms: no box has the key",
+    async (command, wait, gap, card) => {
+      const { stdin, messages, saved, frames } = await open();
+      stdin.write(MARKS_PASTES);
+      stdin.write(`${command}\r`);
+      await pause(wait);
+      for (const letter of ["m", "y", " ", ...KEY.slice(0, 5), "x", "\x7f", ...KEY.slice(5)]) {
+        stdin.write(letter);
+        await pause(gap);
+      }
+      await vi.waitFor(() =>
+        expect(frames.join("\n").replace(/\s+/gu, " ")).toContain(FORM_TEXT_DROPPED.slice(0, 40)),
+      );
+      if (card === 1) stdin.write("\x1b");
+      await pause(300);
+      expect(messages).toEqual([]);
+      expect(saved.at(-1) ?? "").toBe("");
+      expect(frames.at(-1)).not.toContain(KEY.slice(-2));
+      expect(saved.join("\n") + frames.join("\n")).not.toContain(KEY);
+    },
+    15_000,
+  );
+
+  it("a key typed much later is in the box, as any text", async () => {
+    const { stdin, lastFrame } = await open();
+    stdin.write(MARKS_PASTES);
+    stdin.write("/setup\r");
+    await pause(1_000);
+    stdin.write(KEY);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(KEY));
+  });
 
   it("a command written right after the form was closed runs", async () => {
     const { stdin, messages, frames, lastFrame } = await open();

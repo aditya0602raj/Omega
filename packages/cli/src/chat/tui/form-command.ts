@@ -3,10 +3,12 @@
  *
  * A form is on screen once React has drawn it, and the keys pressed after that are for it. What was typed before
  * that is for nobody yet, so the box takes nothing more after such a command until the App has seen what the command
- * did ({@link createFormInputHold}). Then it goes to the box, and no Enter that came with it sends it. In a terminal that is not known to mark pastes the lines wait in the box; there
- * the box ends with the command ({@link cutAfterFormCommand}).
+ * did ({@link createFormInputHold}). Then it goes to the box, and no Enter that came with it sends it. Text with the
+ * shape of a key goes to no box ({@link holdsKey}). In a terminal that is not known to mark pastes the lines wait in
+ * the box; there the box ends with the command ({@link cutAfterFormCommand}).
  */
 
+import { hasSecretShape } from "../../environment-variable-name.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 import { afterWaitingKeys, createReadingClock } from "./reading-clock.js";
 import { resolveTuiSlash, type TuiSlashAction } from "./slash.js";
@@ -33,7 +35,7 @@ const askingBackendCommand = (name: string, argument: string | undefined): Openi
 
 /** Every command of the full-screen chat. A new one does not compile until it is said here what it opens. */
 const OPENS: { readonly [K in Kind]: Rule<K> } = {
-  modelPicker: (action) => (action.query === undefined ? "opens" : "may-open"),
+  modelPicker: (action) => (action.query === undefined ? "opens" : "may-ask-secret"),
   modelRegistry: "may-ask-secret",
   onboarding: "secret",
   sessions: "opens",
@@ -48,7 +50,7 @@ const OPENS: { readonly [K in Kind]: Rule<K> } = {
   subscribe: "opens",
   migrate: "opens",
   tools: "opens",
-  mcpAdd: "opens",
+  mcpAdd: "secret",
   mcpTools: "opens",
   logout: "opens",
   mcpKey: "secret",
@@ -127,6 +129,41 @@ export function waitsForSecondEnter(line: string): boolean {
 export function asksForSecret(line: string): boolean {
   const opening = openingOf(line);
   return opening === "secret" || opening === "may-ask-secret";
+}
+
+const KEY_START = /^(?:sk|pk|rk|whsec|ghp|gho|glpat|hf|gsk|xai|nvapi|csk|fw|tvly|r8|pplx)[-_]/iu;
+/** A key can look like these too. Alone it counts as one; in a sentence it is a session, a commit or a trace. */
+const ID = /^(?:[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}|[\da-f]{32,40})$/iu;
+/** The same while it is still being typed: a commit has up to 40 characters, and a run's id begins with the time. */
+const PART_OF_ID = /^(?:[\da-f]{1,40}|0[\dA-HJKMNP-TV-Z]{1,25})$/u;
+
+function changes(run: string, classes: readonly RegExp[]): number {
+  const kinds = Array.from(run, (char) => classes.findIndex((one) => one.test(char)));
+  return kinds.filter((kind, at) => at > 0 && kind !== kinds[at - 1]).length;
+}
+
+/** Letters and digits in an order that no word, name or date has. */
+function isRandom(run: string, least: number): boolean {
+  if (run.length < least || !/\d/u.test(run) || !/[A-Za-z]/u.test(run)) return false;
+  if (PART_OF_ID.test(run)) return false;
+  if (changes(run, [/\d/u]) >= 4) return true;
+  return run.length >= 20 && changes(run, [/\d/u, /[a-z]/u, /[A-Z]/u]) / run.length >= 0.42;
+}
+
+/**
+ * Is something with the shape of a key in `text`? A path, a link, a branch, a commit in a sentence and a long word are none.
+ */
+export function holdsKey(text: string): boolean {
+  if (text.trim() === "") return false;
+  if (ID.test(text.trim()) || hasSecretShape(text)) return true;
+  return text.split(/\s+/u).some((word) => {
+    if (word.includes("://")) return false;
+    // A path has a slash as well; a key with one is 40 characters of base64.
+    if (word.includes("/"))
+      return /^[\w/+]{40}$/u.test(word) && isRandom(word.replace(/\W/gu, ""), 30);
+    const runs = word.split(/[^A-Za-z\d]+/u);
+    return runs.some((run) => isRandom(run, KEY_START.test(word) ? 12 : 16));
+  });
 }
 
 /**
@@ -253,6 +290,12 @@ export interface InputHold {
    * Returns a line to show, if any.
    */
   readonly add: (again: (() => void) | undefined, text: string) => string | undefined;
+  /**
+   * The box holds `before`, and `after` with the next piece. True when that is a key that was typed early: then the box
+   * has to be emptied, and this is `active` until the rest of the key has been read. `atCard`: it is typed at a card, so
+   * the command may still ask for it.
+   */
+  readonly refusesKey: (before: string, after: string, atCard?: boolean) => boolean;
 }
 
 /** Backspace, in the `text` of {@link InputHold.add}. */
@@ -261,13 +304,18 @@ export const ERASED = "\b";
 export interface FormInputHold extends InputHold {
   /** `command`, which can open a form, was sent; the box takes nothing more until {@link end}. */
   readonly start: (opening: FormOpening, command: string) => void;
+  /** Something else was sent: the command before it asks for nothing more. */
+  readonly forget: () => void;
   readonly opening: () => FormOpening | undefined;
   /** What is on screen now. */
   readonly drawn: (formOpen: boolean) => void;
+  /** A key is being read, and more of it can come: it is too early for {@link end}. */
+  readonly readsKey: () => boolean;
   readonly wasOpen: () => boolean;
   /**
    * Everything that was kept, for the box. `again` when no form was in between: the box takes it as it was typed. Else it
-   * is `text`. `dropped`: there was more, which came in one piece with a command that asks for a secret.
+   * is `text`. `dropped`: there was more, which has the shape of a key, or came in one piece with a command that asks
+   * for a secret.
    */
   readonly end: () => {
     readonly again: readonly (() => void)[];
@@ -293,7 +341,10 @@ function typedText(pieces: readonly KeptInput[]): string {
   return text.trim() === "" ? "" : text.replace(/^\n+/u, "");
 }
 
-export function createFormInputHold(): FormInputHold {
+/** `onKey` runs when {@link InputHold.refusesKey} has refused one: {@link FormInputHold.end} is due again. */
+export function createFormInputHold(onKey: () => void = () => undefined): FormInputHold {
+  const clock = createReadingClock(CONSENT_SHORTCUT_ARM_MS);
+  const nextOfKey = createReadingClock(CONSENT_SHORTCUT_ARM_MS);
   let opening: FormOpening | undefined;
   let kept: KeptInput[] = [];
   let secondEnter = false;
@@ -302,40 +353,87 @@ export function createFormInputHold(): FormInputHold {
   let open = false;
   let aroundForm = false; // some of `kept` was typed before the form, or at it
   let dropped = false;
-  /** Several characters at once are a paste, which can be the secret that the form asks for. */
-  const isPaste = ({ text }: KeptInput): boolean => secret && Array.from(text.trim()).length > 1;
-  const dropPastes = (): void => {
-    if (!kept.some(isPaste)) return;
-    dropped = true;
-    kept = [];
+  let refusing = false; // a key is being read; no part of it is kept
+  let early = false; // the draft was begun while the command could still ask for a key
+  /** What the form asks for is a secret of any shape. A line of one word that was pasted can be it; a sentence is not. */
+  const holdsPastedWord = (): boolean => {
+    if (!secret) return false;
+    let line = "";
+    let pasted = false;
+    for (const { text } of [...kept, { text: "\n" }]) {
+      const parts = text.split("\n");
+      for (const [at, part] of parts.entries()) {
+        if (at > 0) {
+          if (pasted && /^\S{4,}$/u.test(line.trim())) return true;
+          line = "";
+          pasted = false;
+        }
+        line = typedText([
+          { again: undefined, text: line },
+          { again: undefined, text: part },
+        ]);
+        if (Array.from(part.trim()).length > 1) pasted = true;
+      }
+    }
+    return false;
   };
   return {
     active: () => opening !== undefined,
+    refusesKey(before, after, atCard = false) {
+      if (opening !== undefined || !(secret || secondEnter)) return false;
+      if (atCard || clock.counting()) early = true;
+      else if (before.trim() === "") early = false;
+      if (!early || !holdsKey(after)) return false;
+      opening = "opens";
+      refusing = true;
+      nextOfKey.restart();
+      onKey();
+      return true;
+    },
     add(again, text) {
-      kept.push({ again, text });
-      if (again === undefined) {
-        aroundForm = true;
-        dropPastes();
+      if (refusing) {
+        if (text.includes("\n")) nextOfKey.stop();
+        else nextOfKey.restart();
+        return undefined;
       }
+      kept.push({ again, text });
+      if (again === undefined) aroundForm = true;
       return undefined;
     },
     start(next, command) {
       opening = next;
       secondEnter = waitsForSecondEnter(command);
       secret = asksForSecret(command);
+      early = false;
+      clock.stop();
+    },
+    forget() {
+      if (opening !== undefined) return;
+      secondEnter = false;
+      secret = false;
+      early = false;
     },
     opening: () => opening,
     drawn(formOpen) {
       open = formOpen;
       if (!formOpen || opened) return;
       opened = true;
-      dropPastes();
       if (typedText(kept) === "") kept = [];
       else aroundForm = true;
     },
     wasOpen: () => opened,
+    readsKey() {
+      if (!refusing && holdsKey(typedText(kept))) {
+        refusing = true;
+        if (kept.at(-1)?.text !== "\n") nextOfKey.restart();
+      }
+      return refusing && nextOfKey.counting();
+    },
     end() {
-      if (open) dropPastes();
+      if (refusing || holdsKey(typedText(kept)) || ((open || aroundForm) && holdsPastedWord())) {
+        dropped = true;
+        kept = [];
+      }
       const asText = open || aroundForm;
       const held = {
         again: asText ? [] : kept.flatMap(({ again }) => again ?? []),
@@ -344,7 +442,10 @@ export function createFormInputHold(): FormInputHold {
         textWaits: secondEnter || secret,
         secondEnter,
       };
+      clock.restart();
+      nextOfKey.stop();
       opening = undefined;
+      refusing = false;
       kept = [];
       opened = false;
       open = false;

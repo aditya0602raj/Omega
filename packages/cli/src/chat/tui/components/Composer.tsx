@@ -1624,7 +1624,13 @@ export const Composer = memo(function Composer({
 
   /** After a command that can open a form the box takes nothing until the owner has seen what it did (form-command.ts). */
   const isHeld = (again: () => void, text: string): boolean => {
-    if (inputHold?.active() !== true) { return false; }
+    if (inputHold === undefined) { return false; }
+    if (!inputHold.active()) {
+      const { value, cursor } = draftRef.current;
+      if (answeringQuestion || text === "" || text === ERASED || !inputHold.refusesKey(value, value.slice(0, cursor) + text + value.slice(cursor))) { return false; }
+      emitChange("");
+      setCursor(0);
+    }
     const notice = inputHold.add(again, text);
     if (notice !== undefined) { setFooterNotice(notice); }
     return true;
