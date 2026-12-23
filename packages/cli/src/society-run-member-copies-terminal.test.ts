@@ -177,11 +177,20 @@ async function run(
   at: Terminal | undefined,
   extra: readonly string[] = [],
   resolve = async (): Promise<SocietyModelResolution> => ({ ok: true, provider }),
+  json = true,
 ) {
   let out = "",
     err = "";
   const code = await runSocietyRunSubcommand(
-    ["--goal", "Do the parts", "--model", "x:y", "--member-copies", "--json", ...extra],
+    [
+      "--goal",
+      "Do the parts",
+      "--model",
+      "x:y",
+      "--member-copies",
+      ...(json ? ["--json"] : []),
+      ...extra,
+    ],
     {
       stdout: {
         write: (chunk: string) => {
@@ -204,13 +213,16 @@ async function run(
   return {
     code,
     err,
-    report: (out === "" ? undefined : JSON.parse(out)) as {
+    out,
+    report: (out === "" || !json ? undefined : JSON.parse(out)) as {
       deliverable: boolean;
       terminatedBy: string | null;
       result: string;
       memberCopies: {
         approved: boolean;
         applied: string[];
+        conflicts: string[];
+        conflictNotes: string[];
         notApplied: { path: string; reason: string }[];
         kept: string | null;
         status: string;
@@ -744,30 +756,140 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
     // No gate of the run, the members' or the shared one, is without a lane.
     expect(gates.every(({ env }) => env["OMEGA_LANE_ID"] !== undefined)).toBe(true);
   });
-  it("a file left out of one wave and merged in a later one is not missing", async () => {
+  // What a later member does to a file whose change by an earlier one was left out. It never saw that change.
+  const later: readonly (readonly [string, string])[] = [
+    ["does nothing to it", "true"],
+    ["adds a line", "echo more >> where.txt"],
+    ["writes it anew", "echo new > where.txt"],
+    ["writes the same content again", "touch where.txt; cp where.txt w.tmp; mv w.tmp where.txt"],
+    ["changes its mode", "touch where.txt; chmod +x where.txt"],
+    ["deletes it", "rm -f where.txt"],
+    ["renames it", "touch where.txt; mv where.txt moved.txt"],
+  ];
+  const shell = (command: string): Step => ({ name: "shell", arguments: { command } });
+  // It holds the path of the member's own copy, so it is not merged.
+  const leavesOut = shell("pwd >> where.txt; echo ok > ok.txt");
+  const rounds: readonly (readonly [
+    string,
+    (step: Step) => Record<string, readonly Step[]>,
+    Readonly<Record<string, readonly string[]>>,
+    readonly string[],
+  ])[] = [
+    [
+      "in the next wave",
+      (step) => ({ alpha: [leavesOut], gamma: [], beta: [step] }),
+      { beta: ["alpha"] },
+      ["alpha"],
+    ],
+    [
+      "two waves later, after three members worked at once",
+      (step) => ({
+        alpha: [leavesOut],
+        gamma: [write("g.txt", "g\n")],
+        delta: [write("d.txt", "d\n")],
+        epsilon: [write("e.txt", "e\n")],
+        beta: [step],
+      }),
+      { epsilon: ["alpha", "gamma", "delta"], beta: ["epsilon"] },
+      ["alpha"],
+    ],
+    [
+      "before another member's change is left out too",
+      (step) => ({ alpha: [leavesOut], gamma: [], beta: [step], delta: [leavesOut], zeta: [] }),
+      { beta: ["alpha"], delta: ["beta"], zeta: ["beta"] },
+      ["alpha", "delta"],
+    ],
+  ];
+  const cases = later.flatMap(([how, command]) =>
+    rounds.flatMap(([when, plan, after, missing], round) =>
+      // Every round with --json; the text output and the tree route once for each action.
+      (
+        [
+          ["fixed", true, true],
+          ["fixed", false, false],
+          ["tree", true, false],
+        ] as const
+      )
+        .slice(0, round === 0 ? 3 : 1)
+        .map(([route, there, json]) => ({
+          how,
+          when,
+          plan: plan(shell(command)),
+          after,
+          missing,
+          route,
+          what: there ? "a file of the project" : "a new file",
+          there,
+          output: json ? "--json" : "text",
+          json,
+        })),
+    ),
+  );
+  it.each(cases)(
+    "names a change left out of $what when a later member $how, $when (--route $route, $output)",
+    async ({ plan, after, missing, route, there, json }) => {
+      if (there) await writeFile(path.join(workspace, "where.txt"), "from before\n", "utf8");
+      const at = terminal(() => "o");
+      const { code, out, report } = await run(
+        membersThatCall(plan, [], after),
+        at,
+        ["--route", route],
+        undefined,
+        json,
+      );
+      const end = at.cards.filter(isEndCard).at(-1)!;
+      for (const part of missing) {
+        const named = new RegExp(
+          `where\\.txt[ :(]+it holds the path of the member's copy .*?changed by \\S+ \\(${part}\\)`,
+          "u",
+        );
+        expect(end).toMatch(named);
+        expect(out).toMatch(named);
+        if (json) expect(report.memberCopies.status).toMatch(named);
+      }
+      if (json) {
+        // A helper member that repeats an unfinished part leaves its own change out too: one entry for each member.
+        const left = report.memberCopies.notApplied;
+        expect(new Set(left.map(({ path: file }) => file))).toEqual(new Set(["where.txt"]));
+        const members = left.map(({ reason }) => /changed by (\S+ \(\w+\))/u.exec(reason)?.[1]);
+        expect(new Set(members).size).toBe(left.length);
+        expect(new Set(members.map((member) => /\((\w+)\)/u.exec(member ?? "")?.[1]))).toEqual(
+          new Set(missing),
+        );
+        expect(report.deliverable).toBe(false);
+        expect(report.terminatedBy).toContain("1 file could not be applied");
+      }
+      expect(code).toBe(1);
+    },
+  );
+  it("a conflict stays named, with both members, when a later member changes the file", async () => {
     const at = terminal(() => "o");
     const { code, report } = await run(
       membersThatCall(
         {
-          // It holds the path of the member's own copy, so it is not merged.
-          alpha: [{ name: "shell", arguments: { command: "pwd > where.txt; echo ok > ok.txt" } }],
-          beta: [write("where.txt", "fixed\n")],
-          gamma: [],
+          alpha: [write("same.txt", "alpha\n")],
+          gamma: [write("same.txt", "gamma\n")],
+          beta: [write("same.txt", "beta\n")],
         },
         [],
-        { beta: ["alpha"] },
+        { beta: ["alpha", "gamma"] },
       ),
       at,
     );
-    expect(at.cards.at(-1)).not.toContain("Left out");
-    expect(await readFile(path.join(workspace, "where.txt"), "utf8")).toBe("fixed\n");
-    expect(report.memberCopies).toMatchObject({
-      applied: ["ok.txt", "where.txt"],
-      notApplied: [],
-      kept: null,
+    expect(await readFile(path.join(workspace, "same.txt"), "utf8")).toBe("beta\n");
+    expect(at.cards.at(-1)).toContain("unless a later change to one is listed above");
+    expect(report.memberCopies.conflicts).toEqual(["same.txt"]);
+    // Its helper members, which repeat the two parts, disagree in the same way.
+    const notes = report.memberCopies.conflictNotes;
+    expect(notes.length).toBeGreaterThan(0);
+    expect(new Set(notes).size).toBe(notes.length);
+    for (const note of notes)
+      expect(note).toMatch(/^same\.txt: \S+ \(alpha\) and \S+ \(gamma\) changed it differently/u);
+    expect(report).toMatchObject({
+      deliverable: false,
+      terminatedBy: "applied 1 file, but 1 file had conflicts",
     });
-    expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
-    expect(code).toBe(0);
+    expect(code).toBe(1);
   });
   it("a file merged in one wave whose later change was left out is missing that change", async () => {
     const { code, report } = await run(
