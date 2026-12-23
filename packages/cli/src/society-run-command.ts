@@ -646,7 +646,7 @@ export interface SocietyRunReport {
     readonly approved: boolean;
     readonly applied: readonly string[];
     readonly conflicts: readonly string[];
-    /** Changes that could not be applied, or could not be merged into the staged copy, with why. */
+    /** Changes that were not applied (a file changed here meanwhile included) or not merged into the staged copy, with why. */
     readonly notApplied: readonly { readonly path: string; readonly reason: string }[];
     readonly kept: string | null;
     readonly status: string;
@@ -705,7 +705,7 @@ function withMemberCopiesOutcome(ran: RouteOutcome, watch: MemberCopiesWatch, in
   // Work that is not in the directory: a run that applied the rest did not deliver all of it. A staged copy that was
   // kept whole (a deny, the limit) has its own reason.
   const missed = memberCopies.applied.length > 0 || memberCopies.kept === undefined
-    ? new Set([...memberCopies.heldBack, ...[...(memberCopies.notApplied ?? []), ...(memberCopies.leftOut ?? [])].map((failure) => failure.path)]).size : 0;
+    ? new Set(societyMemberCopiesNotApplied(memberCopies).map((failure) => failure.path)).size : 0;
   if (!interrupted && ran.timeLimit !== true && (ran.deliverable ? missed > 0 : conflicts + missed > 0 && vague)) {
     const left = [...(conflicts > 0 ? [`${files(conflicts)} had conflicts and ${conflicts === 1 ? "was" : "were"} left as in your tree`] : []), ...(missed > 0 ? [`${files(missed)} could not be applied`] : [])].join(", and ");
     return { ...ran, text, memberCopies, deliverable: false, copiesStopReason: true, stopReason: memberCopies.applied.length > 0
@@ -798,7 +798,7 @@ function societyRunMemberCopiesReport(outcome: SocietyMemberCopiesOutcome): NonN
     approved: outcome.approved,
     applied: outcome.applied,
     conflicts: [...new Set(outcome.conflicts.map((conflict) => conflict.path))],
-    notApplied: [...(outcome.notApplied ?? []), ...(outcome.leftOut ?? [])],
+    notApplied: societyMemberCopiesNotApplied(outcome),
     kept: outcome.kept ?? null,
     status: outcome.status,
   };
@@ -848,7 +848,7 @@ import {
   parseSocietyMemberCopiesWidth,
   SOCIETY_MEMBER_COPIES_MAX_WIDTH,
   SOCIETY_MEMBER_COPIES_MIN_WIDTH,
-  withSocietyMemberCopiesStatus,
+  societyMemberCopiesNotApplied, withSocietyMemberCopiesStatus,
   type SocietyMemberCopiesOutcome,
 } from "./society/member-copies.js";
 

@@ -559,11 +559,17 @@ function shownName(name: string): string {
   return hasHiddenApprovalText(name) || /[\n\t]/u.test(name) ? stringifyTerminalSafeJson(name) : name;
 }
 
+/** Why the paths in `heldBack` were not applied. */
+const HELD_BACK_REASON = "it changed in your tree during the run";
+/** Every change that did not reach the user's tree, with why: held back, not applied, or left out of the staged copy. */
+export function societyMemberCopiesNotApplied(outcome: SocietyMemberCopiesOutcome): SocietyWorkDirectoryMergeFailure[] {
+  return [...outcome.heldBack.map((held) => ({ path: held, reason: HELD_BACK_REASON })), ...(outcome.notApplied ?? []), ...(outcome.leftOut ?? [])];
+}
 /** Why the user's tree keeps a path at the apply: it changed there during the run, or a folder above it did. */
 function heldReason(conflict: SocietyWorkDirectoryConflict): string {
   return conflict.underConflict !== undefined
     ? `it is under ${conflict.underConflict}, which changed in your tree during the run`
-    : "it changed in your tree during the run";
+    : HELD_BACK_REASON;
 }
 /** The changes core's merges could not bring in, or a whole copy that was not merged, with why and whose they were. */
 function leftOutOf(merges: readonly SocietyWorkDirectoryMerge[]): SocietyWorkDirectoryMergeFailure[] {

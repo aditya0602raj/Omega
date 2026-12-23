@@ -194,7 +194,13 @@ async function run(
       deliverable: boolean;
       terminatedBy: string | null;
       result: string;
-      memberCopies: { approved: boolean; applied: string[]; kept: string | null; status: string };
+      memberCopies: {
+        approved: boolean;
+        applied: string[];
+        notApplied: { path: string; reason: string }[];
+        kept: string | null;
+        status: string;
+      };
     },
   };
 }
@@ -637,6 +643,29 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
       expect(code).toBe(1);
     },
   );
+  it("the report names a file you changed during the run among those not applied", async () => {
+    const at = terminal((card) => {
+      if (isEndCard(card)) writeFileSync(path.join(workspace, "beta.txt"), "mine\n");
+      return "o";
+    });
+    const { code, report } = await run(
+      membersThatCall({
+        alpha: [write("alpha.txt", "alpha\n")],
+        beta: [write("beta.txt", "beta\n")],
+      }),
+      at,
+    );
+    expect(await readFile(path.join(workspace, "beta.txt"), "utf8")).toBe("mine\n");
+    expect(report.memberCopies.applied).toEqual(["alpha.txt"]);
+    expect(report.memberCopies.notApplied).toEqual([
+      { path: "beta.txt", reason: "it changed in your tree during the run" },
+    ]);
+    expect(report).toMatchObject({
+      deliverable: false,
+      terminatedBy: "applied 1 file, but 1 file could not be applied",
+    });
+    expect(code).toBe(1);
+  });
   it.each([
     ["throws", write("keep.txt/alpha.txt", "alpha\n")],
     [
