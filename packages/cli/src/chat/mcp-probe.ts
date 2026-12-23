@@ -262,10 +262,10 @@ export function formatMcpTestReport(
   scope: string,
   env: NodeJS.ProcessEnv = process.env
 ): string {
-  const targetServer = shownServer(server);
-  const target = targetServer.url !== undefined
-    ? targetServer.url
-    : consentCommandLine(targetServer.command ?? "?", targetServer.args ?? []);
+  const shown = shownServer(server);
+  const target = shown.url !== undefined
+    ? shown.url
+    : consentCommandLine(shown.command ?? "?", shown.args ?? []);
   const enabled = server.enabled !== false;
   const lines = [
     `MCP probe "${server.name}" (${scope} scope)`,
