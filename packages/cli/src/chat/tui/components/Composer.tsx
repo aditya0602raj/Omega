@@ -487,6 +487,8 @@ export interface ComposerProps extends WithTheme {
    * `/access on` turns on), for screen magnifiers and readers that follow the cursor.
    */
   readonly hardwareCursor?: boolean;
+  /** True while the terminal's cursor stands in the input. */
+  readonly cursorInInputRef?: RefObject<boolean>;
   /** Terminal width — sizes the bordered input box to fill the row. */
   readonly columns?: number;
   /**
@@ -1108,6 +1110,7 @@ export const Composer = memo(function Composer({
   attachmentsEnabled = true,
   previewInputCost,
   hardwareCursor = false,
+  cursorInInputRef,
   slashArgChoiceOverrides
 }: ComposerProps) {
   const useExternalDraft = draftStore !== undefined && uncontrolledDraft;
@@ -2361,7 +2364,7 @@ export const Composer = memo(function Composer({
 
   return (
     <Box flexDirection="column">
-      {hardwareCursor && cursorRowLine !== undefined ? <HardwareCursor anchor={cursorRowRef} column={cursorColumn} /> : null}
+      {hardwareCursor && cursorRowLine !== undefined ? <HardwareCursor anchor={cursorRowRef} column={cursorColumn} shownRef={cursorInInputRef} /> : null}
       {slashOpen ? (
         <SlashMenu
           theme={theme}

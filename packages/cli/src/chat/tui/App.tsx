@@ -694,6 +694,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [termRows, setTermRows] = useState(() => rowsProp ?? stdout?.rows ?? 24);
   const prevLiveColsRef = useRef(columns ?? stdout?.columns ?? 80);
   const firstRunCardActiveRef = useRef(false);
+  const cursorInInputRef = useRef(false);
   useEffect(() => {
     if ((columns !== undefined && rowsProp !== undefined) || stdout === undefined) return; // fixed size (tests) → no live tracking
     const onPreResize = (): void => {
@@ -703,8 +704,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // When the terminal narrows in scrollback mode, the 3 full-width composer border/body lines wrap into
       // extra physical rows that Ink's `log.clear()` (using pre-reflow lineCount) cannot reach, leaving ghost
       // composer fragments behind. Erase only those extra reflow rows before Ink runs `log.clear()`, never
-      // emitting ESC[3J so scrollback stays completely intact.
-      if (!fullscreen && stdout.isTTY && nextCols > 0 && prevCols > nextCols) {
+      // emitting ESC[3J so scrollback stays completely intact. They are counted from the line below the frame. With
+      // the cursor in the input, Ink clears all that wrapped below it, and going up from there would erase the answer
+      // above.
+      if (!fullscreen && stdout.isTTY && !cursorInInputRef.current && nextCols > 0 && prevCols > nextCols) {
         const activeRows = firstRunCardActiveRef.current ? 20 : 3;
         const extraRows = Math.min(
           (Math.ceil(prevCols / nextCols) - 1) * activeRows,
@@ -6847,6 +6850,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           submitBinding={resolvedKeymap.get("submit")}
           attachmentsEnabled={slashQuestion === undefined && remoteIdentity === undefined}
           hardwareCursor={hardwareCursor}
+          cursorInInputRef={cursorInInputRef}
           busy={composerBusy}
           columns={cols}
           placeholder={
