@@ -3431,8 +3431,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/tool-surface.ts:177",
-        "packages/cli/src/chat/tool-surface.ts:205"
+        "packages/cli/src/chat/tool-surface.ts:175",
+        "packages/cli/src/chat/tool-surface.ts:203"
       ],
       "named": [
         "packages/cli/src/chat/tool-surface.ts:18"
