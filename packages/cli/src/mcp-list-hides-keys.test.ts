@@ -146,7 +146,7 @@ describe("omega mcp list, get and test show no key", () => {
     expect(list).toContain("after  →  npx -y last-server");
     const { servers } = JSON.parse(await run("list", "--json")) as { servers: { args: unknown }[] };
     expect(servers.map((item) => item.args)).toEqual(masked);
-    for (const [index, { name }] of hand.entries()) {
+    for (const [index, { name, command }] of hand.entries()) {
       const text = await run("get", name);
       expect(JSON.parse(text)).toMatchObject({ name, args: masked[index] });
       expect(JSON.parse(await run("get", name, "--json"))).toMatchObject({
@@ -157,7 +157,7 @@ describe("omega mcp list, get and test show no key", () => {
       expect(await run("test", name, "--json")).not.toMatch(/40404|50505/u);
       let edited = "";
       const env = { HOME: home, OMEGA_HOME: path.join(home, ".omega") };
-      const set = ["edit", name, "--set", "cwd=/tmp", "--json"];
+      const set = ["edit", name, "--set", `command=${command}`, "--json"];
       expect(await mcpCommand(set, { stdout: (part) => (edited += part), env })).toBe(0);
       expect(JSON.parse(edited)).toMatchObject({ server: { name, args: masked[index] } });
     }
