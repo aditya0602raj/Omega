@@ -78,5 +78,6 @@ export function sendEmbeddingRequest(
     throw isEmbeddingSendRefusal(error) ? error : new EmbeddingSendRefusal(error);
   }
   recordEmbeddingServerEndpoint(call, parseGenAiServerEndpoint(input));
-  return fetchImpl(input, init);
+  return withAddressMaskedInErrors(fetchImpl)(input, init);
 }
+import { withAddressMaskedInErrors } from "./model-address-mask.js";

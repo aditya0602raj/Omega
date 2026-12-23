@@ -2679,7 +2679,7 @@ export class StructuredResponsesProvider implements ModelProvider {
         await cancel();
         throw new Error(`Model provider ${this.id} background response ${id} timed out after ${deadline} ms and was cancelled.`);
       }
-      const poll = await this.fetchImpl(url, { method: "GET", headers, ...signalInit(signal) });
+      const poll = await withAddressMaskedInCopy(url, () => this.fetchImpl(url, { method: "GET", headers, ...signalInit(signal) }));
       if (report !== undefined) report.polls += 1;
       if (!poll.ok) throw withKeyErrorMessage(this, await promptCacheHttpError(this.id, poll, maskDiagnostic), maskDiagnostic);
       const raw = maskModelFailureDiagnostics(
@@ -10649,3 +10649,4 @@ function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompati
   openRouterAnthropicCacheDefaults.add(provider);
   Object.defineProperty(provider, "cacheWriteTtl", { value: "5m", enumerable: true, configurable: true });
 }
+import { withAddressMaskedInCopy } from "./model-address-mask.js";

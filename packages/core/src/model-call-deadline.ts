@@ -95,7 +95,7 @@ export function modelCall(
   const totalMs = limit(resolveModelTotalTimeoutMs(options.totalTimeoutMs));
   const resolvedStall = stream !== undefined ? resolveModelStreamStallLimits(options, stream) : { firstByteMs: undefined, idleMs: undefined };
   const stall = stream?.firstByteOnly === true ? { firstByteMs: resolvedStall.firstByteMs, idleMs: undefined } : resolvedStall;
-  if (idleMs === undefined && totalMs === undefined && stall.firstByteMs === undefined && stall.idleMs === undefined) return { fetch: insideModelAttempt() ? trackedFetch(fetchImpl) : fetchImpl, signal: callerSignal };
+  if (idleMs === undefined && totalMs === undefined && stall.firstByteMs === undefined && stall.idleMs === undefined) return { fetch: withAddressMaskedInErrors(insideModelAttempt() ? trackedFetch(fetchImpl) : fetchImpl), signal: callerSignal };
 
   const controller = new AbortController();
   // With only the stream-idle guard on (`timeoutMs` 0 or absent with no default, no `totalTimeoutMs`), the request
@@ -325,7 +325,7 @@ export function modelCall(
     return carryOneKeyGatewayEvidence(response, new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers }));
   }) as typeof fetch;
 
-  return { fetch: callFetch, signal };
+  return { fetch: withAddressMaskedInErrors(callFetch), signal };
 }
 
 // Retry evidence. Inside a retry attempt (model-retry.ts), `attemptRequest` records when the attempt's only request
@@ -340,3 +340,4 @@ import { withModelStreamFirstBytePause } from "./model-stream-stall.js";
 function trackedFetch(fetchImpl: typeof fetch): typeof fetch {
   return trackModelFetch(fetchImpl);
 }
+import { withAddressMaskedInErrors } from "./model-address-mask.js";
