@@ -4,7 +4,8 @@
  *
  * Fetches https://models.dev/api.json, maps each Omega Connect vendor to its models.dev provider id,
  * and writes a compact snapshot of REAL model ids + USD/1M rates (capped per vendor). This is the
- * always-available fallback; `models-dev.ts` refreshes it live at runtime.
+ * always-available fallback; `models-dev.ts` refreshes it live at runtime. It also writes the ids models.dev marks
+ * deprecated to `scripts/models-dev-deprecated.json`, which scripts/release/default-models.mjs reads.
  *
  *   node scripts/gen-models-dev-snapshot.mjs [YYYY-MM-DD]
  *
@@ -54,8 +55,10 @@ if (!res.ok) {
 const catalog = await res.json();
 
 const snapshot = {};
+const deprecated = {};
 for (const [vendor, providerId] of Object.entries(VENDOR_MAP)) {
   const models = catalog[providerId]?.models ?? {};
+  deprecated[vendor] = Object.keys(models).filter((id) => models[id]?.status === "deprecated").sort();
   const rankModel = (id) => {
     const entry = models[id] ?? {};
     const release = typeof entry.release_date === "string" ? entry.release_date : "";
@@ -110,5 +113,7 @@ export const MODELS_DEV_SNAPSHOT: Readonly<Record<string, BundledVendorCatalog>>
 `;
 
 writeFileSync(outFile, body, "utf8");
+const deprecatedLists = Object.entries(deprecated).map(([vendor, ids]) => `    ${JSON.stringify(vendor)}: ${JSON.stringify(ids)}`);
+writeFileSync(path.join(here, "models-dev-deprecated.json"), `{\n  "readOn": ${JSON.stringify(generatedAt)},\n  "deprecated": {\n${deprecatedLists.join(",\n")}\n  }\n}\n`, "utf8");
 const total = Object.values(snapshot).reduce((n, v) => n + v.models.length, 0);
 console.log(`wrote ${outFile} — ${Object.keys(snapshot).length} vendors, ${total} model ids, stamped ${generatedAt}`);
