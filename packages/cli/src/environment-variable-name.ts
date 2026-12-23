@@ -1447,7 +1447,6 @@ function withLongRunsHidden(text: string): string {
 /** Each keeps what it made of its last input: this runs for every piece of text the full screen shows. */
 type SpellingsMemo = { readonly values: readonly string[]; readonly spellings: readonly string[] };
 const environmentMemos = new Map<string, SpellingsMemo>();
-let savedMemo: { readonly values: readonly string[]; readonly spellings: readonly string[] } | undefined;
 let utf8Memo: { readonly from: readonly string[]; readonly spellings: readonly string[] } | undefined;
 
 function spellingsOnce(values: readonly string[], use: string): readonly string[] {
@@ -1469,8 +1468,7 @@ function shownEnvironmentValues(values: readonly string[], onScreen: boolean): r
 }
 
 function savedSpellingsOnce(values: readonly string[]): readonly string[] {
-  if (savedMemo?.values !== values) savedMemo = { values, spellings: [...new Set(values.flatMap(outputSpellingsOf))] };
-  return savedMemo.spellings;
+  return values.length === 0 ? values : spellingsOnce(values, "saved"); // compared by value: each read of the store gives a new list
 }
 
 function utf8Once(bytes: readonly string[]): readonly string[] {

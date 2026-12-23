@@ -6,13 +6,34 @@
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, redactSecretsInText } from "@omega/core";
 import { OmegaConnectStore } from "./store.js";
 
+/** The most names {@link namesCredential} keeps an answer for; past it, it starts over. */
+const JUDGED_NAMES_MAX = 4096;
+const judgedNames = new Map<string, boolean>();
+
+/**
+ * Whether a variable of this name holds a credential, kept by name: the rule reads the name alone, and every text that is
+ * masked asks it again for each variable of the environment. The values are never kept here.
+ */
+function namesCredential(name: string, passphrase: boolean): boolean {
+  const asked = `${passphrase ? "+" : "-"}${name}`;
+  const known = judgedNames.get(asked);
+  if (known !== undefined) return known;
+  const answer = isSensitiveSecretFieldName(name, [], { passphrase });
+  if (judgedNames.size >= JUDGED_NAMES_MAX) judgedNames.clear();
+  judgedNames.set(asked, answer);
+  return answer;
+}
+
 /**
  * The values of the environment's credential variables (`*_API_KEY`, `*_TOKEN`, `*_SECRET`, ...), 8+ characters.
  * By default names are judged by the field-name rule as it was before "passphrase" joined it, so the collectors that
  * write to disk keep their set; the output boundary passes `passphrase` true (fw107b r13, fi-security) to mask those too.
  */
 export function environmentSecretValues(env: NodeJS.ProcessEnv = process.env, passphrase = false): string[] {
-  return Object.entries(env).flatMap(([name, value]) => (value !== undefined && value.length >= 8 && isSensitiveSecretFieldName(name, [], { passphrase }) ? heldForms(value) : []));
+  return Object.keys(env).flatMap((name) => {
+    const value = namesCredential(name, passphrase) ? env[name] : undefined; // only these are read: each read of process.env copies the value
+    return value !== undefined && value.length >= 8 ? heldForms(value) : [];
+  });
 }
 
 /**
