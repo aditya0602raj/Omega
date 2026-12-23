@@ -386,7 +386,7 @@ class TransientFailingProvider implements ModelProvider {
     }
     this.attempts += 1;
     if (this.attempts <= this.failTimes) {
-      throw this.error;
+      throw new Error(this.error.message); // a new one for each request, as a real provider gives
     }
     return { content: this.reply };
   }
@@ -398,7 +398,7 @@ class TransientFailingProvider implements ModelProvider {
     }
     this.attempts += 1;
     if (this.attempts <= this.failTimes) {
-      throw this.error;
+      throw new Error(this.error.message); // a new one for each request, as a real provider gives
     }
     yield { kind: "model.stream.delta", content: this.reply };
     yield { kind: "model.stream.completed", response: { content: this.reply } };
@@ -5575,7 +5575,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(modelRecords[0]?.model).toEqual(expect.objectContaining({
       status: "switched",
       requested: { model: "claude-test-model" },
-      result: { model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model" }
+      result: { model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", savedForProject: true }
     }));
     expect(modelRecords[0]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true, contextWindow: 180_000, contextWindowSource: "default" });
     expect(modelRecords[0]?.model.safety).toEqual(expect.objectContaining({ switchesProvider: true, modelTurn: false, networkCall: false, printsSecrets: false }));

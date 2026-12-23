@@ -263,6 +263,19 @@ The default idle limit is `packages/core/src/models.ts:303`, applied to each cal
 
 </details>
 
+## The connection dropped before the answer was complete
+
+**What you see.** In `omega chat`, part of an answer, then `The connection dropped before the answer was complete.`
+
+**Why.** The connection broke off inside the answer. The shown part is kept in the session.
+
+- **In the full screen** the chat first asks once more, and the new answer takes the place of the half one. If that one is cut too, the longer part stays. It does not ask again with `--max-retries 0`, nor on Anthropic while its own [web tools](../../integrations/models/anthropic.md) are on.
+- **In line mode and with `--json`** it never asks again, because printed text cannot be taken back.
+
+**Fix.** Type `continue` to go on from the part that arrived, or `/retry` to ask again. A one-shot run exits 1 and prints the command that goes on; its `--json` record has the cause `connection-dropped`.
+
+**Related:** [Chat](../../chat/index.md)
+
 <a id="typeerror-fetch-failed"></a>
 
 ## Could not reach `<host>`

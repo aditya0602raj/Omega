@@ -28,11 +28,10 @@ import {
   type ResolveVertexChatBackendOptions,
   type VertexChatBackendResolution,
 } from "../vertex-backend.js";
+import { resolveBedrockModel } from "../bedrock-model-switch.js";
 import { loadChatConfig } from "../config.js";
 import { createGatewayChatProvider, resolveGatewayModelId } from "../gateway-billed-cost.js";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../../gateway-auth-store.js";
-import { coreRouteProvider } from "../../run-spec-file.js";
-import { overlayBackendUnavailable } from "../../connect/model-registry-providers.js";
 import type { ManagedLoginMethod } from "../managed-settings.js";
 
 export interface TuiResolvedProviderRebind {
@@ -54,6 +53,8 @@ export interface ResolveTuiConnectProviderRebindOptions {
   readonly workspaceRoot?: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly fetch?: typeof fetch;
+  /** The session's `--max-retries`, for a route that retries by itself (Bedrock). */
+  readonly maxRetries?: number | undefined;
   readonly readCustomProviders?: (path: string) => string;
   readonly resolveBackend?: (options: ResolveConnectBackendOptions) => Promise<ConnectBackendResolution>;
   readonly resolveCustomBackend?: (options: ResolveCustomProviderBackendOptions) => Promise<CustomProviderBackendResolution>;
@@ -285,32 +286,18 @@ export async function resolveTuiProviderRebind(
     ...(options.readCustomProviders !== undefined ? { read: options.readCustomProviders } : {}),
   });
   if (!resolved.ok) {
-    const normalizedVendor = options.vendor.trim().toLowerCase();
+    if (options.vendor.trim().toLowerCase() !== "bedrock") return { ok: false, reason: resolved.reason };
+    // No custom provider of that name answered: the built-in Bedrock, as a launch with --backend bedrock finds it.
     const env = options.env ?? process.env;
-    const unusedOverlay =
-      normalizedVendor === "bedrock" && overlayBackendUnavailable(normalizedVendor, env) === resolved.reason;
-    if (
-      normalizedVendor === "bedrock" &&
-      (unusedOverlay || resolved.reason.startsWith("unknown custom provider:"))
-    ) {
-      const core = coreRouteProvider(normalizedVendor, options.model, env, {
-        ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
-      });
-      if ("provider" in core) {
-        return {
-          ok: true,
-          rebind: {
-            vendor: normalizedVendor,
-            model: options.model,
-            providerId: core.provider.id,
-            provider: core.provider,
-            source: "builtin",
-          },
-        };
-      }
-      return { ok: false, reason: core.reason };
-    }
-    return { ok: false, reason: resolved.reason };
+    const bedrock = await resolveBedrockModel({
+      model: options.model,
+      io: { env, ...(options.fetch !== undefined ? { fetch: options.fetch } : {}) },
+      ...(options.workspaceRoot !== undefined ? { config: loadChatConfig(options.workspaceRoot, env) } : {}),
+      ...(options.maxRetries !== undefined ? { args: ["--max-retries", String(options.maxRetries)] } : {}),
+    });
+    if (!bedrock.ok) return bedrock;
+    const { model, provider } = bedrock;
+    return { ok: true, rebind: { vendor: "bedrock", model, providerId: provider.id, provider, source: "builtin" } };
   }
   return {
     ok: true,

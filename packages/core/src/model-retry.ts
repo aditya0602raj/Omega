@@ -485,7 +485,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map) => createRetryingModelProvider(map(inner), options),
     async generate(request: ModelRequest): Promise<ModelResponse> {
       const callerRequest = request; request = maskModelRequestForProvider(request); let lastErr: unknown; const truncationScope = createTruncationDispatchScope(); try {
-      let remaining = totalRetryBudgetMs; const gatewayCall: GatewayErrorCall = { resends: 0, run: gatewayErrorResendRun() }; const connectionCall: ConnectionCall = { resends: 0 };
+      const maxRetries = modelCallRetriesLeft(policy.maxRetries); let remaining = totalRetryBudgetMs; const gatewayCall: GatewayErrorCall = { resends: 0, run: gatewayErrorResendRun() }; const connectionCall: ConnectionCall = { resends: 0 };
       let stallRetried = false;
       for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
         throwIfRequestAborted(request.signal); if (attempt > 0 || stallRetried) request = refreshProviderRequestMask(request);
@@ -535,7 +535,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     const innerStream = inner.stream;
     const retryingStream = async function* (request: ModelRequest): AsyncIterable<ModelStreamEvent> {
       const callerRequest = request; request = maskModelRequestForProvider(request); let lastErr: unknown; const truncationScope = createTruncationDispatchScope(); try {
-      const cutChain = streamCutResendChain();
+      const maxRetries = modelCallRetriesLeft(policy.maxRetries); const cutChain = streamCutResendChain();
       const cutRun = streamCutResendRun(); const gatewayCall: GatewayErrorCall = { resends: 0, run: gatewayErrorResendRun() }; const connectionCall: ConnectionCall = { resends: 0 };
       const cutCap = Math.min(STREAM_CUT_RESENDS_PER_CALL, maxRetries);
       let remaining = totalRetryBudgetMs;
@@ -1372,3 +1372,4 @@ import { carryModelProviderDefaults } from "./provider-defaults-report.js";
  * dead time; the jitter keeps concurrent runs that lost their sockets at once from resending in the same millisecond.
  */
 const RESET_FIRST_RESEND_JITTER_MS = 50;
+import { modelCallRetriesLeft } from "./model-call-resends.js";

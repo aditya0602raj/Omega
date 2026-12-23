@@ -559,7 +559,7 @@ export function createChatSlashComposition(
     },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
-
+  const onBuiltInBedrock = (): boolean => io.provider === undefined && chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")) === "bedrock" && isBuiltInBedrockProvider({ id: input.getActiveProviderId() });
   const modelSlashCommands = createModelSlashCommands<ChatSlashContext>({
     io: io,
     json: input.json,
@@ -568,18 +568,18 @@ export function createChatSlashComposition(
     getProviderId: input.getActiveProviderId,
     getContextWindow: () => modelContextWindow(input.getProvider?.() ?? input.provider),
     getBackend: () => liveRouteBackend() ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
-    isSwitchable: () => input.switchModel !== undefined || input.chatVendor !== undefined,
+    isSwitchable: () => input.switchModel !== undefined || input.chatVendor !== undefined || onBuiltInBedrock(),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     switchModel: async (target): Promise<ChatModelSwitchResult> => {
       if (input.switchModel !== undefined) return await input.switchModel(target);
-      if (input.chatVendor === undefined) {
+      if (input.chatVendor === undefined && !onBuiltInBedrock()) {
         return { ok: false, reason: "This chat process was not started with a Connect backend." };
       }
-      const switched = permittedBackend(await resolveConnectBackend({
+      const switched = permittedBackend(input.chatVendor === undefined ? await resolveTypedBedrockModel({ model: target, io, config: input.config, args: input.cfgArgs }) : await resolveConnectBackend({
         vendor: input.chatVendor,
         model: target,
         ...(io.env !== undefined ? { env: io.env } : {}), ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
-      }), io.env ?? process.env, input.chatVendor);
+      }), io.env ?? process.env, input.chatVendor ?? "bedrock");
       if (!switched.ok) {
         return { ok: false, reason: switched.reason };
       }
@@ -598,7 +598,7 @@ export function createChatSlashComposition(
           : undefined,
       );
       input.setAgent(nextAgent);
-      return { ok: true, model: input.getModel(), providerId: input.getActiveProviderId() };
+      return { ok: true, model: input.getModel(), providerId: input.getActiveProviderId(), ...saveSwitchedModel(input.workspaceRoot, valueAfter(input.cfgArgs, "--backend"), input.getModel()) };
     }
   });
 
@@ -2872,3 +2872,7 @@ function isCompactionStop(error: unknown, signal: AbortSignal | undefined): bool
   return signal?.aborted === true || isHeldSecretAdmissionRefused()
     || error instanceof OmegaSpendBudgetExceededError || findChatHardBudgetExceededError(error) !== undefined;
 }
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { isBuiltInBedrockProvider } from "./bedrock-backend.js";
+import { resolveTypedBedrockModel } from "./bedrock-model-switch.js";
+import { saveSwitchedModel } from "./model-switch-save.js";

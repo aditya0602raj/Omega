@@ -35,7 +35,6 @@ import {
   createProvenanceStampingMemoryStore,
   createRetryingModelProvider,
   resolveModelTransportRetryPolicy,
-  withRefusedRetry,
   failureMemoryFromToolResult,
   persistAutomaticConversationMemoryRecord,
   recordOperationalLesson,
@@ -82,6 +81,7 @@ import {
   type SocietyTreeStreamEvent,
   withModelProviderOperationDeadline
 } from "@omega/core";
+import { chatModelRetryOptions } from "../chat-model-retry.js";
 import { chatRequestedModel, resolveChatStartupRuntime, type ChatRequestedModel } from "../startup-runtime.js";
 import {
   createChatToolRuntime,
@@ -5164,7 +5164,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // flushes it back to the composer. Pure state machine (see steer-delivery.ts) — this file only
   // drives the register/deliver/flush lifecycle at the runtime-loop io seam.
   const steerRegistry = createSteerRegistry();
-  let turnAcc = "";
+  let turnAcc = ""; let withdrawnCutAnswer: WithdrawnCutAnswer | undefined;
   // For the opt-in turn-timing sample: when this turn's first answer text streamed, and the run time
   // of its settled tools (approval waits excluded).
   let turnFirstStreamAtMs: number | undefined;
@@ -5880,10 +5880,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // SC-004 — include `gateway` whenever an OpenAI-compatible gateway endpoint is configured or active so
   // `/model <id>`, `/model gateway/<id>`, and `/model gateway <id>` can switch models in-session.
   let claudeCodeAuthProbed: ClaudeCodeAuthStatus | undefined;
-
+  const bedrockRow = createBedrockModelRow(() => ({ vendor: activeProvider, providerId: activeProviderId, model }));
   const modelOptions = (): readonly TuiModelOption[] => {
     const effectiveEnv = options.io.env ?? process.env;
-    const base = withProbedLocalServers(detectAllProviderOptions(effectiveEnv));
+    const found = withProbedLocalServers(detectAllProviderOptions(effectiveEnv)), base = [...found, ...bedrockRow(found)];
     const gatewayConfigured =
       activeProvider === "gateway" ||
       activeProviderId === "gateway" ||
@@ -6037,12 +6037,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       };
     }
     const retrying = retrySocietyCalls(
-      providerRetryMaxRetries === 0
-        ? fresh
-        : createRetryingModelProvider(
+      // With `--max-retries 0` too: this layer then sends nothing again, and its errors are final to the
+      // runtime's own retry, which would send the request three more times.
+          createRetryingModelProvider(
             fresh,
-            withRefusedRetry({
-              ...providerTransportRetryPolicy, resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {},
+            chatModelRetryOptions({
+              ...providerTransportRetryPolicy,
               // A transport retry (a 429 backoff, a refused connection) used to be silent: the HUD showed
               // the same shimmer for the whole backoff. It is named ("↻ reconnecting …", never the
               // whole-turn "↻ retrying") and taken down when the backoff ends — foreground turn only.
@@ -6241,7 +6241,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       workspaceRoot: options.workspaceRoot,
       env: options.io.env ?? process.env,
       cwd: options.workspaceRoot,
-      ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
+      ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}), maxRetries: providerRetryMaxRetries,
     });
     if (!resolved.ok) {
       return { ok: false, reason: resolved.reason };
@@ -6602,7 +6602,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         routeWitnessBackend = rt.requestedBackend ?? activeBackend;
         activeProvider = injectedProvider ? rt.provider.id : rt.chatVendor ?? activeBackend;
         activeCredentialVendor = injectedProvider ? "echo" : (rt.chatVendor ?? rt.resolvedCredentialVendor ?? activeBackend);
-        activeProviderSource = !injectedProvider && rt.chatVendor !== undefined ? "connect" : "other";
+        activeProviderSource = !injectedProvider && rt.chatVendor !== undefined ? "connect" : "other"; if (activeProvider === "bedrock") h.onModelOptions(modelOptions()); // the first list was made before the route was known
         const activeRouteOption = modelOptions().find(
           (option) => option.vendor.trim().toLowerCase() === activeProvider.trim().toLowerCase(),
         );
@@ -8874,7 +8874,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               workspaceRoot: options.workspaceRoot,
               env: options.io.env ?? process.env,
               cwd: options.workspaceRoot,
-              ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
+              ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}), maxRetries: providerRetryMaxRetries,
             });
             if (!resolved.ok) return { refused: resolved.reason };
             // models.json (a user's or a trusted project's) names this model, so the managed policy decides as for /model.
@@ -9464,6 +9464,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               } else if (event.kind === "model.stream.retracted") {
                 const retractionReason = streamRetractionReason(event.metadata);
                 if (retractionReason === STREAM_CUT_AFTER_OUTPUT_REASON) {
+                  const beforeCut = turnAcc;
                   // The runtime sends the cut call once more: the cut attempt's text (provisional or not) leaves the
                   // live region and the accumulator, so the resend replaces it instead of following it.
                   const withdrawal = withdrawRetractedStreamDraft(
@@ -9480,6 +9481,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     );
                   }
                   if (withdrawal !== undefined) {
+                    if (!candidateResolutionStreamBoundaryActive) withdrawnCutAnswer = { from: turnAcc.length, text: beforeCut.slice(turnAcc.length) };
                     const retry = typeof event.metadata?.retry === "number" ? event.metadata.retry : 1;
                     const maxRetries = typeof event.metadata?.maxRetries === "number" ? event.metadata.maxRetries : 1;
                     h.onStatus?.({ statusLabel: `↻ reconnecting ${retry}/${maxRetries} — replacing the cut-off reply` });
@@ -9504,7 +9506,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   const phrase = reasoningStatusPhrase(turnReasoning);
                   if (phrase.length > 0) { h.onStatus?.({ statusLabel: phrase }); }
                 } else if (thought.length > 0) { h.onStreamHeld?.(thought.length); }
-              } else if (event.kind === "model.stream.raw") { h.onStreamHeld?.(0); /* a provider chunk with nothing to show (Chat Completions reasoning is kept, not streamed) still proves the stream is alive */ } else if (event.kind === "model.stream.completed") {
+              } else if (event.kind === "model.stream.raw") { h.onStreamHeld?.(0); /* a provider chunk with nothing to show (Chat Completions reasoning is kept, not streamed) still proves the stream is alive */ } else if (event.kind === "model.stream.completed") { withdrawnCutAnswer = undefined;
                 // Per-call usage includes internal tool traffic that transcript character counts
                 // cannot see, so it is the authoritative in-flight context floor.
                 const promptTokens = (event as { response?: { usage?: { inputTokens?: number } } }).response?.usage?.inputTokens;
@@ -10429,7 +10431,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       turnFirstStreamAtMs = undefined;
       turnToolTimeMs = 0;
       refreshSleepInhibitor(); // W4-09 — hold the machine awake for the duration of this turn
-      turnAcc = "";
+      turnAcc = ""; withdrawnCutAnswer = undefined;
       candidateResolutionStreamBoundaryActive = false;
       candidateResolutionStreamTail = "";
       candidateResolutionStreamHidden = false;
@@ -11969,7 +11971,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               activeEpoch: ownsTurn(),
               userAborted: signal.aborted,
             });
-            if (!deadlineRecovery && !settledToolRecovery) throw error;
+            if (turnMaxRetries === 0 || (!deadlineRecovery && !settledToolRecovery)) throw error; // `--max-retries 0`: nothing is asked again
             if (deadlineRecovery) suppressAutomaticContinuations = true;
 
             let recoveryError: unknown = error;
@@ -13683,6 +13685,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         } catch (err) {
           turnError = err; // W1-04 — the settle hook below notifies "turn failed" instead of "done"
           lastProviderUsageStatus = providerUsageStatusFromError(err);
+          // The request that replaced a cut answer failed too: the longer of the two parts goes back on screen and is kept.
+          const restored = turnAnswerCommitted || candidateResolutionStreamBoundaryActive || uiSettledLen > (withdrawnCutAnswer?.from ?? 0) ? undefined : restoreCutAnswer(turnAcc, withdrawnCutAnswer);
+          if (restored !== undefined && !signal.aborted && ownsTurn()) {
+            const shorterShown = turnAcc.length > withdrawnCutAnswer!.from;
+            if (shorterShown) h.onMessage({ id: `stream-restored-${createIdentifierSuffix()}`, role: "system", text: "The answer was cut again; the longer part of the two is shown.", liveStream: "discard" });
+            h.onStreamDelta(restored.slice(shorterShown ? uiSettledLen : turnAcc.length));
+            turnAcc = restored;
+          }
           const disposition = turnFailureDisposition({
             error: err,
             streamedText: turnAcc,
@@ -13769,7 +13779,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
             const failureCardText = controllerHeldAdmissionRefusal()?.message
               ?? hostOriginatedTurnFailureCard(err)
-              ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries });
+              ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries }, disposition.salvagedReply.length > 0);
             h.onMessage({ id: `sys-${history.length}`, role: "system", text: failureCardText, liveStream: disposition.liveStream });
             // Reserve this turn's position before the async redaction finishes. The same object is
             // later upgraded to the bounded failure card, so a successor cannot checkpoint a
@@ -14927,7 +14937,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           workspaceRoot: options.workspaceRoot,
           env: options.io.env ?? process.env,
           cwd: options.workspaceRoot,
-          ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
+          ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}), maxRetries: providerRetryMaxRetries,
         });
         if (!resolved.ok) {
           return { ok: false, reason: /\bmanaged (?:model )?policy\b|\bmanaged settings\b/i.test(resolved.reason) ? resolved.reason : safeTuiError("TUI-PROVIDER-002", "Provider setup") };
@@ -16460,3 +16470,5 @@ function managedCredentialRebindRefusal(
   });
   return loginCheck.allowed ? undefined : loginCheck.reason;
 }
+import { createBedrockModelRow } from "../bedrock-backend.js";
+import { restoreCutAnswer, type WithdrawnCutAnswer } from "../cut-answer.js";

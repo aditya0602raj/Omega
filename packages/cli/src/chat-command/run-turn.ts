@@ -63,13 +63,13 @@ export interface ChatCommandTurnRuntimeInput {
   readonly activity: ChatActiveTurnActivity;
   readonly io: ChatCommandIo;
   readonly json: boolean;
-  readonly eventStream?: Pick<ReturnType<typeof import("../event-stream.js").createEventStream>, "beginAttempt" | "trace" | "model" | "close">;
+  readonly eventStream?: Pick<ReturnType<typeof import("../event-stream.js").createEventStream>, "beginAttempt" | "retried" | "trace" | "model" | "close">;
   /** Keep masked tool-call arguments on the turn record (default true). */
   readonly recordToolArguments?: boolean;
   readonly turnRich: boolean;
   readonly turnLiveStream: boolean;
   readonly verboseTools: boolean;
-  readonly maxRetries: number;
+  readonly maxRetries: number; readonly resends?: Pick<TurnResends, "listen">;
   /** Opt-in post-budget window for trace-free transient provider failures. */
   readonly retryWindowMs?: number;
   /** Injectable clock for deterministic retry-window fixtures. */
@@ -129,13 +129,13 @@ export async function runChatCommandTurnRuntime(
     let foregroundRunId: string | undefined;
     if (!input.json) input.activity.set({ phase: "thinking", attempt });
 
-    let activeAttempt = true;
+    let activeAttempt = true; const resends = trackResends(input, attempt);
     input.eventStream?.beginAttempt(attempt);
     try {
       output = await input.run({
         signal: input.controller.signal,
         onTraceEvent: (event) => {
-          if (!activeAttempt) return;
+          if (!activeAttempt) return; if (event.kind === "model.requested") resends.newRequest();
           if (input.eventStream !== undefined) {
             if (event.kind === "run.started") foregroundRunId ??= event.runId;
             input.eventStream.trace(event);
@@ -267,17 +267,18 @@ export async function runChatCommandTurnRuntime(
       runError = error;
     } finally {
       // Each retry is a fresh runtime run; keep the logical stream, not the old detail subscription.
-      activeAttempt = false;
+      activeAttempt = false; resends.stop();
       input.eventStream?.close();
     }
 
     if (input.controller.signal.aborted) {
+      if (resends.waiting() && input.eventStream === undefined && streamed.length === 0 && toolCalls.length === 0) clearAttemptRecord();
       break;
     }
     const transientFailure = runError !== undefined && isTransientChatError(runError);
     const retryWindowFailure = runError !== undefined && isTransientChatErrorForRetryWindow(runError);
     const traceFreeFailure = streamed.length === 0 && completedContent.length === 0 && toolCalls.length === 0;
-    const withinNormalBudget = transientFailure && attempt <= input.maxRetries;
+    const withinNormalBudget = transientFailure && traceFreeFailure && attempt <= input.maxRetries;
     const withinRetryWindow = retryWindowFailure
       && traceFreeFailure
       && retryWindowMs > 0
@@ -328,7 +329,7 @@ export async function runChatCommandTurnRuntime(
       });
       continue;
     }
-    break;
+    attempt += runError === undefined ? resends.inTurn() : resends.ofRequest(); break;
   }
 
   return {
@@ -348,3 +349,37 @@ import { maskCaughtErrorText } from "../environment-variable-name.js";
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutForDisplay } from "../display-cut.js";
+/**
+ * Shows the resends the retry wrapper makes inside one run, as the turn loop shows its own, and counts them: a turn that
+ * worked tells how often it had to send again in all, a failed one how often its last request was sent.
+ */
+function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number) {
+  let ofRequest = 0;
+  let inTurn = 0;
+  let waiting = false;
+  const stop = input.resends?.listen({
+    waiting(retry, error) {
+      waiting = true;
+      ofRequest = retry;
+      input.activity.stop();
+      const detail = cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 60);
+      if (!input.json) writeOut(input.io, `\n  ↻ transient error (${detail}); retrying ${retry}/${input.maxRetries}…\n  `);
+      input.activity.set({ phase: "retrying", attempt: attempt + retry, detail });
+    },
+    resumed(retry) {
+      waiting = false;
+      inTurn += 1;
+      input.eventStream?.retried(attempt + retry);
+      input.activity.set({ phase: "waiting", attempt: attempt + retry });
+    },
+  });
+  return {
+    newRequest: () => { ofRequest = 0; },
+    ofRequest: () => ofRequest,
+    inTurn: () => inTurn,
+    /** True while a request waits to be sent again. */
+    waiting: () => waiting,
+    stop: () => stop?.(),
+  };
+}
+import type { TurnResends } from "../chat/chat-model-retry.js";

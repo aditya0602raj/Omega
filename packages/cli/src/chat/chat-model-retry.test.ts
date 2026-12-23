@@ -1,0 +1,439 @@
+/**
+ * What a chat sends again when a model call fails, counted in requests that would leave the machine: line mode, `--json`
+ * and the full-screen controller, on Bedrock, OpenRouter and Anthropic, each over a stand-in for that provider's stream.
+ * The process is hardened as `omega` hardens itself: errors read differently there, and a retry that works in a plain
+ * process can stay away in the real command.
+ */
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  encodeAwsEventStreamMessage,
+  hardenIntrinsics,
+  InMemoryMemoryStore,
+  InMemoryTraceSink,
+  OmegaRuntime,
+  ProviderRegistry,
+} from "@omega/core";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { resolveBackendProvider } from "../backend-provider.js";
+import { chatCommand } from "../chat-command.js";
+import { createLiveTuiController } from "./tui/live-controller.js";
+import type { ChatTuiController, TuiEventHandlers } from "./tui/types.js";
+
+const PART = "Part of an answer";
+const WHOLE = "All of it.";
+const MORE = " and more of it";
+type Point = "headers" | "start" | "text" | "more text";
+/**
+ * One reply: a status; the whole answer; or a stream that ends cleanly (`end`), by a dropped connection (`drop`) or by
+ * going silent (`stall`) after the named point.
+ */
+type Reply = 500 | 503 | "whole" | `${"end" | "drop" | "stall"} after ${Point}`;
+type Frames = Record<"start" | "stop", readonly Uint8Array[]> & { text(text: string): Uint8Array };
+
+const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
+const aws = (type: string, payload: object): Uint8Array =>
+  encodeAwsEventStreamMessage({
+    headers: { ":message-type": "event", ":event-type": type },
+    payload: JSON.stringify(payload),
+  });
+const sse = (payload: Record<string, unknown> & { type?: string }): Uint8Array =>
+  utf8(
+    `${payload.type === undefined ? "" : `event: ${payload.type}\n`}data: ${JSON.stringify(payload)}\n\n`,
+  );
+const chunk = (delta: object, finish: string | null = null): Uint8Array =>
+  sse({
+    id: "c",
+    object: "chat.completion.chunk",
+    choices: [{ index: 0, delta, finish_reason: finish }],
+  });
+
+interface Vendor {
+  readonly args: readonly string[];
+  readonly key: string;
+  readonly host: string;
+  readonly contentType: string;
+  readonly frames: Frames;
+}
+const VENDORS: Record<"bedrock" | "openrouter" | "anthropic", Vendor> = {
+  bedrock: {
+    args: ["--backend", "bedrock", "--model", "us.anthropic.claude-sonnet-4-5-20250929-v1:0"],
+    key: "AWS_BEARER_TOKEN_BEDROCK",
+    host: "bedrock-runtime.us-east-1.amazonaws.com",
+    contentType: "application/vnd.amazon.eventstream",
+    frames: {
+      start: [aws("messageStart", { role: "assistant" })],
+      text: (text) => aws("contentBlockDelta", { contentBlockIndex: 0, delta: { text } }),
+      stop: [
+        aws("messageStop", { stopReason: "end_turn" }),
+        aws("metadata", { usage: { inputTokens: 5, outputTokens: 5, totalTokens: 10 } }),
+      ],
+    },
+  },
+  openrouter: {
+    args: ["--backend", "openrouter", "--model", "openai/gpt-4o-mini"],
+    key: "OPENROUTER_API_KEY",
+    host: "openrouter.ai",
+    contentType: "text/event-stream",
+    frames: {
+      start: [chunk({ role: "assistant", content: "" })],
+      text: (content) => chunk({ content }),
+      stop: [chunk({}, "stop"), utf8("data: [DONE]\n\n")],
+    },
+  },
+  anthropic: {
+    args: ["--backend", "anthropic", "--model", "claude-sonnet-4-5-20250929"],
+    key: "ANTHROPIC_API_KEY",
+    host: "api.anthropic.com",
+    contentType: "text/event-stream",
+    frames: {
+      start: [
+        sse({
+          type: "message_start",
+          message: {
+            id: "m",
+            type: "message",
+            role: "assistant",
+            model: "claude",
+            content: [],
+            usage: { input_tokens: 5, output_tokens: 1 },
+          },
+        }),
+        sse({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }),
+      ],
+      text: (text) =>
+        sse({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text } }),
+      stop: [
+        sse({ type: "content_block_stop", index: 0 }),
+        sse({
+          type: "message_delta",
+          delta: { stop_reason: "end_turn" },
+          usage: { output_tokens: 5 },
+        }),
+        sse({ type: "message_stop" }),
+      ],
+    },
+  },
+};
+type VendorName = keyof typeof VENDORS;
+const VENDOR_NAMES = Object.keys(VENDORS) as VendorName[];
+
+function respond(vendor: Vendor, reply: Reply, signal: AbortSignal | null | undefined): Response {
+  if (typeof reply === "number") {
+    const body = { message: "refused", error: { type: "api_error", message: "refused" } };
+    return Response.json(body, { status: reply });
+  }
+  const { start, text, stop } = vendor.frames;
+  const pending =
+    reply === "whole"
+      ? [...start, text(WHOLE), ...stop]
+      : reply.endsWith("headers")
+        ? []
+        : reply.endsWith("start")
+          ? [...start]
+          : [...start, text(PART), ...(reply.endsWith("more text") ? [text(MORE)] : [])];
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const next = pending.shift();
+      if (next !== undefined) return controller.enqueue(next);
+      if (reply.startsWith("stall"))
+        await new Promise((_, reject) =>
+          signal?.addEventListener("abort", () => reject(signal.reason as Error), { once: true }),
+        );
+      if (!reply.startsWith("drop")) return controller.close();
+      const cause = Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" });
+      controller.error(new TypeError("terminated", { cause }));
+    },
+  });
+  return new Response(body, { headers: { "content-type": vendor.contentType } });
+}
+
+const roots: string[] = [];
+const controllers: ChatTuiController[] = [];
+beforeAll(() => void hardenIntrinsics());
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  for (const controller of controllers.splice(0)) {
+    if (controller.shutdown !== undefined) await controller.shutdown();
+    else controller.stop();
+  }
+  for (const root of roots.splice(0))
+    rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
+});
+
+/** A project and a home of its own, and a provider that gives `replies` in turn (the last one from then on). */
+function world(name: VendorName, replies: readonly Reply[]) {
+  const vendor = VENDORS[name];
+  const root = mkdtempSync(path.join(os.tmpdir(), "omega-chat-resend-"));
+  roots.push(root);
+  const workspace = path.join(root, "ws");
+  const home = path.join(root, "home");
+  mkdirSync(workspace);
+  mkdirSync(home);
+  execFileSync("git", ["-C", workspace, "init", "--quiet"], { stdio: "ignore" });
+  vi.stubEnv("OMEGA_HOME", home);
+  vi.stubEnv("OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS", "400");
+  vi.stubEnv("OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS", "400");
+  const env = {
+    PATH: process.env.PATH,
+    HOME: root,
+    OMEGA_HOME: home,
+    [vendor.key]: ["stand", "in", "key"].join("-"),
+    AWS_REGION: "us-east-1",
+    OMEGA_TELEMETRY: "0",
+    OMEGA_MODELS_DEV_REFRESH: "0",
+    OMEGA_NO_UPDATE_CHECK: "1",
+  } as NodeJS.ProcessEnv;
+  let sent = 0;
+  let lastBody = "";
+  const fetchStub = (async (target: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(target instanceof Request ? target.url : String(target));
+    if (url.host !== vendor.host || typeof init?.body !== "string")
+      return Response.json({ data: [] });
+    sent += 1;
+    lastBody = init.body;
+    return respond(vendor, replies[Math.min(sent, replies.length) - 1]!, init.signal);
+  }) as typeof fetch;
+  vi.stubGlobal("fetch", fetchStub);
+  /** Line mode: a one-shot run, or a session that reads `typed`. */
+  const line = async (args: readonly string[], typed?: readonly string[]) => {
+    let out = "";
+    async function* stdin() {
+      yield* typed ?? [];
+    }
+    const code = await chatCommand(
+      [
+        ...(typed === undefined ? ["hello"] : []),
+        ...vendor.args,
+        ...args,
+        "--no-tui",
+        "--no-onboarding",
+        "--lean",
+      ],
+      {
+        stdout: { write: (text: string) => ((out += text), true) },
+        ...(typed !== undefined ? { stdin: stdin() } : {}),
+        isTty: false,
+        workspace,
+        fetch: fetchStub,
+        sleep: async () => {},
+        env,
+      },
+    );
+    return { code, out };
+  };
+  const fullScreen = async (args: readonly string[]) => {
+    const messages: string[] = [];
+    let live = "";
+    let busy = false;
+    const handlers: TuiEventHandlers = {
+      // As the screen does it (tui/state.ts): a message leaves the streamed text, settles it above itself or drops it.
+      onMessage: (message) => {
+        const effect = message.liveStream ?? (message.role === "assistant" ? "discard" : "keep");
+        if (effect === "fold" && live.trim().length > 0) messages.push(live);
+        if (effect !== "keep") live = "";
+        messages.push(message.text);
+      },
+      onStreamDelta: (text) => void (live += text),
+      onStreamEnd: () => {},
+      onTool: () => {},
+      onThinking: () => {},
+      onStatus: (status) => {
+        if (status.busy !== undefined) busy = status.busy;
+      },
+      onApproval: () => {},
+      onModelOptions: () => {},
+      onSocietyTree: () => {},
+      onExit: () => {},
+    };
+    const controller = createLiveTuiController({
+      io: { memory: new InMemoryMemoryStore(), workspace, fetch: fetchStub, env },
+      args: [...vendor.args, ...args, "--no-society-auto", "--lean"],
+      workspaceRoot: workspace,
+    });
+    controllers.push(controller);
+    await controller.start(handlers);
+    controller.submit("hello");
+    await vi.waitFor(() => expect(busy).toBe(true), { timeout: 10_000 });
+    await vi.waitFor(() => expect(busy).toBe(false), { timeout: 40_000 });
+    return { code: 0, out: messages.join("\n") };
+  };
+  /** One run of an agent on the provider `omega run` and the other commands with `--backend` resolve. */
+  const command = async (args: readonly string[]) => {
+    for (const [name, value] of Object.entries(env))
+      if (value !== undefined) vi.stubEnv(name, value);
+    const resolved = await resolveBackendProvider([...vendor.args, ...args], env);
+    if (!resolved.ok) throw new Error(resolved.message);
+    const { provider } = resolved;
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      memory: new InMemoryMemoryStore(),
+      trace: new InMemoryTraceSink(),
+    });
+    const agent = { id: "one-run", name: "One run", instructions: "Answer.", model: provider.id };
+    return await runtime.run(agent, { input: "hello" });
+  };
+  return { line, fullScreen, command, sent: () => sent, lastBody: () => lastBody };
+}
+const LINE_SURFACES = {
+  "line mode": (chat: ReturnType<typeof world>, args: readonly string[]) => chat.line(args),
+  "--json": (chat: ReturnType<typeof world>, args: readonly string[]) =>
+    chat.line([...args, "--json"]),
+};
+const times = (text: string, part: string): number => text.split(part).length - 1;
+
+describe("line mode and --json, once text was printed", { timeout: 60_000 }, () => {
+  for (const vendor of VENDOR_NAMES)
+    for (const [surface, ask] of Object.entries(LINE_SURFACES))
+      for (const reply of ["end after text", "drop after text", "stall after text"] as const)
+        it(`${vendor}, ${surface}: ${reply} is sent once, with any --max-retries`, async () => {
+          for (const args of [[], ["--max-retries", "0"], ["--max-retries", "2"]]) {
+            const chat = world(vendor, [reply, "whole"]);
+            const { code, out } = await ask(chat, args);
+            expect(chat.sent(), args.join(" ")).toBe(1);
+            expect(code).toBe(1);
+            expect(out).not.toContain(WHOLE);
+            if (surface === "line mode") expect(times(out, PART)).toBe(1);
+          }
+        });
+});
+
+const BEFORE_TEXT = [503, "end after headers", "end after start", "drop after start"] as const;
+describe("--max-retries is the most one request is sent again", { timeout: 60_000 }, () => {
+  for (const vendor of VENDOR_NAMES)
+    for (const [surface, ask] of Object.entries(LINE_SURFACES))
+      for (const reply of [500, ...BEFORE_TEXT] as const)
+        it(`${vendor}, ${surface}: ${reply}`, async () => {
+          for (const retries of [0, 1, 2]) {
+            const chat = world(vendor, [reply]);
+            const { code } = await ask(chat, ["--max-retries", String(retries)]);
+            expect(chat.sent(), `--max-retries ${retries}`).toBe(retries + 1);
+            expect(code).toBe(1);
+          }
+          const unset = world(vendor, [reply, reply, reply, "whole"]);
+          expect((await ask(unset, [])).out).toContain(WHOLE);
+          expect(unset.sent()).toBe(4);
+        });
+  for (const vendor of VENDOR_NAMES)
+    for (const reply of [500, ...BEFORE_TEXT] as const)
+      it(`${vendor}, full screen: ${reply}`, async () => {
+        for (const retries of [0, 1, 2]) {
+          const chat = world(vendor, [reply]);
+          await chat.fullScreen(["--max-retries", String(retries)]);
+          expect(chat.sent(), `--max-retries ${retries}`).toBe(retries + 1);
+        }
+        const recovering = world(vendor, [reply, "whole"]);
+        expect((await recovering.fullScreen([])).out).toContain(WHOLE);
+        expect(recovering.sent()).toBe(2);
+      });
+  for (const vendor of VENDOR_NAMES)
+    for (const reply of [500, ...BEFORE_TEXT] as const)
+      it(`${vendor}, a command with --backend: ${reply} is sent once with 0`, async () => {
+        const chat = world(vendor, [reply, "whole"]);
+        await expect(chat.command(["--max-retries", "0"])).rejects.toThrow();
+        expect(chat.sent()).toBe(1);
+      });
+  it("line mode shows each wait and says how often the request was sent", async () => {
+    const recovering = await world("openrouter", [500, 503, "whole"]).line([]);
+    expect(recovering.out).toMatch(/↻ transient error \(.*500.*\); retrying 1\/3…/u);
+    expect(recovering.out).toMatch(/↻ transient error \(.*503.*\); retrying 2\/3…/u);
+    expect(recovering.out).toContain("recovered after 2 retries");
+    const failing = await world("openrouter", [500]).line(["--max-retries", "1"], ["hello"]);
+    expect(failing.out).toContain("retry budget exhausted after 2/2 attempts");
+  });
+  it("--json --events writes one run.retry record for each resend", async () => {
+    const { out } = await world("openrouter", [500, 503, "whole"]).line(["--json", "--events"]);
+    const records = out
+      .trim()
+      .split("\n")
+      .map((row) => JSON.parse(row) as { type: string; attempt?: number });
+    expect(records.filter((row) => row.type === "run.retry").map((row) => row.attempt)).toEqual([
+      2, 3,
+    ]);
+    expect(records.filter((row) => row.type === "run.started")).toHaveLength(1);
+    expect(records.at(-1)).toMatchObject({ type: "run.finished", status: "completed" });
+  });
+});
+
+describe("an answer cut after some text", { timeout: 60_000 }, () => {
+  const NOTICE =
+    "Connection dropped mid-reply; the partial reply was withdrawn and is being sent again.";
+  const CARD = [
+    "Message failed: the connection dropped before the answer was complete.",
+    'The part shown above is kept. Type "continue" to go on from there, or /retry to ask again.',
+  ].join("\n");
+  /** Anthropic runs its web tools inside the answer, so a cut one is asked for again only while they are off. */
+  const cut = (vendor: VendorName, replies: readonly Reply[]) => {
+    vi.stubEnv("OMEGA_ANTHROPIC_SERVER_TOOLS", "off");
+    return world(vendor, replies);
+  };
+  it("anthropic, full screen: with its own web tools on it is sent once and the part stays", async () => {
+    const chat = world("anthropic", ["drop after text", "whole"]);
+    const { out } = await chat.fullScreen([]);
+    expect(chat.sent()).toBe(1);
+    expect(out).toContain(`${PART}\n${CARD}`);
+  });
+  for (const vendor of VENDOR_NAMES) {
+    it(`${vendor}, full screen: one new answer takes its place`, async () => {
+      const chat = cut(vendor, ["drop after text", "whole"]);
+      const { out } = await chat.fullScreen([]);
+      expect(chat.sent()).toBe(2);
+      expect(out).toContain(NOTICE);
+      expect(times(out, WHOLE)).toBe(1);
+      expect(out).not.toContain(PART);
+    });
+    it(`${vendor}, full screen: with --max-retries 0 it is sent once and the part stays`, async () => {
+      const chat = cut(vendor, ["drop after text", "whole"]);
+      const { out } = await chat.fullScreen(["--max-retries", "0"]);
+      expect(chat.sent()).toBe(1);
+      expect(out).toContain(`${PART}\n${CARD}`);
+    });
+    for (const replies of [
+      ["drop after more text", "drop after text"],
+      ["drop after text", "drop after more text"],
+    ] as const)
+      it(`${vendor}, full screen: ${replies.join(", then ")} is sent twice and the longer part stays`, async () => {
+        const chat = cut(vendor, [...replies, "whole"]);
+        const { out } = await chat.fullScreen([]);
+        expect(chat.sent()).toBe(2);
+        expect(out).toContain(`${PART}${MORE}\n${CARD}`);
+        expect(times(out, PART)).toBe(1);
+      });
+    it(`${vendor}, full screen: the part comes back when the new request is refused`, async () => {
+      const chat = cut(vendor, ["drop after text", 500]);
+      const { out } = await chat.fullScreen(["--max-retries", "1"]);
+      expect(chat.sent()).toBe(2);
+      expect(times(out, PART)).toBe(1);
+      expect(out).toContain("Message failed");
+    });
+    it(`${vendor}, line mode: says that the connection dropped and how to go on`, async () => {
+      const oneShot = await world(vendor, ["drop after text"]).line([]);
+      expect(oneShot.code).toBe(1);
+      expect(oneShot.out).toContain("The connection dropped before the answer was complete.");
+      expect(oneShot.out).toMatch(
+        /Next: To go on from the part that arrived, run `omega chat --session \S+ .*"continue"`/u,
+      );
+      const session = await world(vendor, ["drop after text"]).line([], ["hello\n", "/exit\n"]);
+      const said = session.out.replace(/\s+/gu, " ");
+      expect(said).toContain("The connection dropped before the answer was complete.");
+      expect(said).toContain('Type "continue" to go on from there, or /retry to ask again.');
+      const { out } = await world(vendor, ["drop after text"]).line(["--json"]);
+      expect(out).toContain('"kind":"connection-dropped"');
+    });
+  }
+  it("full screen: a cut before any text says so too, and how to ask again", async () => {
+    const chat = world("openrouter", ["end after start"]);
+    const { out } = await chat.fullScreen(["--max-retries", "0"]);
+    expect(chat.sent()).toBe(1);
+    expect(out).toContain(`${CARD.split("\n")[0]}\nUse /retry to ask again.`);
+  });
+  it("the next message of a session goes out with the part that was kept", async () => {
+    const chat = world("openrouter", ["drop after text", "whole"]);
+    await chat.line([], ["hello\n", "continue\n", "/exit\n"]);
+    expect(chat.sent()).toBe(2);
+    expect(chat.lastBody()).toContain(PART);
+  });
+});

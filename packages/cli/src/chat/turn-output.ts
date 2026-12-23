@@ -83,6 +83,8 @@ export interface RenderFailedTurnOutputInput {
    * shell commands that work (one-shot-turn-failure.ts) instead of the session's /retry recovery.
    */
   readonly oneShot?: Omit<OneShotTurnFailureInput, "message">;
+  /** True when the connection dropped after part of the answer arrived; that part is kept in the session. */
+  readonly answerCut?: boolean;
 }
 
 export interface ChatTurnFailureRecovery {
@@ -169,6 +171,7 @@ export function buildTurnFailureRecovery(input: {
   readonly message: string;
   readonly attempt?: number;
   readonly maxAttempts?: number;
+  readonly answerCut?: boolean;
 }): ChatTurnFailureRecovery {
   const attempts = normalizeAttempt(input.attempt);
   const maxAttempts = normalizeMaxAttempts(input.maxAttempts, attempts);
@@ -177,7 +180,7 @@ export function buildTurnFailureRecovery(input: {
   return {
     protocol: "omega-chat-turn-failure-recovery/v0",
     status: "failed",
-    summary: "The session is still alive. Use /retry --json to preview the latest user request, or /retry to start a fresh model turn. Nothing reruns automatically.",
+    summary: input.answerCut === true ? `${CUT_ANSWER_HEADLINE} The part that arrived is kept in the session. ${CUT_ANSWER_NEXT} Nothing reruns automatically.` : "The session is still alive. Use /retry --json to preview the latest user request, or /retry to start a fresh model turn. Nothing reruns automatically.",
     failure: {
       detail: boundedFailureDetail(input.message),
       attempts,
@@ -214,7 +217,7 @@ export function buildTurnFailureRecovery(input: {
 
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
   if (input.oneShot !== undefined) {
-    const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message });
+    const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message, ...(input.answerCut === true ? { answerCut: true } : {}) });
     writeOut(input.io, input.json
       ? `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: input.message, stopReason: "failed", recovery: failure })}\n`
       : formatOneShotTurnFailure(failure));
@@ -240,7 +243,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   writeOut(input.io, [
     "",
     "  Turn failed.",
-    ...wrapReceiptLine(`  Use ${recovery.commands.previewRetry} to preview the last request.`, columns)
+    ...wrapReceiptLine(input.answerCut === true ? `  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}` : `  Use ${recovery.commands.previewRetry} to preview the last request.`, columns)
       .map((line) => style.bold(line)),
     ...secondary,
     ""
@@ -539,3 +542,4 @@ function renderSentinel(input: RenderSuccessfulTurnOutputInput): void {
     writeOut(input.io, renderSentinelCard(input.sentinelRecord, { recommendation: input.io.oneShot !== true }));
   }
 }
+import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT, CUT_ANSWER_NEXT } from "./cut-answer.js";

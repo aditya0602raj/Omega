@@ -1,9 +1,9 @@
 /**
- * A society's model calls are retried like any other model call. The line-mode chat's own loop asks again at the turn
- * level, so its provider carries no per-call retry; a society cannot ask a turn again, and a rate limit would cost it a
- * team's plan or a member's part. The chat therefore sends the calls made inside `withSocietyModelRetry` (a society
- * turn: its planning, its members and its synthesis) through a retrying copy of its provider, and every other call as
- * before. The policy is the CLI's own (`wrapCliModelRetry`): 429s and refused calls, as many times as the chat's
+ * A society's model calls are retried like any other model call. The line-mode chat's own calls are sent again a few
+ * times and the person can ask again; a society cannot, and a rate limit would cost it a team's plan or a member's
+ * part. The chat therefore sends the calls made inside `withSocietyModelRetry` (a society
+ * turn: its planning, its members and its synthesis) through a retrying copy of its provider without the chat's own
+ * retry around it, so the two counts never add up, and every other call as before. The policy is the CLI's own (`wrapCliModelRetry`): 429s and refused calls, as many times as the chat's
  * `--max-retries` or saved `maxRetries` says (six without either, never with 0), honoring Retry-After;
  * `OMEGA_MODEL_RETRY=off` turns it off. A cancel ends a wait at once.
  *
