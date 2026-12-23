@@ -194,7 +194,8 @@ describe("chat MCP bridge", () => {
 
   it("keeps the tools of a server that exits when asked for its resources", async () => {
     const clients: McpClient[] = [];
-    const { tools, diagnostics } = await loadChatMcpTools([resourceServer("exits")], {}, { onClient: (client) => clients.push(client) });
+    const home = mkdtempSync(path.join(tmpdir(), "omega-mcp-resources-"));
+    const { tools, diagnostics } = await loadChatMcpTools([resourceServer("exits")], { env: { ...process.env, OMEGA_HOME: home } }, { onClient: (client) => clients.push(client) });
     try {
       expect(diagnostics).toMatchObject([{ status: "imported" }]);
       expect(tools.map((tool) => tool.name)).toEqual(["demo_echo"]);
@@ -202,13 +203,15 @@ describe("chat MCP bridge", () => {
       await expect(tools[0]!.execute({}, undefined as never)).resolves.toBeDefined();
     } finally {
       for (const client of clients) await client.close?.();
+      rmSync(home, { recursive: true, force: true });
     }
   });
 
   it("offers the resources tool once a server announces that its empty list changed", async () => {
     const clients: McpClient[] = [];
+    const home = mkdtempSync(path.join(tmpdir(), "omega-mcp-resources-"));
     const late: ChatMcpLateTools[] = [];
-    const { tools } = await loadChatMcpTools([resourceServer("later")], {}, {
+    const { tools } = await loadChatMcpTools([resourceServer("later")], { env: { ...process.env, OMEGA_HOME: home } }, {
       onClient: (client) => clients.push(client),
       onLateTools: (added) => late.push(added)
     });
@@ -224,6 +227,7 @@ describe("chat MCP bridge", () => {
       expect(late[0]!.isCurrent()).toBe(false);
     } finally {
       for (const client of clients) await client.close?.();
+      rmSync(home, { recursive: true, force: true });
     }
   });
 

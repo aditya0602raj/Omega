@@ -101,7 +101,8 @@ const MORE = (from: number, all: number): string =>
 
 /**
  * Show `text`, then ask `question`. A text longer than the screen comes one screen at a time, and the question only
- * after the last one, so no yes counts before all of it could be read. Anything but `y` or `yes` is a No.
+ * after the last one, so no yes counts before all of it could be read. Anything but `y` or `yes` is a No. A window with no
+ * room for a row of the text above the question is not asked at all.
  */
 export async function askAfterReading(input: {
   readonly text: string;
@@ -120,7 +121,13 @@ export async function askAfterReading(input: {
       drawnRows(asked, columns),
     ),
   );
-  const height = Math.max(1, input.screen.rows - under);
+  const height = input.screen.rows - under;
+  if (height < 1) {
+    input.write(
+      `This window is too small to read what you would approve: it needs at least ${under + 1} rows at ${columns} columns. Make it larger, then run the command again.\n`,
+    );
+    return false;
+  }
   if (rows.length <= height) {
     input.write(`${rows.join("\n")}\n`);
   } else {

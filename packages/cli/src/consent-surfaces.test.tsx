@@ -318,7 +318,12 @@ const SURFACES: readonly Surface[] = [
   {
     name: "plugins add: command arguments",
     rows: true,
-    show: (arg) => pluginQuestion({ args: ["-c", arg] }),
+    // A script of several lines is shown line by line, each behind a `|`: here, on the row of its server.
+    show: async (arg) =>
+      (await pluginQuestion({ args: ["-c", arg] })).replace(
+        /\n {6}(?:program|argument \d+)(?=[:,])|\n {8}\| /gu,
+        " ",
+      ),
   },
   {
     name: "plugins list",
@@ -1314,6 +1319,7 @@ describe("the trust card in a window of any height", () => {
     const press = async (rows: number) => {
       const card = await open(made(["work"]));
       card.size(40, rows);
+      await new Promise((done) => setTimeout(done, 700)); // a key counts once the card has been shown a while
       card.keys(UP, "\r");
       expect(card.onDecide).toHaveBeenCalledTimes(1);
       return card.onDecide.mock.calls[0]?.[0].decision;
@@ -1342,6 +1348,7 @@ describe("the trust card in a window of any height", () => {
   it("the control: a window that holds the card takes the same keys as trust", async () => {
     const card = await open(made(["work"]));
     card.size(40, 12);
+    await new Promise((done) => setTimeout(done, 700)); // a key counts once the card has been shown a while
     await card.press(UP, "\r");
     expect(card.onDecide.mock.calls).toEqual([
       [{ kind: "decide", decision: "trusted", remember: false }],
@@ -1638,7 +1645,7 @@ describe("a plugin manifest with control characters in a name", () => {
     expect(JSON.parse(json).plugins).toHaveLength(1);
     expect(JSON.parse(json).plugins[0].name).toMatch(/\\u001b.*end {2}two {3}gaps$/u);
     expect(await pluginCommand(["remove", "acme.fmt"], plugin.io)).toBe(0);
-    expect(plugin.out()).toContain("Removed acme.fmt.");
+    expect(plugin.out()).toContain("Removed acme.fmt, its stored settings");
   });
 
   it("--json keeps a description exactly as the manifest has it", async () => {
