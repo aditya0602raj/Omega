@@ -149,8 +149,8 @@ const ORCHESTRATION_OBJECT_PATTERN = new RegExp(String.raw`\b${ORCHESTRATION_OBJ
  * end the sentence ("Do not, under any circumstances, use a task tree").
  */
 const NEGATION_PATTERN = /\b(?:don[’']?t|do\s+not|cannot|never|without|not|no|nor|none|nothing|zero|avoid|skip|stop|refuse|refrain|forget|instead\s+of|rather\s+than)\b|n[’']t\b/iu;
-const ORCHESTRATION_VERB_PATTERN =
-  /\b(?:use|run|execute|do|make|build|wire|integrate|intergt(?:e|ed|ing)?|perfect|prefect|route|drive|start|launch|spawn|delegate|dispatch|split|break|plan|distribute)\b/iu;
+const ORCHESTRATION_VERB = String.raw`\b(?:use|run|execute|do|make|build|wire|integrate|intergt(?:e|ed|ing)?|perfect|prefect|route|drive|start|launch|spawn|delegate|dispatch|split|break|plan|distribute)\b`;
+const ORCHESTRATION_VERB_PATTERN = new RegExp(ORCHESTRATION_VERB, "iu");
 
 /**
  * Whether one sentence asks: it names the orchestration after the verb that asks for it, before any negation. A mention
@@ -170,25 +170,40 @@ function sentenceAsks(sentence: string, negated: boolean): { readonly asks: bool
   return { asks, ruledOut, negationOpen: ruledOut !== undefined && !/\p{L}{3}/u.test(ruledOut) };
 }
 
-/** A full stop after a whole word ends the sentence whatever case the next one starts in, not after a word that can point at it ("never do this. use …"). */
-const FINISHED_SENTENCE_PATTERN = /(?<!\p{L})(?!(?:etc|incl|excl|approx|esp|resp|viz|min|max|ever|following|these|this)[.!])\p{L}{3,}[.!]\n*$/iu;
+/**
+ * A negation that reports ("it has not worked", "the run did not finish", "it never worked"). Every other one may be an
+ * instruction ("don't …", "never wait …", "you are not to …"), and what an instruction rules out can go on after a dot.
+ */
+const REPORTED_NEGATION_PATTERN =
+  /\b(?:has|have|had|is|are|was|were|does|did)(?:\s+(?:still|also|yet))?(?:\s+not|n[’']t)\b(?!\s+(?:to|allowed|permitted|supposed|meant|ok|okay)\b)|\b(?:it|this|that|they)\s+never\s+\p{L}+ed\b/giu;
+/** A full stop after a whole word, not after a common abbreviation or a word that can point at what follows. */
+const FINISHED_SENTENCE_PATTERN = /(?<!\p{L})(?!(?:etc|incl|excl|approx|esp|resp|viz|misc|mins?|max|secs?|hrs|ever|following|these|this)[.!])\p{L}{3,}[.!]\n*$/iu;
+/** The next words start an instruction of their own; "or …", "nor …", "and …" or a noun goes on with the last sentence. */
+const NEXT_INSTRUCTION_PATTERN = new RegExp(String.raw`(?:(?:please|now|then|so|instead|just)[\s,]+)*${ORCHESTRATION_VERB}`, "iuy");
 
 /**
  * Where the sentence that starts at `start` ends. A break followed by a lowercase letter goes on with the same sentence
  * (the `.` of `e.g. use`, a line broken mid-sentence), so it never cuts a negation off from what it rules out. A person
- * who writes without capitals still ends a sentence with a full stop ("it has not worked. use a task tree").
+ * who writes without capitals still ends a sentence with a full stop ("it has not worked. use a task tree"), but a dot
+ * is also an abbreviation or a slip, and no list of those is complete. So such a stop ends the sentence only where that
+ * can take no refusal away: every negation before it reports something, and an instruction starts after it.
  */
 function sentenceEnd(text: string, start: number): number {
   const piece = /[^.!?;\n]*[.!?;\n]*/uy;
   const goesOn = /[^\S\n]*\p{Ll}/uy;
   let end = start;
-  do {
+  let instructed = false;
+  for (;;) {
     piece.lastIndex = end;
-    piece.exec(text);
+    const read = piece.exec(text)?.[0] ?? "";
     end = piece.lastIndex;
     goesOn.lastIndex = end;
-  } while (goesOn.test(text) && !(/\s/u.test(text.slice(end - 1, end + 1)) && FINISHED_SENTENCE_PATTERN.test(text.slice(Math.max(start, end - 40), end))));
-  return end;
+    if (!goesOn.test(text)) return end;
+    instructed ||= NEGATION_PATTERN.test(read.replace(REPORTED_NEGATION_PATTERN, " "));
+    if (instructed || !/\s/u.test(text.slice(end - 1, end + 1)) || !FINISHED_SENTENCE_PATTERN.test(read)) continue;
+    NEXT_INSTRUCTION_PATTERN.lastIndex = end + (/^\s*/u.exec(text.slice(end, end + 40))?.[0].length ?? 0);
+    if (NEXT_INSTRUCTION_PATTERN.test(text)) return end;
+  }
 }
 
 /** A colon that introduces what stands on the next line, or a numbered list on its own line ("Never: 1. Use …"). */

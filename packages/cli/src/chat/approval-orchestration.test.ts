@@ -220,7 +220,9 @@ describe("orchestrationVocabularyRequested — a full stop ends the sentence for
   it.each([
     "problem with chat is, it has not intergted all the compoenets and socity in a good way. prefect the chat os with elastic socity and all the tasks distirbution in place.",
     "the last run did not finish. use a task tree",
-    "it never worked!\nrun this as a task tree"
+    "it never worked!\nrun this as a task tree",
+    "it hasn't finished. the log is empty. now use a task tree",
+    "the chat is still not good. please launch background agents"
   ])("%j is an ask", (text) => {
     expect(orchestrationVocabularyRequested(text)).toBe(true);
   });
@@ -235,7 +237,20 @@ describe("orchestrationVocabularyRequested — a full stop ends the sentence for
     "please do not do the following. use a task tree",
     "do not. ever. use a task tree",
     "do not wait and never\nuse a task tree",
-    "the plan is not ready; use a task tree"
+    "the plan is not ready; use a task tree",
+    // A dot that is no full stop, in a sentence that rules the task tree out.
+    "look at a.txt. don't run it for more than 10 mins. or spawn background agents",
+    "never wait longer than 30 secs. or start background lanes, just read a.txt",
+    "don't take more than two hrs. and launch background agents",
+    "clean a.txt but do not touch the config, misc. or launch sub-agents",
+    "do not use tools like grep. or run background agents",
+    "do not use heavy equip. run background agents or anything like it",
+    "do not under any circumstances. use a task tree",
+    "this did not work so do not under any circumstances. use a task tree",
+    "you are not to touch the db dept. run background agents neither",
+    // A report followed by a dot goes on when no instruction starts after it.
+    "the last run did not finish in 10 mins. or start background agents",
+    "it has not got the req. fields to launch background agents"
   ])("%j is not an ask", (text) => {
     expect(orchestrationVocabularyRequested(text)).toBe(false);
   });
