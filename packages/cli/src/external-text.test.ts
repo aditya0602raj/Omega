@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { knownSecretValues, stringifyRedacted } from "./connect/known-secret-values.js";
+import { knownSecretValues, registerHeldSecretValues, stringifyRedacted } from "./connect/known-secret-values.js";
 import {
   knownValueStream,
   maskExternalText,
@@ -12,10 +12,13 @@ import { failedTurnMessage } from "./chat/turn-output.js";
 import { oneShotFailureDetail } from "./chat/one-shot-turn-failure.js";
 import {
   createStreamTerminalSanitizer,
+  createThinkingText,
   safeTuiErrorDetail,
   safeTuiHandlers,
   safeTuiText,
 } from "./chat/tui/error-safety.js";
+import { safeTuiToolCallPreview } from "./chat/tui/live-controller.js";
+import type { TuiEventHandlers } from "./chat/tui/types.js";
 import { loadCustomProviders } from "./chat/custom-providers/with-overlay.js";
 import { runWorkspaceLifecycleHooks } from "./chat/lifecycle-hooks.js";
 import { storedSecretValuesNow } from "./connect/stored-secret-values.js";
@@ -466,6 +469,85 @@ describe("text Omega did not write is cleaned in one order", () => {
       stream.push(text);
       stream.end();
       expect(performance.now() - start).toBeLessThan(2_000);
+    }
+  });
+
+  it("a long run of control characters takes no more than linear time", () => {
+    for (const code of [0x90, 0x98, 0x9b, 0x9d, 0x9e, 0x9f, 0x1b]) {
+      const control = String.fromCharCode(code);
+      for (const text of [
+        `Refused \\ ${control.repeat(80_000)}`,
+        `Refused \\ ${`${control}\u001bx`.repeat(40_000)}`,
+      ]) {
+        const start = performance.now();
+        maskExternalText(text, { mayBeCut: true });
+        const stream = knownValueStream();
+        stream.push(text);
+        stream.end();
+        expect(performance.now() - start, code.toString(16)).toBeLessThan(2_000);
+      }
+    }
+  });
+
+  it("thinking text in pieces hides a known value, also where the start of the text is dropped", () => {
+    const seen: string[] = [];
+    const handlers = safeTuiHandlers({
+      onThinking: (thinking: { text: string }) => seen.push(thinking.text),
+    } as unknown as TuiEventHandlers);
+    for (const size of [1, 3, 7, 20, 200]) {
+      const text = `${`Look here ${SAVED} and then go on. `.repeat(150)}the end`;
+      const thinking = createThinkingText();
+      for (let at = 0; at < text.length; at += size)
+        handlers.onThinking(thinking.add(text.slice(at, at + size)));
+      thinking.settle();
+      expect(thinking.add(".").text.endsWith("Look here [redacted] and then go on. the end.")).toBe(true);
+      thinking.clear();
+      expect(thinking.add("New").text).toBe("New");
+    }
+    expect(seen.filter((shown) => shown.includes(SAVED.slice(0, 8)) || shown.includes(SAVED.slice(-8)))).toEqual([]);
+    expect(Math.max(...seen.map((shown) => shown.length))).toBeLessThanOrEqual(4_000);
+  });
+
+  it("each piece of thinking text is looked at once", () => {
+    const handlers = safeTuiHandlers({ onThinking: () => {} } as unknown as TuiEventHandlers);
+    const thinking = createThinkingText();
+    const start = performance.now();
+    for (let piece = 0; piece < 6_000; piece += 1)
+      handlers.onThinking(thinking.add("and one more thing, "));
+    expect(performance.now() - start).toBeLessThan(4_000);
+  });
+
+  it("an error text is cut before anything reads it", () => {
+    const long = `Refused ${"word ".repeat(200_000)}`;
+    expect(failedTurnMessage(new Error(long)).length).toBeLessThan(70_000);
+    expect(failedTurnMessage(new Error("Refused word"))).toBe("Refused word");
+  });
+
+  it.each([...Array(SAVED.length - 4).keys()].map((at) => at + 4))("a replaced value cut after %i characters is hidden", (length) => {
+    const value = `Replaced${length}Value9Cut3Preview5Of7It2`;
+    registerHeldSecretValues([value]);
+    const start = value.slice(0, length);
+    const calls: string[] = [];
+    const handlers = safeTuiHandlers({ onTool: (tool: { detail?: string }) => calls.push(tool.detail ?? "") } as unknown as TuiEventHandlers);
+    const command = `${"echo ".padEnd(60 - 1 - length, "x")} ${value}`.replace(/x (?=R)/u, " ");
+    handlers.onTool({ id: "1", name: "shell", status: "queued", detail: safeTuiToolCallPreview("shell", { command }) } as never);
+    for (const shown of [
+      ...calls,
+      maskExternalText(`echo ${start}\u2026`),
+      maskExternalText(`echo ${start}...`, { mayBeCut: true }),
+      maskExternalText(`echo ${start}`, { mayBeCut: true }),
+      maskKnownValues(`echo ${start}\u2026 and more`),
+      safeTuiErrorDetail(new Error(`echo ${start}\u2026`)),
+    ]) {
+      expect(shown).toContain("[redacted]");
+      expect(shown).not.toContain(start);
+    }
+  });
+
+  it("text with a cut mark and no known value before it stays as it is", () => {
+    for (const text of ["and so on\u2026", "wait... then go", "a\u2026 b... c", "F\u2026", "Fi..."]) {
+      expect(maskExternalText(text)).toBe(text);
+      expect(maskKnownValues(text, { isAnswer: true })).toBe(text);
     }
   });
 

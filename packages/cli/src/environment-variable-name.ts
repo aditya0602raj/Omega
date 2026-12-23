@@ -1014,6 +1014,7 @@ export interface MaskExternalTextOptions {
  * a stretch that is a key there is hidden: in all other text those characters stay (joined emoji, Persian, Hindi).
  * A value is whole when it is looked for, so no later rule and no cut leaves a part of it. The saved keys are read in the
  * output boundary's scope (when the text holds a run a key could be, or a cut), through its own read when it is installed.
+ * A start of a known value that stands before a cut mark (`...`) is hidden as well, from 4 characters on, as the output boundary does.
  * A masker that cannot finish gives the placeholder (a closed failure, reported).
  */
 export function maskExternalText(text: string, options: MaskExternalTextOptions = {}): string {
@@ -1026,7 +1027,7 @@ export function maskExternalText(text: string, options: MaskExternalTextOptions 
     const found = maskedWithHidden(text, known.spellings);
     // Looked for again: a removed escape sequence can have stood inside a value.
     const masked = options.keepHidden === true ? found : maskedWithHidden(sanitizedTerminalText(found), known.spellings);
-    return shapesAcrossHidden(known.refused ? withLongRunsHidden(masked) : known.unreadable ? maskAsBoundary(masked, true) : cut && options.isName !== true ? completeTextMasked((part) => maskAsBoundary(part, true), masked, ECHO_PREFIX_FLOOR) : masked, shapes);
+    return shapesAcrossHidden(known.refused ? withLongRunsHidden(masked) : known.unreadable ? maskAsBoundary(masked, true) : cut && options.isName !== true ? completeTextMasked((part) => maskAsBoundary(part, true), knownStartsHidden(masked, known.spellings, true), ECHO_PREFIX_FLOOR) : options.isName === true ? masked : knownStartsHidden(masked, known.spellings, false), shapes);
   } catch {
     reportOutputMaskError();
     return REDACTED_PLACEHOLDER;
@@ -1131,6 +1132,34 @@ function withHiddenKept(text: string, copy: string, at: readonly number[], shape
   return index === copy.length ? out + text.slice(from) : out;
 }
 
+/** What a display puts where it cut a text. */
+const CUT_MARK = /\u2026|\.\.\./u;
+
+/**
+ * `text` with a start of a known value hidden where the text was cut: before a cut mark, and with `atEnd` at the end too.
+ * The output boundary does this for the values it reads now; this one also knows the values that were replaced.
+ */
+function knownStartsHidden(text: string, spellings: readonly string[], atEnd: boolean): string {
+  if (spellings.length === 0 || (!atEnd && !regExpTest(CUT_MARK, text))) return text;
+  const values = spellings.map(asLatin1Bytes);
+  const starts = (part: string): string => {
+    const mask = new OutputMaskStream({ always: values, triggers: [], gated: () => [], gatedFailClosed: () => false, placeholder: REDACTED_PLACEHOLDER });
+    const out = mask.push(asLatin1Bytes(part)) + mask.flush();
+    return mask.failure !== undefined ? REDACTED_PLACEHOLDER : Buffer.from(out, "latin1").toString("utf8");
+  };
+  if (atEnd) return completeTextMasked(starts, text, ECHO_PREFIX_FLOOR);
+  const open = starts(`${text}${COMPLETE_TEXT_END}`);
+  return open.endsWith(COMPLETE_TEXT_END) ? open.slice(0, -COMPLETE_TEXT_END.length) : open;
+}
+
+/** The longest error text that is looked at. A provider can answer with any length, and a person sees a few hundred characters. */
+const ERROR_TEXT_MAX = 65_536;
+
+/** An error's text, cut at {@link ERROR_TEXT_MAX} before anything reads it. */
+export function boundedErrorText(text: string): string {
+  return text.length <= ERROR_TEXT_MAX ? text : `${text.slice(0, isHighSurrogate(text.charCodeAt(ERROR_TEXT_MAX - 1)) ? ERROR_TEXT_MAX - 1 : ERROR_TEXT_MAX)}\u2026`;
+}
+
 function maskedWithHidden(text: string, spellings: readonly string[]): string {
   return maskedWhole(acrossHidden(text, spellings), spellings);
 }
@@ -1145,7 +1174,7 @@ export function maskKnownValues(text: string, options: Pick<MaskExternalTextOpti
   if (text === "") return text;
   try {
     const { spellings } = knownSpellingsFor(text, false, options.isAnswer);
-    return maskedWithHidden(text, options.isName === true ? hiddenInNames(spellings) : spellings);
+    return options.isName === true ? maskedWithHidden(text, hiddenInNames(spellings)) : knownStartsHidden(maskedWithHidden(text, spellings), spellings, false);
   } catch {
     reportOutputMaskError();
     return REDACTED_PLACEHOLDER;
@@ -1243,13 +1272,45 @@ function knownStart(text: string, spellings: readonly string[]): number {
 const JSON_ESCAPE = /(?<!\\)\\+(?:u([0-9a-fA-F]{4})|([bfnrt]))/gu;
 const JSON_SHORT_ESCAPES: Readonly<Record<string, string>> = { b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
 
-/** A whole terminal sequence: colours and movement, a title or link with its end, or one character after ESC. */
-const TERMINAL_SEQUENCE = /(?:\u001b\[|\u009b)[0-?]*[ -/]*[@-~]|(?:\u001b[\]PX^_]|[\u009d\u0090\u0098\u009e\u009f])[^\u0007\u001b\u009c]*(?:\u0007|\u001b\\|\u009c)|\u001b[ -/]*[0-~]/gu;
+/** Where a terminal sequence can begin. */
+const SEQUENCE_START = /[\u001b\u0090\u0098\u009b\u009d-\u009f]/gu;
+/** Colours and movement, or one character after ESC. */
+const SHORT_SEQUENCE = /(?:\u001b\[|\u009b)[0-?]*[ -/]*[@-~]|\u001b[ -/]*[0-~]/uy;
+/** The beginning of a title, a link or another text for the terminal, which has an end of its own. */
+const TEXT_SEQUENCE = /\u001b[\]PX^_]|[\u0090\u0098\u009d-\u009f]/uy;
+const TEXT_SEQUENCE_STOP = /[\u0007\u001b\u009c]/gu;
+
+/** `view` with every whole terminal sequence of `text` marked. The next stop is looked for once, however many beginnings stand before it: linear. */
+function markSequences(text: string, view: Uint8Array): void {
+  let stop = -1;
+  for (let at = 0; ; ) {
+    SEQUENCE_START.lastIndex = at;
+    const start = SEQUENCE_START.exec(text)?.index;
+    if (start === undefined) return;
+    let end = -1;
+    TEXT_SEQUENCE.lastIndex = start;
+    if (TEXT_SEQUENCE.test(text)) {
+      const from = TEXT_SEQUENCE.lastIndex;
+      if (stop < from) {
+        TEXT_SEQUENCE_STOP.lastIndex = from;
+        stop = TEXT_SEQUENCE_STOP.exec(text)?.index ?? text.length;
+      }
+      if (stop < text.length) end = text[stop] !== "\u001b" ? stop + 1 : text[stop + 1] === "\\" ? stop + 2 : -1;
+    }
+    if (end === -1) {
+      SHORT_SEQUENCE.lastIndex = start;
+      if (SHORT_SEQUENCE.test(text)) end = SHORT_SEQUENCE.lastIndex;
+    }
+    if (end !== -1) view.fill(1, start, end);
+    at = end === -1 ? start + 1 : end;
+  }
+}
 
 /** The {@link ignorableViews} view with whole terminal sequences and every hidden character left out. */
 function withoutSequencesView(text: string): Uint8Array {
   const view = new Uint8Array(text.length);
-  for (const pattern of [TERMINAL_SEQUENCE, HIDDEN_ANYWHERE]) for (const found of text.matchAll(pattern)) view.fill(1, found.index, found.index + found[0].length);
+  markSequences(text, view);
+  for (const found of text.matchAll(HIDDEN_ANYWHERE)) view.fill(1, found.index, found.index + found[0].length);
   return view;
 }
 

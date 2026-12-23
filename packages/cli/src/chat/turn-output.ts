@@ -533,14 +533,14 @@ function renderSentinel(input: RenderSuccessfulTurnOutputInput): void {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { redactSecretValuesInText } from "@omega/core";
-import { maskExternalText, maskKnownValues, maskKnownValuesInJson } from "../environment-variable-name.js";
+import { boundedErrorText, maskExternalText, maskKnownValues, maskKnownValuesInJson } from "../environment-variable-name.js";
 
 /**
  * What a failed turn says, for every place that shows or keeps it. Known values and token shapes are hidden here, once,
  * before any output shortens, wraps or stores the text. A JSON body inside the message still parses.
  */
 export function failedTurnMessage(error: unknown): string {
-  return maskExternalText(error instanceof Error ? error.message : String(error), { mayBeCut: true, shapes: (known) => redactSecretValuesInText(known) });
+  return maskExternalText(boundedErrorText(error instanceof Error ? error.message : String(error)), { mayBeCut: true, shapes: (known) => redactSecretValuesInText(known) });
 }
 
 /** The model's own words as line mode writes them: no terminal controls, and known values hidden. */

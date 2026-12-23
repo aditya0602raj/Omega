@@ -46,7 +46,7 @@ const NOT_FOUND = /(^|[^0-9])404([^0-9]|$)|not[_ ]found|unknown model|no such mo
 
 /** The provider's own words: `401 Incorrect API key provided: ...` from `Model provider x failed: 401 {"error":{...}}`. */
 export function oneShotFailureDetail(message: string): string {
-  const flat = maskExternalText(message, { mayBeCut: true, shapes: (known) => known }).replace(/[\t-\r ]+/gu, " ").trim(); // hidden characters stay for safeTuiDetailText, which looks for keys across them
+  const flat = maskExternalText(boundedErrorText(message), { mayBeCut: true, shapes: (known) => known }).replace(/[\t-\r ]+/gu, " ").trim(); // hidden characters stay for safeTuiDetailText, which looks for keys across them
   const body = /(?:^|\s)(\d{3})\s*(\{.*\})\s*$/u.exec(flat);
   if (body !== null) {
     try {
@@ -171,4 +171,4 @@ function shellWord(value: string): string {
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { maskExternalText } from "../environment-variable-name.js";
+import { boundedErrorText, maskExternalText } from "../environment-variable-name.js";

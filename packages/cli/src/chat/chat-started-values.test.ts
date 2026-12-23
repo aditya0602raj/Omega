@@ -43,6 +43,8 @@ describe("the values a chat started with stay known until it ends", () => {
     }
     async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
       const response = await this.generate(request);
+      for (const content of ["Thinking ", value.slice(0, 9), value.slice(9, 10), value.slice(10), " done."])
+        yield { kind: "model.stream.reasoning", content } as unknown as ModelStreamEvent;
       for (const text of ["Value ", value.slice(0, 12), value.slice(12), " ok."])
         yield { kind: "model.stream.delta", text } as unknown as ModelStreamEvent;
       yield { kind: "model.stream.completed", response };
@@ -58,6 +60,7 @@ describe("the values a chat started with stay known until it ends", () => {
 
   it("in the full screen", async () => {
     const shown: string[] = [];
+    const thoughts: string[] = [];
     const nothing = (): void => {};
     const handlers = {
       onMessage: (message: TuiMessage) => {
@@ -68,7 +71,9 @@ describe("the values a chat started with stay known until it ends", () => {
       },
       onStreamEnd: nothing,
       onTool: nothing,
-      onThinking: nothing,
+      onThinking: (thinking: { text: string }) => {
+        thoughts.push(thinking.text);
+      },
       onStatus: nothing,
       onApproval: nothing,
       onModelOptions: nothing,
@@ -89,6 +94,8 @@ describe("the values a chat started with stay known until it ends", () => {
       expect(shown.join("")).toContain("Value [redacted] ok.");
       expect(shown.join("")).not.toContain(value.slice(0, 12));
       expect(shown.join("")).not.toContain(value.slice(12));
+      expect(thoughts).toContain("Thinking [redacted] done.");
+      expect(thoughts.filter((thought) => thought.includes(value.slice(0, 4)))).toEqual([]);
     } finally {
       if (controller.shutdown !== undefined) await controller.shutdown();
       else controller.stop();

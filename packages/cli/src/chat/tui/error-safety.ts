@@ -32,7 +32,7 @@ export function safeTuiErrorDetail(error: unknown, maxChars = TUI_ERROR_CAUSE_MA
  * {@link safeTuiErrorDetail} keeps its own contract unchanged: it labels a thrown value, always.
  */
 export function safeTuiDetailText(text: string, maxChars = TUI_ERROR_CAUSE_MAX_CHARS): string {
-  const detail = safeTuiText(maskExternalText(text, { mayBeCut: true, shapes: (known) => known })).replace(/\s+/g, " ").trim();
+  const detail = safeTuiText(maskExternalText(boundedErrorText(text), { mayBeCut: true, shapes: (known) => known })).replace(/\s+/g, " ").trim();
   if (detail.length === 0) return "no cause reported";
   if (detail.length <= maxChars) return detail;
   // The ellipsis counts against `maxChars` too — a caller sizing a box asked about the TOTAL that
@@ -83,7 +83,11 @@ export function safeTuiError(code: string, action: string, cause?: unknown): str
   return `${head} ${detail}\n${managedRefusalAdvice(cause instanceof Error ? cause.message : String(cause)) ?? tail}`;
 }
 
-function redactVisibleTextWithCount(value: string, maskLocalPaths = true, isAnswer = false): { readonly text: string; readonly maskedSpans: number } {
+/** Whether a text is what a person or the model wrote, and then whether a {@link knownValueStream} has hidden the known values in it already. */
+type AnswerText = boolean | "known values hidden";
+
+function redactVisibleTextWithCount(value: string, maskLocalPaths = true, isAnswer: AnswerText = false): { readonly text: string; readonly maskedSpans: number } {
+  if (isAnswer === "known values hidden") return { text: shapesAcrossHidden(sanitizedTerminalText(value), redactVisibleCredentialAndPathText), maskedSpans: 0 };
   return externalTextWithCount(value, maskLocalPaths ? redactVisibleCredentialAndPathText : redactApprovalVisibleText, { isAnswer });
 }
 
@@ -98,7 +102,7 @@ function redactVisibleTextWithCount(value: string, maskLocalPaths = true, isAnsw
  * A non-credential key still recurses and still passes every string through the free-text pass, so
  * a key blob under an innocuous name is caught by the prefix/JWT rules regardless.
  */
-function redactJsonValue(value: unknown, key?: string, masked?: { count: number }, maskLocalPaths = true, isAnswer = false): unknown {
+function redactJsonValue(value: unknown, key?: string, masked?: { count: number }, maskLocalPaths = true, isAnswer: AnswerText = false): unknown {
   if (typeof value === "string") {
     if (key !== undefined && isCredentialKeyName(key) && credentialValueMustBeHidden(value)) {
       if (masked !== undefined && countAddedRedactionSpans(value, "[redacted]") > 0) {
@@ -125,7 +129,7 @@ function redactJsonValue(value: unknown, key?: string, masked?: { count: number 
   return value;
 }
 
-function safeTuiTextDetailed(value: string, maskLocalPaths = true, isAnswer = false): { readonly text: string; readonly maskedSpans: number } {
+function safeTuiTextDetailed(value: string, maskLocalPaths = true, isAnswer: AnswerText = false): { readonly text: string; readonly maskedSpans: number } {
   const sanitized = sanitizeExternalTerminalText(value);
   const trimmed = sanitized.trim();
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
@@ -149,6 +153,51 @@ export function safeTuiText(value: string): string {
 /** {@link safeTuiText} for what a person or the model wrote: a saved value under 16 characters stays (it can be an ordinary word). */
 function safeAnswerText(value: string): string {
   return safeTuiTextDetailed(value, true, true).text;
+}
+
+/** {@link safeAnswerText} for text a {@link knownValueStream} let through. */
+function safeStreamedText(value: string): string {
+  return safeTuiTextDetailed(value, true, "known values hidden").text;
+}
+
+/** On thinking text that came through {@link createThinkingText}. A symbol: no message from another process can carry it. */
+const KNOWN_VALUES_HIDDEN: unique symbol = Symbol("known values hidden");
+
+export interface ThinkingText {
+  /** Takes the next piece; gives what can be shown now. */
+  add(piece: string): TuiThinking;
+  /** The model's reply is complete: the end that waited is added, and the known values are read again for the next one. */
+  settle(): void;
+  clear(): void;
+}
+
+/** The last {@link THINKING_MAX} characters of a turn's thinking. Each piece is looked at once, not the whole text again. */
+export function createThinkingText(): ThinkingText {
+  const pieces = createStreamTerminalSanitizer((text) => text);
+  let shown = "";
+  const append = (text: string): void => {
+    shown = (shown + text).slice(-THINKING_MAX);
+  };
+  return {
+    add(piece) {
+      append(pieces.push(piece));
+      return { text: shown, streaming: true, [KNOWN_VALUES_HIDDEN]: true } as TuiThinking;
+    },
+    settle() {
+      append(pieces.flush());
+    },
+    clear() {
+      pieces.reset();
+      shown = "";
+    }
+  };
+}
+
+const THINKING_MAX = 4000;
+
+function safeThinking({ text, streaming, ...thinking }: TuiThinking & { readonly [KNOWN_VALUES_HIDDEN]?: true }): TuiThinking {
+  if (thinking[KNOWN_VALUES_HIDDEN] === true) return { text: safeStreamedText(text), streaming };
+  return { ...thinking, text: safeAnswerText(streaming ? growingTextMasked(text) : text), streaming };
 }
 
 function safeMessage(message: TuiMessage): TuiMessage {
@@ -310,7 +359,7 @@ function incompleteEscapeTailStart(text: string): number {
   return n;
 }
 
-export function createStreamTerminalSanitizer(): StreamTerminalSanitizer {
+export function createStreamTerminalSanitizer(safe: (text: string) => string = safeStreamedText): StreamTerminalSanitizer {
   let pending = "";
   let known = knownValueStream(); // the end of the text waits while it can be the start of a known value
   return {
@@ -321,12 +370,12 @@ export function createStreamTerminalSanitizer(): StreamTerminalSanitizer {
       const ready = combined.slice(0, cut);
       pending = combined.slice(cut);
       const released = known.push(sanitizeExternalTerminalText(ready));
-      return released.length > 0 ? safeAnswerText(released) : "";
+      return released.length > 0 ? safe(released) : "";
     },
     flush(): string {
       const tail = known.push(sanitizeExternalTerminalText(pending)) + known.end();
       pending = "";
-      return tail.length > 0 ? safeAnswerText(tail) : "";
+      return tail.length > 0 ? safe(tail) : "";
     },
     reset(): void {
       pending = "";
@@ -366,7 +415,7 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
       handlers.onStreamEnd();
     },
     onTool: (tool) => handlers.onTool(safeTool(tool)),
-    onThinking: (thinking: TuiThinking) => handlers.onThinking({ ...thinking, text: safeAnswerText(thinking.streaming ? growingTextMasked(thinking.text) : thinking.text) }),
+    onThinking: (thinking: TuiThinking) => handlers.onThinking(safeThinking(thinking)),
     onStatus: (status) => handlers.onStatus(safeStatus(status)),
     onApproval: (request) => handlers.onApproval(safeApproval(request)),
     onExit: () => {
@@ -377,5 +426,5 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { managedRefusalAdvice } from "../managed-settings.js";
-import { growingTextMasked, knownValueStream, maskExternalText } from "../../environment-variable-name.js";
+import { boundedErrorText, growingTextMasked, knownValueStream, maskExternalText, sanitizedTerminalText, shapesAcrossHidden } from "../../environment-variable-name.js";
 import { externalTextWithCount } from "../external-text.js";

@@ -5114,7 +5114,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   };
   // Keep streamed reasoning isolated to its owning turn; this feeds the live thinking panel and a
   // short status phrase without allowing an unbounded provider stream to grow in memory.
-  let turnReasoning = "";
+  const thinkingText = createThinkingText();
   // UXC-8 — how much of `turnAcc` has been SETTLED into the UI as an assistant block. The narration that precedes
   // a tool call is flushed as its own message BEFORE the tool card (so the turn reads top-to-bottom). `turnAcc`
   // remains a live/recovery trace only; the runtime's accepted RunOutput is the sole final-answer authority.
@@ -9019,13 +9019,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 // live typed-submission capability token. It obeys the same presentation boundary
                 // as streamed answer text and is never buffered for later disclosure.
                 if (thought.length > 0 && !candidateResolutionStreamBoundaryActive) {
-                  turnReasoning += thought;
-                  if (turnReasoning.length > 4000) { turnReasoning = maskKnownValues(turnReasoning, { isAnswer: true }).slice(-4000); }
-                  h.onThinking?.({ text: turnReasoning, streaming: true });
-                  const phrase = reasoningStatusPhrase(growingTextMasked(turnReasoning));
+                  const thinking = thinkingText.add(thought);
+                  h.onThinking?.(thinking);
+                  const phrase = reasoningStatusPhrase(thinking.text);
                   if (phrase.length > 0) { h.onStatus?.({ statusLabel: phrase }); }
                 } else if (thought.length > 0) { h.onStreamHeld?.(thought.length); }
               } else if (event.kind === "model.stream.raw") { h.onStreamHeld?.(0); /* a provider chunk with nothing to show (Chat Completions reasoning is kept, not streamed) still proves the stream is alive */ } else if (event.kind === "model.stream.completed") {
+                thinkingText.settle();
                 // Per-call usage includes internal tool traffic that transcript character counts
                 // cannot see, so it is the authoritative in-flight context floor.
                 const promptTokens = (event as { response?: { usage?: { inputTokens?: number } } }).response?.usage?.inputTokens;
@@ -9927,7 +9927,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       candidateResolutionStreamBoundaryActive = false;
       candidateResolutionStreamTail = "";
       candidateResolutionStreamHidden = false;
-      turnReasoning = "";
+      thinkingText.clear();
       h.onThinking?.({ text: "", streaming: false });
       uiSettledLen = 0;
       progressLabelledLen = 0;
@@ -15725,4 +15725,4 @@ import {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { cleanExternalText } from "../external-text.js";
-import { growingTextMasked, maskKnownValues } from "../../environment-variable-name.js";
+import { createThinkingText } from "./error-safety.js";
