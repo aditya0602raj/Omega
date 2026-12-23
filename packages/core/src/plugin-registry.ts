@@ -50,6 +50,11 @@ export interface InstalledOmegaPlugin {
    * or earlier made the approval, before there were any.
    */
   readonly sandboxRules?: 1;
+  /**
+   * Added with `--yes` where nobody was at a terminal: its servers run without limits, except those whose manifest asks for some.
+   * It counts only for exactly these files in this folder, as an answer does.
+   */
+  readonly addedByScript?: Omit<OmegaPluginUnconfinedAnswer, "allowed" | "answeredAt">;
 }
 
 /** An answer counts only while both digests equal the plugin's own `integrity` and its files lie in the same real folder. */
@@ -376,6 +381,7 @@ export function parseOmegaPluginRegistry(
     if (integrity === undefined) continue;
     const source = item["source"];
     const unconfined = parseUnconfinedAnswer(ownField(item, "unconfined"));
+    const addedByScript = parseApprovedState(ownField(item, "addedByScript"));
     plugins.push({
       id,
       version: typeof item["version"] === "string" ? item["version"] : manifest.version,
@@ -389,10 +395,18 @@ export function parseOmegaPluginRegistry(
       integrity,
       ...(unconfined !== undefined ? { unconfined } : {}),
       // Whatever it holds: only a record without the field is one of an earlier version.
-      ...(Object.hasOwn(item, "sandboxRules") ? { sandboxRules: 1 as const } : {})
+      ...(Object.hasOwn(item, "sandboxRules") ? { sandboxRules: 1 as const } : {}),
+      ...(addedByScript !== undefined ? { addedByScript } : {})
     });
   }
   return { protocol: OMEGA_PLUGIN_REGISTRY_PROTOCOL, plugins };
+}
+
+/** Anything but a whole record is no approval by a script, so the limits hold. */
+function parseApprovedState(value: unknown): InstalledOmegaPlugin["addedByScript"] {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const state = parseUnconfinedAnswer({ ...value, allowed: true });
+  return state === undefined ? undefined : { folder: state.folder, fingerprint: state.fingerprint, manifestSha256: state.manifestSha256 };
 }
 
 /** Anything but a whole record is no answer, so the question is asked again. */

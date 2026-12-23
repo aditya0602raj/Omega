@@ -303,7 +303,7 @@ The server runs as its own process. [Plugins and capability packs](../integratio
 
 <details><summary>Source</summary>
 
-Installed plugins become MCP servers, untrusted and with the manifest's tools as the allowlist, at `packages/cli/src/chat/plugin-mcp-servers.ts:1-266`. The CLI's description of the out-of-process rule is `omega plugins --help`.
+Installed plugins become MCP servers, untrusted and with the manifest's tools as the allowlist, at `packages/cli/src/chat/plugin-mcp-servers.ts:1-267`. The CLI's description of the out-of-process rule is `omega plugins --help`.
 
 </details>
 
@@ -485,7 +485,7 @@ The docs tests cover the line-mode cases above.
 
 <details><summary>Source</summary>
 
-The reconnect policy is `DEFAULT_MCP_SUPERVISOR_POLICY`, `packages/cli/src/chat/mcp-supervisor.ts:43-48`, used by the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:6820-6826`. The plugin cases, including the name clash, are `packages/cli/src/chat/plugin-mcp-servers.ts:1-125`: your servers reserve their names first. The project-config rule is `packages/cli/src/chat/config.ts:880-936`. The line-mode `/mcp add` guidance is `packages/cli/src/chat/capability-surface.ts:338-369`. `/mcp enable` and `/mcp disable` write the config at `packages/cli/src/chat/capability-surface.ts:956-995`, and the full-screen terminal handles `add`, `key`, `reconnect`, `enable` and `disable` itself (`packages/cli/src/chat/tui/slash.ts:944-977`); its `/mcp add` probes the server, saves it and offers to load the tools at `packages/cli/src/chat/tui/App.tsx:4807-4838`.
+The reconnect policy is `DEFAULT_MCP_SUPERVISOR_POLICY`, `packages/cli/src/chat/mcp-supervisor.ts:43-48`, used by the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:6820-6826`. The plugin cases, including the name clash, are `packages/cli/src/chat/plugin-mcp-servers.ts:1-125`: your servers reserve their names first. The project-config rule is `packages/cli/src/chat/config.ts:882-938`. The line-mode `/mcp add` guidance is `packages/cli/src/chat/capability-surface.ts:338-369`. `/mcp enable` and `/mcp disable` write the config at `packages/cli/src/chat/capability-surface.ts:956-995`, and the full-screen terminal handles `add`, `key`, `reconnect`, `enable` and `disable` itself (`packages/cli/src/chat/tui/slash.ts:944-977`); its `/mcp add` probes the server, saves it and offers to load the tools at `packages/cli/src/chat/tui/App.tsx:4807-4838`.
 
 </details>
 

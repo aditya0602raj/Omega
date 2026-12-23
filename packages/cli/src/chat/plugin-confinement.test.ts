@@ -85,6 +85,7 @@ const hostSandbox = (works: boolean): void =>
 /** What the sandbox does when it is started. */
 const trialStart = (start: LocalSandbox["spawn"]) =>
   void vi.spyOn(LocalSandbox.prototype, "spawn").mockImplementation(start);
+/** Add the plugin as a person at a terminal does. */
 async function install(
   options: {
     confine?: boolean;
@@ -116,7 +117,7 @@ async function install(
   );
   const out: string[] = [];
   expect(
-    await pluginCommand(["add", dir, "--yes"], { env, stdout: (text) => out.push(text) }),
+    await pluginCommand(["add", dir, "--yes"], { env, isTty: true, stdout: (text) => out.push(text) }),
     out.join(""),
   ).toBe(0);
 }
@@ -259,7 +260,7 @@ describe("a plugin server that would run without limits", () => {
       expect(updated).toHaveBeenCalledTimes(1);
       // The manifest stays the same and only the program it runs changes.
       writeFileSync(path.join(dir, "server.mjs"), `${SERVER}// changed\n`);
-      expect(await pluginCommand(["add", dir, "--yes"], { env, stdout: () => undefined })).toBe(0);
+      expect(await pluginCommand(["add", dir, "--yes"], { env, isTty: true, stdout: () => undefined })).toBe(0);
       const files = answering(false);
       expect((await start(files)).started).toEqual([]);
       expect(files).toHaveBeenCalledTimes(1);
@@ -348,7 +349,7 @@ describe("a plugin server that would run without limits", () => {
     createProfile({ name: "work", env });
     const work = { ...env, OMEGA_PROFILE: "work" };
     const plugins = (args: string[], at: NodeJS.ProcessEnv) =>
-      pluginCommand(args, { env: at, stdout: () => undefined });
+      pluginCommand(args, { env: at, isTty: true, stdout: () => undefined });
     expect(await plugins(["add", dir, "--yes"], work)).toBe(0);
     const command = "omega plugins enable acme.notes --unconfined";
     const load = async (source: "project" | "environment") => {
@@ -385,7 +386,7 @@ describe("a plugin server that would run without limits", () => {
       const work = { ...env, OMEGA_PROFILE: "work" };
       const off = change === undefined ? ["--disabled"] : [];
       expect(
-        await pluginCommand(["add", dir, "--yes", ...off], { env: work, stdout: () => {} }),
+        await pluginCommand(["add", dir, "--yes", ...off], { env: work, isTty: true, stdout: () => {} }),
       ).toBe(0);
       change?.();
       const notes = async (source: "project" | "environment") => {
@@ -479,7 +480,7 @@ describe("a plugin server that would run without limits", () => {
 describe("a sandbox that does not start here", () => {
   const run = async (...args: string[]): Promise<string> => {
     const out: string[] = [];
-    await pluginCommand(args, { env, stdout: (text) => out.push(text) });
+    await pluginCommand(args, { env, isTty: true, stdout: (text) => out.push(text) });
     return out.join("");
   };
   const setupFails = (code: number, words: string) =>
@@ -577,7 +578,7 @@ describe("a sandbox that does not start here", () => {
     expect(again).toContain(
       "sandbox: none on this computer, so it would run without limits, with your full access - Omega asks you before it first starts",
     );
-    expect(again).not.toContain("confined");
+    expect(again.split("\nInstalled ")[0]).not.toContain("confined");
     expect(existsSync(`${home}-mcp-state`)).toBe(false);
     await start(answering(true));
     expect(await run("add", dir, "--yes")).toContain("because you allowed it");
@@ -818,7 +819,7 @@ describe("omega plugins enable --unconfined", () => {
     await install({ confine: false });
     const run = async (...args: string[]): Promise<string> => {
       const out: string[] = [];
-      await pluginCommand(args, { env, stdout: (text) => out.push(text) });
+      await pluginCommand(args, { env, isTty: true, stdout: (text) => out.push(text) });
       return out.join("");
     };
     expect(await run("inspect", "acme.notes")).toContain(

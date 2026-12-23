@@ -18,7 +18,7 @@ import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry, sessionPlugi
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { resolvePluginSettings, shownPluginSettings } from "../plugin-settings.js";
 import type { ChatMcpServerConfig } from "./config.js";
-import { managedPluginConfinement, pluginFolder, pluginUnconfinedAnswer } from "./plugin-confinement.js";
+import { managedPluginConfinement, pluginFolder, pluginUnconfinedAnswer, runsAsScriptAdded } from "./plugin-confinement.js";
 import { approvedBeforeSandbox } from "../plugin-earlier-approval.js";
 import { ownField } from "../own-fields.js";
 import { maskForDisplay } from "../environment-variable-name.js";
@@ -128,6 +128,7 @@ export function pluginSandboxOf(
     pluginFolder: checked,
     fingerprint: plugin.integrity.fingerprint,
     ...(answer !== undefined ? { answer } : {}),
+    ...(!sessionOnly && runsAsScriptAdded(plugin, server) ? { addedByScript: true as const } : {}),
     ...(sessionOnly ? { sessionOnly: true as const } : {})
   };
 }
