@@ -321,12 +321,14 @@ class ScriptedProvider implements ModelProvider {
   constructor(
     private readonly sessionUsage: ModelUsage,
     private readonly forkReply: ModelResponse,
+    /** Fields the session reply carries beside its text and usage (a tool call, a cutoff). */
+    private readonly sessionReplyFields: Partial<ModelResponse> = {},
   ) {}
   async generate(request: ModelRequest): Promise<ModelResponse> {
     this.requests.push(request);
     return isFork(request)
       ? this.forkReply
-      : { content: "Lantern ships Friday.", usage: this.sessionUsage };
+      : { content: "Lantern ships Friday.", usage: this.sessionUsage, ...this.sessionReplyFields };
   }
 }
 
@@ -337,6 +339,12 @@ const NOTES_TOOL = {
 };
 
 const SESSION_AGENT = { id: "fork-session", name: "Fork session", instructions: "Be brief." };
+
+/** What the session's own request and reply carry beyond the defaults. */
+interface SessionShape {
+  readonly toolChoice?: ModelRequest["toolChoice"];
+  readonly replyFields?: Partial<ModelResponse>;
+}
 
 /**
  * One answered session request. `sent` is what the working view put in it (all of `history` unless
@@ -352,14 +360,16 @@ async function primed(
   ],
   sent: Message[] = history,
   keepRecent = 2,
+  session: SessionShape = {},
 ) {
-  const vendor = new ScriptedProvider(sessionUsage, forkReply);
+  const vendor = new ScriptedProvider(sessionUsage, forkReply, session.replyFields);
   const provider = createChatWorkflowRuntimeProvider(vendor);
   const request: ModelRequest = {
     agent: { ...SESSION_AGENT, model: provider.id },
     messages: sent,
     tools: [NOTES_TOOL],
     modalities: ["text"],
+    ...(session.toolChoice !== undefined ? { toolChoice: session.toolChoice } : {}),
   };
   const reply = await provider.generate(request);
   const snapshot: Message[] = [...history, { role: "assistant", content: reply.content }];
@@ -482,6 +492,85 @@ describe("compaction cache fork: replies and routes", () => {
     });
     expect(vendor.requests.filter(isFork)).toHaveLength(0);
   });
+
+  it("skips the fork when no request of the session agent was recorded", async () => {
+    const { vendor, input } = await primed(CACHED, { content: SUMMARY, usage: CACHED });
+    // Another agent id: nothing it sent went through the recording layer.
+    expect(await compactionCacheFork({ ...input, agentId: "never-answered" })).toEqual({
+      kind: "skipped",
+      reason: "no-recorded-request",
+    });
+    expect(vendor.requests.filter(isFork)).toHaveLength(0);
+    // A tool-less request (a title or verifier call) is not recorded either.
+    const toolless = new ScriptedProvider(CACHED, { content: SUMMARY, usage: CACHED });
+    const provider = createChatWorkflowRuntimeProvider(toolless);
+    await provider.generate({
+      agent: { ...SESSION_AGENT, model: provider.id },
+      messages: [{ role: "user", content: "When does Lantern ship?" }],
+      tools: [],
+      modalities: ["text"],
+    });
+    expect(planCompactionFork({ ...input, dispatchProvider: provider })).toEqual({
+      skipped: "no-recorded-request",
+    });
+    expect(await compactionCacheFork({ ...input, dispatchProvider: provider })).toEqual({
+      kind: "skipped",
+      reason: "no-recorded-request",
+    });
+    expect(toolless.requests.filter(isFork)).toHaveLength(0);
+  });
+
+  it.each([
+    ["required", "required"],
+    ["one named tool", { type: "tool", name: "notes_lookup" }],
+  ] as const)(
+    "skips the fork when the session's last request forced a tool call (%s)",
+    async (_label, toolChoice) => {
+      const { vendor, input } = await primed(
+        CACHED,
+        { content: SUMMARY, usage: CACHED },
+        undefined,
+        undefined,
+        undefined,
+        { toolChoice },
+      );
+      expect(planCompactionFork(input)).toEqual({ skipped: "forced-tool-choice" });
+      expect(await compactionCacheFork(input)).toEqual({
+        kind: "skipped",
+        reason: "forced-tool-choice",
+      });
+      expect(vendor.requests.filter(isFork)).toHaveLength(0);
+    },
+  );
+
+  const notFinal: [string, Partial<ModelResponse>][] = [
+    [
+      "a tool call",
+      { toolCalls: [{ id: "c1", name: "notes_lookup", arguments: { query: "ship" } }] },
+    ],
+    ["a cutoff", { truncation: { kind: "max_tokens", providerReason: "max_tokens" } }],
+    ["a decline", { decline: { kind: "classifier_refusal", providerReason: "refusal" } }],
+    ["a handoff", { handoff: { toAgentId: "release-agent", reason: "release questions" } }],
+  ];
+  it.each(notFinal)(
+    "skips the fork when the recorded reply carries %s instead of a final answer",
+    async (_label, replyFields) => {
+      const { vendor, input } = await primed(
+        CACHED,
+        { content: SUMMARY, usage: CACHED },
+        undefined,
+        undefined,
+        undefined,
+        { replyFields },
+      );
+      expect(planCompactionFork(input)).toEqual({ skipped: "reply-not-final" });
+      expect(await compactionCacheFork(input)).toEqual({
+        kind: "skipped",
+        reason: "reply-not-final",
+      });
+      expect(vendor.requests.filter(isFork)).toHaveLength(0);
+    },
+  );
 });
 
 // ---------- earlier messages the session's working view left out ----------
