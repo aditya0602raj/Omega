@@ -10,6 +10,7 @@ import {
   type SocietyWorkerExecutorContext,
   type ShardWorkQueue,
 } from "@omega/core";
+import { SocietyBoardModel } from "@omega/studio-protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSwarmHub, type SwarmHub, type SwarmHubOptions, type SwarmLease } from "./swarm.js";
 
@@ -248,14 +249,19 @@ describe("swarm hub upkeep", () => {
       const board = count("SELECT COUNT(*) AS n FROM omega_swarm_board_events");
       const log = queueStore.load().length;
       db.close();
-      expect(board).toBeLessThanOrEqual(2 * Math.max(128, 2 * to));
+      // One snapshot, the ring kept for viewers, and the events since the last snapshot.
+      expect(board).toBeLessThanOrEqual(1 + 128 + Math.max(128, 2 * to));
       expect(log).toBeLessThan(3 * 1_000 + 10);
       return log;
     };
-    await settle(0, 1_100);
-    await settle(1_100, 2_200);
+    const counted = vi.spyOn(SocietyBoardModel.prototype, "members", "get");
+    await settle(0, 600);
+    await settle(600, 1_200);
+    // Counting copies every member, so once a snapshot and never once an event.
+    expect(counted.mock.calls.length).toBeLessThan(60);
+    counted.mockRestore();
     expect(hub.results("alpha", hub.results("alpha").at(-4)!.sequence)).toHaveLength(3);
-    expect(hub.results("alpha")).toHaveLength(2_200);
+    expect(hub.results("alpha")).toHaveLength(1_200);
     queueStore.close?.();
   }, 120_000);
 

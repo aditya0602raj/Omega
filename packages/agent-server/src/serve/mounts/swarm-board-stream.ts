@@ -221,6 +221,8 @@ interface BoardState {
   latestId?: string;
   /** Events stored since the last stored snapshot. */
   logged: number;
+  /** How many events end the wait for the next snapshot. */
+  foldAt: number;
 }
 
 /** What a restarted hub needs besides the newest events: the folded board up to `eventSeq`. */
@@ -534,6 +536,7 @@ export function createSwarmBoardStore(options: SwarmBoardStoreOptions = {}): Swa
       nextSequenceByRun: new Map(),
       subscribers: new Set(),
       logged: 0,
+      foldAt: ringSize,
     };
     boards.set(swarmId, state);
     return state;
@@ -557,16 +560,12 @@ export function createSwarmBoardStore(options: SwarmBoardStoreOptions = {}): Swa
     state.logged += 1;
     // The log holds a snapshot and at most about two rings of events, however long the swarm runs. A large board waits
     // for more events, so a snapshot's cost stays spread over the events that made it.
-    if (
-      durable &&
-      log !== undefined &&
-      state.logged >= Math.max(ringSize, 2 * state.model.members.size)
-    )
-      compact(state, log);
+    if (durable && log !== undefined && state.logged >= state.foldAt) compact(state, log);
     return true;
   };
   const compact = (state: BoardState, to: BoardLog): void => {
     state.logged = 0;
+    state.foldAt = Math.max(ringSize, 2 * state.model.members.size); // counting copies every member, so once a fold
     try {
       to.compact(
         state.swarmId,
