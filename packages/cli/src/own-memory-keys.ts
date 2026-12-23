@@ -4,7 +4,16 @@
  * and whoever can write in the Omega home can add to it. No `@omega/core` import: the chat fast start loads this.
  */
 import { createHash } from "node:crypto";
-import { appendFileSync, lstatSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import {
+  accessSync,
+  appendFileSync,
+  constants,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import path from "node:path";
 import { connectBaseHomeDir } from "./connect/store.js";
 
@@ -42,10 +51,13 @@ function ownKeysPath(env: NodeJS.ProcessEnv): string {
   return path.join(connectBaseHomeDir(env), OWN_KEYS_FILE);
 }
 
+/** The keys this process noted, with the list they belong in: it knows them also when that list could not be written. */
+const notedHere = new Set<string>();
 /** Whether this user's Omega made the key in `keyFile`. */
 export function isOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv): boolean {
   const line = keyLine(keyFile);
   if (line === undefined) return false;
+  if (notedHere.has(`${ownKeysPath(env)}\0${line}`)) return true;
   try {
     return readFileSync(ownKeysPath(env), "utf8").split("\n").includes(line);
   } catch {
@@ -53,7 +65,7 @@ export function isOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv): boolean
   }
 }
 
-/** Writes down that this user's Omega made the key in `keyFile`. Never throws: a key that is not written down waits for the trust of its folder. */
+/** Writes down that this user's Omega made the key in `keyFile`. Never throws: a key that cannot be written down is known to this process only, and the next one waits for the trust of its folder. */
 export function noteOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv): void {
   const line = keyLine(keyFile);
   if (line === undefined || isOwnMemoryKey(keyFile, env)) return;
@@ -63,5 +75,18 @@ export function noteOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv): void 
     appendFileSync(file, `${line}\n`, { mode: 0o600 }); // one short append: processes that write together do not cut each other's line
   } catch {
     // Not written down, then.
+  }
+  notedHere.add(`${ownKeysPath(env)}\0${line}`);
+}
+/** Whether the list can be written: when it cannot, a key that is not in it may still be the person's own. */
+export function ownMemoryKeysCanBeNoted(env: NodeJS.ProcessEnv): boolean {
+  let at = ownKeysPath(env);
+  while (statSync(at, { throwIfNoEntry: false }) === undefined && path.dirname(at) !== at)
+    at = path.dirname(at);
+  try {
+    accessSync(at, constants.W_OK);
+    return at === ownKeysPath(env) || statSync(at).isDirectory();
+  } catch {
+    return false;
   }
 }

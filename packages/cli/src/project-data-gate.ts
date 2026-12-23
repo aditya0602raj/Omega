@@ -12,7 +12,12 @@ import { directoryTrustAllowsRelaxations } from "./chat/directory-trust.js";
 import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
 import { unchangedSinceEarlierRelease } from "./first-start.js";
 import { ownField } from "./own-fields.js";
-import { isOwnMemoryKey, memoryKeyFile, noteOwnMemoryKey } from "./own-memory-keys.js";
+import {
+  isOwnMemoryKey,
+  memoryKeyFile,
+  noteOwnMemoryKey,
+  ownMemoryKeysCanBeNoted,
+} from "./own-memory-keys.js";
 
 /** `git-cannot-tell`: a repository git could not be asked about, taken as one that tracks the file. */
 type GitHold = "tracked-by-git" | "git-cannot-tell";
@@ -270,7 +275,9 @@ export function foreignMemoryNotice(
   env: NodeJS.ProcessEnv = process.env,
 ): string {
   const file = path.resolve(filePath);
-  const what = `[omega] The memory in ${shownPath(file)} came with this project or from another computer.`;
+  const what = ownMemoryKeysCanBeNoted(env)
+    ? `[omega] The memory in ${shownPath(file)} came with this project or from another computer.`
+    : `[omega] Omega cannot tell whether the memory in ${shownPath(file)} is yours: it cannot write its own notes in ${connectBaseHomeDir(env)}.`;
   return use === "used-as-asked"
     ? `${what} It is used because you asked for it. A chat or server that finds it by itself does not use it until you trust the folder with ${trustCommandFor(file, env)}.`
     : `${what} It is not used, and nothing is saved in it, until you trust the folder with ${trustCommandFor(file, env)}.`;

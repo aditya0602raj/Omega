@@ -91,13 +91,20 @@ export class ProjectMemoryFile extends FileMemoryStore {
   private readonly held: {
     readonly filePath: string;
     readonly env: NodeJS.ProcessEnv;
+    readonly named: boolean;
     until?: MemoryFileHeldUntil | "open" | "no-key-yet";
     hadNoKey?: true;
     makingKey?: true;
   };
-  constructor(filePath: string, env: NodeJS.ProcessEnv, options: FileMemoryStoreOptions = {}) {
+  /** `named`: the person gave this file, so it stays in use whoever made its key. */
+  constructor(
+    filePath: string,
+    env: NodeJS.ProcessEnv,
+    options: FileMemoryStoreOptions = {},
+    named = false,
+  ) {
     super(filePath, options);
-    this.held = { filePath, env };
+    this.held = { filePath, env, named };
   }
   /** Why this file is not used now, or undefined when it is. */
   fileRefusal(): Error | undefined {
@@ -105,6 +112,7 @@ export class ProjectMemoryFile extends FileMemoryStore {
     if (held.makingKey) return undefined;
     if (held.until === undefined || ASKED_AGAIN.has(held.until))
       held.until = heldUntil(held.filePath, held.env);
+    if (held.named && held.until === "trusted-came-with-project") held.until = "open";
     if (held.until === "open") return undefined;
     if (held.until !== "no-key-yet") return new MemoryFileHeldError(held.until);
     held.hadNoKey = true;
@@ -201,7 +209,7 @@ export function openMemoryFile(
     return openForeignMemory(filePath, options);
   }
   return hold === undefined
-    ? new ProjectMemoryFile(filePath, process.env, options)
+    ? new ProjectMemoryFile(filePath, process.env, options, asked)
     : new ReadOnlyMemoryFile(filePath, options);
 }
 
@@ -235,7 +243,7 @@ export function openMind(mindDir: string, named: boolean): OmegaUnifiedMind | un
   }
   const memory = foreign
     ? openForeignMemory(file, { graph: true })
-    : new ProjectMemoryFile(file, process.env, { graph: true });
+    : new ProjectMemoryFile(file, process.env, { graph: true }, named);
   return {
     ...createLocalUnifiedMind(mindDir),
     memory: createProvenanceStampingMemoryStore(memory, { source: "unified-mind" }),

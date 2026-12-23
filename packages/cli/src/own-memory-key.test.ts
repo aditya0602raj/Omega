@@ -358,21 +358,39 @@ describe("a memory with the person's own key, in a folder that is not trusted", 
     mkdirSync(path.join(folder, ".git")); // git finds no repository in it
     expect(memoryFileHold(file)).toBeUndefined();
   });
-
-  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-    "waits for the trust of the folder when it could not be written down",
-    async () => {
-      chmodSync(home, 0o500);
-      const chat = createChatMemoryStore(file);
-      await chat.put(note(FACT));
-      chmodSync(home, 0o700);
-      expect(memoryFileHold(file)).toBe("came-with-project");
-      trust();
-      expect(await contents(createChatMemoryStore(file))).toEqual([FACT]);
-    },
-  );
 });
-
+/** What Omega would find when it starts again: nothing of what this process remembers. */
+async function laterProcess(): Promise<typeof import("./project-memory-store.js")> {
+  vi.resetModules();
+  return import("./project-memory-store.js");
+}
+describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "on an Omega home that cannot be written",
+  () => {
+    beforeEach(() => chmodSync(home, 0o500));
+    afterEach(() => chmodSync(home, 0o700));
+    it("a chat goes on with the memory it made, and a later one waits for the trust of the folder", async () => {
+      const chat = createChatMemoryStore(file);
+      for (const fact of ["one", "two", "three"]) await chat.put(note(fact));
+      expect(await contents(chat)).toHaveLength(3);
+      const later = await laterProcess();
+      expect(later.memoryFileHold(file)).toBe("came-with-project");
+      chmodSync(home, 0o700);
+      trust();
+      expect(await contents(createChatMemoryStore(file))).toHaveLength(3);
+    });
+    it("a memory the person names works, also in the next command, and the line does not say whose it is", async () => {
+      const first = openMemoryFile(file, { graph: true });
+      for (const fact of ["one", "two", "three"]) await first.put(note(fact));
+      expect(await contents(first)).toHaveLength(3);
+      const next = (await laterProcess()).openMemoryFile(file, { graph: true });
+      await next.put(note("four"));
+      expect(await contents(next)).toHaveLength(4);
+      expect(said).toContain("cannot tell whether the memory in");
+      expect(said).not.toContain("came with this project");
+    });
+  },
+);
 describe.skipIf(process.platform === "win32")("a key from before this release", () => {
   const updated = async (): Promise<void> => {
     await wait(30);

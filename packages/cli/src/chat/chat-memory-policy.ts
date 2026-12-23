@@ -31,7 +31,7 @@ export function createChatMemoryStore(filePath: string, env: NodeJS.ProcessEnv =
     return new FileMemoryStore(filePath, options); // the upgrade says so, where the chat shows its lines
   }
   return hold === undefined || hold === "came-with-project" || (hold === "folder-not-trusted" && !readBeforeTrust)
-    ? new ProjectMemoryFile(filePath, env, CHAT_MEMORY_STORE_OPTIONS)
+    ? new ProjectMemoryFile(filePath, env, CHAT_MEMORY_STORE_OPTIONS, named)
     : new ReadOnlyMemoryFile(filePath, CHAT_MEMORY_STORE_OPTIONS);
 }
 
