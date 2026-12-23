@@ -1,3 +1,4 @@
+import { CLAUDE_CODE_DEFAULT_MODEL } from "./claude-code-backend.js";
 import { describe, expect, it } from "vitest";
 import { canonicalizeModelAlias, modelAliasNames } from "../connect/model-aliases.js";
 import { checkManagedModelPolicy } from "./managed-settings.js";
@@ -172,5 +173,20 @@ describe("which models a rule of the admin's model policy is about", () => {
       expect(check(sent), typed).toBe(true);
       expect(allowed("allowlist", typed, typed, provider), typed).toBe(true);
     }
+  });
+
+  it("permits Claude Code's default model under a rule for Claude Code", () => {
+    const model = CLAUDE_CODE_DEFAULT_MODEL;
+    for (const rule of ["claude-code/*", "claude-code:*", `claude-code/${model}`]) {
+      expect(allowed("allowlist", rule, model, "claude-code"), rule).toBe(true);
+      expect(allowed("denylist", rule, model, "claude-code"), rule).toBe(false);
+    }
+    const models = { allowlist: ["claude-code/*"], denylist: [`anthropic/${model}`] };
+    expect(checkManagedModelPolicy({ models }, model, "claude-code").allowed).toBe(false);
+    for (const rule of ["claude-code/sonnet", "openai/*", "openrouter:*"]) {
+      expect(allowed("allowlist", rule, model, "claude-code"), rule).toBe(false);
+    }
+    expect(allowed("allowlist", "claude-code/*", model, "anthropic")).toBe(false);
+    expect(allowed("allowlist", "claude-code/*", `anthropic/${model}`, "claude-code")).toBe(false);
   });
 });
