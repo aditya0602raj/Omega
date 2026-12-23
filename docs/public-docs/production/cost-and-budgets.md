@@ -907,7 +907,7 @@ Final-chunk 0 means unpriced, not $0.00: the gateway uses it for unpriced and fr
 
 Reported cached input uses its own rate and the vendor's counting method ([Read token usage](../how-to/agents/read-token-usage.md)). Chat Completions, Responses and Vertex AI Gemini include it within the prompt, which caps it. Anthropic reports it beside the input, so it is added. A reply that reports none is charged at the input rate.
 
-`/cost` adds up the turns, and the dollars are those of the priced turns only. `/cost --json` gives them as `usd`, to four decimal places. When some turns had no USD figure, it adds their number as `unpricedTurns` and why as `reason`, each reason once, separated by `; `.
+`/cost` adds up the turns, and the dollars are those of the priced turns only. `/cost --json` gives them as `usd`, to four decimal places. When some turns had no USD figure, it adds their number as `unpricedTurns` and why as `reason`, each reason once, separated by `; `. When Omega ends in the middle of a turn, for example in a crash, the cost of that turn is not in the total after you open the session again.
 
 The `/cost` text line gives the dollars to four decimal places below $1 and to cents from $1, then `(N turns unpriced)` when some turns had none (`(1 turn unpriced)` for one). A session with no priced turn shows the reason in place of the dollars. After `/model` moved to a model with no list price, for example:
 
