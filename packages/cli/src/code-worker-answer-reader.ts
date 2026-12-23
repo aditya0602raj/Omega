@@ -281,7 +281,7 @@ class CodeWorkerAnswerReader {
         rl = keys = undefined;
         drafted = 0;
       };
-      const say = (what: string) => { stdout.write(`\n  ${what} is not taken as an answer. Type your answer and press Enter.\n  > `); };
+      const say = (what: string) => { stdout.write(`\n  ${what} is not taken as an answer. Type your answer and press Enter.${what === STARTED_EARLY || what === SENT_EARLY ? FOR_A_SCRIPT : ""}\n  > `); };
       const notAnAnswer = (what: string) => {
         disarm();
         say(what);
@@ -358,7 +358,7 @@ class CodeWorkerAnswerReader {
         if (this.active !== ticket || this.pasting) return;
         // An Escape pressed before the card took answers: it may also be the start of a paste mark.
         if (card && this.partialMark.length > 0) this.early = true;
-        if (missed) say("A line sent before this question was ready");
+        if (missed) say(SENT_EARLY);
         missed = false;
         stopWatchingOutput();
         // A private editor per ticket resets drafts, undo and partial key sequences. Before this
@@ -426,3 +426,6 @@ function markPrefixLength(bytes: Buffer, mark: string): number {
   }
   return 0;
 }
+const SENT_EARLY = "A line sent before this question was ready";
+/** No option answers a card, so a script can only wait for it (CARD_QUIET_MS). */
+const FOR_A_SCRIPT = " A script must wait at least 0.1 s after the question.";

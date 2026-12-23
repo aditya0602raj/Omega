@@ -91,7 +91,7 @@ A member's card shows the change against the file as that member's copy has it. 
 
 The run's time limit closes an open card too, unanswered. At the end card that applies nothing and keeps the staged copy, which the output names. A run whose changes were applied is not stopped by the limit after that.
 
-Standard input and standard error must both be a terminal. In a script or a CI job, where nobody can answer, `--member-copies` is refused (exit 2) and nothing runs.
+Standard input and standard error must both be a terminal. In a script or a CI job, where nobody can answer, `--member-copies` is refused (exit 2) and nothing runs. No flag approves the cards. A script that types its answers into a terminal must wait at least a tenth of a second after each card; a card says so when an answer came too early, and stays open.
 
 When you refused some writes and approved others, the status line says how many were refused. A run that applied some files and left others in conflict exits 1, and so does one that could not apply all the approved files, such as when the disk fills up, a folder is read-only, you changed a file meanwhile or a member's change could not be merged into the staged copy. `terminatedBy` says how many of each. A file that could not be merged at first, and that a later member of the same team then wrote, does not count. Neither does a `node_modules` or `.git` that a member made in its copy: these are never merged, and the status line says `Never merged, so not brought in: node_modules.` If a member installed packages, run the install in the directory yourself.
 

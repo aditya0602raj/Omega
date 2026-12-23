@@ -93,7 +93,7 @@ const typeSlowly = async (stdin: PassThrough, ...keys: string[]): Promise<void> 
 it("a line with anything typed before the card took answers is not an answer, and the card says so", async () => {
   const got = await askCard((stdin) => typeSlowly(stdin, "o\r", "d\r"), "g");
   expect(got).toMatchObject({ line: "d", ending: "answer" });
-  expect(got.printed).toContain("A line begun before this question was ready is not taken as an answer.");
+  expect(got.printed).toContain("A line begun before this question was ready is not taken as an answer. Type your answer and press Enter. A script must wait at least 0.1 s after the question.");
 });
 it("a whole line sent before the card does not spoil the first answer after it", async () => {
   expect(await askCard((stdin) => typeSlowly(stdin, "o\r"), "go\r")).toMatchObject({ line: "o" });
@@ -127,7 +127,7 @@ it("a line sent while the card settles is not an answer, and the card says so", 
   try {
     const answer = reader.read(stdout, () => setImmediate(() => stdin.write("o\r")), 9_000, undefined, "card");
     await delay(300);
-    expect(String(stdout.read())).toContain("A line sent before this question was ready is not taken as an answer.");
+    expect(String(stdout.read())).toContain("A line sent before this question was ready is not taken as an answer. Type your answer and press Enter. A script must wait at least 0.1 s after the question.");
     stdin.write("d\r");
     expect(await answer).toEqual({ line: "d", ending: "answer" });
   } finally {
@@ -140,6 +140,7 @@ it("nothing between paste marks is an answer, nor what was typed before the past
   const got = await askCard((stdin) => typeSlowly(stdin, "o", "\x1b[200~\r", "o\r", "o\r\x1b[20", "1~", "d\r"));
   expect(got).toMatchObject({ line: "d", ending: "answer" });
   expect(got.printed).toContain("Pasted text is not taken as an answer.");
+  expect(got.printed).not.toContain("A script must wait");
 });
 it("a paste that never ends holds the card for five seconds, and the line it left is not an answer", async () => {
   const got = await askCard(async (stdin) => {
