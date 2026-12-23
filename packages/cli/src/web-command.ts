@@ -554,16 +554,16 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     }
     if (gate.answer(req, url, res)) return;
     if (req.method === "GET" && url.pathname === "/") {
-      const nonce = randomBytes(18).toString("base64"); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'nonce-${nonce}'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` });
+      const nonce = randomBytes(18).toString("base64");
+      res.writeHead(200, {
+        "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff",
+        "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'nonce-${nonce}'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
+      });
       res.end(renderWebChatPage(model, nonce, speechProvider !== undefined));
       return;
     }
     if (req.method === "GET" && url.pathname === "/manifest.webmanifest") {
       handleWebManifest(res);
-      return;
-    }
-    if (req.method === "GET" && url.pathname === "/service-worker.js") {
-      handleServiceWorker(res);
       return;
     }
     if (req.method === "POST" && url.pathname === "/api/chat") {
@@ -1144,13 +1144,13 @@ const WEB_SPEECH_MAX_BYTES = 8 * 1024 * 1024;
 /** GET /manifest.webmanifest: the web app manifest, so a browser can install the page as an app. */
 function handleWebManifest(res: import("node:http").ServerResponse): void {
   res.writeHead(200, { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "no-store" });
-  res.end(JSON.stringify({ name: "Omega Chat", short_name: "Omega", start_url: "/", display: "standalone", background_color: "#0a0b0f", theme_color: "#7c83ff", icons: [] }));
-}
-
-/** GET /service-worker.js: a service worker that only claims the page, which a browser needs before it offers to install it. */
-function handleServiceWorker(res: import("node:http").ServerResponse): void {
-  res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store", "service-worker-allowed": "/" });
-  res.end(`self.addEventListener("install", () => self.skipWaiting()); self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));`);
+  res.end(JSON.stringify({
+    name: "Omega Chat", short_name: "Omega",
+    start_url: "/", display: "standalone",
+    background_color: "#0a0b0f",
+    theme_color: "#7c83ff",
+    icons: []
+  }));
 }
 
 /** POST /api/speech/transcribe: transcribe a recorded audio data URL with the configured speech provider. */
@@ -1461,7 +1461,6 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
     if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
     try { new Notification(title, { body: String(body).slice(0, 160), tag: "omega-turn" }); } catch (e) {}
   }
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/service-worker.js").catch(() => {});
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const message = input.value.trim();
