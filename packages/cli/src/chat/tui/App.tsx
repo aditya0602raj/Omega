@@ -1127,7 +1127,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const foundLoginRows = useFoundLoginRows({ found: foundLogins.now, controller, env, say: (text) => dispatch({ type: "system", text }), onStarted: () => { setOnboardingNotice(undefined); dispatch({ type: "onboarding", show: false }); }, onFailed: openLoginMenuUnasked }); // the start screen's rows for these logins
   // Phase MCP 3b — when set, the masked secret overlay is open for this env var.
   const [mcpSecretEnvVar, setMcpSecretEnvVar] = useState<string | undefined>(undefined);
-  const [chatSecretOverlay, setChatSecretOverlay] = useState(false);
+  const [chatSecretOverlay, setChatSecretOverlay] = useState(false); const withKeyHome = (what: "deletes" | "deleted"): string => { const note = keyHomeNote(what, env ?? process.env); return note === undefined ? "" : ` ${note}`; }; const sayKeyHome = (what: "start" | "stores" | "stored"): void => { const text = keyHomeNote(what, env ?? process.env); if (text !== undefined) dispatch({ type: "system", text }); }; useEffect(() => { if (fullscreen) sayKeyHome("start"); }, []); // an ignored OMEGA_PROFILE name (key-homes.ts)
   // W4-02 — the open live-preview configurator (`/theme`, `/skin`, or the busy-spinner picker), or
   // undefined when none is open. Set by `openConfigurator` (snapshots the current appearance for the
   // Esc-restore), cleared on commit/cancel.
@@ -3609,7 +3609,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           : "";
         if (storeErrors.length > 0) {
           const header = removedNotes.length > 0
-            ? `⚠ Partial sign-out — removed ${removedNotes.join(" and ")} from disk, but some credential stores could not be read or updated.${sessionSuffix}${remoteWarningSuffix}`
+            ? `⚠ Partial sign-out — removed ${removedNotes.join(" and ")} from disk, but some credential stores could not be read or updated.${withKeyHome("deleted")}${sessionSuffix}${remoteWarningSuffix}`
             : "⚠ Sign-out could not complete — some credential stores could not be read or updated.";
           dispatch({
             type: "system",
@@ -3619,7 +3619,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         dispatch({
           type: "system",
-          text: `✓ Signed out — removed ${removedNotes.join(" and ")} from disk.${sessionSuffix}${remoteWarningSuffix}`
+          text: `✓ Signed out — removed ${removedNotes.join(" and ")} from disk.${withKeyHome("deleted")}${sessionSuffix}${remoteWarningSuffix}`
         });
       })();
     },
@@ -4845,7 +4845,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       login: (requested) => { if (isLoginCancelRequest(requested)) { dispatch({ type: "localEcho", text: line }); if (!pendingLogin.cancel()) dispatch({ type: "system", text: NO_PENDING_LOGIN_LINE }); return; }
         const trimmedLine = line.trim().toLowerCase();
         if (trimmedLine === "/auth" || trimmedLine.startsWith("/auth ") || (requested !== undefined && requested.includes("--provider"))) {
-          dispatch({ type: "localEcho", text: line });
+          dispatch({ type: "localEcho", text: line }); sayKeyHome("stores");
           setAuthProvidersOverlay({});
           return;
         }
@@ -4868,7 +4868,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         } else {
           setApiKeyPick(undefined);
         }
-        setAuthOverlayOpen(true);
+        sayKeyHome("stores"); setAuthOverlayOpen(true);
       },
       logout: (requested) => {
         dispatch({ type: "localEcho", text: line });
@@ -5010,7 +5010,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           setPendingLogoutConfirm(plan);
           dispatch({
             type: "system",
-            text: `Confirm sign-out: delete ${summaryLabels.join(" and ")} from disk? Press y to confirm, or n / Esc / Enter to cancel.`
+            text: `Confirm sign-out: delete ${summaryLabels.join(" and ")} from disk?${withKeyHome("deletes")} Press y to confirm, or n / Esc / Enter to cancel.`
           });
         })();
       },
@@ -6629,7 +6629,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 if (state.onboarding) openLoginMenuUnasked(); // keep wizard progress — back to the method menu
                 return;
               }
-              const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding); const notInUse = r.notInUse === undefined ? "" : ` ${r.notInUse}`;
+              const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding); const notInUse = r.notInUse === undefined ? "" : ` ${r.notInUse}`; if (r.ok) sayKeyHome("stored");
               if (completed?.ok) {
                 dispatch({ type: "onboarding", show: false });
                 dispatch({ type: "system", text: `✓ setup complete — saved your ${completed.vendor} API key.${notInUse}` });
@@ -6769,7 +6769,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ) : pendingLogoutConfirm !== undefined ? (
         <Box flexDirection="column" borderStyle="round" borderColor={theme.warn} paddingX={1}>
           <Text color={theme.warn} bold>Confirm sign-out</Text>
-          <Text>Delete {pendingLogoutConfirm.summaryLabels.join(" and ")} from disk?</Text>
+          <Text>Delete {pendingLogoutConfirm.summaryLabels.join(" and ")} from disk?{withKeyHome("deletes")}</Text>
           <Text color={theme.muted}>Press y to confirm, or n / Esc / Enter to cancel.</Text>
         </Box>
       ) : societyWatchOpen ? (
@@ -6969,3 +6969,4 @@ import { useFoundLoginRows } from "./start-with-found-login.js";
 import { foundLoginRefusal } from "./found-login-rows.js";
 import { useFoundLogins } from "./use-found-logins.js";
 import { optionsWithoutRefusedKeys, withoutRefusedEnvKeys } from "../unnamed-model.js";
+import { keyHomeNote } from "../key-homes.js";
