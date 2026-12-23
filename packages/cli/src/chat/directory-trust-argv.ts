@@ -43,6 +43,7 @@ import { omegaToolCallContext, processAncestry, type ProcessEntry } from "./tool
 import {
   adoptDirectoryTrustDecision,
   directoryTrustStorePath,
+  holdDirectoryTrustForSession,
   resolveDirectoryKey,
   resolveDirectoryTrust,
   shouldRunDirectoryTrustCeremony,
@@ -71,10 +72,11 @@ function isDecision(value: string): value is DirectoryTrustDecision {
 /**
  * Whether argv asserts `reduced` for this launch. A gate that reads trust before the assertion is recorded (the
  * startup recovery shell) withholds on it as well as on the trust predicate, so an explicit reduced launch is reduced
- * from its first read.
+ * from its first read. So is a launch whose value cannot be read.
  */
 export function argvAssertsReducedTrust(args: readonly string[]): boolean {
-  return readDirectoryTrustArgv(args).decision === "reduced";
+  const { decision, error } = readDirectoryTrustArgv(args);
+  return decision === "reduced" || error !== undefined;
 }
 
 /**
@@ -82,8 +84,7 @@ export function argvAssertsReducedTrust(args: readonly string[]): boolean {
  *
  * Returns `{}` when the flag is absent — the ordinary case, which must run the ceremony. Returns
  * `{ error }` when the flag is present but unusable (missing value, unknown value, or two different
- * values). `omega chat` stops on it with exit 2 before anything starts, and no caller may read it as
- * consent.
+ * values); the caller reports it, and no caller may read it as consent.
  */
 export function readDirectoryTrustArgv(args: readonly string[]): DirectoryTrustArgvAssertion {
   const values: string[] = [];
@@ -156,15 +157,21 @@ const OMEGA_TOOL_CALL_ENV = "OMEGA_TOOL_CALL";
  * re-decision of one already recorded, which comes back with a `notice` naming its receipt.
  *
  * A no-op — reported as such by an empty result — when the flag is absent or the directory already has
- * the asserted decision. A malformed assertion is never a decision: the ceremony runs. Changing `reduced`
+ * the asserted decision. A malformed assertion is never a decision: an undecided directory is asked about (or runs
+ * reduced), and one recorded `trusted` runs reduced for this launch, with nothing written. Changing `reduced`
  * to `trusted` without a terminal, or under an Omega tool call, is refused with an `error` and changes
  * nothing. A VALID assertion whose write fails is still the operator's answer: it applies to this process
  * (`decisionInHand`) and the failure comes back as `error`, never swallowed.
  */
 export function applyDirectoryTrustArgv(input: ApplyDirectoryTrustArgvInput): ApplyDirectoryTrustArgvResult {
   const assertion = readDirectoryTrustArgv(input.args);
-  if (assertion.error !== undefined) return { error: assertion.error };
-  const env = input.env ?? process.env; const kept = () => { const notice = keepProvidersOfEarlierRelease(input.workspaceRoot, env); return notice !== undefined ? { notice: printableText(notice) } : {}; };
+  const env = input.env ?? process.env;
+  if (assertion.error !== undefined) {
+    if (resolveDirectoryTrust({ workspaceRoot: input.workspaceRoot, env }).decision !== "trusted") return { error: assertion.error };
+    holdDirectoryTrustForSession({ workspaceRoot: input.workspaceRoot, decision: "reduced", env });
+    return { error: `${assertion.error}. This directory is recorded trusted; this session runs with reduced trust` };
+  }
+  const kept = () => { const notice = keepProvidersOfEarlierRelease(input.workspaceRoot, env); return notice !== undefined ? { notice: printableText(notice) } : {}; };
   if (assertion.decision === undefined) return kept();
   const previous = shouldRunDirectoryTrustCeremony({ workspaceRoot: input.workspaceRoot, env })
     ? undefined
