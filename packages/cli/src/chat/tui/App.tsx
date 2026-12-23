@@ -25,7 +25,7 @@ import { usePromptClock } from "./components/use-shown-ms.js";
 import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js"; import { modelArgSource } from "./slash-arg-sources.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
-import { createEarlyText, createFormInputHold, EARLY_TEXT_KEPT, ERASED, FORM_TEXT_DROPPED, FORM_TEXT_KEPT, formOpening } from "./form-command.js";
+import { createEarlyText, createFormInputHold, EARLY_TEXT_KEPT, ERASED, FORM_TEXT_DROPPED, FORM_TEXT_KEPT, formOpening, KEY_LEFT_OUT } from "./form-command.js";
 import { joinedLines } from "./joined-lines.js";
 import { switchPasteMarkersOff, switchPasteMarkersOn } from "./paste-markers.js";
 import { QuickHelp } from "./components/QuickHelp.js";
@@ -3789,7 +3789,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   /** Text typed at a card goes to the message box. Its line breaks may be Enters typed before the card was seen. */
   const keepStrayText = (add: (text: string) => void, text: string, at: "card" | "key form" = "card"): void => {
     if (formHold.active()) { formHold.add(undefined, text); return; } // it goes to the box with what was typed before the card
-    if (formHold.refusesKey(liveInput(), liveInput() + text, at)) { composerDraft.edit(""); return; }
+    const rest = formHold.withoutKey(liveInput(), liveInput().length, text, undefined, at); if (rest !== undefined) { composerDraft.edit(rest.draft); return; }
     const before = liveInput().length;
     add(text);
     const added = liveInput().length - before;
@@ -5620,16 +5620,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       formHold.drawn(formOpenNow);
       if (formHold.opening() === "may-open" && !formHold.wasOpen()) {
         const held = formHold.end(); for (const again of held.again) again();
-        if (held.dropped) dispatch({ type: "system", text: FORM_TEXT_DROPPED });
+        if (held.dropped) dispatch({ type: "system", text: liveInput().trim() === "" ? FORM_TEXT_DROPPED : KEY_LEFT_OUT });
         return;
       }
       return afterQuietInput(nextLaterLine, () => {
         if (formHold.readsKey()) { nextLaterLine(); return; } formHold.drawn(formOpenRef.current());
         const held = formHold.end();
-        if (!formOpenRef.current()) earlyText.start(held.secondEnter, held.again);
-        const lost = held.dropped || (held.text !== "" && liveSlashAnswer() !== undefined); // the box is a question's now
+        if (held.ofKey) for (const again of held.again) again(); else if (!formOpenRef.current()) earlyText.start(held.secondEnter, held.again);
+        const lost = held.text !== "" && liveSlashAnswer() !== undefined; // the box is a question's now
         if (held.text !== "" && !lost) { appendStrayText(held.text); earlyText.keptBefore(held.textWaits); }
-        if (lost || held.text !== "") dispatch({ type: "system", text: lost ? FORM_TEXT_DROPPED : FORM_TEXT_KEPT });
+        if (lost || held.dropped || held.text !== "") dispatch({ type: "system", text: lost || (held.dropped && liveInput().trim() === "") ? FORM_TEXT_DROPPED : held.dropped ? KEY_LEFT_OUT : FORM_TEXT_KEPT });
       });
     }
     if (pendingTurnSubmitRef.current) return;

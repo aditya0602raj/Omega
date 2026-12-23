@@ -1635,13 +1635,15 @@ export const Composer = memo(function Composer({
   useEffect(carryOutEarlyEnter, [pathListing]);
 
   /** After a command that can open a form the box takes nothing until the owner has seen what it did (form-command.ts). */
-  const isHeld = (again: () => void, text: string): boolean => {
+  const isHeld = (again: () => void, text: string, againWith: (text: string) => void): boolean => {
     if (inputHold === undefined) { return false; }
     if (!inputHold.active()) {
       const { value, cursor } = draftRef.current;
-      if (answeringQuestion || text === "" || text === ERASED || !inputHold.refusesKey(value, value.slice(0, cursor) + text + value.slice(cursor))) { return false; }
-      emitChange("");
-      setCursor(0);
+      if (answeringQuestion || text === "" || text === "\n" || text === ERASED) { return false; }
+      const rest = inputHold.withoutKey(value, cursor, text, againWith);
+      if (rest === undefined) { return false; }
+      if (rest.draft !== value) { emitChange(rest.draft); setCursor(rest.cursor); }
+      return true;
     }
     const notice = inputHold.add(again, text);
     if (notice !== undefined) { setFooterNotice(notice); }
@@ -1650,7 +1652,7 @@ export const Composer = memo(function Composer({
   const latestHandleChunk = useRef((_input: string, _key: InputKey, _forcePaste?: boolean, _collapse?: boolean, _asTyped?: boolean): void => undefined);
   /** `asTyped`: this Enter sends the draft as it stands, whatever the `@` list has for it. */
   const handleChunk = (input: string, key: InputKey, forcePaste = false, collapse = true, asTyped = false): void => {
-    if (isHeld(() => { if (!key.return || key.shift || !holdsEnter(draftRef.current.value)) { latestHandleChunk.current(input, key, forcePaste, collapse, asTyped); } }, key.return ? "\n" : key.backspace || key.delete ? ERASED : key.ctrl || key.meta || key.tab ? "" : input)) { return; }
+    if (isHeld(() => { if (!key.return || key.shift || !holdsEnter(draftRef.current.value)) { latestHandleChunk.current(input, key, forcePaste, collapse, asTyped); } }, key.return ? "\n" : key.backspace || key.delete ? ERASED : key.ctrl || key.meta || key.tab ? "" : input, (rest) => latestHandleChunk.current(rest, key, forcePaste, collapse, asTyped))) { return; }
     if (earlyEnter.current !== undefined) {
       const behind = keyBehindEnter(input, key, forcePaste || isPrintable(input), vimEnabled && liveVim().mode === "insert");
       const enter = behind === "wait" ? undefined : takeEarlyEnter();
@@ -2275,7 +2277,7 @@ export const Composer = memo(function Composer({
   };
   const latestInsertUnmarkedLines = useRef((_text: string): void => undefined);
   const insertUnmarkedLines = (whole: string): void => {
-    if (isHeld(() => latestInsertUnmarkedLines.current(whole), whole)) { return; }
+    if (isHeld(() => latestInsertUnmarkedLines.current(whole), whole, (rest) => latestInsertUnmarkedLines.current(rest))) { return; }
     unmarkedLinesAt.current = Date.now();
     const { value, cursor } = draftRef.current;
     const cut = cutAfterFormCommand(value.slice(0, cursor), whole, opensForm);

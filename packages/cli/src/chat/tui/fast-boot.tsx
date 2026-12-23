@@ -385,7 +385,7 @@ function BootableChatRoot({
   const [formHold] = useState<InputHold>(() => ({
     active: () => queuedRef.current.some(({ text, options }) => options?.asMessage !== true && formOpening(text) !== undefined),
     add: (_again, text) => (text.trim().length > 0 ? FORM_TEXT_DROPPED : undefined),
-    refusesKey: () => false,
+    withoutKey: () => undefined,
   }));
   const { stdout, write: writeAboveScreen } = useStdout();
   const cols = stdout?.columns ?? 80;

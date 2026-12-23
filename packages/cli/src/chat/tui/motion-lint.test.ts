@@ -110,6 +110,8 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // motion is off (the same class as useApprovalAutoDeny), or a reduced-motion session would never
   // paint the streamed answer.
   "stream-event-batcher.ts",
+  // Test-only helper (never ships): the tests wait between two keys.
+  "form-command-view.test-helper.ts",
   // Test-only fixture (never ships): a session store whose transcript writes are deliberately slow.
   "settle-fixture.test-helper.ts",
 ];
