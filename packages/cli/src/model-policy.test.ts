@@ -641,9 +641,12 @@ describe("the shared check", () => {
       for (const model of [open, "openai/gpt-4o"])
         expect(refuses({ denylist: ["openai:*"] }, model, provider), provider).toBe(false);
     // These may pass a request on, but OpenAI has no `gpt-oss` in its own service.
-    for (const provider of ["deepinfra", "somebodys-own"]) {
+    for (const provider of ["deepinfra", "huggingface", "somebodys-own"]) {
       expect(refuses({ denylist: ["openai:*"] }, open, provider), provider).toBe(false);
       expect(refuses({ denylist: ["openai:*"] }, "openai/gpt-4o", provider), provider).toBe(true);
+      const kimi = "moonshotai/Kimi-K3.1-Pro";
+      expect(refuses({ denylist: ["moonshotai:*"] }, kimi, provider), provider).toBe(true);
+      expect(refuses({ denylist: ["openai:*"] }, kimi, provider), provider).toBe(false);
     }
     for (const provider of ["openrouter", "gateway", "future-agi", "openai"])
       for (const model of [open, "openai/gpt-4o"])

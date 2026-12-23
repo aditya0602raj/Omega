@@ -1176,10 +1176,11 @@ function ruleForProvider(rule: string, providerId: string): string {
 }
 
 /**
- * Providers that run open models on their own servers: `openai/gpt-oss-120b` on Groq sends nothing to OpenAI. A provider
- * not listed here may pass a request on to the vendor its ID names, as OpenRouter, a gateway or a person's own can.
+ * Providers that run the open models they offer: `openai/gpt-oss-120b` on Groq sends nothing to OpenAI. A provider not
+ * listed here may pass a request on to the vendor its ID names, as OpenRouter, Hugging Face, a gateway or a person's own
+ * can.
  */
-const RUNS_OPEN_MODELS = ["groq", "together", "fireworks", "nvidia", "cerebras", "sambanova", "nebius", "baseten", "siliconflow", "featherless", "huggingface"];
+const RUNS_OPEN_MODELS = ["groq", "together", "fireworks", "nvidia", "cerebras", "sambanova", "nebius", "baseten", "siliconflow", "featherless"];
 /** The vendor of a denylist rule for all its models (`openai:*`), or undefined for a rule that says more. */
 function wholeVendor(rule: string): string | undefined {
   const at = rule.indexOf(":");
