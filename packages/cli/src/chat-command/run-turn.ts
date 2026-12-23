@@ -71,7 +71,7 @@ export interface ChatCommandTurnRuntimeInput {
   readonly activity: ChatActiveTurnActivity;
   readonly io: ChatCommandIo;
   readonly json: boolean;
-  readonly eventStream?: Pick<ReturnType<typeof import("../event-stream.js").createEventStream>, "beginAttempt" | "retried" | "askedAgain" | "trace" | "model" | "close">;
+  readonly eventStream?: Pick<ReturnType<typeof import("../event-stream.js").createEventStream>, "beginAttempt" | "retried" | "askedAgain" | "trace" | "model" | "heldBack" | "close">;
   /** Set when the answer waits for a check before it is printed: `io` is then the one that keeps it back. */
   readonly held?: Pick<HeldAnswer, "hold" | "pass" | "withdraw">;
   /** Keep masked tool-call arguments on the turn record (default true). */
@@ -203,7 +203,7 @@ export async function runChatCommandTurnRuntime(
           if (input.eventStream !== undefined) {
             // Core also delivers generate() as synthetic started/delta/completed callbacks.
             // Forward released completion boundaries, but not synthetic deltas as live text.
-            if (!context || context.runId !== foregroundRunId || context.provisional === true) return;
+            if (!context || context.runId !== foregroundRunId) return; if (context.provisional === true) { if (event.kind !== "model.stream.delta" || context.streaming === true) input.eventStream.heldBack(event); return; }
             if ((event.kind === "model.stream.delta" && context.streaming === true) ||
                 event.kind === "model.stream.completed" || event.kind === "model.stream.retracted") {
               input.eventStream.model(event);
@@ -330,7 +330,7 @@ export async function runChatCommandTurnRuntime(
       && (attempt > input.maxRetries || !transientFailure);
     if (withinNormalBudget || withinRetryWindow) {
       input.activity.stop();
-      const detail = cutForDisplay(oneShotFailureDetail(maskCaughtErrorText(runError, runError instanceof Error ? runError.message : String(runError))), 60);
+      const detail = retryDetail(input.io, runError);
       let delayMs = retryDelayMs(attempt);
       let windowRemainingMs: number | undefined;
       if (withinRetryWindow) {
@@ -408,7 +408,7 @@ function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number, write
       ofRequest = retry;
       input.activity.stop();
       writeHeldText(); // a cut answer can have printed text
-      const detail = cutForDisplay(oneShotFailureDetail(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))), 60);
+      const detail = retryDetail(input.io, error);
       if (!input.json) writeOut(input.io, `\n  ↻ transient error (${detail}); retrying ${retry}/${input.maxRetries}…\n  `);
       input.activity.set({ phase: "retrying", attempt: attempt + retry, detail });
     },
@@ -437,3 +437,12 @@ import { knownValueStream } from "../environment-variable-name.js";
 import { restoreCutAnswer, type WithdrawnCutAnswer } from "../chat/cut-answer.js";
 import { oneShotFailureDetail } from "../chat/one-shot-turn-failure.js";
 import type { HeldAnswer } from "../chat/held-answer.js";
+
+/**
+ * What a line about a request that is sent again says of the error: the provider's own sentence at a terminal, and on a
+ * script's stdout the start of the whole message, as 1.9.0 printed it. Both are masked.
+ */
+function retryDetail(io: ChatCommandIo, error: unknown): string {
+  const text = maskCaughtErrorText(error, error instanceof Error ? error.message : String(error));
+  return cutForDisplay(isInteractiveChatIo(io) ? oneShotFailureDetail(text) : text, 60);
+}

@@ -14,7 +14,10 @@
 import type { AuthCommandIo } from "../auth-command.js";
 import { VENDOR_PROFILES, vendorForBackend } from "./backend.js";
 import type { ConnectVendor } from "./store.js";
+import { closestProviderNames, shownProviderName } from "../provider-name-refusal.js";
+import { setupAnswerVendor } from "./setup-answers.js";
 import { LOCAL_SERVER_VENDORS, UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage } from "./vendor-argument.js";
+import { CONNECT_VENDORS, NATIVE_CONNECT_VENDORS } from "./vendor-metadata.js";
 
 /** The exit code of each refusal here: a usage error, as for a vendor name that is no vendor. */
 export const SETUP_PROVIDER_REFUSED_EXIT_CODE = UNKNOWN_VENDOR_EXIT_CODE;
@@ -64,6 +67,28 @@ export function setupProviderFlag(args: readonly string[]): SetupProviderFlag {
     return vendor !== undefined ? { kind: "vendor", vendor } : { kind: "unknown", token: trimmed, flag: "vendor" };
   }
   return { kind: "none" };
+}
+
+/**
+ * The line for a word after `omega setup` that is not used, or `undefined` when it is. At a terminal a vendor's name is
+ * the vendor to set up. 1.9.0 read no word at all, so any other word, and every word with no terminal, `--json` or a
+ * headless flag, changes nothing: setup goes on without it and says so on standard error.
+ */
+export function setupWordNotUsed(named: SetupProviderFlag, args: readonly string[], atTerminal: boolean): string | undefined {
+  if (named.kind === "none" || named.kind === "missing") return undefined;
+  if (args.some((token) => token === "--provider" || token.startsWith("--provider="))) return undefined;
+  if (atTerminal && named.kind !== "unknown") return undefined;
+  // Setup also reads a first word as people write a vendor (`chatgpt`), as it does at its question.
+  if (atTerminal && named.kind === "unknown" && args[0]?.trim() === named.token && setupAnswerVendor(named.token) !== undefined) return undefined;
+  const known = [...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS].map((name) => ({ name, aliases: VENDOR_PROFILES[name].aliases ?? [] }));
+  const shown = named.kind === "unknown" ? shownProviderName(named.token, known) : named.kind === "vendor" ? named.vendor : named.kind;
+  const closest = named.kind === "unknown" ? closestProviderNames(named.token, known) : [];
+  return (
+    `omega setup: ${shown === undefined ? "the word given (not shown)" : `'${shown}'`} was not used. ` +
+    (closest.length > 0 ? `Did you mean ${closest.join(" or ")}? ` : "") +
+    "Setup reads the name of a vendor at a terminal (omega setup openai), and --answers <json-or-file> in a script. " +
+    "To store a key in a script run: omega login <vendor> --api-key --key <key>\n"
+  );
 }
 
 /** The command that stores a key for `vendor` with no terminal: `omega login openai --api-key --key <key>`. */

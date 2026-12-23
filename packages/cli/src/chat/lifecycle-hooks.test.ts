@@ -1074,7 +1074,7 @@ describe("chat reads and lifecycle hooks", () => {
     expect(await mostReadsTogether({ Stop: [{ command: [process.execPath, "-e", "process.exit(0)"] }] })).toBe(3);
   });
 
-  it.each(["PreToolUse", "PostToolUse"])("runs every call alone when a %s hook is configured, also for another tool", async (event) => {
+  it.each(["PreToolUse", "PostToolUse", "PostToolUseFailure"])("runs every call alone when a %s hook is configured, also for another tool", async (event) => {
     expect(await mostReadsTogether({ [event]: [{ matcher: "write_file", command: [process.execPath, "-e", "process.exit(0)"] }] })).toBe(1);
   });
 });

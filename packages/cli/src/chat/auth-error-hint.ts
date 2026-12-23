@@ -777,7 +777,7 @@ import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-win
  * nothing about the account. A quoted JSON string goes alone; anything else is cut to the end of the text.
  */
 export function withoutQuotedText(reply: string): string {
-  return regExpReplace(reply, /\\*["'](?:failed_generation|input)\\*["']\s*:\s*(?:"[^"\\]*(?:\\.[^"\\]*)*(?:"|$)|.*$)|\binput_value=.*$/gsu, "");
+  return regExpReplace(reply, /(?<!\\)\\*["'](?:failed_generation|input)\\*["']\s*:\s*(?:"[^"\\]*(?:\\.[^"\\]*)*(?:"|$)|.*$)|\binput_value=.*$/gsu, "");
 }
 
 /** Why a request with tools was refused: the `model` has none (Ollama's words), or its `server` was started without them (vLLM, llama.cpp). */

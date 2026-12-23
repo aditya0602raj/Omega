@@ -76,7 +76,7 @@ export interface RenderFailedTurnOutputInput {
   readonly json: boolean;
   readonly turn: number;
   readonly line: string; readonly sessionId?: string;
-  readonly message: string;
+  readonly message: string; /** What refused the call, when that is a model server of this computer: "nothing is listening at …". */ readonly notRunning?: string | undefined;
   readonly initiator?: ChatInitiator;
   readonly attempt?: number;
   readonly maxAttempts?: number;
@@ -222,7 +222,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
     const failed: OneShotTurnFailureInput = { ...input.oneShot, message: input.message, ...(input.answerCut === true ? { answerCut: true } : {}) };
     if (input.json) writeOut(input.io, `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: input.message, stopReason: "failed", recovery: buildOneShotTurnFailure(failed) })}\n`);
     else if (isInteractiveChatIo(input.io)) writeOut(input.io, formatOneShotTurnFailure(buildOneShotTurnFailure(failed)));
-    else writeOneShotFailureForScript(input.io, failed);
+    else writeOneShotFailureForScript(input.io, failed, input.notRunning);
     return;
   }
   const recovery = buildTurnFailureRecovery(input);

@@ -2251,9 +2251,12 @@ function restoreTranscriptMessage(
   rawSynthetic: unknown,
   failedTurn: ChatFailedTurnRecord | undefined
 ): Message {
-  const hasCompacted = compactedTurns !== undefined && isCompactionSummaryMessage(message);
+  const isSummary = isCompactionSummaryMessage(message);
+  const hasCompacted = compactedTurns !== undefined && isSummary;
   const author = validTurnAuthor(rawAuthor);
-  const synthetic = typeof rawSynthetic === "string" && rawSynthetic.length > 0 ? rawSynthetic : undefined;
+  // A reopened chat starts from its summary, so the summary comes back as the conversation's first
+  // turn, which the context manager keeps in the request. With the mark it would be left out first.
+  const synthetic = !isSummary && typeof rawSynthetic === "string" && rawSynthetic.length > 0 ? rawSynthetic : undefined;
   if (!hasCompacted && author === undefined && synthetic === undefined && failedTurn === undefined) return message;
   return {
     ...message,

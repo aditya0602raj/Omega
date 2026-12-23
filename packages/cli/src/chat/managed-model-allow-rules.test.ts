@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { canonicalizeModelAlias, modelAliasNames } from "../connect/model-aliases.js";
 import { checkManagedModelPolicy } from "./managed-settings.js";
 
 const RULES =
@@ -69,5 +70,48 @@ describe("which models a rule of the admin's model policy is about", () => {
       expect(allowed("allowlist", "openai/*", "openai/gpt-4o", provider), provider).toBe(true);
     }
     expect(allowed("allowlist", "openai:*", "openai/gpt-4o", "openai")).toBe(true);
+  });
+
+  it("permits a Claude Code model by its short name on the allowlist, unless a denylist rule names it", () => {
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    const permits = (picked: string, allowlist: string[], denylist: string[] = []) =>
+      checkManagedModelPolicy({ models: { allowlist, denylist } }, picked, "claude-code").allowed;
+    for (const rule of ["sonnet", "claude-code/sonnet", "s*", "*"]) {
+      expect(permits("sonnet", [rule]), rule).toBe(true);
+      for (const name of ["sonnet", full]) {
+        for (const denied of [name, `anthropic/${name}`, `anthropic:${name}`]) {
+          expect(permits("sonnet", [rule], [denied]), `${rule}, not ${denied}`).toBe(false);
+        }
+      }
+      expect(permits("sonnet", [rule], ["opus", canonicalizeModelAlias("anthropic", "opus")])).toBe(
+        true,
+      );
+    }
+    // As in 1.9.0: another short name is not permitted, and neither name on the list stands for the other.
+    expect(permits("opus", ["sonnet"])).toBe(false);
+    expect(permits(full, ["sonnet"])).toBe(false);
+    expect(permits("sonnet", [full])).toBe(false);
+    expect(permits(full, [full])).toBe(true);
+  });
+
+  it("denies a Claude Code model by its full name when a short name was picked", () => {
+    const names = modelAliasNames("anthropic");
+    expect(names).toContain("sonnet");
+    for (const short of names) {
+      const full = canonicalizeModelAlias("anthropic", short);
+      for (const picked of [short, `claude-code/${short}`, full]) {
+        for (const rule of [
+          `claude-code/${full}`,
+          `claude-code:${full}`,
+          `claude-code:${full.slice(0, -1)}*`,
+        ]) {
+          expect(allowed("denylist", rule, picked, "claude-code"), `${rule}, ${picked}`).toBe(
+            false,
+          );
+        }
+        expect(allowed("denylist", "claude-code:claude-other", picked, "claude-code")).toBe(true);
+        expect(allowed("denylist", `claude-code/${full}`, full, "anthropic")).toBe(true);
+      }
+    }
   });
 });

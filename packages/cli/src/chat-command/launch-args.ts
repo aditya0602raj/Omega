@@ -14,6 +14,7 @@ import path from "node:path";
 import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog-data.js";
 import type { ChatAttachmentRef } from "../chat/attachment-input.js";
 import { chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
+import { PASSED_OVER_TOKEN, passedOverFlag } from "./joined-flags.js";
 import { CHAT_TUI_VALUE_FLAGS } from "./tui-routing.js";
 
 export interface ChatPromptArgument {
@@ -45,23 +46,38 @@ export function splitAtPromptText(args: readonly string[]): {
 }
 
 /**
- * The launch arguments with each `--flag=value` of a chat flag that takes a value as the two arguments `--flag value`,
- * the form every reader of them knows. An empty value, and one that starts with `--`, stay as they are for
- * `chatLaunchError` to refuse. What follows `--` is prompt text.
+ * The launch arguments with each `--flag=value` that counts as the two arguments `--flag value`, the form every reader of
+ * them knows. Where 1.9 passed over the flag (joined-flags.ts), {@link PASSED_OVER_TOKEN} keeps its place: without it
+ * the prompt after `--continue --project=p` would be read as a title. A value that starts with `-` stays as typed for its
+ * own reader or `chatLaunchError` to refuse, since a reader of the two words skips it. `--continue=<title>` is
+ * {@link withoutScriptTitle}'s. What follows `--` is prompt text.
  */
 export function separateFlagValues(args: readonly string[]): readonly string[] {
   const { flags, promptText } = splitAtPromptText(args);
   return [
     ...flags.flatMap((token) => {
-      const equals = token.indexOf("=");
-      const flag = token.slice(0, Math.max(equals, 0));
-      const value = token.slice(equals + 1);
-      return chatLaunchFlagTakesValue(flag, CHAT_TUI_VALUE_FLAGS) && value !== "" && !value.startsWith("--")
-        ? [flag, value]
-        : [token];
+      if (passedOverFlag(token) !== undefined || token.trim() === "--continue=") return [PASSED_OVER_TOKEN];
+      const [, flag, value] = /^(--[a-z-]+)=(.*\S.*)$/su.exec(token) ?? [];
+      if (flag === undefined || value === undefined || !chatLaunchFlagTakesValue(flag, CHAT_TUI_VALUE_FLAGS)) return [token];
+      if (!value.startsWith("-") && !flags.includes(flag)) return [flag, value];
+      return RAN_WITH_ANY_VALUE.has(flag) ? [PASSED_OVER_TOKEN] : [token];
     }),
     ...promptText,
   ];
+}
+
+/** A script's chat ran with any joined value of these, also beside the two-word form: 1.9 read them elsewhere or not at all. */
+const RAN_WITH_ANY_VALUE: ReadonlySet<string> = new Set([
+  "--backend", "--model", "--org", "--mcp", "--workspace-server", "--workspace-server-url",
+  "--workspace-server-api-key-env", "--workspace-api-key-env", "--server-api-key-env",
+]);
+
+/**
+ * `flags` where a script gave `--continue=<title>`, which 1.9 passed over: only a person who starts the full screen
+ * (`opens`), where the shell completes that form, opens the saved chat with it.
+ */
+export function withoutScriptTitle(flags: readonly string[], opens: boolean): readonly string[] {
+  return opens ? flags : flags.map((token) => (token.startsWith("--continue=") ? PASSED_OVER_TOKEN : token));
 }
 
 /** Extract repeatable launch-level --image and --attach flags without changing their order. */

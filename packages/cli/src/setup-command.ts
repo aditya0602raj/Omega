@@ -17,7 +17,7 @@ import {
 } from "./connect/backend.js";
 import { CONNECT_OAUTH_VENDORS, hasUsableOAuthClient } from "./connect/providers.js";
 import { API_KEY_VENDORS, LOCAL_SERVER_VENDORS, localServerLine, localServerVendorsText, looksLikePastedCredential } from "./connect/vendor-argument.js";
-import { localServerNextStep, setupProviderFlag, setupProviderRefusal, setupVendorWithoutTerminal, writeSetupProviderRefusal } from "./connect/setup-provider-flag.js";
+import { localServerNextStep, setupProviderFlag, setupProviderRefusal, setupVendorWithoutTerminal, setupWordNotUsed, writeSetupProviderRefusal, type SetupProviderFlag } from "./connect/setup-provider-flag.js";
 import { authCommand, loginViaOAuth, readLine, closeInteractivePrompt, PromptInterruptedError, type AuthCommandIo } from "./auth-command.js";
 import { claudeCodeSubscriptionRoute, replaceUnusedClaudeTokenWithApiKey } from "./auth-claude-routes.js";
 import { CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, claudeCodeBinaryPresent } from "./chat/claude-code-backend.js";
@@ -191,7 +191,11 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     writeOut(io, setupHelp());
     return 0;
   }
-  const named = setupProviderFlag(args);
+  const interactive = io.prompt !== undefined || io.isTty !== false;
+  const typed = setupProviderFlag(args);
+  const notUsed = setupWordNotUsed(typed, args, interactive && !isHeadlessSetupCommand(args) && !args.includes("--json"));
+  if (notUsed !== undefined) (io.stderr ?? process.stderr).write(notUsed);
+  const named: SetupProviderFlag = notUsed !== undefined || (typed.kind === "unknown" && typed.flag === "vendor") ? { kind: "none" } : typed;
   const namedVendor = named.kind === "vendor" ? named.vendor : undefined; // --provider <vendor> (lead ruling 410 Q1)
   const namedClaudeCode = named.kind === "claude-code";
   const refusal = setupProviderRefusal(named, isHeadlessSetupCommand(args) || args.includes("--json")); // exit 2 (lead rulings 309, 410)
@@ -204,7 +208,6 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   const workspaceRoot = path.resolve(io.workspaceRoot ?? process.cwd());
   const projectId = path.basename(workspaceRoot) || "workspace";
 
-  const interactive = io.prompt !== undefined || io.isTty !== false;
   if (!json && interactive) {
     writeOut(io, "omega setup · let's get a chat backend ready.\n");
     writeOut(io, `Credentials live in ${store.file} (0600, never printed).\n\n`);

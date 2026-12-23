@@ -2336,8 +2336,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["update/staged-install.ts", "const pid = regExpExec(STAGING_NAME, beside ? name.slice(0, -BESIDE.length) : name)?.[1];", "not-display", 1, ["BC-430"]],
 // chat-command/launch-args.ts:44: the flags before a bare --; slices an array to whole items; no text is cut.
 ["chat-command/launch-args.ts", ": { flags: args.slice(0, end), promptText: args.slice(end) };", "not-display", 1, ["BC-431"]],
-// chat-command/launch-args.ts:57: reads the name of a --flag=value; its value is read on the next line; never printed.
-["chat-command/launch-args.ts", "const flag = token.slice(0, Math.max(equals, 0));", "not-display", 1, ["BC-432"]],
+// chat-command/tui-routing.ts:352: the arguments before --resume; slices an array to whole items; no text is cut.
+["chat-command/tui-routing.ts", "const before = args.slice(0, index), after = next < 0 ? [] : args.slice(next);", "not-display", 1, ["BC-432"]],
 // code-worker-answer-reader.ts:425: compares the last bytes with the start of a fixed mark; no text comes out.
 ["code-worker-answer-reader.ts", "if (bytes.subarray(bytes.length - length).equals(Buffer.from(mark.slice(0, length)))) return length;", "not-display", 1, ["BC-434"]],
 // connect/model-registry-import.ts:296: names six providers as examples; slices an array to whole items; what was asked for is cut by cutForDisplay.

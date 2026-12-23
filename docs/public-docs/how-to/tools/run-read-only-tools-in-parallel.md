@@ -142,13 +142,13 @@ end   save_summary
 results: fetch_1, fetch_2, fetch_3, save_1
 ```
 
-All three fetches start before the first one ends. The save starts only after the last fetch ends. With the default of 1, each fetch ends before the next starts.
+All three fetches start before the first one ends. The save starts after the last ends. With the default of 1, each fetch ends before the next starts.
 
 ## Variations
 
-- **Per agent.** Pass `toolConcurrency` to `agent()` (or set it on an `AgentSpec`) to override the app's value for that agent.
+- **Per agent.** Pass `toolConcurrency` to `agent()` (or set it on an `AgentSpec`) to override the app's value.
 - **A read that must still run alone.** Add `metadata: { executionOrder: "serial" }` to a read-only tool whose result depends on the calls before it, such as a read of a shared browser page ([parallel calls](../../components/tools-options.md#parallel-calls-readonly-and-metadata)).
-- **From the CLI.** `omega run` and the app `omega init` writes run up to four read-only calls of a turn at once. Set `toolConcurrency: 1` in the agent spec or the generated `src/index.ts` to run every call in turn.
+- **From the CLI.** `omega run` and the app `omega init` writes run up to four read-only calls at once. In `omega run`, MCP tools and those from `omega.capabilities.json` run one by one unless the spec sets `toolConcurrency`. Set it to 1 there or in `src/index.ts` to run all in turn.
 - **Cap the calls a run may make.** `maxToolCalls` refuses calls past a limit ([limits on a run](../../components/runtime-and-context.md#limits-on-a-run)).
 - **Keep big results small.** Show the model a summary with `projectResultForModel` ([cookbook 21](../../../../examples/cookbook/21-parallel-readonly-research/README.md)).
 - **Put a batch back in order from its trace.** Each call of a parallel batch, even one refused without running, carries `batchId` and `lane` (its place in the model's order) on its tool events, its result's `metadata` and its span (`omega.tool.batch_id`, `omega.tool.lane`). A call run alone has neither.
@@ -176,7 +176,7 @@ The scheduler reads `approvalRequired` last, only for a call that could otherwis
 ## If something goes wrong
 
 - The calls still run one at a time: check that each tool has `readOnly: true`, needs no approval at your threshold, and that the run sets `toolConcurrency` above 1. See [Tools and MCP](../../help/troubleshooting/tools-and-mcp.md).
-- The turn is no faster: the model asked for the lookups in separate turns. Only the calls of one turn fan out, so tell the model to request every lookup it needs at once, as this agent's instructions do.
+- The turn is no faster: the model asked for the lookups in separate turns. Only the calls of one turn fan out, so tell it to request every lookup at once, as this agent's instructions do.
 
 <details><summary>Source</summary>
 

@@ -180,7 +180,7 @@ OMEGA_LIVE_MATRIX=1 CLOUDFLARE_ACCOUNT_ID=<value> CLOUDFLARE_API_KEY=<value> nod
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6981-6998`, `packages/core/src/models.ts:7197-7199`, `packages/core/src/models.ts:7228-7240`.
+`packages/core/src/models.ts:6991-7008`, `packages/core/src/models.ts:7207-7209`, `packages/core/src/models.ts:7238-7250`.
 
 </details>
 
@@ -198,7 +198,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6923-6944`, `packages/core/src/models.ts:7135-7183`, `packages/core/src/models.ts:9984-9988`, `packages/core/src/models.ts:10108-10130`. Responses-only option refusal: `packages/core/src/models.ts:7034-7054`, `packages/core/src/models.ts:7072-7074`, `packages/core/src/models.ts:7128-7130`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6933-6954`, `packages/core/src/models.ts:7145-7193`, `packages/core/src/models.ts:9994-9998`, `packages/core/src/models.ts:10118-10140`. Responses-only option refusal: `packages/core/src/models.ts:7044-7064`, `packages/core/src/models.ts:7082-7084`, `packages/core/src/models.ts:7138-7140`.
 
 </details>
 

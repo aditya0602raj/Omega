@@ -498,7 +498,7 @@ The inner wrapper handles a failure first, and the outer one sees only what the 
 
 <details><summary>Source</summary>
 
-The router tries its routes in order and does not fall back past a budget refusal (`packages/core/src/framework.ts:4471-4540`); the retry wrapper (`packages/core/src/model-retry.ts:390-589`); the runtime wraps the run's provider in the budget (`packages/core/src/runtime.ts:3975-3989`), which moves through the built-in wrappers to each physical provider (`packages/core/src/spend-budget.ts:1061-1078`).
+The router tries its routes in order and does not fall back past a budget refusal (`packages/core/src/framework.ts:4471-4540`); the retry wrapper (`packages/core/src/model-retry.ts:390-593`); the runtime wraps the run's provider in the budget (`packages/core/src/runtime.ts:3975-3989`), which moves through the built-in wrappers to each physical provider (`packages/core/src/spend-budget.ts:1061-1078`).
 
 </details>
 
@@ -811,7 +811,7 @@ A thrown tool error becomes a failed result (`packages/core/src/types.ts:2150-21
 
 <details><summary>Source</summary>
 
-The router's fallback and its errors (`packages/core/src/framework.ts:4516-4539`); the retry conditions (`packages/core/src/model-retry.ts:486-504`, `packages/core/src/model-retry.ts:413-438`, `packages/core/src/model-retry.ts:397-399`).
+The router's fallback and its errors (`packages/core/src/framework.ts:4516-4539`); the retry conditions (`packages/core/src/model-retry.ts:486-505`, `packages/core/src/model-retry.ts:413-438`, `packages/core/src/model-retry.ts:397-399`).
 
 </details>
 

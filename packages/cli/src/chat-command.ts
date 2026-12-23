@@ -19,7 +19,7 @@ import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecy
 import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine } from "./chat/scheduler.js";
 import { resolvesToSavedWorkflow } from "./chat/saved-workflow-lane.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
-import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js"; import { upgradeChatMemoryFile } from "./user-data-migration.js"; import { answeredMemoryProblem } from "./chat/memory-command-problem.js";
+import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js"; import { upgradeChatMemoryFile } from "./user-data-migration.js"; import { answeredMemoryProblem, sayMemoryUnusable } from "./chat/memory-command-problem.js";
 import {
   estimateContextTokens,
   estimatePromptOverheadTokens,
@@ -115,8 +115,8 @@ import {
   isHomeControlCenterCommand
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
-import { chatArgsWithResume, chatLaunchError, maybeRunChatTui, shouldRouteToChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText } from "./chat-command/launch-args.js";
+import { chatArgsWithResume, chatLaunchError, maybeRunChatTui, shouldRouteToChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js"; import { limitsNotInForce } from "./chat-command/protecting-flag-values.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, withoutScriptTitle } from "./chat-command/launch-args.js"; import { PASSED_OVER_TOKEN, passedOverLines } from "./chat-command/joined-flags.js";
 import { buildChatAttachmentInput, type ChatAttachmentRef } from "./chat/attachment-input.js";
 import { CHAT_TIMEOUT_EXIT_CODE, formatChatTimeout, parseChatTimeout } from "./chat/chat-timeout.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
@@ -514,7 +514,7 @@ export async function chatCommand(
     const { chatSendCommand } = await import("./chat/operator-send.js");
     return chatSendCommand(args.slice(1), io);
   }
-  const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
+  const typedFlags = splitAtPromptText(args).flags; const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
   const setup: ChatSetupRelease = {};
@@ -524,8 +524,9 @@ export async function chatCommand(
     // `--worktree <name>` makes or reopens the worktree and moves the launch into it. Another chat in the
     // same folder never stops a launch: a person's chat says so once it is registered (anotherChatNotice in
     // chat/live-sessions.ts), and a script's prints nothing more.
-    const launch = await applyChatWorktreeLaunch(chatArgsWithResume(args), io);
-    if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
+    const resumed = chatArgsWithResume(args, (rest) => fullScreenOpens(rest, io, promptText));
+    const launch = await applyChatWorktreeLaunch(resumed.args, resumed.named ? { ...io, resumeNamed: true } : io);
+    if (launch.exitCode !== undefined) return launch.exitCode; notePassedOverFlags(typedFlags, launch); // --worktree <name>
     sessionIo = launch.io;
     if (!chatHelpRequested(launch.args)) {
       const profileResolution = resolveChatProfileEnvironment(
@@ -621,13 +622,13 @@ async function runChatCommand(
       const { writeChatUnknownFlagRefusal } = await import("./chat-command/provider-flag-refusal.js");
       return writeChatUnknownFlagRefusal(io, unknownFlags, args);
     }
-    const launchRefusal = chatLaunchError([...args, ...promptText], io.env ?? process.env, io.workspace);
+    const launchRefusal = chatLaunchError([...args, ...promptText], io.env ?? process.env);
     if (launchRefusal !== undefined) {
       // The exit-2 usage error goes to stderr and leaves stdout empty (a --json refusal envelope prints to stdout); the exit-1 refusals print to stdout.
       if (launchRefusal.exitCode === 2 && launchRefusal.stdout !== true) process.stderr.write(launchRefusal.message);
       else writeOut(io, launchRefusal.message);
       return launchRefusal.exitCode;
-    }
+    } for (const line of limitsNotInForce(args)) { stopStartupProgress(); process.stderr.write(line); }
   }
 
   const timeoutSpec = parseChatTimeout(args);
@@ -659,14 +660,14 @@ async function runChatCommand(
   // record is printed, and chat exits without reading stdin. It used to be dropped, so the command printed
   // nothing and exited 0. `--model <backend>:<model>` names the backend, as `omega agents run --model`
   // does, instead of falling back to the offline echo model (chat-command/launch-args.ts).
-  const continued = await resolveContinueWord(expandBackendModelArgument(args), io, promptText); if (continued.exitCode !== undefined) return continued.exitCode; args = continued.args; // `--continue "<a session's title>"`
+  const verifyGateLaunchError = chatVerifyGateLaunchError(args); if (verifyGateLaunchError !== undefined) { process.stderr.write(verifyGateLaunchError); return 2; /* a usage error, as chatLaunchError's exit 2 */ } args = flagsWithJoinedTitle(args, io, promptText); const continued = await resolveContinueWord(expandBackendModelArgument(args), io, promptText); if (continued.exitCode !== undefined) return continued.exitCode; args = continued.args; // `--continue "<a session's title>"`
   const promptArgument = chatPromptArgument([...args, ...promptText]); const contractCheckLaunch = contractCheckLaunchNotice({ setting: launchedContractVerifier, oneShot: promptArgument !== undefined }); if (contractCheckLaunch !== undefined) process.stderr.write(`${process.stderr.isTTY ? "\r\x1b[K" : ""}${contractCheckLaunch}`); // on a terminal the start line gives way
   // One turn with no session after it: a start that fails says so and exits (chat-command/startup.ts).
-  const oneShot = promptArgument !== undefined; const verifyGateLaunchError = chatVerifyGateLaunchError(args); if (verifyGateLaunchError !== undefined) { process.stderr.write(verifyGateLaunchError); return 2; } // a usage error, as chatLaunchError's exit 2
+  const oneShot = promptArgument !== undefined;
   if (promptArgument !== undefined) {
     args = promptArgument.rest;
     io = { ...io, stdin: singleTurnInput(promptArgument.text), oneShot: true }; // read by every surface below (ChatCommandIo.oneShot)
-  }
+  } args = args.filter((arg) => arg !== PASSED_OVER_TOKEN); // the words are read, so its place is no longer needed
   // `--image` and `--attach` are launch-level input, not prompt text. Strip them after the shared
   // launch validation so their paths never become a positional prompt or an unknown startup option.
   const parsedAttachmentArguments = chatAttachmentArguments(args);
@@ -741,7 +742,7 @@ async function runChatCommand(
   const envKeyLaunch = await (await import("./chat-command/env-key-question.js")).launchWithEnvKeyQuestion(args, io, shouldRouteToChatTui(args, io));
   if ("exitCode" in envKeyLaunch) return envKeyLaunch.exitCode;
   args = envKeyLaunch.args;
-  const tuiCode = await maybeRunChatTui(args, io);
+  noteChatWorkspace(args, io); const tuiCode = await maybeRunChatTui(args, io);
   // Line mode has no scripted demo: `--demo` there is the offline echo, never a saved provider.
   if (hasFlag(args, "--demo") && valueAfter(args, "--backend") === undefined) args = [...args, "--backend", "echo"];
   if (tuiCode !== undefined) {
@@ -2113,7 +2114,7 @@ async function runChatCommand(
     completionNames,
     wizardLineCommand
   } = createChatSlashComposition({ getHardBudget: () => hardBudget,
-    getSessionSpend: () => sessionSpend, // an automatic fold's helper call counts toward /cost and the budgets
+    ...(oneShot || !stdinIsTerminal ? { sayMemoryUnusable } : {}), getSessionSpend: () => sessionSpend, // an automatic fold's helper call counts toward /cost and the budgets
     getEgressHosts: () => [...sessionEgressHostSources.keys()].sort(),
     getEgressHostEntries: () => snapshotEgressHostEntries(sessionEgressHostSources),
     args,
@@ -3293,7 +3294,7 @@ async function runChatCommand(
         turnApprovalsGranted = 0;
         turnApprovalsDenied = 0;
         if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, sessionId: liveSessionId, stop: reducedStop });
-        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, sessionId: liveSessionId, message: json ? message : withRefusedAddress(message, runError), ...(streamed.trim().length > 0 && isAnswerCutError(runError) ? { answerCut: true } : {}), ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
+        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, sessionId: liveSessionId, message: json || !isInteractiveChatIo(io) ? message : withRefusedAddress(message, runError), notRunning: localServerNotRunning(runError)?.what, ...(streamed.trim().length > 0 && isAnswerCutError(runError) ? { answerCut: true } : {}), ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
         legacyTurnAwaitingRecord = undefined;
       }
       notifyLine({
@@ -3917,6 +3918,7 @@ async function resolveContinueSessionArgs(
     else writeOut(io, `saved sessions in this project could not be opened (${unreadable}) — ${flag.title === undefined ? "starting a new session" : `"${flag.title}" was not reopened`}.\n`);
     return flag.title === undefined ? { args } : { args, exitCode: 1 };
   }
+  if (flag.title !== undefined && args.includes(`--continue=${flag.title}`) && summaries.some((row) => row.id === flag.title)) return { args: [...args, "--session", flag.title] };
   const resolution = resolveContinueTarget(summaries, flag.title);
   if (resolution.kind === "resolved") {
     return { args: [...args, "--session", resolution.sessionId] };
@@ -3927,7 +3929,10 @@ async function resolveContinueSessionArgs(
     }
     return { args };
   }
-  writeOut(io, formatContinueResolutionFailure(resolution, json));
+  if (args.some((arg) => arg.startsWith("--continue="))) { stopStartupProgress(); // only the full screen gets here with it: 1.9 started there without the title
+    (io.stderr ?? process.stderr).write(`omega chat: ${resolution.kind === "ambiguous" ? "several saved chats of this project have" : "no saved chat of this project has"} that title or id. /sessions lists them.\n`);
+    return resolveContinueSessionArgs(args.filter((arg) => !arg.startsWith("--continue=")), io);
+  } writeOut(io, formatContinueResolutionFailure(resolution, json));
   return { args, exitCode: 1 };
 }
 
@@ -3960,7 +3965,7 @@ async function resolveContinueWord(
   try {
     summaries = await continueSessionSummaries(args, io, () => { unreadable += 1; });
   } catch { /* reported below: whether the word is a title is not known */ }
-  const atTerminal = isTypedAtTerminal(io);
+  const atTerminal = io.resumeNamed !== true && isTypedAtTerminal(io);
   const choice = resolveContinueWordAsTitle(summaries, word, { words, unreadable, atTerminal });
   if (choice.kind === "prompt") return { args };
   const json = hasFlag(args, "--json");
@@ -4073,7 +4078,7 @@ function finishChatRelaunch(io: ChatCommandIo, exitCode: number): number {
     writeOut(io, `Continue in ${relaunch.cwd} with: omega chat ${relaunch.args.map((arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : JSON.stringify(arg))).join(" ")}\n`);
     return exitCode;
   }
-  return runChatRelaunchSync(relaunch, { env: envBeforeTaking(io.env ?? process.env) });
+  return runChatRelaunchSync(relaunch, { env: withDroppedProfileName(envBeforeTaking(io.env ?? process.env)) });
 }
 
 /** `--worktree <name>`: make or reopen the worktree, then launch as `--workspace <worktree>`. Help passes through untouched. */
@@ -4143,4 +4148,38 @@ async function tellClearedBrowserProfile(
 }
 import { CHAT_TEXT_TOOL_CALLING_FLAG, withChatTextToolCalling } from "./chat/text-tool-calling-provider.js";
 import { rememberSavedValues } from "./saved-text-masking.js";
+import { localServerNotRunning } from "./model-network-error.js"; import { openChatWorkspace } from "./chat/workspace-root.js";
 import { holdAnswer } from "./chat/held-answer.js";
+import { stopStartupProgress } from "./startup-progress.js";
+
+/** One stderr line for each `--flag=value` this launch passes over; help says nothing. */
+function notePassedOverFlags(typedFlags: readonly string[], launch: { readonly args: readonly string[]; readonly io: ChatCommandIo }): void {
+  if (chatHelpRequested(launch.args)) return;
+  const lines = passedOverLines(typedFlags, chatWorkspaceRoot(launch.args, launch.io));
+  if (lines.length > 0) stopStartupProgress();
+  for (const line of lines) (launch.io.stderr ?? process.stderr).write(line);
+}
+
+/** Whether a person starts the full screen with `args`, and gave no prompt with them. */
+function fullScreenOpens(args: readonly string[], io: ChatCommandIo, promptText: readonly string[]): boolean {
+  const atTerminal = (io.stdinIsTty ?? process.stdin.isTTY === true) && (io.isTty ?? process.stdout.isTTY === true);
+  return atTerminal && shouldRouteToChatTui(args, io) && chatPromptArgument([...args, ...promptText]) === undefined;
+}
+
+/** `args`, where `--continue=<title>` stays only when a person starts the full screen without a prompt. */
+function flagsWithJoinedTitle(args: readonly string[], io: ChatCommandIo, promptText: readonly string[]): readonly string[] {
+  if (!args.some((arg) => arg.startsWith("--continue="))) return args;
+  const opens = fullScreenOpens(args, io, promptText);
+  if (!opens) stopStartupProgress();
+  if (!opens) (io.stderr ?? process.stderr).write("omega chat: --continue=<title> was left out: only the full screen reads this form. Write --continue \"<title>\".\n");
+  return withoutScriptTitle(args, opens);
+}
+
+/** Creates the folder `--workspace` names when it does not exist. That, or why the folder cannot be used, goes to stderr. */
+function noteChatWorkspace(args: readonly string[], io: ChatCommandIo): void {
+  const note = openChatWorkspace(args, io.workspace);
+  if (note === undefined) return;
+  stopStartupProgress(); // or the note lands on the end of its line
+  (io.stderr ?? process.stderr).write(note);
+}
+import { withDroppedProfileName } from "./profile-name.js"; // appended so no line above moves

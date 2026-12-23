@@ -152,6 +152,15 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
     }
   };
 
+  // An OMEGA_PROFILE that is no profile name (profile-name.ts), before anything reads or writes the home.
+  if (process.env.OMEGA_PROFILE !== undefined) {
+    const { settleProfileName } = await import("./profile-name.js");
+    if (!(await settleProfileName(args, process.env, stderrProxy))) {
+      process.exitCode = 2;
+      return true;
+    }
+  }
+
   if (
     (args.length === 1 && (command === "--help" || command === "-h" || command === "help")) ||
     (command === "auth" && rest[0]?.toLowerCase() === "status" && (rest.length === 1 || (rest.length === 2 && rest[1] === "--json")))

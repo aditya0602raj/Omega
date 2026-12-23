@@ -224,6 +224,7 @@ Error: No API key for openai. Set OPENAI_API_KEY and run again. See https://docs
 $ omega eval --spec tooled.agent.json --suite summarizer.eval.json
 Agent contract blocked:
 $.tools[0]: No tool is registered for 'search_docs'.
+Next: declare these tools in omega.capabilities.json next to the agent spec, as omega init does, or take them out of "tools" in the spec.
 (exit status 1)
 
 $ omega contract --spec tooled.agent.json

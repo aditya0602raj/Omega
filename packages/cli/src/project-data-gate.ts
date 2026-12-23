@@ -258,16 +258,31 @@ const USE_SENTENCE: Readonly<Record<HeldMemoryUse, string>> = {
     "This session does not use its memory; from the next start on it is read, but nothing new is saved in it.",
 };
 
-/** A file as a notice names it: from the current folder when it is inside it. */
-function shownPath(file: string): string {
+/** A file from the current folder when it is inside it. */
+function nearPath(file: string): string {
   const relative = path.relative(process.cwd(), file);
   const inside = relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
   return inside ? relative : file;
 }
+/** That as a notice names it. */
+function shownPath(file: string): string {
+  return printableLine(nearPath(file));
+}
+/**
+ * `flag` with a path as words to paste. A folder that came from elsewhere can have any name: one that a shell may read as more than a name (Windows
+ * reads `$` and a backtick in double quotes too), or that has hidden characters, is left out.
+ */
+function withPath(flag: string, file: string): string {
+  const windows = process.platform === "win32";
+  if (/^[\w@%+=:,./-]+$/u.test(windows ? file.replaceAll("\\", "/") : file))
+    return `${flag} ${file}`;
+  if (printableLine(file) !== file || (windows && /[$`]/u.test(file))) return `${flag} <that file>`;
+  return `${flag} ${windows ? `"${file}"` : `'${file.split("'").join("'\\''")}'`}`;
+}
 function trustCommandFor(file: string, env: NodeJS.ProcessEnv): string {
   const folder = realPathOr(foldersToTrust(file, env).at(-1) ?? path.dirname(file));
   const here = folder === realPathOr(process.cwd());
-  return `\`omega permissions trust-directory trusted\`${here ? "" : ` (run it in ${folder})`}`;
+  return `\`omega permissions trust-directory trusted\`${here ? "" : ` (run it in ${printableLine(folder)})`}`;
 }
 /** `text` as one word of a command line. */
 function shellWord(text: string): string {
@@ -314,13 +329,13 @@ export function foreignMemoryNotice(
   filePath: string,
   use: ForeignMemoryUse,
   env: NodeJS.ProcessEnv = process.env,
-  way = `name it with \`--memory-store ${shownPath(path.resolve(filePath))}\``,
+  way = `name it with \`${withPath("--memory-store", nearPath(path.resolve(filePath)))}\``,
 ): string {
   const file = path.resolve(filePath);
   const noted = ownMemoryKeysCanBeNoted(env); // the answer that trusts a folder is saved in the same home
   const what = noted
     ? `[omega] The memory in ${shownPath(file)} came with this project or from another computer.`
-    : `[omega] Omega cannot tell whether the memory in ${shownPath(file)} is yours: it cannot write its own notes in ${connectBaseHomeDir(env)}.`;
+    : `[omega] Omega cannot tell whether the memory in ${shownPath(file)} is yours: it cannot write its own notes in ${printableLine(connectBaseHomeDir(env))}.`;
   const trust = noted ? ` until you trust the folder with ${trustCommandFor(file, env)}` : "";
   if (use === "used-as-asked")
     return `${what} It is used because you asked for it. A chat or server that finds it by itself does not use it${trust}.`;
@@ -328,6 +343,19 @@ export function foreignMemoryNotice(
   return noted
     ? `${what} It is not used, and nothing is saved in it,${trust}.${named}`
     : `${what} It is not used, and nothing is saved in it.${named}`;
+}
+/** Why a command that hands a memory to a model and was given no file does not start, with both ways on in words to paste. */
+export function foreignMemoryRefusal(
+  filePath: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const file = path.resolve(filePath);
+  const noted = ownMemoryKeysCanBeNoted(env);
+  const what = noted
+    ? `The memory in ${printableLine(file)} came with this project or from another computer`
+    : `Omega cannot tell whether the memory in ${printableLine(file)} is yours, because it cannot write its own notes in ${printableLine(connectBaseHomeDir(env))}`;
+  const trust = noted ? `, or trust the folder once with ${trustCommandFor(file, env)}` : "";
+  return `${what}. So it is not used, and nothing in it was changed. To use it, start this command with \`${withPath("--store", file)}\`${trust}.`;
 }
 /** The one line that says why the memory file was left as it is, what that means now, and every step that changes it. */
 export function memoryEncryptionHoldNotice(
@@ -347,7 +375,7 @@ export function memoryEncryptionHoldNotice(
         ? ", and git could not say whether it tracks it"
         : "";
   const trust = hold === "folder-not-trusted" ? `trust the folder with ${trustCommand}` : undefined;
-  const save = `either run \`omega memory list --store ${/\s/u.test(shown) ? JSON.stringify(shown) : shown}\` once with OMEGA_MEMORY_FILE_ENCRYPTION=true (nobody else who pulls the file can read it then), or keep it to yourself with \`git rm --cached\``;
+  const save = `either run \`${withPath("omega memory list --store", nearPath(file))}\` once with OMEGA_MEMORY_FILE_ENCRYPTION=true (nobody else who pulls the file can read it then), or keep it to yourself with \`git rm --cached\``;
   const steps =
     git === undefined
       ? `To back it up, encrypt it and use it in full, ${trust}.`
@@ -356,3 +384,5 @@ export function memoryEncryptionHoldNotice(
         : `To use it in full, ${trust}, and then ${save}.`;
   return `[omega] ${shown} is not encrypted${why}. ${USE_SENTENCE[use]} ${steps}`;
 }
+// Imported last (imports are hoisted) so no line above moves.
+import { printableLine } from "./chat/terminal-text-sanitizer.js";

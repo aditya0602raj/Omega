@@ -899,14 +899,14 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
-  // Refuse an invalid OMEGA_PROFILE before any command reads or writes credentials, config, or state.
+  // An OMEGA_PROFILE that is no profile name: before any command reads or writes credentials, config, or state,
+  // refuse the commands that change keys and say once that the others go on without it (profile-name.ts). The fast
+  // start path (cli-fast-dispatch.ts) asks the same function first, and a name it dropped is not set any more here, so
+  // the line is written once.
   const asksForHelp = commandRequestsHelp(args);
-  if (!asksForHelp) {
-    const { validateOmegaProfileEnv } = await import("./connect/store.js");
-    try {
-      validateOmegaProfileEnv(process.env);
-    } catch (error) {
-      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+  if (process.env.OMEGA_PROFILE !== undefined) {
+    const { settleProfileName } = await import("./profile-name.js");
+    if (!(await settleProfileName(args, process.env, process.stderr))) {
       process.exitCode = 2;
       return;
     }
@@ -1629,7 +1629,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   const capabilities = await projectRuntimeCapabilities(args);
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
   const givenInput = typed.prompt ?? typed.input, input = givenInput ?? "hello"; // no input: said on stderr once the run starts
-  const agent = await runFile.prepareRunSpecSandbox(runFile.checkedRunSpec(await runFile.readRunSpecJson(specPath)), specPath);
+  const agent = await runFile.prepareRunSpecSandbox(runFile.checkedRunSpec(await runFile.readRunSpecJson(specPath)), specPath); (await import("./mcp-call-order.js")).keepProjectToolsInTurn(capabilities.tools, agent);
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
   const contextStorePath = valueAfter(args, "--context-store"); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return; // promoted context repair policies

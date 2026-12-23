@@ -58,7 +58,7 @@
       "packages/core/src/harness-os/syscall/capabilities.ts:57-76": [{ "text": "export function syscallForToolCall(input: {", "sha": "bdb88f0042a4" }],
       "packages/core/src/harness-os/syscall/table.ts:116-160": [{ "text": "let unmet: SyscallUnmet | undefined;", "sha": "605553a2773a" }],
       "packages/core/src/models.ts:3165-3177": [{ "text": "const defaulted = summary !== undefined && ownField(this.options, \"reasoningSummary\") === undefined ? [\"reasoningSummary\"] : [];", "sha": "62bea8c5c12b" }],
-      "packages/core/src/models.ts:6959": [{ "text": "...(options.adapterFamily !== undefined ? { adapterFamily: options.adapterFamily } : {})", "sha": "9811136387ed" }],
+      "packages/core/src/models.ts:6969": [{ "text": "...(options.adapterFamily !== undefined ? { adapterFamily: options.adapterFamily } : {})", "sha": "9811136387ed" }],
       "packages/core/src/personal-tools.ts:222-228": [{ "text": "permissions: [", "sha": "38ae657070d1" }],
       "packages/core/src/pre-action-authorization.ts:134-166": [{ "text": "export function composePreActionAuthorizers(", "sha": "9d66dde9bde8" }],
       "packages/core/src/runtime-middleware.ts:420-440": [{ "text": "const onModelCallLimit = Object.hasOwn(options, \"onModelCallLimit\") ? options.onModelCallLimit : undefined;", "sha": "e68c9aca7b05" }],
