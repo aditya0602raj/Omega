@@ -712,6 +712,6 @@ function namesFullPathInside(read: string, folder: string): boolean {
   }));
   return [...named].some((name) => {
     const inside = path.relative(root, path.resolve(name));
-    return !path.isAbsolute(inside) && !/^\.\.(?:\\|$)/u.test(inside);
+    return !path.isAbsolute(inside) && !/^\.\.(?:[\\/]|$)/u.test(inside);
   });
 }
