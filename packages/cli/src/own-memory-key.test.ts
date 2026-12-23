@@ -473,6 +473,7 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
 describe.skipIf(process.platform === "win32")("a key from before this release", () => {
   const updated = async (): Promise<void> => {
     await wait(30);
+    rmSync(firstStartPath(), { force: true }); // the earlier release wrote none
     noteFirstStart(process.env, { installedAt: Date.now() + 3_600_000 });
     await wait(30);
   };
