@@ -223,6 +223,9 @@ it("tasks are changed under a lock of their file, and a chat that cannot get it 
     expect(() => new FileScheduledTaskStore(file).change((held) => held)).toThrow(
       "waiting for the lock",
     );
+  });
+  // Held anew: this test holds the lock in its own process, where the wait above kept it from showing that it is in use.
+  await withFileLock(`${file}.lock`, async () => {
     open.add(later("a new one"));
     expect(open.list().map((task) => task.prompt)).toContain("a new one");
     expect(prompts()).toHaveLength(3);

@@ -1230,7 +1230,7 @@ async function approveTerminalCommand(
   // A rule never answers for data about to leave a turn that read untrusted text, for Omega's own folder, or for a line not read to its end.
   if (
     options.managedAllow !== undefined && spawn !== undefined && assessment.level === "moderate" && trustAllowsAutoApprovals?.() === true
-    && !trifectaEgress && !omegaFolder.everyTime && unfinished === undefined
+    && !trifectaEgress && !omegaFolder.everyTime && !omegaFolder.ownFolder && unfinished === undefined
     && !hiddenInput && (stdin ?? "").length === 0 && outsidePath === undefined && unresolved === undefined
     && terminalCommandEscalation(command, { ...options, ...(cwd !== undefined ? { cwd } : {}) }) === undefined
   ) {

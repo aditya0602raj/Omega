@@ -117,9 +117,9 @@ describe("a paste at a login menu", () => {
     },
   );
 
-  it.each(PASTES)("%s goes from the first-run menu to the message", async (_how, reads) => {
+  const firstRunMenu = async (reads: readonly string[]) => {
     const [pick, start, login, stray] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
-    const { stdin } = render(
+    const { stdin, lastFrame } = render(
       <Guarded>
         <OnboardingWizard
           theme={defaultTuiTheme}
@@ -144,8 +144,19 @@ describe("a paste at a login menu", () => {
     );
     await sleep(50);
     await write(stdin, ...reads);
-    await vi.waitFor(() => expect(stray.mock.calls.flat().join("")).toBe(VALUE));
-    for (const chosen of [pick, start, login]) expect(chosen).not.toHaveBeenCalled();
+    return { lastFrame, stray, chosen: [pick, start, login] };
+  };
+
+  it.each(pastesOf(WORDS))("%s goes from the first-run menu to the message", async (_how, reads) => {
+    const { stray, chosen } = await firstRunMenu(reads);
+    await vi.waitFor(() => expect(stray.mock.calls.flat().join("")).toBe(WORDS));
+    for (const choice of chosen) expect(choice).not.toHaveBeenCalled();
+  });
+
+  it("is left out by the first-run menu when it may be a key, and chooses nothing", async () => {
+    const { lastFrame, stray, chosen } = await firstRunMenu([`${START}${VALUE}${END}`]);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("that text is not kept"));
+    for (const call of [stray, ...chosen]) expect(call).not.toHaveBeenCalled();
   });
 });
 

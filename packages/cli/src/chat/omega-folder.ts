@@ -163,24 +163,26 @@ function makeMissingFolder(root: string, folder: string): void {
 /**
  * What a command's approval card says about Omega's own folder in this workspace, and whether every command asks there:
  * where the workspace is that folder, and where the sandbox protects single paths but not this one, such as a link.
- * `canAsk`: somebody can answer.
+ * `canAsk`: somebody can answer. `ownFolder`: the workspace is that folder, whether or not somebody can answer.
  */
 export function omegaFolderQuestion(
   sandbox: LocalSandbox,
   workspaceRoot: string | undefined,
   env: NodeJS.ProcessEnv = process.env,
   canAsk = false,
-): { readonly lines: readonly string[]; readonly everyTime: boolean } {
+): { readonly lines: readonly string[]; readonly everyTime: boolean; readonly ownFolder: boolean } {
   const folder = omegaHomeDirectory(env);
   const root = workspaceRoot === undefined ? undefined : realPath(workspaceRoot);
   if (root === undefined || ![...places(folder), ...linksTo(folder)].some((place) => inside(root, place)))
-    return { lines: [], everyTime: false };
+    return { lines: [], everyTime: false, ownFolder: false };
   const holds = holdsSinglePaths(sandbox);
   if (holds && canAsk) makeMissingFolder(root, folder);
   const canChange = sandboxCanWrite(sandbox, [folder]);
+  const ownFolder = isOmegaFolder(root, env);
   return {
     lines: canChange ? [OMEGA_FOLDER_LINE] : [],
-    everyTime: canAsk && (isOmegaFolder(root, env) || (holds && canChange)),
+    everyTime: canAsk && (ownFolder || (holds && canChange)),
+    ownFolder,
   };
 }
 
