@@ -8,8 +8,11 @@ import {
   lineReachesModel,
   maskOutgoingKeys,
 } from "./outgoing-key-check.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
+import { pasteMarkers } from "./paste-markers.js";
 import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
-import type { TuiStatus } from "./types.js";
+import { createTuiTurnQueue } from "./turn-queue.js";
+import type { TuiEventHandlers, TuiStatus } from "./types.js";
 import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
 
 useOwnOmegaHome();
@@ -35,6 +38,10 @@ const STATUS: TuiStatus = {
 };
 const settle = (): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, COMPOSER_ALT_ENTER_MS + 30));
+
+/** Until an Enter counts as the answer to the question. */
+const readTime = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 200));
 
 describe("a message with a key in it", () => {
   function chat() {
@@ -69,10 +76,90 @@ describe("a message with a key in it", () => {
     );
     expect(sent).toEqual([]);
     expect(frame()).toContain(`› connect ${KEY} please`); // the draft is still in the composer
+    await readTime();
     await enter();
     await vi.waitFor(() => expect(sent).toEqual([`connect ${KEY} please`]));
     await vi.waitFor(() => expect(frame()).toContain("connect [redacted] please"));
     expect(frame()).not.toContain(KEY);
+  });
+
+  it("stays in the message box while Enter is held down, with one notice", async () => {
+    const { sent, view, enter, frame } = chat();
+    await vi.waitFor(() => expect(frame()).toContain("type a task"));
+    view.stdin.write(`connect ${KEY} please`);
+    await vi.waitFor(() => expect(frame()).toContain("please"));
+    await settle();
+    for (let i = 0; i < 40; i += 1) {
+      view.stdin.write("\r");
+      await new Promise((resolve) => setTimeout(resolve, 33));
+    }
+    expect(sent).toEqual([]);
+    expect(frame()).toContain(`› connect ${KEY} please`);
+    expect(frame().split("Not sent: this message has")).toHaveLength(2);
+    view.stdin.write("!"); // typed on: it is still the same draft
+    await vi.waitFor(() => expect(frame()).toContain(`› connect ${KEY} please!`));
+    await enter();
+    await readTime();
+    await enter();
+    await vi.waitFor(() => expect(sent).toEqual([`connect ${KEY} please!`]));
+  });
+
+  it("stays in the message box when several Enters come in one read", async () => {
+    const marked = vi.spyOn(pasteMarkers, "known").mockReturnValue(true);
+    try {
+      const { sent, view, enter, frame } = chat();
+      await vi.waitFor(() => expect(frame()).toContain("type a task"));
+      view.stdin.write(`connect ${KEY} please`);
+      await vi.waitFor(() => expect(frame()).toContain("please"));
+      await settle();
+      for (let i = 0; i < 3; i += 1) {
+        view.stdin.write("\r\r\r");
+        await new Promise((resolve) => setTimeout(resolve, 33));
+      }
+      expect(sent).toEqual([]);
+      expect(frame()).toContain(`› connect ${KEY} please`);
+      expect(frame().split("Not sent: this message has")).toHaveLength(2);
+      await readTime();
+      await enter();
+      await vi.waitFor(() => expect(sent).toEqual([`connect ${KEY} please`]));
+    } finally {
+      marked.mockRestore();
+    }
+  });
+
+  it("stays in the message box while Ctrl-S is held down in a running turn", async () => {
+    const steered: string[] = [];
+    const controller = Object.assign(createMockTuiController({ schedule: (run) => run() }), {
+      turnQueue: createTuiTurnQueue(),
+      start(handlers: TuiEventHandlers) {
+        handlers.onStatus({ busy: true, statusLabel: "agent working" });
+      },
+      steer: (text: string) => {
+        steered.push(text);
+        return { registered: true, receipt: "steering in" };
+      },
+      steerMember: () => ({ registered: false, receipt: "" }),
+      takePendingSteers: () => [],
+    });
+    const view = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={120} rows={40} />,
+    );
+    const frame = (): string => view.lastFrame() ?? "";
+    await vi.waitFor(() => expect(frame()).toMatch(/working/i));
+    await settle();
+    view.stdin.write(`connect ${KEY} please`);
+    await vi.waitFor(() => expect(frame()).toContain("please"));
+    await settle();
+    for (let i = 0; i < 40; i += 1) {
+      view.stdin.write("\u0013");
+      await new Promise((resolve) => setTimeout(resolve, 33));
+    }
+    expect(steered).toEqual([]);
+    expect(frame()).toContain(`› connect ${KEY} please`);
+    expect(frame().split("Not sent: this message has")).toHaveLength(2);
+    await readTime();
+    view.stdin.write("\u0013");
+    await vi.waitFor(() => expect(steered).toEqual([`connect ${KEY} please`]));
   });
 
   it("is one question when the message was also begun right after a command", async () => {
@@ -96,6 +183,7 @@ describe("a message with a key in it", () => {
     await pause(100);
     expect(sent).toEqual([]);
     expect(frame()).not.toContain("this was typed right after the command");
+    await readTime();
     view.stdin.write("\r"); // at once, or behind the command while it still runs
     await vi.waitFor(() => expect(frame()).toContain("say what is wrong with [redacted]"));
   });
@@ -133,6 +221,7 @@ describe("a message with a key in it", () => {
     await vi.waitFor(() => expect(frame()).toContain("Not sent:"));
     expect(sent).toEqual([]);
     expect(frame()).toContain("[pasted 20 lines");
+    await readTime();
     await enter();
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toContain(KEY);
@@ -140,6 +229,10 @@ describe("a message with a key in it", () => {
 });
 
 describe("the outgoing key check", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("asks once per text and starts over for any other text", () => {
     const check = createOutgoingKeyCheck();
     expect(check.holds(`a ${KEY}`)).toBe(true);
@@ -147,6 +240,23 @@ describe("the outgoing key check", () => {
     expect(check.holds(`a ${KEY} b`)).toBe(false);
     expect(check.holds(`a ${KEY} b`)).toBe(true); // a later message with it asks again
     expect(check.holds("plain")).toBe(false);
+  });
+
+  it("takes the same text as the answer once no Enter came for a while", () => {
+    vi.useFakeTimers();
+    const check = createOutgoingKeyCheck();
+    expect(check.waits(`a ${KEY}`)).toBe(false);
+    for (const question of [check.holds, check.asks]) {
+      expect(question(`a ${KEY}`)).toBe(true);
+      expect(check.waits(`b ${KEY}`)).toBe(false);
+      for (let i = 0; i < 40; i += 1) {
+        vi.advanceTimersByTime(33);
+        expect(check.waits(`a ${KEY}`)).toBe(true);
+      }
+      vi.advanceTimersByTime(CONSENT_SHORTCUT_ARM_MS + 50);
+      expect(check.waits(`a ${KEY}`)).toBe(false);
+      expect(check.holds(`a ${KEY}`)).toBe(false);
+    }
   });
 
   it.each([

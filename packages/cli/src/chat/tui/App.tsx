@@ -3367,7 +3367,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       const payload = draft.trim().length > 0
         ? expandForController(draft).full
-        : queued ?? display; if (queued === undefined && outgoingKeys.holds(payload)) { dispatch({ type: "system", text: OUTGOING_KEY_HELD_LINE }); return; }
+        : queued ?? display; if (queued === undefined && outgoingKeys.waits(payload)) return;
+      if (queued === undefined && outgoingKeys.holds(payload)) { dispatch({ type: "system", text: OUTGOING_KEY_HELD_LINE }); return; }
       const disposition = resolveSteerDisposition({
         busy: state.status.busy,
         modelTurnSteerable: steerController.canSteerNow?.() ?? true,
@@ -5608,7 +5609,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const key = outgoingKeys.asks(expandPastePlaceholders(draft, composerDraft.pastes()).text); // one question for both
     if (key || first) dispatch({ type: "system", text: key ? OUTGOING_KEY_HELD_LINE : EARLY_TEXT_KEPT });
   }));
-  const holdsEnter = useCallback((draft: string) => trustEnterHold.holds(draft) || (earlyText.holds(draft) && "line"), []);
+  const holdsEnter = useCallback((draft: string) => trustEnterHold.holds(draft) || outgoingKeys.waits(expandPastePlaceholders(draft, composerDraft.pastes()).text) || (earlyText.holds(draft) && "line"), []);
   const stableComposerChange = useCallback((next: string) => {
     const live = liveSlashAnswer();
     if (live?.question.id !== slashQuestionIdRef.current) return;

@@ -1,5 +1,7 @@
 import { useRef } from "react";
 import { redactSecretValuesInText, secretValueShape } from "@omega/core";
+import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
+import { createReadingClock } from "./reading-clock.js";
 
 /** Shown when a message is held back; the draft stays in the composer. */
 export const OUTGOING_KEY_HELD_LINE =
@@ -16,22 +18,35 @@ export interface OutgoingKeyCheck {
    * now. The next Enter then sends it, so nobody is asked twice about one message.
    */
   asks(text: string): boolean;
+  /**
+   * Whether an Enter on `text` is too early to be the answer: the question about it, or the last such Enter, came less
+   * than {@link CONSENT_SHORTCUT_ARM_MS} ago. So a key that is held down never answers.
+   */
+  waits(text: string): boolean;
 }
 
 export function createOutgoingKeyCheck(): OutgoingKeyCheck {
+  const sinceEnter = createReadingClock(CONSENT_SHORTCUT_ARM_MS);
   let asked: string | undefined;
   return {
     holds: (text) => {
       const message = text.trim();
       const ask = asked !== message && secretValueShape(message) !== undefined;
       asked = ask ? message : undefined;
+      if (ask) sinceEnter.restart();
       return ask;
     },
     asks: (text) => {
       const message = text.trim();
       if (asked === message) return false;
       asked = secretValueShape(message) === undefined ? undefined : message;
+      if (asked !== undefined) sinceEnter.restart();
       return asked !== undefined;
+    },
+    waits: (text) => {
+      if (asked !== text.trim() || !sinceEnter.counting()) return false;
+      sinceEnter.restart();
+      return true;
     },
   };
 }
