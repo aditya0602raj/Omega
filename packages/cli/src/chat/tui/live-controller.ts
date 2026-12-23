@@ -129,7 +129,7 @@ import {
   type ChatContentPart,
 } from "../image-input.js";
 import { formatAttachmentFailure } from "./image-attachment-copy.js";
-import { listMentionPathEntries } from "../input-completion.js";
+import { createMentionFolderLister } from "../mention-folder.js"; import type { ChatCompletionListPathEntries } from "../input-completion.js";
 import {
   LocalSandbox,
   type Sandbox,
@@ -5081,7 +5081,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let runShellImpl: ((cmd: string, signal?: AbortSignal) => Promise<void>) | undefined;
   // Ruling 116: asked once before a team member's tool has its tests run (set in start(), where the approval gate is built).
   let approveForgedToolTestsImpl: ((tool: ForgedTool, tests: number) => Promise<ForgedToolTestApproval>) | undefined;
-  let mentionSandbox: LocalSandbox | undefined; let mentionSandboxWired = (): void => {}; const mentionSandboxReady = new Promise<void>((resolve) => { mentionSandboxWired = resolve; });
+  let mentionSandbox: LocalSandbox | undefined; let mentionSandboxWired = (): void => {}; const mentionSandboxReady = new Promise<void>((resolve) => { mentionSandboxWired = resolve; }); let listMentionFolder: ChatCompletionListPathEntries | undefined;
   let pinnedContexts: ChatPinnedContext[] = [];
   let abort: AbortController | undefined;
   // RESUME-AFTER-CANCEL (owner request): the input of the turn currently in flight, captured at submit
@@ -16002,18 +16002,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // SAME `mentionSandbox` that `resolveFileMentions` attaches from on submit, so a completed path always
     // round-trips to real file context. Excludes git-ignored paths by default so ignored artifacts are not
     // offered ahead of intended source files. An `@` typed while the chat starts waits for the sandbox: the composer asks once per folder.
-    async listPathEntries(dir: string) {
+    // The folder is read once; the calls that narrow it by the typed name reuse that read, so a file is found by
+    // its name in a folder of any size (mention-folder.ts).
+    async listPathEntries(dir: string, namePrefix?: string) {
       if (mentionSandbox === undefined) {
         await mentionSandboxReady;
       }
-      const sandbox = mentionSandbox; if (sandbox === undefined) return []; // the chat stopped before it was ready
-      const entries = await listMentionPathEntries(dir, (rel) => sandbox.listFiles(rel));
-      if (entries.length === 0) return entries;
-      const normalizedDir = dir.replace(/\\/g, "/").replace(/^\.\/+/, "").replace(/\/+$/, "");
-      const relPaths = entries.map((e) => (normalizedDir === "" || normalizedDir === "." ? e.name : `${normalizedDir}/${e.name}`));
-      const ignored = await gitCheckIgnoredPaths(options.workspaceRoot, relPaths);
-      if (ignored.size === 0) return entries;
-      return entries.filter((_entry, idx) => !ignored.has(relPaths[idx]!));
+      if (mentionSandbox === undefined) return []; // the chat stopped before it was ready
+      listMentionFolder ??= createMentionFolderLister(
+        mentionSandbox,
+        (relPaths) => gitCheckIgnoredPaths(options.workspaceRoot, relPaths)
+      );
+      return listMentionFolder(dir, namePrefix);
     },
 
     async previewInputCost(input: string) {

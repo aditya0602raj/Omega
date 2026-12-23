@@ -1107,7 +1107,7 @@ export const Composer = memo(function Composer({
   const [, setSlashArgNavigated, liveSlashArgNavigated] = useLiveState(false);
   const [mentionSel, setMentionSel, liveMentionSel] = useLiveState(0);
   const [mentionDismissed, setMentionDismissed, liveMentionDismissed] = useLiveState(false);
-  const [pathEntries, setPathEntries] = useState<readonly ChatCompletionPathEntry[]>([]);
+  const [pathEntries, setPathEntries] = useState<readonly ChatCompletionPathEntry[]>([]); const [namedEntries, setNamedEntries] = useState<{ readonly dir: string; readonly entries: readonly ChatCompletionPathEntry[] } | undefined>(undefined);
   const mentionListTypeAheadUntil = useRef(0);
   const [inputCostPreview, setInputCostPreview] = useState<ChatInputCostPreview | undefined>(undefined);
   // A one-line footer message about the LAST key (e.g. an empty ⌃V); cleared by the next key.
@@ -1243,17 +1243,14 @@ export const Composer = memo(function Composer({
   const mention = (listPathEntries !== undefined || skillMentionNames.length > 0) && value.includes("@")
     ? activeMentionToken(value.slice(0, curCursor))
     : undefined;
-  const mentionDir = mention !== undefined && mention.completable
-    ? splitMentionPath(mention.path).dir
-    : undefined;
+  const mentionPath = mention !== undefined && mention.completable ? splitMentionPath(mention.path) : undefined;
+  const mentionDir = mentionPath?.dir;
+  const mentionBase = mentionPath?.base ?? "";
 
-  // Fetch the directory listing ONCE per directory (keyed on `mentionDir`); typing within the same dir keeps
-  // the key stable, so we filter the cached entries in-memory rather than re-listing on every keystroke.
+  // Fetch the directory listing ONCE per directory; typing within it filters the cached entries in-memory. A folder with
+  // more entries than one answer holds (`mentionFolderIsLong`) is also asked for the names that start with the typed text.
   useEffect(() => {
-    if (listPathEntries === undefined || mentionDir === undefined) {
-      setPathEntries([]);
-      return;
-    }
+    if (listPathEntries === undefined || mentionDir === undefined) { setPathEntries([]); setNamedEntries(undefined); return; }
     let cancelled = false;
     const askedAt = Date.now();
     mentionListTypeAheadUntil.current = 0;
@@ -1267,6 +1264,9 @@ export const Composer = memo(function Composer({
       .catch(() => { if (!cancelled) { setPathEntries([]); } });
     return () => { cancelled = true; };
   }, [listPathEntries, mentionDir]);
+  const mentionFolderIsLong = pathEntries.length >= MENTION_LIST_PAGE;
+  useEffect(() => (mentionFolderIsLong && mentionBase !== "" ? askForNamed(listPathEntries, mentionDir, mentionBase, setNamedEntries, mentionListTypeAheadUntil) : undefined),
+    [listPathEntries, mentionDir, mentionBase, mentionFolderIsLong]);
 
   useEffect(() => {
     if (previewInputCost === undefined || value.trim().length === 0 || (!value.includes("@") && !/^\/load(?:\s|$)/u.test(value.trim()))) {
@@ -1392,7 +1392,7 @@ export const Composer = memo(function Composer({
   // Mention dropdown: file paths from the cached directory listing plus active learned skills.
   const mentionMatches = mention !== undefined && !mentionDismissed
     ? [...new Set([
-        ...completeMentionPathEntries(mention, pathEntries)[0],
+        ...completeMentionPathEntries(mention, namedEntries?.dir === mentionDir ? mergePathEntries(pathEntries, namedEntries!.entries) : pathEntries)[0],
         ...completeSkillMentions(value.slice(0, curCursor), skillMentionNames)[0]
       ])]
     : [];
@@ -2322,3 +2322,35 @@ export const Composer = memo(function Composer({
     </Box>
   );
 });
+
+/**
+ * Asks a long folder for the names that start with `base`. What is on screen stays until the answer is in; after a slow
+ * answer Enter and Tab wait a moment, as after a slow first list.
+ */
+function askForNamed(
+  list: ChatCompletionListPathEntries | undefined,
+  dir: string | undefined,
+  base: string,
+  show: (found: { readonly dir: string; readonly entries: readonly ChatCompletionPathEntry[] }) => void,
+  typeAheadUntil: { current: number }
+): (() => void) | undefined {
+  if (list === undefined || dir === undefined) return undefined;
+  let cancelled = false;
+  const askedAt = Date.now();
+  void list(dir, base).then((entries) => {
+    if (cancelled) return;
+    const now = Date.now();
+    if (now - askedAt >= MENTION_LIST_TYPE_AHEAD_MS) typeAheadUntil.current = now + MENTION_LIST_TYPE_AHEAD_MS;
+    show({ dir, entries });
+  }, () => undefined);
+  return () => { cancelled = true; };
+}
+
+function mergePathEntries(
+  first: readonly ChatCompletionPathEntry[],
+  found: readonly ChatCompletionPathEntry[]
+): readonly ChatCompletionPathEntry[] {
+  const known = new Set(first.map((entry) => entry.name));
+  return [...first, ...found.filter((entry) => !known.has(entry.name))];
+}
+import { MENTION_LIST_PAGE } from "../../mention-folder.js";
