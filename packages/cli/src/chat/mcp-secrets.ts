@@ -26,6 +26,7 @@ export function mcpSecretsPath(env: NodeJS.ProcessEnv = process.env): string {
   return path.join(connectHomeDir(env), SECRETS_FILE);
 }
 
+/** Check (and, for a 0755 home an older writer made, repair to 0700) the Omega home a private secrets file lives in. */
 export function prepareSecretsHome(file: string): void {
   // Keep the existing platform-specific read/write refusals before any filesystem changes.
   if (process.platform === "win32") return;

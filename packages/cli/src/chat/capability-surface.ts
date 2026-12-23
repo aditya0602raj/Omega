@@ -5,6 +5,7 @@ import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
 import { addMcpServer, setMcpServerEnabled } from "../mcp-command.js";
+import { inspectWorkspaceLifecycleHooks, latestLifecycleHookAudit } from "./lifecycle-hooks.js";
 import { parseMcpAddArgs } from "./mcp-add.js";
 import { discoverSkillFileInventory, type ChatSkillFileInventory } from "./file-backed-inventory.js";
 import { mcpBridgeToolOutages, mcpServerToolPrefix, type ChatMcpBridgeDiagnostic } from "./mcp-bridge.js";
@@ -40,6 +41,8 @@ import {
   type ChatToolInventoryFilter,
   type ChatSubAgentStatusDescriptor
 } from "./status-formatters.js";
+import { maskForDisplay } from "../environment-variable-name.js";
+import { acceptMcpSurface } from "./mcp-surface.js";
 import { chatOutputColumns } from "./terminal-io.js";
 import { chatStyle, resolveChatColor, sectionRule, type ChatStyle } from "./theme.js";
 import type { ChatCommandIo } from "./types.js";
@@ -367,6 +370,16 @@ export function createCapabilitySlashCommands<Ctx>(
             }
             return;
           }
+          if (parts[1]?.toLowerCase() === "trust") {
+            const words = parts.slice(2).filter((word) => word !== "--json");
+            const result = words.length === 1 && (words[0] === "--reset" || !words[0]!.startsWith("--"))
+              ? acceptMcpSurface(words[0]!, input.io.env ?? process.env)
+              : { ok: false, accepted: 0, note: "usage: /mcp trust <name>|--reset" };
+            writeOut(input.io, input.json || parts.includes("--json")
+              ? `${JSON.stringify({ protocol: "omega-chat-mcp-trust/v1", ...result, note: maskForDisplay(result.note) })}\n`
+              : `/mcp trust: ${maskForDisplay(result.note)}\n`);
+            return;
+          }
           const parsed = parseMcpInventoryArgs(line, input.json);
           if (!parsed.ok) {
             writeOut(input.io, formatCapabilityArgumentError(parsed.token, parsed.args, parsed.json));
@@ -476,12 +489,28 @@ export function createCapabilitySlashCommands<Ctx>(
             return;
           }
           const hookState = input.getHookState();
+          const inspected = inspectWorkspaceLifecycleHooks({
+            workspaceRoot: input.workspaceRoot,
+            env: input.io.env ?? process.env
+          });
+          const hooks = [...(inspected.hooksByEvent?.entries() ?? [])].flatMap(([event, entries]) => entries.map((hook, index) => ({
+            event,
+            name: hook.name ?? `${event} hook #${index + 1}`,
+            matcher: hook.matchers.join(", "),
+            enabled: hook.enabled,
+            ...(inspected.skipped !== undefined ? { skipReason: inspected.skipped === "untrusted_workspace" ? "folder not trusted" : inspected.skipped } : {})
+          })));
+          const lastAudit = latestLifecycleHookAudit(input.workspaceRoot);
           writeOut(input.io, formatHooksStatus({
             json: parsed.json,
             preactionDeny: input.preactionDeny,
             approvals: hookState.approvals,
             extraReadDirs: hookState.extraReadDirs,
             statusline: hookState.statusline,
+            workspaceRoot: input.workspaceRoot,
+            hooks,
+            ...(inspected.skipped !== undefined ? { skipped: inspected.skipped === "untrusted_workspace" ? "folder not trusted" : inspected.skipped } : {}),
+            ...(lastAudit !== undefined ? { lastAudit } : {}),
             ...themeOpts(input.io)
           }));
         }

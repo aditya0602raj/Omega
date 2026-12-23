@@ -19,8 +19,10 @@ const PLACES: Record<
   string,
   { readonly made: number; readonly answers: "nobody" | "asks" | "off" }
 > = {
+  "chat/background-best-of-n.ts": { made: 1, answers: "nobody" },
   "chat/background-runtime.ts": { made: 2, answers: "asks" },
   "chat/forge-sandbox.ts": { made: 1, answers: "nobody" },
+  "chat/plugin-confinement.ts": { made: 1, answers: "nobody" },
   "chat/read-root-sandbox.ts": { made: 5, answers: "asks" },
   "chat/sandbox-policy.ts": { made: 3, answers: "asks" },
   "chat/tool-runtime.ts": { made: 2, answers: "asks" },

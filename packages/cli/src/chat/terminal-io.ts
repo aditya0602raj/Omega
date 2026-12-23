@@ -249,6 +249,8 @@ export interface ChatInputCoordinator {
   readonly promptIo: ChatCommandIo;
   stampPhysicalSubmission(result: IteratorYieldResult<string>): void;
   setActiveIterator(iterator: ChatPhysicalIterator, dequeueComposerLine?: () => string | undefined): void;
+  /** Add a trusted local-session message as the next model input without touching stdin. */
+  inject(line: string): void;
   activeLineIterable(): AsyncIterable<string>;
   /** Why the input ended, when reading it failed; undefined after an ordinary end of input. */
   inputError(): unknown;
@@ -405,6 +407,12 @@ export function createChatInputCoordinator(io: ChatCommandIo): ChatInputCoordina
     setActiveIterator(iterator, dequeue) {
       activeIterator = iterator;
       dequeueComposerLine = dequeue;
+      pump();
+    },
+    inject(line) {
+      if (stopped || inputEnded) return;
+      heldComposerLines.push(line);
+      pump();
     },
     activeLineIterable() {
       return {

@@ -108,8 +108,45 @@ export function ciEnvironment(env: NodeJS.ProcessEnv): boolean {
   return value !== undefined && value !== "" && value !== "0" && value.toLowerCase() !== "false";
 }
 
-/** The card's answer line: `io.readControlLine` when given, else one readline question on the terminal. */
-export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: string) => void): (question: string) => Promise<string | undefined> {
+/** How long the terminal must stay quiet before a question is shown, and the longest wait for that. */
+const QUIET_INPUT_MS = 60;
+const QUIET_INPUT_LIMIT_MS = 1_000;
+/**
+ * Drop what was typed before a question is on the screen: it cannot be an answer to it. Resolves `false` when Ctrl-C or
+ * Ctrl-D was among it, which answers nothing.
+ */
+export async function typedNothingToStop(input: NodeJS.ReadStream, quietMs: number = QUIET_INPUT_MS): Promise<boolean> {
+  if (input.isTTY !== true) return true;
+  let stopped = false;
+  await new Promise<void>((resolve) => {
+    let quiet = setTimeout(finish, quietMs);
+    const limit = setTimeout(finish, QUIET_INPUT_LIMIT_MS);
+    function drop(chunk: Buffer | string): void {
+      if (/[\u0003\u0004]/u.test(chunk.toString())) stopped = true;
+      clearTimeout(quiet);
+      quiet = setTimeout(finish, quietMs);
+    }
+    function finish(): void {
+      clearTimeout(quiet);
+      clearTimeout(limit);
+      input.off("data", drop);
+      input.pause();
+      input.setRawMode(false);
+      resolve();
+    }
+    // Raw mode also hands over a line that has no Enter yet, which would otherwise be the start of the answer.
+    input.setRawMode(true);
+    input.on("data", drop);
+    input.resume();
+  });
+  return !stopped;
+}
+/**
+ * The card's answer line: `io.readControlLine` when given, else one readline question on the terminal. `freshOnly` is
+ * for a question that comes up while the chat starts: only what is typed after it is shown counts. `signal` withdraws the
+ * question: it has no answer then.
+ */
+export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: string) => void, options: { readonly freshOnly?: boolean; readonly signal?: AbortSignal } = {}): (question: string) => Promise<string | undefined> {
   const readControlLine = io.readControlLine;
   if (readControlLine !== undefined) {
     return async (question) => {
@@ -121,7 +158,7 @@ export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: strin
       }
     };
   }
-  return (question) => new Promise<string | undefined>((resolve) => {
+  return async (question) => options.freshOnly === true && !(await typedNothingToStop(process.stdin)) ? undefined : await new Promise<string | undefined>((resolve) => {
     const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
     let settled = false;
     const settle = (answer: string | undefined): void => {
@@ -130,6 +167,11 @@ export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: strin
       rl.close();
       resolve(answer);
     };
+    if (options.signal?.aborted === true) {
+      settle(undefined);
+      return;
+    }
+    options.signal?.addEventListener("abort", () => settle(undefined), { once: true });
     rl.once("close", () => settle(undefined)); // end of input, or the window closed
     rl.once("SIGINT", () => settle(undefined)); // Ctrl-C decides nothing
     const open = {};

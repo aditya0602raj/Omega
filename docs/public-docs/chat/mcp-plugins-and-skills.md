@@ -5,7 +5,7 @@
 
 <!-- glance -->
 - **Surface:** `omega chat`, set up with `omega mcp`, `omega plugins` and `omega skill`; in a checkout, `omega` is `node packages/cli/dist/index.js`
-- **Where it is kept:** MCP servers in `~/.omega/config.json`, plugins in `~/.omega/plugins.json`, skill files in `<project>/.omega/skills/`
+- **Where it is kept:** MCP servers in `~/.omega/config.json`, plugins in `~/.omega/plugins.json`, skill files in [these folders](#skill-folders)
 - **Evidence:** keyless CI examples use a real stdio MCP server; the larger example substitutes a scripted model.
 - **Run it:** `node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch2/mcp.ts`
 - **Errors:** see [How it behaves under failure](#how-it-behaves-under-failure)
@@ -259,6 +259,7 @@ A plugin is a directory with an `omega.plugin.json` that declares an MCP server.
         "command": "node",
         "args": ["${pluginRoot}/tracker-server.ts"],
         "env": { "TRACKER_FILE": "${config:TRACKER_FILE}" },
+        "confine": false,
         "tools": ["list_issues", "get_issue", "comment_on_issue"]
       }
     ]
@@ -266,11 +267,14 @@ A plugin is a directory with an `omega.plugin.json` that declares an MCP server.
 }
 ```
 
+`"confine": false` asks to run the server outside the sandbox, as it writes a file you choose; `--unconfined` below says yes ([Limits](../integrations/plugins-and-packs.md#limits)).
+
 Install it, then start the chat before and after its setting is in the environment:
 
 <!-- verified-by: examples/docs/chat/ch2/plugin.test.ts -->
 ```bash
 omega plugins add ./examples/docs/chat/ch2/tracker --yes
+omega plugins enable docs.tracker --unconfined
 omega chat
 TRACKER_FILE=$PWD/tracker.json omega chat
 ```
@@ -278,9 +282,11 @@ TRACKER_FILE=$PWD/tracker.json omega chat
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch2/plugin.ts timeout=120 -->
 ```text
 $ omega plugins add ./tracker --yes
-exit 0; Status: needs-config (set the environment variable TRACKER_FILE in the shell that starts omega, e.g. TRACKER_FILE=<value> omega chat)
+exit 0; Status: needs-config (set the environment variable TRACKER_FILE in the shell that starts omega, e.g. TRACKER_FILE=<value> omega chat, or run omega plugins enable <id> to save them)
+$ omega plugins enable docs.tracker --unconfined
+exit 0
 $ omega chat
-  startup note: plugin docs.tracker: needs-config (set the environment variable TRACKER_FILE in the shell that starts omega, e.g. TRACKER_FILE=<value> omega chat)
+  startup note: plugin docs.tracker: needs-config (set the environment variable TRACKER_FILE in the shell that starts omega, e.g. TRACKER_FILE=<value> omega chat, or run omega plugins enable <id> to save them)
   bridged tools: 0
 $ TRACKER_FILE=$PWD/tracker.json omega chat
   server docs.tracker.tracker, trusted false
@@ -289,15 +295,15 @@ $ TRACKER_FILE=$PWD/tracker.json omega chat
   servers in your MCP config: 1
 ```
 
-- A plugin's server starts only when its required settings are set and its files have not changed since you installed it.
-- A plugin's server is not trusted, and its manifest's `tools` list works like `enabledTools`.
-- Its tools are named `<plugin id>.<server>_<tool>`. `/mcp` shows the plugin server in `servers`, `bridgedTools`, and `diagnostics` so you can inspect or disable it alongside configured servers.
+- A plugin's server starts only when its required settings are set and its files are the ones you installed.
+- It is not trusted, and its manifest's `tools` list works like `enabledTools`.
+- Its tools are named `<plugin id>.<server>_<tool>`. `/mcp` shows it in `servers`, `bridgedTools` and `diagnostics`.
 
-Plugin code does not load into the chat process: the server runs as its own process. [Plugins and capability packs](../integrations/plugins-and-packs.md) covers the manifest, `omega plugins inspect` and `verify`.
+The server runs as its own process. [Plugins and capability packs](../integrations/plugins-and-packs.md) covers the manifest, `omega plugins inspect` and `verify`.
 
 <details><summary>Source</summary>
 
-Installed plugins become MCP servers, untrusted and with the manifest's tools as the allowlist, at `packages/cli/src/chat/plugin-mcp-servers.ts:1-125`. The CLI's description of the out-of-process rule is `omega plugins --help`.
+Installed plugins become MCP servers, untrusted and with the manifest's tools as the allowlist, at `packages/cli/src/chat/plugin-mcp-servers.ts:1-266`. The CLI's description of the out-of-process rule is `omega plugins --help`.
 
 </details>
 
@@ -324,6 +330,7 @@ Omega reads these folders in order, and the first skill of a name wins:
 | 2 | `$CLAUDE_CONFIG_DIR/skills`, else `~/.claude/skills` | user | in every directory trust state |
 | 3 | `<project>/.omega/skills` | project | the directory is trusted, or has no decision (as for `AGENTS.md`) |
 | 4 | `<project>/.claude/skills` | project | the directory is trusted, or has no decision (as for `AGENTS.md`) |
+| 5 | `<project>/.agents/skills` | project | the directory is trusted, or has no decision (as for `AGENTS.md`) |
 
 | Rule | What Omega does |
 |---|---|

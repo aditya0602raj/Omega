@@ -1,3 +1,4 @@
+import { firstApprovalRequirement } from "./unattended-trust-gate.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync } from "node:fs";
 import { hasControlPromptTransport, withConfirmSignal } from "./terminal-io.js";
@@ -21,8 +22,8 @@ import {
   type SurfaceParityAttestation,
   type ToolDefinition
 } from "@omega/core";
-import { ownField } from "../own-fields.js";
-import { chatApprovalRequirement, createUntrustedTurnReadTracker, makeChatApproveTool } from "./approval-gate.js"; import { chatNobodyCanAnswer, insideBackgroundLane, outsideBackgroundLane, reducedDirectoryRunStop, runAsBackgroundLane, stopReducedCallsNobodyCanAnswer } from "./reduced-run-stop.js";
+import { ownField, setOwn } from "../own-fields.js";
+import { chatApprovalRequirement, createUntrustedTurnReadTracker, makeChatApproveTool, trifectaEgressGate } from "./approval-gate.js"; import { chatNobodyCanAnswer, insideBackgroundLane, outsideBackgroundLane, reducedDirectoryRunStop, runAsBackgroundLane, stopReducedCallsNobodyCanAnswer } from "./reduced-run-stop.js";
 import { enforceDeclinedWrites } from "./declined-write-gate.js";
 import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
 import { attestBackgroundLaneSurface } from "./background-surface-attestation.js";
@@ -45,6 +46,7 @@ import {
   formatBackgroundResumeUnavailable,
   formatBackgroundResumed,
   formatBackgroundStarted,
+  formatBackgroundBestOfStarted,
   formatBackgroundUsage,
   formatWorktreeSweepFailureNote,
   formatWorktreeSweepReceipt,
@@ -122,6 +124,13 @@ import { createBackgroundExecutionRecorder } from "./background-execution-receip
 import { dependencyBlocker, taskTreeEvidenceForRoot } from "./task-tree-society/evidence.js";
 import { taskTreeBackgroundRetryEligible } from "./task-tree-background-retry.js";
 import { backgroundObjectField } from "./background-own-fields.js";
+import {
+  diffSizeFromStat,
+  rankBackgroundBestOfCandidates,
+  runBackgroundVerification,
+  type BackgroundBestOfAttemptSummary,
+  type BackgroundBestOfMetadata
+} from "./background-best-of-n.js";
 import { captureLaneTranscript, laneTranscriptToHistory, legacyLaneTranscript } from "./lane-transcript.js";
 import { ModelCallAccount } from "./model-call-account.js";
 import { modelCallChild } from "./turn-cost.js";
@@ -151,6 +160,8 @@ export interface ChatBackgroundRuntimeInput {
   /** The chat user (`--user`); absent names no user. */
   readonly userId?: string;
   readonly workspaceRoot: string;
+  /** A project-owned test/verification command gates best-of-N coding attempts. */
+  readonly verificationCommand?: string | undefined;
   readonly getAgentSpec: () => AgentSpec;
   readonly getHistory: () => readonly Message[];
   /** @deprecated Lane gates do not read the foreground session's command prefixes. */
@@ -1033,9 +1044,13 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     // the operator opts in with OMEGA_BACKGROUND_LANE_VERIFY=1.
     const laneVerifies = (input.io.env ?? process.env).OMEGA_BACKGROUND_LANE_VERIFY === "1";
     // Both lane types label requests from shared tools; the worktree gate keeps its own grant policy.
+    const onApproval = (origin: string | undefined): void => {
+      if (origin === undefined) delete record.approvalOrigin;
+      else record.approvalOrigin = origin;
+    };
     const laneConfirm = createdLane === undefined
-      ? laneScopeAtChatGate(input, record.id, sub.spec.name, laneSignal)
-      : laneOriginConfirm(record.id, sub.spec.name, laneSignal);
+      ? laneScopeAtChatGate(input, record.id, sub.spec.name, laneSignal, onApproval)
+      : laneOriginConfirm(record.id, sub.spec.name, laneSignal, onApproval);
     let dispatchAdmitted = false;
     record.promise = runTurnWithRetry({
       run: () => laneAutoEditAtLaunch.run(allowsAutoEdit, () => askingAsLane(laneConfirm, () => laneGate.throughFirstModelCall(laneSignal, (leftProvider) => { // each attempt waits its turn before `run` assembles context
@@ -1135,6 +1150,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         result = `${result}\n\nDeep research file receipt: ${JSON.stringify(receipt)}`;
         delete record.briefQuestion;
       }
+      if (record.bestOf?.role === "attempt" && record.worktree !== undefined) {
+        const verification = await runBackgroundVerification({ command: record.bestOf.verifyCommand, cwd: record.worktree.path });
+        record.bestOf = { ...record.bestOf, verification };
+      }
       let completedWorktree: ChatBackgroundArtifact["worktree"];
       if (record.worktree !== undefined) {
         completedWorktree = await summarizeBackgroundWorktree(record.worktree);
@@ -1182,6 +1201,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           traceId: run.traceId
         }),
         ...(record.origin !== undefined ? { origin: record.origin } : {}),
+        ...(record.bestOf !== undefined ? { bestOf: record.bestOf } : {}),
         ...(completedWorktree !== undefined ? { worktree: completedWorktree } : {}),
         ...(record.artifactOnly === true ? { artifactOnly: true } : {}),
         ...(record.worktreeUnavailableReason !== undefined
@@ -1228,6 +1248,103 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     return backgroundDescriptor;
   };
 
+  const finalizeBestOfGroup = async (
+    group: ChatBackgroundTask,
+    attempts: readonly ChatBackgroundTask[],
+    tries: number,
+    verifyCommand: string
+  ): Promise<void> => {
+    if (group.status === "cancelled") return;
+    const candidates = attempts
+      .filter((attempt) => attempt.status === "done" && attempt.artifact?.worktree !== undefined)
+      .map((attempt) => ({
+        id: attempt.id,
+        attempt: attempt.bestOf?.attempt ?? 0,
+        status: attempt.status as "done" | "failed" | "cancelled",
+        ...(attempt.bestOf?.verification !== undefined ? { verification: attempt.bestOf.verification } : {}),
+        ...(attempt.artifact?.worktree?.diffStat !== undefined ? { diffStat: attempt.artifact.worktree.diffStat } : {})
+      }));
+    const ranked = rankBackgroundBestOfCandidates(candidates);
+    const winner = ranked[0] === undefined ? undefined : attempts.find((attempt) => attempt.id === ranked[0]!.id);
+    const summaries: readonly BackgroundBestOfAttemptSummary[] = ranked.map((candidate) => ({
+      id: candidate.id,
+      attempt: candidate.attempt,
+      status: candidate.status,
+      passed: candidate.verification?.passed === true,
+      diffSize: diffSizeFromStat(candidate.diffStat)
+    }));
+    if (winner?.artifact !== undefined) {
+      const winnerRank = ranked.findIndex((candidate) => candidate.id === winner.id) + 1;
+      const bestOf: BackgroundBestOfMetadata = {
+        groupId: group.id,
+        role: "group",
+        tries,
+        verifyCommand,
+        winnerId: winner.id,
+        attempts: summaries
+      };
+      group.bestOf = bestOf;
+      if (winner.worktree !== undefined) {
+        group.worktree = winner.worktree;
+      }
+      group.result = [
+        `Best-of-${tries} selected attempt ${winner.bestOf?.attempt ?? winnerRank} (${winner.id})`,
+        winner.bestOf?.verification?.passed === true ? `verification passed: ${verifyCommand}` : `no attempt passed: ${verifyCommand}`,
+        "",
+        winner.result ?? ""
+      ].join("\n").trim();
+      group.artifact = {
+        ...winner.artifact,
+        id: `artifact-${group.id}`,
+        taskId: group.id,
+        task: group.task,
+        result: group.result,
+        bestOf
+      };
+      group.status = "done";
+      group.completedAt = new Date().toISOString();
+      group.bestOf = bestOf;
+    } else {
+      group.status = "failed";
+      group.completedAt = new Date().toISOString();
+      group.error = `best-of-${tries} produced no mergeable isolated worktree artifacts`;
+      group.bestOf = {
+        groupId: group.id,
+        role: "group",
+        tries,
+        verifyCommand,
+        attempts: summaries
+      };
+    }
+    for (const attempt of attempts) {
+      const rank = ranked.findIndex((candidate) => candidate.id === attempt.id) + 1;
+      const isWinner = winner?.id === attempt.id;
+      const priorBestOf = attempt.bestOf;
+      attempt.bestOf = {
+        groupId: priorBestOf?.groupId ?? group.id,
+        role: "attempt",
+        tries: priorBestOf?.tries ?? tries,
+        verifyCommand: priorBestOf?.verifyCommand ?? verifyCommand,
+        ...(priorBestOf?.attempt !== undefined ? { attempt: priorBestOf.attempt } : {}),
+        ...(priorBestOf?.verification !== undefined ? { verification: priorBestOf.verification } : {}),
+        ...(rank > 0 ? { rank } : {}),
+        winner: isWinner,
+        hidden: true
+      };
+      if (!isWinner && attempt.worktree !== undefined) {
+        await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: attempt.worktree });
+        delete attempt.worktree;
+      }
+      if (isWinner) {
+        delete attempt.worktree;
+      }
+    }
+    await checkpointBackgroundArtifacts();
+    await checkpointBackgroundTasks();
+    emitTaskSettled(group, group.status === "done" ? "done" : "failed");
+    void sweepOrphanedWorktrees();
+  };
+
   const startBackgroundTask = async (args: string, commandJson: boolean): Promise<void> => {
     if (!acceptingBackgroundLaunches) {
       return;
@@ -1238,33 +1355,81 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       writeOut(input.io, formatBackgroundUsage(subagents, commandJson, parsed.reason));
       return;
     }
-    const id = `bg-${nextBackgroundTaskNumber++}`;
-    const record: ChatBackgroundTask = {
-      id,
+    const verifyCommand = input.verificationCommand?.trim(); // runs code the attempts edited, so best-of also needs a trusted directory
+    const bestOfRefusal = parsed.tries === 1 ? undefined : verifyCommand === undefined || verifyCommand.length === 0 ? "best_of_requires_verification_command" : directoryTrustAutoApprovalGate({ workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env })() ? undefined : "best_of_requires_trusted_directory";
+    if (bestOfRefusal !== undefined) {
+      writeOut(input.io, formatBackgroundUsage(subagents, commandJson, bestOfRefusal));
+      return;
+    }
+    const laneExtras = parsed.baseRef === undefined ? undefined : { laneOptions: { baseRef: parsed.baseRef } }; // every attempt starts from the chosen ref
+    if (parsed.tries === 1) {
+      const id = `bg-${nextBackgroundTaskNumber++}`;
+      const record: ChatBackgroundTask = {
+        id,
+        target: parsed.agent.id,
+        task: parsed.task,
+        status: "running",
+        startedAt: new Date().toISOString(),
+        carriedTurns: 0,
+        promise: Promise.resolve()
+      };
+      backgroundTasks.push(record);
+      const backgroundDescriptor = await launchBackgroundTask(record, parsed.agent, false, undefined, undefined, laneExtras);
+      if (backgroundDescriptor === undefined) {
+        // A lane cancelled before its checkout landed keeps its record: its receipt already went out.
+        if (record.status !== "cancelled") {
+          discardUnlaunchedTask(record);
+        }
+        return;
+      }
+      writeOut(input.io, formatBackgroundStarted(record, backgroundDescriptor, commandJson));
+      return;
+    }
+
+    const groupId = `bg-${nextBackgroundTaskNumber++}`;
+    const group: ChatBackgroundTask = {
+      id: groupId,
       target: parsed.agent.id,
       task: parsed.task,
       status: "running",
       startedAt: new Date().toISOString(),
       carriedTurns: 0,
-      promise: Promise.resolve()
+      promise: Promise.resolve(),
+      bestOf: { groupId, role: "group", tries: parsed.tries, verifyCommand: verifyCommand! }
     };
-    backgroundTasks.push(record);
-    const backgroundDescriptor = await launchBackgroundTask(
-      record,
-      parsed.agent,
-      false,
-      undefined,
-      undefined,
-      parsed.baseRef === undefined ? undefined : { laneOptions: { baseRef: parsed.baseRef } }
-    );
-    if (backgroundDescriptor === undefined) {
-      // A lane cancelled before its checkout landed keeps its record: its receipt already went out.
-      if (record.status !== "cancelled") {
-        discardUnlaunchedTask(record);
-      }
+    backgroundTasks.push(group);
+    const attempts: ChatBackgroundTask[] = [];
+    let descriptor: ChatSubAgentDescriptor | undefined;
+    for (let attempt = 1; attempt <= parsed.tries; attempt += 1) {
+      const id = `bg-${nextBackgroundTaskNumber++}`;
+      const record: ChatBackgroundTask = {
+        id,
+        target: parsed.agent.id,
+        task: parsed.task,
+        status: "running",
+        startedAt: new Date().toISOString(),
+        carriedTurns: 0,
+        promise: Promise.resolve(),
+        bestOf: { groupId, role: "attempt", attempt, tries: parsed.tries, verifyCommand: verifyCommand!, hidden: true }
+      };
+      attempts.push(record);
+      backgroundTasks.push(record);
+      const launched = await launchBackgroundTask(record, parsed.agent, false, undefined, undefined, laneExtras);
+      if (launched !== undefined) descriptor = launched;
+    }
+    if (attempts.length === 0 || descriptor === undefined) {
+      discardUnlaunchedTask(group);
       return;
     }
-    writeOut(input.io, formatBackgroundStarted(record, backgroundDescriptor, commandJson));
+    group.promise = Promise.allSettled(attempts.map((attempt) => attempt.promise)).then(async () => {
+      await finalizeBestOfGroup(group, attempts, parsed.tries, verifyCommand!);
+    }).catch(async (error) => {
+      setOwn(group, "status", "failed");
+      group.completedAt = new Date().toISOString();
+      group.error = error instanceof Error ? error.message.slice(0, 200) : String(error).slice(0, 200);
+      await checkpointBackgroundTasks();
+    });
+    writeOut(input.io, formatBackgroundBestOfStarted(group, descriptor, parsed.tries, verifyCommand!, commandJson));
   };
 
   const startDeepResearchTask = async (question: string, commandJson: boolean): Promise<void> => {
@@ -1474,6 +1639,29 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const task = findBackgroundTask(backgroundTasks, id);
     if (task === undefined || (task.status !== "running" && task.status !== "stale")) {
       return formatBackgroundCancelUnavailable(id, task, commandJson);
+    }
+    if (task.bestOf?.role === "group") {
+      const previousStatus = task.status;
+      task.status = "cancelled";
+      task.completedAt = new Date().toISOString();
+      task.error = "cancelled by operator";
+      let abortedInFlight = false;
+      let worktreeReleased = false;
+      for (const attempt of backgroundTasks.filter((candidate) => candidate.bestOf?.role === "attempt" && candidate.bestOf.groupId === task.bestOf?.groupId)) {
+        if (attempt.status !== "running" && attempt.status !== "stale") continue;
+        attempt.status = "cancelled";
+        attempt.completedAt = task.completedAt;
+        attempt.error = "cancelled with best-of group";
+        abortedInFlight = laneAborts.abort(attempt.id) || abortedInFlight;
+        if (attempt.worktree !== undefined) {
+          const released = await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: attempt.worktree });
+          worktreeReleased = released || worktreeReleased;
+          if (released) delete attempt.worktree;
+        }
+      }
+      await checkpointBackgroundTasks();
+      emitTaskSettled(task, "cancelled");
+      return formatBackgroundCancelled(task, previousStatus, commandJson, { abortedInFlight, worktreeReleased });
     }
     const previousStatus = task.status;
     // W1-10 — mark cancelled BEFORE aborting so the run's rejection handler (a later microtask)
@@ -1765,7 +1953,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         }
       }
     };
-    const approvalScope = laneScopeAtChatGate(input, record.id, spec.target, signal);
+    const approvalScope = laneScopeAtChatGate(input, record.id, spec.target, signal, (origin) => {
+      if (origin === undefined) delete record.approvalOrigin;
+      else record.approvalOrigin = origin;
+    });
     const allowsAutoEdit = input.permissionMode?.() === "auto-edit";
     record.promise = Promise.resolve()
       .then(() => runAsBackgroundLane(() => laneAutoEditAtLaunch.run(allowsAutoEdit, () => askingAsLane(approvalScope, () => spec.run(ctx)))))
@@ -1953,22 +2144,40 @@ interface CreatedBackgroundApp {
 }
 
 /** A private grant scope with the same request provenance as an isolated lane. */
-function laneScopeAtChatGate(input: ChatBackgroundRuntimeInput, executionId: string, name: string, signal: AbortSignal): LaneApprovalScope {
+function laneScopeAtChatGate(
+  input: ChatBackgroundRuntimeInput,
+  executionId: string,
+  name: string,
+  signal: AbortSignal,
+  onApproval?: (origin: string | undefined) => void,
+): LaneApprovalScope {
   const io = input.approvalIo ?? input.io;
   return {
     io: { ...io, getControlPromptSignal: () => signal },
     isTty: input.isTty && (io.confirm !== undefined || (!input.json && hasControlPromptTransport(io))),
-    confirm: laneOriginConfirm(executionId, name, signal),
+    confirm: laneOriginConfirm(executionId, name, signal, onApproval),
     commandPrefixes: new Set(),
     orchestration: { approved: false },
     grants: new WeakSet(),
   };
 }
 
-function laneOriginConfirm(executionId: string, name: string, signal: AbortSignal): LaneConfirm {
+function laneOriginConfirm(
+  executionId: string,
+  name: string,
+  signal: AbortSignal,
+  onApproval?: (origin: string | undefined) => void,
+): LaneConfirm {
   const origin = `background lane ${executionId} · ${name}`;
   return (confirm) => laneApprovalChannel({
-    confirm: async (request) => !signal.aborted && (await confirm(withConfirmSignal(request, signal))) === true && !signal.aborted
+    confirm: async (request) => {
+      onApproval?.(origin);
+      try {
+        return !signal.aborted && (await confirm(withConfirmSignal(request, signal))) === true && !signal.aborted;
+      } finally {
+        onApproval?.(undefined);
+      }
+    }
   }, origin, { executionId, name }).io.confirm!;
 }
 
@@ -2090,6 +2299,7 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
   const laneNobodyCanAnswer = chatNobodyCanAnswer(input.io, interactive);
   const permissionMode = input.permissionMode;
   const untrustedTurnRead = createUntrustedTurnReadTracker(input.sub.tools);
+  const trifectaEgress = trifectaEgressGate(permissionMode ?? (() => "default"), untrustedTurnRead, laneNobodyCanAnswer === undefined ? undefined : input.io);
   const backgroundApp = createOmega({
     providers: [input.provider],
     sandboxFactory: () => new LocalSandbox(chatSandboxPolicy(input.sandboxRoot, { laneEnvironment: input.laneEnvironment })),
@@ -2097,19 +2307,21 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
     disposeSandboxAfterRun: true,
     middleware: [untrustedTurnRead.middleware],
     memory: input.memory,
-    approveTool: laneNobodyCanAnswer === undefined
+    // Core reads a shell tool's own approval policy before approvalRequired, so the gate gets the trifecta reason here.
+    approveTool: trifectaEgress.approveTool(laneNobodyCanAnswer === undefined
       ? backgroundApproveTool
       : stopReducedCallsNobodyCanAnswer(backgroundApproveTool, {
         trustAllowsAutoApprovals: input.trustAllowsAutoApprovals,
         directory: input.workspaceRoot ?? input.sandboxRoot,
         why: `a background lane: ${laneNobodyCanAnswer}`,
         ...(permissionMode !== undefined ? { fullAccess: () => permissionMode() === "full-access" } : {})
-      }),
+      })),
     approvalRiskThreshold: "high",
     // Plan mode routes writers to the lane gate; reduced directory trust routes network tools there.
-    approvalRequired: chatApprovalRequirement(input.permissionMode ?? (() => "default"), input.trustAllowsAutoApprovals, {
-      hasUntrustedTurnRead: untrustedTurnRead.hasUntrustedTurnRead
-    }),
+    approvalRequired: firstApprovalRequirement(
+      chatApprovalRequirement(input.permissionMode ?? (() => "default"), input.trustAllowsAutoApprovals, { hasUntrustedTurnRead: untrustedTurnRead.hasUntrustedTurnRead }),
+      trifectaEgress.approvalRequired
+    ),
     rotDetector,
     ...(input.preActionAuthorizer !== undefined ? { preActionAuthorizer: input.preActionAuthorizer } : {})
   });

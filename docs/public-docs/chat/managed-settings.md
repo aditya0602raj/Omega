@@ -46,6 +46,7 @@ Every supported top-level key in `managed-settings.json`:
 | `mcp.allowedTransports` | `("stdio" \| "http" \| "sse")[]` | Restricts permitted MCP transport types (for example, `["http"]` blocks local `stdio` MCP servers). |
 | `mcp.allowManagedOnly` | `boolean` | When `true`, ignores user and project MCP servers and allows only `mcp.servers`. |
 | `mcp.servers` | `object[]` | Managed MCP server definitions enforced by the organization. |
+| `mcp.pinSurface` | `boolean` | When `true`, a tool or prompt that any MCP server changes is held back until the user accepts it, also for servers and plugins set up before this version, and no tool is offered while the record of accepted tools cannot be verified. |
 | `auth.forceLoginMethod` | `"api-key" \| "oauth-browser" \| "oauth-device" \| "gateway" \| "custom"` | Requires a single login method across `omega login`, `/login`, and chat startup. |
 | `auth.allowedLoginMethods` (alias `auth.allowedMethods`) | `string[]` | Allowlist of permitted login methods. |
 | `auth.forceOrgId` | `string` | Requires a specific organization ID (`--org` or `OMEGA_ORG_ID`). |

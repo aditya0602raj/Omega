@@ -60,7 +60,7 @@ import { createRemoteSandbox, type RemoteSandboxLinePreflightOptions, type Remot
 import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js"; import { keepAppleToolLookups } from "./sandbox-apple-tool-lookup.js";
 import { copyFileInside, mkdirInside, readFileInside, removeDirectoryInside, renameInside, replaceFileInside, unlinkInside, type Admit } from "./confined-file-io.js";
 import { routeWslProcess } from "./wsl.js";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import {
   accessSync,
   constants as fsConstants,
@@ -178,7 +178,7 @@ import {
   LINUX_EGRESS_BRIDGE_SOURCE
 } from "./sandbox-network-confinement.js";
 import { parseSandboxEgressAllowlist } from "./sandbox-egress-allowlist.js";
-import { SandboxEgressProxy } from "./sandbox-egress-proxy.js";
+import { SandboxEgressProxy, type SandboxEgressDecision } from "./sandbox-egress-proxy.js";
 import { copyReadOnlyPath, restoreReadOnlyPath, SANDBOX_READ_ONLY_COPY_LIMIT_BYTES, type SandboxReadOnlyCopy } from "./sandbox-read-only-restore.js";
 import type {
   ObservedDockerExecutedVerificationAttempt,
@@ -524,7 +524,10 @@ export type LocalSandboxPolicy = SandboxPolicy & SandboxAttendancePolicy & {
    * @remarks Security: the path checks on the file tools are reliable; the scan of command strings is
    * best-effort, because a shell command cannot be resolved to every path it touches.
    */
-  readonly antiLeak?: SandboxAntiLeakPolicy; readonly egressAllowedPorts?: readonly number[];
+  readonly antiLeak?: SandboxAntiLeakPolicy;
+  readonly egressAllowedPorts?: readonly number[];
+  /** Receives egress proxy decisions for a receipt or audit surface. */
+  readonly egressDecisionSink?: (decision: SandboxEgressDecision) => void;
   /**
    * Optional risk-graded command approval enforced before execution (opt-in; default off).
    * When set, each command is graded by {@link createOmegaWorkerCommandApproval}, every simple
@@ -571,14 +574,16 @@ export type LocalSandboxPolicy = SandboxPolicy & SandboxAttendancePolicy & {
    */
   readonly extraReadOnlyPaths?: readonly string[];
   /**
-   * Protected secret paths that a confined command may read (writes stay denied), for a toolchain
-   * that must read a credentials file, without turning `confineShell` off.
-   *
-   * Entries that are not protected secret paths are ignored: `.env` and `secrets` are readable by
-   * toolchains already, and a git-tracked secret is readable without listing it. Each entry is listed
-   * in the {@link SandboxConfinementReport}.
+   * Protected secret paths that a confined command may read (writes stay denied), for a toolchain that must read a credentials
+   * file, without turning `confineShell` off. Entries that are not protected secret paths are ignored: `.env` and `secrets` are
+   * readable by toolchains already, and a git-tracked secret is readable without listing it. An absolute path of a directory inside
+   * one of the home directory's credential stores is taken too, on Linux as well: that directory is readable and the rest of the
+   * store stays hidden. Each entry is listed in the {@link SandboxConfinementReport}.
    */
   readonly kernelReadableProtectedPaths?: readonly string[];
+  /** The directory you checked at an entry above, by its real path: `<device>:<inode>`, as `stat` gives them. A command is refused
+   *  when another one, a link or nothing is there at its start. */
+  readonly kernelReadableProtectedIdentities?: Readonly<Record<string, string>>;
   /**
    * Delete programs on the `commandDenylist` (such as `rm`) that are asked about instead of refused,
    * but only while shell confinement is active. Entries not on `commandDenylist` have no effect.
@@ -894,6 +899,7 @@ export class LocalSandbox implements Sandbox {
       ...(ownFieldOf(this.antiLeak, "forbiddenPaths") !== undefined ? { protectedPaths: ownFieldOf(this.antiLeak, "forbiddenPaths")! } : {}),
       ...(ownFieldOf(this.antiLeak, "readOnlyPaths") !== undefined ? { readOnlyPaths: ownFieldOf(this.antiLeak, "readOnlyPaths")! } : {}),
       hideHomeSecrets: true,
+      ...(ownField(this.policy, "kernelReadableProtectedPaths") !== undefined ? { readablePaths: ownField(this.policy, "kernelReadableProtectedPaths")!, readableIdentities: ownField(this.policy, "kernelReadableProtectedIdentities") ?? {} } : {}),
       hostSocketPaths: LINUX_MOUNT_HOST_SOCKET_PATHS,
       // Isolate /tmp behind a private tmpfs whenever the sandbox uses a private temp dir and
       // extraWritablePaths does not name /tmp itself. Operator-configured paths under /tmp
@@ -915,7 +921,7 @@ export class LocalSandbox implements Sandbox {
     });
     const probe = probeLinuxMountConfinement();
     const lists = {
-      readOnlyPaths: plan.readOnly, hiddenPaths: plan.hidden, skipped: plan.skipped,
+      readOnlyPaths: [...plan.readOnly, ...(plan.readableInHidden ?? []).flatMap((entry) => entry.paths)], hiddenPaths: plan.hidden, skipped: plan.skipped,
       socketMechanisms: Object.entries(plan.socketMechanisms ?? {}).map(([socket, mechanism]) => ({ path: socket, mechanism })),
       ...(plan.groupIsolation === undefined ? {} : { groupIsolation: plan.groupIsolation }), ...(plan.linkedStores === undefined ? {} : { linkedStores: plan.linkedStores })
     };
@@ -1026,6 +1032,52 @@ export class LocalSandbox implements Sandbox {
   }
 
   /**
+   * Starts an interactive stdio child through the same preflight and kernel confinement as `run`.
+   * The caller owns the returned pipes and must eventually call {@link dispose}; this is intended for
+   * long-lived protocols such as a local MCP server, not for captured command output.
+   */
+  async spawn(command: SandboxRunCommand): Promise<ChildProcessWithoutNullStreams> {
+    const normalized = ownRunCommand(command);
+    const { cwd, env, shell, proxyPort } = await this.preflightCommand(normalized, true);
+    if (!shell.active) throw sandboxShellConfinementUnavailableError(shell);
+    // `run` copies a read-only path the kernel does not hold and puts it back after the command. A long-lived child has no "after".
+    const readOnlyPaths = ownFieldOf(this.antiLeak, "readOnlyPaths")?.filter((entry) => entry !== "") ?? [];
+    if (readOnlyPaths.length > 0 && readOnlyPathsNeedCopy(shell, ownField(this.policy, "confineShell"), this.root, readOnlyPaths)) {
+      throw new Error(`This host cannot hold the sandbox's read-only paths (${readOnlyPaths.join(", ")}) for a long-lived process, so ${JSON.stringify(normalized.command)} was not started. Create the paths before the process starts, or run it in a sandbox without readOnlyPaths.`);
+    }
+    const confined = this.confineCommand(shell, proxyPort, normalized.command, normalized.args ?? [], env);
+    let watchdog: LinuxMountSocketWatchdog | undefined;
+    try {
+      watchdog = confined.watchSockets === undefined ? undefined : watchLinuxMountExposedSockets(confined.watchSockets);
+      const detached = process.platform !== "win32";
+      const child = spawn(confined.command, [...confined.args], {
+        cwd,
+        env: ownCopy({ ...(ownField(confined, "env") ?? env), [SANDBOX_REAP_TOKEN_ENV]: getSandboxReapToken(this) }),
+        stdio: this.network.egressBridge === undefined ? "pipe" : ["pipe", "pipe", "pipe", "pipe"],
+        detached
+      }) as ChildProcessWithoutNullStreams;
+      if (this.network.egressBridge !== undefined && child.stdio[3] !== undefined && child.stdio[3] !== null && this.egressProxy !== undefined) {
+        this.egressProxy.serveChannel(child.stdio[3] as Duplex);
+      }
+      const groupSettled = detached && child.pid !== undefined
+        ? trackLocalSandboxCommandGroup(this, child.pid, normalized.command, [normalized.command, ...(normalized.args ?? [])].join(" "))
+        : undefined;
+      if (this.network.mechanism === "linux-network-namespace") child.once("exit", () => terminateChild(child.pid, detached, "SIGKILL"));
+      watchdog?.onTrip(() => terminateChild(child.pid, detached, "SIGKILL"));
+      const cleanup = (): void => {
+        watchdog?.close();
+        groupSettled?.();
+      };
+      child.once("error", cleanup);
+      child.once("close", cleanup);
+      return child;
+    } catch (error) {
+      watchdog?.close();
+      throw error;
+    }
+  }
+
+  /**
    * What `run(command)` would do, without spawning: the refusal it would throw, verbatim, or — for a
    * command it would start — what the shell-line guard could not resolve statically. The same
    * {@link preflightCommand} both paths call, so an approval gate that asks this first can never
@@ -1113,7 +1165,13 @@ export class LocalSandbox implements Sandbox {
    */
   private async applyEgressProxy(env: NodeJS.ProcessEnv): Promise<number | undefined> {
     if (this.network.requested !== "egress" || this.network.enforcement !== "enforced") return undefined;
-    this.egressProxy ??= new SandboxEgressProxy(parseSandboxEgressAllowlist(this.network.egressAllowlist ?? []), ownField(this.policy, "egressAllowedPorts") !== undefined ? { allowedPorts: ownField(this.policy, "egressAllowedPorts")! } : {});
+    this.egressProxy ??= new SandboxEgressProxy(
+      parseSandboxEgressAllowlist(this.network.egressAllowlist ?? []),
+      {
+        ...(ownField(this.policy, "egressAllowedPorts") !== undefined ? { allowedPorts: ownField(this.policy, "egressAllowedPorts")! } : {}),
+        ...(ownField(this.policy, "egressDecisionSink") !== undefined ? { onDecision: ownField(this.policy, "egressDecisionSink")! } : {})
+      }
+    );
     // Linux: no listener on the host at all. The bridge in the command's own namespace reaches the proxy over a descriptor
     // `run` hands that command alone (`serveChannel`), so nothing else can name the proxy.
     const port = this.network.egressBridge === undefined ? await this.egressProxy.start() : undefined;
@@ -1135,7 +1193,7 @@ export class LocalSandbox implements Sandbox {
     args: readonly string[],
     env: NodeJS.ProcessEnv
   ): { readonly command: string; readonly args: readonly string[]; readonly env?: NodeJS.ProcessEnv; readonly watchSockets?: readonly string[]; readonly unixSocketsBlocked?: boolean } {
-    const networkRules = seatbeltNetworkRules(this.network, proxyPort);
+    refuseReplacedReadableDirectories(ownField(this.policy, "kernelReadableProtectedIdentities")); const networkRules = seatbeltNetworkRules(this.network, proxyPort);
     if (shell.active && shell.mechanism === "macos-seatbelt") {
       if (networkRules.length === 0) return applySandboxShellConfinement(shell, command, args);
       return { command: MACOS_SEATBELT_EXECUTABLE, args: ["-p", `${shell.profile!}\n${networkRules.join("\n")}`, command, ...args] };
@@ -8316,7 +8374,7 @@ const DOCKER_SANDBOX_POLICY_FIELDS = [
   "mode", "provider", "egressAllowlist", "image", "containerWorkspaceRoot", "root", "network", "dockerNetwork", "dockerSocket", "timeoutMs", "env",
   "inheritEnv", "secretEnv", "commandAllowlist", "trustedCommandLines", "commandDenylist", "maxOutputBytes", "outputEncoding",
   "antiLeak", "commandApproval", "commandApprover", "confineShell", "egressAllowedPorts", "extraWritablePaths", "extraReadOnlyPaths",
-  "unattended", "kernelReadableProtectedPaths", "confinedDeletePrograms", "tempDirectory", "dockerExecutable", "containerRuntime", "memory", "cpus", "userNamespace"
+  "egressDecisionSink", "unattended", "kernelReadableProtectedPaths", "kernelReadableProtectedIdentities", "confinedDeletePrograms", "tempDirectory", "dockerExecutable", "containerRuntime", "memory", "cpus", "userNamespace"
 ] as const satisfies readonly (keyof DockerSandboxPolicy)[];
 const dockerSandboxPolicyFieldsComplete: EveryField<DockerSandboxPolicy, typeof DOCKER_SANDBOX_POLICY_FIELDS> = true;
 void dockerSandboxPolicyFieldsComplete;
@@ -8472,4 +8530,16 @@ export interface SandboxAttendancePolicy {
 /** Whether the policy names a path to protect. */
 function namesProtectedPaths(antiLeak: SandboxAntiLeakPolicy | undefined): boolean {
   return [...(ownFieldOf(antiLeak, "forbiddenPaths") ?? []), ...(ownFieldOf(antiLeak, "readOnlyPaths") ?? [])].some((entry) => entry !== "");
+}
+
+/** Refuses a command when a directory its caller checked (`kernelReadableProtectedIdentities`) is gone, reached through a link, or another one now. */
+function refuseReplacedReadableDirectories(checked: Readonly<Record<string, string>> | undefined): void {
+  for (const [directory, identity] of Object.entries(checked ?? {})) {
+    let found: string | undefined;
+    try {
+      const stat = lstatSync(directory, { bigint: true });
+      if (stat.isDirectory() && realpathSync(directory) === directory) found = `${stat.dev}:${stat.ino}`;
+    } catch { /* gone: refused below */ }
+    if (found !== identity) throw new Error(`Sandbox command is refused: the directory it may read is not the one that was checked: ${JSON.stringify(directory)}.`);
+  }
 }

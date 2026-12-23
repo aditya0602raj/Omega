@@ -84,7 +84,9 @@ export const COMPLETION_SPEC: CompletionSpec = {
   commands: [
     { name: "chat", summary: "start the terminal chat experience", flags: CHAT_FLAGS },
     { name: "sessions", summary: "import other coding-agent CLI sessions, or list running chats", subcommands: [
-      { name: "import", summary: "import local sessions (--from claude-code|codex)" }
+      { name: "import", summary: "import local sessions (--from claude-code|codex)" },
+      { name: "inspect", summary: "show the latest prompt and reply of a running chat" },
+      { name: "message", summary: "send a message to a running chat" }
     ], flags: [
       { name: "--live", summary: "list the chat sessions running on this machine" }
     ] },
@@ -168,6 +170,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "enable", summary: "enable a server for chat" },
       { name: "disable", summary: "disable a server (config kept)" },
       { name: "test", summary: "probe a server (transport/auth/latency)" },
+      { name: "trust", summary: "accept a tool a server changed" },
       { name: "login", summary: "OAuth login for a server" },
       { name: "logout", summary: "remove a server login" },
       { name: "serve", summary: "serve an agent to MCP clients" }
@@ -220,6 +223,18 @@ export const COMPLETION_SPEC: CompletionSpec = {
     { name: "society", summary: "run a society of agents" },
     { name: "subagent", summary: "run and replay subagent sessions" },
     { name: "skill", summary: "manage skills", aliases: ["skills"] },
+    { name: "hooks", summary: "add, test and import lifecycle hooks", subcommands: [
+      { name: "add", summary: "add a command hook to .omega/hooks.json" },
+      { name: "test", summary: "run matching hooks with a sample payload and show the decision" },
+      { name: "import", summary: "import Claude Code command hooks" }
+    ] },
+    { name: "config", summary: "reset and undo saved feature settings", subcommands: [
+      { name: "reset", summary: "reset one setting or all of them" },
+      { name: "undo", summary: "undo the last reset" }
+    ] },
+    { name: "receipt", summary: "create and verify signed change receipts", aliases: ["receipts"], subcommands: [
+      { name: "verify", summary: "verify a receipt file" }
+    ] },
     { name: "context", summary: "capture and diff run contexts", aliases: ["contexts"] },
     { name: "prompt", summary: "version and render prompts", aliases: ["prompts"], subcommands: [
       { name: "version", summary: "store a new prompt version" },

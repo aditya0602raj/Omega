@@ -52,28 +52,15 @@ export function consentCommandLine(command: string, args: readonly string[]): st
   return printableName([command, ...args].map(word).join(" "));
 }
 
-/** What a question is about: a heading, then each command on its own line with a short note under it. */
-export interface ConsentCommandList {
-  /** The prompt commands a plugin adds, one line each, shown above the heading. */
-  readonly prompts?: readonly string[];
-  readonly heading: string;
-  readonly commands: readonly { readonly line: string; readonly note: string }[];
-}
-
-/** A terminal's size. Absent, zero or not a whole number is a size Omega does not know. */
-export interface ConsentScreen {
-  readonly columns?: number | undefined;
-  readonly rows?: number | undefined;
-}
-
 /** The end of every such question. The answer is typed right after it. */
 export const CONSENT_ANSWERS = " [y/N] ";
 
-/** Added to the question itself, so it is on the screen wherever the question is, however small the window. */
+/** Added to the question on a terminal that does not give its size, so that nobody answers a screen that may not show it all. */
 export const CONSENT_SCROLL_UP =
   "The commands above may not all be on this screen: scroll up and read them first.";
 
-const known = (size: number | undefined): size is number => Number.isInteger(size) && size! > 0;
+/** Whether a terminal gave this size. */
+export const known = (size: number | undefined): size is number => Number.isInteger(size) && size! > 0;
 
 /** Starts every row that continues the row above it. A row of outside text without it would read as a line of Omega's. */
 const CONTINUES = "\u21b3 ";
@@ -150,6 +137,11 @@ function inRows(text: string, columns: number): string {
       return rows;
     })
     .join("\n");
+}
+
+/** The rows of {@link wrapOutside} for a text that is printable and has its secret values masked already: nothing more is hidden. */
+export function markedRows(text: string, columns: number | undefined): string[] {
+  return (columns === undefined || columns < 5 ? text : inRows(text, columns)).split("\n");
 }
 
 /** How many rows {@link wrapOutside} makes of `text`. */
@@ -244,7 +236,7 @@ export function tableCell(text: string, width: number): string {
 }
 
 /** The most rows a terminal this wide can take to draw `text`. A character past the last column starts a new row. */
-function drawnRows(text: string, columns: number): number {
+export function drawnRows(text: string, columns: number): number {
   let rows = 0;
   for (const line of text.split("\n")) {
     let column = 0;
@@ -259,47 +251,4 @@ function drawnRows(text: string, columns: number): number {
     }
   }
   return rows;
-}
-
-/** The list as it is printed. */
-export function consentCommandRows(list: ConsentCommandList): string {
-  const prompts = list.prompts ?? [];
-  const added =
-    prompts.length === 0
-      ? ""
-      : `  Prompt commands queue a normal model turn (plugin code is never loaded):\n${prompts.map((line) => `    ${line}\n`).join("")}\n`;
-  return `${added}  ${list.heading}\n${list.commands.map(({ line, note }) => `    ${line}\n      ${note}\n`).join("")}`;
-}
-
-/**
- * The list and the question under it, for a screen of this size. Every row from the first prompt command to the typed answer is counted.
- * When they do not all fit, or the size is not known, the question says to scroll up and the start of each command is
- * repeated above it. What was printed before the list does not matter: it scrolls away first.
- */
-export function consentQuestion(
-  list: ConsentCommandList,
-  question: string,
-  screen: ConsentScreen,
-): { readonly above: string; readonly question: string } {
-  const { columns, rows } = screen;
-  const width = known(columns) ? columns : USUAL_COLUMNS;
-  const body = wrapOutside(consentCommandRows(list), width);
-  if (known(columns) && known(rows)) {
-    // "yes" and the cursor after it.
-    if (drawnRows(`${body}\n${question}${CONSENT_ANSWERS}yes_`, columns) <= rows) {
-      return { above: `\n${body}\n`, question };
-    }
-  }
-  const starts = list.commands
-    .slice(0, 3)
-    .map(({ line }) => wrapOutside(`    ${consentText(line, 200)}\n`, width));
-  const more = list.commands.length - starts.length;
-  const repeated =
-    starts.length === 0
-      ? ""
-      : `  They start:\n${starts.join("")}${more > 0 ? `    and ${more} more\n` : ""}\n`;
-  return {
-    above: `\n${body}\n${repeated}`,
-    question: `${question} ${CONSENT_SCROLL_UP}`,
-  };
 }
