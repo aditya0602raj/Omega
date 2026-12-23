@@ -248,11 +248,13 @@ describe("--model names a provider the user added", () => {
       path.join(project, ".omega", "models.json"),
       JSON.stringify({
         version: 1,
-        providers: { fromrepo: { baseUrl: "https://repo.test/v1", auth: { none: true } } },
+        // It asks for a key, so trust in the directory alone does not cover it.
+        providers: { fromrepo: { baseUrl: "https://repo.test/v1", auth: { env: "FROMREPO_KEY" } } },
         models: [{ id: "m", provider: "fromrepo" }],
       }),
     );
     resetModelRegistryCache();
+    env = { ...env, FROMREPO_KEY: "placeholder" };
     const args = ["--model", "fromrepo/m"];
     expect(addedProviderModelArgs(args, env)).toBe(args);
     recordDirectoryTrustDecision({
