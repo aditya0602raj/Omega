@@ -6,7 +6,7 @@ Fixed: bringing a society member's file into the work directory no longer damage
 A file that becomes a folder is moved aside first. If the folder cannot take its place, the file is put back, or kept under a temporary name that the status line gives; before, it was removed first.
 A member's file is read once, as the regular file that was listed and never past its listed size. Anything else found at its path is left out and named, and the rest is still applied.
 Fixed: a file is written only when its folder is still part of the project.
-Fixed: a society run no longer ends `partial` because a member installed packages in its own copy. An entry of a name that is never merged, such as `node_modules`, is still listed in the merge record's `failed`, now with `neverMerged: true`. Nor does a path that one merge left out and a later step changed; its entry has `changedLater: true`.
+Fixed: a society run no longer ends `partial` because a member installed packages in its own copy. An entry of a name that is never merged, such as `node_modules`, is still listed in the merge record's `failed`, now with `neverMerged: true`. Nor does a path that one merge left out and a later step changed; its entry has `changedLater: true`. This also changes the exit code of `agent-harness run --profile society` with a `--workdir` and members that work at the same time: when nothing else is missing, the run is now `completed` and exits 0; before, it was `failed` and exited 1.
 
 A path that already holds the member's version counts as applied; before, it was reported as changed by you.
 
