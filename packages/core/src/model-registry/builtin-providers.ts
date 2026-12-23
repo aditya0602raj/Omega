@@ -149,7 +149,7 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "nvidia",
     label: "NVIDIA NIM",
     baseUrl: "https://integrate.api.nvidia.com/v1",
-    defaultModel: "nvidia/nemotron-3-ultra-550b-a55b",
+    defaultModel: "thinkingmachines/inkling-2-small",
     apiKeyEnv: "NVIDIA_API_KEY",
     modelEnv: "OMEGA_NVIDIA_MODEL",
     aliases: ["nim", "nemotron"],

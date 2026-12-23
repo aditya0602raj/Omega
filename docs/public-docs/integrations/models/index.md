@@ -249,7 +249,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 | `qwen/api` | Qwen (Alibaba) | chat-completions | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | api-key | `DASHSCOPE_API_KEY` | `qwen-max` | yes |
 | `moonshot/api` | Moonshot (Kimi) | chat-completions | `https://api.moonshot.ai/v1` | api-key, oauth | `MOONSHOT_API_KEY` | `kimi-k3.1-pro` | yes |
 | `zai/api` | Z.AI (GLM) | chat-completions | `https://api.z.ai/api/paas/v4` | api-key | `ZAI_API_KEY` | `glm-4.6` | yes |
-| `nvidia/api` | NVIDIA NIM | chat-completions | `https://integrate.api.nvidia.com/v1` | api-key | `NVIDIA_API_KEY` | `nvidia/nemotron-3-ultra-550b-a55b` | yes |
+| `nvidia/api` | NVIDIA NIM | chat-completions | `https://integrate.api.nvidia.com/v1` | api-key | `NVIDIA_API_KEY` | `thinkingmachines/inkling-2-small` | yes |
 | `together/api` | Together AI | chat-completions | `https://api.together.xyz/v1` | api-key | `TOGETHER_API_KEY` | `zai-org/GLM-5.3-Flash` | yes |
 | `fireworks/api` | Fireworks AI | chat-completions | `https://api.fireworks.ai/inference/v1` | api-key | `FIREWORKS_API_KEY` | `accounts/fireworks/models/glm-5p3-flash` | yes |
 | `cerebras/api` | Cerebras | chat-completions | `https://api.cerebras.ai/v1` | api-key | `CEREBRAS_API_KEY` | `gpt-oss-120b` | yes |

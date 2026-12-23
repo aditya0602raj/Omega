@@ -245,7 +245,7 @@
     },
     "OMEGA_NVIDIA_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend nvidia` when `--model` is not passed (default `nvidia/nemotron-3-ultra-550b-a55b`)."
+      "description": "Model for `omega chat --backend nvidia` when `--model` is not passed (default `thinkingmachines/inkling-2-small`)."
     },
     "TOGETHER_API_KEY": {
       "group": "Model endpoints",

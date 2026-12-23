@@ -142,7 +142,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   nvidia: {
     label: "NVIDIA NIM",
-    defaultModel: "nvidia/nemotron-3-ultra-550b-a55b",
+    defaultModel: "thinkingmachines/inkling-2-small",
     apiKeyEnv: "NVIDIA_API_KEY",
     modelEnv: "OMEGA_NVIDIA_MODEL",
     kind: "openai-compatible",
