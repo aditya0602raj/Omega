@@ -1336,7 +1336,9 @@ export function managedModelRefusal(
   providerId?: string,
   action?: string,
 ): string | undefined {
-  const check = checkCurrentModelPolicy(env, modelId, providerId, action);
+  const managed = loadManagedSettings(env);
+  if (managed.failClosed) return failedClosedRefusal(managed, action ?? `Model "${modelId}"`);
+  const check = checkLoadedModelPolicy(managed, modelId, providerId, action);
   return check.allowed ? undefined : check.reason;
 }
 
@@ -1457,6 +1459,12 @@ function inPlaceOfTheFile(
     kind: "fail_closed",
     error: `Failed to load managed settings at "${filePath}": ${what}, where the settings file belongs; an administrator must put the file in its place, or remove it if no managed settings are wanted`,
   };
+}
+
+/** That `action` is blocked by settings that failed closed, with the path, what is wrong there and what to do. */
+export function failedClosedRefusal(managed: LoadedManagedSettings, action: string): string {
+  const refusal = `${action} is blocked because managed settings failed closed.`;
+  return managed.errors.length > 0 ? `${refusal} ${managed.errors.join("; ")}.` : refusal;
 }
 
 /** Opens without waiting, so a pipe in place of the file cannot hold the command, and checks what it opened. */

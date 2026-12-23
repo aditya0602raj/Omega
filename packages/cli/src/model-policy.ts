@@ -6,7 +6,7 @@
  * source for every place that builds a provider, and fails for one that neither asks here nor gives a reason not to.
  */
 import type { ModelProvider } from "@omega/core";
-import { checkLoadedModelPolicy, loadManagedSettings } from "./chat/managed-settings.js";
+import { loadManagedSettings, managedModelRefusal } from "./chat/managed-settings.js";
 import { OmegaCliUsageError } from "./cli-strict-flags.js";
 
 /** Values as a command holds them: its own copy of the environment, or `process.env`. */
@@ -20,17 +20,6 @@ export class ModelPolicyRefusedError extends OmegaCliUsageError {
   }
 }
 
-/** The policy's answer for exactly this model and vendor, or undefined when it may be used. */
-function policyRefusal(env: PolicyEnv, model: string, vendor: string | undefined): string | undefined {
-  const managed = loadManagedSettings(env as NodeJS.ProcessEnv);
-  const check = checkLoadedModelPolicy(managed, model, vendor);
-  if (check.allowed) return undefined;
-  // Settings that could not be read refuse every model, so the words also say which file, why and what to do.
-  return managed.failClosed && managed.errors.length > 0
-    ? `${check.reason} ${managed.errors.join("; ")}.`
-    : check.reason;
-}
-
 /**
  * Why the managed policy refuses `model`, or undefined when it may be used. `provider` is the backend or vendor it
  * runs on; without one, a `vendor:model` id names its own. The echo model sends nothing, so no policy refuses it.
@@ -38,7 +27,7 @@ function policyRefusal(env: PolicyEnv, model: string, vendor: string | undefined
 export function modelRefusal(env: PolicyEnv, model: string, provider?: string): string | undefined {
   const named = provider ?? /^\s*([^/:\s]+):/u.exec(model)?.[1];
   if ((named ?? model).trim().toLowerCase() === "echo") return undefined;
-  return policyRefusal(env, model, named);
+  return managedModelRefusal(env as NodeJS.ProcessEnv, model, named);
 }
 
 /** Throws {@link ModelPolicyRefusedError} when the managed policy refuses `model`. */
@@ -88,7 +77,7 @@ export function servedModelRefusal(env: PolicyEnv): ((
   readonly inForce: () => boolean;
 } {
   const judge = (model: string, provider = /^\s*([^/:\s]+):/u.exec(model)?.[1]) =>
-    policyRefusal(env, model, provider);
+    managedModelRefusal(env as NodeJS.ProcessEnv, model, provider);
   const refusal = ({
     id,
     requestModel,
