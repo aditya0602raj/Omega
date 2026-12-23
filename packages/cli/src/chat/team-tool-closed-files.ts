@@ -8,14 +8,17 @@
  *
  * Node has no "all but these" for `--allow-fs-read`, so a module loaded with `--import` before the tool's code puts a
  * check in front of every function of `fs` and `fs.promises`, which the module loader reads through too, and of
- * `process.loadEnvFile`, and leaves source maps off. With child
+ * `process.loadEnvFile`, and leaves source maps off. It also refuses a link that leads out of the workspace: the link
+ * check (forge-symlink-guard.ts) does not walk the closed folders. With child
  * processes, workers, native addons and `process.binding` refused by the permission model, these are the ways this code
  * reads a file; the exception is a database opened by path with `node:sqlite`. It is a second belt: where the host can,
  * the shell confinement (team-tool-sandbox.ts) hides the home stores from the process itself.
  */
 import { realpathSync } from "node:fs";
 import path from "node:path";
+import { deflateRawSync } from "node:zlib";
 import { classifyProtectedPath } from "@omega/core";
+import { forgeLinkAllowList } from "./forge-symlink-guard.js";
 import {
   CHAT_FORBIDDEN_NAMES,
   CHAT_SHELL_KERNEL_READABLE_ENV_VAR,
@@ -39,6 +42,11 @@ function realOf(target: string): string {
     }
   }
 }
+/** The same module, short: it travels on the command line beside the tool's source, and Windows takes 32,767 characters. */
+function packed(source: string): string {
+  const bytes = deflateRawSync(source).toString("base64");
+  return `import { inflateRawSync } from "node:zlib"; await import("data:text/javascript;base64," + inflateRawSync(Buffer.from("${bytes}", "base64")).toString("base64"));`;
+}
 /** What is closed to a team-written tool in the workspace `root`, less what the operator opened. */
 export function teamToolClosedFiles(
   root: string,
@@ -54,28 +62,44 @@ export function teamToolClosedFiles(
     for (const spelling of [at, realOf(at)]) if (!closed.has(spelling)) closed.set(spelling, entry);
   }
   const names = CHAT_FORBIDDEN_NAMES.filter((name) => !readable(name));
+  const roots = [...new Set([path.resolve(root), realOf(path.resolve(root))])];
+  const links = roots.flatMap((at) => forgeLinkAllowList(at));
   const facts = {
     closed: [...closed].map(([at, entry]) => ({ at, entry })),
     names,
-    roots: [...new Set([path.resolve(root), realOf(path.resolve(root))])],
+    roots,
+    allowed: [...new Set([...links, ...links.map(realOf)])],
     variable: CHAT_SHELL_KERNEL_READABLE_ENV_VAR,
   };
   return {
     folders: [...closed.keys()],
-    preload: PRELOAD.replace("__FACTS__", () => JSON.stringify(facts)),
+    preload: packed(PRELOAD.replace("__FACTS__", () => JSON.stringify(facts))),
   };
 }
 // Runs before the tool's code and beside it, so everything it needs is taken here, once: the tool may replace any
 // built-in afterwards. That is why it walks strings and arrays by index and calls through `Reflect.apply`.
+//
+// The tool may also move between a check and the read it was for (`process.chdir` beside a waiting read, or inside a
+// getter of its options), so a path is made absolute once, as text, and only that text goes on. What gives out content
+// goes one step further, as the file tools do where the kernel cannot name an open file (core's confined-file-io.ts):
+// open, find the real path again, require the opened file to be the one found there, and read from that descriptor.
 const PRELOAD = `
-import fs from "node:fs"; import path from "node:path"; import url from "node:url"; import module, { syncBuiltinESMExports } from "node:module";
-const { closed, names, roots, variable } = __FACTS__;
-const { apply, defineProperty, ownKeys } = Reflect, { isView } = ArrayBuffer, { nextTick } = process, { resolve, sep } = path;
-const Failure = Error, Later = Promise, copyBytes = Buffer.from, text = Buffer.prototype.toString, real = fs.realpathSync.native, readFile = fs.readFile, loadEnvFile = process.loadEnvFile, fileURLToPath = url.fileURLToPath;
+import fs from "node:fs"; import path from "node:path"; import url from "node:url"; import { parseEnv } from "node:util"; import module, { syncBuiltinESMExports } from "node:module";
+const { closed, names, roots, allowed, variable } = __FACTS__;
+const { apply, defineProperty, getPrototypeOf, ownKeys } = Reflect, { isView } = ArrayBuffer, { cwd, env, loadEnvFile, nextTick } = process, { isAbsolute, resolve, sep } = path, { fileURLToPath } = url;
+const { closeSync, fstatSync, lstatSync, open, openSync, readFile, readFileSync, statSync } = fs, { open: openHandle, readFile: readByHandle } = fs.promises, real = fs.realpathSync.native;
+const Failure = Error, Later = Promise, FileBlob = Blob, words = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }), { decode } = words;
+// The tool cannot put a setter in the way of the two numbers that tell files apart.
+const numbers = getPrototypeOf(lstatSync(".", { bigint: true }));
+for (const key of ["dev", "ino"]) defineProperty(numbers, key, { value: 0n, writable: true });
 const under = (folder, target) => {
   if (target.length < folder.length) return false;
   for (let i = 0; i < folder.length; i++) if (target[i] !== folder[i]) return false;
-  return target.length === folder.length || target[folder.length] === sep;
+  return target.length === folder.length || target[folder.length] === sep || folder[folder.length - 1] === sep;
+};
+const underAny = (folders, target) => {
+  for (let i = 0; i < folders.length; i++) if (under(folders[i], target)) return true;
+  return false;
 };
 const entryOf = (target) => {
   for (let i = 0; i < closed.length; i++) if (under(closed[i].at, target)) return closed[i].entry;
@@ -90,47 +114,104 @@ const entryOf = (target) => {
   }
   return undefined;
 };
-const refuse = (target) => {
-  if (typeof target !== "string" && !isView(target)) return;
-  let entry = entryOf(resolve(typeof target === "string" ? target : apply(text, target, ["utf8"])));
-  if (entry === undefined) { let found; try { found = real(target); } catch { return; } entry = entryOf(found); }
-  if (entry === undefined) return;
-  const error = new Failure(entry + " is closed to a tool the team wrote (to open it, start Omega with " + variable + "=" + entry + ")");
+const denied = (message) => {
+  const error = new Failure(message);
   defineProperty(error, "code", { value: "ERR_ACCESS_DENIED", enumerable: true });
-  throw error;
+  return error;
 };
-// One reading of the argument, so what is checked is what is opened: a URL becomes its path, a file handle its number.
+// The real path of an absolute one, or undefined where nothing is; throws for a closed path and for a link that leads out.
+const check = (whole) => {
+  const written = resolve(whole);
+  let entry = entryOf(written), found;
+  if (entry === undefined) {
+    try { found = real(whole); } catch { return undefined; }
+    entry = entryOf(found);
+    if (entry === undefined && underAny(roots, written) && !underAny(roots, found) && !underAny(allowed, found)) throw denied(whole + " leads out of the workspace, which is closed to a tool the team wrote");
+  }
+  if (entry !== undefined) throw denied(entry + " is closed to a tool the team wrote (to open it, start Omega with " + variable + "=" + entry + ")");
+  return found;
+};
+// One reading of the argument, so what is checked is what is opened: a URL and bytes become text, a file handle its number.
 const plain = (value) => {
   if (value === null || typeof value !== "object") return value;
-  if (isView(value)) return copyBytes(value);
+  if (isView(value)) return apply(decode, words, [value]);
   const number = value.fd;
   return typeof number === "number" ? number : fileURLToPath(value);
 };
-const guarded = (original, waits) => function (...args) {
+const absolute = (given) => (given === "" || isAbsolute(given) ? given : apply(cwd, process, []) + sep + given);
+// Node answers nothing about a path outside the workspace, so a file behind an allowed link is asked for through the link.
+const proven = (fd, whole) => {
   try {
-    if (args.length > 0) { args[0] = plain(args[0]); refuse(args[0]); }
-  } catch (error) {
-    if (waits) return new Later((_, fail) => fail(error));
-    const callback = args[args.length - 1];
-    if (typeof callback !== "function") throw error;
-    nextTick(callback, error);
-    return undefined;
-  }
-  return apply(original, this, args);
+    const found = check(whole), opened = fstatSync(fd, { bigint: true });
+    if (found !== undefined) { const there = underAny(roots, found) ? lstatSync(found, { bigint: true }) : statSync(whole, { bigint: true }); if (there.dev === opened.dev && there.ino === opened.ino) return fd; }
+    throw denied(whole + " changed while a tool the team wrote opened it");
+  } catch (error) { closeSync(fd); throw error; }
+};
+const flagOf = (options) => (options !== null && typeof options === "object" ? options.flag : undefined);
+const readNow = (whole, options) => {
+  const fd = proven(openSync(whole, flagOf(options)), whole);
+  try { return readFileSync(fd, options); } finally { closeSync(fd); }
+};
+const openLater = (whole, flags, mode, done) => open(whole, flags, mode, (error, fd) => {
+  if (!error) try { proven(fd, whole); } catch (refused) { error = refused; }
+  if (error) done(error); else done(null, fd);
+});
+const readLater = (whole, options, done) => openLater(whole, flagOf(options), undefined, (error, fd) => {
+  if (error) done(error); else readFile(fd, options, (failed, data) => { closeSync(fd); if (failed) done(failed); else done(null, data); });
+});
+const last = (args) => args[args.length - 1];
+// How the calls that give out content are made; every other call keeps its own way, on the checked path.
+const content = {
+  openSync: (whole, args) => proven(openSync(whole, args[1], args[2]), whole),
+  open: (whole, args) => openLater(whole, args.length > 2 ? args[1] : undefined, args.length > 3 ? args[2] : undefined, last(args)),
+  readFileSync: (whole, args) => readNow(whole, args[1]),
+  readFile: (whole, args) => readLater(whole, args.length > 2 ? args[1] : undefined, last(args)),
+  openAsBlob: (whole, args) => new Later((done) => done(new FileBlob([readNow(whole)], args[1]))),
+};
+const contentLater = {
+  open: async (whole, args) => { const handle = await openHandle(whole, args[1], args[2]); proven(handle.fd, whole); return handle; },
+};
+// These put the given path into their result (a stream's or an entry's), and a stream opens through \`fs.open\`.
+const keepsPath = /^(?:readdir|opendir|create)/;
+const guarded = (original, waits, key) => {
+  const own = (waits ? contentLater : content)[key], kept = keepsPath.test(key), calls = key === "open" || key === "readFile";
+  return function (...args) {
+    let whole;
+    try {
+      if (args.length > 0) { args[0] = plain(args[0]); if (typeof args[0] === "string") { whole = absolute(args[0]); check(whole); } }
+    } catch (error) {
+      if (waits) return new Later((_, fail) => fail(error));
+      const callback = last(args);
+      if (typeof callback !== "function") throw error;
+      nextTick(callback, error);
+      return undefined;
+    }
+    if (whole !== undefined && own !== undefined && (waits || !calls || typeof last(args) === "function")) return own(whole, args);
+    if (whole !== undefined && !kept) args[0] = whole;
+    return apply(original, this, args);
+  };
 };
 const passes = /^(?:_.*|[A-Z].*|(?:read|readv|write|writev|close)(?:Sync)?|f(?:chmod|chown|datasync|stat|sync|truncate|utimes)(?:Sync)?|exists(?:Sync)?|(?:access|l?stat|statfs|realpath|glob)(?:Sync)?|watch|watchFile|unwatchFile)$/;
 for (const [target, waits] of [[fs, false], [fs.promises, true]]) for (const key of ownKeys(target)) {
   if (typeof key !== "string" || key === "promises" || passes.test(key) || typeof target[key] !== "function") continue;
-  target[key] = guarded(target[key], waits);
+  target[key] = guarded(target[key], waits, key);
 }
-const readByPath = fs.promises.readFile;
 fs.promises.readFile = function (file, options) {
-  let target;
-  try { target = plain(file); } catch (error) { return new Later((_, fail) => fail(error)); }
-  if (typeof target !== "number" || typeof file === "number") return readByPath(target, options);
-  return new Later((done, fail) => readFile(target, options, (error, data) => (error ? fail(error) : done(data))));
+  return new Later((done, fail) => {
+    const given = plain(file), end = (error, data) => (error ? fail(error) : done(data));
+    if (typeof given === "string") { const whole = absolute(given); check(whole); readLater(whole, options, end); }
+    else if (typeof given === "number" && typeof file !== "number") readFile(given, options, end);
+    else done(readByHandle(given, options));
+  });
 };
-process.loadEnvFile = function (file = ".env") { const target = plain(file); refuse(target); return apply(loadEnvFile, process, [target]); };
+process.loadEnvFile = function (file = ".env") {
+  const given = plain(file);
+  if (typeof given !== "string") return apply(loadEnvFile, process, [given]);
+  const whole = absolute(given);
+  check(whole);
+  const found = parseEnv(readNow(whole, "utf8")), keys = ownKeys(found);
+  for (let i = 0; i < keys.length; i++) if (env[keys[i]] === undefined) env[keys[i]] = found[keys[i]];
+};
 // With source maps on, Node reads the map a comment names, by path: they stay off.
 for (const [holder, key] of [[process, "setSourceMapsEnabled"], [module, "setSourceMapsSupport"]]) if (typeof holder[key] === "function") holder[key] = () => undefined;
 syncBuiltinESMExports();

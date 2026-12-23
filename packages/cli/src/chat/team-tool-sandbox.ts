@@ -91,7 +91,10 @@ export function teamToolSandbox(
 ): ForgeSandbox {
   let sandbox: Sandbox | undefined;
   return {
-    closedFiles: teamToolClosedFiles(root, options.env ?? process.env),
+    // Anew for every run: a closed name may have become a link since the last one.
+    get closedFiles() {
+      return teamToolClosedFiles(root, options.env ?? process.env);
+    },
     run: async (command) =>
       (sandbox ??= wrap(new LocalSandbox(teamToolSandboxPolicy(root, options)))).run({
         ...command,

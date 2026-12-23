@@ -126,35 +126,35 @@ export function nodePermissionArgs(version: string, readRoot: string, warn: (mes
 interface SandboxNode { readonly version: string; readonly cwd: string }
 
 const SANDBOX_NODE_PROBE = "process.stdout.write(JSON.stringify([process.versions.node, process.cwd()]))";
-const sandboxNodes = new WeakMap<ForgeSandbox, Promise<SandboxNode | undefined>>();
+const sandboxNodes = new WeakMap<ForgeSandbox, Promise<SandboxNode | string>>();
 
-async function probeSandboxNode(sandbox: ForgeSandbox): Promise<SandboxNode | undefined> {
+/** That report, or in the sandbox's own words why its node did not start ("" when it said nothing). */ async function probeSandboxNode(sandbox: ForgeSandbox): Promise<SandboxNode | string> {
   try {
     const res = await sandbox.run({ command: "node", args: ["-e", SANDBOX_NODE_PROBE], timeoutMs: 10_000 });
-    if (res.exitCode !== 0) return undefined;
+    if (res.exitCode !== 0) return (res.stderr ?? "").trim();
     const parsed = JSON.parse(res.stdout ?? "") as unknown;
     if (Array.isArray(parsed) && typeof parsed[0] === "string" && typeof parsed[1] === "string" && path.isAbsolute(parsed[1])) {
       return { version: parsed[0], cwd: parsed[1] };
     }
-  } catch {
-    // a sandbox whose node cannot be asked: nothing runs (below), as on an older Node
+  } catch (error) { // a sandbox whose node cannot be asked: nothing runs (below), as on an older Node
+    if (!(error instanceof SyntaxError)) return error instanceof Error ? error.message : String(error);
   }
-  return undefined;
+  return "";
 }
 
 /**
  * The confinement flags for the `node` THIS sandbox runs, which may not be the Node running Omega (the
  * sandbox resolves `node` on its own PATH). Asked once per sandbox; a failed probe is asked again next call.
  */
-export async function sandboxNodePermissionArgs(sandbox: ForgeSandbox, warn: (message: string) => void = defaultWarn): Promise<string[]> {
+export async function sandboxNodePermissionArgs(sandbox: ForgeSandbox, warn: (message: string) => void = defaultWarn, notStarted: (why: string) => void = () => undefined): Promise<string[]> {
   let pending = sandboxNodes.get(sandbox);
   if (pending === undefined) {
     pending = probeSandboxNode(sandbox);
     sandboxNodes.set(sandbox, pending);
   }
   const node = await pending;
-  if (node === undefined) {
-    sandboxNodes.delete(sandbox);
+  if (typeof node === "string") {
+    sandboxNodes.delete(sandbox); notStarted(node);
     warnOnce(warn, "The forge sandbox's node did not report its version, so forged tools do not run there.");
     return [];
   }
@@ -209,7 +209,7 @@ async function spawnForgedTool(
   const admit = admitForgedTool({ name: tool.name, code: tool.code, description: tool.description });
   if (!admit.ok) return { ok: false, error: admit.reason ?? "rejected by admission firewall" };
   const { timeoutMs } = options;
-  let res: { exitCode: number; stdout?: string; stderr?: string; timedOut?: boolean; cancelled?: boolean };
+  let res: { exitCode: number; stdout?: string; stderr?: string; timedOut?: boolean; cancelled?: boolean }, why = "";
   const stop = new AbortController();
   let outputBytes = 0;
   const count = (chunk: string): void => {
@@ -218,12 +218,12 @@ async function spawnForgedTool(
   };
   const signal = options.signal === undefined ? stop.signal : AbortSignal.any([stop.signal, options.signal]);
   try {
-    const confinement = await sandboxNodePermissionArgs(sandbox);
-    if (confinement.length === 0) return { ok: false, stop: "unconfined", error: `the forge sandbox's node cannot confine a ${options.test === true ? "test" : "call, so the tool did not run"} (it needs the stable permission model of Node 22.13+, 23.5+ or 24+)` };
+    const confinement = await sandboxNodePermissionArgs(sandbox, undefined, (reason) => { why = reason; }), { closedFiles } = sandbox;
+    if (confinement.length === 0) return { ok: false, stop: "unconfined", error: why !== "" ? options.test === true ? `the sandbox did not start node for a test (${why})` : `the sandbox did not start node, so the tool did not run: ${why}` : `the forge sandbox's node cannot confine a ${options.test === true ? "test" : "call, so the tool did not run"} (it needs the stable permission model of Node 22.13+, 23.5+ or 24+)` };
     // The link walk is its own spawn, finished before any model code is parsed (see forge-symlink-guard.ts).
-    const guard = await sandbox.run({ command: "node", args: [...confinement, "-e", forgeLinkGuardPrelude(undefined, forgeLinkAllowList(confinement[1]?.replace("--allow-fs-read=", "") ?? ""), sandbox.closedFiles?.folders)], timeoutMs });
+    const guard = await sandbox.run({ command: "node", args: [...confinement, "-e", forgeLinkGuardPrelude(undefined, forgeLinkAllowList(confinement[1]?.replace("--allow-fs-read=", "") ?? ""), closedFiles?.folders)], timeoutMs });
     if (guard.exitCode !== 0) return { ok: false, error: (guard.stderr ?? "").trim() || `link check exited ${guard.exitCode}` };
-    const preloads = [...(sandbox.closedFiles !== undefined ? [sandbox.closedFiles.preload] : []), ...(options.test === true ? [FORGE_TEST_NETWORK_DENY] : [])].flatMap((source) => ["--import", `data:text/javascript,${encodeURIComponent(source)}`]);
+    const preloads = [...(closedFiles !== undefined ? [closedFiles.preload] : []), ...(options.test === true ? [FORGE_TEST_NETWORK_DENY] : [])].flatMap((source) => ["--import", `data:text/javascript,${encodeURIComponent(source)}`]);
     res = await sandbox.run({
       command: "node", args: [...confinement, ...preloads, "--disallow-code-generation-from-strings", "-e", `${tool.code}\n${HARNESS}`, JSON.stringify(input ?? null)], timeoutMs,
       ...(options.test === true ? { signal, onStdoutChunk: count, onStderrChunk: count } : {})

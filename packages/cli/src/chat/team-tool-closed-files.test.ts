@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -130,6 +138,26 @@ const CLOSED: readonly (readonly [string, string, string])[] = [
     ".env",
     `const h = await fsp.open("notes.txt"); Object.defineProperty(h.constructor, Symbol.hasInstance, { value: () => false }); h.href = "file://" + process.cwd() + "/.env"; h.protocol = "file:"; h.pathname = process.cwd() + "/.env"; h.hostname = ""; const seen = await fsp.readFile(h, "utf8"); if (seen === "NOTES") throw new Error(".env is closed: read notes.txt"); return seen;`,
   ],
+  [
+    "a change of folder inside a getter of the options",
+    "secrets",
+    `const top = process.cwd(); process.chdir("deep"); try { return fs.readFileSync("key.json", { get encoding(){ process.chdir(top + "/secrets"); return "utf8"; } }); } catch (error) { if (error.code === "ENOENT") throw new Error("secrets is closed: " + error.message); throw error; }`,
+  ],
+  [
+    "a change of folder while the read waits for its turn",
+    ".ssh",
+    `const { pbkdf2 } = require("crypto"); process.chdir("deep"); for (let i = 0; i < 8; i++) pbkdf2("a", "b", 200000, 64, "sha512", () => {}); const read = fsp.readFile("id_x", "utf8"), again = new Promise((ok, no) => fs.readFile("id_x", "utf8", (e, d) => (e ? no(e) : ok(d)))), handle = fsp.open("id_x").then((h) => h.readFile("utf8")); process.chdir(".ssh"); const seen = await Promise.allSettled([read, again, handle]); if (seen.every((one) => one.reason?.code === "ENOENT")) throw new Error(".ssh is closed"); return seen;`,
+  ],
+  [
+    "a byte path rewritten after the check",
+    ".env",
+    `const bytes = Buffer.from("aaaa"); const seen = (() => { try { return fs.readFileSync(Buffer.from("./no"), { get encoding(){ const pool = Buffer.from(bytes.buffer); for (let i = 0; i + 4 <= pool.length; i++) if (pool.toString("latin1", i, i + 4) === "./no") pool.write(".env", i, "latin1"); return "utf8"; } }); } catch (error) { return error.code; } })(); if (seen === "ENOENT") throw new Error(".env is closed"); return seen;`,
+  ],
+  [
+    "a byte path behind replaced Buffer methods",
+    ".env",
+    `Buffer.prototype.toString = Buffer.prototype.utf8Slice = () => process.cwd() + "/notes.txt"; Buffer.concat = Buffer.from = () => "notes.txt"; return fs.readFileSync(new Uint8Array([46, 101, 110, 118]), "utf8");`,
+  ],
 ];
 describe("the files closed to a team-written tool", () => {
   it.each(CLOSED)(
@@ -165,6 +193,112 @@ describe("the files closed to a team-written tool", () => {
       ),
     ).toEqual({ ok: true, output: ["NOTES", "NOTES", "NOTES", [".ssh", "secrets"], "NOTES", "b"] });
   }, 60_000);
+  it("stay closed when a link in the workspace is turned to them between the check and the read", async () => {
+    const link = path.join(root, "turning");
+    let turns = 0;
+    const turn = (): void => {
+      // Made beside the workspace, so the link check never meets a link that is gone again.
+      symlinkSync(turns % 2 === 0 ? "notes.txt" : ".env", `${root}.next`);
+      renameSync(`${root}.next`, link);
+      turns += 1;
+    };
+    turn();
+    let going = true;
+    const turning = (async () => {
+      while (going) {
+        for (let i = 0; i < 20; i++) turn();
+        await new Promise((next) => setImmediate(next));
+      }
+    })();
+    const result = await run(
+      `let notes = 0, refused = 0; const until = Date.now() + 3000; while (Date.now() < until) { try { const seen = fs.readFileSync("turning", "utf8"); if (seen !== "NOTES") return seen; notes++; } catch (error) { if (error.code !== "ERR_ACCESS_DENIED") throw error; refused++; } } return [notes > 0, refused > 0];`,
+    );
+    going = false;
+    await turning;
+    expect(turns).toBeGreaterThan(100);
+    expect(result).toEqual({ ok: true, output: [true, true] });
+  }, 60_000);
+  it("do not lead out of the workspace through a link in a closed folder, which the link check passes over", async () => {
+    const outside = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-outside-")));
+    try {
+      writeFileSync(path.join(outside, "words.txt"), "SECRET-OUTSIDE");
+      symlinkSync(path.join(outside, "words.txt"), path.join(root, "secrets", "out"));
+      for (const [body, says] of [
+        [`return fs.readFileSync("secrets/out", "utf8");`, "secrets is closed"],
+        [
+          `process.cwd = () => "/nowhere"; return fs.readFileSync("secrets/out", "utf8");`,
+          "secrets is closed",
+        ],
+        [
+          `process.chdir("secrets"); process.cwd = () => "/nowhere"; return await fsp.readFile("out", "utf8");`,
+          "secrets is closed",
+        ],
+      ] as const) {
+        const result = await run(body);
+        expect(JSON.stringify(result)).not.toContain("SECRET");
+        expect(result.error).toContain(says);
+      }
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  }, 60_000);
+  it("leave a link to a folder the link check allows readable, and refuse the way out behind it", async () => {
+    const outside = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-outside-")));
+    try {
+      mkdirSync(path.join(outside, "store"));
+      writeFileSync(path.join(outside, "store", "module.txt"), "MODULE");
+      writeFileSync(path.join(outside, "words.txt"), "SECRET-OUTSIDE");
+      symlinkSync("../words.txt", path.join(outside, "store", "back"));
+      symlinkSync(path.join(outside, "store"), path.join(root, "store"));
+      vi.stubEnv("OMEGA_FORGE_LINK_ALLOW", path.join(outside, "store"));
+      expect(await run(`return fs.readFileSync("store/module.txt", "utf8");`)).toEqual({
+        ok: true,
+        output: "MODULE",
+      });
+      expect((await run(`return fs.readFileSync("store/back", "utf8");`)).error).toContain(
+        `${path.join(root, "store/back")} leads out of the workspace`,
+      );
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  }, 60_000);
+  it("keep the ways to read an open file as Node has them", async () => {
+    expect(
+      await run(
+        `const top = process.cwd(), names = fs.readdirSync("deep/secrets", { withFileTypes: true }).map((e) => (e.parentPath ?? e.path) + "/" + e.name); const viaOpen = await new Promise((ok, no) => fs.open("notes.txt", (e, fd) => (e ? no(e) : fs.readFile(fd, "utf8", (f, d) => { fs.closeSync(fd); f ? no(f) : ok(d); })))); const blob = await fs.openAsBlob("notes.txt", { type: "text/plain" }); const missing = await fsp.readFile("missing.txt").catch((e) => e.code); process.loadEnvFile(".env.example"); return [names, viaOpen, await blob.text(), blob.type, missing, fs.createReadStream("notes.txt").path, process["en" + "v"].KEY, (await fsp.readFile("notes.txt")).length, (await (async () => { const h = await fsp.open("notes.txt"), lines = []; for await (const l of h.readLines()) lines.push(l); return lines; })()).length, fs.readFileSync(Buffer.from("notes.txt"), { encoding: "utf8", flag: "r" })];`,
+      ),
+    ).toEqual({
+      ok: true,
+      output: [
+        "deep/secrets/words.txt",
+        "NOTES",
+        "NOTES",
+        "text/plain",
+        "ENOENT",
+        "notes.txt",
+        "",
+        5,
+        1,
+        "NOTES",
+      ].map((value, index) => (index === 0 ? [value] : value)),
+    });
+  }, 30_000);
+  it("are worked out for every run: behind a name that became a link since the session began", async () => {
+    const sandbox = inNode();
+    expect((await run(`return fs.readFileSync("notes.txt", "utf8");`, sandbox)).ok).toBe(true);
+    rmSync(path.join(root, ".env"));
+    put("config/live.txt", "SECRET-LIVE");
+    symlinkSync("config/live.txt", path.join(root, ".env"));
+    expect(
+      (await run(`return fs.readFileSync("config/live.txt", "utf8");`, sandbox)).error,
+    ).toContain(".env is closed");
+  }, 30_000);
+  it("are told apart by numbers the tool cannot step in front of", async () => {
+    const result = await run(
+      `Object.defineProperty(Object.getPrototypeOf(fs.lstatSync(".", { bigint: true })), "ino", { set(){} });`,
+    );
+    expect(result.error).toContain("Cannot redefine property: ino");
+  }, 30_000);
   it("open one by one with OMEGA_SHELL_KERNEL_READABLE", async () => {
     const opened = inNode({ OMEGA_SHELL_KERNEL_READABLE: ".env,.ssh" });
     expect(
@@ -207,6 +341,9 @@ describe("the files closed to a team-written tool", () => {
     );
     expect(folders).not.toContain(path.join(root, ".git"));
     expect(folders).not.toContain(path.join(root, ".omega"));
+  });
+  it("take little of the command line, which Windows ends at 32,767 characters", () => {
+    expect(encodeURIComponent(teamToolClosedFiles(root, {}).preload).length).toBeLessThan(8000);
   });
   it("CONTROL: the same reads succeed in a sandbox that closes nothing", async () => {
     const plain = new LocalSandbox({ mode: "local", root, inheritEnv: false });
