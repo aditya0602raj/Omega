@@ -13731,13 +13731,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           turnError = err; // W1-04 — the settle hook below notifies "turn failed" instead of "done"
           lastProviderUsageStatus = providerUsageStatusFromError(err);
           // The request that replaced a cut answer failed too: the longer of the two parts goes back on screen and is kept.
-          const restored = turnAnswerCommitted || candidateResolutionStreamBoundaryActive || uiSettledLen > (withdrawnCutAnswer?.from ?? 0) ? undefined : restoreCutAnswer(turnAcc, withdrawnCutAnswer);
-          if (restored !== undefined && !signal.aborted && ownsTurn()) {
-            const shorterShown = turnAcc.length > withdrawnCutAnswer!.from;
-            if (shorterShown) h.onMessage({ id: `stream-restored-${createIdentifierSuffix()}`, role: "system", text: "The answer was cut again; the longer part of the two is shown.", liveStream: "discard" });
-            h.onStreamDelta(restored.slice(shorterShown ? uiSettledLen : turnAcc.length));
-            turnAcc = restored;
-          }
+          if (!turnAnswerCommitted && !candidateResolutionStreamBoundaryActive && !signal.aborted && ownsTurn())
+            turnAcc = putBackCutAnswer(turnAcc, uiSettledLen, withdrawnCutAnswer, h);
           const disposition = turnFailureDisposition({
             error: err,
             streamedText: turnAcc,
@@ -14754,6 +14749,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // streamed reply into the visible transcript, so the same text joins model history (with an
       // interrupted marker the model can see) and the persisted transcript. Without this, "your next
       // message steers from here" is false for anything referencing the visible half-reply.
+      // Stopped while the answer that replaces a cut one was on its way: the longer part goes back on screen first.
+      if (handlers !== undefined && !candidateResolutionStreamBoundaryActive) turnAcc = putBackCutAnswer(turnAcc, uiSettledLen, withdrawnCutAnswer, handlers, "The longer part of the two answers is shown.");
       const interruptSafeAssistantText = candidateResolutionStreamBoundaryActive ? "" : turnAcc;
       if (interruptSafeAssistantText.length > 0) {
         appendHistory({ role: "assistant", content: interruptSafeAssistantText }, { role: "system", content: "[the assistant reply above was cut off — the user interrupted the turn before it finished]" });
@@ -16524,7 +16521,7 @@ function managedCredentialRebindRefusal(
   return loginCheck.allowed ? undefined : loginCheck.reason;
 }
 import { createBedrockModelRow } from "../bedrock-backend.js";
-import { restoreCutAnswer, type WithdrawnCutAnswer } from "../cut-answer.js";
+import { putBackCutAnswer, type WithdrawnCutAnswer } from "../cut-answer.js";
 import { backgroundVerificationCommand } from "../package-scripts.js";
 
 // Appended so no line above moves.

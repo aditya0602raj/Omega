@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   isModelStreamInterruptedError,
   modelStreamStalledEnvelopeOf,
@@ -41,4 +42,41 @@ export function restoreCutAnswer(
   if (accumulated.slice(withdrawn.from).trim().length >= withdrawn.text.trim().length)
     return undefined;
   return accumulated.slice(0, withdrawn.from) + withdrawn.text;
+}
+
+/** Where {@link putBackCutAnswer} shows the text. */
+export interface CutAnswerScreen {
+  onMessage(message: {
+    readonly id: string;
+    readonly role: "system";
+    readonly text: string;
+    readonly liveStream: "discard";
+  }): void;
+  onStreamDelta(text: string): void;
+}
+/**
+ * Puts the longer part of a cut answer back on `screen` when the answer that was to replace it did not come, and returns
+ * the turn's text with it. `accumulated` comes back as it is when it holds the longer part already, or when text after
+ * the cut was `settled` above the live region and can no longer be replaced.
+ */
+export function putBackCutAnswer(
+  accumulated: string,
+  settled: number,
+  withdrawn: WithdrawnCutAnswer | undefined,
+  screen: CutAnswerScreen,
+  notice = "The answer was cut again; the longer part of the two is shown.",
+): string {
+  if (withdrawn === undefined || settled > withdrawn.from) return accumulated;
+  const restored = restoreCutAnswer(accumulated, withdrawn);
+  if (restored === undefined) return accumulated;
+  const shorterShown = accumulated.length > withdrawn.from;
+  if (shorterShown)
+    screen.onMessage({
+      id: `stream-restored-${randomUUID()}`,
+      role: "system",
+      text: notice,
+      liveStream: "discard",
+    });
+  screen.onStreamDelta(restored.slice(shorterShown ? settled : accumulated.length));
+  return restored;
 }
