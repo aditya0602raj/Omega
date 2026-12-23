@@ -377,7 +377,7 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     stdin.write(proRow);
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("confirm model switch"));
-    await waitForConsentArm();
+    await promptTakesEnter();
     for (const pasted of ["y", "c", "n"]) stdin.write(`\u001b[200~${pasted}\u001b[201~`);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(onSelectModel).not.toHaveBeenCalled();
@@ -443,7 +443,7 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     stdin.write("\u001b[13;3u"); // Alt+Enter while it may still be held
     expect(onSelectModel).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("confirm model switch")); // Alt+Enter is an Esc
-    stdin.write(proRow);
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("confirm model switch"));
     await promptTakesEnter();
     stdin.write("\r");

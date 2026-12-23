@@ -1059,7 +1059,7 @@ describe("editing keys over a kept draft", () => {
       );
       await sleep(SETTLE);
       stdin.write(key);
-      await sleep(SETTLE);
+      await promptTakesEnter();
       stdin.write("\r");
       await sleep(SETTLE);
       if (kept) {
@@ -1083,6 +1083,7 @@ describe("editing keys over a kept draft", () => {
       stdin.write("\u007f");
       await sleep(SETTLE);
       expect(onStrayErase).toHaveBeenCalledTimes(1);
+      await promptTakesEnter();
       stdin.write("\r");
       await sleep(SETTLE);
       expect(onDecide).toHaveBeenCalledTimes(kept ? 0 : 1);
