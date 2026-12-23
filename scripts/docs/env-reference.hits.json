@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 139,
-    "readSites": 679,
+    "readSites": 681,
     "namedSites": 844
   },
   "describedButNotFound": [
@@ -1907,7 +1907,7 @@
       "reads": [
         "packages/bench/src/cognee-h2h-score.ts:245",
         "packages/bench/src/memory-eval-embedder.ts:148",
-        "packages/cli/src/auth-command.ts:1237",
+        "packages/cli/src/auth-command.ts:1251",
         "packages/cli/src/chat/backend-resolution.ts:174",
         "packages/cli/src/chat/vertex-backend.ts:107",
         "packages/cli/src/cli-model-providers.ts:119",
@@ -4515,8 +4515,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:698",
         "packages/cli/src/auth-command.ts:699",
+        "packages/cli/src/auth-command.ts:700",
         "packages/cli/src/chat/backend-resolution.ts:206",
         "packages/cli/src/chat/provider-catalog.ts:88",
         "packages/cli/src/chat/provider-catalog.ts:89",
@@ -5841,13 +5841,15 @@
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:561",
-        "packages/cli/src/auth-command.ts:877",
-        "packages/cli/src/auth-command.ts:1288",
+        "packages/cli/src/auth-command.ts:562",
+        "packages/cli/src/auth-command.ts:891",
+        "packages/cli/src/auth-command.ts:1302",
+        "packages/cli/src/auth-command.ts:1352",
         "packages/cli/src/auth/cli-commands.ts:283",
         "packages/cli/src/chat/claude-code-backend.ts:1255",
         "packages/cli/src/chat/managed-launch-policy.ts:114",
-        "packages/cli/src/setup-command.ts:1296",
+        "packages/cli/src/setup-command.ts:379",
+        "packages/cli/src/setup-command.ts:1334",
         "packages/sandbox-hosted-provider/src/omega.ts:527"
       ],
       "named": [
@@ -6194,13 +6196,13 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:779",
+        "packages/cli/src/auth-command.ts:793",
         "packages/cli/src/chat/custom-providers/path.ts:5",
         "packages/cli/src/connect/backend.ts:1089",
         "packages/cli/src/connect/providers.ts:577",
         "packages/cli/src/gateway-cli-commands.ts:389",
         "packages/cli/src/providers/provider-store.ts:69",
-        "packages/cli/src/setup-command.ts:564"
+        "packages/cli/src/setup-command.ts:602"
       ],
       "named": [
         "packages/cli/src/chat/config-surface.ts:191",

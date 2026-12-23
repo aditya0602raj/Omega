@@ -1340,6 +1340,27 @@ async function oauthLogin(
     hasAutoCallback: io.autoCallback !== undefined
   });
 
+  if (flowVariant === "device-code") {
+    const loadedManaged = loadManagedSettings(env);
+    if (loadedManaged.failClosed === true) {
+      writeErr(
+        io,
+        `Login blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).\n`
+      );
+      return 2;
+    }
+    const attemptOrg = options.orgId?.trim() || env["OMEGA_ORG_ID"]?.trim();
+    const devicePolicyCheck = checkManagedLoginPolicy(loadedManaged.settings, {
+      method: "oauth-device",
+      provider: vendor,
+      ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
+    });
+    if (!devicePolicyCheck.allowed) {
+      writeErr(io, `Login blocked by managed settings: ${devicePolicyCheck.reason}\n`);
+      return 2;
+    }
+  }
+
   const signal = options.signal;
   const reportFailure = (failure: OAuthLoginFailure): void => {
     try {

@@ -38,17 +38,17 @@ export interface ReusableLoginEntry {
 
 export interface ReusableLoginProbeOptions {
   /** Test seam: the home directory to probe. Defaults to the real one. */
-  readonly home?: string;
+  readonly home?: string | undefined;
   /** Test seam: the Codex home. */
-  readonly codexHome?: string;
+  readonly codexHome?: string | undefined;
   /** Test seam: Claude Code config directory. Defaults to CLAUDE_CONFIG_DIR then <home>/.claude. */
-  readonly claudeConfigDir?: string;
+  readonly claudeConfigDir?: string | undefined;
   /** Test seam: an explicit GitHub Copilot `apps.json` path. */
-  readonly copilotAppsPath?: string;
+  readonly copilotAppsPath?: string | undefined;
   /** Environment used when probing PATH for the `claude` binary. */
-  readonly env?: NodeJS.ProcessEnv;
+  readonly env?: NodeJS.ProcessEnv | undefined;
   /** Test seam: override `claude` binary presence check without touching PATH or Keychain. */
-  readonly claudeBinaryPresent?: () => boolean;
+  readonly claudeBinaryPresent?: (() => boolean) | undefined;
 }
 
 /** Non-empty regular file? Any error (missing, EACCES, a directory) is simply "no". */

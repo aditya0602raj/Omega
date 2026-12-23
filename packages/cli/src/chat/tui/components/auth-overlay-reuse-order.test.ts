@@ -5,7 +5,7 @@ describe("AuthOverlay per-vendor reuse rows and row-1 ordering", () => {
   it("lists ChatGPT (Codex) and Anthropic Claude Code as separate rows starting at row 1 ahead of API key", () => {
     const methods = orderAuthMethods(undefined, [
       { vendor: "codex", source: "file" },
-      { vendor: "claude-code", source: "binary-unchecked" }
+      { vendor: "claude-code", source: "binary-unchecked" },
     ]);
     expect(methods[0]?.method).toBe("reuse-codex");
     expect(methods[0]?.label).toContain("ChatGPT (Codex)");
@@ -23,11 +23,11 @@ describe("AuthOverlay per-vendor reuse rows and row-1 ordering", () => {
     // Enter at default selection (0) picks the found sign-in.
     expect(authOverlayAction("", { return: true }, 0, methods.length, methods, false)).toEqual({
       kind: "choose",
-      method: "reuse"
+      method: "reuse",
     });
     // Typing disarms Enter so stray text never submits a login choice.
     expect(authOverlayAction("", { return: true }, 0, methods.length, methods, true)).toEqual({
-      kind: "refuse"
+      kind: "refuse",
     });
   });
 });

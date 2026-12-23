@@ -369,6 +369,23 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       writeOut(io, "No key entered; nothing stored.\n");
       return 1;
     }
+    const loadedManaged = loadManagedSettings(env);
+    if (loadedManaged.failClosed === true) {
+      (io.stderr ?? io.stdout).write(
+        `Login blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).\n`
+      );
+      return 2;
+    }
+    const attemptOrg = valueAfter(args, "--org") ?? env["OMEGA_ORG_ID"]?.trim();
+    const managedKeyCheck = checkManagedLoginPolicy(loadedManaged.settings, {
+      method: "api-key",
+      provider: vendor,
+      ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
+    });
+    if (!managedKeyCheck.allowed) {
+      (io.stderr ?? io.stdout).write(`Login blocked by managed settings: ${managedKeyCheck.reason}\n`);
+      return 2;
+    }
     const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
     if (verification.status === "rejected") {
       const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";

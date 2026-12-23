@@ -1,12 +1,34 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { ManagedSettings } from "../chat/managed-settings.js";
+
+const managedMock = vi.hoisted(() => ({
+  settings: undefined as ManagedSettings | undefined,
+}));
+
+vi.mock("../chat/managed-settings.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../chat/managed-settings.js")>();
+  return {
+    ...actual,
+    loadManagedSettings: (env?: NodeJS.ProcessEnv) =>
+      managedMock.settings !== undefined
+        ? { settings: managedMock.settings, sources: ["test"], errors: [], failClosed: false }
+        : actual.loadManagedSettings(env),
+  };
+});
 import { authCommand } from "../auth-command.js";
 import { browserOpenCommand, openBrowserWithResult } from "../open-browser.js";
-import { OAuthError, classifyBrowserSignInFailureKind, parseOAuthCallbackRedirect, runOAuthLogin } from "./oauth-flow.js";
+import { setupCommand } from "../setup-command.js";
+import {
+  OAuthError,
+  classifyBrowserSignInFailureKind,
+  parseOAuthCallbackRedirect,
+  runOAuthLogin,
+} from "./oauth-flow.js";
 import type { ConnectOAuthProviderConfig } from "./providers.js";
 import { OmegaConnectStore } from "./store.js";
 
@@ -199,34 +221,33 @@ describe("OAuth browser sign-in resilience and login failure reason telemetry", 
       expect(nonTtyErr2.join("")).toContain("--api-key");
 
       // Managed settings allowing only oauth-browser/oauth-device must NOT fall back to api-key on TTY.
-      const managedFile = path.join(home, "managed-settings.json");
-      writeFileSync(
-        managedFile,
-        JSON.stringify({ auth: { allowedLoginMethods: ["oauth-browser", "oauth-device"] } }),
-        "utf8",
-      );
-      const managedStore = new OmegaConnectStore({ dir: path.join(home, "managed-store") });
-      let managedPromptCalls = 0;
-      const managedOut: string[] = [];
-      const managedErr: string[] = [];
-      const managedCode = await authCommand(
-        ["login", "--google", "--oauth", "--accept-subscription-terms"],
-        {
-          stdout: { write: (s: string) => (managedOut.push(s), true) },
-          stderr: { write: (s: string) => (managedErr.push(s), true) },
-          env: { ...env, OMEGA_MANAGED_SETTINGS_PATH: managedFile },
-          store: managedStore,
-          isTty: true,
-          prompt: async () => {
-            managedPromptCalls += 1;
-            return googleKey;
+      managedMock.settings = { auth: { allowedLoginMethods: ["oauth-browser", "oauth-device"] } };
+      try {
+        const managedStore = new OmegaConnectStore({ dir: path.join(home, "managed-store") });
+        let managedPromptCalls = 0;
+        const managedOut: string[] = [];
+        const managedErr: string[] = [];
+        const managedCode = await authCommand(
+          ["login", "--google", "--oauth", "--accept-subscription-terms"],
+          {
+            stdout: { write: (s: string) => (managedOut.push(s), true) },
+            stderr: { write: (s: string) => (managedErr.push(s), true) },
+            env,
+            store: managedStore,
+            isTty: true,
+            prompt: async () => {
+              managedPromptCalls += 1;
+              return googleKey;
+            },
           },
-        },
-      );
-      expect(managedCode).toBe(2);
-      expect(managedPromptCalls).toBe(0);
-      expect(managedOut.join("")).not.toContain("Google API key setup");
-      expect((await managedStore.load()).credentials.google).toBeUndefined();
+        );
+        expect(managedCode).toBe(2);
+        expect(managedPromptCalls).toBe(0);
+        expect(managedOut.join("")).not.toContain("Google API key setup");
+        expect((await managedStore.load()).credentials.google).toBeUndefined();
+      } finally {
+        managedMock.settings = undefined;
+      }
 
       // TUI terms-only prompt (supportsCodePastePrompt: false) must also skip the API-key fallback.
       const tuiStore = new OmegaConnectStore({ dir: path.join(home, "tui-store") });
@@ -308,11 +329,63 @@ describe("OAuth browser sign-in resilience and login failure reason telemetry", 
     });
     expect(token.accessToken.reveal()).toBe("tok-pasted-immediate");
 
-    expect(parseOAuthCallbackRedirect("http://localhost:1455/auth/callback?error=access_denied")?.error).toBe(
-      "access_denied",
+    expect(
+      parseOAuthCallbackRedirect("http://localhost:1455/auth/callback?error=access_denied")?.error,
+    ).toBe("access_denied");
+    expect(
+      classifyBrowserSignInFailureKind(new OAuthError("denied", 403, "refused_by_vendor")),
+    ).toBe("refused");
+    expect(classifyBrowserSignInFailureKind(new OAuthError("timed out", 408, "code_expired"))).toBe(
+      "expired",
     );
-    expect(classifyBrowserSignInFailureKind(new OAuthError("denied", 403, "refused_by_vendor"))).toBe("refused");
-    expect(classifyBrowserSignInFailureKind(new OAuthError("timed out", 408, "code_expired"))).toBe("expired");
     expect(classifyBrowserSignInFailureKind(new TypeError("fetch failed"))).toBe("not_reachable");
+  });
+
+  it("enforces managed login policy for vendor API keys in omega setup and blocks headless --oauth device switch when only oauth-browser is allowed", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-managed-gaps-"));
+    managedMock.settings = { auth: { allowedLoginMethods: ["oauth-browser"] } };
+    try {
+      const env: NodeJS.ProcessEnv = {
+        HOME: home,
+        USERPROFILE: home,
+        SSH_CONNECTION: "10.0.0.1 55555 10.0.0.2 22",
+      };
+
+      // 1. omega setup must block storing a vendor API key when managed policy forbids api-key.
+      const setupErr: string[] = [];
+      const setupStore = new OmegaConnectStore({ dir: path.join(home, "setup-store") });
+      const setupAnswers = ["openai", ["sk", "fake", "12345678901234567890"].join("-")];
+      let setupIdx = 0;
+      const setupCode = await setupCommand([], {
+        stdout: { write: () => true },
+        stderr: { write: (s: string) => (setupErr.push(s), true) },
+        env,
+        store: setupStore,
+        isTty: true,
+        prompt: async () => setupAnswers[setupIdx++] ?? "",
+      });
+      expect(setupCode).toBe(2);
+      expect(setupErr.join("")).toContain("managed settings");
+      expect((await setupStore.load()).credentials.openai).toBeUndefined();
+
+      // 2. Headless --oauth must NOT silently switch to device-code when managed policy allows only oauth-browser.
+      const oauthErr: string[] = [];
+      const oauthStore = new OmegaConnectStore({ dir: path.join(home, "oauth-store") });
+      const oauthCode = await authCommand(
+        ["login", "--openai", "--oauth", "--accept-subscription-terms"],
+        {
+          stdout: { write: () => true },
+          stderr: { write: (s: string) => (oauthErr.push(s), true) },
+          env,
+          store: oauthStore,
+          isTty: false,
+        },
+      );
+      expect(oauthCode).toBe(2);
+      expect(oauthErr.join("")).toContain("managed settings");
+    } finally {
+      managedMock.settings = undefined;
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });
