@@ -982,7 +982,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   } finally {
     prepared.disposeRejectionHandler();
     prepared.lifecycle.exitProcess(exitCode);
-  } if (pendingChatRelaunch() !== undefined) await awaitBounded(prepared.lifecycle.shutdown(), RELAUNCH_SHUTDOWN_TIMEOUT_MS); // the caller starts the next chat as soon as this returns
+  } if (commandOwnsProcess() && pendingChatRelaunch() !== undefined) await awaitBounded(prepared.lifecycle.shutdown(), RELAUNCH_SHUTDOWN_TIMEOUT_MS); // the caller starts the next chat as soon as this returns; a program that calls main() goes on by itself
   return exitCode;
 }
 
@@ -997,8 +997,9 @@ let tuiLiveSession: ReturnType<typeof registerLiveSession> | undefined;
 
 /** After a clean exit that `/cd` asked for, run the chat again in its new folder (only when this process owns the terminal). */
 function relaunchChatAfterTuiExit(): number | undefined {
+  if (!commandOwnsProcess()) return undefined; // the request stays for main(), which says how to go on
   const request = takeChatRelaunch();
-  if (request === undefined || !commandOwnsProcess()) return undefined;
+  if (request === undefined) return undefined;
   tuiLiveSession?.close();
   return runChatRelaunchSync(request);
 }
