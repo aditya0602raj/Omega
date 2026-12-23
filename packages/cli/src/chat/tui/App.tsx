@@ -6411,6 +6411,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             setApiKeyPick(undefined);
           }}
           onStrayInput={appendStrayText}
+          onStrayErase={eraseOverlayDraft}
           onKeyText={(text) => { keyFieldTextRef.current += text; }}
           onChoose={(method: AuthMethod) => {
             keyFieldUnaskedRef.current = loginMenuUnaskedRef.current;

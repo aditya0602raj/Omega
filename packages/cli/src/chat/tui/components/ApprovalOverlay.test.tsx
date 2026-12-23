@@ -1332,6 +1332,41 @@ describe("ApprovalOverlay · one-key answers (F24) and a first-press Esc (F20)",
     expect(onDecide).toHaveBeenCalledTimes(1);
   });
 
+  it("Backspace takes `3` back: the highlight is where it was, and the kept text loses nothing", async () => {
+    const onDecide = vi.fn();
+    const onStrayErase = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={() => {}} onStrayErase={onStrayErase} draftKept={() => true} />
+    );
+    await promptTakesEnter();
+    stdin.write("3");
+    await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("press enter to confirm it"));
+    stdin.write("3");
+    await sleep(SETTLE);
+    stdin.write("\x7f");
+    await vi.waitFor(() => expect(plain(lastFrame() ?? "")).not.toContain("press enter to confirm it"));
+    expect(onStrayErase).not.toHaveBeenCalled();
+    stdin.write(ENTER);
+    await sleep(SETTLE);
+    expect(onDecide).not.toHaveBeenCalled(); // Backspace is typing: an arrow gives the keys back first
+    stdin.write("\u001b[B");
+    await sleep(SETTLE);
+    stdin.write(ENTER);
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]));
+  });
+
+  it("the second Backspace after `3` edits the kept text", async () => {
+    const onStrayErase = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={() => {}} onStrayInput={() => {}} onStrayErase={onStrayErase} draftKept={() => true} />
+    );
+    await promptTakesEnter();
+    stdin.write("3");
+    await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("press enter to confirm it"));
+    stdin.write("\x7f\x7f");
+    await vi.waitFor(() => expect(onStrayErase).toHaveBeenCalledTimes(1));
+  });
+
   it("a digit inside the arming window is the user's text, and the digit hints go away", async () => {
     const onDecide = vi.fn();
     const onStrayInput = vi.fn();

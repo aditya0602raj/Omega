@@ -597,6 +597,8 @@ export function ApprovalOverlay({
    * aimed at that approval, so it is spent on the reason once instead of denying.
    */
   const refusedMoveRef = useRef(false);
+  /** The last key was a digit that only asked (`3` always): where the highlight was before it. Backspace goes back there. */
+  const beforeDigitRef = useRef<{ readonly sel: number; readonly chosen: boolean } | undefined>(undefined);
   const paintFitsRef = useRef(false);
 
   useEffect(
@@ -621,6 +623,7 @@ export function ApprovalOverlay({
     setRefusal(undefined);
     awaitingConfirmRef.current = undefined;
     refusedMoveRef.current = false;
+    beforeDigitRef.current = undefined;
     setConfirmHint(undefined);
     mountedRequestRef.current = request.id;
     mountAtRef.current = Date.now();
@@ -794,6 +797,8 @@ export function ApprovalOverlay({
     }
     const afterRefusedMove = refusedMoveRef.current;
     refusedMoveRef.current = false;
+    const beforeDigit = beforeDigitRef.current;
+    beforeDigitRef.current = undefined;
     // Rule 9's arming state is read HERE, at the keypress: refs, and the clock — never the `now` render
     // mirror, which lags a commit and is frozen entirely at /motion off. Measured from when this card
     // appeared (not `requestedAt`: a queued card's request is old and would arm the instant it showed).
@@ -813,8 +818,16 @@ export function ApprovalOverlay({
     if (erase !== undefined && (erase.text !== "" || typedRef.current || !arm.arrivalBarrier)) {
       awaitingConfirmRef.current = undefined;
       setConfirmHint(undefined);
+      // The digit is not in the kept text: the first Backspace takes the digit back, and only that.
+      const digitTaken = beforeDigit !== undefined && erase.erased > 0;
+      if (digitTaken) {
+        chosenRef.current = beforeDigit.chosen;
+        selRef.current = beforeDigit.sel;
+        setSel(beforeDigit.sel);
+        if (beforeDigit.chosen) clock.choose(opts[beforeDigit.sel] ?? "");
+      }
       if (typedRef.current || !arm.arrivalBarrier) {
-        for (let left = erase.erased; left > 0; left -= 1) onStrayErase?.();
+        for (let left = erase.erased - (digitTaken ? 1 : 0); left > 0; left -= 1) onStrayErase?.();
       }
       noteTyping();
       const spoken = sanitizeStrayPromptText(printableRun(erase.text) ?? "");
@@ -907,6 +920,9 @@ export function ApprovalOverlay({
       setSel(selRef.current);
       setRefusal(grantLockedHint());
       return;
+    }
+    if (action.kind === "confirm" && action.viaShortcut === true) {
+      beforeDigitRef.current = beforeDigit ?? { sel: selRef.current, chosen: chosenRef.current };
     }
     if (action.kind === "decide" || action.kind === "confirm") {
       // The highlight follows the choice, so a digit (or Esc) reads back as what was chosen — the
