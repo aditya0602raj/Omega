@@ -85,9 +85,12 @@ _CONFIG_MAX_BYTES = 1024 * 1024
 
 
 def _read_text(path):
-    # Undecodable bytes become U+FFFD and a byte-order mark is kept, as the JS client reads these files.
+    # UTF-8, or UTF-16 with its byte-order mark, as Windows writes; undecodable bytes become U+FFFD. The JS client reads these files the same way.
     with open(path, "rb") as source:
-        return source.read().decode("utf-8", "replace")
+        data = source.read()
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data[2:].decode("utf-16-le" if data[0] == 0xFF else "utf-16-be", "replace")
+    return data.decode("utf-8", "replace").removeprefix("\ufeff")
 
 
 def _refuse_constant(name):
@@ -128,6 +131,21 @@ _JS_SPACE = ("\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\
 _JS_DOT = "[^\\n\\r\\u2028\\u2029]"  # JS `.` without /s
 
 
+# Code or a template that fills a value in, which is no value itself: `{pw}`, `{os.environ["PW"]}`, `${PW}`, `{{pw}}`,
+# `$PW`, `%s`, `%(pw)s`, `<password>` and `"+pw+"`. `${PW:-text}` is not one of them, since the text is a value.
+_NAME = r"""\\?["'][\w.-]{1,64}\\?["']"""
+_CODE = r"(?:[\w$.?!()[\]]|\[" + _NAME + r"\]|(?:get|getenv|env)\(" + _NAME + r"\)){0,200}"
+_PLACEHOLDERS = "|".join((
+    r"\$?\{(?:\d{0,2}|[A-Za-z_$]" + _CODE + r"(?::?-|:\?[\w.-]{0,64})?)\}",
+    r"\$?\{\{[A-Za-z_$][\w$.]{0,200}\}\}",
+    r"\$[A-Za-z_]\w{0,200}",
+    r"%(?:\([\w.-]{1,64}\))?s",
+    r"<[A-Za-z_][\w.-]{0,64}>",
+    r"""["'\x60]\+[A-Za-z_$]""" + _CODE + r"""\+["'\x60]""",
+))
+# The user name of a connection URI; it may be a shell variable with a default (`${DB_USER:-app}`).
+_URI_USER = r"(?:[^/\s:@]*\$\{\w{1,128}:[-?][^{}\s/:@]*\}){0,8}[^/\s:@]*"
+
 # The literal secret shapes a bundle refuses in a file's text, and the words the refusal names each by. The patterns and
 # flags are the JavaScript client's, character for character; the test compares the two tables.
 _CONTENT_RULES = (
@@ -143,8 +161,9 @@ _CONTENT_RULES = (
     (r"\bAIza[0-9A-Za-z_-]{35}\b", "", "a Google API key"),
     (r"\bxox[baprs]-[A-Za-z0-9-]{16,}", "", "a Slack token"),
     (r"\bnpm_[A-Za-z0-9]{36}\b", "", "an npm token"),
-    (r"\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/[^/\s:@]+:[^/\s@]+@", "i",
-     "a connection URI with an embedded password"),
+    # Not when the password is placeholders only; a second `@` means that it goes on after them.
+    (r"\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/(?!" + _URI_USER + "(?::(?:" + _PLACEHOLDERS + r"""){1,16})?@(?![^/\s@"'\x60]{0,1000}@))"""
+     r"[^/\s:@]+:[^/\s@]+@", "i", "a connection URI with an embedded password"),
 )
 # ASCII keeps \b and letter case as JS has them; JS \s also covers the Unicode spaces of _JS_SPACE.
 _CONTENT_PATTERNS = tuple((re.compile(source.replace(r"\s", _JS_SPACE), re.ASCII | (re.IGNORECASE if "i" in flags else 0)), label)
@@ -175,7 +194,7 @@ def _decoded_text(content):
 def _content_secret(path, content):
     """The words for the first secret shape in a bundled file's text, or None. Example files are not read."""
     name = path.rsplit("/", 1)[-1].lower()
-    if name == ".env.example" or name.endswith((".sample", ".template")):
+    if name.endswith((".example", ".sample", ".template")):
         return None
     text = _decoded_text(content)
     return None if text is None else next((label for pattern, label in _CONTENT_PATTERNS if pattern.search(text)), None)
@@ -298,6 +317,14 @@ def _ignored(rules, relative, is_directory):
     return ignored
 
 
+# Windows has no O_NOFOLLOW, and there the two stat calls need not give one file the same identity.
+_CHECK_OPENED = hasattr(os, "O_NOFOLLOW")
+
+
+def _open_checked(path, flags):
+    return os.open(path, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+
+
 def _split_path(path):
     if not path or path.startswith("/") or any(part in ("", ".", "..") for part in path.split("/")):
         raise BundleError(f"A bundle path must be relative and plain: {json.dumps(path, ensure_ascii=False)}")
@@ -383,17 +410,21 @@ def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_
             if reason is not None:
                 excluded.append((rel, reason))
                 continue
-            total += info.st_size
-            if total > max_bytes:
-                raise BundleError(f"The project is larger than {math.floor(max_bytes / 1024 / 1024 + 0.5)} MB without its excluded files; a bundle holds source, not data.")
-            if len(entries) + 1 > max_files:
-                raise BundleError(f"The project has more than {max_files} files; a bundle holds source, not data.")
-            with open(full, "rb") as source:
+            # Read the file that was checked: one put in its place after the check is refused, not bundled.
+            with open(full, "rb", opener=_open_checked) as source:
+                opened = os.fstat(source.fileno())
+                if not stat.S_ISREG(opened.st_mode) or (_CHECK_OPENED and not os.path.samestat(opened, info)):
+                    raise BundleError("A project file changed while bundling. Retry the deploy.")
+                total += opened.st_size
+                if total > max_bytes:
+                    raise BundleError(f"The project is larger than {math.floor(max_bytes / 1024 / 1024 + 0.5)} MB without its excluded files; a bundle holds source, not data.")
+                if len(entries) + 1 > max_files:
+                    raise BundleError(f"The project has more than {max_files} files; a bundle holds source, not data.")
                 data = source.read()
             label = None if _allowed_path(rel) in allowed else _content_secret(rel, data)
             if label is not None:
-                raise BundleError(f"Refusing to bundle {rel}: it appears to contain {label}. Remove the secret from project files and pass it with --secret NAME or --env-file instead.")
-            entries.append({"path": rel, "data": data, "executable": bool(info.st_mode & 0o111)})
+                raise BundleError(f"Refusing to bundle {rel}: it appears to contain {label}. Remove the secret from the project files and name it in secret_refs. If it is no secret, pass allow_secret_files=[{json.dumps(rel, ensure_ascii=False)}].")
+            entries.append({"path": rel, "data": data, "executable": bool(opened.st_mode & 0o111)})
 
     walk(absolute, "")
     if not entries:

@@ -57,7 +57,7 @@ import {
   withAutoUpdateLock,
 } from "./auto-update.js";
 import { fetchHomebrewFormulaLatestVersion } from "./homebrew-formula.js";
-import { commandLine, recordRegistryInstall, visibleText } from "./registry-rollback.js";
+import { commandLine, npmWord, recordRegistryInstall, visibleText } from "./registry-rollback.js";
 import { isNewerVersion } from "./release-source.js";
 import { regExpTest } from "../own-fields.js";
 import {
@@ -171,7 +171,7 @@ export function stepLine(
 ): string {
   if (step.tool === "npm")
     return commandLine(
-      ["npm", "i", "-g", "--prefix", step.prefix, `${step.packageName}@latest`],
+      [npmWord(platform), "i", "-g", "--prefix", step.prefix, `${step.packageName}@latest`],
       platform,
     );
   const env = Object.entries(step.env).map(([key, value]) => `${key}=${value}`);

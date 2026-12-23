@@ -1,6 +1,27 @@
 // The literal credential shapes a deploy refuses to ship: one concern. The bundle scan reads them in every project file,
 // and the build checks (build-config.ts) read them in the build commands and Dockerfile lines that reach the image.
 
+// Code or a template that fills a value in, which is no value itself: `{pw}`, `{os.environ["PW"]}`, `${PW}`, `{{pw}}`,
+// `$PW`, `%s`, `%(pw)s`, `<password>` and `"+pw+"`. `${PW:-text}` is not one of them, since the text is a value.
+const NAME = String.raw`\\?["'][\w.-]{1,64}\\?["']`;
+const CODE = String.raw`(?:[\w$.?!()[\]]|\[${NAME}\]|(?:get|getenv|env)\(${NAME}\)){0,200}`;
+const PLACEHOLDERS = [
+  String.raw`\$?\{(?:\d{0,2}|[A-Za-z_$]${CODE}(?::?-|:\?[\w.-]{0,64})?)\}`,
+  String.raw`\$?\{\{[A-Za-z_$][\w$.]{0,200}\}\}`,
+  String.raw`\$[A-Za-z_]\w{0,200}`,
+  String.raw`%(?:\([\w.-]{1,64}\))?s`,
+  String.raw`<[A-Za-z_][\w.-]{0,64}>`,
+  String.raw`["'\x60]\+[A-Za-z_$]${CODE}\+["'\x60]`,
+].join("|");
+
+// A connection URI with a password, unless the password is placeholders only. The user name may be a shell variable with a
+// default (`${DB_USER:-app}`), and a second `@` means that the password goes on after the placeholders.
+const URI_USER = String.raw`(?:[^/\s:@]*\$\{\w{1,128}:[-?][^{}\s/:@]*\}){0,8}[^/\s:@]*`;
+const URI_PASSWORD = new RegExp(
+  String.raw`\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/(?!${URI_USER}(?::(?:${PLACEHOLDERS}){1,16})?@(?![^/\s@"'\x60]{0,1000}@))[^/\s:@]+:[^/\s@]+@`,
+  "i",
+);
+
 /** High-confidence literal secret shapes, each with the words a refusal names it by. */
 export const BUNDLE_CONTENT_SECRET_RULES: readonly (readonly [RegExp, string])[] = [
   [/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/, "an embedded private key"],
@@ -15,10 +36,7 @@ export const BUNDLE_CONTENT_SECRET_RULES: readonly (readonly [RegExp, string])[]
   [/\bAIza[0-9A-Za-z_-]{35}\b/, "a Google API key"],
   [/\bxox[baprs]-[A-Za-z0-9-]{16,}/, "a Slack token"],
   [/\bnpm_[A-Za-z0-9]{36}\b/, "an npm token"],
-  [
-    /\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/[^/\s:@]+:[^/\s@]+@/i,
-    "a connection URI with an embedded password",
-  ],
+  [URI_PASSWORD, "a connection URI with an embedded password"],
 ];
 
 /** The first secret shape in `text`, or undefined. */

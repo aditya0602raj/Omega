@@ -658,9 +658,9 @@ function makeChatApproveToolBase(
   /**
    * F3 — did the OPERATOR ask for task-tree orchestration on the current turn? Read per call (the
    * route is per turn). Absent ⇒ never, so every orchestration call asks (in plain words). See
-   * `taskTreeOrchestrationRequested` for what counts as asking.
+   * `turnAsksForOrchestration` for what counts as asking.
    */
-  orchestrationRequested?: () => boolean,
+  orchestrationRequested?: (request: ToolApprovalRequest) => boolean,
   /** The live roster offered on orchestration-script approval cards. */
   getOrchestrationRoster: () => readonly ChatSubAgentDescriptor[] = () => CHAT_SUBAGENTS,
   /** Optional observer invoked whenever `web_fetch` / `web_fetch_many` contacts or grants an egress host (AC3). */
@@ -855,7 +855,7 @@ function makeChatApproveToolBase(
     }
     if (isTaskTreeOrchestrationRequest(request)) {
       return approveTaskTreeOrchestration(request, io, isTty, sandbox, {
-        requested: !forcedAskByPolicy && lane === undefined && orchestrationRequested?.() === true,
+        requested: !forcedAskByPolicy && lane === undefined && orchestrationRequested?.(request) === true,
         trusted: trustAllowsAutoApprovals?.() === true,
         session: lane?.orchestration ?? foregroundOrchestration
       });

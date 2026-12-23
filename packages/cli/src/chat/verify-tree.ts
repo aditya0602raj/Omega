@@ -83,7 +83,7 @@ const SECURITY_REFUSAL_PATTERNS: readonly RegExp[] = [
 const VERIFICATION_COMMAND_RE =
   /\b(?:vitest|jest|pytest|unittest|cargo\s+(?:test|check|clippy)|go\s+test|go\s+vet|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|run\s+(?:test|lint|typecheck|check|build)|exec\s+(?:vitest|tsc|eslint))|yarn\s+(?:test|lint|typecheck|build)|tsc\b|eslint\b|ruff\b|mypy\b|flake8\b|make\s+(?:test|check)|ctest\b|rspec\b|phpunit\b|dotnet\s+test|mvn\s+test|gradle\s+test)\b/iu;
 
-const MUTATING_TOOL_NAMES = new Set([
+export const MUTATING_TOOL_NAMES: ReadonlySet<string> = new Set([
   "file_write",
   "edit_file",
   "file_delete",
@@ -435,7 +435,9 @@ export function extractChangedFilesFromToolResults(
     const content = result.content;
     if (content !== null && typeof content === "object" && !Array.isArray(content)) {
       const record = content as Record<string, unknown>;
-      if (MUTATING_TOOL_NAMES.has(result.name)) {
+      // A refused write settles with `ok: false` in its content: nothing was written. `editApplied` says that it was.
+      const refused = ownField(record, "ok") === false && ownField(record, "editApplied") !== true;
+      if (MUTATING_TOOL_NAMES.has(result.name) && !refused) {
         addPath(ownField(record, "path"));
         addPath(ownField(record, "filePath"));
         addPath(ownField(record, "file"));
@@ -443,7 +445,7 @@ export function extractChangedFilesFromToolResults(
         addPath(ownField(record, "destination"));
       }
       const diff = ownField(record, "diff");
-      if (diff !== null && typeof diff === "object" && !Array.isArray(diff)) {
+      if (!refused && diff !== null && typeof diff === "object" && !Array.isArray(diff)) {
         addPath(ownField(diff as Record<string, unknown>, "path"));
       }
       for (const arrayKey of ["filesChanged", "changedFiles", "modifiedFiles", "createdFiles"] as const) {

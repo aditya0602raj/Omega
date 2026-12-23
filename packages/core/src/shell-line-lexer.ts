@@ -69,6 +69,9 @@ export interface ShellLexResult {
   readonly innerSpans: ReadonlyMap<ShellWord, readonly [start: number, end: number]>;
 }
 
+/** The part of a `''` or a `""` that the line writes in just these two characters. It is compared by identity: `$''` or an empty value never is it. */
+export const EMPTY_QUOTES: ShellPart = Object.freeze({ kind: "text", text: "", quoted: true });
+
 const MAX_NESTING = 16;
 const PLAIN_PARAM = /^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!\-])$/;
 const REDIRECT_AT = /^(?:[0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})?(<<<|<<-|<<|<>|<&|<|>>|>\||>&|>)/;
@@ -231,6 +234,7 @@ class Lexer {
         continue;
       }
       if (WORD_BREAK.has(ch)) break;
+      if ((ch === "'" || ch === "\"") && src[this.i + 1] === ch) { flush(); this.i += 2; parts.push(EMPTY_QUOTES); continue; }
       if (ch === "\\") {
         const next = src[this.i + 1];
         if (next === "\n") { this.i += 2; continue; }
@@ -244,7 +248,8 @@ class Lexer {
       if (ch === "\"" || (ch === "$" && src[this.i + 1] === "\"")) {
         flush();
         this.i += ch === "$" ? 2 : 1;
-        parts.push(...this.expandingText("\""));
+        const inner = this.expandingText("\"");
+        parts.push(...(inner.length > 0 ? inner : [{ kind: "text" as const, text: "", quoted: true }])); // `""` is a word of its own, as `''` is
         continue;
       }
       if (ch === "`" || ch === "$") {

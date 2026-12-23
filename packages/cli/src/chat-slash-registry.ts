@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import path from "node:path";
 import { installedPluginRoots } from "./plugin-runtime-roots.js";
 
@@ -247,7 +247,7 @@ export function discoverExtensionCommands(
 ): { readonly accepted: readonly ExtensionCommandSpec[]; readonly notes: ExtensionLoadNote[] } {
   const dir = path.join(workspaceRoot, ".omega", "slash-commands");
   const readDir = io.readDir ?? ((d: string) => readdirSync(d));
-  const readFile = io.readFile ?? ((f: string) => readFileSync(f, "utf8"));
+  const readFile = io.readFile ?? readTextFileSync;
   let files: string[] = [];
   try {
     files = readDir(dir).filter((name) => name.toLowerCase().endsWith(".json")).sort();
@@ -263,7 +263,7 @@ export function discoverExtensionCommands(
     const full = path.join(dir, file);
     let parsed: unknown;
     try {
-      parsed = JSON.parse(readFile(full));
+      parsed = parseJsonText(readFile(full));
     } catch (error) {
       notes.push({ level: "warn", message: maskCaughtErrorText(error, `slash-commands: skipped ${file} (invalid JSON: ${truncate(errorMessage(error))})`) });
       continue;
@@ -371,12 +371,16 @@ export class ChatSlashRegistry<Ctx> {
    * therefore shadow extensions by construction.
    */
   resolve(line: string): ChatSlashMatch<Ctx> | undefined {
-    for (const command of [...this.commands, ...this.dynamicCommands().map(({ command: dynamic }) => dynamic)]) {
-      if (commandMatches(command, line)) {
-        return { command };
-      }
-    }
-    return undefined;
+    const registered = this.resolveRegistered(line);
+    if (registered !== undefined) return registered;
+    const dynamic = this.dynamicCommands().find(({ command }) => commandMatches(command, line));
+    return dynamic === undefined ? undefined : { command: dynamic.command };
+  }
+
+  /** {@link resolve} without the dynamic sources: those read their files anew each time, too slow for every key press. */
+  resolveRegistered(line: string): ChatSlashMatch<Ctx> | undefined {
+    const command = this.commands.find((candidate) => commandMatches(candidate, line));
+    return command === undefined ? undefined : { command };
   }
 
   private dynamicCommands(): readonly { readonly at: number; readonly command: ChatSlashCommand<Ctx> }[] {
@@ -452,3 +456,6 @@ function withRegistryMetadata<Ctx>(command: ChatSlashCommand<Ctx>): ChatSlashCom
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedSpan, maskEchoedValue } from "./environment-variable-name.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { parseJsonText, readTextFileSync } from "./json-file.js";

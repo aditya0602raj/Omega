@@ -25,11 +25,11 @@
  * tool: the risk classifier and the escalation rules run for every monitor command.
  */
 import {
-  classifyOmegaCommandRisk, rateAskedLine,
+  classifyOmegaCommandRisk,
   type SandboxCommandInspection,
   type SandboxRunCommand
 } from "@omega/core";
-import { QUICK_SHELL_ESCALATIONS, SHELL_LINE_ESCALATIONS, terminalCommandEscalation } from "./approval-gate.js";
+import { rateLineWhereItRuns } from "./shell-confinement-posture.js"; import { QUICK_SHELL_ESCALATIONS, SHELL_LINE_ESCALATIONS, terminalCommandEscalation } from "./approval-gate.js";
 import type { MonitorCheck, ScheduleTrigger } from "./scheduler.js";
 import type { ChatConfirmRequest } from "./types.js";
 import { unfinishedLine } from "./unfinished-line.js";
@@ -46,7 +46,7 @@ export interface MonitorAdmissionDeps {
   /** The sandbox's `inspectCommand`; undefined while the sandbox is not ready. */
   readonly inspect: ((command: SandboxRunCommand) => Promise<SandboxCommandInspection>) | undefined;
   /** Ask the operator; undefined when this surface cannot ask. */
-  readonly confirm: ((request: ChatConfirmRequest) => Promise<boolean>) | undefined;
+  readonly confirm: ((request: ChatConfirmRequest) => Promise<boolean>) | undefined; /** Whether commands run in a kernel sandbox. */ readonly isConfined?: boolean;
 }
 
 type CommandCheck = Extract<MonitorCheck, { kind: "command" }>;
@@ -107,7 +107,7 @@ export async function admitScheduleTrigger(trigger: ScheduleTrigger, deps: Monit
     throw new ScheduleRefusedError("not scheduled: the monitor command deletes files (rm), which is asked every time — a monitor runs unattended on every tick, so it cannot carry one.");
   }
   const base = monitorCommandFactors(command, inspection, origin); // what a tick, with nobody there, grades again
-  const factors = deps.confirm === undefined ? base : [...new Set([...base, ...rateAskedLine(() => monitorCommandFactors(command, inspection, origin))])];
+  const factors = deps.confirm === undefined ? base : [...new Set([...base, ...rateLineWhereItRuns(deps.isConfined === true, () => monitorCommandFactors(command, inspection, origin))])];
   if (factors.length > 0) {
     const factor = factors[0]!;
     if (deps.confirm === undefined) {

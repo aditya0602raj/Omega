@@ -2,7 +2,7 @@ import { maskModelRequestForProvider as maskModelRequestSecrets, composeProvider
 import { declareToolWireAliasRoute, toolWireBaseName, toolWireNameMaps, withToolWireNotices, type AliasRules, type ToolWireNameMaps } from "./tool-wire-aliases.js";
 import { providerDefaultCosts } from "./provider-defaults-report.js";
 import { canonicalJson } from "./canonical-json.js";
-import { defaultPromptCacheRetention, errorNamesField, type ResponsesChainOutcome } from "./openai-responses-state.js";
+import { defaultCacheSystemInInput, defaultPromptCacheRetention, errorNamesField, type ResponsesChainOutcome } from "./openai-responses-state.js";
 import { deniedToolNameSet, offersNoServerTools } from "./agent-tool-allowlist.js";
 import { assertHardBudgetPricesSearch, assertNoDeniedProviderSearch, assertSearchDenyHolds, baseUrlHostname } from "./denied-tool-unavailable.js";
 import { anthropicMcpToolsetsWithDeny, assertMcpBetaFilterable, assertNoDeniedMcpToolUse, declaresAnthropicMcpTool, type AnthropicMcpDeclaredServer } from "./anthropic-mcp-deny.js";
@@ -1090,7 +1090,7 @@ function chatCompletionsPostUrl(baseUrl: string): string {
 /**
  * Recursively ensures every JSON Schema `type: "array"` node declares `items` before sending
  * function tool definitions to OpenAI-compatible Chat Completions endpoints (many providers either
- * reject missing `items` with HTTP 400 or constrain array arguments to `[]`).
+ * reject missing `items` with HTTP 400 or constrain array arguments to `[]`). A tool without arguments gets empty `properties`.
  */
 export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject {
   const visit = (node: unknown): unknown => {
@@ -1104,8 +1104,8 @@ export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject
         for (const [pk, pv] of Object.entries(v as Record<string, unknown>)) {
           props[pk] = visit(pv);
         }
-        out[k] = props;
-      } else if (k === "$defs" || k === "definitions") {
+        out[k] = props; // Anything but a map (null, [] or text from a hand-made schema) is no parameter list, and llama.cpp refuses the request for it.
+      } else if (k === "properties") { out[k] = {}; } else if (k === "$defs" || k === "definitions") {
         if (v !== null && typeof v === "object" && !Array.isArray(v)) {
           const defs: Record<string, unknown> = {};
           for (const [dk, dv] of Object.entries(v as Record<string, unknown>)) {
@@ -1128,7 +1128,7 @@ export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject
     }
     return out;
   };
-  return visit(schema) as JsonObject;
+  return withToolProperties(visit(schema) as JsonObject);
 }
 
 /**
@@ -2047,7 +2047,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
   /**
    * When `true`, keeps leading system/developer instructions inside `input` as chronological
    * `developer` items alongside a short constant `instructions` header so the full system prompt
-   * participates in provider prefix KV caching on `/v1/responses` endpoints.
+   * participates in provider prefix KV caching on `/v1/responses` endpoints. The default is `true` for GPT-6.2 and later on OpenAI's own API, which bills top-level `instructions` uncached on every request, and `false` elsewhere.
    */
   readonly cacheSystemInInput?: boolean;
   /**
@@ -3244,16 +3244,16 @@ export class StructuredResponsesProvider implements ModelProvider {
       else if (searchable) chainOutcome = { mode: "full", reason: "tool_search" };
       else { chained = { previousResponseId: asked.previousResponseId, newMessagesFrom: asked.newMessagesFrom ?? 0 }; chainOutcome = { mode: "chained" }; }
     }
-    const splitAll = (messages: readonly Message[]) => splitInstructionsAndInput(
+    const cacheSystemInInput = this.options.cacheSystemInInput ?? defaultCacheSystemInInput(this.options.baseUrl, this.options.model); const splitAll = (messages: readonly Message[]) => splitInstructionsAndInput(
       messages,
       nativeAudio,
       nativeVideo,
       this.options.supportsOriginalImageDetail === true,
       replay,
-      this.options.keepsTurnHints === true || this.options.cacheSystemInInput === true
+      this.options.keepsTurnHints === true || cacheSystemInInput
         ? {
             preservePrefixOrder: true,
-            cacheSystemInInput: this.options.cacheSystemInInput === true
+            cacheSystemInInput
           }
         : undefined
     );
@@ -8904,10 +8904,10 @@ export function normalizeModelUsage(value: unknown): ModelUsage | undefined {
   const separate = pick("prompt_tokens") === undefined &&
     (raw.cache_read_input_tokens !== undefined || raw.cache_creation_input_tokens !== undefined);
   const details = pick("prompt_tokens") !== undefined ? raw.prompt_tokens_details : pick("input_tokens") !== undefined ? raw.input_tokens_details : undefined;
-  const nested = details !== null && typeof details === "object" ? (details as Record<string, unknown>).cached_tokens : undefined;
-  const reportedRead = pick("cache_read_input_tokens", "cacheReadInputTokens") ??
-    (separate || typeof nested !== "number" || !Number.isSafeInteger(nested) || nested < 0 ? undefined : nested);
-  const reportedWrite = pick("cache_creation_input_tokens", "cacheWriteInputTokens");
+  const detail = (key: string): number | undefined =>
+    !separate && details !== null && typeof details === "object" ? count((details as Record<string, unknown>)[key]) : undefined;
+  const reportedRead = pick("cache_read_input_tokens", "cacheReadInputTokens") ?? detail("cached_tokens");
+  const reportedWrite = pick("cache_creation_input_tokens", "cacheWriteInputTokens") ?? detail("cache_write_tokens");
   const cacheReadInputTokens = separate || reportedRead === undefined ? reportedRead : Math.min(reportedRead, reportedInput ?? 0);
   const cacheWriteInputTokens = separate || reportedWrite === undefined ? reportedWrite
     : Math.min(reportedWrite, (reportedInput ?? 0) - (cacheReadInputTokens ?? 0));
@@ -10625,3 +10625,11 @@ function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompati
   Object.defineProperty(provider, "cacheWriteTtl", { value: "5m", enumerable: true, configurable: true });
 }
 import { capDefaultModelOutputAllowance } from "./default-output-allowance.js";
+
+/** Local model servers refuse a tool whose schema has no `properties` object ("properties must be an object"), which a tool without arguments may leave out. */
+function withToolProperties(schema: JsonObject): JsonObject {
+  const properties = ownField(schema, "properties"), type = ownField(schema, "type");
+  if (properties !== null && typeof properties === "object" && !Array.isArray(properties)) return schema;
+  if (type !== "object" && (type !== undefined || ["anyOf", "oneOf", "allOf", "$ref"].some((key) => Object.hasOwn(schema, key)))) return schema;
+  return { ...schema, type: "object", properties: {} };
+}

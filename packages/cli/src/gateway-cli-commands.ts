@@ -100,7 +100,7 @@ export function shouldRouteToGatewayLogin(args: readonly string[], env: NodeJS.P
   const firstPositional = args.find((arg) => !arg.startsWith("-"));
   if (firstPositional !== undefined) {
     const lower = firstPositional.toLowerCase();
-    if (lower === "gateway" || lower === "futureagi" || lower === "future-agi") {
+    if (normalizeProviderId(lower) === "future-agi") {
       return true;
     }
     // `omega login <vendor> --oauth --device` is a vendor OAuth device-code login, not Gateway login.
@@ -204,6 +204,7 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
         writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
       } else {
         writeErr(io, `Login failed: ${msg}\n`);
+        writeErr(io, "This form of omega login is for a key of the Future AGI gateway. For another vendor's key, name the vendor: omega login openai\n");
       }
       return 1;
     }
@@ -352,7 +353,7 @@ export function shouldRouteLogoutToAuth(
     if (afterDoubleDash && trimmed.startsWith("-")) {
       continue;
     }
-    if (trimmed.toLowerCase() !== "gateway") {
+    if (normalizeProviderId(trimmed) !== "future-agi") {
       return true;
     }
   }

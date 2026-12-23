@@ -9,7 +9,7 @@ The Omega Agents fold returns its summary the same way, as a user message under 
 
 ## Before you start
 
-Open a new or saved session in `omega chat`. See [Sessions and context](sessions-and-context.md) for how to resume by title or ID.
+Open a new or [saved session](sessions-and-context.md) in `omega chat`.
 
 ## Steps
 
@@ -22,7 +22,7 @@ Interactive chat checks pressure after a turn in both the full-screen interface 
 
 ### Set the automatic fold preference
 
-Automatic folds are on by default. Use `/compact --auto off` to save an opt-out, or launch `omega chat --no-auto-compact` to skip automatic folds for that invocation. Use `/compact --auto on` to save an opt-in. A preferences file that cannot be read or parsed keeps automatic folds off. Chat does not read `OMEGA_TUI_AUTO_COMPACT`.
+Automatic folds are on by default. Use `/compact --auto off` to save an opt-out, or launch `omega chat --no-auto-compact` to skip them for that invocation. Use `/compact --auto on` to save an opt-in. A preferences file that cannot be read or parsed keeps automatic folds off. Chat does not read `OMEGA_TUI_AUTO_COMPACT`.
 
 When automatic folds are off, line mode prints no forecast, 90% prompt or `autoCompaction` JSON record. The full-screen prompt at 90% names `/compact` and `/compact --auto on`. With `--no-auto-compact`, it explains that the saved setting applies to launches without the flag. When a fold runs automatically, its notice says `your saved opt-in` only for an explicit opt-in.
 
@@ -56,9 +56,9 @@ Text output names the turns folded and kept, the size before and after, and `/hi
 
 <details><summary>Source</summary>
 
-Pressure, framing and re-arming: `packages/cli/src/chat/auto-compaction.ts:8-16`, `packages/cli/src/chat/auto-compaction.ts:39-65`. Reading and saving the preference: `packages/cli/src/chat/auto-compaction.ts:104-156`; wording of the notices: `packages/cli/src/chat/auto-compaction.ts:167-199`. The receipt reads the saved preference under the launch override: `packages/cli/src/chat/slash-command-composition.ts:1863-1870`. Line-mode dispatch: `packages/cli/src/chat-command.ts:3154-3198`; full-screen policy and notices: `packages/cli/src/chat/tui/live-controller.ts:4263-4290`.
+Pressure, framing and re-arming: `packages/cli/src/chat/auto-compaction.ts:8-16`, `packages/cli/src/chat/auto-compaction.ts:39-65`. Reading and saving the preference: `packages/cli/src/chat/auto-compaction.ts:104-156`; wording of the notices: `packages/cli/src/chat/auto-compaction.ts:167-199`. The receipt reads the saved preference under the launch override: `packages/cli/src/chat/slash-command-composition.ts:1843-1853`. Line-mode dispatch: `packages/cli/src/chat-command.ts:3204-3248`; full-screen policy and notices: `packages/cli/src/chat/tui/live-controller.ts:4270-4297`.
 
-Summary requests, refusal paths, usage and adoption: `packages/cli/src/chat/slash-command-composition.ts:1871-2137`. On a route that reported prompt-cache use, an automatic fold first resends the session's last request with its reply and one summary request that carries any older turns that request left out; the fork, its checks and when it is skipped: `packages/cli/src/chat/compaction-fork.ts:344-414`; sending it and reading its reply, whose tool calls never run: `packages/cli/src/chat/compaction-fork.ts:432-465`. Summary focus and receipts: `packages/cli/src/chat/compact-surface.ts:721-808`. Credential masking: `packages/core/src/summarizer-transcript-mask.ts:21-49`.
+Summary requests, refusal paths, usage and adoption: `packages/cli/src/chat/slash-command-composition.ts:1872-2138`. On a route that reported prompt-cache use, an automatic fold first resends the session's last request with its reply and one summary request that carries any older turns that request left out; the fork, its checks and when it is skipped: `packages/cli/src/chat/compaction-fork.ts:344-414`; sending it and reading its reply, whose tool calls never run: `packages/cli/src/chat/compaction-fork.ts:432-465`. Summary focus and receipts: `packages/cli/src/chat/compact-surface.ts:721-808`. Credential masking: `packages/core/src/summarizer-transcript-mask.ts:21-49`.
 
 
 </details>

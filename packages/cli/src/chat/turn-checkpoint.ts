@@ -340,7 +340,7 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
     const code = error && typeof error === "object" ? Object.getOwnPropertyDescriptor(error, "code")?.value : undefined;
     const memoryWarning = code === "MEMORY_LOCK_TIMEOUT"
       ? "not saved to project memory: the project is busy"
-      : error instanceof Error && error.name === "MemoryFileReadOnlyError" ? "not saved to project memory: the memory file is only read" : error instanceof Error && error.name === "MemoryFileHeldError" ? "not saved to project memory: the memory file is held" : "not saved to project memory: write failed";
+      : error instanceof Error && error.name === "MemoryFileReadOnlyError" ? "not saved to project memory: the memory file is only read" : error instanceof Error && error.name === "MemoryFileHeldError" ? "not saved to project memory: the memory file is held" : error instanceof Error && memoryFolderRefused(error.message) ? "not saved to project memory: its folder is not writable" : "not saved to project memory: write failed";
     return { memoryRecorded: false, memorySkipped: false, memoryWarning, ...sessionFields };
   }
 }
@@ -423,3 +423,4 @@ async function deleteOlderCheckpointCopies(memory: MemoryStore, record: MemoryRe
 // ---- (creation-time turn author): appended so no line above moves ----
 import { ownField } from "../own-fields.js";
 import { withChatTurnAuthor } from "./session-controls.js";
+import { memoryFolderRefused } from "../memory-file-problem.js";

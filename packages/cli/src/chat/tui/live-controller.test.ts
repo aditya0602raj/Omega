@@ -14361,8 +14361,8 @@ describe("live TUI controller — agent-callable background task tool (task dist
     controller.fireSchedulerEvent!("task-tree:background:done");
 
     await vi.waitFor(() => {
-      expect(c.tools.some((tool) => tool.name === "drive_task_tree")).toBe(true);
-    }, { timeout: 4_000 });
+      expect(c.tools.some((tool) => tool.name === "drive_task_tree" && (tool.state === "ok" || tool.state === "failed"))).toBe(true);
+    }, { timeout: 8_000 });
     // F3 — the operator approved this continuation when it was scheduled; driving the tree they
     // started does not ask again (and an unattended fire must not park on a card nobody sees).
     expect(orchestrationCards(approvals), "a requested continuation is not re-asked").toEqual([]);
@@ -17021,6 +17021,46 @@ describe("live TUI controller — agent-callable task-tree runner", () => {
     }, { timeout: SLOW_TURN_FOLLOW_UP_TIMEOUT_MS });
   }, SLOW_TURN_CONTINUATION_TEST_TIMEOUT_MS);
 
+  it("asks before the continuation prompt drives a tree that a saved session brought back", async () => {
+    const sessionStore = new InMemoryDurableRunStore();
+    const open = async () => {
+      const approvals: unknown[] = [];
+      const c = collector();
+      const controller = createLiveTuiController({
+        io: { provider: new RunTaskTreeToolProvider(), memory: new InMemoryMemoryStore(), sessionStore, workspace: ws },
+        args: ["--model", "fixture", "--session", "tui-restored-tree", "--forge-tools"],
+        workspaceRoot: ws,
+      });
+      c.handlers.onApproval = (req) => { approvals.push(req); controller.resolveApproval(req.id, "once"); };
+      await controller.start(c.handlers);
+      const drive = async () => {
+        const done = () => c.tools.filter((tool) => tool.name === "drive_task_tree" && (tool.state === "ok" || tool.state === "failed")).length;
+        const before = done();
+        const turns = settledTurnCount(c.status);
+        controller.submit(taskTreeBackgroundContinuationPrompt({ route: "auto", waitMs: 100, maxSteps: 1 }));
+        await vi.waitFor(() => {
+          expect(done()).toBeGreaterThan(before);
+          expect(settledTurnCount(c.status)).toBeGreaterThan(turns);
+        }, { timeout: SLOW_TURN_SETTLE_TIMEOUT_MS });
+      };
+      return { approvals, controller, drive };
+    };
+    const first = await open();
+    first.controller.submit("wire omega chat organism through memory, tools, society, and task distribution");
+    await vi.waitFor(async () => {
+      expect((await persistedTaskTreeReceipts(sessionStore, "tui-restored-tree"))?.length).toBe(1);
+      expect(first.controller.listProcesses?.().some((process) => process.kind === "background-task" && process.status === "running")).toBe(false);
+    }, { timeout: SLOW_TURN_SETTLE_TIMEOUT_MS });
+    await first.drive();
+    expect(orchestrationCards(first.approvals), "the tree this chat started, as asked").toEqual([]);
+    await first.controller.shutdown?.();
+    first.controller.stop();
+
+    const second = await open();
+    await second.drive();
+    expect(orchestrationCards(second.approvals)).toHaveLength(1);
+  }, SLOW_TURN_TEST_TIMEOUT_MS);
+
   it("continues the typo-heavy owner organism goal into elastic society without replanning", async () => {
     const toolNeedle = "OMEGA_TYPO_OWNER_TASK_TREE_TOOL_NEEDLE";
     await writeFile(path.join(ws, "typo-owner-tool-marker.txt"), `alpha\n${toolNeedle}\nomega\n`);
@@ -18002,6 +18042,31 @@ describe("live controller — MCP.4 hot-reconnect (no restart)", () => {
     controller.dispatchSlash!("/tools");
     await tick();
     expect(c.messages.some((m) => m.text.includes("flaky_echo"))).toBe(true);
+  }, 30000);
+
+  it("a server that wants a sign-in leads there from /mcp reconnect and /mcp list", async () => {
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: {
+        provider: new FixtureProvider("hi"),
+        memory: new InMemoryMemoryStore(),
+        workspace: process.cwd(),
+        env: { ...process.env, OMEGA_HOME: home },
+        mcpClientFactory: () =>
+          ({ async listTools() { throw new Error("MCP HTTP request failed with status 401."); }, async callTool() { return { content: [] }; } }) as McpClient
+      },
+      args: [],
+      workspaceRoot: process.cwd()
+    });
+    await controller.start(c.handlers);
+    expect(controller.addMcpServer!({ name: "docs", url: "https://docs.example/mcp" }).ok).toBe(true);
+    const res = await controller.reconnectMcp!("docs");
+    expect(res.ok).toBe(false);
+    expect(res.note).toContain("needs you to sign in — run: omega mcp login docs, then /mcp reconnect docs");
+    controller.dispatchSlash!("/mcp list");
+    await vi.waitFor(() => {
+      expect(c.messages.some((m) => m.text.includes("needs sign-in: omega mcp login docs"))).toBe(true);
+    }, { timeout: 8_000 });
   }, 30000);
 
   it("/mcp list reports a FAILED reconnect as unavailable, not the startup 'configured' (f0000)", async () => {

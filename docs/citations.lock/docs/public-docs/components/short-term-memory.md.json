@@ -93,7 +93,7 @@
       "packages/core/src/tools.ts:673-691": [{ "text": "*/", "sha": "653ee348ba81" }],
       "packages/core/src/tools.ts:837-866": [{ "text": "mediaEmissionOpen = false;", "sha": "3391e9ec22f7" }],
       "packages/core/src/types.ts:1504-1511": [{ "text": "export interface RunInput {", "sha": "ab3712f2fb07" }],
-      "packages/memory/src/stores/memory.ts:13214-13229": [{ "text": "switch (record.scope) {", "sha": "0f8fbd89114e" }]
+      "packages/memory/src/stores/memory.ts:12251-12266": [{ "text": "switch (record.scope) {", "sha": "0f8fbd89114e" }]
     }
   }
 }

@@ -1,4 +1,5 @@
 import { createInterface } from "node:readline"; import { confirmProjectProviders, projectProviderEntries, projectProviderLine } from "../connect/project-provider-boundary.js";
+import { endWithClosedTerminal } from "../broken-pipe.js";
 import {
   adoptDirectoryTrustDecision,
   buildTrustCeremony,
@@ -160,7 +161,7 @@ export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: strin
     };
   }
   return async (question) => options.freshOnly === true && !(await typedNothingToStop(process.stdin, QUIET_INPUT_MS, true)) ? undefined : await new Promise<string | undefined>((resolve) => {
-    const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+    const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true }); endWithClosedTerminal(rl);
     let settled = false;
     const settle = (answer: string | undefined): void => {
       if (settled) return;

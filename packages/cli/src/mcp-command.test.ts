@@ -66,7 +66,7 @@ describe("omega mcp command", () => {
     expect(await mcpCommand(command.split(" "), io())).toBe(1);
     expect(await readFile(cfg(), "utf8")).toBe(text);
     expect(await readdir(path.dirname(cfg()))).toEqual(["chat.config.json"]);
-    expect(out.join("")).toMatch(/^omega mcp: refusing to overwrite .*not valid JSON/);
+    expect(out.join("")).toContain(`${cfg()} is not valid JSON, so nothing was written: `);
   });
 
   it("adds to a blank config file", async () => {
@@ -348,6 +348,23 @@ describe("omega mcp command", () => {
       // flags after `--` reach the server verbatim; the pre-`--` --scope still picked the project file
       args: ["server.js", "--port", "8080", "--scope", "prod"]
     });
+  });
+
+  it("shows where the literal -- goes, quoted on Windows, where PowerShell drops a bare one", async () => {
+    const line = ["add", "browser", "npx", "@playwright/mcp@latest", "--headless", "--scope", "project"];
+    expect(await mcpCommand(line, { ...io(), platform: "linux" })).toBe(2);
+    expect(out.join("")).toContain("omega mcp add <name> -- <command> --port 8080\n");
+    out.length = 0;
+    expect(await mcpCommand(line, { ...io(), platform: "win32" })).toBe(2);
+    expect(out.join("")).toContain('omega mcp add <name> "--" <command> --port 8080   (keep the quotes: PowerShell drops a bare --)');
+  });
+
+  it("gives an example that works on each system", async () => {
+    await mcpCommand(["list", "--scope", "project"], { ...io(), platform: "win32" });
+    expect(out.join("")).toContain("server-filesystem .\n");
+    out.length = 0;
+    await mcpCommand(["list", "--scope", "project"], { ...io(), platform: "linux" });
+    expect(out.join("")).toContain("server-filesystem /tmp\n");
   });
 
   it("add-json rejects unknown flags outside the JSON blob", async () => {

@@ -1,10 +1,10 @@
-import { copyFileSync, existsSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, renameSyncWithRetry, withFileLockSync } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { isOmegaDefaultModel, oldDefaultModel } from "./old-default-models.js";
-import { applyConfigMigrations } from "./config-migrations.js"; import { projectConfigHold } from "../project-data-gate.js";
+import { applyConfigMigrations, CONFIG_VERSION_KEY, CURRENT_CONFIG_VERSION } from "./config-migrations.js"; import { projectConfigHold } from "../project-data-gate.js";
 import { appendConfigHistory, loadConfigHistory, recordConfigWrite } from "./config-forensics.js";
 import { ensurePrivateOmegaDir } from "./omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
@@ -263,7 +263,7 @@ type MutableChatConfig = {
 
 export function readJsonFileSafely(file: string): Record<string, unknown> | undefined {
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const parsed = readJsonFileSync(file);
     return parsed !== null && typeof parsed === "object" ? (parsed as Record<string, unknown>) : undefined;
   } catch {
     return undefined;
@@ -278,7 +278,7 @@ function readJsonFileWithDiagnostics(
     return { raw: undefined, diagnostics: [] };
   }
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const parsed = readJsonFileSync(file);
     if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
       return { raw: parsed as Record<string, unknown>, diagnostics: [] };
     }
@@ -583,7 +583,7 @@ export function persistDefaultUserChatBackend(
     return withChatConfigFileLock(file, () => {
       let raw: Record<string, unknown> = {};
       if (existsSync(file)) {
-        const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+        const parsed: unknown = readJsonFileSync(file);
         if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
           return false;
         }
@@ -636,7 +636,7 @@ export function repairDefaultUserChatBackendOnLogout(
   if (!existsSync(file)) return false;
   try {
     return withChatConfigFileLock(file, () => {
-      const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+      const parsed: unknown = readJsonFileSync(file);
       if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
         return false;
       }
@@ -678,7 +678,7 @@ export function repairProjectChatBackendOnLogout(
   const file = projectChatConfigPath(workspaceRoot);
   if (!existsSync(file)) return false;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    const parsed: unknown = readJsonFileSync(file);
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
       return false;
     }
@@ -786,7 +786,7 @@ export function removeSavedOldDefault(saved: NonNullable<ChatConfig["savedOldDef
       const file = realpathSync(saved.file); // a link to the person's own settings stays a link
       const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
       writeFileSync(tmp, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 });
-      renameSync(tmp, file);
+      renameSyncWithRetry(tmp, file);
       return true;
     });
   } catch {
@@ -1159,7 +1159,7 @@ export class UnreadableConfigError extends Error {}
  * Resolve the profile once at chat launch. A project may bind its chat to a profile in either the
  * current project chat config or the compact `.omega/config.json` form; an explicit environment
  * selection remains authoritative. The returned environment is immutable for this session, so
- * background lanes and `/cd` relaunches cannot drift with the host-wide pointer.
+ * background lanes cannot drift with the host-wide pointer. `/cd` leaves a project's profile behind (cd-profile.ts).
  *
  * A profile scopes credentials, spend and memory, so a project binds one only in a trusted directory and only to a
  * profile already registered; otherwise the saved or default profile applies and a `trust-withheld` diagnostic says so.
@@ -1218,15 +1218,16 @@ export function readChatConfigFileForWrite(file: string, keepCopy = true): Recor
   if (!existsSync(file)) {
     return {};
   }
+  let reason = "";
   try {
-    const text = readFileSync(file, "utf8");
-    if (text.trim() === "") return {};
-    const parsed = JSON.parse(text) as unknown;
+    const text = readTextFileSync(file);
+    if (text.trim() === "") return {}; // an empty file (`touch config.json`) holds no setting that could be lost
+    const parsed = parseJsonText(text);
     if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
       return parsed as Record<string, unknown>;
     }
-  } catch {
-    // fall through — quarantine and refuse below
+  } catch (error) {
+    reason = `: ${(error as Error).message}`; // quarantine and refuse below
   }
   const quarantine = `${file}.corrupt-${new Date().toISOString().replace(/[:.]/g, "-")}`;
   let preserved = false;
@@ -1237,7 +1238,7 @@ export function readChatConfigFileForWrite(file: string, keepCopy = true): Recor
     // even without a quarantine copy, the refusal below still protects the original
   }
   throw new UnreadableConfigError(
-    `refusing to overwrite ${file}: the existing file is not valid JSON, and rewriting it would destroy every setting in it.` +
+    `refusing to overwrite ${file}: the existing file is not valid JSON, and rewriting it would destroy every setting in it${reason}.` +
     (preserved ? ` A byte-for-byte copy is preserved at ${quarantine}.` : "") +
     " Repair or delete the file, then retry (`omega doctor` diagnoses it)."
   );
@@ -1257,9 +1258,11 @@ export function withChatConfigFileLock<T>(file: string, operation: () => T): T {
  * Write a chat config document atomically (owner-only temp file + rename), so an interrupted write
  * can never leave a half-written — i.e. corrupt — chat.config.json behind: the exact file the
  * corrupt-file guard above then refuses to clobber. The previous valid settings are retained in a
- * single rolling `.bak` snapshot for recovery after an accidental overwrite.
+ * single rolling `.bak` snapshot for recovery after an accidental overwrite. A NEW file is stamped with the current
+ * schema version, so the next start has nothing to upgrade, back up or announce; `isConfig` is false for the small
+ * notes kept beside a config.
  */
-export function writeChatConfigFileAtomicallyWhileLocked(file: string, raw: Record<string, unknown>): void {
+export function writeChatConfigFileAtomicallyWhileLocked(file: string, raw: Record<string, unknown>, isConfig = true): void {
   ensurePrivateOmegaDir(path.dirname(file));
   // Onboarding / `/model` can write this before any session store opens: keep `.omega/` out of git.
   ensureOmegaDirGitignoreFor(file);
@@ -1267,7 +1270,7 @@ export function writeChatConfigFileAtomicallyWhileLocked(file: string, raw: Reco
     copyFileSync(file, `${file}.bak`);
   }
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
-  writeFileSync(tmp, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(tmp, `${JSON.stringify(!isConfig || existsSync(file) ? raw : { [CONFIG_VERSION_KEY]: CURRENT_CONFIG_VERSION, ...raw }, null, 2)}\n`, { mode: 0o600 });
   try {
     renameSyncWithRetry(tmp, file);
   } catch (error) {
@@ -1276,8 +1279,8 @@ export function writeChatConfigFileAtomicallyWhileLocked(file: string, raw: Reco
   }
 }
 
-export function writeChatConfigFileAtomically(file: string, raw: Record<string, unknown>): void {
-  withChatConfigFileLock(file, () => writeChatConfigFileAtomicallyWhileLocked(file, raw));
+export function writeChatConfigFileAtomically(file: string, raw: Record<string, unknown>, isConfig = true): void {
+  withChatConfigFileLock(file, () => writeChatConfigFileAtomicallyWhileLocked(file, raw, isConfig));
 }
 
 export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig): void {
@@ -1325,9 +1328,9 @@ export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig
  * Surgically persist just the chosen provider/model into the project chat config (preserving every other
  * field). This is what makes the onboarding model pick "stick": on the next launch `mergeConfigIntoArgs`
  * re-injects `--backend`/`--model`, so the next session runs on the chosen provider — the execute-not-
- * inspect contract for the wizard.
+ * inspect contract for the wizard. With `named` false the person chose only the provider: its default is not saved.
  */
-export function setProjectChatModelChoice(workspaceRoot: string, backend: string, model: string): void {
+export function setProjectChatModelChoice(workspaceRoot: string, backend: string, model: string, named = true): void {
   const file = projectChatConfigPath(workspaceRoot);
   withChatConfigFileLock(file, () => {
     const raw = readChatConfigFileForWrite(file);
@@ -1336,7 +1339,9 @@ export function setProjectChatModelChoice(workspaceRoot: string, backend: string
       ? raw.chat as Record<string, unknown>
       : raw;
     target.backend = backend;
-    target.model = model;
+    if (named) target.model = model;
+    else if (oldDefaultModel(backend, model) !== undefined) delete target.model; // used because the provider refused the default
+    else setModelUnlessDefault(target, backend, model);
     writeChatConfigFileAtomicallyWhileLocked(file, raw);
     // W3-09 — attribute the provider/model pick in the config history (fail-soft, only if changed).
     recordConfigWrite(workspaceRoot, { before, after: { ...before, backend, model }, actor: "model-pick" });
@@ -1813,3 +1818,5 @@ export function persistUserChatTrajectDbConfig(
     return { saved: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonText, readJsonFileSync, readTextFileSync } from "../json-file.js";

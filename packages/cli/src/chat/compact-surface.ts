@@ -775,7 +775,7 @@ export function formatCompactReceipt(receipt: ChatCompactReceipt, json: boolean)
       ...(receipt.reason !== undefined ? [`  Why: ${receipt.reason}`] : []),
       ...fastModel,
       ...lastTurn,
-      "  Next: /compact tries again · /context shows the conversation size",
+      receipt.reason === COMPACT_CHAT_TOO_LONG ? "  Next: /new starts a fresh chat · /context shows the conversation size" : "  Next: /compact tries again · /context shows the conversation size",
       ""
     ].join("\n");
   }
@@ -835,3 +835,4 @@ export function compactKeepRecentMessages(history: readonly Message[], args: Pic
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { compactionKeepRecentTurnsFor } from "./auto-compaction.js";
+import { COMPACT_CHAT_TOO_LONG } from "./context-window-full.js";

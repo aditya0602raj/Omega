@@ -1332,6 +1332,10 @@ async function addProvider(
   const baseUrl = (flagValue(args, "--openai-compatible") ?? "").trim();
   if (baseUrl === "") throw new UsageError(`Usage: ${PROVIDERS_REGISTRY_USAGE.split("\n")[0]}`);
   const problem = baseUrlCharacterProblem(baseUrl) ?? baseUrlProblem(baseUrl);
+  if (problem !== undefined && /^(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/[\w.-]*)*$/iu.test(baseUrl))
+    throw new UsageError(
+      `--openai-compatible needs http:// before the address: omega provider add --openai-compatible http://${baseUrl}`,
+    );
   if (problem !== undefined) throw new UsageError(`--openai-compatible ${problem}.`);
   const host = new URL(baseUrl).hostname;
   const id = (flagValue(args, "--id") || providerIdFromBaseUrl(baseUrl)).toLowerCase();
