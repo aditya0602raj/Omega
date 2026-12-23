@@ -54,7 +54,7 @@ $ omega chat --backend echo --json    # then /privacy and /sandbox off
   /sandbox off: applied=false, A running governed chat cannot weaken or disable its sandbox from inside chat.
 ```
 
-The reduced directory kept its `AGENTS.md` out of the prompt. A later `--trust-directory trusted` from a script was refused, because changing a saved `reduced` to `trusted` needs you at a terminal; run there, it records the change and prints the receipt, `omega chat: --trust-directory trusted: recorded for <directory> (it was reduced) · receipt <n> at <time> in <log>`. A new directory marked trusted got the file. The same run shows the hard spend flags refused, full access as an explicit flag, no telemetry, and `/sandbox off` refused.
+The reduced directory kept its `AGENTS.md` out of the prompt. A later `--trust-directory trusted` from a script was refused, because that change needs a terminal; run there, it records the change and prints the receipt, `omega chat: --trust-directory trusted: recorded for <directory> (it was reduced) · receipt <n> at <time> in <log>`. A new directory marked trusted got the file.
 
 ## Options
 
@@ -151,7 +151,7 @@ The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`,
 ## How it behaves under failure
 
 - **Nobody to ask in a reduced directory.** A command, network tool or forge tool stops the run, and refusals are listed ([Directory trust](sandbox-and-safety-trust.md#directory-trust)). For other approval failures, see [Approvals and safety](approvals-and-safety.md#how-it-behaves-under-failure).
-- **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through. A search or a `/review` over the project leaves it out and says so. A line that is too long or nested too deeply to check to its end is the exception. Its card says that deny rules and protected paths were not applied, and a yes runs that line once. Omega refuses it when nobody can answer, when a managed policy is set, and when the permission profile has a deny rule for commands. In full access where nobody can answer, a line of which only a part was left unchecked runs, and one warning on stderr names that part. It is refused there too once a deny or ask rule, a managed policy or `protectIgnoredPaths` is set.
+- **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through. A search or a `/review` over the project leaves it out and says so. A line that is too long or nested too deeply to check to its end is the exception. Its card says that deny rules and protected paths were not applied, and a yes runs that line once. Omega refuses it under a managed policy or a deny rule for commands, and when nobody can answer. In full access without anyone to answer, a line of which only a part is unchecked runs, with a warning on stderr that names the part, unless an ask rule or `protectIgnoredPaths` is set.
 - **A tampered rules file or trust log** fails keyed verification and is not honored. The next save moves it aside to `*.corrupt-<time>`.
 - **A full-screen card left open** waits for you. An unattended run sets an auto-deny timeout with `OMEGA_TUI_APPROVAL_TIMEOUT_MS`, and a card that times out denies.
 
