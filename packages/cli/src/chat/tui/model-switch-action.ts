@@ -200,3 +200,19 @@ function persistSwitchOutcome(
     return result;
   }
 }
+
+/**
+ * The line a finished switch prints, with the model as {@link modelWithProvider} and the status line write it. When the
+ * chat moved to another provider that one is always named, also where the model's own id says whose it is.
+ */
+export function modelSwitchedLine(
+  result: TuiModelSwitchOutcome & { readonly ok: true },
+  from: string | undefined,
+): string {
+  const { vendor, model } = result;
+  const shown = modelWithProvider(model, vendor);
+  const moved = vendor !== from && vendor !== "echo" && shown === model && !model.startsWith(`${vendor}/`);
+  return `✓ model → ${moved ? `${vendor}/${model}` : shown}${result.savedForProject === true ? " (saved for this project)" : ""}`;
+}
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { modelWithProvider } from "../session-model-label.js";

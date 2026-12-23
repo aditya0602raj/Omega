@@ -16,7 +16,8 @@ import type { TuiModelOption } from "./types.js";
  *   /model <vendor>          → switch to that vendor's default model
  *   /model <vendor> <id>     → switch to that vendor with this exact id (the custom-id path; ids are
  *                              passed through, so a model the catalog does not list yet still works)
- *   /model <known-model-id>  → switch to the vendor that lists it (a configured vendor wins a tie). When only a
+ *   /model <known-model-id>  → switch to the vendor that lists it (the active one, then a configured one, wins a tie);
+ *                              `maker/model` stays on OpenRouter and the gateway. When only a
  *                              vendor that is not connected lists it, and another provider is, the picker, with a
  *                              note that names both: a bare name never opens another vendor's key field
  *   /model <shorthand>       → switch the active backend to the id the shorthand names, as line mode does
@@ -80,7 +81,7 @@ export function resolveTypedModelTarget(
             option.vendor.toLowerCase() === prefixLower ||
             option.vendor.toLowerCase() === canonicalPrefix.toLowerCase()
         );
-        if (slashVendor !== undefined) {
+        const kept = activeProviderModel(head, slashVendor?.vendor, options.find((option) => option.vendor.toLowerCase() === activeVendor?.toLowerCase()), vendorModels); if (kept !== undefined) return kept; if (slashVendor !== undefined) {
           slashMatch = { kind: "switch", vendor: slashVendor.vendor, modelId };
           if (slashVendor.configured) {
             return slashMatch;
@@ -159,3 +160,32 @@ function activeVendorShorthand(
   return { kind: "switch", vendor, modelId: canonicalizeModelAlias(aliasVendor, name) };
 }
 import { isBedrockModelId } from "../bedrock-backend.js"; // appended so no line above moves
+import { chatProviderCredentialRequired } from "../provider-catalog.js";
+
+/** Providers that serve the models of many makers and write them `maker/model`, so that form names no other provider there. */
+export function namesModelsByMaker(vendor: string | undefined): boolean {
+  return vendor === "openrouter" || vendor === "gateway";
+}
+
+/**
+ * The switch that keeps a chat on `active` for a typed name with `/` or `:` in it: a name that provider lists, and on
+ * a provider that {@link namesModelsByMaker} also a `maker/model` it can have although the list does not show it (the
+ * gateway has no list here; OpenRouter lists that maker's other models). `named` is the provider the part in front
+ * stands for. One the person added, or one on this machine, is not a maker: its name still switches there.
+ */
+function activeProviderModel(
+  name: string,
+  named: string | undefined,
+  active: TuiModelOption | undefined,
+  vendorModels: VendorModels,
+): TypedModelTarget | undefined {
+  if (active === undefined) return undefined;
+  const { vendor } = active;
+  const listed = [active.defaultModel, ...vendorModels(active)];
+  const exact = listed.find((id) => id.toLowerCase() === name.toLowerCase());
+  if (exact !== undefined) return { kind: "switch", vendor, modelId: exact };
+  const maker = /^[^/:]+\//u.exec(name.toLowerCase())?.[0];
+  if (maker === undefined || !namesModelsByMaker(vendor) || !chatProviderCredentialRequired(named) || named === vendor) return undefined;
+  const served = vendor === "gateway" || listed.some((id) => id.toLowerCase().startsWith(maker));
+  return served ? { kind: "switch", vendor, modelId: name } : undefined;
+}

@@ -210,7 +210,7 @@ import {
   savedDirectoryTrustDecision,
   type TrustCeremonyModel,
 } from "../directory-trust.js";
-import { startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
+import { modelSwitchedLine, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
 const loadModelListRefresh = () => import("../../connect/model-list-refresh.js");
 import {
   renderWorkflowModeInspect,
@@ -2832,7 +2832,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // nothing on an unsaved success, and float a rejection into the process-level handler (a raw
       // stderr line over the frame). Now: a pending note if it is not instant, a slow note if it
       // stalls, and exactly one outcome line.
-      const target = modelId ?? vendor;
+      const target = modelId ?? vendor; const from = state.status.vendor;
       const pendingNote = setTimeout(() => dispatch({ type: "system", text: `switching model → ${target}…` }), MODEL_SWITCH_PENDING_NOTE_MS);
       const slowNote = setTimeout(() => dispatch({
         type: "system",
@@ -2844,7 +2844,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // generic "couldn't complete" alone left the operator guessing why the switch refused.
           dispatch({ type: "system", text: /^provider \S+ is not in use: /u.test(result.reason) ? `${result.reason}.` : safeTuiError("TUI-PROVIDER-001", "Model switch", result.reason) });
         } else {
-          dispatch({ type: "system", text: `✓ model → ${modelWithProvider(result.model, result.vendor)}${result.savedForProject === true ? " (saved for this project)" : ""}` });
+          dispatch({ type: "system", text: modelSwitchedLine(result, from) });
         }
       }).catch((error: unknown) => {
         dispatch({ type: "system", text: safeTuiError("TUI-PROVIDER-001", "Model switch", error) });
@@ -6919,4 +6919,3 @@ import { createModelRegistrySlash, runModelRegistryArgv } from "./model-registry
 import { SocietyWaitLine } from "./components/SocietyWaitLine.js";
 
 // Imported last (imports are hoisted) so the lines above keep their numbers.
-import { modelWithProvider } from "../session-model-label.js";
