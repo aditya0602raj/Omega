@@ -91,14 +91,23 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("doctor/access-control.ts")]: { writes: [], other: ["gateway.json", "gateway-pairing.json", "gateway-identity.json"] },
   [cli("chat/project-instructions.ts")]: { writes: [], other: ["config.json"] },
   [cli("chat/saved-workflows.ts")]: { writes: [] },
-  [cli("chat/skill-files.ts")]: { writes: [] },
-  [cli("chat/tui/themes.ts")]: { writes: ["config.json", "tui-preferences.json"] },
+  [cli("chat/skill-files.ts")]: { writes: [], other: ["skills-lock.json", "metadata.json"] },
+  // It loads the plugin registry only where plugins.json exists.
+  [cli("chat/tui/themes.ts")]: { writes: ["config.json"], other: ["plugins.json"] },
   [cli("migrate/detect.ts")]: {
     writes: [],
     other: ["settings.json", "opencode.json", "mcp.json", "langgraph.json", "mem0.json", "config.json", "composio.json"]
   },
   [cli("chat/mcp-token-store.ts")]: { writes: ["mcp-tokens.json", "mcp-oauth-receipts.json"] },
   [cli("chat/mcp-secrets.ts")]: { writes: ["mcp-secrets.json"] },
+  [cli("chat/mcp-earlier-servers.ts")]: { writes: ["mcp-servers.json"] },
+  [cli("chat/mcp-surface.ts")]: { writes: ["mcp-surface.json", "mcp-surface.key"] },
+  [cli("plugin-secrets.ts")]: { writes: ["plugin-secrets.json"] },
+  [cli("plugin-earlier-approval.ts")]: { writes: ["plugin-approvals.json"] },
+  // The folder beside the home is where a plugin's confined server keeps its data.
+  [cli("chat/plugin-mcp-servers.ts")]: { writes: ["mcp-receipts"], derived: [".omega-mcp-state", "<plugin>"] },
+  [cli("chat/plugin-confinement.ts")]: { writes: [] },
+  [cli("receipt-command.ts")]: { writes: ["session-receipt-signing.key"], other: ["session-events.json"] },
   [cli("plugin-store.ts")]: {
     writes: [],
     spelledIn: { file: "packages/core/src/plugin-registry.ts", names: ["plugins.json"] },
@@ -114,7 +123,10 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   // The unsent message of each chat session, named by a digest of the session id.
   [cli("chat/tui/composer-draft-store.ts")]: { writes: ["composer-drafts"], derived: ["<digest>.json"] },
   // Cookies and local storage of the browser tools, one file per profile name (browser.profile).
-  [cli("chat/browser-profile.ts")]: { writes: ["browser-profiles"], derived: ["<profile>.json"] },
+  [cli("chat/browser-profile.ts")]: {
+    writes: ["browser-profiles"],
+    derived: ["<profile>.json", "<profile>.cleared", "<profile>.json.lock"]
+  },
   // One file per running chat, named by its process id; the chat removes it on exit (omega sessions --live).
   [cli("chat/live-sessions.ts")]: { writes: ["live-sessions"], derived: ["<pid>.json"] },
   [cli("chat/directory-trust.ts")]: {
@@ -143,6 +155,13 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     writes: ["state-version.json", "backups"],
     other: ["config.json", "connect.json", "chat.config.json", "memory.json", "chat-memory.json", "profiles", "brain"]
   },
+  // When this release first ran on an existing home, and a hash of each project memory key it made.
+  [cli("first-start.ts")]: { writes: ["first-start.json"] },
+  [cli("own-memory-keys.ts")]: { writes: ["memory-keys"] },
+  // Reads the records of earlier chats to tell whether this person worked in a folder before.
+  [cli("earlier-work.ts")]: { writes: [], other: ["trajectories.jsonl"] },
+  // Compares a folder with the home to choose its rights on Windows; the names it writes are its callers'.
+  [cli("chat/private-file-windows.ts")]: { writes: [] },
   // Asks whether a project's file lies in the home, and writes nothing there.
   [cli("project-data-gate.ts")]: { writes: [] },
   [cli("user-data-migration-probe.ts")]: {
@@ -164,7 +183,12 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     other: ["tui-preferences.json", "config.json", "connect.json", "managed-settings.json", "chat.config.json"]
   },
   [cli("chat/tui/provider-rebind.ts")]: { writes: [] },
-  [cli("features/feature-catalog.ts")]: { writes: ["config.json", "tui-preferences.json"], other: ["chat.config.json"] },
+  // Signing out also removes the key from the connect.json copies in backups/, as in auth-command.ts.
+  [cli("chat/tui/App.tsx")]: {
+    writes: [],
+    spelledIn: { file: cli("user-data-migration.ts"), names: ["backups"] }
+  },
+  [cli("features/feature-catalog.ts")]: { writes: ["config.json", "tui-preferences.json", "feature-reset-receipts.json"], other: ["chat.config.json"] },
   [cli("chat/approval-gate.ts")]: { writes: [] },
   [cli("chat/sandbox-policy.ts")]: { writes: [] },
   [cli("chat/tui/live-controller.ts")]: { writes: [], other: ["trajectories.jsonl"] },

@@ -29,6 +29,10 @@ export type ShellEvent =
        * `coproc`. Only such a command's assignment REPLACES a variable's value for what follows.
        */
       readonly certain: boolean;
+      /** The shell surely comes to it: like `certain`, but it may stand in a pipeline or run in the background. */
+      readonly reached: boolean;
+      /** It is joined to the command before it by `&&` or `|`, so it runs only when that one ran. */
+      readonly joined: boolean;
       /** Inside a loop: its assignments can reach a read that comes earlier in the text. */
       readonly inLoop: boolean;
       /** `NAME=(…)`: an array assignment, whose elements the guard does not track. */
@@ -71,6 +75,7 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
   const closeBlock = (): void => { if (blocks.pop() === "loop") loops -= 1; };
   let afterAndOr = false;
   let pipedIn = false;
+  let joined = false;
   let coprocNext = false;
 
   const finish = (): CommandEvent | undefined => {
@@ -79,6 +84,8 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
       ended = {
         kind: "command", assignments, words, redirects,
         certain: blocks.length === 0 && !afterAndOr && !pipedIn && !coprocNext,
+        reached: blocks.length === 0 && !afterAndOr && !coprocNext,
+        joined,
         inLoop: loops > 0,
         array: false
       };
@@ -134,6 +141,7 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
       const ended = finish();
       if (ended !== undefined && (token.op === "|" || token.op === "|&" || token.op === "&")) ended.certain = false;
       if (ended !== undefined && token.op === "(" && ended.words.length === 0 && ended.assignments.length > 0) ended.array = true;
+      joined = token.op === "&&" || token.op === "|" || token.op === "|&";
       if (token.op === "|" || token.op === "|&") pipedIn = true;
       else if (token.op === "&&" || token.op === "||") afterAndOr = true;
       else if (token.op === "(") blocks.push("other");

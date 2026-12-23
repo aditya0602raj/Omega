@@ -2077,7 +2077,7 @@
       "fn": "credentialSafeUrlOriginAndPath",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "value .replace(/^[\\u0000-\\u0020]+/u, \"\") .replace(/[\\u0000-\\u0020]+$/u, \"\") .replace(/[\\u0009\\u000A\\u000D]/gu, \"\")",
+      "site": "value .slice(0, end) .replace(/^[\\u0000-\\u0020]+/u, \"\") .replace(/[\\u0009\\u000A\\u000D]/gu, \"\")",
       "inventory": null,
       "reason": "egress gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
@@ -2086,16 +2086,7 @@
       "fn": "credentialSafeUrlOriginAndPath",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "value .replace(/^[\\u0000-\\u0020]+/u, \"\") .replace(/[\\u0000-\\u0020]+$/u, \"\")",
-      "inventory": null,
-      "reason": "egress gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/browser-tools-provider/src/credential-safe-url.ts",
-      "fn": "credentialSafeUrlOriginAndPath",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "value .replace(/^[\\u0000-\\u0020]+/u, \"\")",
+      "site": "value .slice(0, end) .replace(/^[\\u0000-\\u0020]+/u, \"\")",
       "inventory": null,
       "reason": "egress gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
@@ -9499,12 +9490,12 @@
     },
     {
       "file": "packages/cli/src/connect/oauth-flow.ts",
-      "fn": "waitForCallback.<anonymous>.<anonymous>",
+      "fn": "waitForCallback.<anonymous>.onRequest",
       "category": "proto-read",
       "field": "url",
       "site": "req.url",
       "inventory": null,
-      "reason": "egress gate file: an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+      "reason": "reviewed: req is Node's http.IncomingMessage, whose constructor sets url as an own property, so an inherited url is never read"
     },
     {
       "file": "packages/cli/src/connect/store.ts",
@@ -35326,42 +35317,6 @@
       "site": "out[key]",
       "inventory": null,
       "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-canonicalize on <any>; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "tenancyPartitionKey",
-      "category": "proto-read",
-      "field": "orgId",
-      "site": "record.orgId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on orgId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "tenancyPartitionKey",
-      "category": "proto-read",
-      "field": "workspaceId",
-      "site": "record.workspaceId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on workspaceId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "tenancyPartitionKey",
-      "category": "proto-read",
-      "field": "ownerId",
-      "site": "record.ownerId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on ownerId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "tenancyPartitionKey",
-      "category": "proto-read",
-      "field": "agentId",
-      "site": "record.agentId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on agentId; open"
     },
     {
       "file": "packages/memory/src/dreaming/engine.ts",

@@ -26,6 +26,7 @@ import type { ChatWorkflowMode, ChatWorkflowStatus } from "../workflow-route-sta
 import type { ChatWorkflowTurnReceipt } from "../workflow-turn-receipt.js";
 import type { TuiOAuthLoginHooks } from "./oauth-login-relay.js";
 import type { PendingLoginInfo } from "./pending-login.js";
+import type { SocietyRetryWait } from "./society-retry-wait.js";
 import type { DiffSummary } from "./markdown-format.js";
 
 export type TuiRole = "user" | "assistant" | "system" | "tool";
@@ -216,6 +217,8 @@ export interface TuiStatus {
     readonly estimated: boolean;
   };
   readonly bgTasks: number;
+  /** Shared background-lane attention summary used by the tray and terminal title. */
+  readonly backgroundAttention?: import("../lane-attention.js").LaneAttentionSummary;
   /** True while a turn is in flight (drives the spinner). */
   readonly busy: boolean;
   /**
@@ -235,6 +238,8 @@ export interface TuiStatus {
   readonly statusLabel: string;
   /** Last visible route choice: direct, organism/task-tree, or live society. */
   readonly workflow?: TuiWorkflowStatus;
+  /** The society calls waiting to be sent again after a refusal; undefined while none waits. */
+  readonly societyWait?: SocietyRetryWait | undefined;
   /** Last settled workflow route receipt for audit/debug surfaces. */
   readonly workflowReceipt?: ChatWorkflowTurnReceipt | undefined;
   /**
@@ -618,6 +623,8 @@ export interface ChatTuiController {
   }>;
   /** Apply a checklist selection to one server and re-bridge it live. */
   setMcpToolSelection?(target: string, selection: McpToolSelectionConfig): Promise<{ readonly ok: boolean; readonly note: string }>;
+  /** Admit the latest pinned tools/prompts surface for one server. */
+  trustMcpSurface?(target: string): Promise<{ readonly ok: boolean; readonly note: string }>;
   /** Phase MCP 3b — store a server secret (by env var) to the governed 0600 store; injected at next start. */
   storeMcpSecret?(envVarName: string, value: string): void;
   /** Add a named `/secret` value to this session's shell environment after storing it. */
@@ -640,9 +647,9 @@ export interface ChatTuiController {
   /** UI-G4 — `/diff [args]`: compute the working-tree diff + render it into the transcript as a clean diff card. */
   showDiff?(argv: readonly string[]): void;
   /** UI-G1 — `/undo`: reverse-apply the last turn's file edits (git apply -R). */
-  undoEdits?(): void | Promise<void>;
+  undoEdits?(force?: boolean): void;
   /** UI-G1 — `/redo`: re-apply the last undone turn's file edits. */
-  redoEdits?(): void | Promise<void>;
+  redoEdits?(force?: boolean): void;
   /**
    * Phase V — schedule a prompt to run later/recurring (persisted, fires through onScheduledFire). A
    * command monitor is inspected by the sandbox first and may be confirmed on the approval card; a
@@ -759,6 +766,11 @@ export interface ChatTuiController {
   setBrowserAutonomy?(mode: "auto" | "approve"): void;
   /** True when initial provider startup failed (TUI-STARTUP-001) and no live session is active. */
   hasStartupFailure?(): boolean;
+  /** Invalidate active in-memory provider credentials after sign-out or credential removal. */
+  invalidateCredentials?(removedVendors: readonly string[]): Promise<{
+    readonly invalidatedActive: boolean;
+    readonly note?: string;
+  }>;
   /** Retry provider startup in-process after fixing credentials (e.g. via /login or /retry-start). */
   retryStart?(overrideVendor?: string): Promise<{ ok: boolean; reason?: string }>;
   /**

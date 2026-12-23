@@ -249,6 +249,8 @@ export interface ChatInputCoordinator {
   readonly promptIo: ChatCommandIo;
   stampPhysicalSubmission(result: IteratorYieldResult<string>): void;
   setActiveIterator(iterator: ChatPhysicalIterator, dequeueComposerLine?: () => string | undefined): void;
+  /** Add a trusted local-session message as the next model input without touching stdin. */
+  inject(line: string): void;
   activeLineIterable(): AsyncIterable<string>;
   /** Why the input ended, when reading it failed; undefined after an ordinary end of input. */
   inputError(): unknown;
@@ -405,6 +407,12 @@ export function createChatInputCoordinator(io: ChatCommandIo): ChatInputCoordina
     setActiveIterator(iterator, dequeue) {
       activeIterator = iterator;
       dequeueComposerLine = dequeue;
+      pump();
+    },
+    inject(line) {
+      if (stopped || inputEnded) return;
+      heldComposerLines.push(line);
+      pump();
     },
     activeLineIterable() {
       return {
@@ -483,4 +491,17 @@ export function reportUnreadableInput(io: ChatCommandIo, json: boolean, failure:
   const message = `omega chat stopped reading its input: ${reason}\nThat line and everything after it were not run.`;
   (io.stderr ?? process.stderr).write(`${message}\n`);
   if (json) writeOut(io, `${JSON.stringify({ ok: false, code: "OMEGA_INPUT_UNREADABLE", error: message })}\n`);
+}
+
+/**
+ * True when a person types the chat's input at a terminal, false for a pipe, a script or a prompt argument. An injected
+ * `stdin` that does not say what it is counts as typed only under a terminal the caller declares.
+ */
+export function isTypedAtTerminal(
+  io: Pick<ChatCommandIo, "isTty" | "oneShot" | "stdin" | "stdinIsTty">,
+): boolean {
+  if (io.oneShot === true) return false;
+  return (
+    io.stdinIsTty ?? (io.stdin !== undefined ? io.isTty === true : process.stdin.isTTY === true)
+  );
 }

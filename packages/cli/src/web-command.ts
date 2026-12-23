@@ -10,11 +10,11 @@ import {
   createCoreAgentToolkit,
   createId,
   createOmega,
-  createLocalUnifiedMind,
   readMemoryProvenance,
   gatewayModel,
   type AgentSpec,
-  type BaselineBashToolOptions, type ContentPart,
+  type BaselineBashToolOptions,
+  type ContentPart,
   type MemoryRecord,
   type MemoryStore,
   type Message,
@@ -29,7 +29,7 @@ import {
   type ToolDefinition,
   type OmegaSpeechProvider
 } from "@omega/core";
-import { vendorForBackend } from "./connect/backend.js";
+import { openMind } from "./project-memory-store.js"; import { vendorForBackend } from "./connect/backend.js";
 import { localServerNote } from "./connect/vendor-argument.js";
 import { backendRefusalExitCode, resolveBackendProvider, unknownBackendError } from "./backend-provider.js";
 import { valueAfter } from "./chat/utils.js";
@@ -85,7 +85,7 @@ function webSandbox(root: string, confineShell: SandboxShellConfinementMode, tra
     root, confineShell, unattended: true, // `--confine-shell`, default `auto` as in `omega chat` (audit L05-F18)
     inheritEnv: false, env: { ...omegaToolCallEnv("omega web") },
     commandDenylist: [...WEB_DENIED_COMMANDS],
-    antiLeak: { forbiddenPaths: webForbiddenPaths(), forbiddenNames: CHAT_FORBIDDEN_NAMES, forbiddenCommandTokens: [...WEB_FORBIDDEN_PATHS] }
+    antiLeak: { forbiddenPaths: webForbiddenPaths(), forbiddenNames: CHAT_FORBIDDEN_NAMES, readOnlyNames: CHAT_READ_ONLY_NAMES, forbiddenCommandTokens: [...WEB_FORBIDDEN_PATHS] }
   });
   const run = sandbox.run.bind(sandbox);
   if (track !== undefined) sandbox.run = (command) => track((started) => run(tellGroup(command, started)));
@@ -1899,7 +1899,7 @@ export async function webCommand(args: readonly string[]): Promise<number> {
     process.stderr.write("\n  --tls-cert and --tls-key must be provided together.\n");
     return 1;
   }
-  const mind = mindDir !== undefined && mindDir.length > 0 ? createLocalUnifiedMind(mindDir) : undefined;
+  const mind = mindDir !== undefined && mindDir.length > 0 ? openMind(mindDir, mindIndex >= 0) : undefined;
   let handle: WebChatServerHandle;
   const second = createSecondSignal();
   try {
@@ -1971,7 +1971,7 @@ import type { SandboxShellConfinementMode } from "@omega/core";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { CHAT_FORBIDDEN_NAMES, CHAT_HOME_SECRET_DIRS, resolveChatShellConfinement } from "./chat/sandbox-policy.js";
+import { CHAT_FORBIDDEN_NAMES, CHAT_HOME_SECRET_DIRS, CHAT_READ_ONLY_NAMES, resolveChatShellConfinement } from "./chat/sandbox-policy.js";
 import { resolveSurfaceShellConfinement, shellConfinementFlagProblem } from "./shell-confinement-flag.js";
 
 export interface CreateWebChatServerOptions {

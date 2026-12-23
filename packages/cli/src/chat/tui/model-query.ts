@@ -19,7 +19,7 @@ import type { TuiModelOption } from "./types.js";
  *   /model <known-model-id>  → switch to the vendor that lists it (a configured vendor wins a tie)
  *   /model <shorthand>       → switch the active backend to the id the shorthand names, as line mode does
  *                              (`/model fable` on anthropic is claude-fable-5-1; connect/model-aliases.ts)
- *   anything else            → the picker, with a note that says why; a provider not in use → its reason and the step
+ *   anything else            → a switch when the chat is on Bedrock and it is a Bedrock id or ARN; else the picker, with a note that says why; a provider not in use → its reason and the step
  */
 export type TypedModelTarget =
   | { readonly kind: "switch"; readonly vendor: string; readonly modelId?: string }
@@ -96,7 +96,7 @@ export function resolveTypedModelTarget(
     if (gatewayOption !== undefined && slashMatch === undefined) {
       return { kind: "switch", vendor: gatewayOption.vendor, modelId: head };
     }
-    const activeLower = activeVendor?.toLowerCase();
+    const activeLower = activeVendor?.toLowerCase(); if (activeLower === "bedrock" && slashMatch === undefined && isBedrockModelId(head)) return { kind: "switch", vendor: "bedrock", modelId: head }; // no list has Bedrock's ids
     const ranked = [...options].sort(
       (a, b) =>
         Number(b.vendor.toLowerCase() === activeLower) - Number(a.vendor.toLowerCase() === activeLower) ||
@@ -143,3 +143,4 @@ function activeVendorShorthand(
   }
   return { kind: "switch", vendor, modelId: canonicalizeModelAlias(aliasVendor, name) };
 }
+import { isBedrockModelId } from "../bedrock-backend.js"; // appended so no line above moves

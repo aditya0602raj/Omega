@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1726,
-    "fields": 13950
+    "fields": 13964
   },
   "types": [
     {
@@ -9839,6 +9839,11 @@
           "in": "packages/core/src/sandbox.ts"
         },
         {
+          "name": "egressDecisionSink",
+          "from": "LocalSandboxPolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
+        {
           "name": "commandApproval",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
@@ -9865,6 +9870,11 @@
         },
         {
           "name": "kernelReadableProtectedPaths",
+          "from": "LocalSandboxPolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
+        {
+          "name": "kernelReadableProtectedIdentities",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
         },
@@ -10003,6 +10013,7 @@
         "eventLogCompactionDecayAgeMs",
         "synthesizer",
         "actorId",
+        "requireUndo",
         "trigger",
         "storeFilePath",
         "stateDir",
@@ -11662,6 +11673,11 @@
           "name": "automaticRecordLimit",
           "from": "MemoryAutomaticRecordOptions",
           "in": "packages/memory/src/stores/automatic-records.ts"
+        },
+        {
+          "name": "automaticRecordLogText",
+          "from": "MemoryAutomaticRecordOptions",
+          "in": "packages/memory/src/stores/automatic-records.ts"
         }
       ]
     },
@@ -12773,7 +12789,9 @@
       "reachedFrom": "createGatewayRunner().handle(opts) (@omega/gateway API imported by a docs example)",
       "fields": [
         "onProgress",
-        "onAdmitted"
+        "onAdmitted",
+        "confirms",
+        "again"
       ]
     },
     {
@@ -16132,12 +16150,14 @@
         },
         "antiLeak",
         "egressAllowedPorts",
+        "egressDecisionSink",
         "commandApproval",
         "commandApprover",
         "confineShell",
         "extraWritablePaths",
         "extraReadOnlyPaths",
         "kernelReadableProtectedPaths",
+        "kernelReadableProtectedIdentities",
         "confinedDeletePrograms",
         "tempDirectory"
       ]
@@ -17081,11 +17101,14 @@
         "args",
         "cwd",
         "env",
+        "spawn",
+        "dispose",
         "protocolVersion",
         "cacheToolsList",
         "clientInfo",
         "requestTimeoutMs",
         "stderr",
+        "onWarning",
         "sampling",
         "elicitation",
         "roots",
@@ -26974,6 +26997,11 @@
           "in": "packages/core/src/plugin-registry.ts"
         },
         {
+          "name": "configOf",
+          "from": "OmegaPluginAvailabilityOptions",
+          "in": "packages/core/src/plugin-registry.ts"
+        },
+        {
           "name": "omegaVersion",
           "from": "OmegaPluginAvailabilityOptions",
           "in": "packages/core/src/plugin-registry.ts"
@@ -36823,6 +36851,7 @@
       "fields": [
         "forbiddenPaths",
         "forbiddenNames",
+        "readOnlyNames",
         "readOnlyPaths",
         "protectIgnoredPaths",
         "forbiddenCommandTokens",
@@ -41084,6 +41113,7 @@
         "graderPathsAbsent",
         "onMutation",
         "testsRan",
+        "readOnlyCall",
         "onRejected",
         {
           "name": "maxNudges",

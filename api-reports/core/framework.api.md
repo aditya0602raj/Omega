@@ -7406,7 +7406,7 @@ interface ProviderDefaultsOptOut {
     readonly promptCacheTtl?: false;
     readonly reasoningSummary?: false;
     readonly serverTools?: false;
-    readonly serviceTier?: false;
+    readonly serviceTier?: "priority" | false;
 }
 
 // @public
@@ -8266,7 +8266,7 @@ interface SandboxCommandUnresolved {
     // (undocumented)
     readonly detail: string;
     // (undocumented)
-    readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete";
+    readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete" | "line_not_fully_checked";
     readonly path?: string;
 }
 
@@ -9837,6 +9837,7 @@ interface VerifyGatePolicy {
     invokesEntryPoint(call: ToolCall): boolean;
     onMutation?(call: ToolCall): void;
     onRejected?(report: VerifyGateReport): void;
+    readOnlyCall?(call: ToolCall): boolean;
     testsRan?(call: ToolCall, result: ToolResult): boolean;
 }
 

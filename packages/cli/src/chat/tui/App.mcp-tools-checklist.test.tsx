@@ -77,4 +77,38 @@ describe("/mcp tools checklist", () => {
     expect(lastFrame() ?? "").toContain("MCP tools · beta");
     expect(setMcpToolSelection).not.toHaveBeenCalled();
   });
+
+  it("Space and Enter in one read save the row Space just changed", async () => {
+    const setMcpToolSelection = vi.fn(async () => ({ ok: true, note: "saved" }));
+    const controller = {
+      start(handlers: TuiEventHandlers) {
+        handlers.onStatus({ statusLabel: "ready", busy: false });
+      },
+      submit: vi.fn(),
+      interrupt() {},
+      resolveApproval() {},
+      stop() {},
+      mcpToolSelection: async (server: string) => ({
+        ok: true,
+        note: "",
+        server,
+        items: ["one", "two", "three"].map((tool) => ({ tool, grade: "read-only", checked: true })),
+      }),
+      setMcpToolSelection,
+    } as unknown as ChatTuiController;
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={100} />,
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("opus"));
+    stdin.write("/mcp tools alpha");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/mcp tools alpha"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("MCP tools · alpha"));
+    await pause(MCP_TOOLS_CHECKLIST_TYPE_AHEAD_MS + 50);
+    stdin.write("\u001b[B"); // arms the checklist, on row two
+    await pause(50);
+    stdin.write(" \r");
+    await vi.waitFor(() => expect(setMcpToolSelection).toHaveBeenCalledTimes(1));
+    expect(setMcpToolSelection).toHaveBeenCalledWith("alpha", { disabledTools: ["two"] });
+  });
 });

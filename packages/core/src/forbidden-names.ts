@@ -41,6 +41,7 @@ export function forbiddenNamesInCommands(entries: readonly string[]): readonly s
 export function createForbiddenNameTest(
   entries: readonly string[],
   ignoreCase: boolean = process.platform === "darwin" || process.platform === "win32",
+  field: "forbiddenNames" | "readOnlyNames" = "forbiddenNames",
 ): (name: string) => boolean {
   const comparable = (name: string): string => (ignoreCase ? name.toLowerCase() : name);
   const names = new Set<string>();
@@ -49,7 +50,7 @@ export function createForbiddenNameTest(
     const name = isForbiddenNameFamily(entry) ? entry.slice(0, -2) : entry;
     if (name === "" || name === "." || name === ".." || /[\\/*]/u.test(name))
       throw new Error(
-        `Sandbox antiLeak.forbiddenNames takes single file or folder names, and a name with ".*" after it, not ${JSON.stringify(entry)}; use forbiddenPaths for a path.`,
+        `Sandbox antiLeak.${field} takes single file or folder names, and a name with ".*" after it, not ${JSON.stringify(entry)}; use ${field === "forbiddenNames" ? "forbiddenPaths" : "readOnlyPaths"} for a path.`,
       );
     if (name === entry) names.add(comparable(name));
     else families.push(comparable(`${name}.`));

@@ -49,6 +49,7 @@
  * tested without Ink; {@link installTerminalInputGuard} is the thin emitter hook.
  */
 
+import { isEnterRun } from "./held-key.js";
 import { COMPOSER_ALT_ENTER_MS, createTerminalReplyFilter } from "./terminal-input.js";
 
 const ESC = "\u001b";
@@ -463,6 +464,7 @@ export function installTerminalInputGuard(
     if (filtered === undefined) {
       return false;
     }
+    notePerson();
     if (typeof filtered === "string") {
       return broadcast(filtered);
     }
@@ -630,6 +632,18 @@ export function asConsentKey<K extends { readonly meta?: boolean }>(key: K): K {
   return deliveringHeldSplitKey ? { ...key, meta: true } : key;
 }
 
+/**
+ * {@link asConsentKey} for a prompt that Enter answers, where Alt+Enter is an Esc: Esc and Enter read together are the
+ * same bytes. Several Enters in one read, or one that
+ * arrives as a line feed ({@link isEnterRun}), are a held Enter and not text.
+ */
+export function asAnswerKey<K extends { readonly meta?: boolean; readonly return?: boolean; readonly escape?: boolean }>(key: K, input: string): K {
+  if (!deliveringHeldSplitKey && key.return === true && key.meta === true) {
+    return { ...key, return: false, meta: false, escape: true };
+  }
+  return asConsentKey(isEnterRun(input) ? { ...key, return: true } : key);
+}
+
 /** How long a split character waits behind its Esc: past the App's Esc deferral, tied to it. */
 export const ESC_SPLIT_CHAR_DELAY_MS = COMPOSER_ALT_ENTER_MS + 5;
 
@@ -655,3 +669,19 @@ export function splitCoalescedEscape(event: string): string | undefined {
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { regExpExec } from "../../own-fields.js";
+
+let lastInputAt = 0;
+let quietBefore = Number.POSITIVE_INFINITY;
+
+/** A key or a paste goes to the key handlers now; the terminal's own reports do not count. */
+function notePerson(): void {
+  const now = Date.now();
+  quietBefore = now - lastInputAt;
+  lastInputAt = now;
+}
+
+/** When the last key or paste came, whoever got it: the message box, a form or a card. */
+export const terminalInputAt = (): number => lastInputAt;
+
+/** How long nothing had come before the key that the handlers get now (ms). */
+export const terminalQuietBefore = (): number => quietBefore;

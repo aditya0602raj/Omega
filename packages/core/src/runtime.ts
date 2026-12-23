@@ -150,7 +150,7 @@ import { estimateContextTokens, estimatePromptOverheadTokens } from "./context-b
 import { ContextOverflowGuard, markStableMessage, resolveDefaultUndeclaredWindowBytes, restoredRunStart } from "./context-overflow-guard.js";
 import { createOneKeyGatewayAttemptRecord, createOneKeyGatewayReplayScope, isOneKeyReplayForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, withToolRetryOneKeyRecord } from "./one-key-gateway-evidence.js";
 import { isToolResultMediaRefusalStatus, stripToolResultMedia } from "./model-provider-media.js";
-import { hasUnresolvedPhysicalRoute } from "./model-provider-physical-map.js"; import { mayRefuseOutputCap } from "./model-chain-output-cap.js";
+import { hasUnresolvedPhysicalRoute } from "./model-provider-physical-map.js"; import { alwaysRefusesOutputCap, markRunOutputCap, mayRefuseOutputCap } from "./model-chain-output-cap.js";
 import { modelErrorHttpStatus, withModelTransportRetryObserver } from "./model-retry.js";
 import {
   ZERO_SPEND,
@@ -2724,6 +2724,9 @@ export class OmegaRuntime {
     if (verifyGate !== undefined && ownField(verifyGate, "testsRan") !== undefined && typeof ownField(verifyGate, "testsRan") !== "function") {
       throw new TypeError("verifyGate.testsRan must be a function when present");
     }
+    if (verifyGate !== undefined && ownField(verifyGate, "readOnlyCall") !== undefined && typeof ownField(verifyGate, "readOnlyCall") !== "function") {
+      throw new TypeError("verifyGate.readOnlyCall must be a function when present");
+    }
     const actionFollowThrough = ownField(options, "actionFollowThrough");
     const actionFollowThroughMax = actionFollowThrough === false ? 0
       : Math.min(1, actionFollowThrough === undefined ? 1 : ownField(actionFollowThrough, "maxContinuations") ?? 1);
@@ -4433,6 +4436,12 @@ export class OmegaRuntime {
         if (typeof hook !== "function") return false;
         try { return hook.call(verifyGate, call, result) === true; } catch { return false; }
       };
+      const verifyGateReadOnly = (call: ToolCall): boolean => {
+        if (verifyGate === undefined) return false;
+        const hook = ownField(verifyGate, "readOnlyCall");
+        if (typeof hook !== "function") return false;
+        try { return hook.call(verifyGate, call) === true; } catch { return false; }
+      };
       const verifyGateFallbackAccepts = (call: ToolCall): boolean => {
         if (verifyGate === undefined) return false;
         const hook = ownField(verifyGate, "acceptsFallbackCall");
@@ -4504,6 +4513,7 @@ export class OmegaRuntime {
           });
         }
         if (!VERIFY_BEFORE_FINISH_MUTATIONS.has(call.name)) return execute();
+        if (verifyGateReadOnly(call)) return execute();
         const op = ownField(call.arguments, "op");
         if (call.name === "shell_output") { const jobId = ownField(call.arguments, "jobId"); return execute().then((result) => { if (typeof jobId === "string" && shellJobEpochs.get(jobId) === verificationMutationEpoch && shellJobReadSucceeded(result)) { verifyBeforeFinishNeeded = false; if (verifyGate !== undefined) { if (verifyGateFallbackNow()) { verifyGateFallbackUsed = true; verifyGateNeeded = false; } else if (verifyGateShellJobs.get(jobId) === true && verifyGateTestsRan(call, result)) { verifyGateQualifying += 1; verifyGateNeeded = false; } } } return result; }); } if (call.name === "python_session") {
           if (op === "poll" || op === "wait") {
@@ -5115,7 +5125,7 @@ export class OmegaRuntime {
           pidBudgetController !== undefined &&
           resumedToolTurn === undefined &&
           !finalizationOnly
-            ? { ...pidBudgetController.planTurn(turn), ...(pidBudgetController["outputCapChosen"] === false && mayRefuseOutputCap(registeredProvider) ? { maxOutputTokens: undefined } : {}) } // a route here refuses capped requests: leave out the built-in cap
+            ? { ...pidBudgetController.planTurn(turn), ...((pidBudgetController["outputCapChosen"] === false ? mayRefuseOutputCap(registeredProvider) : alwaysRefusesOutputCap(registeredProvider)) ? { maxOutputTokens: undefined } : {}) } // a route here refuses capped requests: leave out the built-in cap; a chosen one only when every route here does (in a mixed chain, only at the member that refuses it)
             : undefined;
         const clthSuffixChars = (epistemicAdvisory?.message.length ?? 0) + (pidDecision?.advisory?.length ?? 0);
         // The provider prompt the model reads is instructions + tool schemas + messages +
@@ -5479,9 +5489,13 @@ export class OmegaRuntime {
             ...(providerMetadata !== undefined ? { metadata: providerMetadata } : {}),
             ...(runSignal !== undefined ? { signal: runSignal } : {})
           };
-          const modelRequest: ModelRequest = runOutputAllowance === undefined
+          const allowedRequest: ModelRequest = runOutputAllowance === undefined
             ? modelRequestFields
             : withDefaultModelOutputAllowance(modelRequestFields, runOutputAllowance);
+          // Only the controller's own cap may be left out at a chain member that takes none; one in `modelSettings` never is.
+          const modelRequest = runOutputAllowance !== undefined && modelSettings?.maxOutputTokens === undefined
+            ? markRunOutputCap(allowedRequest)
+            : allowedRequest;
           // ── Run call limit and beforeModel middleware (DEFAULT-OFF) ─────────
           // Every request this loop sends counts toward `maxModelCalls`; the one past it is refused
           // before middleware, telemetry or the provider see it. A resumed tool turn sends nothing.
@@ -7342,7 +7356,8 @@ export class OmegaRuntime {
                 name: call.name,
                 callId: call.id,
                 ok: false,
-                runtimeToolDenied: true
+                runtimeToolDenied: true,
+                error: toolErrorForTrace(reason)!
               })
             );
             return {
@@ -7515,7 +7530,8 @@ export class OmegaRuntime {
                 name: call.name,
                 callId: call.id,
                 ok: false,
-                runtimeToolDenied: true
+                runtimeToolDenied: true,
+                error: toolErrorForTrace(reason)!
               })
             );
             return {
@@ -7620,6 +7636,8 @@ export class OmegaRuntime {
             const failure = fileWriteChunkGuidance !== "" && !preflightFailure.error?.includes("split the content into smaller file_write calls")
               ? { ...preflightFailure, error: `${preflightFailure.error ?? "tool preflight failed"}${fileWriteChunkGuidance}` }
               : preflightFailure;
+            // The refusal the model reads (an unknown tool, bad arguments) also goes on the event, so no trace shows an empty failure.
+            const refusal = toolErrorForTrace(failure.error ?? "tool preflight failed");
             await this.trace.record(
               traceEvent(traceId, runId, "tool.finished", {
                 name: call.name,
@@ -7627,7 +7645,8 @@ export class OmegaRuntime {
                 ok: false,
                 preflightDenied: true,
                 ...(call.argumentsError === CONTROL_PROTOCOL_ARGUMENTS_ERROR ? { protocolMarkerDenied: true } : {}),
-                ...middlewareEditMetadata()
+                ...middlewareEditMetadata(),
+                ...(refusal !== undefined ? { error: refusal } : {})
               })
             );
             return {

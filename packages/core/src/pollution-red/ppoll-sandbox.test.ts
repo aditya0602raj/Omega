@@ -147,6 +147,7 @@ function antiLeakCases(): Record<string, FieldCase> {
     forbiddenPaths: { poison: () => [PROBE_NAME], setup: empty },
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { forbiddenCommandTokens: ["ppoll-probe"] } } },
     protectIgnoredPaths: { poison: () => true, setup: empty },
+    readOnlyNames: { poison: () => [PROBE_NAME], setup: empty },
     readOnlyPaths: { poison: () => [INHERITED_CWD], setup: empty }
   };
 }
@@ -177,6 +178,8 @@ function policyCases(adapter: "LocalSandbox" | "DockerSandbox"): Record<string, 
     dockerSocket: { poison: () => "host" },
     // The egress proxy's port filter: read only when `network: "egress"` is enforced, so a default policy never consults it.
     egressAllowedPorts: { poison: () => [1] },
+    // The egress proxy's decision callback: like the port filter, read only when `network: "egress"` is enforced.
+    egressDecisionSink: { poison: () => recorder("inherited egressDecisionSink") },
     egressAllowlist: { poison: () => ["ppoll.invalid"] },
     env: { poison: () => ({ PPOLL_POLICY_ENV: "inherited" }) },
     // Read when shell confinement is on (`confineShell: "auto"` confines on macOS; elsewhere it is inactive).
@@ -184,6 +187,7 @@ function policyCases(adapter: "LocalSandbox" | "DockerSandbox"): Record<string, 
     extraWritablePaths: { poison: () => ["/ppoll-inherited-writable"], setup: policy({ confineShell: "auto" }) },
     inheritEnv: { poison: () => true },
     kernelReadableProtectedPaths: { poison: () => [".ppoll-inherited-secret"], setup: policy({ confineShell: "auto" }) },
+    kernelReadableProtectedIdentities: { poison: () => ({ "/ppoll-inherited-directory": "1:1" }), setup: policy({ confineShell: "auto" }) },
     maxOutputBytes: { poison: () => 1 },
     network: { poison: () => "none" },
     outputEncoding: { poison: () => "cp437" },
@@ -838,6 +842,7 @@ const DOCKER_BEYOND_RUN: Record<DockerSandboxScenario, Record<string, FieldCase>
     forbiddenPaths: { poison: () => [PROBE_NAME] },
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { readOnlyPaths: [DOCKER_WRITE_TARGET] } } },
     protectIgnoredPaths: { poison: () => true },
+    readOnlyNames: { poison: () => [DOCKER_WRITE_TARGET] },
     readOnlyPaths: { poison: () => [DOCKER_WRITE_TARGET] }
   },
   staging: {
@@ -848,6 +853,7 @@ const DOCKER_BEYOND_RUN: Record<DockerSandboxScenario, Record<string, FieldCase>
     forbiddenPaths: { poison: () => [PROBE_NAME] },
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { readOnlyPaths: [PROBE_NAME] } } },
     protectIgnoredPaths: { poison: () => true },
+    readOnlyNames: { poison: () => [PROBE_NAME] },
     readOnlyPaths: { poison: () => [PROBE_NAME] }
   }
 };

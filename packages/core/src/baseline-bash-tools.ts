@@ -22,11 +22,12 @@ import { defineTool, ToolRegistry } from "./tools.js";
 import { createCorePersonalTools, FILE_READ_MAX_BYTES, type CorePersonalToolOptions } from "./personal-tools.js";
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { unifiedDiff } from "./unified-diff.js"; import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
-import { applyFileEdits, type FileEditRequest } from "./file-edit-apply.js";
+import { applyFileEdits, type FileEditRequest } from "./file-edit-apply.js"; import { sha256Hex } from "./file-write-replaced.js";
 import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
 import { filterPathsByGlob, ripgrepFileListArgs } from "./file-glob.js";
 import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js"; import { allowedGrepOutput, findStart, firstAllowed, posixGrepExitCode, protectedGrepOptions, PROTECTED_POSIX_GREP, protectedFindTests, ProtectedPathsSkipped, protectedRipgrepGlobs, searchPathArgument, searchPathFromRoot, unprotectedFindTests } from "./protected-search.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js"; import { withSearchText } from "./sandbox-request.js";
+import { detectScratchWriteRefusal } from "./scratch-write-refusal.js";
 import { createFetchUrlTool, type FetchUrlAllowOptions, type FetchUrlResolver } from "./fetch-url-tool.js";
 import { describedShellName } from "./shell-line-wrappers.js"; import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
@@ -241,7 +242,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         properties: {
           command: { type: "string", description: `The ${shellName} command line to run (evaluated by \`${shellName} ${bashCommandFlag}\`).` },
           cwd: { type: "string", description: "Working directory (default the sandbox root)." },
-          timeoutMs: { type: "number" },
+          timeoutMs: { type: "number", description: `Milliseconds before the command is stopped (${timeoutMs > 0 ? `default ${timeoutMs}` : "no limit by default"}). A typecheck, test suite or build in a large repository can take several minutes: give it 600000.` },
           stdin: { type: "string" }, ...(options.backgroundJobs === true ? SHELL_BACKGROUND_PROPERTIES : {}),
         },
         required: ["command"],
@@ -288,6 +289,8 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         // Environment honesty: a network-isolated sandbox returns only a resolver error, which reads
         // as transient — say out loud that this shell has no network and where the web routes live.
         const networkIsolation = detectShellNetworkIsolation(r);
+        // A refused write to /tmp is easy to miss when a later step of the line exits 0: say so, and where scratch goes.
+        const scratchWriteRefused = detectScratchWriteRefusal(r);
         // Nothing the command printed is lost: an over-budget stream is saved whole and shown as head + tail.
         const saving = { tool: "shell", ...spill, redactSecrets: context.redactToolResultSecrets === true };
         const stdout = await spillCommandOutput(context.sandbox, r.stdout, {
@@ -310,6 +313,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           stdout: stdout.text,
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
+          ...(scratchWriteRefused !== undefined ? { scratchWriteRefused } : {}),
           evidence: {
             commandLine: [shellExecutable, bashCommandFlag, command],
             stdoutPreview: truncate(r.stdout, 2_000),
@@ -415,11 +419,17 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         const printed = result.stdout.split("\n").filter((line) => line.length > 0).length;
         // Checked again here by resolved path, whatever the engine printed.
         const matches = left === undefined ? result.stdout : await allowedGrepOutput(result.stdout, request.mode ?? "content", searchPath, async (file) => skipped === undefined || await skipped.allows(file), result.truncated === true);
+        const matchCount = matches.split("\n").filter((line) => line.length > 0).length;
+        const exitCode = engine === "grep" && left !== undefined ? posixGrepExitCode(result.exitCode, printed >= Number(cap)) : result.exitCode;
+        // A searcher that failed (a bad pattern, a file it could not read) and shows nothing may have missed a match:
+        // say so, so the result never reads as a clean "nothing found". Matches printed before a failure still count.
+        const failed = exitCode !== 0 && matchCount === 0;
         return jsonRecord({
-          exitCode: engine === "grep" && left !== undefined ? posixGrepExitCode(result.exitCode, printed >= Number(cap)) : result.exitCode,
+          exitCode,
+          ...(failed ? { error: `The search failed or was incomplete (${engine} exit ${exitCode}), so finding nothing does not mean there is no match: ${truncate(result.stderr.trim() || "no error output", 500)}` } : {}),
           engine,
           matches: truncate(matches, maxOut),
-          matchCount: matches.split("\n").filter((line) => line.length > 0).length,
+          matchCount,
           truncated: printed >= Number(cap), ...skipped?.field(),
           ...notice,
           ...(wsl.skippedMounts.length > 0 ? { skippedMounts: wsl.skippedMounts, hint: wslMountSkipHint() } : {}),
@@ -582,7 +592,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
     }),
 
     defineTool({
-      name: "edit_file", mutating: true,
+      name: "edit_file", mutating: true, projectResultForModel: withoutEvidenceFields(["previousSha256"]), // for /undo
       description:
         "Replace selected text in a UTF-8 file, preserving the BOM and untouched line endings. " +
         "Pass one oldString/newString, or an `edits` array to apply several hunks in ONE call — the batch is " +
@@ -648,7 +658,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           if (options.editFormatter !== undefined) {
             context.signal?.throwIfAborted();
           }
-          await context.sandbox.writeFile(path, outcome.updated);
+          await context.sandbox.writeFile(path, outcome.updated); await rememberFileContent(context.sandbox, path, outcome.updated, content);
           let verification: JsonObject = { status: "unavailable", reason: "bounded_read_unavailable" };
           if (typeof context.sandbox.readFileBytes === "function") {
             const byteLength = Buffer.byteLength(outcome.updated, "utf8");
@@ -720,7 +730,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
             catch (error) { return { ok: false, path, editApplied: true, formatting, error: `final bytes unavailable: ${truncate(error instanceof Error ? error.message : String(error), 2000)}` }; }
           }
           // UI-G5: carry a real unified diff so the TUI renders a clean diff card (not a JSON blob).
-          const diff = unifiedDiff(path, content, finalContent, { editRanges: finalContent === outcome.updated ? outcome.editRanges ?? [] : [] });
+          if (finalContent !== outcome.updated) await rememberFileContent(context.sandbox, path, finalContent, outcome.updated); const diff = unifiedDiff(path, content, finalContent, { editRanges: finalContent === outcome.updated ? outcome.editRanges ?? [] : [] });
           const replacements = outcome.applied.reduce((total, edit) => total + edit.replacements, 0);
           const loose = outcome.applied.filter((edit) => edit.strictness !== "exact");
           return {
@@ -731,12 +741,12 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
             replacements,
             edits: outcome.applied.length,
             ...(editDiagnostics ? { editDiagnostics } : {}),
-            ...(loose.length > 0
-              ? { matchedLoosely: loose.map((edit) => `edit ${edit.index + 1} matched ignoring ${edit.strictness}`) as JsonValue }
-              : {}),
-            evidence: { path, replacements, ...(diff.length > 0 ? { diff } : {}) },
+            ...(loose.length > 0 ? { matchedLoosely: loose.map((edit) => `edit ${edit.index + 1} matched ignoring ${edit.strictness}`) as JsonValue } : {}),
+            // A no-op edit beside real ones is dropped instead of failing the batch; tell the model which.
+            ...(outcome.skipped !== undefined ? { skippedEdits: outcome.skipped.map((index) => `edit ${index + 1} skipped: oldString and newString are identical`) } : {}),
+            evidence: { path, replacements, ...(diff.length > 0 ? { diff } : {}), previousSha256: sha256Hex(content) },
           };
-        });
+        }, context.signal);
       },
     }),
   ];
@@ -780,7 +790,7 @@ async function applyMultiFilePatch(input: JsonObject, context: ToolExecutionCont
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > 32 || Object.keys(input).some((key) => key !== "operations")) return { ok: false, error: "Use only 1..32 operations" };
   const keyed = await Promise.all(raw.map(async (value) => { if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected operation object"); const op = value as JsonObject, path = reqString(op, "path"); return { op, path, key: await fileMutationKey(context.sandbox, path) }; }));
   const keys = [...new Set(keyed.map(({ key }) => key))].sort();
-  const lock = (i: number, run: () => Promise<JsonValue>): Promise<JsonValue> => i === keys.length ? run() : withFileMutationLock(keys[i]!, () => lock(i + 1, run));
+  const lock = (i: number, run: () => Promise<JsonValue>): Promise<JsonValue> => i === keys.length ? run() : withFileMutationLock(keys[i]!, () => lock(i + 1, run), context.signal);
   return lock(0, async (): Promise<JsonValue> => {
     const overlay = new Map<string, { path: string; content: string }>();
     const snapshots = new Map<string, { path: string; existed: boolean; content?: string }>();
@@ -809,7 +819,7 @@ async function applyMultiFilePatch(input: JsonObject, context: ToolExecutionCont
         overlay.set(key, { path: overlay.get(key)?.path ?? path, content });
       }
       phase = "apply";
-      for (const [key, { path, content }] of overlay) { failedPath = path; context.signal?.throwIfAborted(); await context.sandbox.writeFile(path, content); committed.push(key); }
+      for (const [key, { path, content }] of overlay) { failedPath = path; context.signal?.throwIfAborted(); await context.sandbox.writeFile(path, content); await rememberFileContent(context.sandbox, path, content, snapshots.get(key)?.content); committed.push(key); }
       return { ok: true, committed: committed.map((key) => overlay.get(key)!.path), atomic: true };
     } catch (error) {
       if (phase !== "apply" || committed.length === 0) {
@@ -897,6 +907,9 @@ function missingEditStringsMessage(missing: string): string {
     "If you already sent `edits` and got this error, stop retrying and report that no edit was made."
   );
 }
+
+// Imported last so that no line above it moves (the docs cite this file by line number).
+import { rememberFileContent } from "./file-last-seen.js";
 
 // Declared last so the lines above keep their numbers (docs cite them).
 /**

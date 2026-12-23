@@ -37,6 +37,7 @@
  * rather than one string per token — the vocabulary of a memory log is far smaller than its length.
  */
 
+import { cutEnd } from "./cut-end.js";
 import type { MemoryEntityKind } from "./types.js";
 
 /**
@@ -86,7 +87,7 @@ export interface MemoryEntityResolver {
 export function resolutionTokens(text: string): string[] {
   const tokens: string[] = [];
   for (const raw of text.toLowerCase().split(/\s+/)) {
-    const token = raw.replace(/^[^a-z0-9_./:-]+/, "").replace(/[^a-z0-9_./:-]+$/, "");
+    const token = cutEnd(raw.replace(/^[^a-z0-9_./:-]+/, ""), /[^a-z0-9_./:-]/);
     if (token.length > 0) {
       tokens.push(token);
     }
@@ -209,16 +210,10 @@ export function createMemoryEntityResolver(): MemoryEntityResolver {
         return [];
       }
       const found: ResolvedMention[] = [];
-      // Iterate the retained sources in indexing order rather than the candidate set's, so the result
-      // does not depend on Set iteration order of an index built in a different sequence.
-      const candidates = tokenSources.get(head);
-      if (candidates === undefined) {
-        return [];
-      }
-      for (const [sourceId, tokens] of sourceTokens) {
-        if (!candidates.has(sourceId)) {
-          continue;
-        }
+      // Only the sources that hold the head token, in indexing order: `indexSource` adds each source once, to
+      // every set and to `sourceTokens` in the same step, and nothing removes one, so a set keeps that order.
+      for (const sourceId of tokenSources.get(head) ?? []) {
+        const tokens = sourceTokens.get(sourceId) ?? [];
         for (let at = 0; at < tokens.length; at += 1) {
           if (matchesAt(tokens, needle, at)) {
             found.push({ lexeme, sourceId, at });

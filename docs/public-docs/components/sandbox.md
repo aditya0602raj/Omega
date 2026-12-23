@@ -95,14 +95,14 @@ A sandbox is configured by one policy object. `SandboxPolicy` is the part an age
 | --- | --- | --- |
 | [`SandboxPolicy`](sandbox-options.md#sandboxpolicy) | Mode, root, environment, command lists, timeout, output cap, container image and network | 14 |
 | [`LocalSandboxPolicy`](sandbox-options.md#localsandboxpolicy) | `SandboxPolicy` plus protected paths, command approval, kernel confinement and temp directory | 22 |
-| [`SandboxAntiLeakPolicy`](sandbox-options.md#sandboxantileakpolicy) | The `antiLeak` field: paths and names the sandbox cannot touch (`forbiddenPaths`, `forbiddenNames`), paths the sandbox cannot write to (`readOnlyPaths`), forbidden command tokens (`forbiddenCommandTokens`) | 7 |
+| [`SandboxAntiLeakPolicy`](sandbox-options.md#sandboxantileakpolicy) | The `antiLeak` field: paths and names the sandbox cannot touch (`forbiddenPaths`, `forbiddenNames`), paths and names the sandbox cannot write to (`readOnlyPaths`, `readOnlyNames`), forbidden command tokens (`forbiddenCommandTokens`) | 7 |
 | [`OmegaWorkerCommandApprovalPolicy`](sandbox-options.md#omegaworkercommandapprovalpolicy) | The `commandApproval` field: deny, approval and allow rules on top of the risk grade `classifyOmegaCommandRisk` gives; `createOmegaWorkerCommandApproval` returns the same decision without running anything | 5 |
 | [`DockerSandboxPolicy`](sandbox-options.md#dockersandboxpolicy) | `LocalSandboxPolicy` plus the Docker CLI to trust, and memory and CPU limits | 25 |
 | [Harness provider options](sandbox-options.md#harness-sandbox-options) | `HarnessOsSandboxOptions`, `SandboxExecInput` and `ContainerSandboxOptions` for the governed runtime's providers | 27 |
 
 <details><summary>Source</summary>
 
-`LocalSandbox` grades each line with `createOmegaWorkerCommandApproval` (`packages/core/src/sandbox.ts:1861`), which applies the policy to the grade from `classifyOmegaCommandRisk` (`packages/core/src/worker-command-approval.ts:396`, `packages/core/src/worker-command-approval.ts:619-627`).
+`LocalSandbox` grades each line with `createOmegaWorkerCommandApproval` (`packages/core/src/sandbox.ts:1920`), which applies the policy to the grade from `classifyOmegaCommandRisk` (`packages/core/src/worker-command-approval.ts:396`, `packages/core/src/worker-command-approval.ts:619-627`).
 
 </details>
 
@@ -163,7 +163,7 @@ The sandbox is not the approval gate. [Approvals](approvals-and-hitl.md) decide 
 
 <details><summary>Source</summary>
 
-`OmegaRuntime` builds the sandbox with `sandboxFactory`, or with `createSandbox(agent.sandbox)` when there is none (`packages/core/src/runtime.ts:2397-2401`, `packages/core/src/runtime.ts:1746-1750`). A tool's thrown error becomes a failed result (`packages/core/src/types.ts:2144-2148`).
+`OmegaRuntime` builds the sandbox with `sandboxFactory`, or with `createSandbox(agent.sandbox)` when there is none (`packages/core/src/runtime.ts:2397-2401`, `packages/core/src/runtime.ts:1746-1750`). A tool's thrown error becomes a failed result (`packages/core/src/types.ts:2150-2154`).
 
 </details>
 
@@ -244,7 +244,7 @@ The read reached the `LocalSandbox`, so its root and protected paths still appli
 
 <details><summary>Source</summary>
 
-The interface (`packages/core/src/types.ts:2452-2531`). Which members each class implements (`packages/core/src/sandbox.ts:639-667`, `packages/core/src/sandbox.ts:1031`, `packages/core/src/sandbox.ts:1468-1757`, `packages/core/src/sandbox.ts:2707-2789`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9950-9976`).
+The interface (`packages/core/src/types.ts:2458-2537`). Which members each class implements (`packages/core/src/sandbox.ts:645-673`, `packages/core/src/sandbox.ts:1084`, `packages/core/src/sandbox.ts:1527-1816`, `packages/core/src/sandbox.ts:2776-2858`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9969-9995`).
 
 </details>
 
@@ -290,7 +290,7 @@ file: buy milk
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6598-6628`); `NoopSandbox` (`packages/core/src/sandbox.ts:635-667`); the `mode` values (`packages/core/src/types.ts:1350-1357`); the `agent()` default (`packages/core/src/framework.ts:7668`).
+`createSandbox` (`packages/core/src/sandbox.ts:6667-6697`); `NoopSandbox` (`packages/core/src/sandbox.ts:641-673`); the `mode` values (`packages/core/src/types.ts:1356-1363`); the `agent()` default (`packages/core/src/framework.ts:7668`).
 
 </details>
 
@@ -339,7 +339,7 @@ The report carries `writableRoots`, the kernel rules when they apply, a `reason`
 
 <details><summary>Source</summary>
 
-The contract is the module header of `packages/core/src/sandbox.ts:1-58`. The report type is `SandboxConfinementReport` (`packages/core/src/sandbox-shell-confinement.ts:347-394`), and `LocalSandbox.describeConfinement` builds it from the resolved confinement (`packages/core/src/sandbox.ts:820-835`).
+The contract is the module header of `packages/core/src/sandbox.ts:1-58`. The report type is `SandboxConfinementReport` (`packages/core/src/sandbox-shell-confinement.ts:347-394`), and `LocalSandbox.describeConfinement` builds it from the resolved confinement (`packages/core/src/sandbox.ts:826-841`).
 
 </details>
 
@@ -414,7 +414,7 @@ The guard reads names. It cannot see a name that another program builds at run t
 
 <details><summary>Source</summary>
 
-What the guard walks, the wrappers it looks through and what it returns as unresolved (`packages/core/src/shell-line-guard.ts:1-35`). `LocalSandbox` runs it inside the same preflight as `run` (`packages/core/src/sandbox.ts:1042-1107`). The `shell` tool's `-lc` flag (`packages/core/src/baseline-bash-tools.ts:215`).
+What the guard walks, the wrappers it looks through and what it returns as unresolved (`packages/core/src/shell-line-guard.ts:1-35`). `LocalSandbox` runs it inside the same preflight as `run` (`packages/core/src/sandbox.ts:1095-1160`). The `shell` tool's `-lc` flag (`packages/core/src/baseline-bash-tools.ts:216`).
 
 </details>
 
@@ -496,7 +496,7 @@ Asserted by the core seatbelt tests, which run on macOS and are skipped on other
 
 <details><summary>Source</summary>
 
-The classes and why each exists (`packages/core/src/sandbox-kernel-rules.ts:1-28`, `packages/core/src/sandbox-kernel-rules.ts:56-89`). The rules are derived, not hard-coded (`packages/core/src/sandbox-kernel-rules.ts:204-291`), and secrets deny `file-read-data`, not metadata (`packages/core/src/sandbox-seatbelt-profile.ts:35-42`). The measured rows are asserted in `packages/core/src/sandbox-seatbelt-profile.test.ts:275-291`, `packages/core/src/sandbox-seatbelt-profile.test.ts:332-366`, `packages/core/src/sandbox-seatbelt-profile.test.ts:377-405` and `packages/core/src/sandbox-kernel-rules.test.ts:196-205`, the `.env` rows from `packages/core/src/sandbox-kernel-toolchain-config.test.ts:116-145`. The read-only class: `packages/core/src/sandbox-kernel-rules.ts:227-236`.
+The classes and why each exists (`packages/core/src/sandbox-kernel-rules.ts:1-28`, `packages/core/src/sandbox-kernel-rules.ts:56-89`). The rules are derived, not hard-coded (`packages/core/src/sandbox-kernel-rules.ts:205-292`), and secrets deny `file-read-data`, not metadata (`packages/core/src/sandbox-seatbelt-profile.ts:35-42`). The measured rows are asserted in `packages/core/src/sandbox-seatbelt-profile.test.ts:275-291`, `packages/core/src/sandbox-seatbelt-profile.test.ts:332-366`, `packages/core/src/sandbox-seatbelt-profile.test.ts:377-405` and `packages/core/src/sandbox-kernel-rules.test.ts:196-205`, the `.env` rows from `packages/core/src/sandbox-kernel-toolchain-config.test.ts:116-145`. The read-only class: `packages/core/src/sandbox-kernel-rules.ts:228-237`.
 
 </details>
 
@@ -537,7 +537,7 @@ The container runtime must share `root` with its VM, or the first command throws
 
 <details><summary>Source</summary>
 
-The container flags (`packages/core/src/sandbox.ts:2330-2378`); the network and environment projection (`packages/core/src/sandbox.ts:7046-7075`); the command checks in `run` (`packages/core/src/sandbox.ts:2276-2296`), with the shell-line guard for the denylist (`packages/core/src/sandbox.ts:6686-6797`); the file operations (`packages/core/src/sandbox.ts:2711-2734`, `packages/core/src/sandbox.ts:2971-2986`).
+The container flags (`packages/core/src/sandbox.ts:2399-2447`); the network and environment projection (`packages/core/src/sandbox.ts:7115-7144`); the command checks in `run` (`packages/core/src/sandbox.ts:2345-2365`), with the shell-line guard for the denylist (`packages/core/src/sandbox.ts:6755-6866`); the file operations (`packages/core/src/sandbox.ts:2780-2803`, `packages/core/src/sandbox.ts:3040-3055`).
 
 </details>
 
@@ -586,7 +586,7 @@ On native Linux Docker both lines should read `the container sees root`; the cap
 
 <details><summary>Source</summary>
 
-The check runs after `docker create` and before the container starts (`packages/core/src/sandbox.ts:2507-2519`, `packages/core/src/sandbox.ts:2611-2682`). The probe and its error (`packages/core/src/sandbox-docker-preflight.ts:134-170`, `packages/core/src/sandbox-docker-preflight.ts:173-182`).
+The check runs after `docker create` and before the container starts (`packages/core/src/sandbox.ts:2576-2588`, `packages/core/src/sandbox.ts:2680-2751`). The probe and its error (`packages/core/src/sandbox-docker-preflight.ts:134-170`, `packages/core/src/sandbox-docker-preflight.ts:173-182`).
 
 </details>
 
@@ -679,7 +679,7 @@ LangChain's shell tool takes an execution policy, and Deep Agents runs code thro
 
 <details><summary>Source</summary>
 
-Kernel shell-write confinement checks Linux Landlock and macOS Seatbelt (`packages/core/src/sandbox-shell-confinement.ts:447-498`); `LocalSandbox` spawns each command with only a working directory and an environment, no resource limit (`packages/core/src/sandbox.ts:6353-6358`); the container flags are listed under [DockerSandbox](#dockersandbox).
+Kernel shell-write confinement checks Linux Landlock and macOS Seatbelt (`packages/core/src/sandbox-shell-confinement.ts:447-498`); `LocalSandbox` spawns each command with only a working directory and an environment, no resource limit (`packages/core/src/sandbox.ts:6422-6427`); the container flags are listed under [DockerSandbox](#dockersandbox).
 
 </details>
 
@@ -701,13 +701,14 @@ A refusal is thrown inside the tool body, so the call returns `ok: false` with t
 | A `git` subcommand that writes a protected `.git` | `Sandbox command is denied by policy: git (git <subcommand> writes .git, which this sandbox protects)`, before it runs. A command aimed at another repository (`git -C <dir>` or `cd <dir> && git …` where `<dir>` has its own `.git`, `--git-dir` or `GIT_DIR` elsewhere, `git init <dir>`) is not refused |
 | `confineShell: "required"` with no mechanism | `Sandbox shell confinement is required but unavailable, so the command was refused: <reason>` |
 | A line the guard cannot resolve | No refusal: `run` spawns it; `inspectCommand` lists it in `unresolved` |
+| A line too long, or nested too deeply, to check to its end | Refused before it runs. Save it as a script file and run that file, or split the line. The chat asks you about such a line instead, unless a managed policy or a deny rule for commands is set |
 | A kernel rule inside the running command | The command's own error, such as `Operation not permitted`, and a non-zero exit code |
 | A command that runs too long | A result with `timedOut: true` |
 | `mode: "none"` | `Sandbox execution is disabled for this agent.` |
 
 <details><summary>Source</summary>
 
-The messages are thrown in `packages/core/src/sandbox.ts:1759-1800`, `packages/core/src/sandbox.ts:1816-1844`, `packages/core/src/sandbox.ts:1871-1885`, `packages/core/src/sandbox.ts:7155-7223`, `packages/core/src/sandbox.ts:6779-6793` and `packages/core/src/sandbox-shell-confinement.ts:823-830`. A `git` subcommand that writes a protected `.git` is refused at `packages/core/src/shell-line-git.ts:61-72`, by the list in `packages/core/src/shell-line-git-writes.ts:82-116`; the repository it targets is decided in `packages/core/src/shell-line-git-writes.ts:118-192`.
+The messages are thrown in `packages/core/src/sandbox.ts:1818-1859`, `packages/core/src/sandbox.ts:1875-1903`, `packages/core/src/sandbox.ts:1930-1944`, `packages/core/src/sandbox.ts:7224-7292`, `packages/core/src/sandbox.ts:6848-6862` and `packages/core/src/sandbox-shell-confinement.ts:823-830`. A `git` subcommand that writes a protected `.git` is refused at `packages/core/src/shell-line-git.ts:61-72`, by the list in `packages/core/src/shell-line-git-writes.ts:82-116`; the repository it targets is decided in `packages/core/src/shell-line-git-writes.ts:118-192`.
 
 </details>
 

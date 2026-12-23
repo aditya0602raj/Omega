@@ -179,6 +179,15 @@ describe("TranscriptPager (Ctrl-T overlay)", () => {
     expect(lastFrame() ?? "").toContain("ERROR");
   });
 
+  it("a search typed in one read, with a corrected typo and its Enter, finds the match", async () => {
+    const source = sourceOf([msg("assistant", ["needle one", "filler", "needle two"].join("\n"))]);
+    const { lastFrame, stdin } = render(
+      <TranscriptPager theme={defaultTuiTheme} source={source} raw={true} rows={5} onClose={noop} onToggleRaw={noop} />
+    );
+    stdin.write("/needlx\x7fe\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("2 matches · 1/2"));
+  });
+
   it("e selects the user entry under the cursor", async () => {
     const onEdit = vi.fn();
     const source = sourceOf([msg("user", "fix this"), msg("assistant", "done")]);

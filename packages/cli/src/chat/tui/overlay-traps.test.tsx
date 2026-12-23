@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
@@ -17,6 +18,7 @@ import type { PermissionStore } from "@omega/core";
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
   detectReusableLogins: () => [],
+  detectReusableLoginEntries: () => [],
 }));
 
 const { render, cleanup } = createTrackedInkRenderer();
@@ -94,10 +96,12 @@ describe("process panel (/ps)", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/ps");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("refactor lane"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("◇ running work"));
+    expect(lastFrame() ?? "").toContain("refactor lane");
 
     stdin.write("\x03");
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("refactor lane"));
+    // The background tray under the composer keeps naming the running task, so look for the panel itself.
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("◇ running work"));
     expect(cancelBackgroundTask).not.toHaveBeenCalled();
   });
 
@@ -143,6 +147,7 @@ describe("MCP elicitation forms", () => {
     await settleMount();
     stdin.write("\t");
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("press Tab to answer"));
+    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 100)); // the form can be read first
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain('MCP server "beta"'));
     // The second form starts DISARMED again (fresh state, not the first form's).
@@ -150,6 +155,7 @@ describe("MCP elicitation forms", () => {
     await settleMount();
     stdin.write("\t");
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("press Tab to answer"));
+    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 100)); // the form can be read first
     stdin.write("\r");
     await vi.waitFor(() => expect(results.map(([server, r]) => [server, r.action])).toEqual([["alpha", "accept"], ["beta", "accept"]]));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));

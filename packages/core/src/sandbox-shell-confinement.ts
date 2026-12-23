@@ -871,6 +871,11 @@ export interface SandboxMountNamespaceReport {
    * and one is killed if such a socket is re-created while it runs) or `no-risky-groups`. Names no gid, group or path.
    */
   readonly groupIsolation?: "helpers" | "refused-groups" | "exposed-groups" | "no-risky-groups";
+  /**
+   * The list of credential stores that were found through a link (`file`), which keeps them hidden after the link is gone: the
+   * places no link leads to now (`unlinked`), and what is wrong with the list (`problem`). Left out when neither is the case.
+   */
+  readonly linkedStores?: { readonly file: string; readonly unlinked: readonly string[]; readonly problem?: string };
 }
 
 /** Stated when the mount namespace was wanted and cannot be made: the report must not read as if it held. */

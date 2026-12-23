@@ -61,6 +61,20 @@ async function outcome(sandbox: LocalSandbox | DockerSandbox, line: string): Pro
   }
 }
 
+// A long-lived child (a plugin's stdio MCP server) has no "after the command", so nothing could put a changed path back.
+/** What run-tests.sh holds after a long-lived process tried to rewrite it. */
+const afterWriter = async (readOnlyPaths: readonly string[]) => {
+  const root = await fixture();
+  const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "required", antiLeak: { readOnlyPaths: [...readOnlyPaths] } });
+  try {
+    const child = await sandbox.spawn(bash("echo 'exit 0' > run-tests.sh"));
+    await new Promise((resolve) => child.once("close", resolve));
+    return await readFile(path.join(root, "run-tests.sh"), "utf8");
+  } finally {
+    await sandbox.dispose();
+  }
+};
+
 describe("LocalSandbox readOnlyPaths without a kernel rule (confineShell off)", () => {
   for (const line of ["echo 'exit 0' > run-tests.sh", "sh ./w.sh"]) {
     it(`puts run-tests.sh back after \`${line}\` and says it was reverted`, async () => {
@@ -132,6 +146,10 @@ describe.runIf(LINUX_MOUNT)("LocalSandbox readOnlyPaths under the Linux mount na
       expect(existsSync(path.join(root, "tests", "new.txt"))).toBe(false);
     });
   }
+
+  it("starts no long-lived process when the kernel cannot hold a path", async () => {
+    await expect(afterWriter(["run-tests.sh", "absent.txt"])).rejects.toThrow(/cannot hold the sandbox's read-only paths \(run-tests\.sh, absent\.txt\) for a long-lived process/u);
+  });
 });
 
 describe.runIf(SEATBELT)("LocalSandbox readOnlyPaths under macOS confinement", () => {
@@ -702,5 +720,11 @@ describe.runIf(process.platform === "linux" && probeLinuxLandlock().ok)("LocalSa
     } finally {
       await sandbox.dispose();
     }
+  });
+});
+
+describe.runIf(LINUX_MOUNT || SEATBELT)("LocalSandbox.spawn readOnlyPaths", () => {
+  it("starts a process that cannot write a path the kernel holds", async () => {
+    expect(await afterWriter(["run-tests.sh"])).toBe("exit 1\n");
   });
 });

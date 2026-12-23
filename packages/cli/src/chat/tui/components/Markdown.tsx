@@ -1,7 +1,7 @@
 import { Box, Text, useStdout } from "ink";
 import { Fragment, memo, type ReactNode } from "react";
 import type { WithTheme } from "../types.js";
-import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, splitPictures } from "../markdown-format.js";
+import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, BOX_DRAWING_RE, codeBlockWidth, codeLinesWrap, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, splitPictures } from "../markdown-format.js";
 import { guessLanguage, highlightLines, type SyntaxKind, type SyntaxToken } from "../syntax-highlight.js";
 import { splitInlineMath, parseBlockMathAt, hasInlineMath } from "../math-format.js";
 import { bidiLtrText, bidiVisualText } from "../bidi.js";
@@ -203,7 +203,6 @@ function DiffLine({ theme, line, gutterWidth }: WithTheme & { readonly line: { t
 
 const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.*)$/;
 const QUOTE_RE = /^\s*>\s?(.*)$/;
-const BOX_DRAWING_RE = /[─-▟]/u;
 
 /**
  * Pragmatic markdown → Ink. Each block renders on its own row inside a column Box.
@@ -218,7 +217,7 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
   const { stdout } = useStdout();
   // Width for responsive tables (W2-14). Floor of 20 keeps degenerate widths renderable.
   const cols = Math.max(20, columns ?? stdout?.columns ?? 80);
-  const blockWidth = Math.max(24, cols - 2);
+  const blockWidth = codeBlockWidth(cols);
   // The live block passes the terminal width and indents by 2, so a picture leaves 2 cells too.
   const pictureWidth = Math.max(1, (columns ?? stdout?.columns ?? 80) - 2);
   // W2-14: a whole-message ```md wrapper renders as markdown, not one giant code block.
@@ -275,9 +274,9 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
               // Keep ASCII/Unicode box-drawing diagrams unwrapped so diagrams never tear across rows;
               // wrap real code lines so long signatures are never silently chopped off with `…`.
               (() => {
-                const isDiagram = body.some((l) => BOX_DRAWING_RE.test(l));
+                const wrap = codeLinesWrap(lang, body);
                 const hl = highlightLines(body, guessLanguage(lang));
-                return body.map((_l, j) => <CodeLine key={j} theme={theme} tokens={hl[j] ?? []} wrap={!isDiagram} />);
+                return body.map((_l, j) => <CodeLine key={j} theme={theme} tokens={hl[j] ?? []} wrap={wrap} />);
               })()
             )
           ) : (

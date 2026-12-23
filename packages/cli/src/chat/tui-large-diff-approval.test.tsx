@@ -3,6 +3,7 @@ import { render } from "ink-testing-library";
 import { describe, expect, it, vi } from "vitest";
 import { writeApprovalPreview } from "./approval-edit-preview.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
+import { ownPromptTime } from "./tui/prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "./tui/theme.js";
 import type { TuiApprovalRequest } from "./tui/types.js";
 
@@ -88,9 +89,7 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
       [200, "2", "session"],
     ] as const) {
       it(`refuses early approval and unlocks ${expectedDecision} after full paging for ${lines}-line file at ${cols}x${rows}`, async () => {
-        const nowSpy = vi.spyOn(Date, "now");
-        const t0 = 1_700_000_000_000;
-        nowSpy.mockReturnValue(t0);
+        ownPromptTime();
         const onDecide = vi.fn();
         const card = makeWriteCard(lines);
         const view = render(
@@ -104,7 +103,7 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
         );
         try {
           await pause();
-          nowSpy.mockReturnValue(t0 + 2_000);
+          vi.advanceTimersByTime(2_000);
           const lastMarker = `VALUE_${String(lines).padStart(3, "0")}`;
           const initiallyVisible = (view.lastFrame() ?? "").includes(lastMarker);
           if (!initiallyVisible) {
@@ -119,16 +118,14 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
           expect(onDecide).toHaveBeenCalledWith(expectedDecision);
         } finally {
           view.unmount();
-          nowSpy.mockRestore();
+          vi.useRealTimers();
         }
       }, 30_000);
     }
   }
 
   it("pages a 100-line rewrite to its added lines and unlocks approval only after full review", async () => {
-    const nowSpy = vi.spyOn(Date, "now");
-    const t0 = 1_700_000_000_000;
-    nowSpy.mockReturnValue(t0);
+    ownPromptTime();
     const onDecide = vi.fn();
     const oldBody = `${Array.from({ length: 100 }, (_, i) => `OLD_${String(i + 1).padStart(3, "0")} = ${i + 1}`).join("\n")}\n`;
     const card = makeWriteCard(100, "rewrite100.py", oldBody);
@@ -143,7 +140,7 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
     );
     try {
       await pause();
-      nowSpy.mockReturnValue(t0 + 2_000);
+      vi.advanceTimersByTime(2_000);
       view.stdin.write("1");
       await shows(view, REFUSED);
       expect(onDecide).not.toHaveBeenCalled();
@@ -154,12 +151,12 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
       expect(onDecide).toHaveBeenCalledWith("once");
     } finally {
       view.unmount();
-      nowSpy.mockRestore();
+      vi.useRealTimers();
     }
   }, 30_000);
 
   it("skips no page of the full view when keys come faster than it is drawn", async () => {
-    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    ownPromptTime();
     const onDecide = vi.fn();
     const view = render(
       <ApprovalOverlay
@@ -177,7 +174,7 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
     };
     try {
       await pause();
-      nowSpy.mockReturnValue(1_700_000_002_000);
+      vi.advanceTimersByTime(2_000);
       view.stdin.write("v");
       view.stdin.write(" "); // before the first page is drawn
       await vi.waitFor(() => expect(firstLine(view)).toBe(1), WAIT);
@@ -202,7 +199,7 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
       await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("once"), WAIT);
     } finally {
       view.unmount();
-      nowSpy.mockRestore();
+      vi.useRealTimers();
     }
   }, 60_000);
 });

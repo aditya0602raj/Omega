@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { closeSync, mkdtempSync, openSync, rmSync } from "node:fs";
+import { devNull, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -10,8 +10,8 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A real `omega chat` process that reads `input` from a pipe, with a limit of 1,000 bytes a line. */
-function chat(input: string, ...flags: string[]) {
+/** A real `omega chat` process that reads `input` from a pipe or a descriptor, with a limit of 1,000 bytes a line. */
+function chat(input: string | number, ...flags: string[]) {
   const dir = mkdtempSync(path.join(tmpdir(), "omega-piped-limit-"));
   dirs.push(dir);
   return spawnSync(
@@ -19,7 +19,7 @@ function chat(input: string, ...flags: string[]) {
     [CLI, "chat", "--workspace", dir, "--trust-directory", "trusted", ...flags],
     {
       cwd: dir,
-      input,
+      ...(typeof input === "number" ? { stdio: [input, "pipe", "pipe"] as const } : { input }),
       encoding: "utf8",
       env: {
         PATH: process.env["PATH"],
@@ -79,4 +79,22 @@ describe("piped chat input with a line over the size limit", () => {
     expect(result.stderr).not.toContain("input");
     expect(result.status).toBe(0);
   }, 60_000);
+});
+
+describe("chat input that is not open for reading, as nohup leaves it at a terminal", () => {
+  it.each([["--json"], ["--classic"]])(
+    "is an empty input: no error, and exit 0 (%s)",
+    (flag) => {
+      const writeOnly = openSync(devNull, "w");
+      try {
+        const result = chat(writeOnly, "--backend", "echo", flag);
+        expect(result.stderr).not.toContain("stopped reading its input");
+        expect(result.stdout).not.toContain("OMEGA_INPUT_UNREADABLE");
+        expect(result.status).toBe(0);
+      } finally {
+        closeSync(writeOnly);
+      }
+    },
+    60_000,
+  );
 });

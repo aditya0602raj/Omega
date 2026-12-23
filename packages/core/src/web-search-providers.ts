@@ -673,7 +673,7 @@ export const DEFAULT_SEARCH_PROVIDER_ID = "brave" as const;
  * `OMEGA_SEARCH_PROVIDER` names one: the first whose key is set is used. Google and SearXNG are not
  * listed, so they are used only when named.
  */
-export const SEARCH_PROVIDER_AUTO_ORDER = ["parallel", "brave", "tavily", "exa", "firecrawl", "you", "context", "perplexity", "serper", "serpapi"] as const;
+export const SEARCH_PROVIDER_AUTO_ORDER = ["parallel", "brave", "tavily", "exa", "firecrawl", "you", "perplexity", "serper", "serpapi", "context"] as const;
 
 /** The web search provider entry with this id, or `undefined`. */
 export function searchProviderById(id: string): SearchProviderEntry | undefined {

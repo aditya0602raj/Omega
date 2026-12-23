@@ -23,6 +23,7 @@ import {
   type ModelRegistry
 } from "@omega/core";
 import { RedactedSecret } from "../connect/redacted-secret.js";
+import { detectReusableLoginEntries, reusableLoginLabel } from "../chat/reusable-login.js";
 import { OmegaProviderStore } from "./provider-store.js";
 import { describeAccount, type ProviderAccount, type ProviderSecretMaterial } from "./account.js";
 import { boundApiKeyForLiveCheck, resolveModelSelection } from "./resolve-selection.js";
@@ -42,8 +43,10 @@ export interface ProvidersCommandIo {
   readonly cacheDir?: string;
   /** Injected for tests; defaults to reading stdin to EOF. */
   readonly readStdin?: () => Promise<string>;
-  /** Interactive masked input for commands such as `rotate`. */
-  readonly prompt?: (question: string, options?: { readonly masked?: boolean }) => Promise<string>;
+  /** Override TTY detection for `--key-stdin` interactive masked prompting. */
+  readonly isTty?: boolean;
+  /** Interactive masked input for commands such as `rotate` and `--key-stdin` on a TTY. */
+  readonly prompt?: (question: string, opts?: { readonly masked?: boolean }) => Promise<string>;
   /** Injected network seam for credential verification. */
   readonly fetch?: typeof fetch;
 }
@@ -72,7 +75,7 @@ const PROVIDERS_USAGE = [
   "  capabilities  show a provider's resolved capabilities (alias: caps)",
   "  check         resolve a model reference to its key (add --live to check the key with the vendor)",
   "",
-  "  (`omega providers` is the same command. discover <id> lists a custom provider's /models into ~/.omega/models.json.)",
+  "  (`omega providers` is the same command. discover <id> lists a custom provider's /models into ~/.omega/models.json; confirm <id> --base-url <address> puts a provider of this project's file in use.)",
   ""
 ].join("\n");
 
@@ -166,7 +169,19 @@ async function listAccounts(input: {
     return 0;
   }
   if (view.accounts.length === 0 && environment.length === 0) {
-    input.write("No provider accounts configured. Add one: omega provider add <provider> --key-stdin"); for (const line of customProvidersListLines({ env: input.env as NodeJS.ProcessEnv })) input.write(line);
+    input.write("No provider accounts configured. Add one: omega provider add <provider> --key-stdin");
+    const env = input.env as NodeJS.ProcessEnv;
+    const home = env.HOME?.trim() || env.USERPROFILE?.trim();
+    const detected = detectReusableLoginEntries({
+      ...(home ? { home } : {}),
+      ...(env.CODEX_HOME?.trim() ? { codexHome: env.CODEX_HOME.trim() } : {}),
+      ...(env.CLAUDE_CONFIG_DIR?.trim() ? { claudeConfigDir: env.CLAUDE_CONFIG_DIR.trim() } : {}),
+      env
+    }).filter((entry) => entry.source === "file");
+    if (detected.length > 0) {
+      input.write(`  found, not used yet: ${detected.map((entry) => reusableLoginLabel(entry.vendor)).join(", ")}`);
+    }
+    for (const line of customProvidersListLines({ env })) input.write(line);
     return 0;
   }
   if (view.accounts.length > 0) {
@@ -286,7 +301,24 @@ async function addAccount(input: {
     const inline = valueAfter(input.args, "--key");
     let raw: string | undefined;
     if (input.args.includes("--key-stdin")) {
-      raw = (await (input.io.readStdin ?? readAllStdin)()).trim();
+      if (input.io.readStdin !== undefined) {
+        raw = (await input.io.readStdin()).trim();
+      } else if (input.io.prompt !== undefined || (input.io.isTty ?? Boolean(process.stdin.isTTY))) {
+        const { readLine, closeInteractivePrompt, PromptInterruptedError } = await import("../auth-command.js");
+        try {
+          raw = (await (input.io.prompt ?? readLine)("Paste API key (input hidden): ", { masked: true })).trim();
+        } catch (error) {
+          if (error instanceof PromptInterruptedError) {
+            input.warn("Cancelled; nothing stored.");
+            return error.signal === "SIGINT" ? 130 : 1;
+          }
+          throw error;
+        } finally {
+          if (input.io.prompt === undefined) closeInteractivePrompt();
+        }
+      } else {
+        raw = (await readAllStdin()).trim();
+      }
     } else if (inline !== undefined) {
       // Not removed — scripts exist — but argv is visible in `ps` and in shell history.
       input.warn(

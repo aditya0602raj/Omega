@@ -2222,7 +2222,7 @@ Fields: `image`, `binaryPath`, `memory`, `cpus`, `pidsLimit`, `namePrefix`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `DockerSandbox(policy)`.
 
-Fields: `image (from SandboxPolicy)`, `root (from SandboxPolicy)`, `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `network (from SandboxPolicy)`, `dockerNetwork (from SandboxPolicy)`, `dockerSocket (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `outputEncoding (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `trustedCommandLines (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `unattended (from SandboxAttendancePolicy)`, `antiLeak (from LocalSandboxPolicy)`, `egressAllowedPorts (from LocalSandboxPolicy)`, `commandApproval (from LocalSandboxPolicy)`, `commandApprover (from LocalSandboxPolicy)`, `confineShell (from LocalSandboxPolicy)`, `extraWritablePaths (from LocalSandboxPolicy)`, `extraReadOnlyPaths (from LocalSandboxPolicy)`, `kernelReadableProtectedPaths (from LocalSandboxPolicy)`, `confinedDeletePrograms (from LocalSandboxPolicy)`, `tempDirectory (from LocalSandboxPolicy)`, `dockerExecutable`, `containerRuntime`, `memory`, `cpus`, `userNamespace`.
+Fields: `image (from SandboxPolicy)`, `root (from SandboxPolicy)`, `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `network (from SandboxPolicy)`, `dockerNetwork (from SandboxPolicy)`, `dockerSocket (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `outputEncoding (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `trustedCommandLines (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `unattended (from SandboxAttendancePolicy)`, `antiLeak (from LocalSandboxPolicy)`, `egressAllowedPorts (from LocalSandboxPolicy)`, `egressDecisionSink (from LocalSandboxPolicy)`, `commandApproval (from LocalSandboxPolicy)`, `commandApprover (from LocalSandboxPolicy)`, `confineShell (from LocalSandboxPolicy)`, `extraWritablePaths (from LocalSandboxPolicy)`, `extraReadOnlyPaths (from LocalSandboxPolicy)`, `kernelReadableProtectedPaths (from LocalSandboxPolicy)`, `kernelReadableProtectedIdentities (from LocalSandboxPolicy)`, `confinedDeletePrograms (from LocalSandboxPolicy)`, `tempDirectory (from LocalSandboxPolicy)`, `dockerExecutable`, `containerRuntime`, `memory`, `cpus`, `userNamespace`.
 
 ## DocumentLoaderOptions
 
@@ -2906,7 +2906,7 @@ Fields: `apiKey`, `secretKey`, `url`, `retry`, `requestTimeoutMs`, `flushInterva
 
 Import from `@future-agi/omega-gateway`; declared in `packages/gateway/src/runner.ts`; reached from `createGatewayRunner().handle(opts) (@future-agi/omega-gateway API imported by a docs example)`.
 
-Fields: `onProgress`, `onAdmitted`.
+Fields: `onProgress`, `onAdmitted`, `confirms`, `again`.
 
 ## GatewayIdentityStoreOptions
 
@@ -3692,7 +3692,7 @@ Fields: `canonicalRoot`, `runTimeoutMs`, `tmpRoot`, `seedFromCanonical`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `LocalSandbox(rootOrPolicy)`.
 
-Fields: `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `image (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `root (from SandboxPolicy)`, `network (from SandboxPolicy)`, `dockerNetwork (from SandboxPolicy)`, `dockerSocket (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `outputEncoding (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `trustedCommandLines (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `unattended (from SandboxAttendancePolicy)`, `antiLeak`, `egressAllowedPorts`, `commandApproval`, `commandApprover`, `confineShell`, `extraWritablePaths`, `extraReadOnlyPaths`, `kernelReadableProtectedPaths`, `confinedDeletePrograms`, `tempDirectory`.
+Fields: `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `image (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `root (from SandboxPolicy)`, `network (from SandboxPolicy)`, `dockerNetwork (from SandboxPolicy)`, `dockerSocket (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `outputEncoding (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `trustedCommandLines (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `unattended (from SandboxAttendancePolicy)`, `antiLeak`, `egressAllowedPorts`, `egressDecisionSink`, `commandApproval`, `commandApprover`, `confineShell`, `extraWritablePaths`, `extraReadOnlyPaths`, `kernelReadableProtectedPaths`, `kernelReadableProtectedIdentities`, `confinedDeletePrograms`, `tempDirectory`.
 
 ## LoginWallInput
 
@@ -3920,7 +3920,7 @@ Fields: `url`, `protocolVersion`, `fetch (from McpHttpClientOptions)`, `headers 
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/mcp.ts`; reached from `McpStdioClient(options)`.
 
-Fields: `command`, `args`, `cwd`, `env`, `protocolVersion`, `cacheToolsList`, `clientInfo`, `requestTimeoutMs`, `stderr`, `sampling`, `elicitation`, `roots`, `onListChanged`, `onResourceUpdated`, `onLog`, `logLevel`.
+Fields: `command`, `args`, `cwd`, `env`, `spawn`, `dispose`, `protocolVersion`, `cacheToolsList`, `clientInfo`, `requestTimeoutMs`, `stderr`, `onWarning`, `sampling`, `elicitation`, `roots`, `onListChanged`, `onResourceUpdated`, `onLog`, `logLevel`.
 
 ## McpStdioServeOptions
 
@@ -5162,7 +5162,7 @@ Fields: `id`, `name`, `description`, `instructions`, `model`, `env`, `connectors
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/plugin-registry.ts`; reached from `resolveOmegaPluginMcpServers(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `reservedServerNames`, `joinPath`, `env (from OmegaPluginAvailabilityOptions)`, `omegaVersion (from OmegaPluginAvailabilityOptions)`, `integrityOf (from OmegaPluginAvailabilityOptions)`.
+Fields: `reservedServerNames`, `joinPath`, `env (from OmegaPluginAvailabilityOptions)`, `configOf (from OmegaPluginAvailabilityOptions)`, `omegaVersion (from OmegaPluginAvailabilityOptions)`, `integrityOf (from OmegaPluginAvailabilityOptions)`.
 
 ## OmegaPortableTraceReplayCaseSpec
 
@@ -7238,7 +7238,7 @@ Fields: `instanceUrl`, `token`, `getToken`, `apiVersion`, `fetch`, `timeoutMs`, 
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `DockerSandboxPolicy.antiLeak`.
 
-Fields: `forbiddenPaths`, `forbiddenNames`, `readOnlyPaths`, `protectIgnoredPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`.
+Fields: `forbiddenPaths`, `forbiddenNames`, `readOnlyNames`, `readOnlyPaths`, `protectIgnoredPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`.
 
 ## SandboxBoundedListEntriesOptions
 
@@ -8402,7 +8402,7 @@ Fields: `maxContinuations`, `mode`, `classifyCall`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/types.ts`; reached from `OmegaRuntimeRunOptions.verifyGate`.
 
-Fields: `invokesEntryPoint`, `entryPointsFound`, `graderPathsAbsent`, `onMutation`, `testsRan`, `onRejected`, `maxNudges (from VerifyGatePolicy)`, `acceptsFallbackCall (from VerifyGatePolicy)`.
+Fields: `invokesEntryPoint`, `entryPointsFound`, `graderPathsAbsent`, `onMutation`, `testsRan`, `readOnlyCall`, `onRejected`, `maxNudges (from VerifyGatePolicy)`, `acceptsFallbackCall (from VerifyGatePolicy)`.
 
 ## VertexEmbedderOptions
 

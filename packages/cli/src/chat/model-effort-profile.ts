@@ -15,8 +15,8 @@
  *        claude-mythos-5-2.
  *      - OpenAI `reasoning.effort`: gpt-5, gpt-5.1, o-series and gpt-oss take low/medium/high, gpt-5.2 and
  *        later full-size models add xhigh, and the gpt-6 family goes up to max. Priority processing
- *        (`service_tier: "priority"`) is the fast tier on api.openai.com — for every model there, since the
- *        Responses provider sends it by default — and on the ChatGPT-account backend for the models that list it.
+ *        (`service_tier: "priority"`) is the fast tier on api.openai.com, for every model there and only when it is
+ *        asked for, and on the ChatGPT-account backend for the models that list it.
  *      - Gemini 2.5 (thinking budget) and Gemini 3 (thinking level) take low/medium/high, except
  *        gemini-3-pro-preview (low and high only); Gemini 4 takes low/medium/high and, never sent a level
  *        before, keeps its own default until one is picked.
@@ -111,7 +111,7 @@ export interface ChatFastTier {
   readonly label: string;
   /** One line: what it buys and what it costs. */
   readonly tradeoff: string;
-  /** True when the route already sends this tier when nothing asks for a speed (OpenAI's API sends priority). */
+  /** True when the route already sends this tier when nothing asks for a speed. No built-in route does. */
   readonly defaultOn: boolean;
 }
 
@@ -158,7 +158,7 @@ const OPENAI_PRIORITY: ChatFastTier = {
   kind: "openai-priority",
   label: "priority processing",
   tradeoff: "faster, steadier responses billed at OpenAI's higher priority rate",
-  defaultOn: true,
+  defaultOn: false,
 };
 const CODEX_FAST: ChatFastTier = {
   kind: "codex-fast",
@@ -283,7 +283,7 @@ function openAiFastTier(
       /\bgpt-(?:6(?:[.-][a-z0-9]+)*|5\.(?:[4-9]|\d{2,})(?:-[a-z0-9]+)*)\b/.test(label);
     return fast ? CODEX_FAST : undefined;
   }
-  // api.openai.com: the Responses provider already sends priority unless the request asks for the standard tier.
+  // api.openai.com: the Responses provider sends priority when the request asks for the fast tier.
   return route.authMode === "apiKey" ? OPENAI_PRIORITY : undefined;
 }
 
@@ -391,8 +391,8 @@ export function chatModelEffortProfile(route: ChatEffortRoute): ChatModelEffortP
   }
   const profile = levelsProfile(route, label);
   if (profile.fast !== undefined) return profile;
-  // OpenAI's API: the Responses provider sends priority for every model there, reasoning or not, so the tier is
-  // the route's whether or not the model takes an effort level — and `/fast off` must be able to reach it.
+  // OpenAI's API takes priority for every model, reasoning or not, so the tier is the route's whether or not the
+  // model takes an effort level.
   const fast =
     firstPartyRoute(route, "openai") && route.authMode === "apiKey" ? OPENAI_PRIORITY : undefined;
   return fast === undefined ? profile : { ...profile, fast };
@@ -758,8 +758,8 @@ export function chatEffortSwitchNotice(
 }
 
 /**
- * The notice at session start: only when the route bills a faster tier the operator never asked for (OpenAI's
- * API sends priority processing by default), so the price is never a surprise. Undefined otherwise.
+ * The notice at session start: only when the route bills a faster tier the operator never asked for, so the price is
+ * never a surprise. Undefined otherwise, as on every built-in route.
  */
 export function chatEffortStartNotice(
   settings: Pick<ChatEffortSettings, "fastTier">,

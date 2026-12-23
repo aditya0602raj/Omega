@@ -85,6 +85,27 @@ describe("runElasticSocietyChatTurn (Phase ELASTIC / EL1)", () => {
     expect(provider.calls).toContain("elastic-joiner");
   });
 
+  it("lets a member work longer than a minute: only the whole run has a limit", async () => {
+    vi.useFakeTimers();
+    try {
+      const provider = new ElasticFixtureProvider(["research alpha", "research beta"]);
+      const running = runElasticSocietyChatTurn({
+        text: "compare alpha and beta",
+        provider,
+        memberRunner: ({ signal }) => new Promise<string>((resolve, reject) => {
+          const done = setTimeout(() => resolve("a finding"), 75_000);
+          signal?.addEventListener("abort", () => { clearTimeout(done); reject(new Error("cut")); }, { once: true });
+        }),
+      });
+      await vi.advanceTimersByTimeAsync(75_000);
+      const result = await running;
+      expect(result.text).toBe("MERGED FINAL ANSWER");
+      expect(result.tree.totalAgents).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("tells each text-only member, in one line, that elastic members do not ask each other", async () => {
     const provider = new ElasticFixtureProvider(["research alpha", "research beta"]);
     await runElasticSocietyChatTurn({ text: "compare alpha and beta", provider });

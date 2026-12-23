@@ -313,7 +313,7 @@ export async function executeClthFusionPhase2(
       }
     );
   } catch (error) {
-    phase2Error = error instanceof Error ? error.message : String(error);
+    phase2Error = `${error instanceof Error ? error.message : String(error)}${missingFusionKeyHint(config, error)}`;
   }
 
   const afterFiles = snapshotWorkspaceFingerprints(input.workspaceRoot);
@@ -347,5 +347,17 @@ export async function executeClthFusionPhase2(
   };
 }
 
+/** What to set when the fusion model's service refused a request that carried no key; empty for any other failure. */
+function missingFusionKeyHint(config: ClthFusionConfig, error: unknown): string {
+  const status = modelErrorHttpStatus(error);
+  const keySent = Object.hasOwn(config, "apiKey") && config.apiKey !== undefined;
+  if (keySent || (status !== 401 && status !== 403)) return "";
+  return (
+    " No key was sent to the fusion model: set OMEGA_FUSION_API_KEY." +
+    " The main model's key is used only when both addresses have the same scheme, host and port."
+  );
+}
+
 // Imported last (imports are hoisted) so the line numbers above stay put.
+import { modelErrorHttpStatus } from "@omega/core";
 import { checkCurrentModelPolicy } from "./managed-settings.js";

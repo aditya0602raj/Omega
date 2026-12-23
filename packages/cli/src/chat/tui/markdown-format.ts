@@ -668,6 +668,23 @@ export function isMatchingFenceClose(line: string, opener: Pick<FenceOpener, "ma
   return true;
 }
 
+/** Box-drawing and block characters: a line of a diagram. */
+export const BOX_DRAWING_RE = /[─-▟]/u;
+
+/** Cells the box of a fenced code block is wide; its two borders and its padding take 4 of them. */
+export function codeBlockWidth(columns: number): number {
+  return Math.max(24, Math.max(20, columns) - 2);
+}
+
+/**
+ * Whether the long lines of a fenced block wrap. A diff keeps one row a line beside its line numbers, and a
+ * box-drawing diagram must not tear, so their long lines are cut instead. `Markdown` paints by this rule and
+ * the live row budget (live-viewport.ts) counts by it.
+ */
+export function codeLinesWrap(lang: string, body: readonly string[]): boolean {
+  return lang !== "diff" && lang !== "patch" && !body.some((line) => BOX_DRAWING_RE.test(line));
+}
+
 // ── ```md fence unwrap (W2-14) ──────────────────────────────────────────────
 
 /** A whole-message wrapper opener: ```md / ```markdown / ~~~markdown on its own line. */

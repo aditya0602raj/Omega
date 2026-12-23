@@ -1,12 +1,14 @@
-import { Box, Text, cellsAtMost, renderToString, useInput, useStdout, type DOMElement } from "ink";
+import { Box, Text, cellsAtMost, renderToString, useInput, useStdout, type DOMElement, type Key } from "ink";
 import stringWidth from "string-width";
 import { HardwareCursor } from "./HardwareCursor.js";
 import { busyComposerHint } from "../busy-input-policy.js";
 import { slashQuestionHint } from "../../slash-question-channel.js";
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import type { WithTheme } from "../types.js";
 import {
+  carriesPasteMarker,
   COMPOSER_ALT_ENTER_MS,
+  isUnambiguousEscape,
   createPasteDecoder,
   isComposerCtrlEnterSequence,
   isComposerNewlineSequence,
@@ -16,6 +18,7 @@ import {
   type TerminalInputEvent
 } from "../terminal-input.js";
 import { useLiveState } from "../live-state.js";
+import { splitPickerChunk, type PickerChunkStep } from "../picker-input.js";
 import { completeSlash } from "../complete.js";
 import {
   describeSlashArgEnter,
@@ -36,7 +39,7 @@ import {
   slashMenuRowBudget,
   type SlashMenuEntry
 } from "./SlashMenu.js";
-import { mentionEnterSends, mentionMenuAction } from "./mention-menu.js";
+import { MENTION_READ_LIMIT_MS, keyBehindEnter, mentionEnterSends, mentionEnterWaits, mentionMenuAction } from "./mention-menu.js";
 import {
   slashArgChoices,
   slashArgDigitsPick,
@@ -59,13 +62,15 @@ import {
   type ChatCompletionListPathEntries,
   type ChatCompletionPathEntry
 } from "../../input-completion.js";
-import { formatInputCostPreview, type ChatInputCostPreview } from "../../input-cost-preview.js";
+import type { ChatInputCostPreview } from "../../input-cost-preview.js"; import { formatInputCostPreview } from "../../input-cost-text.js";
 import {
   collapsePaste,
   collapsePasteAtCursor,
   expandPasteAtCursor,
+  pastesIn,
   placeholderSpanAfter,
   placeholderSpanBefore,
+  renumberPastes,
   splitPastePlaceholders,
   type CollapsedPaste
 } from "../paste-collapse.js";
@@ -73,10 +78,6 @@ import { createKillRing, kill, yankLatest, type KillRing } from "../kill-ring.js
 import { isWordDeleteChord, isWordLeftChord, isWordRightChord, wordLeft, wordRight } from "../composer-word-motion.js";
 import { createComposerHistory, record, undo, redo, type ComposerHistory } from "../composer-history.js";
 import { bidiCursorLogicalOffset, bidiCursorVisualOffset, bidiLayout, moveBidiCursor } from "../bidi.js";
-
-// The `/model` id source the App hands back as `argumentChoices` (re-exported so the App reaches it through
-// the composer it configures).
-export { modelArgSource } from "../slash-arg-sources.js";
 
 /** The prompt glyph drawn before the first input line. `theme.userPrefix` is its COLOR. */
 const PROMPT_GLYPH = "›";
@@ -514,6 +515,10 @@ export interface ComposerProps extends WithTheme {
   readonly onPasteCollapsed?: (paste: CollapsedPaste) => void;
   /** Existing paste payloads, used by Ctrl-L to expand and Ctrl-Shift-L to collapse at the cursor. */
   readonly pasteLedger?: () => readonly CollapsedPaste[];
+  /** The draft now shows text from elsewhere (history, undo): these are the pastes behind its tokens. */
+  readonly onPastesRestored?: (pastes: readonly CollapsedPaste[]) => void;
+  /** The pastes behind the tokens of `history[index]`. */
+  readonly historyPastes?: (index: number) => readonly CollapsedPaste[];
   /**
    * W2-13 — a bare `?` typed into an EMPTY composer pops the state-aware quick-help sheet. Only an
    * empty buffer triggers it (a `?` mid-text is left untouched); absent ⇒ `?` types verbatim.
@@ -525,8 +530,20 @@ export interface ComposerProps extends WithTheme {
    * keypress, in an order Ink does not fix, so it asks after the fact and stands down.
    */
   readonly onEscapeConsumed?: () => void;
-  /** Return true when plain Ctrl-Z suspended the terminal (composer undo is Ctrl-Shift-Z). */
+  /** Return true when plain Ctrl-Z suspended the terminal; otherwise it undoes, as Ctrl-Shift-Z always does. */
   readonly onSuspend?: () => boolean;
+  /**
+   * Holds a function while the composer is on screen. App calls it at the start of each key: Ink runs the two key
+   * handlers in no fixed order, and a message whose Enter still waits for a folder must be gone before a shortcut of
+   * App (Ctrl-G, Ctrl-S) reads the draft.
+   */
+  readonly sendWaitingEnter?: RefObject<((input: string, key: Key) => void) | undefined>;
+  /**
+   * Asked before each key: does an earlier Esc still owe the draft a clear? App waits out the ⌥⏎
+   * window before it clears, and the next key can come before that timer runs. True means App has just
+   * cleared the draft, so this key acts on an empty line.
+   */
+  readonly settleDueEscape?: () => boolean;
   /**
    * F2 — a line App put back into the composer because the command registry did not know its first
    * token (`/fix the bug`). While the draft is still exactly this text, the footer offers ⏎ to send
@@ -729,6 +746,21 @@ const PLAIN_KEY: InputKey = {
 };
 /** A synthesized Return, used when the terminal coalesced Enter into the text chunk. */
 const RETURN_KEY: InputKey = { ...PLAIN_KEY, return: true };
+/** A synthesized Backspace, for one typed into a text chunk ({@link typedErasures}). */
+const ERASE_KEY: InputKey = { ...PLAIN_KEY, backspace: true };
+
+/**
+ * The keys of a typed chunk that carries Backspace, in order (pure), or undefined when the chunk is to
+ * be read whole: no Backspace in it, an escape sequence or a paste marker, or a line break before its
+ * end (a paste from a terminal that does not bracket it, where the bytes are content).
+ */
+export function typedErasures(chunk: string): readonly PickerChunkStep[] | undefined {
+  const typed = chunk.endsWith("\r") ? chunk.slice(0, -1) : chunk;
+  return /[\b\x7f]/u.test(typed) && !/[\r\n\x1b]/u.test(typed) && !carriesPasteMarker(typed)
+    ? splitPickerChunk(chunk)
+    : undefined;
+}
+
 /** A synthesized Tab, for a Tab a fast typist's terminal delivered inside a text chunk (`/mo⇥`). */
 const TAB_KEY: InputKey = { ...PLAIN_KEY, tab: true };
 /** Shift+Return — CSI / ESC-CR newline sequences decode to this so they never submit or type CSI. */
@@ -1062,9 +1094,13 @@ export const Composer = memo(function Composer({
   submitBinding = DEFAULT_SUBMIT_BINDING,
   onPasteCollapsed,
   pasteLedger,
+  onPastesRestored,
+  historyPastes,
   onQuickHelp,
   onEscapeConsumed,
   onSuspend,
+  sendWaitingEnter,
+  settleDueEscape,
   messageDraft,
   attachmentsEnabled = true,
   previewInputCost,
@@ -1109,7 +1145,9 @@ export const Composer = memo(function Composer({
   const [, setSlashArgNavigated, liveSlashArgNavigated] = useLiveState(false);
   const [mentionSel, setMentionSel, liveMentionSel] = useLiveState(0);
   const [mentionDismissed, setMentionDismissed, liveMentionDismissed] = useLiveState(false);
-  const [pathEntries, setPathEntries] = useState<readonly ChatCompletionPathEntry[]>([]);
+  // The entries of ONE directory. They answer for that directory only: the draft may already name another.
+  // A directory that cannot be read, or not in time, has none. Another `dir`, or `undefined`: not read yet.
+  const [pathListing, setPathListing, livePathListing] = useLiveState<{ readonly dir: string; readonly entries: readonly ChatCompletionPathEntry[] } | undefined>(undefined);
   const [inputCostPreview, setInputCostPreview] = useState<ChatInputCostPreview | undefined>(undefined);
   // A one-line footer message about the LAST key (e.g. an empty ⌃V); cleared by the next key.
   const [footerNotice, setFooterNotice] = useState<string | undefined>(undefined);
@@ -1176,6 +1214,29 @@ export const Composer = memo(function Composer({
   // Set true right before an undo/redo restore so `emitChange` doesn't re-record that restore as a
   // brand-new edit (which would clobber the redo branch and make undo/redo un-cyclable).
   const suppressRecord = useRef(false);
+  // A token reads the same for two pastes of one size, so text that leaves the box and comes back (undo, a cut,
+  // a trip through history) brings its own payloads. `shownPastes` are those of the draft as it is now.
+  const shownPastes = useRef<readonly CollapsedPaste[]>([]);
+  const parkedPastes = useRef<readonly CollapsedPaste[]>([]);
+  const killedPastes = useRef<readonly CollapsedPaste[]>([]);
+  const registerPastes = useRef<readonly CollapsedPaste[]>([]);
+  const livePastes = (): readonly CollapsedPaste[] => pasteLedger?.() ?? [];
+  const insertAgain = (text: string, pastes: readonly CollapsedPaste[], draft: string): string => {
+    const again = renumberPastes(text, pastes, draft);
+    for (const paste of again.pastes) { onPasteCollapsed?.(paste); }
+    return again.text;
+  };
+  /** `applyVimKey`, where `p` and `P` put back the pastes that were in the text when it was taken. */
+  const applyVim = (state: VimState, text: string, cursor: number, input: string, key: Parameters<typeof applyVimKey>[4]): ReturnType<typeof applyVimKey> => {
+    const puts = state.mode !== "insert" && (input === "p" || input === "P") && state.register !== undefined;
+    const from: VimState = puts ? { ...state, register: insertAgain(state.register ?? "", registerPastes.current, text) } : state;
+    if (puts) { registerPastes.current = pastesIn(from.register ?? "", livePastes()); }
+    const action = applyVimKey(from, text, cursor, input, key);
+    if ("vim" in action && action.vim.register !== undefined && action.vim.register !== from.register) {
+      registerPastes.current = pastesIn(action.vim.register, livePastes());
+    }
+    return action;
+  };
   const emitChange = (next: string): void => {
     // W4-06 — snapshot the state BEFORE every value change so `⌃⇧Z` can walk back through it. This is
     // the single choke point every edit path (reducer, clipboard, menus, vim, yank) flows through.
@@ -1186,7 +1247,8 @@ export const Composer = memo(function Composer({
     } else {
       editHistory.current = record(editHistory.current, {
         value: draftRef.current.value,
-        cursor: draftRef.current.cursor
+        cursor: draftRef.current.cursor,
+        pastes: shownPastes.current
       });
     }
     // T1 — commit to the ref BEFORE handing the value up. The next keystroke may arrive before React
@@ -1197,6 +1259,7 @@ export const Composer = memo(function Composer({
     draftRef.current = { ...draftRef.current, value: next, draft: undefined };
     emittedRef.current = [...emittedRef.current, next].slice(-EMITTED_MEMORY);
     onChange(next);
+    shownPastes.current = livePastes();
   };
   // The parent wrote the draft: adopt it. W5-01 — an externally written draft also ends any
   // parking: the line no longer belongs to the sentence the user was writing before they reached
@@ -1209,8 +1272,9 @@ export const Composer = memo(function Composer({
   const adoptExternalDraft = (next: string): void => {
     const replaced = draftRef.current;
     if (replaced.value.length > 0 && replaced.value !== next) {
-      editHistory.current = record(editHistory.current, { value: replaced.value, cursor: replaced.cursor });
+      editHistory.current = record(editHistory.current, { value: replaced.value, cursor: replaced.cursor, pastes: shownPastes.current });
     }
+    shownPastes.current = livePastes();
     draftRef.current = { ...draftRef.current, value: next, draft: undefined };
     emittedRef.current = [];
     setCursor(next.length);
@@ -1241,9 +1305,11 @@ export const Composer = memo(function Composer({
 
   // I4 `@`-mention completion. Detect the active `@…` token at the CURSOR (not end-of-value, so a mid-line
   // mention works after the I8 cursor moves). The directory is the fetch key; the base is filtered in-memory.
-  const mention = (listPathEntries !== undefined || skillMentionNames.length > 0) && value.includes("@")
-    ? activeMentionToken(value.slice(0, curCursor))
-    : undefined;
+  const mentionAt = (text: string, cursor: number): ReturnType<typeof activeMentionToken> =>
+    (listPathEntries !== undefined || skillMentionNames.length > 0) && text.includes("@")
+      ? activeMentionToken(text.slice(0, cursor))
+      : undefined;
+  const mention = mentionAt(value, curCursor);
   const mentionDir = mention !== undefined && mention.completable
     ? splitMentionPath(mention.path).dir
     : undefined;
@@ -1252,14 +1318,17 @@ export const Composer = memo(function Composer({
   // the key stable, so we filter the cached entries in-memory rather than re-listing on every keystroke.
   useEffect(() => {
     if (listPathEntries === undefined || mentionDir === undefined) {
-      setPathEntries([]);
+      setPathListing(undefined);
       return;
     }
     let cancelled = false;
-    void listPathEntries(mentionDir)
-      .then((entries) => { if (!cancelled) { setPathEntries(entries); } })
-      .catch(() => { if (!cancelled) { setPathEntries([]); } });
-    return () => { cancelled = true; };
+    const listed = (entries: readonly ChatCompletionPathEntry[]): void => {
+      if (!cancelled) { setPathListing({ dir: mentionDir, entries }); }
+    };
+    // A late answer still fills the list; only the wait for it is over.
+    const giveUp = setTimeout(() => { if (livePathListing()?.dir !== mentionDir) { listed([]); } }, MENTION_READ_LIMIT_MS);
+    void listPathEntries(mentionDir).then(listed, () => { listed([]); });
+    return () => { cancelled = true; clearTimeout(giveUp); };
   }, [listPathEntries, mentionDir]);
 
   useEffect(() => {
@@ -1384,12 +1453,21 @@ export const Composer = memo(function Composer({
     : undefined;
 
   // Mention dropdown: file paths from the cached directory listing plus active learned skills.
-  const mentionMatches = mention !== undefined && !mentionDismissed
-    ? [...new Set([
-        ...completeMentionPathEntries(mention, pathEntries)[0],
-        ...completeSkillMentions(value.slice(0, curCursor), skillMentionNames)[0]
-      ])]
-    : [];
+  // The key handler asks again for the live draft: Enter can come before the list for it is drawn.
+  const mentionMatchesFor = (active: typeof mention, dismissed: boolean, text: string, cursor: number, listing: typeof pathListing): readonly string[] => {
+    if (active === undefined || dismissed) { return []; }
+    const listed = listing !== undefined && active.completable && splitMentionPath(active.path).dir === listing.dir
+      ? listing.entries
+      : [];
+    return [...new Set([
+      ...completeMentionPathEntries(active, listed)[0],
+      ...completeSkillMentions(text.slice(0, cursor), skillMentionNames)[0]
+    ])];
+  };
+  /** Is the folder of this `@path` still to be read? */
+  const mentionUnreadIn = (active: typeof mention): boolean =>
+    listPathEntries !== undefined && active?.completable === true && splitMentionPath(active.path).dir !== livePathListing()?.dir;
+  const mentionMatches = mentionMatchesFor(mention, mentionDismissed, value, curCursor, pathListing);
   const mentionIndex = Math.min(mentionSel, Math.max(0, mentionMatches.length - 1));
 
   // A single discriminated menu mode keeps the one `useInput` owner from double-handling keys. Precedence:
@@ -1412,8 +1490,9 @@ export const Composer = memo(function Composer({
   // user has seen"), but keys outrun frames: `/mo` + Tab inside one render window completed `/help`
   // from the stale bare-"/" list, and `/mo` + Enter submitted `/mo` because no menu was painted yet.
   // The outcome of a key sequence must not depend on how fast the screen kept up; the frame that
-  // follows shows the same list. Only the `@`-file list stays paint-derived: it arrives from a
-  // directory read, so there is nothing to recompute.
+  // follows shows the same list. The `@`-file list arrives from a directory read, so there it can be too
+  // early to know the rows (`mentionUnread`). Until the folder has been read Tab does nothing, and Enter is
+  // remembered (`earlyEnter`): it sends the draft once it is known not to end in an unfinished `@path`.
   //
   // `forcePaste` marks input the terminal PROVED is pasted content (it arrived inside bracketed-paste
   // markers), so it inserts verbatim instead of being interpreted as keys or vim commands.
@@ -1452,7 +1531,41 @@ export const Composer = memo(function Composer({
     if (collapsed !== undefined) { onPasteCollapsed?.(collapsed); }
   };
 
-  const handleChunk = (input: string, key: InputKey, forcePaste = false): void => {
+  /** An Enter that came before the folder of the draft's `@path` was read, with the draft it was pressed on. */
+  const earlyEnter = useRef<{ readonly value: string; readonly cursor: number; readonly input: string; readonly key: InputKey } | undefined>(undefined);
+  /** True when an arrow walked the list before its folder was read and nothing was typed since. */
+  const earlyWalk = useRef(false);
+  /** Take the early Enter back, if its draft is still the one to send. */
+  const takeEarlyEnter = (): typeof earlyEnter.current => {
+    const enter = earlyEnter.current;
+    earlyEnter.current = undefined;
+    const { value, cursor } = draftRef.current;
+    return enter !== undefined && value === enter.value && cursor === enter.cursor ? enter : undefined;
+  };
+  // Carry the early Enter out when the folder has been read. One that cannot be read, or takes longer than
+  // MENTION_READ_LIMIT_MS, counts as empty, so the draft is sent as typed.
+  useEffect(() => {
+    const { value, cursor } = draftRef.current;
+    const mention = mentionAt(value, cursor);
+    if (mentionUnreadIn(mention)) { return; }
+    const enter = takeEarlyEnter();
+    if (enter === undefined || mention === undefined) { return; }
+    const matches = mentionMatchesFor(mention, false, value, cursor, livePathListing());
+    if (mentionEnterWaits(mention.token, matches, earlyWalk.current)) {
+      setFooterNotice(`${mention.token}: enter picks from the list, esc then enter sends it as typed`);
+      return;
+    }
+    handleChunk(enter.input, enter.key, false, true);
+  }, [pathListing]);
+
+  /** `asTyped`: this Enter sends the draft as it stands, whatever the `@` list has for it. */
+  const handleChunk = (input: string, key: InputKey, forcePaste = false, asTyped = false): void => {
+    if (earlyEnter.current !== undefined) {
+      const behind = keyBehindEnter(input, key, forcePaste || isPrintable(input), vimEnabled && liveVim().mode === "insert");
+      const enter = behind === "wait" ? undefined : takeEarlyEnter();
+      if (behind === "send" && enter !== undefined) { handleChunk(enter.input, enter.key, false, true); }
+    }
+    if (!key.upArrow && !key.downArrow && !key.return) { earlyWalk.current = false; }
     if (footerNotice !== undefined) { setFooterNotice(undefined); }
     const value = draftRef.current.value;
     const curCursor = Math.min(draftRef.current.cursor, value.length);
@@ -1476,6 +1589,7 @@ export const Composer = memo(function Composer({
         ? collapsePasteAtCursor(value, curCursor, pasteLedger())
         : expandPasteAtCursor(value, curCursor, pasteLedger());
       if (edit !== undefined) {
+        if (edit.paste !== undefined) { onPasteCollapsed?.(edit.paste); }
         emitChange(edit.text);
         setCursor(edit.cursor);
         setFooterNotice(key.shift
@@ -1500,7 +1614,10 @@ export const Composer = memo(function Composer({
       slashOpen,
       slashArgOpen
     } = liveSlashMenus();
-    const mentionOpen = !slashOpen && !slashArgOpen && mentionMatches.length > 0;
+    const mention = mentionAt(value, curCursor);
+    const mentionMatches = mentionMatchesFor(mention, liveMentionDismissed(), value, curCursor, livePathListing());
+    const mentionUnread = !liveMentionDismissed() && mentionUnreadIn(mention);
+    const mentionOpen = !asTyped && !slashOpen && !slashArgOpen && (mentionUnread || mentionMatches.length > 0);
     const slashHintEntry = !liveMenuDismissed() && !liveSlashArgDismissed() && !slashOpen && !slashArgOpen && !mentionOpen
       ? activeSlashCommandHint(value, commandEntries)
       : undefined;
@@ -1518,6 +1635,7 @@ export const Composer = memo(function Composer({
       else if (action.kind === "cancel") { setHistorySearch(undefined); }
       else if (action.kind === "accept") {
         setHistorySearch(undefined);
+        if (action.index !== undefined) { onPastesRestored?.(historyPastes?.(action.index) ?? []); }
         emitChange(action.value);
         setCursor(action.value.length);
       }
@@ -1552,26 +1670,28 @@ export const Composer = memo(function Composer({
     // and a yanked paste-collapse token stays atomic — its exact token substring re-matches the W1-13
     // span/render helpers, so the cursor still steps over it as one unit.
     if (key.ctrl && input === "y") {
-      const yanked = yankLatest(killRing.current);
-      if (yanked !== undefined && yanked.length > 0) {
+      const cut = yankLatest(killRing.current);
+      if (cut !== undefined && cut.length > 0) {
+        const yanked = insertAgain(cut, killedPastes.current, value);
         const next = value.slice(0, curCursor) + yanked + value.slice(curCursor);
         emitChange(next); // records the pre-yank state → ⌃⇧Z removes the yank in one atomic step
         setCursor(curCursor + yanked.length);
       }
       return;
     }
-    // W4-06 — ⌃⇧Z undo (plain ⌃Z suspends) / ⌃_ redo (raw 0x1f, or CSI-u ctrl+_ / ctrl+shift+- / ctrl+/ under Kitty).
+    // W4-06 — ⌃⇧Z undo (so does a plain ⌃Z that could not suspend) / ⌃_ redo (raw 0x1f, or CSI-u ctrl+_ / ctrl+shift+- / ctrl+/ under Kitty).
     // Restores an earlier (or re-applied) draft from the 200-step history; a paste token is one
     // recorded step, so it undoes/redoes whole. `suppressRecord` keeps the restore from re-recording.
-    const isUndo = key.ctrl && key.shift && !key.meta && (input === "z" || input === "Z");
+    const isUndo = key.ctrl && !key.meta && (input === "z" || input === "Z");
     const isRedo = input === "\x1f" || (key.ctrl && !key.meta && (input === "_" || input === "/" || (key.shift && input === "-")));
     if (isUndo || isRedo) {
       const step = isUndo
-        ? undo(editHistory.current, { value, cursor: curCursor })
-        : redo(editHistory.current, { value, cursor: curCursor });
+        ? undo(editHistory.current, { value, cursor: curCursor, pastes: livePastes() })
+        : redo(editHistory.current, { value, cursor: curCursor, pastes: livePastes() });
       if (step !== undefined) {
         editHistory.current = step.history;
         suppressRecord.current = true;
+        onPastesRestored?.(step.snapshot.pastes ?? []);
         emitChange(step.snapshot.value);
         setCursor(step.snapshot.cursor);
       }
@@ -1710,7 +1830,16 @@ export const Composer = memo(function Composer({
       }
       // kind === "none": fall through to text editing (keep typing the value re-filters the list).
     } else if (mentionOpen && mention !== undefined) {
-      const action = mentionMenuAction(input, menuKey, mentionIndex, mentionMatches.length);
+      const action = mentionMenuAction(input, menuKey, mentionIndex, mentionUnread ? 1 : mentionMatches.length);
+      if (mentionUnread && action.kind === "apply") {
+        if (menuKey.return !== true) {
+          setFooterNotice("the folder was still being read — press tab again");
+        } else {
+          earlyEnter.current = { value, cursor: curCursor, input, key };
+        }
+        return;
+      }
+      if (mentionUnread && action.kind === "move" && earlyEnter.current === undefined) { earlyWalk.current = true; }
       const picked = action.kind === "apply" ? mentionMatches[action.index] : undefined;
       if (action.kind === "move") { setMentionSel(action.index); return; }
       if (action.kind === "dismiss") {
@@ -1845,16 +1974,17 @@ export const Composer = memo(function Composer({
             cur += rest.length;
             break;
           }
-          const a = applyVimKey(v, val, cur, chars[idx]!, noFlags);
+          const a = applyVim(v, val, cur, chars[idx]!, noFlags);
           if (a.kind === "state") { v = a.vim; }
           else if (a.kind === "history") {
             const step = a.direction === "undo"
-              ? undo(editHistory.current, { value: val, cursor: cur })
-              : redo(editHistory.current, { value: val, cursor: cur });
+              ? undo(editHistory.current, { value: val, cursor: cur, pastes: livePastes() })
+              : redo(editHistory.current, { value: val, cursor: cur, pastes: livePastes() });
             if (step !== undefined) {
               editHistory.current = step.history;
               suppressRecord.current = true;
               v = a.vim;
+              onPastesRestored?.(step.snapshot.pastes ?? []);
               val = step.snapshot.value;
               cur = step.snapshot.cursor;
             }
@@ -1873,19 +2003,20 @@ export const Composer = memo(function Composer({
         if (submitted !== undefined && submitted.length > 0) { onSubmit(submitted); }
         return;
       }
-      const action = applyVimKey(vim, value, curCursor, input, key);
+      const action = applyVim(vim, value, curCursor, input, key);
       // Esc that leaves INSERT (or cancels a pending `d`) is the vim layer's; App must not also treat
       // it as "stop the turn". A second Esc, already in NORMAL, is App's again.
       if (key.escape && (vim.mode === "insert" || vim.pendingOp !== undefined)) { onEscapeConsumed?.(); }
       if (action.kind === "state") { setVim(action.vim); return; }
       if (action.kind === "history") {
         const step = action.direction === "undo"
-          ? undo(editHistory.current, { value, cursor: curCursor })
-          : redo(editHistory.current, { value, cursor: curCursor });
+          ? undo(editHistory.current, { value, cursor: curCursor, pastes: livePastes() })
+          : redo(editHistory.current, { value, cursor: curCursor, pastes: livePastes() });
         if (step !== undefined) {
           editHistory.current = step.history;
           suppressRecord.current = true;
           setVim(action.vim);
+          onPastesRestored?.(step.snapshot.pastes ?? []);
           emitChange(step.snapshot.value);
           setCursor(step.snapshot.cursor);
         }
@@ -1935,6 +2066,16 @@ export const Composer = memo(function Composer({
     // W4-06 — a ⌃K/⌃U/⌃W cut lands on the kill ring so ⌃Y can yank it back (the ring survives submit).
     if (result.killed !== undefined) {
       killRing.current = kill(killRing.current, result.killed);
+      if (result.killed.length > 0) { killedPastes.current = pastesIn(result.killed, livePastes()); }
+    }
+    // Only a move through history brings back the pastes of an earlier line; typing the same words does not.
+    if (result.historyIndex !== historyIndex) {
+      if (historyIndex === 0) { parkedPastes.current = livePastes(); }
+      if (result.historyIndex > 0) {
+        onPastesRestored?.(historyPastes?.(history.length - result.historyIndex) ?? []);
+      } else if (key.downArrow) {
+        onPastesRestored?.(parkedPastes.current);
+      }
     }
     if (result.historyIndex !== historyIndex) {
       setHistoryIndex(result.historyIndex);
@@ -2050,7 +2191,7 @@ export const Composer = memo(function Composer({
   // Return SUBMITS — so without undoing that, ⌥⏎ sent the draft instead of breaking the line.
   const pendingAltEnter = useRef<{ readonly at: number; readonly vim: VimState; readonly cursor: number } | undefined>(undefined);
 
-  useInput((input, key) => {
+  const onKey = (input: string, key: InputKey & Pick<Key, "eventType">): void => {
     if (key.eventType === "release") {
       return;
     }
@@ -2067,8 +2208,13 @@ export const Composer = memo(function Composer({
       clearTimeout(flushTimer.current);
       flushTimer.current = undefined;
     }
+    // Never on an Esc: App may already have armed the clear for THIS keypress, and a menu that is about
+    // to use the key has not said so yet. A repeated Esc re-arms the clear in App anyway.
+    if (!key.escape && settleDueEscape?.() === true) {
+      adoptExternalDraft("");
+    }
     const pending = pendingAltEnter.current;
-    if (key.escape && !key.return) {
+    if (key.escape && !key.return && !isUnambiguousEscape(key)) {
       pendingAltEnter.current = { at: Date.now(), vim: liveVim(), cursor: draftRef.current.cursor };
     } else if (
       key.return
@@ -2105,6 +2251,30 @@ export const Composer = memo(function Composer({
         pasteRecoveryUntil.current = Date.now() + PASTE_RECOVERY_MS;
       }, PASTE_FLUSH_MS);
     }
+  };
+  useInput((input, key) => {
+    // Typing and Backspace read as one chunk (`fixx`, Backspace, Enter on a slow link) are the keys they
+    // were typed as.
+    const steps = decoder.current.isPasting() || pasteRecoveryActive() ? undefined : typedErasures(input);
+    if (steps === undefined) {
+      onKey(input, key);
+      return;
+    }
+    for (const step of steps) {
+      if (step.kind === "text") { onKey(step.text, PLAIN_KEY); }
+      else if (step.kind === "erase") { onKey("", ERASE_KEY); }
+      else { onKey("\r", RETURN_KEY); }
+    }
+  });
+
+  useEffect(() => {
+    if (sendWaitingEnter === undefined) { return; }
+    sendWaitingEnter.current = (input, key) => {
+      if (key.eventType === "release" || decoder.current.isPasting()) { return; }
+      const enter = earlyEnter.current !== undefined && keyBehindEnter(input, key, false) === "send" ? takeEarlyEnter() : undefined;
+      if (enter !== undefined) { handleChunk(enter.input, enter.key, false, true); }
+    };
+    return () => { sendWaitingEnter.current = undefined; };
   });
 
   const cursorGlyph = cursorOn ? CURSOR_GLYPH : " ";

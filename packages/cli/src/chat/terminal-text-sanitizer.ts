@@ -112,6 +112,14 @@ export function stringifyTerminalSafeJson(value: unknown, space?: string | numbe
   );
 }
 
+/** A stdout for commands that print text Omega did not write: each write is made safe for a terminal, and JSON keeps its values. */
+export function terminalSafeStdout(stdout: { write(chunk: string): unknown }, json: boolean): { write(chunk: string): unknown } {
+  const safe = json
+    ? (chunk: string) => chunk.replace(JSON_TERMINAL_UNSAFE_PATTERN, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`)
+    : sanitizeExternalTerminalText;
+  return { write: (chunk: string) => stdout.write(safe(chunk)) };
+}
+
 /** Approval display provenance: inspect before escaping, redaction, folding or clipping. */
 export function hasHiddenApprovalText(value: unknown, decodeUriComponent = false): boolean {
   const pending: unknown[] = [value];

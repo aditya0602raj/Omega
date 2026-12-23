@@ -67,7 +67,7 @@ export interface ChatModelReceipt {
     readonly model: string;
     readonly provider: string;
     /** The raw runtime provider id (additive; may equal the model string for custom providers). */
-    readonly providerId: string;
+    readonly providerId: string; /** True once the choice is kept for the project: the next chat there starts on it. */ readonly savedForProject?: boolean;
   };
   readonly reason?: string;
   readonly safety: {
@@ -113,7 +113,7 @@ export interface ChatModelCatalogRow extends ChatModelCatalogEntry {
 }
 
 export type ChatModelSwitchResult =
-  | { readonly ok: true; readonly model: string; readonly providerId: string }
+  | { readonly ok: true; readonly model: string; readonly providerId: string; readonly savedForProject?: boolean }
   | { readonly ok: false; readonly reason: string };
 
 /**
@@ -233,7 +233,7 @@ export function createModelSlashCommands<Ctx>(
         writeOut(input.io, formatModelReceipt(buildModelReceipt(input, switched.ok ? "switched" : "failed", {
           requestedModel: parsed.target,
           ...(switched.ok
-            ? { result: { model: switched.model, providerId: switched.providerId } }
+            ? { result: { model: switched.model, providerId: switched.providerId, ...(switched.savedForProject === true ? { savedForProject: true } : {}) } }
             : { reason: switched.reason })
         }), input.json || parsed.json, "model"));
       }
@@ -280,7 +280,7 @@ function buildModelReceipt(
   status: ChatModelReceiptStatus,
   extra: {
     readonly requestedModel?: string;
-    readonly result?: { readonly model: string; readonly providerId: string };
+    readonly result?: { readonly model: string; readonly providerId: string; readonly savedForProject?: boolean };
     readonly reason?: string;
     readonly includeCatalog?: boolean;
   } = {}
@@ -329,7 +329,7 @@ function buildModelReceipt(
           result: {
             model: extra.result.model,
             provider: displayProvider(extra.result.providerId, extra.result.model, backend),
-            providerId: extra.result.providerId
+            providerId: extra.result.providerId, ...(extra.result.savedForProject === true ? { savedForProject: true } : {})
           }
         }
       : {}),
@@ -502,7 +502,7 @@ function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "mo
     ...(receipt.current.contextWindow !== undefined ? [`    context  : ${receipt.current.contextWindow} tokens (${receipt.current.contextWindowSource})`] : []),
     ...(receipt.autoMode !== undefined ? [`    auto      : ${receipt.autoMode ? "on" : "off"}`] : []),
     ...(receipt.requested !== undefined ? [`    requested : ${receipt.requested.model}`] : []),
-    ...(receipt.result !== undefined ? [`    switched  : ${receipt.result.model} / ${receipt.result.provider}`] : []),
+    ...(receipt.result !== undefined ? [`    switched  : ${receipt.result.model} / ${receipt.result.provider}${receipt.result.savedForProject === true ? " (saved for this project)" : ""}`] : []),
     ...(receipt.reason !== undefined ? [`    reason    : ${receipt.reason}`] : []),
     ...autoPerformanceLines(receipt.autoPerformance),
     `    switch    : ${receipt.picker.switchHint}`,

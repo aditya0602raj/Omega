@@ -181,7 +181,7 @@ import { renderMeshInbox } from "./society-mesh-bus.js";
 import { recordInteractionTraceToTraceSink } from "./a2a-client.js";
 import type { TraceSink } from "./types.js";
 import { startSocietyLeaseRenewal, type SocietyLeaseRenewal } from "./society-lease-renewal.js";
-import { openSocietyDurableQueueFile, releaseSocietyDurableQueueFile, removeSocietyDurableQueueFile } from "./society-durable-queue-file.js";
+import { openSocietyDurableQueueFile, releaseSocietyDurableQueueFile, removeSocietyDurableQueueFile } from "./society-durable-queue-file.js"; import { openSocietyLeftOutRecord } from "./society-left-out-record.js";
 import type { SocietyMeshBus } from "./society-mesh-bus.js";
 import type {
   SocietyMemberTaskLifecycleInput,
@@ -322,7 +322,7 @@ import {
   readSocietyWorkDirectoryPath,
   removeSocietyWorkDirectoryCopy,
   resolveSocietyMemberWorkDirectoryOptions,
-  sameSocietyWorkDirectoryEntry,
+  sameSocietyWorkDirectoryEntry, societyMergeLeftWorkOut, markArrivedSocietyPaths,
   snapshotSocietyWorkDirectory,
   type SocietyWorkDirectoryCopy,
   type SocietyWorkDirectorySnapshot,
@@ -1899,7 +1899,7 @@ export interface SocietyRuntimeOptions {
    *
    * A skip-named entry a member makes in its copy itself (a `node_modules` where it was given none or its own in place
    * of the link, a `.git`), and a file that holds the copy's own path, are not merged: each is a failed path named for
-   * its member, and the run is not `completed`. Tool caches are never copied, compared or merged. `node_modules` is
+   * its member. Only the file keeps the run from `completed`, whatever a later step does to its path. `node_modules` is
    * linked into each copy, read-only by convention: dependencies and environments are installed by a subtask of their
    * own before the parts. See `memberWorkDirectories` for what is copied and the limits.
    *
@@ -2835,7 +2835,7 @@ function composeSocietyFinalAnswer(input: {
     for (const part of input.unfinished) notes.push(`- ${part.subtaskId}, owned by ${part.assignee}, ${part.state}: ${part.reason}`);
   }
   const notMerged = input.merges.flatMap((merge) => [
-    ...(merge.failed ?? []).map((failure) => `- ${failure.path} from ${merge.memberId} (${merge.subtaskId}): ${failure.reason}`),
+    ...(merge.failed ?? []).filter((failure) => failure.arrivedLater !== true).map((failure) => `- ${failure.path} from ${merge.memberId} (${merge.subtaskId}): ${failure.reason}`),
     ...(merge.notMerged !== undefined ? [`- nothing from ${merge.memberId} (${merge.subtaskId}): ${merge.notMerged}`] : []),
   ]);
   if (input.conflicts.length > 0 || notMerged.length > 0) {
@@ -5884,7 +5884,7 @@ export async function runSociety(
         // Timed on the run's clock: what each copy cost is on its merge record (copyBytes, copyMs).
         memberCopyBySubtaskId.set(subtaskId, await createSocietyWorkDirectoryCopy(snapshot, memberWorkDirectoryOptions!, clock));
       }
-      endCopy("success");
+      endCopy("success"); leftOutRecord.copied(waveIndex, runnable.map((subtaskId) => ({ subtaskId, memberId: ownerMap.get(subtaskId) ?? "unknown" })));
       return { kind: "copies", snapshot };
     } catch (error) {
       endCopy("failure");
@@ -5935,7 +5935,7 @@ export async function runSociety(
       workDirectoryConflictsPath = outcome.conflictsDirectory ?? workDirectoryConflictsPath;
       workDirectoryMerges.push(...outcome.merges);
       workDirectoryConflicts.push(...outcome.conflicts);
-      endMerge(outcome.merges.some((merge) => (merge.failed?.length ?? 0) > 0 || merge.notMerged !== undefined || merge.conflicted.length > 0) ? "failure" : "success");
+      endMerge(outcome.merges.some((merge) => societyMergeLeftWorkOut(merge) || merge.conflicted.length > 0) ? "failure" : "success");
     } catch (error) {
       endMerge("failure");
       const reason = `the merge failed, so nothing from this copy was merged: ${error instanceof Error ? error.message : String(error)}`;
@@ -5950,7 +5950,7 @@ export async function runSociety(
       for (const [, copy] of copies) await removeSocietyWorkDirectoryCopy(copy);
       endCleanup("success");
     }
-    for (const merge of workDirectoryMerges.filter((record) => record.waveIndex === waveIndex)) {
+    leftOutRecord.merged(workDirectoryMerges, workDirectoryConflicts); for (const merge of workDirectoryMerges.filter((record) => record.waveIndex === waveIndex)) {
       recordRuntimeDecision({
         type: "society-work-directory-merge",
         societyId,
@@ -6035,7 +6035,7 @@ export async function runSociety(
   }
 
   /** Map a subtask's declared priority to a queue priority; falls back to the configured default. */
-  const durablePriorityFor = (subtask: OrderedSubtask): WorkQueueItemPriority => {
+  const leftOutRecord = openSocietyLeftOutRecord({ queueFilePath: durableQueueFilePath, workDirectory, resume: durableResume, onError: (message) => void durableErrors.push(message) }); const durablePriorityFor = (subtask: OrderedSubtask): WorkQueueItemPriority => {
     const declared = (subtask as { readonly priority?: unknown }).priority;
     return declared === "critical" || declared === "high" || declared === "normal" || declared === "low"
       ? declared
@@ -6361,7 +6361,7 @@ export async function runSociety(
         if (resumeCheck?.kind === "reuse") {
           prog.state = "done";
           prog.artifact = resumeCheck.artifact;
-          durableResumedSubtaskIds.push(subtaskId);
+          durableResumedSubtaskIds.push(subtaskId); const leftBefore = leftOutRecord.reused(subtaskId, assignee); workDirectoryMerges.push(...leftBefore.merges); workDirectoryConflicts.push(...leftBefore.conflicts);
           recordRuntimeDecision({
             kind: "durable-resume",
             societyId,
@@ -6373,7 +6373,7 @@ export async function runSociety(
           return;
         }
         prog.state = "claimed";
-        prog.attempts += 1;
+        prog.attempts += 1; leftOutRecord.started(subtaskId);
         seatMeshLanes();
 
         // Enqueue the delivery in the mailbox (Linda atomic claim)
@@ -7244,14 +7244,14 @@ export async function runSociety(
   }
   const reportedConflicts: SocietyWorkDirectoryConflict[] = workDirectoryConflicts.map((conflict) =>
     (resolvedConflicts.has(conflict) ? { ...conflict, resolved: true as const } : conflict));
-  const openConflicts = workDirectoryConflicts.filter((conflict) => !resolvedConflicts.has(conflict));
+  const openConflicts = workDirectoryConflicts.filter((conflict) => !resolvedConflicts.has(conflict)); const reportedMerges = await markArrivedSocietyPaths(workDirectory, workDirectoryMerges); leftOutRecord.merged(reportedMerges, openConflicts);
 
   const finalAnswer = composeSocietyFinalAnswer({
     body: answerBody,
     totalParts: subtasks.length,
     unfinished: unfinishedSubtasks,
     conflicts: openConflicts,
-    merges: workDirectoryMerges,
+    merges: reportedMerges,
     ...(workDirectoryConflictsPath !== undefined
       ? { conflictsFolder: { path: workDirectoryConflictsPath, temporary: conflictsFolderIsTemporary } }
       : {}),
@@ -7271,9 +7271,9 @@ export async function runSociety(
     terminatedBy = `shared-memory-degraded:${sharedMemoryFailures[0]!.code}`;
   }
   // A member's change to the work directory that was held back (a conflict the integrator did not resolve) or could
-  // not be brought in.
+  // not be brought in, unless its path has that version after all. An entry that is never merged is not one.
   const workDirectoryShortfall = openConflicts.length > 0 ||
-    workDirectoryMerges.some((merge) => merge.failed !== undefined || merge.notMerged !== undefined);
+    reportedMerges.some(societyMergeLeftWorkOut);
   const status =
     abortFailure !== undefined
       ? (doneCount > 0 || degradedCount > 0 ? "partial" : "failed")
@@ -7486,7 +7486,7 @@ export async function runSociety(
     ...(workDirectory !== undefined ? {
       workDirectory: {
         path: workDirectory,
-        merges: [...workDirectoryMerges],
+        merges: [...reportedMerges],
         conflicts: reportedConflicts,
         sequentialWaves: [...sequentialWorkDirectoryWaves],
         ...(workDirectoryConflictsPath !== undefined ? { conflictsDirectory: workDirectoryConflictsPath } : {}),

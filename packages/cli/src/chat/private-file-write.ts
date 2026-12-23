@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   closeSync, constants, fchmodSync, fstatSync, fsyncSync, ftruncateSync, lstatSync,
@@ -16,9 +15,18 @@ export class PrivateFileWriteError extends Error {
   }
 }
 
-/** Call-time check, also used before stores read or serialize a pending update. */
-export function assertPrivateFileWriteSupported(): void {
-  // Windows uses the current-user DPAPI for the file bytes; there is no unsupported platform.
+// Windows has its own way (private-file-windows.ts).
+// Its fixed sentences, which name no path, reach the person as one of these errors.
+function onWindows<T>(operation: () => T): T {
+  try {
+    return operation();
+  } catch (error) {
+    const known = asWindowsPrivateFileError(error);
+    if (known === undefined) throw error;
+    const refusal = known.unsafe ? new PrivateFileUnsafePathError() : new PrivateFileWriteError();
+    refusal.message = known.message;
+    throw refusal;
+  }
 }
 
 export class PrivateFileUnsafePathError extends PrivateFileWriteError {
@@ -72,53 +80,9 @@ function checkParent(directory: string, fd: number, before: Stats, uid: number):
   }
 }
 
-// Windows PowerShell 5.1 does not load System.Security on its own, so ProtectedData is not found
-// without Add-Type (a no-op when the assembly is already loaded).
-const WINDOWS_DPAPI_PROTECT = `Add-Type -AssemblyName System.Security
-$inputStream = [Console]::OpenStandardInput()
-$buffer = New-Object System.IO.MemoryStream
-$inputStream.CopyTo($buffer)
-$output = [System.Security.Cryptography.ProtectedData]::Protect($buffer.ToArray(), $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
-[Console]::OpenStandardOutput().Write($output, 0, $output.Length)`;
-const WINDOWS_DPAPI_UNPROTECT = `Add-Type -AssemblyName System.Security
-$inputStream = [Console]::OpenStandardInput()
-$buffer = New-Object System.IO.MemoryStream
-$inputStream.CopyTo($buffer)
-$output = [System.Security.Cryptography.ProtectedData]::Unprotect($buffer.ToArray(), $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
-[Console]::OpenStandardOutput().Write($output, 0, $output.Length)`;
-
-function windowsPowerShellPath(): string {
-  return path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-}
-
-function windowsDpapi(bytes: Uint8Array, unprotect: boolean): Buffer {
-  const result = spawnSync(windowsPowerShellPath(), [
-    "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
-    unprotect ? WINDOWS_DPAPI_UNPROTECT : WINDOWS_DPAPI_PROTECT
-  ], { input: Buffer.from(bytes), windowsHide: true });
-  if (result.error !== undefined || result.status !== 0 || !Buffer.isBuffer(result.stdout)) {
-    throw new PrivateFileUnsafePathError();
-  }
-  return result.stdout;
-}
-
-function windowsDirectory(directory: string): Stats {
-  const info = lstatSync(path.resolve(directory));
-  if (!info.isDirectory() || info.isSymbolicLink()) throw new PrivateFileUnsafePathError();
-  return info;
-}
-
-function checkWindowsDirectory(directory: string, before: Stats): void {
-  const current = windowsDirectory(directory);
-  if (!sameInode(before, current)) throw new PrivateFileUnsafePathError();
-}
-
 /** Validate an existing private directory without opening or consuming any child file. */
 export function assertPrivateDirectory(directory: string): void {
-  if (process.platform === "win32") {
-    windowsDirectory(directory);
-    return;
-  }
+  if (process.platform === "win32") return onWindows(() => void prepareWindowsPrivateFolder(directory));
   let fd: number | undefined;
   try {
     const uid = currentUid();
@@ -145,24 +109,7 @@ function privateInput(info: Stats, uid: number): boolean {
 
 /** Missing is empty; present-but-unsafe is never consumed or repaired. */
 export function readPrivateFile(file: string): string | undefined {
-  if (process.platform === "win32") {
-    const final = path.resolve(file);
-    const directory = path.dirname(final);
-    let before: Stats;
-    try { before = windowsDirectory(directory); } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-      throw new PrivateFileUnsafePathError();
-    }
-    try {
-      const info = lstatSync(final);
-      if (!info.isFile() || info.isSymbolicLink()) throw new PrivateFileUnsafePathError();
-      checkWindowsDirectory(directory, before);
-      return windowsDpapi(readFileSync(final), true).toString("utf8");
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-      throw new PrivateFileUnsafePathError();
-    }
-  }
+  if (process.platform === "win32") return onWindows(() => readWindowsPrivateFile(file));
   let directoryFd: number | undefined;
   let fileFd: number | undefined;
   try {
@@ -233,40 +180,7 @@ export function writePrivateFileAtomic(
   bytes: string | Uint8Array,
   options: PrivateFileWriteOptions = {}
 ): void {
-  if (process.platform === "win32") {
-    const content = typeof bytes === "string" ? Buffer.from(bytes, "utf8") : Buffer.from(bytes);
-    if (options.screen !== undefined) {
-      try {
-        const result = options.screen(Buffer.from(content));
-        if (result !== undefined) throw new PrivateFileScreenError();
-      } catch {
-        throw new PrivateFileScreenError();
-      }
-    }
-    const final = path.resolve(file);
-    const directory = path.dirname(final);
-    mkdirSync(directory, { recursive: true });
-    const before = windowsDirectory(directory);
-    const protectedBytes = windowsDpapi(content, false);
-    checkWindowsDirectory(directory, before);
-    try {
-      const prior = lstatSync(final);
-      if (!prior.isFile() || prior.isSymbolicLink()) throw new PrivateFileUnsafePathError();
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new PrivateFileUnsafePathError();
-    }
-    const temporary = path.join(directory, `.private-${randomUUID()}.tmp`);
-    try {
-      writeFileSync(temporary, protectedBytes, { flag: "wx", mode: 0o600 });
-      checkWindowsDirectory(directory, before);
-      renameSync(temporary, final);
-    } catch {
-      try { unlinkSync(temporary); } catch { /* best effort: the bytes are DPAPI-protected */ }
-      throw new PrivateFileWriteError();
-    }
-    checkWindowsDirectory(directory, before);
-    return;
-  }
+  if (process.platform === "win32") return onWindows(() => writeOnWindows(file, bytes, options));
   const uid = currentUid();
   let directoryFd: number | undefined;
   let cleanupFd: number | undefined;
@@ -375,3 +289,35 @@ export function writePrivateFileAtomic(
   }
   if (failure !== undefined) throw failure;
 }
+
+function writeOnWindows(file: string, bytes: string | Uint8Array, options: PrivateFileWriteOptions): void {
+  const content = Buffer.from(bytes as Uint8Array);
+  if (options.screen !== undefined) {
+    let result: unknown;
+    try { result = options.screen(Buffer.from(content)); } catch { throw new PrivateFileScreenError(); }
+    if (result !== undefined) throw new PrivateFileScreenError();
+  }
+  writeWindowsPrivateFile(file, content);
+}
+
+/**
+ * On Windows two Omega processes take turns for read, change and write of `file`, and a turn ends with its process.
+ * Elsewhere this only runs the operation.
+ */
+export function takeTurnsOnWindows<T>(file: string, operation: () => T): T {
+  return process.platform === "win32" ? onWindows(() => withWindowsFileLock(file, operation)) : operation();
+}
+
+/**
+ * A credential store calls this for content that is not what it writes. For a reader it counts as empty, so one damaged
+ * file stops no chat. A save would replace the file: on Windows it ends here, with a sentence for the person.
+ */
+export function keepUnreadableOnWindows(forSave: boolean): void {
+  if (forSave && process.platform === "win32") onWindows(refuseNotUnderstood);
+}
+
+// Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
+import {
+  asWindowsPrivateFileError, prepareWindowsPrivateFolder, readWindowsPrivateFile, refuseNotUnderstood, withWindowsFileLock,
+  writeWindowsPrivateFile
+} from "./private-file-windows.js";

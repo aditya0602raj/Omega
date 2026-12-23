@@ -30,9 +30,10 @@ import {
   writeOut
 } from "./utils.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { formatSessionSearchClause, sessionSearchRecall } from "./session-search-recall-line.js";
-import { chatStyleFor } from "./theme.js";
-import { wrapReceiptLine } from "./tui/receipt-layout.js";
+import { chatStyleFor } from "./theme.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
+import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { ownField } from "../own-fields.js";
 import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js";
+import { commandsAfterLastEdit, formatCommandsAfterEdit } from "./commands-after-edit.js";
 
 const CHAT_INTERRUPTED_TURN_RECOVERY_COMMANDS = [
   "/retry",
@@ -72,7 +73,7 @@ export interface RenderFailedTurnOutputInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly turn: number;
-  readonly line: string;
+  readonly line: string; readonly sessionId?: string;
   readonly message: string;
   readonly initiator?: ChatInitiator;
   readonly attempt?: number;
@@ -82,6 +83,8 @@ export interface RenderFailedTurnOutputInput {
    * shell commands that work (one-shot-turn-failure.ts) instead of the session's /retry recovery.
    */
   readonly oneShot?: Omit<OneShotTurnFailureInput, "message">;
+  /** True when the connection dropped after part of the answer arrived; that part is kept in the session. */
+  readonly answerCut?: boolean;
 }
 
 export interface ChatTurnFailureRecovery {
@@ -130,6 +133,8 @@ export interface RenderSuccessfulTurnOutputInput {
   readonly streamed: string;
   readonly turn: number;
   readonly line: string;
+  /** The live session id the `--json` record carries, so a script can continue the session. */
+  readonly sessionId?: string;
   readonly events: readonly JsonObject[];
   readonly run: RunOutput;
   readonly content: string;
@@ -166,6 +171,7 @@ export function buildTurnFailureRecovery(input: {
   readonly message: string;
   readonly attempt?: number;
   readonly maxAttempts?: number;
+  readonly answerCut?: boolean;
 }): ChatTurnFailureRecovery {
   const attempts = normalizeAttempt(input.attempt);
   const maxAttempts = normalizeMaxAttempts(input.maxAttempts, attempts);
@@ -174,7 +180,7 @@ export function buildTurnFailureRecovery(input: {
   return {
     protocol: "omega-chat-turn-failure-recovery/v0",
     status: "failed",
-    summary: "The session is still alive. Use /retry --json to preview the latest user request, or /retry to start a fresh model turn. Nothing reruns automatically.",
+    summary: input.answerCut === true ? `${CUT_ANSWER_HEADLINE} The part that arrived is kept in the session. ${CUT_ANSWER_NEXT} Nothing reruns automatically.` : "The session is still alive. Use /retry --json to preview the latest user request, or /retry to start a fresh model turn. Nothing reruns automatically.",
     failure: {
       detail: boundedFailureDetail(input.message),
       attempts,
@@ -211,9 +217,9 @@ export function buildTurnFailureRecovery(input: {
 
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
   if (input.oneShot !== undefined) {
-    const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message });
+    const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message, ...(input.answerCut === true ? { answerCut: true } : {}) });
     writeOut(input.io, input.json
-      ? `${JSON.stringify({ turn: input.turn, input: input.line, ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: input.message, recovery: failure })}\n`
+      ? `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: input.message, stopReason: "failed", recovery: failure })}\n`
       : formatOneShotTurnFailure(failure));
     return;
   }
@@ -221,23 +227,23 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   if (input.json) {
     writeOut(input.io, `${JSON.stringify({
       turn: input.turn,
-      input: input.line,
+      input: input.line, sessionId: ownField(input, "sessionId"),
       ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
-      error: input.message,
+      error: input.message, stopReason: "failed",
       recovery
     })}\n`);
     return;
   }
   const style = chatStyleFor(input.io);
   const columns = chatOutputColumns(input.io) ?? 80;
-  const secondary = [
-    "  Details withheld.",
+  const full = isContextWindowFullError(input.message); const secondary = [ // a full chat is named, with what to do; every other cause stays withheld
+    ...(full ? [] : ["  Details withheld."]),
     `  State: ${formatFailureState(recovery.failure)}`
   ].flatMap((line) => wrapReceiptLine(line, columns)).map((line) => style.muted(line));
   writeOut(input.io, [
     "",
     "  Turn failed.",
-    ...wrapReceiptLine(`  Use ${recovery.commands.previewRetry} to preview the last request.`, columns)
+    ...(input.answerCut === true ? [`  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}`] : full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`] : [`  Use ${recovery.commands.previewRetry} to preview the last request.`]).flatMap((line) => wrapReceiptLine(line, columns))
       .map((line) => style.bold(line)),
     ...secondary,
     ""
@@ -310,6 +316,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrites.length > 0 ? `not saved to project memory: ${failedWriteReason(failedProjectWrites)}` : undefined);
   const sessionMemoryWarning = failedSessionWrites.length > 0 ? `not saved to session memory: ${failedWriteReason(failedSessionWrites)}` : undefined;
   const effectiveSessionWarning = [input.sessionWarning, sessionMemoryWarning].filter((text) => text !== undefined).join("; ") || undefined;
+  const afterEdit = commandsAfterLastEdit(input.run.toolResults, input.toolCalls); const sessionId = ownField(input, "sessionId");
   if (input.json) {
     const record: ChatTurnRecord = {
       turn: input.turn,
@@ -320,6 +327,8 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       ...(input.completionFileCheck !== undefined ? { completionFileCheck: input.completionFileCheck } : {}),
       ...(input.run.outputTruncation !== undefined ? { outputTruncation: input.run.outputTruncation } : {}),
       ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}),
+      ...(sessionId !== undefined ? { sessionId } : {}),
+      ...(afterEdit !== undefined ? { commandsAfterLastEdit: afterEdit } : {}),
       runId: input.run.id,
       traceId: input.run.traceId,
       toolCalls: input.toolCalls,
@@ -328,6 +337,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       ...(input.sessionCost.usage !== undefined && Object.values(input.sessionCost.usage.side).some((bucket) => bucket.requests > 0)
         ? { sessionUsage: input.sessionCost.usage }
         : {}),
+      stopReason: input.run.stopReason ?? "completed",
       ...(input.sentinelRecord !== undefined ? { sentinel: input.sentinelRecord } : {}),
       ...(input.learned !== undefined ? { learned: input.learned } : {}),
       ...(input.workflowReceipt !== undefined ? { workflow: input.workflowReceipt } : {}),
@@ -348,6 +358,8 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   }
   const truncationNotice = outputTruncationNotice(input.run);
   if (truncationNotice) writeOut(input.io, `\n${truncationNotice}\n`);
+  if (afterEdit !== undefined && input.io.oneShot === true) writeOut(input.io, `  ${sanitizeExternalTerminalText(formatCommandsAfterEdit(afterEdit))}\n`);
+  if (input.run.stopReason === "turn_limit") writeOut(input.io, "  stopped: the turn used every round --max-turns allows; raise --max-turns to give it more\n");
   if (input.refused !== undefined && input.refused.length > 0) writeOut(input.io, reducedRunRefusalLine(input.refused));
   for (const notice of toolSecretNoticeLines(input.run, input.traceEvents ?? [], 2)) writeOut(input.io, `  ${notice}\n`); renderMemoryMaskedNotice(input, memoriesMasked); const remembered = formatRememberSecretsNotice(input.run.toolResults); if (remembered !== undefined) writeOut(input.io, `  ${remembered}\n`);
   if (effectiveMemoryWarning !== undefined) writeOut(input.io, `  ${effectiveMemoryWarning}\n`);
@@ -530,3 +542,4 @@ function renderSentinel(input: RenderSuccessfulTurnOutputInput): void {
     writeOut(input.io, renderSentinelCard(input.sentinelRecord, { recommendation: input.io.oneShot !== true }));
   }
 }
+import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT, CUT_ANSWER_NEXT } from "./cut-answer.js";

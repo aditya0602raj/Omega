@@ -8,8 +8,8 @@
  * fails, no more are started, and the error comes out only once every file already started has settled, so a
  * failed copy is removed with nothing still writing into it.
  *
- * Real temporary directories (and the `git` command). `copyFile` and `createReadStream` are wrapped to count the
- * files in flight and, in one test, to hold them open.
+ * Real temporary directories (and the `git` command). `copyFile` and `open` are wrapped to count the files in flight
+ * and, in one test, to hold them open.
  */
 import { execFileSync } from "node:child_process";
 import {
@@ -47,7 +47,7 @@ type CopyFileHook = (real: () => Promise<void>, source: string) => Promise<void>
 const state = vi.hoisted(() => ({
   copyFile: undefined as CopyFileHook | undefined,
   copies: { started: 0, inFlight: 0, mostInFlight: 0 },
-  streams: { opened: 0, open: 0, mostOpen: 0 },
+  reads: { opened: 0, open: 0, mostOpen: 0 },
 }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -65,34 +65,27 @@ vi.mock("node:fs/promises", async (importOriginal) => {
       state.copies.inFlight -= 1;
     }
   }) as typeof actual.copyFile;
-  return { ...actual, copyFile, default: { ...actual, copyFile } };
-});
-
-vi.mock("node:fs", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:fs")>();
-  const createReadStream = ((...args: Parameters<typeof actual.createReadStream>) => {
-    const stream = actual.createReadStream(...args);
-    state.streams.opened += 1;
-    state.streams.open += 1;
-    state.streams.mostOpen = Math.max(state.streams.mostOpen, state.streams.open);
-    // `end` comes before the hash's loop over the stream finishes, so before its worker opens the next file.
-    let counted = true;
-    const done = (): void => {
-      if (counted) state.streams.open -= 1;
-      counted = false;
+  // A walk reads a file through its handle, which is closed before the walk opens the next one in its place.
+  const open = (async (...args: Parameters<typeof actual.open>) => {
+    const handle = await actual.open(...args);
+    state.reads.opened += 1;
+    state.reads.open += 1;
+    state.reads.mostOpen = Math.max(state.reads.mostOpen, state.reads.open);
+    const close = handle.close.bind(handle);
+    handle.close = async () => {
+      state.reads.open -= 1;
+      await close();
     };
-    stream.once("end", done);
-    stream.once("error", done);
-    return stream;
-  }) as typeof actual.createReadStream;
-  return { ...actual, createReadStream, default: { ...actual, createReadStream } };
+    return handle;
+  }) as typeof actual.open;
+  return { ...actual, copyFile, open, default: { ...actual, copyFile, open } };
 });
 
 const scratch: string[] = [];
 afterEach(() => {
   state.copyFile = undefined;
   state.copies = { started: 0, inFlight: 0, mostInFlight: 0 };
-  state.streams = { opened: 0, open: 0, mostOpen: 0 };
+  state.reads = { opened: 0, open: 0, mostOpen: 0 };
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -192,9 +185,9 @@ describe("a member's copy works on a few files at once", () => {
     expect([...snapshot.entries.keys()]).toEqual(referenceOrder(root));
     expect(snapshot.skipped).toEqual(["node_modules"]);
     // Hashed a bounded number at a time, and more than one at a time.
-    expect(state.streams.opened).toBe(301);
-    expect(state.streams.mostOpen).toBeGreaterThan(1);
-    expect(state.streams.mostOpen).toBeLessThanOrEqual(MOST_AT_ONCE);
+    expect(state.reads.opened).toBe(301);
+    expect(state.reads.mostOpen).toBeGreaterThan(1);
+    expect(state.reads.mostOpen).toBeLessThanOrEqual(MOST_AT_ONCE);
 
     const copy = await createSocietyWorkDirectoryCopy(snapshot, options);
     try {
@@ -232,7 +225,7 @@ describe("a member's copy works on a few files at once", () => {
         resolveSocietyMemberWorkDirectoryOptions({ parentDirectory, maxFiles: 300 }),
       ),
     ).rejects.toThrow(/^the work directory holds more than maxFiles \(300\) files$/);
-    expect(state.streams.opened).toBe(0);
+    expect(state.reads.opened).toBe(0);
     let bytes = 0;
     for (let index = 0; index < 300; index++)
       bytes += lstatSync(join(root, ...fileOf(index).split("/"))).size;
@@ -244,7 +237,7 @@ describe("a member's copy works on a few files at once", () => {
     ).rejects.toThrow(
       new RegExp(`^the work directory holds more than maxBytes \\(${bytes - 1}\\) bytes of files$`),
     );
-    expect(state.streams.opened).toBe(0);
+    expect(state.reads.opened).toBe(0);
     await expect(
       snapshotSocietyWorkDirectory(
         root,

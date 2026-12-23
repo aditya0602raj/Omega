@@ -79,6 +79,8 @@ export function describeApprovalFactor(factor: string): string | undefined {
       return "fetches a public URL on a host not in this session's allowlist";
     case "web_fetch_high_entropy_egress":
       return "fetches a public URL carrying a sensitive or high-entropy query/path payload";
+    case "trifecta_egress":
+      return "this turn combined untrusted content with sensitive data before a shell or network action";
     case "tool_risk_high":
       return "the tool is annotated as high risk";
     case "tool_risk_critical":
@@ -87,6 +89,10 @@ export function describeApprovalFactor(factor: string): string | undefined {
       return "the tool approval lacks enough safety metadata, so it is gated conservatively";
     case "unconfined_shell":
       return "this host gives the shell no filesystem isolation, so no command runs unasked (see omega doctor sandbox)";
+    case "line_not_fully_checked":
+      return "Omega could not finish checking this line, so deny rules and protected paths were not applied to it";
+    case "env_command_injection":
+      return "sets a variable, such as PATH, that can make a known name start another program";
     default:
       return undefined;
   }

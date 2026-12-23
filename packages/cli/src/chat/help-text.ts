@@ -12,9 +12,9 @@ import { chatProviderBackendChoices } from "./provider-catalog-data.js";
  */
 export function chatHelpText(): string {
   return [
-    "omega chat [--backend <backend>] [--model <model>] [--session <id> | --continue [title]]",
+    "omega chat [--backend <backend>] [--model <model>] [--session <id> | --continue[=title]]",
     "           [--image <path>]... [--attach <path>]...",
-    "           [--workspace <dir>] [--project <id>] [--memory-store <path>] [--session-store <path>]",
+    "           [--workspace <dir>] [--project <id>] [--memory-store <path>] [--session-store <path>] [--plugin-dir <dir>]",
     "           [--no-learning | --learning on|off] [--json] [--tui | --no-tui | --classic] [--fullscreen]",
     "omega chat [options] \"<prompt>\"   run one turn and exit; with --json, print its JSON record",
     "omega chat send --session <id> [--json] \"<prompt>\"   submit to a running local TUI and get an ack",
@@ -47,17 +47,19 @@ export function chatHelpText(): string {
     ...helpOption("--image <path>", "Attach a local PNG, JPEG, GIF or WebP image; repeat for multiple images."),
     ...helpOption("--attach <path>", "Attach a local text or document file; repeat to preserve command-line order. Text files are included directly."),
     ...helpOption("--session <id>", "Session id; reuse one to resume its transcript and memory (default: new)."),
-    ...helpOption("--continue [title]", "Last-active saved-turn session in this project, or unique [title] match."),
+    ...helpOption("--continue[=title]", "Last-active session, or a title match; at a terminal, else a \"<prompt>\"."),
     ...helpOption("--workspace <dir>", "Sandbox root for the file, shell and search tools (default: cwd)."),
     ...helpOption("--worktree <name>", "Start in the git worktree <repo>/.omega/worktrees/<name> (made on first use)."),
     ...helpOption("--from <ref>", "With --worktree, start from a local or remote git ref; missing remote branches are fetched."),
     ...helpOption("--branch <name>", "With --worktree, use this branch instead of omega/worktree/<name>."),
-    ...helpOption("--shared", "Allow another chat session to use the same checkout; otherwise a fresh worktree is suggested."),
+    ...helpOption("--shared", "Hide the notice at the start that another chat is open in the same folder and that both can change its files."),
+    ...helpOption("--session-messaging", "Opt in to messages from other chats; use omega sessions message to send."),
     ...helpOption("--project <id>", "Project id for memory (default: the folder's name). Alias: --workspace-id."),
     ...helpOption("--user <id>", "User for memory and saved sessions in this project. Alias: --user-id."),
     ...helpOption("--initiator <id>", "Identity that triggered the run; defaults to OMEGA_INITIATOR or a supported CI actor."),
     ...helpOption("--memory-store <p>", "Memory store file (default: <workspace>/.omega/chat-memory.json)."), ...helpOption("--no-memory-blocks", "Send no project memory block to the model."),
     ...helpOption("--session-store <p>", "Transcript store file (default: <workspace>/.omega/chat-sessions.json)."),
+    ...helpOption("--plugin-dir <dir>", "Load a plugin directory for this session only; re-reads its skill files while chat runs and never changes the plugin registry."),
     ...helpOption("--mcp <name>", "Select a configured MCP server by name for this chat session."),
     ...helpOption("--no-learning", "Save no conventions from this session (alias: --learning off)."),
     ...helpOption("--no-learned-skills", "Load no stored skill or runbook this session: no index or load_skill tool."),
@@ -75,7 +77,7 @@ export function chatHelpText(): string {
     ...helpOption("--max-turns <n>", "Model and tool rounds per turn; whole number >= 1. Default: no cap."),
     ...helpOption("--timeout <dur>", "Stop a headless run after a duration such as 30s, 5m, 2h or 1d (exit 124)."),
     ...helpOption("--verify-gate on|off", "A one-shot that changed files is reminded to run the tests. Default: on."),
-    ...helpOption("--max-retries <n>", "Retries of a turn after a transient provider error (5xx, dropped connection, rate limit, timeout). Default 3; 0 turns retries off."), // packages/core/src/model-retry.ts:40 (DEFAULT_CHAT_MAX_RETRIES)
+    ...helpOption("--max-retries <n>", "How often a failed request (5xx, dropped connection, rate limit, timeout) is sent again. Default 3, or 6 through the gateway; 0 turns retries off."), // packages/core/src/model-retry.ts:40 (DEFAULT_CHAT_MAX_RETRIES)
     ...helpOption("--allow-metered-failover", "Full-screen chat: at a subscription's limit, move to a metered API-key route without asking (charges apply). No effect in -p, --json or --classic."),
     ...helpOption("--retry-window <seconds>", "After the normal retry/failover budget, keep a trace-free turn pending through transient provider errors for this many seconds. Off by default; capped at 24 hours."),
     ...helpOption("--preaction-deny", "Deny non-read-only tool calls before they run. Off by default; stricter gate for unattended runs."),
@@ -136,7 +138,7 @@ export function chatHelpText(): string {
 export const CHAT_HELP_MAX_LINE = 100;
 
 /** The approved help line budget, shared by unit and PTY help checks. It grew from 85 when every accepted flag got its line (121: `--user`). */
-export const CHAT_HELP_MAX_LINES = 159; // 159: SSH remote-host setup (+2). 157: `--allow-metered-failover` (+2). 155: `--timeout <dur>` and `--initiator <id>` (+3). 152: `--from <ref>` and `--shared` (two lines each) and `--branch <name>` on top of 147. 147: `--retry-window <seconds>` (+3) together with `omega chat send`, `--image` and `--attach` (+5) on main's 139 lines. 145: `omega chat send`, the `--image`/`--attach` usage line and the `--image`, `--attach` options (+4) on top of `--atif-path`, `--effort`, `--context-window` and `--max-output-tokens`. 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
+export const CHAT_HELP_MAX_LINES = 163; // 163: the model-choice text names a provider that is signed in or has a saved key (+1). 162: `--session-messaging` (+1) and `--plugin-dir <dir>` (+2). 159: SSH remote-host setup (+2). 157: `--allow-metered-failover` (+2). 155: `--timeout <dur>` and `--initiator <id>` (+3). 152: `--from <ref>` and `--shared` (two lines each) and `--branch <name>` on top of 147. 147: `--retry-window <seconds>` (+3) together with `omega chat send`, `--image` and `--attach` (+5) on main's 139 lines. 145: `omega chat send`, the `--image`/`--attach` usage line and the `--image`, `--attach` options (+4) on top of `--atif-path`, `--effort`, `--context-window` and `--max-output-tokens`. 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
 
 /** Option text starts in this column; a longer flag keeps its text on the same line, two spaces after it. */
 const CHAT_HELP_OPTION_INDENT = " ".repeat(23);
@@ -182,14 +184,15 @@ function wrapHelpList(items: readonly string[], indent: string): string[] {
 }
 
 /**
- * How `omega chat` picks the model, in the order `resolveChatBackend` (backend-resolution.ts) applies. A test there
- * runs each rule against these lines.
+ * How `omega chat` picks the model, in the order `resolveChatBackend` (backend-resolution.ts) and `storedChatChoice`
+ * (unnamed-model.ts) apply. A test there runs each rule against these lines.
  */
 export const CHAT_MODEL_CHOICE_HELP: readonly string[] = [
   "Which model answers: --backend <b>, or else the backend saved in .omega/chat.config.json or ~/.omega/config.json.",
   "A --model <vendor>/<model> (or <vendor>:<model>) names its own vendor when no backend names another one. With neither,",
   "a readable Vertex AI service-account key (OMEGA_VERTEX_CREDS, OMEGA_VERTEX_SA or GOOGLE_APPLICATION_CREDENTIALS)",
-  "selects vertex; then OMEGA_CHAT_LIVE selects the gateway, which needs OMEGA_MODEL_BASE_URL; otherwise the offline",
-  `echo model answers; each reply says so and names the vendor whose key you stored, if any. ${localServerNote()}.`,
+  "selects vertex; then OMEGA_CHAT_LIVE selects the gateway, which needs OMEGA_MODEL_BASE_URL; then a provider you",
+  "signed in to or whose key you saved, with several the one used last. Otherwise the offline echo model answers, and",
+  `each reply says so. ${localServerNote()}.`,
   "An API key in the environment never picks a backend: OPENAI_API_KEY alone leaves the chat on echo until --backend openai."
 ];

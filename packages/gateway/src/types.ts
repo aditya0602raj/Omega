@@ -223,6 +223,8 @@ export interface TurnResult {
   readonly sessionKey: string;
   /** The reply text to deliver (present for `ok` and `challenge`; optional for `denied`). */
   readonly reply?: string;
+  /** On a `duplicate`: another process is answering the message right now. Hand it in again later, in case that process ends first. */
+  readonly running?: true;
 }
 
 /** Gateway lifecycle/telemetry events (for logging — never throws into the loop). */

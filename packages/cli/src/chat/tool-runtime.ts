@@ -46,11 +46,17 @@ import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { getMcpSecret } from "./mcp-secrets.js";
 import {
   loadChatMcpTools,
+  NOT_STARTED,
   type ChatMcpBridgeDiagnostic,
-  type ChatMcpBridgeResult
+  type ChatMcpBridgeResult,
+  type ChatMcpLateTools
 } from "./mcp-bridge.js";
 import type { McpFailureHintSurface } from "./mcp-failure-hints.js";
+import type { AskPluginUnconfined } from "./plugin-confinement.js";
 import { mergePluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
+import { maskForDisplay } from "../environment-variable-name.js";
+import { listMissedSandboxApprovals, untoldWithoutSandboxLines } from "../plugin-earlier-approval.js"; import { sandboxAdvice } from "../plugin-outlook.js"; import { readPluginRegistry } from "../plugin-store.js";
+import { withProjectProfile } from "./project-profile.js";
 import { createReadRootSandbox } from "./read-root-sandbox.js";
 import { chatSandboxPolicy, resolveChatSecretEnvNames } from "./sandbox-policy.js";
 import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visibility.js";
@@ -86,6 +92,10 @@ export interface ChatToolRuntime {
   readonly addChatSecret?: (name: string, value: string) => void;
   /** Extend the live `tool_search` index when a caller appends late-bound tools after startup. */
   readonly addSearchableTools: (tools: readonly ToolDefinition[]) => void;
+  /** Where a later connection (`/mcp reconnect`) reports resource and prompt tools that came after it. */
+  readonly onLateMcpTools: (late: ChatMcpLateTools) => void;
+  /** Between turns: add the waiting ones to the live tool list. True when there were any, so the agent is registered again. */
+  readonly adoptLateMcpTools: (liveTools: ToolDefinition[]) => boolean;
   /** Remove provider-gated names from the live `tool_search` index after a capability downgrade. */
   readonly removeSearchableTools: (names: readonly string[]) => void;
   /** True when this surface launched a browser the human can SEE (and therefore take over). */
@@ -123,7 +133,9 @@ export interface CreateChatToolRuntimeOptions {
    */
   readonly browserOriginPolicy?: ChatBrowserOriginPolicy;
   readonly workspaceRoot: string;
-  readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "isTty" | "confirm">;
+  /** Session-only plugin roots from --plugin-dir; never merged into the persistent registry. */
+  readonly pluginDirectories?: readonly string[];
+  readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "stderr" | "isTty" | "confirm" | "profile">;
   readonly json: boolean;
   readonly isTty: boolean;
   /** Opt in to rejecting non-essential cookies when web_fetch falls back to the browser. */
@@ -133,6 +145,8 @@ export interface CreateChatToolRuntimeOptions {
   readonly loadMcpTools?: typeof loadChatMcpTools;
   /** Interactive MCP form answers; omitted by line/headless surfaces, which fail closed. */
   readonly elicitation?: McpElicitationOptions;
+  /** Asks the person at this chat before a plugin's server runs without limits; absent where nobody can answer. */
+  readonly askPluginUnconfined?: AskPluginUnconfined;
   /**
    * REVIEW-33 — which chat surface prints the MCP failure hints. The TUI (default) advertises its
    * real `/mcp key`//`/mcp reconnect` commands; line mode passes "line" to get shell/restart fixes.
@@ -1404,21 +1418,49 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   // isolation contributes NOTHING (identical to configured servers): an isolated run must not inherit
   // whatever happens to be installed on the machine.
   const pluginServers = benchmarkIsolation === undefined
-    ? mergePluginMcpServers(options.config.mcpServers ?? [], { env: runtimeEnv })
+    ? mergePluginMcpServers(options.config.mcpServers ?? [], { env: runtimeEnv, ...(options.pluginDirectories !== undefined ? { pluginDirectories: options.pluginDirectories } : {}) })
     : undefined;
   // Every client the startup bridge opens, kept so `dispose()` can stop the stdio children.
   const openMcpClients = new Set<McpClient>();
+  const lateMcpTools: ChatMcpLateTools[] = [];
+  const onLateMcpTools = (late: ChatMcpLateTools): void => { lateMcpTools.push(late); };
+  // A script gets the output it always got, so what is said to it goes to stderr.
+  const linesOnTerminal = options.isTty && !options.json;
+  const startLines: string[] = [];
+  let starting = true;
+  const say = (line: string): void => {
+    const note = maskForDisplay(withProjectProfile(line, options.io.profile));
+    if (linesOnTerminal && starting) startLines.push(note);
+    else (options.io.stderr ?? process.stderr).write(`${note}\n`);
+  };
   const mcp: ChatMcpBridgeResult = await loadMcpTools(
     pluginServers?.servers ?? [],
     options.io,
     {
       hintSurface: options.mcpHintSurface ?? "interactive",
       onClient: (client) => { openMcpClients.add(client); },
+      onLateTools: onLateMcpTools,
+      // On a terminal the note about the server already says what is held back at the start.
+      onSurfaceLine: (line, state) => { if (!(linesOnTerminal && starting && state === "held back")) say(line); },
       ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {}),
+      ...(options.askPluginUnconfined !== undefined ? { askPluginUnconfined: options.askPluginUnconfined } : {}),
       ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
     }
   );
-  if (pluginServers !== undefined) mcp.notes.push(...pluginMcpSkipNotes(pluginServers.plugins));
+  if (pluginServers !== undefined) mcp.notes.push(...pluginMcpSkipNotes(pluginServers.plugins, options.io.profile));
+  if (pluginServers !== undefined) await listMissedSandboxApprovals(readPluginRegistry(runtimeEnv, () => undefined).plugins, runtimeEnv);
+  for (const line of await untoldWithoutSandboxLines(pluginServers?.plugins.withoutSandbox ?? [], runtimeEnv, sandboxAdvice)) {
+    say(`plugin ${line}`);
+  }
+  // A plugin server that was not started is named on stderr in a script too, so its own output holds only the answer.
+  if (!linesOnTerminal) {
+    for (const { note } of mcp.diagnostics.filter(({ error }) => error?.startsWith(NOT_STARTED) === true)) {
+      say(note.replace(/^\s*· /u, ""));
+      if (!options.json) mcp.notes.splice(mcp.notes.indexOf(note), 1);
+    }
+  }
+  starting = false;
+  mcp.notes.push(...startLines);
   // Browser, web search, platform tools, MCP, and late-bound status tools execute outside the
   // command sandbox. Exact release mode omits them instead of inheriting Docker containment claims.
   const platform = terminalBenchReleasePolicy.releaseGate
@@ -1741,6 +1783,15 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     } : {}),
     addSearchableTools,
     removeSearchableTools,
+    onLateMcpTools,
+    adoptLateMcpTools: (liveTools) => {
+      const names = new Set(liveTools.map((tool) => tool.name));
+      const added = lateMcpTools.splice(0).filter((late) => late.isCurrent()).flatMap((late) => late.tools).filter((tool) => !names.has(tool.name));
+      for (const tool of added) mcpToolNames.add(tool.name);
+      liveTools.push(...added);
+      addSearchableTools(added);
+      return added.length > 0;
+    },
     browserVisible,
     // DEFECT C — the provider HANDLE, kept instead of discarded. Without it `close()`, `lockAgentInput()`
     // and the tab/screencast API were unreachable from the CLI: no browser to take over, and no handle

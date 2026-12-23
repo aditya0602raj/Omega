@@ -445,7 +445,7 @@ The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowed
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1828-1833`, `packages/core/src/model-request-truncation.ts:63-68`, `packages/core/src/models.ts:3260`, `packages/core/src/models.ts:3309`.
+`packages/core/src/models.ts:1828-1833`, `packages/core/src/model-request-truncation.ts:63-68`, `packages/core/src/models.ts:3229`, `packages/core/src/models.ts:3278`.
 
 </details>
 
@@ -463,12 +463,12 @@ The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowed
 `model`, `baseUrl`, `apiKey`, `token`, `defaultHeaders`, `fetch`, `timeoutMs`, `totalTimeoutMs`, `store`, `honorsMaxOutputTokens`, `supportsToolChoiceNone`, `supportsTemperature`, `supportsOriginalImageDetail`, `parallelToolCalls`, `reasoningModel`, `strictTools`, `reasoningEffort`, `verbosity`, `maxOutputTokens`, `requireStream` and `nativeStructuredOutput` reach the wrapped provider as given. Each is explained under [structuredResponsesModel](../../components/models-and-providers-options.md#structuredresponsesmodel).
 
 - `reasoningSummary` requests a summary separate from the answer when `reasoningEffort` is set or `reasoningModel` is true. Read it from `response.metadata.reasoningSummary` if the model returns one. The provider requests `"auto"` by default on OpenAI's own API and omits `reasoning.summary` elsewhere. Set `"concise"` or `"detailed"` to choose the summary style, or `false` to omit the field. An unsupported value throws a `TypeError` during provider construction.
-- `serviceTier` selects the tier to request as `service_tier`. By default the provider requests `"priority"` on OpenAI's own API without a hard spend budget and omits the field elsewhere. Set `false` to omit the field on any endpoint. With a hard spend budget, `"default"` is the only explicit tier string the provider accepts. An unsupported tier name throws a `TypeError` during provider construction.
+- `serviceTier` selects the tier to request as `service_tier`. By default, and with `false`, the provider omits the field on every endpoint, so OpenAI bills the standard rate unless your OpenAI project is set to another tier. Set `"priority"` for faster answers at OpenAI's priority rate. With a hard spend budget, `"default"` is the only explicit tier string the provider accepts. An unsupported tier name throws a `TypeError` during provider construction.
 - `hostedTools` makes built-in tools available for the Responses API to run: web search, file search over vector stores, code execution in a container, or image generation. The provider adds none of these by default. An unrecognized tool key throws a `TypeError` during provider construction. A hard spend budget rejects enabled built-in tools because it cannot price their per-call fees.
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1862-1875`, `packages/core/src/models.ts:2445-2450`, `packages/core/src/models.ts:1905-1923`, `packages/core/src/models.ts:2469-2480`, `packages/core/src/models.ts:2147-2162`, `packages/core/src/models.ts:3140-3148`.
+`packages/core/src/models.ts:1862-1875`, `packages/core/src/models.ts:2442-2447`, `packages/core/src/models.ts:1905-1921`, `packages/core/src/models.ts:2462-2473`, `packages/core/src/models.ts:2144-2159`, `packages/core/src/models.ts:3116-3124`.
 
 </details>
 
@@ -737,7 +737,7 @@ The Responses provider options `mcpServers`, `mcpApproval` and `mcpApprovalBridg
 
 <details><summary>Source</summary>
 
-Where the declaration is sent and what the API calls: `packages/core/src/models.ts:2006-2018`, `packages/core/src/openai-responses-mcp.ts:7-11`. Secrets added to the outgoing body: `packages/core/src/models.ts:2685`, `packages/core/src/models.ts:2742-2750`. The wire form of `allowedTools` and `requireApproval`: `packages/core/src/openai-responses-mcp.ts:112-119`. The approval rounds, the cap of 8 and the denial without arguments: `packages/core/src/models.ts:2145`, `packages/core/src/models.ts:2819-2863`. The error, its `code` and its reasons: `packages/core/src/openai-responses-mcp.ts:50-65`, `packages/core/src/models.ts:2829-2839`, `packages/core/src/models.ts:3016`. The Chat Completions refusal and the hard-budget refusal: `packages/core/src/models.ts:1171-1173`, `packages/core/src/models.ts:2481-2483`.
+Where the declaration is sent and what the API calls: `packages/core/src/models.ts:2003-2015`, `packages/core/src/openai-responses-mcp.ts:7-11`. Secrets added to the outgoing body: `packages/core/src/models.ts:2676`, `packages/core/src/models.ts:2730-2738`. The wire form of `allowedTools` and `requireApproval`: `packages/core/src/openai-responses-mcp.ts:112-119`. The approval rounds, the cap of 8 and the denial without arguments: `packages/core/src/models.ts:2142`, `packages/core/src/models.ts:2802-2846`. The error, its `code` and its reasons: `packages/core/src/openai-responses-mcp.ts:50-65`, `packages/core/src/models.ts:2812-2822`, `packages/core/src/models.ts:2992`. The Chat Completions refusal and the hard-budget refusal: `packages/core/src/models.ts:1171-1173`, `packages/core/src/models.ts:2474-2476`.
 
 </details>
 
@@ -747,7 +747,7 @@ The two kit functions keep the kit's own options (`prompt`, `expectedText`, `cha
 
 <details><summary>Source</summary>
 
-The kit-only keys and the split: `CHAT_KIT_ONLY_OPTION_KEYS` in `packages/model-chat-provider/src/index.ts` and `RESPONSE_KIT_ONLY_OPTION_KEYS` in `packages/model-response-provider/src/index.ts`. The smoke call's temperature: `packages/core/src/models.ts:3312`.
+The kit-only keys and the split: `CHAT_KIT_ONLY_OPTION_KEYS` in `packages/model-chat-provider/src/index.ts` and `RESPONSE_KIT_ONLY_OPTION_KEYS` in `packages/model-response-provider/src/index.ts`. The smoke call's temperature: `packages/core/src/models.ts:3281`.
 
 </details>
 

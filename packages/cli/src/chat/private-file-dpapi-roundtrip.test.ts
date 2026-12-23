@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { readPrivateFile, writePrivateFileAtomic } from "./private-file-write.js";
+import { sealOnWindows } from "./windows-encryption.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -10,14 +11,19 @@ afterEach(() => {
 });
 
 // The real Windows PowerShell and DPAPI, unmocked: runs on the windows-latest CI job.
+// Windows does not encrypt in a remote login with a key; private-file-windows.win32.test.ts has that case.
+const encrypts = process.platform === "win32" && sealOnWindows(Buffer.from("x")) !== undefined;
 describe.runIf(process.platform === "win32")("private files on Windows", () => {
-  it("protects a secret with DPAPI and reads it back", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "omega-dpapi-"));
-    dirs.push(dir);
-    const file = path.join(dir, "secret.json");
-    const secret = `round-trip-${process.pid}-${Date.now()}`;
-    writePrivateFileAtomic(file, secret);
-    expect(readFileSync(file).includes(Buffer.from(secret))).toBe(false);
-    expect(readPrivateFile(file)).toBe(secret);
-  });
+  it.runIf(encrypts || process.env.CI !== undefined)(
+    "protects a secret with DPAPI and reads it back",
+    () => {
+      const dir = mkdtempSync(path.join(tmpdir(), "omega-dpapi-"));
+      dirs.push(dir);
+      const file = path.join(dir, "secret.json");
+      const secret = `round-trip-${process.pid}-${Date.now()}`;
+      writePrivateFileAtomic(file, secret);
+      expect(readFileSync(file).includes(Buffer.from(secret))).toBe(false);
+      expect(readPrivateFile(file)).toBe(secret);
+    },
+  );
 });

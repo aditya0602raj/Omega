@@ -36,6 +36,14 @@ export interface McpClientInfo {
   readonly version: string;
 }
 
+/** What a {@link McpStdioClientOptions.spawn} launcher starts: the command, its arguments and directory, and the minimal environment. */
+export interface McpStdioSpawnRequest {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly cwd?: string;
+  readonly env: NodeJS.ProcessEnv;
+}
+
 /**
  * How `McpStdioClient` starts a local MCP server process.
  *
@@ -52,6 +60,10 @@ export interface McpStdioClientOptions {
   readonly cwd?: string;
   /** Explicit child environment grants, added to a fixed minimal execution environment. */
   readonly env?: Record<string, string>;
+  /** Optional process launcher, used by callers that add an OS-level confinement boundary. */
+  readonly spawn?: (request: McpStdioSpawnRequest) => Promise<ChildProcessWithoutNullStreams>;
+  /** Called when this client closes so an external process boundary can release resources. */
+  readonly dispose?: () => Promise<void> | void;
   /**
    * MCP protocol version sent in `initialize`.
    *
@@ -71,8 +83,8 @@ export interface McpStdioClientOptions {
    * @default 30000
    */
   readonly requestTimeoutMs?: number;
-  /** Receives the server's stderr output as it arrives. */
-  readonly stderr?: (chunk: string) => void;
+  /** Receives the server's stderr output as it arrives. */ readonly stderr?: (chunk: string) => void;
+  /** Receives Omega's own warnings about this server, such as a proxy variable that was left out. Without it they go to `process.stderr`. */ readonly onWarning?: (message: string) => void;
   /** Opt-in server sampling. No tools or ambient context are exposed; model hints never change provider. */
   readonly sampling?: {
     readonly provider: ModelProvider;
@@ -329,6 +341,8 @@ export interface McpProgress {
 export interface McpClient {
   /** Every tool the server offers, following pagination. */
   listTools(): Promise<McpTool[]>;
+  /** The capabilities the server declared in its handshake. Connects first when needed. */
+  getServerCapabilities?(): Promise<JsonObject | undefined>;
   /** Discard this client's discovered tools so the next list request fetches them again. */
   invalidateToolsList?(): void;
   /**
@@ -1063,13 +1077,23 @@ const MCP_STDIO_MINIMAL_ENV_KEYS = [
   "PATHEXT"
 ] as const;
 
-function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | undefined): NodeJS.ProcessEnv {
+interface McpStdioEnvironment {
+  readonly env: NodeJS.ProcessEnv;
+  /** Proxy variables omitted because their ambient value carried userinfo and was not granted. */
+  readonly omittedProxyKeys: readonly string[];
+}
+
+function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | undefined): McpStdioEnvironment {
   const env: NodeJS.ProcessEnv = {};
+  const omittedProxyKeys: string[] = [];
   for (const key of MCP_STDIO_MINIMAL_ENV_KEYS) {
     const value = process.env[key];
-    if (value !== undefined && !mcpStdioProxyCarriesUserinfo(key, value)) {
-      env[key] = value;
+    if (value === undefined) continue;
+    if (mcpStdioProxyCarriesUserinfo(key, value) && !Object.hasOwn(explicit ?? {}, key)) {
+      omittedProxyKeys.push(key);
+      continue;
     }
+    env[key] = value;
   }
   // Then the server's own grants. Nothing else from this process reaches the child: a family
   // copied by prefix (NVM_* was one) hands a third-party server names nobody granted it
@@ -1077,7 +1101,16 @@ function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | u
   for (const [key, value] of Object.entries(explicit ?? {})) {
     env[key] = value;
   }
-  return env;
+  return { env, omittedProxyKeys };
+}
+
+function warnAboutOmittedMcpStdioProxyCredentials(keys: readonly string[], onWarning: McpStdioClientOptions["onWarning"]): void {
+  if (keys.length === 0) return;
+  const names = keys.join(", ");
+  const message = `MCP stdio server did not receive ${names} because the proxy URL contains credentials. ` +
+    `To pass them intentionally, add ${names} to that server's env option.`;
+  if (onWarning === undefined) process.stderr.write(`${message}\n`);
+  else onWarning(message);
 }
 
 /** Most pages one paginated list walk may follow before the server is judged to be looping. */
@@ -1416,6 +1449,12 @@ export class McpStdioClient implements McpClient {
     return this.toolsListCache.read(() => this.discoverTools());
   }
 
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> {
+    await this.connect();
+    return this.serverCapabilities;
+  }
+
   /** Snapshot the raw names of imported tools withheld after losing the child, without sending a request. */
   getWithheldToolNames(): readonly string[] {
     return [...(mcpToolAvailability.get(this)?.outage?.downNames ?? [])];
@@ -1611,6 +1650,7 @@ export class McpStdioClient implements McpClient {
    */
   async close(): Promise<void> {
     if (!this.child) {
+      await this.options.dispose?.();
       return;
     }
 
@@ -1627,6 +1667,7 @@ export class McpStdioClient implements McpClient {
     this.rejectAll(new Error("MCP stdio client closed."));
     // Embedder abort listeners may synchronously reconnect; old requests must already be settled.
     this.abortElicitations(child);
+    await this.options.dispose?.();
   }
 
   private async connect(): Promise<void> {
@@ -1638,7 +1679,7 @@ export class McpStdioClient implements McpClient {
     }
 
     this.connecting = (async () => {
-      this.start(); rememberMcpStdioSpawnEnv(this.child, this.options.env);
+      await this.start(); rememberMcpStdioSpawnEnv(this.child, this.options.env);
       const child = this.child;
       const initialized = await this.requestRaw("initialize", {
         protocolVersion: this.protocolVersion,
@@ -1672,13 +1713,14 @@ export class McpStdioClient implements McpClient {
     }
   }
 
-  private start(): void {
+  private async start(): Promise<void> {
     if (this.child) {
       return;
     }
 
     // MCP servers are third-party code. Never expose the daemon's ambient credentials.
-    const env = buildMcpStdioEnvironment(this.options.env);
+    const { env, omittedProxyKeys } = buildMcpStdioEnvironment(this.options.env);
+    warnAboutOmittedMcpStdioProxyCredentials(omittedProxyKeys, this.options.onWarning);
     // Direct spawn everywhere; only a Windows .cmd/.bat shim (npx, npm) runs via a quoted cmd.exe line.
     const plan = mcpStdioSpawnPlan(this.options.command, this.options.args ?? [], defaultMcpStdioSpawnHost(env, this.options.cwd));
     const spawnOptions: SpawnOptionsWithoutStdio = {
@@ -1687,7 +1729,14 @@ export class McpStdioClient implements McpClient {
       env,
       ...(plan.windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {})
     };
-    const child = spawn(plan.command, [...plan.args], spawnOptions);
+    const child = this.options.spawn !== undefined
+      ? await this.options.spawn({
+          command: this.options.command,
+          args: [...(this.options.args ?? [])],
+          ...(this.options.cwd !== undefined ? { cwd: this.options.cwd } : {}),
+          env: spawnOptions.env ?? {}
+        })
+      : spawn(plan.command, [...plan.args], spawnOptions);
     this.child = child;
     this.stdoutBuffer = "";
 
@@ -2530,6 +2579,12 @@ export class McpHttpClient implements McpClient {
   /** See {@link McpStdioClient.listTools}. */
   listTools(): Promise<McpTool[]> {
     return this.toolsListCache.read(() => this.discoverTools());
+  }
+
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> {
+    await this.connect();
+    return this.serverCapabilities;
   }
 
   /** Discard the tool list without starting a request. */
@@ -5560,6 +5615,11 @@ export class McpSseClient implements McpClient {
     return this.toolsListCache.read(() => this.discoverTools());
   }
 
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> {
+    return (await this.connect()).capabilities;
+  }
+
   /** Discard the tool list without starting a request. */
   invalidateToolsList(): void { this.toolsListCache.invalidate(); }
 
@@ -6270,6 +6330,12 @@ export class McpWebSocketClient implements McpClient {
   }
 
   listTools(): Promise<McpTool[]> { return this.toolsListCache.read(() => this.discoverTools()); }
+
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> {
+    return (await this.connect()).capabilities;
+  }
+
   invalidateToolsList(): void { this.toolsListCache.invalidate(); }
 
   private async discoverTools(): Promise<McpTool[]> {
@@ -6703,6 +6769,9 @@ export class McpAutoClient implements McpClient {
 
   /** See {@link McpStdioClient.listTools}. */
   async listTools(): Promise<McpTool[]> { return await (await this.pick()).listTools(); }
+
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> { return await (await this.pick()).getServerCapabilities(); }
 
   /** Discard the tool list without starting a request. */
   invalidateToolsList(): void { this.chosen?.client.invalidateToolsList(); }
