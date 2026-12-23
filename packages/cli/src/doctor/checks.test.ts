@@ -44,12 +44,26 @@ describe("checkWindowsPrerequisites", () => {
   it("is not applicable away from Windows", () => {
     expect(checkWindowsPrerequisites("linux", () => false).status).toBe("ok");
   });
-  it("requires Git and a Bash-capable shell on Windows", () => {
-    const missing = checkWindowsPrerequisites("win32", () => false);
-    expect(missing.status).toBe("fail");
-    expect(missing.measured).toContain("Git Bash or WSL");
-    expect(checkWindowsPrerequisites("win32", (command) => command === "git").status).toBe("fail");
-    expect(checkWindowsPrerequisites("win32", (command) => command === "git" || command === "bash").status).toBe("ok");
+  it("passes on Windows with git and bash on PATH", () => {
+    const row = checkWindowsPrerequisites("win32", (command) => command === "git" || command === "bash");
+    expect(row).toMatchObject({ status: "ok", measured: "Git and bash found" });
+  });
+  it("warns, and does not fail, when only git is on PATH, as Git for Windows installs it", () => {
+    const row = checkWindowsPrerequisites("win32", (command) => command === "git" || command === "wsl");
+    expect(row.status).toBe("warn");
+    expect(row.measured).toBe("bash is not on PATH, so chat cannot run command lines");
+    expect(row.fixHint).toContain("C:\\Program Files\\Git\\bin");
+  });
+  it("warns when git, or both, are missing", () => {
+    expect(checkWindowsPrerequisites("win32", (command) => command === "bash")).toMatchObject({ status: "warn", measured: "Git is not on PATH" });
+    const none = checkWindowsPrerequisites("win32", () => false);
+    expect(none.status).toBe("warn");
+    expect(none.measured).toContain("Git is not on PATH either");
+  });
+  it("looks for the shell that OMEGA_SHELL names instead of bash", () => {
+    const shell = "D:\\tools\\bash.exe";
+    expect(checkWindowsPrerequisites("win32", (command) => command === "git" || command === shell, shell).status).toBe("ok");
+    expect(checkWindowsPrerequisites("win32", (command) => command === "git" || command === "bash", shell)).toMatchObject({ status: "warn", measured: `${shell} (OMEGA_SHELL) was not found, so chat cannot run command lines` });
   });
 });
 
