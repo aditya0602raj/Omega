@@ -1,7 +1,9 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
 import { useEffect, useMemo, useState } from "react";
 import type { WithTheme } from "../types.js";
+import { useLiveState } from "../live-state.js";
 import { parseMouseEvent, WHEEL_LINE_STEP } from "../mouse.js";
+import { filterChunkText, usePickerInput } from "../picker-input.js";
 import {
   centerOn,
   clampTop,
@@ -45,7 +47,7 @@ export interface TranscriptPagerProps extends WithTheme {
 export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClose, onToggleRaw, onEdit }: TranscriptPagerProps) {
   const [topState, setTopState] = useState(0);
   /** undefined = not typing a search; a string = the `/…` draft being typed. */
-  const [searchDraft, setSearchDraft] = useState<string | undefined>(undefined);
+  const [searchDraft, setSearchDraft, liveSearchDraft] = useLiveState<string | undefined>(undefined);
   const [query, setQuery] = useState("");
   const [matchIdx, setMatchIdx] = useState<number | undefined>(undefined);
   const [sideBySide, setSideBySide] = useState(columns >= 100);
@@ -88,7 +90,13 @@ export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClos
     setTopState(clampTop(next, rowCount, viewport));
   };
 
-  useInput((ch, key) => {
+  usePickerInput((ch, key, pasted) => {
+    const searchDraft = liveSearchDraft();
+    if (pasted) {
+      const text = searchDraft === undefined ? undefined : filterChunkText(ch);
+      if (text !== undefined) setSearchDraft((draft) => (draft ?? "") + text);
+      return;
+    }
     // Ctrl-C closes the pager from anywhere, the / search included (Ink: `c` + ctrl).
     if (key.ctrl && ch === "c") {
       onClose();

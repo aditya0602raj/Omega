@@ -28,6 +28,12 @@ export function mentionMenuAction(ch: string, key: SlashMenuKey, sel: number, co
 }
 
 /**
+ * How long a folder may take to be read (ms) before the `@` list counts as empty. Until then Enter does
+ * not send the draft, so a folder that never answers must not hold the message for ever.
+ */
+export const MENTION_READ_LIMIT_MS = 1500;
+
+/**
  * Should Enter SEND rather than apply the highlighted row? Yes when the typed `@token` already is that
  * file, character for character. The list is filled by an asynchronous directory read, so a user who
  * typed `@README.md` and pressed Enter as the list landed used to get `@README.md ` re-inserted and

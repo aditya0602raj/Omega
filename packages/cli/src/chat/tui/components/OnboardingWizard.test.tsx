@@ -440,6 +440,19 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     expect(onQuickStart).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["text and Backspaces", ["/hepl\u007f\u0008lp"]],
+    ["Backspaces alone", ["/hepl", "\u007f\u007f", "lp"]],
+    ["one letter at a time after the first ones", ["/h", "x\u007fe", "lp"]],
+  ])("edits the line with keys that come in one read: %s", async (_name, writes) => {
+    const onCommand = vi.fn();
+    const { stdin } = render(
+      <OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} onStrayInput={() => {}} onCommand={onCommand} />
+    );
+    for (const write of [...writes, "\r"]) stdin.write(write);
+    await vi.waitFor(() => expect(onCommand).toHaveBeenCalledWith("/help"));
+  });
+
   it("Enter sends the slash line as edited, never text the user erased", async () => {
     const onQuickStart = vi.fn();
     const onCommand = vi.fn();

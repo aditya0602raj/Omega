@@ -1,10 +1,11 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
 import { useEffect, useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
 import { API_KEY_VENDOR_CHOICES } from "../../auth-actions.js";
 import { truncateText } from "../../utils.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
+import { usePickerInput } from "../picker-input.js";
 import { terminalQuietBefore } from "../terminal-input-guard.js";
 import { TYPING_PAUSE_MS } from "../typing-pause.js";
 
@@ -127,7 +128,7 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, col
   };
   const setVendorSel = (next: number): void => { vendorSelRef.current = next; setVendorSelState(next); };
 
-  useInput((ch, k) => {
+  usePickerInput((ch, k) => {
     const action = apiKeyOverlayAction(ch, k);
     setEarlyNotice(undefined);
     if (!k.ctrl && !k.meta && !k.return && !k.tab) typedRef.current += sanitizeStrayPromptText(ch)?.replace(/[\r\n]/gu, "") ?? "";
@@ -146,9 +147,9 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, col
     if (action.kind === "submit") {
       if (keyRef.current.trim().length > 0) {
         onSubmit((locked ?? vendors[vendorSelRef.current]!).id, keyRef.current.trim());
-      } else {
-        setEmptyNotice(true);
+        return "closed";
       }
+      setEmptyNotice(true);
     } else if (action.kind === "moveVendor") {
       if (locked === undefined) { setVendorSel(Math.min(Math.max(0, vendorSelRef.current + action.delta), vendors.length - 1)); }
     } else if (action.kind === "pickVendor") {
@@ -160,8 +161,10 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, col
       setKey(keyRef.current + action.ch);
     } else if (action.kind === "cancel") {
       onCancel?.();
+      return "closed";
     }
-  });
+    return undefined;
+  }, { enterComesAlone: true });
 
   useEffect(() => {
     const early = takeEarlyText?.() ?? "";
