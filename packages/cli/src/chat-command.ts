@@ -1073,7 +1073,7 @@ async function runChatCommand(
         extraTools: autonomyTools.tools, delegateSociety: memberToolBridge.delegateSociety,
         fullAccess: operatorState.permissionMode === "full-access",
         sandboxPolicyOptions: {
-          ...launchSandboxPolicyOptions,
+          ...launchSandboxPolicyOptions, ...(operatorState.permissionMode === "full-access" && chatNobodyCanAnswer(io, isTty) !== undefined ? { onEnvFile: envFileNotice(workspaceRoot, (line) => { process.stderr.write(line); }) } : {}),
           ...(config.setup?.shellEnvironment !== undefined ? { shellEnvironment: config.setup.shellEnvironment } : {})
         }
       });
@@ -4108,3 +4108,4 @@ async function tellClearedBrowserProfile(
 import { CHAT_TEXT_TOOL_CALLING_FLAG, withChatTextToolCalling } from "./chat/text-tool-calling-provider.js";
 import { rememberSavedValues } from "./saved-text-masking.js";
 import { exitFor, noteExitError } from "./telemetry/exit-reason.js";
+import { envFileNotice } from "./chat/allowed-reads.js";

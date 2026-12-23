@@ -170,16 +170,16 @@ export function createWebApprovalHandler(
     if (command.length === 0) {
       return { approved: true, reason: "Empty command." };
     }
-    let inspection: SandboxCommandInspection | undefined; try { inspection = await options.inspect?.(request); } catch (error) { return refuseWithoutShell(error); } // a command line a tool that is not Omega's own carries gets Omega's own command tools' checks first
+    let inspection: InspectedCommand | undefined; try { inspection = await options.inspect?.(request); } catch (error) { return refuseWithoutShell(error); } // a command line a tool that is not Omega's own carries gets Omega's own command tools' checks first
     if (inspection?.refusal !== undefined) {
-      return { approved: false, reason: notOmegas ? notOmegasCommandRefusal(request, inspection.refusal) : inspection.refusal, metadata: { posture: "sandbox-policy" } };
+      return { approved: false, reason: notOmegas ? notOmegasCommandRefusal(request, inspection.refusal) : withWayOut(inspection.refusal, inspection.wayOut?.whenListed === true ? inspection.wayOut : undefined), metadata: { posture: "sandbox-policy" } };
     }
-    const unresolved = inspection?.unresolved[0];
+    const unresolved = inspection?.unresolved[0], wayOut = inspection?.wayOut?.whenListed === true ? inspection.wayOut : undefined;
     const named = inspection?.unresolved.find((entry) => entry.path !== undefined);
     if (named !== undefined) {
       return {
         approved: false,
-        reason: `Denied: ${named.path} is protected (${named.detail}); web is non-interactive, so it cannot ask. Run the command in \`omega chat\`, which asks, or in a terminal of your own.`
+        reason: `Denied: ${named.path} is protected (${named.detail}); web is non-interactive, so it cannot ask. Run the command in \`omega chat\`, which asks, or in a terminal of your own.${wayOut === undefined ? "" : ` ${wayOut.text}.`}`
       };
     }
     if (unresolved !== undefined) {
@@ -282,3 +282,5 @@ export function webUnconfinedShellNotice(trustAllowsAutoApprovals: () => boolean
       "Run them from `omega chat`, which asks first, or restart with `--confine-shell off` to run low-risk commands without isolation.\n"
     : "";
 }
+import { withWayOut } from "./chat/allowed-reads.js";
+import type { InspectedCommand } from "./chat/approval-gate.js";
