@@ -70,6 +70,18 @@ describe("which models a rule of the admin's model policy is about", () => {
       expect(allowed("allowlist", "openai/*", "openai/gpt-4o", provider), provider).toBe(true);
     }
     expect(allowed("allowlist", "openai:*", "openai/gpt-4o", "openai")).toBe(true);
+    // Nor for an id typed with a colon. A name that is no provider of Omega, and a local server's tag, are part of the id.
+    for (const provider of ["openrouter", "groq", "gateway", "corp"]) {
+      expect(allowed("allowlist", "openai:*", "openai:gpt-4o", provider), provider).toBe(false);
+      const own = provider === "corp"; // the next test
+      expect(allowed("allowlist", "openai:gpt-4o", "openai:gpt-4o", provider), provider).toBe(own);
+      for (const rule of ["openai:*", "openai:gpt-4o"]) {
+        expect(allowed("denylist", rule, "openai:gpt-4o", provider), provider).toBe(false);
+      }
+      expect(allowed("allowlist", `${provider}:*`, "openai:gpt-4o", provider), provider).toBe(true);
+      expect(allowed("allowlist", "team-a:*", "team-a:fast", provider), provider).toBe(true);
+    }
+    expect(allowed("allowlist", "mistral:*", "mistral:7b", "ollama")).toBe(true);
   });
 
   it("denies a Claude Code model by its full name when a short name was picked", () => {
@@ -86,6 +98,13 @@ describe("which models a rule of the admin's model policy is about", () => {
           expect(allowed("denylist", rule, picked, "claude-code"), `${rule}, ${picked}`).toBe(
             false,
           );
+        }
+        for (const name of picked === full ? [full] : [short, full]) {
+          for (const rule of [`anthropic/${name}`, `anthropic:${name}`]) {
+            expect(allowed("denylist", rule, picked, "claude-code"), `${rule}, ${picked}`).toBe(
+              false,
+            );
+          }
         }
         expect(allowed("denylist", "claude-code:claude-other", picked, "claude-code")).toBe(true);
         expect(allowed("denylist", `claude-code/${full}`, full, "anthropic")).toBe(true);
@@ -105,5 +124,37 @@ describe("which models a rule of the admin's model policy is about", () => {
       }
       expect(allowed("allowlist", "claude-code/opus", picked, "claude-code")).toBe(false);
     }
+  });
+
+  it("permits a tag by its whole name at a person's own endpoint, as in 1.9.0", () => {
+    const tags = ["mistral:7b", "deepseek:r1", "qwen:7b", "llama3:8b"];
+    for (const tag of tags) {
+      for (const provider of [
+        "corp",
+        "vllm",
+        "custom",
+        "ollama-cloud",
+        "openai",
+        "ollama",
+        "lmstudio",
+      ]) {
+        expect(allowed("allowlist", tag, tag, provider), `${tag}, ${provider}`).toBe(true);
+        expect(allowed("denylist", tag, tag, provider), `${tag}, ${provider}`).toBe(false);
+        expect(allowed("allowlist", `${provider}:*`, tag, provider), `${tag}, ${provider}`).toBe(
+          true,
+        );
+        expect(allowed("allowlist", "mistral:8x7b", tag, provider), `${tag}, ${provider}`).toBe(
+          false,
+        );
+      }
+    }
+    for (const provider of ["openrouter", "huggingface", "groq", "gateway", "future-agi"]) {
+      expect(allowed("allowlist", "mistral:7b", "mistral:7b", provider), provider).toBe(false);
+    }
+    // With a star the rule is about the vendor, except on a local server.
+    for (const provider of ["corp", "vllm", "openai"]) {
+      expect(allowed("allowlist", "mistral:*", "mistral:7b", provider), provider).toBe(false);
+    }
+    expect(allowed("allowlist", "openai:*", "openai:gpt-5", "openai-chatgpt")).toBe(true);
   });
 });
