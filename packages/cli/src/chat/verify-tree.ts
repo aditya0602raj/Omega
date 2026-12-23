@@ -355,7 +355,7 @@ function isDependencyManifest(filePath: string): boolean {
   return DEPENDENCY_MANIFEST_BASENAMES.has(path.basename(filePath).toLowerCase());
 }
 
-export const SHELL_WRITING_TOOL_NAMES: ReadonlySet<string> = new Set([
+const SHELL_WRITING_TOOL_NAMES: ReadonlySet<string> = new Set([
   "shell", "terminal_exec", "bash", "run_command", "exec"
 ]);
 

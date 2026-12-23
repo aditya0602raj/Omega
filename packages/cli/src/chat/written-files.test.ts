@@ -139,6 +139,66 @@ describe("the files a turn reports as written", () => {
     60_000,
   );
 
+  /** Runs one command with the real shell tool and returns the files its --json record names. */
+  async function writtenBy(command: string, timeoutMs?: number): Promise<string[]> {
+    const out: string[] = [];
+    const args = { command, ...(timeoutMs === undefined ? {} : { timeoutMs }) };
+    // The files made for the test must be older than the turn by more than a clock tick.
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await chatCommand(
+      ["--model", "fixture", "--no-learning", "--dangerously-allow-all-tools", "--json"],
+      {
+        stdin: (async function* () {
+          yield "run it";
+        })(),
+        provider: {
+          id: "fixture",
+          supports: ["text"],
+          generate: async ({ messages }) =>
+            messages.some(({ role }) => role === "tool")
+              ? { content: "Done." }
+              : { content: "", toolCalls: [{ id: "s1", name: "shell", arguments: args }] },
+        },
+        stdout: { write: (value: string) => out.push(value) > 0 },
+        workspace: root,
+        memory: new InMemoryMemoryStore(),
+        sessionStore: new InMemoryDurableRunStore(),
+      },
+    );
+    const line = out
+      .join("")
+      .split("\n")
+      .find((text) => text.startsWith("{"));
+    const record = JSON.parse(line!) as { completionFileCheck?: { written: string[] } };
+    return (record.completionFileCheck?.written ?? []).map((file) => path.relative(root, file));
+  }
+
+  it.skipIf(process.platform === "win32").each([
+    ["a later command fails", "echo new > a.txt; false", ["a.txt"]],
+    ["the test after it fails", "echo new > a.txt && test -f nothing", ["a.txt"]],
+    ["the script it wrote fails", "cat > a.js <<'EOF'\nprocess.exit(3)\nEOF\nnode a.js", ["a.js"]],
+    ["the second write fails", "echo new > a.txt; cat nothing > b.txt", ["a.txt"]],
+    ["another write has no folder", "echo new > a.txt; echo x > no/dir/b.txt", ["a.txt"]],
+    ["tee fails for one of two files", "echo new | tee a.txt no/x.txt", ["a.txt"]],
+    ["nothing went wrong", "echo new > a.txt; echo new > b.txt", ["a.txt", "b.txt"]],
+    ["the write was skipped and the command failed", "false && echo x > edit.txt", []],
+    ["the write was skipped", "test -f edit.txt || echo x > edit.txt", []],
+  ])(
+    "are the ones a command wrote when %s",
+    async (_when, command, files) => {
+      expect(await writtenBy(command)).toEqual(files);
+    },
+    60_000,
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "are the ones a command wrote before its time ran out",
+    async () => {
+      expect(await writtenBy("echo new > a.txt; sleep 30", 1_500)).toEqual(["a.txt"]);
+    },
+    60_000,
+  );
+
   const result = (name: string, content: object, ok = true) =>
     ({ id: "r", name, ok, content }) as unknown as ToolResult;
   const command = (line: string, end: object) =>
@@ -155,20 +215,26 @@ describe("the files a turn reports as written", () => {
       "batch.txt",
       "edit.txt",
     ]);
-    // Not a file tool: a list of changed files in its answer is not a write of this turn.
-    expect(written(result("mcp__git__status", { changedFiles: ["edit.txt"] }))).toEqual([]);
+    // Written, although the formatter after it failed.
+    expect(
+      written(result("edit_file", { ok: false, path: "edit.txt", editApplied: true })),
+    ).toEqual(["edit.txt"]);
+    const verification = { status: "mismatch" };
+    expect(written(result("edit_file", { ok: false, path: "edit.txt", verification }))).toEqual([]);
   });
 
-  it("take a file from a command only when the command ended well and the file changed", () => {
-    const line = "echo x > edit.txt";
-    const since = (startedAt: number, end: object) =>
-      writtenFilesFromToolResults([command(line, end)], root, startedAt);
-    expect(since(0, { exitCode: 0 })).toEqual(["edit.txt"]);
-    expect(since(0, { exitCode: 1 })).toEqual([]);
-    expect(since(0, { exitCode: 0, timedOut: true })).toEqual([]);
-    expect(since(0, { status: "running" })).toEqual([]);
-    // `test -f edit.txt || echo x > edit.txt` ends with 0 and writes nothing.
-    expect(since(Date.now() + 60_000, { exitCode: 0 })).toEqual([]);
+  it("take a file that another tool names only when it changed during the turn", () => {
+    const since = (startedAt: number, one: ToolResult) =>
+      writtenFilesFromToolResults([one], root, startedAt);
+    const later = Date.now() + 60_000;
+    for (const one of [
+      command("echo x > edit.txt", { exitCode: 1 }),
+      command("echo x > edit.txt", { exitCode: 0, timedOut: true }),
+      result("mcp__git__apply", { changedFiles: ["edit.txt"] }),
+    ]) {
+      expect(since(0, one)).toEqual(["edit.txt"]);
+      expect(since(later, one)).toEqual([]);
+    }
   });
 
   it("know an edit that was written before a later step failed", () => {
