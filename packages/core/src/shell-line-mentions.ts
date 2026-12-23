@@ -498,6 +498,10 @@ export function insteadOfPattern(matched: string): string {
   return `The pattern matches this path too. Put the names of the files you want in its place${example}.`;
 }
 
+/** The same for a pattern with a bracket expression that shells may read in different ways. */
+export const INSTEAD_OF_BRACKETS =
+  "A part of this pattern in brackets, such as `[[=a=]]`, counts as any name, because shells read it in different ways. Write its characters one by one, as in `[abc]`, or give the names of the files. That works in a script too.";
+
 /** Programs that open the files they are given only to read them, whatever their options. Some print the names too (`wc`). */
 const READERS =
   /^(?:cat|cksum|cmp|comm|cut|diff|head|hexdump|jq|md5sum|nl|od|sha1sum|sha256sum|strings|tac|tail|wc)$/;

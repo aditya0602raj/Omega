@@ -76,6 +76,13 @@ describe("a bracket expression in a word", () => {
     expect(around("k[", "eys")).toBe(false);
   });
 
+  it("may have a letter outside ASCII in a class or a range", () => {
+    for (const part of ["[[:alpha:]]", "[[:lower:]]", "[![:cntrl:]]", "[a-z]", "[!a-z]"])
+      expect(matches(`k${part}y`, "k\u00e9y")).toBe(true);
+    expect(matches("k[ab]y", "k\u00e9y")).toBe(false);
+    expect(matches("k[!ab]y", "k\u00e9y")).toBe(true);
+  });
+
   it("is a plain word where it does not end before a slash", () => {
     expect(read("k[eys")).toBeUndefined();
     expect(read("k[e/y]s")).toBeUndefined();
@@ -137,6 +144,19 @@ describe("a protected file named by a bracket expression", () => {
     "cat k[$?[:alpha:]]ys",
   ])("is refused: %s", async (line) => {
     expect(await refusal(line)).toContain("protected path: keys");
+  });
+
+  it.each([
+    "cat k[[=e=]]ys",
+    "cat ./k[![.e.]]ys",
+    "source k[[:letters:]e]ys",
+    "for file in k[[=e=]]ys; do cat $file; done",
+  ])("is refused with another way to write it: %s", async (line) => {
+    expect(await refusal(line)).toMatch(/protected path: keys\. .*`\[abc\]`.*in a script too\.$/u);
+  });
+
+  it("names no other way where the pattern is read alike by every shell", async () => {
+    expect(await refusal("cat k[e]ys")).toMatch(/protected path: keys$/u);
   });
 
   it("does not stand in the way of another file", async () => {

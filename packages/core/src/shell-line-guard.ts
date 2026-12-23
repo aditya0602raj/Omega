@@ -42,7 +42,7 @@ import { mayNotOpen, onlyInPlainSh, parseShellSteps, type ShellEvent } from "./s
 import { charactersIn, expandShellWord, hasManyBraceWords, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
 import { BASH_ONLY_SYNTAX, joinedLines, lexShellLine, plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import { exclusionOperands, literalShellField, readsGitObjects, ReadingStopped, shellFieldInfo, ShellPathTracker, withoutWebAddresses, WORD_BREAK, type ShellFieldInfo } from "./shell-line-paths.js";
-import { insteadOfPattern, insteadOfReading, mentionedWords, mentionOfInput, messageWords, patternUse, changesFiles, readWords, showsItsInput, type PatternUse, type ShellMention } from "./shell-line-mentions.js";
+import { INSTEAD_OF_BRACKETS, insteadOfPattern, insteadOfReading, mentionedWords, mentionOfInput, messageWords, patternUse, changesFiles, readWords, showsItsInput, type PatternUse, type ShellMention } from "./shell-line-mentions.js";
 import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, onlyIgnoresSignals, UNFOLLOWED_PROGRAMS, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected, type PathKind } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, SET_BY_THE_SHELL, assignmentTargets, collectFunctionNames, collectShellVariableFacts, readsItsOwnAssignment, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
@@ -488,10 +488,11 @@ class ShellLineWalk implements ShellProgramHost {
   }
 
   verdict(shellLine: boolean, unmentioned: readonly string[], unread: readonly string[]): ShellLineVerdict {
+    const instead = this.paths.hit?.widened === true ? INSTEAD_OF_BRACKETS : this.instead;
     return {
       ...(this.denied !== undefined ? { denied: this.denied } : {}),
       ...(this.paths.hit !== undefined ? { protectedPath: this.paths.hit } : {}),
-      ...(this.instead !== undefined ? { instead: this.instead } : {}),
+      ...(instead !== undefined ? { instead } : {}),
       // Code the guard cannot see outranks a path it cannot see: the first entry is the one a gate shows.
       unresolved: this.found(),
       unmentioned,

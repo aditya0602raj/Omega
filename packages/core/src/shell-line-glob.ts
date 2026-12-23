@@ -34,11 +34,18 @@ const POSIX_CLASSES: Record<string, RegExp> = {
   cntrl: /[^ -~]/, graph: /[^ ]/, print: /./s, ascii: /[\0-\x7F]/
 };
 
+/** A pattern by its path segments. `widened`: a bracket expression that shells may read in different ways counts as a `*` in it. */
+export interface FieldGlob {
+  readonly absolute: boolean;
+  readonly segments: GlobSegment[];
+  readonly widened?: boolean;
+}
+
 /**
  * Split a field (no `unknown` pieces) into path segments of glob tokens. Returns undefined when the
  * field has no active wildcard: it is then an ordinary literal path.
  */
-export function fieldGlobSegments(pieces: readonly ShellPiece[]): { readonly absolute: boolean; readonly segments: GlobSegment[] } | undefined {
+export function fieldGlobSegments(pieces: readonly ShellPiece[]): FieldGlob | undefined {
   if (!pieces.some((piece) => piece.kind === "digits" || (piece.kind === "lit" && piece.glob && /[*?[]/.test(piece.text)))) return undefined;
   const atoms: CharAtom[] = [];
   for (const piece of pieces) {
@@ -47,6 +54,7 @@ export function fieldGlobSegments(pieces: readonly ShellPiece[]): { readonly abs
   }
   const segments: GlobToken[][] = [[]];
   let wildcard = false;
+  let widened = false;
   let ends: ReturnType<typeof classEnds> | undefined;
   for (let i = 0; i < atoms.length; i += 1) {
     const atom = atoms[i]!;
@@ -57,13 +65,13 @@ export function fieldGlobSegments(pieces: readonly ShellPiece[]): { readonly abs
     if (atom.active && atom.ch === "?") { segment.push({ kind: "one" }); wildcard = true; continue; }
     if (atom.active && atom.ch === "[") {
       const parsed = parseClass(atoms, i + 1, (ends ??= classEnds(atoms)));
-      if (parsed !== undefined) { segment.push(parsed.token); i = parsed.end; wildcard = true; continue; }
+      if (parsed !== undefined) { segment.push(parsed.token); i = parsed.end; wildcard = true; widened ||= parsed.token.kind === "star"; continue; }
     }
     segment.push({ kind: "char", ch: atom.ch });
   }
   if (!wildcard) return undefined;
   const absolute = segments[0]!.length === 0 && segments.length > 1;
-  return { absolute, segments: segments.filter((segment) => segment.length > 0) };
+  return { absolute, segments: segments.filter((segment) => segment.length > 0), ...(widened ? { widened } : {}) };
 }
 
 /** Where the bracket expression ends that has a member at a place: "open" where shells may differ, undefined where it does not end. */
@@ -71,7 +79,8 @@ type ClassEnds = readonly (number | "open" | undefined)[];
 
 /**
  * A bracket expression starting after `[`; quoted members are literal, the closing `]` is unquoted. Where shells may read its end
- * or its members in different ways, everything up to the last `]` of the name counts as a `*`.
+ * or its members in different ways, everything up to the last `]` of the name counts as a `*`. Which letters outside ASCII a class
+ * or a range has depends on the locale, so it may have any of them.
  */
 function parseClass(atoms: readonly CharAtom[], from: number, ends: ClassEnds): { readonly end: number; readonly token: GlobToken } | undefined {
   const negate = isActive(atoms[from], "!") || isActive(atoms[from], "^");
@@ -86,13 +95,15 @@ function parseClass(atoms: readonly CharAtom[], from: number, ends: ClassEnds): 
     return { end: last, token: { kind: "star" } };
   }
   const tests: Array<(ch: string) => boolean> = [];
+  let byLocale = false;
   for (let i = start; i !== end; ) {
     const member = classMember(atoms, i);
     if (member === undefined) return { end, token: { kind: "class", test: () => true } }; // a number not known here
     tests.push(member.test);
+    byLocale ||= member.next > i + 1;
     i = member.next;
   }
-  return { end, token: { kind: "class", test: (ch) => negate !== tests.some((test) => test(ch)) } };
+  return { end, token: { kind: "class", test: (ch) => (byLocale && ch > "\x7F") || negate !== tests.some((test) => test(ch)) } };
 }
 
 function classEnds(atoms: readonly CharAtom[]): ClassEnds {

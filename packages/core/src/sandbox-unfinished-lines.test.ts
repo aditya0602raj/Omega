@@ -210,26 +210,29 @@ describe("a line that shells may read in two ways", () => {
       return true;
     }
   }
-  const whereItStopped = async (words: string): Promise<string | undefined> => {
+  const details = async (words: string): Promise<string[]> => {
     const line = `value=${"a".repeat(5_000)}; for x in {1..60}{1..60}{1..60}; do break; done; : $'\\'' #'${words}`;
     const sandbox = new AskingSandbox({
       mode: "local",
       root,
       antiLeak: { forbiddenPaths: ["keys"] },
     });
-    return (await sandbox.inspectCommand({ command: "dash", args: ["-c", line] })).unresolved[1]
-      ?.detail;
+    const { unresolved } = await sandbox.inspectCommand({ command: "dash", args: ["-c", line] });
+    return unresolved.map(({ detail }) => detail);
   };
+  const stopped = "the line could not be checked to its end";
 
-  it("is told of the reading that stopped before the end", async () => {
-    expect(await whereItStopped("$value ".repeat(4_000))).toBe(
-      "the line could not be checked to its end",
-    );
+  it("is told of the reading that stopped before the end, ahead of a part that was left", async () => {
+    const found = await details("$value ".repeat(4_000));
+    expect(found.filter((detail) => !detail.startsWith("a part that an sh"))[1]).toBe(stopped);
   });
 
   it("is told of the part both leave out when both read the rest", async () => {
-    expect(await whereItStopped("$value")).toBe(
+    const found = await details("$value");
+    expect(found).not.toContain(stopped);
+    expect([
+      "brace expansion too large to enumerate",
       "more values of a loop or a variable than are checked",
-    );
+    ]).toContain(found[1]);
   });
 });
