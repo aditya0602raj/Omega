@@ -333,7 +333,7 @@ Context management sends the `context-management-2025-06-27` and `compact-2026-0
 
 `omega contract` names each switch as `providerDefaults.<name>`, for example `providerDefaults.reasoningSummary`: the option that `providerDefaults: { reasoningSummary: false }` sets.
 
-No service tier is a default: an `openai:` model string sends no `service_tier`, so OpenAI bills the model's standard rate unless your OpenAI project is set to another tier. For faster answers at OpenAI's priority rate, ask for it with `providerDefaults: { serviceTier: "priority" }` on the agent, on `runAgent` or on `createProviderFromModel`. A hard spend budget refuses that tier, because the price table holds only the standard rate.
+No service tier is a default: an `openai:` model string sends no `service_tier`, so OpenAI bills the model's standard rate unless your OpenAI project is set to another tier. For faster answers at OpenAI's priority rate, ask for it with `providerDefaults: { serviceTier: "priority" }` on the agent, on `runAgent` or on `createProviderFromModel`; in `omega chat`, type `/fast on`. No other command has a setting for it. A hard spend budget refuses that tier, because the price table holds only the standard rate.
 
 To keep every default off for a provider you build and register yourself, pass `providerDefaults: false` to `createProviderFromModel`, hand the provider to `createOmega`, and name its `id` as the agent's `model`:
 

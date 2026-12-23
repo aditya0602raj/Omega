@@ -972,9 +972,9 @@ The error class (`packages/core/src/spend-budget.ts:1601-1619`). Capability and 
 >
 > - Anthropic's and OpenAI's own APIs carry cost-bearing defaults.
 >
->   Anthropic cache markers carry a one-hour `ttl` (a write costs twice the input rate; `promptCacheTtl: false` turns it off), the default `contextManagement` adds a compaction pass past 150,000 input tokens that reads the prompt again and writes a summary (`contextManagement: false` turns it off), and `serverTools` adds web search at $10 per 1,000 searches (`serverTools: {}` turns it off). OpenAI's Responses route asks a reasoning model with an effort set for a reasoning summary, a little more output text (`reasoningSummary: false` turns it off). It sends no service tier unless you set one: `serviceTier: "priority"` is faster and billed at OpenAI's priority rate.
+>   Anthropic cache markers carry a one-hour `ttl` (a write costs twice the input rate; `promptCacheTtl: false` turns it off), the default `contextManagement` adds a compaction pass past 150,000 input tokens that reads the prompt again and writes a summary (`contextManagement: false` turns it off), and `serverTools` adds web search at $10 per 1,000 searches (`serverTools: {}` turns it off). Toward OpenAI, reasoning summaries are on (`reasoningSummary: false` turns them off) and no service tier is sent; `serviceTier: "priority"` costs more.
 >
->   A `block` budget prices the one-hour write and the compaction pass, and leaves the default server tools off, because it cannot price a search fee. It refuses a service tier you set other than `"default"`, because it cannot price that tier's rate.
+>   A `block` budget prices the one-hour write and the compaction pass, leaves the default server tools off and refuses any service tier but `"default"`: it cannot price them.
 >
 > - A ledger lives in memory.
 >
