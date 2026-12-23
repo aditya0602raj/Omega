@@ -42,7 +42,7 @@ import {
   isMcpToolSelected,
   MCP_CONTEXT_TOOL_METADATA_KEY,
   type McpSmartRoutingPlan
-} from "./mcp-tool-selection.js";
+} from "./mcp-tool-selection.js"; import { runsInTurn } from "../mcp-call-order.js";
 import { canonicalMcpResource, getMcpBearerToken, getMcpToken, mcpTokenStorePath, type McpTokenBinding } from "./mcp-token-store.js";
 import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
@@ -858,7 +858,7 @@ async function bridgeChatMcpServer(
     for (const tool of selected) deselectedMcpToolsLive.delete(mcpToolLiveKey(tool.name));
     const sandboxHint = pluginMcpSandboxHint(server, env);
     const bridgedTools = selected.map((tool) =>
-      guardBridgedMcpTool(server.name, wrapMcpReauth(server.name, sandboxHint === undefined ? tool : withPluginMcpSandboxHint(tool, sandboxHint)))
+      guardBridgedMcpTool(server.name, wrapMcpReauth(server.name, runsInTurn(sandboxHint === undefined ? tool : withPluginMcpSandboxHint(tool, sandboxHint))))
     );
     const offTokens = deselected.reduce((acc, tool) => acc + estimateMcpToolSchemaTokens(tool), 0);
     const surfaceNote = surfaceWithheld.length > 0
@@ -1041,7 +1041,7 @@ export async function loadChatMcpTools(
           outcome.diagnostic.trusted,
           // enabledTools and disabledTools choose them by these names, as they choose the server's own tools.
           (rawToolName) => offered.has(rawToolName) && isMcpToolSelected(serverByName.get(serverName) ?? {}, rawToolName)
-        ).map((tool) => guardBridgedMcpTool(serverName, wrapMcpReauth(serverName, tool)));
+        ).map((tool) => guardBridgedMcpTool(serverName, wrapMcpReauth(serverName, runsInTurn(tool))));
         for (const tool of contextTools) bridgedNames.add(tool.name);
         return contextTools;
       };

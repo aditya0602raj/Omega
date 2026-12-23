@@ -148,7 +148,7 @@ All three fetches start before the first one ends. The save starts only after th
 
 - **Per agent.** Pass `toolConcurrency` to `agent()` (or set it on an `AgentSpec`) to override the app's value for that agent.
 - **A read that must still run alone.** Add `metadata: { executionOrder: "serial" }` to a read-only tool whose result depends on the calls before it, such as a read of a shared browser page ([parallel calls](../../components/tools-options.md#parallel-calls-readonly-and-metadata)).
-- **From the CLI.** `omega run` and the app `omega init` writes run up to four read-only calls of a turn at once. Set `toolConcurrency: 1` in the agent spec or the generated `src/index.ts` to run every call in turn.
+- **From the CLI.** `omega run` and the app `omega init` writes run up to four read-only calls of a turn at once. In `omega run`, an MCP server's tools run one after another unless the spec sets `toolConcurrency`. Set `toolConcurrency: 1` in the agent spec or the generated `src/index.ts` to run every call in turn.
 - **Cap the calls a run may make.** `maxToolCalls` refuses calls past a limit ([limits on a run](../../components/runtime-and-context.md#limits-on-a-run)).
 - **Keep big results small.** Show the model a summary with `projectResultForModel` ([cookbook 21](../../../../examples/cookbook/21-parallel-readonly-research/README.md)).
 - **Put a batch back in order from its trace.** Each call of a parallel batch, even one refused without running, carries `batchId` and `lane` (its place in the model's order) on its tool events, its result's `metadata` and its span (`omega.tool.batch_id`, `omega.tool.lane`). A call run alone has neither.

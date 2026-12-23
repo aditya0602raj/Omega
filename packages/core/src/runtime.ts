@@ -9154,8 +9154,8 @@ export class OmegaRuntime {
           return (
             !toolCallConcurrencySafe(tool, call) || // the tool's own isConcurrencySafe answer for these arguments, else readOnly: true
             isOrUndetermined(toolAnnotation(tool, "repeatPolicy"), "reuse-until-mutation") ||
-            isOrUndetermined(toolMetadataField(tool, OMEGA_TOOL_EXECUTION_ORDER_METADATA_KEY),
-              OMEGA_TOOL_EXECUTION_ORDER_SERIAL) ||
+            [OMEGA_TOOL_EXECUTION_ORDER_SERIAL, TOOL_EXECUTION_ORDER_IN_TURN].some((order) =>
+              isOrUndetermined(toolMetadataField(tool, OMEGA_TOOL_EXECUTION_ORDER_METADATA_KEY), order)) ||
             toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) !== undefined ||
             (this.screenUntrustedToolResults && runInjectionEscalationOrdersSerially(tool)) || // a read-only call a flagged result would escalate by its declared risk, flags or URL-fetcher identity is serial, tainted or not, so it is checked after every earlier call of its turn
             approvalRequiredOnce(this.approvalRequired, tool, call) !== undefined // last, so it is read only for a call that would otherwise fan out; the call's approval check reuses this answer
@@ -12328,7 +12328,7 @@ export type { OmegaRunModelSettings } from "./run-model-settings.js";
 // a Proxy answers, never an Object.prototype's (this realm's or a vm context's). When a Proxy could answer a field from an
 // Object.prototype, the field is undetermined and each decision takes its restrictive value. At the end so that no line
 // above it moves.
-import { handedOn, heldMetadataField, isOrUndetermined, mediaWindowAnnotations, metadataField, resultMediaRequiredBy, syscallAnnotations, toolAnnotation, toolAnnotationsRead, toolMetadataField } from "./tool-annotation-reads.js";
+import { TOOL_EXECUTION_ORDER_IN_TURN, handedOn, heldMetadataField, isOrUndetermined, mediaWindowAnnotations, metadataField, resultMediaRequiredBy, syscallAnnotations, toolAnnotation, toolAnnotationsRead, toolMetadataField } from "./tool-annotation-reads.js";
 
 // A tool-call turn the provider declined or stopped at its output limit runs none of its calls. Imported
 // last (imports are hoisted) so the lines above keep the numbers the docs cite.
