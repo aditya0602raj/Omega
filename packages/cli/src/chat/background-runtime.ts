@@ -66,7 +66,7 @@ import {
   type ChatBackgroundTaskSettlementStatus,
 } from "./background-task-events.js";
 import {
-  backgroundWorktreeBucket,
+  backgroundWorktreeBucket, hasBackgroundCheckouts,
   backgroundWorktreeSessionDirName,
   compareLaneWithWorkspace,
   compareRecordWithWorkspace,
@@ -594,7 +594,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           ...(task.recoveryPatch !== undefined ? { recoveryPatchPath: task.recoveryPatch.path } : {})
         });
       }
-      const bucketDir = worktreeBucketDir = await backgroundWorktreeBucket(input.workspaceRoot);
+      const bucketDir = worktreeBucketDir = hasBackgroundCheckouts() ? await backgroundWorktreeBucket(input.workspaceRoot) : undefined;
       const sweepFs = input.worktreeSweepFs ?? (bucketDir === undefined
         ? undefined
         : createWorktreeSweepFsIo({ bucketDir, sessions, workspaceRoot: input.workspaceRoot }));
@@ -838,7 +838,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     pendingWorktreeLaunches.add(preparing);
     let worktreeResult: Awaited<typeof preparing>;
     try {
-      worktreeResult = await preparing;
+      worktreeResult = await preparing; if (worktreeResult.ok) worktreeBucketDir ??= await backgroundWorktreeBucket(input.workspaceRoot);
     } finally {
       pendingWorktreeLaunches.delete(preparing);
     }

@@ -9726,7 +9726,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               }
             },
             onToolExecutionStarted: (call) => {
-              changesBeforeTurn?.toolStarts(); if (signal.aborted) return;
+              const earlierChangesRead = changesBeforeTurn?.toolStarts(omega.app.runtime.tools.get(call.name)); if (signal.aborted) return earlierChangesRead;
               const id = call.id ?? call.name;
               const preview = previewToolArgs(call.name, call.arguments);
               registerOutstandingForegroundToolCall(call, id, preview);
@@ -9746,7 +9746,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 name: call.name,
                 state: "running",
                 ...(detail !== undefined ? { detail } : {}),
-              });
+              }); return earlierChangesRead;
             },
             onToolExecutionSettled: (result, { call }) => {
               const recorded = instructionFileEvents.record(instructionSessionId, result, call);

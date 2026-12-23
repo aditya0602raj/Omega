@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -262,6 +262,32 @@ describe("background runtime — the sweep stays inside this chat's own checkout
       expect(fixture.out.text()).not.toContain("swept");
     } finally {
       rmSync(plain, { recursive: true, force: true });
+    }
+  });
+});
+
+describe.skipIf(process.platform === "win32")("the start of a chat on a machine without a background checkout", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("starts no git process", async () => {
+    const folder = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-sweep-start-")));
+    try {
+      const log = path.join(folder, "log");
+      const workspaceRoot = path.join(folder, "work");
+      for (const name of ["bin", "work", "tmp"]) mkdirSync(path.join(folder, name));
+      execFileSync("git", ["init", "--quiet", workspaceRoot]);
+      const git = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+      writeFileSync(path.join(folder, "bin/git"), `#!/bin/sh\necho "$@" >> '${log}'\nexec '${git}' "$@"\n`, { mode: 0o755 });
+      vi.stubEnv("PATH", `${path.join(folder, "bin")}${path.delimiter}${process.env["PATH"]}`);
+      vi.stubEnv("TMPDIR", path.join(folder, "tmp"));
+      await buildFixture({ workspaceRoot });
+      expect(existsSync(log)).toBe(false);
+      // With a checkout of any repository there, it looks which ones are this repository's.
+      mkdirSync(path.join(folder, "tmp/omega-chat-worktrees/other"), { recursive: true });
+      await buildFixture({ workspaceRoot });
+      expect(existsSync(log)).toBe(true);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
     }
   });
 });
