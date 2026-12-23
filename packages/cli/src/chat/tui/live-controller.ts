@@ -766,7 +766,7 @@ import type {
 } from "./types.js";
 import { safeTuiError, safeTuiErrorDetail, safeTuiHandlers, safeTuiText } from "./error-safety.js";
 import { applyTuiDisplayPreferences } from "./display-preferences.js";
-import { evidenceDiff, previewToolResult } from "./tool-output-preview.js";
+import { evidenceDiff, previewToolResult, replacedChangeNotice } from "./tool-output-preview.js";
 import { approvalFromLocalGate } from "./components/approval-default-tier.js";
 
 export interface GovernedProcessLifetimeRow extends PsProcessRow {
@@ -9151,7 +9151,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const id = result.id ?? result.name;
               const physicallySettled = outstandingForegroundToolCalls.get(id)?.physicallySettled === true;
               outstandingForegroundToolCalls.delete(id);
-              turnScriptRunId = orchestrationScriptRunIdOf(result.name, result.content) ?? turnScriptRunId; emitLifecycle("tool.result", result.name); const secretNotice = liveRuntimeTrace === undefined ? undefined : takeToolSecretNotice(result, runtimeContext?.call?.arguments, liveRuntimeTrace.events); if (secretNotice !== undefined) h.onMessage({ id: `tool-secret-${id}-${createIdentifierSuffix()}`, role: "system", text: secretNotice }); // the secret screen masked this result before the model read it; one line under its card, once
+              turnScriptRunId = orchestrationScriptRunIdOf(result.name, result.content) ?? turnScriptRunId; emitLifecycle("tool.result", result.name); const secretNotice = liveRuntimeTrace === undefined ? undefined : takeToolSecretNotice(result, runtimeContext?.call?.arguments, liveRuntimeTrace.events); if (secretNotice !== undefined) h.onMessage({ id: `tool-secret-${id}-${createIdentifierSuffix()}`, role: "system", text: secretNotice }); const replacedNotice = replacedChangeNotice(result.content); if (replacedNotice !== undefined) h.onMessage({ id: `replaced-change-${id}`, role: "system", text: replacedNotice }); // the secret screen masked this result before the model read it; one line under its card, once
               // Phase N (failure-memory organ): a FAILED tool call → distill a durable "AVOID …" lesson so the
               // agent recalls "this tool failed before, try another" on a later similar action. The distiller
               // drops trivial/contentless outcomes itself.

@@ -16,7 +16,7 @@ import { FILE_READ_DEFAULT_LINE_LIMIT, FILE_READ_HARD_CHAR_CAP, windowFileConten
 import { documentSourceMaxBytes, isDocumentTextSource } from "./document-text.js";
 import { documentFileReadResult } from "./file-read-document.js";
 import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
-import { appendRefusal, readBeforeWrite, replacedFields } from "./file-write-replaced.js";
+import { appendRefusal, readBeforeWrite, replacedFields } from "./file-write-replaced.js"; import { forgetFileContent, rememberFileContent, unseenChangeFields } from "./file-last-seen.js";
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { decodeBase64FileContent, resolveBinaryWriteMaxBytes } from "./file-write-binary.js";
 import { planTerminalExecCommand, terminalExecShellLineRefusal, terminalExecSpawnArgv } from "./terminal-exec-command.js";
@@ -672,7 +672,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             ...(optionalNumber(input, "limit") !== undefined ? { limit: optionalNumber(input, "limit") as number } : {})
           });
         }
-        const content = Buffer.from(bytes).toString("utf8");
+        const content = Buffer.from(bytes).toString("utf8"); await rememberFileContent(context.sandbox, filePath, bytes);
         const verdict: BinaryFileVerdict | undefined = detectBinaryBytes(bytes);
         const spreadsheetByName = path.extname(filePath).toLocaleLowerCase("en-US") === ".xlsx";
         if (verdict !== undefined || spreadsheetByName) {
@@ -1133,7 +1133,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           }
           const bytes = decoded.bytes;
           return withSandboxFileLock(context.sandbox, filePath, async () => {
-            await writeBytes.call(context.sandbox, filePath, bytes);
+            await writeBytes.call(context.sandbox, filePath, bytes); await rememberFileContent(context.sandbox, filePath, bytes);
             return {
               path: filePath,
               bytes: bytes.byteLength,
@@ -1175,7 +1175,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             bytes: Buffer.byteLength(content, "utf8"),
             ...(mode === "append" ? { mode, totalBytes: Buffer.byteLength(nextContent, "utf8") } : {}),
             // From the bytes read before the write, not the diff, which is "" for a file pair too large to diff.
-            ...replacedFields(before, nextContent),
+            ...replacedFields(before, nextContent), ...(mode === "append" ? (await rememberFileContent(context.sandbox, filePath, nextContent, before.state === "read" ? before.text : undefined), {}) : await unseenChangeFields(context.sandbox, filePath, before, nextContent, diff)),
             evidence: {
               path: filePath,
               contentPreview: truncate(content, 2_000),
@@ -1295,7 +1295,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         const secondKey = firstKey === fromKey ? toKey : fromKey;
         return withFileMutationLock(firstKey, () =>
           withFileMutationLock(secondKey, async () => {
-            await operation.call(context.sandbox, from, to, { overwrite });
+            await operation.call(context.sandbox, from, to, { overwrite }); forgetFileContent(toKey);
             return { from, to, moved: !copy, copied: copy, evidence: { from, to } };
           })
         );
