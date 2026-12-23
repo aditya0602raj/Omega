@@ -149,6 +149,27 @@ export function redactApprovalVisibleText(value: string): string {
   return hideCredentialValues(applyRedactionRules(hideBearerValues(value), TOKEN_SHAPE_RULES));
 }
 
+/** The path rules of the screen, where a path ends at the latest where the shell ends the word. */
+const COMMAND_PATH_RULES: readonly RedactionRule[] = [
+  { name: "home-path-unix", pattern: /(?:\/Users\/|\/home\/)[^/\s:"';&|()<>`$]+/g, replace: "~" },
+  {
+    name: "home-path-windows",
+    pattern: /[A-Za-z]:\\Users\\[^\\/\s:"';&|()<>`$]+/g,
+    replace: "~",
+  },
+  {
+    name: "sensitive-local-path",
+    pattern:
+      /~\/(?:\.?(?:aws|config|credentials)|(?:\.omega|\.config|\.ssh)\/[^\s:"';&|()<>`$]+)/g,
+    replace: "[redacted-local-path]",
+  },
+];
+
+/** Tool lines: what the approval card hides, and home and sensitive local paths. Every command stays readable. */
+export function redactToolLineText(value: string): string {
+  return applyRedactionRules(redactApprovalVisibleText(value), COMMAND_PATH_RULES);
+}
+
 /** Redact `value` for approval-card display and return how many spans were newly masked. */
 export function redactApprovalTextWithCount(value: string): {
   readonly text: string;

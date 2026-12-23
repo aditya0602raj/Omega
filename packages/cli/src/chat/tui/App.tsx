@@ -158,7 +158,7 @@ import { applyTuiEvent, initialTuiState, type TuiAppState, type TuiEvent } from 
 import { formatExitStats, filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
 import { formatBackgroundExitNotice } from "../background-tasks.js";
 import { isFileWriterTool } from "./tool-diff-evidence.js";
-import { safeTuiError, safeTuiHandlers, safeTuiText } from "./error-safety.js";
+import { safeToolLineText, safeTuiError, safeTuiHandlers, safeTuiText } from "./error-safety.js";
 import { signInFailureText } from "./sign-in-failure.js";
 // W3-11 — first-touch hints (fire once at the behavior fork, from capabilities never exercised) +
 // rotating welcome tips generated from the palette registry (can't rot). Pure logic + a durable
@@ -454,8 +454,8 @@ interface ConfiguratorSession {
 function safeProcessRow(process: RunningProcess): RunningProcess {
   return {
     ...process,
-    label: safeTuiText(process.label),
-    ...(process.detail !== undefined ? { detail: safeTuiText(process.detail) } : {}),
+    label: safeToolLineText(process.label),
+    ...(process.detail !== undefined ? { detail: safeToolLineText(process.detail) } : {}),
     ...(process.output !== undefined ? { output: safeTuiText(process.output) } : {})
   };
 }

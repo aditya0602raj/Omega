@@ -19,6 +19,9 @@ function callCard(name: string, args: Record<string, string>): string {
   return out;
 }
 
+const VALUE = "Zq8vT2nLw5Rk9XbC4mHd";
+const REST = "printf marker-one two";
+
 describe("known values on the tool cards of line mode", () => {
   it.each(["Fix1Val2", "Fix1Val2Sav3", "Fix7Val8Saved9b"])(
     "hides the saved value %s on every card",
@@ -63,5 +66,28 @@ describe("known values on the tool cards of line mode", () => {
     expect(
       callCard("shell", { command: "echo caf\u00e9 \u{1f469}\u200d\u{1f4bb} done" }),
     ).toContain("$ echo caf\u00e9 \u{1f469}\u200d\u{1f4bb} done");
+  });
+});
+
+describe("the tool cards of line mode", () => {
+  it("hide a credential and show the command after it", () => {
+    const card = callCard("shell", { command: `curl -H "X: Bearer ${VALUE}" h; ${REST}` });
+    expect(card).toContain(`Bearer [redacted]" h; ${REST}`);
+    expect(callCard("shell", { command: `API_KEY=${VALUE}; ${REST}` })).toContain(
+      `API_KEY=[redacted]; ${REST}`,
+    );
+    expect(callCard("shell", { command: "grep -r bearer /etc/hosts" })).toContain(
+      "grep -r bearer /etc/hosts",
+    );
+  });
+
+  it("hide a credential in what the tool printed", () => {
+    const ran = {
+      id: "c1",
+      name: "shell",
+      ok: true,
+      content: { exitCode: 0, stdout: `API_KEY=${VALUE}\n`, stderr: "" },
+    };
+    expect(renderToolResultCard(ran as never)).toContain("API_KEY=[redacted]");
   });
 });

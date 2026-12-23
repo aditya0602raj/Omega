@@ -879,9 +879,9 @@ function screenedToolText(text: string): string {
   return maskExternalText(text, { shapes: (known) => String(screenToolResultSecrets(known).value) });
 }
 
-/** Outside text on a card: no terminal controls, and known values hidden by the rule of the full-screen chat, before any cut. */
+/** Outside text on a card: no terminal controls, and known values and credentials hidden by the rule of the approval card, before any cut. */
 function cardText(text: string): string {
-  return maskExternalText(text, { onScreen: true, shapes: (known) => known });
+  return maskExternalText(text, { onScreen: true, shapes: redactApprovalVisibleText });
 }
 
 /** A released piece of the streamed answer; nothing is written while the piece is held. */
@@ -891,3 +891,4 @@ export function writeAnswer(io: ChatCommandIo, text: string, rich: boolean): voi
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskExternalText, type KnownValueStream } from "../environment-variable-name.js";
+import { redactApprovalVisibleText } from "./sensitive-text-redaction.js";
