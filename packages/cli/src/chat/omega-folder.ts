@@ -1,5 +1,5 @@
 import { lstat, readdir, stat } from "node:fs/promises";
-import { realpathSync } from "node:fs";
+import { mkdirSync, readlinkSync, realpathSync } from "node:fs";
 import path from "node:path";
 import {
   LocalSandbox,
@@ -12,8 +12,7 @@ import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-poli
 // Omega's own folder (`~/.omega`, or `$OMEGA_HOME`) when chat's workspace is that folder or holds it.
 
 /** The line a command's approval card shows where the command can change Omega's own folder. */
-export const OMEGA_FOLDER_LINE =
-  "This workspace holds Omega's own settings, and this command can change them.";
+export const OMEGA_FOLDER_LINE = "This command can change Omega's own settings.";
 
 /** The settings in Omega's own folder that Omega does not write while a command runs. */
 const SETTINGS = [
@@ -60,6 +59,26 @@ function places(folder: string): readonly string[] {
   ];
 }
 
+/** The links on the way to `target`, each at its real place. Who can replace one decides where the way leads. */
+function linksTo(target: string): readonly string[] {
+  const links: string[] = [];
+  const partsOf = (at: string): string[] => at.split(path.sep).filter((part) => part !== "");
+  let at = path.parse(path.resolve(target)).root;
+  let parts = partsOf(path.relative(at, path.resolve(target)));
+  while (parts.length > 0 && links.length < 40) {
+    const next = path.join(at, parts.shift()!);
+    try {
+      const to = path.resolve(at, readlinkSync(next));
+      links.push(next);
+      at = path.parse(to).root;
+      parts = [...partsOf(path.relative(at, to)), ...parts];
+    } catch {
+      at = next;
+    }
+  }
+  return links;
+}
+
 /** Whether the workspace is the folder Omega uses in this environment. */
 function isOmegaFolder(root: string, env: NodeJS.ProcessEnv): boolean {
   return places(omegaHomeDirectory(env)).includes(realPath(root));
@@ -67,8 +86,8 @@ function isOmegaFolder(root: string, env: NodeJS.ProcessEnv): boolean {
 
 /**
  * Whether a command run by this sandbox can write to one of these folders. `true` where nothing confines the command's
- * writes (confinement off, full access in a container, no mechanism on this host), and where the sandbox's report does
- * not say that the folder is protected.
+ * writes (confinement off, full access in a container, no mechanism on this host), where the sandbox's report does not say
+ * that the folder is protected, and where a link that leads to it can be replaced.
  */
 export function sandboxCanWrite(sandbox: LocalSandbox, folders: readonly string[]): boolean {
   try {
@@ -85,11 +104,12 @@ export function sandboxCanWrite(sandbox: LocalSandbox, folders: readonly string[
             ...rules.readOnlyPaths,
           ].includes(folder)
         : mount?.enforced === true &&
-          path.dirname(folder) === root &&
-          [...mount.readOnlyPaths, ...mount.hiddenPaths].includes(folder);
+          // The folders above a hidden path are held in place, those above a read-only one are not.
+          (mount.hiddenPaths.includes(folder) ||
+            (path.dirname(folder) === root && mount.readOnlyPaths.includes(folder)));
     const roots = shell.writableRoots.map(realPath);
     return folders
-      .flatMap(places)
+      .flatMap((folder) => [...places(folder), ...linksTo(folder)])
       .some((folder) =>
         roots.some(
           (root) => inside(folder, root) || (inside(root, folder) && !isProtected(root, folder)),
@@ -117,19 +137,50 @@ export function chatCanWriteOmegaFolder(
   }
 }
 
-/** What a command's approval card says about Omega's own folder in this workspace, and whether every command asks there. */
+/** Whether this sandbox keeps commands from changing single paths below a folder they can write to. */
+function holdsSinglePaths(sandbox: LocalSandbox): boolean {
+  try {
+    const { shell } = sandbox.describeConfinement();
+    return (
+      shell.writeConfinement === "enforced" &&
+      (shell.mechanism === "macos-seatbelt" || shell.mountNamespace?.enforced === true)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Makes Omega's folder when it is missing directly in the workspace, so that the sandbox can protect it. */
+function makeMissingFolder(root: string, folder: string): void {
+  if (realPath(path.dirname(folder)) !== root) return;
+  try {
+    mkdirSync(folder, { mode: 0o700 });
+  } catch {
+    // It is there, or cannot be made: what the sandbox reports decides.
+  }
+}
+
+/**
+ * What a command's approval card says about Omega's own folder in this workspace, and whether every command asks there:
+ * where the workspace is that folder, and where the sandbox protects single paths but not this one, such as a link.
+ * `canAsk`: somebody can answer.
+ */
 export function omegaFolderQuestion(
   sandbox: LocalSandbox,
   workspaceRoot: string | undefined,
   env: NodeJS.ProcessEnv = process.env,
+  canAsk = false,
 ): { readonly lines: readonly string[]; readonly everyTime: boolean } {
   const folder = omegaHomeDirectory(env);
   const root = workspaceRoot === undefined ? undefined : realPath(workspaceRoot);
-  if (root === undefined || !places(folder).some((place) => inside(root, place)))
+  if (root === undefined || ![...places(folder), ...linksTo(folder)].some((place) => inside(root, place)))
     return { lines: [], everyTime: false };
+  const holds = holdsSinglePaths(sandbox);
+  if (holds && canAsk) makeMissingFolder(root, folder);
+  const canChange = sandboxCanWrite(sandbox, [folder]);
   return {
-    lines: sandboxCanWrite(sandbox, [folder]) ? [OMEGA_FOLDER_LINE] : [],
-    everyTime: isOmegaFolder(root, env),
+    lines: canChange ? [OMEGA_FOLDER_LINE] : [],
+    everyTime: canAsk && (isOmegaFolder(root, env) || (holds && canChange)),
   };
 }
 
