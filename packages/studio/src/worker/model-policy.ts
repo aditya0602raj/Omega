@@ -1,14 +1,19 @@
 // The host's model policy, applied where the project's code runs: one concern. The process that starts the worker may
 // refuse models (the omega CLI passes the check of the managed settings file). The worker cannot read that policy: its
 // environment has none of the host's OMEGA_MANAGED_ variables. So before each run and each try it asks the host about
-// every model the project's registries list. A refused model then answers each call with the host's words and sends
+// every model the project's registries list, and every model a listed router or fallback list can send to. A refused
+// model then answers each call with the host's words and sends
 // nothing. Asked per run, so a rule that changes applies to a server that is already running. While the host has no
 // policy, no provider is looked at; while no model is refused, no registry is touched.
 //
 // Runs share the registries, and two of them can ask at the same time. So an answer only changes the models it was
 // asked about: a run never lifts the refusal of a model it did not know of.
 
-import type { ModelProvider, ProviderRegistry } from "@omega/core";
+import {
+  OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
+  type ModelProvider,
+  type ProviderRegistry,
+} from "@omega/core";
 import { isOmegaAgentWorkflow } from "../chat/omega-agent-admission.js";
 import type { StudioWorkflowFixture } from "../server.js";
 
@@ -28,7 +33,7 @@ export type AskModelRefusals = (
 type Registry = Pick<ProviderRegistry, "get" | "list">;
 interface Refusal {
   readonly why: string;
-  /** Which question got this answer; an earlier one does not replace it. */
+  /** Which question got this answer; the answer to an earlier one does not lift it. */
   readonly question: number;
 }
 interface Gate {
@@ -82,41 +87,75 @@ export async function applyModelPolicy(
     return undefined;
   }
   const served = [...registries].flatMap((registry) =>
-    registry.list().map((id) => ({ registry, id, model: servedModel(registry, id) })),
+    registry.list().map((id) => servedModel(registry, id)),
   );
   question = questions += 1;
   const answers = await ask([
-    ...served.map(({ model }) => model),
+    ...served.flatMap(({ models }) => models),
     ...(selected === undefined ? [] : [{ id: selected }]),
   ]);
-  served.forEach(({ registry, id }, index) =>
-    settle(registry, id, answers?.[index] ?? undefined, question),
-  );
+  let next = 0;
+  // One refused model refuses the wrapper it is in: only the wrapper knows which one a call goes to.
+  const refusals = served.map(({ models, unreadable }) => {
+    const words = answers?.slice(next, (next += models.length));
+    return words?.find((why) => typeof why === "string") ?? unreadable;
+  });
+  served.forEach(({ registry, id }, index) => settle(registry, id, refusals[index], question));
   if (selected === undefined) return undefined;
-  const named = answers?.[served.length] ?? undefined;
+  const named = answers?.[next] ?? undefined;
   // By what was listed when it was asked: another run may have registered the model since.
   for (const registry of registries)
     if (!served.some((model) => model.registry === registry && model.id === selected))
       settle(registry, selected, named, question);
-  const listed = served.flatMap(({ id }, index) => (id === selected ? [answers?.[index]] : []));
-  return listed.length === 0 ? named : (listed.find((why) => typeof why === "string") ?? undefined);
+  const listed = refusals.filter((_why, index) => served[index]?.id === selected);
+  return listed.length === 0 ? named : listed.find((why) => why !== undefined);
 }
 
-/** What the host is told of a listed model: its id alone when the project cannot build its provider (a key not set). */
-function servedModel(registry: Registry, id: string): StudioServedModel {
+/** A listed model with what the host is asked about it. */
+interface Served {
+  readonly registry: Registry;
+  readonly id: string;
+  /** The model itself, then each model in it when it is a router, a fallback list or another wrapper. */
+  readonly models: readonly StudioServedModel[];
+  /** Why it is refused whatever the host answers: it does not say which models are in it. */
+  readonly unreadable?: string;
+}
+function servedModel(registry: Registry, id: string): Served {
+  let provider: ModelProvider;
   try {
-    const { requestModel, route } = (gates.get(registry)?.get ?? registry.get.bind(registry))(id);
-    return {
-      id,
+    provider = (gates.get(registry)?.get ?? registry.get.bind(registry))(id);
+  } catch {
+    return { registry, id, models: [{ id }] }; // the project cannot build it (a key not set): judged by its id alone
+  }
+  const found: StudioServedModel[] = [];
+  const seen = new Set<ModelProvider>();
+  // A wrapper hands each provider in it to the function it is given; this one only takes note.
+  const look = (model: ModelProvider, name: string): ModelProvider => {
+    if (seen.has(model)) return model;
+    seen.add(model);
+    const { requestModel, route } = model;
+    found.push({
+      id: name,
       ...(requestModel === undefined ? {} : { requestModel }),
       ...(route === undefined ? {} : { route }),
-    };
+    });
+    model[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]?.((inner) => look(inner, inner.id));
+    return model;
+  };
+  try {
+    look(provider, id);
   } catch {
-    return { id };
+    const unreadable = `Model "${id}" is refused: the model policy cannot tell which models it uses.`;
+    return { registry, id, models: found, unreadable };
   }
+  // A fallback list has the id of its first model, which says more: what it requests.
+  const says = (model: StudioServedModel) => (model.requestModel ?? model.route) !== undefined;
+  const models = found.filter(
+    (model) => says(model) || !found.some((other) => other.id === model.id && says(other)),
+  );
+  return { registry, id, models };
 }
-
-/** Records the answer to `question` about one model, unless a later question already has one. */
+/** Records the answer to `question` about one model, unless a later question already had it refused. */
 function settle(registry: Registry, id: string, why: string | undefined, question: number): void {
   const refused = gates.get(registry)?.refused;
   if ((refused?.get(id)?.question ?? 0) > question) return;

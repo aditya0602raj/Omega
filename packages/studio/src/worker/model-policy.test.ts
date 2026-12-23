@@ -1,6 +1,16 @@
 // The host's model policy in the worker: which providers answer once the host refused a model. Deterministic: scripted models.
 import { describe, expect, it } from "vitest";
-import { createOmega, ProviderRegistry, type ModelProvider } from "@omega/core";
+import {
+  createOmega,
+  createProviderFailover,
+  createRetryingModelProvider,
+  modelRouter,
+  OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
+  ProviderRegistry,
+  withModelFallback,
+  withModelFallbacks,
+  type ModelProvider,
+} from "@omega/core";
 import type { StudioWorkflowFixture } from "../server.js";
 import {
   applyModelPolicy,
@@ -99,6 +109,25 @@ describe("applyModelPolicy", () => {
     expect(calls).toEqual([]);
   });
 
+  it("lets a run use the model its own, newer answer permits", async () => {
+    const providers = new ProviderRegistry().register(model("a:x"));
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let first = true;
+    const slow = applyModelPolicy([fixture({ providers })], undefined, async (models) => {
+      if (first) await held;
+      first = false;
+      return models.map(() => null);
+    });
+    await applyModelPolicy([fixture({ providers })], undefined, refuse("a:x"));
+    release();
+    await slow; // it asked about its models after the other run had its answer
+    expect(await providers.get("a:x").generate({ messages: [] } as never)).toEqual({
+      content: "ok",
+    });
+  });
   it("refuses the selected model that another run registered while the host was asked", async () => {
     const providers = new ProviderRegistry();
     await applyModelPolicy([fixture({ providers })], "a:late", async (models) => {
@@ -189,6 +218,81 @@ describe("applyModelPolicy", () => {
   });
 });
 
+describe("a provider made of other providers", () => {
+  const [open, blocked] = [model("a:open"), model("a:blocked")];
+  const router = modelRouter({ id: "desk", providers: [open, blocked] });
+  const redacting = Object.create(router) as ModelProvider;
+  redacting.generate = (request) => router.generate(request);
+  const wrappers: [string, ModelProvider][] = [
+    ["a router", router],
+    ["a fallback list", withModelFallbacks(open, [blocked])],
+    ["a list of providers to try in turn", withModelFallback([open, blocked])],
+    ["a failover", createProviderFailover({ providers: [open, blocked] })],
+    ["a router inside a fallback list", withModelFallbacks(open, [router])],
+    ["a router that retries", createRetryingModelProvider(router)],
+    ["a layer over a router", redacting],
+  ];
+  it.each(wrappers)(
+    "%s is refused for one model in it, and runs without",
+    async (_name, wrapper) => {
+      calls.length = 0;
+      const providers = new ProviderRegistry().register(wrapper).register(model("a:other"));
+      const run = (id: string) => providers.get(id).generate({ messages: [] } as never);
+      await applyModelPolicy([fixture({ providers })], undefined, refuse("a:blocked"));
+      await expect(run(wrapper.id)).rejects.toThrow("a:blocked is refused");
+      expect(calls).toEqual([]);
+      expect((await run("a:other")).content).toBe("ok"); // the answers stay with their own model
+      expect(
+        await applyModelPolicy([fixture({ providers })], wrapper.id, refuse("a:blocked")),
+      ).toBe("a:blocked is refused");
+      await applyModelPolicy([fixture({ providers })], undefined, refuse("a:else"));
+      expect((await run(wrapper.id)).content).toBe("ok");
+      expect(calls).toEqual(["a:other", "a:open"]);
+    },
+  );
+  it("is asked about as itself and as each model in it", async () => {
+    const asked: (readonly StudioServedModel[])[] = [];
+    const route = { providerId: "openai", modelId: "gpt-5", endpointId: "e" };
+    const house = model("house", "gpt-5-mini");
+    const providers = new ProviderRegistry()
+      .register(modelRouter({ id: "desk", providers: [house, { ...model("routed"), route }] }))
+      // A fallback list has the id of its first model and does not say what that one requests.
+      .register(withModelFallbacks(house, [model("a:late")]));
+    await applyModelPolicy([fixture({ providers })], undefined, async (models) => {
+      asked.push(models);
+      return models.map(() => null);
+    });
+    const first = { id: "house", requestModel: "gpt-5-mini" };
+    expect(asked.at(-1)).toEqual([
+      { id: "desk" },
+      first,
+      { id: "routed", route },
+      first,
+      { id: "a:late" },
+    ]);
+  });
+  it("is refused when it does not say which models are in it, and the others run", async () => {
+    const closed: ModelProvider = {
+      ...model("a:closed"),
+      [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: () => {
+        throw new Error("no");
+      },
+    };
+    const itself: ModelProvider = {
+      ...model("a:itself"),
+      [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map) => map(itself),
+    };
+    const providers = new ProviderRegistry().register(closed).register(itself);
+    const run = (id: string) => providers.get(id).generate({ messages: [] } as never);
+    await applyModelPolicy([fixture({ providers })], undefined, refuse());
+    await expect(run("a:closed")).rejects.toThrow(
+      'Model "a:closed" is refused: the model policy cannot tell which models it uses.',
+    );
+    expect((await run("a:itself")).content).toBe("ok");
+    await applyModelPolicy([fixture({ providers })], undefined, async () => null);
+    expect((await run("a:closed")).content).toBe("ok");
+  });
+});
 it("asks the host's check only while its policy is in force", () => {
   let inForce = false;
   const check = Object.assign(({ id }: StudioServedModel) => (id === "a:x" ? "no" : undefined), {

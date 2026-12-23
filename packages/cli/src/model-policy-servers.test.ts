@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { startAgentServer } from "@omega/agent-server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { signInGuardNodeOption } from "../../../scripts/lib/no-sign-in-guard.mjs";
@@ -28,6 +29,10 @@ const stub = http.createServer((request, response) => {
   request.on("end", () => {
     const { model } = JSON.parse(body || "{}") as { model?: string };
     requested.push(model ?? "?");
+    if (model === "gpt-down") {
+      response.writeHead(503).end("{}");
+      return;
+    }
     const content = [{ type: "output_text", text: "ok", annotations: [] }];
     const answer = {
       id: "x",
@@ -127,20 +132,47 @@ function project(): string {
   return folder;
 }
 
+/** Adds two entries whose app lists a router and a fallback list. `openai:gpt-down` always fails at the stub. */
+function wrappersProject(): string {
+  const folder = project();
+  mkdirSync(path.join(folder, "node_modules", "@omega"), { recursive: true });
+  const core = fileURLToPath(new URL("../../core", import.meta.url));
+  symlinkSync(core, path.join(folder, "node_modules", "@omega", "core"));
+  const entry = (id: string, model: string, provider: string) => {
+    const nodes = [
+      { id: "in", kind: "input" },
+      { id: "ag", kind: "agent", config: { agentId: "a" } },
+    ];
+    const edges = [{ id: "e", source: "in", target: "ag" }];
+    const code = `import { createOmega, createProviderFromModel, modelRouter, withModelFallbacks } from "@omega/core";
+const [down, blocked] = ["openai:gpt-down", "openai:gpt-blocked"].map((id) => createProviderFromModel(id));
+const agents = [{ id: "a", name: "a", instructions: "x", model: "${model}", tools: [] }];
+export const app = (studio) => createOmega({ ...studio, providers: [${provider}], agents });
+export const workflow = ${JSON.stringify({ id, name: id, nodes, edges })};
+`;
+    writeFileSync(path.join(folder, `${id}.mjs`), code);
+    return { id, kind: "workflow", module: `./${id}.mjs`, export: "workflow" };
+  };
+  const entries = [
+    entry("router", "desk-router", `modelRouter({ id: "desk-router", providers: [blocked] })`),
+    entry("fallbacks", "openai:gpt-down", "withModelFallbacks(down, [blocked])"),
+  ];
+  writeFileSync(path.join(folder, "omega.studio.json"), JSON.stringify({ entries }));
+  return folder;
+}
 interface Served {
   readonly url: string;
   readonly token: string;
 }
 
 /** `omega serve` as a command starts it, stopped by its own signal. */
-async function serve(): Promise<Served> {
+async function serve(folder = project()): Promise<Served> {
   const port = await new Promise<number>((resolve) => {
     const probe = http.createServer().listen(0, "127.0.0.1", () => {
       const { port: free } = probe.address() as AddressInfo;
       probe.close(() => resolve(free));
     });
   });
-  const folder = project();
   const tokenFile = path.join(root, "token");
   writeFileSync(tokenFile, TOKEN, { mode: 0o600 });
   const stop = new AbortController();
@@ -165,8 +197,7 @@ async function serve(): Promise<Served> {
 }
 
 /** `omega dev`, which is also `omega studio`. */
-async function dev(): Promise<Served> {
-  const folder = project();
+async function dev(folder = project()): Promise<Served> {
   const handle = await startStudioDev(
     parseStudioDevArgs(["--project", folder, "--port", "0"], folder),
     { print: () => undefined },
@@ -190,11 +221,42 @@ async function api(
 }
 const RUN = { entry: "agent", input: { message: "hi" } };
 
+const SERVERS: [string, (folder?: string) => Promise<Served>][] = [
+  ["omega serve", serve],
+  ["omega dev and omega studio", dev],
+];
 describe("a server whose project names a model the managed policy refuses", () => {
-  it.each([
-    ["omega serve", serve],
-    ["omega dev and omega studio", dev],
-  ])(
+  it.each(SERVERS)(
+    "%s refuses a router and a fallback list for a model in it",
+    async (_name, start) => {
+      const served = await start(wrappersProject());
+      const run = async (entry: string) => {
+        const { text, json } = await api(served, "", { entry, input: { message: "hi" } });
+        const words = /Model \\"[^"]*\\" is [^"]*/u.exec(text)?.[0].replaceAll("\\", "");
+        return [json.status, words, requested.splice(0)];
+      };
+      const allow = ["desk-router", "openai:gpt-down"];
+      const notPermitted = `Model "openai:gpt-blocked" is not permitted by managed policy (allowed models: ${allow.join(", ")}).`;
+      for (const [rules, words] of [
+        [undefined, undefined],
+        [DENY, denied],
+        [{ models: { allowlist: allow } }, notPermitted],
+        [{ models: { allowlist: [...allow, "openai:gpt-blocked"] } }, undefined],
+      ] as const) {
+        if (rules !== undefined) policy(rules);
+        const status = words === undefined ? "succeeded" : "failed";
+        const sent = words === undefined ? ["gpt-blocked"] : [];
+        expect(await run("router")).toEqual([status, words, sent]);
+        const both = words === undefined ? ["gpt-down", ...sent] : [];
+        expect(await run("fallbacks")).toEqual([status, words, both]);
+      }
+      policy("{ not json");
+      for (const entry of ["router", "fallbacks"])
+        expect(await run(entry)).toEqual(["failed", expect.any(String), []]);
+    },
+    120_000,
+  );
+  it.each(SERVERS)(
     "%s fails each run and each try with the policy's words and sends nothing, also when the rule is newer than the server",
     async (_name, start) => {
       const served = await start();
@@ -304,6 +366,9 @@ describe("the check a server is given", () => {
     expect(refuses({ allowlist: ["gateway:corp-blocked"] }, served)).toBe(false);
   });
 
+  it("judges a project's own `echo:x` by its id when it names no model", () => {
+    expect(refuses({ denylist: ["echo:x"] }, { id: "echo:x" })).toBe(true);
+  });
   it("leaves the echo model alone: it sends nothing", () => {
     policy("{ not json");
     expect(servedModelRefusal({})({ id: "echo" })).toBeUndefined();
