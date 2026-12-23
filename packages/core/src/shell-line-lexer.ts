@@ -21,7 +21,7 @@
  */
 
 export type ShellPart =
-  | { readonly kind: "text"; readonly text: string; readonly quoted: boolean }
+  | { readonly kind: "text"; readonly text: string; readonly quoted: boolean; /** Empty only as Bash 5 decodes a `$'…'`: an older Bash or another shell can read text here. */ readonly decodedEmpty?: true }
   /** `$NAME`, `${NAME}`, `$1`, `${10}`, `$@`, `$*`, `$#`, `$?`, `$$`, `$!`, `$-`, `$0`. */
   | { readonly kind: "param"; readonly name: string; readonly quoted: boolean }
   /** `${…}` with an operator (`${X:-y}`, `${#X}`, `${X/a/b}`, `${!X}`…): `text` is what is between the braces. */
@@ -60,6 +60,8 @@ export type ShellToken =
 export interface ShellLexResult {
   readonly tokens: readonly ShellToken[];
   readonly anomalies: readonly string[];
+  /** The line holds a `$'…'` string, which is read here as Bash reads it. */
+  readonly bashQuotes: boolean;
   /**
    * Where each word of the line itself (not of a substitution) stands in it, and the target of each redirect: for a
    * here-document, where its text stands.
@@ -78,7 +80,7 @@ const WORD_BREAK = new Set([" ", "\t", "\n", ";", "&", "|", "(", ")", "<", ">"])
 export function lexShellLine(line: string): ShellLexResult {
   const lexer = new Lexer(line, 0, []);
   const tokens = lexer.list(false);
-  return { tokens, anomalies: lexer.anomalies, spans: lexer.spans, innerSpans: lexer.innerSpans };
+  return { tokens, anomalies: lexer.anomalies, bashQuotes: lexer.seen.bashQuotes === true, spans: lexer.spans, innerSpans: lexer.innerSpans };
 }
 
 interface PendingHeredoc {
@@ -96,13 +98,14 @@ class Lexer {
 
   /**
    * `anomalies` is shared with every nested lexer, so one list reports the whole line; `closes`
-   * ({@link arithmeticCloses}, filled on first use) with those that read the same text.
+   * ({@link arithmeticCloses}, filled on first use) with those that read the same text. `seen` is shared as `anomalies` is.
    */
   constructor(
     private readonly src: string,
     private readonly depth: number,
     readonly anomalies: string[],
-    private readonly closes: { of?: Int32Array } = {}
+    private readonly closes: { of?: Int32Array } = {},
+    readonly seen: { bashQuotes?: boolean } = {}
   ) {}
 
   /** A token list; with `closeParen`, stops after the `)` that closes a `$(`/`<(`. */
@@ -240,7 +243,7 @@ class Lexer {
         continue;
       }
       if (ch === "'") { flush(); this.i += 1; parts.push({ kind: "text", text: this.until("'", "single quote"), quoted: true }); continue; }
-      if (ch === "$" && src[this.i + 1] === "'") { flush(); this.i += 2; parts.push({ kind: "text", text: this.ansiC(), quoted: true }); continue; }
+      if (ch === "$" && src[this.i + 1] === "'") { flush(); this.i += 2; const decoded = this.ansiC(); parts.push({ kind: "text", text: decoded, quoted: true, ...(decoded === "" ? { decodedEmpty: true as const } : {}) }); continue; }
       if (ch === "\"" || (ch === "$" && src[this.i + 1] === "\"")) {
         flush();
         this.i += ch === "$" ? 2 : 1;
@@ -342,7 +345,7 @@ class Lexer {
 
   private nestedList(): ShellToken[] {
     if (this.depth >= MAX_NESTING) { this.anomalies.push("nesting too deep"); this.i = this.src.length; return []; }
-    const lexer = new Lexer(this.src, this.depth + 1, this.anomalies, this.closes);
+    const lexer = new Lexer(this.src, this.depth + 1, this.anomalies, this.closes, this.seen);
     lexer.i = this.i;
     const tokens = lexer.list(true);
     this.i = lexer.i;
@@ -359,7 +362,7 @@ class Lexer {
       this.anomalies.push("nesting too deep");
       return new Lexer("", this.depth + 1, this.anomalies);
     }
-    return new Lexer(text, this.depth + 1, this.anomalies);
+    return new Lexer(text, this.depth + 1, this.anomalies, {}, this.seen);
   }
 
   private until(close: string, what: string): string {
@@ -375,6 +378,7 @@ class Lexer {
    * decoded NUL ends its text (`$'-S\0s'` is `-S`), because Bash's strings are C strings.
    */
   private ansiC(): string {
+    this.seen.bashQuotes = true;
     const src = this.src;
     const start = this.i;
     while (this.i < src.length && src[this.i] !== "'") this.i += src[this.i] === "\\" ? 2 : 1;

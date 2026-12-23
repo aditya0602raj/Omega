@@ -35,7 +35,7 @@
  * values (a literal `x=5` is bound from there on), loop values, functions.
  */
 import path from "node:path";
-import { stat } from "node:fs/promises";
+import { readlink, stat } from "node:fs/promises";
 import { ownCopy, ownField, regExpTest } from "./own-fields.js";
 import { checkReadingOnce, type PathReads } from "./path-lookups.js";
 import { mayNotOpen, parseShellSteps, type ShellEvent } from "./shell-line-commands.js";
@@ -137,6 +137,10 @@ export const BASH_READ_SHELLS: ReadonlySet<string> = new Set(["bash", "sh", "das
 /** Whether `shell` reads a `-c` line the way the bash lexer here reads it. zsh is checked by `shell-line-zsh`. */
 const readsLikeTheLexer = (shell: string): boolean => shell === "posh" || readsLinesLikeBash(shell);
 
+/** Whether `sh` is Bash here. macOS runs the shell this link names, `/bin/bash` unless the person chose another. */
+export async function shIsBash(platform: string = process.platform, target: (link: string) => Promise<string> = readlink): Promise<boolean> {
+  return platform === "darwin" && /\/bash$/.test(await target("/private/var/select/sh").catch(() => ""));
+}
 const MAX_DEPTH = 8;
 const MAX_UNRESOLVED = 8;
 /** Combinations of loop and variable values a command is read with (`for f in src/*.ts`); more are read only as far as {@link ShellLineWalk.tryMany} allows. */
@@ -263,6 +267,7 @@ async function walkWhole(walk: ShellLineWalk, argv: readonly string[], policy: S
     if (scan.command !== undefined) {
       const text = argv[scan.command]!;
       walk.isBash = /^r?bash/.test(shell);
+      walk.readsBashQuotes = walk.isBash || (shell === "sh" && text.includes("$'") && await shIsBash());
       walk.readsNoProfile = readsNoProfile(argv, scan.command, policy.env);
       if (shell !== "zsh" && !readsLikeTheLexer(shell)) walk.unresolve("unresolvable_shell_construct", `${shell} does not read command lines the way bash does`);
       await walk.line(text, argv.slice(scan.command + 1));
@@ -318,6 +323,8 @@ class ShellLineWalk implements ShellProgramHost {
   isBash = true;
   /** The line has words of bash that another shell takes for the name of a program: what follows them there sets nothing. */
   private mayLackWords = false;
+  /** The shell reads `$'…'` as Bash does. */
+  readsBashQuotes = true;
   /** The shell sets nothing before the line: a name that is not in its environment is empty. */
   readsNoProfile = false;
   /** The words of the line itself, and which of them are only {@link ShellMention}s. */
@@ -432,6 +439,8 @@ class ShellLineWalk implements ShellProgramHost {
     if (this.depth > MAX_DEPTH) { this.leave("unresolvable_shell_construct", "command lines nested too deeply", NESTED_TOO_DEEPLY); return; }
     const lexed = lexShellLine(text);
     if (lexed.anomalies.length > 0) this.unresolve("unresolvable_shell_construct", `the line cannot be read with certainty (${lexed.anomalies[0]})`);
+    // dash and other `sh` have no `$'…'`: `$'a\'; CMD #'` is one word to Bash, and runs CMD there.
+    if (lexed.bashQuotes && !this.readsBashQuotes) this.unresolve("unresolvable_shell_construct", "a $'…' string, which not every sh reads as Bash does");
     if (CODE_VARIABLE_MENTION.test(text)) this.unresolve("unresolvable_shell_construct", "sets a variable bash or the loader runs as code");
     if (LAUNCHER_VARIABLE_ASSIGNMENT.test(text)) this.unresolve("unresolvable_shell_construct", "sets a variable naming a program git, an editor or a pager starts");
     if (/\b(?:shopt|GLOBIGNORE)\b/.test(text)) this.paths.globRelaxed = true;

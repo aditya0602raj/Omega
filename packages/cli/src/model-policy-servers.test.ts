@@ -409,12 +409,8 @@ describe("the names a rule can use", () => {
   );
 
   it("knows every provider of the CLI by its models.dev name too", () => {
-    // `zai` runs on api.z.ai; models.dev's `zhipuai` is its other endpoint.
     for (const [vendor, name] of Object.entries(MODELS_DEV_VENDOR_MAP))
-      expect(refuses(`${vendor}:*`, "some-model", name), `${vendor} is ${name}`).toEqual([
-        true,
-        vendor !== "zai",
-      ]);
+      expect(refuses(`${vendor}:*`, "some-model", name), `${vendor} is ${name}`).toEqual([true, true]);
   });
 
   it("covers Google's models on Vertex, with or without a region", () => {

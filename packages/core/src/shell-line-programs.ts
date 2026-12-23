@@ -143,8 +143,9 @@ export async function checkShellPrograms(
       return;
     }
     if (name === "trap" && words.length > operand + 1) {
-      // `trap "" TERM` only ignores the signal: an empty handler runs nothing.
-      if (words[operand] !== "") await host.nestedText([words[operand]], undefined, "trap runs a command line later");
+      // `trap "" TERM` only ignores the signal: an empty handler runs nothing. Only for `""` as written: the
+      // Bash 3.2 of macOS has no `\u`, so it runs the end of `trap $'\u0000;CMD' EXIT`, which Bash 5 reads as empty.
+      if (fields[operand]?.field.writtenEmpty !== true) await host.nestedText([words[operand]], undefined, "trap runs a command line later");
       return;
     }
     if (name === "alias" || name === "enable" || (name === "hash" && words.includes("-p"))) {

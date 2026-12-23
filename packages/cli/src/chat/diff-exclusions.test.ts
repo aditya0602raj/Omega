@@ -53,7 +53,7 @@ describe("diffs chat puts in a model prompt and protected paths", () => {
         "pkg/.ssh/config": "OLD config\n",
         "pkg/.env.example": "one\n",
         ".env.local": "one\n",
-              },
+      },
       parent,
     );
     git(root, "init", "-q");

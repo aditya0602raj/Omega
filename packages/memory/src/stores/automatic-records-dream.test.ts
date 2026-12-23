@@ -227,7 +227,11 @@ describe("automaticRecordLimit after a dream", { timeout: 60_000 }, () => {
       const said = `the quartzmodule part ${n} parser lives in the src folder`;
       const turn = { ...question(n), content: said };
       await store.put(turn);
-      await store.put({ ...turn, content: `You said ${said}.`, metadata: { ...turn.metadata, turnRole: "assistant" } });
+      await store.put({
+        ...turn,
+        content: `You said ${said}.`,
+        metadata: { ...turn.metadata, turnRole: "assistant" },
+      });
     }
     const before = new Map((await store.list()).map((record) => [record.id, record]));
     const other = new FileMemoryStore(file, { automaticRecordLimit: LIMIT });
@@ -237,7 +241,9 @@ describe("automaticRecordLimit after a dream", { timeout: 60_000 }, () => {
       Object.assign(other, { flush: gone, load: gone });
       return gone();
     };
-    await expect(new DreamingEngine({ store: other, receiptStore }).runDreamCycle()).rejects.toThrow("the process is gone");
+    await expect(
+      new DreamingEngine({ store: other, receiptStore }).runDreamCycle(),
+    ).rejects.toThrow("the process is gone");
     const copies = async () => mentions(await allText(`${receipts}.undo`, file));
     expect(await copies()).toHaveLength(4);
     const engine = new DreamingEngine({ store });
@@ -249,7 +255,8 @@ describe("automaticRecordLimit after a dream", { timeout: 60_000 }, () => {
     await engine.rollbackDreamCycle(stopped!.dreamId);
     const after = await store.list();
     expect(after).toHaveLength(LIMIT);
-    for (const { id } of left) expect(after.find((record) => record.id === id)).toEqual(before.get(id));
+    for (const { id } of left)
+      expect(after.find((record) => record.id === id)).toEqual(before.get(id));
     expect(mentions(await allText(dir, file))).toHaveLength(2);
   });
   it("does not save a record in the undo that was erased while the dream ran", async () => {

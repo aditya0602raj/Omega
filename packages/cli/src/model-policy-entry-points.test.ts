@@ -95,7 +95,7 @@ const PLACES: Readonly<Record<string, Place>> = {
   "chat/tui/live-controller.ts > createLiveTuiController": [7, "checked", 7],
   "chat/tui/provider-rebind.ts > resolveTuiProviderRebind": [5, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiClaudeCodeProviderRebind": [1, "passes"],
-  "chat/tui/provider-rebind.ts > resolveTuiConnectProviderRebind": [2, "passes"], // the key's own route, or the gateway
+  "chat/tui/provider-rebind.ts > resolveTuiConnectProviderRebind": [3, "passes"], // the default, the key's own route, or the gateway
   "chat/tui/provider-rebind.ts > resolveTuiVertexProviderRebind": [1, "passes"],
   "chat/slash-command-composition.ts > createChatSlashComposition": [
     1,
@@ -103,6 +103,8 @@ const PLACES: Readonly<Record<string, Place>> = {
   ],
   // What those resolvers are made of.
   "chat/backend-resolution.ts > resolveChatBackend": [12, "passes"],
+  // It checks the default before this one itself; its callers check the default.
+  "chat/previous-default-model.ts > resolveDefaultConnectBackend": [2, "passes"],
   "chat/bedrock-backend.ts > builtInBedrock": [1, "passes"],
   "chat/bedrock-model-switch.ts > resolveBedrockModel": [1, "checked"],
   "chat/backend-resolution.ts > resolveCanonicalModelSelection": [2, "passes"],
