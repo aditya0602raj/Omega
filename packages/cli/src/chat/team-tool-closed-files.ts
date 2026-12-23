@@ -86,9 +86,9 @@ export function teamToolClosedFiles(
 const PRELOAD = `
 import fs from "node:fs"; import path from "node:path"; import url from "node:url"; import { parseEnv } from "node:util"; import module, { syncBuiltinESMExports } from "node:module";
 const { closed, names, roots, allowed, variable } = __FACTS__;
-const { apply, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, ownKeys } = Reflect, { isView } = ArrayBuffer, { cwd, env, loadEnvFile, nextTick } = process, { isAbsolute, resolve, sep } = path, { fileURLToPath } = url;
-const { closeSync, fstatSync, lstatSync, openSync, readFile, readFileSync, statSync } = fs, { open: openHandle, readFile: readByHandle } = fs.promises, real = fs.realpathSync.native;
-const Failure = Error, Later = Promise, FileBlob = Blob, words = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }), { decode } = words;
+const { apply, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, ownKeys } = Reflect, { isView } = ArrayBuffer, { cwd, env, loadEnvFile } = process, { isAbsolute, resolve, sep } = path, { fileURLToPath } = url;
+const { closeSync, fstatSync, lstatSync, openAsBlob, openSync, readFileSync, statSync } = fs, { open: openHandle, readFile: readByHandle } = fs.promises, real = fs.realpathSync.native;
+const soon = setImmediate, Failure = Error, WrongType = TypeError, Later = Promise, FileBlob = Blob, words = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }), { decode } = words;
 // The tool cannot put a setter in the way of the two numbers that tell files apart.
 const numbers = getPrototypeOf(lstatSync(".", { bigint: true }));
 for (const key of ["dev", "ino"]) defineProperty(numbers, key, { value: 0n, writable: true });
@@ -121,11 +121,8 @@ const entryOf = (target) => {
   }
   return undefined;
 };
-const denied = (message) => {
-  const error = new Failure(message);
-  defineProperty(error, "code", { value: "ERR_ACCESS_DENIED", enumerable: true });
-  return error;
-};
+const coded = (error, code) => (defineProperty(error, "code", { value: code, enumerable: true }), error);
+const denied = (message) => coded(new Failure(message), "ERR_ACCESS_DENIED");
 // The real path of an absolute one, or undefined where nothing is; throws for a closed path and for a link that leads out.
 const check = (whole) => {
   const written = resolve(whole);
@@ -154,32 +151,39 @@ const proven = (fd, whole) => {
     throw denied(whole + " changed while a tool the team wrote opened it");
   } catch (error) { closeSync(fd); throw error; }
 };
-const flagOf = (options) => (options !== null && typeof options === "object" ? options.flag : undefined);
-const readNow = (whole, options) => {
-  const fd = proven(openSync(whole, flagOf(options)), whole);
+// Node throws a wrong argument at once, before it looks for the file, and hands every other error to the callback.
+const misused = (error) => error !== null && typeof error === "object" && (error.code === "ERR_INVALID_ARG_TYPE" || error.code === "ERR_INVALID_ARG_VALUE" || error.code === "ERR_OUT_OF_RANGE");
+const nothingOpen = 2147483647; // a number no file has: reading from it only checks the options
+// The options are read once, before anything is opened.
+const settled = (given) => {
+  const options = given === null || typeof given !== "object" ? given : { __proto__: null, encoding: given.encoding, flag: given.flag, signal: given.signal };
+  try { readFileSync(nothingOpen, options); } catch (error) { if (misused(error)) throw error; }
+  return options;
+};
+const readNow = (whole, given) => {
+  const options = settled(given), fd = proven(openSync(whole, options ? options.flag : undefined), whole);
   try { return readFileSync(fd, options); } finally { closeSync(fd); }
 };
-// Opened and proven in one step, so the tool never runs while a file it may not have is open: it could read it by number.
-const openLater = (whole, flags, mode, done) => {
-  let fd;
-  try { fd = proven(openSync(whole, flags, mode), whole); } catch (error) { nextTick(done, error); return; }
-  nextTick(done, null, fd);
-};
-// Node drops the error of an aborted read when it reads from a number, and hands on what it has so far.
 const abortedBy = (signal) => {
   const error = new Failure("The operation was aborted", { cause: signal.reason });
   defineProperty(error, "name", { value: "AbortError" });
-  return defineProperty(error, "code", { value: "ABORT_ERR", enumerable: true }), error;
+  return coded(error, "ABORT_ERR");
 };
-const readLater = (whole, options, done) => {
-  const signal = options !== null && typeof options === "object" ? options.signal : undefined;
-  openLater(whole, flagOf(options), undefined, (error, fd) => {
-    if (error) done(error); else readFile(fd, options, (failed, data) => {
-      closeSync(fd);
-      if (!failed && signal && signal.aborted) failed = abortedBy(signal);
-      if (failed) done(failed); else done(null, data);
-    });
+// The work is done in one step, so the tool never runs while a file it may not have is open: it could read it by number.
+// The answer waits for a turn of the event loop, as Node's does, or a tool that asks again and again would stop its own timers.
+const answerLater = (work, signal, done) => {
+  let failed = null, data;
+  if (signal && signal.aborted) failed = abortedBy(signal);
+  else try { data = work(); } catch (error) { if (misused(error)) throw error; failed = error; }
+  soon(() => {
+    if (failed === null && signal && signal.aborted) failed = abortedBy(signal);
+    if (failed !== null) done(failed); else done(null, data);
   });
+};
+const openLater = (whole, flags, mode, done) => answerLater(() => proven(openSync(whole, flags, mode), whole), undefined, done);
+const readLater = (from, given, done) => {
+  const options = settled(given);
+  answerLater(() => (typeof from === "number" ? readFileSync(from, options) : readNow(from, options)), options ? options.signal : undefined, done);
 };
 const last = (args) => args[args.length - 1];
 // How the calls that give out content are made; every other call keeps its own way, on the checked path.
@@ -188,7 +192,15 @@ const content = {
   open: (whole, args) => openLater(whole, args.length > 2 ? args[1] : undefined, args.length > 3 ? args[2] : undefined, last(args)),
   readFileSync: (whole, args) => readNow(whole, args[1]),
   readFile: (whole, args) => readLater(whole, args.length > 2 ? args[1] : undefined, last(args)),
-  openAsBlob: (whole, args) => new Later((done) => done(new FileBlob([readNow(whole)], args[1]))),
+  openAsBlob: (whole, args) => {
+    let blob;
+    try { blob = new FileBlob([readNow(whole)], args[1]); } catch (error) {
+      // Node's own answers: a blob that fails when it is read, as any folder gives, or a wrong argument.
+      if (error.code === "EISDIR" || error.code === "EACCES") return openAsBlob(roots[0], args[1]);
+      throw error.code === "ENOENT" || error.code === "ENOTDIR" ? coded(new WrongType("Unable to open file as blob"), "ERR_INVALID_ARG_VALUE") : error;
+    }
+    return new Later((done) => done(blob));
+  },
 };
 // Handles whose number is closed again: held, or Node would close that number a second time when it drops them.
 const refused = [];
@@ -210,8 +222,8 @@ const guarded = (original, waits, key) => {
     } catch (error) {
       if (waits) return new Later((_, fail) => fail(error));
       const callback = last(args);
-      if (typeof callback !== "function") throw error;
-      nextTick(callback, error);
+      if (typeof callback !== "function" || (error.code !== "ERR_ACCESS_DENIED" && error.code !== "ERR_ENCODING_INVALID_ENCODED_DATA")) throw error;
+      soon(callback, error);
       return undefined;
     }
     if (whole !== undefined && own !== undefined && (waits || !calls || typeof last(args) === "function")) return own(whole, args);
@@ -219,7 +231,7 @@ const guarded = (original, waits, key) => {
     return apply(original, this, args);
   };
 };
-const passes = /^(?:_.*|[A-Z].*|(?:read|readv|write|writev|close)(?:Sync)?|f(?:chmod|chown|datasync|stat|sync|truncate|utimes)(?:Sync)?|exists(?:Sync)?|(?:access|l?stat|statfs|realpath|glob)(?:Sync)?|watch|watchFile|unwatchFile)$/;
+const passes = /^(?:_.*|[A-Z].*|(?:read|readv|write|writev|close)(?:Sync)?|f(?:chmod|chown|datasync|stat|sync|truncate|utimes)(?:Sync)?|exists(?:Sync)?|(?:access|l?stat|statfs|realpath|glob)(?:Sync)?|symlink(?:Sync)?|watch|watchFile|unwatchFile)$/;
 for (const [target, waits] of [[fs, false], [fs.promises, true]]) for (const key of ownKeys(target)) {
   if (typeof key !== "string" || key === "promises" || passes.test(key) || typeof target[key] !== "function") continue;
   target[key] = guarded(target[key], waits, key);
@@ -228,7 +240,7 @@ fs.promises.readFile = function (file, options) {
   return new Later((done, fail) => {
     const given = plain(file), end = (error, data) => (error ? fail(error) : done(data));
     if (typeof given === "string") { const whole = absolute(given); check(whole); readLater(whole, options, end); }
-    else if (typeof given === "number" && typeof file !== "number") readFile(given, options, end);
+    else if (typeof given === "number" && typeof file !== "number") readLater(given, options, end);
     else done(readByHandle(given, options));
   });
 };
@@ -237,7 +249,12 @@ process.loadEnvFile = function (file = ".env") {
   if (typeof given !== "string") return apply(loadEnvFile, process, [given]);
   const whole = absolute(given);
   check(whole);
-  const found = parseEnv(readNow(whole, "utf8")), keys = ownKeys(found);
+  let text;
+  try { text = readNow(whole, "utf8"); } catch (error) {
+    if (error.code === "EISDIR") return apply(loadEnvFile, process, [{}]); // a wrong argument to Node
+    throw error.code === "EACCES" || error.code === "ENOTDIR" ? coded(new Failure("ENOENT: no such file or directory, open '" + given + "'"), "ENOENT") : error;
+  }
+  const found = parseEnv(text), keys = ownKeys(found);
   for (let i = 0; i < keys.length; i++) if (env[keys[i]] === undefined) env[keys[i]] = found[keys[i]];
 };
 // With source maps on, Node reads the map a comment names, by path: they stay off.

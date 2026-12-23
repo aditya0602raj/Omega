@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -282,6 +283,56 @@ describe("the files closed to a team-written tool", () => {
       output: [...Array(3).fill(["AbortError", "ABORT_ERR", "AbortError"]), "NOTES"],
     });
   }, 30_000);
+  it("give every other path the answer Node gives: folders, missing and unreadable files, wrong arguments", async () => {
+    put("locked.txt", "LOCKED");
+    chmodSync(path.join(root, "locked.txt"), 0);
+    symlinkSync("deep", path.join(root, "a-link"));
+    symlinkSync("gone", path.join(root, "gone-link"));
+    const body = `const out = {}, name = (e) => e.name + " " + e.code, text = (v) => JSON.stringify(v), say = async (key, ask) => { try { out[key] = text(await ask()); } catch (e) { out[key] = name(e); } };
+      const reads = { plain: undefined, utf8: "utf8", base64: { encoding: "base64" }, "no encoding": "bogus", "no options": 5, "no signal": { signal: 5 }, "no flag": { flag: "bogus" }, aborted: { signal: AbortSignal.abort() } };
+      const asks = { opendir: [], open: ["r"], access: [], stat: [], lstat: [], readdir: [], realpath: [] }, brief = (v) => (typeof v === "number" ? (fs.closeSync(v), "open") : v?.close ? (v.close(), "open") : v?.isFile ? [v.isFile(), v.size] : v);
+      for (const at of ["notes.txt", "deep", "a-link", "gone-link", "missing.txt", "locked.txt", "notes.txt/", "", {}]) {
+        const here = text(at) + " ";
+        for (const [how, options] of Object.entries(reads)) {
+          if (typeof at === "object" && how !== "plain") continue;
+          await say(here + how + " sync", () => fs.readFileSync(at, options));
+          await say(here + how + " promise", () => fsp.readFile(at, options));
+          await say(here + how + " callback", () => new Promise((done) => { try { fs.readFile(at, options, (e, d) => done(e ? "later " + name(e) : d)); } catch (e) { done("at once " + name(e)); } }));
+        }
+        for (const [key, more] of Object.entries(asks)) {
+          await say(here + key + " sync", () => brief(fs[key + "Sync"](at, ...more)));
+          await say(here + key + " promise", async () => brief(await fsp[key](at, ...more)));
+          await say(here + key + " callback", () => new Promise((done) => { try { fs[key](at, ...more, (e, v) => done(e ? "later " + name(e) : brief(v))); } catch (e) { done("at once " + name(e)); } }));
+        }
+        await say(here + "exists", () => fs.existsSync(at));
+        await say(here + "stream", () => new Promise((done) => { let seen = ""; fs.createReadStream(at).on("data", (d) => (seen += d)).on("error", (e) => (seen += name(e))).on("close", () => done(seen)); }));
+        await say(here + "blob", async () => (await fs.openAsBlob(at)).text());
+        await say(here + "handle", async () => { const h = await fsp.open(at); try { return [await fsp.readFile(h, "utf8").catch(name), await fsp.readFile(h, "bogus").catch(name), await fsp.readFile(h, { signal: AbortSignal.abort() }).catch(name)]; } finally { await h.close(); } });
+        await say(here + "variables", () => process.loadEnvFile(at));
+      }
+      await say("bytes that are not text", () => new Promise((done) => { try { fs.readFile(Buffer.from([98, 255]), () => done("later")); } catch { done("at once"); } }));
+      return out;`;
+    const closed = await run(body);
+    const plain = await run(body, new LocalSandbox({ mode: "local", root, inheritEnv: false }));
+    expect(plain.ok).toBe(true);
+    expect(closed).toEqual(plain);
+    expect(closed.output).toMatchObject({
+      '"notes.txt" utf8 promise': '"NOTES"',
+      '"deep" plain promise': "Error EISDIR",
+      '"deep" utf8 callback': '"later Error EISDIR"',
+      '"notes.txt" no encoding callback': '"at once TypeError ERR_INVALID_ARG_VALUE"',
+      '"notes.txt" no signal promise': "TypeError ERR_INVALID_ARG_TYPE",
+    });
+  }, 60_000);
+  it("let the tool's own timers run while it asks again and again", async () => {
+    const waits = (ask: string): string =>
+      `let done = false, n = 0; setTimeout(() => (done = true), 50); while (!done && n < 200000) { n++; await ${ask}; } return done;`;
+    for (const ask of [
+      `fsp.readFile("notes.txt")`,
+      `new Promise((ok) => fs.open("missing.txt", ok))`,
+    ])
+      expect(await run(waits(ask))).toEqual({ ok: true, output: true });
+  }, 60_000);
   it("keep the ways to read an open file as Node has them", async () => {
     expect(
       await run(
