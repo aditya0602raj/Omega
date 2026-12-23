@@ -17,7 +17,7 @@ vi.mock("./slash-command-registration.js", async () => {
       registry: { register: (command: ChatSlashCommand<unknown>) => void },
       input: { workflowGuide: WorkflowGuideSlashCommandInput }
     ) => {
-      for (const name of ["/help", "/tasks"]) registry.register({ name, summary: `fixture ${name}`, run: () => undefined, source: "builtin" });
+      for (const name of ["/help", "/tasks", "/pr", "/state"]) registry.register({ name, summary: `fixture ${name}`, run: () => undefined, source: "builtin" });
       registry.register(createWorkflowsSlashCommand(input.workflowGuide));
     }
   };
@@ -145,6 +145,35 @@ describe("createChatSlashRuntime with saved workflows", () => {
       { command: "/fixture-flow", workflowId: "fixture-flow", scope: "workspace", summary: "workflow: Fixture fixture-flow (workspace)" },
       { command: "/user-flow", workflowId: "user-flow", scope: "user", summary: "workflow: Fixture user-flow (user)" },
     ]);
+  }, 120_000);
+
+  it("a skill or workflow named like a command newer than 1.9.0 runs under its name, the built-in as /omega:<name>", async () => {
+    const { admitAndSignSkill, installSkill } = await import("./skills-registry.js");
+    const { resolveTuiSlash } = await import("./tui/slash.js");
+    const home = dir("omega-scr-home-", { "workflows/pr.workflow.json": workflowJson("my-pr") });
+    const root = dir("omega-scr-ws-");
+    const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+    for (const name of ["pr", "secret", "state", "tasks"]) {
+      const signed = admitAndSignSkill({ name, version: "1.0.0", description: `own ${name}`, instructions: `Do my ${name}.`, tools: [] }, undefined, env);
+      if (!signed.ok) throw new Error(signed.blockedReason);
+      installSkill({ workspaceRoot: root, sessionId: "fixture", artifact: signed.artifact, env });
+    }
+    const { runtime: { registry, context }, out } = await fixtureRuntime(home, root);
+    expect(out.join("")).not.toContain("pr.workflow.json");
+    expect(await registry.dispatch("/state now", context)).toBe(true);
+    expect(context.pendingTurnInput).toBe("Do my state.\n\nnow");
+    expect(registry.resolve("/pr")?.command.summary, "a workflow comes before a skill, as in 1.9.0").toBe("workflow: Fixture my-pr (user)");
+    expect(registry.resolve("/tasks")?.command.summary, "a name of 1.9.0 stays the built-in's").toBe("fixture /tasks");
+    // The built-in reads its own name, and is there also when nobody else has the name.
+    expect(registry.resolve("/omega:state")).toMatchObject({ command: { summary: "fixture /state" }, line: "/state" });
+    expect(registry.resolve("/omega:help")?.command.name).toBe("/help");
+    expect(registry.resolve("/omega:my-own")).toBeUndefined();
+    expect(registry.palette().map(({ name }) => name).filter((name) => /pr$|state$/u.test(name))).toEqual(["/omega:pr", "/omega:state", "/pr", "/state"]);
+    expect(registry.completionNames()).toEqual(expect.arrayContaining(["/pr", "/omega:pr"]));
+    // The full-screen chat opens nothing of its own for such a name.
+    expect(resolveTuiSlash("/secret NAME")).toEqual({ kind: "passthrough", text: "/secret NAME" });
+    expect(resolveTuiSlash("/omega:secret NAME")).toMatchObject({ kind: "secret", envVar: "NAME" });
+    expect(resolveTuiSlash("/omega:pr")).toEqual({ kind: "passthrough", text: "/omega:pr" });
   }, 120_000);
 
   it("undecided folder: the repo slash commands are not discovered, so the extension command is not registered", async () => {

@@ -21,6 +21,8 @@ import {
 import { isUnlistedByDesignCommand } from "./command-retirement.js";
 import { workspaceOmegaStoresTrusted } from "./scheduler-store.js";
 import { liveSkills, loadSkillPacks, skillCommandName } from "./skills-registry.js";
+import { ownSlashCommandReader } from "./own-slash-commands.js";
+import { setOwnSlashNames, SLASH_NAMES_AFTER_1_9_0 } from "./tui/slash-newer-commands.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import { CHAT_COMMAND_PALETTE, isHostedBackendUnavailableToken } from "./command-palette.js";
@@ -112,6 +114,7 @@ export function createChatSlashRuntime<Ctx extends ChatSlashRuntimeContext>(
   const registry = new ChatSlashRegistry<Ctx>();
   const savedWorkflows = input.savedWorkflows;
   let registeredSavedWorkflows: readonly SavedWorkflowDescriptor[] = [];
+  const ownWorkflows: ChatSlashCommand<Ctx>[] = [];
   registerBuiltinSlashCommands(registry, {
     ...input.builtins,
     workflowGuide: {
@@ -134,9 +137,12 @@ export function createChatSlashRuntime<Ctx extends ChatSlashRuntimeContext>(
   registerChatSlashExtensions(registry, input);
   registerChatSlashPluginCommands(registry, input);
   if (savedWorkflows !== undefined && decisions !== undefined) {
-    registeredSavedWorkflows = registerSavedWorkflowCommands(registry, savedWorkflows, decisions);
+    registeredSavedWorkflows = registerSavedWorkflowCommands(registry, savedWorkflows, decisions, ownWorkflows);
   }
   registry.register(createLiveSkillsDispatcher<Ctx>(registry, input));
+  registry.registerOwn(() => [...ownWorkflows, ...ownSkillCommands<Ctx>(input, ownWorkflows)]);
+  const readOwn = ownSlashCommandReader(input.workspaceRoot, input.io.env ?? process.env);
+  setOwnSlashNames(() => readOwn().map(({ name }) => name));
   const completionNames = chatSlashCompletionNames(registry);
 
   return { context, registry, completionNames };
@@ -145,10 +151,12 @@ export function createChatSlashRuntime<Ctx extends ChatSlashRuntimeContext>(
 /**
  * Whether a saved workflow named `token` would shadow a command: anything the registry has claimed
  * (built-ins, aliases, extensions, the workflow control commands), a palette entry, a TUI-native slash,
- * or a hosted-backend token that answers "not available in this release".
+ * or a hosted-backend token that answers "not available in this release". A name that no command had in 1.9.0
+ * stays the workflow's ({@link SLASH_NAMES_AFTER_1_9_0}).
  */
 export function savedWorkflowTokenReserved<Ctx>(registry: ChatSlashRegistry<Ctx>, token: string): boolean {
   const lower = token.toLowerCase();
+  if (SLASH_NAMES_AFTER_1_9_0.has(lower)) return false;
   return registry.has(lower)
     || CHAT_COMMAND_PALETTE.some(([name]) => name.toLowerCase() === lower)
     || resolveTuiSlash(lower).kind !== "passthrough"
@@ -158,13 +166,16 @@ export function savedWorkflowTokenReserved<Ctx>(registry: ChatSlashRegistry<Ctx>
 function registerSavedWorkflowCommands<Ctx extends ChatSlashRuntimeContext>(
   registry: ChatSlashRegistry<Ctx>,
   input: SavedWorkflowSlashInput,
-  decisions: ReturnType<typeof createSavedWorkflowDecisionRegistry>
+  decisions: ReturnType<typeof createSavedWorkflowDecisionRegistry>,
+  own: ChatSlashCommand<Ctx>[]
 ): readonly SavedWorkflowDescriptor[] {
   const registered: SavedWorkflowDescriptor[] = [];
   const loaded = loadSavedWorkflows(input.workspaceRoot, (token) => savedWorkflowTokenReserved(registry, token), { env: input.env });
   for (const descriptor of loaded.accepted) {
     if (savedWorkflowTokenReserved(registry, descriptor.command)) continue;
-    registry.register(createSavedWorkflowSlashCommand<Ctx>(descriptor, input, decisions));
+    const command = createSavedWorkflowSlashCommand<Ctx>(descriptor, input, decisions);
+    if (SLASH_NAMES_AFTER_1_9_0.has(command.name)) own.push(command);
+    else registry.register(command);
     registered.push(descriptor);
   }
   if (!input.json) {
@@ -204,6 +215,20 @@ function createLiveSkillsDispatcher<Ctx extends ChatSlashRuntimeContext>(
       if (artifact !== undefined) buildSkillSlashCommand<Ctx>(artifact, input)?.run(line, ctx);
     }
   };
+}
+
+/** The live skills whose name no command had in 1.9.0: a built-in that has it since does not take it from them. */
+function ownSkillCommands<Ctx extends ChatSlashRuntimeContext>(
+  input: ChatSlashExtensionRegistrationInput,
+  workflows: readonly ChatSlashCommand<Ctx>[]
+): readonly ChatSlashCommand<Ctx>[] {
+  const taken = new Set(workflows.map((command) => command.name));
+  return liveSkills(loadSkillPacks(input.workspaceRoot, input.io.env ?? process.env)).flatMap((artifact) => {
+    const command = buildSkillSlashCommand<Ctx>(artifact, input);
+    if (command === undefined || !SLASH_NAMES_AFTER_1_9_0.has(command.name) || taken.has(command.name)) return [];
+    taken.add(command.name);
+    return [command];
+  });
 }
 
 function discoverInstalledPluginCommands(input: ChatSlashExtensionRegistrationInput): {

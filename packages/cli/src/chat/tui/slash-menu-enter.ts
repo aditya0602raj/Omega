@@ -32,6 +32,9 @@ export interface SlashMenuCandidate {
    * only an instant command; one that asks the AI or starts a workflow is filled in and waits.
    */
   readonly turnEffect?: string;
+  /** `own`: a command of the person's, which runs under its name as it always did. */
+  readonly source?: string;
+  readonly builtinName?: string;
 }
 
 export type SlashMenuEnterOutcome =
@@ -97,7 +100,7 @@ export function resolveSlashMenuEnter(input: SlashMenuEnterInput): SlashMenuEnte
   if (!input.fromEnter || typed.length === 0) {
     return complete;
   }
-  if (!input.navigated && equalsCommand(typed, input.picked.name) && SLASH_NAMES_THAT_RAN_ANOTHER.has(typed.toLowerCase())) {
+  if (!input.navigated && input.picked.source !== "own" && equalsCommand(typed, input.picked.name) && SLASH_NAMES_THAT_RAN_ANOTHER.has(typed.toLowerCase())) {
     return complete;
   }
   if (equalsCommand(typed, input.picked.name)) {
@@ -125,7 +128,7 @@ export function resolveSlashMenuEnter(input: SlashMenuEnterInput): SlashMenuEnte
     return complete;
   }
   const instant = input.picked.turnEffect === undefined || input.picked.turnEffect === "command-only";
-  if (!input.navigated && (!instant || SLASH_ENTER_GUARDED.has(input.picked.name.toLowerCase()))) {
+  if (!input.navigated && (!instant || SLASH_ENTER_GUARDED.has((input.picked.builtinName ?? input.picked.name).toLowerCase()))) {
     return complete;
   }
   return { kind: "run", text: input.picked.name };

@@ -152,4 +152,32 @@ describe("names only the session knows", () => {
     await new Promise((resolve) => setTimeout(resolve, 550)); // an answer holds for half a second
     await type("/mod", "⏎ run /mode"); // no longer a command: half a name again
   }, 90_000);
+
+  it("an own /pr runs at the first Enter, and the menu shows the built-in beside it as /omega:pr", async () => {
+    const signed = admitAndSignSkill(
+      { name: "pr", version: "1.0.0", description: "My own way", instructions: "Do it.", tools: [] },
+      undefined,
+    );
+    if (!signed.ok) throw new Error(signed.blockedReason);
+    installSkill({ workspaceRoot: root, sessionId: "fixture", artifact: signed.artifact });
+    const { sent, frame, stdin, type } = await openChat();
+    await type("/pr", "⏎ run /pr ");
+    expect(frame()).toMatch(/▸ \/pr .*skill: My own way/u);
+    expect(frame()).toMatch(/\/omega:pr .*Omega · push/u);
+    expect(frame()).not.toContain("/privacy");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(sent).toEqual(["/pr"]));
+
+    await type("/pr", "⏎ run /pr ");
+    stdin.write("\u001b[B");
+    await vi.waitFor(() => expect(frame()).toContain("⏎ run /omega:pr"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(sent).toEqual(["/pr", "/omega:pr"]));
+
+    await type("/omega:p", "⏎ fill /omega:pr"); // from a part of its name it only fills in, as /pr does
+    stdin.write("\u0015");
+    setSkillActive({ workspaceRoot: root, sessionId: "fixture", name: "pr", active: false });
+    await new Promise((resolve) => setTimeout(resolve, 1_100)); // the list is read again every half second
+    await type("/pr", "⏎ fill /pr "); // the built-in's own first Enter again
+  }, 90_000);
 });
