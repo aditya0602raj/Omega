@@ -270,7 +270,7 @@ type TuiTerminationSignal = "SIGTERM" | "SIGHUP" | "disconnect";
 type TuiLifecycleEvent = TuiTerminationSignal | "exit";
 
 interface TuiLifecycleProcess {
-  once(event: TuiLifecycleEvent, listener: () => void): unknown;
+  on(event: TuiLifecycleEvent, listener: () => void): unknown; once(event: TuiLifecycleEvent, listener: () => void): unknown;
   removeListener(event: TuiLifecycleEvent, listener: () => void): unknown;
 }
 
@@ -284,7 +284,7 @@ export const TUI_INPUT_MODES_RESTORE = `\x1b[?1006l\x1b[?1000l${KEYBOARD_ENHANCE
 interface TuiLifecycleOutput {
   write(value: string): unknown;
   /** Present on a real stdout; absent on the fake outputs the lifecycle tests pass. */
-  readonly fd?: number;
+  readonly fd?: number; readonly writableLength?: number;
 }
 
 /**
@@ -461,12 +461,12 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
   };
   const terminate = (code: number): void => {
     if (terminating) return;
-    terminating = true; leaveExitToShutdown();
-    cleanup();
+    terminating = true; leaveExitToShutdown(); if (options.output.writableLength) { void awaitBounded(lastFrameWritten(options.output), options.shutdownTimeoutMs ?? TUI_SHUTDOWN_TIMEOUT_MS).then(() => { leave(code); }); return; } leave(code);
+  }; const leave = (code: number): void => { cleanup();
     const requestedTimeout = options.shutdownTimeoutMs ?? TUI_SHUTDOWN_TIMEOUT_MS;
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
     void awaitBounded(shutdown(), timeoutMs).then(() => {
-      dispose();
+      dispose(); if (options.output.writableLength && !options.alternateScreen) writeTerminalRestore(options.output, "\r\n\x1b[J"); // the rest is dropped, so the shell's prompt would stand behind half a line
       (options.terminate ?? ((exitCode: number) => process.exit(exitCode === 0 ? relaunchChatAfterTuiExit() ?? exitCode : exitCode)))(code); // /cd restarts the chat in its new folder
     });
   };
@@ -476,7 +476,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     disconnect: () => terminate(1)
   };
   for (const [signal, listener] of Object.entries(listeners) as Array<[TuiTerminationSignal, () => void]>) {
-    processRef.once(signal, listener);
+    processRef.on(signal, listener); // not once: Ink's signal-exit ends the process when no other listener is left, before the restore
   }
   // An uncaught exception skips every signal path but still emits `exit`; only synchronous work
   // runs there, which is exactly what the terminal restore is.
@@ -1110,4 +1110,14 @@ function whenTerminalIsGone(input: TuiLifecycleInput, hangUp: () => void): () =>
     input.removeListener?.("end", hangUp);
     input.removeListener?.("error", onError);
   };
+}
+
+/**
+ * On a slow line the last frame may still be on its way. The restore does not wait in that queue: it would pass the
+ * frame, which then landed on the shell's screen.
+ */
+function lastFrameWritten(output: TuiLifecycleOutput): Promise<void> {
+  return new Promise((resolve) => {
+    (output.write as (value: string, written: () => void) => unknown).call(output, "", resolve);
+  });
 }
