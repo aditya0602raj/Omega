@@ -14,7 +14,7 @@
  */
 import { parseShellEvents } from "./shell-line-commands.js";
 import { lexShellLine, type ShellPart, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
-import { COMMAND_WRAPPERS, isShellProgram, readsLinesLikeBash, scanShellInvocation, scanWrapper } from "./shell-line-wrappers.js";
+import { COMMAND_WRAPPERS, isShellProgram, readsLinesLikeBash, scanShellInvocation, scanWrapper, shellProgramName } from "./shell-line-wrappers.js";
 
 /** The simple commands of a line, split two ways. */
 export interface OmegaShellCommandSegments {
@@ -253,7 +253,7 @@ function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShell
       const scan = scanShellInvocation(literals, start + 1);
       const script = scan.inlineCommand ?? (scan.command !== undefined ? literals[scan.command] : undefined);
       if (script !== undefined) {
-        replaced = start === 0 && scriptStandsForLine(program);
+        replaced = start === 0 && scriptStandsForLine(literals[start]!.slice(literals[start]!.lastIndexOf("/") + 1)); // as written: `BASH.EXE` needs its own rule
         const inner = replaced ? into : { ...into, leaves: [] };
         collect(tokensOf(script, inner), depth + 1, inner);
       }
@@ -426,7 +426,7 @@ function isExactWord(word: ShellWord): boolean {
 }
 
 function baseName(program: string | undefined): string | undefined {
-  if (program === undefined) return undefined;
+  if (program === undefined || process.platform === "win32") return program && shellProgramName(program);
   const slash = program.lastIndexOf("/");
   return slash >= 0 ? program.slice(slash + 1) : program;
 }

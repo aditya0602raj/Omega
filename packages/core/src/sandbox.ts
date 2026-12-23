@@ -8334,11 +8334,12 @@ function fingerprintOfSnapshotPath(snapshot: AntiLeakProtectedPathSnapshot): Pro
 
 /**
  * Whether a deny rule names the program. On Windows `rm.exe`, `RM.CMD` and `C:\tools\rm.exe` start the program a rule for
- * `rm` names. Allow rules do not read a name this way: a wider reading there would let more programs start.
+ * `rm` names, and a rule for `rm.exe` names `rm`. A rule with a folder names the program at that path only. Allow rules
+ * do not read a name this way: a wider reading there would let more programs start.
  */
 function programDenied(denylist: readonly string[], program: string): boolean {
   if (denylist.some((rule) => commandRuleMatches(rule, program))) return true;
   if (process.platform !== "win32") return false;
   const name = shellProgramName(program);
-  return denylist.some((rule) => commandRuleMatches(rule, name) || (rule.trim() !== "" && shellProgramName(rule.trim()) === name));
+  return denylist.some((rule) => commandRuleMatches(rule, name) || (/^[^\\/]+$/u.test(rule.trim()) && shellProgramName(rule.trim()) === name));
 }

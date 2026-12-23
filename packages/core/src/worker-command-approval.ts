@@ -791,7 +791,7 @@ export function parseOmegaWorkerCommandApproval(value: unknown): OmegaWorkerComm
 function firstMatchingRule(rules: readonly string[] | undefined, command: string): string | undefined {
   if (!rules) return undefined;
   for (const rule of rules) {
-    if (matchesCommandRule(rule, command)) return rule;
+    if (matchesCommandRule(rule, command) || (process.platform === "win32" && matchesPlainRule(rule, command))) return rule;
   }
   return undefined;
 }
@@ -933,7 +933,7 @@ function noAllowRuleReason(policy: OmegaWorkerCommandApprovalPolicy, decision: O
 }
 
 // Command-approval hardening, kept at the end of the file so the lines above, which the docs cite, do not move.
-import { ShellReadBudget, ShellReadingTooLarge, TOO_LARGE_TO_GRADE, readShellLineAtAnyDepth, spendShellReading, withinOwnShellReadBudget, withinShellReadBudget } from "./worker-command-segments.js";
+import { ShellReadBudget, ShellReadingTooLarge, TOO_LARGE_TO_GRADE, omegaShellCommandWords, readShellLineAtAnyDepth, spendShellReading, withinOwnShellReadBudget, withinShellReadBudget } from "./worker-command-segments.js";
 
 /** What one judgement read of a line: every part of it was read within one {@link ShellReadBudget}. */
 interface LineRules {
@@ -967,7 +967,7 @@ function gradeLineRules(command: string, policy: OmegaWorkerCommandApprovalPolic
       // Each pass below is linear in the text it reads; the candidates can hold far more text than the line.
       spendShellReading(candidates.reduce((sum, candidate) => sum + candidate.length, 0));
       // A rule for `git push` also names `git.exe push` on Windows. Allow rules below read the line only as written.
-      const named = process.platform === "win32" ? [...candidates, ...candidates.map(withoutProgramEndings)] : candidates;
+      const named = process.platform === "win32" ? withPlainNames(command, candidates) : candidates;
       return {
         risk: classifyCandidates(candidates),
         denyRule: firstRuleMatchingAny(deny, named),
@@ -1155,4 +1155,32 @@ function windowsCommandRisks(command: string): Omit<RiskRule, "pattern">[] {
 /** `C:\npm\omega.cmd` as `C:/npm/omega`: npm starts `omega` on Windows through `omega.cmd` or `omega.ps1`. */
 function withPlainPrograms(command: string): string {
   return command.replace(/(?<=[\w.:~%-])\\+(?=[\w.@-])/g, "/").replace(/\.(?:exe|cmd|bat|com|ps1)\.*(?=["'\s]|$)/gi, "");
+}
+
+/**
+ * The texts a deny or ask rule is matched against on Windows: the line's commands as written, and each with its program
+ * named plainly, so `GIT.EXE push` and `"C:\Program Files\Git\bin\git.exe" push` read as `git push`.
+ */
+function withPlainNames(command: string, candidates: readonly string[]): string[] {
+  const texts = new Set([...candidates, ...candidates.map(withoutProgramEndings)]);
+  for (const line of new Set([command, withPlainPrograms(command)])) {
+    spendShellReading(line.length);
+    for (const { words } of omegaShellCommandWords(line)) {
+      if (words.length > 0) texts.add([shellProgramName(words[0]!), ...words.slice(1)].join(" "));
+    }
+  }
+  spendShellReading([...texts].reduce((sum, text) => sum + text.length, 0));
+  return [...texts];
+}
+
+/**
+ * Whether a deny or ask rule matches on Windows when its own program is named plainly too: `rm.exe` and `RM` name `rm`,
+ * and not `rmdir`. A `re:` rule, and a program named with a `*` or a folder, are read only as written.
+ */
+function matchesPlainRule(rule: string, command: string): boolean {
+  const trimmed = rule.trim();
+  const program = /^[^\s*"'\\/]+(?=\s|$)/u.exec(trimmed)?.[0];
+  if (program === undefined || trimmed.startsWith("re:")) return false;
+  const name = shellProgramName(program);
+  return name !== program && matchesCommandRule(name + trimmed.slice(program.length), command, trimmed === program);
 }
