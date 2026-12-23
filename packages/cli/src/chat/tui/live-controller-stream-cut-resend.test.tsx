@@ -82,6 +82,8 @@ class CuttingProvider implements ModelProvider {
   cuts = 1;
   toolCallBeforeCut = false;
   goesSilent = false;
+  /** What each request shows before it goes silent or its connection drops, the last one for all that follow; instead of `cuts`. */
+  parts: readonly { readonly text: string; readonly silent: boolean }[] | undefined;
   /** The replacement shows this much, then stays on its way until the turn is stopped. */
   replacementStops: string | undefined;
 
@@ -104,8 +106,13 @@ class CuttingProvider implements ModelProvider {
         messages: [{ role: "user", content: "explain the fixture" }],
       }),
     });
-    if (this.chatRequests.length <= this.cuts) {
-      yield { kind: "model.stream.delta", content: PARTIAL };
+    const part =
+      this.parts?.[Math.min(this.chatRequests.length, this.parts.length) - 1] ??
+      (this.chatRequests.length <= this.cuts
+        ? { text: PARTIAL, silent: this.goesSilent }
+        : undefined);
+    if (part !== undefined) {
+      if (part.text !== "") yield { kind: "model.stream.delta", content: part.text };
       if (this.toolCallBeforeCut) {
         yield {
           kind: "model.stream.tool_call",
@@ -113,7 +120,7 @@ class CuttingProvider implements ModelProvider {
         };
       }
       await this.painted.wait;
-      if (this.goesSilent)
+      if (part.silent)
         throw new ModelStreamStalledError({
           phase: "idle",
           afterMs: 180_000,
@@ -320,10 +327,66 @@ describe("a reply that went silent after it was painted", () => {
   );
 });
 
+/** `kept` is once in what "continue" sends and in the saved session; `gone` in neither. */
+async function expectInSession(
+  f: Awaited<ReturnType<typeof fixture>>,
+  kept: string,
+  gone?: string,
+): Promise<void> {
+  f.provider.cuts = 0;
+  f.provider.parts = undefined;
+  f.provider.replacementStops = undefined;
+  const before = f.provider.chatRequests.length;
+  const settled = () => f.c.status.filter((status) => status.settledTurn).length;
+  const settledBefore = settled();
+  f.controller.submit("continue");
+  await vi.waitFor(() => expect(f.provider.chatRequests).toHaveLength(before + 1), {
+    timeout: 15_000,
+  });
+  const next = JSON.stringify(f.provider.chatRequests[before]!.messages.map((m) => m.content));
+  expect(occurrences(next, kept)).toBe(1);
+  if (gone !== undefined) expect(next).not.toContain(gone);
+  await vi.waitFor(() => expect(settled()).toBeGreaterThan(settledBefore), {
+    timeout: 20_000,
+  });
+  const saved = (await f.controller.loadSessionTranscript!("cut")).map((m) => m.text).join("\n");
+  expect(occurrences(saved, kept), saved).toBe(1);
+  if (gone !== undefined) expect(saved).not.toContain(gone);
+}
+
+describe("a long part, then a short one, and no answer after that", () => {
+  const SHORT = "NEW_BIT";
+  it.each([
+    ["silent, dropped, dropped", [true, false, false]],
+    ["dropped, silent, silent", [false, true, true]],
+    ["silent, dropped, silent", [true, false, true]],
+  ] as const)(
+    "%s: the long part comes back and is kept",
+    async (_, [first, second, third]) => {
+      const f = await fixture();
+      f.provider.parts = [
+        { text: PARTIAL, silent: first },
+        { text: SHORT, silent: second },
+        { text: "", silent: third },
+      ];
+      f.controller.submit("explain the fixture");
+      await vi.waitFor(() => expect(f.lastFrame()).toContain(PARTIAL), { timeout: 15_000 });
+      f.provider.painted.open();
+      await vi.waitFor(() => expect(f.c.status.some((s) => s.settledTurn)).toBe(true), {
+        timeout: 20_000,
+      });
+      await vi.waitFor(() => expect(occurrences(f.lastFrame() ?? "", PARTIAL)).toBe(1));
+      expect(f.lastFrame()).not.toContain(SHORT);
+      await expectInSession(f, PARTIAL, SHORT);
+    },
+    60_000,
+  );
+});
+
 describe("the turn is stopped while the answer that replaces a cut one is on its way", () => {
   const ESC = "\u001b";
   const CTRL_C = "\u0003";
-  /** After the stop: `kept` is on screen once, in the saved session and in what "continue" sends; `gone` in none. */
+  /** After the stop: `kept` is on screen once, and kept in the session; `gone` is nowhere. */
   const expectKept = async (
     f: Awaited<ReturnType<typeof fixture>>,
     kept: string,
@@ -332,22 +395,7 @@ describe("the turn is stopped while the answer that replaces a cut one is on its
     await vi.waitFor(() => expect(f.lastFrame()).toContain("interrupted"), { timeout: 15_000 });
     await vi.waitFor(() => expect(occurrences(f.lastFrame() ?? "", kept)).toBe(1));
     if (gone !== undefined) expect(f.lastFrame()).not.toContain(gone);
-    f.provider.cuts = 0;
-    f.provider.replacementStops = undefined;
-    const before = f.provider.chatRequests.length;
-    f.controller.submit("continue");
-    await vi.waitFor(() => expect(f.provider.chatRequests).toHaveLength(before + 1), {
-      timeout: 15_000,
-    });
-    const next = JSON.stringify(f.provider.chatRequests[before]!.messages);
-    expect(occurrences(next, kept)).toBe(1);
-    if (gone !== undefined) expect(next).not.toContain(gone);
-    await vi.waitFor(() => expect(f.c.status.some((s) => s.settledTurn)).toBe(true), {
-      timeout: 20_000,
-    });
-    const saved = JSON.stringify(await f.controller.loadSessionTranscript!("cut"));
-    expect(occurrences(saved, kept)).toBe(1);
-    if (gone !== undefined) expect(saved).not.toContain(gone);
+    await expectInSession(f, kept, gone);
   };
 
   it.each([

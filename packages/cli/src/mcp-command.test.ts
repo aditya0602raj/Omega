@@ -394,6 +394,23 @@ describe("omega mcp command", () => {
     expect(JSON.parse(await readFile(cfg(), "utf8")).mcpServers).toEqual(servers);
   });
 
+  it.each([
+    { command: "redis-cli", args: ["-h", "db", "-a", "my p4ss-Fake-11", "ping"], shown: ["-h", "db", "-a", "[redacted]", "ping"] },
+    { command: "/usr/bin/sqlcmd", args: ["-U", "sa", "-P", "p4ss-Fake-12", "-p"], shown: ["-U", "sa", "-P", "[redacted]", "-p"] },
+    { command: "sqlcmd.exe", args: ["-Pp4ss-Fake-13"], shown: ["-P[redacted]"] },
+    { command: "npx", args: ["-y", "redis-cli", "-a", "${REDIS_PASSWORD}"], shown: ["-y", "redis-cli", "-a", "${REDIS_PASSWORD}"] },
+    { command: "sh", args: ["-c", "redis-cli -a 'p4ss Fake 14' && ls -a src"], shown: ["-c", "redis-cli -a [redacted] && ls -a src"] },
+    { command: "sqlcmd", args: ["-Q", "select 1; go", "-P", "p4ss-Fake-16"], shown: ["-Q", "select 1; go", "-P", "[redacted]"] },
+    { command: "sh", args: ["-c", "sqlcmd -Q 'select 1; go' -P p4ss\\ Fake\\ 17"], shown: ["-c", "sqlcmd -Q 'select 1; go' -P [redacted]"] },
+    { command: "srv", args: ["-a", "all", "-P", "8080", 'X="a b"'], shown: ["-a", "all", "-P", "8080", 'X="a b"'] },
+    { command: "redis-cli -a p4ss-Fake-15", args: ["ping"], shown: ["ping"], line: "redis-cli -a [redacted]" }
+  ])("`get` shows the password option of $command $args to a person as $shown", async ({ command, args, shown, line }) => {
+    await mkdir(path.dirname(cfg()), { recursive: true });
+    await writeFile(cfg(), JSON.stringify({ mcpServers: [{ name: "db", command, args }] }));
+    expect(await mcpCommand(["get", "db", "--scope", "project"], io())).toBe(0);
+    expect(JSON.parse(out.join(""))).toEqual({ name: "db", command: line ?? command, args: shown });
+  });
+
   it.each([{ args: "x" }, { args: null }, { args: [1, "--token", "t0k-Fake-05"] }, { env: null }, { url: 7 }])(
     "`get` and `edit --json` show an entry that was written by hand with %j",
     async (field) => {

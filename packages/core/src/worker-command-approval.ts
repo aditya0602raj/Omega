@@ -185,7 +185,7 @@ const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)(\[[^\]]*\])?(\+?)=/;
 /** Ways a line may set a variable without showing its value: a declaration (`declare -n r=c`) or `${x:=…}`. */
 const HIDDEN_SETTERS = new Set(["declare", "typeset", "local"]);
 const HIDDEN_ASSIGNMENT = /\$\{(?:(?!\$\{)[^}=])*=/;
-const PLAIN_DEFAULT = /\$\{([A-Za-z_][A-Za-z0-9_]*):?=([\w./:@%+,-]*)\}/g; // `${x:=text}` shows it
+const PLAIN_DEFAULT = /\$\{((?!PATH\b)[A-Za-z_][A-Za-z0-9_]*):?=([\w./:@%+,-]*)\}/g; // `${x:=text}` shows it; PATH decides what starts
 
 /** Builtins that set the variables they name from their input (`read -r p < f`): the environment's text, not the line's. */
 const INPUT_SETTERS = new Set(["read", "mapfile", "readarray", "getopts"]);

@@ -434,7 +434,7 @@ export class StoreDirectoryPin {
 
   /** Whether the pinned directory still exists, as far as the descriptor held for it tells; false when none is held. */
   existsSync(): boolean {
-    try { return this.dirFd !== undefined && fstatSync(this.dirFd).nlink > 0; } catch { return false; }
+    return this.dirFd !== undefined && heldDirectoryExistsSync(this.dirFd);
   }
   /** Close the held directory descriptor (the next open reopens it and checks it against the pin). A new directory with the same inode number is told apart from then on only by a creation time noted by now (`directoryBirth`). With `forgetPassing`, a number the file system may change once nothing holds the directory is forgotten: the next use pins the directory that is there then. */
   release(forgetPassing = false): void {
@@ -500,6 +500,13 @@ export class StoreDirectoryPin {
   }
 }
 
+/**
+ * Whether the directory `fd` holds still exists, wherever it is now. A removed one has no links left. On macOS it still counts two, and so does an empty
+ * one (a directory there counts its entries besides), so an empty one passes for removed there: it holds no file that could be missed.
+ */
+export function heldDirectoryExistsSync(fd: number): boolean {
+  try { return fstatSync(fd).nlink > (process.platform === "darwin" ? 2 : 0); } catch { return false; }
+}
 function missingDirectory(): Error {
   return Object.assign(new Error("The memory store directory is missing."), { code: "ENOENT" });
 }

@@ -14,6 +14,7 @@ import path from "node:path";
 import { realDirectorySync } from "./memory-file-durability.js";
 import {
   appendStoreFile,
+  heldDirectoryExistsSync,
   HeldStoreDirectory,
   pinnedWriteOptions,
   StoreDirectoryPin,
@@ -67,14 +68,9 @@ export class RememberedFolders {
   existsSync(key: string): boolean {
     const folder = this.folders.get(key);
     if (folder === undefined) return false;
-    let links = 0;
-    try {
-      links = fstatSync(folder.fd).nlink;
-    } catch {
-      /* it is gone */
-    }
-    if (links === 0) folder.forget();
-    return links > 0;
+    const exists = heldDirectoryExistsSync(folder.fd);
+    if (!exists) folder.forget();
+    return exists;
   }
 
   /**

@@ -9586,7 +9586,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     );
                   }
                   if (withdrawal !== undefined) {
-                    if (!candidateResolutionStreamBoundaryActive) withdrawnCutAnswer = { from: turnAcc.length, text: beforeCut.slice(turnAcc.length) };
+                    if (!candidateResolutionStreamBoundaryActive) withdrawnCutAnswer = longerCutAnswer(withdrawnCutAnswer, { from: turnAcc.length, text: beforeCut.slice(turnAcc.length) });
                     const retry = typeof event.metadata?.retry === "number" ? event.metadata.retry : 1;
                     const maxRetries = typeof event.metadata?.maxRetries === "number" ? event.metadata.maxRetries : 1;
                     h.onStatus?.({ statusLabel: `↻ reconnecting ${retry}/${maxRetries} — replacing the cut-off reply` });
@@ -16636,7 +16636,7 @@ function managedCredentialRebindRefusal(
   return loginCheck.allowed ? undefined : loginCheck.reason;
 }
 import { createBedrockModelRow } from "../bedrock-backend.js";
-import { putBackCutAnswer, type WithdrawnCutAnswer } from "../cut-answer.js";
+import { longerCutAnswer, putBackCutAnswer, type WithdrawnCutAnswer } from "../cut-answer.js";
 import { backgroundVerificationCommand } from "../package-scripts.js";
 
 // Appended so no line above moves.
