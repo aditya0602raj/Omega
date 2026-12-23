@@ -317,7 +317,7 @@ export type ChatContinueWordChoice =
  * title matches but some sessions could not be read (`unreadable`, or `rows` undefined). `words` is the word and the prompt
  * beside it, or undefined when the word is alone. A word with a prompt beside it is always a title: when nothing matches it
  * is refused, so the prompt never reaches another session. The same goes for a word alone that is a session id, that starts
- * with `-` (chat never reads one as a prompt), or that no terminal (`atTerminal`) sent, as from a script or a pipe.
+ * with `-` (chat never reads one as a prompt), or that no person at a terminal (`atTerminal`) sent, as from a script or a pipe.
  */
 export function resolveContinueWordAsTitle(rows: readonly ContinueSessionRow[] | undefined, word: string, launch: { readonly words?: string | undefined; readonly unreadable?: number; readonly atTerminal: boolean }): ChatContinueWordChoice {
   const { words, unreadable = 0, atTerminal } = launch;
