@@ -314,8 +314,9 @@ export class MemoryFileCipher {
     await mkdir(path.dirname(keyFile), { recursive: true, mode: 0o700 });
     const fresh = randomBytes(KEY_BYTES);
     try {
-      await this.writeKeyFileDurably(keyFile, fresh);
-      return fresh;
+      const real = file === undefined ? keyFile : await inConfiguredFolder(file);
+      await this.writeKeyFileDurably(real, fresh);
+      return real === keyFile ? fresh : decodeKey(await readKeyFile(keyFile), "the key file", keyFile); // through a link: seal only with the key that the configured name gives
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       // Another process created it between our read and write: use theirs.
@@ -362,7 +363,7 @@ export class MemoryFileCipher {
         if (code !== "EPERM" && code !== "ENOSYS" && code !== "ENOTSUP" && code !== "EOPNOTSUPP") throw error;
         // A filesystem without hard links: a rename replaces what is there, so only one writer at a time looks whether the name is free and renames.
         await rm(temp, { force: true });
-        await writeFileExclusively(keyFile, async () => await keyFileText(published, key));
+        await writeKeyUnderLock(held, keyFile, async () => await keyFileText(published, key));
       }
       held.refuseUnlandedSync(path.basename(keyFile), undefined);
       await rm(temp, { force: true });
@@ -591,6 +592,16 @@ function refuseConfiguredKeyFile(stats: { isFile(): boolean; readonly nlink: num
   if (stats.nlink > 1) throw new StoreFileRefusedError("target_is_hardlinked", "read");
 }
 
+/**
+ * The configured `keyFile`, named in the real folder when its folder is a link: the deployment's own choice, like a link at the key's name on a read.
+ * The folder is resolved here, once, and the write holds the real one, so a link that takes its place meanwhile gets no key. The name itself is not
+ * resolved. The key file beside a store does not come here: its folder is the store's resolved root.
+ */
+async function inConfiguredFolder(keyFile: string): Promise<string> {
+  const folder = path.dirname(keyFile);
+  return (await lstat(folder)).isSymbolicLink() ? path.join(await realpath(folder), path.basename(keyFile)) : keyFile;
+}
+
 // ---- A key file that another writer is putting in place ----
 import { lstat, readdir, realpath } from "node:fs/promises";
 
@@ -628,6 +639,16 @@ async function configuredKeyStats(keyFile: string, handle: Awaited<ReturnType<ty
 
 // ---- A filesystem without hard links ----
 import { writeFileExclusively } from "../memory-file-lock.js";
+import { pinnedWriteOptions, StoreDirectoryPin } from "../store-file-write.js";
+
+/** Write the key file under its lock in the directory `held` holds: a directory that took its place gets neither a lock, a temp nor a key. */
+async function writeKeyUnderLock(held: HeldStoreDirectory, keyFile: string, text: () => Promise<string>): Promise<void> {
+  const pin = new StoreDirectoryPin(await realpath(path.dirname(keyFile)));
+  try {
+    held.refuseOtherThan(pin.identitySync());
+    await writeFileExclusively(path.join(pin.directory, path.basename(keyFile)), text, pinnedWriteOptions(() => pin));
+  } finally { pin.release(); }
+}
 
 /** The text of a new key file, or `EEXIST` when another writer made one first. */
 async function keyFileText(published: string, key: Buffer): Promise<string> {
