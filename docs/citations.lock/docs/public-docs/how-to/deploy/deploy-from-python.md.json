@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/deploy/deploy-from-python.md": {
       "sdks/python/omega_client/src/omega_client/bundle.py:102-127": [{ "text": "def _langgraph_env_file(root):", "sha": "c1fa0e9e977c" }],
-      "sdks/python/omega_client/src/omega_client/bundle.py:136-186": [{ "text": "# The literal secret shapes a bundle refuses in a file's text, and the words the refusal names each by. The patterns and", "sha": "50f09a7da86a" }],
+      "sdks/python/omega_client/src/omega_client/bundle.py:136-186": [{ "text": "# The literal secret shapes a bundle refuses in a file's text, and the words the refusal names each by. The patterns and", "sha": "8cfcdfa5ba0a" }],
       "sdks/python/omega_client/src/omega_client/bundle.py:262-303": [{ "text": "def _ignore_rules(root):", "sha": "047639f5042c" }],
       "sdks/python/omega_client/src/omega_client/bundle.py:33-86": [{ "text": "_DIRECTORIES = {", "sha": "b1a53ae74480" }],
       "sdks/python/omega_client/src/omega_client/bundle.py:376-455": [{ "text": "def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_secret_files=()) -> ProjectBundle:", "sha": "2dfec104d38c" }],
