@@ -199,7 +199,10 @@ it("runs a task that cannot be saved in its own window, and says that it lives o
   expect(window.controller.cancelScheduledTask!(gone.id)).toBe(true);
   const notice = `scheduled task ${id} lives only until this window closes, unless it can be saved before then: Omega cannot save .omega/scheduled-tasks.json`;
   await vi.waitFor(() => expect(window.screen()).toContain(notice), WAIT);
-  await vi.waitFor(() => expect(window.sent()).toEqual(["Describe fixture first.", "Kept here."]), WAIT);
+  await vi.waitFor(
+    () => expect(window.sent()).toEqual(["Describe fixture first.", "Kept here."]),
+    WAIT,
+  );
   await sleep(4_500); // two more ticks
   expect(window.sent()).toEqual(["Describe fixture first.", "Kept here."]);
   expect(window.screen()).not.toContain("scheduled tasks not started");
