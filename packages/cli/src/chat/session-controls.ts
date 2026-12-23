@@ -614,6 +614,7 @@ async function storeTranscript(
   }
   const mine = own.map((row) => JSON.stringify(row));
   let at: readonly (number | undefined)[] = mine.map((_, index) => index);
+  let asked = true;
   let fromAnotherWindow = false;
   let sessionId: string | undefined;
   const written = await store.updateFrom(recordId, (current) => {
@@ -632,12 +633,13 @@ async function storeTranscript(
       );
       rows = merged.rows.map((row) => ("disk" in row ? disk[row.disk]! : own[row.mine]!));
       at = merged.at;
+      asked = merged.asked;
       fromAnotherWindow = merged.foreign.length > 0 || merged.rewrittenElsewhere;
       sessionId = metadataString(current.metadata, CHAT_SESSION_METADATA_KEY);
     }
     return { metadata: { ...metadata, [CHAT_TRANSCRIPT_METADATA_KEY]: rows } };
   });
-  saves.sync = { mine, at, disk: savedRows(written).map((row) => JSON.stringify(row)) };
+  saves.sync = { mine, at, asked, disk: savedRows(written).map((row) => JSON.stringify(row)) };
   if (fromAnotherWindow && sessionId !== undefined) noteTurnsFromAnotherWindow(store, recordId, sessionId);
 }
 
