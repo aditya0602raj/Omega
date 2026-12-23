@@ -81,7 +81,7 @@
       "packages/core/src/runtime.ts:5727-5733": [{ "text": "(this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 3 <= this.callControls.maxModelCalls);", "sha": "728f5cffded2" }],
       "packages/core/src/runtime.ts:6012-6013": [{ "text": "// A repeat or replacement is refused, with nothing admitted, recorded or sent, while an earlier send of", "sha": "1d75df072703" }],
       "packages/core/src/runtime.ts:6139-6141": [{ "text": "const refitWire = await prepareRefitCall(retryMessages, refit?.trim !== undefined ? \"context_overflow\" : \"tool_result_media\");", "sha": "4a61b0644a2e" }],
-      "packages/core/src/runtime.ts:7617-7632": [{ "text": "// reading a schema error about fields it did send.", "sha": "26c8e38338ff" }],
+      "packages/core/src/runtime.ts:7617-7632": [{ "text": "// reading a schema error about fields it did send.", "sha": "a441febd8e17" }],
       "packages/core/src/runtime.ts:8374-8419": [{ "text": "callId: call.id,", "sha": "cdfbf24d71dd" }],
       "packages/core/src/runtime.ts:9793-9806": [{ "text": "}", "sha": "93013242c919" }],
       "packages/core/src/runtime.ts:9827-9842": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
