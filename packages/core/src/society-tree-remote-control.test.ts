@@ -170,5 +170,13 @@ describe("society tree control with a remote hub", () => {
     expect(() => swarmControlPath("alpha", { scope: "member", action: "pause" })).toThrow(
       /memberId/u,
     );
+    // A URL parser drops "..": a member's stop would become the whole swarm's.
+    for (const memberId of ["..", ".", ""])
+      expect(() =>
+        swarmControlPath("alpha", { scope: "member", action: "stop", memberId }),
+      ).toThrow(/memberId must not be/u);
+    expect(() => swarmControlPath("..", { scope: "swarm", action: "stop" })).toThrow(
+      /swarmId must not be/u,
+    );
   });
 });

@@ -339,6 +339,7 @@ describe("--swarm runs the members on a swarm hub's workers", () => {
       [SWARM, { OMEGA_SWARM_TOKEN: "t" }, "--swarm needs OMEGA_SERVER_API_KEY"],
       [SWARM, { OMEGA_SERVER_API_KEY: "t" }, "--swarm needs OMEGA_SWARM_TOKEN"],
       [["--swarm", "https://hub.example.com"], SWARM_ENV, "--swarm needs the swarm: --swarm-id <id>"],
+      [["--swarm", "https://hub.example.com", "--swarm-id", ".."], SWARM_ENV, "--swarm needs the swarm: --swarm-id <id>"],
       [["--swarm", "http://hub.example.com", "--swarm-id", "a"], SWARM_ENV, "--swarm needs an https:// hub URL"],
       [["--swarm", "hub", "--swarm-id", "a"], SWARM_ENV, "--swarm needs the swarm hub's URL"],
       [["--swarm-id", "a"], SWARM_ENV, "--swarm-id needs --swarm <hub-url>"]

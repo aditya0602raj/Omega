@@ -204,7 +204,7 @@ export function swarmHubTarget(command: string, hubUrl: string, swarmId: string 
   }
   const named = /^(.*?)\/swarm\/v1\/swarms\/([^/]+)\/?$/u.exec(url.pathname);
   const id = swarmId ?? (named === null ? undefined : decodeURIComponent(named[2]!));
-  if (id === undefined || id.trim() === "") {
+  if (id === undefined || !isPathSegment(id.trim())) {
     throw new Error(`${command} needs the swarm: --swarm-id <id>, or a hub URL ending in /swarm/v1/swarms/<id>.`);
   }
   return { serverUrl: `${url.origin}${named === null ? url.pathname : named[1]!}`.replace(/\/+$/u, ""), swarmId: id };
@@ -771,4 +771,4 @@ export function serverAuthSecretValues(headers: Readonly<Record<string, string>>
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { regExpExec, regExpTest } from "./own-fields.js";
-import { pathSegment } from "./path-segment.js";
+import { isPathSegment, pathSegment } from "./path-segment.js";

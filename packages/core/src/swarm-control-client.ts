@@ -3,6 +3,7 @@
  * Pass the result as `createSocietyTreeControl({ remote })`, so the TUI and Studio keys reach remote members.
  */
 
+import { pathSegment } from "./path-segment.js";
 import type {
   SocietyRemoteControl,
   SocietyRemoteControlRequest,
@@ -23,10 +24,10 @@ const STATUSES = new Set<SocietyRemoteControlStatus>(["delivered", "queued", "no
 
 /** The hub path of one control verb. */
 export function swarmControlPath(swarmId: string, request: SocietyRemoteControlRequest): string {
-  const swarm = `/swarm/v1/swarms/${encodeURIComponent(swarmId)}`;
+  const swarm = `/swarm/v1/swarms/${pathSegment(swarmId, "swarmId")}`;
   if (request.scope === "swarm") return `${swarm}/${request.action}`;
   if (request.memberId === undefined) throw new TypeError("A member control needs a memberId.");
-  return `${swarm}/members/${encodeURIComponent(request.memberId)}/${request.action}`;
+  return `${swarm}/members/${pathSegment(request.memberId, "memberId")}/${request.action}`;
 }
 
 /** Sends a society's stop, pause and steer calls to the hub that runs its members. */
