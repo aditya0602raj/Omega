@@ -275,9 +275,7 @@ describe("S8 omega memory erase: the dry run counts the ids it does not print, a
     const receipt = path.join(receipts, `${deleted}.json`);
     const again = () => run(["delete", deleted, "--erase", "--store", file, "--receipt-out", receipt]);
     expect((await run(["delete", deleted, "--store", file])).code).toBe(0);
-    expect((await again()).stdout, "the first erase does not see the copy, and says that it may not").toContain("a copy of its text in another record may not show here");
-    const failed = await again();
-    expect(failed.code, failed.stdout).toBe(1);
+    for (const time of ["first", "second"]) expect((await again()).code, `the ${time} erase sees the copy`).toBe(1);
     expect(JSON.parse(await readFile(receipt, "utf8"))).toMatchObject({ found: false, verified: false });
     expect((await run(["delete", holder, "--erase", "--store", file])).code).toBe(0);
     const clean = await again();
