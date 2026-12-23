@@ -162,6 +162,12 @@ describe("createFormInputHold", () => {
       dropped: true,
     });
     expect(after("/login", "form", ["card", "demo-key"], "closed").dropped).toBe(true);
+    for (const command of ["/secret DEMO_TOKEN", "/mcp key DEMO_TOKEN"]) {
+      const nothing = { seen: [], text: "", dropped: true };
+      expect(after(command, ["box", "two words"], "form")).toEqual(nothing);
+      expect(after(command, "form", ...keys("card", "ab c"))).toEqual(nothing);
+    }
+    expect(after("/login", ["box", "two words"], "form").text).toBe("two words");
     expect(after("/theme", ["box", "a paste"], "form")).toMatchObject({
       text: "a paste",
       dropped: false,
