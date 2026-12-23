@@ -288,7 +288,7 @@ export function societyMemberCopiesApprovalRequest(input: {
   }
   if (conflicts.length > 0) {
     const folders = [...new Set(conflicts.flatMap((conflict) => conflict.conflictsDirectory !== undefined ? [conflict.conflictsDirectory] : []))];
-    lines.push(`Open conflicts (${conflicts.length}): your tree keeps these paths as they are; approving does not change them.`);
+    lines.push(`Open conflicts (${conflicts.length}): approving does not apply these members' versions. Your tree keeps these paths as they are, unless a later change to one is listed above.`);
     lines.push(...conflicts.map((conflict) => `  conflict ${conflict.note}`));
     if (folders.length > 0) lines.push(`Both versions are saved in ${folders.join(", ")}.`);
   }
@@ -464,12 +464,11 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       const check = await apply(true);
       const blocked = [...check.conflicts.map((conflict) => ({ path: conflict.path, reason: heldReason(conflict) })), ...workOf(check.merges[0]?.failed)];
       const memberMerges = [...reports.flatMap((report) => report.merges), ...teamMerges];
-      const leftOut = leftOutOf(memberMerges);
+      const diff = diffOf(startSnapshot, staged, new Set(blocked.map((failure) => failure.path))), leftOut = leftOutOf(memberMerges, changedPaths(startSnapshot, staged));
       const neverMerged = [...new Set([...memberMerges, ...check.merges].flatMap((merge) => merge.failed ?? [])
         .filter((failure) => failure.neverMerged === true).map((failure) => failure.path))].sort();
       const leftOutLine = (leftOut.length > 0 ? ` Left out, as they could not be merged: ${failureList(leftOut)}.` : "")
         + (neverMerged.length > 0 ? ` Never merged, so not brought in: ${neverMerged.slice(0, 3).map(shownName).join(", ")}${neverMerged.length > 3 ? ` and ${neverMerged.length - 3} more` : ""}.` : "");
-      const diff = diffOf(startSnapshot, staged, new Set(blocked.map((failure) => failure.path)));
       const leftoverLine = `The run's folder could not be removed, so it is left at ${runDirectory}; you can delete it.`;
       const keptLine = (why: string): string => `${why}; your tree is as it was, and the staged copy is kept at ${stagingRoot}.`;
       if (diffSize(diff) === 0 && conflicts.length === 0 && blocked.length > 0) {
@@ -574,21 +573,26 @@ function heldReason(conflict: SocietyWorkDirectoryConflict): string {
     ? `it is under ${conflict.underConflict}, which changed in your tree during the run`
     : HELD_BACK_REASON;
 }
-/** The failures that are work a person would miss: not an entry that is never merged, nor a path a later step changed. */
+/** The failures that are work a person would miss: not an entry that is never merged, nor a path that has the member's version after all. */
 function workOf(failures: readonly SocietyWorkDirectoryMergeFailure[] | undefined): readonly SocietyWorkDirectoryMergeFailure[] {
-  return (failures ?? []).filter((failure) => failure.neverMerged !== true && failure.changedLater !== true);
+  return (failures ?? []).filter((failure) => failure.neverMerged !== true && failure.arrivedLater !== true);
 }
-/** The changes core's merges could not bring in, or a whole copy that was not merged, with why and whose they were. */
-function leftOutOf(merges: readonly SocietyWorkDirectoryMerge[]): SocietyWorkDirectoryMergeFailure[] {
+/** The changes core's merges could not bring in, or a whole copy that was not merged, with why and whose they were. `staged`: the paths that are changed all the same. */
+function leftOutOf(merges: readonly SocietyWorkDirectoryMerge[], staged: ReadonlySet<string> = new Set()): SocietyWorkDirectoryMergeFailure[] {
   return merges.flatMap((merge) => [
     ...(merge.notMerged !== undefined ? [{ path: `the copy of ${merge.memberId} (${merge.subtaskId})`, reason: merge.notMerged }] : []),
-    ...workOf(merge.failed).map((failure) => ({ path: failure.path, reason: `${failure.reason}; changed by ${merge.memberId} (${merge.subtaskId})` })),
+    ...workOf(merge.failed).map((failure) => ({ path: failure.path, reason: `${failure.reason}; changed by ${merge.memberId} (${merge.subtaskId})${staged.has(failure.path) ? ", and the staged change to this path is without it" : ""}` })),
   ]);
 }
 /** The paths that were not applied, each with why: the first ten, then how many more. */
 function failureList(failures: readonly SocietyWorkDirectoryMergeFailure[]): string {
   const more = failures.length - 10;
   return `${failures.slice(0, 10).map((failure) => `${shownName(failure.path)} (${shownName(failure.reason)})`).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+/** The paths two snapshots hold differently. */
+function changedPaths(before: SocietyWorkDirectorySnapshot, after: SocietyWorkDirectorySnapshot): ReadonlySet<string> {
+  return new Set([...before.entries.keys(), ...after.entries.keys()]
+    .filter((relative) => !sameSocietyWorkDirectoryEntry(before.entries.get(relative), after.entries.get(relative))));
 }
 function sameSnapshot(left: SocietyWorkDirectorySnapshot, right: SocietyWorkDirectorySnapshot): boolean {
   return left.entries.size === right.entries.size && left.skipped.length === right.skipped.length

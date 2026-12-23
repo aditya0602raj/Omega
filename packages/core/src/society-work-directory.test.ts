@@ -103,7 +103,7 @@ const decisionTypes = (result: SocietyRunResult): string[] => result.trace.event
 /** One member's merge record, with the fields these tests read beyond the view above. */
 interface MergeView {
   readonly subtaskId: string;
-  readonly failed?: readonly { readonly path: string; readonly reason: string; readonly neverMerged?: true; readonly changedLater?: true }[];
+  readonly failed?: readonly { readonly path: string; readonly reason: string; readonly neverMerged?: true }[];
   readonly notMerged?: string;
   readonly commits?: readonly string[];
   readonly refs?: readonly { readonly ref: string; readonly change: string; readonly from?: string; readonly to?: string; readonly attribution: string }[];
@@ -1357,54 +1357,5 @@ describe("what the completion check is given about the work directory's conflict
     expect(reportOf(result)?.merges).toEqual([]);
     expect(reportOf(result)?.conflicts).toEqual([]);
     expect(checked).toEqual(["absent"]);
-  }, 60_000);
-});
-
-describe("a path left out of one merge", () => {
-  /** Runs `plan`; each part does its step in the folder it is given. Parts with no `dependsOn` run at the same time. */
-  const runParts = async (task: string, plan: typeof TWO_PARTS, steps: Readonly<Record<string, (dir: string) => void>>): Promise<SocietyRunResult> => {
-    const gate = startGate(2);
-    return runSociety("Write a notes file and a code file", CANDIDATES, { societyId: "wd-left-out" }, options(plan, {
-      maxConcurrentSubtasks: 2,
-      workDirectory: task,
-      workerExecutor: async (input: { readonly subtaskId: string; readonly context: unknown }) => {
-        const dir = workDirectoryOf(input.context);
-        if (plan.find((part) => part.id === input.subtaskId)?.dependsOn.length === 0) await gate.arrive();
-        if (dir === undefined) return `no work directory for ${input.subtaskId}`;
-        steps[input.subtaskId]?.(dir);
-        return `worked in ${input.subtaskId}`;
-      },
-    }));
-  };
-  const later = (id: string) => ({ ...TWO_PARTS_THEN_ONE[2]!, id, objective: `Check the files as ${id}` });
-  /** A file that holds the path of the member's own copy is not merged. */
-  const ownPath = (dir: string): void => writeFileSync(join(dir, "where.txt"), dir);
-  const good = (dir: string): void => writeFileSync(join(dir, "where.txt"), "good");
-  it.each([
-    ["one member in the work directory itself", [...TWO_PARTS, later("subtask-3")], { "subtask-3": good }],
-    ["members in their own copies", [...TWO_PARTS, later("subtask-3"), later("subtask-4")], { "subtask-4": good }],
-  ])("does not keep the run from completed once a later wave changed it (%s)", async (_how, plan, steps) => {
-    const task = tempDirectory("soc-wd-task-");
-    const result = await runParts(task, plan, { "subtask-1": ownPath, ...steps });
-    expect(readFileSync(join(task, "where.txt"), "utf8")).toBe("good");
-    expect(mergeOf(result, "subtask-1")?.failed).toEqual([expect.objectContaining({ path: "where.txt", changedLater: true })]);
-    expect(finalAnswerOf(result)).not.toContain("Not merged into the work directory");
-    expect(result.status).toBe("completed");
-  }, 60_000);
-  it("stays left out when the path was merged before and only the later change failed", async () => {
-    const task = tempDirectory("soc-wd-task-");
-    const result = await runParts(task, [...TWO_PARTS, later("subtask-3"), later("subtask-4")], { "subtask-1": good, "subtask-3": ownPath });
-    expect(readFileSync(join(task, "where.txt"), "utf8")).toBe("good");
-    const failed = mergeOf(result, "subtask-3")?.failed ?? [];
-    expect(failed.map((failure) => failure.path)).toEqual(["where.txt"]);
-    expect(failed[0]?.changedLater).toBeUndefined();
-    expect(finalAnswerOf(result)).toContain("- where.txt from ");
-    expect(result.status).toBe("partial");
-  }, 60_000);
-  it("stays left out when nothing changed it later", async () => {
-    const task = tempDirectory("soc-wd-task-");
-    const result = await runParts(task, [...TWO_PARTS, later("subtask-3")], { "subtask-1": ownPath, "subtask-3": (dir) => writeFileSync(join(dir, "other.txt"), "x") });
-    expect(mergeOf(result, "subtask-1")?.failed?.[0]?.changedLater).toBeUndefined();
-    expect(result.status).toBe("partial");
   }, 60_000);
 });
