@@ -133,6 +133,14 @@ describe("VS Code extension telemetry & crash scrubbing", () => {
       expect(names).toContain("$exception");
 
       const wire = JSON.stringify(events);
+      expect(wire).not.toContain("ACP crash");
+      expect(wire).not.toContain("file.ts");
+      expect(events.filter((e) => e.event === "$exception").at(-1)?.properties).toMatchObject({
+        $exception_type: "Error",
+        $exception_message: "message not sent",
+        $exception_stack_trace_raw: expect.stringMatching(/^Error\n(?: {4}at omega-vscode\/extension\.js:\d+:\d+\n)* {4}\(\d+ other frames?\)$/),
+        component: "acp.bridge"
+      });
       expect(wire).not.toContain("/Users/alice");
       expect(wire).not.toContain("secret-repo");
       expect(wire).not.toContain(FAKE_OPENAI_KEY);

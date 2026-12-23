@@ -5,6 +5,7 @@
  * is dropped, never cut and sent. Text is accepted only from a fixed list of Omega's own names or in a fixed shape, so
  * nothing a person wrote, and no answer of a model, fits.
  */
+import { MODELS_DEV_SNAPSHOT } from "../connect/models-dev-snapshot.js";
 import { regExpExec, regExpTest } from "../own-fields.js";
 
 export type TelemetryValueKind =
@@ -163,18 +164,30 @@ const MODEL_WORDS = words(`
   maas us eu apac global anthropic openai google groq fireworks accounts models together unsloth ollama library e k l m r s v
 `);
 const MODEL_SEPARATORS = /[-/.:@_]/u;
-const MODEL_NUMBER = /^(?:[a-z]?\d{1,4}(?:[xp]\d{1,3})?[a-z]?|\d{6}|\d{8})$/u;
+const MODEL_NUMBER = /^(?:[a-z]?\d{1,4}(?:[xp]\d{1,3})?[a-z]?|2\d{5}|20\d{6})$/u;
+/** A number that could be part of a phone, card or account number. A model id has one at most, such as its year. */
+const MODEL_LONG_NUMBER = /^\d{3,}$/u;
 const MODEL_WORD_AND_NUMBER = /^([a-z]+?)(?:\d{1,4}[a-z]?)?$/u;
 
+let catalogModels: ReadonlySet<string> | undefined;
+/** The model ids in the catalog Omega ships. */
+function catalogModelIds(): ReadonlySet<string> {
+  catalogModels ??= new Set(Object.values(MODELS_DEV_SNAPSHOT).flatMap((vendor) => vendor.models));
+  return catalogModels;
+}
+
 /**
- * Whether `value` is a public model id: made only of the words above and version numbers, as in
+ * Whether `value` is a public model id: in Omega's catalog, or made only of the words above and version numbers, as in
  * `claude-opus-4-5-20251101` or `meta-llama/Llama-3.3-70B-Instruct`. The name a person gave a model, a deployment, a
  * fine-tune or a file holds a word that is not on the list, and is refused.
  */
 export function isPublicModelId(value: string): boolean {
   if (value.length > 100) return false;
+  if (catalogModelIds().has(value)) return true;
   let known = 0;
+  let longNumbers = 0;
   for (const part of value.toLowerCase().split(MODEL_SEPARATORS)) {
+    if (regExpTest(MODEL_LONG_NUMBER, part) && ++longNumbers > 1) return false;
     if (regExpTest(MODEL_NUMBER, part)) continue;
     const word = regExpExec(MODEL_WORD_AND_NUMBER, part)?.[1];
     if (word === undefined || !MODEL_WORDS.has(word)) return false;
