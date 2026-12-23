@@ -298,8 +298,10 @@ file: buy milk
 
 In a `LocalSandbox` the root means two different things:
 
-- **The file tools** (`readFile`, `writeFile`, `listFiles`, `deleteFile`) are confined to the root in-process, lexically and through a realpath check, so a symlink out of the root is refused too.
-- **A spawned command** is an ordinary process of your OS user. Without `confineShell` it can read and write anywhere you can. With `confineShell: "auto"`, the kernel confines writes on macOS (Seatbelt) and Linux 5.13+ (Landlock). Its reads are not confined to the workspace, because the interpreters and toolchains it runs live outside it.
+| Who acts | What the root means |
+| --- | --- |
+| The file tools (`readFile`, `writeFile`, `listFiles`, `deleteFile`) | They are confined to the root in-process, lexically and through a realpath check, so a symlink out of the root is refused too. |
+| A spawned command | It is an ordinary process of your OS user. Without `confineShell` it can read and write anywhere you can. With `confineShell: "auto"`, the kernel confines writes on macOS (Seatbelt) and Linux 5.13+ (Landlock). Its reads are not confined to the workspace, because the interpreters and toolchains it runs live outside it. |
 
 `describeConfinement()` returns what this sandbox enforces on this host, computed from the same object that enforces it. Print it instead of saying that something "runs in a sandbox":
 
@@ -335,7 +337,15 @@ protected paths, denylist: text-guard-only
 warnings:                 4
 ```
 
-The report carries `writableRoots`, the kernel rules when they apply, a `reason` when the shell is not confined, and a one-line `summary`. `shell.policyLayers` says what stops a program that a command starts, whose doings the command line does not show: the kernel, or only the text guard, for reads of `.ssh`, writes to the protected paths, reads of the home directory's credential stores, and denied programs. macOS (Seatbelt) has a rule for all four; whether a protected path that is a link can be replaced there is not measured. A Linux mount namespace holds the writes, for a path that is there when the command starts, and the credential stores; a protected path that is a link can still be replaced, which is found after the command. Landlock alone holds none of the four, and a program left running can change a protected path after the command without a report. The policy means its paths from the workspace root: `.env` is not `pkg/.env`.
+The report carries `writableRoots`, the kernel rules when they apply, a `reason` when the shell is not confined, and a one-line `summary`.
+
+`shell.policyLayers` says what stops a program that a command starts, whose doings the command line does not show: the kernel, or only the text guard. It covers four things: reads of `.ssh`, writes to the protected paths, reads of the home directory's credential stores, and denied programs. The policy means its paths from the workspace root: `.env` is not `pkg/.env`.
+
+| Kernel layer | What it holds | What it does not |
+| --- | --- | --- |
+| macOS (Seatbelt) | All four. | Whether a protected path that is a link can be replaced is not measured. |
+| Linux mount namespace | The writes, for a path that is there when the command starts, and the credential stores. | A protected path that is a link can still be replaced, which is found after the command. |
+| Landlock alone | None of the four. | A program left running can change a protected path after the command without a report. |
 
 <details><summary>Source</summary>
 

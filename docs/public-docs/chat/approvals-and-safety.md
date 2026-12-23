@@ -94,7 +94,7 @@ NOTES.md written: true
 build/ still there: true
 ```
 
-In the default mode the listing and the saved fact ran; the `chmod`, the write and the delete were declined, and the sandbox refused `cat .env` before any prompt. The listing shows the first sentence of each refusal; the one for `.env` goes on to say [how to let the agent read it](sandbox-and-safety.md#let-the-agent-read-a-protected-file). `auto-edit` let the write through, `plan` refused it, and `full-access` ran the `chmod` the others held but still refused `.env`.
+In the default mode the listing and the saved fact ran; the `chmod`, the write and the delete were declined, and the sandbox refused `cat .env` before any prompt. The listing shows each refusal's first sentence; the one for `.env` also says [how to let the agent read it](sandbox-and-safety.md#let-the-agent-read-a-protected-file). `auto-edit` let the write through, `plan` refused it, and `full-access` ran the `chmod` the others held but still refused `.env`.
 
 ## Options
 
@@ -232,7 +232,7 @@ Session prefixes and saved rules, and why a `shell` line never consults them: `p
 
 ## The sandbox
 
-[Sandbox and safety](sandbox-and-safety.md#the-sandbox). To let the agent read a protected file such as `.env.local`, list it in `sandbox.allowRead` in your own `~/.omega/config.json` ([how](sandbox-and-safety.md#let-the-agent-read-a-protected-file)).
+[Sandbox and safety](sandbox-and-safety.md#the-sandbox). To let the agent read a protected file, [list it in your own config](sandbox-and-safety.md#let-the-agent-read-a-protected-file).
 
 ## Directory trust
 

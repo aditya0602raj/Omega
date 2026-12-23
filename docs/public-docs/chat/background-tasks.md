@@ -458,11 +458,14 @@ The society launch defaults are `packages/cli/src/chat/tui/live-controller.ts:18
 
 In full-screen chat, `/schedule` runs a prompt later, repeatedly, or on an event:
 
-- `in <duration>` and `every <duration>` (`30s`, `5m`, `2h`, `1d`), and `at <time>` with an ISO time.
-- `when-file <path>` fires once the file exists, and `when-url <url>` once the URL answers 2xx.
-- `when <command> then <prompt>` fires once the command first exits 0. The sandbox checks the command at creation and on each run: a refused command is not scheduled, or stops the schedule, and a risky one asks you first.
-- `on-event <name>` fires on `/schedule fire-event <name>`.
-- `list` shows schedules; `cancel <id>` removes one.
+| After `/schedule` | What it does |
+| --- | --- |
+| `in <duration>`, `every <duration>` | Fires after, or at every, `30s`, `5m`, `2h` or `1d`. |
+| `at <time>` | Fires at an ISO time. |
+| `when-file <path>`, `when-url <url>` | Fires once the file exists, or once the URL answers 2xx. |
+| `when <command> then <prompt>` | Fires once the command first exits 0. The sandbox checks the command at creation and on each run: a refused command is not scheduled, or stops the schedule, and a risky one asks you first. |
+| `on-event <name>` | Fires on `/schedule fire-event <name>`. |
+| `list`, `cancel <id>` | Shows the schedules, or removes one. |
 
 Chats on one project share schedules; in an untrusted folder, schedules end with the chat. Among full-screen chats a due prompt runs once: in its own or, after 5 seconds, another.
 

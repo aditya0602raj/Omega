@@ -66,9 +66,11 @@ The file tools read and write inside the workspace only. Six programs are refuse
 
 Some commands ask first, and run without a question under full access:
 
-- one that only lists protected names, such as `find . -name '.env*'`
-- one that creates or changes a variant, or a `.env` in a subfolder, such as `cp .env.example .env.local`, `touch .env.local` or `echo PORT=3000 >> .env.local`
-- one that has a program load such a file, such as `node --env-file=.env.local app.js`, `source .env.local` or `docker build --secret id=env,src=.env.local .`: that program can read the file and may show its values
+| A command that | Examples |
+| --- | --- |
+| only lists protected names | `find . -name '.env*'` |
+| creates or changes a variant, or a `.env` in a subfolder | `cp .env.example .env.local`, `touch .env.local`, `echo PORT=3000 >> .env.local` |
+| has a program load such a file; that program can read it and may show its values | `node --env-file=.env.local app.js`, `source .env.local`, `docker build --secret id=env,src=.env.local .` |
 
 Name the file directly in these. A line that reaches it through a variable, a loop or `bash -c`, or with `install` or `rsync`, is refused. A commit message, the text of a pull request or the name of a test may mention such a file. The `.env` at the root of the workspace stays refused in all of these, apart from `docker build --secret`.
 
@@ -76,23 +78,41 @@ Name the file directly in these. A line that reaches it through a variable, a lo
 
 A refusal ends with the entry to add, where listing the file is enough. List it in your own `~/.omega/config.json` (or `$OMEGA_HOME/config.json`):
 
-<!-- verified-by: packages/cli/src/chat/allowed-reads.test.ts -->
+<!-- include: examples/docs/chat/ch1/allowed-reads.json -->
 ```json
 { "sandbox": { "allowRead": [".env.local", "packages/api/.env"] } }
 ```
 
-- A name, such as `.env.local`, `.env.*` or `.ssh`, counts in every folder of the workspace. `.env.*` does not include `.env`.
-- An entry with a `/` is one path: from the workspace, absolute, or from your home with `~/`. `./.env` is the `.env` at the root only.
-- It holds for file reads, `grep`, `find_files` and shell commands, in chat, `omega web` and for society members, from the next session on.
-- It is for reading. A command that only reads, such as `cat`, `grep` or `node --env-file=.env.local app.js`, runs. The file tools refuse to change the file, and so does the command check for a command it knows to change one, such as `mv` or `sed -i`. A command that may do either, such as `python3 check.py .env.local`, asks first. In a chat, so does one that runs a program or can send something out, `node --env-file=.env.local app.js` included, in a turn where the agent also read a project file or a web page. A program that you let run can change the file, as it can any other file of the workspace.
-- A project's own config cannot set it: Omega ignores it there and says so. Omega's own folder cannot be listed. [Managed settings](managed-settings.md) can turn it off with `sandbox.disableAllowRead`.
-- The diffs chat puts in a model prompt and the files an instruction file imports leave protected files out as before.
+| About the setting | What holds |
+| --- | --- |
+| A name, such as `.env.local`, `.env.*` or `.ssh` | It counts in every folder of the workspace. `.env.*` does not include `.env`. |
+| An entry with a `/` | It is one path: from the workspace, absolute, or from your home with `~/`. `./.env` is the `.env` at the root only. |
+| Where it holds | For file reads, `grep`, `find_files` and shell commands, in chat, `omega web` and for society members, from the next session on. |
+| Reading | A command that only reads, such as `cat`, `grep` or `node --env-file=.env.local app.js`, runs. |
+| Changing | The file tools refuse to change the file, and so does the command check for a command it knows to change one, such as `mv` or `sed -i`. |
+| Either | A command that may do either, such as `python3 check.py .env.local`, asks first. In a chat, so does one that runs a program or can send something out, `node --env-file=.env.local app.js` included, in a turn where the agent also read a project file or a web page. A program that you let run can change the file, as it can any other file of the workspace. |
+| Who can set it | You. A project's own config cannot: Omega ignores it there and says so. Omega's own folder cannot be listed. [Managed settings](managed-settings.md) can turn it off with `sandbox.disableAllowRead`. |
+| Diffs and imports | The diffs chat puts in a model prompt and the files an instruction file imports leave protected files out as before. |
 
-A script without full access has nobody to ask, so a command that would ask is declined there, and the refusal says whether listing the file is enough or the script needs full access. Your own `!` line may load such a file without a question.
+What happens also depends on who can answer:
 
-A script started with full access, where nobody can answer (piped input, or a prompt given as an argument), may use `.env.<name>` files and a `.env` in a subfolder without this setting. Omega then prints one line on stderr for each file (the first five are named): it can hold secrets. The `.env` at the root and the other protected names stay refused there too, and society members and background lanes need the setting.
+| Where | What happens |
+| --- | --- |
+| Your own `!` line | It may load such a file without a question. |
+| A script without full access | It has nobody to ask, so a command that would ask is declined. The refusal says whether listing the file is enough or the script needs full access. |
+| A script started with full access, where nobody can answer (piped input, or a prompt given as an argument) | It may use `.env.<name>` files and a `.env` in a subfolder without this setting. Omega then prints one line on stderr for each file (the first five are named): it can hold secrets. The `.env` at the root and the other protected names stay refused, and society members and background lanes need the setting. |
 
-Where commands run without a kernel sandbox, a line that looks harmless but, through a variable, makes its program start or load something else asks too, such as `PATH=./x:$PATH git status` or `HOME=x git log`. A program that runs your project's code anyway is not affected: `PATH=node_modules/.bin:$PATH eslint .` runs as before. With another folder of your project in front of `PATH`, any program asks. In a kernel sandbox these lines run without a question, and so they do in `omega web`, which cannot ask.
+### A variable that changes what a line runs
+
+Where commands run without a kernel sandbox, a line that looks harmless asks too if a variable makes its program start or load something else.
+
+| Line | What happens |
+| --- | --- |
+| `PATH=./x:$PATH git status`, `HOME=x git log` | Asks. With another folder of your project in front of `PATH`, any program asks. |
+| `PATH=node_modules/.bin:$PATH eslint .` | Runs as before: this program runs your project's code anyway. |
+| Any of these in a kernel sandbox, or in `omega web`, which cannot ask | Runs without a question. |
+
+### Confinement and code scripts
 
 A session's turns and `!` commands share one `$TMPDIR`, deleted when the session ends. On macOS, shell commands run under Seatbelt kernel confinement; on Linux (kernel 5.13+ with Landlock LSM), shell commands run under Linux Landlock kernel write confinement. Network `off` and `allowlist` on Linux need an unprivileged network namespace; Landlock is not used for them because it filters TCP only (UDP would stay open), so where user namespaces are restricted those settings refuse every command instead. Kernel confinement keeps shell writes inside the workspace plus that private `$TMPDIR` (writes to `/tmp`, `/var/tmp`, and `$HOME` outside the workspace are denied). Set `OMEGA_SHELL_CONFINEMENT=required` to fail closed if kernel confinement is unavailable on Linux (recovery: enable the Landlock LSM in your kernel, use a Docker sandbox, or set `OMEGA_SHELL_CONFINEMENT=off`). Chat also accepts `--sandbox-network <full|allowlist|off>` (`OMEGA_SANDBOX_NETWORK`) and `--sandbox-egress-allowlist <hosts>` (`OMEGA_SANDBOX_EGRESS_ALLOWLIST`), and enterprise administrators can lock sandbox, mode, tool, hook, MCP, auth, and model policies via [Managed settings and permission profiles](managed-settings.md). With confinement on, `rm` moves from refused to asked every time, because a delete cannot leave the workspace. `/sandbox --json` reports the mechanism in force. A running session cannot switch its own sandbox off.
 
@@ -156,9 +176,11 @@ The hard `--spend-*` flags are refused at launch with a pointer to `omega code-w
 
 The CLI sends anonymous product analytics and scrubbed crash reports by default, never in CI or test environments. It never asks: the first run prints a one-time notice that says how to turn it off. The transcript above was taken with telemetry off (`telemetry=false`). Studio and the agent server that `omega serve` starts have their own setting ([Telemetry reference](../reference/telemetry.md)); `omega telemetry off` turns both off. Turn it off any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, or `telemetry: false` in config; see [Telemetry and crash reporting](telemetry.md) for the exact allow-listed events, scrubbing rules, and self-hosting options. The CLI also makes three automatic network requests, each with an opt-out:
 
-- an update check, at most once a day: `OMEGA_NO_UPDATE_CHECK=1` turns it off;
-- a model list refresh in the full-screen interface, at most every 6 hours (models.dev and each connected provider's own model list; a key goes only to its own provider): `OMEGA_OFFLINE=1` turns it off;
-- a local TrajectDB loopback health probe (`GET http://127.0.0.1:8090/health`, 300 ms timeout) when no TrajectDB URL is set: `OMEGA_TRAJECTDB_AUTODETECT=0` or `OMEGA_OFFLINE=1` turns it off.
+| Request | When | What turns it off |
+| --- | --- | --- |
+| An update check | At most once a day | `OMEGA_NO_UPDATE_CHECK=1` |
+| A model list refresh in the full-screen interface (models.dev and each connected provider's own model list; a key goes only to its own provider) | At most every 6 hours | `OMEGA_OFFLINE=1` |
+| A local TrajectDB loopback health probe (`GET http://127.0.0.1:8090/health`, 300 ms timeout) | When no TrajectDB URL is set | `OMEGA_TRAJECTDB_AUTODETECT=0` or `OMEGA_OFFLINE=1` |
 
 With `FI_API_KEY` and `FI_SECRET_KEY` set, each chat turn's trace also goes to [Future AGI](../integrations/observability/futureagi.md); `OMEGA_FI_TRACING=off` stops it. `/privacy` lists what is stored on your machine and where, and says when traces go to Future AGI.
 
