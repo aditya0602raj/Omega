@@ -299,6 +299,8 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | `/config` |  | show effective non-secret chat config | instant |
 | `/settings` |  | show effective settings (alias of `/config`) | instant |
 | `/language` | `/lang`, `/locale` | choose the chat language — `/language auto\|en\|es\|fr\|de\|pt-BR\|ja\|zh-CN` | instant |
+
+`auto` keeps the screen copy following the operating-system locale. It does not tell the model to answer in that language. The model receives a reply-language instruction only after you choose a language with `/language`, `/config locale=...`, or `OMEGA_LOCALE`; `LANG` and `LC_ALL` alone never change it.
 | `/debug-config` |  | structured config/debug settings snapshot | instant |
 | `/permissions` | `/allowed-tools` | what Omega may do without asking — sandbox, approvals, and granted tools | instant |
 | `/setup` | `/onboarding`, `/onboard` | first-run setup — check progress, verify, and finish onboarding | instant |

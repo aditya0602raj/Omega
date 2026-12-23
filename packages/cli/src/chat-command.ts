@@ -176,7 +176,7 @@ import {
   resolveProjectId,
   type ChatOperatingEnvironment
 } from "./chat/agent-runtime.js";
-import { localeReplyInstruction, resolveOmegaLocale } from "./chat/locale.js";
+import { localeReplyInstruction, resolveOmegaReplyLocale } from "./chat/locale.js";
 import {
   inspectTuiSelfAwarenessHooks,
   isTuiCapabilityInquiry,
@@ -1655,7 +1655,7 @@ async function runChatCommand(
   let livingMemoryCoordinator: LivingMemoryCoordinator | undefined;
   let lineSlashCommandsFn: () => readonly string[] = () => [];
   const lineChatEnvironment = (detail?: "compact" | "detailed"): ChatOperatingEnvironment => {
-    const replyLanguageInstruction = localeReplyInstruction(resolveOmegaLocale(effectiveEnv, operatorState.locale));
+    const replyLanguageInstruction = localeReplyInstruction(resolveOmegaReplyLocale(effectiveEnv, operatorState.locale));
     const base: ChatOperatingEnvironment = {
       cwd: workspaceRoot,
       model: activeProviderId,

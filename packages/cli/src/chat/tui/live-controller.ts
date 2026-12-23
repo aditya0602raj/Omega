@@ -140,7 +140,7 @@ import {
   CHAT_AGENT_ID,
   type ChatOperatingEnvironment,
 } from "../agent-runtime.js";
-import { localeReplyInstruction, resolveOmegaLocale, type OmegaLocale } from "../locale.js";
+import { localeReplyInstruction, resolveOmegaLocale, resolveOmegaReplyLocale, type OmegaLocale } from "../locale.js";
 import { isTrivialChatPrompt } from "../trivial-turn.js";
 import { createChatExplorationBudget } from "../exploration-budget.js";
 import { CHAT_SESSION_USER_METADATA_KEY } from "../chat-user-id.js";
@@ -4377,7 +4377,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     modelId = model || activeProviderId,
     tuiSelfAwarenessDetail?: "compact" | "detailed",
   ): ChatOperatingEnvironment => {
-    const replyLanguageInstruction = localeReplyInstruction(activeLocale());
+    const replyLanguageInstruction = localeReplyInstruction(
+      resolveOmegaReplyLocale(options.io.env ?? process.env, localePreferenceFn()),
+    );
     return {
     cwd: options.workspaceRoot,
     date: new Date().toISOString().slice(0, 10),
