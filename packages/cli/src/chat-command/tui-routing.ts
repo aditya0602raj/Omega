@@ -257,6 +257,12 @@ export function chatLaunchError(
     }
     return { message, exitCode: 1 };
   }
+  const unread = protectingFlagValueRefusal(args);
+  if (unread !== undefined) {
+    return json
+      ? { message: `${JSON.stringify({ ok: false, error: unread.trim() })}\n`, exitCode: 2, stdout: true }
+      : { message: unread, exitCode: 2 };
+  }
   const workspaceError = workspaceRootLaunchError(args, workspace);
   if (workspaceError !== undefined) {
     if (json) {
@@ -304,7 +310,7 @@ function otherChatLaunchRefusal(args: readonly string[], env?: NodeJS.ProcessEnv
           args: missing,
           usage: chatHelpText()
         } })}\n`
-      : chatHelpText();
+      : [chatHelpText(), ...missing.flatMap((flag) => protectingFlagUsage(flag) ?? []).map((usage) => `\nomega chat did not start: ${usage}\n`)].join("");
   }
   return undefined;
 }
@@ -361,3 +367,6 @@ export function chatArgsWithResume(
   const title = words.length > 0 && opens([...before, ...after]) ? [`--continue=${words.join(" ")}`] : ["--continue", ...words];
   return { args: [...before, ...title, ...after], named: words.length > 0 };
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { protectingFlagUsage, protectingFlagValueRefusal } from "./protecting-flag-values.js";
