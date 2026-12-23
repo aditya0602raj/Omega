@@ -1321,11 +1321,14 @@ describe("the trust card in a window of any height", () => {
       card.size(40, rows);
       await new Promise((done) => setTimeout(done, 700)); // a key counts once the card has been shown a while
       card.keys(UP, "\r");
+      const atOnce = card.onDecide.mock.calls.length;
+      if (atOnce === 0) await card.press("\r");
       expect(card.onDecide).toHaveBeenCalledTimes(1);
-      return card.onDecide.mock.calls[0]?.[0].decision;
+      return [atOnce, card.onDecide.mock.calls[0]?.[0].decision];
     };
-    expect(await press(12)).toBe("trusted");
-    expect(await press(3)).toBe("reduced");
+    // Trust counts only once the card shows it as the choice, so here the second Enter gives it.
+    expect(await press(12)).toEqual([0, "trusted"]);
+    expect(await press(3)).toEqual([1, "reduced"]);
   });
 
   it("remember is off again after the window was too small", async () => {
