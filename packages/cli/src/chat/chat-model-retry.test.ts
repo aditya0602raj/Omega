@@ -345,6 +345,7 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
     const gateway: ModelProvider = {
       id: "gateway",
       route: { providerId: "gateway", endpointId: "api", modelId: "m" },
+      supports: ["text"],
       generate: async () => ({ content: WHOLE }),
       async *stream() {
         asked += 1;
