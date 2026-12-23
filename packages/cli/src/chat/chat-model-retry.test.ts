@@ -13,12 +13,16 @@ import {
   hardenIntrinsics,
   InMemoryMemoryStore,
   InMemoryTraceSink,
+  type ModelProvider,
+  type ModelRequest,
+  ModelStreamInterruptedError,
   OmegaRuntime,
   ProviderRegistry,
 } from "@omega/core";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { resolveBackendProvider } from "../backend-provider.js";
 import { chatCommand } from "../chat-command.js";
+import { sendOnceAfterText, withLineModelRetry } from "./chat-model-retry.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiEventHandlers } from "./tui/types.js";
 
@@ -200,8 +204,9 @@ function world(name: VendorName, replies: readonly Reply[]) {
   }) as typeof fetch;
   vi.stubGlobal("fetch", fetchStub);
   /** Line mode: a one-shot run, or a session that reads `typed`. */
-  const line = async (args: readonly string[], typed?: readonly string[]) => {
+  const line = async (args: readonly string[], typed?: readonly string[], isTty = false) => {
     let out = "";
+    let err = "";
     async function* stdin() {
       yield* typed ?? [];
     }
@@ -216,15 +221,16 @@ function world(name: VendorName, replies: readonly Reply[]) {
       ],
       {
         stdout: { write: (text: string) => ((out += text), true) },
+        stderr: { write: (text: string) => ((err += text), true) },
         ...(typed !== undefined ? { stdin: stdin() } : {}),
-        isTty: false,
+        isTty,
         workspace,
         fetch: fetchStub,
         sleep: async (ms) => void waits.push(ms),
         env,
       },
     );
-    return { code, out };
+    return { code, out, err };
   };
   const fullScreen = async (args: readonly string[]) => {
     const messages: string[] = [];
@@ -286,20 +292,107 @@ const LINE_SURFACES = {
 };
 const times = (text: string, part: string): number => text.split(part).length - 1;
 
-describe("line mode and --json, once text was printed", { timeout: 60_000 }, () => {
+const CUT_AFTER_TEXT = ["end after text", "drop after text", "stall after text"] as const;
+
+describe("a script asks again for an answer that broke off part-way", { timeout: 60_000 }, () => {
   for (const vendor of VENDOR_NAMES)
     for (const [surface, ask] of Object.entries(LINE_SURFACES))
-      for (const reply of ["end after text", "drop after text", "stall after text"] as const)
-        it(`${vendor}, ${surface}: ${reply} is sent once, with any --max-retries`, async () => {
-          for (const args of [[], ["--max-retries", "0"], ["--max-retries", "2"]]) {
-            const chat = world(vendor, [reply, "whole"]);
-            const { code, out } = await ask(chat, args);
-            expect(chat.sent(), args.join(" ")).toBe(1);
+      for (const cut of CUT_AFTER_TEXT) {
+        it(`${vendor}, ${surface}: ${cut} is sent again up to --max-retries times`, async () => {
+          for (const retries of [0, 1, 2]) {
+            const chat = world(vendor, [cut]);
+            const { code } = await ask(chat, ["--max-retries", String(retries)]);
+            expect(chat.sent(), `--max-retries ${retries}`).toBe(retries + 1);
             expect(code).toBe(1);
-            expect(out).not.toContain(WHOLE);
-            if (surface === "line mode") expect(times(out, PART)).toBe(1);
+          }
+          const chat = world(vendor, [cut, cut, cut, "whole"]);
+          const { code, out, err } = await ask(chat, []);
+          expect(chat.sent()).toBe(4);
+          expect(code).toBe(0);
+          expect(out).toContain(WHOLE);
+          expect(times(out, PART)).toBe(surface === "--json" ? 0 : 3);
+          expect(times(err, "the answer was cut off")).toBe(surface === "--json" ? 0 : 3);
+          expect(chat.waits.map(Math.round)).toEqual([500, 1_000, 2_000]);
+        });
+
+        it(`${vendor}, ${surface}: ${cut} shares one count and its waits with refused requests`, async () => {
+          for (const replies of [
+            [503, cut, 500],
+            [cut, 503],
+            ["end after headers", cut, cut, 429],
+          ] as const) {
+            const chat = world(vendor, replies);
+            expect((await ask(chat, [])).code).toBe(1);
+            expect(chat.sent(), replies.join(", then ")).toBe(4);
+            expect(chat.waits.map(Math.round)).toEqual([500, 1_000, 2_000]);
           }
         });
+      }
+
+  it("piped input: each question is asked again on its own", async () => {
+    const cut = "drop after text";
+    const chat = world("openrouter", [cut, "whole", cut, "whole"]);
+    const { code, out } = await chat.line([], ["one\n", "two\n"]);
+    expect(code).toBe(0);
+    expect(chat.sent()).toBe(4);
+    expect(times(out, WHOLE)).toBe(2);
+    expect(chat.lastBody()).not.toContain(PART);
+  });
+
+  it("the gateway is not asked again: it may have charged for the part", async () => {
+    const asked: string[] = [];
+    const gateway: ModelProvider = {
+      id: "gateway",
+      route: { providerId: "gateway", modelId: "m" },
+      generate: async () => ({ content: WHOLE }),
+      async *stream(request) {
+        asked.push(request.model ?? "");
+        yield { kind: "model.stream.delta", content: PART };
+        throw new ModelStreamInterruptedError("gateway", "chat.completions", "finish_reason");
+      },
+    };
+    sendOnceAfterText(gateway);
+    const provider = withLineModelRetry(gateway, 3, { script: true, sleep: async () => {} });
+    const read = async () => {
+      for await (const _ of provider.stream!({ messages: [] } as unknown as ModelRequest));
+    };
+    await expect(read()).rejects.toThrow("the answer is incomplete");
+    expect(asked).toHaveLength(1);
+  });
+
+  it("a line chat at a terminal keeps the part and does not ask again", async () => {
+    const chat = world("openrouter", ["drop after text", "whole"]);
+    const { out } = await chat.line([], ["one\n"], true);
+    expect(chat.sent()).toBe(1);
+    expect(out).toContain("The connection dropped before the answer was complete.");
+  });
+
+  it("the --json record holds only the whole answer, and --events withdraws the part", async () => {
+    const replies = ["drop after more text", "whole"] as const;
+    const { out: record } = await world("anthropic", replies).line(["--json"]);
+    expect(JSON.parse(record)).toMatchObject({ content: WHOLE });
+    expect(record).not.toContain(PART);
+
+    const { out } = await world("anthropic", replies).line(["--json", "--events"]);
+    const rows = out
+      .trim()
+      .split("\n")
+      .map((row) => JSON.parse(row) as { type: string });
+    const types = rows.map((row) => row.type);
+    expect(types.filter((type) => type === "model.retracted")).toHaveLength(1);
+    expect(types.filter((type) => type === "run.retry")).toHaveLength(1);
+    // Both requests are paid, so both are counted.
+    expect(rows.at(-2)).toMatchObject({ type: "turn.completed", usage: { inputTokens: 10 } });
+    expect(rows.at(-1)).toMatchObject({ type: "run.finished", output: WHOLE });
+  });
+
+  it("when every answer breaks off, the longest part is kept", async () => {
+    const chat = world("openrouter", ["drop after more text", "drop after text", "whole"]);
+    const { code } = await chat.line(["--max-retries", "1"], ["hello\n", "continue\n"]);
+    expect(code).toBe(1);
+    expect(chat.sent()).toBe(3);
+    expect(chat.lastBody()).toContain(PART + MORE);
+  });
 });
 
 const BEFORE_TEXT = [503, "end after headers", "end after start", "drop after start"] as const;
@@ -449,7 +542,7 @@ describe("an answer cut after some text", { timeout: 60_000 }, () => {
   });
   it("the next message of a session goes out with the part that was kept", async () => {
     const chat = world("openrouter", ["drop after text", "whole"]);
-    await chat.line([], ["hello\n", "continue\n", "/exit\n"]);
+    await chat.line([], ["hello\n", "continue\n", "/exit\n"], true);
     expect(chat.sent()).toBe(2);
     expect(chat.lastBody()).toContain(PART);
   });
