@@ -1116,18 +1116,19 @@ function classifyArtifact(artifact: string): ArtifactOutcome {
       reason: EMPTY_ARTIFACT_REASON,
     };
   }
+  // Both failures read `<marker>:<subtask>:<member>:<message>`; the message is the only place that says why.
+  const message = artifact.split(":").slice(3).join(":").trim();
   if (artifact.startsWith("executor-error:")) {
     return {
       kind: "executor_error",
       ok: false,
       state: "failed",
-      reason: "worker executor failed before producing a usable artifact",
+      reason: message.length > 0 ? `worker executor failed: ${message}` : "worker executor failed before producing a usable artifact",
     };
   }
   if (artifact.startsWith("worker-error:")) {
     // The member's model call (runAgent) THREW — previously swallowed into an opaque echo-artifact, so the tree
-    // showed a bare ✗ with no cause. Surface the REAL reason (format `worker-error:<subtask>:<member>:<message>`).
-    const message = artifact.split(":").slice(3).join(":").trim();
+    // showed a bare ✗ with no cause. Surface the REAL reason.
     return {
       kind: "worker_error",
       ok: false,
@@ -6949,6 +6950,8 @@ export async function runSociety(
         }
       }
     }
+    for (const { assignee, artifact } of earlierAnswers(continued?.earlier, progressLedger.perSubtask))
+      contributions.push({ agentId: assignee, value: artifact, confidence: 0 });
   };
   collectContributions();
   let fusedArtifact = weightedFusion(contributions);
@@ -6985,16 +6988,18 @@ export async function runSociety(
   // owned no subtask. When every member wrote a part the record says the check was not independent.
   const memberIdsInOrder = [...new Set(society.members.map((member) => member.endpoint.id))];
   const assigneeOf = (subtaskId: string): string | undefined => progressLedger.perSubtask.get(subtaskId)?.assignee;
+  const writersBut = (subtaskId: string | undefined): Set<string> =>
+    new Set([...progressLedger.perSubtask].flatMap(([id, progress]) => (id === subtaskId ? [] : [progress.assignee])));
   const integratorRecord: SocietyIntegratorRecord | undefined = maxConcurrentSubtasks > 1 && integratingSubtaskId !== undefined
     ? societyIntegratorRecord(
       assigneeOf(integratingSubtaskId) ?? ownerMap.get(integratingSubtaskId) ?? "unknown",
-      new Set(subtasks.filter((subtask) => subtask.id !== integratingSubtaskId).flatMap((subtask) => assigneeOf(subtask.id) ?? [])),
+      writersBut(integratingSubtaskId),
       memberIdsInOrder,
       integratingSubtaskId,
     )
     : options.integrate !== undefined
       ? ((): SocietyIntegratorRecord => {
-        const writers = new Set(subtasks.flatMap((subtask) => assigneeOf(subtask.id) ?? []));
+        const writers = writersBut(undefined);
         return societyIntegratorRecord(memberIdsInOrder.find((memberId) => !writers.has(memberId)) ?? memberIdsInOrder[0] ?? "unknown",
           writers, memberIdsInOrder);
       })()
@@ -7054,7 +7059,7 @@ export async function runSociety(
     integratorChecksRun = 0;
     integratorVerified = false;
     const endIntegration = timing.start("integrator", { partId: "(integrate)", memberId: integratorRecord?.memberId ?? memberIdsInOrder[0] ?? "unknown" });
-    const parts: SocietyIntegrationPart[] = subtasks.flatMap((subtask) => {
+    const parts: SocietyIntegrationPart[] = [...finishedParts(from), ...subtasks].flatMap((subtask) => {
       const progress = progressLedger.perSubtask.get(subtask.id);
       if (progress === undefined) return [];
       return [{
@@ -7105,7 +7110,7 @@ export async function runSociety(
     integrationRuns += 1;
     const inputOf = (stepSignal: AbortSignal): SocietyIntegrationInput => ({
       societyId,
-      goal,
+      goal: from?.goal ?? goal,
       successCriteria: [...(options.successCriteria ?? [])],
       parts,
       joinedArtifact: mergedArtifact,
@@ -7381,7 +7386,7 @@ export async function runSociety(
 
   const finalAnswer = composeSocietyFinalAnswer({
     body: answerBody,
-    totalParts: subtasks.length,
+    totalParts: progressLedger.perSubtask.size,
     unfinished: unfinishedSubtasks,
     conflicts: openConflicts,
     merges: reportedMerges,
@@ -7642,7 +7647,14 @@ export async function runSociety(
   }
   endExecution(result.status === "completed" ? "success" : "failure");
   if (result.status === "partial" && !planSubstituted) {
-    keepSocietyContinuation(result, { societyId, goal, roles: formation.roles, subtasks, parts: progressLedger.perSubtask, from,
+    // A done part is still open when its change to the work directory was left out, or the completion check named it.
+    const notAccepted = new Map<string, string>();
+    for (const conflict of openConflicts)
+      for (const member of conflict.members) notAccepted.set(member.subtaskId, `its change to ${conflict.path} was not merged: another change to it came at the same time`);
+    for (const merge of reportedMerges)
+      if (societyMergeLeftWorkOut(merge)) notAccepted.set(merge.subtaskId, `its change was not merged: ${merge.notMerged ?? merge.failed?.map((failure) => `${failure.path}: ${failure.reason}`).join("; ")}`);
+    for (const id of completionCheckRecord?.failedSubtaskIds ?? []) notAccepted.set(id, completionCheckRecord?.reason ?? "the completion check did not pass");
+    keepSocietyContinuation(result, { societyId, goal, roles: formation.roles, subtasks, parts: progressLedger.perSubtask, notAccepted, fixedPlan: decompositionIsFixed, isFailure: isSocietyFailureArtifact, from, earlier: continued?.earlier,
       ...(options.childHandoffs !== undefined ? { childHandoffs: options.childHandoffs } : {}) });
   }
   return result;
@@ -8929,6 +8941,8 @@ export interface SocietyRunResult {
 import {
   continuationGoal,
   continuedParts,
+  earlierAnswers,
+  finishedParts,
   keepSocietyContinuation,
   replanGoal,
   SOCIETY_CONTINUATION,

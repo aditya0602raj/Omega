@@ -1,7 +1,15 @@
+import { writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { modelProviderHttpError } from "./model-provider-http-error.js";
 import { createCapabilityScorerProvider } from "./society-default-bidder.js";
-import type { SocietyWorkerExecutorContext } from "./society-runtime.js";
+import type {
+  SocietyIntegrationInput,
+  SocietyRuntimeOptions,
+  SocietyWorkerExecutorContext,
+} from "./society-runtime.js";
 import { runSocietyTree, type Charter, type SocietyTreeResult } from "./society-tree.js";
 import type { ModelProvider } from "./types.js";
 
@@ -34,11 +42,17 @@ interface Ran {
   readonly joins: readonly (readonly string[])[];
 }
 
+interface RunSettings {
+  readonly again?: readonly ReturnType<typeof part>[];
+  readonly depth?: number;
+  readonly options?: Partial<SocietyRuntimeOptions>;
+}
+
 /** One tree run. `member` gives a part's answer; it gets how often the part ran before. */
 async function run(
   plan: readonly ReturnType<typeof part>[],
-  member: (id: string, before: number) => string,
-  { again = [], depth = 2 }: { again?: readonly ReturnType<typeof part>[]; depth?: number } = {},
+  member: (id: string, before: number, directory?: string) => string,
+  { again = [], depth = 2, options = {} }: RunSettings = {},
 ): Promise<Ran> {
   const runs: string[] = [];
   const plans: string[] = [];
@@ -62,7 +76,7 @@ async function run(
     runs.push(input.subtaskId);
     if (input.context.dependencyHandoffs.length > 0)
       joins.push(input.context.dependencyHandoffs.map((handoff) => handoff.artifact ?? ""));
-    return member(input.subtaskId, before);
+    return member(input.subtaskId, before, input.context.workDirectory);
   };
   const charter: Charter = {
     goal: "Compare the topics",
@@ -79,6 +93,7 @@ async function run(
         decompositionProvider,
         workerExecutor,
         emergenceProvider: createCapabilityScorerProvider(),
+        ...options,
       },
     },
   );
@@ -182,6 +197,8 @@ describe("a society run that ends with parts open", () => {
       again: [part("smaller"), part("other")],
     });
     expect(plans).toHaveLength(2);
+    if (error !== undefined)
+      expect(plans[1]).toContain(`(what went wrong: worker executor failed: ${error.message})`);
     expect(runs.slice(10).sort()).toEqual(["again-other", "again-smaller"]);
     expect(result.rootResult.succeeded).toBe(true);
     expect(result.rootResult.mergedArtifact).toContain(answer("again-smaller"));
@@ -198,8 +215,158 @@ describe("a society run that ends with parts open", () => {
     expect(result.rootResult.succeeded).toBe(true);
   });
 
+  it.each([
+    [
+      "the integrating step failed",
+      () => {
+        let calls = 0;
+        return {
+          integrate: () => {
+            if ((calls += 1) === 1) throw new Error("no answer");
+            return "FINAL";
+          },
+        };
+      },
+    ],
+    [
+      "the completion check said no and named no part",
+      () => {
+        let calls = 0;
+        return { completionCheck: () => ({ passed: (calls += 1) > 1, reason: "too short" }) };
+      },
+    ],
+  ])("plans anew when all parts are done and %s", async (_name, options) => {
+    const { result, plans } = await run(flat, answer, { again: flat, options: options() });
+    expect(plans).toHaveLength(2);
+    expect(result.rootResult.succeeded).toBe(true);
+  });
+
+  it("plans only the part again that the completion check named", async () => {
+    const { result, runs, plans } = await run(flat, answer, {
+      again: [part("better")],
+      options: {
+        completionCheck: ({ answer: whole }) =>
+          whole.includes(answer("again-better"))
+            ? { passed: true }
+            : { passed: false, reason: "t3 has no source", failedSubtaskIds: ["t3"] },
+      },
+    });
+    expect(plans[1]).toContain("explain topic t3 (what went wrong: t3 has no source)");
+    expect(runs.slice(10)).toEqual(["t3", "again-better"]); // the check's own fix round, then the new part
+    expect(result.rootResult.succeeded).toBe(true);
+    expect(result.rootResult.mergedArtifact).toContain(answer("t1"));
+  });
+
+  it("does not keep a part as finished whose change was not merged", async () => {
+    const workDirectory = await mkdtemp(path.join(tmpdir(), "omega-continuation-"));
+    try {
+      const { result, runs, plans } = await run(
+        flat,
+        (id, before, directory) => {
+          if (id === "t2" && before === 0) throw new Error("fetch failed");
+          if (id === "t3" || id === "t4") writeFileSync(path.join(directory!, "same.txt"), id);
+          return answer(id);
+        },
+        {
+          again: [part("both")],
+          options: { workDirectory, memberWorkDirectories: true, maxConcurrentSubtasks: 10 },
+        },
+      );
+      expect(plans[1]).toContain("its change to same.txt was not merged");
+      expect(runs.slice(10).sort()).toEqual(["again-both", "t2"]);
+      expect(result.rootResult.succeeded).toBe(true);
+    } finally {
+      await rm(workDirectory, { recursive: true, force: true });
+    }
+  });
+
+  it("gives the integrating step every part with its answer, and the goal that was asked", async () => {
+    const read: SocietyIntegrationInput[] = [];
+    const { result, runs } = await run(flat, failing(["t2"], 1), {
+      options: {
+        integrate: (input) => {
+          read.push(input);
+          return `FINAL of ${input.parts.map(({ artifact }) => artifact).join(" ")}`;
+        },
+      },
+    });
+    expect(runs).toHaveLength(11);
+    expect(read).toHaveLength(2);
+    expect(read[1]!.goal).toBe("Compare the topics");
+    expect(read[1]!.parts.map(({ subtaskId }) => subtaskId).sort()).toEqual([...ids].sort());
+    const [helper] = [...result.rootResult.subResults.values()];
+    for (const id of ids) expect(helper!.runResult.finalAnswer).toContain(answer(id));
+  });
+
+  it("runs a part of a fixed plan again only as it is written", async () => {
+    const { runs, plans } = await run(flat, (id) => (id === "t3" ? "" : answer(id)), {
+      options: { decompositionAuthority: "fixed" },
+    });
+    expect(plans).toHaveLength(1);
+    expect(runs.slice(10)).toEqual(["t3"]);
+  });
+
+  it("does not run finished parts again when the planner answers with the whole plan", async () => {
+    const whole = [...flat.filter(({ id }) => id !== "t3"), part("new", ["t1"]), part("end", ids)];
+    const { result, runs, joins } = await run(joined, (id) => (id === "t3" ? "" : answer(id)), {
+      again: whole.map((one) => ({
+        ...one,
+        dependsOn: one.dependsOn.map((id) => (id === "t3" ? "new" : id)),
+      })),
+    });
+    expect(runs.slice(11)).toEqual(["again-new", "end"]);
+    expect([...joins.at(-1)!].sort()).toEqual(
+      [...ids.filter((id) => id !== "t3"), "again-new"].map(answer).sort(),
+    );
+    expect(result.rootResult.succeeded).toBe(true);
+  });
+
+  it.each([2, 4])(
+    "keeps an answer that is open again when no later one is finished, depth %i",
+    async (depth) => {
+      const plan = [part("t1"), part("t2"), part("end", ["t1"])];
+      const { result, runs } = await run(
+        plan,
+        (id) => {
+          if (id === "t1") return "";
+          if (id.startsWith("again-")) throw new Error("fetch failed");
+          return answer(id);
+        },
+        { again: [part("other")], depth },
+      );
+      expect(runs.filter((id) => id === "end")).toHaveLength(1);
+      expect(result.rootResult.succeeded).toBe(false);
+      const text = result.rootResult.mergedArtifact;
+      expect([timesIn(text, answer("t2")), timesIn(text, answer("end"))]).toEqual([1, 1]);
+      expect(text).toContain("(An earlier answer to end, kept because no later one was finished: ");
+    },
+  );
+
+  it("keeps the answer the completion check named when the new part fails, and drops it when that is done", async () => {
+    for (const works of [false, true]) {
+      const { result } = await run(
+        flat,
+        (id) => {
+          if (id === "again-better" && !works) throw new Error("fetch failed");
+          return answer(id);
+        },
+        {
+          again: [part("better")],
+          options: {
+            completionCheck: ({ answer: whole }) =>
+              whole.includes(answer("again-better"))
+                ? { passed: true }
+                : { passed: false, reason: "no source", failedSubtaskIds: ["t3"] },
+          },
+        },
+      );
+      expect(timesIn(result.rootResult.mergedArtifact, answer("t3"))).toBe(works ? 0 : 1);
+      expect(timesIn(result.rootResult.mergedArtifact, answer("t1"))).toBe(1);
+    }
+  });
+
   it("runs a joining part again that was given an answer which was not accepted", async () => {
-    const { runs, joins } = await run(
+    const { result, runs, joins } = await run(
       joined,
       (id, before) => (id === "t3" && before === 0 ? "" : answer(id)),
       {
@@ -208,5 +375,6 @@ describe("a society run that ends with parts open", () => {
     );
     expect(runs.filter((id) => id === "end")).toHaveLength(2);
     expect(joins.at(-1)).toContain(answer("again-x"));
+    expect(timesIn(result.rootResult.mergedArtifact, answer("end"))).toBe(1);
   });
 });
