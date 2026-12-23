@@ -564,7 +564,7 @@ import {
   isModelProviderOperationDeadlineError,
   isPostToolProviderContinuationError,
   runTurnWithRetry,
-} from "./turn-retry.js";
+} from "./turn-retry.js"; import { createFirstAnswerRetry } from "./first-answer-retry.js";
 import { createTransportRetryHud } from "./transport-retry-hud.js";
 // W3-08 — durable turns: vendor-brownout provider failover (live) + resume-from-checkpoint scaffold.
 import {
@@ -5571,22 +5571,22 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const generate = reasoningProvider.generate;
     reasoningProvider.generate = async (request) => {
       assertControllerHeldAdmission();
-      return heldAdmissionApply(generate, reasoningProvider, [request]);
-    };
+      const response = await heldAdmissionApply(generate, reasoningProvider, [request]); firstAnswer.answered(); return response;
+    }; const firstAnswer = createFirstAnswerRetry();
     const stream = reasoningProvider.stream;
     if (stream !== undefined) {
       reasoningProvider.stream = async function* (request): AsyncIterable<ModelStreamEvent> {
         assertControllerHeldAdmission();
-        yield* heldAdmissionApply(stream, reasoningProvider, [request]) as AsyncIterable<ModelStreamEvent>;
+        for await (const event of heldAdmissionApply(stream, reasoningProvider, [request]) as AsyncIterable<ModelStreamEvent>) { if (event.kind !== "model.stream.started") firstAnswer.answered(); yield event; }
       };
     }
     const retrying =
-      providerRetryMaxRetries === 0
+      providerRetryMaxRetries === 0 || !modelRetryEnabled((options.io.env ?? process.env).OMEGA_MODEL_RETRY, true)
         ? reasoningProvider
         : createRetryingModelProvider(
             reasoningProvider,
             {
-              ...providerTransportRetryPolicy, resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {},
+              ...providerTransportRetryPolicy, resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {}, isTransient: firstAnswer.isTransient,
               // A transport retry (a 429 backoff, a refused connection) used to be silent: the HUD showed
               // the same shimmer for the whole backoff. It is named ("↻ reconnecting …", never the
               // whole-turn "↻ retrying") and taken down when the backoff ends — foreground turn only.
