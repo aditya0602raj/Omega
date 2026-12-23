@@ -739,6 +739,21 @@ describe("sign-ins of other tools on the start screen", () => {
     expect(text(connected.lastFrame())).not.toContain("found on this machine"); // it would replace the connected one
   });
 
+  it("found while the screen is open go below, and an Enter meant for the old first row does not start with a new one", async () => {
+    const on = handlers();
+    const { stdin, lastFrame, rerender } = render(<OnboardingWizard theme={defaultTuiTheme} options={cold} {...on} foundLogins={[]} columns={100} />);
+    await readable();
+    rerender(<OnboardingWizard theme={defaultTuiTheme} options={warm} {...on} foundLogins={logins} columns={100} />);
+    expect(text(lastFrame())).toMatch(/▸ 1\. quick setup[^]*3\. use your ChatGPT sign-in/);
+    stdin.write("\r");
+    await readable();
+    expect(on.onQuickStart).not.toHaveBeenCalled();
+    stdin.write("\r");
+    await vi.waitFor(() => expect(on.onQuickStart).toHaveBeenCalledTimes(1));
+    expect(on.onStartWithLogin).not.toHaveBeenCalled();
+    expect(on.onLogin).not.toHaveBeenCalled();
+  });
+
   it("are not highlighted when the screen opens again", () => {
     const { lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={cold} {...handlers()} initialState={{ ...chooser, modeSel: 3 }} foundLogins={logins} columns={100} />);
     expect(text(lastFrame())).toContain("▸ 1. connect a model");

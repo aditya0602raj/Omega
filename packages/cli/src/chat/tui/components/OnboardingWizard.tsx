@@ -475,6 +475,11 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
   const asyncLocalDetected = nonLocalConfigured.length === 0 && !initialLocalConfiguredRef.current
     ? options.find((o) => o.configured && o.via === "local")
     : undefined;
+  // The first row may change while it is read: a login finished in another window makes it "quick setup".
+  const firstRowRef = useRef<{ readonly vendor: string | undefined; readonly known: boolean; readonly at: number }>({ vendor: undefined, known: false, at: 0 });
+  if (options.length > 0 && (!firstRowRef.current.known || firstRowRef.current.vendor !== chooseConfiguredOption?.vendor)) {
+    firstRowRef.current = { vendor: chooseConfiguredOption?.vendor, known: true, at: firstRowRef.current.known ? Date.now() : 0 };
+  }
   const loginRowsRef = useRef<readonly ReusableLoginVendor[]>([]);
   const loginRowsShownAtRef = useRef(new Map<ReusableLoginVendor, number>());
   loginRowsRef.current = foundLoginRows(loginRowsRef.current, onStartWithLogin !== undefined ? foundLogins : [], options);
@@ -508,6 +513,8 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
       : wizardAction(ch, key, early && pastedText !== undefined ? { ...current, typed: true } : current, options.length, connectors.length, providerConfigured, loginRowsRef.current);
     // A found sign-in is used only by an Enter pressed after its row was on screen long enough to be read.
     if (result.effect?.kind === "startWithLogin" && Date.now() - (loginRowsShownAtRef.current.get(result.effect.login) ?? Number.POSITIVE_INFINITY) < CONSENT_SHORTCUT_ARM_MS) return;
+    // The first row became another one just now, so this Enter was meant for the row before it.
+    if ((result.effect?.kind === "quickStart" || (currentMode === "choose" && result.effect?.kind === "login")) && Date.now() - firstRowRef.current.at < CONSENT_SHORTCUT_ARM_MS) return;
     const typedEnter = key.return && current.typed === true && current.pending === undefined;
     const command = typedEnter && current.strayLine?.trimStart().startsWith("/") === true && onCommand !== undefined;
     const next = result.effect?.kind === "stray"
