@@ -36,7 +36,7 @@ const PLACES: Record<
   "setup-command.ts": { made: 1, answers: "asks" },
   "society-run-command.ts": { made: 1, answers: "nobody" },
   "society/execution-verifier.ts": { made: 2, answers: "nobody" },
-  "society/member-copies-runtime.ts": { made: 3, answers: "asks" },
+  "society/member-copies-runtime.ts": { made: 1, answers: "asks" },
   "society/share-tools-sandbox.ts": { made: 1, answers: "off" },
   "subagent-env-policy.ts": { made: 2, answers: "off" },
   "web-command.ts": { made: 1, answers: "nobody" },

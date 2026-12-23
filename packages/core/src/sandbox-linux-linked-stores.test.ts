@@ -42,6 +42,7 @@ beforeEach(() => {
   delete process.env.OMEGA_HOME;
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   if (homeBefore === undefined) delete process.env.HOME;
   else process.env.HOME = homeBefore;
   if (omegaHomeBefore === undefined) delete process.env.OMEGA_HOME;
@@ -142,7 +143,6 @@ describe.runIf(LINUX)("what a link may not hide for good", () => {
     ..."/run/user /run/dbus /usr/lib /dev".split(" "),
     `/run/user/${process.getuid?.()}`,
     `/run/user/${process.getuid?.()}/gnupg`,
-    path.dirname(process.execPath),
   ])("%s, neither when a link leads there nor by a line in the list", async (target) => {
     unlink();
     symlinkSync(target, path.join(home, ".aws"));
@@ -164,26 +164,48 @@ describe.runIf(LINUX)("what a link may not hide for good", () => {
     await session({ homeDirectories: undefined });
     expect(existsSync(path.join(base, "omega/own/linked-credential-stores.jsonl"))).toBe(false);
   });
-  it("the program that Omega runs in", async () => {
+  it("a new place that holds a folder on PATH, also when PATH names it through a link", async () => {
     unlink();
-    const before = process.execPath;
-    try {
-      process.execPath = path.join(home, "tools/node");
-      mkdirSync(path.join(home, "tools"));
-      symlinkSync("tools", path.join(home, ".aws"));
-      await session();
-      expect(existsSync(list)).toBe(false);
-    } finally {
-      process.execPath = before;
-    }
+    mkdirSync(path.join(home, "tools/bin"), { recursive: true });
+    symlinkSync("tools/bin", path.join(home, "bin"));
+    symlinkSync("tools", path.join(home, ".aws"));
+    vi.stubEnv("PATH", `${path.join(home, "bin")}:relative::${path.join(home, "gone")}`);
+    await session();
+    expect(existsSync(list)).toBe(false);
   });
+  it("but PATH uncovers no place on the list, since a project may put folders on it", async () => {
+    await session();
+    unlink();
+    symlinkSync(kept, path.join(work, "bin"));
+    vi.stubEnv("PATH", `${path.join(work, "bin")}:${process.env.PATH}`);
+    expect((await session()).hidden).toContain(kept);
+  });
+  it.each(["tools", "tools/bin", "tools/bin/node"])(
+    "the node that sets up every command, not on PATH: a link to %s",
+    async (target) => {
+      unlink();
+      mkdirSync(path.join(home, "tools/bin"), { recursive: true });
+      writeFileSync(path.join(home, "tools/bin/node"), "");
+      symlinkSync(target, path.join(home, ".netrc"));
+      const before = process.execPath;
+      try {
+        process.execPath = path.join(home, "tools/bin/node");
+        await session();
+        expect(existsSync(list)).toBe(false);
+        rmSync(path.join(home, ".netrc"));
+        mkdirSync(path.dirname(list));
+        writeFileSync(list, `${JSON.stringify(path.join(home, target))}\n`);
+        expect((await session()).hidden).toEqual([path.join(home, ".omega")]);
+      } finally {
+        process.execPath = before;
+      }
+    },
+  );
   it("nor does a line in the list", async () => {
     mkdirSync(path.dirname(list));
     writeFileSync(
       list,
-      [work, home, base, "/", "/usr/bin", process.execPath]
-        .map((entry) => `${JSON.stringify(entry)}\n`)
-        .join(""),
+      [work, home, base, "/", "/usr/bin"].map((entry) => `${JSON.stringify(entry)}\n`).join(""),
     );
     unlink();
     const plan = await session();
@@ -209,6 +231,7 @@ describe.runIf(LINUX)("a list that cannot be used stops no command", () => {
       const found = linuxLinkedStores({
         homes: [home],
         stores: [],
+        nodeFolder: undefined,
         folder,
         root: work,
         remember: true,
@@ -286,6 +309,7 @@ describe.runIf(LINUX)("a list that cannot be used stops no command", () => {
     linuxLinkedStores({
       homes: [home],
       stores: [".aws"],
+      nodeFolder: undefined,
       folder: path.dirname(list),
       root: work,
       remember: true,

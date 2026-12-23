@@ -75,16 +75,19 @@ const write = (terminal: Terminal, data: string | Uint8Array): Promise<void> =>
 
 /** What the screens showed one after the other, each up to the question under it. */
 function read(screens: readonly string[][]): string {
-  let all = "";
+  let all = "",
+    trail = "";
   for (const screen of screens) {
-    const text = compact(screen.join(""));
-    const question = Math.max(text.lastIndexOf("--"), 0);
-    const before = text.endsWith("--")
-      ? text.slice(0, text.lastIndexOf("--", question - 1))
-      : text.slice(0, text.lastIndexOf("Install"));
-    // A screen can still hold rows of the one before it, and the question that was asked there.
-    const seen = before.slice(before.lastIndexOf(compact(READ_ON)) + 1);
-    all += seen.startsWith(compact(READ_ON).slice(1)) ? seen.slice(compact(READ_ON).length - 1) : before;
+    let text = compact(screen.join(""));
+    // The top of a screen can still hold the end of what stood on the one before it, the question asked there included.
+    let kept = Math.min(trail.length, text.length);
+    while (kept > 0 && !text.startsWith(trail.slice(-kept))) kept -= 1;
+    text = text.slice(kept);
+    trail += text;
+    all += text.slice(
+      0,
+      Math.max(text.endsWith("--") ? text.lastIndexOf("--", text.length - 3) : text.lastIndexOf("Install"), 0),
+    );
   }
   return all;
 }
@@ -244,7 +247,9 @@ const sizeName = ([columns, rows]: Size): string => `${columns}x${rows}`;
 
 /** The whole of each command and prompt command was on the screens, and the question is the last thing on them. */
 function expectRead(screens: readonly string[][], item: Case, where: string): void {
-  const shown = read(screens);
+  const all = read(screens);
+  // Rows of the text as it was read before the window changed can still stand above.
+  const shown = all.slice(Math.max(all.lastIndexOf("Formatter("), 0));
   for (const { name, args } of item.servers) {
     const command = args.map((arg) =>
       arg.replace(/[^\x20-\x7e]/gu, (c) => `<U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>`),
@@ -255,8 +260,7 @@ function expectRead(screens: readonly string[][], item: Case, where: string): vo
   }
   // Who made it stands under its name, on the screens the reader is taken through.
   expect(shown, `${item.name} at ${where}`).toContain("(acme.fmt@1.0.0)".replace("acme.fmt", item.id ?? "acme.fmt"));
-  expect(shown.indexOf("publisher:AcmeWorks"), `${item.name} at ${where}`).toBeGreaterThan(shown.indexOf("Formatter("));
-  expect(shown, `${item.name} at ${where}`).toContain("homepage:https://acme.example/fmt");
+  expect(shown, `${item.name} at ${where}`).toContain("publisher:AcmeWorkshomepage:https://acme.example/fmt");
   for (let i = 0; i < (item.prompts ?? 0); i += 1)
     expect(shown, `${item.name} at ${where}`).toContain(`:p${i}:does${i}`);
   expect(compact(screens.at(-1)!.join("")).endsWith(`@1.0.0?${ANSWER}`), where).toBe(true);
@@ -295,7 +299,8 @@ describe("omega plugins add in a pseudo-terminal", () => {
       [80, 40],
       [
         ["send", "y"],
-        ["resize", 80, 12],
+        // Large enough for all of the text, so that the next Enter answers the question itself.
+        ["resize", 90, 40],
         ["quiet", 0.8, 10],
         ["send", "\\r"],
         ["quiet", 0.8, 10],
@@ -350,7 +355,7 @@ describe("omega plugins add in a pseudo-terminal", () => {
         CASES[1]!,
         [80, 40],
         [
-          ["resize", 80, 12],
+          ["resize", 90, 40],
           ["sleep", ms / 1000],
           ["send", "y"],
           ["quiet", 0.8, 10],

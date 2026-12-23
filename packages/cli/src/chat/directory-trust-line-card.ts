@@ -130,9 +130,10 @@ const QUIET_INPUT_MS = 60;
 const QUIET_INPUT_LIMIT_MS = 1_000;
 /**
  * Drop what was typed before a question is on the screen: it cannot be an answer to it. Resolves `false` when Ctrl-C or
- * Ctrl-D was among it, which answers nothing.
+ * Ctrl-D was among it, which answers nothing. `keepRaw` leaves the terminal in raw mode for the question that follows at
+ * once: in line mode a Ctrl-D typed between the two would be lost, and a Ctrl-C would end the process without its last words.
  */
-export async function typedNothingToStop(input: NodeJS.ReadStream, quietMs: number = QUIET_INPUT_MS): Promise<boolean> {
+export async function typedNothingToStop(input: NodeJS.ReadStream, quietMs: number = QUIET_INPUT_MS, keepRaw = false): Promise<boolean> {
   if (input.isTTY !== true) return true;
   let stopped = false;
   await new Promise<void>((resolve) => {
@@ -148,7 +149,7 @@ export async function typedNothingToStop(input: NodeJS.ReadStream, quietMs: numb
       clearTimeout(limit);
       input.off("data", drop);
       input.pause();
-      input.setRawMode(false);
+      if (stopped || !keepRaw) input.setRawMode(false);
       resolve();
     }
     // Raw mode also hands over a line that has no Enter yet, which would otherwise be the start of the answer.
@@ -175,7 +176,7 @@ export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: strin
       }
     };
   }
-  return async (question) => options.freshOnly === true && !(await typedNothingToStop(process.stdin)) ? undefined : await new Promise<string | undefined>((resolve) => {
+  return async (question) => options.freshOnly === true && !(await typedNothingToStop(process.stdin, QUIET_INPUT_MS, true)) ? undefined : await new Promise<string | undefined>((resolve) => {
     const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
     let settled = false;
     const settle = (answer: string | undefined): void => {

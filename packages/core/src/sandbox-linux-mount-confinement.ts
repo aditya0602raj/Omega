@@ -1570,7 +1570,7 @@ const CANDIDATES = {
   stat: ["/usr/bin/stat", "/bin/stat"],
   id: ["/usr/bin/id", "/bin/id"]
 } as const;
-let cached: LinuxMountProbe | undefined;
+let cached: LinuxMountProbe | undefined, nodeFolder: string | undefined; // the folder the probe binds, which each command's setup needs too
 
 function firstExecutable(candidates: readonly string[]): string | undefined {
   return candidates.find((candidate) => {
@@ -1595,7 +1595,7 @@ export function probeLinuxMountConfinement(): LinuxMountProbe {
   }
   const tools = { ...found } as Required<LinuxMountTools>;
   const sandboxMountProbeCurrentNode = process.execPath;
-  const probePath = path.dirname(sandboxMountProbeCurrentNode);
+  const probePath = path.dirname(sandboxMountProbeCurrentNode); nodeFolder = probePath;
   const wrapped = linuxMountCommand(undefined, { readOnly: [probePath], hidden: [], skipped: [] }, tools, "/bin/true", [], { unshare: tools.unshare });
   const result = spawnSync(wrapped.command, [...wrapped.args], { encoding: "utf8", timeout: 5_000, env: { PATH: "/usr/bin:/bin" } });
   if (result.status === 0) return (cached = { ok: true, ...tools });
@@ -1969,7 +1969,8 @@ function linkedStoresOf(homes: readonly string[], input: LinkedStoresInput, reme
   const own = input.homeDirectories === undefined && Object.hasOwn(process.env, "OMEGA_HOME") ? process.env.OMEGA_HOME?.trim() : undefined;
   const folder = own !== undefined && own.length > 0 ? path.resolve(own) : absolute[0] === undefined ? undefined : path.join(absolute[0], ".omega");
   if (folder === undefined) return undefined;
-  return { folder, ...linuxLinkedStores({ homes: absolute, stores: LINUX_MOUNT_HOME_SECRET_PATHS, folder, root: input.root, remember }) };
+  probeLinuxMountConfinement(); // asked once in a process; it finds `nodeFolder`
+  return { folder, ...linuxLinkedStores({ homes: absolute, stores: LINUX_MOUNT_HOME_SECRET_PATHS, folder, nodeFolder, root: input.root, remember }) };
 }
 /**
  * Writes the credential stores that a link leads to now into the list, for later sessions. Called before every command, and before

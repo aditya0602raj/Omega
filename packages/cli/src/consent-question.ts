@@ -20,33 +20,38 @@ export async function askOnTerminal(
   write: (text: string) => void,
   output: NodeJS.WriteStream = process.stdout,
 ): Promise<boolean> {
-  for (;;) {
-    const { columns, rows } = output;
-    const resized = new AbortController();
-    const onResize = (): void => {
-      if (output.columns !== columns || output.rows !== rows) resized.abort();
-    };
-    output.on("resize", onResize);
-    let yes: boolean;
-    try {
-      yes = await askAfterReading({
-        text,
-        question: `${question}${known(columns) && known(rows) ? "" : ` ${CONSENT_SCROLL_UP}`}${CONSENT_ANSWERS}`,
-        screen: { rows: known(rows) ? rows : 24, columns: known(columns) ? columns : 80 },
-        write,
-        readAnswer: lineModeTrustAnswerReader({}, write, {
-          freshOnly: true,
-          signal: resized.signal,
-        }),
-      });
-    } finally {
-      output.off("resize", onResize);
+  try {
+    for (;;) {
+      const { columns, rows } = output;
+      const resized = new AbortController();
+      const onResize = (): void => {
+        if (output.columns !== columns || output.rows !== rows) resized.abort();
+      };
+      output.on("resize", onResize);
+      let yes: boolean;
+      try {
+        yes = await askAfterReading({
+          text,
+          question: `${question}${known(columns) && known(rows) ? "" : ` ${CONSENT_SCROLL_UP}`}${CONSENT_ANSWERS}`,
+          screen: { rows: known(rows) ? rows : 24, columns: known(columns) ? columns : 80 },
+          write,
+          readAnswer: lineModeTrustAnswerReader({}, write, {
+            freshOnly: true,
+            signal: resized.signal,
+          }),
+        });
+      } finally {
+        output.off("resize", onResize);
+      }
+      if (!resized.signal.aborted) return yes;
+      // What is typed while the size settles was typed at the old text; Ctrl-C and Ctrl-D still end the command.
+      for (let size = ""; size !== `${output.columns}x${output.rows}`; ) {
+        size = `${output.columns}x${output.rows}`;
+        if (!(await typedNothingToStop(process.stdin, RESIZE_SETTLES_MS, true))) return false;
+      }
     }
-    if (!resized.signal.aborted) return yes;
-    // What is typed while the size settles was typed at the old text; Ctrl-C and Ctrl-D still end the command.
-    for (let size = ""; size !== `${output.columns}x${output.rows}`; ) {
-      size = `${output.columns}x${output.rows}`;
-      if (!(await typedNothingToStop(process.stdin, RESIZE_SETTLES_MS))) return false;
-    }
+  } finally {
+    // Raw mode is kept from one reading to the next, so that no key falls between them.
+    if (process.stdin.isTTY === true) process.stdin.setRawMode(false);
   }
 }

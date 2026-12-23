@@ -30,6 +30,27 @@ export interface ChatAttachmentArguments {
   readonly attachments: readonly ChatAttachmentRef[];
 }
 
+/**
+ * The launch arguments with each `--flag=value` of a chat flag that takes a value as the two arguments `--flag value`,
+ * the form every reader of them knows. An empty value, and one that starts with `--`, stay as they are for
+ * `chatLaunchError` to refuse. What follows `--` is prompt text.
+ */
+export function separateFlagValues(args: readonly string[]): readonly string[] {
+  const end = args.indexOf("--");
+  const flags = end < 0 ? args : args.slice(0, end);
+  return [
+    ...flags.flatMap((token) => {
+      const equals = token.indexOf("=");
+      const flag = token.slice(0, Math.max(equals, 0));
+      const value = token.slice(equals + 1);
+      return chatLaunchFlagTakesValue(flag, CHAT_TUI_VALUE_FLAGS) && value !== "" && !value.startsWith("--")
+        ? [flag, value]
+        : [token];
+    }),
+    ...(end < 0 ? [] : args.slice(end)),
+  ];
+}
+
 /** Extract repeatable launch-level --image and --attach flags without changing their order. */
 export function chatAttachmentArguments(args: readonly string[]): ChatAttachmentArguments {
   const rest: string[] = [];

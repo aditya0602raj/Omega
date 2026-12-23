@@ -112,13 +112,13 @@ describe("the command a person approves", () => {
 });
 
 describe("a question under a long text", () => {
-  const ask = async (text: string, answers: (string | undefined)[], rows = 12) => {
+  const ask = async (text: string, answers: (string | undefined)[], rows = 12, columns = 40) => {
     let screen = "";
     const questions: { question: string; before: string }[] = [];
     const accepted = await askAfterReading({
       text,
       question: "Install? [y/N] ",
-      screen: { rows, columns: 40 },
+      screen: { rows, columns },
       write: (chunk) => void (screen += chunk),
       readAnswer: async (question) => {
         questions.push({ question, before: screen });
@@ -158,6 +158,21 @@ describe("a question under a long text", () => {
     const { questions, screen } = await ask(`${"x".repeat(1_000)}END\n`, ["", "", "y"]);
     expect(questions.length).toBeGreaterThan(2);
     expect(questions[0]!.before).not.toContain("END");
-    expect(screen.replaceAll("\n", "")).toBe(`${"x".repeat(1_000)}END`);
+    expect(screen.replaceAll("\n", "").replaceAll("\u21b3 ", "")).toBe(`${"x".repeat(1_000)}END`);
+  });
+
+  it.each([
+    [20, 4],
+    [30, 3],
+    [80, 1],
+  ])("is not asked in a window of %d by %d, which has no room for the text", async (columns, rows) => {
+    const { accepted, questions, screen } = await ask(long, ["", "y", "y"], rows, columns);
+    expect(accepted).toBe(false);
+    expect(questions).toEqual([]);
+    expect(screen).toMatch(
+      new RegExp(`^This window is too small .* at least \\d+ rows at ${columns} columns\\..*\\n$`, "u"),
+    );
+    const needed = Number(/at least (\d+) rows/u.exec(screen)![1]);
+    expect((await ask("one\n", ["y"], needed, columns)).accepted).toBe(true);
   });
 });

@@ -3,8 +3,9 @@ import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, singleTurnInput } from "./launch-args.js";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput } from "./launch-args.js";
+import { CHAT_TUI_BOOL_FLAGS, CHAT_TUI_VALUE_FLAGS, chatLaunchError, unknownChatTuiFlags } from "./tui-routing.js";
 
 describe("chatPromptArgument", () => {
   it("collects the positional tokens into one prompt and keeps the flags", () => {
@@ -49,6 +50,36 @@ describe("chatPromptArgument", () => {
       lines.push(line);
     }
     expect(lines).toEqual(["hello"]);
+  });
+});
+
+describe("separateFlagValues", () => {
+  it("gives every flag that takes a value the same two arguments in both forms", () => {
+    expect(CHAT_TUI_VALUE_FLAGS.length).toBeGreaterThan(50);
+    for (const flag of CHAT_TUI_VALUE_FLAGS) {
+      expect(separateFlagValues([`${flag}=a=b c`, "hi"]), flag).toEqual([flag, "a=b c", "hi"]);
+    }
+  });
+
+  it("leaves everything else as it was typed", () => {
+    for (const args of [
+      ["--model", "x", "hi"],
+      ["--modell=x"],
+      ["--=x", "=x", "a=b", "-m=x"],
+      ["--", "--model=x"],
+      ["--model=", "--model=--json"],
+      ...CHAT_TUI_BOOL_FLAGS.map((flag) => [`${flag}=true`]),
+    ]) {
+      expect(separateFlagValues(args), args.join(" ")).toEqual(args);
+    }
+    expect(unknownChatTuiFlags(separateFlagValues(["--modell=x"]))).toEqual(["--modell"]);
+  });
+
+  it("a value that is missing or reads as another flag is refused in both forms", () => {
+    for (const args of [["--model="], ["--model", ""], ["--model=--json"], ["--model", "--json"], ["--session= "]]) {
+      expect(chatLaunchError(separateFlagValues(args), {}), args.join(" ")).toMatchObject({ exitCode: 1 });
+    }
+    expect(chatLaunchError(separateFlagValues(["--image=--odd.png"]), {})).toBeUndefined();
   });
 });
 
@@ -105,6 +136,9 @@ const bin = path.resolve(here, "..", "..", "dist", "index.js");
 describe.skipIf(!existsSync(bin))("omega chat --json from a script (built CLI, no credentials)", () => {
   const scratch = mkdtempSync(path.join(os.tmpdir(), "omega-chat-json-"));
   afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+  // These tests only wait for a program to end, so the worker would stay silent until the last one is done.
+  // Vitest gives up on a worker that is silent for sixty seconds.
+  afterEach(() => new Promise<void>((resolve) => { setImmediate(resolve); }));
 
   const run = (args: string[], extraEnv: Record<string, string> = {}, input = ""): { status: number | null; stdout: string; stderr: string; home: string } => {
     const home = mkdtempSync(path.join(scratch, "home-"));
