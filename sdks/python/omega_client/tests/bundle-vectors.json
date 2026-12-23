@@ -83,42 +83,42 @@
     },
     "content": [
       [
-        "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----",
+        "-----BEGIN [A-Z0-9 ]{0,65536}PRIVATE KEY-----",
         "",
         "an embedded private key"
       ],
       [
-        "\\bsk-(?:ant-|proj-|live-|test-)[A-Za-z0-9_-]{16,}",
+        "\\bsk-(?:ant-|proj-|live-|test-)[A-Za-z0-9_-]{16,65536}",
         "",
         "an API key"
       ],
       [
-        "\\b(?:sk|rk)_live_[A-Za-z0-9]{16,}",
+        "\\b(?:sk|rk)_live_[A-Za-z0-9]{16,65536}",
         "",
         "a live API key"
       ],
       [
-        "\\bwhsec_[A-Za-z0-9_-]{16,}",
+        "\\bwhsec_[A-Za-z0-9_-]{16,65536}",
         "",
         "a webhook secret"
       ],
       [
-        "\\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,}",
+        "\\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,65536}",
         "",
         "a GitHub token"
       ],
       [
-        "\\bgithub_pat_[A-Za-z0-9_]{20,}",
+        "\\bgithub_pat_[A-Za-z0-9_]{20,65536}",
         "",
         "a GitHub personal access token"
       ],
       [
-        "\\bglpat-[A-Za-z0-9_-]{16,}",
+        "\\bglpat-[A-Za-z0-9_-]{16,65536}",
         "",
         "a GitLab token"
       ],
       [
-        "\\bhf_[A-Za-z0-9]{20,}",
+        "\\bhf_[A-Za-z0-9]{20,65536}",
         "",
         "a Hugging Face token"
       ],
@@ -133,7 +133,7 @@
         "a Google API key"
       ],
       [
-        "\\bxox[baprs]-[A-Za-z0-9-]{16,}",
+        "\\bxox[baprs]-[A-Za-z0-9-]{16,65536}",
         "",
         "a Slack token"
       ],
@@ -143,7 +143,7 @@
         "an npm token"
       ],
       [
-        "\\b(?:postgres(?:ql)?|rediss?|mongodb(?:\\+srv)?):\\/\\/[^/\\s:@]+:[^/\\s@]+@",
+        "\\b(?:postgres(?:ql)?|rediss?|mongodb(?:\\+srv)?):\\/\\/[^/\\s:@]{1,65536}:[^/\\s@]{1,65536}@",
         "i",
         "a connection URI with an embedded password"
       ]

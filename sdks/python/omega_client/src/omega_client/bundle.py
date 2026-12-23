@@ -136,19 +136,19 @@ _JS_DOT = "[^\\n\\r\\u2028\\u2029]"  # JS `.` without /s
 # The literal secret shapes a bundle refuses in a file's text, and the words the refusal names each by. The patterns and
 # flags are the JavaScript client's, character for character; the test compares the two tables.
 _CONTENT_RULES = (
-    (r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----", "", "an embedded private key"),
-    (r"\bsk-(?:ant-|proj-|live-|test-)[A-Za-z0-9_-]{16,}", "", "an API key"),
-    (r"\b(?:sk|rk)_live_[A-Za-z0-9]{16,}", "", "a live API key"),
-    (r"\bwhsec_[A-Za-z0-9_-]{16,}", "", "a webhook secret"),
-    (r"\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,}", "", "a GitHub token"),
-    (r"\bgithub_pat_[A-Za-z0-9_]{20,}", "", "a GitHub personal access token"),
-    (r"\bglpat-[A-Za-z0-9_-]{16,}", "", "a GitLab token"),
-    (r"\bhf_[A-Za-z0-9]{20,}", "", "a Hugging Face token"),
+    (r"-----BEGIN [A-Z0-9 ]{0,65536}PRIVATE KEY-----", "", "an embedded private key"),
+    (r"\bsk-(?:ant-|proj-|live-|test-)[A-Za-z0-9_-]{16,65536}", "", "an API key"),
+    (r"\b(?:sk|rk)_live_[A-Za-z0-9]{16,65536}", "", "a live API key"),
+    (r"\bwhsec_[A-Za-z0-9_-]{16,65536}", "", "a webhook secret"),
+    (r"\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,65536}", "", "a GitHub token"),
+    (r"\bgithub_pat_[A-Za-z0-9_]{20,65536}", "", "a GitHub personal access token"),
+    (r"\bglpat-[A-Za-z0-9_-]{16,65536}", "", "a GitLab token"),
+    (r"\bhf_[A-Za-z0-9]{20,65536}", "", "a Hugging Face token"),
     (r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", "", "an AWS access key id"),
     (r"\bAIza[0-9A-Za-z_-]{35}\b", "", "a Google API key"),
-    (r"\bxox[baprs]-[A-Za-z0-9-]{16,}", "", "a Slack token"),
+    (r"\bxox[baprs]-[A-Za-z0-9-]{16,65536}", "", "a Slack token"),
     (r"\bnpm_[A-Za-z0-9]{36}\b", "", "an npm token"),
-    (r"\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/[^/\s:@]+:[^/\s@]+@", "i",
+    (r"\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/[^/\s:@]{1,65536}:[^/\s@]{1,65536}@", "i",
      "a connection URI with an embedded password"),
 )
 # ASCII keeps \b and letter case as JS has them; JS \s also covers the Unicode spaces of _JS_SPACE.

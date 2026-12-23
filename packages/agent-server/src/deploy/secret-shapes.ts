@@ -1,22 +1,25 @@
 // The literal credential shapes a deploy refuses to ship: one concern. The bundle scan reads them in every project file,
 // and the build checks (build-config.ts) read them in the build commands and Dockerfile lines that reach the image.
 
-/** High-confidence literal secret shapes, each with the words a refusal names it by. */
+/**
+ * High-confidence literal secret shapes, each with the words a refusal names it by. Every repeat has an upper limit, so
+ * that a file with a very long run of characters can be checked.
+ */
 export const BUNDLE_CONTENT_SECRET_RULES: readonly (readonly [RegExp, string])[] = [
-  [/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/, "an embedded private key"],
-  [/\bsk-(?:ant-|proj-|live-|test-)[A-Za-z0-9_-]{16,}/, "an API key"],
-  [/\b(?:sk|rk)_live_[A-Za-z0-9]{16,}/, "a live API key"],
-  [/\bwhsec_[A-Za-z0-9_-]{16,}/, "a webhook secret"],
-  [/\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,}/, "a GitHub token"],
-  [/\bgithub_pat_[A-Za-z0-9_]{20,}/, "a GitHub personal access token"],
-  [/\bglpat-[A-Za-z0-9_-]{16,}/, "a GitLab token"],
-  [/\bhf_[A-Za-z0-9]{20,}/, "a Hugging Face token"],
+  [/-----BEGIN [A-Z0-9 ]{0,65536}PRIVATE KEY-----/, "an embedded private key"],
+  [/\bsk-(?:ant-|proj-|live-|test-)[A-Za-z0-9_-]{16,65536}/, "an API key"],
+  [/\b(?:sk|rk)_live_[A-Za-z0-9]{16,65536}/, "a live API key"],
+  [/\bwhsec_[A-Za-z0-9_-]{16,65536}/, "a webhook secret"],
+  [/\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,65536}/, "a GitHub token"],
+  [/\bgithub_pat_[A-Za-z0-9_]{20,65536}/, "a GitHub personal access token"],
+  [/\bglpat-[A-Za-z0-9_-]{16,65536}/, "a GitLab token"],
+  [/\bhf_[A-Za-z0-9]{20,65536}/, "a Hugging Face token"],
   [/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/, "an AWS access key id"],
   [/\bAIza[0-9A-Za-z_-]{35}\b/, "a Google API key"],
-  [/\bxox[baprs]-[A-Za-z0-9-]{16,}/, "a Slack token"],
+  [/\bxox[baprs]-[A-Za-z0-9-]{16,65536}/, "a Slack token"],
   [/\bnpm_[A-Za-z0-9]{36}\b/, "an npm token"],
   [
-    /\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/[^/\s:@]+:[^/\s@]+@/i,
+    /\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/[^/\s:@]{1,65536}:[^/\s@]{1,65536}@/i,
     "a connection URI with an embedded password",
   ],
 ];
