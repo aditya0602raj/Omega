@@ -282,7 +282,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   aimlapi: {
     label: "AI/ML API",
-    defaultModel: "google/gemma-3-4b-it",
+    defaultModel: "google/gemini-2.5-flash-lite",
     apiKeyEnv: "AIMLAPI_API_KEY",
     modelEnv: "OMEGA_AIMLAPI_MODEL",
     kind: "openai-compatible",
