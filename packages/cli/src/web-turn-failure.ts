@@ -15,7 +15,7 @@ import {
 } from "./model-network-error.js";
 import { ownField } from "./own-fields.js";
 
-/** What a failed turn tells the page, and the HTTP status it is answered with. */
+/** What a failed turn tells the page, and the HTTP status `POST /api/chat` answers it with. */
 export interface WebTurnFailure {
   readonly status: number;
   readonly message: string;
@@ -53,25 +53,23 @@ function providerReply(
 
 /**
  * Why a turn failed, in words the person at the page can act on: what the model endpoint did and which setting to
- * change. The status is this server's: an endpoint that failed is 502, 503 or 504, and never 401 or 403, which here
- * mean that the page is not logged in. An error that did not come from a model call keeps its own text, with 500.
+ * change. The status is always 500, whatever the endpoint answered: programs that call the route rely on it. An error
+ * that did not come from a model call keeps its own text.
  */
 export function webTurnFailure(
   error: unknown,
   { backend, env }: { readonly backend: string | undefined; readonly env: NodeJS.ProcessEnv },
 ): WebTurnFailure {
-  const failure = classify(error, backend, env);
   return {
-    status: failure.status,
-    message: cutForDisplay(maskCaughtErrorText(error, failure.message), FAILURE_LIMIT),
+    status: 500,
+    message: cutForDisplay(
+      maskCaughtErrorText(error, reasonFor(error, backend, env)),
+      FAILURE_LIMIT,
+    ),
   };
 }
 
-function classify(
-  error: unknown,
-  backend: string | undefined,
-  env: NodeJS.ProcessEnv,
-): WebTurnFailure {
+function reasonFor(error: unknown, backend: string | undefined, env: NodeJS.ProcessEnv): string {
   const text = error instanceof Error ? error.message : String(error);
   const chain = chainOf(error);
   const gateway = backend === "gateway";
@@ -94,60 +92,36 @@ function classify(
             .map((entry) => modelKeyRefusalSentence(entry, backend))
             .find((sentence) => sentence !== undefined);
       // A vendor whose key omega cannot name (a local server, a service account) gets its reason and no advice.
-      return { status: 502, message: refused ?? `${who} refused the request (${said}).` };
+      return refused ?? `${who} refused the request (${said}).`;
     }
     if (status === 402 || isQuotaError(reply.body)) {
-      return {
-        status: 502,
-        message: `${who} says the account has no credit or quota left (${said}). Add credit, or start omega web with another --backend.`,
-      };
+      return `${who} says the account has no credit or quota left (${said}). Add credit, or start omega web with another --backend.`;
     }
     if (status === 429)
-      return {
-        status: 429,
-        message: `${who} is limiting how often it answers (${said}). Wait a minute, then send the message again.`,
-      };
+      return `${who} is limiting how often it answers (${said}). Wait a minute, then send the message again.`;
     if (status === 404) {
       const check = gateway
         ? "Check that OMEGA_MODEL_BASE_URL is the address before /chat/completions, often ending in /v1, and that OMEGA_MODEL is a model it serves"
         : "Check the model id given with --model";
-      return {
-        status: 502,
-        message: `${who} did not find the address or the model (${said}). ${check}, ${again}.`,
-      };
+      return `${who} did not find the address or the model (${said}). ${check}, ${again}.`;
     }
     if (status === 503 || status === 529)
-      return {
-        status: 503,
-        message: `${who} is overloaded or down (${said}). Wait a minute, then send the message again.`,
-      };
+      return `${who} is overloaded or down (${said}). Wait a minute, then send the message again.`;
     if (status >= 500)
-      return {
-        status: 502,
-        message: `${who} failed while it answered (${said}). Send the message again; if it keeps failing, the fault is on its side.`,
-      };
-    return { status: 502, message: `${who} refused the request (${said}).` };
+      return `${who} failed while it answered (${said}). Send the message again; if it keeps failing, the fault is on its side.`;
+    return `${who} refused the request (${said}).`;
   }
   if (chain.some((entry) => isTlsCertificateVerificationError(entry))) {
-    return {
-      status: 502,
-      message: `The TLS certificate of ${gateway ? "the model endpoint" : who} could not be verified. Set NODE_EXTRA_CA_CERTS to the file with its CA certificate, ${again}.`,
-    };
+    return `The TLS certificate of ${gateway ? "the model endpoint" : who} could not be verified. Set NODE_EXTRA_CA_CERTS to the file with its CA certificate, ${again}.`;
   }
   const setting = gateway ? " OMEGA_MODEL_BASE_URL sets the endpoint." : "";
   const unreachable = modelNetworkErrorSentence(error, env);
-  if (unreachable !== undefined) return { status: 502, message: `${unreachable}${setting}` };
+  if (unreachable !== undefined) return `${unreachable}${setting}`;
   if (text.startsWith("fetch failed"))
-    return {
-      status: 502,
-      message: `Could not reach ${gateway ? "the model endpoint" : who}. Check its address and your network.${setting}`,
-    };
-  if (isStreamStallError(text)) return { status: 504, message: text };
+    return `Could not reach ${gateway ? "the model endpoint" : who}. Check its address and your network.${setting}`;
+  if (isStreamStallError(text)) return text;
   if (chain.some((entry) => isModelStreamInterruptedError(entry))) {
-    return {
-      status: 502,
-      message: `The connection to ${gateway ? "the model endpoint" : who} broke before the answer was complete. Send the message again.`,
-    };
+    return `The connection to ${gateway ? "the model endpoint" : who} broke before the answer was complete. Send the message again.`;
   }
-  return { status: 500, message: text };
+  return text;
 }

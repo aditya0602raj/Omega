@@ -195,25 +195,14 @@ The agent: `packages/cli/src/web-command.ts:138-150`; browser tools only with a 
 | Route | What it does |
 | --- | --- |
 | `GET /` | The chat page |
-| `POST /api/chat` | One turn: `{ message, sessionId?, image? }` in, `{ reply, verificationCaveat?, runId, usage?, recalled? }` out. `verificationCaveat` is set when the verifier could not confirm the answer. With no `sessionId` the turn joins the session `web`. An empty message or bad JSON gets `400`; a failed turn gets `{ error }` with the reason and what to change ([Failed turns](#failed-turns)) |
-| `POST /api/chat/stream` | The same turn as server-sent events: `{ delta }` frames, then `{ done: true, reply, verificationCaveat?, runId, usage?, recalled? }`, or `{ error }`. A turn that fails before its first text gets the status and JSON of `POST /api/chat` instead of a stream. A caveat also arrives as a last `{ delta }` before `done` |
-| `GET /api/traces` | `200 { traces }`: the last 100 turns, newest first, failed ones included. Each entry has `runId` (not on a failed turn), `sessionId`, `input`, `reply` (cut to 240 characters), `tools` (`[{ name, ok }]`), `at` (milliseconds since the epoch), and, when present, `error`, `totalTokens` and `contextRot` |
+| `POST /api/chat` | One turn: `{ message, sessionId?, image? }` in, `{ reply, verificationCaveat?, runId, usage?, recalled? }` out. `verificationCaveat` is set when the verifier could not confirm the answer. With no `sessionId` the turn joins the session `web`. An empty message or bad JSON gets `400`; a failed turn gets `500 { error }` with the reason and what to change; a turn cancelled by a stop gets `503 { error }` |
+| `POST /api/chat/stream` | The same turn as server-sent events: `{ delta }` frames, then `{ done: true, reply, verificationCaveat?, runId, usage?, recalled? }`, or `{ error }`. The status is `200` also when the turn fails, so read the frames. A caveat also arrives as a last `{ delta }` before `done` |
+| `GET /api/traces` | `200 { traces }`: the last 100 turns, newest first, failed ones included. Each entry has `runId` (for a failed turn, an id made for this list), `sessionId`, `input`, `reply` (cut to 240 characters), `tools` (`[{ name, ok }]`), `at` (milliseconds since the epoch), and, when present, `error`, `totalTokens` and `contextRot` |
 | `GET /api/tools`, `GET /api/posture` | The tools offered to the model, and the sandbox and approval rules |
 | `GET /api/memory` | `200 { memory, total }`: what the agent remembers, newest first. Each item has `id`, `scope`, `content` (cut to 280 characters), `tags`, `createdAt` and `provenance` (`null`, or `{ source, writerAgentId?, gateStatus? }`). A store failure gets `500 { error }` |
 | `/api/learning`, `/api/overview`, `/api/organs`, `/api/capabilities`, `/api/ship`, `/api/surface-parity`; `POST /api/eval` | The page's other views; `/api/eval` runs eval cases |
 
 `image` is a `data:` URL or an `http(s)` URL, sent to the model with the message.
-
-### Failed turns
-
-| Status | When |
-| --- | --- |
-| `429` | The model endpoint limits how often it answers |
-| `502` | The endpoint refused the key, the model or the request, answered with an error, cannot be reached, or broke off its answer |
-| `503` | The endpoint is overloaded, or the server is stopping and cancelled the turn |
-| `504` | The endpoint sent nothing for too long |
-| `500` | Any other failure, in its own words |
-| `401`, `403` | Never the endpoint: this server's own login |
 
 ### Eval
 

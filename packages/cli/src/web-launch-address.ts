@@ -64,6 +64,17 @@ export function writeLaunchToken(file: string, launchUrl: string): void {
 }
 
 /**
+ * Ignore SIGUSR2 until the returned function is called. A stopping server gives no new address, and without a handler
+ * the signal would end the process before the requests it still answers are done.
+ */
+export function ignoreNewAddressSignal(): () => void {
+  if (process.platform === "win32") return () => undefined;
+  const ignore = (): void => undefined;
+  process.on("SIGUSR2", ignore);
+  return () => void process.off("SIGUSR2", ignore);
+}
+
+/**
  * Let whoever runs `omega web` get a new address from it: Enter in its terminal, or SIGUSR2, prints one and writes its
  * token to the `--token-file`. Nothing a browser sends can ask for one.
  */

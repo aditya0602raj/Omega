@@ -257,6 +257,7 @@ describe("omega web on SIGTERM and SIGINT", () => {
             "  · stopping: the request being answered has up to 5 s to finish. Signal again to stop without waiting.\n",
           ),
       );
+      web.kill("SIGUSR2"); // asks for a new address, which a stopping server does not give; it must not end it either
       w.model.onCall = whole("CONFIRMED");
       whole("the whole answer")(w.calls[0]!.res, w.calls[0]!.streams);
       expect(await pending).toContain("the whole answer");
@@ -300,10 +301,10 @@ describe("omega web on SIGTERM and SIGINT", () => {
     const pending = web.post("/api/chat/stream", { message: "hello there" });
     await w.until("the model call", () => w.calls.length === 1);
     web.kill("SIGTERM");
-    // The text so far had not been checked yet, so it is not sent: the answer is a status, not a stream.
+    // The text so far had not been checked yet, so it is not sent: the stream has the reason only.
     const answer = await pending;
-    expect(answer.status).toBe(503);
-    expect(await answer.json()).toEqual({ error: CUT_OFF });
+    expect(answer.status).toBe(200);
+    expect(await answer.text()).toBe(`data: ${JSON.stringify({ error: CUT_OFF })}\n\n`);
     expect(await web.exit()).toEqual({ code: 0, signal: null });
     expect(web.output()).toContain(
       "  ✗ requests left without a full answer: 1 cut off\n\nomega web — stopped.\n",

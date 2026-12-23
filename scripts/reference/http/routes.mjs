@@ -8,7 +8,8 @@
  * file), the JSDoc summary of that handler, the status codes its `res.writeHead(<n>, ...)` calls use,
  * the JSON keys of its `res.end(JSON.stringify({...}))` bodies, and the request-body fields declared by
  * the `JSON.parse(body) as { ... }` assertion. A handler that calls `answerFailure(res, ...)` also has the statuses
- * named in {@link FAILURE_SOURCES}, each with an `error`. Nothing is guessed: a branch it cannot read is reported.
+ * named in {@link FAILURE_SOURCES}, each with an `error`; one that names a status in the call has that one instead of
+ * the status of a failed turn. Nothing is guessed: a branch it cannot read is reported.
  */
 import { cmp } from "../cli/shard-io.mjs";
 import { existsSync, readFileSync } from "node:fs";
@@ -16,17 +17,17 @@ import ts from "typescript";
 
 const SOURCE = "packages/cli/src/web-command.ts";
 
-/** Where the statuses `answerFailure` answers with are named, as `status: <n>`. */
-const FAILURE_SOURCES = ["packages/cli/src/web-turn-failure.ts", "packages/cli/src/web-turns.ts"];
+/** Where the statuses `answerFailure` answers with are named, as `status: <n>`: a failed turn, and a cancelled request. */
+const FAILURE_SOURCES = { turn: "packages/cli/src/web-turn-failure.ts", cancelled: "packages/cli/src/web-turns.ts" };
 /** Logged for a caller that already left; no response carries it. */
 const NEVER_SENT = "499";
 
 function failureStatuses(repoRoot) {
-  const found = FAILURE_SOURCES.map((file) => `${repoRoot}/${file}`)
-    .filter((file) => existsSync(file))
-    .flatMap((file) => [...readFileSync(file, "utf8").matchAll(/\bstatus: (\d{3})\b/g)].map((match) => match[1]));
-  return [...new Set(found)].filter((status) => status !== NEVER_SENT);
+  const read = (file) => (existsSync(`${repoRoot}/${file}`) ? statusesNamed(readFileSync(`${repoRoot}/${file}`, "utf8")) : []);
+  return { turn: read(FAILURE_SOURCES.turn), cancelled: read(FAILURE_SOURCES.cancelled) };
 }
+
+const statusesNamed = (code) => [...code.matchAll(/\bstatus: (\d{3})\b/g)].map((match) => match[1]).filter((status) => status !== NEVER_SENT);
 
 const text = (node, source) => node.getText(source);
 
@@ -64,7 +65,8 @@ function responsesIn(root, source, failures) {
     if (ts.isCallExpression(node)) {
       const callee = text(node.expression, source);
       if (callee === "answerFailure") {
-        for (const status of failures) {
+        const own = statusesNamed(node.arguments[1] ? text(node.arguments[1], source) : "");
+        for (const status of [...(own.length > 0 ? own : failures.turn), ...failures.cancelled]) {
           if (!statuses.has(status)) statuses.set(status, { contentType: "application/json", keys: new Map() });
           statuses.get(status).keys.set("error", false);
         }

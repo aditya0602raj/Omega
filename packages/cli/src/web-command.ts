@@ -46,7 +46,7 @@ import { inspectBeforeApproval } from "./chat/approval-gate.js";
 import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgentFromSpec } from "./web-agent-spec.js";
 import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
 import { webBindHost, webOrigin, webRequestUrl } from "./web-address.js";
-import { offerNewAddress, writeLaunchToken } from "./web-launch-address.js";
+import { ignoreNewAddressSignal, offerNewAddress, writeLaunchToken } from "./web-launch-address.js";
 import { webTurnFailure, type WebTurnFailure } from "./web-turn-failure.js";
 import { createServeSpeechProvider } from "./serve-speech-provider.js";
 import { createSecondSignal, tellGroup, type SecondSignal } from "./second-signal.js"; import { answerFailure, createWebTurns, WEB_STOP_TURN_MS, type WebTurns } from "./web-turns.js";
@@ -218,8 +218,8 @@ type WebFailureOf = (error: unknown, signal: AbortSignal) => WebTurnFailure;
 
 /** One entry in the server-side run/trace log (the Traces tab renders these, newest first). */
 interface RunLogEntry {
-  /** Absent for a turn that failed: the run returned no record of itself. */
-  readonly runId?: string;
+  /** The run's id. A turn that failed returned no record of its run, so its entry gets an id of its own. */
+  readonly runId: string;
   readonly sessionId: string;
   readonly input: string;
   readonly reply: string;
@@ -267,7 +267,7 @@ function pushRunLog(log: RunLogEntry[], entry: RunLogEntry): void {
 
 /** Log a turn that failed and return what to answer. */
 function failedTurn(log: RunLogEntry[], turn: { readonly sessionId: string; readonly input: string }, failure: WebTurnFailure): WebTurnFailure {
-  pushRunLog(log, { ...turn, reply: "", error: failure.message, tools: [], at: Date.now() });
+  pushRunLog(log, { runId: createId("run"), ...turn, reply: "", error: failure.message, tools: [], at: Date.now() });
   return failure;
 }
 
@@ -796,9 +796,9 @@ async function handleChatStream(
     res.end(JSON.stringify({ error: "empty message" }));
     return;
   }
+  // Always a 200 stream: a turn that fails, also before its first text, ends it with an `error` frame.
+  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
   const sse = (data: Record<string, unknown>): void => {
-    // The headers wait for the first frame, so a turn that fails before it is answered with a status of its own.
-    if (!res.headersSent) res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
     res.write(`data: ${JSON.stringify(data)}\n\n`);
   };
   const session = sessions.get(sessionId) ?? { history: [] };
@@ -859,9 +859,9 @@ async function handleChatStream(
       ...(output.memoriesRecalled !== undefined ? { recalled: output.memoriesRecalled.length } : {})
     });
   } catch (error) {
+    // Never a status here: a client that reads the `data:` lines would see neither `done` nor `error`.
     const failure = failedTurn(runLog, { sessionId, input: message }, failureOf(error, signal));
-    if (res.headersSent) sse({ error: failure.message });
-    else answerFailure(res, failure);
+    sse({ error: failure.message });
   } finally {
     res.end();
   }
@@ -1017,7 +1017,7 @@ function handleOrgans(
   app: ReturnType<typeof createOmega>,
   res: import("node:http").ServerResponse
 ): void {
-  const events: Array<{ runId: string | undefined; sessionId: string; at: number; kind: string; disposition: string; toolName: string; turn: number; detail: string }> = [];
+  const events: Array<{ runId: string; sessionId: string; at: number; kind: string; disposition: string; toolName: string; turn: number; detail: string }> = [];
   let runsWithRot = 0;
   for (const entry of runLog) {
     if (entry.contextRot === undefined || entry.contextRot.length === 0) {
@@ -1727,7 +1727,7 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
         const row = document.createElement("div"); row.className = "trace-row";
         const q = document.createElement("div"); q.className = "q"; q.textContent = webDisplayText("▸ " + r.input);
         const a = document.createElement("div"); a.className = "a"; if (r.error) appendIconText(a, "✗", "fail", " " + r.error); else a.textContent = webDisplayText(r.reply || "");
-        const bits = r.runId ? [r.runId] : ["failed"];
+        const bits = r.error ? ["failed", r.runId] : [r.runId];
         if (r.tools && r.tools.length) bits.push(r.tools.map(function(t){return t.name + (t.ok?"":"✗");}).join(","));
         if (r.totalTokens) bits.push(r.totalTokens + " tok");
         const m = document.createElement("div"); m.className = "meta"; m.textContent = webDisplayText("· " + bits.join(" · "));
@@ -1970,13 +1970,13 @@ export async function webCommand(args: readonly string[]): Promise<number> {
       second.stopping(); // before the handlers go: a signal between the two must not leave a command running
       process.off("SIGINT", stop);
       process.off("SIGTERM", stop);
-      address.close();
+      const heedAgain = ignoreNewAddressSignal(); address.close();
       const running = handle.runningRequests();
       if (running > 0) process.stderr.write(`  · stopping: ${running === 1 ? "the request being answered has" : `the ${String(running)} requests being answered have`} up to ${String(WEB_STOP_TURN_MS / 1000)} s to finish. Signal again to stop without waiting.\n`);
       void handle.close(WEB_STOP_TURN_MS, second.now).then((cutOff) => {
         if (cutOff > 0) process.stderr.write(`  ✗ requests left without a full answer: ${String(cutOff)} cut off\n`);
         process.stderr.write("\nomega web — stopped.\n");
-        second.stopped();
+        second.stopped(); heedAgain();
         resolve();
       });
     };
@@ -2088,7 +2088,7 @@ function webSessionGate(portOf: () => number) {
   const spent = (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse): true => {
     req.resume();
     res.writeHead(403, { "content-type": "application/json", "cache-control": "no-store" });
-    res.end(JSON.stringify({ error: "forbidden", reason: "this address was already used or has expired; press Enter in the terminal that runs omega web for a new one (with --token-file: send it SIGUSR2)" }));
+    res.end(JSON.stringify({ error: "forbidden", reason: "this address was already used or has expired; for a new one, press Enter in the terminal that runs omega web, or, if it was started with --token-file, send it SIGUSR2" }));
     return true;
   };
   return {
