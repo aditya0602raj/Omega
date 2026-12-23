@@ -319,7 +319,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   process.on("SIGINT", onSigint);
   let ran: RouteOutcome; let live = EMPTY_SOCIETY_TREE; const used = { inputTokens: 0, outputTokens: 0 }; // what Ctrl-C keeps: the tree so far and the usage
   try {
-    ran = await runRoute(route, goal, provider, { io, ...societyRunMemberTimeout(memberTimeout, maxSeconds), onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, ...(maxDepth !== undefined ? { maxDepth } : {}), maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(copies.width !== undefined ? { maxConcurrent: copies.width } : {}), ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io, ...(copiesDirectory?.directory !== undefined ? { copiesDirectory: copiesDirectory.directory } : {}) } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
+    ran = await runRoute(route, goal, provider, { io, ...societyRunMemberTimeout(memberTimeout, maxSeconds), ...(maxSeconds !== undefined ? { explicitMaxSeconds: maxSeconds } : {}), onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, ...(maxDepth !== undefined ? { maxDepth } : {}), maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(copies.width !== undefined ? { maxConcurrent: copies.width } : {}), ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io, ...(copiesDirectory?.directory !== undefined ? { copiesDirectory: copiesDirectory.directory } : {}) } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
   } catch (error) { if (!interrupted && json) return societyRunFailed(out, err, { route, goal, model: model.provider.id, usage: used }, error); if (!interrupted) throw error; ran = interruptedSocietyRun(live, { ...used }); } finally { // fixed and tree throw on Ctrl-C: report the finished members' work, exit 130
     process.off("SIGINT", onSigint);
   }
@@ -369,6 +369,8 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
 
 /** What every route is given: `--max-agents` (when set), the whole run's wall clock in milliseconds and its budget. */
 interface RouteLimits {
+  /** Set only when the caller passed --max-seconds; elastic keeps its published member timeout otherwise. */
+  readonly explicitMaxSeconds?: number;
   readonly maxAgents: number | undefined;
   readonly maxWallClockMs: number;
   /** The run's budget, when one is set. Its model calls are already counted (the provider is wrapped); on `fixed`
@@ -486,7 +488,7 @@ async function runRoute(
   route: SocietyRunRoute,
   goal: string,
   provider: ModelProvider,
-  { maxAgents, maxDepth, maxConcurrent, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies, signal, onUsage, io, perSubtaskMs }: RouteLimits,
+  { maxAgents, maxDepth, maxConcurrent, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies, signal, onUsage, io, perSubtaskMs, explicitMaxSeconds }: RouteLimits,
   onEvent: (event: SocietyEvent) => void
 ): Promise<RouteOutcome> {
   const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const treeAgents = maxAgents !== undefined || maxDepth !== undefined ? { budget: { ...(maxAgents !== undefined ? { maxAgents } : {}), ...(maxDepth !== undefined ? { maxDepth } : {}) } } : {}; const width = { ...(maxConcurrent !== undefined ? { maxConcurrentSubtasks: maxConcurrent } : {}), ...(perSubtaskMs !== undefined ? { perSubtaskMs } : {}) }; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider) : {}; // --member-copies: tool-capable members in their own copies, one card at the end
@@ -504,7 +506,7 @@ async function runRoute(
     // --max-concurrent-subtasks run at once; a spent budget starts no further member.
     const atOnce = maxConcurrent ?? societyRunConcurrency(maxAgents, env); const memberRunner = io !== undefined ? societyRunElasticMemberRunner(io, provider) : undefined; const goalNeedsWorkspace = io !== undefined && (await import("./society/member-output-check.js")).societyGoalNeedsWorkspace(goal, path.resolve(io.workspaceRoot ?? process.cwd())); // members read and search the workspace, as chat's; only on a goal that needs it is a member's "no access" read as unable
     const result = await runElasticSocietyChatTurn({ text: goal, provider, onEvent, minimumIndependentMembers: 1, splitByParts: true, goalNeedsWorkspace, ...(budget !== undefined ? { spend: { blockReason: () => budget.blockReason()?.replace(/^stopped at the /u, "") } } : {}), ...(memberRunner !== undefined ? { memberRunner } : {}),
-      deadlineMs: maxWallClockMs, ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { maxMembers: maxAgents } : {}), ...(atOnce !== undefined ? { maxConcurrent: atOnce } : {}) });
+      deadlineMs: maxWallClockMs, memberTimeoutMs: explicitMaxSeconds === undefined ? 60_000 : explicitMaxSeconds * 1000, ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { maxMembers: maxAgents } : {}), ...(atOnce !== undefined ? { maxConcurrent: atOnce } : {}) });
     return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false, ...(result.elasticPlan !== undefined ? { plan: societyRunPlan(result.elasticPlan), parts: result.elasticPlan.parts ?? [] } : {}) };
   }
   const [{ runSociety }, { createExecutionVerifier, extractRunnableBlock }, { createUsageCountingProvider }, { chatSandboxPolicy }] = await Promise.all([

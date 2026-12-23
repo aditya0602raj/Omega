@@ -25,6 +25,10 @@ Several functions share the society vocabulary. Pick by what should happen:
 
 For a fixed order of agents, use a [team](handoffs-and-teams.md); for an outside program as a worker, a [subagent](subagents.md).
 
+### Elastic member time
+
+`omega society run --route elastic` keeps each member's published 60-second limit when `--max-seconds` is absent. Passing `--max-seconds <n>` keeps the newer behavior: the whole run and each elastic member may use that limit. The run still has no fixed member-count ceiling; concurrency and the run budget bound the work.
+
 ## When to use
 
 - **The goal splits into parts a model can name:** a planner model writes the subtasks, and members run them in waves. See [The engine](#the-engine) and the [Research and review society](../../../examples/cookbook/47-research-review-society/README.md) recipe.

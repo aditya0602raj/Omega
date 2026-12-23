@@ -67,6 +67,8 @@ export interface ElasticChatTurnInput {
   readonly maxConcurrent?: number;
   /** Wall-clock budget for the fork–join loop in ms (default 120s). Bounds the re-decompose-on-empty retry. */
   readonly deadlineMs?: number;
+  /** Maximum time one elastic member may work. Defaults to the published 60 seconds. */
+  readonly memberTimeoutMs?: number;
   /** Execution-grounded verifier for final memory gating, shared with the fixed society path. */
   readonly verifyNode?: SocietyChatTurnInput["verifyNode"];
   /** Optional tool-capable member runner. When absent, members use the original text-only provider path. */
@@ -249,6 +251,29 @@ interface SolvedMember {
 }
 
 /** Solve ONE unit (text-only member, given the original question as context). Runs in parallel with siblings. */
+const DEFAULT_ELASTIC_MEMBER_TIMEOUT_MS = 60_000;
+
+async function withElasticMemberTimeout<T>(
+  parent: AbortSignal,
+  timeoutMs: number,
+  run: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  const abortFromParent = (): void => controller.abort(parent.reason ?? new Error("elastic society aborted"));
+  if (parent.aborted) {
+    abortFromParent();
+  } else {
+    parent.addEventListener("abort", abortFromParent, { once: true });
+  }
+  const timer = setTimeout(() => controller.abort(new Error(`elastic society member timed out after ${timeoutMs}ms`)), timeoutMs);
+  try {
+    return await run(controller.signal);
+  } finally {
+    clearTimeout(timer);
+    parent.removeEventListener("abort", abortFromParent);
+  }
+}
+
 async function solveMember(
   provider: ElasticChatTurnInput["provider"],
   question: string,
@@ -376,6 +401,10 @@ function retainedMemberOutputs(evidence: ElasticExecutionEvidence): MemberResult
 }
 
 export async function runElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> {
+  const memberTimeoutMs = input.memberTimeoutMs ?? DEFAULT_ELASTIC_MEMBER_TIMEOUT_MS;
+  if (!Number.isFinite(memberTimeoutMs) || memberTimeoutMs <= 0) {
+    throw new RangeError(`memberTimeoutMs must be a positive number, got ${String(memberTimeoutMs)}.`);
+  }
   const bound = createElasticExecutionBound(input.signal, input.deadlineMs ?? 120_000);
   // One ledger for every call of the turn: decomposer, members (provider or memberRunner), joiner, session budget.
   const provider = createSocietyUsageLedger(input.spend !== undefined ? { session: input.spend } : {}).provider(input.provider);
@@ -496,17 +525,17 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
       // The ledger counts this member's calls under its name, on either path (provider or memberRunner).
       const participant = ctx.round === 1 ? `member ${ctx.index + 1}` : `member ${ctx.index + 1} (round ${ctx.round})`;
       try {
-        const solved = await bound.run((signal) => solveMember(
+        const solved = await bound.run((signal) => withElasticMemberTimeout(signal, input.memberTimeoutMs ?? DEFAULT_ELASTIC_MEMBER_TIMEOUT_MS, (memberSignal) => solveMember(
           provider.ledger.providerFor(input.provider, participant, "member"),
           input.text,
           unit,
           input.history,
           priorKnowledge,
-          signal,
+          memberSignal,
           input.memberRunner !== undefined ? provider.ledger.elasticMemberRunner(input.memberRunner, participant) : undefined,
           input.splitByParts === true || ctx.index === 0 ? "primary" : "corroborator",
           ctx.index === 0, input.splitByParts === true,
-        ));
+        )));
         // Commit the finding before projecting transient UI events. Later rounds can supersede
         // the accepted candidate, but a stopped run must retain these earlier partial findings.
         const completed = { unit, output: solved.text };
