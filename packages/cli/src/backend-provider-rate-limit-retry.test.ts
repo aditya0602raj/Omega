@@ -312,8 +312,9 @@ describe("a 429 on an OpenAI-compatible --backend is sent again", { timeout: 60_
     expect(standIn.hits()).toBe(1);
   });
 
-  it("--max-retries 0 reaches the retry of a vendor only core routes, and of the gateway", async () => {
-    const { env } = await standInEnv("http://127.0.0.1:9/v1");
+  it("a vendor only core routes, and the gateway, keep one retry layer, and none sends again with --max-retries 0", async () => {
+    const standIn = await failingStandIn(refuse(503));
+    const { env } = await standInEnv(standIn.baseUrl);
     const routes = [
       {
         args: ["--backend", "cohere", "--model", "command-a"],
@@ -323,23 +324,23 @@ describe("a 429 on an OpenAI-compatible --backend is sent again", { timeout: 60_
         args: ["--backend", "gateway", "--model", "standin"],
         env: {
           ...env,
-          OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1",
+          OMEGA_MODEL_BASE_URL: standIn.baseUrl,
           OMEGA_MODEL_API_KEY: FAKE_OPENAI_KEY,
         },
       },
     ];
     for (const route of routes) {
-      for (const [retries, retrying] of [
-        [[], true],
-        [["--max-retries", "2"], true],
-        [["--max-retries", "0"], false],
-      ] as const) {
+      for (const retries of [[], ["--max-retries", "2"], ["--max-retries", "0"]]) {
         const resolved = await resolveBackendProvider([...route.args, ...retries], route.env);
         if (!resolved.ok) throw new Error(resolved.message);
         expect(
           isRetryingModelProvider(resolved.provider),
           [...route.args, ...retries].join(" "),
-        ).toBe(retrying);
+        ).toBe(true);
+        if (route.args[1] !== "gateway" || retries.length === 0) continue;
+        const before = standIn.hits();
+        await expect(ask(resolved.provider)).rejects.toThrow(/503/);
+        expect(standIn.hits() - before).toBe(Number(retries[1]) + 1);
       }
     }
   });

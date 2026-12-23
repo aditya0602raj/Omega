@@ -5838,9 +5838,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       };
     }
     const retrying =
-      providerRetryMaxRetries === 0
-        ? fresh
-        : createRetryingModelProvider(
+      // With `--max-retries 0` too: this layer then sends nothing again, and its errors are final to the
+      // runtime's own retry, which would send the request three more times.
+          createRetryingModelProvider(
             fresh,
             withRefusedRetry({
               ...providerTransportRetryPolicy, resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {}, ...(isBuiltInBedrockProvider(fresh) ? bedrockTurnRetry : {}),

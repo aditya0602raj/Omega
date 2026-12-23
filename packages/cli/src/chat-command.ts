@@ -227,7 +227,7 @@ import {
   type ChatSlashContext
 } from "./chat/slash-command-composition.js";
 import {
-  resolveMaxRetries, resolveRetryWindowMs,
+  resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs,
 } from "./chat/retry-policy.js";
 import {
   applyGovernedChatRsiTurn,
@@ -961,9 +961,9 @@ async function runChatCommand(
     onCall: (call, pricing) => hardBudget?.recordCall(call, pricing),
     onUnowned: (call) => countUnownedCall?.(call), onLeaf: sendOnceAfterText,
   });
-  const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
+  const turnResends = createTurnResends((request) => request.agent.id === agent.spec.id); const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
     lineInnerProvider = nextProvider;
-    return createChatReasoningEffortProvider(modelCalls.wrapProvider(nextProvider), {
+    return createChatReasoningEffortProvider(withLineModelRetry(modelCalls.wrapProvider(nextProvider), resolveExplicitMaxRetries(cfgArgs), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}) }), {
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,
@@ -2941,7 +2941,7 @@ async function runChatCommand(
         turnRich,
         turnLiveStream,
         verboseTools: operatorState.verboseMode,
-        maxRetries,
+        maxRetries, resends: turnResends,
         retryWindowMs,
         sleep,
       });
@@ -3939,4 +3939,4 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
   return { ...output, usage: usage as NonNullable<RunOutput["usage"]> };
 }
 // Imported last (hoisted) so the lines above keep their numbers.
-import { sendOnceAfterText } from "./chat/chat-model-retry.js";
+import { createTurnResends, sendOnceAfterText, withLineModelRetry } from "./chat/chat-model-retry.js";

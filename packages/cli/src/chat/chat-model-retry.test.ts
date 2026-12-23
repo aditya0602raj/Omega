@@ -8,8 +8,16 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { encodeAwsEventStreamMessage, hardenIntrinsics, InMemoryMemoryStore } from "@omega/core";
+import {
+  encodeAwsEventStreamMessage,
+  hardenIntrinsics,
+  InMemoryMemoryStore,
+  InMemoryTraceSink,
+  OmegaRuntime,
+  ProviderRegistry,
+} from "@omega/core";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { resolveBackendProvider } from "../backend-provider.js";
 import { chatCommand } from "../chat-command.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiEventHandlers } from "./tui/types.js";
@@ -187,12 +195,24 @@ function world(name: VendorName, replies: readonly Reply[]) {
     return respond(vendor, replies[Math.min(sent, replies.length) - 1]!, init.signal);
   }) as typeof fetch;
   vi.stubGlobal("fetch", fetchStub);
-  const line = async (args: readonly string[]) => {
+  /** Line mode: a one-shot run, or a session that reads `typed`. */
+  const line = async (args: readonly string[], typed?: readonly string[]) => {
     let out = "";
+    async function* stdin() {
+      yield* typed ?? [];
+    }
     const code = await chatCommand(
-      ["hello", ...vendor.args, ...args, "--no-tui", "--no-onboarding", "--lean"],
+      [
+        ...(typed === undefined ? ["hello"] : []),
+        ...vendor.args,
+        ...args,
+        "--no-tui",
+        "--no-onboarding",
+        "--lean",
+      ],
       {
         stdout: { write: (text: string) => ((out += text), true) },
+        ...(typed !== undefined ? { stdin: stdin() } : {}),
         isTty: false,
         workspace,
         fetch: fetchStub,
@@ -231,7 +251,22 @@ function world(name: VendorName, replies: readonly Reply[]) {
     await vi.waitFor(() => expect(busy).toBe(false), { timeout: 40_000 });
     return { code: 0, out: messages.join("\n") };
   };
-  return { line, fullScreen, sent: () => sent };
+  /** One run of an agent on the provider `omega run` and the other commands with `--backend` resolve. */
+  const command = async (args: readonly string[]) => {
+    for (const [name, value] of Object.entries(env))
+      if (value !== undefined) vi.stubEnv(name, value);
+    const resolved = await resolveBackendProvider([...vendor.args, ...args], env);
+    if (!resolved.ok) throw new Error(resolved.message);
+    const { provider } = resolved;
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      memory: new InMemoryMemoryStore(),
+      trace: new InMemoryTraceSink(),
+    });
+    const agent = { id: "one-run", name: "One run", instructions: "Answer.", model: provider.id };
+    return await runtime.run(agent, { input: "hello" });
+  };
+  return { line, fullScreen, command, sent: () => sent };
 }
 const LINE_SURFACES = {
   "line mode": (chat: ReturnType<typeof world>, args: readonly string[]) => chat.line(args),
@@ -254,4 +289,56 @@ describe("line mode and --json, once text was printed", { timeout: 60_000 }, () 
             if (surface === "line mode") expect(times(out, PART)).toBe(1);
           }
         });
+});
+
+const BEFORE_TEXT = [503, "end after headers", "end after start", "drop after start"] as const;
+describe("--max-retries is the most one request is sent again", { timeout: 60_000 }, () => {
+  for (const vendor of VENDOR_NAMES)
+    for (const [surface, ask] of Object.entries(LINE_SURFACES))
+      for (const reply of [500, ...BEFORE_TEXT] as const)
+        it(`${vendor}, ${surface}: ${reply}`, async () => {
+          for (const retries of [0, 1, 2]) {
+            const chat = world(vendor, [reply]);
+            const { code } = await ask(chat, ["--max-retries", String(retries)]);
+            expect(chat.sent(), `--max-retries ${retries}`).toBe(retries + 1);
+            expect(code).toBe(1);
+          }
+          const unset = world(vendor, [reply, reply, reply, "whole"]);
+          expect((await ask(unset, [])).out).toContain(WHOLE);
+          expect(unset.sent()).toBe(4);
+        });
+  for (const vendor of VENDOR_NAMES)
+    for (const reply of [500, ...BEFORE_TEXT] as const)
+      it(`${vendor}, full screen: ${reply} is sent once with 0`, async () => {
+        const chat = world(vendor, [reply, "whole"]);
+        await chat.fullScreen(["--max-retries", "0"]);
+        expect(chat.sent()).toBe(1);
+      });
+  for (const vendor of VENDOR_NAMES)
+    for (const reply of [500, ...BEFORE_TEXT] as const)
+      it(`${vendor}, a command with --backend: ${reply} is sent once with 0`, async () => {
+        const chat = world(vendor, [reply, "whole"]);
+        await expect(chat.command(["--max-retries", "0"])).rejects.toThrow();
+        expect(chat.sent()).toBe(1);
+      });
+  it("line mode shows each wait and says how often the request was sent", async () => {
+    const recovering = await world("openrouter", [500, 503, "whole"]).line([]);
+    expect(recovering.out).toMatch(/↻ transient error \(.*500.*\); retrying 1\/3…/u);
+    expect(recovering.out).toMatch(/↻ transient error \(.*503.*\); retrying 2\/3…/u);
+    expect(recovering.out).toContain("recovered after 2 retries");
+    const failing = await world("openrouter", [500]).line(["--max-retries", "1"], ["hello"]);
+    expect(failing.out).toContain("retry budget exhausted after 2/2 attempts");
+  });
+  it("--json --events writes one run.retry record for each resend", async () => {
+    const { out } = await world("openrouter", [500, 503, "whole"]).line(["--json", "--events"]);
+    const records = out
+      .trim()
+      .split("\n")
+      .map((row) => JSON.parse(row) as { type: string; attempt?: number });
+    expect(records.filter((row) => row.type === "run.retry").map((row) => row.attempt)).toEqual([
+      2, 3,
+    ]);
+    expect(records.filter((row) => row.type === "run.started")).toHaveLength(1);
+    expect(records.at(-1)).toMatchObject({ type: "run.finished", status: "completed" });
+  });
 });

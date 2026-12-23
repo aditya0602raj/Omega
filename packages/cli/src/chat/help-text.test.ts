@@ -191,7 +191,7 @@ describe("chat help covers every accepted flag", () => {
   it("states the real --max-retries default, the core transport default", () => {
     expect(DEFAULT_CHAT_MAX_RETRIES).toBe(3);
     const flat = chatHelpText().replace(/\n\s+/gu, " ");
-    expect(flat).toContain(`Default ${DEFAULT_CHAT_MAX_RETRIES}; 0 turns retries off.`);
+    expect(flat).toContain(`Default ${DEFAULT_CHAT_MAX_RETRIES}, or 6 through the gateway; 0 turns retries off.`);
     expect(flat).not.toContain("Default 2;");
   });
 });

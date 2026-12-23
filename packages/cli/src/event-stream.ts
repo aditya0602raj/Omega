@@ -180,6 +180,8 @@ export function createEventStream(write: (line: string) => void, options: { appr
       close(); canBindRoot = true; outputTruncation = undefined;
       if (attempt > 1) { ensureStarted(); emit("run.retry", { attempt }); }
     },
+    /** A request sent again inside the run that is going on: the same record as a new attempt, without a new run. */
+    retried(attempt: number): void { if (!finished) { ensureStarted(); emit("run.retry", { attempt }); } },
     trace(event: TraceEvent): void {
       if (finished) return;
       if (event.kind === "run.started" && root === undefined && canBindRoot) {
