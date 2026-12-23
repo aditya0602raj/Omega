@@ -72,6 +72,8 @@ describe("a line with a variable that decides what starts", () => {
     "HOME=x git status",
     "export PATH=.:$PATH; git status",
     "export PATH=.:$PATH; npm test && git status",
+    "export PATH=.:$PATH; npm test",
+    "PATH=.:$PATH npm test",
   ])("is asked about in chat and refused in web: %s", async (command) => {
     expect(await decide(call("shell", { command }))).toEqual({ chat: false, asked: 1, web: false });
   });

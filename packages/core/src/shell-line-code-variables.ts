@@ -1,7 +1,8 @@
 /**
  * shell-line-code-variables.ts — whether a line gives a program that looks harmless the power to start or load something the line
  * does not show: `PATH=./x:$PATH git status`, `HOME=x git log`. A program that runs the folder's own code anyway (`node`, `npm`,
- * `make`, `./x`) gains nothing by a variable, so it is not judged here.
+ * `make`, `./x`) gains nothing by such a variable. A folder of the project in front of `PATH` is different: there `npm` itself
+ * can be a file of the project, so every program is judged. `node_modules/.bin` is where a project keeps its installed tools.
  */
 import { regExpTest } from "./own-fields.js";
 import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
@@ -46,6 +47,12 @@ const STEERED = 2;
 const PYTHON = 4;
 /** A `PATH` whose other folders are the project's own, for every program: once the project's code ran with it, it gives nothing more. */
 const PROJECT_PATH = 8;
+/** A `PATH` that finds the project's own files first: any name may start one of them. */
+const ANY_NAME = 16;
+/** Names the shell answers itself, without looking in `PATH`. */
+const SHELL_BUILTIN =
+  /^(?:alias|bg|bind|break|builtin|caller|cd|command|compgen|complete|compopt|continue|declare|dirs|disown|echo|enable|eval|exec|exit|export|false|fc|fg|getopts|hash|help|history|jobs|kill|let|local|logout|mapfile|popd|printf|pushd|pwd|read|readarray|readonly|return|set|shift|shopt|source|suspend|test|times|trap|true|type|typeset|ulimit|umask|unalias|unset|wait)$/;
+const LOOKED_UP = /^[\w.+@-]*[\w+@-][\w.+@-]*$/;
 const REACHES: readonly (readonly [Reach, RegExp])[] = [
   [PLAIN, PLAIN_PROGRAM],
   [STEERED, STEERED_PROGRAM],
@@ -94,6 +101,19 @@ const PROJECT_PATHS = new RegExp(
   `^(?:${SYSTEM_FOLDER}|${KEPT_PATH}|${PROJECT_FOLDER})(?::(?:${SYSTEM_FOLDER}|${KEPT_PATH}|${PROJECT_FOLDER}))*$`,
 );
 const IN_PROJECT = new RegExp(`^${PROJECT_FOLDER}$`);
+/** A folder of a `PATH` below the one the line runs in; an empty one is that folder itself. */
+const PROJECT_ENTRY = new RegExp(`^(?:$|[^/~${KEPT_PATH}${UNKNOWN}])`);
+const INSTALLED_TOOLS = new RegExp(
+  `^(?:${FOLDER_NOW}/|\\./)?(?:(?!\\.\\.)[\\w@.-]+/)*node_modules/\\.bin/?$`,
+);
+/** Whether a `PATH` looks in a folder of the project before the ones it had. */
+function findsProjectFirst(value: string): boolean {
+  const entries = value.split(":");
+  const kept = entries.indexOf(KEPT_PATH);
+  return (kept < 0 ? entries : entries.slice(0, kept)).some(
+    (entry) => regExpTest(PROJECT_ENTRY, entry) && !regExpTest(INSTALLED_TOOLS, entry),
+  );
+}
 const SETS = /^([A-Za-z_]\w*)(?:\[[^\]]*\])?(\+?)=(.*)$/s;
 const EXEC_ACTION = /^-(?:exec|ok)(?:dir)?$/;
 /** `env -S TEXT`: `env` splits the text into words itself. */
@@ -109,9 +129,9 @@ function reachOf(name: string, value?: string): Reach {
   const isHarmless =
     value !== undefined && variable?.harmless !== undefined && regExpTest(variable.harmless, value);
   if (variable === undefined || isHarmless) return 0;
-  return name === "PATH" && value !== undefined && regExpTest(PROJECT_PATHS, value)
-    ? PROJECT_PATH
-    : variable.reach;
+  if (name !== "PATH") return variable.reach;
+  const any = value === undefined || findsProjectFirst(value) ? ANY_NAME : 0;
+  return any | (value !== undefined && regExpTest(PROJECT_PATHS, value) ? PROJECT_PATH : variable.reach);
 }
 
 /** How far a word reaches when it is a setting (`NAME=value`); undefined when it is none. */
@@ -283,6 +303,8 @@ function startsHiddenCode(words: readonly string[], given: Reach, depth: number)
     const name = programName(word);
     const wraps = Object.hasOwn(COMMAND_WRAPPERS, name);
     if (REACHES.some(([one, programs]) => (reach & one) !== 0 && regExpTest(programs, name)))
+      return true;
+    if ((reach & ANY_NAME) !== 0 && regExpTest(LOOKED_UP, word) && !regExpTest(SHELL_BUILTIN, word))
       return true;
     if (wraps && index === words.length - 1) return (reach & (PLAIN | PROJECT_PATH)) !== 0;
     if (name === "eval") return readsLine(words.slice(index + 1).join(" "), reach, depth + 1);
