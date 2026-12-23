@@ -35,7 +35,8 @@ const REMOTE_REQUEST: TuiApprovalRequest = {
 
 const ESC = "\u001b";
 
-const settleInkInput = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+/** An Enter that waited while the card was drawn answers nothing, so a person's Enter comes a moment later. */
+const settleInkInput = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 50));
 /** A real timer tick — Ink needs one to parse a multi-byte arrow sequence and commit the new highlight. */
 const settleKey = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 50));
 

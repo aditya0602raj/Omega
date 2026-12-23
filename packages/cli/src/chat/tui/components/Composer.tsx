@@ -4,7 +4,7 @@ import stringWidth from "string-width";
 import { HardwareCursor } from "./HardwareCursor.js";
 import { busyComposerHint } from "../busy-input-policy.js";
 import { slashQuestionHint } from "../../slash-question-channel.js";
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import type { WithTheme } from "../types.js";
 import {
   carriesPasteMarker,
@@ -67,6 +67,7 @@ import {
   type ChatCompletionListPathEntries,
   type ChatCompletionPathEntry
 } from "../../input-completion.js";
+import { MENTION_LIST_PAGE } from "../../mention-folder.js";
 import type { ChatInputCostPreview } from "../../input-cost-preview.js"; import { formatInputCostPreview } from "../../input-cost-text.js";
 import {
   collapsePaste,
@@ -551,6 +552,12 @@ export interface ComposerProps extends WithTheme {
   readonly onEscapeConsumed?: () => void;
   /** Return true when plain Ctrl-Z suspended the terminal; otherwise it undoes, as Ctrl-Shift-Z always does. */
   readonly onSuspend?: () => boolean;
+  /**
+   * Holds a function while the composer is on screen. App calls it at the start of each key: Ink runs the two key
+   * handlers in no fixed order, and a message whose Enter still waits for a folder must be gone before a shortcut of
+   * App (Ctrl-G, Ctrl-S) reads the draft.
+   */
+  readonly sendWaitingEnter?: RefObject<((input: string, key: Key) => void) | undefined>;
   /**
    * Asked before each key: does an earlier Esc still owe the draft a clear? App waits out the ⌥⏎
    * window before it clears, and the next key can come before that timer runs. True means App has just
@@ -1120,6 +1127,7 @@ export const Composer = memo(function Composer({
   onQuickHelp,
   onEscapeConsumed,
   onSuspend,
+  sendWaitingEnter,
   settleDueEscape,
   messageDraft,
   attachmentsEnabled = true,
@@ -1634,7 +1642,7 @@ export const Composer = memo(function Composer({
   const handleChunk = (input: string, key: InputKey, forcePaste = false, collapse = true, asTyped = false): void => {
     if (isHeld(() => latestHandleChunk.current(input, key, forcePaste, collapse, asTyped), input)) { return; }
     if (earlyEnter.current !== undefined) {
-      const behind = keyBehindEnter(input, key, forcePaste || isPrintable(input));
+      const behind = keyBehindEnter(input, key, forcePaste || isPrintable(input), vimEnabled && liveVim().mode === "insert");
       const enter = behind === "wait" ? undefined : takeEarlyEnter();
       if (behind === "send" && enter !== undefined) { handleChunk(enter.input, enter.key, false, true, true); }
     }
@@ -2488,6 +2496,19 @@ export const Composer = memo(function Composer({
     }
   });
 
+  useEffect(() => {
+    if (sendWaitingEnter === undefined) { return; }
+    sendWaitingEnter.current = (input, key) => {
+      if (key.eventType === "release" || decoder.current.isPasting()) { return; }
+      if (keyBehindEnter(input, key, false) !== "send") { return; }
+      // An Enter that waits a moment for the rest of a paste (`heldEnter`) is pressed by such a key as well.
+      pressHeldEnter.current();
+      const enter = takeEarlyEnter();
+      if (enter !== undefined) { handleChunk(enter.input, enter.key, false, true, true); }
+    };
+    return () => { sendWaitingEnter.current = undefined; };
+  });
+
   const cursorGlyph = cursorOn ? CURSOR_GLYPH : " ";
   const blockColor = busy ? theme.muted : theme.accent;
   const empty = value.length === 0;
@@ -2727,4 +2748,3 @@ function mergePathEntries(
   const known = new Set(first.map((entry) => entry.name));
   return [...first, ...found.filter((entry) => !known.has(entry.name))];
 }
-import { MENTION_LIST_PAGE } from "../../mention-folder.js";

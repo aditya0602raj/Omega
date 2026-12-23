@@ -416,7 +416,7 @@ Set `OMEGA_HOME` and the chat keeps `config.json`, `notify-settings.json`, `tui-
 
 A denied origin is refused even when it is also allowed. A malformed entry makes the browser tools unavailable for the session instead of widening the policy, and the startup note says why.
 
-The run record's surface attestation states the same policy: `unrestricted` when none is set, `allowlist` with its origins when only `browser.allowedOrigins` is set, and `restricted` when a deny list or the IP-literal block is set. A `restricted` record counts the allowed and denied origins (`allowedOriginCount` is null with no allow list) and says whether IP literals are blocked; it names no origin. An `allowlist` record, which is the case with an allow list and no deny list or IP-literal block, does name its origins, so adding one deny entry to an allow list makes the record say less about it. Every surface that attests, the full-screen terminal, line mode and each background task, states the policy object the session's browser tools were built with, so the record and the enforcement cannot differ.
+The run record's surface attestation states the same policy: `unrestricted` when none is set, `allowlist` with its origins when only `browser.allowedOrigins` is set, and `restricted` when a deny list or the IP-literal block is set. A `restricted` record counts the allowed and denied origins (`allowedOriginCount` is null with no allow list) and says whether IP literals are blocked; it names no origin. An `allowlist` record, which is the case with an allow list and no deny list or IP-literal block, does name its origins. Every surface that attests states the policy the session's browser tools were built with.
 
 Other commands that shape answers for the session:
 

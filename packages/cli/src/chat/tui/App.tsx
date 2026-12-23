@@ -5,7 +5,7 @@ import { resolveVendorArgument, unknownVendorMessage } from "../../connect/vendo
 import { parseAutoModelArgument } from "../auto-model-selector.js";
 import { offlineSlashRefusal } from "./backend-bridge.js";
 import { registerTuiExitEpilogue } from "./exit-epilogue.js";
-import { Box, Text, useApp, useInput, useStdin, useStdout, type DOMElement } from "ink";
+import { Box, Text, useApp, useInput, useStdin, useStdout, type DOMElement, type Key } from "ink";
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { detectReusableLogins as probeReusableLogins, reusableLoginOffer, type ReusableLoginVendor } from "../reusable-login.js";
 import { Branding } from "./components/Branding.js";
@@ -18,7 +18,10 @@ import { StreamingAssistant } from "./components/StreamingAssistant.js";
 import { createLiveStreamStore, type LiveStreamStore } from "./live-stream-store.js";
 import { TipsBar } from "./components/TipsBar.js";
 import { useLiveBlockBudget } from "./use-live-block-budget.js";
-import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, isUnambiguousEscape, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
+import { carriesPasteMarker, COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, isUnambiguousEscape, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
+import { asConsentKey } from "./terminal-input-guard.js";
+import { consentShortcutsArmed } from "./consent-gesture.js";
+import { usePromptClock } from "./components/use-shown-ms.js";
 import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js"; import { modelArgSource } from "./slash-arg-sources.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
@@ -3029,6 +3032,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const lastBusyEscAtRef = useRef(0);
   // I7 — mirrors the Composer's reverse-history-search state (a ref: read inside useInput without re-registering).
   const searchActiveRef = useRef(false);
+  const sendWaitingEnterRef = useRef<(input: string, key: Key) => void>(undefined);
 
   // Audit fix — idle Ctrl-C is a double press: the first arms + hints, only the second (within
   // IDLE_CTRL_C_EXIT_WINDOW_MS) exits. A stray keystroke must never kill the session.
@@ -3093,6 +3097,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (searchActiveRef.current) {
       return;
     }
+    sendWaitingEnterRef.current?.(_input, key);
     // Return after a lone Esc is Option/Alt+Enter — Composer inserts a newline. Do not clear the draft,
     // and do not stop the turn.
     if (key.return) {
@@ -3322,7 +3327,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // I3 — edit the draft in $EDITOR (idle only — suspending the TUI mid-turn would hide live output).
     const editorBinding = resolvedKeymap.get("editor");
     if (editorBinding !== undefined && bindingMatches(editorBinding, _input, key)) {
-      if (state.status.busy) {
+      if (state.status.busy || pendingTurnSubmitRef.current || controllerBusyRef.current) {
         // Suspending the TUI mid-turn would hide live output — but say so instead of ignoring the key.
         dispatch({ type: "system", text: "the editor opens once this turn finishes — Esc stops the turn now." });
         return;
@@ -3670,12 +3675,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     !pagerOpen &&
     !quickHelpOpen;
 
+  // `y` deletes stored keys, so it counts only as a key of its own, once the question could be read (consent rules 9 and 10).
+  const logoutClock = usePromptClock(logoutConfirmVisible ? `sign out ${pendingLogoutConfirm.summaryLabels.join(" ")}` : undefined);
+  const logoutPasting = useRef(false);
   useInput(
     (_input, key) => {
       if (!logoutConfirmVisible) return;
       const plan = pendingLogoutConfirm;
       if (plan === undefined) return;
+      if (carriesPasteMarker(_input)) logoutPasting.current = _input.lastIndexOf("[200~") > _input.lastIndexOf("[201~");
       if (_input === "y" || _input === "Y") {
+        const arm = { shownMs: logoutClock.shownMs(), strayText: logoutPasting.current, arrivalBarrier: false, keyHeld: logoutClock.keyHeld() };
+        if (asConsentKey(key).meta === true || !consentShortcutsArmed(arm)) return;
         setPendingLogoutConfirm(undefined);
         executeLogoutPlan(plan);
         return;
@@ -6895,7 +6906,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onHistorySearchActive={stableHistorySearchActive}
           onEscapeConsumed={stableEscapeConsumed}
           onSuspend={suspendToShell}
-          settleDueEscape={stableSettleDueEscape}
+          settleDueEscape={stableSettleDueEscape} sendWaitingEnter={sendWaitingEnterRef}
           {...(slashQuestion === undefined ? {
             history, commands: commandNames, commandEntries, unlistedCommandTokens,
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),

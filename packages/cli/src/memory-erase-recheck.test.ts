@@ -63,7 +63,7 @@ async function readReceipt(dir: string, id: string): Promise<Record<string, unkn
 }
 
 describe("S8 omega memory erase: one re-check of a verified=false receipt after the set, and the records by kind", () => {
-  it("(a) the copy is inside the set: the fact's first-pass receipt reads verified=false, the re-check after the set verifies, exit 0", { timeout: 60_000 }, async () => {
+  it("(a) the copy is inside the set, in a longer text: both receipts verify with the set, with no re-check line, exit 0", { timeout: 60_000 }, async () => {
     const { file, receipts } = await scratch();
     const store = new FileMemoryStore(file);
     // The l4gl1 shape: the chat remembered the fact in session dana-1, and session dana-2 stored the turn that holds it.
@@ -71,14 +71,13 @@ describe("S8 omega memory erase: one re-check of a verified=false receipt after 
     const held = await put(store, checkpoint("dana", "dana-2", TURN));
     const result = await run(["erase", "--store", file, "--workspace-id", "dana", "--receipt-dir", receipts]);
     expect(result.error?.message).toBeUndefined();
-    // RED at BASE: no re-check, so the fact's receipt stays verified=false and the command exits 3.
-    expect(result.code, "every receipt verifies after the re-check").toBe(0);
-    expect(result.stdout).toContain("re-checked 1 receipt(s) after the set: 1 verified");
+    expect(result.code, "every receipt verifies").toBe(0);
+    expect(result.stdout).not.toContain("re-checked");
     expect(result.stdout).toContain("2 erased, 2 verified");
     expect(result.stdout).not.toContain("read verified=false");
     const receipt = await readReceipt(receipts, fact);
-    expect(receipt, "the re-check receipt replaces the first").toMatchObject({ recordId: fact, verified: true, recheck: true });
-    expect((await readReceipt(receipts, held))["recheck"], "a receipt verified on the first pass is not re-checked").toBeUndefined();
+    expect(receipt, "the set erase verified the fact again").toMatchObject({ recordId: fact, verified: true, setErase: true });
+    for (const id of [fact, held]) expect((await readReceipt(receipts, id))["recheck"]).toBeUndefined();
     expect(await new FileMemoryStore(file).list()).toEqual([]);
     expect(result.stdout, "no record text on stdout").not.toContain("ZZ1160");
     const json = await scratch();
@@ -86,7 +85,8 @@ describe("S8 omega memory erase: one re-check of a verified=false receipt after 
     await put(jsonStore, remembered("dana", "dana-1", FACT));
     await put(jsonStore, checkpoint("dana", "dana-2", TURN));
     const body = JSON.parse((await run(["erase", "--store", json.file, "--workspace-id", "dana", "--receipt-dir", json.receipts, "--json"])).stdout) as Record<string, unknown>;
-    expect(body).toMatchObject({ matched: 2, erased: 2, verified: 2, recheck: { checked: 1, verified: 1, heldBy: {} } });
+    expect(body).toMatchObject({ matched: 2, erased: 2, verified: 2 });
+    expect(body["recheck"]).toBeUndefined();
   });
 
   it("(b) the copy is outside the selection and still stored: the re-check reads verified=false, exit 3, the holding record is named, nothing is marked verified", { timeout: 60_000 }, async () => {
@@ -156,6 +156,30 @@ describe("S8 omega memory erase: one re-check of a verified=false receipt after 
     expect(result.stdout).toContain(`  memory ${fact}: a copy is still held by record ${tagged}`);
     const receipt = await readReceipt(receipts, fact);
     expect({ verified: receipt["verified"], recheck: receipt["recheck"] }, "nothing marked verified").toEqual({ verified: false, recheck: undefined });
+    expect(result.stdout).not.toContain("ZZ1160");
+  });
+
+  // One copy is in the set, so the set erase verifies the fact again after the whole set; another one is still there afterwards.
+  it.each([
+    ["live, of the same owner", { ownerId: "dana" }, false],
+    ["parked, of the same owner", { ownerId: "dana" }, true],
+    ["live, of another owner, and made from the other erased record", { ownerId: "lee" }, false]
+  ])("(f) a copy inside the set and one outside it (%s): the receipt reads verified=false, exit 3", { timeout: 60_000 }, async (_, owner, parked) => {
+    const { file, receipts } = await scratch();
+    const store = new FileMemoryStore(file);
+    const fact = await put(store, { ...remembered("dana", "dana-1", FACT), ownerId: "dana" });
+    const held = await put(store, { ...checkpoint("dana", "dana-2", TURN), ownerId: "dana" });
+    const own = owner.ownerId === "dana", outsideText = own ? `noted: ${FACT}` : FACT;
+    const made = remembered("other", "other-1", outsideText);
+    const outside = await put(store, { ...made, ...owner, metadata: { ...made.metadata, ...(own ? {} : { consolidatedFrom: [held] }) } });
+    if (parked) expect(await store.tombstone(outside, { reason: "evict", allTenants: true, actor: { userId: "fixture-administrator" } })).toBeDefined();
+    const result = await run(["erase", "--store", file, "--workspace-id", "dana", "--receipt-dir", receipts]);
+    expect(result.error?.message).toBeUndefined();
+    expect(result.code, "a copy is still stored").toBe(3);
+    expect(result.stdout.includes(`  memory ${fact}: a copy is still held by record ${outside}`), "only a record in reach is named").toBe(own);
+    const receipt = await readReceipt(receipts, fact);
+    expect(receipt["verified"]).toBe(false);
+    expect(receipt["setErase"]).toBeUndefined();
     expect(result.stdout).not.toContain("ZZ1160");
   });
 

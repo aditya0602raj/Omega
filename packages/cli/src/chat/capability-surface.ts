@@ -460,14 +460,14 @@ export function createCapabilitySlashCommands<Ctx>(
         summary: "show plugin/tool extension surfaces",
         acceptsArgs: true,
         source: "builtin",
-        run: (line) => { // `list`, the word `omega plugins` takes, is accepted: the bare command already lists them
+        run: async (line) => { // `list`, the word `omega plugins` takes, is accepted: the bare command already lists them
           const parsed = parseJsonOnlyCapabilityArgs(line.replace(/^(\s*\S+)\s+list(?=\s|$)/iu, "$1"), input.json, "/plugins");
           if (!parsed.ok) {
             writeOut(input.io, formatCapabilityArgumentError(parsed.token, parsed.args, parsed.json));
             return;
           }
           writeOut(input.io, formatIntegrationStatus("plugins", {
-            json: parsed.json, installed: installedPluginStatus(input.io.env ?? process.env),
+            json: parsed.json, installed: await installedPluginStatus(input.io.env ?? process.env),
             workspaceRoot: input.workspaceRoot,
             mcpServerCount: configuredMcpServers(input).length,
             mcpToolCount: input.mcpToolNames.size,

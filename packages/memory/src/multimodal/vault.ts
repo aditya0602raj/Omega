@@ -504,6 +504,26 @@ function cryptographicOverwriteAndUnlink(held: HeldStoreDirectory, name: string)
   });
 }
 
+/**
+ * Make the partition `folder` of `root` where it is missing; true when it was. One folder at a time: in a directory that was removed, a recursive
+ * `mkdir` through its descriptor finds the parent there and the child's place missing, and tries again without end.
+ */
+function makePartition(root: HeldStoreDirectory, folder: string): boolean {
+  let made = false;
+  let at = "";
+  for (const name of folder.split(path.sep)) {
+    at = path.join(at, name);
+    try {
+      mkdirSync(root.entry(at), { mode: 0o700 });
+      made = true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      made = false;
+    }
+  }
+  return made;
+}
+
 /** The partition `folder` of `root`, held; undefined when it is not there, unless it is `required`. Tried again only when it was missing: another process may just have made it. */
 function openPartition(root: HeldStoreDirectory, folder: string, required: boolean): HeldStoreDirectory | undefined {
   return whileInPlace(root, () => {
@@ -611,7 +631,7 @@ export class FileSystemMediaVault implements MediaVault {
     let held: HeldStoreDirectory | undefined;
     try {
       const folder = path.join(tenant.orgPartition, tenant.workspacePartition, tenant.tenantHash);
-      if (put && mkdirSync(root.entry(folder), { recursive: true, mode: 0o700 }) !== undefined) this.partitions.forget(tenant.tenantHash);
+      if (put && makePartition(root, folder)) this.partitions.forget(tenant.tenantHash);
       held = openPartition(root, folder, put);
       if (held === undefined) return nothingHere(path.join(this.root.directory, folder), this.partitions.existsSync(tenant.tenantHash));
       root.refuseOpenedElsewhereSync(folder, held.identity);
