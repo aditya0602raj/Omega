@@ -275,13 +275,18 @@ describe("interactive line source (real PTY)", () => {
     expect(run.failedWait).toBeNull();
   }, 150_000);
 
-  it("Ctrl-C at the idle prompt ends the chat with exit status 130", async () => {
+  it.each([
+    ["at the empty prompt", []],
+    ["with half a line typed", [["send", "half a line"], ["sleep", 0.5]]],
+    ["again after it stopped a command", [["send", "! sleep 30\r"], ["wait", "running sleep 30", 20], ["sleep", 1], ["send", "\u0003"], ["sleep", 1]]],
+  ])("Ctrl-C %s ends the chat with exit status 0, so a script goes on", async (_name, before) => {
     const run = await drive([
       ["wait", "complete", 60], ["sleep", 1.5],
+      ...before,
       ["send", "\u0003"], ["exit", 20]
     ]);
     expect(run.failedWait).toBeNull();
-    expect(run.exitStatus).toBe(130);
+    expect(run.exitStatus).toBe(0);
   }, 150_000);
 
   it("an undecided folder asks for trust before the first prompt and, left undecided, runs the line source reduced", async () => {
