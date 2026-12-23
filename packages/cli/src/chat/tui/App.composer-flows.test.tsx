@@ -165,7 +165,7 @@ describe("two pastes of the same size", () => {
     view.stdin.write("\u0015");
     await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe(""));
     await paste(view, log("second"));
-    for (let step = 0; step < 6 && draftOf(view.lastFrame) !== "[pasted 12 lines — sent in full]"; step += 1) {
+    for (let step = 0; step < 2; step += 1) { // both pastes show the same token: back over the second, then over the cut
       view.stdin.write(CTRL_SHIFT_Z);
       await pause();
     }
