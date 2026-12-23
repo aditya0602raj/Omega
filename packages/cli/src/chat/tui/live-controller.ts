@@ -248,7 +248,7 @@ import { TERMS_DECLINED_LINE, createOAuthLoginGate, createTuiOAuthLoginIo } from
 import { listConnectors, connectorById, addConnectorWithPrompt } from "../connectors.js";
 import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEnabled as writeMcpServerEnabled, type McpServerEntry } from "../../mcp-command.js";
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
-import { clearMcpScopeChallenge, loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, mcpSignInScopes, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, setMcpSurfaceChangeListener, type ChatMcpBridgeDiagnostic, type ChatMcpBridgeResult, type ChatMcpConnectingServer } from "../mcp-bridge.js";
+import { clearMcpScopeChallenge, loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, mcpSignInScopes, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, setMcpSurfaceChangeListener, setMcpWarningSink, type ChatMcpBridgeDiagnostic, type ChatMcpBridgeResult, type ChatMcpConnectingServer } from "../mcp-bridge.js";
 import { recordEarlierMcpServersAtStart } from "../mcp-earlier-servers.js";
 import { formatMcpSurfaceChange, resetMcpSurface as resetPinnedMcpSurface, trustMcpSurface as trustPinnedMcpSurface } from "../mcp-surface.js";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelRetryEnabled, modelStreamStallStatusOf } from "@omega/core";
@@ -5337,7 +5337,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         ? { action: "accept", content: result.content ?? {} }
         : { action: result.action };
     }
-  };
+  }; const shownMcpWarnings = new Set<string>(); // each text once: a second server or a restart says the same
   let elicitationPollTimer: ReturnType<typeof setInterval> | undefined = setInterval(() => {
     if (elicitationController.pendingElicitations().length > 0) {
       void elicitationController.pollElicitations();
@@ -6776,6 +6776,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
         const scheduleTaskTool = createScheduleTaskTool((spec) => admitAndSchedule(spec, "model"));
         recordEarlierMcpServersAtStart(options.io.env ?? process.env);
+        setMcpWarningSink((text) => { if (!shownMcpWarnings.has(text)) { shownMcpWarnings.add(text); h.onMessage({ id: `mcp-warning-${createIdentifierSuffix()}`, role: "system", text }); } });
         const toolRuntime = await startupStep("loading chat tools and MCP servers", createChatToolRuntime({
           provider: startupProvider, browserConfirm: () => scheduleMonitorConfirm, // the overlay's confirmation, once the first turn has one
           getSessionSpend: () => sessionSpendFn(),
@@ -15347,7 +15348,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (entry === undefined || r === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("undo") }); return; }
       const left = describeLeftFiles(r.left);
       if (r.undone.length > 0) {
-        const undone = { turn: entry.turn, files: r.undone }; redoStack.push(undone); undoneAt.set(undone, ++undoCount); const retry = turnToRetry(entry, r.left); if (retry !== undefined) undoStack.push(retry); // the files left alone can be tried again
+        const undone = { turn: entry.turn, files: r.undone }; redoStack.push(undone); undoneAt.set(undone, ++undoCount); const retry = turnToRetry(entry, r.left, options.workspaceRoot); if (retry !== undefined) undoStack.push(retry); // the files left alone can be tried again
         handlers?.onMessage({ id, role: "system", text: `↩ undid ${r.undone.length} file change${r.undone.length === 1 ? "" : "s"} from the last turn${left === "" ? "" : ` (left alone: ${left})`}${r.already.length === 0 ? "" : ` (already as before it: ${r.already.join(", ")})`} · /redo to restore${r.left.some((file) => file.why === CHANGED_SINCE) ? ` · ${forceHint("undo")}` : ""}${shellNote}${r.copies.length === 0 ? "" : ` · ${keptCopyNote(r.copies)}`}` });
       } else if (r.left.some((file) => file.retry)) {
         undoStack.push(entry); // nothing was changed → keep the entry so the user can retry
@@ -16148,7 +16149,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       void startGovernedChildShutdown();
       sleepInhibitor.release(); // W4-09 — teardown must never leave a caffeinate/systemd-inhibit child alive
       if (schedulerTimer !== undefined) { clearInterval(schedulerTimer); schedulerTimer = undefined; }
-      if (elicitationPollTimer !== undefined) { clearInterval(elicitationPollTimer); elicitationPollTimer = undefined; }
+      if (elicitationPollTimer !== undefined) { clearInterval(elicitationPollTimer); elicitationPollTimer = undefined; } setMcpWarningSink(undefined);
       handlers?.onExit();
     },
 

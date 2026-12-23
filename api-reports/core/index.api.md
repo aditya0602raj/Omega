@@ -46174,6 +46174,7 @@ export class LocalSandbox implements Sandbox {
     listEntries(dirPath: string, options?: SandboxListEntriesOptions): Promise<readonly SandboxDirectoryEntry[]>;
     listEntriesBounded(dirPath: string, options: SandboxBoundedListEntriesOptions): Promise<SandboxBoundedDirectoryListing>;
     listFiles(dirPath: string): Promise<string[]>;
+    protected mayStartUncheckedLine(_starting: boolean): boolean;
     readonly mode: "local";
     moveFile(from: string, to: string, options?: SandboxMoveOptions): Promise<void>;
     protected planShellConfinement(input: SandboxShellConfinementInput): SandboxShellConfinement;
@@ -49126,6 +49127,8 @@ export interface McpStdioClientOptions {
     readonly onListChanged?: (kind: "tools" | "resources" | "prompts") => void;
     readonly onLog?: McpLogHandler;
     readonly onResourceUpdated?: (uri: string) => void;
+    // (undocumented)
+    readonly onWarning?: (message: string) => void;
     readonly protocolVersion?: string;
     readonly requestTimeoutMs?: number;
     readonly roots?: McpRootsOptions;
@@ -51458,6 +51461,9 @@ interface ModelCallDeadlineOptions extends ModelStreamStallOptions {
 // @public
 export function modelCallLimitMiddleware(options: CallLimitMiddlewareOptions): RuntimeMiddleware;
 
+// @public
+export function modelCallPrice(price: OmegaModelPrice, call: OmegaModelPricedCall): OmegaModelPrice;
+
 // @public (undocumented)
 export interface ModelCapability {
     readonly note?: string;
@@ -52312,6 +52318,9 @@ export interface ModelRequest {
 
 // @public
 export function modelRequestDispatchState(error: unknown, gatewayOnly?: boolean): true | false | "unknown" | undefined;
+
+// @public
+export function modelRequestServiceTier(provider: ModelProvider, request: ModelRequest): string | undefined;
 
 // @public
 export interface ModelRequestTooLargeDetails {
@@ -63013,6 +63022,12 @@ export interface OmegaModelPrice {
     readonly inputPerMillionUsd: number;
     // (undocumented)
     readonly outputPerMillionUsd: number;
+}
+
+// @public
+export interface OmegaModelPricedCall {
+    readonly inputTokens?: number | undefined;
+    readonly serviceTier?: string | undefined;
 }
 
 // @public
@@ -85984,7 +85999,7 @@ export interface SandboxCommandUnresolved {
     // (undocumented)
     readonly detail: string;
     // (undocumented)
-    readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete";
+    readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete" | "line_not_fully_checked";
     readonly path?: string;
 }
 
@@ -89345,6 +89360,7 @@ export interface ShellLineVerdict {
         readonly inWord?: boolean;
     };
     readonly shellLine: boolean;
+    readonly unfinished?: string | undefined;
     readonly unmentioned: readonly string[];
     // (undocumented)
     readonly unresolved: readonly ShellLineUnresolved[];

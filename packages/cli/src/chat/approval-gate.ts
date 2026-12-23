@@ -62,17 +62,17 @@ import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWS
 import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest, ChatEditDelta } from "./types.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
-import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js";
+import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, yesToUnfinishedLine } from "./unfinished-line.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
   deriveCognitionSignal,
   fileWriteResult,
-  quotedCommandLineFromArgs,
   stringField,
   textAndBytes,
   writeOut
 } from "./utils.js";
+import { quotedCommandLineFromArgs } from "./quoted-command-line.js";
 
 /**
  * X5 file_write diff-review (02-ux-spec §5.1). Interactive: render a diff card (current vs proposed)
@@ -724,9 +724,9 @@ function makeChatApproveToolBase(
       };
     }
     if (mode === "full-access") {
-      // `rm` under kernel confinement asks every time a person is there (refused where the gate cannot ask them); headless, full access approves it (confinement keeps it in the workspace).
-      if (builtIn === "" && await runsConfinedDelete(sandbox, request)) return approveNonShellTool(request, io, isTty, sandbox); // lead ruling 152: not Omega's own, the same line asks
-      if (SHELL_LIKE_TOOL_NAMES.has(builtIn) && (foregroundIo.operatorOutOfReach === true || foregroundIo.confirm !== undefined || hasInteractiveApprovalInput(foregroundIo, foregroundIsTty)) && await runsConfinedDelete(sandbox, request)) {
+      // `rm` under kernel confinement asks every time a person is there (refused where the gate cannot ask them); headless, full access approves it (confinement keeps it in the workspace). A line not checked to its end is asked about too, and refused where nobody can be asked.
+      if (builtIn === "" && await isAskedEveryTime(sandbox, request)) return approveToolNotOmegas(request, io, isTty, sandbox); // lead ruling 152: not Omega's own, the same line asks
+      if (SHELL_LIKE_TOOL_NAMES.has(builtIn) && (unfinishedLine(await inspectBeforeApproval(sandbox, request)) !== undefined || ((foregroundIo.operatorOutOfReach === true || foregroundIo.confirm !== undefined || hasInteractiveApprovalInput(foregroundIo, foregroundIsTty)) && await isAskedEveryTime(sandbox, request)))) {
         return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, undefined, undefined, trustAllowsAutoApprovals, {
           honorRememberedApprovals: false,
           ...SHELL_LINE_ESCALATIONS
@@ -895,14 +895,14 @@ function makeChatApproveToolBase(
         if (inspection?.refusal !== undefined) {
           return { approved: false, reason: inspection.refusal, reviewerId: CHAT_CONFIRM_REVIEWER };
         }
-        if (await runsConfinedDelete(sandbox, request)) {
+        if (await isAskedEveryTime(sandbox, request)) {
           return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, undefined, undefined, trustAllowsAutoApprovals, {
             honorRememberedApprovals: false,
             ...SHELL_LINE_ESCALATIONS
           });
         }
       }
-      const policyLabel = managedToolDecision.decision === "ask"
+      if (builtIn === "" && unfinishedLine(await inspectBeforeApproval(sandbox, request)) !== undefined) return approveToolNotOmegas(request, io, isTty, sandbox); const policyLabel = managedToolDecision.decision === "ask"
         ? `Managed settings require approval: ${managedToolDecision.reason}`
         : `Permission profile "${activeProfile!.name}" requires approval for ${request.toolName}`;
       const confirmOutcome = await requestChatConfirmationOutcome(io, isTty, {
@@ -1014,12 +1014,12 @@ export async function inspectBeforeApproval(sandbox: LocalSandbox, request: Tool
 
 /**
  * Does this shell-like call run a delete program the sandbox ASKS about (`confined_file_delete`: `rm`
- * while the shell is kernel-confined)? Such a call is asked every time — no mode, session grant or
+ * while the shell is kernel-confined), or a line it could not check to its end? Such a call is asked every time — no mode, session grant or
  * saved rule skips it.
  */
-async function runsConfinedDelete(sandbox: LocalSandbox, request: ToolApprovalRequest): Promise<boolean> {
+async function isAskedEveryTime(sandbox: LocalSandbox, request: ToolApprovalRequest): Promise<boolean> {
   const inspection = await inspectBeforeApproval(sandbox, request);
-  return inspection?.unresolved.some((entry) => entry.factor === "confined_file_delete") === true;
+  return inspection?.unresolved.some((entry) => entry.factor === "confined_file_delete" || entry.factor === UNFINISHED_LINE_FACTOR) === true;
 }
 
 /**
@@ -1030,7 +1030,7 @@ async function runsConfinedDelete(sandbox: LocalSandbox, request: ToolApprovalRe
  * whichever surface runs it. Every predicate is a whole-string scan, so a shape anywhere in the line
  * (after `&&`, `;`, `|`) escalates it. Only ever tightens: it never downgrades the classifier.
  */
-export function terminalCommandEscalation(
+function readCommandEscalation(
   command: string,
   options: TerminalCommandEscalationOptions = {}
 ): TerminalCommandEscalation | undefined {
@@ -1168,11 +1168,11 @@ async function approveTerminalCommand(
   // The sandbox's own verdict comes first: a refusal is final (the sandbox would refuse it at run time
   // whatever anyone answered), so it is never put to the operator as a question. `posture` marks it
   // as policy, not a person declining, so the declined-write ledger does not record it.
-  const inspection = await inspectBeforeApproval(sandbox, request);
-  if (inspection?.refusal !== undefined) {
+  const inspection = await inspectBeforeApproval(sandbox, request), refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, io);
+  if (refusal !== undefined) {
     // Said as what it is: a POLICY refusal before any prompt — never "the approval gate refused it"
     // (persona sim cautious-delete: the answer blamed a prompt the operator never saw).
-    return { approved: false, reason: sandboxPolicyRefusalReason(inspection.refusal), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
+    return { approved: false, reason: sandboxPolicyRefusalReason(refusal), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
   }
   // A zsh line outside the subset zsh and bash read the same way is never vouched for, whether or not
   // this sandbox can inspect lines: Docker and remote sandboxes with no policy skip the line guard.
@@ -1186,7 +1186,7 @@ async function approveTerminalCommand(
   const gitStarts = (inspection?.unresolved ?? []).flatMap((entry) => entry.detail.startsWith("git starts ") ? [entry.detail] : []);
   const detail = [...named, ...gitStarts, ...detailLines].join("\n");
   // `rm` under kernel confinement: asked EVERY time, named as itself on the card, once/deny only.
-  const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete");
+  const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete"), unfinished = unfinishedLine(inspection), sayYes = unfinished === undefined || spawn === undefined ? undefined : yesToUnfinishedLine(sandbox, spawn, io);
   const baseAssessment = classifyOmegaCommandRisk(command);
   const hardenedAssessment = classifyHardenedCommandRisk({
     command,
@@ -1208,7 +1208,7 @@ async function approveTerminalCommand(
   // writes) only escalates a command that was already auto-approvable; a command rated high/critical
   // is gated as before. What the sandbox cannot check in advance (`$(…)`, `eval`, an unknown
   // variable…) never auto-runs.
-  const escalation = baseAssessment.level === "low"
+  const escalation = unfinished !== undefined ? UNFINISHED_LINE_FACTOR : baseAssessment.level === "low"
     ? confinedDelete?.factor
       ?? terminalCommandEscalation(command, { ...options, ...(stdin !== undefined ? { stdin } : {}), ...(cwd !== undefined ? { cwd } : {}) })
       ?? (outsidePath !== undefined ? "outside_workspace_path" : undefined)
@@ -1224,7 +1224,8 @@ async function approveTerminalCommand(
   // For a classifier-rated high/critical command the factor is its most-severe matched reason; for a
   // safety-net escalation we present it as `high` risk with the matched escalation factor.
   const level: OmegaCommandRiskLevel = escalation !== undefined ? maxOmegaRisk("high", assessment.level) : assessment.level;
-  const factor = trifectaEgress ? TRIFECTA_EGRESS_FACTOR : escalation ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? (shellUnconfined ? UNCONFINED_SHELL_COMMAND_FACTOR : REDUCED_DIRECTORY_COMMAND_FACTOR) : gitStarts.length > 0 && assessment.level === "high" && PLAIN_GIT_FACTORS.has(assessment.factors[0] ?? "") ? "git_command_hook" : assessment.factors[0]);
+  // The card has the data-out rule as a line of its own, so a line nobody read to its end keeps its name here.
+  const factor = unfinished !== undefined ? UNFINISHED_LINE_FACTOR : trifectaEgress ? TRIFECTA_EGRESS_FACTOR : escalation ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? (shellUnconfined ? UNCONFINED_SHELL_COMMAND_FACTOR : REDUCED_DIRECTORY_COMMAND_FACTOR) : gitStarts.length > 0 && assessment.level === "high" && PLAIN_GIT_FACTORS.has(assessment.factors[0] ?? "") ? "git_command_hook" : assessment.factors[0]);
   // Directory-trust gate: outside a trusted directory (reduced, undecided, an unverified trust log, or no
   // getter handed in) the two REMEMBERED auto-approvals below are withheld — a `/approve <prefix>` session
   // entry and a saved durable rule re-prompt instead of silently matching, so an approval granted in a
@@ -1276,16 +1277,16 @@ async function approveTerminalCommand(
     // command (not a broad prefix) keeps the auto-approval as narrow as possible. Withheld entirely
     // when `addApprovedCommandPrefix` is undefined (the shell-like path) — nothing this approval
     // decides should land in the prefix list the structured tool consults.
-    ...(honorRememberedApprovals && addApprovedCommandPrefix !== undefined && confinedDelete === undefined && !untrustedArtifactEscalated && !shellUnconfined
+    ...(honorRememberedApprovals && addApprovedCommandPrefix !== undefined && confinedDelete === undefined && unfinished === undefined && !untrustedArtifactEscalated && !shellUnconfined
       ? { onApprovalScope: laneLocalApprovalGrant(() => addApprovedCommandPrefix(grantCommand)) }
       : {}),
     // A confined delete, untrusted artifact execution, or shell-like call (where remembered grants are intentionally never honored)
     // is once-or-deny: never advertise `2 session` / `3 always` choices that would silently no-op (SC-003). so is a
     // command on a host that gives chat's shell no mount namespace, where session grants and saved rules are withheld.
-    ...(confinedDelete !== undefined || !honorRememberedApprovals || trifectaEgress || untrustedArtifactEscalated || shellUnconfined ? { grants: [] } : {})
+    ...(confinedDelete !== undefined || unfinished !== undefined || !honorRememberedApprovals || trifectaEgress || untrustedArtifactEscalated || shellUnconfined ? { grants: [] } : {})
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
-  if (approved) {
+  if (approved) { sayYes?.();
     return {
       approved: true,
       reason: `Confirmed by operator (risk ${level}${factor !== undefined ? `, ${factor}` : ""}).`,
@@ -1294,7 +1295,7 @@ async function approveTerminalCommand(
   }
   return {
     approved: false,
-    reason: approvalDeclineReason(
+    reason: unfinished !== undefined && cause === "no_interactive_channel" ? sandboxPolicyRefusalReason(unfinished) : approvalDeclineReason(
       `this ${level}-risk command${factor !== undefined ? ` (${factor})` : ""}`,
       cause,
       `Declined: ${level}-risk command not confirmed${factor !== undefined ? ` (${factor})` : ""}.`
@@ -2611,11 +2612,11 @@ async function approveToolNotOmegas(
   sessionApprovedNonShellCommands?: Set<string>,
   durableApprovalRules?: () => readonly ApprovalRule[]
 ): Promise<ToolApprovalDecision> {
-  const refusal = (await inspectBeforeApproval(sandbox, request))?.refusal;
+  const inspection = await inspectBeforeApproval(sandbox, request), unfinished = unfinishedLine(inspection), refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, io);
   if (refusal !== undefined) {
     return { approved: false, reason: notOmegasCommandRefusal(request, refusal), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
   }
-  return approveNonShellTool(
+  return unfinished !== undefined ? askAboutUnfinishedLine(request, io, isTty, unfinished) : approveNonShellTool(
     request, io, isTty, sandbox, trustAllowsAutoApprovals,
     undefined, undefined, sessionApprovedNonShellCommands, durableApprovalRules
   );
@@ -3372,6 +3373,43 @@ import { ShellResolutionError } from "@omega/core";
 export function refuseWithoutShell(error: unknown): ToolApprovalDecision {
   if (!(error instanceof ShellResolutionError)) throw error;
   return { approved: false, reason: error.message, reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
+}
+
+/**
+ * Why a command line the risk classifier rated auto-approvable must still reach the operator
+ * ({@link readCommandEscalation}). A line nested deeper than a check can follow is one nobody read, so it is asked about
+ * and the turn goes on.
+ */
+export function terminalCommandEscalation(
+  command: string,
+  options: TerminalCommandEscalationOptions = {}
+): TerminalCommandEscalation | undefined {
+  try {
+    return readCommandEscalation(command, options);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return "opaque_or_egress_shape";
+  }
+}
+
+/** A tool that is not Omega's own carries a line the sandbox could not check to its end: once or deny, never remembered. */
+async function askAboutUnfinishedLine(request: ToolApprovalRequest, io: ChatCommandIo, isTty: boolean, refusal: string): Promise<ToolApprovalDecision> {
+  const { approved, cause } = await requestChatConfirmationOutcome(io, isTty, {
+    command: `${String(request.toolName)}: ${commandLineFromArgs(request.arguments, true)}`,
+    ...(hasHiddenApprovalText([request.toolName, request.arguments]) ? { hasHiddenControlCharacters: true } : {}),
+    risk: "high",
+    factor: UNFINISHED_LINE_FACTOR,
+    tool: String(request.toolName),
+    grants: []
+  });
+  if (approved) return { approved: true, reason: `Confirmed by operator (risk high, ${UNFINISHED_LINE_FACTOR}).`, reviewerId: CHAT_CONFIRM_REVIEWER };
+  return {
+    approved: false,
+    reason: cause === "no_interactive_channel" ? notOmegasCommandRefusal(request, refusal)
+      : approvalDeclineReason(`this high-risk command (${UNFINISHED_LINE_FACTOR})`, cause, `Declined: high-risk command not confirmed (${UNFINISHED_LINE_FACTOR}).`),
+    reviewerId: CHAT_CONFIRM_REVIEWER,
+    ...approvalDeclineMetadata(cause)
+  };
 }
 
 /**
