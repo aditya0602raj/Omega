@@ -232,7 +232,6 @@ describe("omega society run --member-copies", () => {
         stderr: { write: () => true },
         env: { HOME: workspace, OMEGA_HOME: path.join(workspace, ".omega-home") },
         workspaceRoot: workspace,
-        confirm: async () => false, // someone can answer a card; these members change nothing, so none opens
         resolveModel: async () => ({ ok: true, provider }),
       },
     );
