@@ -134,7 +134,7 @@ describe("the workspace of a chat", () => {
 });
 
 describe("omega chat --workspace", () => {
-  async function chat(workspace: string, args: readonly string[]) {
+  async function chat(workspace: string, args: readonly string[], ownMemory = false) {
     const home = tempDir("omega-workspace-home-");
     const text = { stdout: "", stderr: "" };
     const code = await chatCommand(
@@ -144,8 +144,9 @@ describe("omega chat --workspace", () => {
         stderr: { write: (chunk: string) => ((text.stderr += chunk), true) },
         isTty: false,
         env: { HOME: home, OMEGA_HOME: path.join(home, ".omega"), PATH: process.env.PATH },
-        memory: new InMemoryMemoryStore(),
-        sessionStore: new InMemoryDurableRunStore(),
+        ...(ownMemory
+          ? {}
+          : { memory: new InMemoryMemoryStore(), sessionStore: new InMemoryDurableRunStore() }),
       } as never,
     );
     return { code, ...text };
@@ -172,6 +173,30 @@ describe("omega chat --workspace", () => {
     expect(stdout).not.toContain("cannot be used");
     expect(stderr).toContain(cannotUse(workspace, "it is not a folder"));
   });
+
+  it("answers with its own memory store too, in a workspace that is a file or closed and that nobody trusted", async () => {
+    const parent = tempDir("omega-workspace-chat-");
+    const file = path.join(parent, "notes.txt");
+    const closed = path.join(parent, "closed");
+    writeFileSync(file, "fixture", "utf8");
+    mkdirSync(closed);
+    chmodSync(closed, 0o000);
+    vi.stubEnv("OMEGA_HOME", tempDir("omega-workspace-omega-home-"));
+    try {
+      const rights = process.platform !== "win32" && process.getuid?.() !== 0;
+      const places = [file, path.join(file, "new")];
+      if (rights) places.push(closed, path.join(closed, "new"));
+      for (const workspace of places) {
+        const { code, stdout, stderr } = await chat(workspace, ["-p", "hello"], true);
+        expect(code, `${workspace}: ${stderr}`).toBe(0);
+        expect(stdout).toContain("Echo: hello");
+        expect(stderr).toContain(`the workspace ${workspace} cannot be used`);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      chmodSync(closed, 0o755);
+    }
+  }, 60_000);
 
   it("creates nothing for a launch with a wrong flag or an empty prompt", async () => {
     const workspace = path.join(tempDir("omega-workspace-chat-"), "new");

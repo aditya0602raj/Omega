@@ -97,3 +97,20 @@ export function ownMemoryKeysCanBeNoted(env: NodeJS.ProcessEnv): boolean {
     return false; // also for a home whose folder this user may not look into
   }
 }
+
+/**
+ * Whether the project folder whose `.omega/` holds `filePath` is no folder, or one this user may not look into: there is no project memory then, and
+ * none can be made. A folder that is not there yet is no such case, and neither is anything wrong inside a folder that can be opened.
+ */
+export function projectCannotBeOpened(filePath: string): boolean {
+  const omega = path.dirname(path.resolve(filePath));
+  if (path.basename(omega) !== ".omega") return false;
+  try {
+    const project = path.dirname(omega);
+    if (!statSync(project).isDirectory()) return true;
+    accessSync(project, constants.X_OK);
+    return false;
+  } catch (error) {
+    return ["ENOTDIR", "EACCES", "EPERM"].includes((error as NodeJS.ErrnoException).code ?? "");
+  }
+}

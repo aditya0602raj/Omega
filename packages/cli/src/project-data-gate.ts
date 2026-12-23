@@ -209,6 +209,7 @@ export function foreignMemoryHold(
 ): "came-with-project" | undefined {
   const file = path.resolve(filePath);
   if (!waitsForTrust(file, env)) return undefined;
+  if (projectCannotBeOpened(file)) return undefined; // nothing came with it that could be read
   if ((ownField(env, "OMEGA_MEMORY_FILE_KEY") ?? "") !== "")
     return clearTextBeside(file).some((name) => trackedByGit([name], env) !== undefined)
       ? "came-with-project"
@@ -324,3 +325,5 @@ export function memoryEncryptionHoldNotice(
         : `To use it in full, ${trust}, and then ${save}.`;
   return `[omega] ${shown} is not encrypted${why}. ${USE_SENTENCE[use]} ${steps}`;
 }
+// Last, so that the line numbers above which the documentation names stay right.
+import { projectCannotBeOpened } from "./own-memory-keys.js";
