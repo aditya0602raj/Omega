@@ -59,6 +59,8 @@ class ResizableStdout extends EventEmitter {
   readonly isTTY = true;
   readonly rows = ROWS;
   readonly terminal: Terminal;
+  /** Everything the program wrote. */
+  output = "";
   constructor(
     public columns: number,
     private readonly kind: Terminals,
@@ -80,6 +82,7 @@ class ResizableStdout extends EventEmitter {
   }
   write = (chunk: string): boolean => {
     this.terminal.write(chunk);
+    this.output += chunk;
     return true;
   };
   private written(): Promise<void> {
@@ -290,6 +293,22 @@ it("takes no answer with it when the cursor was asked for below the frame", asyn
   await settled(stdout);
   instance.rerender(<Text>the next frame</Text>);
   expect(await settled(stdout)).toEqual([...ABOVE, "the next frame"]);
+});
+
+it("erases down from the second column, because tmux copies a window erased from its corner", async () => {
+  const { stdout } = await mountFrame(110, true, "cursor on its text");
+  stdout.output = "";
+  await stdout.resizeWindow(80);
+  stdout.tellProgram();
+  await expectWhole(stdout, true);
+  expect(stdout.output).toContain("\u001B[2G\u001B[J");
+  expect(stdout.output).not.toContain("\u001B[1G\u001B[J");
+});
+
+it("keeps the cursor in the input when a resize changes nothing the app draws", async () => {
+  const { stdout } = await mountFrame(110, true, "cursor on its text");
+  stdout.tellProgram();
+  expect(await expectWhole(stdout, true)).toEqual([]);
 });
 
 /** A TTY-shaped stdin nobody types into. */
