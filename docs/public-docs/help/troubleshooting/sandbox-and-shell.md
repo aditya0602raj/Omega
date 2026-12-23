@@ -238,7 +238,7 @@ For a line a person should decide, pass a `commandApprover` next to `commandAppr
 
 <details><summary>Source</summary>
 
-`createOmegaWorkerCommandApproval` (`packages/core/src/worker-command-approval.ts:605-650`) and the refusal (`packages/core/src/sandbox.ts:1853-1871`).
+`createOmegaWorkerCommandApproval` (`packages/core/src/worker-command-approval.ts:614-659`) and the refusal (`packages/core/src/sandbox.ts:1853-1871`).
 
 </details>
 
@@ -407,7 +407,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox-shell-confinement.ts:358-370`, `packages/core/src/sandbox-shell-confinement.ts:487-499`, and the check before spawning (`packages/core/src/sandbox.ts:1056-1059`).
+`packages/core/src/sandbox-shell-confinement.ts:362-374`, `packages/core/src/sandbox-shell-confinement.ts:491-503`, and the check before spawning (`packages/core/src/sandbox.ts:1056-1059`).
 
 </details>
 

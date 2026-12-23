@@ -449,7 +449,7 @@ Unknown and spend flags: `packages/cli/src/chat-command.ts:551-594`, the refusal
 >
 <details><summary>Source</summary>
 
-The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:1030-1070`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:447-458`.
+The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:1030-1070`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:451-462`.
 
 </details>
 
