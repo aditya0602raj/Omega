@@ -39,6 +39,15 @@ vi.mock("node:tty", async (original) => {
   const tty = await original<typeof import("node:tty")>();
   return { ...tty, isatty: vi.fn(tty.isatty) };
 });
+const lease = vi.hoisted(() => ({ refused: false }));
+vi.mock("node:fs/promises", async (original) => {
+  const real = await original<typeof import("node:fs/promises")>();
+  const symlink: typeof real.symlink = async (...to) => {
+    if (lease.refused) throw Object.assign(new Error("EACCES: no lease"), { code: "EACCES" });
+    await real.symlink(...to);
+  };
+  return { ...real, symlink, default: { ...real, symlink } };
+});
 /** On Linux a disk of its own. */
 const OTHER_DISK = "/dev/shm";
 const FACT = "The deploy region is eu-west-3.";
@@ -126,6 +135,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  lease.refused = false;
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   process.chdir(saved.cwd);
@@ -367,6 +377,22 @@ describe("a memory with the person's own key, in a folder that is not trusted", 
     await openMemoryFile(file).importPortableState(portable(record));
     expect(await contents(createChatMemoryStore(file))).toEqual([FACT]);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "made for a change that could not take the lease of the file: used by the next save",
+    async () => {
+      const chat = createChatMemoryStore(file);
+      lease.refused = true;
+      await expect(chat.put(note("lost"))).rejects.toThrow("no lease");
+      await expect(chat.redactMemoryOperations("none")).rejects.toThrow("no lease");
+      lease.refused = false;
+      expect(existsSync(`${file}.key`)).toBe(true);
+      const later = (await laterProcess()).openMemoryFile(file);
+      await later.put(note("kept"));
+      expect(await contents(later)).toEqual(["kept"]);
+      expect(said).toBe("");
+    },
+  );
 
   it("made while the folder was trusted: still used after that", async () => {
     trust();
