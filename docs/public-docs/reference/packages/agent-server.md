@@ -127,7 +127,7 @@ npm install @future-agi/omega-agent-server@1.8.2
 | `createServeMemoryDreaming` | function | Resolve and prepare the `DreamScheduler` for an agent server instance, returning `undefined` when dreaming is explicitly disabled, running inside a check container, or no memory store / saved dream schedule is configured for this project. | `packages/agent-server/src/serve/memory-dreaming.ts` |
 | `createServeOverloadGate` | function | Create a synchronous O(1) bounded in-flight concurrency gate for `omega serve` run starts. | `packages/agent-server/src/serve/overload-gate.ts` |
 | `createSlackChannelHandler` | function | Creates a Slack channel handler. A reply with one file and one caption-sized chunk replaces its preview with a single final post. | `packages/agent-server/src/channels/slack-handler.ts` |
-| `createSwarmHub` | function | — | `packages/agent-server/src/serve/mounts/swarm.ts` |
+| `createSwarmHub` | function | Creates a hub. With a `databasePath` it goes on with the swarms an earlier hub left there. | `packages/agent-server/src/serve/mounts/swarm.ts` |
 | `defaultRuntimeProvidesPublishedCore` | function | True when the running omega is in an Omega checkout (whose staged runtime links published core names). | `packages/agent-server/src/deploy/deps/install-plan.ts` |
 | `dependencyImage` | function | — | `packages/agent-server/src/deploy/stages/generator.ts` |
 | `dependencyImageKey` | function | — | `packages/agent-server/src/deploy/stages/generator.ts` |

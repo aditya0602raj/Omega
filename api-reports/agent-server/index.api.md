@@ -526,7 +526,7 @@ export function createServeOverloadGate(options?: ServeOverloadGateOptions): Ser
 // @public
 export function createSlackChannelHandler(options: SlackChannelHandlerOptions): SlackChannelHandler;
 
-// @public (undocumented)
+// @public
 export function createSwarmHub(options?: SwarmHubOptions): SwarmHub;
 
 // @public
@@ -3086,7 +3086,7 @@ export const LOCKFILES: readonly {
     readonly manager: PackageManagerName;
 }[];
 
-// @public (undocumented)
+// @public
 export interface LoopbackSwarmHub {
     // (undocumented)
     close(): Promise<void>;
@@ -4636,7 +4636,7 @@ interface SwarmDemandEntry {
     readonly requires: Readonly<Record<string, string>>;
 }
 
-// @public (undocumented)
+// @public
 export interface SwarmDispatchInput {
     // (undocumented)
     readonly kind: string;
@@ -4678,7 +4678,7 @@ export interface SwarmHeldLease {
     readonly workerId: string;
 }
 
-// @public (undocumented)
+// @public
 export interface SwarmHub {
     // (undocumented)
     appendEvent(swarmId: string, event: SocietyTreeStreamEvent): boolean;
@@ -4753,8 +4753,7 @@ export interface SwarmHub {
         readonly leaseId: string;
         readonly fence: number;
     }): WorkQueueItem;
-    // (undocumented)
-    results(swarmId: string, after?: number): readonly SwarmResult[];
+    results(swarmId: string, after?: number, limit?: number): readonly SwarmResult[];
     // (undocumented)
     readonly shardCount: number;
     storeTranscript(input: SwarmHeldLease & {
@@ -4768,7 +4767,7 @@ export interface SwarmHub {
     subscribeEvents(swarmId: string, view: SwarmBoardView, after?: string): SwarmBoardSubscription;
 }
 
-// @public (undocumented)
+// @public
 export interface SwarmHubOptions {
     readonly artifacts?: ArtifactFS;
     // (undocumented)
@@ -4793,7 +4792,7 @@ export interface SwarmHubOptions {
     readonly shardCount?: number;
 }
 
-// @public (undocumented)
+// @public
 export interface SwarmLease {
     // (undocumented)
     readonly fence: number;
@@ -4807,7 +4806,7 @@ export interface SwarmLease {
     readonly shard: number;
 }
 
-// @public (undocumented)
+// @public
 export interface SwarmLeaseRequest {
     // (undocumented)
     readonly kind?: string;
@@ -4825,7 +4824,7 @@ export interface SwarmLeaseRequest {
     readonly workerId: string;
 }
 
-// @public (undocumented)
+// @public
 export interface SwarmMountOptions extends SwarmHubOptions {
     readonly approvers?: readonly string[];
     readonly mailbox?: AgentMailboxRoutesOptions;
@@ -4857,7 +4856,7 @@ export interface SwarmProgress {
     readonly workerId: string;
 }
 
-// @public (undocumented)
+// @public
 export interface SwarmResult {
     // (undocumented)
     readonly at: number;
@@ -4885,7 +4884,7 @@ interface SwarmSteerNote {
     readonly note: string;
 }
 
-// @public (undocumented)
+// @public
 export interface SwarmWorkItem {
     // (undocumented)
     readonly attempts: number;
