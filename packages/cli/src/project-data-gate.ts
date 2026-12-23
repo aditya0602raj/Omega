@@ -85,6 +85,7 @@ function foldersOfRepository(directory: string): readonly string[] {
 /**
  * Whether git tracks one of `files`, which lie in one folder: undefined when it does not. The repository is the one whose `.git` is in a folder above
  * them, so one whose git folder is kept elsewhere (`--git-dir` with `--work-tree`) is not seen.
+ * Where the disk takes `.Omega` for `.omega`, a name that differs only so counts as tracked too.
  */
 function trackedByGit(
   files: readonly [string, ...string[]],
@@ -101,12 +102,11 @@ function trackedByGit(
       "git",
       [
         "--no-optional-locks",
-        "--literal-pathspecs",
         "-c",
         "core.fsmonitor=false",
         "ls-files",
         "--",
-        ...files.map((file) => path.basename(file)),
+        ...files.map((file) => pathspec(path.basename(file))),
       ],
       {
         cwd: directory,
@@ -208,7 +208,7 @@ export function memoryPlace(
 }
 /**
  * Whether a link leads `file`, in the `.omega/` of a project, out of that project, and this person did not make it so: they did when they worked in the
- * project with an earlier release after the link was made. It is written down then for this project and this place, so it is asked once.
+ * project with an earlier release after the link was made, and git does not track it. It is written down then for this project and this place, so it is asked once.
  */
 function liesOutside(file: string, env: NodeJS.ProcessEnv): boolean {
   const project = projectFolderOf(file, env);
@@ -216,13 +216,14 @@ function liesOutside(file: string, env: NodeJS.ProcessEnv): boolean {
   const root = realPathOr(project);
   const found = placeOf(root, path.relative(project, file));
   if (found === undefined) return true;
-  const { place, linkedAt } = found;
+  const { place, linkedAt, links } = found;
   if (isInside(place, root)) return false;
   if (isOwnMemoryPlace(place, env, project)) return false;
   noteFirstStart(env);
   const end = earlierReleaseEnd(env);
   if (end === undefined || linkedAt === undefined || !(linkedAt < end)) return true;
   if (!workedInBefore(project, end, env, linkedAt)) return true;
+  if (links.some((link) => trackedByGit([link], env) !== undefined)) return true;
   noteOwnMemoryPlace(place, env, project);
   return false;
 }
@@ -409,6 +410,11 @@ import { isOwnMemoryPlace, noteOwnMemoryPlace } from "./own-memory-keys.js";
 import { lstatSync, readlinkSync } from "node:fs";
 import { printableLine } from "./chat/terminal-text-sanitizer.js";
 
+/** `name` as git is asked for it: as it is written, and in any case where the disk does not tell them apart. */
+function pathspec(name: string): string {
+  return `:(literal${process.platform === "linux" ? "" : ",icase"})${name}`;
+}
+
 /** As many as Linux follows. */
 const MOST_LINKS = 40;
 
@@ -417,6 +423,8 @@ export interface PlaceOfFile {
   readonly place: string;
   /** When the newest of the links that led there was made or changed (ms); undefined when there was none. */
   readonly linkedAt?: number;
+  /** The links that led there, each by its path without links. */
+  readonly links: readonly string[];
 }
 
 /** Where a file in a project's `.omega/` really lies: a folder that came from elsewhere can bring `.omega/`, or a file in it, as a link to any place of this computer. Follows the names in `rest`, one after the other, from the folder `from`, which has no link in it. Undefined when that does not end, or cannot be read. */
@@ -424,7 +432,7 @@ export function placeOf(from: string, rest: string): PlaceOfFile | undefined {
   const names = rest.split(path.sep);
   let at = from;
   let linkedAt: number | undefined;
-  let links = 0;
+  const links: string[] = [];
   try {
     for (let name = names.shift(); name !== undefined; name = names.shift()) {
       if (name === "" || name === ".") continue;
@@ -438,8 +446,8 @@ export function placeOf(from: string, rest: string): PlaceOfFile | undefined {
         at = next;
         continue;
       }
-      links += 1;
-      if (links > MOST_LINKS) return undefined;
+      links.push(next);
+      if (links.length > MOST_LINKS) return undefined;
       // On Windows a copied link keeps its change time.
       const changed =
         process.platform === "win32" ? Math.max(info.ctimeMs, info.birthtimeMs) : info.ctimeMs;
@@ -454,5 +462,5 @@ export function placeOf(from: string, rest: string): PlaceOfFile | undefined {
   } catch {
     return undefined;
   }
-  return linkedAt === undefined ? { place: at } : { place: at, linkedAt };
+  return linkedAt === undefined ? { place: at, links } : { place: at, linkedAt, links };
 }

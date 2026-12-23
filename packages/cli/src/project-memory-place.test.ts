@@ -1,4 +1,5 @@
 /** A project's memory that a link leads out of the project: used in a folder nobody trusted only by the person who shared it that way. */
+import { execFileSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -236,6 +237,64 @@ describe("a memory the person shared between folders with a link before this rel
       await expectHeld();
     },
   );
+});
+
+// git cannot track a junction, and a link on Windows needs a right the person may not have.
+describe.skipIf(process.platform === "win32")("a link in a repository, with a chat since", () => {
+  const git = (...args: string[]): unknown =>
+    execFileSync("git", args, { cwd: other, stdio: "ignore" });
+  const linked = async (name: string): Promise<void> => {
+    git("init", "-q");
+    if (name !== ".omega") mkdirSync(path.join(other, ".omega"));
+    symlinkSync(path.join(mine, ".omega", path.relative(".omega", name)), path.join(other, name));
+    await wait();
+    await chatIn(other);
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([".omega", ".omega/chat-memory.json"])(
+    "is the project's when git tracks it: %s",
+    async (name) => {
+      await linked(name);
+      git("add", "-f", name);
+      await updated();
+      await expectHeld();
+      git("rm", "-q", "--cached", name); // nothing was written down
+      expect(memoryFileHold(memoryOf(other))).toBeUndefined();
+    },
+  );
+
+  it("is the project's when git tracks a link further on, or cannot tell", async () => {
+    symlinkSync(path.join(mine, ".omega"), path.join(other, "shared"));
+    git("init", "-q");
+    git("add", "shared");
+    share("shared");
+    await wait();
+    await chatIn(other);
+    await updated();
+    await expectHeld();
+    writeFileSync(path.join(other, ".git", "index"), "damaged");
+    await expectHeld();
+  });
+
+  it("is the project's when git tracks it in another case and the disk does not tell them apart", async () => {
+    await linked(".omega");
+    symlinkSync(path.join(mine, ".omega"), path.join(other, ".Omega"));
+    git("add", ".Omega");
+    await updated();
+    vi.stubGlobal("process", Object.create(process, { platform: { value: "darwin" } }));
+    expect(memoryFileHold(memoryOf(other))).toBe("came-with-project");
+  });
+
+  it("is the person's when git does not track it", async () => {
+    await linked(".omega");
+    writeFileSync(path.join(other, "README.md"), "hello");
+    git("add", "README.md");
+    await updated();
+    expect(await contents(createChatMemoryStore(memoryOf(other)))).toEqual([FACT]);
+  });
 });
 
 describe("a memory that stays in its project", () => {
