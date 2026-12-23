@@ -2034,7 +2034,7 @@ function webForbiddenPaths(): string[] {
 }
 
 /**
- * Whether commands here would run without isolation although nobody asked for that: chat's own rule, except that
+ * Whether Linux gives the shell no mount namespace although nobody asked for that: chat's own rule, except that
  * `--confine-shell off` (or `OMEGA_SHELL_CONFINEMENT=off`) is the operator's choice, and low-risk commands then run.
  */
 function webShellUnconfined(workspaceRoot: string, options: CreateWebChatServerOptions): boolean {

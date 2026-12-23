@@ -98,7 +98,7 @@ export interface WebApprovalGateOptions {
   /** Workspace root served by this web instance, for outside-workspace path/symlink escalation parity with chat. */
   readonly workspaceRoot?: string;
   /**
-   * Whether this host gives the shell no isolation although the operator left confinement on. `omega chat` then asks
+   * Whether Linux gives the shell no mount namespace although the operator left confinement on. `omega chat` then asks
    * before every command; this surface cannot ask, so it refuses. Read on each command that would otherwise run.
    */
   readonly shellUnconfined?: () => boolean;

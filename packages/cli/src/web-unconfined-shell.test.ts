@@ -1,4 +1,4 @@
-// Where the host gives the shell no isolation, `omega chat` asks before every command. `omega web` cannot ask, so it refuses.
+// Where Linux is missing its mount namespace, `omega chat` asks before every command. `omega web` cannot ask, so it refuses.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -21,11 +21,24 @@ vi.mock(
 
 type Report = ReturnType<LocalSandbox["describeConfinement"]>;
 const ISOLATED = { writeConfinement: "enforced", mountNamespace: { enforced: true } };
+/** Linux without user namespaces, with Landlock and without it. */
+const NO_MOUNT_NAMESPACE = {
+  writeConfinement: "enforced",
+  mountNamespace: { enforced: false },
+};
 const HOSTS = {
-  "no isolation at all (Windows, an old kernel)": { writeConfinement: "unenforced" },
-  "no mount namespace (Linux without user namespaces)": {
-    writeConfinement: "enforced",
+  "Landlock and no mount namespace": NO_MOUNT_NAMESPACE,
+  "neither Landlock nor a mount namespace": {
+    writeConfinement: "unenforced",
     mountNamespace: { enforced: false },
+  },
+};
+/** Hosts where chat asks about a command for what it does, so a low-risk one runs without a question. */
+const HOSTS_CHAT_DOES_NOT_ASK_ON = {
+  "no kernel sandbox at all (Windows)": { writeConfinement: "unenforced" },
+  "a mount namespace without Landlock (an old Linux kernel)": {
+    writeConfinement: "unenforced",
+    mountNamespace: { enforced: true },
   },
 };
 
@@ -109,7 +122,7 @@ async function turn(
   return { ran: told.includes("MARKER-7f3"), told, printed, approval: posture.approval };
 }
 
-describe("omega web where the shell has no isolation", () => {
+describe("omega web where the shell has no mount namespace", () => {
   it.each(Object.entries(HOSTS))(
     "refuses a low-risk command with one sentence that says why and what to do: %s",
     async (_name, shell) => {
@@ -137,19 +150,29 @@ describe("omega web where the shell has no isolation", () => {
     expect(result.approval.autoApprove).toEqual(["low"]);
   }, 60_000);
 
+  it.each(Object.entries(HOSTS_CHAT_DOES_NOT_ASK_ON))(
+    "runs a low-risk command, and only that, where omega chat does not ask about it: %s",
+    async (_name, shell) => {
+      const result = await turn(shell);
+      expect(result.ran).toBe(true);
+      expect(result.printed).not.toContain("isolation");
+      expect(result.approval.autoApprove).toEqual(["low"]);
+    },
+    60_000,
+  );
+
   it("runs it as before where the operator turned confinement off, by flag or environment", async () => {
-    const unenforced = { writeConfinement: "unenforced" };
-    expect(await turn(unenforced, { confineShell: "off" })).toMatchObject({
+    expect(await turn(NO_MOUNT_NAMESPACE, { confineShell: "off" })).toMatchObject({
       ran: true,
       printed: expect.not.stringContaining("isolation"),
     });
     await handle?.close();
     vi.stubEnv("OMEGA_SHELL_CONFINEMENT", "off");
-    expect((await turn(unenforced)).ran).toBe(true);
+    expect((await turn(NO_MOUNT_NAMESPACE)).ran).toBe(true);
   }, 60_000);
 
   it("prints only the reduced-directory line in a reduced directory", async () => {
-    const result = await turn({ writeConfinement: "unenforced" }, { trust: "reduced" });
+    const result = await turn(NO_MOUNT_NAMESPACE, { trust: "reduced" });
     expect(result.ran).toBe(false);
     expect(result.printed).toContain("REDUCED");
     expect(result.printed).not.toContain("isolation");
