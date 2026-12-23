@@ -13183,11 +13183,13 @@ describe("live TUI controller — backend slash via the live persistent session"
 
 describe("live TUI controller — commands submitted during startup are held, not dropped", () => {
   it("a slash command and a !shell fired mid-startup run once the session is ready (T8 parity)", async () => {
+    const ws = await mkdtemp(path.join(tmpdir(), "omega-mid-startup-"));
+    onTestFinished(() => rm(ws, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
     const c = collector();
     const controller = createLiveTuiController({
-      io: { provider: new FixtureProvider("x"), memory: new InMemoryMemoryStore(), workspace: process.cwd() },
+      io: { provider: new FixtureProvider("x"), memory: new InMemoryMemoryStore(), workspace: ws },
       args: ["--model", "fixture"],
-      workspaceRoot: process.cwd()
+      workspaceRoot: ws
     });
     // The ready step runs the first held line; each later one runs when the line before it settles. The
     // App does that, so this test does it in the App's place.
@@ -13497,7 +13499,7 @@ describe("live TUI controller — image input (Phase Q)", () => {
       }, { timeout: 8_000 });
 
       expect(laterRequest).toContain("compare these two images");
-      expect(laterRequest).toContain("image attachments supplied for this turn");
+      expect(laterRequest).toContain("attachments supplied for this turn");
       expect(laterRequest).not.toContain(imgPath);
       expect(laterRequest).not.toContain("private-shot.png");
       expect(laterRequest).not.toContain(imageUrl);
@@ -13506,7 +13508,7 @@ describe("live TUI controller — image input (Phase Q)", () => {
       const transcript = await controller.loadSessionTranscript!(sessionId);
       const persistedText = transcript.map((message) => message.text).join("\n");
       expect(persistedText).toContain("compare these two images");
-      expect(persistedText).toContain("image attachments supplied for this turn");
+      expect(persistedText).toContain("attachments supplied for this turn");
       expect(persistedText).toContain(followUp);
       expect(persistedText).not.toContain(imgPath);
       expect(persistedText).not.toContain("private-shot.png");
@@ -13579,12 +13581,12 @@ describe("live TUI controller — image input (Phase Q)", () => {
     await controller.start(c.handlers);
     controller.submit(`what's in @${imgPath}`);
     await vi.waitFor(() => {
-      expect(c.messages.some((message) => message.role === "system" && /can't see images/.test(message.text))).toBe(true);
+      expect(c.messages.some((message) => message.role === "system" && /can't accept image attachments/.test(message.text))).toBe(true);
       expect(c.deltas.join("")).toContain("ack");
     }, { timeout: 8_000 });
     const turnErrors = c.messages.filter((m) => m.role === "system" && /turn error/.test(m.text));
     expect(turnErrors, turnErrors.map((e) => e.text).join(" | ")).toHaveLength(0);
-    expect(c.messages.some((m) => m.role === "system" && /can't see images/.test(m.text))).toBe(true);
+    expect(c.messages.some((m) => m.role === "system" && /can't accept image attachments/.test(m.text))).toBe(true);
     expect(c.deltas.join("")).toContain("ack"); // text-only turn still went through
     await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }, 30000);
@@ -17493,7 +17495,9 @@ describe("live TUI controller — forge compounding (Phase N-FLEET: society forg
     await controller.start(c.handlers);
     expect(controller.societyConfig!()).toEqual({ depth: 1, maxAgents: 6 });
     expect(controller.setSocietyDepth!(3)).toBe(3);
-    expect(controller.setSocietyDepth!(99)).toBe(4); // clamped to the engine max (0–4)
+    expect(controller.setSocietyDepth!(99)).toBe(99); // no ceiling: the member limit and budgets bound a deep tree
+    expect(controller.setSocietyDepth!(-1)).toBe(0);
+    expect(controller.setSocietyDepth!(4)).toBe(4);
     expect(controller.setSocietyAgents!(10)).toBe(10);
     expect(controller.societyConfig!()).toEqual({ depth: 4, maxAgents: 10 });
   }, 30000);

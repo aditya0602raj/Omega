@@ -34,6 +34,7 @@ const SKEPTIC_REPLY: ModelResponse = { content: "VERDICT: CORRECT\n{}" };
 
 /** The mission's default core surface: coding + research tools (no MCP servers configured here). */
 const DEFAULT_TOOLS = [
+  "create_visualization",
   "edit_file",
   "file_delete",
   "file_list",
@@ -45,7 +46,8 @@ const DEFAULT_TOOLS = [
   "recall",
   "remember",
   "shell",
-  "terminal_exec",
+  "shell_kill",
+  "shell_output",
   "tool_search",
   "web_fetch",
   "web_search",
@@ -108,7 +110,10 @@ const controllers: ChatTuiController[] = [];
 
 async function startController(provider: ModelProvider): Promise<{ deltas: string[]; messages: TuiMessage[]; controller: ChatTuiController; workspaceRoot: string }> {
   const workspaceRoot = await mkdtemp(path.join(tmpdir(), "omega-tool-surface-"));
-  workspaces.push(workspaceRoot);
+  const home = await mkdtemp(path.join(tmpdir(), "omega-tool-surface-home-"));
+  workspaces.push(workspaceRoot, home);
+  // What the person's own Omega home holds (skills, memory) changes the prompt that is measured here.
+  vi.stubEnv("OMEGA_HOME", home);
   execFileSync("git", ["-C", workspaceRoot, "init", "--quiet"], { stdio: "ignore" });
   const controller = createLiveTuiController({
     io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot },
@@ -124,11 +129,11 @@ async function startController(provider: ModelProvider): Promise<{ deltas: strin
 }
 
 afterEach(async () => {
-  vi.unstubAllEnvs();
   await Promise.allSettled(controllers.splice(0).map(async (controller) => {
     if (controller.shutdown !== undefined) await controller.shutdown();
     else controller.stop();
   }));
+  vi.unstubAllEnvs();
   await Promise.all(workspaces.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
@@ -146,6 +151,9 @@ function safetyStatusExecuted(message: Message | undefined): boolean {
 const toolNames = (request: ModelRequest): string[] => request.tools.map((tool) => tool.name).sort();
 const systemText = (request: ModelRequest): string =>
   request.messages.filter((message) => message.role === "system").map((message) => String(message.content)).join("\n");
+/** The guidance of the tools loaded so far. It follows the conversation, so that the system prompt before it stays the same. */
+const loadedToolsText = (request: ModelRequest): string =>
+  request.messages.filter((message) => message.role === "developer" && String(message.content).startsWith("# Loaded tools\n")).map((message) => String(message.content)).join("\n");
 
 describe("chat tool surface on the real TUI assembly", () => {
   it("sends pinned /add content to the TUI model turn", async () => {
@@ -230,9 +238,11 @@ describe("chat tool surface on the real TUI assembly", () => {
       inputSchema: expect.objectContaining({ type: "object" }),
     });
     expect(toolNames(second!)).toContain("safety_status");
-    expect(systemText(second!)).toContain("Use `safety_status`");
+    expect(loadedToolsText(first!)).not.toContain("Use `safety_status`");
+    expect(loadedToolsText(second!)).toContain("Use `safety_status`");
     // The load adds that family's guidance only; the base doctrine is not repeated.
-    expect(systemText(second!).split("# Who you are")).toHaveLength(2);
+    expect(systemText(second!)).toBe(systemText(first!));
+    expect(`${systemText(second!)}\n${loadedToolsText(second!)}`.split("# Who you are")).toHaveLength(2);
     expect(toolNames(third!)).toContain("safety_status");
     const executed = third!.messages.find((message: Message) => message.role === "tool" && message.toolCallId === "posture-1");
     expect(safetyStatusExecuted(executed)).toBe(true);

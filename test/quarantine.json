@@ -294,10 +294,9 @@
         "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"The worker runs in the background and leaks memory; find the leak in src/worker.ts.\"",
         "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"Run the task tree tests and fix what fails.\"",
         "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"Use the browser API to detect dark mode in src/theme.ts.\"",
-        "chat tool surface on the real TUI assembly sends a tool found with a free-text tool_search on the next request, and it executes",
         "chat tool surface on the real TUI assembly keeps the complete registered inventory when Chromium is unavailable (core)"
       ],
-      "reason": "Fails on main (9 of 12 tests fail). First failure: chat tool surface on the real TUI assembly sends a coding turn only the core tools and a prompt under 25K chars: AssertionError: expected [ 'edit_file', 'file_delete', …(12) ] to deeply equal [ 'edit_file', 'file_delete', …(13) ]",
+      "reason": "Fails on main (8 of 13 tests fail): a coding turn sends more than the limit of 25,000 characters. First failure: chat tool surface on the real TUI assembly sends a coding turn only the core tools and a prompt under 25K chars: AssertionError: expected 28680 to be less than 25000",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -314,17 +313,14 @@
         "live TUI controller (real runtime turn) preserves the candidate when an automatic continuation returns no replacement answer",
         "live TUI controller (real runtime turn) can disable internal automatic continuations without discarding the completed draft",
         "live TUI controller (real runtime turn) publishes a fast read-only sibling at physical settlement and does not repaint it on interrupt",
-        "live TUI controller — image input (Phase Q) sends image sources only on the current turn and persists sanitized history for later turns",
-        "live TUI controller — image input (Phase Q) a text-only model + an image gives a friendly switch-model notice (no cryptic crash)",
         "live TUI controller — permission persistence (Phase Y2 bug-fix) a 'session'-approved terminal command is NOT re-prompted on the next identical issue",
-        "live TUI controller — agent-callable background task tool (task distribution) fires scheduled task-tree continuation through drive_task_tree instead of replanning",
         "live TUI controller — agent-callable task-tree runner persists typo-heavy owner full chat-OS goals with full organism lane evidence",
         "live TUI controller — agent-callable task-tree runner restores the normal and background tool surfaces after a restricted repository review",
         "live TUI controller — agent-callable task-tree runner continues a frontier task tree from background completion into elastic society without replanning",
         "live TUI controller — agent-callable task-tree runner continues the typo-heavy owner organism goal into elastic society without replanning",
-        "live TUI controller — forge compounding (Phase N-FLEET: society forges → persisted) societyConfig reflects launch args and setSocietyDepth/Agents update it live, clamped (R17)"
+        "live TUI controller — agent-callable background task tool (task distribution) fires scheduled task-tree continuation through drive_task_tree instead of replanning"
       ],
-      "reason": "Fails on main (16 of 346 tests fail; the scheduled task-tree continuation only in some runs). First failure: counts the accepted memory a candidate-resolution turn writes in its masked-memory line: AssertionError: expected [ Array(1) ] to deeply equal [ Array(1) ]",
+      "reason": "Fails on main (12 of 346 tests fail in every run, the scheduled task-tree continuation only in some). First failure: counts the accepted memory a candidate-resolution turn writes in its masked-memory line: AssertionError: expected [ Array(1) ] to deeply equal [ Array(1) ]",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
