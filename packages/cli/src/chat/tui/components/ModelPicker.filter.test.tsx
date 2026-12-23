@@ -211,7 +211,7 @@ describe("ModelPicker model list: keys that arrive in one read", () => {
       <ModelPicker theme={defaultTuiTheme} options={google} onSelect={() => {}} onSelectModel={onSelectModel} onCancel={onCancel} />
     );
     view.stdin.write("\r");
-    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("/ filter"));
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type to filter"));
     return { ...view, onSelectModel, onCancel };
   }
   const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
