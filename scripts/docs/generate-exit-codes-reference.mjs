@@ -507,7 +507,7 @@ export const SECTIONS = [
         args: ["memory", "delete", "no-such-id", "--erase", "--store", "delete-erase.json"],
         expect: 0,
         says: "memory no-such-id not found (already absent) — nothing found under this id; a copy of its text in another record may not show here",
-        note: "An id that is already gone: the receipt reads `verified: true` (`found: false`, `deleted: false`), so the command exits 0. Re-running `omega memory delete <id> --erase` after an erase re-checks or rewrites the receipt and exits 0 (`packages/cli/src/memory-command.ts:3881`)."
+        note: "An id that is already gone: the receipt reads `verified: true` (`found: false`, `deleted: false`), so the command exits 0. Re-running `omega memory delete <id> --erase` after an erase re-checks or rewrites the receipt and exits 0 (`packages/cli/src/memory-command.ts:3881`). With `--receipt-out`, a receipt of the id that reads `verified: false` stays in its file while another record holds the whole text; a line on stderr names that record."
       },
       {
         args: ["memory", "delete", "{deleteSharedId}", "--erase", "--org-id", "acme", "--owner-id", "dana", "--store", "delete-erase.json"],
