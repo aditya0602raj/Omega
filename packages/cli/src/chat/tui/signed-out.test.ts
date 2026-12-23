@@ -448,6 +448,33 @@ describe("the running chat after a sign-out", () => {
     controller.stop();
   }, 60_000);
 
+  it("does not take the key of the base home when the one saved with /login is removed again", async () => {
+    const keys = vendor();
+    await saveKey("groq", FROM_ENV);
+    const profile = new OmegaConnectStore({ dir: homeWith(true) });
+    const save = (key: string) =>
+      profile.setCredential({
+        vendor: "groq",
+        authMode: "apiKey",
+        secret: new RedactedSecret(key),
+        source: "manual",
+      });
+    await save(KEY);
+    const { controller, all } = await chat();
+    controller.submit("one");
+    await vi.waitFor(() => expect(all()).toContain("The last words."), long);
+    await profile.clearCredential("groq");
+    await controller.invalidateCredentials!(["groq"]);
+    expect(await controller.loginApiKey!("groq", OTHER)).toMatchObject({ ok: true });
+    await profile.clearCredential("groq");
+    const sent = keys.length;
+    controller.submit("two");
+    await vi.waitFor(() => expect(all()).toContain("[TUI-TURN-001]"), long);
+    expect(keys).toHaveLength(sent);
+    expect(keys).not.toContain(FROM_ENV);
+    controller.stop();
+  }, 60_000);
+
   it("asks before it takes another account after one was removed in another window", async () => {
     const keys = vendor();
     const store = new OmegaProviderStore({ env });
