@@ -1,7 +1,8 @@
 // One server stream per run on a page, read by every part that follows the run: one concern. A browser keeps at most six
-// HTTP/1.1 connections to one host and an open stream holds one. The page already holds two (the dev and the change
-// stream); the run, its gateway evidence, an open step's calls and its live subgraphs each opened a stream of the same
-// run, so the sixth was taken and nothing else got through until the run ended: a Stop pressed meanwhile did nothing.
+// HTTP/1.1 connections to one host and an open stream holds one. A page that shows a run holds three already (the dev and
+// the change stream, and the run's agent events, a stream in its own mode). The run and, twice, the calls of the step the
+// story shows running each opened one more of the same run, so all six were taken and nothing else got through until the
+// run ended: a Stop pressed meanwhile did nothing. Streams in a mode (`streamRunModes`) are not shared here.
 // Each reader still sees the stream as its own:
 //  - a reader that joins late is first sent the events after the id it asked for, then the replay barrier if it passed;
 //  - reconnects and the stream's failure reach every reader; closing one reader leaves the others', the last closes it;

@@ -62,9 +62,8 @@ export function density(page: Page): Promise<Density> {
         '[data-testid="header-help"], ' +
         // The crumb naming the agent you are in is the header's navigation too, like Projects, Runs and Review.
         '[data-testid="header-entry"], ' +
-        // The chat bar names the tracing project the next run goes to (owner requirement). With no project yet the same control
-        // (ProjectChoice.tsx) ends in its link to create one.
-        '[data-testid="project-choice"], [data-testid="project-choice-create"]'
+        // The chat bar names the tracing project the next run goes to (owner requirement).
+        '[data-testid="project-choice"]'
     ].join(", ");
     const name = (element: Element) => `${element.getAttribute("data-testid") ?? element.tagName.toLowerCase()}:` +
       (element.getAttribute("aria-label") ?? element.textContent ?? element.getAttribute("placeholder") ?? "").trim().replace(/\s+/g, " ").slice(0, 28);
