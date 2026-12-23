@@ -452,6 +452,9 @@ describe("the names a rule can use", () => {
     ]);
     expect(refuses("vertex:*", "gemini-3.5-flash", "google")).toEqual([false, false]);
   });
+  it("reads a very long Vertex id in a moment", () => {
+    expect(refuses("gpt-5", `vertex:gemini${" ".repeat(100_000)}x`)).toEqual([false, false]);
+  });
 });
 
 it("advises /model for a refused model only", () => {

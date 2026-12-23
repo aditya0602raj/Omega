@@ -1183,7 +1183,7 @@ function ruleNamesModel(rule: string, modelId: string, providerId: string | unde
  */
 function modelNames(modelId: string, providerId: string | undefined): readonly (readonly [id: string, providerId: string | undefined])[] {
   if (providerId === undefined || !["vertex", "vertex-maas"].some((name) => sameProvider(providerId, name))) return [[modelId, providerId]];
-  const id = withoutProviderName(modelId, providerId).replace(/\s*@\s*[a-z][^@]*$/iu, "");
+  const id = withoutProviderName(modelId, providerId).replace(/(?<!\s)\s*@\s*[a-z][^@]*$/iu, "");
   const googles = withoutProviderName(id, "google");
   if (googles.includes("/") || /^claude/iu.test(googles)) return [[modelId, providerId], [id, providerId]];
   return [[modelId, providerId], [googles, providerId], [googles, "google"]];
