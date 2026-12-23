@@ -701,7 +701,7 @@ The instructions come first, then the pack. The office-hours record matched no w
 
 <details><summary>Source</summary>
 
-The query is `projectSemanticGoal` of the run input (`packages/core/src/contexts.ts:183`), which joins the parts and keeps the head and tail around a marker (`packages/core/src/semantic-goal.ts:21-67`, `packages/core/src/semantic-goal.ts:91-132`). The recall plan and identity fields are in `assembleContextPack` (`packages/core/src/contexts.ts:188-254`). The trace event is emitted even for an empty recall (`packages/core/src/runtime.ts:10759-10798`). The fingerprint inputs are in `createContextPackVersion` and `memoryVersionRefForRecord` (`packages/memory/src/stores/memory.ts:6349-6385`, `packages/memory/src/stores/memory.ts:14347-14372`).
+The query is `projectSemanticGoal` of the run input (`packages/core/src/contexts.ts:183`), which joins the parts and keeps the head and tail around a marker (`packages/core/src/semantic-goal.ts:21-67`, `packages/core/src/semantic-goal.ts:91-133`). The recall plan and identity fields are in `assembleContextPack` (`packages/core/src/contexts.ts:188-254`). The trace event is emitted even for an empty recall (`packages/core/src/runtime.ts:10759-10798`). The fingerprint inputs are in `createContextPackVersion` and `memoryVersionRefForRecord` (`packages/memory/src/stores/memory.ts:6349-6385`, `packages/memory/src/stores/memory.ts:14347-14372`).
 
 </details>
 

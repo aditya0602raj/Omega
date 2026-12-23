@@ -16,7 +16,7 @@
       "packages/core/src/society-runtime.ts:3030": [{ "text": "const maxPeerRounds = options.maxPeerRounds ?? 0;", "sha": "970f50988108" }],
       "packages/core/src/society-runtime.ts:3090-3094": [{ "text": ": undefined;", "sha": "0d7693098529" }],
       "packages/core/src/society-runtime.ts:4131-4163": [{ "text": "if (intent === \"negotiation\" || intent === \"clarify\") {", "sha": "1bf66e47d6d1" }],
-      "packages/core/src/society-runtime.ts:4198-4278": [{ "text": "const peerSubtaskKey = subtaskId !== undefined", "sha": "fbe18874b96a" }],
+      "packages/core/src/society-runtime.ts:4198-4278": [{ "text": "const peerSubtaskKey = subtaskId !== undefined", "sha": "5865484e9625" }],
       "packages/core/src/society-runtime.ts:4495-4503": [{ "text": "const workerExecutor = options.workerExecutor;", "sha": "6ad4fb592961" }],
       "packages/core/src/society-runtime.ts:4536-4544": [{ "text": "} catch (err) {", "sha": "fde2d56af07b" }],
       "packages/core/src/society-runtime.ts:4725-4747": [{ "text": "// Emit task completed event", "sha": "cbe6d2848057" }],

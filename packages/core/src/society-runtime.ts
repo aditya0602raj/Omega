@@ -617,7 +617,7 @@ const SOCIETY_MEMBER_TASK_EVIDENCE_MAX_CHARS = 1_200;
 function boundedMemberTaskEvidence(value: string): string {
   const compact = value.replace(/\s+/g, " ").trim();
   if (compact.length <= SOCIETY_MEMBER_TASK_EVIDENCE_MAX_CHARS) return compact;
-  return `${compact.slice(0, SOCIETY_MEMBER_TASK_EVIDENCE_MAX_CHARS - 3)}...`;
+  return `${textStart(compact, SOCIETY_MEMBER_TASK_EVIDENCE_MAX_CHARS - 3)}...`;
 }
 
 function memberTaskErrorWasCanceled(error: unknown): boolean {
@@ -1195,7 +1195,7 @@ export function clipArtifactWithMarker(artifact: string, limit: number): string 
   if (artifact.length <= limit) return artifact;
   const marker = `\n[... ${artifact.length - limit} of ${artifact.length} characters omitted from the middle of this handoff ...]\n`;
   const head = Math.ceil(limit * 0.6);
-  return `${artifact.slice(0, head)}${marker}${artifact.slice(artifact.length - (limit - head))}`;
+  return `${textStart(artifact, head)}${marker}${textEnd(artifact, limit - head)}`;
 }
 
 function renderDependencyHandoff(handoff: SocietyRuntimeDependencyHandoff, limit: number = MIN_DEPENDENCY_ARTIFACT_CHARS): string {
@@ -4269,7 +4269,7 @@ export async function runSociety(
         return {
           name: `worker-${memberId}`,
           instructions: [
-            `You are agent ${memberId}. Complete subtask ${subtaskId}: ${subtaskObjective.slice(0, 200)}.`,
+            `You are agent ${memberId}. Complete subtask ${subtaskId}: ${textStart(subtaskObjective, 200)}.`,
             memberSeatInstruction(memberId, formedPlan.assignments, roles, workerProvider !== undefined ? "model" : "placeholder"),
             executionDependentLanes.get(subtaskId) === subtaskObjective ? NO_EXECUTION_NOTE : "",
             specializationInstruction !== undefined
@@ -4758,7 +4758,7 @@ export async function runSociety(
   const finishedWorkOf = (memberId: string): string => [...progressLedger.perSubtask.entries()]
     .filter(([, progress]) => progress.assignee === memberId && (progress.state === "done" || progress.state === "degraded") && progress.artifact !== undefined)
     .slice(0, 3)
-    .map(([id, progress]) => `${id}: ${String(progress.artifact).slice(0, 2_000)}`)
+    .map(([id, progress]) => `${id}: ${textStart(String(progress.artifact), 2_000)}`)
     .join("\n\n");
   const askPeersOf = (memberId: string): SocietyMemberAskPeer[] => society.members
     .filter((member) => member.endpoint.id !== memberId)
@@ -6623,11 +6623,11 @@ export async function runSociety(
             .find((r) => meshRoster === undefined || meshRoster.includes(r.memberId));
           if (recipient !== undefined && totalMessages < termination.maxMessages) {
             const crossNodePeer = recipient.memberId;
-            const myArtifact = String(progressLedger.perSubtask.get(subtaskId)?.artifact ?? "").slice(0, 400);
+            const myArtifact = textStart(String(progressLedger.perSubtask.get(subtaskId)?.artifact ?? ""), 400);
             meshBus.send(
               assignee,
               crossNodePeer,
-              `Re ${subtaskId} (${subtask.objective.slice(0, 120)}): my result — please factor it into your work. ${myArtifact}`,
+              `Re ${subtaskId} (${textStart(subtask.objective, 120)}): my result — please factor it into your work. ${myArtifact}`,
               { nodeFrom: societyId, nodeTo: recipient.nodeId }
             );
             totalMessages += 1;
@@ -7104,7 +7104,7 @@ export async function runSociety(
     const answer = await runMemberAgent(subtask.id, memberId,
       {
         name: `worker-${memberId}`,
-        instructions: `You are agent ${memberId}. Fix subtask ${subtask.id}: ${subtask.objective.slice(0, 200)}.`,
+        instructions: `You are agent ${memberId}. Fix subtask ${subtask.id}: ${textStart(subtask.objective, 200)}.`,
         model: workerProvider?.id ?? "echo",
         tools: [],
       },
@@ -8802,3 +8802,4 @@ import {
   type SocietyRunLimiter,
   type SocietyRunTurnRequest,
 } from "./society-run-limiter.js";
+import { textEnd, textStart } from "./society-text-cut.js";

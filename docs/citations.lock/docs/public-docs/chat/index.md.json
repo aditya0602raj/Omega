@@ -46,7 +46,7 @@
       "packages/cli/src/chat/tui/workspace-controller.ts:112-114": [{ "text": "const explicitUrl = valueAfter(args, \"--workspace-server\") ??", "sha": "defc2599512c" }],
       "packages/cli/src/chat/workflow-route-override.ts:3-60": [{ "text": "export const CHAT_WORKFLOW_ROUTE_OVERRIDES = [\"auto\", \"direct\", \"organism\", \"society\", \"elastic\"] as const;", "sha": "9a7d8e6d4588" }],
       "packages/cli/src/chat/workflow-route-override.ts:84-95": [{ "text": "export function workflowOverrideSocietyRouting(mode: ChatWorkflowRouteOverride): ChatWorkflowSocietyRouting {", "sha": "d3241bcdebbf" }],
-      "packages/cli/src/society/elastic-turn.ts:472-478": [{ "text": "const result = await told(() => runElasticSociety({", "sha": "cae5082c8e45" }],
+      "packages/cli/src/society/elastic-turn.ts:472-478": [{ "text": "const result = await told(() => runElasticSociety({", "sha": "4aa3b5f6df17" }],
       "packages/cli/src/society/elastic-turn.ts:9-13": [{ "text": "* Honest scope (the chat has NO answer key — owner constraint: no benchmark oracle in chat): the `verify` port", "sha": "2fd2148eec5f" }],
       "packages/cli/src/society/run-society.ts:492": [{ "text": "const result = await runSocietyTree(charter, candidates, { quorum: 1 }, { ...treeOptions, onNodeDiagnostic: (input) => { diagnostics.observe(input); planLog.observe(input); } });", "sha": "b9f8e9703136" }],
       "packages/cli/src/society/tool-member-runner.ts:198-199": [{ "text": "export function memberSafeTools(tools: readonly ToolDefinition[]): ToolDefinition[] {", "sha": "a58892903e77" }],

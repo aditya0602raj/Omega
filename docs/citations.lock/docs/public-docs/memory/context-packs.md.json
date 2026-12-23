@@ -13,7 +13,7 @@
       "packages/core/src/runtime.ts:10759-10798": [{ "text": "const syntheticMetadata = { providerId: provider.id, fallback: true, synthetic: true };", "sha": "a31e52f0f8e2" }],
       "packages/core/src/runtime.ts:10771-10774": [{ "text": "const approvedRequest = withMcpApprover(physicalRequest, this.remoteMcpApprover(context, physicalRequest.signal));", "sha": "e025fe994345" }],
       "packages/core/src/semantic-goal.ts:21-67": [{ "text": "export function projectSemanticGoal(", "sha": "f174adbf75a0" }],
-      "packages/core/src/semantic-goal.ts:91-132": [{ "text": "function headTailCollector(requestedMaxCharacters: number): HeadTailCollector {", "sha": "b4f4ae664422" }],
+      "packages/core/src/semantic-goal.ts:91-133": [{ "text": "function headTailCollector(requestedMaxCharacters: number): HeadTailCollector {", "sha": "1f9662811334" }],
       "packages/memory/src/memory-record-times.ts:132-167": [{ "text": "/** The first sentence of MEMORY_RECORD_TIMES_LINE, alone: what a pack with record times prints when no fact family among its rows was", "sha": "e6bbf7bf7849" }],
       "packages/memory/src/memory-record-times.ts:21-22": [{ "text": "export const MEMORY_RECORD_TIMES_LINE = \"t= is each record's own date (its event or source date, else the date it was written). \"", "sha": "53fe5bca0a9b" }],
       "packages/memory/src/memory-record-times.ts:38-60": [{ "text": "export function compactMemoryDate(value: unknown): string | undefined {", "sha": "2094568b862c" }],

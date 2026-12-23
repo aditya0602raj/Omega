@@ -991,7 +991,7 @@ function observeNodeDiagnostic(options: RunSocietyTreeOptions, node: SocietyNode
 export function asMember(node: SocietyNode): AgentSocietyMember {
   return {
     endpoint: { id: node.id },
-    role: node.charter.goal.slice(0, 64),
+    role: textStart(node.charter.goal, 64),
     duties: [`sub-society:${node.id}`],
     authority: [...node.charter.authorityScope],
     required: true,
@@ -1452,7 +1452,7 @@ function buildBlockedRunResult(
       {
         id: "blocked-placeholder",
         title: "blocked",
-        objective: reason.slice(0, 200),
+        objective: textStart(reason, 200),
         ownerId: nodeId,
         dependsOn: [],
         successCriteria: [],
@@ -1594,7 +1594,7 @@ async function verifyNodeArtifact(
     if (cancellationOutcomeForError(error) && treeDeadlineReason(options) === undefined) throw error;
     verification = {
       ok: false,
-      reason: `verifier crashed/timed out — unconfirmed (fail-closed): ${String(error instanceof Error ? error.message : error).slice(0, 120)}`,
+      reason: `verifier crashed/timed out — unconfirmed (fail-closed): ${textStart(String(error instanceof Error ? error.message : error), 120)}`,
     };
   }
 
@@ -1607,7 +1607,7 @@ async function verifyNodeArtifact(
       phase,
       // `verifiedOk` is a real pass only: an answer nothing could check is ok (not penalised) but not verified.
       verifiedOk: verification.ok && verification.verified !== false,
-      reason: (verification.reason ?? "").slice(0, 200),
+      reason: textStart(verification.reason ?? "", 200),
     } as JsonObject,
   });
   return verification;
@@ -1667,7 +1667,7 @@ const SOCIETY_NODE_EVIDENCE_SUMMARY_MAX_CHARS = 1_200;
 function boundedEvidenceSummary(value: string): string {
   const compact = value.replace(/\s+/g, " ").trim();
   if (compact.length <= SOCIETY_NODE_EVIDENCE_SUMMARY_MAX_CHARS) return compact;
-  return `${compact.slice(0, SOCIETY_NODE_EVIDENCE_SUMMARY_MAX_CHARS - 3)}...`;
+  return `${textStart(compact, SOCIETY_NODE_EVIDENCE_SUMMARY_MAX_CHARS - 3)}...`;
 }
 
 function evidenceSummaryForResult(result: NodeResult): string {
@@ -2117,7 +2117,7 @@ async function executeNodeTree(
     // A helper that brought nothing back asks for no helper of its own: with much depth left that chain would only plan.
     const growth: GrowthAction = grownHelpers.get(options)?.has(updatedNode.id) === true && finishedNothing(ownArtifactSoFar) ? { kind: "none", reason: "a helper that finished nothing" } : decideGrowth(growthSignals);
     if (growth.kind !== "none") {
-      const struggleNote = verifiedOk ? `${growth.kind}: ${growth.reason}` : `verification failed: ${(verifyReason ?? "incomplete/incorrect").slice(0, 160)}`;
+      const struggleNote = verifiedOk ? `${growth.kind}: ${growth.reason}` : `verification failed: ${textStart(verifyReason ?? "incomplete/incorrect", 160)}`;
       // Under childPolicy "all" the helper is chartered for the failed children by name, so its success covers them.
       const namedChildren = childPolicy === "all" ? uncoveredChildren(failedChildren) : [];
       // A grown specialist (EMG-07): a role for the unmet work, bid from the full pool (outsiders first), and a
@@ -2561,7 +2561,7 @@ async function runSocietyTreeImpl(
             from: message.from,
             to: message.to,
             ...(message.nodeTo !== undefined ? { nodeTo: message.nodeTo } : {}),
-            content: message.content.slice(0, 200),
+            content: textStart(message.content, 200),
             crossNode: message.crossNode,
           } as JsonObject,
         });
@@ -2879,3 +2879,4 @@ function finishedNothing(artifact: string): boolean {
 }
 // Imported last (imports are hoisted) so the cited lines above keep their numbers.
 import { SOCIETY_FAILURE_ARTIFACT_MARKERS } from "./society-runtime.js";
+import { textStart } from "./society-text-cut.js";

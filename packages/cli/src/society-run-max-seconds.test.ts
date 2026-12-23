@@ -300,7 +300,7 @@ describe("controls", () => {
     expect(out).toContain("fixed (default): a team with roles from the goal, one synthesized answer, 30 minutes in all.");
     expect(out).toContain("elastic: members scale to the independent parts of the goal, and its time with them.");
     expect(out).toContain("tree: the society tree with omega chat's execution verifier, 30 minutes in all;");
-    expect(out).toMatch(/\n {2}--max-seconds <n> {9}The whole run's time limit in seconds, any whole number up to 2147483, on every route \(default: 1800; on elastic it grows with the plan\)\.\n/u);
+    expect(out).toMatch(/\n {2}--max-seconds <n> {9}The whole run's time limit in seconds, 1 to 2147483, on every route \(default: 1800; on elastic it grows with the plan\)\.\n/u);
     expect(out).toContain('"stopped at the <n> s time limit (--max-seconds)"');
   });
 

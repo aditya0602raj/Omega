@@ -9,7 +9,7 @@
       "packages/core/src/runtime.ts:10160-10213": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "48b854c74ce4" }],
       "packages/core/src/runtime.ts:11993-12099": [{ "text": "async function applyMemoryWriteGate(", "sha": "6801e70887f2" }],
       "packages/core/src/runtime.ts:12335-12353": [{ "text": "/**", "sha": "4946577bd1bf" }],
-      "packages/core/src/semantic-goal.ts:124-130": [{ "text": "finish() {", "sha": "9d119397d0cf" }],
+      "packages/core/src/semantic-goal.ts:124-131": [{ "text": "finish() {", "sha": "ff9fdbd3c695" }],
       "packages/core/src/semantic-goal.ts:3-6": [{ "text": "const DEFAULT_MAX_CHARACTERS = 12_000;", "sha": "9f6198e2adbb" }],
       "packages/memory/src/stores/memory.ts:11729-11748": [{ "text": "/**", "sha": "93ebe06c0449" }],
       "packages/memory/src/stores/memory.ts:13467-13469": [{ "text": "function estimateTokens(value: string): number {", "sha": "4e531faca7cd" }],

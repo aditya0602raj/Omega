@@ -15,7 +15,7 @@
       "packages/core/src/society-runtime.ts:3207-3231": [{ "text": "// Roles from the goal (EMG-01): the caller's, else one bounded model call proposes them, else the fixed set.", "sha": "9741cdf2160a" }],
       "packages/core/src/society-runtime.ts:3297-3301": [{ "text": "if (formedPlan.status === \"blocked\") {", "sha": "888ea7a206d2" }],
       "packages/core/src/society-runtime.ts:3623-3647": [{ "text": "/**", "sha": "976ffb76e02d" }],
-      "packages/core/src/society-runtime.ts:4266-4372": [{ "text": "const workerAgentFor = (memberId: string): DefineAgentOptions => {", "sha": "2a34ffa6886e" }],
+      "packages/core/src/society-runtime.ts:4266-4372": [{ "text": "const workerAgentFor = (memberId: string): DefineAgentOptions => {", "sha": "e8e703dc8c0b" }],
       "packages/core/src/society-runtime.ts:4287-4300": [{ "text": "const adoptedToolsFor = (memberId: string, hostTools: readonly ToolDefinition[] = []): ToolDefinition[] =>", "sha": "c31d4458fb36" }],
       "packages/core/src/society-runtime.ts:4429-4443": [{ "text": "if (workerProvider !== undefined) {", "sha": "1fe491ccf093" }],
       "packages/core/src/society-runtime.ts:4560-4613": [{ "text": "let criterionReceipt: SocietyCriterionVerificationReceipt | undefined;", "sha": "d36894383964" }],
