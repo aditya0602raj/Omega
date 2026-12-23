@@ -465,7 +465,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     cleanup();
     const requestedTimeout = options.shutdownTimeoutMs ?? TUI_SHUTDOWN_TIMEOUT_MS;
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
-    void awaitBounded(shutdown(), timeoutMs).then(() => {
+    void awaitBounded(shutdown(), pendingChatRelaunch() === undefined ? timeoutMs : Math.max(timeoutMs, RELAUNCH_SHUTDOWN_TIMEOUT_MS)).then(() => {
       dispose();
       (options.terminate ?? ((exitCode: number) => process.exit(exitCode === 0 ? relaunchChatAfterTuiExit() ?? exitCode : exitCode)))(code); // /cd restarts the chat in its new folder
     });
@@ -972,7 +972,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
 // (appended so no line above moves): the live session view and the `/cd` relaunch.
 import { registerLiveSession } from "../live-sessions.js";
 import { createOperatorChannel, operatorSocketPath, type OperatorChannel } from "./operator-channel.js";
-import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
+import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
 import { commandOwnsProcess } from "../../bin-process.js";
 
 /** The live entry of this full-screen chat, closed before a `/cd` relaunch so the old folder's row is gone first. */
@@ -1093,3 +1093,9 @@ import { authMenuOffers } from "./auth-menu-offers.js";
 import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
 import { launchMotionOverride, type MotionLevel } from "./motion.js"; import { endOnClosedTerminal, watchTerminalInput } from "../../closed-terminal.js";
 import { attachTerminalTitle, createTerminalTitle, silenceTerminalTitle, terminalTitleEnabled } from "./terminal-title.js";
+
+/**
+ * How long a `/cd` waits for the old chat's commands to end; the wait is over as soon as they have. This process then
+ * stands still for as long as the next chat runs, so a command that ignores SIGTERM has to be gone before.
+ */
+const RELAUNCH_SHUTDOWN_TIMEOUT_MS = 6_000;

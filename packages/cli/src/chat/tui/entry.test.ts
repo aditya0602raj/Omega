@@ -31,6 +31,7 @@ import {
   persistOnboardingProviderChoice,
   readOnboardingDismissal,
 } from "../onboarding-persistence.js";
+import { requestChatRelaunch, takeChatRelaunch } from "../chat-relaunch.js";
 import { projectChatConfigPath, readJsonFileSafely } from "../config.js";
 import {
   consumeKeyboardEnhanceRestore,
@@ -657,6 +658,22 @@ describe("TUI terminal lifecycle cleanup", () => {
     fixture.listeners.get("SIGHUP")!();
     expect(fixture.writes).toEqual(["\x1b[?1049l"]);
     await vi.waitFor(() => expect(fixture.exits).toEqual([129]));
+  });
+
+  it("/cd waits for what the old chat still runs, longer than /exit does", async () => {
+    let releaseShutdown: () => void = () => {};
+    const shutdown = () => new Promise<void>((resolve) => { releaseShutdown = resolve; });
+    requestChatRelaunch({ args: [], cwd: "/" });
+    try {
+      const fixture = lifecycleFixture({ shutdown, shutdownTimeoutMs: 0 });
+      fixture.cleanup.exitProcess(0);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(fixture.exits).toEqual([]);
+      releaseShutdown();
+      await vi.waitFor(() => expect(fixture.exits).toEqual([0]));
+    } finally {
+      takeChatRelaunch();
+    }
   });
 
   it("/exit reuses the bounded teardown then terminates 0 (busy-turn sockets must not pin the process)", async () => {

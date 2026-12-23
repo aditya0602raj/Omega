@@ -92,15 +92,15 @@ In the full-screen chat, a background command outlives its turn.
 | When | A background shell |
 | --- | --- |
 | a later turn needs it | can be read or stopped by the agent. |
-| you run `/ps` | is listed with its newest output line; `k` stops it. |
+| you run `/ps` | is listed with its newest output line; `k` stops it, except for `setsid` processes. |
 | it ends | shows in the tray as `done`, or for example `exit 1`. |
 | 30 minutes pass, or up to 4 hours if the agent asked | is stopped. The approval card states the limit. |
 | four run in one conversation | cannot be started until one ends. |
 | you press Esc | keeps running. |
-| you close the chat, or it crashes or is killed | is stopped with everything it started. On macOS and Linux this also covers a forced kill, except for containers and `setsid` processes. |
+| you close the chat or use `/cd`, or it crashes or is killed | is stopped with everything it started. On macOS and Linux this also covers a forced kill, except for containers and `setsid` processes. |
 | you use `/new`, `/clear context` or `/resume` | keeps running, but only `/ps` can stop it, not the new conversation. |
 | you use `/fork`, `/rewind` or edit an earlier message | keeps running. After `/rewind`, `/fork <turn>` or an edit, the next read starts from the oldest output kept. |
-| the chat runs in line mode, or the agent in `omega run` or a messaging channel | ends with its turn. |
+| the chat runs in line mode, or the agent in `/delegate`, `omega run` or a messaging channel | ends with its turn. |
 
 ### Find and run a saved workflow
 
