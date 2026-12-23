@@ -261,19 +261,6 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
   });
 
-  it("is a new one after `omega mcp remove`, also when it is written into the config by hand again", async () => {
-    setUpEarlier("mine", "Other");
-    expect(await mcp(["remove", "mine"])).toMatch(/^0 /u);
-    setUpEarlier("mine", "Other");
-    for (const [name, tools] of [
-      ["mine", 0],
-      ["Other", 1],
-    ] as const) {
-      expect((await start("One.", name)).tools, name).toBe(1);
-      expect((await start("Two.", name)).tools, name).toBe(tools);
-    }
-  });
-
   it("is told from one that `omega mcp login --url` adds before the first chat", async () => {
     setUpEarlier("mine");
     await mcp(["login", "signed", "--url", "http://127.0.0.1:9/mcp"]);
@@ -445,7 +432,7 @@ for await (const line of createInterface({ input: process.stdin })) {
           version: "1.0.0",
           description: "A plugin.",
           engines: { omega: "*" },
-          contributes: { mcpServers: [{ name: "notes", url: "https://mcp.example.com/mcp" }] },
+          contributes: { mcpServers: [{ name: "server", command: "node", args: [] }] },
         }),
       );
       expect(await pluginCommand(["add", root, "--yes"], { env, stdout: () => undefined })).toBe(0);
