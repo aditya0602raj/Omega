@@ -59,7 +59,7 @@ export class SignedOutError extends Error {
     readonly reason?: string,
   ) {
     super(
-      `The saved ${vendor} key or sign-in this chat used was removed or replaced, so Omega does not send it any more. ` +
+      `The saved ${vendor} key or sign-in this chat used was removed, was replaced or does not work any more, so Omega does not send it. ` +
         (reason ??
           `If you replaced it, send your message again. If not: ${signInAgainLine(vendor)}`),
     );
