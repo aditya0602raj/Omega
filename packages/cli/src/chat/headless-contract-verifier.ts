@@ -77,7 +77,7 @@ export function chatHeadlessContractVerifierOption(input: {
     readonly allowShellProbes: boolean;
     readonly maxRepairCycles: number;
     readonly maxTurns: number;
-    readonly maxOutputTokens: number;
+    // No output cap here: core has the same default, and leaves it out where a route refuses caps.
     readonly timeoutMs: number;
   };
 } {
@@ -94,7 +94,6 @@ export function chatHeadlessContractVerifierOption(input: {
       allowShellProbes,
       maxRepairCycles: deepMode ? 2 : 1,
       maxTurns: deepMode ? 8 : 6,
-      maxOutputTokens: 16_384,
       timeoutMs: deepMode ? 240_000 : 90_000
     }
   };

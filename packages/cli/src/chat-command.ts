@@ -587,7 +587,7 @@ async function runChatCommand(
     args = args.filter((arg) => arg !== "--session-messaging");
     io = { ...io, env: { ...(io.env ?? process.env), OMEGA_SESSION_MESSAGING: "1" } };
   }
-  // `chat --help` promises unknown --flags are refused at launch with a did-you-mean. The same launch
+  let launchedContractVerifier: "on" | "off" | undefined; // `chat --help` promises unknown --flags are refused at launch with a did-you-mean. The same launch
   // validator `maybeRunChatTui` applies now runs here for EVERY surface: before this, a piped/non-TTY,
   // `--json` or `--no-tui` launch (e.g. `omega chat --print hello < /dev/null`) printed the banner, ran
   // 0 turns and exited 0 with the flag silently dropped.
@@ -598,7 +598,7 @@ async function runChatCommand(
       process.stderr.write(verifyTreeLaunch.error ?? cvLaunch.error!);
       return 2;
     }
-    args = cvLaunch.strippedArgs;
+    args = cvLaunch.strippedArgs; launchedContractVerifier = cvLaunch.setting;
     if (verifyTreeLaunch.mode !== undefined || cvLaunch.setting !== undefined) {
       io = { ...io, env: { ...(io.env ?? process.env),
         ...(verifyTreeLaunch.mode !== undefined ? { [CHAT_VERIFY_TREE_ENV]: verifyTreeLaunch.mode } : {}),
@@ -648,7 +648,7 @@ async function runChatCommand(
   // nothing and exited 0. `--model <backend>:<model>` names the backend, as `omega agents run --model`
   // does, instead of falling back to the offline echo model (chat-command/launch-args.ts).
   const continued = await resolveContinueWord(expandBackendModelArgument(args), io); if (continued.exitCode !== undefined) return continued.exitCode; args = continued.args; // `--continue "<a session's title>"`
-  const promptArgument = chatPromptArgument(args);
+  const promptArgument = chatPromptArgument(args); const contractCheckLaunch = contractCheckLaunchNotice({ setting: launchedContractVerifier, oneShot: promptArgument !== undefined }); if (contractCheckLaunch !== undefined) process.stderr.write(`${process.stderr.isTTY ? "\r\x1b[K" : ""}${contractCheckLaunch}`); // on a terminal the start line gives way
   // One turn with no session after it: a start that fails says so and exits (chat-command/startup.ts).
   const oneShot = promptArgument !== undefined; const verifyGateLaunchError = chatVerifyGateLaunchError(args); if (verifyGateLaunchError !== undefined) { process.stderr.write(verifyGateLaunchError); return 2; } // a usage error, as chatLaunchError's exit 2
   if (promptArgument !== undefined) {
@@ -2942,12 +2942,12 @@ async function runChatCommand(
       // Core runs a contract verifier only when no other completion gate is set, so the claimed-file
       // check below steps aside for a one-shot run that opted into the verifier.
       const headlessContractVerifier: ReturnType<typeof chatHeadlessContractVerifierOption> = oneShot ? chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, effectiveEnv), explicitlyOff: isChatContractVerifierExplicitlyOff(args, effectiveEnv), verifyGateSetting, verifyMode: verifyTreeController.getMode(), env: effectiveEnv, provider: activeProvider, workspaceRoot }) : {};
-      turnRuntime = await runChatCommandTurnRuntime({
+      const contractCheckWatch = createContractCheckWatch({ gateOff: oneShot && verifyGateSetting === "off" && resolveChatContractVerifierSetting(args, effectiveEnv) === "on" }); turnRuntime = await runChatCommandTurnRuntime({
         run: async (hooks) => {
           let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
           for (;;) {
             const output = await turnCalls.run(() => turnActivityTrace.run((event) => {
-              atifRecorder?.observeTrace(event);
+              atifRecorder?.observeTrace(event); contractCheckWatch.observe(event);
               hooks.onTraceEvent(event);
             }, () => app.runtime.run(turnAgentSpec, currentRunInput, {
           // One stable run id per turn: when the turn is re-run after a transient model failure, the
@@ -3017,7 +3017,7 @@ async function runChatCommand(
         maxRetries, resends: turnResends,
         retryWindowMs,
         sleep,
-      });
+      }); const contractCheckNotice = contractCheckWatch.notice(); if (contractCheckNotice !== undefined) process.stderr.write(contractCheckNotice);
     } finally {
       if (refreshActiveTurnActivity === refreshThisTurnActivity) {
         refreshActiveTurnActivity = undefined;
@@ -3937,7 +3937,7 @@ import { chatHeadlessVerifyGateOption, chatVerifyGateLaunchError, chatVerifyGate
 import { EpistemicLedger, PidBudgetController, WorkspaceTransactionManager, createWorkspaceSnapshotTool, resolvePidBudgetControllerOptionsFromEnv, type ClthFusionTelemetry, type ToolDefinition } from "@omega/core";
 import { chatPromptCacheOptions } from "./chat/prompt-cache-options.js";
 import { countsAsReadOnlyTool } from "./chat/approval-tool-source.js";
-import { CHAT_CONTRACT_VERIFIER_ENV, chatHeadlessContractVerifierOption, isChatContractVerifierExplicitlyOff, parseContractVerifierLaunchArgs, resolveChatContractVerifierSetting } from "./chat/headless-contract-verifier.js";
+import { contractCheckLaunchNotice, createContractCheckWatch } from "./chat/contract-check-notice.js"; import { CHAT_CONTRACT_VERIFIER_ENV, chatHeadlessContractVerifierOption, isChatContractVerifierExplicitlyOff, parseContractVerifierLaunchArgs, resolveChatContractVerifierSetting } from "./chat/headless-contract-verifier.js";
 import { executeClthFusionPhase2 } from "./chat/clth-fusion-runner.js";
 import { createLivingMemoryCoordinator, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "./chat/living-memory-bridge.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint } from "./chat/trajectdb-bridge.js";
