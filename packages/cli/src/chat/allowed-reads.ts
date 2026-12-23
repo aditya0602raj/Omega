@@ -162,8 +162,10 @@ const protectedPathsIn = ({ refusal, unresolved }: SandboxCommandInspection): re
 
 /** After a `cd`, a `.env` is judged from the top folder too, so its entry comes with the one the person means. Says so, and the narrower way. */
 function opensTopEnvToo(listed: readonly string[], line: string): string {
-  const isAfterCd = /(?:^|[\s;&|(])(?:cd|pushd)\s.*[\s='"<]\.env(?=$|[\s;&|)'"])/su.test(line);
-  if (!listed.includes(".env") || !isAfterCd) return "";
+  if (!listed.includes(".env")) return "";
+  const cd = /(?:^|[\s;&|(])(?:cd|pushd)\s/u.exec(line);
+  const rest = cd === null ? "" : line.slice(cd.index + cd[0].length);
+  if (!/[\s='"<]\.env(?=$|[\s;&|)'"])/u.test(rest)) return "";
   const other = listed.find((entry) => entry !== ".env" && path.basename(entry) === ".env");
   const file = other === undefined ? "FOLDER/.env" : entryFor(other);
   const run = `\`node --env-file=${file} ${path.posix.dirname(file)}/app.js\``;
@@ -172,12 +174,13 @@ function opensTopEnvToo(listed: readonly string[], line: string): string {
     : `. That opens the .env at the top to the agent too. To keep it closed, list only "${file}" and name the file from the top folder, as in ${run}`;
 }
 
-/** What the sandbox itself says the command would do with the protected files it names in `sandbox.allowRead`, in words. */
+/** What the sandbox itself says the command would do with the protected files it names in `sandbox.allowRead`, in words. `asksAnyway`: the gate asks about it for a reason of its own. */
 export async function commandWayOut(
   sandbox: LocalSandbox,
   command: Parameters<LocalSandbox["inspectCommand"]>[0],
   inspection: SandboxCommandInspection,
   env: Env = process.env,
+  asksAnyway = false,
 ): Promise<CommandWayOut | undefined> {
   const listed: string[] = [];
   let then = inspection;
@@ -201,7 +204,7 @@ export async function commandWayOut(
   if (then.refusal === undefined && left.length === 0) {
     if (list === undefined) return undefined;
     // Another part of the command asks for a reason of its own, whether the file is listed or not.
-    if (then.unresolved.length > 0)
+    if (asksAnyway || then.unresolved.length > 0)
       return wasRefused
         ? {
             text: `To let the agent read ${whatOpens(root, listed)}, ${list}; the command then asks first${also}`,
