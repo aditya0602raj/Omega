@@ -547,8 +547,14 @@ describe("typing when the login menu opens by itself", () => {
     try {
       typing.write("3");
       await pause(100);
-      typing.write(" bugs to fix");
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, TYPING_PAUSE_MS + 100);
+      await new Promise<void>((done) => {
+        // Drawing keeps the chat busy here: the menu's timer is then due before the text that waits is read.
+        setImmediate(() => {
+          typing.write(" bugs to fix");
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, TYPING_PAUSE_MS + 100);
+          done();
+        });
+      });
       await pause(TYPING_PAUSE_MS + 200);
       expect(consoles).not.toHaveBeenCalled();
       expect(saved).toEqual([]);
