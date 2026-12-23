@@ -18,9 +18,9 @@ import {
   resolvePlaceholderEnv,
   setMcpReauthListener,
   setMcpRuntimeFailureSink,
-  type ChatMcpLateTools,
-  type ChatMcpServerConfig
+  type ChatMcpLateTools
 } from "./mcp-bridge.js";
+import type { ChatMcpServerConfig } from "./config.js";
 import { McpProcessSupervisor } from "./mcp-supervisor.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { setMcpToken } from "./mcp-token-store.js";
