@@ -52,7 +52,7 @@ export function currentRegistryFileProblem(
  */
 export function listedInBrokenRegistryFile(
   name: string,
-  env: NodeJS.ProcessEnv,
+  env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
   const id = name.trim().toLowerCase();
   const file = listedIn(brokenFiles(loadModelRegistry({ env })), id);

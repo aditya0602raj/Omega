@@ -4175,7 +4175,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // the picker every time, so the picker's own "type a custom model id" row was a loop.
         const target = resolveTypedModelTarget(query, state.modelOptions, undefined, state.status.vendor, (vendor) => overlayBackendUnavailable(vendor, env) ?? listedInBrokenRegistryFile(vendor, env));
         if (target.kind === "switch") {
-          dispatch({ type: "localEcho", text: line });
+          dispatch({ type: "localEcho", text: line }); const shadowed = shadowedProviderInUse(query ?? "", env); if (shadowed !== undefined) dispatch({ type: "system", text: shadowed });
           pickModelOrAskForKey(target.vendor, target.modelId, typedModelName(query, target.modelId));
           return;
         }
@@ -7105,3 +7105,4 @@ import { useFoundLogins } from "./use-found-logins.js";
 // Imported last (imports are hoisted) so the lines above keep their numbers.
 import { optionsWithoutRefusedKeys, withoutRefusedEnvKeys } from "../unnamed-model.js";
 import { listedInBrokenRegistryFile } from "../../connect/model-registry-problem.js"; // appended so no line above moves
+import { shadowedProviderInUse } from "../../connect/custom-provider-name.js"; // appended for the same reason
