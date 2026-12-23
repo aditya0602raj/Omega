@@ -1254,6 +1254,12 @@ function namesOtherEndpoint(rule: string, providerId: string): boolean {
   const [named, asked] = [/^\s*([^\s*/:][^*/:]*)[/:]/u.exec(rule)?.[1] ?? "", providerId].map((name) => name.trim().toLowerCase().replace(/^moonshotai$/u, "moonshot"));
   return named !== asked && (OTHER_PROVIDER_NAMES.has(named!) || OTHER_PROVIDER_NAMES.has(asked!)) && sameProvider(named!, asked!);
 }
+/** Whether the rule names another provider of Omega in front of a colon: `openai:*` on OpenRouter. */
+function namesOtherProvider(rule: string, providerId: string): boolean {
+  const name = /^\s*([^\s*/:][^*/:]*):/u.exec(rule)?.[1]?.trim().toLowerCase();
+  if (name === undefined || sameProvider(name, providerId)) return false;
+  return [name, name.replaceAll("-", "")].some((each) => chatProviderCatalogEntryForBackend(each) !== undefined);
+}
 /**
  * `permits` for an allowlist rule. It is about the model's id as it is written, wherever the model runs (`gpt-*`,
  * `openai/*`), or it names this provider in front (`openrouter:openai/*`, `together/*`), and then only the endpoint it
@@ -1266,6 +1272,8 @@ function ruleNamesModel(rule: string, modelId: string, providerId: string | unde
   const forms = (id: string) => (permits ? [id] : local ? modelRuleForms(id) : denyColonForms(modelRuleForms(id)));
   const named = (id: string) => (permits ? [`${providerId}/${id}`, `${providerId}:${id}`] : forms(`${providerId}/${id}`));
   if (providerId === undefined || providerId.length === 0) return forms(modelId).some((candidate) => matchesPolicyPattern(rule, candidate));
+  // Also for an id typed with that name in front (`openai:gpt-5` on OpenRouter). On a local server a `:` starts a tag.
+  if (permits && !local && namesOtherProvider(rule, providerId)) return false;
   const bareId = withoutProviderName(modelId, providerId);
   // Where the vendor in the id is not who answers, a rule for all of that vendor does not read the id as `vendor:model`.
   const elsewhere = !permits && wholeVendor(rule) !== undefined && runsElsewhere(bareId, providerId);

@@ -70,6 +70,16 @@ describe("which models a rule of the admin's model policy is about", () => {
       expect(allowed("allowlist", "openai/*", "openai/gpt-4o", provider), provider).toBe(true);
     }
     expect(allowed("allowlist", "openai:*", "openai/gpt-4o", "openai")).toBe(true);
+    // Nor for an id typed with a colon. A name that is no provider of Omega, and a local server's tag, are part of the id.
+    for (const provider of ["openrouter", "groq", "gateway", "corp"]) {
+      for (const rule of ["openai:*", "openai:gpt-4o"]) {
+        expect(allowed("allowlist", rule, "openai:gpt-4o", provider), provider).toBe(false);
+        expect(allowed("denylist", rule, "openai:gpt-4o", provider), provider).toBe(false);
+      }
+      expect(allowed("allowlist", `${provider}:*`, "openai:gpt-4o", provider), provider).toBe(true);
+      expect(allowed("allowlist", "team-a:*", "team-a:fast", provider), provider).toBe(true);
+    }
+    expect(allowed("allowlist", "mistral:*", "mistral:7b", "ollama")).toBe(true);
   });
 
   it("denies a Claude Code model by its full name when a short name was picked", () => {
