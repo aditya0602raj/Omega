@@ -5,6 +5,7 @@ import path from "node:path";
 import {
   defineTool,
   OmegaRuntime,
+  projectCapabilityToolDefinition,
   ProviderRegistry,
   ToolRegistry,
   type McpClient,
@@ -15,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadChatMcpTools } from "./chat/mcp-bridge.js";
 import { main } from "./cli-main.js";
 import { mcpCommand } from "./mcp-command.js";
+import { keepProjectToolsInTurn } from "./mcp-call-order.js";
 import { bridgeRunMcpServers } from "./run-mcp.js";
 
 /** A server whose read-only tool gives the next page. Calls that overlap all read the page the first one found. */
@@ -201,6 +203,42 @@ describe("the calls of one answer to a trusted MCP server", () => {
   );
 });
 
+describe("the tools a project declares", () => {
+  const spec = { id: "reader", name: "Reader", instructions: "Read.", model: "scripted" };
+  const orders = (toolConcurrency?: number): unknown[] => {
+    const tools = new ToolRegistry();
+    for (const [name, metadata] of [
+      ["next_page", {}],
+      ["shared_page", { executionOrder: "serial" }],
+      ["last_page", {}],
+    ] as const)
+      tools.register(projectCapabilityToolDefinition({ name, annotations: { metadata } }, "x"));
+    keepProjectToolsInTurn(
+      tools,
+      toolConcurrency === undefined ? spec : { ...spec, toolConcurrency },
+    );
+    return tools
+      .list()
+      .map((tool) => [tool.name, tool.annotations?.metadata?.executionOrder ?? "none"]);
+  };
+
+  it("run in turn, and one that names its own order keeps it", () => {
+    expect(orders()).toEqual([
+      ["next_page", "in-turn"],
+      ["shared_page", "serial"],
+      ["last_page", "in-turn"],
+    ]);
+  });
+
+  it("are left alone when the spec has its own toolConcurrency", () => {
+    expect(orders(4)).toEqual([
+      ["next_page", "none"],
+      ["shared_page", "serial"],
+      ["last_page", "none"],
+    ]);
+  });
+});
+
 describe("omega run", () => {
   let model: Server;
 
@@ -218,6 +256,7 @@ describe("omega run", () => {
             : undefined;
           if (messages === undefined)
             return void response.end(JSON.stringify({ object: "list", data: [] }));
+          const { tools } = JSON.parse(body) as { tools: { function: { name: string } }[] };
           const answered = messages.some((message) => message.role === "tool");
           const delta = answered
             ? { role: "assistant", content: "Done." }
@@ -227,7 +266,7 @@ describe("omega run", () => {
                   index,
                   id: `call-${index}`,
                   type: "function",
-                  function: { name: "pager_next_page", arguments: "{}" },
+                  function: { name: tools[0]?.function.name, arguments: "{}" },
                 })),
               };
           response.setHeader("content-type", "text/event-stream");
@@ -246,8 +285,8 @@ describe("omega run", () => {
     });
   });
 
-  it("reads every page of a list that a trusted MCP server gives page by page", async () => {
-    await addPager();
+  /** `omega run` of a spec that names one tool; the model asks for it four times in one answer. */
+  async function runWithTool(tool: string, ...flags: string[]): Promise<string> {
     const spec = path.join(dir, "agent.json");
     await writeFile(
       spec,
@@ -256,14 +295,18 @@ describe("omega run", () => {
         name: "Reader",
         instructions: "Read.",
         model: "stub",
-        tools: ["pager_next_page"],
+        tools: [tool],
       }),
     );
     const address = model.address();
     if (address === null || typeof address === "string") throw new Error("Expected a TCP address");
     const exitCode = process.exitCode;
+    let stdout = "";
     const quiet = [
-      vi.spyOn(process.stdout, "write").mockReturnValue(true),
+      vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+        stdout += String(chunk);
+        return true;
+      }),
       vi.spyOn(process.stderr, "write").mockReturnValue(true),
     ];
     vi.stubEnv("OMEGA_HOME", env.OMEGA_HOME);
@@ -282,12 +325,33 @@ describe("omega run", () => {
         "openai",
         "--model",
         "stub",
+        ...flags,
       ]);
       expect(process.exitCode ?? 0).toBe(0);
     } finally {
       for (const spy of quiet) spy.mockRestore();
       process.exitCode = exitCode;
     }
+    return stdout;
+  }
+
+  it("reads every page of a list that a trusted MCP server gives page by page", async () => {
+    await addPager();
+    await runWithTool("pager_next_page");
     expect(await readFile(log, "utf8")).toBe(FOUR_PAGES);
+  });
+
+  it("finishes each call to a tool the project declares before the next one starts", async () => {
+    await writeFile(
+      path.join(dir, "omega.capabilities.json"),
+      JSON.stringify({
+        protocol: "omega-project-capabilities/v0",
+        tools: [{ name: "next_page", description: "The next page." }],
+      }),
+    );
+    const events = await runWithTool("next_page", "--events");
+    expect(events.match(/(?<="tool\.)(started|finished)(?=")/g)).toEqual(
+      Array(4).fill(["started", "finished"]).flat(),
+    );
   });
 });
