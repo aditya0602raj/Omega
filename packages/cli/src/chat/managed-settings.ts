@@ -23,6 +23,7 @@ import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readF
 import path from "node:path";
 import type { SandboxNetworkPolicy, SandboxShellConfinementMode } from "@omega/core";
 import { canonicalizeModelAlias } from "../connect/model-aliases.js";
+import type { ConnectVendor } from "../connect/store.js";
 import { ownField } from "../own-fields.js";
 import type { ChatMcpServerConfig } from "./config.js";
 import type { ChatPermissionMode } from "./operator-state.js";
@@ -1175,22 +1176,73 @@ function ruleForProvider(rule: string, providerId: string): string {
 }
 
 /**
+ * Providers that run open models on their own servers: `openai/gpt-oss-120b` on Groq sends nothing to OpenAI. A provider
+ * not listed here may pass a request on to the vendor its ID names, as OpenRouter, a gateway or a person's own can.
+ */
+const RUNS_OPEN_MODELS = ["groq", "together", "fireworks", "nvidia", "cerebras", "sambanova", "nebius", "baseten", "siliconflow", "featherless", "huggingface"];
+/** The vendor of a denylist rule for all its models (`openai:*`), or undefined for a rule that says more. */
+function wholeVendor(rule: string): string | undefined {
+  const at = rule.indexOf(":");
+  return at > 0 && !/[/*]/u.test(rule.slice(0, at)) && /^[\s*]+$/u.test(rule.slice(at + 1)) ? rule.slice(0, at).trim() : undefined;
+}
+/**
+ * Whether `id` on this provider goes to another company than its first part says: a rule for the whole of that vendor
+ * (`openai:*`) is not about it, a rule that names the model (`openai/*`, `openai:gpt-oss*`) is. OpenAI's own service has
+ * no `gpt-oss` models, so those are not OpenAI's on a provider that is no gateway either.
+ */
+function runsElsewhere(id: string, providerId: string): boolean {
+  if (isLocalServerProvider(providerId) || RUNS_OPEN_MODELS.some((vendor) => sameProvider(providerId, vendor))) return true;
+  return /^\s*openai\/gpt-oss-/iu.test(id) && ![...MULTI_VENDOR_ROUTERS].some((vendor) => sameProvider(providerId, vendor));
+}
+/** What a refusal adds when a rule for a whole vendor covers its model at another provider: the rule, and the way out. */
+function wholeVendorNote(rule: string, modelId: string, providerId: string | undefined): string {
+  const vendor = wholeVendor(rule);
+  if (vendor === undefined || providerId === undefined || ["vertex", "vertex-maas", vendor].some((name) => sameProvider(name, providerId))) return "";
+  const id = withoutProviderName(modelId, providerId);
+  if (withoutProviderName(id, vendor) === id || !matchesPolicyPattern(rule, id.replace("/", ":"))) return "";
+  return ` The rule "${rule}" covers it because ${providerId} can pass the request on to ${vendor}. To permit it, an administrator replaces that rule with rules for the models meant ("${vendor}:<model>").`;
+}
+type NamedModel = readonly [id: string, providerId: string | undefined];
+/** The short name typed, when it is one Omega itself has for `modelId` at this provider (`sonnet` at Anthropic). */
+function ownShortName(typed: string, modelId: string, providerId: string): string | undefined {
+  const name = withoutProviderName(typed, providerId).trim();
+  const vendor = (chatProviderCatalogEntryForBackend(providerId.trim().toLowerCase())?.backend ?? providerId) as ConnectVendor;
+  return name.toLowerCase() !== modelId.toLowerCase() && canonicalizeModelAlias(vendor, name) === modelId ? name : undefined;
+}
+
+/**
  * Enforce managed model allowlist and denylist. With `providerId`, a rule can also name the model as
  * `provider/model` or `provider:model`, whatever the model id holds: `together/*` covers `meta-llama/Llama-3.3-70B`.
+ *
+ * `typed` is the name the model was chosen by. A deny rule for either name refuses. An allow rule for either permits when
+ * the name typed is one of Omega's own short names for the model; a name from a project or a person's settings is none.
  */
 export function checkManagedModelPolicy(
   settings: ManagedSettings,
   modelId: string,
   providerId?: string,
+  typed?: string,
 ): ManagedCheckResult {
   const models = settings.models;
   if (models === undefined) return { allowed: true };
-  if (providerId !== undefined && sameProvider(providerId, "claude-code")) {
-    // Claude Code runs Anthropic's models, by their ids or its own short names: both names and both ids must be permitted.
-    const asClaudeCode = checkModelRules(models, modelId, providerId);
-    return asClaudeCode.allowed ? checkModelRules(models, canonicalizeModelAlias("anthropic", modelId), "anthropic") : asClaudeCode;
+  const covers = (rules: readonly string[], [id, provider]: NamedModel, permits: boolean): boolean =>
+    rules.some((rule) => modelNames(id, provider).some(([name, by]) => ruleNamesModel(rule, name, by, permits)));
+  // Claude Code runs Anthropic's models, by their IDs or by a short name, which it is handed as it was typed.
+  const claudeCode = providerId !== undefined && sameProvider(providerId, "claude-code");
+  const id = claudeCode ? canonicalizeModelAlias("anthropic", withoutProviderName(modelId, providerId)) : modelId;
+  const vendor = claudeCode ? "anthropic" : providerId;
+  const sent: NamedModel[] = claudeCode ? [[modelId, providerId], [id, vendor]] : [[id, vendor]];
+  const { allowlist, denylist = [] } = models;
+  const named: NamedModel[] = [[modelId, vendor], ...(typed === undefined ? [] : [[typed, providerId] as const])];
+  for (const name of [...sent, ...named]) {
+    const rule = denylist.find((each) => covers([each], name, false));
+    if (rule !== undefined) return { allowed: false, reason: `${deniedModelReason(name[0])}${wholeVendorNote(rule, ...name)}` };
   }
-  return checkModelRules(models, modelId, providerId);
+  const outside = allowlist === undefined ? undefined : sent.find((name) => !covers(allowlist, name, true));
+  if (allowlist === undefined || outside === undefined) return { allowed: true };
+  const short = vendor === undefined ? undefined : ownShortName(claudeCode ? modelId : (typed ?? modelId), id, vendor);
+  const permitted = short !== undefined && [...sent, [short, vendor] as const].some((name) => covers(allowlist, name, true));
+  return permitted ? { allowed: true } : { allowed: false, reason: modelNotPermittedReason(outside[0], allowlist) };
 }
 /** Whether `rule` names another endpoint of the vendor: `moonshot:*` for `moonshotai-cn`, which is another host. */
 function namesOtherEndpoint(rule: string, providerId: string): boolean {
@@ -1200,10 +1252,14 @@ function namesOtherEndpoint(rule: string, providerId: string): boolean {
 /** `permits` for an allowlist rule: by its provider's name it permits only the endpoint it names, a denylist rule blocks them all. */
 function ruleNamesModel(rule: string, modelId: string, providerId: string | undefined, permits: boolean): boolean {
   // A denylist rule written with slashes also covers an id with colons, except on a local server, where `:` starts a tag.
-  const forms = (id: string) => (permits || isLocalServerProvider(providerId) ? modelRuleForms(id) : denyColonForms(modelRuleForms(id)));
+  const local = isLocalServerProvider(providerId);
+  const forms = (id: string) => (permits || local ? modelRuleForms(id) : denyColonForms(modelRuleForms(id)));
   if (providerId === undefined || providerId.length === 0) return forms(modelId).some((candidate) => matchesPolicyPattern(rule, candidate));
   const bareId = withoutProviderName(modelId, providerId);
-  const ids = [...forms(modelId), ...forms(bareId)];
+  // Where the vendor in the id is not who answers, a rule for all of that vendor does not read the id as `vendor:model`.
+  const elsewhere = !permits && wholeVendor(rule) !== undefined && runsElsewhere(bareId, providerId);
+  const idForms = elsewhere ? (id: string) => (local ? [id] : denyColonForms([id])) : forms;
+  const ids = [...idForms(modelId), ...idForms(bareId)];
   if (ids.some((id) => matchesPolicyPattern(rule, id))) return true;
   if (permits && namesOtherEndpoint(rule, providerId)) return false;
   const named = ruleForProvider(rule, providerId);
@@ -1211,41 +1267,23 @@ function ruleNamesModel(rule: string, modelId: string, providerId: string | unde
   // An id can start with the provider's own name (`openrouter/free`): `free` and `openrouter:openrouter/free` name it too.
   const shortId = withoutProviderName(bareId, providerId);
   const own = idUnderOwnName(providerId, shortId, !permits);
-  return own !== undefined && [...forms(shortId), ...forms(`${providerId}/${own}`)].some((candidate) => matchesPolicyPattern(named, candidate));
+  return own !== undefined && [...idForms(shortId), ...forms(`${providerId}/${own}`)].some((candidate) => matchesPolicyPattern(named, candidate));
 }
 /**
  * The names a rule can give a model: as it was asked for and, on Vertex, without the region at the end of its id
  * (`gemini-3.5-flash@global`) and as Google's own, unless the id names another publisher: core sends an id without one
  * to Google's models there.
  */
-function modelNames(modelId: string, providerId: string | undefined): readonly (readonly [id: string, providerId: string | undefined])[] {
+function modelNames(modelId: string, providerId: string | undefined): readonly NamedModel[] {
   if (providerId === undefined || !["vertex", "vertex-maas"].some((name) => sameProvider(providerId, name))) return [[modelId, providerId]];
   const id = withoutProviderName(modelId, providerId).replace(/(?<!\s)\s*@\s*[a-z][^@]*$/iu, "");
   const googles = withoutProviderName(id, "google");
   if (googles.includes("/") || /^claude/iu.test(googles)) return [[modelId, providerId], [id, providerId]];
   return [[modelId, providerId], [googles, providerId], [googles, "google"]];
 }
-function checkModelRules(
-  models: NonNullable<ManagedSettings["models"]>,
-  modelId: string,
-  providerId: string | undefined,
-): ManagedCheckResult {
-  const names = modelNames(modelId, providerId);
-  const matches = (rule: string, permits: boolean): boolean => names.some(([id, provider]) => ruleNamesModel(rule, id, provider, permits));
-  if (models.denylist?.some((rule) => matches(rule, false)) === true) {
-    return {
-      allowed: false,
-      reason: `Model "${modelId}" is blocked by managed policy (models.denylist).`,
-    };
-  }
-  if (models.allowlist !== undefined && !models.allowlist.some((rule) => matches(rule, true))) {
-    return {
-      allowed: false,
-      reason: `Model "${modelId}" is not permitted by managed policy (allowed models: ${models.allowlist.join(", ")}).`,
-    };
-  }
-  return { allowed: true };
-}
+const deniedModelReason = (model: string): string => `Model "${model}" is blocked by managed policy (models.denylist).`;
+const modelNotPermittedReason = (model: string, allowlist: readonly string[]): string =>
+  `Model "${model}" is not permitted by managed policy (allowed models: ${allowlist.join(", ")}).`;
 
 /** {@link checkLoadedModelPolicy} against the settings on disk now. */
 export function checkCurrentModelPolicy(
@@ -1253,8 +1291,9 @@ export function checkCurrentModelPolicy(
   modelId: string,
   providerId?: string,
   action?: string,
+  typed?: string,
 ): ManagedCheckResult {
-  return checkLoadedModelPolicy(loadManagedSettings(env), modelId, providerId, action);
+  return checkLoadedModelPolicy(loadManagedSettings(env), modelId, providerId, action, typed);
 }
 /**
  * {@link checkManagedModelPolicy} for settings as they loaded: settings that failed closed refuse every model.
@@ -1265,13 +1304,14 @@ export function checkLoadedModelPolicy(
   modelId: string,
   providerId?: string,
   action = `Model "${modelId}"`,
+  typed?: string,
 ): ManagedCheckResult {
   return managed.failClosed
     ? {
         allowed: false,
         reason: `${action} is blocked because managed settings failed closed.`,
       }
-    : checkManagedModelPolicy(managed.settings, modelId, providerId);
+    : checkManagedModelPolicy(managed.settings, modelId, providerId, typed);
 }
 
 /** A resolved backend, or the policy's refusal when its model is not permitted. */
@@ -1340,10 +1380,11 @@ export function managedModelRefusal(
   modelId: string,
   providerId?: string,
   action?: string,
+  typed?: string,
 ): string | undefined {
   const managed = loadManagedSettings(env);
   if (managed.failClosed) return failedClosedRefusal(managed, action ?? `Model "${modelId}"`);
-  const check = checkLoadedModelPolicy(managed, modelId, providerId, action);
+  const check = checkLoadedModelPolicy(managed, modelId, providerId, action, typed);
   return check.allowed ? undefined : check.reason;
 }
 

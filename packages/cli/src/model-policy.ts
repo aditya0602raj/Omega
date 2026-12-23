@@ -7,7 +7,6 @@
  */
 import type { ModelProvider } from "@omega/core";
 import {
-  checkManagedModelPolicy,
   checkLoadedModelPolicy,
   failedClosedRefusal,
   loadManagedSettings,
@@ -28,12 +27,18 @@ export class ModelPolicyRefusedError extends OmegaCliUsageError {
 
 /**
  * Why the managed policy refuses `model`, or undefined when it may be used. `provider` is the backend or vendor it
- * runs on; without one, a `vendor:model` id names its own. The echo model sends nothing, so no policy refuses it.
+ * runs on; without one, a `vendor:model` id names its own. `typed` is the name it was chosen by, when that differs. The
+ * echo model sends nothing, so no policy refuses it.
  */
-export function modelRefusal(env: PolicyEnv, model: string, provider?: string): string | undefined {
+export function modelRefusal(
+  env: PolicyEnv,
+  model: string,
+  provider?: string,
+  typed?: string,
+): string | undefined {
   const named = provider ?? /^\s*([^/:\s]+):/u.exec(model)?.[1];
   if ((named ?? model).trim().toLowerCase() === "echo") return undefined;
-  return managedModelRefusal(env as NodeJS.ProcessEnv, model, named);
+  return managedModelRefusal(env as NodeJS.ProcessEnv, model, named, undefined, typed);
 }
 
 /** Throws {@link ModelPolicyRefusedError} when the managed policy refuses `model`. */
@@ -68,13 +73,7 @@ export function resolvedModelRefusal(
     route?.modelId ??
     resolved.provider.requestModel ??
     resolved.provider.id;
-  const refusal = modelRefusal(env, sent, provider);
-  if (refusal !== undefined || asked.model === undefined || asked.model === sent) return refusal;
-  // A deny rule may also use the name that was typed, such as a shorthand.
-  const denylist = loadManagedSettings(env as NodeJS.ProcessEnv).settings.models?.denylist;
-  if (denylist === undefined) return undefined;
-  const typed = checkManagedModelPolicy({ models: { denylist } }, asked.model, provider);
-  return typed.allowed ? undefined : typed.reason;
+  return modelRefusal(env, sent, provider, asked.model);
 }
 
 /**
