@@ -974,13 +974,13 @@ async function runChatCommand(
   });
   const turnResends = createTurnResends((request) => request.agent.id === agent.spec.id); const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
     lineInnerProvider = nextProvider; const metered = modelCalls.wrapProvider(nextProvider); // a society's retry goes around the meter: each attempt is counted
-    return createChatReasoningEffortProvider(withLineModelRetry(metered, resolveExplicitMaxRetries(cfgArgs), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}) }), { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveExplicitMaxRetries(cfgArgs)),
+    return withChatTextToolCalling(createChatReasoningEffortProvider(withLineModelRetry(metered, resolveExplicitMaxRetries(cfgArgs), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}) }), { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveExplicitMaxRetries(cfgArgs)),
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,
       getProviderId: () => activeProviderId,
       forwardLimits: chatAutoCompactEnabled(args, io.env ?? process.env)
-    });
+    }), hasFlag(args, CHAT_TEXT_TOOL_CALLING_FLAG), (notice) => { process.stderr.write(`omega chat: ${notice}\n`); });
   };
   const reasoningProvider = decorateReasoningProvider(startupProvider);
   activeProvider = reasoningProvider; const showDebugReceiptLines = (): boolean => debugReceiptLinesEnabled({ verbose: operatorState.verboseMode, env: io.env ?? process.env }); if (!json) io = withDebugReceiptFilter(io, showDebugReceiptLines); // receipt lines only under /verbose or OMEGA_DEBUG; --json keeps every field.
@@ -4056,3 +4056,4 @@ async function tellClearedBrowserProfile(
   const notice = await browserProfileClearedNotice(profile, ending);
   if (notice !== undefined) (toStderr ? io.stderr ?? process.stderr : io.stdout ?? process.stdout).write(`\n  ${notice}\n\n`);
 }
+import { CHAT_TEXT_TOOL_CALLING_FLAG, withChatTextToolCalling } from "./chat/text-tool-calling-provider.js";

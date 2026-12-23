@@ -21,7 +21,7 @@ Routes accept exactly `method`, `path`, `module`, `export`, `authorize`; middlew
 
 <details><summary>Source</summary>
 
-Manifest parsing: `packages/studio-protocol/src/manifest.ts:149-163`. Declaration types and methods: `packages/agent-server/src/serve/mounts/custom.ts:12-18`; validation: `packages/agent-server/src/serve/mounts/custom.ts:32-39`, `packages/agent-server/src/serve/mounts/custom.ts:189-237`; exact-route query refusal: `packages/agent-server/src/serve/mounts/custom.ts:325-327`.
+Manifest parsing: `packages/studio-protocol/src/manifest.ts:149-163`. Declaration types and methods: `packages/agent-server/src/serve/mounts/custom.ts:12-18`; validation: `packages/agent-server/src/serve/mounts/custom.ts:32-39`, `packages/agent-server/src/serve/mounts/custom.ts:189-237`; exact-route query refusal: `packages/agent-server/src/serve/mounts/custom.ts:329-331`.
 
 </details>
 
@@ -68,7 +68,7 @@ Byte limits provide neither an execution deadline nor a memory sandbox. Streamin
 
 <details><summary>Source</summary>
 
-Byte limit and buffering: `packages/agent-server/src/serve/mounts/custom.ts:25-50`; request and response adaptation, including the separate mount header policy: `packages/agent-server/src/serve/mounts/custom.ts:326-433`.
+Byte limit and buffering: `packages/agent-server/src/serve/mounts/custom.ts:25-50`; request and response adaptation, including the separate mount header policy: `packages/agent-server/src/serve/mounts/custom.ts:330-437`.
 
 </details>
 
@@ -80,7 +80,7 @@ Draining checkpoints return `503` for non-`GET`/`HEAD` requests before middlewar
 
 <details><summary>Source</summary>
 
-Module validation and imports: `packages/agent-server/src/serve/mounts/custom.ts:228-277`, `packages/agent-server/src/serve/mounts/custom.ts:453`; module resolution: `packages/studio/src/module-scope.ts:287-312`. Draining checks and invocation: `packages/agent-server/src/serve/mounts/custom.ts:323-411`.
+Module validation and imports: `packages/agent-server/src/serve/mounts/custom.ts:228-277`, `packages/agent-server/src/serve/mounts/custom.ts:457`; module resolution: `packages/studio/src/module-scope.ts:287-312`. Draining checks and invocation: `packages/agent-server/src/serve/mounts/custom.ts:327-415`.
 
 </details>
 

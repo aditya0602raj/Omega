@@ -8,7 +8,7 @@ Declare HTTP handlers and middleware in `omega.studio.json` for `omega serve`. E
 
 <details><summary>Source</summary>
 
-Mount registration: `packages/agent-server/src/serve/agent-server.ts:516-517`; first matching mount: `packages/agent-server/src/serve/mounts/index.ts:28-31`; custom matching: `packages/agent-server/src/serve/mounts/custom.ts:448-451`. Trusted module loading: `packages/agent-server/src/serve/mounts/custom.ts:238-264`.
+Mount registration: `packages/agent-server/src/serve/agent-server.ts:516-517`; first matching mount: `packages/agent-server/src/serve/mounts/index.ts:28-31`; custom matching: `packages/agent-server/src/serve/mounts/custom.ts:452-455`. Trusted module loading: `packages/agent-server/src/serve/mounts/custom.ts:238-264`.
 
 </details>
 
@@ -41,7 +41,7 @@ export function requireJson(request, next) {
 
 <details><summary>Source</summary>
 
-Authorization before invocation: `packages/agent-server/src/serve/mounts/custom.ts:315-324`; middleware chaining: `packages/agent-server/src/serve/mounts/custom.ts:387-405`.
+Authorization before invocation: `packages/agent-server/src/serve/mounts/custom.ts:319-328`; middleware chaining: `packages/agent-server/src/serve/mounts/custom.ts:391-409`.
 
 </details>
 
@@ -57,7 +57,7 @@ Mounts retain full paths and queries. Requests drop `authorization`, `x-api-key`
 
 <details><summary>Source</summary>
 
-Prefix matching and reserved names: `packages/agent-server/src/serve/mounts/custom.ts:18-24`; mount validation: `packages/agent-server/src/serve/mounts/custom.ts:205-225`; request and response adaptation: `packages/agent-server/src/serve/mounts/custom.ts:318-345`; `packages/agent-server/src/serve/mounts/custom.ts:417-445`.
+Prefix matching and reserved names: `packages/agent-server/src/serve/mounts/custom.ts:18-24`; mount validation: `packages/agent-server/src/serve/mounts/custom.ts:205-225`; request and response adaptation: `packages/agent-server/src/serve/mounts/custom.ts:322-349`; `packages/agent-server/src/serve/mounts/custom.ts:421-449`.
 
 </details>
 
