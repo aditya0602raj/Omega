@@ -150,4 +150,14 @@ describe("checkMonitorTick — every tick", () => {
     // …but a legacy monitor that needs nothing keeps running.
     expect(await checkMonitorTick({ kind: "command", command: "test -f out.json" }, inspect())).toEqual({ run: true });
   });
+
+  // On macOS `sh` is bash, which reads the string as it was checked.
+  it.runIf(process.platform === "linux")("says what an earlier monitor with a $'…' string needs, and runs it once it is confirmed", async () => {
+    const command = "printf %s $'a\\n' | grep -q a";
+    const saved = await checkMonitorTick({ kind: "command", command, confirmed: [] }, inspect());
+    expect(saved.run === false && saved.stop).toMatch(/re-create it to confirm\. What was not clear: a \$'…' string/u);
+    const admitted = await admitScheduleTrigger(monitor(command), { inspect: inspect(), confirm: asker(true).confirm }, "operator");
+    if (admitted.kind !== "monitor" || admitted.check.kind !== "command") throw new Error("unreachable");
+    expect(await checkMonitorTick(admitted.check, inspect())).toEqual({ run: true });
+  });
 });
