@@ -6,7 +6,7 @@
       "packages/cli/src/chat/config.ts:948-966": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "4be59bc63141" }],
       "packages/cli/src/chat/mcp-bridge.ts:1342": [{ "text": "const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;", "sha": "f71457bc3562" }],
       "packages/cli/src/chat/mcp-bridge.ts:1424-1457": [{ "text": "/**", "sha": "6fb9cc5e9a58" }],
-      "packages/cli/src/chat/mcp-bridge.ts:672": [{ "text": "importMcpTools(client, {", "sha": "05505d628515" }],
+      "packages/cli/src/chat/mcp-bridge.ts:673": [{ "text": "namePrefix: `${serverName}_`,", "sha": "b0911cf76398" }],
       "packages/cli/src/chat/mcp-bridge.ts:675": [{ "text": "trustedServer: trusted", "sha": "9a4f98e85b91" }],
       "packages/cli/src/mcp-command.ts:28": [{ "text": "* `omega mcp` — manage the MCP (Model Context Protocol) servers whose tools the chat agent bridges", "sha": "b11a3483555c" }],
       "packages/cli/src/mcp-command.ts:583": [{ "text": "return result.connected ? 0 : 1;", "sha": "233a39410c9f" }],

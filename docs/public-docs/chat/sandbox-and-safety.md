@@ -28,7 +28,7 @@ The sandbox and directory trust constrain what `omega chat` can touch. Read [App
 
 ## Smallest working example
 
-A script can select reduced trust without an interactive trust question. A launch flag can change a saved decision, but changing a saved `reduced` to `trusted` needs a terminal:
+A script can select reduced trust without a trust question. A launch flag can change a saved decision, but changing a saved `reduced` to `trusted` needs a terminal:
 
 <!-- verified-by: examples/docs/chat/ch1/trust.test.ts -->
 ```bash
@@ -132,7 +132,7 @@ Past a budget, it starts no further member and returns its members' finished wor
 
 See [Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat).
 
-The hard `--spend-*` flags are refused at launch with a pointer to `omega code-worker`, where they block calls before they are made.
+The hard `--spend-*` flags are refused at launch with a pointer to `omega code-worker`, where they block calls beforehand.
 
 The CLI sends anonymous product analytics and scrubbed crash reports by default, never in CI or test environments. It never asks: the first run prints a one-time notice that says how to turn it off. The transcript above was taken with telemetry off (`telemetry=false`). Studio and the agent server that `omega serve` starts have their own setting ([Telemetry reference](../reference/telemetry.md)); `omega telemetry off` turns both off. Turn it off any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, or `telemetry: false` in config; see [Telemetry and crash reporting](telemetry.md) for the exact allow-listed events, scrubbing rules, and self-hosting options. The CLI also makes three automatic network requests, each with an opt-out:
 
@@ -152,8 +152,8 @@ The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`,
 
 - **Nobody to ask in a reduced directory.** A command, network tool or forge tool stops the run, and refusals are listed ([Directory trust](sandbox-and-safety-trust.md#directory-trust)). For other approval failures, see [Approvals and safety](approvals-and-safety.md#how-it-behaves-under-failure).
 - **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through. A search or a `/review` over the project leaves it out and says so. A line that is too long or nested too deeply to check to its end is the exception. Its card says that deny rules and protected paths were not applied, and a yes runs that line once. Omega refuses it when nobody can answer, when a managed policy is set, and when the permission profile has a deny rule for commands.
-- **A tampered rules file or trust log** fails keyed verification and is not honored. The next save moves it aside to `*.corrupt-<time>` rather than deleting it.
-- **A full-screen card left open** waits for you, however long it takes. An unattended run sets an auto-deny timeout with `OMEGA_TUI_APPROVAL_TIMEOUT_MS`, and a card that times out denies.
+- **A tampered rules file or trust log** fails keyed verification and is not honored. The next save moves it aside to `*.corrupt-<time>`.
+- **A full-screen card left open** waits for you. An unattended run sets an auto-deny timeout with `OMEGA_TUI_APPROVAL_TIMEOUT_MS`, and a card that times out denies.
 
 <details><summary>Source</summary>
 

@@ -24,7 +24,7 @@ Set how `omega chat` looks and answers, which keys it uses, what a project's sha
 
 ## Smallest working example
 
-These commands change how the chat looks and how it answers. None of them sends anything to the model:
+These commands change how the chat looks and answers. None sends anything to the model:
 
 <!-- include: examples/docs/chat/ch2/customize.session -->
 ```text
@@ -66,7 +66,7 @@ The display commands are `createTerminalPreferenceSlashCommands`, `packages/cli/
 
 ## Open work answers
 
-In the full-screen chat, an answer that says requested steps are still open does not start another model call. One line says so, and you go on by sending `continue`. To have the chat go on once by itself after such an answer, start it with `OMEGA_TUI_AUTO_CONTINUE=on`, or put `"autoContinue": true` in `.omega/chat.config.json` or your user config. Line mode, JSON output and piped chat print no such line.
+In the full-screen chat, an answer that says requested steps are still open does not start another model call. One line says so, and you go on by sending `continue`. To have the chat go on once by itself, start it with `OMEGA_TUI_AUTO_CONTINUE=on`, or put `"autoContinue": true` in `.omega/chat.config.json` or your user config. Line mode, JSON output and piped chat print no such line.
 
 ## What the model sees
 
@@ -84,7 +84,7 @@ Side-channel notes:
 What is left before the release?
 ```
 
-This is the message the model received when the session above asked "What is left before the release?". The chat puts the block in front of every message you send while a setting is on. It carries the last five side notes, and `/agent researcher` adds a line that asks the main agent to stay in the researcher's scope. A personality or style is cut at 120 characters and a goal at 240.
+The model received this when the session above asked "What is left before the release?". The chat puts the block in front of every message while a setting is on. It carries the last five side notes, and `/agent researcher` adds a line that asks the main agent to stay in the researcher's scope. A personality or style is cut at 120 characters and a goal at 240.
 
 <details><summary>Source</summary>
 
@@ -161,7 +161,7 @@ The two paths and the load are `packages/cli/src/chat/config.ts:559-792`, and th
 
 ## Get told when work finishes
 
-A long task tree or a background lane can run for minutes. The chat can tell you when it matters and stay quiet otherwise. Turn off the per-turn notification, and send every other one to a program of yours:
+A long task tree or a background lane can run for minutes. Turn off the per-turn notification, and send every other one to a program of yours:
 
 <!-- include: examples/docs/chat/ch2/notifications.session -->
 ```text
@@ -190,7 +190,7 @@ export function record(log: string, payloadJson: string): NotifyEvent {
 }
 ```
 
-The example saves those two settings in line mode, then feeds three events to the notification router the full-screen terminal runs: a finished turn, a background lane you cancelled and a finished background lane.
+The example saves those two settings in line mode, then feeds three events to the notification router the full-screen terminal runs: a finished turn, a cancelled background lane and a finished one.
 
 <!-- verified-by: examples/docs/chat/ch2/notifications.test.ts -->
 ```bash
@@ -210,7 +210,7 @@ notifications.log: lane-settled | Omega — background bg-1 done: summarize READ
 
 There are six events, each on unless you turn it off: `turn-complete`, `turn-failed`, `approval`, `lane-settled`, `schedule-fired` and `merge-pending`. A finished or failed turn notifies only when it took 10 seconds or more or used a tool, and a lane you cancelled stays silent.
 
-Each notification goes to three places: the terminal (a desktop notification where the terminal supports one, the window title and, for approvals, the bell), your hook, and Telegram when you set `/notifications telegram <chat-id>` and `TELEGRAM_BOT_TOKEN`. A hook that fails or a Telegram call that errors does not interrupt the session.
+Each notification goes to three places: the terminal (a desktop notification where the terminal supports one, the window title and, for approvals, the bell), your hook, and Telegram when you set `/notifications telegram <chat-id>` and `TELEGRAM_BOT_TOKEN`. A failing hook or Telegram call does not interrupt the session.
 
 <details><summary>Source</summary>
 
@@ -220,7 +220,7 @@ The settings file, the payload and the router are `packages/cli/src/chat/notify-
 
 ## The full-screen terminal's look and keys
 
-The full-screen terminal has its own display settings and saves them to `~/.omega/tui-preferences.json`. The names each command accepts, and what `/keymap set` does, read from the modules the full-screen terminal runs:
+The full-screen terminal saves its own display settings to `~/.omega/tui-preferences.json`. The names each command accepts, and what `/keymap set` does, read from the modules the full-screen terminal runs:
 
 <!-- verified-by: examples/docs/chat/ch2/tui-settings.test.ts -->
 ```bash
