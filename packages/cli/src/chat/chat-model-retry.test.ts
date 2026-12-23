@@ -339,27 +339,45 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
     expect(chat.lastBody()).not.toContain(PART);
   });
 
-  it("the gateway is not asked again: it may have charged for the part", async () => {
-    const asked: string[] = [];
-    const gateway: ModelProvider = {
-      id: "gateway",
-      route: { providerId: "gateway", modelId: "m" },
-      generate: async () => ({ content: WHOLE }),
-      async *stream(request) {
-        asked.push(request.model ?? "");
-        yield { kind: "model.stream.delta", content: PART };
-        throw new ModelStreamInterruptedError("gateway", "chat.completions", "finish_reason");
-      },
-    };
-    sendOnceAfterText(gateway);
-    const provider = withLineModelRetry(gateway, 3, { script: true, sleep: async () => {} });
-    const read = async () => {
-      for await (const _ of provider.stream!({ messages: [] } as unknown as ModelRequest));
-    };
-    await expect(read()).rejects.toThrow("the answer is incomplete");
-    expect(asked).toHaveLength(1);
+  describe("a cut answer from a provider that", () => {
+    /** How often a script asks a provider whose every answer breaks off part-way with `error`. */
+    async function asked(id: string, error: object = {}, metadata?: ModelRequest["metadata"]) {
+      let sends = 0;
+      const provider: ModelProvider = {
+        id,
+        supports: ["text"],
+        route: { providerId: id, endpointId: "chat", modelId: "m" },
+        generate: async () => ({ content: WHOLE }),
+        async *stream() {
+          sends += 1;
+          yield { kind: "model.stream.delta", content: PART };
+          const cut = new ModelStreamInterruptedError(id, "chat.completions", "finish_reason");
+          throw Object.assign(cut, error);
+        },
+      };
+      sendOnceAfterText(provider);
+      const asking = withLineModelRetry(provider, 3, { script: true, sleep: async () => {} });
+      const request = { messages: [], ...(metadata && { metadata }) } as unknown as ModelRequest;
+      const read = async () => {
+        for await (const _ of asking.stream!(request));
+      };
+      await expect(read()).rejects.toThrow("the answer is incomplete");
+      return sends;
+    }
+    it("says nothing against it is asked again, up to --max-retries times", async () => {
+      expect(await asked("openrouter")).toBe(4);
+    });
+    it("is the gateway is not asked again: it may have charged for the part", async () => {
+      expect(await asked("gateway")).toBe(1);
+    });
+    it("says the request must not be repeated is not asked again", async () => {
+      expect(await asked("openrouter", { replaySafe: false })).toBe(1);
+    });
+    it("was asked for something that may be done only once is not asked again", async () => {
+      expect(await asked("openrouter", {}, { idempotent: false })).toBe(1);
+      expect(await asked("openrouter", {}, { idempotent: true })).toBe(4);
+    });
   });
-
   it("a line chat at a terminal keeps the part and does not ask again", async () => {
     const chat = world("openrouter", ["drop after text", "whole"]);
     const { out } = await chat.line([], ["one\n"], true);
