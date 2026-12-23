@@ -28293,6 +28293,24 @@ export interface DefaultTraceSinkResolution {
 }
 
 // @public
+export const DEFERRED_TRACE_KINDS: ReadonlySet<string>;
+
+// @public
+export class DeferredTraceSink implements TraceSink {
+    constructor(inner: TraceSink, options?: DeferredTraceSinkOptions);
+    get failureCount(): number;
+    flush(runId?: string): Promise<void>;
+    get forgottenFailureCount(): number;
+    readonly list?: (traceId?: string) => Promise<TraceEvent[]>;
+    record(event: TraceEvent): Promise<void> | void;
+}
+
+// @public
+export interface DeferredTraceSinkOptions {
+    maxPending?: number;
+}
+
+// @public
 export interface DeferWorkOptions extends WorkQueueTimeOptions {
     readonly retryInMs?: number;
 }
@@ -35531,6 +35549,7 @@ export class FileTraceSink implements TraceStore {
     constructor(filePath: string);
     list(traceId?: string): Promise<TraceEvent[]>;
     record(event: TraceEvent): Promise<void>;
+    recordBatch(events: readonly TraceEvent[]): Promise<void>;
 }
 
 // @public
@@ -99835,6 +99854,11 @@ export interface ToolMediaAdmissionBudgetOptions {
 export interface ToolMediaAdmissionLimits {
     readonly maxEncodedBytes: number;
     readonly maxParts: number;
+}
+
+// @public (undocumented)
+export interface ToolMediaAdmissionLimits {
+    readonly evictToParts?: number;
 }
 
 // @public (undocumented)
