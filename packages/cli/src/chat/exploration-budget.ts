@@ -28,7 +28,7 @@ export interface ChatExplorationBudgetClaim {
   readonly remaining: number;
   /** Why a repeated, unchanged call was refused. */
   readonly notice?: string;
-  /** Advice for the model on the first call past the limit; the call itself still runs. */
+  /** Advice for the model on the first new call past the limit; the call itself still runs. */
   readonly hint?: string;
 }
 
@@ -131,6 +131,8 @@ export function createChatExplorationBudget(
   options: { readonly refuseRepeats?: boolean } = {},
 ): ChatExplorationBudget {
   const targetFiles = targetFilesInRequest(request);
+  const seen = new Set<string>();
+  let hinted = false;
   const budget: MutableChatExplorationBudget = {
     limit: estimateChatExplorationCalls(request),
     requestLength: request.length,
@@ -138,6 +140,7 @@ export function createChatExplorationBudget(
     used: 0,
     controller: new ExplorationController({ deadRouteThreshold: 3 }),
     noteChange() {
+      seen.clear();
       budget.controller = new ExplorationController({ deadRouteThreshold: 3 });
     },
     claim(toolName, input) {
@@ -161,10 +164,14 @@ export function createChatExplorationBudget(
       }
 
       budget.used += 1;
+      // Never on a repeat: its result would look new, and the count of unchanged calls (repeated-call-stop.ts) start again.
+      const hint = !hinted && budget.used > budget.limit && !seen.has(key);
+      if (hint) hinted = true;
+      seen.add(key);
       return {
         allowed: true,
         remaining: Math.max(0, budget.limit - budget.used),
-        ...(budget.used === budget.limit + 1 ? { hint: explorationHint(budget) } : {}),
+        ...(hint ? { hint: explorationHint(budget) } : {}),
       };
     },
   };

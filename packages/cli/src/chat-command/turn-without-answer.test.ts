@@ -234,7 +234,7 @@ describe("a model that repeats one call without end", () => {
   const REPEATED = "the model made the same file_read call 16 times with the same result";
   const FIX = "Word the request differently, or pick another model.";
   const reads = (stdout: string): number =>
-    stdout.match(/◦ read f1\.txt\n → 1 line\n/gu)?.length ?? 0;
+    stdout.split("\n").filter((line) => line.endsWith(" → 1 line")).length;
 
   it.each([
     ["a one-shot", ["look around"], undefined],
