@@ -6818,6 +6818,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             // A menu without the unlisted names reads `/next`, a command of its own, as half of `/next-step`, and Enter
             // ran `/now`. Until they are here there is no menu, and Enter runs what is typed.
             ...(unlistedCommandTokens === undefined ? {} : { commands: commandNames, commandEntries, unlistedCommandTokens }),
+            ...(controller.answersSlash !== undefined ? { answersCommand: controller.answersSlash } : {}),
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
             ...(messageDraft !== undefined ? { messageDraft } : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),
