@@ -129,7 +129,7 @@ export * from "./collective-knowledge.js";
 export * from "./learning-dataset.js";
 export * from "./benchmark-learning-bridge.js";
 export * from "./tool-dispatch.js";
-export * from "./tool-contract.js";
+export * from "./tool-contract.js"; export { checkedInputSchema } from "./registered-tool-name.js";
 export * from "./web-research.js";
 export { assertPublicHttpUrl, redirectTargetOf, PUBLIC_URL_MAX_REDIRECTS } from "./public-url-guard.js";
 export * from "./research-grounding.js";
