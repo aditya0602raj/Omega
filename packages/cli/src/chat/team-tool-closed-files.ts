@@ -1,7 +1,7 @@
 /**
  * The files a tool the team wrote (chat/forged-tools.ts) may not read although Node's permission model lets it read
  * the whole workspace: the protected paths chat's own file tools refuse. `.env` and `secrets` at the workspace root,
- * every `.ssh` folder, and the home credential stores and Omega's own folder where the workspace holds them.
+ * every name chat protects at any depth (`.ssh`), and the home credential stores and Omega's own folder where the workspace holds them.
  *
  * `.git` and the project's `.omega` stay readable, as for the commands chat runs, and so does every path
  * `OMEGA_SHELL_KERNEL_READABLE` names. Asking about a closed file (exists, stat, a name pattern) still answers: its content is closed.
@@ -17,7 +17,7 @@
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import { deflateRawSync } from "node:zlib";
-import { classifyProtectedPath } from "@omega/core";
+import { classifyProtectedPath, isForbiddenNameFamily } from "@omega/core";
 import { forgeLinkAllowList } from "./forge-symlink-guard.js";
 import {
   CHAT_FORBIDDEN_NAMES,
@@ -61,12 +61,16 @@ export function teamToolClosedFiles(
     const at = path.resolve(root, entry);
     for (const spelling of [at, realOf(at)]) if (!closed.has(spelling)) closed.set(spelling, entry);
   }
-  const names = CHAT_FORBIDDEN_NAMES.filter((name) => !readable(name));
+  const kept = CHAT_FORBIDDEN_NAMES.filter((name) => !readable(name));
   const roots = [...new Set([path.resolve(root), realOf(path.resolve(root))])];
   const links = roots.flatMap((at) => forgeLinkAllowList(at));
   const facts = {
     closed: [...closed].map(([at, entry]) => ({ at, entry })),
-    names,
+    names: kept.filter((name) => !isForbiddenNameFamily(name)),
+    // An entry such as `.env.*` as the start of the names it stands for, and the names the operator opened one by one.
+    families: kept.filter(isForbiddenNameFamily).map((name) => name.slice(0, -1)),
+    opened,
+    ignoreCase: process.platform === "darwin" || process.platform === "win32",
     roots,
     allowed: [...new Set([...links, ...links.map(realOf)])],
     variable: CHAT_SHELL_KERNEL_READABLE_ENV_VAR,
@@ -85,7 +89,7 @@ export function teamToolClosedFiles(
 // open, find the real path again, require the opened file to be the one found there, and read from that descriptor.
 const PRELOAD = `
 import fs from "node:fs"; import path from "node:path"; import url from "node:url"; import { parseEnv } from "node:util"; import module, { syncBuiltinESMExports } from "node:module";
-const { closed, names, roots, allowed, variable } = __FACTS__;
+const { closed, names, families, opened, ignoreCase, roots, allowed, variable } = __FACTS__;
 const { apply, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, ownKeys } = Reflect, { isView } = ArrayBuffer, { cwd, env, loadEnvFile } = process, { isAbsolute, resolve, sep } = path, { fileURLToPath } = url;
 const { closeSync, fstatSync, lstatSync, openAsBlob, openSync, readFileSync, statSync } = fs, { open: openHandle, readFile: readByHandle } = fs.promises, real = fs.realpathSync.native;
 const soon = setImmediate, Failure = Error, WrongType = TypeError, Later = Promise, FileBlob = Blob, words = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }), { decode } = words;
@@ -108,6 +112,25 @@ const underAny = (folders, target) => {
   for (let i = 0; i < folders.length; i++) if (under(folders[i], target)) return true;
   return false;
 };
+// The rule of core's forbidden-names.ts for one folder or file name; a template such as .env.example holds no real values.
+const lower = String.prototype.toLowerCase, templates = ["example", "sample", "template", "dist"], comparable = (name) => (ignoreCase ? apply(lower, name, []) : name);
+const among = (list, name) => {
+  for (let i = 0; i < list.length; i++) if (list[i] === name) return true;
+  return false;
+};
+const nameEntry = (part) => {
+  const wanted = comparable(part);
+  for (let i = 0; i < names.length; i++) if (wanted === comparable(names[i])) return names[i];
+  for (let i = 0; i < families.length; i++) {
+    const start = comparable(families[i]);
+    let k = 0, ending = "";
+    while (k < start.length && wanted[k] === start[k]) k++;
+    if (k < start.length) continue;
+    for (k = 0; k < part.length; k++) ending = part[k] === "." ? "" : ending + part[k];
+    if (!among(templates, apply(lower, ending, [])) && !among(opened, part)) return part;
+  }
+  return undefined;
+};
 const entryOf = (target) => {
   for (let i = 0; i < closed.length; i++) if (under(closed[i].at, target)) return closed[i].entry;
   for (let r = 0; r < roots.length; r++) {
@@ -115,7 +138,8 @@ const entryOf = (target) => {
     let part = "";
     for (let i = roots[r].length; i <= target.length; i++) {
       if (i < target.length && target[i] !== sep) { part += target[i]; continue; }
-      for (let n = 0; n < names.length; n++) if (part === names[n]) return names[n];
+      const entry = nameEntry(part);
+      if (entry !== undefined) return entry;
       part = "";
     }
   }
