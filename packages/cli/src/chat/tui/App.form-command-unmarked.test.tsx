@@ -153,9 +153,7 @@ describe("a terminal that does not mark pastes, text at once behind a command", 
       const view = await open();
       await read(view, [`${command}\rp`]);
       const refused = () =>
-        vi.waitFor(() =>
-          expect(screen(view)).toContain("Press Enter, then type the secret."),
-        );
+        vi.waitFor(() => expect(screen(view)).toContain("Press Enter, then type the secret."));
       await refused();
       for (const letter of "assword") {
         await pause(130);
