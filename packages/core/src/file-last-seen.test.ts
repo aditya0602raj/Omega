@@ -72,7 +72,7 @@ describe("a whole-file write over a version the writer never saw", () => {
     await run(sandbox, "file_read", { path: "notes.txt" });
     const line = "x".repeat(97);
     await writeFile(file, `${line}\n`.repeat(100));
-    const result = await run(sandbox, "file_write", { path: "notes.txt", content: "two\n" });
+    const result = await run(sandbox, "file_write", { path: "notes.txt", content: "two\n", overwrite: true });
     const shown = String(result.replacedDiff).split("\n");
     expect(shown.at(-1)).toBe("… (cut)");
     expect(shown.length).toBeGreaterThan(30);
