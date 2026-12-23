@@ -6,6 +6,7 @@
  * when the line shows every file it reads or writes, and when it sends nothing but the request itself.
  */
 import { classifyOmegaCommandRisk } from "@omega/core";
+import { regExpExec, regExpTest } from "../own-fields.js";
 
 /** What is known of one program. */
 interface KnownOptions {
@@ -134,7 +135,7 @@ function hasOnlyKnownOptions(args: readonly string[], listed: KnownOptions): boo
   for (let at = 0; at < args.length; at += 1) {
     const word = args[at]!;
     if (word === "-" || !word.startsWith("-")) {
-      if (listed.operand?.test(word) === false) return false;
+      if (listed.operand !== undefined && !regExpTest(listed.operand, word)) return false;
       continue;
     }
     let takesNext: boolean;
@@ -144,7 +145,7 @@ function hasOnlyKnownOptions(args: readonly string[], listed: KnownOptions): boo
       if (name === "" || !listed.valued.has(name)) return false;
       takesNext = rest.length === 0;
     } else {
-      const short = listed.short.exec(word);
+      const short = regExpExec(listed.short, word);
       if (short === null) return false;
       takesNext = short[1] === "";
     }
