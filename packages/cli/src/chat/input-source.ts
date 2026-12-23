@@ -587,6 +587,11 @@ function normalizeHistoryLimit(maxEntries: number): number {
   return Math.max(0, Math.floor(maxEntries));
 }
 
-function stdinLineSource(): AsyncIterable<string> {
-  return readStdinLinesBounded();
+async function* stdinLineSource(): AsyncIterable<string> {
+  try {
+    yield* readStdinLinesBounded();
+  } catch (error) {
+    // Not open for reading, as `nohup` leaves it when started at a terminal: there is no input, so none was lost.
+    if ((error as NodeJS.ErrnoException).code !== "EBADF") throw error;
+  }
 }

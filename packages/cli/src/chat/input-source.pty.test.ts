@@ -32,7 +32,7 @@ function setup(options: { readonly trusted?: boolean } = {}): { ws: string; home
   return { ws, home, root };
 }
 
-interface Run { ok: boolean; failedWait: string | null; transcript: string; pasteMode: "on" | "off" | null }
+interface Run { ok: boolean; failedWait: string | null; transcript: string; exitStatus: number | null; pasteMode: "on" | "off" | null }
 
 // Asynchronous: a worker blocked for a minute by spawnSync loses its connection to vitest.
 async function runDriver(at: { readonly ws: string; readonly home: string }, steps: unknown[], childEnv: Record<string, string> = {}, driverEnv: Record<string, string> = {}): Promise<Run> {
@@ -113,6 +113,12 @@ describe("interactive line source (real PTY)", () => {
     expect(run.transcript).toContain("this directory is running REDUCED (directory trust)");
     expect(run.transcript.indexOf("Trust this folder?")).toBeLessThan(run.transcript.indexOf("Echo: hello"));
     expect(existsSync(directoryTrustStorePath({ OMEGA_HOME: path.join(run.home, ".omega") }))).toBe(false);
+  }, 150_000);
+
+  it("a closed terminal ends the chat by its hang-up signal, not as a crash", async () => {
+    const run = await drive([["wait", "complete", 60], ["sleep", 1.5], ["hangup", 20]]);
+    expect(run.failedWait).toBeNull();
+    expect(run.exitStatus).toBe(-1); // SIGHUP: a shell reports 129
   }, 150_000);
 
   it("sends one bracketed paste as one prompt and turns paste mode off when a signal ends the chat", async () => {
