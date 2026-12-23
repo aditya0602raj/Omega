@@ -2,6 +2,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { classifyMcpFailure } from "./chat/mcp-failure-hints.js";
+import { formatMcpTestReport } from "./chat/mcp-probe.js";
+import { mcpCommand } from "./mcp-command.js";
 import { shownMcpCommand, shownMcpServer, shownMcpUrl } from "./mcp-shown-server.js";
 import { detectMigrationSources } from "./migrate/detect.js";
 import { buildMigrationPlan } from "./migrate/plan.js";
@@ -129,5 +132,67 @@ describe("how an MCP server's command is shown", () => {
     const both = previewed({ command: "srv", args: ["-p", "$pwFAKE", "${TEAM:-pwFAKE}"] });
     expect(both).toContain("replace by hand: ${TEAM} (");
     expect(both).not.toContain("pwFAKE");
+  });
+});
+
+describe("the messages that show an MCP server", () => {
+  it("omega mcp add, connect and list show no value of an option or an address; list --json keeps its fields", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-shown-list-"));
+    const mcp = async (...args: string[]): Promise<string> => {
+      let text = "";
+      const stdout = (chunk: string): void => {
+        text += chunk;
+      };
+      expect(await mcpCommand(args, { env: { OMEGA_HOME: home }, stdout })).toBe(0);
+      return text;
+    };
+    try {
+      const url = "https://u:pwFAKE@mcp.example.test/mcp?token=pwFAKE";
+      const shown = "https://[hidden]@mcp.example.test/mcp?token=[hidden]";
+      const args = ["-h", "db", "-a", "pwFAKE"];
+      await mcp("add", "db", "redis-cli", "--", ...args);
+      expect(await mcp("add", "a", "--url", url)).toContain(
+        `Added remote MCP server 'a' → ${shown} (http,`,
+      );
+      expect(await mcp("connect", "--name", "b", "--url", url)).toContain(
+        `Connected remote MCP server 'b' → ${shown} (http,`,
+      );
+      const list = await mcp("list");
+      expect(list).toContain("• db  →  redis-cli -h [hidden] -a [hidden]   [gated]");
+      expect(list).toContain(`• a  →  ${shown} (http)   [gated]`);
+      expect(list).not.toContain("pwFAKE");
+      expect(JSON.parse(await mcp("list", "--json")).servers).toMatchObject([
+        { command: "redis-cli", args },
+        { url },
+        { url },
+      ]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("omega mcp test and a failure in chat show none either", () => {
+    const probe = {
+      transport: "stdio",
+      connected: true,
+      latencyMs: 1,
+      toolCount: 0,
+      toolNames: [],
+    } as const;
+    const server = { name: "db", command: "redis-cli", args: ["-a", "pwFAKE"] };
+    expect(formatMcpTestReport(server, probe, "user", {})).toContain(
+      "transport: stdio · redis-cli -a [hidden]\n",
+    );
+    const missing = classifyMcpFailure(
+      { name: "s", placeholderEnvKeys: [], command: "TOKEN=pwFAKE srv" },
+      "spawn x ENOENT",
+      {},
+    );
+    expect(missing.headline).toContain('command "TOKEN=[hidden]" not found on PATH');
+    const page = { name: "s", placeholderEnvKeys: [], url: "https://mcp.example.test/pwFAKE" };
+    expect(
+      classifyMcpFailure(page, "Unexpected token '<', \"<!doctype\" is not valid JSON", {})
+        .headline,
+    ).toContain("https://mcp.example.test/[hidden] answered, but not with MCP");
   });
 });

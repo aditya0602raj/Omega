@@ -252,9 +252,7 @@ export function formatMcpTestReport(
   scope: string,
   env: NodeJS.ProcessEnv = process.env
 ): string {
-  const target = server.url !== undefined
-    ? server.url
-    : `${server.command ?? "?"}${server.args !== undefined && server.args.length > 0 ? " " + server.args.join(" ") : ""}`;
+  const target = shownMcpServer(server);
   const enabled = server.enabled !== false;
   const lines = [
     `MCP probe "${server.name}" (${scope} scope)`,
@@ -298,3 +296,5 @@ export function mcpTestJsonReceipt(
     safety: { secretValuesPrinted: false, serverKeptRunning: false }
   };
 }
+
+import { shownMcpServer } from "../mcp-shown-server.js";

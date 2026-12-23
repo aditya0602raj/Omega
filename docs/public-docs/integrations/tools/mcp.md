@@ -464,7 +464,7 @@ $ omega mcp remove notes
 Removed MCP server 'notes' (user scope).
 ```
 
-`add` also takes `--url`, `--auth-token-env` and `--header` for HTTP, `--env KEY=VALUE` for stdio, and `--trusted`. `list`, `get` and `test` take `--json` and print no secrets.
+`add` also takes `--url`, `--auth-token-env` and `--header` for HTTP, `--env KEY=VALUE` for stdio, and `--trusted`. `list`, `get` and `test` take `--json`, and none of them prints a value of `env` or `headers`. In the text of `list` and `test`, the value of an option reads `[hidden]` unless it is known to be harmless, such as a port or a folder; `get` and `list --json` print the arguments and the address as they are, so keep secrets under `env`.
 
 <details><summary>Source</summary>
 

@@ -14932,7 +14932,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (nameClash !== undefined) return { ok: false, note: mcpNameClashNote(name, nameClash) };
       const gated: McpServerEntry = { ...entry, name, trusted: false };
       addMcpServer(gated, "user", cmdIo);
-      const target = gated.url ? `${gated.url} (http)` : `${gated.command ?? "?"}${gated.args && gated.args.length ? " " + gated.args.join(" ") : ""}`;
+      const target = gated.url ? `${shownMcpServer(gated)} (http)` : shownMcpServer({ command: gated.command, args: gated.args });
       return {
         ok: true,
         note: `added "${name}" → ${target} (gated). Run /mcp reconnect ${name} to load its tools now — no restart.`
@@ -15399,3 +15399,5 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
+
+import { shownMcpServer } from "../../mcp-shown-server.js";

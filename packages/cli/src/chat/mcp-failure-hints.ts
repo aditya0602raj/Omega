@@ -171,7 +171,7 @@ export function classifyMcpFailure(
     const fix = catalog?.setupNote !== undefined
       ? `setup: ${catalog.setupNote} · ${thenRetry}`
       : line ? `install it, ${thenRetry}` : `install it, then /mcp reconnect ${server.name} (no restart needed)`;
-    return buildHint("spawn-missing", `  ⚠ MCP "${server.name}" — command "${command}" not found on PATH · ${fix}`, server.name, shownError);
+    return buildHint("spawn-missing", `  ⚠ MCP "${server.name}" — command "${shownMcpCommand(command)}" not found on PATH · ${fix}`, server.name, shownError);
   }
 
   const auth = mcpServerAuthState(
@@ -232,7 +232,7 @@ export function classifyMcpFailure(
   if (transport === "http" && isNotMcpShape(m)) {
     return buildHint(
       "not-mcp",
-      `  ⚠ MCP "${server.name}" — ${server.url} answered, but not with MCP (wrong endpoint path?) · fix the URL, ${thenRetry}`,
+      `  ⚠ MCP "${server.name}" — ${shownMcpUrl(server.url ?? "")} answered, but not with MCP (wrong endpoint path?) · fix the URL, ${thenRetry}`,
       server.name,
       shownError
     );
@@ -249,3 +249,5 @@ function buildHint(kind: McpFailureKind, headline: string, name: string, rawErro
   const details = `    details: MCP server '${name}' unavailable: ${rawError.slice(0, DETAIL_CAP)}`;
   return { kind, headline, details, note: `${headline}\n${details}` };
 }
+
+import { shownMcpCommand, shownMcpUrl } from "../mcp-shown-server.js";
