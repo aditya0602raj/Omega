@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -15,6 +17,19 @@ test("shards validate against the schema and carry no absolute paths", () => {
   for (const shard of result.shards) {
     assert.deepEqual(validateShard(shard), []);
     assert.ok(!JSON.stringify(shard).includes(ROOT));
+  }
+});
+
+test("an inferred type with no name in scope prints a repository-relative import, so its hash ignores the checkout path", () => {
+  const signature = sym("exposeBoxed", beta).signatures[0];
+  assert.match(signature.returns.type.text, /boxed\?: import\("packages\/alpha\/src\/index"\)\.Box<number>/);
+  const dir = mkdtempSync(path.join(tmpdir(), "omega-ref-path-"));
+  try {
+    cpSync(ROOT, path.join(dir, "elsewhere"), { recursive: true });
+    const moved = extractTypeScript({ repoRoot: path.join(dir, "elsewhere") }).shards.find((s) => s.package.name === "@fixture/beta");
+    assert.deepEqual(moved.symbols.find((s) => s.name === "exposeBoxed").hashes, sym("exposeBoxed", beta).hashes);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
