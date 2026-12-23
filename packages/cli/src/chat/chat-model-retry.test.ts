@@ -30,7 +30,7 @@ type Point = "headers" | "start" | "text" | "more text";
  * One reply: a status; the whole answer; or a stream that ends cleanly (`end`), by a dropped connection (`drop`) or by
  * going silent (`stall`) after the named point.
  */
-type Reply = 500 | 503 | "whole" | `${"end" | "drop" | "stall"} after ${Point}`;
+type Reply = 429 | 500 | 503 | "whole" | `${"end" | "drop" | "stall"} after ${Point}`;
 type Frames = Record<"start" | "stop", readonly Uint8Array[]> & { text(text: string): Uint8Array };
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -189,6 +189,7 @@ function world(name: VendorName, replies: readonly Reply[]) {
   } as NodeJS.ProcessEnv;
   let sent = 0;
   let lastBody = "";
+  const waits: number[] = [];
   const fetchStub = (async (target: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(target instanceof Request ? target.url : String(target));
     if (url.host !== vendor.host || typeof init?.body !== "string")
@@ -219,7 +220,7 @@ function world(name: VendorName, replies: readonly Reply[]) {
         isTty: false,
         workspace,
         fetch: fetchStub,
-        sleep: async () => {},
+        sleep: async (ms) => void waits.push(ms),
         env,
       },
     );
@@ -276,7 +277,7 @@ function world(name: VendorName, replies: readonly Reply[]) {
     const agent = { id: "one-run", name: "One run", instructions: "Answer.", model: provider.id };
     return await runtime.run(agent, { input: "hello" });
   };
-  return { line, fullScreen, command, sent: () => sent, lastBody: () => lastBody };
+  return { line, fullScreen, command, waits, sent: () => sent, lastBody: () => lastBody };
 }
 const LINE_SURFACES = {
   "line mode": (chat: ReturnType<typeof world>, args: readonly string[]) => chat.line(args),
@@ -336,6 +337,15 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
         await expect(chat.command(["--max-retries", "0"])).rejects.toThrow();
         expect(chat.sent()).toBe(1);
       });
+  for (const vendor of VENDOR_NAMES)
+    for (const [surface, ask] of Object.entries(LINE_SURFACES))
+      it(`${vendor}, ${surface}: waits the whole 0.5, 1 and 2 seconds, so that a short outage passes`, async () => {
+        for (const status of [500, 503, 429] as const) {
+          const chat = world(vendor, [status]);
+          await ask(chat, []);
+          expect(chat.waits.map(Math.round), `HTTP ${status}`).toEqual([500, 1_000, 2_000]);
+        }
+      });
   it("line mode shows each wait and says how often the request was sent", async () => {
     const recovering = await world("openrouter", [500, 503, "whole"]).line([]);
     expect(recovering.out).toMatch(/↻ transient error \(.*500.*\); retrying 1\/3…/u);
@@ -391,6 +401,13 @@ describe("an answer cut after some text", { timeout: 60_000 }, () => {
       expect(chat.sent()).toBe(1);
       expect(out).toContain(`${PART}\n${CARD}`);
     });
+    it(`${vendor}, full screen: an answer that went silent is replaced, not followed`, async () => {
+      const chat = cut(vendor, ["stall after text", "whole"]);
+      const { out } = await chat.fullScreen([]);
+      expect(chat.sent()).toBe(2);
+      expect(times(out, WHOLE)).toBe(1);
+      expect(out).not.toContain(PART);
+    });
     for (const replies of [
       ["drop after more text", "drop after text"],
       ["drop after text", "drop after more text"],
@@ -430,6 +447,18 @@ describe("an answer cut after some text", { timeout: 60_000 }, () => {
     expect(chat.sent()).toBe(1);
     expect(out).toContain(`${CARD.split("\n")[0]}\nUse /retry to ask again.`);
   });
+  // The stall guard counts its own resend, so these say what stays, not how often the request was sent.
+  for (const replies of [
+    ["stall after more text", "stall after text"],
+    ["stall after more text", "drop after text"],
+    ["drop after more text", "stall after text"],
+  ] as const)
+    it(`full screen: ${replies.join(", then ")} leaves the longer part, once`, async () => {
+      const { out } = await cut("openrouter", replies).fullScreen([]);
+      expect(out).toContain(`${PART}${MORE}\nMessage failed: `);
+      expect(times(out, PART)).toBe(1);
+      expect(out).toContain("The part shown above is kept.");
+    });
   it("the next message of a session goes out with the part that was kept", async () => {
     const chat = world("openrouter", ["drop after text", "whole"]);
     await chat.line([], ["hello\n", "continue\n", "/exit\n"]);

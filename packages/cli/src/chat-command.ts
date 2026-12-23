@@ -227,7 +227,7 @@ import {
   type ChatSlashContext
 } from "./chat/slash-command-composition.js";
 import {
-  resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs,
+  DEFAULT_CHAT_MAX_RETRIES, resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs,
 } from "./chat/retry-policy.js";
 import {
   applyGovernedChatRsiTurn,
@@ -963,7 +963,7 @@ async function runChatCommand(
   });
   const turnResends = createTurnResends((request) => request.agent.id === agent.spec.id); const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
     lineInnerProvider = nextProvider;
-    return createChatReasoningEffortProvider(withLineModelRetry(modelCalls.wrapProvider(nextProvider), resolveExplicitMaxRetries(cfgArgs), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}) }), {
+    return createChatReasoningEffortProvider(withLineModelRetry(modelCalls.wrapProvider(nextProvider), resolveExplicitMaxRetries(cfgArgs) ?? (valueAfter(cfgArgs, "--backend") === "bedrock" ? DEFAULT_CHAT_MAX_RETRIES : undefined), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}) }), {
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,
