@@ -1,4 +1,5 @@
 import type { MemoryStore } from "@omega/core";
+import { isFixedMember } from "./fixed-member.js";
 
 /**
  * A conversation message longer than this is kept in project memory as a short note about it. The
@@ -72,7 +73,7 @@ export function withBoundedConversationMemory<S extends MemoryStore>(inner: S): 
         };
       }
       const value: unknown = Reflect.get(target, property, target);
-      return typeof value === "function"
+      return typeof value === "function" && !isFixedMember(target, property)
         ? (value as (...args: unknown[]) => unknown).bind(target)
         : value;
     },
