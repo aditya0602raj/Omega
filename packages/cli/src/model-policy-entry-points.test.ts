@@ -87,10 +87,6 @@ const PLACES: Readonly<Record<string, Place>> = {
   "chat/bedrock-model-switch.ts > resolveBedrockModel": [1, "checked"],
   "chat/backend-resolution.ts > resolveCanonicalModelSelection": [2, "passes"],
   "chat/backend-resolution.ts > tryCreateOneKeyGatewayProvider": [1, "passes"],
-  "chat/cd-profile.ts > startsThere": [
-    1,
-    "exempt: asks whether a provider starts in the other folder, and sends no model request",
-  ],
   "chat/claude-code-backend.ts > resolveClaudeCodeChatBackend": [1, "passes"],
   "chat/custom-providers/resolve.ts > resolveCustomProviderBackend": [3, "passes"],
   "chat/gateway-billed-cost.ts > createGatewayChatProvider": [3, "passes"],
@@ -115,6 +111,10 @@ const PLACES: Readonly<Record<string, Place>> = {
   "backend-name-refusal.ts > isCoreModelVendor": [
     1,
     "exempt: asks whether core knows a vendor name; sends nothing",
+  ],
+  "chat/cd-profile.ts > startsThere": [
+    1,
+    "exempt: asks whether the backend starts in the folder /cd goes to; the chat that starts there asks the policy",
   ],
   "contract-provider-defaults.ts > keylessBackendProvider": [
     1,
