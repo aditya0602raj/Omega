@@ -24,6 +24,9 @@ const MAX_FILES = 5_000;
 /** The first tool that can change files waits this long for Git, once in a turn. */
 const FIRST_WRITE_WAIT_MS = 1_000;
 
+const NO_ANSWER = "Git could not say whether some were changed before it";
+const TOO_MANY_FILES = `more than ${MAX_FILES.toLocaleString("en-US")} files were changed already, so some may have been changed before it`;
+
 class NoRepositoryError extends Error {}
 
 type RunGit = (args: readonly string[]) => Promise<string>;
@@ -98,8 +101,8 @@ export interface ChangesBeforeTurn {
   toolStarts(tool: Parameters<typeof countsAsReadOnlyTool>[0] | undefined): Promise<void>;
   /** Whether the file was changed before the turn's first tool and is still the same. */
   stillAsBefore(absolute: string): boolean;
-  /** Git was asked and did not say in time which files were changed before the turn. */
-  isUnknown(): boolean;
+  /** Why it is not known which files were changed before the turn, in words for the user. */
+  whyUnknown(): string | undefined;
   /** Settles once Git has answered. */
   readonly read: Promise<void>;
 }
@@ -109,13 +112,13 @@ export function readChangesBeforeTurn(workspaceRoot: string): ChangesBeforeTurn 
   let states: ReadonlyMap<string, string> | undefined;
   let toolSeen = false;
   let mayHaveWritten = false;
-  let unknown = false;
+  let whyUnknown: string | undefined;
   let firstWrite: Promise<void> | undefined;
   const read = gitChangedFiles(workspaceRoot).then(
     (files) => {
       if (mayHaveWritten) return;
       if (files.length > MAX_FILES) {
-        unknown = true;
+        whyUnknown = TOO_MANY_FILES;
         return;
       }
       const found = files.map(({ absolute }) => [absolute, stateOf(absolute)] as const);
@@ -128,7 +131,7 @@ export function readChangesBeforeTurn(workspaceRoot: string): ChangesBeforeTurn 
       const hasNoDiff =
         error instanceof NoRepositoryError ||
         (error instanceof GitExecError && error.exitCode === 128);
-      unknown = !hasNoDiff;
+      whyUnknown = hasNoDiff ? undefined : NO_ANSWER;
     },
   );
   const waitForRead = async (): Promise<void> => {
@@ -136,7 +139,7 @@ export function readChangesBeforeTurn(workspaceRoot: string): ChangesBeforeTurn 
     const late = new Promise<true>((resolve) => {
       timer = setTimeout(() => resolve(true), FIRST_WRITE_WAIT_MS);
     });
-    if ((await Promise.race([read, late])) === true) unknown = true;
+    if ((await Promise.race([read, late])) === true) whyUnknown = NO_ANSWER;
     clearTimeout(timer);
     mayHaveWritten = true;
   };
@@ -150,6 +153,6 @@ export function readChangesBeforeTurn(workspaceRoot: string): ChangesBeforeTurn 
       const before = toolSeen ? states?.get(absolute) : undefined;
       return before !== undefined && before === stateOf(absolute);
     },
-    isUnknown: () => unknown,
+    whyUnknown: () => whyUnknown,
   };
 }

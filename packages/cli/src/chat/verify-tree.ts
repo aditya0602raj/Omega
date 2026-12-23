@@ -238,7 +238,7 @@ export interface RunFastVerifyGateInput {
   /** The surface's own re-check of the finished answer was declined, so an earlier passing check is all there is. */
   readonly recheckDeclined?: boolean;
   /** What was changed before the turn. The Git diff holds that too, and this leaves out the files the turn did not touch. */
-  readonly changesBefore?: Pick<ChangesBeforeTurn, "stillAsBefore" | "isUnknown">;
+  readonly changesBefore?: Pick<ChangesBeforeTurn, "stillAsBefore" | "whyUnknown">;
 }
 
 export interface RunDeepVerifyTreeInput extends RunFastVerifyGateInput {
@@ -1066,7 +1066,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
     goal: input.goal,
     filesChanged: inferredFiles,
     toolResults: input.toolResults ?? [],
-    stats, earlierChangesUnknown: input.changesBefore?.isUnknown() === true,
+    stats, earlierChangesUnknown: input.changesBefore?.whyUnknown(),
     ...(input.baselines !== undefined ? { baselines: input.baselines } : {})
   });
   const rewroteTests = testFiles.find((finding) => finding.severity === "warn");

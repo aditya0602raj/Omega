@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { ToolResult } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readChangesBeforeTurn } from "./changes-before-turn.js";
+import { type ChangesBeforeTurn, readChangesBeforeTurn } from "./changes-before-turn.js";
 import { createVerifyTreeController } from "./verify-tree.js";
 
 const READS = {
@@ -45,6 +45,25 @@ describe.skipIf(process.platform === "win32")("what a turn asks Git", () => {
     writeFileSync(path.join(workspace, "test/a.test.js"), "one\n");
     git("add", "-A");
     git("commit", "--quiet", "-m", "fixture");
+  };
+
+  /** What the check after a turn says when the turn has written `test/a.test.js`. */
+  const factsAfterAnEdit = async (changesBefore: ChangesBeforeTurn): Promise<string> => {
+    const edit: ToolResult = {
+      id: "1",
+      name: "file_write",
+      ok: true,
+      content: { path: "test/a.test.js" },
+    };
+    const receipt = await createVerifyTreeController({ initialMode: "fast" }).evaluateTurn({
+      workspaceRoot: workspace,
+      goal: "Fix it",
+      assistantText: "Done.",
+      toolResults: [edit],
+      filesChanged: ["test/a.test.js"],
+      changesBefore,
+    });
+    return receipt.findings.map(({ fact }) => fact).join();
   };
 
   beforeEach(() => {
@@ -91,7 +110,7 @@ describe.skipIf(process.platform === "win32")("what a turn asks Git", () => {
     await changes.toolStarts(UNKNOWN_TOOL);
     expect(answered).toBe(true);
     expect(changes.stillAsBefore(file)).toBe(true);
-    expect(changes.isUnknown()).toBe(false);
+    expect(changes.whyUnknown()).toBeUndefined();
   });
 
   it("goes on when Git is too slow, and the list of changed files says so", async () => {
@@ -105,22 +124,24 @@ describe.skipIf(process.platform === "win32")("what a turn asks Git", () => {
     expect(Date.now() - from).toBeLessThan(2_200);
     vi.stubEnv("OMEGA_TEST_GIT_WAIT", "0");
     writeFileSync(file, "changed by the turn\n");
-    const edit: ToolResult = {
-      id: "1",
-      name: "file_write",
-      ok: true,
-      content: { path: "test/a.test.js" },
-    };
-    const receipt = await createVerifyTreeController({ initialMode: "fast" }).evaluateTurn({
-      workspaceRoot: workspace,
-      goal: "Fix it",
-      assistantText: "Done.",
-      toolResults: [edit],
-      filesChanged: ["test/a.test.js"],
-      changesBefore: changes,
-    });
-    expect(receipt.findings.map(({ fact }) => fact).join()).toContain(
-      "Git could not say in time whether some were changed before it",
+    expect(await factsAfterAnEdit(changes)).toContain(
+      "(Git could not say whether some were changed before it)",
     );
   });
+
+  it("does not blame Git when too many files were changed already", async () => {
+    commitOneFile();
+    const many = Array.from({ length: 5_001 }, (_, index) => path.join(workspace, `f${index}.txt`));
+    for (const file of many) writeFileSync(file, "one\n");
+    git("add", "-A");
+    git("commit", "--quiet", "-m", "many");
+    for (const file of many) writeFileSync(file, "changed by the user\n");
+    const changes = readChangesBeforeTurn(workspace);
+    await changes.read;
+    await changes.toolStarts(UNKNOWN_TOOL);
+    writeFileSync(path.join(workspace, "test/a.test.js"), "changed by the turn\n");
+    expect(await factsAfterAnEdit(changes)).toContain(
+      "(more than 5,000 files were changed already, so some may have been changed before it)",
+    );
+  }, 20_000);
 });
