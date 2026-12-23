@@ -1677,7 +1677,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       ...openRouter,
       ...chatCompletionsPromptCacheKeyField(postUrl, request, this.promptCacheKeyRefused),
       ...(() => {
-        const cap = capDefaultModelOutputAllowance(request, this.outputAllowanceLimit).maxOutputTokens ?? this.options.defaultMaxOutputTokens;
+        const cap = capDefaultModelOutputAllowance(request, isOwnOutputAllowance(request) ? this.outputAllowanceLimit : undefined).maxOutputTokens ?? this.options.defaultMaxOutputTokens;
         return cap !== undefined ? { max_tokens: positiveOutputTokenCap(cap, this.id) } : {};
       })(),
       ...(stream
@@ -10596,4 +10596,4 @@ function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompati
   openRouterAnthropicCacheDefaults.add(provider);
   Object.defineProperty(provider, "cacheWriteTtl", { value: "5m", enumerable: true, configurable: true });
 }
-import { capDefaultModelOutputAllowance } from "./default-output-allowance.js";
+import { capDefaultModelOutputAllowance, isOwnOutputAllowance } from "./default-output-allowance.js";

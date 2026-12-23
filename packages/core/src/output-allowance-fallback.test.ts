@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ChatCompletionsCompatibleProvider } from "./models.js";
+import { PidBudgetController } from "./pid-budget-controller.js";
+import { createOmega } from "./framework.js";
 import { withDefaultModelOutputAllowance } from "./spend-budget.js";
 import type { ModelRequest } from "./types.js";
 
@@ -82,7 +84,7 @@ describe("Omega's own output limit on a model that allows less", () => {
     expect(sent).toEqual([65_536, 8_192]);
   });
 
-  it("keeps a limit the caller set, and any other refusal", async () => {
+  it("keeps a limit on the request itself, and any other refusal", async () => {
     const own = vendor(8_192, "Range of max_tokens should be [1, 8192]");
     await expect(own.provider.generate({ ...request, maxOutputTokens: 65_536 })).rejects.toThrow(
       "[1, 8192]",
@@ -93,3 +95,53 @@ describe("Omega's own output limit on a model that allows less", () => {
     expect(other.sent).toEqual([65_536]);
   });
 });
+
+describe.each(["auto", "off"] as const)(
+  "a run with streaming %s on a model that allows 8,192 tokens",
+  (streaming) => {
+    function run() {
+      const { sent, provider } = vendor(8_192, "Range of max_tokens should be [1, 8192]");
+      const agent = {
+        id: "a",
+        name: "A",
+        instructions: "",
+        model: "v",
+        sandbox: { mode: "none" },
+      } as const;
+      const app = createOmega({ agents: [agent], providers: [provider], streaming });
+      /** What `omega chat` does: the output limit comes from the pacing controller, the caller's or Omega's own. */
+      const paced = async (baseMaxOutputTokens?: number) =>
+        await app.runtime.run(
+          agent,
+          { input: "hi" },
+          {
+            pidBudgetController: new PidBudgetController(
+              baseMaxOutputTokens === undefined ? {} : { baseMaxOutputTokens },
+            ),
+          },
+        );
+      return { sent, app, paced };
+    }
+
+    it("lowers Omega's own limit", async () => {
+      const { sent, paced } = run();
+      expect((await paced()).messages.at(-1)?.content).toBe("ok");
+      expect(sent).toEqual([65_536, 8_192]);
+    });
+
+    it("keeps the caller's modelSettings.maxOutputTokens, also after it lowered its own", async () => {
+      const { sent, app, paced } = run();
+      const own = { modelSettings: { maxOutputTokens: 32_000 } };
+      await expect(app.run("a", "hi", own)).rejects.toThrow("[1, 8192]");
+      await paced();
+      await expect(app.run("a", "hi", own)).rejects.toThrow("[1, 8192]");
+      expect(sent).toEqual([32_000, 65_536, 8_192, 32_000]);
+    });
+
+    it("keeps the caller's limit on the pacing controller (--max-output-tokens)", async () => {
+      const { sent, paced } = run();
+      await expect(paced(32_000)).rejects.toThrow("[1, 8192]");
+      expect(sent).toEqual([32_000]);
+    });
+  },
+);
