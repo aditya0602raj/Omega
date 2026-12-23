@@ -449,6 +449,8 @@ A plain prompt that fires runs as a turn and sends a `schedule-fired` notificati
 
 Line mode stores `in`, `at`, `every` and `on-event` schedules in `.omega/scheduled-tasks.json`. It checks for due tasks at startup and at input boundaries. Plain prompts are queued for turns; a `workflow /<name>` target starts its lane directly. A buffered operator line can run between scheduled turns. Line mode has no monitors or `fire-event`.
 
+With `--user <id>`, tasks run only in that user's open chats.
+
 ### Scheduled tasks run prompt text only
 
 A schedule can target a saved workflow: put `workflow /<name> [input]` after the trigger, as in `/schedule every 1d workflow /nightly release notes`. Each fire checks that `/<name>` is still a loaded saved workflow, reloads its file and starts it as a background workflow lane; an invalid edit is refused for that run. Without an open chat, the workflow stays due.
