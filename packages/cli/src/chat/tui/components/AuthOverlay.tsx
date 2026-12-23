@@ -220,7 +220,7 @@ export interface AuthOverlayProps extends WithTheme {
   /** Optional initial step (`"main"` default, or `"oauth-providers"` for tests / direct entry). */
   readonly initialStep?: "main" | "oauth-providers";
   /** Terminal width used to keep the bordered menu readable in narrow windows. */
-  readonly columns?: number;
+  readonly columns?: number; /** The home of a saved profile, when keys are stored there. */ readonly keyHome?: string;
 }
 
 /** A bordered "Log in / add a provider" menu — pick a method or choose an OAuth provider. */
@@ -235,7 +235,7 @@ export function AuthOverlay({
   openedItself = false,
   typedBefore = false,
   initialStep = "main",
-  columns
+  columns, keyHome
 }: AuthOverlayProps) {
   const [step, setStep] = useState<"main" | "oauth-providers">(initialStep);
   const [sel, setSel] = useState(0);
@@ -429,7 +429,7 @@ export function AuthOverlay({
       {/* Where it lands + the OTHER login. This overlay authenticates a MODEL VENDOR. Org/account
           sign-in (email one-time code or --password) is `omega account login` and writes account.json. */}
       <Box marginTop={1} flexDirection="column">
-        <Text color={theme.dim} wrap="truncate-end">{clip("stored ~/.omega/connect.json (0600, or $OMEGA_HOME) · /logout drops it")}</Text>
+        <Text color={theme.dim} wrap="truncate-end">{clip(keyHome === undefined ? "stored ~/.omega/connect.json (0600, or $OMEGA_HOME) · /logout drops it" : `stored ${keyHome}/connect.json (0600) · /logout drops it`)}</Text>
         <Text color={theme.dim} wrap="truncate-end">{clip("org/account is separate: omega account login (email code or --password)")}</Text>
       </Box>
       {leftOut ? (

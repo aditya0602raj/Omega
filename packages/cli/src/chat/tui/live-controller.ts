@@ -1993,13 +1993,13 @@ function redactedOAuthAccountBinding(value: unknown): string | undefined {
 async function resolveBoundOpenAiAuthRoute(options: {
   readonly provider: string;
   readonly source: TuiParityProviderSource;
-  readonly env: NodeJS.ProcessEnv;
+  readonly env: NodeJS.ProcessEnv; readonly keyHome?: string;
 }): Promise<TuiOpenAiAuthRoute> {
   if (options.provider !== "openai" || options.source !== "connect") {
     return { authMode: "unknown" };
   }
   try {
-    const config = await new OmegaConnectStore({ env: options.env }).load();
+    const config = await new OmegaConnectStore(options.keyHome !== undefined ? { dir: options.keyHome } : { env: options.env }).load();
     const credential = config.credentials.openai;
     if (credential?.authMode === "oauth") {
       const oauthAccountBinding = redactedOAuthAccountBinding(credential.meta?.chatgptAccountId);
@@ -5894,7 +5894,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const awaitsModelChoice = (): boolean => signedOutOf !== undefined && providerCredential(liveInnerProvider) === signedOutOf;
   const modelOptions = (): readonly TuiModelOption[] => {
     const effectiveEnv = options.io.env ?? process.env;
-    const found = withProbedLocalServers(detectAllProviderOptions(effectiveEnv)), base = [...found, ...bedrockRow(found)]
+    const found = withProbedLocalServers(withKeysOfSavedProfile(detectAllProviderOptions(effectiveEnv), effectiveEnv)), base = [...found, ...bedrockRow(found)]
       .map((option) => (option.vendor === leftToChoose && !option.configured ? { ...option, configured: true, via: "connect" as const } : option));
     const gatewayConfigured =
       activeProvider === "gateway" ||
@@ -6013,12 +6013,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const keyHomesAtStart = keyHomes(options.io.env ?? process.env), savedKeyHomes = new Map<string, string>();
   const keyHomeId = (vendor: string): string => vendorForBackend(vendor) ?? vendor.trim().toLowerCase();
   const keyHomeInUse = (vendor: string): { readonly keyHome?: string } => {
-    if (keyHomesAtStart.sends === keyHomesAtStart.stores) return {};
+    if (keyHomesAtStart.own === keyHomesAtStart.base) return {};
     const id = keyHomeId(vendor), keyHome = savedKeyHomes.get(id) ?? keyHomeOf(id, keyHomesAtStart);
     savedKeyHomes.set(id, keyHome);
     return { keyHome };
   };
   const chooseKeyHomeAgain = (vendor: string): void => { savedKeyHomes.delete(keyHomeId(vendor)); };
+  const keyStore = () => new OmegaConnectStore(keyHomesAtStart.own === keyHomesAtStart.base ? { env: options.io.env ?? process.env } : { dir: keyHomesAtStart.own }); // where a sign-in is saved
   const resolveTuiProviderRebind = async (request: ResolveTuiConnectProviderRebindOptions) => resolveProviderRebind({ ...request, ...keyHomeInUse(request.vendor) });
   const resolveLiveCredentialSnapshot = async (vendor: string, env: NodeJS.ProcessEnv) => readLiveCredential(vendor, env, keyHomeInUse(vendor));
   const checkLiveCredentialBeforeTurn = async (check: Parameters<typeof checkCredentialBeforeTurn>[0]) => checkCredentialBeforeTurn({ ...check, ...keyHomeInUse(check.vendor) });
@@ -6178,7 +6179,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   };
   const bindLiveProviderRebind = async (rebind: TuiResolvedProviderRebind): Promise<boolean> => {
     const controllerEnv = options.io.env ?? process.env, account = otherAccountLine(providerCredential(liveInnerProvider), providerCredential(rebind.provider));
-    const applied = applyLiveProviderRebind(rebind, await resolveBoundOpenAiAuthRoute({
+    const applied = applyLiveProviderRebind(rebind, await resolveBoundOpenAiAuthRoute({ ...keyHomeInUse("openai"),
       provider: rebind.vendor,
       source: rebind.source === "connect" ? "connect" : "other",
       env: controllerEnv,
@@ -6328,7 +6329,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const compacted = await compactBeforeSmallerModelSwitch(resolved.rebind);
       if (!compacted.ok) return compacted;
     }
-    const openAiAuthRoute = await resolveBoundOpenAiAuthRoute({
+    const openAiAuthRoute = await resolveBoundOpenAiAuthRoute({ ...keyHomeInUse("openai"),
       provider: resolved.rebind.vendor,
       source: resolved.rebind.source === "connect" ? "connect" : "other",
       env: options.io.env ?? process.env,
@@ -6568,7 +6569,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       try {
         if (providerDeadlinePolicy.providerOperationDeadline === "none") {
           assertTuiTerminalBenchReleaseRequest(options.args, options.io.provider);
-          const requestedAuthRoute = await startupStep("resolving the OpenAI auth route", resolveBoundOpenAiAuthRoute({
+          const requestedAuthRoute = await startupStep("resolving the OpenAI auth route", resolveBoundOpenAiAuthRoute({ ...keyHomeInUse("openai"),
             provider: "openai",
             source: "connect",
             env: options.io.env ?? process.env,
@@ -6686,7 +6687,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           h.onStatus({ busy: false, statusLabel: "blocked by local-only mode" });
           return;
         }
-        const activeOpenAiAuthRouteResult = await startupStep("resolving the active provider auth route", resolveBoundOpenAiAuthRoute({
+        const activeOpenAiAuthRouteResult = await startupStep("resolving the active provider auth route", resolveBoundOpenAiAuthRoute({ ...keyHomeInUse("openai"),
           provider: activeProvider,
           source: activeProviderSource,
           env: options.io.env ?? process.env,
@@ -9114,7 +9115,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             if (!isHostedBackendUnavailableToken(line.trim().split(/\s+/)[0] ?? "")) { handlers?.onUnknownSlash?.(line); }
           }
           if (commandScopes.current()?.providerRebound === true) {
-            activeOpenAiAuthRoute = await resolveBoundOpenAiAuthRoute({
+            activeOpenAiAuthRoute = await resolveBoundOpenAiAuthRoute({ ...keyHomeInUse("openai"),
               provider: activeProvider,
               source: activeProviderSource,
               env: options.io.env ?? process.env,
@@ -9274,7 +9275,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             state: routeWitnessState,
           });
           if (providerDeadlinePolicy.providerOperationDeadline === "none") {
-            const currentAuthRoute = await resolveBoundOpenAiAuthRoute({
+            const currentAuthRoute = await resolveBoundOpenAiAuthRoute({ ...keyHomeInUse("openai"),
               provider: activeProvider,
               source: activeProviderSource,
               env: options.io.env ?? process.env,
@@ -15101,9 +15102,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // Phase AUTH — REAL in-TUI auth (not just guidance). Both persist a Connect credential then refresh the model
     // picker so the vendor shows configured. Same-session USE is still the `/model` rebind path.
     async loginReuse(vendors) {
-      const store = new OmegaConnectStore({ env: options.io.env ?? process.env });
+      const store = keyStore();
       const out = await reuseExistingLogin({ setCredential: (c) => store.setCredential(c) }, vendors);
-      if (out.ok) { handlers?.onModelOptions(modelOptions()); }
+      if (out.ok) { if (out.vendor !== undefined) chooseKeyHomeAgain(out.vendor); handlers?.onModelOptions(modelOptions()); }
       return out;
     },
 
@@ -15122,14 +15123,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const env = options.io.env ?? process.env;
       const key = pastedApiKey(pasted), refused = incompleteApiKeyNotice(vendor, key) ?? await apiKeyRefusalNotice(vendor, key, { env, ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}) });
       if (refused !== undefined) return { ok: false, vendor, notice: refused, keyRefused: true as const };
-      const store = new OmegaConnectStore({ env });
+      const store = keyStore();
       const out = await storeProviderApiKey({ setCredential: (c) => store.setCredential(c), storedCredential: async (v) => (await store.load()).credentials[v] }, vendor, key);
       if (out.ok) {
         if (key.length >= 8) {
           try { registerHeldSecretValues([key]); } catch { /* admission enforced on save/turn */ }
         }
         await knownSecretValues(env).catch(() => undefined);
-        const targetVendor = vendor.trim().toLowerCase();
+        const targetVendor = vendor.trim().toLowerCase(); chooseKeyHomeAgain(targetVendor);
         if (activeProvider.trim().toLowerCase() === targetVendor || activeCredentialVendor.trim().toLowerCase() === targetVendor) {
           activeCredentialInvalidatedReason = undefined;
         }
@@ -15148,12 +15149,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (source === undefined || !source.found) return { imported: [], note: `no ${tool} config found` };
       const creds = mapProviderCredentials(readEnv(importEnvPath(source.home)));
       if (creds.length === 0) return { imported: [], note: `${tool} has no importable provider keys` };
-      const store = new OmegaConnectStore({ env });
+      const store = keyStore();
       const imported: string[] = [];
       const notices: string[] = [];
       for (const { vendor, value } of creds) {
         const out = await storeProviderApiKey({ setCredential: (c) => store.setCredential(c), storedCredential: async (v) => (await store.load()).credentials[v] }, vendor, value);
-        if (out.ok) imported.push(vendor);
+        if (out.ok) { imported.push(vendor); chooseKeyHomeAgain(vendor); }
         else if (out.notice !== undefined) notices.push(out.notice);
       }
       if (imported.length > 0) {
@@ -15488,9 +15489,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (!result.ok || result.credential === undefined) {
         return { ok: false, reason: result.reason ?? "Azure CLI sign-in did not complete." };
       }
-      const store = new OmegaConnectStore({ env });
-      await store.setCredential(result.credential);
-      persistDefaultUserChatBackend(store.dir, "azure", defaultModelForVendor("azure", "oauth"), { onlyIfUnset: true });
+      const store = keyStore();
+      await store.setCredential(result.credential); chooseKeyHomeAgain("azure");
+      persistDefaultUserChatBackend(keyHomesAtStart.base, "azure", defaultModelForVendor("azure", "oauth"), { onlyIfUnset: true });
       handlers?.onModelOptions(modelOptions());
       return { ok: true, vendor: "azure" };
     },
@@ -15505,7 +15506,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const waiting = oauthLoginWaitInfo(v, env);
       const signal = oauthLoginGate.signal();
       let failure: OAuthLoginFailure | undefined;
-      const store = new OmegaConnectStore({ env });
+      const store = keyStore();
       let relayed = 0;
       const onProceed = hooks?.onProceed;
       const onWaiting = hooks?.onWaiting;
@@ -15541,7 +15542,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             onFailure: (reported) => { failure = reported; },
           }
         );
-        if (code === 0) {
+        if (code === 0) { chooseKeyHomeAgain(v);
           await knownSecretValues(env).catch(() => undefined);
           if (activeProvider.trim().toLowerCase() === v || activeCredentialVendor.trim().toLowerCase() === v) {
             activeCredentialInvalidatedReason = undefined;
@@ -16655,4 +16656,12 @@ function environmentKeyName(vendor: string, env: NodeJS.ProcessEnv): string | un
     return ["OMEGA_MODEL_API_KEY", "AGENTCC_API_KEY"].find((name) => (env[name]?.trim() ?? "") !== "");
   }
   return vendorEnvApiKey(vendor as ConnectVendor, env)?.envVar;
+}
+
+/** With a profile saved by `omega profiles use`: a provider whose key is in its home is configured, as the chat reads it first. */
+function withKeysOfSavedProfile(found: readonly TuiModelOption[], env: NodeJS.ProcessEnv): readonly TuiModelOption[] {
+  const { own, base, profile } = keyHomes(env);
+  if (own === base) return found;
+  const saved = detectAllProviderOptions({ ...env, OMEGA_PROFILE: profile }).filter((option) => option.via === "connect");
+  return found.map((option) => saved.find(({ vendor }) => vendor === option.vendor) ?? option);
 }

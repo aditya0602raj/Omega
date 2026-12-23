@@ -17,7 +17,7 @@ import {
 import { scrubConnectBackups } from "./user-data-migration.js";
 import { CONNECT_VENDORS, defaultModelForVendor, resolveConnectBackend, vendorEnvApiKey, vendorForBackend } from "./connect/backend.js";
 import {
-  persistDefaultUserChatBackend,
+  persistDefaultUserChatBackend, chatConfigHome,
   pickChatConfig,
   projectChatConfigPath,
   repairDefaultUserChatBackendOnLogout,
@@ -2213,7 +2213,7 @@ async function oauthLogin(
       }
     };
     await store.setCredential(credential);
-    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, "oauth"), { onlyIfUnset: true });
+    persistDefaultUserChatBackend(chatConfigHome(store.dir, env), vendor, defaultModelForVendor(vendor, "oauth"), { onlyIfUnset: true });
     writeOut(io, `Stored ${vendor} ADC OAuth credential (${credential.secret.preview()}) in ${store.file}.\n`);
     return 0;
   }
@@ -2444,7 +2444,7 @@ async function oauthLogin(
     const replaceQuarantinedAnthropic =
       vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
     if (CONNECT_OAUTH_PROVIDERS[vendor] !== undefined) {
-      persistDefaultUserChatBackend(store.dir, vendor, options.defaultModelOverride ?? defaultModelForVendor(vendor, storedAuthMode), {
+      persistDefaultUserChatBackend(chatConfigHome(store.dir, env), vendor, options.defaultModelOverride ?? defaultModelForVendor(vendor, storedAuthMode), {
         onlyIfUnset: true,
         ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
       });

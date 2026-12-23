@@ -169,15 +169,15 @@ describe("the home that is named", () => {
   it("is the one whose key is sent, also for a profile saved with omega profiles use", async () => {
     const { stderr, env, home } = await withSavedProfile(["chat"], "my.work");
     const work = path.join(home, "profiles", "work");
-    expect(keyHomes(env)).toEqual({ sends: work, stores: home, profile: "work" });
-    const homes = `with the keys of the profile "work" in ${work} for model calls, and the home ${home} to store and delete keys.`;
+    expect(keyHomes(env)).toEqual({ own: work, base: home, profile: "work" });
+    const homes = `with the keys in the home ${work} of the profile "work".`;
     expect(stderr).toContain(homes);
     expect(stderr.split("\n")).toHaveLength(2);
     // The chat says the same homes, and names the one that /login and /logout change.
-    expect(keyHomeNote("start", env)).toContain(homes);
+    expect(keyHomeNote("start", keyHomes(env))).toContain(homes);
     for (const what of ["stores", "stored", "deletes", "deleted"] as const) {
-      expect(keyHomeNote(what, env)).toContain(
-        `the home ${home}, because the profile name "my.work" is not valid.`,
+      expect(keyHomeNote(what, keyHomes(env))).toContain(
+        `the home ${work} of the profile "work", because the profile name "my.work" is not valid.`,
       );
     }
   });
@@ -185,8 +185,8 @@ describe("the home that is named", () => {
   it("is said by the chat only after a name was dropped", async () => {
     const { env } = await settle(["chat"], "work");
     expect(droppedProfileName()).toBeUndefined();
-    expect(keyHomeNote("start", env)).toBeUndefined();
-    expect(keyHomeNote("deletes", env)).toBeUndefined();
+    expect(keyHomeNote("start", keyHomes(env))).toBeUndefined();
+    expect(keyHomeNote("deletes", keyHomes(env))).toBeUndefined();
     expect(withDroppedProfileName(env)).toBe(env);
   });
 
