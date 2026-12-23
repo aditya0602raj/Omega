@@ -18,7 +18,7 @@ import {
   createModelAdversarialVerifier,
   createSpendBudgetedModelProvider,
   createSpendBudgetLedger,
-  createRetryingModelProvider, markSendsOnce,
+  createRetryingModelProvider,
   createCanonicalAgentController,
   createId,
   isTransientModelError,
@@ -1289,7 +1289,7 @@ function codeWorkerModelProvider(
   provider: ModelProvider = input.provider
 ): ModelProvider {
   return input.args.includes("--no-model-retry")
-    ? markSendsOnce(provider)
+    ? provider
     : createRetryingModelProvider(provider, {
         ...transportPolicy,
         jitter: "full", resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {},

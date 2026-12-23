@@ -312,3 +312,23 @@ describe("droppedSchedulesNotice", () => {
     expect(new FileScheduledTaskStore(resolveScheduledTaskStorePath(dir)).load()).toEqual([sample]);
   });
 });
+
+describe("a scheduled-task file that cannot be read", () => {
+  it("keeps the schedules made before the folder was trusted until they can be added to it", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-sched-unreadable-"));
+    try {
+      const env = { OMEGA_HOME: path.join(dir, "home") } as NodeJS.ProcessEnv;
+      const root = path.join(dir, "project");
+      const file = resolveScheduledTaskStorePath(root);
+      mkdirSync(file, { recursive: true }); // a folder in the place of the file
+      workspaceScheduledTaskStore(root, env).save([sample]);
+      recordDirectoryTrustDecision({ workspaceRoot: root, decision: "trusted", sessionId: "s", env });
+      expect(() => workspaceScheduledTaskStore(root, env)).toThrow(/^the scheduled tasks can not be read: E/u);
+      expect(() => workspaceScheduledTaskStore(root, env)).toThrow(file);
+      rmSync(file, { recursive: true });
+      expect(workspaceScheduledTaskStore(root, env).load()).toEqual([sample]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

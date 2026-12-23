@@ -205,6 +205,23 @@ describe("chat's commands on a host with no kernel sandbox", () => {
     expect((await unattended(shell("git push --force"))).reason).not.toContain("PowerShell");
   });
 
+  it("asks before PowerShell runs the text it is given, and runs a script file, a version or a bare start as any command", async () => {
+    const text = [["Get-Date"], ["del", "src"], ["-NoProfile", "Get-Date"], ["-nop", "-c", "Get-Date"], ["-ExecutionPolicy", "Bypass", "Get-Date"], ["-e", "RwBlAHQALQBEAGEAdABlAA=="]];
+    const other = [["-File", "build.ps1"], ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "build.ps1"], ["build.ps1"], ["-Version"], ["-Help"], []];
+    for (const program of ["powershell", "pwsh"]) {
+      for (const args of text) for (const request of [shell([program, ...args].join(" ")), terminal(program, args)]) {
+        expect(await decide(request), args.join(" ")).toMatchObject({ approved: false, asked: 1 });
+      }
+      for (const args of other) for (const request of [shell([program, ...args].join(" ")), terminal(program, args)]) {
+        expect(await decide(request), args.join(" ")).toMatchObject({ approved: true, asked: 0 });
+      }
+    }
+    for (const line of ["echo 'Get-Date' | powershell", "echo 'Get-Date' |& powershell", "echo 'Get-Date' | { powershell; }", "f() { pwsh; }; f <<<'Get-Date'", "exec 0<<<'Get-Date'; pwsh", "pwsh < hello.txt"]) {
+      expect(await decide(shell(line)), line).toMatchObject({ approved: false, asked: 1 });
+    }
+    for (const line of ["echo powershell Get-Date", "cat powershell.md"]) expect(await decide(shell(line)), line).toMatchObject({ approved: true, asked: 0 });
+  });
+
   it("refuses a protected file without a question", async () => {
     expect((await inspectBeforeApproval(sandboxHere(), shell("cat .env")))?.refusal).toBeDefined();
     expect(await decide(shell("cat .env"))).toMatchObject({ approved: false, asked: 0 });

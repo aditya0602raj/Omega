@@ -21464,12 +21464,6 @@ export type CountermeasureKind = "restore-controllability" | "de-arouse" | "comp
 // @public
 export function countModelInputTokens(provider: ModelProvider, request: ModelRequest): Promise<ModelTokenCount>;
 
-// @internal
-export function countModelResends<T>(own: {
-    left(): number;
-    take(): void;
-}, open: () => AsyncIterable<T>): AsyncGenerator<T>;
-
 // @public
 export function countsAsReadOnlyTool(tool: ScopedTool): boolean;
 
@@ -28320,11 +28314,6 @@ export const defaultMentorshipDistiller: MentorshipDistiller;
 
 // @public
 export function defaultModelFetch(): typeof fetch;
-
-// @internal
-export function defaultModelRetries(maxRetries: number): {
-    readonly maxRetries: number;
-};
 
 // @public
 export function defaultNormalize(s: string): string;
@@ -42118,6 +42107,9 @@ export class InMemoryWorkflowStore implements WorkflowStore {
     sweep(): Promise<number>;
 }
 
+// @internal
+export function inModelCallResends<T>(count: number, attempt: () => T): T;
+
 // @public
 export function innovationPressureFrom(signals: ThreatSignals): number;
 
@@ -46445,6 +46437,9 @@ export const LONG_HORIZON_MODEL_IDLE_TIMEOUT_MS = 900000;
 export function longContextReorder(docs: Doc[]): Doc[];
 
 // @public
+export function lookupSpelling(absolute: string, opened?: readonly string[]): string | undefined;
+
+// @public
 export class LoopbackRealtimeTransport extends ChannelBackedTransport {
     constructor(channel: RealtimeDuplexChannel);
     // (undocumented)
@@ -48509,9 +48504,6 @@ export interface MarkOrphansOptions {
     readonly metadata?: JsonObject;
     readonly reason?: string;
 }
-
-// @internal
-export function markSendsOnce<T extends ModelProvider>(provider: T): T;
 
 // @public
 export interface MarkStaleOptions {
@@ -53683,8 +53675,6 @@ interface ModelStreamStallDetails {
     // (undocumented)
     readonly phase: ModelStreamStallPhase;
     readonly providerId?: string;
-    // (undocumented)
-    readonly waitedTwice?: boolean;
 }
 
 // @public
@@ -54655,6 +54645,9 @@ export interface NamedTeamToolsOptions {
 }
 
 // @public
+export function namesShare(word: string): boolean;
+
+// @public
 export const NATIVE_PROTOCOL_VENDOR_INFO: readonly NativeProtocolVendorInfo[];
 
 // @public
@@ -55088,7 +55081,7 @@ export function normalizeOmegaDurableTaskJournalRecord(input: OmegaDurableTaskJo
 export function normalizeOpenAIBaseUrl(baseUrl: string): string;
 
 // @public
-export function normalizePathForContainment(value: string, platform?: NodeJS.Platform): string;
+export function normalizePathForContainment(value: string, platform?: NodeJS.Platform, opened?: readonly string[]): string;
 
 // @public (undocumented)
 export function normalizePersistedAppProofBundleRecord(value: unknown): unknown;

@@ -17,35 +17,25 @@ import type { RuntimeModelRetryOptions } from "./model-transient-retry.js";
 
 beforeAll(() => void hardenIntrinsics());
 
-type Step = 500 | 503 | "cut" | "ok" | "silent" | "half-silent";
+type Step = 500 | "cut" | "ok";
 const frame = (content: string, finish_reason: string | null = null): Uint8Array =>
   new TextEncoder().encode(
     `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content }, finish_reason }] })}\n\n`,
   );
 function reply(step: Step): Response {
-  if (typeof step === "number")
-    return Response.json({ error: { message: "internal error" } }, { status: step });
-  const frames =
-    step === "silent"
-      ? []
-      : step === "cut" || step === "half-silent"
-        ? [frame("half ")]
-        : [frame("whole"), frame("", "stop")];
+  if (step === 500) return Response.json({ error: { message: "internal error" } }, { status: 500 });
+  const frames = step === "cut" ? [frame("half ")] : [frame("whole"), frame("", "stop")];
   const body = new ReadableStream<Uint8Array>({
     pull(controller) {
       const next = frames.shift();
       if (next !== undefined) controller.enqueue(next);
       else if (step === "ok") controller.close();
-      else if (step === "silent" || step === "half-silent") return new Promise<void>(() => {});
       else controller.error(new TypeError("terminated"));
     },
   });
   return new Response(body, { headers: { "content-type": "text/event-stream" } });
 }
-/**
- * A provider whose server takes one of `steps` for each request, the last one from then on: `cut` drops after some text,
- * `silent` sends nothing, `half-silent` goes silent after some text.
- */
+/** A provider whose server takes one of `steps` for each request, the last one from then on; `cut` drops after some text. */
 function standIn(steps: readonly Step[]): { readonly provider: ModelProvider; sent: number } {
   const server = {
     sent: 0,
@@ -54,8 +44,6 @@ function standIn(steps: readonly Step[]): { readonly provider: ModelProvider; se
       baseUrl: "http://127.0.0.1:9/v1",
       model: "m",
       apiKey: "k",
-      firstByteTimeoutMs: 40,
-      streamIdleTimeoutMs: 40,
       fetch: (async () =>
         reply(steps[Math.min(server.sent++, steps.length - 1)]!)) as unknown as typeof fetch,
     }),
@@ -133,97 +121,4 @@ describe("two retry layers over one model call", () => {
     expect((await run(retrying, retry)).content).toBe("whole");
     expect(server.sent).toBe(5);
   });
-});
-
-// The full screen of `omega chat` runs with this: an answer that has begun is paid for a second time at most once.
-const oncePaid = { maxRetries: 1, resendStreamCutAfterOutput: true };
-describe("one count for refused, cut and silent requests", () => {
-  it.each([
-    [["half-silent", "cut", "ok"], 6, 2, false],
-    [["cut", "half-silent", "ok"], 6, 2, false],
-    [["cut", "silent", "ok"], 6, 2, false],
-    [["cut", "cut", "ok"], 6, 2, false],
-    [["cut", 503, "ok"], 6, 3, true],
-    [["half-silent", 503, "ok"], 6, 3, true],
-    [["half-silent", 503, "cut", "ok"], 6, 3, false],
-    [["silent", "cut", "ok"], 6, 3, true],
-    [["silent", "cut", "ok"], 1, 2, false],
-    [["silent", "cut", 503, "ok"], 2, 3, false],
-    [["silent", 503, "silent", "ok"], 6, 3, false],
-    [[503, "cut", "ok"], 2, 3, true],
-    [[503, "silent", 503, "ok"], 2, 3, false],
-    [["silent", "ok"], 0, 1, false],
-    [["half-silent", "ok"], 0, 1, false],
-    [["cut", "ok"], 0, 1, false],
-  ] as const)(
-    "full screen: %j with %i retries is sent %i times",
-    async (steps, retries, sent, answered) => {
-      for (const layers of [1, 2]) {
-        const server = standIn(steps);
-        // A layer that streams on its own keeps the wrapper under it, as in a chat on the routes only core builds.
-        let provider = wrapped(server.provider, retries);
-        if (layers === 2) {
-          const inner = provider;
-          const layer = Object.create(inner) as ModelProvider;
-          layer.stream = (request) => inner.stream!(request);
-          provider = wrapped(layer, retries);
-        }
-        const outcome = await run(provider, oncePaid).then(
-          (output) => output.content,
-          () => undefined,
-        );
-        expect([server.sent, outcome], `${layers} wrappers`).toEqual([
-          sent,
-          answered ? "whole" : undefined,
-        ]);
-      }
-    },
-  );
-  it.each([
-    [["half-silent", 503, "ok"], 2, 3, true],
-    [["half-silent", 503, "ok"], 1, 2, false],
-    [["silent", "ok"], 0, 1, false],
-    [["silent", "ok"], 1, 2, true],
-    [[503, "silent", "ok"], 1, 2, false],
-  ] as const)(
-    "a run: %j with %i retries is sent %i times",
-    async (steps, retries, sent, answered) => {
-      const server = standIn(steps);
-      const outcome = await run(wrapped(server.provider, retries), {}).then(
-        (output) => output.content,
-        () => undefined,
-      );
-      expect([server.sent, outcome]).toEqual([sent, answered ? "whole" : undefined]);
-    },
-  );
-  it.each([
-    [["silent", "ok"], 0, 1, false],
-    [["silent", "ok"], 1, 2, true],
-    [["silent", 500, "ok"], 1, 2, false],
-    [["silent", 500, "ok"], 2, 3, true],
-    [["silent", 500, "silent", "ok"], 5, 3, false],
-    [[500, "silent", "ok"], 1, 2, false],
-  ] as const)(
-    "a provider without a wrapper: %j with modelRetry %i is sent %i times",
-    async (steps, retries, sent, answered) => {
-      const server = standIn(steps);
-      const outcome = await run(server.provider, { maxRetries: retries }).then(
-        (output) => output.content,
-        () => undefined,
-      );
-      expect([server.sent, outcome]).toEqual([sent, answered ? "whole" : undefined]);
-    },
-  );
-  it.each([
-    [["silent", 500], 5],
-    [[500, "silent", 500, "silent", 500, "silent"], 7],
-    [["silent"], 2],
-  ] as const)(
-    "a provider without a wrapper: %j with no number given is sent %i times, as before",
-    async (steps, sent) => {
-      const server = standIn(steps);
-      await expect(run(server.provider, {})).rejects.toThrow();
-      expect(server.sent).toBe(sent);
-    },
-  );
 });

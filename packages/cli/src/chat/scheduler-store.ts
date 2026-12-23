@@ -111,6 +111,7 @@ function folderScheduledTaskStore(workspaceRoot: string, env?: NodeJS.ProcessEnv
   const file = new FileScheduledTaskStore(resolveScheduledTaskStorePath(workspaceRoot));
   const session = untrustedSessionSchedules.get(key);
   if (session !== undefined) {
+    file.load(); // a file that cannot be read is said here, and keeps the tasks for the next try
     const carried = file.update((held) => {
       const ids = new Set(held.map((task) => task.id));
       const added = session.load().filter((task) => !ids.has(task.id));
@@ -128,7 +129,10 @@ function folderScheduledTaskStore(workspaceRoot: string, env?: NodeJS.ProcessEnv
 export function droppedSchedulesNotice(workspaceRoot: string, env?: NodeJS.ProcessEnv): string | undefined {
   const key = path.resolve(workspaceRoot);
   if (!untrustedSessionSchedules.has(key)) return undefined;
-  const trusted = folderScheduledTaskStore(workspaceRoot, env) instanceof FileScheduledTaskStore;
+  let trusted = true;
+  try { trusted = folderScheduledTaskStore(workspaceRoot, env) instanceof FileScheduledTaskStore; } catch (error) {
+    if (!(error instanceof ScheduledTasksUnreadableError)) throw error;
+  }
   const count = untrustedSessionSchedules.get(key)?.load().filter(isActiveScheduledTask).length ?? 0;
   if (count === 0) return undefined;
   return `${count} scheduled task${count === 1 ? "" : "s"} will not run: ${trusted
@@ -161,7 +165,7 @@ export class FileScheduledTaskStore implements ScheduledTaskStore {
       parsed = readJsonFileOrQuarantine(this.file);
       this.gone = !Array.isArray(parsed);
     } catch (e) {
-      if (!(e instanceof CorruptStoreFileError)) throw e;
+      if (!(e instanceof CorruptStoreFileError)) throw unreadable(e, this.file);
       this.lastCorruption = e; // moved aside, never overwritten; chat keeps running with an empty list
       this.gone = true;
       return { tasks: [], unusable: [] };
@@ -207,3 +211,14 @@ export class FileScheduledTaskStore implements ScheduledTaskStore {
     }
   }
 }
+
+/** The error of a file that is there and cannot be read, in words for the person whose schedules do not run. */
+function unreadable(cause: unknown, file: string): Error {
+  const reason = cause instanceof Error ? cause.message : String(cause);
+  const where = reason.includes(file) ? "" : ` (${file})`; // some reasons, such as EISDIR, do not name the file
+  const error = new ScheduledTasksUnreadableError(`the scheduled tasks can not be read: ${reason}${where}`, { cause });
+  return Object.assign(error, { code: (cause as NodeJS.ErrnoException | undefined)?.code });
+}
+
+/** The scheduled-task file is there and cannot be read; the message names the reason and the file. */
+export class ScheduledTasksUnreadableError extends Error {}

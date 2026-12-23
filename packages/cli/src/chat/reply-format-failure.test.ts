@@ -11,16 +11,22 @@ import {
 
 const MESSAGE =
   "Claude's reply did not match the format it was asked for (anthropic:claude-opus-5-6, schema_enforcement_failed). Nothing in that reply was used and no tool in it ran. Try again.";
-const io = (): { out: string; io: never } => {
-  const box = { out: "" } as { out: string; io: never };
+const io = (terminal = false): { out: string; err: string; io: never } => {
+  const box = { out: "", err: "" } as { out: string; err: string; io: never };
   box.io = {
+    isTty: terminal,
     stdout: {
       write: (text: string) => {
         box.out += text;
         return true;
       },
     },
-    stderr: { write: () => true },
+    stderr: {
+      write: (text: string) => {
+        box.err += text;
+        return true;
+      },
+    },
   } as never;
   return box;
 };
@@ -42,7 +48,7 @@ describe("a Claude reply that missed its required format", () => {
   });
 
   it("is named in line mode", () => {
-    const box = io();
+    const box = io(true);
     renderFailedTurnOutput({
       io: box.io,
       turn: 1,
@@ -52,6 +58,22 @@ describe("a Claude reply that missed its required format", () => {
     } as never);
     expect(box.out.replace(/\s+/gu, " ")).toContain(
       "Turn failed. Claude's reply did not match the required format, so nothing in it was used.",
+    );
+  });
+
+  it("leaves a script's stdout as in 1.9.0 and is named on stderr", () => {
+    const box = io();
+    renderFailedTurnOutput({
+      io: box.io,
+      turn: 1,
+      line: "hi",
+      message: MESSAGE,
+      json: false,
+    } as never);
+    expect(box.out).toMatch(/^\n {2}Turn failed\.\n {2}Use \S/u);
+    expect(box.out).not.toContain("format");
+    expect(box.err).toBe(
+      "  Claude's reply did not match the required format, so nothing in it was used.\n",
     );
   });
 

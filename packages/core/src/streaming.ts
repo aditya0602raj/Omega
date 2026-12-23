@@ -70,11 +70,11 @@ export async function* streamModelResponse(
 
   if (isStreamingModelProvider(provider)) {
     let gatewayEvidence: OneKeyGatewayEvidence | undefined;
-    let stallRetried = false; const silent = modelCallSilentResend(); const asked = silent?.asked === true; let noResend = (!asked && sendsOnce(provider)) || silent?.allowed === false;
+    let stallRetried = false;
     for (;;) {
     let consuming = false;
     try {
-      for await (const event of iterateWithAbort(iterateWithModelStallWait(() => (noResend || silent?.allowed === false) && !stallRetried, () => provider.stream(providerRequest), () => { if (!asked) noResend = true; }), providerRequest.signal)) {
+      for await (const event of iterateWithAbort(provider.stream(providerRequest), providerRequest.signal)) {
         if (event.gatewayEvidence !== undefined) gatewayEvidence = event.gatewayEvidence;
         throwIfModelStreamAborted(providerRequest.signal, provider.id);
         consuming = true;
@@ -85,8 +85,8 @@ export async function* streamModelResponse(
       let error = caught;
       const stalled = consuming || providerRequest.signal?.aborted === true || isOneKeyReplayForbidden(caught) || ruledFinal(caught) ? undefined : modelStreamStalledErrorOf(caught);
       if (stalled !== undefined && stalled.attempts < 2) {
-        if (!stallRetried && !noResend && silent?.allowed !== false && silent?.sent !== true) {
-          stallRetried = true; if (silent !== undefined) silent.sent = true;
+        if (!stallRetried) {
+          stallRetried = true;
           notifyModelStreamStallRetry({ providerId: stalled.providerId ?? provider.id, phase: stalled.phase, afterMs: stalled.afterMs });
           yield {
             kind: "model.stream.retracted",
@@ -102,8 +102,8 @@ export async function* streamModelResponse(
             }
           };
           continue;
-        } // A request sent once is final too: a stream layer around this one must not send it again either.
-        error = !stallRetried ? finalTransportError(caught) : new ModelStreamStalledError({ phase: stalled.phase, afterMs: stalled.afterMs, providerId: stalled.providerId ?? provider.id, attempts: 2 });
+        }
+        error = new ModelStreamStalledError({ phase: stalled.phase, afterMs: stalled.afterMs, providerId: stalled.providerId ?? provider.id, attempts: 2 });
       }
       const failedEvidence = oneKeyGatewayEvidenceOf(error) ?? gatewayEvidence;
       yield {
@@ -559,13 +559,3 @@ function summarizeRaw(raw: unknown): JsonObject {
 import { ownField } from "./own-fields.js";
 import { maskModelRequestForProvider } from "./provider-secret-mask.js";
 import { maskedEventErrorText } from "./known-value-error-text.js";
-// Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { iterateWithModelStallWait } from "./model-stall-wait.js";
-import { modelCallSilentResend, sendsOnce } from "./model-call-resends.js";
-import { markTransportFinal } from "./model-transport-final.js";
-
-/** A request that is sent once: its error is final for every layer around the stream too. */
-function finalTransportError(error: unknown): unknown {
-  if (error !== null && typeof error === "object") markTransportFinal(error);
-  return error;
-}

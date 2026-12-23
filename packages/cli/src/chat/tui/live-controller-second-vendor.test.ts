@@ -12,7 +12,11 @@ import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
 
 /** `second`: a key for the second vendor. */
-type Setup = { readonly second?: boolean; readonly offline?: boolean };
+type Setup = {
+  readonly second?: boolean;
+  readonly offline?: boolean;
+  readonly messages?: number;
+};
 type Answer = number | "silent" | "lost" | "lost thinking" | "whole";
 let home: string | undefined;
 let controller: ChatTuiController | undefined;
@@ -65,7 +69,7 @@ function reply(answer: Answer, signal: AbortSignal | null | undefined): Promise<
 async function ask(
   answers: readonly Answer[],
   args: readonly string[] = [],
-  { second = true, offline = false }: Setup = {},
+  { second = true, offline = false, messages = 1 }: Setup = {},
 ) {
   home = await mkdtemp(path.join(tmpdir(), "omega-second-vendor-"));
   const env: NodeJS.ProcessEnv = {
@@ -122,11 +126,14 @@ async function ask(
   };
   await live.start(handlers);
   live.setWorkflowMode?.("direct");
-  live.submit("the only message");
-  await vi.waitFor(
-    () => expect(statuses.some((status) => status.settledTurn === true)).toBe(true),
-    { timeout: 40_000 },
-  );
+  for (let sent = 0; sent < messages; sent += 1) {
+    statuses.length = 0;
+    live.submit("the only message");
+    await vi.waitFor(
+      () => expect(statuses.some((status) => status.settledTurn === true)).toBe(true),
+      { timeout: 40_000 },
+    );
+  }
   return { asked: asked.join(" "), answered: shown.includes("All of it.") };
 }
 
@@ -157,9 +164,50 @@ describe("a vendor in trouble whose call then ends in another way", { timeout: 9
     });
   });
 
+  // `--max-retries` holds for both vendors together. `first` and `second` are the vendors asked, in order.
+  it.each<[number, readonly Answer[], string, boolean]>([
+    // Each of these was answered in 1.9.0 within the number, or can be now.
+    [1, [429], "first second", true],
+    [1, [500], "first second", true],
+    [1, [529], "first second", true],
+    [1, [503], "first second", true],
+    [1, ["silent"], "first first", true],
+    [2, [429, "silent"], "first first second", true],
+    [2, [503, 429], "first first second", true],
+    [2, [503, 503], "first first second", true],
+    [2, ["silent", 429], "first first second", true],
+    [3, [429, "silent", "silent"], "first first first second", true],
+    [3, [429, "lost thinking", "lost"], "first first first second", true],
+    [3, [429, 401, 401], "first first second first", true],
+    [
+      5,
+      [429, "silent", "silent", "silent", "silent"],
+      "first first first second second first",
+      true,
+    ],
+    // The number is used up before the answer.
+    [1, [429, 429], "first second", false],
+    [1, [503, 503], "first second", false],
+    [1, [429, "silent", 503, "silent"], "first second", false],
+    [1, ["silent", 429, "silent", 503], "first first", false],
+    [2, [429, 429, 429], "first first second", false],
+    [2, [429, "silent", 503, "silent"], "first first second", false],
+    [3, [429, 429, 429, 429], "first first first second", false],
+    [3, [503, 503, 503, 503], "first first first second", false],
+  ])("--max-retries %i, %j: %s", async (most, answers, vendors, answered) => {
+    const got = await ask(answers, ["--max-retries", String(most)]);
+    expect(got).toEqual({ asked: vendors, answered });
+  });
+
+  it("counts the next message from the start", async () => {
+    // Runs in one chat: the first message uses the whole number up.
+    const got = await ask([429, 429, 503], ["--max-retries", "1"], { messages: 2 });
+    expect(got).toEqual({ asked: "first second first second", answered: true });
+  });
+
   it.each<[string, readonly Answer[], readonly string[], Setup]>([
     ["for silence alone", ["silent", "silent"], [], {}],
-    ["with a number of retries", [429, "silent", "silent"], ["--max-retries", "1"], {}],
+    ["with no retries", [429], ["--max-retries", "0"], {}],
     ["without a second key", [429, "silent", "silent"], [], { second: false }],
     ["offline", [429, "silent", "silent"], [], { offline: true }],
   ])("asks nobody else %s", async (_, answers, args, setup) => {

@@ -1720,7 +1720,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
 
   const openResourceManager = (): void => {
-    const schedules = (controller.listScheduledTasks?.() ?? [])
+    const schedules = schedulesForPanel(controller)
       .filter((task) => task.status === "pending" || task.status === "recurring" || task.status === "monitoring" || task.status === "waiting")
       .map((task) => ({ id: task.id, label: task.id, detail: describeScheduledTask(task), status: task.status }));
     const forged = controller.listForgedSkills?.() ?? [];
@@ -2268,7 +2268,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const runningBackgroundTasks = (controller.listProcesses?.() ?? [])
       .filter((process) => process.kind === "background-task" && process.status === "running")
       .map((process) => ({ id: process.id, target: "background", task: process.label, status: "running" as const }));
-    const backgroundExitNotice = formatBackgroundExitNotice(runningBackgroundTasks, false);
+    const backgroundExitNotice = formatBackgroundExitNotice(runningBackgroundTasks, false, false); // its lanes are cancelled at the end
     if (backgroundExitNotice.length > 0) {
       parts.push(backgroundExitNotice);
     }
@@ -3724,8 +3724,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const killSelectedProcess = (proc: RunningProcess | undefined): void => {
     if (proc === undefined) { return; }
     if (proc.kind === "scheduled" && controller.cancelScheduledTask !== undefined) {
-      controller.cancelScheduledTask(proc.id);
-      dispatch({ type: "system", text: `cancelled scheduled ${proc.id}.` });
+      sayWhatFailed((text) => dispatch({ type: "system", text }), () => { controller.cancelScheduledTask?.(proc.id);
+      dispatch({ type: "system", text: `cancelled scheduled ${proc.id}.` }); });
     } else if (proc.kind === "background-task" && controller.cancelBackgroundTask !== undefined) {
       controller.cancelBackgroundTask(proc.id);
       dispatch({ type: "system", text: `cancelled background task ${proc.id}.` });
@@ -5403,7 +5403,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         setChatSecretOverlay(true);
         setMcpSecretEnvVar(envVar);
       },
-      schedule: (argv) => {
+      schedule: (argv) => sayWhatFailed((text) => dispatch({ type: "system", text }), () => {
         // Phase V — `/schedule …`: parse, then create/list/cancel via the controller. Firing is wired separately
         // (controller.onScheduledFire → the queue). Human-initiated only (slash dispatch is keystroke-only).
         dispatch({ type: "localEcho", text: `/schedule ${argv.join(" ")}` });
@@ -5438,7 +5438,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         void controller.scheduleTask({ prompt: cmd.prompt, ...(cmd.workflow !== undefined ? { workflow: cmd.workflow } : {}), trigger: cmd.trigger })
           .then((created) => { dispatch({ type: "system", text: `⏰ scheduled ${created.id}: ${describeScheduledTask(created)}` }); })
           .catch((error: unknown) => { dispatch({ type: "system", text: `⚠ ${error instanceof Error ? error.message : String(error)}` }); });
-      },
+      }),
       importConfig: (tool) => {
         // W3-07 — `/import <tool>` runs WORLD import: preview then land foreign chats as resumable
         // sessions, instruction files as governed project memory, and MCP servers via the consent/probe
@@ -7121,3 +7121,21 @@ import { useFoundLogins } from "./use-found-logins.js";
 // Imported last (imports are hoisted) so the lines above keep their numbers.
 import { optionsWithoutRefusedKeys, withoutRefusedEnvKeys } from "../unnamed-model.js";
 import { keyHomeNote, keyHomeOf, keyHomes, keyLeftNote, signOutHomes } from "../key-homes.js";
+
+/** A command that throws, such as `/schedule` on a file that cannot be read, answers with the reason instead of ending the chat. */
+function sayWhatFailed(say: (text: string) => void, run: () => void): void {
+  try {
+    run();
+  } catch (error) {
+    say(`⚠ ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/** The panel lists other things too: schedules that cannot be read are left out, and the chat has said why. */
+function schedulesForPanel(controller: ChatTuiController): readonly ScheduledTask[] {
+  try {
+    return controller.listScheduledTasks?.() ?? [];
+  } catch {
+    return [];
+  }
+}

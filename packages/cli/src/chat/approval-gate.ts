@@ -3,7 +3,7 @@ import {
   builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram, rateAskedLine, writtenOutAdvice,
   SANDBOX_DEFAULT_HOME_SECRET_PATHS, screenToolResultSecrets,
   planTerminalExecCommand,
-  resolveShellForTarget,
+  lookupSpelling, namesShare, resolveShellForTarget,
   shellExecutableForSandbox,
   shellResolutionTarget,
   zshCommandLineDivergence,
@@ -1773,7 +1773,7 @@ const URL_SCHEME_PREFIX = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 function tryRealpath(target: string): string | undefined {
   try {
-    return realpathSync(target);
+    return lookupSpelling(target) === target ? realpathSync(target) : undefined; // never on another computer
   } catch {
     return undefined;
   }
@@ -2061,7 +2061,7 @@ function filterCommandArgPathCandidates(commandName: string, args: readonly stri
 }
 
 function looksLikeNonPathSlashExpression(token: string): boolean {
-  if (!token.startsWith("/") || isWindowsRootedPath(token)) return false;
+  if (!token.startsWith("/") || isWindowsRootedPath(token) || namesShare(token)) return false;
   // Regex/sed/awk expressions contain `,/` address ranges, whitespace, braces, parens,
   // or regex metacharacters with a closing `/` delimiter — never plain nested paths like `/opt/a/b/c`.
   const hasAddressOrSyntax = /,\/|[(){}\s]/u.test(token);
@@ -3583,9 +3583,9 @@ function windowsSlashes(token: string): string {
   return process.platform === "win32" ? token.replaceAll("\\", "/").replace(/(^|\/)\.\.[. ]+$/u, "$1..") : token;
 }
 
-/** `//server/share`, and the folders Git Bash shows at its root (`/c/Users`, `/tmp`), which Windows itself does not have. */
+/** The folders Git Bash shows at its root (`/c/Users`, `/tmp`), which Windows itself does not have. */
 function isWindowsRootedPath(token: string): boolean {
-  return process.platform === "win32" && /^\/(?:\/[^/]|(?:[a-z]|bin|cygdrive|dev|etc|home|lib|mingw\d*|mnt|proc|sys|tmp|usr|var)(?:\/|$))/iu.test(token);
+  return process.platform === "win32" && /^\/(?:[a-z]|bin|cygdrive|dev|etc|home|lib|mingw\d*|mnt|proc|sys|tmp|usr|var)(?:\/|$)/iu.test(token);
 }
 
 /**
@@ -3607,9 +3607,11 @@ function pathAsWritten(from: string, written: string): { readonly target: string
       continue;
     }
     at = path.join(at, name);
+    const here = lookupSpelling(at);
+    if (here === undefined) { throughLink = true; continue; } // on another computer: not looked up
     try {
-      if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink() !== true) continue;
-      const to = readlinkSync(at);
+      if (lstatSync(here, { throwIfNoEntry: false })?.isSymbolicLink() !== true) continue;
+      const to = readlinkSync(here);
       // macOS keeps /tmp, /var and /etc as links into /private.
       if (tryRealpath(at) !== `/private${at}`) throughLink = true;
       if (++links > 40) continue; // links that lead to each other

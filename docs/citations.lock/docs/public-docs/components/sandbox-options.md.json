@@ -185,7 +185,7 @@
       "packages/core/src/sandbox.ts:7082-7118": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "da2e0f4d3842" }],
       "packages/core/src/sandbox.ts:7123-7148": [{ "text": "if (constructs.length > 0 && !trusted) throw refuse(`the line cannot be checked program by program (${constructs[0]}).${trustHint}`);", "sha": "52668a4e9bb0" }],
       "packages/core/src/sandbox.ts:7150-7152": [{ "text": "const options = argv.slice(1, scan.command ?? argv.length);", "sha": "71e3e9c32857" }, { "text": "const options = argv.slice(1, scan.command ?? argv.length);", "sha": "71e3e9c32857" }],
-      "packages/core/src/sandbox.ts:722-724": [{ "text": "constructor(rootOrPolicy: string | LocalSandboxPolicy = process.cwd()) {", "sha": "793905056c26" }],
+      "packages/core/src/sandbox.ts:722-724": [{ "text": "constructor(rootOrPolicy: string | LocalSandboxPolicy = process.cwd()) {", "sha": "9859e436624f" }],
       "packages/core/src/sandbox.ts:7232-7300": [{ "text": "}", "sha": "d164beba1c33" }],
       "packages/core/src/sandbox.ts:740-742": [{ "text": "this.tempDirectory = new SandboxTempDirectory(", "sha": "a7fb32e8727b" }],
       "packages/core/src/sandbox.ts:758-759": [{ "text": "...(ownFieldOf(this.antiLeak, \"forbiddenPaths\") !== undefined ? { protectedPaths: ownFieldOf(this.antiLeak, \"forbiddenPaths\")! } : {}),", "sha": "805f53d76312" }],

@@ -428,9 +428,14 @@ describe("a line past the guard's limits, with paths to protect", () => {
     60_000,
   );
 
-  it("a git write after more directory changes than are followed is refused too", async () => {
-    const line = `${into}; git -C ${deep.map(() => "..").join("/")} commit -m x`;
-    expect((await local([".git"]).inspectCommand(command(line))).refusal).toBeDefined();
+  it("a git write after many directory changes gets the answer of one after a single change", async () => {
+    // Twelve changes are followed to the end: nothing of the line is left out that could be a reason to refuse it.
+    const refusal = async (line: string) =>
+      (await local([".git"]).inspectCommand(command(line))).refusal;
+    const back = deep.map(() => "..").join("/");
+    expect(await refusal(`${into}; git -C ${back} commit -m x`)).toBe(
+      await refusal("cd d0; git -C .. commit -m x"),
+    );
   }, 60_000);
 
   it.each([

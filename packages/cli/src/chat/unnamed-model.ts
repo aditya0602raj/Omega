@@ -196,7 +196,7 @@ export function chatVendorName(vendor: ConnectVendor): string {
   return VENDOR_PROFILES[vendor].label.replace(/ \(.*\)$/u, "");
 }
 
-/** `Using OpenAI (gpt-4o) with your saved key.`, and with several saved providers why this one and how to change it. */
+/** `Using OpenAI (gpt-6.2-sol) with your saved key.`, and with several saved providers why this one and how to change it. */
 export function storedChatChoiceLine(choice: StoredChatChoice, model: string): string {
   const credential =
     typeof choice.credential === "object"

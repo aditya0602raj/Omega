@@ -57,7 +57,7 @@ import {
   type MemoryStore,
   type MemoryRecord,
   type Message,
-  type ModelProvider,
+  type ModelProvider, type ModelRequest,
   type ModelResponse,
   type ModelToolChoice,
   type ModelTransportRetryPolicy,
@@ -251,7 +251,7 @@ import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, un
 import { clearMcpScopeChallenge, loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, mcpSignInScopes, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, setMcpSurfaceChangeListener, setMcpWarningSink, type ChatMcpBridgeDiagnostic, type ChatMcpBridgeResult, type ChatMcpConnectingServer } from "../mcp-bridge.js";
 import { recordEarlierMcpServersAtStart } from "../mcp-earlier-servers.js";
 import { formatMcpSurfaceChange, resetMcpSurface as resetPinnedMcpSurface, trustMcpSurface as trustPinnedMcpSurface } from "../mcp-surface.js";
-import { defaultModelRetries, isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelRetryEnabled, modelStreamStallStatusOf, namedModelRetries, rateAskedLine } from "@omega/core"; import { chatShellConfined } from "../shell-confinement-posture.js";
+import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, isRetryingModelProvider, modelRetryEnabled, modelStreamStallStatusOf, namedModelRetries, rateAskedLine } from "@omega/core"; import { chatShellConfined } from "../shell-confinement-posture.js";
 import { knownSecretValues, registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import {
   checkLiveCredentialBeforeTurn as checkCredentialBeforeTurn,
@@ -622,7 +622,7 @@ import {
   isPostToolProviderContinuationError,
   runTurnWithRetry,
 } from "./turn-retry.js";
-import { createTransportRetryHud } from "./transport-retry-hud.js";
+import { createTransportRetryHud } from "./transport-retry-hud.js"; import { createTypedRetryCount } from "./typed-retry-count.js";
 // W3-08 — durable turns: vendor-brownout provider failover (live) + resume-from-checkpoint scaffold.
 import {
   ALLOW_METERED_FAILOVER_FLAG,
@@ -5392,7 +5392,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const getScheduler = (): SchedulerService => {
     const trustedNow = omegaStoresTrusted();
     if (schedulerService === undefined || trustedNow !== schedulerBuiltTrusted) {
-      schedulerBuiltTrusted = trustedNow;
+      // `schedulerBuiltTrusted` is set below, once the file is read: until then each call tries again.
       const reportedScheduleRefusals = new Set<string>();
       schedulerService = new SchedulerService({
         now: () => Date.now(),
@@ -5464,10 +5464,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           handlers?.onMessage({ id: `sched-stop-${task.id}-${createIdentifierSuffix()}`, role: "system", text: `⚠ monitor ${task.id} stopped: ${reason}${howToConfirmMonitor(task, reason)}` });
         },
         store: workspaceScheduledTaskStore(options.workspaceRoot, options.io.env ?? process.env, resolveChatUserId(options.args))
-      });
+      }); schedulerBuiltTrusted = trustedNow;
     }
     return schedulerService;
-  };
+  }; let toldSchedulesUnreadable = false; const schedulerIfReadable = (): SchedulerService | undefined => { try { return getScheduler(); } catch (error) { if (!toldSchedulesUnreadable && handlers !== undefined) { toldSchedulesUnreadable = true; handlers.onMessage({ id: "sys-schedules-unreadable", role: "system", text: schedulesUnreadableText(error) }); } return schedulerService; } };
   // Every schedule is created through here: a command monitor is inspected by the sandbox and, when
   // it needs a person, confirmed on the approval card first (`schedule-monitor-admission.ts`).
   const admitAndSchedule = async (spec: { readonly prompt: string; readonly workflow?: ScheduledWorkflowTarget; readonly trigger: ScheduleTrigger }, origin: MonitorOrigin): Promise<ScheduledTask> => {
@@ -6024,12 +6024,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Every consumer shares the wrapper, so only the foreground turn's OWN requests (the live agent's
   // id — lanes are `chat-sub-*`, the verifier `chat-model-skeptic-verifier`) may paint the HUD.
   let vendorSaid: unknown; const transportRetryHud = createTransportRetryHud({ onError: (error) => { if (isVendorBrownout(error)) vendorSaid = error; }, // of this pass, see vendorTroubleOf
-    isForeground: (request) =>
-      !stopped && modelTurnActive && request.agent.id === (agent?.spec.id ?? CHAT_AGENT_ID),
+    isForeground: (request) => isForegroundRequest(request),
     currentLabel: () => lastHudLabel,
     show: (statusLabel) => { handlers?.onStatus({ statusLabel }); },
     maxRetries: () => providerTransportRetryPolicy.maxRetries,
   });
+  const isForegroundRequest = (request: ModelRequest): boolean => !stopped && modelTurnActive && request.agent.id === (agent?.spec.id ?? CHAT_AGENT_ID);
+  let otherVendorNext: ((error: unknown) => boolean) | undefined; const typedRetryCount = createTypedRetryCount({ most: () => providerRetryMaxRetries, isForeground: isForegroundRequest, keepsLast: (error) => otherVendorNext?.(error) === true });
   const societyRetryWait = createSocietyRetryWait((societyWait) => { if (!stopped) handlers?.onStatus({ societyWait }); }); let providerRetryMaxRetries = resolveChatMaxRetries(options.args, options.io.env ?? process.env);
   let providerTransportRetryPolicy = resolveModelTransportRetryPolicy(
     providerRetryMaxRetries === undefined ? {} : { maxRetries: providerRetryMaxRetries }
@@ -6037,7 +6038,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Each provider's saved key is read from one home (key-homes.ts), chosen when the chat takes the provider and kept until
   // it is chosen again: the check before a turn and a new connection look where the key in use came from. The profile is
   // the one at the start of the chat: `omega profiles use` in another window is for the next chat.
-  const keyHomesAtStart = keyHomes(options.io.env ?? process.env), savedKeyHomes = new Map<string, string>(), signedOutVendors = new Set<string>();
+  const keyHomesAtStart = keyHomes(options.io.env ?? process.env), savedKeyHomes = new Map<string, string>(), signedOutVendors = new Set<string>(), loginsHere = new Set<string>();
   const keyHomeId = (vendor: string): string => vendorForBackend(vendor) ?? vendor.trim().toLowerCase();
   const keyHomeInUse = (vendor: string): { readonly keyHome?: string } => {
     if (keyHomesAtStart.own === keyHomesAtStart.base) return {};
@@ -6045,7 +6046,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     savedKeyHomes.set(id, keyHome);
     return { keyHome };
   };
-  const chooseKeyHomeAgain = (vendor: string): void => { savedKeyHomes.delete(keyHomeId(vendor)); signedOutVendors.delete(keyHomeId(vendor)); }; const modelNamedForSetup = (vendor: string): string | undefined => modelChosenHere && activeProvider === vendor ? model : modelNamedFor(vendor, modelChosenHere ? [] : activeBootArgs, options.workspaceRoot, options.io.env ?? process.env);
+  const chooseKeyHomeAgain = (vendor: string): void => { savedKeyHomes.delete(keyHomeId(vendor)); signedOutVendors.delete(keyHomeId(vendor)); loginsHere.delete(keyHomeId(vendor)); }; const loggedInHere = (vendor: string): void => { chooseKeyHomeAgain(vendor); loginsHere.add(keyHomeId(vendor)); savedKeyHomes.set(keyHomeId(vendor), keyHomesAtStart.own); }; const modelNamedForSetup = (vendor: string): string | undefined => modelChosenHere && activeProvider === vendor ? model : modelNamedFor(vendor, modelChosenHere ? [] : activeBootArgs, options.workspaceRoot, options.io.env ?? process.env);
   const keyStore = () => new OmegaConnectStore(keyHomesAtStart.own === keyHomesAtStart.base ? { env: options.io.env ?? process.env } : { dir: keyHomesAtStart.own }); // where a sign-in is saved
   const resolveTuiProviderRebind = async (request: ResolveTuiConnectProviderRebindOptions) => resolveProviderRebind({ ...request, ...keyHomeInUse(request.vendor) });
   const resolveLiveCredentialSnapshot = async (vendor: string, env: NodeJS.ProcessEnv) => readLiveCredential(vendor, env, keyHomeInUse(vendor));
@@ -6092,6 +6093,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    * metadata/capability projection is unchanged.
    */
   const guardLiveProvider = (fresh: ModelProvider, given: ModelProvider = fresh): ModelProvider => { // `given`: what `fresh` goes around
+    typedRetryCount.count(fresh, isRetryingModelProvider(given));
     // Gate each physical attempt, inside transport retries, and every provider-bound organ.
     const generate = fresh.generate;
     fresh.generate = async (request) => {
@@ -6112,7 +6114,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             hearInnerWaits(fresh, transportRetryHud),
             chatModelRetryOptions({
               ...providerTransportRetryPolicy,
-              ...(providerRetryMaxRetries === undefined ? defaultModelRetries(providerTransportRetryPolicy.maxRetries) : namedModelRetries(providerRetryMaxRetries)),
+              ...(providerRetryMaxRetries === undefined ? {} : namedModelRetries(providerRetryMaxRetries)),
               // A transport retry (a 429 backoff, a refused connection) used to be silent: the HUD showed
               // the same shimmer for the whole backoff. It is named ("↻ reconnecting …", never the
               // whole-turn "↻ retrying") and taken down when the backoff ends — foreground turn only.
@@ -6195,7 +6197,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    */
   const otherCredentialRefusal = async (rebind: TuiResolvedProviderRebind, aside = false): Promise<string | undefined> => {
     const removed = providerCredential(liveInnerProvider), next = providerCredential(rebind.provider);
-    if (removed === undefined || takesItsPlace(removed, next)) return undefined;
+    if (removed === undefined || takesItsPlace(removed, next) || (loginsHere.has(keyHomeId(rebind.vendor)) && chosenByLogin(removed, next))) return undefined;
     if (!(removed.authMode === "oauth" && next?.authMode === "apiKey") && await signedOutGate.allows(removed)) return undefined;
     if (!aside) {
       leftToChoose = next === undefined ? undefined : rebind.vendor;
@@ -8749,7 +8751,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             return [...rows.values()];
           })(),
           // Phase V.4 — surface active scheduled tasks in the Phase U process panel (inspect/cancel).
-          scheduled: getScheduler().list()
+          scheduled: (schedulerIfReadable()?.list() ?? [])
             .filter((task) => task.status === "pending" || task.status === "recurring" || task.status === "monitoring" || task.status === "waiting")
             .map((task) => {
               const next = nextFireOf(task);
@@ -9204,7 +9206,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           });
         };
 
-        turnMaxRetries = resolveChatMaxRetries(cfgArgs, options.io.env ?? process.env) ?? DEFAULT_CHAT_MAX_RETRIES; // W1-02 — same budget the line-mode retry honors
+        turnMaxRetries = resolveMaxRetries(cfgArgs); // W1-02 — same budget the line-mode retry honors
         turnRetryWindowMs = resolveRetryWindowMs(cfgArgs);
         runTurn = async (
           input,
@@ -10292,8 +10294,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const markScheduleSurfaceAlive = createScheduleSurfaceBeaconWriter({ workspaceRoot: options.workspaceRoot, surface: "tui", env: options.io.env ?? process.env });
           schedulerTimer = setInterval(() => {
             markScheduleSurfaceAlive(Date.now());
-            try { getScheduler().tick(); } catch { /* a bad task must not crash chat */ }
-            void getScheduler().tickMonitors().catch(() => undefined); // monitor probes are async + best-effort
+            const scheduler = schedulerIfReadable(); try { scheduler?.tick(); } catch { /* a bad task must not crash chat */ }
+            void scheduler?.tickMonitors().catch(() => undefined); // monitor probes are async + best-effort
           }, 2_000);
           if (typeof schedulerTimer.unref === "function") schedulerTimer.unref(); // don't keep the process alive
         }
@@ -11841,8 +11843,84 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   candidateBoundaryToolNames,
                 ),
               );
+              const pickOtherVendor = () => {
+                // OMEGA_BENCH_FAILOVER chain first (ordered provider:model pairs); when the
+                // chain is unset or exhausted, the registry pick keeps its existing behavior.
+                const effectiveEnv = options.io.env ?? process.env;
+                const optionsForFailover = modelOptions();
+                const currentOption = optionsForFailover.find(
+                  (option) => option.vendor.trim().toLowerCase() === activeProvider.trim().toLowerCase(),
+                );
+                const managedAllowed = (vendor: string): boolean =>
+                  activeManagedAllowedProviders === undefined
+                  || activeManagedAllowedProviders.some((pattern) => matchesPolicyPattern(pattern, vendor));
+                const failoverPolicy = {
+                  env: effectiveEnv,
+                  ...(currentOption !== undefined ? { currentOption } : {}),
+                  allowRemoteFailover: remoteFailoverAllowed(effectiveEnv),
+                  isProviderAllowed: managedAllowed,
+                } as const;
+                const chainCandidate = benchFailoverChain.length === 0
+                  ? undefined
+                  : pickFailoverChainCandidate({
+                      chain: benchFailoverChain,
+                      options: optionsForFailover,
+                      currentVendor: activeProvider,
+                      currentModel: model,
+                      currentContextTokens: contextLedger.snapshot().used,
+                      tried: failoverTriedVendors,
+                      quarantined: quarantinedAutomaticFailoverVendors,
+                      ...failoverPolicy,
+                    });
+                // A chain pick pins its model on a configured vendor; the registry pick keeps
+                // its option shape. Both flow through the same failover decision + receipt.
+                const chainOption: TuiModelOption | undefined = chainCandidate === undefined
+                  ? undefined
+                  : {
+                      vendor: chainCandidate.vendor,
+                      label: `${chainCandidate.vendor} (${chainCandidate.model})`,
+                      defaultModel: chainCandidate.model,
+                      configured: true,
+                      via: "env",
+                    };
+                const failoverProvider = chainOption ?? pickFailoverProvider({
+                  options: optionsForFailover,
+                  currentVendor: activeProvider,
+                  currentContextTokens: contextLedger.snapshot().used,
+                  tried: new Set([
+                    ...failoverTriedVendors,
+                    ...quarantinedAutomaticFailoverVendors,
+                  ]),
+                  ...failoverPolicy,
+                });
+                return { chainCandidate, chainOption, failoverProvider };
+              };
+              const meteredPermissionTo = (target: TuiModelOption) => {
+                const billingBoundary = crossesPlanToMeteredFailover({
+                  sourceBilling: routeBilling(liveProvider?.route) === "plan" ? "plan" : undefined,
+                  target,
+                });
+                const meteredPermission = meteredFailoverPermission({
+                  crossesBillingBoundary: billingBoundary,
+                  explicitOptIn: allowMeteredFailover,
+                  headless: options.headless === true,
+                  canAsk: confirmMeteredFailover !== undefined,
+                });
+                return { billingBoundary, meteredPermission };
+              };
+              // With `--max-retries` the last request goes to the other vendor when this one is in trouble, whatever the
+              // trouble is. So with `--max-retries 1` a single 503 changes vendor: a vendor that stays down would use up
+              // both requests, and the message would end without an answer.
+              const keepsLastForOther = (error: unknown): boolean => {
+                const trouble = vendorTroubleOf(error, vendorSaid);
+                if (failoverTransaction !== undefined || signal.aborted || !isVendorBrownout(trouble)) return false;
+                if (turnAcc.length !== baselineAcc || turnToolCalls !== baselineTools) return false;
+                const { failoverProvider } = pickOtherVendor();
+                return failoverProvider !== undefined && meteredPermissionTo(failoverProvider).meteredPermission !== "deny";
+              };
+              typedRetryCount.beginCall();
               passOut = await runTurnWithRetry({
-                run: () => { vendorSaid = undefined; return runTurn!(
+                run: () => { vendorSaid = undefined; otherVendorNext = keepsLastForOther; typedRetryCount.beginPass(); return runTurn!(
                   passInput,
                   signal,
                   epoch,
@@ -11865,61 +11943,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     const restored = rollbackFailover(failoverTransaction);
                     // The alternate left no visible trace, so a bounded retry can return to the
                     // known route. A traced alternate is restored for future turns but not replayed.
-                    return {
-                      retry: restored && attemptLeftNoTrace && !signal.aborted && ownsTurn(),
-                    };
+                    const again = restored && attemptLeftNoTrace && !signal.aborted && ownsTurn() && typedRetryCount.left() > 0;
+                    if (again) typedRetryCount.goOn();
+                    return { retry: again };
                   }
-                  // OMEGA_BENCH_FAILOVER chain first (ordered provider:model pairs); when the
-                  // chain is unset or exhausted, the registry pick keeps its existing behavior.
-                  const effectiveEnv = options.io.env ?? process.env;
-                  const optionsForFailover = modelOptions();
-                  const currentOption = optionsForFailover.find(
-                    (option) => option.vendor.trim().toLowerCase() === activeProvider.trim().toLowerCase(),
-                  );
-                  const managedAllowed = (vendor: string): boolean =>
-                    activeManagedAllowedProviders === undefined
-                    || activeManagedAllowedProviders.some((pattern) => matchesPolicyPattern(pattern, vendor));
-                  const failoverPolicy = {
-                    env: effectiveEnv,
-                    ...(currentOption !== undefined ? { currentOption } : {}),
-                    allowRemoteFailover: remoteFailoverAllowed(effectiveEnv),
-                    isProviderAllowed: managedAllowed,
-                  } as const;
-                  const chainCandidate = benchFailoverChain.length === 0
-                    ? undefined
-                    : pickFailoverChainCandidate({
-                        chain: benchFailoverChain,
-                        options: optionsForFailover,
-                        currentVendor: activeProvider,
-                        currentModel: model,
-                        currentContextTokens: contextLedger.snapshot().used,
-                        tried: failoverTriedVendors,
-                        quarantined: quarantinedAutomaticFailoverVendors,
-                        ...failoverPolicy,
-                      });
-                  // A chain pick pins its model on a configured vendor; the registry pick keeps
-                  // its option shape. Both flow through the same failover decision + receipt.
-                  const chainOption: TuiModelOption | undefined = chainCandidate === undefined
-                    ? undefined
-                    : {
-                        vendor: chainCandidate.vendor,
-                        label: `${chainCandidate.vendor} (${chainCandidate.model})`,
-                        defaultModel: chainCandidate.model,
-                        configured: true,
-                        via: "env",
-                      };
-                  const failoverProvider = chainOption ?? pickFailoverProvider({
-                    options: optionsForFailover,
-                    currentVendor: activeProvider,
-                    currentContextTokens: contextLedger.snapshot().used,
-                    tried: new Set([
-                      ...failoverTriedVendors,
-                      ...quarantinedAutomaticFailoverVendors,
-                    ]),
-                    ...failoverPolicy,
-                  });
-                  const decision = decideTurnRecovery({ // with `--max-retries` the count of the call is the limit
-                    error: providerRetryMaxRetries === undefined ? vendorTroubleOf(error, vendorSaid) : error,
+                  const { chainCandidate, chainOption, failoverProvider } = pickOtherVendor();
+                  const decision = decideTurnRecovery({
+                    error: vendorTroubleOf(error, vendorSaid),
                     // A vendor brownout (incl. quota/usage-limit exhaustion) is failover-eligible
                     // even when the transport classifier would not call it transient — switching
                     // vendor is precisely the recovery a same-vendor retry cannot provide.
@@ -11932,23 +11962,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     toolsStarted: Math.max(0, turnToolCalls - baselineTools),
                     checkpointCount: 0,
                     resumeReplaySafe: false,
-                    ...(failoverProvider !== undefined ? { failoverProvider } : {}),
+                    ...(failoverProvider !== undefined && typedRetryCount.left() > 0 ? { failoverProvider } : {}),
                   });
                   if (
                     decision.kind === "failover"
                     && turnAcc.length === baselineAcc
                     && turnToolCalls === baselineTools
                   ) {
-                    const billingBoundary = crossesPlanToMeteredFailover({
-                      sourceBilling: routeBilling(liveProvider?.route) === "plan" ? "plan" : undefined,
-                      target: decision.provider,
-                    });
-                    const meteredPermission = meteredFailoverPermission({
-                      crossesBillingBoundary: billingBoundary,
-                      explicitOptIn: allowMeteredFailover,
-                      headless: options.headless === true,
-                      canAsk: confirmMeteredFailover !== undefined,
-                    });
+                    const { billingBoundary, meteredPermission } = meteredPermissionTo(decision.provider);
                     if (meteredPermission === "deny") {
                       h.onMessage({
                         id: `failover-metered-denied-${turn}-${retry}-${createIdentifierSuffix()}`,
@@ -12060,6 +12081,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                       "provider.failover.bound",
                       `${decision.provider.vendor};tx=${transaction.id}`,
                     );
+                    typedRetryCount.goOn();
                     h.onMessage({
                       id: `failover-${turn}-${retry}-${createIdentifierSuffix()}`,
                       role: "system",
@@ -15216,7 +15238,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     async loginReuse(vendors) {
       const store = keyStore();
       const out = await reuseExistingLogin({ setCredential: (c) => store.setCredential(c) }, vendors);
-      if (out.ok) { if (out.vendor !== undefined) chooseKeyHomeAgain(out.vendor); handlers?.onModelOptions(modelOptions()); }
+      if (out.ok) { if (out.vendor !== undefined) loggedInHere(out.vendor); handlers?.onModelOptions(modelOptions()); }
       return out;
     },
 
@@ -15242,7 +15264,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           try { registerHeldSecretValues([key]); } catch { /* admission enforced on save/turn */ }
         }
         await valuesToMaskWhenSaving(env).catch(() => undefined);
-        const targetVendor = vendor.trim().toLowerCase(); chooseKeyHomeAgain(targetVendor);
+        const targetVendor = vendor.trim().toLowerCase(); loggedInHere(targetVendor);
         if (activeProvider.trim().toLowerCase() === targetVendor || activeCredentialVendor.trim().toLowerCase() === targetVendor) {
           activeCredentialInvalidatedReason = undefined;
         }
@@ -15612,7 +15634,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         return { ok: false, reason: result.reason ?? "Azure CLI sign-in did not complete." };
       }
       const store = keyStore();
-      await store.setCredential(result.credential); chooseKeyHomeAgain("azure");
+      await store.setCredential(result.credential); loggedInHere("azure");
       persistDefaultUserChatBackend(keyHomesAtStart.base, "azure", defaultModelForVendor("azure", "oauth"), { onlyIfUnset: true });
       handlers?.onModelOptions(modelOptions());
       return { ok: true, vendor: "azure" };
@@ -15664,7 +15686,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             onFailure: (reported) => { failure = reported; },
           }
         );
-        if (code === 0) { chooseKeyHomeAgain(v);
+        if (code === 0) { loggedInHere(v);
           await valuesToMaskWhenSaving(env).catch(() => undefined);
           if (activeProvider.trim().toLowerCase() === v || activeCredentialVendor.trim().toLowerCase() === v) {
             activeCredentialInvalidatedReason = undefined;
@@ -15848,7 +15870,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     keyHomeInUse: (vendor) => signedOutVendors.has(keyHomeId(vendor)) ? undefined : keyHomeInUse(vendor).keyHome, // kept: after the sign-out the chat still looks there
 
     async invalidateCredentials(removedVendors: readonly string[]) {
-      for (const vendor of removedVendors) signedOutVendors.add(keyHomeId(vendor)); // the next /logout is for the key that is left
+      for (const vendor of removedVendors) { signedOutVendors.add(keyHomeId(vendor)); loginsHere.delete(keyHomeId(vendor)); } if (removedVendors.includes("all")) loginsHere.clear(); // the next /logout is for the key that is left
       const controllerEnv = options.io.env ?? process.env;
       const before = providerCredential(liveInnerProvider), answering = modelTurnActive;
       await signedOutGate.recheck(); // stops what still sends a removed key: the answer, helpers, background work, the memory
@@ -16804,7 +16826,7 @@ import type { ResolveTuiConnectProviderRebindOptions } from "./provider-rebind.j
 import { providerCredential, type ProviderCredential } from "../../connect/provider-credential.js";
 import { vendorEnvApiKey, vendorForBackend } from "../../connect/vendor-metadata.js";
 import type { ChatModelRoute } from "../backend-resolution.js";
-import { chooseWhatIsLeftLine, otherAccountLine, SignedOutError, SignedOutGate, signInAgainLine, takesItsPlace } from "./signed-out.js";
+import { chooseWhatIsLeftLine, chosenByLogin, otherAccountLine, SignedOutError, SignedOutGate, signInAgainLine, takesItsPlace } from "./signed-out.js";
 
 /** The environment variable that holds a key of `vendor`, if one is set. */
 function environmentKeyName(vendor: string, env: NodeJS.ProcessEnv): string | undefined {
@@ -16821,4 +16843,10 @@ function withKeysOfSavedProfile(found: readonly TuiModelOption[], env: NodeJS.Pr
   if (own === base) return found;
   const saved = detectAllProviderOptions({ ...env, OMEGA_PROFILE: profile }).filter((option) => option.via === "connect");
   return found.map((option) => saved.find(({ vendor }) => vendor === option.vendor) ?? option);
+}
+
+/** Said once in a chat whose scheduled-task file cannot be read; the scheduler goes on trying. */
+function schedulesUnreadableText(error: unknown): string {
+  const reason = safeTuiText(error instanceof Error ? error.message : String(error)).trim();
+  return `⏰ ${reason.charAt(0).toUpperCase()}${reason.slice(1)}. None of the saved ones runs until Omega can read the file; it keeps trying.`;
 }

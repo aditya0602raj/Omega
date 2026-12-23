@@ -2126,6 +2126,8 @@ function answerWithoutMemory(error: unknown, line: string, input: TransparencyCo
     answer = formatMemorySubcommandMissingArgumentError("search", typed, "missing memory search query", ctx);
   } else if (token === "/audit" && arg.length === 0) {
     answer = formatTransparencyMissingArgumentError("/audit", typed, "missing memory record id", ctx);
+  } else if (token === "/audit" && memoryFileProblem(error)?.reason === "memory-held") {
+    answer = ctx.json ? formatTransparencyCommandError("/audit", typed, arg, "not-found", `No memory record with id '${arg}' in project ${ctx.projectId}.`, ctx) : auditNotFound(arg, ctx);
   } else if (token === "/rollback" && arg.length === 0) {
     answer = formatTransparencyMissingArgumentError("/rollback", typed, "missing stored-convention id", ctx);
   } else if (token === "/forget" && arg.length === 0) {

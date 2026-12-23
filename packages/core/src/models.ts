@@ -7223,7 +7223,7 @@ export function createProviderFromModel(modelSpec: string, options: CreateProvid
   carryAppliedDefaultsReader(physical, provider);
   const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === "object" ? options.retry : {}));
   modelServerEndpoints.set(wrapped, modelServerEndpoints.get(provider));
-  carryAppliedDefaultsReader(provider, wrapped); if (wrapped === provider) markSendsOnce(provider);
+  carryAppliedDefaultsReader(provider, wrapped);
   return wrapped;
 }
 
@@ -10699,4 +10699,3 @@ function withToolProperties(schema: JsonObject): JsonObject {
   if (type !== "object" && (type !== undefined || ["anyOf", "oneOf", "allOf", "$ref"].some((key) => Object.hasOwn(schema, key)))) return schema;
   return { ...schema, type: "object", properties: {} };
 }
-import { markSendsOnce } from "./model-call-resends.js";

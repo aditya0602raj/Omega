@@ -14,7 +14,6 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import {
   createRetryingModelProvider,
-  defaultModelRetries,
   isRetryingModelProvider,
   type ModelProvider,
   type ModelRetryOptions,
@@ -39,7 +38,7 @@ export function withSocietyModelRetry<T>(work: () => T): T {
 export function societyCallProvider(
   provider: ModelProvider,
   env: NodeJS.ProcessEnv,
-  maxRetries?: number,
+  maxRetries: number = SOCIETY_MODEL_RETRIES,
 ): () => ModelProvider | undefined {
   let retrying: ModelProvider | undefined;
   return () =>
@@ -61,11 +60,8 @@ export function retrySocietyCalls(
   },
 ): ModelProvider {
   if (!isRetryingModelProvider(provider)) return provider;
-  const { maxRetries, ...callbacks } = options;
-  const society = createRetryingModelProvider(provider, {
-    ...callbacks,
-    ...(maxRetries === undefined ? defaultModelRetries(SOCIETY_MODEL_RETRIES) : { maxRetries }),
-  });
+  const { maxRetries = SOCIETY_MODEL_RETRIES, ...callbacks } = options;
+  const society = createRetryingModelProvider(provider, { ...callbacks, maxRetries });
   const { generate, stream } = provider;
   provider.generate = (request) =>
     insideSociety.getStore() === true

@@ -483,7 +483,7 @@ export * from "./connectors.js";
 export * from "./runs.js";
 export * from "./streaming.js";
 export * from "./sandbox.js"; export { createForbiddenNameTest, isForbiddenNameFamily } from "./forbidden-names.js";
-export * from "./path-containment.js";
+export * from "./path-containment.js"; export { lookupSpelling, namesShare } from "./disk-paths.js";
 export * from "./sandbox-remote.js";
 export * from "./wsl.js";
 export * from "./sandbox-shell-confinement.js";
@@ -1538,4 +1538,4 @@ export {
   type ToolRateLimitReading,
   type ToolRateLimitsOptions
 } from "./tool-rate-limits.js";
-export { countModelResends } from "./model-resend-allowance.js";
+export { inModelCallResends } from "./model-call-resends.js";

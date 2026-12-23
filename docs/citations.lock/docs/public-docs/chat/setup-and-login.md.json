@@ -61,7 +61,7 @@
       "packages/cli/src/chat/tui/components/StatusBar.tsx:127": [{ "text": "formatChatModelLabel(whole, requestedName),", "sha": "debf31265051" }],
       "packages/cli/src/chat/tui/entry.tsx:547-577": [{ "text": "export function shouldOnboard(", "sha": "ffeb6280d787" }],
       "packages/cli/src/chat/tui/entry.tsx:678-689": [{ "text": "let globalCredentialStored = false;", "sha": "5bd9c508fcd2" }],
-      "packages/cli/src/chat/tui/live-controller.ts:15393-15427": [{ "text": "const head = tokens[0]?.toLowerCase();", "sha": "7ea2b1c69238" }],
+      "packages/cli/src/chat/tui/live-controller.ts:15415-15449": [{ "text": "const head = tokens[0]?.toLowerCase();", "sha": "7ea2b1c69238" }],
       "packages/cli/src/chat/tui/model-query.ts:150-164": [{ "text": "function activeVendorShorthand(", "sha": "95998a04e6ae" }],
       "packages/cli/src/chat/tui/model-query.ts:54-113": [{ "text": "const headLower = head.toLowerCase();", "sha": "86633a53d5fd" }],
       "packages/cli/src/chat/tui/oauth-login-relay.ts:65-111": [{ "text": "export function createTuiOAuthLoginIo(options: {", "sha": "3fdcfb9d48f4" }],

@@ -44,7 +44,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import {
   AnthropicMessagesProvider,
   OpenAIResponsesAdaptiveProvider, OPENAI_DEFAULT_MODELS,
-  createRetryingModelProvider, defaultModelRetries, markSendsOnce,
+  createRetryingModelProvider,
   gatewayModel,
   globalModelFetch,
   modelRetryEnabled, namedModelRetries,
@@ -644,13 +644,13 @@ export function createGatewayChatProvider(
   }
   const explicitMaxRetries = options?.maxRetries;
   if (explicitMaxRetries === 0 || !modelRetryEnabled(env.OMEGA_MODEL_RETRY, true)) {
-    return markSendsOnce(provider);
+    return provider;
   }
   const retryBudget = explicitMaxRetries !== undefined ? Math.max(0, Math.floor(explicitMaxRetries)) : 6;
   return createRetryingModelProvider(
     provider,
     withRefusedRetry({
-      ...(explicitMaxRetries === undefined ? defaultModelRetries(retryBudget) : namedModelRetries(retryBudget)),
+      ...(explicitMaxRetries === undefined ? { maxRetries: retryBudget } : namedModelRetries(retryBudget)),
       jitter: "full",
       resendStreamCutBeforeOutput: true,
       resendGatewayErrorStatus: true,

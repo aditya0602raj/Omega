@@ -80,6 +80,8 @@ export interface ShellProgramHost {
   readonly denylist: readonly string[];
   deniedProgram(program: string): boolean;
   isDenied(): boolean;
+  /** Whether nothing in the whole line can hand a program input ({@link givesNoInput}). */
+  readonly noInput?: boolean;
   deny(program: string, via?: string): void;
   unresolve(factor: SandboxCommandUnresolved["factor"], detail: string): void;
   /** Names the line defines as functions. */
@@ -270,7 +272,7 @@ async function shell(
     await host.nestedText([words[scan.command]], positional, "a nested shell runs a command line");
     return;
   }
-  if (scan.stdin || (scan.script !== undefined && STDIN_SCRIPT.test(words[scan.script] ?? ""))) {
+  if ((scan.stdin && (scan.idle !== true || stdin !== undefined || at !== 0 || host.noInput !== true)) || (scan.script !== undefined && STDIN_SCRIPT.test(words[scan.script] ?? ""))) {
     host.unresolve("unresolvable_shell_construct", "a shell reading its commands from its input");
     if (stdin !== undefined) await host.nestedText([stdin], undefined, "a shell reading its commands from its input");
   }

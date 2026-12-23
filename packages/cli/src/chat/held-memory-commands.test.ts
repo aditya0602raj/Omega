@@ -230,6 +230,7 @@ describe("line mode", () => {
       const search = "memory search failed for the current chat store";
       const missing = "Command not run: ";
       const usage = "erase a remembered fact";
+      const audited = state === "held";
       for (const [line, code, text, nothing] of [
         ["/remember The build runs at noon.", 0, stored, "/remember saved nothing: "],
         ["/recall deploy", 0, search, "/recall read nothing: "],
@@ -238,8 +239,18 @@ describe("line mode", () => {
         ["/forget", 0, usage, "/forget read nothing: "],
         ["/rollback", 0, missing, "/rollback read nothing: "],
         ["/recall", 1, "/recall: ", undefined],
-        ["/audit some-id", 1, "/audit: ", undefined],
+        audited
+          ? ([
+              "/audit some-id",
+              0,
+              "not found in project project",
+              "/audit read nothing: ",
+            ] as const)
+          : (["/audit some-id", 1, "/audit: ", undefined] as const),
         ["/memory", 1, "/memory: ", undefined],
+        ["/learned", 1, "/learned: ", undefined],
+        ["/forget some-id", 1, "/forget: ", undefined],
+        ["/rollback some-id", 1, "/rollback: ", undefined],
       ] as const) {
         const once = await lineChat(chat, [], [...args, line]);
         const piped = await lineChat(chat, [line, QUESTION], args, undefined, false);
