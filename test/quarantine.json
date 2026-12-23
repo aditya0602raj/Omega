@@ -296,7 +296,7 @@
         "chat tool surface on the real TUI assembly keeps the lean surface for the coding request \"Use the browser API to detect dark mode in src/theme.ts.\"",
         "chat tool surface on the real TUI assembly keeps the complete registered inventory when Chromium is unavailable (core)"
       ],
-      "reason": "Fails on main (8 of 13 tests fail): a coding turn sends more than the limit of 25,000 characters. First failure: chat tool surface on the real TUI assembly sends a coding turn only the core tools and a prompt under 25K chars: AssertionError: expected 28680 to be less than 25000",
+      "reason": "Fails on main (8 of 14 tests fail): a coding turn sends more than the limit of 25,000 characters. First failure: chat tool surface on the real TUI assembly sends a coding turn only the core tools and a prompt under 25K chars: AssertionError: expected 28680 to be less than 25000",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"

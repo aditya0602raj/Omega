@@ -151,6 +151,9 @@ function safetyStatusExecuted(message: Message | undefined): boolean {
 const toolNames = (request: ModelRequest): string[] => request.tools.map((tool) => tool.name).sort();
 const systemText = (request: ModelRequest): string =>
   request.messages.filter((message) => message.role === "system").map((message) => String(message.content)).join("\n");
+/** The system prompt itself. A later system message can follow it, such as the record of the turn so far. */
+const systemPrompt = (request: ModelRequest): string =>
+  String(request.messages.find((message) => message.role === "system")?.content);
 /** The guidance of the tools loaded so far. It follows the conversation, so that the system prompt before it stays the same. */
 const loadedToolsText = (request: ModelRequest): string =>
   request.messages.filter((message) => message.role === "developer" && String(message.content).startsWith("# Loaded tools\n")).map((message) => String(message.content)).join("\n");
@@ -169,6 +172,14 @@ describe("chat tool surface on the real TUI assembly", () => {
     const requestText = provider.main[0]!.messages.map((message) => String(message.content)).join("\\n");
     expect(requestText).toContain("PINNED_TUI_CONTENT");
     expect(requestText).toContain("Use the pinned file.");
+  }, 60_000);
+
+  it("sends a coding turn the default tools and no others", async () => {
+    const provider = new ScriptedProvider(() => ({ content: "done" }));
+    const { controller } = await startController(provider);
+    controller.submit("Fix the off-by-one bug in src/range.ts so range(0,3) returns [0,1,2].");
+    await vi.waitFor(() => expect(provider.main.length).toBeGreaterThan(0), { timeout: 10_000 });
+    expect(toolNames(provider.main[0]!)).toEqual(DEFAULT_TOOLS);
   }, 60_000);
 
   it("sends a coding turn only the core tools and a prompt under 25K chars", async () => {
@@ -241,7 +252,8 @@ describe("chat tool surface on the real TUI assembly", () => {
     expect(loadedToolsText(first!)).not.toContain("Use `safety_status`");
     expect(loadedToolsText(second!)).toContain("Use `safety_status`");
     // The load adds that family's guidance only; the base doctrine is not repeated.
-    expect(systemText(second!)).toBe(systemText(first!));
+    expect(systemPrompt(first!)).toContain("# Who you are");
+    expect(systemPrompt(second!)).toBe(systemPrompt(first!));
     expect(`${systemText(second!)}\n${loadedToolsText(second!)}`.split("# Who you are")).toHaveLength(2);
     expect(toolNames(third!)).toContain("safety_status");
     const executed = third!.messages.find((message: Message) => message.role === "tool" && message.toolCallId === "posture-1");
