@@ -209,8 +209,11 @@ export interface MarkdownBlock {
   /** First source line (inclusive) and the line after the block. */
   readonly start: number;
   readonly end: number;
-  /** Screen rows the block paints. */
-  readonly rows: number;
+  /**
+   * Screen rows the block paints, counted when asked: exact up to `most`, and some number above it for a taller block.
+   * A reply is counted again on each update, so its cost must follow the rows on screen, not the length of the reply.
+   */
+  readonly rows: (most?: number) => number;
   /** A fenced code block: rows = 2 borders + the language row + the rows of its body lines. */
   readonly fence?: { readonly bodyStart: number; readonly bodyEnd: number; readonly closed: boolean; readonly lang: string; readonly langRows: number };
 }
@@ -218,8 +221,16 @@ export interface MarkdownBlock {
 /** Cells a code line gets inside the box. */
 const codeTextWidth = (columns: number): number => codeBlockWidth(columns) - 4;
 
-const codeBodyRows = (lang: string, body: readonly string[], width: number): number =>
-  codeLinesWrap(lang, body) ? body.reduce((sum, line) => sum + textRowCount(line, width), 0) : body.length;
+/** Rows of a code block's body: exact up to `most`. */
+function codeBodyRows(lang: string, body: readonly string[], width: number, most: number): number {
+  if (body.length > most || !codeLinesWrap(lang, body)) return body.length;
+  let rows = 0;
+  for (const line of body) {
+    rows += textRowCount(line, width);
+    if (rows > most) break;
+  }
+  return rows;
+}
 
 /** The end of a code block's body in at most `room` rows: whole lines, then the last rows of the line above them. */
 function codeTail(lang: string, body: readonly string[], width: number, room: number): { readonly lines: readonly string[]; readonly whole: number } {
@@ -258,34 +269,33 @@ export function markdownBlocks(lines: readonly string[], width: number, columns:
       const closed = i < lines.length;
       if (closed) i += 1;
       if (bodyEnd === bodyStart && lang.length === 0) {
-        blocks.push({ start, end: i, rows: 0 }); // S21: a stray empty fence paints nothing
+        blocks.push({ start, end: i, rows: () => 0 }); // S21: a stray empty fence paints nothing
         continue;
       }
       const langRows = lang.length > 0 ? textRowCount(lang, innerCodeWidth) : 0;
-      blocks.push({ start, end: i, rows: 2 + langRows + Math.max(1, codeBodyRows(lang, lines.slice(bodyStart, bodyEnd), innerCodeWidth)), fence: { bodyStart, bodyEnd, closed, lang, langRows } });
+      blocks.push({ start, end: i, rows: (most = Infinity) => 2 + langRows + Math.max(1, codeBodyRows(lang, lines.slice(bodyStart, bodyEnd), innerCodeWidth, most)), fence: { bodyStart, bodyEnd, closed, lang, langRows } });
       continue;
     }
     if (BOX_DRAWING_RE.test(line)) {
-      blocks.push({ start, end: i + 1, rows: 1 });
+      blocks.push({ start, end: i + 1, rows: () => 1 });
       i += 1;
       continue;
     }
     const math = parseBlockMathAt(lines, i);
     if (math !== null) {
-      const rows = math.body.reduce((sum, ln) => sum + textRowCount(ln.length > 0 ? ln : " ", width - 2), 0);
+      const rows = (): number => math.body.reduce((sum, ln) => sum + textRowCount(ln.length > 0 ? ln : " ", width - 2), 0);
       blocks.push({ start, end: math.next, rows });
       i = math.next;
       continue;
     }
     if (line.trim().length === 0) {
-      blocks.push({ start, end: i + 1, rows: 1 });
+      blocks.push({ start, end: i + 1, rows: () => 1 });
       i += 1;
       continue;
     }
     const table = parseTableAt(lines, i);
     if (table !== null) {
-      const laid = renderTableLines(table, cols).lines;
-      const rows = laid.reduce((sum, ln) => sum + textRowCount(ln.segments.map((s) => s.text).join(""), width), 0);
+      const rows = (): number => renderTableLines(table, cols).lines.reduce((sum, ln) => sum + textRowCount(ln.segments.map((s) => s.text).join(""), width), 0);
       blocks.push({ start, end: table.next, rows });
       i = table.next;
       continue;
@@ -293,12 +303,13 @@ export function markdownBlocks(lines: readonly string[], width: number, columns:
     const heading = line.match(HEADING_RE);
     const quote = heading === null ? line.match(QUOTE_RE) : null;
     const item = heading === null && quote === null && !isThematicBreak(line) ? parseListItem(line) : null;
-    let rows: number;
-    if (heading !== null) rows = lineRowCount(heading[2] ?? "", width, inlineMathPlain);
-    else if (quote !== null) rows = lineRowCount(quote[1] ?? "", width, inlineMathPlain, "│ ");
-    else if (isThematicBreak(line)) rows = 1;
-    else if (item !== null) rows = lineRowCount(item.text, width - item.indent - receiptCellWidth(item.marker), inlinePlain);
-    else rows = lineRowCount(line, width, inlineMathPlain);
+    const rows = (): number => {
+      if (heading !== null) return lineRowCount(heading[2] ?? "", width, inlineMathPlain);
+      if (quote !== null) return lineRowCount(quote[1] ?? "", width, inlineMathPlain, "│ ");
+      if (isThematicBreak(line)) return 1;
+      if (item !== null) return lineRowCount(item.text, width - item.indent - receiptCellWidth(item.marker), inlinePlain);
+      return lineRowCount(line, width, inlineMathPlain);
+    };
     blocks.push({ start, end: i + 1, rows });
     i += 1;
   }
@@ -312,7 +323,7 @@ function renderedSourceLines(text: string): string[] {
 
 /** Screen rows `<Markdown text={text} columns={columns} />` paints inside a `width`-cell box. */
 export function estimateMarkdownRows(text: string, width: number, columns: number): number {
-  return markdownBlocks(renderedSourceLines(text), width, columns).reduce((sum, b) => sum + b.rows, 0);
+  return markdownBlocks(renderedSourceLines(text), width, columns).reduce((sum, b) => sum + b.rows(), 0);
 }
 
 export interface LiveBodyInput {
@@ -351,7 +362,8 @@ export function fitLiveBody(input: LiveBodyInput): LiveBodyFit {
   const budget = Math.max(1, Math.floor(input.maxRows));
   const lines = renderedSourceLines(input.stable);
   const blocks = markdownBlocks(lines, input.width, input.columns);
-  const stableRows = blocks.reduce((sum, b) => sum + b.rows, 0);
+  let stableRows = 0;
+  for (let last = blocks.length - 1; last >= 0 && stableRows + input.pending.length <= budget; last -= 1) stableRows += blocks[last]!.rows(budget);
   if (stableRows + input.pending.length <= budget) {
     return { stable: input.stable, pending: input.pending, tailRows: [], hiddenLines: 0, rows: stableRows + input.pending.length };
   }
@@ -365,8 +377,9 @@ export function fitLiveBody(input: LiveBodyInput): LiveBodyFit {
   let b = blocks.length - 1;
   for (; b >= 0 && room > 0; b -= 1) {
     const block = blocks[b]!;
-    if (block.rows <= room) {
-      room -= block.rows;
+    const blockRows = block.rows(room);
+    if (blockRows <= room) {
+      room -= blockRows;
       firstKept = block.start;
       continue;
     }
