@@ -542,8 +542,9 @@ function concurrentPollCycle(deps: {
     if (deps.stopped()) return; // not started, so not confirmed: Telegram sends them again
     let fresh = 0;
     const updates = Array.isArray(json.result) ? json.result : [];
-    // One that Telegram no longer returns was answered, and confirmed, by the other process.
-    for (const id of elsewhere.keys()) { if (updates.length < 100 && !updates.some((update) => update.update_id === id)) { elsewhere.delete(id); } }
+    // One that Telegram no longer returns was answered, and confirmed, by the other process. Of more than 100 it returns the oldest.
+    const oldest = updates[0]?.update_id ?? 0;
+    for (const id of elsewhere.keys()) { if (id < oldest || (updates.length < 100 && !updates.some((update) => update.update_id === id))) { elsewhere.delete(id); } }
     for (const update of updates) {
       const id = update.update_id;
       if (id < offset || started.has(id) || performance.now() < (elsewhere.get(id) ?? 0)) { continue; }

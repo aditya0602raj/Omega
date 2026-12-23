@@ -173,6 +173,43 @@ describe("durable local gateway dedupe", () => {
     expect(store.begin!("telegram:chat-1:t:thread-1:m2")).toBe("started");
   });
 
+  it.each([false, true])(
+    "tells the sender about a message that was given up, and runs no turn (queuesTurns: %s)",
+    async (queuesTurns) => {
+      let turns = 0;
+      const record: string[] = [];
+      const events: GatewayLogEvent[] = [];
+      const bot = createGatewayRunner({
+        brain: {
+          queuesTurns,
+          async runTurn({ onStart }) {
+            if (onStart?.() === false) return "";
+            turns += 1;
+            return "ok";
+          },
+        },
+        authorize: () => true,
+        onEvent: (event) => events.push(event),
+        dedupeStore: {
+          claim: () => true,
+          begin: () => "given-up",
+          finish: (key) => void record.push(key),
+        },
+      });
+      const event = message("m1");
+      const result = await bot.handle(event, { confirms: true });
+      expect(result).toMatchObject({
+        status: "ok",
+        reply: expect.stringContaining("will not try again"),
+      });
+      bot.finish?.(event);
+      expect([turns, record]).toEqual([0, ["telegram:chat-1:t:thread-1:m1"]]);
+      expect(events.flatMap((e) => (e.kind === "error" ? [e.error] : []))).toEqual([
+        "gave up on message telegram:chat-1:t:thread-1:m1: the bot ended each time it worked on it",
+      ]);
+    },
+  );
+
   it("releases only a claim this runner made", async () => {
     const answers: GatewayBrain = { runTurn: async () => "ok" };
     const first = runner(answers);

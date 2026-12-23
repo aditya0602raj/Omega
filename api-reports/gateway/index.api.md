@@ -247,7 +247,7 @@ export interface GatewayConfig {
 }
 
 // @public
-export type GatewayDedupeState = "started" | "running" | "answered";
+export type GatewayDedupeState = "started" | "running" | "answered" | "given-up";
 
 // @public
 export interface GatewayDedupeStore {
@@ -266,6 +266,7 @@ export interface GatewayDedupeStoreOptions {
 
 // @public
 export interface GatewayHandleOptions {
+    readonly again?: boolean;
     readonly confirms?: boolean;
     readonly onAdmitted?: () => void;
     readonly onProgress?: (partial: string) => void;

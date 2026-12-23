@@ -120,6 +120,8 @@ const RELEASE_LOCK_WAIT_MS = 1000;
 const DEDUPE_RENEW_MS = 5_000;
 /** A message whose process has not said so for this long is taken over, unless that process is known to be alive. */
 const DEDUPE_SILENT_MS = 30_000;
+/** How often a message is begun. When its process ended each time, it is given up: it may be what ends the process. */
+const DEDUPE_MAX_STARTS = 3;
 
 /** Options for `createFsGatewayDedupeStore`. */
 export interface GatewayDedupeStoreOptions {
@@ -149,6 +151,10 @@ interface GatewayDedupeRecord {
   readonly claimedAt: number;
   /** Who is answering the message. Absent once it is answered, and in a plain claim. */
   readonly owner?: GatewayDedupeOwner;
+  /** How often the message was begun; kept while it is being answered. */
+  readonly starts?: number;
+  /** The message was begun too often and is not run again. Stays in the record as the mark of an unanswered message. */
+  readonly gaveUp?: true;
 }
 
 /** When a process started, in clock ticks since the boot. Undefined when it has ended, or cannot be read (only Linux tells). */
@@ -204,9 +210,9 @@ function isGatewayDedupeRecord(value: unknown): value is GatewayDedupeRecord {
  * The durable dedupe store of the local `omega gateway`, in `gateway-dedupe.json` under the gateway home. Each
  * claim holds a file lock across load, check and atomic rename, so of two overlapping processes only one runs a
  * message. A message whose process ended while answering it can be begun again: at once when that process ran on this
- * machine, in this container, and is seen to be gone, else once it has been silent for 30 seconds. A damaged file
- * reads as empty and the next claim rewrites it; an abandoned lock makes `claim` and `begin` throw after five seconds,
- * `finish` and `release` after one, since a stop waits for them.
+ * machine, in this container, and is seen to be gone, else once it has been silent for 30 seconds. After three such
+ * ends `begin` returns `given-up`. A damaged file reads as empty; an abandoned lock makes `claim` and `begin` throw
+ * after five seconds, `finish` and `release` after one, since a stop waits for them.
  */
 export function createFsGatewayDedupeStore(
   env: NodeJS.ProcessEnv = process.env,
@@ -231,8 +237,10 @@ export function createFsGatewayDedupeStore(
     const rows = load(), known = rows.find((row) => row.key === key);
     if (known !== undefined && known.owner === undefined) return "answered";
     if (known !== undefined && !dedupeOwnerGone(known, now())) return "running";
-    put(rows.filter((row) => row !== known), { key, claimedAt: now(), ...(owner !== undefined ? { owner } : {}) });
-    return "started";
+    const starts = known === undefined ? 1 : (typeof known.starts === "number" ? known.starts : 1) + 1;
+    const gaveUp = owner !== undefined && starts > DEDUPE_MAX_STARTS;
+    put(rows.filter((row) => row !== known), { key, claimedAt: now(), ...(owner !== undefined ? { owner, starts } : {}), ...(gaveUp ? { gaveUp } : {}) });
+    return gaveUp ? "given-up" : "started";
   });
 
   /** The messages this process is answering. */
@@ -245,7 +253,7 @@ export function createFsGatewayDedupeStore(
     } catch { /* the next one is due in five seconds */ }
   };
   let settleWaitMs = RELEASE_LOCK_WAIT_MS;
-  const settle = (key: string, change: (others: readonly GatewayDedupeRecord[]) => void): void => {
+  const settle = (key: string, change: (others: readonly GatewayDedupeRecord[], known: GatewayDedupeRecord | undefined) => void): void => {
     answering.delete(key);
     if (answering.size === 0) {
       clearInterval(renewing);
@@ -253,7 +261,10 @@ export function createFsGatewayDedupeStore(
     }
     const waitMs = settleWaitMs;
     settleWaitMs = 0; // one stop may release several messages: once the lock timed out, the next ones try it once
-    locked(() => change(load().filter((row) => row.key !== key)), waitMs);
+    locked(() => {
+      const rows = load();
+      change(rows.filter((row) => row.key !== key), rows.find((row) => row.key === key));
+    }, waitMs);
     settleWaitMs = RELEASE_LOCK_WAIT_MS;
   };
 
@@ -262,7 +273,7 @@ export function createFsGatewayDedupeStore(
     begin(id): GatewayDedupeState {
       const key = prefix + id;
       const state = claim(key, dedupeOwner());
-      if (state === "started") {
+      if (state === "started" || state === "given-up") {
         answering.add(key);
         renewing ??= setInterval(renew, DEDUPE_RENEW_MS).unref();
       }
@@ -270,9 +281,10 @@ export function createFsGatewayDedupeStore(
     },
     finish(id): void {
       const key = prefix + id;
-      settle(key, (others) => put(others, { key, claimedAt: now() }));
+      settle(key, (others, known) => put(others, { key, claimedAt: now(), ...(known?.gaveUp === true ? { gaveUp: true } : {}) }));
     },
-    release: (id) => settle(prefix + id, save)
+    // A message that was given up stays that: if the notice was not sent, the next process sends it.
+    release: (id) => settle(prefix + id, (others, known) => save(known?.gaveUp === true ? [...others, known] : others))
   };
 }
 

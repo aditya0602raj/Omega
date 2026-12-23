@@ -17,14 +17,18 @@ import type { Authorize, Gate, GatewayBrain, GatewayLogEvent, MessageEvent, Turn
 /** The reply a user sees when a turn throws — the failure is emitted, never leaked to the transport. */
 export const ERROR_REPLY = "⚠️ Something went wrong handling that — please try again.";
 
+/** Sent instead of an answer when a message is given up (`GatewayDedupeState`). */
+const GIVEN_UP_REPLY = "⚠️ The bot ended unexpectedly each time it worked on this message, so it will not try again. You can change the message and send it again.";
+
 /** How many recent message ids to remember for dedupe (bounded so a long-lived bot never grows unbounded). */
 const DEFAULT_DEDUPE_CAP = 4096;
 
 /**
  * What `GatewayDedupeStore.begin` found: the message is now this process's to answer (`started`), another process
- * is answering it (`running`), or it was answered before (`answered`).
+ * is answering it (`running`), or it was answered before (`answered`). `given-up`: too many processes ended while
+ * answering it. It is this process's now, but only to say so: the runner replies with a notice and runs no turn.
  */
-export type GatewayDedupeState = "started" | "running" | "answered";
+export type GatewayDedupeState = "started" | "running" | "answered" | "given-up";
 
 /** A record of the messages whose turn started, kept across restarts and shared by overlapping processes. */
 export interface GatewayDedupeStore {
@@ -38,7 +42,8 @@ export interface GatewayDedupeStore {
   release?(key: string): void;
   /**
    * Like `claim`, for a message whose caller says when its reply was delivered: it counts as answered only after
-   * `finish`. If the process ends before that, a later `begin` returns `started` again. Without `begin`, `claim` is used.
+   * `finish`. If the process ends before that, a later `begin` returns `started` again, or `given-up` when that
+   * happened too often. Without `begin`, `claim` is used.
    */
   begin?(key: string): GatewayDedupeState;
   /** Records a message as answered. */
@@ -113,6 +118,8 @@ export interface GatewayHandleOptions {
    * false: it is recorded for good as its turn starts.
    */
   readonly confirms?: boolean;
+  /** Run the message also when it ran before, and leave the record of handled messages as it is. For a replay that somebody asked for. Default false. */
+  readonly again?: boolean;
 }
 
 /**
@@ -177,7 +184,8 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
       state = "started";
       try {
         state = confirms && dedupeStore.begin !== undefined ? dedupeStore.begin(dedupeId) : dedupeStore.claim(dedupeId) ? "started" : "answered";
-        if (state === "started") claimed.set(event, dedupeId);
+        if (state === "started" || state === "given-up") claimed.set(event, dedupeId);
+        if (state === "given-up") emit({ kind: "error", source: event.source, error: `gave up on message ${dedupeId}: the bot ended each time it worked on it` });
       } catch (error) {
         emit({ kind: "error", source: event.source, error: `dedupe store: ${error instanceof Error ? error.message : String(error)}` });
       }
@@ -205,6 +213,7 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
       emit({ kind: "duplicate", source: event.source });
       return { status: "duplicate", sessionKey };
     }
+    if (state === "given-up") reply = GIVEN_UP_REPLY;
     // Answered without a turn, such as a "you have several requests waiting" reply: `finish` records that too.
     if (state === undefined && confirms && dedupeId !== undefined) claimed.set(event, dedupeId);
     emit({ kind: "replied", source: event.source, chars: reply.length });
@@ -234,7 +243,7 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
       // by chat: provider message ids (Telegram, Slack) are only unique within one chat, and a denied
       // stranger's message must never suppress another chat's message that happens to share its id.
       let dedupeId: string | undefined;
-      if (event.messageId !== undefined) {
+      if (event.messageId !== undefined && opts?.again !== true) {
         // The thread joins the key when present: some platforms number messages per thread, so the same id
         // in two threads of one chat is two messages.
         const thread = event.source.threadId !== undefined ? `:t:${seg(event.source.threadId)}` : "";

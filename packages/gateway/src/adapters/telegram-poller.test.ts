@@ -7,7 +7,7 @@ const BOT = "123:ABC";
 const dm = (text: string, id: number, chatId = 555): TelegramUpdate => ({ update_id: id, message: { message_id: id * 10, from: { id: 7 }, chat: { id: chatId, type: "private" }, text } });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** A scripted Bot API: getUpdates answers from `batches` honouring `offset` like Telegram (drops acknowledged updates). */
+/** A scripted Bot API: getUpdates answers from `batches` honouring `offset` like Telegram (drops acknowledged updates, returns at most 100). */
 function botApi(initial: TelegramUpdate[]) {
   const pending = [...initial];
   const polls: number[] = [];
@@ -20,7 +20,7 @@ function botApi(initial: TelegramUpdate[]) {
       polls.push(offset);
       for (let i = pending.length - 1; i >= 0; i -= 1) { if (pending[i]!.update_id < offset) { pending.splice(i, 1); } }
       await wait(1); // real I/O yields
-      return { json: async () => ({ ok: true, result: [...pending] }) };
+      return { json: async () => ({ ok: true, result: pending.slice(0, 100) }) };
     }
     if (u.includes("sendMessage")) { sent.push(String((JSON.parse(String(init?.body)) as { text: string }).text)); }
     return { json: async () => ({ ok: true, result: { message_id: 1 } }) };
@@ -308,6 +308,20 @@ describe("telegram long-poll ingress: concurrent dispatch", () => {
     api.push(dm("ours", 2));
     await expect.poll(() => api.polls.at(-1)).toBe(3);
     expect(api.sent).toEqual(["re:ours"]);
+    await poller.stop();
+  });
+
+  it("concurrentDispatch: a message that the other process answered holds nothing up with more than 100 waiting", async () => {
+    const api = botApi([dm("theirs", 1), ...Array.from({ length: 159 }, (_, i) => dm(`m${i + 2}`, i + 2))]);
+    const dedupeStore: GatewayDedupeStore = { claim: () => false, begin: (key) => (key.endsWith(":10") ? "running" : "started") };
+    const brain: GatewayBrain = { async runTurn({ text }) { return `re:${text}`; } };
+    const poller = createTelegramPoller({ botToken: BOT, runner: createGatewayRunner({ brain, authorize: () => true, dedupeStore }), fetch: api.fetch, timeoutSec: 0, sleep: () => wait(1), concurrentDispatch: true });
+    await poller.start();
+    await expect.poll(() => api.sent.length).toBe(99);
+    expect(Math.max(...api.polls)).toBe(1);
+    await api.fetch(`https://api.telegram.org/bot${BOT}/getUpdates?offset=2`); // the other process confirms it
+    await expect.poll(() => api.polls.at(-1)).toBe(161);
+    expect(api.sent).toEqual(Array.from({ length: 159 }, (_, i) => `re:m${i + 2}`));
     await poller.stop();
   });
 
