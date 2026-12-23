@@ -1,11 +1,4 @@
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createBaselineBashTools, type JsonObject, type Sandbox } from "@omega/core";
@@ -92,7 +85,10 @@ describe("sandbox.allowRead", () => {
   });
 
   it("takes the sample of the docs page as it is", async () => {
-    const sample = new URL("../../../../examples/docs/chat/ch1/allowed-reads.json", import.meta.url);
+    const sample = new URL(
+      "../../../../examples/docs/chat/ch1/allowed-reads.json",
+      import.meta.url,
+    );
     mine(JSON.parse(readFileSync(sample, "utf8")));
     write(path.join(root, "packages/api/.env"), "MARK=sample\n");
     expect(await readable()).toEqual([".env.local", "api/.env.local"]);
