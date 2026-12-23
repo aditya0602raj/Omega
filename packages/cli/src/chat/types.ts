@@ -118,9 +118,10 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
    * Omitted ⇒ a command line. `orchestration` = Omega planning/dispatching a task tree (`command` is a
    * plain-language sentence); `file_edit` = a file change (`command` names the file, `detail` is the diff);
    * `orchestration-script` = a `run_orchestration_script` call (`detail` is the card: every script line, escaped);
-   * `paid-route` = moving the chat from a subscription to a route that is billed per token.
+   * `paid-route` = moving the chat from a subscription to a route that is billed per token;
+   * `team-tool` = a call, or the first tests, of a tool the team wrote (`command` is its name and arguments).
    */
-  readonly kind?: "orchestration" | "file_edit" | "orchestration-script" | "paid-route";
+  readonly kind?: "orchestration" | "file_edit" | "orchestration-script" | "paid-route" | "team-tool";
   /** The reviewable body under `command` — for `file_edit`, a compact unified diff. */
   readonly detail?: string;
   /** Exact edit bytes used by an optional editor approval surface; never rendered or persisted. */

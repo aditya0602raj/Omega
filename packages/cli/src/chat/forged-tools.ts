@@ -245,8 +245,8 @@ async function spawnForgedTool(
   }
 }
 
-/** What every attached forged tool carries, and the tests' approval request too: core's `attachedToolAnnotations` for a forged tool (risk high, on-risk; the session's mode decides). */
-export const forgedToolAnnotations = (name: string): ToolAnnotations => attachedToolAnnotations({ kind: "forged", name, approval: { mode: "on-risk", reason: "Runs a forged (model-authored) tool in the sandbox." } });
+/** What every attached forged tool carries, and the tests' approval request too: core's `attachedToolAnnotations` for a forged tool (risk high, on-risk; the session's mode decides), and who wrote it, for the approval card. */
+export const forgedToolAnnotations = (name: string): ToolAnnotations => { const made = attachedToolAnnotations({ kind: "forged", name, approval: { mode: "on-risk", reason: "Runs a forged (model-authored) tool in the sandbox." } }); return { ...made, metadata: { ...made.metadata, writtenBy: "team" } }; };
 
 /** Turn persisted forged tools into callable ToolDefinitions: admitted records whose saved test-result digest matches (`forgedToolRecordProblem`). */
 export function forgedToolsAsDefinitions(tools: readonly ForgedTool[], sandbox: ForgeSandbox): readonly ToolDefinition[] {
