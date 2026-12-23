@@ -1,6 +1,5 @@
 import path from "node:path";
 import { applyMigrationPlan, listMigrationBackups, rollbackMigration } from "./apply.js";
-import { detectMigrationSources } from "./detect.js";
 import { buildMigrationPlan, formatMigrationPreview } from "./plan.js";
 import { ALL_MIGRATION_SOURCES, type MigrationSourceId } from "./types.js";
 
@@ -174,6 +173,8 @@ export async function migrateCommand(args: readonly string[], io: MigrateCliIo):
   }
 
   try {
+    // Loaded here: it masks credentials with @omega/core, which the help and the list of backups do not need.
+    const { detectMigrationSources } = await import("./detect.js");
     const report = detectMigrationSources({
       workspaceRoot,
       env,

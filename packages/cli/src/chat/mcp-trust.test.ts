@@ -432,7 +432,7 @@ for await (const line of createInterface({ input: process.stdin })) {
           version: "1.0.0",
           description: "A plugin.",
           engines: { omega: "*" },
-          contributes: { mcpServers: [] },
+          contributes: { mcpServers: [{ name: "notes", url: "https://mcp.example.com/mcp" }] },
         }),
       );
       expect(await pluginCommand(["add", root, "--yes"], { env, stdout: () => undefined })).toBe(0);

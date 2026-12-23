@@ -118,12 +118,16 @@ afterEach(async () => {
       else controller.stop();
     }),
   );
+  vi.unstubAllEnvs();
   await Promise.all(workspaces.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
 async function startTui(provider: ModelProvider, args: readonly string[]) {
   const root = await mkdtemp(path.join(tmpdir(), "omega-text-tools-"));
-  workspaces.push(root);
+  // The chat records what is in the config as it starts, so it gets a home of its own.
+  const home = await mkdtemp(path.join(tmpdir(), "omega-text-tools-home-"));
+  workspaces.push(root, home);
+  vi.stubEnv("OMEGA_HOME", home);
   execFileSync("git", ["-C", root, "init", "--quiet"], { stdio: "ignore" });
   await writeFile(path.join(root, "needle.txt"), "needle\n", "utf8");
   const messages: TuiMessage[] = [];
