@@ -23,6 +23,8 @@ beforeEach(() => {
   writeFileSync(path.join(root, "pkg/.ssh/id"), "MARK pkg/.ssh/id\n");
   mkdirSync(path.join(root, "pkg/.omega"));
   writeFileSync(path.join(root, "pkg/.omega/state.json"), "MARK pkg/.omega/state.json\n");
+  mkdirSync(path.join(root, "pkg/.git"));
+  writeFileSync(path.join(root, "pkg/.git/HEAD"), "MARK pkg/.git/HEAD\n");
   recordDirectoryTrustDecision({
     workspaceRoot: root,
     decision: "trusted",
@@ -82,10 +84,12 @@ describe("omega web and the protected names", () => {
       expect(result, file).toContain(`protected path: ${named}`);
       expect(result, file).not.toContain("MARK");
     }
-    for (const file of ["pkg/.env", ".env.local", "pkg/.env.example", "pkg/.omega/state.json"])
+    for (const file of ["pkg/.env", ".env.local", "pkg/.env.example", "pkg/.omega/state.json", "pkg/.git/HEAD"])
       expect(await turn("file_read", { path: file }), file).toContain(`MARK ${file}`);
     await turn("file_write", { path: "pkg/.env.local", content: "new" });
     expect(readFileSync(path.join(root, "pkg/.env.local"), "utf8")).toBe("new");
+    await turn("file_write", { path: "pkg/.git/HEAD", content: "new" });
+    expect(readFileSync(path.join(root, "pkg/.git/HEAD"), "utf8")).toBe("MARK pkg/.git/HEAD\n");
     const found = await turn("grep", {
       pattern: "MARK",
       includeHidden: true,

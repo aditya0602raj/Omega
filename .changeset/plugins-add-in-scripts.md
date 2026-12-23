@@ -11,4 +11,4 @@ Changed: at a terminal, `omega plugins add` says at once when a server will not 
 
 Added: a plugin's record in `@omega/core` has `addedByScript`, the state of the files that a script added.
 
-Upgrade: in a script, a plugin server whose manifest lists `network` or says `"confine": true` now runs with those limits, where 1.9.0 ignored both, and it needs a computer with a sandbox. To start it without them, add `--unconfined` to `omega plugins add`. A build job that has a terminal and no `CI` variable counts as a person: set `CI=true`, or add `--unconfined`.
+Upgrade: in a script, a plugin server whose manifest lists `network` or says `"confine": true` now runs with those limits, where 1.9.0 ignored both. On a computer without a sandbox it does not start: add `--unconfined` to `omega plugins add` to allow it there. `"confine": false` in the manifest takes the limits away. A build job that has a terminal and no `CI` variable counts as a person: set `CI=true`.

@@ -11,7 +11,7 @@ import {
   type LocalSandbox,
   type OmegaCommandRiskLevel
 } from "@omega/core";
-import type { ChatConfirmRequest, ChatCommandIo } from "./types.js";
+import type { ChatConfirmRequest, ChatCommandIo } from "./types.js"; import { chatShellConfined, rateLineWhereItRuns } from "./shell-confinement-posture.js";
 import { shellTerminationLabel } from "./tui/tool-result-summary.js";
 import { createChatActivityIndicator } from "./activity-indicator.js";
 import { writeOut } from "./utils.js";
@@ -352,7 +352,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   }
   // The classifier and the safety net are whole-string scans, so a destructive shape in ANY segment
   // of the line (after `&&`, `;`, `|`) is graded — never just the first command.
-  const assessment = classifyOmegaCommandRisk(cmd);
+  const isConfined = chatShellConfined(input.sandbox), assessment = rateLineWhereItRuns(isConfined, () => classifyOmegaCommandRisk(cmd));
   // `!cmd` is the operator's own action: moderate commands (a fetch, a package install) auto-run as
   // they always have; high/critical ones, every safety-net escalation, and anything the sandbox could
   // not check in advance (`$(…)`, `eval`, an unknown `$VAR` — `unresolvable_*`) go to `confirm`,
@@ -363,7 +363,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete");
   const unfinished = unfinishedLine(inspection); // a line the sandbox could not check to its end: asked every time, too
   const escalation = unfinished !== undefined ? UNFINISHED_LINE_FACTOR : autoApprovable
-    ? confinedDelete?.factor ?? input.escalation(cmd, spawn.shell) ?? inspection?.unresolved[0]?.factor
+    ? confinedDelete?.factor ?? rateLineWhereItRuns(isConfined, () => input.escalation(cmd, spawn.shell)) ?? inspection?.unresolved[0]?.factor
       // A zsh line outside the subset both shells read the same way is asked about even when the
       // sandbox has no line guard to report it.
       ?? (zshCommandLineDivergence(spawn.argv) !== undefined ? "unresolvable_shell_construct" : undefined)

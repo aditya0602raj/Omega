@@ -1,6 +1,6 @@
 import { setTimeout as wait } from "node:timers/promises";
 import { isTransientModelError } from "./model-retry.js";
-import { chainCacheWriteTtl, modelProviderDeclaration } from "./model-provider-declaration.js"; import { chainOutputCap } from "./model-chain-output-cap.js";
+import { chainCacheWriteTtl, modelProviderDeclaration } from "./model-provider-declaration.js"; import { chainOutputCap, withoutRefusedRunCap } from "./model-chain-output-cap.js";
 import { modelProviderTranscriptDeclaration } from "./model-provider-turn-hints.js";
 import { requiredModalitiesForRequest, unsupportedModalities } from "./models.js";
 import { modelRequestDispatchState } from "./model-provider-http-error.js";
@@ -77,7 +77,7 @@ export function withModelFallback(providers: readonly ModelProvider[], options: 
       for (const [index, provider] of able.entries()) {
         request.signal?.throwIfAborted();
         try {
-          const response = await provider.generate(request);
+          const response = await provider.generate(withoutRefusedRunCap(provider, request));
           request.signal?.throwIfAborted();
           return index === 0 ? response : { ...response, metadata: { ...response.metadata, fallbackFrom: primary.id, fallbackTo: provider.id } };
         } catch (error) {

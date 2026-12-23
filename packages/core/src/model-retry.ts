@@ -395,7 +395,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
   // Wrapping a retrying provider replaces its policy instead of stacking a second one (3 x 3 attempts). A layer over
   // one (`withCallBudget`, a redaction) is kept: the wrapper under it retries, and what that one ruled final is not re-sent.
   const previous = inheritedThroughPlainLayers<{ inner: ModelProvider; replaySafe?: ModelRetryOptions["isAdditionalReplaySafe"]; resendStreamCut?: boolean;
-    resendStreamCutAfter?: boolean; resendStreamCutRunBudget?: number; resendGatewayError?: boolean; resendInternalServerError?: boolean; resendGatewayErrorRunBudget?: number; connectionBackoff?: ConnectionBackoff }>(given, RETRY_INNER);
+    resendStreamCutAfter?: boolean; resendStreamCutRunBudget?: number; resendGatewayError?: boolean; resendInternalServerError?: boolean; resendGatewayErrorRunBudget?: number; namedRetries?: number; connectionBackoff?: ConnectionBackoff }>(given, RETRY_INNER);
   const inner = previous?.inner ?? given;
   // Tuning a retrying provider (`{ maxRetries: 5 }`) keeps the replay-safety rule it was built with, so it
   // does not silently lose the rate-limit retry; pass `isAdditionalReplaySafe` to replace the rule.
@@ -407,7 +407,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     ? { ...options, resendStreamCutAfterOutput: true } : options;
   const resendStreamCutAfterOutput = options.resendStreamCutAfterOutput === true;
   options = withInheritedGatewayErrorGrant(options, previous?.resendGatewayError === true, previous?.resendInternalServerError === true);
-  options = withInheritedConnectionBackoff(options, previous?.connectionBackoff);
+  options = withInheritedNamedRetries(withInheritedConnectionBackoff(options, previous?.connectionBackoff), previous?.namedRetries);
   const resendStreamCutRunBudget = options.resendStreamCutRunBudget ?? previous?.resendStreamCutRunBudget ?? DEFAULT_STREAM_CUT_RESEND_RUN_BUDGET;
   if (!Number.isInteger(resendStreamCutRunBudget) || resendStreamCutRunBudget < 0) {
     throw new TypeError("Model retry resendStreamCutRunBudget must be a non-negative integer.");
@@ -699,7 +699,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
 
   retryPhysicalMaps.set(wrapped, wrapped[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]!);
   Object.defineProperty(wrapped, RETRY_INNER, { value: {
-    inner, replaySafe: options.isAdditionalReplaySafe, resendStreamCut: options.resendStreamCutBeforeOutput === true, resendStreamCutAfter: resendStreamCutAfterOutput, resendStreamCutRunBudget, resendGatewayError: options.resendGatewayErrorStatus === true, resendInternalServerError: options.resendInternalServerErrorStatus === true, resendGatewayErrorRunBudget, connectionBackoff
+    inner, replaySafe: options.isAdditionalReplaySafe, resendStreamCut: options.resendStreamCutBeforeOutput === true, resendStreamCutAfter: resendStreamCutAfterOutput, resendStreamCutRunBudget, resendGatewayError: options.resendGatewayErrorStatus === true, resendInternalServerError: options.resendInternalServerErrorStatus === true, resendGatewayErrorRunBudget, namedRetries: namedModelRetriesOf(options), connectionBackoff
   } });
   carryModelProviderDefaults(given, wrapped); return keepInternalCallsOnGenerate(inner, wrapped);
 }
@@ -1069,7 +1069,7 @@ function withInheritedGatewayErrorGrant(options: ModelRetryOptions, inherited: b
 }
 
 function gatewayErrorRunBudgetOf(options: ModelRetryOptions, inherited: number | undefined): number {
-  const budget = options.resendGatewayErrorRunBudget ?? inherited ?? DEFAULT_GATEWAY_ERROR_RESEND_RUN_BUDGET;
+  const budget = options.resendGatewayErrorRunBudget ?? Math.max(inherited ?? DEFAULT_GATEWAY_ERROR_RESEND_RUN_BUDGET, namedModelRetriesOf(options) ?? 0);
   if (!Number.isInteger(budget) || budget < 0) throw new TypeError("Model retry resendGatewayErrorRunBudget must be a non-negative integer.");
   return budget;
 }
@@ -1079,7 +1079,7 @@ function gatewayErrorGrantOf(options: ModelRetryOptions, maxRetries: number, run
   const perCallLimit = includeInternalServerError ? Math.max(GATEWAY_ERROR_RESENDS_PER_CALL, 4) : GATEWAY_ERROR_RESENDS_PER_CALL;
   return options.resendGatewayErrorStatus === true
     ? {
-        callCap: Math.min(perCallLimit, maxRetries),
+        callCap: Math.min(Math.max(perCallLimit, namedModelRetriesOf(options) ?? 0), maxRetries),
         runBudget,
         includeInternalServerError
       }
@@ -1188,11 +1188,11 @@ async function refundIfRefused<T>(wait: Promise<T>, ticket: GatewayErrorTicket |
     throw refused;
   }
 }
-import { DEFAULT_GATEWAY_ERROR_RESEND_RUN_BUDGET, GATEWAY_ERROR_RESENDS_PER_CALL, gatewayErrorResendRun, isModelHttpAnswerBodyCut, type GatewayErrorResendRun,
+import { DEFAULT_GATEWAY_ERROR_RESEND_RUN_BUDGET, GATEWAY_ERROR_RESENDS_PER_CALL, gatewayErrorResendRun, isModelHttpAnswerBodyCut, namedModelRetriesOf, withInheritedNamedRetries, type GatewayErrorResendRun,
   type ModelGatewayErrorStatus } from "./model-gateway-error-resend.js";
 import { oneKeyGatewayEvidenceOf } from "./one-key-gateway-evidence.js";
 import { isModelRequestConnectRefused } from "./model-no-send.js";
-export type { ModelGatewayErrorStatus } from "./model-gateway-error-resend.js";
+export { namedModelRetries, type ModelGatewayErrorStatus } from "./model-gateway-error-resend.js";
 
 // The connection-class backoff (`connectionBackoff`). Declared after every line the docs cite, so their numbers stay put.
 /** The options of {@link createRetryingModelProvider} for the connection-class backoff. */

@@ -402,7 +402,7 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/mode` | `/permission-mode` | what Omega can do without asking — `default \| auto-edit \| plan \| full-access` | same name |
 | `/browser` |  | browser autonomy — `auto` (default) \| `approve` (ask per action) \| `status` | same name |
 | `/login` | `/signin` | connect Future AGI Gateway or an AI provider — sign in or paste a key (also `/signin`) | same name |
-| `/logout` |  | sign out and remove stored provider or Gateway credentials — `/logout [vendor\|gateway\|all]` | same name |
+| `/logout` | `/signout` | sign out and delete stored provider or Gateway keys — asks to confirm (also `/signout`) | same name |
 | `/credits` | `/billing` | show live Future AGI Gateway credit balance, session spend, and top-up URL (also `/billing`) | TUI only |
 | `/subscribe` |  | view Future AGI Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr), 0% model markup, active vCPU-only billing, and top-up URL | TUI only |
 | `/migrate` |  | 1-command migration from Claude Code, OpenCode, Codex, Cursor, Windsurf, or LangGraph/CrewAI/Mem0/Composio (read-only source + 1-click rollback) | TUI only |
@@ -410,6 +410,8 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/secret` |  | give the shell one named secret without inheriting your whole environment — `/secret <ENV_VAR>` | TUI only |
 | `/trust` |  | trust this folder so Omega reads its AGENTS.md — `/trust reset` forgets a saved trust | same name |
 | `/exit` | `/quit`, `/q`, `:q` | leave the chat (also `/quit`) | same name |
+
+In the full-screen terminal, `/logout [vendor|gateway|all]` names what to sign out of: one provider, the Gateway, or everything stored. With no argument it signs out of the Gateway and the provider you are using.
 
 ## Pick a model
 

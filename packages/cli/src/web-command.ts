@@ -42,7 +42,7 @@ import { chatCompletionFileCheck } from "./chat/completion-contract-surface.js";
 import { attestWebChatSurface } from "./web-surface-attestation.js";
 import { directoryTrustAutoApprovalGate } from "./chat/directory-trust.js"; import { omegaToolCallEnv } from "./chat/tool-call-ancestry.js";
 import { createWebApprovalHandler, webApprovalPosture, webReducedTrustApprovalRequirement, webReducedTrustNotice } from "./web-approval-gate.js";
-import { inspectBeforeApproval } from "./chat/approval-gate.js";
+import { inspectBeforeApproval } from "./chat/approval-gate.js"; import { chatShellConfined } from "./chat/shell-confinement-posture.js";
 import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgentFromSpec } from "./web-agent-spec.js";
 import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
 import { webBindHost, webOrigin, webRequestUrl } from "./web-address.js";
@@ -88,7 +88,7 @@ function webSandbox(root: string, confineShell: SandboxShellConfinementMode, tra
     root, confineShell, unattended: true, // `--confine-shell`, default `auto` as in `omega chat` (audit L05-F18)
     inheritEnv: false, env: { ...omegaToolCallEnv("omega web") },
     commandDenylist: [...WEB_DENIED_COMMANDS],
-    antiLeak: { forbiddenPaths: webForbiddenPaths(), forbiddenNames: CHAT_FORBIDDEN_NAMES, forbiddenCommandTokens: [...WEB_FORBIDDEN_PATHS] }
+    antiLeak: { forbiddenPaths: webForbiddenPaths(), forbiddenNames: CHAT_FORBIDDEN_NAMES, readOnlyNames: CHAT_READ_ONLY_NAMES, forbiddenCommandTokens: [...WEB_FORBIDDEN_PATHS] }
   });
   const run = sandbox.run.bind(sandbox);
   if (track !== undefined) sandbox.run = (command) => track((started) => run(tellGroup(command, started)));
@@ -486,6 +486,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
       env: options.env ?? process.env,
       // The same sandbox the tool call will run in answers first: refusals are final, and what its
       // shell-line guard cannot check in advance is denied (this surface cannot ask).
+      isShellConfined: () => chatShellConfined(webSandbox(workspaceRoot, webShellConfinement(options))),
       inspect: (request) => inspectBeforeApproval(webSandbox(workspaceRoot, webShellConfinement(options)), request)
     }),
     approvalRiskThreshold: "high"
@@ -2010,7 +2011,7 @@ export async function webCommand(args: readonly string[]): Promise<number> {
 import type { SandboxShellConfinementMode } from "@omega/core";
 import os from "node:os";
 import path from "node:path";
-import { CHAT_FORBIDDEN_NAMES, CHAT_HOME_SECRET_DIRS, resolveChatShellConfinement } from "./chat/sandbox-policy.js";
+import { CHAT_FORBIDDEN_NAMES, CHAT_HOME_SECRET_DIRS, CHAT_READ_ONLY_NAMES, resolveChatShellConfinement } from "./chat/sandbox-policy.js";
 import { resolveSurfaceShellConfinement, shellConfinementFlagProblem } from "./shell-confinement-flag.js";
 
 export interface CreateWebChatServerOptions {

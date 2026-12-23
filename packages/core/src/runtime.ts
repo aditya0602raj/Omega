@@ -150,7 +150,7 @@ import { estimateContextTokens, estimatePromptOverheadTokens } from "./context-b
 import { ContextOverflowGuard, markStableMessage, resolveDefaultUndeclaredWindowBytes, restoredRunStart } from "./context-overflow-guard.js";
 import { createOneKeyGatewayAttemptRecord, createOneKeyGatewayReplayScope, isOneKeyReplayForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, withToolRetryOneKeyRecord } from "./one-key-gateway-evidence.js";
 import { isToolResultMediaRefusalStatus, stripToolResultMedia } from "./model-provider-media.js";
-import { hasUnresolvedPhysicalRoute } from "./model-provider-physical-map.js"; import { alwaysRefusesOutputCap, mayRefuseOutputCap } from "./model-chain-output-cap.js";
+import { hasUnresolvedPhysicalRoute } from "./model-provider-physical-map.js"; import { alwaysRefusesOutputCap, markRunOutputCap, mayRefuseOutputCap } from "./model-chain-output-cap.js";
 import { modelErrorHttpStatus, withModelTransportRetryObserver } from "./model-retry.js";
 import {
   ZERO_SPEND,
@@ -5125,7 +5125,7 @@ export class OmegaRuntime {
           pidBudgetController !== undefined &&
           resumedToolTurn === undefined &&
           !finalizationOnly
-            ? { ...pidBudgetController.planTurn(turn), ...((pidBudgetController["outputCapChosen"] === false ? mayRefuseOutputCap(registeredProvider) : alwaysRefusesOutputCap(registeredProvider)) ? { maxOutputTokens: undefined } : {}) } // a route here refuses capped requests: leave out the built-in cap; a chosen one only when every route here does
+            ? { ...pidBudgetController.planTurn(turn), ...((pidBudgetController["outputCapChosen"] === false ? mayRefuseOutputCap(registeredProvider) : alwaysRefusesOutputCap(registeredProvider)) ? { maxOutputTokens: undefined } : {}) } // a route here refuses capped requests: leave out the built-in cap; a chosen one only when every route here does (in a mixed chain, only at the member that refuses it)
             : undefined;
         const clthSuffixChars = (epistemicAdvisory?.message.length ?? 0) + (pidDecision?.advisory?.length ?? 0);
         // The provider prompt the model reads is instructions + tool schemas + messages +
@@ -5489,9 +5489,13 @@ export class OmegaRuntime {
             ...(providerMetadata !== undefined ? { metadata: providerMetadata } : {}),
             ...(runSignal !== undefined ? { signal: runSignal } : {})
           };
-          const modelRequest: ModelRequest = runOutputAllowance === undefined
+          const allowedRequest: ModelRequest = runOutputAllowance === undefined
             ? modelRequestFields
             : withDefaultModelOutputAllowance(modelRequestFields, runOutputAllowance);
+          // Only the controller's own cap may be left out at a chain member that takes none; one in `modelSettings` never is.
+          const modelRequest = runOutputAllowance !== undefined && modelSettings?.maxOutputTokens === undefined
+            ? markRunOutputCap(allowedRequest)
+            : allowedRequest;
           // ── Run call limit and beforeModel middleware (DEFAULT-OFF) ─────────
           // Every request this loop sends counts toward `maxModelCalls`; the one past it is refused
           // before middleware, telemetry or the provider see it. A resumed tool turn sends nothing.

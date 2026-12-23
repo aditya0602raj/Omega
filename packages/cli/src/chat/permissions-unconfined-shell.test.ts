@@ -8,7 +8,7 @@ import { formatPermissionsStatus, UNCONFINED_SHELL_GATE, type ChatPermissionsSta
 
 // vitest.setup.ts pins a confined host; this file switches the report reading per test.
 const host = vi.hoisted(() => ({ unconfined: false }));
-vi.mock("./shell-confinement-posture.js", () => ({ chatShellUnconfined: () => host.unconfined, confinementReportUnconfined: () => host.unconfined }));
+vi.mock("./shell-confinement-posture.js", () => ({ chatShellUnconfined: () => host.unconfined, confinementReportUnconfined: () => host.unconfined, chatShellConfined: () => false, rateLineWhereItRuns: (_isConfined: boolean, rate: () => unknown) => rate() }));
 
 const roots: string[] = [];
 afterEach(async () => {
