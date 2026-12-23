@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/deploy/self-hosting-check-and-network.md": {
       "packages/cli/src/chat-command.ts:623": [{ "text": "if (resolved.exitCode !== undefined) {", "sha": "837f497356b7" }],
-      "packages/cli/src/chat-command/update-notice.ts:50-82": [{ "text": "export async function maybeShowChatUpdateNotice(", "sha": "d74a3ae77dc6" }],
+      "packages/cli/src/chat-command/update-notice.ts:50-85": [{ "text": "export async function maybeShowChatUpdateNotice(", "sha": "cc3df5f0da36" }],
       "packages/cli/src/chat/privacy-surface.ts:31-54": [{ "text": "/** Every automatic (not user-invoked) network request the local CLI makes, with its opt-out. */", "sha": "856081d804d3" }],
       "packages/cli/src/chat/tui/App.tsx:1442-1446": [{ "text": ".catch(() => dispatch({ type: \"system\", text: safeTuiError(\"TUI-SESSION-002\", \"Session resume\") }));", "sha": "00ab6e939cc0" }],
       "packages/cli/src/connect/models-dev.ts:182-183": [{ "text": "const offline = env.OMEGA_OFFLINE === \"1\" || env.OMEGA_MODELS_DEV_REFRESH === \"0\";", "sha": "459519393aa6" }],

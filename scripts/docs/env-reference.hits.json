@@ -3294,13 +3294,13 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/restart-note.ts:60",
-        "packages/cli/src/chat/restart-note.ts:62",
-        "packages/cli/src/chat/restart-note.ts:63",
-        "packages/cli/src/chat/restart-note.ts:118"
+        "packages/cli/src/chat/restart-note.ts:61",
+        "packages/cli/src/chat/restart-note.ts:66",
+        "packages/cli/src/chat/restart-note.ts:67",
+        "packages/cli/src/chat/restart-note.ts:126"
       ],
       "named": [
-        "packages/cli/src/chat/restart-note.ts:16"
+        "packages/cli/src/chat/restart-note.ts:17"
       ],
       "literals": []
     },
@@ -5486,11 +5486,11 @@
       ],
       "reads": [
         "packages/cli/src/chat-command/update-notice.ts:71",
-        "packages/cli/src/chat-command/update-notice.ts:86",
+        "packages/cli/src/chat-command/update-notice.ts:89",
         "packages/cli/src/chat/update-watch.ts:84",
         "packages/cli/src/update/auto-update.ts:60",
-        "packages/cli/src/update/update-command.ts:799",
-        "packages/cli/src/update/update-command.ts:836"
+        "packages/cli/src/update/update-command.ts:802",
+        "packages/cli/src/update/update-command.ts:839"
       ],
       "named": [],
       "literals": []
