@@ -294,7 +294,11 @@ describe("a 429 on an OpenAI-compatible --backend is sent again", { timeout: 60_
         const standIn = await rateLimitedStandIn(1, "0");
         const { env, workspace } = await standInEnv(standIn.baseUrl);
         await saveChatConfig(workspace, { backend: "openai", model: "standin", maxRetries });
-        const resolved = await resolveSocietyModel(spec, { ...env, OMEGA_MODEL_RETRY: "off" }, workspace);
+        const resolved = await resolveSocietyModel(
+          spec,
+          { ...env, OMEGA_MODEL_RETRY: "off" },
+          workspace,
+        );
         if (!resolved.ok) throw new Error(resolved.message);
         await expect(ask(resolved.provider)).rejects.toThrow(/429/);
         expect(standIn.hits()).toBe(1);
