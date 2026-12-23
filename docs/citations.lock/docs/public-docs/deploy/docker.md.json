@@ -29,7 +29,7 @@
       "packages/cli/src/update/update-command.ts:621-623": [{ "text": "", "sha": "bf897b89b0aa" }],
       "packages/cli/src/web-command.ts:163-178": [{ "text": "/**", "sha": "754dabe76440" }],
       "packages/cli/src/web-command.ts:1900-1915": [{ "text": "const host = hostIndex >= 0 ? args[hostIndex + 1] : undefined;", "sha": "2a8ba4ac8276" }],
-      "packages/cli/src/web-command.ts:1964-1985": [{ "text": "// Keep the process alive until interrupted. SIGTERM (`docker stop`, a process manager, `kill`) closes the", "sha": "5886dbbec8e5" }],
+      "packages/cli/src/web-command.ts:1964-1985": [{ "text": "// Keep the process alive until interrupted. SIGTERM (`docker stop`, a process manager, `kill`) closes the", "sha": "c74a7a02b025" }],
       "packages/cli/src/web-command.ts:421": [{ "text": "const host = webBindHost(options.host ?? \"127.0.0.1\");", "sha": "ed8964756095" }],
       "packages/cli/src/web-command.ts:691": [{ "text": "close: (graceMs, now) => turns.stop(server, graceMs, now)", "sha": "ddbe18fd3500" }],
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }]

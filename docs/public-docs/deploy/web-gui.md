@@ -195,14 +195,14 @@ The agent: `packages/cli/src/web-command.ts:138-150`; browser tools only with a 
 | Route | What it does |
 | --- | --- |
 | `GET /` | The chat page |
-| `POST /api/chat` | One turn: `{ message, sessionId?, image? }` in, `{ reply, verificationCaveat?, runId, usage?, recalled? }` out. `verificationCaveat` is set when the verifier could not confirm the answer. With no `sessionId` the turn joins the session `web`. An empty message or bad JSON gets `400`; a failed turn gets `500 { error }` with the reason and what to change; a turn cancelled by a stop gets `503 { error }` |
+| `POST /api/chat` | One turn: `{ message, sessionId?, image? }` in, `{ reply, verificationCaveat?, runId, usage?, recalled? }` out. `verificationCaveat` is set when the verifier could not confirm the answer. With no `sessionId` the turn joins the session `web`. An empty message or bad JSON gets `400`; a failed turn gets `500 { error }` with the reason and what to change; a turn cancelled by a stop gets `503 { error }`. The JSON body can have 200,000 characters, so a picture in a `data:` URL can be about 140 kB; the server closes the connection of a longer request without an answer. |
 | `POST /api/chat/stream` | The same turn as server-sent events: `{ delta }` frames, then `{ done: true, reply, verificationCaveat?, runId, usage?, recalled? }`, or `{ error }`. The status is `200` also when the turn fails, so read the frames. A caveat also arrives as a last `{ delta }` before `done` |
 | `GET /api/traces` | `200 { traces }`: the last 100 turns, newest first, failed ones included. Each entry has `runId` (for a failed turn, an id made for this list), `sessionId`, `input`, `reply` (cut to 240 characters), `tools` (`[{ name, ok }]`), `at` (milliseconds since the epoch), and, when present, `error`, `totalTokens` and `contextRot` |
 | `GET /api/tools`, `GET /api/posture` | The tools offered to the model, and the sandbox and approval rules |
 | `GET /api/memory` | `200 { memory, total }`: what the agent remembers, newest first. Each item has `id`, `scope`, `content` (cut to 280 characters), `tags`, `createdAt` and `provenance` (`null`, or `{ source, writerAgentId?, gateStatus? }`). A store failure gets `500 { error }` |
 | `/api/learning`, `/api/overview`, `/api/organs`, `/api/capabilities`, `/api/ship`, `/api/surface-parity`; `POST /api/eval` | The page's other views; `/api/eval` runs eval cases |
 
-`image` is a `data:` URL or an `http(s)` URL, sent to the model with the message. The JSON body can have 200,000 characters, so a picture in a `data:` URL can be about 140 kB; the server closes the connection of a longer request without an answer.
+`image` is a `data:` URL or an `http(s)` URL, sent to the model with the message.
 
 ### Eval
 
