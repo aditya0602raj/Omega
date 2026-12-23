@@ -367,7 +367,7 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
       if (pasting) {
         // Clipboard content: text passes, every escape sequence is dropped (it is colour or cursor
         // control from a copied terminal, never a key the user pressed).
-        return event.startsWith(ESC) ? undefined : event;
+        return pastedText(event);
       }
 
       if (isKittyKeyReleaseEvent(event)) {
@@ -459,7 +459,7 @@ export function installTerminalInputGuard(
   const deliver = (raw: string): boolean => {
     // Ink hands over a run of plain bytes as ONE event; outside a paste, each key in it is its own event.
     const keys = guard.isPasting() ? [raw] : splitKeyBurst(raw);
-    return keys.length === 1 ? deliverKey(raw) : asSharedReadKey(() => deliverBurst(keys, deliverKey));
+    return keys[0] === raw ? deliverKey(raw) : asSharedReadKey(() => deliverBurst(keys, deliverKey));
   };
   const release = (char: string, queue: string[]): void => {
     held = undefined;
@@ -657,26 +657,43 @@ function isLoneControlKey(char: string): boolean {
  * and Ink's parser emits a run of plain bytes as one event: no handler knew `xyz` + Backspace, or Ctrl-C
  * twice, so all of it was dropped. Each control byte becomes its own event and the text between them
  * stays one run. TAB, LF and CR stay inside the run: the composer's decoder reads them as part of the
- * text (a coalesced Enter, or a paste without markers, which must never submit). An event that holds an
- * escape sequence is left whole. Pure.
+ * text (a coalesced Enter, or a paste without markers, which must never submit). Next to a Ctrl-C they are left
+ * out: a message is not sent in the same read that stops or clears it. An event that holds an escape sequence is
+ * left whole, except Esc with a control key, which is those two keys. Pure.
  */
 export function splitKeyBurst(event: string): readonly string[] {
+  if (event.length === 2 && event.startsWith(ESC) && isLoneControlKey(event[1]!) && !/[\b\x7f\x1b]/.test(event[1]!)) {
+    return [ESC, event[1]!]; // Esc with Backspace stays Alt+Backspace, one key
+  }
   if (event.length < 2 || event.includes(ESC) || ![...event].some(isLoneControlKey)) {
     return [event];
   }
   const keys: string[] = [];
   let run = "";
+  const endRun = (): void => {
+    const text = event.includes(CTRL_C_LEGACY) ? run.replace(/^[\t\r\n]+|[\t\r\n]+$/g, "") : run;
+    if (text.length > 0) { keys.push(text); }
+    run = "";
+  };
   for (const char of event) {
     if (!isLoneControlKey(char)) {
       run += char;
       continue;
     }
-    if (run.length > 0) { keys.push(run); }
-    run = "";
+    endRun();
     keys.push(char);
   }
-  if (run.length > 0) { keys.push(run); }
+  endRun();
   return keys;
+}
+
+/**
+ * What an event inside a paste may be: its text. A paste is read in pieces, and a control byte that comes alone in one
+ * would act as the key it is: Ctrl-C, Ctrl-D or Backspace.
+ */
+function pastedText(event: string): string | undefined {
+  const text = event.startsWith(ESC) ? "" : [...event].filter((char) => !isLoneControlKey(char)).join("");
+  return text === "" ? undefined : text;
 }
 
 /** Deliver the keys of one read in order. The second Ctrl-C exits: nothing after it is delivered. */

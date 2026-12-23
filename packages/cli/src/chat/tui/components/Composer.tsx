@@ -2074,6 +2074,9 @@ export const Composer = memo(function Composer({
       clearTimeout(flushTimer.current);
       flushTimer.current = undefined;
     }
+    // The next key of one read comes before React shows what the App did with the last one: a Ctrl-C cleared the draft.
+    const written = useExternalDraft ? draftStore.getPaintedText() : draftRef.current.value;
+    if (written !== draftRef.current.value && !emittedRef.current.includes(written)) adoptExternalDraft(written);
     const pending = pendingAltEnter.current;
     if (key.escape && !key.return) {
       pendingAltEnter.current = { at: Date.now(), vim: liveVim(), cursor: draftRef.current.cursor };
