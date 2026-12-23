@@ -1,16 +1,20 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startLoopbackSwarmHub, type LoopbackSwarmHub } from "@omega/agent-server";
 import {
+  ChatCompletionsCompatibleProvider,
   createMockDecompositionProvider,
   createSwarmDispatchExecutor,
   createSwarmHubDispatchClient,
   createWorkQueue,
   InMemoryMemoryStore,
   InMemoryTraceSink,
+  ModelProviderHttpError,
   OmegaRuntime,
   parseAgentSpec,
   ProviderRegistry,
@@ -414,6 +418,98 @@ describe("omega worker --swarm against a local hub", () => {
     ]);
     expect(result.runs.filter((run) => run.status === "handed-back")).toHaveLength(1);
   }, 20_000);
+
+  const cut = (code: string) =>
+    Object.assign(new TypeError("fetch failed"), {
+      cause: Object.assign(new Error("the connection is gone"), { code }),
+    });
+  const gateway = (message: string, status: number, dispatched?: boolean | "unknown") =>
+    new ModelProviderHttpError(
+      message,
+      status,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      dispatched === undefined ? undefined : { dispatched },
+    );
+
+  it.each([
+    ["a cut connection", cut("ECONNRESET"), "failed"],
+    ["a socket that hangs up", new Error("socket hang up"), "failed"],
+    ["a gateway that waited too long for the model", gateway("late", 504), "failed"],
+    ["a gateway that says the model stalled", gateway("upstream_stalled", 503), "failed"],
+    ["a gateway that sent the request on", gateway("bad gateway", 502, true), "failed"],
+    ["a gateway that does not know", gateway("bad gateway", 502, "unknown"), "failed"],
+    ["a gateway that did not send it on", gateway("bad gateway", 502, false), "handed-back"],
+    ["a rate limit of the model itself", gateway("slow down", 429, true), "handed-back"],
+    ["a refused connection", refused(), "handed-back"],
+  ])("sends a member again only when its request was not read: %s", async (_, error, status) => {
+    const local = await localHub();
+    enqueueMembers(local, 1);
+    let tries = 0;
+    const result = await runSwarmWorker({
+      hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+      workerId: "worker-a",
+      slots: 1,
+      runMember: async () => {
+        tries += 1;
+        if (tries === 1) throw error;
+        return { output: "done", transcript: "" };
+      },
+    });
+    expect(result.runs[0]).toMatchObject({ status });
+    expect(tries).toBe(status === "failed" ? 1 : 2);
+    expect(local.hub.results("alpha")).toMatchObject([
+      status === "failed" ? { status, error: error.message } : { status: "done" },
+    ]);
+  });
+
+  it.each([
+    ["cuts every request", false],
+    ["cuts one and is then down", true],
+  ])(
+    "runs a member once when its gateway takes a request whole and %s",
+    async (_, down) => {
+      let taken = 0;
+      const server = createServer((request, response) => {
+        request.resume().on("end", () => {
+          taken += 1;
+          response.destroy();
+          if (down) server.close();
+        });
+      });
+      cleanups.push(() => void server.close());
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const model = new ChatCompletionsCompatibleProvider({
+        id: "gateway",
+        baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
+        model: "stub",
+      });
+      const agent = parseAgentSpec({ id: "m", name: "m", instructions: "Work.", model: "gateway" });
+      const local = await localHub();
+      enqueueMembers(local, 1);
+      const result = await runSwarmWorker({
+        hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+        workerId: "worker-a",
+        slots: 1,
+        signal: AbortSignal.timeout(15_000),
+        runMember: (...held) => {
+          const trace = new InMemoryTraceSink();
+          const runtime = new OmegaRuntime({
+            providers: new ProviderRegistry().register(model),
+            memory: new InMemoryMemoryStore(),
+            trace,
+            modelRetry: { maxRetries: 1, baseDelayMs: 10 },
+          });
+          return runSwarmHarnessMember(runtime, agent, trace, ...held);
+        },
+      });
+      expect(result.runs.map((run) => run.status)).toEqual(["failed"]);
+      expect(taken).toBe(down ? 1 : 2); // the runtime itself sends a cut request once more
+    },
+    20_000,
+  );
 
   describe("known values in the texts of a member", () => {
     const known = "kv7Qm2Xt9Lp4Rz8Wn3Bc6Hd1Jf5Gs0Ya7Ue2Io";

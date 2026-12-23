@@ -6,6 +6,7 @@ import {
   knownSecretValuesNow,
   maskKnownCredentialValues,
   modelErrorHttpStatus,
+  modelRequestDispatchState,
   secretValueSpellings,
   societySteerMessage,
   transientModelErrorClass,
@@ -17,6 +18,7 @@ import {
   type SwarmMemberUsage,
   type TraceEvent,
   type TraceSink,
+  type TransientModelErrorClass,
 } from "@omega/core";
 import {
   OMEGA_SWARM_LONG_POLL_MS,
@@ -35,8 +37,8 @@ const TRANSCRIPT_CHARS = 8 * 1024 * 1024;
 const ERROR_CHARS = 4_000;
 /** The first and the longest wait of a worker whose model does not answer; each try that fails doubles it. */
 const MODEL_AWAY_MS = { first: 1_000, longest: 60_000 };
-/** Too many calls, or a gateway that does not reach the model: the member was not read. */
-const MODEL_AWAY_STATUS: ReadonlySet<number> = new Set([429, 502, 503, 504, 529]);
+/** A gateway that does not reach the model: the member was not read, unless the gateway says that it sent the request on. */
+const MODEL_AWAY_STATUS: ReadonlySet<number> = new Set([502, 503, 529]);
 /** No key, no credit or no such model: the member was not read either, and this worker is refused until someone acts. */
 const MODEL_REFUSES_STATUS: ReadonlySet<number> = new Set([401, 402, 404]);
 /** After this long the model answered others and not this member: only another worker may still do better. */
@@ -376,13 +378,19 @@ async function runLease(
   }
 }
 
-/** Whether a member failed because this worker cannot use its model now: another worker, or this one later, may run it. */
+/**
+ * Whether the model did not take a member's request: another worker, or this one later, may run the member. After a cut
+ * connection or a gateway's timeout the model may have read it. Sending it again could be paid twice, so that member fails.
+ */
 function modelAway(error: unknown): boolean {
+  if (error instanceof Error && mayBeRead.has(error)) return false;
   const status = modelErrorHttpStatus(error);
-  if (status !== undefined)
-    return MODEL_AWAY_STATUS.has(status) || MODEL_REFUSES_STATUS.has(status);
+  if (status === 429 || (status !== undefined && MODEL_REFUSES_STATUS.has(status))) return true;
+  const sentOn = modelRequestDispatchState(error);
+  if (sentOn === true || sentOn === "unknown") return false;
   const kind = transientModelErrorClass(error);
-  return kind === "connection_refused" || kind === "connection_reset" || kind === "socket_hang_up";
+  if (status === undefined) return kind === "connection_refused";
+  return MODEL_AWAY_STATUS.has(status) && kind !== "upstream_stalled";
 }
 
 /**
@@ -609,17 +617,22 @@ export async function runSwarmHarnessMember(
   trace: { readonly events: readonly TraceEvent[]; readonly usage?: SwarmMemberUsage },
   ...[lease, signal, report, takeSteers]: Parameters<SwarmMemberRunner>
 ): Promise<SwarmMemberOutput> {
-  const output = await runtime.run(
-    agent,
-    {
-      input: swarmMemberInput(lease, takeSteers()),
-      signal,
-      metadata: { swarmTaskId: lease.item.idempotencyKey, swarmAttempt: lease.item.attempts },
-    },
-    {
-      onToolResult: () => takeSteers().map((content): Message => ({ role: "user", content })),
-    },
-  );
+  const output = await runtime
+    .run(
+      agent,
+      {
+        input: swarmMemberInput(lease, takeSteers()),
+        signal,
+        metadata: { swarmTaskId: lease.item.idempotencyKey, swarmAttempt: lease.item.attempts },
+      },
+      {
+        onToolResult: () => takeSteers().map((content): Message => ({ role: "user", content })),
+      },
+    )
+    .catch((error: unknown) => {
+      if (error instanceof Error && lastCallMayBeRead(trace.events)) mayBeRead.add(error);
+      throw error;
+    });
   const text =
     typeof output.content === "string"
       ? output.content
@@ -632,6 +645,25 @@ export async function runSwarmHarnessMember(
       .join("\n"),
     ...(trace.usage !== undefined ? { usage: trace.usage } : {}),
   };
+}
+
+/** Errors of members whose last model call was sent more than once, where the model may have read an earlier sending. */
+const mayBeRead = new WeakSet<Error>();
+const MAY_BE_READ: ReadonlySet<string> = new Set<TransientModelErrorClass>([
+  "connection_reset",
+  "socket_hang_up",
+  "socket_timeout",
+  "stream_interrupted",
+  "upstream_stalled",
+  "http_504",
+]);
+
+/** Whether a sending of the model call that ended a member was cut or timed out, whatever the last one was told. */
+function lastCallMayBeRead(events: readonly TraceEvent[]): boolean {
+  const answered = events.map((event) => event.kind).lastIndexOf("model.responded");
+  return events
+    .slice(answered + 1)
+    .some(({ kind, data }) => kind === "model.call.retried" && MAY_BE_READ.has(String(data.class)));
 }
 
 /** Settles with `work`, or rejects as soon as `signal` aborts: a member that ignores its abort cannot hold a lane. */
