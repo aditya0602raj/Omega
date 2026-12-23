@@ -1,6 +1,6 @@
 // What stands in place of the managed settings file: only what an administrator put there locks down.
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -124,9 +124,19 @@ describe.runIf(posix)("put by an administrator in place of the managed settings 
     for (const name of ["OMEGA_MANAGED_SETTINGS_PATH", "OMEGA_MANAGED_POLICY_CACHE_PATH"]) {
       expect(loadManagedSettings({ [name]: "/" })).toMatchObject({
         failClosed: true,
-        errors: [words("folder", "/")],
+        errors: [
+          `${words("folder", "/")}; or correct or unset the environment variable that names this path`,
+        ],
       });
     }
+  });
+
+  // Root owns both devices. A container mounts the null device over a file to take the file away.
+  it("a device locks everything down, but the null device means that no file is there", () => {
+    setManagedSettingsSystemPathForTests("/dev/zero");
+    expect(loadManagedSettings({}).failClosed).toBe(true);
+    setManagedSettingsSystemPathForTests("/dev/null");
+    expect(loadManagedSettings({})).toEqual(NO_SETTINGS);
   });
 });
 
@@ -149,11 +159,24 @@ describe.runIf(posix)("put by anyone else in place of the managed settings file"
     expect(loadManagedSettings({})).toEqual(NO_SETTINGS);
   });
 
+  it.runIf(me !== 0)("an administrator's link to somebody else's folder locks nobody out", () => {
+    setManagedSettingsSystemPathForTests(file, me);
+    symlinkSync("/", file);
+    expect(loadManagedSettings({})).toEqual(NO_SETTINGS);
+  });
+
   it.runIf(me !== 0)("a folder at the path the environment names is ignored", () => {
     const named = path.join(dir, "named");
     mkdirSync(named);
     expect(loadManagedSettings({ OMEGA_MANAGED_SETTINGS_PATH: named })).toEqual(NO_SETTINGS);
   });
+
+  it.runIf(posix && statSync("/tmp", { throwIfNoEntry: false })?.uid === 0)(
+    "a folder that everybody can write to is ignored at the path the environment names",
+    () => {
+      expect(loadManagedSettings({ OMEGA_MANAGED_SETTINGS_PATH: "/tmp" })).toEqual(NO_SETTINGS);
+    },
+  );
 });
 
 describe("as before", () => {
