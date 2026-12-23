@@ -43,7 +43,7 @@ describe.skipIf(process.platform === "win32")("a line sent before the chat was r
           chat.bridge.stdin.write("\x1b");
           await sleep(2_000);
         }
-        expect(chat.output().includes("trust check")).toBe(!trusted);
+        expect(chat.output().includes("Trust check")).toBe(!trusted);
         await chat.send(" again");
         await chat.until(() => machine.asked.length > before, "the message");
         expect(machine.asked.slice(before)).toHaveLength(1);

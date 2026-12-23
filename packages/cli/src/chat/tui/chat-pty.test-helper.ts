@@ -215,7 +215,7 @@ function startChat(
     exited,
     until,
     answerTrustCard: async () => {
-      await until(() => output.includes("trust check"), "the trust card", 240_000);
+      await until(() => output.includes("Trust check"), "the trust card", 240_000);
       await sleep(1_000);
       bridge.stdin.write("\r");
       await sleep(2_000); // the next key is for the chat, not for the card
