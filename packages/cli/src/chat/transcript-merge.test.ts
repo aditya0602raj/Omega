@@ -215,10 +215,10 @@ describe("withRowsWrittenOver", () => {
   /** "u1" is a question, "s1" a summary, and "a1+" the answer "a1" with a field that an older version drops. */
   const row = (text: string) => JSON.stringify(text.endsWith("+") ? { text, extra: 1 } : { text });
   const text = (saved: string) => (JSON.parse(saved) as { text: string }).text;
-  const back = (known: readonly string[], disk: readonly string[]) =>
+  const back = (known: readonly string[], disk: readonly string[], emptied = false) =>
     withRowsWrittenOver(known.map(row), disk.map(row), {
       isUser: (saved) => /^[us]/u.test(text(saved)),
-      isSummary: (saved) => text(saved).startsWith("s"),
+      emptied,
       sameMessage: (saved) => text(saved).replace("+", ""),
     }).map(text);
 
@@ -235,10 +235,11 @@ describe("withRowsWrittenOver", () => {
   });
 
   it("fills no transcript again that was emptied, also after a new turn in it", () => {
-    expect(back(["u1", "a1"], [])).toEqual([]);
-    expect(back(["u1", "a1"], ["u2", "a2"])).toEqual(["u2", "a2"]);
-    // A summary is no deletion: a turn that is not in it would be lost.
+    expect(back(["u1", "a1"], [], true)).toEqual([]);
+    expect(back(["u1", "a1"], ["u2", "a2"], true)).toEqual(["u2", "a2"]);
+    // A summary, or a window that opened the session before its first turn, is no deletion.
     expect(back(["u1", "a1"], ["s1"])).toEqual(["u1", "a1", "s1"]);
+    expect(back(["u1", "a1"], ["u2", "a2"])).toEqual(["u1", "a1", "u2", "a2"]);
   });
 
   it("keeps one row of a message, the one with more fields", () => {
@@ -274,9 +275,9 @@ type Rows = OlderRow[];
 function olderWindow(workspace: string, records = path.join(workspace, ".omega", "chat-sessions.v2", "records")) {
   const file = path.join(records, readdirSync(records).find((name) => name.endsWith(".json"))!);
   const read = () =>
-    JSON.parse(readFileSync(file, "utf8")) as { updatedAt: string; metadata: { transcript: Rows } };
+    JSON.parse(readFileSync(file, "utf8")) as { updatedAt: string; metadata: { transcript?: Rows } };
   // It keeps these four fields of a row and drops the others.
-  let own: Rows = read().metadata.transcript.map(({ role, content, compactedTurns, author }) => ({
+  let own: Rows = (read().metadata.transcript ?? []).map(({ role, content, compactedTurns, author }) => ({
     role,
     content,
     ...(compactedTurns !== undefined ? { compactedTurns } : {}),
@@ -291,7 +292,9 @@ function olderWindow(workspace: string, records = path.join(workspace, ".omega",
     await withFileStoreLock(index, "chat session store v2", async () => {
       const record = read();
       const updatedAt = new Date(Math.max(Date.now(), Date.parse(record.updatedAt) + 1)).toISOString();
-      const metadata = { ...record.metadata, transcript: own };
+      // `/delete confirm` there also leaves its time in the record.
+      const deleted = own.length === 0 ? { deletedAt: updatedAt } : {};
+      const metadata = { ...record.metadata, ...deleted, transcript: own };
       writeFileSync(file, JSON.stringify({ ...record, updatedAt, metadata }));
     });
   };
@@ -432,7 +435,7 @@ describe("a window of an older version on the same session", () => {
       const rows = (now?.metadata?.transcript ?? []) as unknown as (OlderRow & { caveat?: string })[];
       return rows.map((saved) => saved.content + (saved.caveat !== undefined ? " (caveat)" : ""));
     };
-    return { store, file, agent, record, history, old, ask, texts, user, answer };
+    return { store, file, agent, record, history, old, ask, texts, user, answer, workspace: dir };
   };
   const whole = ["q1", "A1 (caveat)", "q2", "A2 (caveat)", "q3", "to q3"];
 
@@ -447,6 +450,25 @@ describe("a window of an older version on the same session", () => {
     await old("o1");
     await saveTranscriptsOnClose(store);
     expect(await texts()).toEqual(["o1", "old: o1"]);
+  });
+
+  it("keeps the turns of a session that the older window opened before its first turn, also after an earlier /delete", async () => {
+    for (const deleted of [false, true]) {
+      const { store, record, history, ask, texts, workspace } = await threeTurns();
+      const stamp = { deletedAt: new Date().toISOString() };
+      history.length = 0;
+      expect(await persistTranscriptToRecord(store, record.id, [], undefined, { replace: true })).toEqual({ saved: true });
+      if (deleted) {
+        const { metadata } = (await store.get(record.id))!;
+        await store.update(record.id, { metadata: { ...metadata, ...stamp } });
+      }
+      const old = olderWindow(workspace, path.join(workspace, "chat-sessions.v2", "records"));
+      await ask("n1");
+      await ask("n2");
+      await old("o1");
+      await saveTranscriptsOnClose(store);
+      expect((await texts()).sort()).toEqual(["n1", "n2", "o1", "old: o1", "to n1", "to n2"]);
+    }
   });
 
   it("leaves a session empty that a window of this version deleted after the older one saved", async () => {

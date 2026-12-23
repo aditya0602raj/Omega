@@ -588,12 +588,11 @@ function rowsPutBack(record: DurableRunRecord, saves: TranscriptSaves): string[]
   const older = olderVersionSavedAt(record);
   if (saves.sync === undefined || saves.syncedAt === undefined || older === undefined || older <= saves.syncedAt) return undefined;
   const disk = savedRows(record).map((row) => JSON.stringify(row));
+  // `/delete` leaves its time in the record. One from before this window's last look has nothing to do with its rows.
+  const deletedAt = record.metadata?.["deletedAt"];
   const rows = withRowsWrittenOver(saves.sync.disk, disk, {
     isUser: (row) => restoreTranscriptRow(JSON.parse(row))?.role === "user",
-    isSummary: (row) => {
-      const message = restoreTranscriptRow(JSON.parse(row));
-      return message !== undefined && isCompactionSummaryMessage(message);
-    },
+    emptied: disk.length === 0 || (typeof deletedAt === "string" && deletedAt > saves.syncedAt),
     // 1.9.0 keeps of a row its role, text, author and the turns of a summary, whose text it reads back in quotation marks.
     sameMessage: (row) => {
       const { role, content, author } = JSON.parse(row) as Partial<PersistedTranscriptMessage>;

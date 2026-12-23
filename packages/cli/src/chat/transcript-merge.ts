@@ -128,14 +128,15 @@ export function mergeTranscript(
  * The rows on disk with the ones of `known` that are gone put back, each after the row it followed and never between a
  * question and its answer. For a transcript that an older version wrote over: it knows only its own window's rows, and
  * of a row only its message (`sameMessage` is the same for both forms), so the form with more fields stays. A
- * transcript without any known row and without a summary was emptied (`/delete`): it gets nothing back.
+ * transcript that was emptied (`/delete`) and holds no known row gets nothing back.
  */
 export function withRowsWrittenOver(
   known: readonly string[],
   disk: readonly string[],
   row: {
     readonly isUser: (row: string) => boolean;
-    readonly isSummary: (row: string) => boolean;
+    /** Whether the older version emptied the transcript. A window that never saw a known row leaves the same rows. */
+    readonly emptied: boolean;
     readonly sameMessage: (row: string) => string;
   },
 ): string[] {
@@ -169,7 +170,7 @@ export function withRowsWrittenOver(
     }
     back.set(at, [...(back.get(at) ?? []), text]);
   });
-  if (!found && !disk.some(row.isSummary)) return result;
+  if (!found && row.emptied) return result;
   const rows: string[] = [];
   for (let index = 0; index <= disk.length; index += 1) {
     rows.push(...(back.get(index) ?? []));
