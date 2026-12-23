@@ -51,6 +51,7 @@ async function delegate(input: {
   readonly costBudgetUsd?: number;
   readonly spentBefore?: number;
   readonly nestingDepth?: number;
+  readonly unusablePlan?: boolean;
 }) {
   const spend = createChatSessionSpend({
     cost: { inputTokens: 0, outputTokens: 0, usd: 0, priced: false },
@@ -106,7 +107,7 @@ async function delegate(input: {
     provider: createRecordedWorkerProvider([]),
     emergenceProvider: createMockEmergenceProvider(),
     decompositionProvider: createMockDecompositionProvider(
-      Array.from({ length: input.parts }, (_, i) => ({
+      Array.from({ length: input.unusablePlan === true ? 0 : input.parts }, (_, i) => ({
         id: `part-${i + 1}`,
         objective: `build auth module part ${i + 1}`,
         role: "implement",
@@ -169,6 +170,16 @@ describe("a delegation in chat and the session's budgets", () => {
     expect(run.answer["ok"]).toBe(true);
     expect(run.answer).not.toHaveProperty("stoppedBy");
     expect(run.stops).toEqual([]);
+  });
+
+  it("past a budget, a plan that could not be used is not told as parts never started", async () => {
+    const run = await delegate({ parts: 4, tokenBudget: 1_500, unusablePlan: true });
+    expect(run.answer).toMatchObject({ ok: false, stoppedBy: "session token budget" });
+    expect(run.answer).not.toHaveProperty("notDone");
+    expect(run.answer["budgetNote"]).toMatch(
+      /^The session token budget is used up, and no further member starts\./,
+    );
+    expect(run.answer["budgetNote"]).not.toContain("not started");
   });
 
   it("a delegation that a member starts asks too", async () => {
