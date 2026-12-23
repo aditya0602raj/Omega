@@ -104419,7 +104419,7 @@ export function withFileLock<T>(lockPath: string, operation: () => Promise<T>, o
 export function withFileLockSync<T>(lockPath: string, operation: () => T, options?: Pick<FileLockOptions, "timeoutMs" | "staleMs">): T;
 
 // @public
-export function withFileMutationLock<T>(key: string, mutate: () => Promise<T>): Promise<T>;
+export function withFileMutationLock<T>(key: string, mutate: () => Promise<T>, signal?: AbortSignal): Promise<T>;
 
 // @public (undocumented)
 export function withFileStoreLock<T>(filePath: string, storeName: string, operation: () => Promise<T>): Promise<T>;
@@ -104475,7 +104475,7 @@ export function withRefusedRetry(options: ModelRetryOptions): ModelRetryOptions;
 export function withRetryParser<T>(parser: OutputParser<T>, options: OutputRepairOptions): RetryOutputParser<Awaited<T>>;
 
 // @public
-export function withSandboxFileLock<T>(sandbox: Sandbox, filePath: string, mutate: () => Promise<T>): Promise<T>;
+export function withSandboxFileLock<T>(sandbox: Sandbox, filePath: string, mutate: () => Promise<T>, signal?: AbortSignal): Promise<T>;
 
 // @public
 export function withSemanticIndex(store: WorkflowStore, options: SemanticWorkflowStoreOptions): SemanticWorkflowStore;
