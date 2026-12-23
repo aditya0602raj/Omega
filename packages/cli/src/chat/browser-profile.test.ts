@@ -1,3 +1,5 @@
+// Loads core before the first test: the profile's file lock imports it lazily, which can take longer than a test's limit.
+import "@omega/core";
 import {
   chmodSync,
   existsSync,
