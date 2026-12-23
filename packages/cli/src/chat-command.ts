@@ -3241,7 +3241,7 @@ async function runChatCommand(
           filesChanged: [],
           verifyVerdict: "skipped",
           status: "failed",
-          lessons: [message.slice(0, 200)],
+          lessons: [message], // the store masks it whole, then cuts it
           durationMs: phase1ElapsedMs,
           sessionId: liveSessionId
         }).catch(() => undefined);

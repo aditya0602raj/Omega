@@ -35,6 +35,7 @@ import {
 import { open } from "node:fs/promises";
 import { homedir, hostname, tmpdir } from "node:os";
 import path from "node:path";
+import { cutForDisplay } from "../display-cut.js";
 import { pathSegment } from "../path-segment.js";
 import { regExpExec } from "../own-fields.js";
 import { autoUpdateLockPath, isPidAlive } from "./auto-update.js";
@@ -308,7 +309,7 @@ export function chatStartProblem(omegaBin: string, env: NodeJS.ProcessEnv): stri
       lines.find((line) => /error|did not start|failed/iu.test(line)) ??
       lines.find((line) => line.length > 0) ??
       (chat.error === undefined ? `exit ${chat.status ?? "signal"}` : codeOf(chat.error));
-    return `its chat does not start (${why.slice(0, 300)})`;
+    return `its chat does not start (${cutForDisplay(why, 300)})`;
   } catch (error) {
     return `its chat could not be checked (${codeOf(error)})`;
   } finally {

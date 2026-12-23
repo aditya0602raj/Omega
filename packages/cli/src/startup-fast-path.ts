@@ -280,7 +280,7 @@ function readJsonFileChecked(
     const code = (err as NodeJS.ErrnoException | undefined)?.code;
     if (code === "ENOENT" || code === "ENOTDIR") return {};
     const detail = err instanceof Error ? err.message : String(err);
-    return { error: detail.slice(0, 120) };
+    return { error: detail };
   }
   if (linfo.isSymbolicLink()) {
     return { error: "symbolic links are not permitted for credential files" };
@@ -299,7 +299,7 @@ function readJsonFileChecked(
       return { error: "symbolic links are not permitted for credential files" };
     }
     const detail = err instanceof Error ? err.message : String(err);
-    return { error: detail.slice(0, 120) };
+    return { error: detail };
   }
   try {
     const finfo = fstatSync(fd);
@@ -321,7 +321,7 @@ function readJsonFileChecked(
     return { error: "not a JSON object" };
   } catch (err) {
     const detail = jsonReadErrorText(err);
-    return { error: detail.slice(0, 120) };
+    return { error: detail };
   } finally {
     try {
       closeSync(fd);
