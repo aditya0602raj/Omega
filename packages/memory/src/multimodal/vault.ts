@@ -412,8 +412,25 @@ export class InMemoryMediaVault implements MediaVault {
   }
 }
 
+/**
+ * Run `attempt` again while it is refused although `held` is still in place. By path a name must show the file that was opened, and another process
+ * that saves or erases the same file in between changes that. A refusal that comes after an unlink is never tried again.
+ */
+function whileInPlace<T>(held: HeldStoreDirectory, attempt: () => T): T {
+  for (let left = 20; ; left -= 1) {
+    try { return attempt(); } catch (error) {
+      if (left === 0 || !(error instanceof StoreFileRefusedError) || error.operation === "erase") throw error;
+      held.refuseMovedReadSync();
+    }
+  }
+}
+
 /** Open `name` in the held directory, before a byte is read or overwritten; undefined when it is not there. */
 function openHeld(held: HeldStoreDirectory, name: string, flags: "r" | "r+"): { readonly fd: number; readonly stats: Stats } | undefined {
+  return whileInPlace(held, () => openHeldOnce(held, name, flags));
+}
+
+function openHeldOnce(held: HeldStoreDirectory, name: string, flags: "r" | "r+"): { readonly fd: number; readonly stats: Stats } | undefined {
   let fd: number | undefined;
   try { fd = openSync(held.entry(name), flags); } catch (error) { if (!isMissing(error)) throw error; }
   try {
@@ -447,7 +464,11 @@ function writeMeta(held: HeldStoreDirectory, sha256: string, meta: MediaArtifact
 }
 
 function overwriteAndUnlink(held: HeldStoreDirectory, name: string): boolean {
-  const file = openHeld(held, name, "r+");
+  return whileInPlace(held, () => overwriteAndUnlinkOnce(held, name));
+}
+
+function overwriteAndUnlinkOnce(held: HeldStoreDirectory, name: string): boolean {
+  const file = openHeldOnce(held, name, "r+");
   if (file === undefined) return false;
   const { fd, stats } = file, { size } = stats;
   try {
@@ -466,6 +487,16 @@ function overwriteAndUnlink(held: HeldStoreDirectory, name: string): boolean {
   return true;
 }
 
+/** The tenant folder `folder` of `root`, held; undefined when it is not there, unless it has to be. */
+function openFolder(root: HeldStoreDirectory, folder: string, required: boolean): HeldStoreDirectory | undefined {
+  return whileInPlace(root, () => {
+    let held: HeldStoreDirectory | undefined;
+    try { held = HeldStoreDirectory.openSync(`${root.entry(folder)}${path.sep}.`, null); } catch (error) { if (required || !isMissing(error)) throw error; } // `/.`: it may be a link to another volume
+    try { root.refuseOpenedElsewhereSync(folder, held?.identity); } catch (error) { held?.closeSync(); throw error; }
+    return held;
+  });
+}
+
 /** Whether the first readable record in the directory names another tenant (an empty directory names none). */
 function belongsToOtherTenant(held: HeldStoreDirectory, tenantKey: string): boolean {
   let entries;
@@ -474,7 +505,10 @@ function belongsToOtherTenant(held: HeldStoreDirectory, tenantKey: string): bool
     for (let entry = entries.readSync(); entry !== null; entry = entries.readSync()) {
       if (!entry.name.endsWith(META_SUFFIX)) continue;
       let owner: unknown;
-      try { owner = readMeta(held, entry.name)?.tenantKey; } catch { continue; } // a damaged record says nothing
+      try { owner = readMeta(held, entry.name)?.tenantKey; } catch (error) {
+        if (error instanceof StoreFileRefusedError) throw error;
+        continue; // a damaged record says nothing
+      }
       if (typeof owner === "string") return owner !== tenantKey;
     }
     return false;
@@ -524,15 +558,16 @@ export class FileSystemMediaVault implements MediaVault {
       root = HeldStoreDirectory.openSync(this.root, this.pin === undefined ? null : usePin(this.pin));
       const dir = root.entry(folder);
       const created = create && mkdirSync(dir, { recursive: true, mode: 0o700 }) !== undefined;
-      held = HeldStoreDirectory.openSync(`${dir}${path.sep}.`, null); // `/.`: a tenant folder may be a link to another volume
-      root.refuseOpenedElsewhereSync(folder, held.identity);
+      held = openFolder(root, folder, create);
+      if (held === undefined) return undefined;
       const known = created ? undefined : this.folders.get(tenant.tenantHash);
       held.refuseOtherThan(known);
-      if (!created && known === undefined && belongsToOtherTenant(held, tenant.tenantKey)) throw new StoreFileRefusedError("outside_store_root");
+      if (known === undefined && belongsToOtherTenant(held, tenant.tenantKey)) throw new StoreFileRefusedError("outside_store_root"); // also when it was just made
+      held.refuseMovedReadSync(); // the records just read are this folder's
       this.folders.set(tenant.tenantHash, held.identity);
       return work(held);
     } catch (error) {
-      if (!create && held === undefined && isMissing(error)) { root?.refuseOpenedElsewhereSync(folder, undefined); return undefined; }
+      if (!create && root === undefined && isMissing(error)) return undefined;
       throw root === undefined ? error : root.namedByPath(held === undefined ? error : held.namedByPath(error));
     } finally {
       held?.closeSync();

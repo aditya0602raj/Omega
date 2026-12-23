@@ -119,7 +119,7 @@ export class MemoryContentCache<T> implements ContentCache<T> {
  */
 export class JsonlContentCache<T> implements ContentCache<T> {
   private readonly entries = new Map<string, T>();
-  private readonly pending: string[] = [];
+  private pending: string[] = [];
 
   /** `pin`: the directory the cache was opened in; a line for the file is refused in any other one. */
   private constructor(private readonly file: string, private readonly pin: StoreDirectoryPin | undefined) {}
@@ -171,7 +171,7 @@ export class JsonlContentCache<T> implements ContentCache<T> {
     }
     const lines = this.pending.splice(0);
     try { await this.append(`${lines.join("\n")}\n`); } catch (error) {
-      this.pending.unshift(...lines); // not on disk: the next flush writes them
+      this.pending = lines.concat(this.pending); // not on disk: the next flush writes them
       throw error;
     }
   }
