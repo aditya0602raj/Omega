@@ -627,7 +627,7 @@ What the runtime should know about a tool's calls. Every field is optional, and 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `title` | `string` | No | — | A human-readable title for the tool. Descriptive; importers set it from the source. |
-| `readOnly` | `boolean` | No | — | The tool only reads. Read-only calls may run in parallel (see `toolConcurrency`), and a call to a tool without it counts as a change for `repeatPolicy`. |
+| `readOnly` | `boolean` | No | — | The tool only reads, and its calls are safe to run in parallel (see `toolConcurrency`); a read that shares state sets `metadata.executionOrder: "serial"` to run alone. A call to a tool without `readOnly` counts as a change for `repeatPolicy`. |
 | `destructive` | `boolean` | No | — | The tool changes or deletes something. Without an `approval` policy, a destructive tool needs approval. |
 | `idempotent` | `boolean` | No | — | Repeating a call with the same arguments has the same effect. A read is taken as idempotent unless this is `false`, which turns `repeatPolicy` off unless the input schema has an idempotency key (`idempotencyKeyArgument`), and keeps the tool out of default retries. |
 | `openWorld` | `boolean` | No | — | The tool reaches systems outside your control, such as the internet. Descriptive; importers set it. |
@@ -711,7 +711,7 @@ export async function main(toolConcurrency = 4) {
 ```
 
 <!-- annotations -->
-1. `readOnly: true` says a call changes nothing, so it may run at the same time as other read-only calls.
+1. `readOnly: true` says a call changes nothing and is safe to run beside the turn's other read-only calls, so it may run at the same time as them. Nothing else checks that it is safe; a read that depends on what ran before it is marked serial instead (3).
 2. No annotations: every call runs alone, in the order the model asked.
 3. `metadata.executionOrder: "serial"` makes a read-only call run alone anyway, here because reading a shared browser page depends on what ran before it.
 4. `toolConcurrency` is a run option of `runAgent` and `createOmega`: how many read-only calls may run at once.
@@ -735,7 +735,7 @@ The approval rule in the runtime and the MCP tool server reads `annotations`, `r
 
 <details><summary>Source</summary>
 
-A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:8739-8760`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:8762-8768`).
+A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:9127-9144`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:9146-9152`).
 
 </details>
 
