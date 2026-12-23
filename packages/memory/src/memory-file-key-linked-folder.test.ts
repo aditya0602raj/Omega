@@ -24,7 +24,7 @@ const hook = vi.hoisted(() => ({
   call: "",
   target: "",
   after: undefined as (() => void) | undefined,
-  noHardLinks: false,
+  noHardLinks: "",
 }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -48,13 +48,13 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     lstat: watched("lstat"),
     realpath: watched("realpath"),
     link: async (from: string, to: string) => {
-      if (hook.noHardLinks && hook.call === "link" && hook.after !== undefined) {
+      if (hook.noHardLinks !== "" && hook.call === "link" && hook.after !== undefined) {
         const { after } = hook;
         hook.after = undefined;
         after();
       }
-      if (hook.noHardLinks)
-        throw Object.assign(new Error("EPERM: operation not permitted, link"), { code: "EPERM" });
+      if (hook.noHardLinks !== "")
+        throw Object.assign(new Error(`${hook.noHardLinks}: link`), { code: hook.noHardLinks }); // Android answers EACCES
       return actual.link(from, to);
     },
   };
@@ -86,7 +86,7 @@ beforeEach(() => {
   symlinkSync(real, link);
 });
 afterEach(() => {
-  Object.assign(hook, { call: "", target: "", after: undefined, noHardLinks: false });
+  Object.assign(hook, { call: "", target: "", after: undefined, noHardLinks: "" });
   rmSync(dir, { recursive: true, force: true });
 });
 const store = (keyFile: string): InstanceType<typeof FileMemoryStore> =>
@@ -98,31 +98,31 @@ const after = (call: string, target: string, run: () => void): void => {
 describe.skipIf(process.platform === "win32")(
   "a new configured key in a folder that is a link",
   () => {
-    it.each([
-      [false, "with hard links"],
-      [true, "without hard links"],
-    ])("is made in the real folder, and the record is saved (%s: %s)", async (noHardLinks) => {
-      hook.noHardLinks = noHardLinks;
-      const saved = await store(path.join(link, "key")).put(note);
-      expect(readdirSync(real).sort()).toEqual(["key", "sub"]); // the key, and no temp file
-      expect(statSync(path.join(real, "key")).mode & 0o777).toBe(0o600);
-      expect((await store(path.join(link, "key")).get(saved.id))?.content).toBe("kept");
-      expect((await store(path.join(real, "key")).get(saved.id))?.content).toBe("kept");
-    });
+    it.each(["", "EPERM", "EACCES"])(
+      "is made in the real folder, and the record is saved (a hard link is refused with: %j)",
+      async (noHardLinks) => {
+        hook.noHardLinks = noHardLinks;
+        const saved = await store(path.join(link, "key")).put(note);
+        expect(readdirSync(real).sort()).toEqual(["key", "sub"]); // the key, and no temp file
+        expect(statSync(path.join(real, "key")).mode & 0o777).toBe(0o600);
+        expect((await store(path.join(link, "key")).get(saved.id))?.content).toBe("kept");
+        expect((await store(path.join(real, "key")).get(saved.id))?.content).toBe("kept");
+      },
+    );
 
-    it.each([
-      [false, "with hard links"],
-      [true, "without hard links"],
-    ])("is made behind a link to a link, and below a link (%s: %s)", async (noHardLinks) => {
-      hook.noHardLinks = noHardLinks;
-      symlinkSync(path.join(link, "sub"), path.join(dir, "second"));
-      await store(path.join(dir, "second", "key")).put(note);
-      expect(readdirSync(path.join(real, "sub"))).toEqual(["key"]);
-      await new FileMemoryStore(path.join(dir, "other.json"), {
-        encryption: { keyFile: path.join(link, "sub", "key2") },
-      }).put(note);
-      expect(readdirSync(path.join(real, "sub")).sort()).toEqual(["key", "key2"]);
-    });
+    it.each(["", "EPERM", "EACCES"])(
+      "is made behind a link to a link, and below a link (a hard link is refused with: %j)",
+      async (noHardLinks) => {
+        hook.noHardLinks = noHardLinks;
+        symlinkSync(path.join(link, "sub"), path.join(dir, "second"));
+        await store(path.join(dir, "second", "key")).put(note);
+        expect(readdirSync(path.join(real, "sub"))).toEqual(["key"]);
+        await new FileMemoryStore(path.join(dir, "other.json"), {
+          encryption: { keyFile: path.join(link, "sub", "key2") },
+        }).put(note);
+        expect(readdirSync(path.join(real, "sub")).sort()).toEqual(["key", "key2"]);
+      },
+    );
 
     it("does not replace a key that is there", async () => {
       const key = Buffer.alloc(32, 7).toString("base64");
@@ -176,12 +176,14 @@ describe.skipIf(process.platform === "win32")("a folder that changes while the k
   });
 
   it.each([
-    ["real", "a plain folder"],
-    ["link", "a folder that is a link"],
+    ["real", "EPERM"],
+    ["link", "EPERM"],
+    ["real", "EACCES"],
+    ["link", "EACCES"],
   ])(
-    "without hard links, the folder (%s: %s) exchanged for a link before the key is written under its lock: no key is made",
-    async (name) => {
-      hook.noHardLinks = true;
+    "without hard links, the folder (%s, %s) exchanged for a link before the key is written under its lock: no key is made",
+    async (name, code) => {
+      hook.noHardLinks = code;
       after("link", "", () => {
         renameSync(real, path.join(dir, "moved"));
         symlinkSync(elsewhere, real);

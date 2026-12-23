@@ -25,7 +25,8 @@ const at = vi.hoisted(() => ({
   sealedLook: undefined as (() => void) | undefined,
   /** Before a key is renamed into place. */
   rename: undefined as (() => Promise<void>) | undefined,
-  noHardLinks: false,
+  /** The code with which the disk refuses a hard link (Android answers EACCES); none when it makes them. */
+  noHardLinks: undefined as string | undefined,
 }));
 function once(step: "link" | "sealedLook"): void {
   const other = at[step];
@@ -43,7 +44,8 @@ vi.mock("node:fs/promises", async (original) => {
       await real.rename(from, to);
     },
     link: async (from: string, to: string) => {
-      if (at.noHardLinks) throw Object.assign(new Error("EPERM"), { code: "EPERM" });
+      if (at.noHardLinks !== undefined)
+        throw Object.assign(new Error(at.noHardLinks), { code: at.noHardLinks });
       await real.link(from, to);
       once("link");
     },
@@ -75,7 +77,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   at.link = at.sealedLook = at.rename = undefined;
-  at.noHardLinks = false;
+  at.noHardLinks = undefined;
   vi.unstubAllEnvs();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -238,11 +240,11 @@ describe("a configured key file", () => {
     });
   });
 });
-describe("on a disk without hard links", () => {
+describe.each(["EPERM", "EACCES"])("on a disk without hard links (%s)", (code) => {
   const shared = (name: string) =>
     new FileMemoryStore(join(dir, name), { encryption: { keyFile: key } });
   beforeEach(() => {
-    at.noHardLinks = true;
+    at.noHardLinks = code;
   });
   it("two memories with one key file, made at the same moment, get one key", async () => {
     let theirs: Promise<unknown> | undefined;
