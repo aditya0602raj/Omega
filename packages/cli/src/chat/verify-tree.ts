@@ -1195,9 +1195,9 @@ export function executeBoundedVerifyCommand(
       env: { ...process.env, CI: "1", GIT_TERMINAL_PROMPT: "0" }
     }); const ended = startCache()?.started(); // a check runs without a sandbox
     let output = "";
-    const append = (chunk: Buffer): void => {
+    const append = (chunk: string): void => {
       if (output.length < 4_096) {
-        output += chunk.toString("utf8").slice(0, 4_096 - output.length);
+        output += chunk.slice(0, 4_096 - output.length);
       }
     };
     const killTree = (): void => {
@@ -1225,8 +1225,8 @@ export function executeBoundedVerifyCommand(
         durationMs: Date.now() - started
       });
     }, timeoutMs);
-    child.stdout.on("data", append);
-    child.stderr.on("data", append);
+    child.stdout.setEncoding("utf8").on("data", append);
+    child.stderr.setEncoding("utf8").on("data", append);
     child.on("error", (err) => {
       finish({
         passed: false,

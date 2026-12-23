@@ -987,11 +987,11 @@ function commandOutputFirstLine(command: string, args: readonly string[], timeou
       child.kill("SIGTERM");
       finish(undefined);
     }, timeoutMs);
-    child.stdout?.on("data", (chunk: unknown) => {
-      output += String(chunk);
+    child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
+      output += chunk;
     });
-    child.stderr?.on("data", (chunk: unknown) => {
-      output += String(chunk);
+    child.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
+      output += chunk;
     });
     child.on("error", () => finish(undefined));
     child.on("close", (code) => {

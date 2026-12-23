@@ -403,6 +403,24 @@ describe("deep OMEGA-VERIFY-TREE (CLTH v5.2 Monotone Checkpoint Ascent + Rollbac
     expect(status).toMatchObject({ ok: "pass", bad: "fail", slow: "timeout" });
   });
 
+  it("keeps characters whole when the bytes of a check's output arrive one at a time", async () => {
+    const ws = makeTempDir("omega-vt-pieces-");
+    // stdout ends before stderr begins, so the text has one order.
+    writeFileSync(path.join(ws, "pieces.cjs"), `
+      const send = (stream, text, next) => {
+        const bytes = Buffer.from(text);
+        let i = 0;
+        const timer = setInterval(() => {
+          if (i < bytes.length) stream.write(bytes.subarray(i, ++i));
+          else { clearInterval(timer); next(); }
+        }, 5);
+      };
+      send(process.stdout, "Zürich 咖啡", () => setTimeout(() => send(process.stderr, " 🏢", () => { process.exitCode = 1; }), 100));
+    `);
+    const result = await executeBoundedVerifyCommand("node pieces.cjs", ws);
+    expect(result).toMatchObject({ passed: false, exitCode: 1, detail: "Zürich 咖啡 🏢" });
+  });
+
   it.skipIf(process.platform === "win32")("kills the processes a timed-out command started, not just its shell", async () => {
     const ws = makeTempDir("omega-vt-timeout-group-");
     const pidFile = path.join(ws, "child.pid");
