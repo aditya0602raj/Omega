@@ -25304,6 +25304,9 @@ export function createOpenAIEmbedder(options?: OpenAIEmbedderOptions): BatchMemo
 export function createOsStateSources(deps: OsStateSourceDeps): Readonly<Record<HarnessOsPlaneName, HarnessOsStateSource>>;
 
 // @public
+export function createOutputEstimate(): OutputEstimate;
+
+// @public
 export function createPagerDutyTools(options: PagerDutyToolsOptions): ToolDefinition[];
 
 // @public
@@ -25889,7 +25892,7 @@ export function createSocietyRateGovernor(options: {
 export function createSocietyReceiptCarryLedger(prior?: unknown): SocietyReceiptCarryLedger;
 
 // @public
-export function createSocietyRunLimiter(size: number): SocietyRunLimiter;
+export function createSocietyRunLimiter(size: number, options?: SocietyRunLimiterOptions): SocietyRunLimiter;
 
 // @public
 export function createSocietyScheduler(input: SocietySchedulerInput): SocietyScheduler;
@@ -25919,6 +25922,12 @@ export function createSpendBudgetedModelProvider(provider: ModelProvider, ledger
 
 // @public
 export function createSpendBudgetLedger(options: OmegaSpendBudgetLedgerOptions): OmegaSpendBudgetLedger;
+
+// @public
+export function createSpendQueue(): SpendQueue;
+
+// @public
+export function createSpendScale(): SpendScale;
 
 // @public
 export function createSpreadsheetSwarm(options: SpreadsheetSwarmOptions): SpreadsheetSwarm;
@@ -33914,6 +33923,9 @@ export type ExpandResult = {
 
 // @public
 export function expectedAttestationSignature(secret: string, hash: string): string;
+
+// @public
+export function expectedInputTokens(request: Pick<ModelRequest, "messages" | "tools">): number;
 
 // @public (undocumented)
 export function expectedOmegaSdkClientPath(language: OmegaSdkCodegenLanguage): string;
@@ -43150,6 +43162,9 @@ export function isSimulationScenarioRecord(value: unknown): value is SimulationS
 
 // @internal
 export function isSkillArtifactContentCovered(artifact: OmegaSkillArtifact): boolean;
+
+// @public
+export function isSocietyPlanningCall(request: Pick<ModelRequest, "agent">): boolean;
 
 // @public
 export function isSocietySchedulerError(value: unknown): value is SocietySchedulerError;
@@ -72562,6 +72577,13 @@ export interface OutcomeProbe {
 export const OUTPUT_TRUNCATION_ENV = "OMEGA_OUTPUT_TRUNCATION_BYTES";
 
 // @public
+export interface OutputEstimate {
+    readonly expected: (max?: number) => number;
+    // (undocumented)
+    readonly finished: (outputTokens: number | undefined) => void;
+}
+
+// @public
 export interface OutputParser<T> {
     formatInstructions(): string;
     parse(text: string): T;
@@ -92917,9 +92939,14 @@ export type SocietyRosterMemberStatus = "starting" | "active" | "paused";
 // @public
 export interface SocietyRunLimiter {
     readonly active: () => number;
-    readonly run: <T>(work: () => Promise<T>, signal?: AbortSignal, blockReason?: () => string | undefined) => Promise<T>;
+    readonly run: <T>(work: () => Promise<T>, signal?: AbortSignal, blockReason?: () => string | undefined, startsTeam?: boolean) => Promise<T>;
     readonly size: number;
     readonly waiting: () => number;
+}
+
+// @public
+export interface SocietyRunLimiterOptions {
+    readonly startedTeamsFirst?: boolean;
 }
 
 // @public
@@ -94628,6 +94655,46 @@ export function spendBudgetDecisionToJson(decision: OmegaSpendBudgetDecision): R
 
 // @public
 export function spendBudgetLedgerForProvider(provider: ModelProvider): OmegaSpendBudgetLedger | undefined;
+
+// @public
+export interface SpendHold {
+    // (undocumented)
+    readonly amount: number;
+    // (undocumented)
+    readonly of: SpendLimit;
+    readonly waits?: false;
+}
+
+// @public
+export interface SpendLimit {
+    // (undocumented)
+    readonly limit: number;
+    // (undocumented)
+    readonly spent: () => number;
+}
+
+// @public
+export interface SpendQueue {
+    readonly held: (limit: SpendLimit) => number;
+    readonly start: (step: SpendStep) => (() => void) | Promise<() => void>;
+    readonly waiting: () => number;
+}
+
+// @public
+export interface SpendScale {
+    readonly finished: (expected: number, cost: number) => void;
+    readonly scaled: (amount: number) => number;
+}
+
+// @public
+export interface SpendStep {
+    // (undocumented)
+    readonly holds: readonly SpendHold[];
+    readonly plans?: boolean;
+    readonly refusal: () => unknown;
+    // (undocumented)
+    readonly signal?: AbortSignal | undefined;
+}
 
 // @public
 export function spillCommandOutput(sandbox: Sandbox, output: string, options: SpillCommandOutputOptions): Promise<SpilledCommandOutput>;

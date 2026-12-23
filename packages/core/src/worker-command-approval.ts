@@ -237,7 +237,7 @@ function isDeploymentChange(command: string, depth = 0, found?: LineFindings): b
 }
 
 function readsAsDeployment(command: string, depth: number, found?: LineFindings): boolean {
-  const { commands, anomalies } = omegaShellCommandWordDetails(command);
+  const { commands, inputs, anomalies } = omegaShellCommandWordDetails(command);
   // `eval` reads its words again as a new line: `eval omega '{deploy,}' --yes`. A word may be a script another program
   // runs (`ssh host '…'`, `bash -c '…'`), and the shell that runs it removes its quotes and expands its braces, globs and
   // variables: `ssh host 'omega dep""loy --yes'`, `ssh host '{omega,deploy}'`, `ssh host 'omega${IFS}deploy'`. Such a
@@ -256,8 +256,11 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
   };
   const fed = new Set<string>();
   for (const [, name, value] of command.matchAll(PLAIN_DEFAULT)) assign(name!, value!);
-  for (const { texts, literals, assignments } of commands) {
-    for (const text of [...assignments, ...texts]) {
+  for (const [at, { texts, literals, assignments }] of commands.entries()) {
+    // `command export a=b` is read with its wrapper and without: one setting.
+    const before = literals[0] !== undefined && SHELL_DECLARATIONS.has(literals[0]) ? commands[at - 1]?.texts ?? [] : [];
+    if (before.length > texts.length && texts.every((text, index) => text === before[before.length - texts.length + index])) continue;
+    for (const text of literals[0] === "eval" ? assignments : [...assignments, ...texts]) {
       const match = ASSIGNMENT.exec(text);
       if (match === null) continue;
       const value = text.slice(match[0].length);
@@ -272,6 +275,13 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
       const name = /^[A-Za-z_][A-Za-z0-9_]*/.exec(target)?.[0];
       if (name !== undefined) assign(name, name === target && rest.length === 1 && !/[%\\]/.test(rest[0]!) ? rest[0]! : "$");
     }
+    // `eval 'c=omega'` sets c in this shell.
+    if (literals[0] === "eval") for (const inner of omegaShellCommandWordDetails(texts.slice(1).join(" ")).commands) {
+      for (const text of [...inner.assignments, ...inner.texts]) {
+        const set = ASSIGNMENT.exec(text);
+        if (set !== null) assign(set[1]!, set[2] !== undefined || set[3] === "+" ? "$" : text.slice(set[0].length));
+      }
+    }
     if (INPUT_SETTERS.has(literals[0] ?? "")) for (const word of literals.slice(1)) if (word !== undefined && NAME.test(word)) fed.add(word);
   }
   // A new IFS splits every unquoted expansion where the line says (`IFS=:; c=omega:deploy; $c`); an empty one splits none.
@@ -279,9 +289,9 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
     || fed.has("IFS") || (assigned.get("IFS") ?? []).some((value) => value !== "");
   // A whole word `$NAME` (or `"$NAME"`) of a variable the line sets once, to plain text, reads as that text, unless
   // unquoted text that splits or vanishes: `E=vi; F=a.md; $E $F` is `vi a.md`. A loop's variable has a value per word.
-  const resolve = (text: string, splits: boolean): string | undefined => {
+  const resolve = (text: string, splits: boolean, isHidden = hidden): string | undefined => {
     const name = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(text)?.[1];
-    const values = name === undefined || hidden || fed.has(name) ? undefined : assigned.get(name);
+    const values = name === undefined || isHidden || fed.has(name) ? undefined : assigned.get(name);
     const value = values?.length === 1 ? values[0]! : "$";
     return /[$`*?[{]/.test(value) || (splits && !/^\S+$/.test(value)) ? undefined : value;
   };
@@ -314,6 +324,11 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
     }
     return plain;
   };
+  /** Each plain value the line shows for a variable, whatever else may set it. */
+  const shownValues = (name: string): string[] => (assigned.get(name) ?? []).flatMap((value) => {
+    const whole = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(value)?.[1];
+    return whole !== undefined ? plainValues(whole) ?? [] : /[$`]/.test(value) ? [] : [value];
+  });
   // The words a command runs for each value its variables may hold, when every word it does not spell is text and
   // `${NAME}` reads of plain values; an unquoted read splits on whitespace (`FLAGS='-v -x'; pytest $FLAGS`).
   const spelled = ({ texts, literals, splits }: OmegaShellCommandWordDetails): string[][] | undefined => {
@@ -339,22 +354,30 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
       return splits[index] === true ? value.split(/\s+/).filter((word) => word !== "") : [value];
     }));
   };
+  const readsLine = (text: string): boolean => reads(text).some((name) => assigned.has(name));
+  if (setsNamesItUses(command, commands, readsLine, (name) => assigned.get(name)?.some((value) => /[=`]|\$\(/.test(value)) === true, resolve)) return true;
+  const renames = found?.renames;
+  const launches = (word: string | undefined, runtime: boolean): boolean => isOmegaLauncher(word, runtime) || (word !== undefined && renames?.launchers.has(word) === true);
+  const deploys = (word: string | undefined): boolean => word?.toLowerCase() === "deploy" || (word !== undefined && renames?.words.has(word) === true);
   let exemptSeen = false;
   for (const lexed of commands) {
-    const literals = lexed.literals.map((literal, index) => literal ?? resolve(lexed.texts[index]!, lexed.splits[index] === true));
+    // What a text program prints can become a command too, so its words read as the values the line shows, declared or not.
+    const prints = hidden && TEXT_PROGRAMS.has(lexed.literals[0] ?? "");
+    const literals = lexed.literals.map((literal, index) => literal ?? resolve(lexed.texts[index]!, lexed.splits[index] === true, prints ? false : hidden));
     const words = { ...lexed, literals };
+    if (found !== undefined && noteRenames(words, found.renames, renameReader(readsLine))) found.programSearch = true;
     const { texts, splits } = words;
     let spells: boolean | undefined; // a guess about unknown words holds unless the command's words, spelled out, show no deploy
-    const spellsDeploy = (): boolean => spells ??= spelled(lexed)?.every((argv) => !isDeploymentChange(formatOmegaShellArgv(argv), depth + 1)) !== true;
+    const spellsDeploy = (): boolean => spells ??= spelled(lexed)?.every((argv) => !isDeploymentChange(formatOmegaShellArgv(argv), depth + 1, found)) !== true;
     const program = literals[0] === undefined ? "" : baseName(literals[0]);
-    const runs = !TEXT_PROGRAMS.has(program) || givesNewMeaning(program, command); if (found !== undefined && movesProgramSearch(words, command, assigned)) found.programSearch = true;
+    const runs = !TEXT_PROGRAMS.has(program) || givesNewMeaning(program, command) || launches(literals[0], false) || renames?.any === true; if (found !== undefined && movesProgramSearch(words, command, assigned)) found.programSearch = true;
     const firstRuntime = literals.findIndex((word) => word !== undefined && RUNTIMES.has(baseName(word)));
     // `export PATH=$PATH:./bin` runs none of its words, unless the line gives `export` another meaning or sets PATH in another place too.
     const exported = (index: number): boolean => literals[0] === "export" && index > 0 && regExpTest(APPENDS_TO_PATH, texts[index]!) && !REDEFINES.test(command) && !regExpTest(SETS_PATH_OTHERWISE, command);
     for (let i = 0; i < literals.length; i += 1) {
       const runtime = firstRuntime >= 0 && firstRuntime < i;
       // Only a word that may name the launcher has a subcommand.
-      if (literals[i] === undefined ? !runs || exported(i) || !mayBeLauncher(texts[i]!, runtime) : !isOmegaLauncher(literals[i], runtime)) continue;
+      if (literals[i] === undefined ? !runs || exported(i) || !mayBeLauncher(texts[i]!, runtime) : !launches(literals[i], runtime) && !(i === 0 && renames?.any === true) && renames?.unknown.has(literals[i]!) !== true) continue;
       spendShellReading(literals.length - i); // each launcher word reads the rest of its command
       for (const sub of subcommandIndexes(literals, i)) {
         const unknownSub = runs && sub < literals.length && literals[sub] === undefined && mayBeSubcommand(words, sub);
@@ -365,13 +388,14 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
         // The environment's own values alone stay text: `${EDITOR:-vi} "$f"`.
         if (literals[i] === undefined) {
           const glob = (index: number): boolean => literals[index] === undefined && !/[$`]|<\(/.test(texts[index] ?? "$");
-          if (literals[sub]?.toLowerCase() === "deploy") return true;
+          if (deploys(literals[sub])) return true;
+          if (INPUT_RUNNERS.has(program) && filledIn(texts[i]!, shownValues).some((filled) => isOmegaLauncher(filled, runtime))) return true;
           if (((splits[i] === true && splitsLine(texts[i]!))
             || (unknownSub && (glob(i) || glob(sub) || fromLine(texts[i]) || fromLine(texts[sub])))) && spellsDeploy()) return true;
           continue;
         }
-        if (unknownSub || INPUT_RUNNERS.has(program)) return true;
-        if (literals[sub]?.toLowerCase() !== "deploy") continue;
+        if ((unknownSub || INPUT_RUNNERS.has(program)) && (launches(literals[i], runtime) || renames?.any === true)) return true;
+        if (!deploys(literals[sub])) continue;
         const rest = literals.slice(sub + 1);
         // Help is read from known words only: an unknown one may be `import` (`i{m..m}port`, `imp?rt`).
         const help = rest.every((word) => word !== undefined) && rest[0] !== "import" && rest.some((word) => word === "--help" || word === "-h");
@@ -384,7 +408,11 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
     }
     if (literals[0] === "eval" && script(texts.slice(1).join(" "))) return true;
     if (texts.some((text) => spellsDeploymentChange(text) || script(text))) return true;
+    // A script put together from values the line shows: `n=omega; d=deploy; sh -c "$n $d"`.
+    const scripts = TEXT_PROGRAMS.has(program) && texts.length > 2 ? [...texts, texts.slice(1).join(" ")] : texts; // what it prints is one text
+    if (assigned.size > 0 && scripts.some((text, index) => lexed.literals[index] === undefined && filledIn(text, shownValues).some((filled) => script(filled)))) return true;
   }
+  if (assigned.size > 0 && inputs.some((text) => filledIn(text, shownValues).some((filled) => script(filled)))) return true;
   if (!spellsDeploymentChange(command)) return false;
   // On a plain line every `omega deploy` in the text is one of the commands read above.
   return !(exemptSeen && !anomalies && !/[`$]|[<>]\(|<</.test(command));
@@ -505,8 +533,8 @@ export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAs
   const command = stripQuotedDataHeredocBodies(rawCommand);
   const factors: string[] = [];
   let level: OmegaCommandRiskLevel = "low";
-  const found: LineFindings = { programSearch: false }, deployment = withinOwnShellReadBudget(new ShellReadBudget(command.length),
-    () => isDeploymentChange(command, 0, found) ? "deployment_change" : undefined, () => TOO_LARGE_TO_GRADE);
+  const found: LineFindings = { programSearch: false, renames: { launchers: new Set(), unknown: new Set(), words: new Set(), any: false } }, deployment = withinOwnShellReadBudget(new ShellReadBudget(command.length),
+    () => isDeploymentWithRenames(command, found) ? "deployment_change" : undefined, () => TOO_LARGE_TO_GRADE);
   const movesSearch = found.programSearch && ratesStartedNames(); if (deployment !== undefined || movesSearch) {
     factors.push(...(deployment !== undefined ? [deployment] : []), ...(movesSearch ? ["env_command_injection"] : []));
     level = "high"; // a line not read to its end, or one that decides where programs are found, is asked about, never rated low
@@ -1136,6 +1164,7 @@ function globMatches(glob: string, text: string): boolean {
 }
 // The readers of a line's raw text; at the end so that no line above moves (the docs cite this file by line number).
 import { ratesStartedNames } from "./confined-line.js";
+import { SHELL_DECLARATIONS, declarationWord, evalSets, noteRenames, setsUnseenNames, substitutesOnlyFiles, type ShellRenameReader, type ShellRenames } from "./shell-line-meanings.js";
 import { replaceInnermostExtglobs, spellsDeploymentChange } from "./shell-pattern-readers.js";
 
 /** Every character of a glob but `*` stands for one of the word's, so a glob with more of them than each word has matches none. */
@@ -1148,6 +1177,70 @@ function globLongerThanAll(text: string, words: readonly string[]): boolean {
 interface LineFindings {
   /** The line may put a folder in front of the ones programs are looked up in, so a known name may run another program. */
   programSearch: boolean;
+  /** The names the line gives to other programs: a line that has some is read again with them. */
+  readonly renames: ShellRenames;
+}
+
+/** A name for a value only the environment holds stays that value: `alias t="$TOOL"; t run` is `$TOOL run`. */
+function renameReader(readsLine: (text: string) => boolean): ShellRenameReader {
+  return {
+    mayLaunch: (text, literal) => literal === undefined ? mayBeLauncher(text, false) && readsLine(text) : isOmegaLauncher(literal, false),
+    isUnknown: (text, literal) => literal === undefined && mayBeLauncher(text, false),
+    mayBeWord: (text, literal) => literal === undefined ? mayBecome(text, ["deploy"]) && readsLine(text) : literal.toLowerCase() === "deploy"
+  };
+}
+
+/** {@link isDeploymentChange}, read again while the line gives further names to other programs: a use may come first (a loop). */
+function isDeploymentWithRenames(command: string, found: LineFindings): boolean {
+  const { renames } = found;
+  const known = (): number => renames.launchers.size + renames.unknown.size + renames.words.size + (renames.any ? 1 : 0);
+  for (let before = -1; before !== known();) {
+    before = known();
+    if (isDeploymentChange(command, 0, found)) return true;
+    if (before === 0 && known() === 0) return false;
+  }
+  return false;
+}
+
+/** A word's text with each variable of the line as each plain value the line shows for it, or none when one has none. */
+function filledIn(text: string, shownValues: (name: string) => string[]): string[] {
+  const names = new Set([...text.matchAll(PLAIN_READ)].map((read) => read[1]!));
+  if (names.size === 0) return [];
+  let filled = [text];
+  for (const name of names) {
+    const values = [...new Set(shownValues(name))];
+    if (values.length === 0 || filled.length * values.length > 64) return [];
+    spendShellReading(filled.length * values.length * text.length);
+    filled = filled.flatMap((one) => values.map((value) => one.replaceAll(`\${${name}}`, () => value)));
+  }
+  return filled;
+}
+
+/** More programs that run none of their words, beside {@link TEXT_PROGRAMS}. */
+const RUNS_NO_WORDS = new Set(["test", "[", "[[", "true", "false", "pwd", "date", "whoami", "hostname", "basename", "dirname", "realpath", "tr", "cut", "sort", "uniq"]);
+
+/**
+ * Whether the line sets variables under names it holds but does not show (`KV='a=x b=y'; export $KV`), and a variable is
+ * read where a program may run it. A name that only a file holds is the environment's (`export $(cat .env)`).
+ */
+function setsNamesItUses(
+  command: string, commands: readonly OmegaShellCommandWordDetails[], readsLine: (text: string) => boolean, setsMore: (name: string) => boolean,
+  resolve: (text: string, splits: boolean) => string | undefined
+): boolean {
+  // The program may be a variable's value (`e=export; $e a=$b`, `command $e a=$b`): the first word still written as an expansion.
+  const read = commands.map((words) => {
+    const at = words.literals[0] === undefined ? 0 : /^(?:command|builtin)$/.test(words.literals[0]) && words.literals[1] === undefined ? 1 : -1;
+    const program = at < 0 || at >= words.texts.length ? undefined : resolve(words.texts[at]!, words.splits[at] === true);
+    return { ...words, written: words.literals, literals: program === undefined ? words.literals : [...words.literals.slice(0, at), program, ...words.literals.slice(at + 1)] };
+  });
+  let onlyFiles: boolean | undefined;
+  const spelled = (text: string): boolean => readsLine(text) || /\$\{[!#]?\w+[^\w}]/.test(text)
+    || (/\$\{[0-9@*]/.test(text) && /\(\s*\)|\b(?:function|set)\b/.test(command))
+    || (/\$\(…\)|`/.test(text) && !(onlyFiles ??= substitutesOnlyFiles(command)));
+  if (!read.some((words) => setsUnseenNames(words, spelled) || evalSets(words, readsLine, setsMore))) return false;
+  const others = read.filter((words) => { const { texts, literals } = words; return texts.length > 0 && declarationWord(literals) < 0 && !evalSets(words, readsLine, setsMore); });
+  return others.some(({ literals }) => literals[0] === undefined || !(TEXT_PROGRAMS.has(baseName(literals[0])) || RUNS_NO_WORDS.has(literals[0])))
+    && (command.includes("<<") || others.some(({ texts, written }) => texts.some((text, index) => written[index] === undefined && text.includes("$"))));
 }
 
 /** The builtins that set the variables they name. They run none of their words unless the line gives the name a new meaning. */

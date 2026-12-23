@@ -375,7 +375,7 @@ function retainedMemberOutputs(evidence: ElasticExecutionEvidence): MemberResult
       subtask: `round ${round}, ${result.unit.id}: ${result.unit.subtask}` } }));
 }
 
-export async function runElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> { return withSocietyModelRetry(() => runRetriedElasticSocietyChatTurn(input)); } async function runRetriedElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> {
+export async function runElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> { return withSocietyModelRetry(() => runRetriedElasticSocietyChatTurn(input), input.spend?.limited); } async function runRetriedElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> {
   const timeLimitMs = input.deadlineMs ?? resolveSocietyTurnMaxWallClockMs(); const bound = createElasticExecutionBound(input.signal, timeLimitMs ?? PLANNING_MS);
   // One ledger for every call of the turn: decomposer, members (provider or memberRunner), joiner, session budget.
   const provider = createSocietyUsageLedger(input.spend !== undefined ? { session: input.spend } : {}).provider(input.provider);
@@ -425,7 +425,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   // absent a caller value, the shared env-aware default applies.
   const setWidth = resolveSocietyFanOutConcurrency(process.env), widthIsSet = input.maxConcurrent !== undefined || (process.env[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV] ?? "").trim() !== "";
   const maxConcurrent = Math.max(1, Math.min(input.maxConcurrent ?? (widthIsSet ? setWidth : OMEGA_FAN_OUT_MAX_CONCURRENCY), maxMembers));
-  const width = widthIsSet ? undefined : createGrowingWidth(setWidth, input.spend?.limited === true ? Math.min(setWidth, maxConcurrent) : maxConcurrent);
+  const width = widthIsSet ? undefined : createGrowingWidth(setWidth, maxConcurrent);
   const startWidth = Math.min(setWidth, maxConcurrent), roundFailure = { text: "", count: 0, forbidden: 0 }; let replanUntil: number | undefined, tryAgainUntil: number | undefined, longestMemberMs = 0; // members refused with no other finished; when a plan stops being made again
   let priorKnowledge: string | undefined;
   if (input.brain !== undefined) priorKnowledge = formatRecall(await bound.run(() => input.brain!.recall({ text: input.text })));
@@ -642,7 +642,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
     joined = societyWorkingNotesFinalAnswer();
     deliverable = false;
   }
-  if (planSubstituted) joined = `${joined}\n\n${SOCIETY_ELASTIC_WHOLE_TASK_NOTE}`; if (deliverable && uncovered !== undefined) { deliverable = false; joined = `${joined}\n\n_Partial result: ${uncovered}._`; } // the finished work, never as a success
+  if (planSubstituted) joined = `${joined}\n\n${SOCIETY_ELASTIC_WHOLE_TASK_NOTE}`; const partsMissing = deliverable && uncovered !== undefined; if (partsMissing) { deliverable = false; joined = `${joined}\n\n_Partial result: ${uncovered}._`; } // the finished work, never as a success
   emit({ kind: "final", text: joined });
   // Lead ruling 213 (b), as on the fixed society: an accepted round that ran the core engine's own whole-task unit
   // (the decomposer returned no units, planSubstituted) is never offered to the brain, so no insight, soft prior or
@@ -685,7 +685,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
     joined += `\n\n_Partial result: ${bound.signal.reason instanceof Error ? bound.signal.reason.message : "elastic society stopped"}._`;
     emit({ kind: "final", text: joined });
   }
-  return { text: joined, tree, usage: provider.totals(), members: provider.ledger.participants(), deliverable, ...(unfinished.length > 0 ? { unfinished } : {}), ...(stoppedEarly && spendStop !== undefined ? { spendStop } : {}), candidateReconciliation: societyCandidateReconciliation({
+  return { text: joined, tree, usage: provider.totals(), members: provider.ledger.participants(), deliverable, ...(partsMissing && bound.reason() === undefined ? { partsMissing: uncovered! } : {}), ...(unfinished.length > 0 ? { unfinished } : {}), ...(stoppedEarly && spendStop !== undefined ? { spendStop } : {}), candidateReconciliation: societyCandidateReconciliation({
     workers: usableLaneOutputs.map((lane) => ({ unitId: lane.unit.id, output: lane.output })),
     synthesized: joined,
   }), ...(planSubstituted ? { planSubstituted: true as const } : {}), ...(input.splitByParts === true ? { elasticPlan: { members: lastUnits.length, maxMembers, parts: lastUnits.flatMap((u) => partsOfElasticUnit(u).map((part) => cutForDisplay(part, 160))), ...(planNote.why !== undefined ? { why: planNote.why } : {}) } } : {}),

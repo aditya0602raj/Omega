@@ -1,4 +1,4 @@
-import { runAsSessionSpend } from "./turn-cost.js";
+import { childCostFromNow, runAsSessionSpend } from "./turn-cost.js";
 import { emptyTurnOutcomes } from "./turn-outcomes.js";
 import { randomUUID } from "node:crypto"; import { fencedJsonString } from "@omega/memory";
 import { ownField } from "../own-fields.js";
@@ -579,6 +579,7 @@ export function createChatSlashComposition(
       if (input.chatVendor === undefined && !onBuiltInBedrock()) {
         return { ok: false, reason: "This chat process was not started with a Connect backend." };
       }
+      await dropRefusedEnvKeys(io.env ?? process.env);
       const switched = permittedBackend(input.chatVendor === undefined ? await resolveTypedBedrockModel({ model: target, io, config: input.config, args: input.cfgArgs }) : await resolveConnectBackend({
         vendor: input.chatVendor,
         model: target,
@@ -1928,6 +1929,12 @@ export function createChatSlashComposition(
         // --json), never a thrown error: nothing was folded, and the caller is told why.
         let summaryUsage: ModelUsage | undefined;
         let summaryModel: string | undefined;
+        const summaryCostUsd = childCostFromNow(input.sessionCost, "compaction");
+        /** The summary's usage with the price that `/cost` counts for it. */
+        const billedSummaryUsage = (usage: ModelUsage): ModelUsage => {
+          const costUsd = summaryCostUsd();
+          return costUsd === undefined ? usage : { ...usage, costUsd };
+        };
         let fastModelSkipped: ChatCompactReceipt["runtime"]["fastModelSkipped"];
         const foldedNothing = (status: "cancelled" | "refused", reason: string) => buildCompactReceipt({
           args: compactArgs,
@@ -1940,7 +1947,7 @@ export function createChatSlashComposition(
           model: input.getModel(),
           providerId: liveRouteProvider(),
           totalMessages: snapshot.length,
-          ...(summaryUsage !== undefined ? { summaryUsage } : {}),
+          ...(summaryUsage !== undefined ? { summaryUsage: billedSummaryUsage(summaryUsage) } : {}),
           ...(summaryModel !== undefined ? { summaryModel } : {}),
           ...(fastModelSkipped !== undefined ? { fastModelSkipped } : {})
         });
@@ -2150,7 +2157,7 @@ export function createChatSlashComposition(
           totalMessages: snapshot.length,
           transcriptMessages: messagesAfter,
           boundary: { type: "context.compacted", estTokensBefore, estTokensAfter },
-          ...(summaryUsage !== undefined ? { summaryUsage } : {}),
+          ...(summaryUsage !== undefined ? { summaryUsage: billedSummaryUsage(summaryUsage) } : {}),
           ...(summaryModel !== undefined ? { summaryModel } : {}),
           ...(fastModelSkipped !== undefined ? { fastModelSkipped } : {}),
           summary
@@ -2899,3 +2906,4 @@ function isCompactionStop(error: unknown, signal: AbortSignal | undefined): bool
 import { isBuiltInBedrockProvider } from "./bedrock-backend.js";
 import { resolveTypedBedrockModel } from "./bedrock-model-switch.js";
 import { saveSwitchedModel } from "./model-switch-save.js";
+import { dropRefusedEnvKeys } from "./unnamed-model.js";

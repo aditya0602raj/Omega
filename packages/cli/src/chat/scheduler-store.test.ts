@@ -187,6 +187,21 @@ describe("several chats on one stored schedule", () => {
     ]);
   });
 
+  it("a drain that may not run a task keeps the reason why it did not run", async () => {
+    const store = new FileScheduledTaskStore(file);
+    const waiting = { ...sample, trigger: { kind: "every", intervalMs: 1_000, nextAt: now } } as const;
+    store.save([
+      { ...waiting, id: "refused", notRun: "other-tree" },
+      { ...waiting, id: "runs", notRun: "other-tree" }
+    ]);
+    const fire = (): void => {};
+    await drainDueScheduledTaskStore({ store, now, admit: (task) => task.id === "runs", fire });
+    const [refused, runs] = store.load();
+    expect(refused).toMatchObject({ id: "refused", notRun: "other-tree", fireCount: 1 });
+    expect(runs).toMatchObject({ id: "runs", fireCount: 1 });
+    expect(runs!.notRun).toBeUndefined();
+  });
+
   /** A window whose next writes fail, as with a full disk, until the returned switch is off. */
   const windowThatCannotWrite = (name: string, deps: Partial<SchedulerServiceDeps> = {}) => {
     const store = new FileScheduledTaskStore(file);

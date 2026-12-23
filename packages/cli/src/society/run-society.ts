@@ -101,7 +101,7 @@ export interface SocietyRunOptions {
   /** Outer cancellation (TUI Esc/Ctrl-C). Forwarded to `runSocietyTree`, which propagates it into every
    *  society node and member execution — the whole run aborts, not just the outer turn. */
   readonly signal?: AbortSignal;
-  readonly getWorkBlockReason?: RunSocietyTreeOptions["getWorkBlockReason"];
+  readonly getWorkBlockReason?: RunSocietyTreeOptions["getWorkBlockReason"]; /** The run has a budget: a team that has begun its work gets its turns before a new one, so the money ends in finished parts. */ readonly startedTeamsFirst?: boolean;
   /** Host-side controls for pause, hold, stop and steer on the active tree. */
   readonly control?: RunSocietyTreeOptions["control"];
   /** Canonical replayable stream, before the legacy SocietyEvent translation. */
@@ -510,7 +510,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     && root.terminatedBy === undefined && result.rootResult.terminationReason === "failed"
     && !verifyFailedNodeIds.has(result.rootNode.id)
     && (root.subtaskExecution ?? []).length > 0 && (root.subtaskExecution ?? []).every((lane) => lane.state === "done");
-  const substitutedButFinished = fallbackFinished && failedTeams === undefined, stopReason = (fallbackFinished ? failedTeams : undefined) ?? societyPlanFailureReason(result.rootResult, rootPlanFailure, failedTeams) ?? result.rootResult.terminationReason;
+  const substitutedButFinished = fallbackFinished && failedTeams === undefined, finishedWithoutPlan = !substitutedButFinished && teamFinishedOnFallbackLanes(result.rootResult, result.rootNode.id, verifyFailedNodeIds, true), stopReason = (fallbackFinished ? failedTeams : undefined) ?? societyPlanFailureReason(result.rootResult, rootPlanFailure, failedTeams) ?? result.rootResult.terminationReason;
   out({ kind: "rollup", nodeId: result.rootNode.id, summary: result.rootResult.succeeded ? "assembled" : substitutedButFinished ? "assembled from the fallback lanes" : stopReason });
   out({ kind: "final", text: finalText });
 
@@ -523,7 +523,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     // reply can say so instead of silently returning a partial (or nothing).
     ...(result.rootResult.succeeded || substitutedButFinished
       ? {}
-      : { stoppedEarly: stopReason ?? "the society stopped before completing", ...unfinishedOf(planLog, result.rootResult) }),
+      : { stoppedEarly: stopReason ?? "the society stopped before completing", ...(finishedWithoutPlan ? { finishedWithoutPlan: true as const } : {}), ...unfinishedOf(planLog, result.rootResult) }),
     ...(planSubstituted ? { planSubstituted: true as const, ...(treeChainWithoutReason(result.rootResult) ? { chainWithoutReason: true as const } : {}) } : {}),
     ...(result.mesh !== undefined ? { mesh: result.mesh } : {})
   };
@@ -559,14 +559,15 @@ function clipLine(text: string, max: number): string {
  * planner returned no usable plan, nothing stopped or escalated it, no verifyNode check of it failed, every lane is done,
  * and each of its own delegated teams that failed is covered or finished the same way. The tree calls such a team failed
  * only because a run on fallback lanes never completes; its work is in the answer, whose note says that no plan ran.
+ * With `planningMayFail`, a team whose planning call failed counts as well.
  */
-function teamFinishedOnFallbackLanes(team: NodeResult | undefined, nodeId: string, verifyFailed: ReadonlySet<string>): boolean {
+function teamFinishedOnFallbackLanes(team: NodeResult | undefined, nodeId: string, verifyFailed: ReadonlySet<string>, planningMayFail = false): boolean {
   if (team === undefined) return false;
   const run = team.runResult, lanes = run.subtaskExecution ?? [];
-  return !team.succeeded && run.planSubstituted === true && plannerCallFailure(run) === undefined && run.terminatedBy === undefined && team.terminationReason === "failed"
+  return !team.succeeded && run.planSubstituted === true && (planningMayFail || plannerCallFailure(run) === undefined) && run.terminatedBy === undefined && team.terminationReason === "failed"
     && !verifyFailed.has(nodeId) && lanes.length > 0 && lanes.every((lane) => lane.state === "done")
     && team.failedChildren.every((child) => child.coveredBy !== undefined
-      || teamFinishedOnFallbackLanes(team.subResults.get(child.nodeId), child.nodeId, verifyFailed));
+      || teamFinishedOnFallbackLanes(team.subResults.get(child.nodeId), child.nodeId, verifyFailed, planningMayFail));
 }
 
 /** `requireChainReason`, merged into the `SocietyRunOptions` declared above (declared here so the cited lines keep their numbers). */
@@ -771,13 +772,14 @@ export function societyNodeTermination(maxAgents: number): NonNullable<SocietyRu
  * member limit, a run of up to 4 teams keeps a width for each team, as before.
  */
 function societyRunWideLimiter(opts: SocietyRunOptions, maxAgents: number): Partial<SocietyRuntimeOptions> {
+  const order = { startedTeamsFirst: opts.startedTeamsFirst === true };
   const width = opts.maxConcurrentSubtasks ?? resolveSocietyFanOutConcurrency(process.env);
   const explicit = opts.maxConcurrentSubtasks !== undefined ||
     (process.env[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV] ?? "").trim().length > 0 ||
     opts.budget?.maxAgents === Number.POSITIVE_INFINITY;
-  if (explicit) return { runLimiter: createSocietyRunLimiter(width) };
+  if (explicit) return { runLimiter: createSocietyRunLimiter(width, order) };
   if (Number.isFinite(maxAgents) && (opts.maxParallelTeams ?? opts.parallelTeams?.length ?? 0) <= TEAMS_WITH_OWN_WIDTH) return {};
-  return { runLimiter: createSocietyRunLimiter(TEAMS_WITH_OWN_WIDTH * width) };
+  return { runLimiter: createSocietyRunLimiter(TEAMS_WITH_OWN_WIDTH * width, order) };
 }
 /**
  * One team's clock when the run was given more time than core's default for a society with a worker (30 minutes): the
@@ -830,6 +832,8 @@ export interface SocietyRunOptions {
   readonly planLog?: SocietyPlanLog;
 }
 export interface SocietyResult {
+  /** With `stoppedEarly`: a planning call failed, and that is all: every member of the fallback lanes did its work, which is in the text. */
+  readonly finishedWithoutPlan?: true;
   /** With `stoppedEarly`: the parts of the request the run did not finish, by name, each with its reason. */
   readonly unfinished?: readonly SocietyUnfinishedPart[];
 }

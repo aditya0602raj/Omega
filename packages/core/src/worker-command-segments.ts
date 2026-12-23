@@ -116,6 +116,8 @@ export interface OmegaShellCommandWordDetails {
   readonly literals: readonly (string | undefined)[];
   /** Whether each word holds an unquoted expansion that bash splits into words: `c='omega deploy'; $c` runs two. */
   readonly splits: readonly boolean[];
+  /** Whether each word is written as one plain `NAME=…` of a plainly written program: bash splits no such value of `export`. */
+  readonly assigns: readonly boolean[];
   /**
    * The command's leading `NAME=value` words, after quote removal (a line's bare `c='…'` is a command of only these). A
    * `for NAME in …` loop is a command of one `NAME=word` per word of its list.
@@ -133,15 +135,17 @@ export interface OmegaShellCommandWordDetails {
  */
 export function omegaShellCommandWordDetails(line: string): {
   readonly commands: readonly OmegaShellCommandWordDetails[];
+  /** The text of each here-string and unquoted here-document, as {@link OmegaShellCommandWordDetails.texts} shows a word. */
+  readonly inputs: readonly string[];
   readonly anomalies: boolean;
 } {
-  const details: OmegaShellCommandWordDetails[] = [];
+  const details: OmegaShellCommandWordDetails[] = [], inputs: string[] = [];
   const reading: ShellLineReading = { redirects: [], tooDeep: false, commands: [] };
-  const into: Into = { leaves: [], reading, details };
+  const into: Into = { leaves: [], reading, details, inputs };
   spendShellReading(line.length);
   const lexed = lexShellLine(line);
   collect(lexed.tokens, 0, into);
-  return { commands: details, anomalies: lexed.anomalies.length > 0 || reading.tooDeep };
+  return { commands: details, inputs, anomalies: lexed.anomalies.length > 0 || reading.tooDeep };
 }
 
 /** The texts of {@link OmegaShellCommandSegments.all}: every simple command of the line. */
@@ -167,6 +171,8 @@ interface Into {
   readonly reading?: ShellLineReading;
   /** Each command's words after brace expansion ({@link omegaShellCommandWordDetails}). */
   readonly details?: OmegaShellCommandWordDetails[];
+  /** What here-strings and here-documents hand to a command, beside `details`. */
+  readonly inputs?: string[];
   /** Each simple command with where its wrappers' commands start ({@link shellCommandChains}). */
   readonly chains?: ShellCommandChain[];
 }
@@ -198,7 +204,7 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
     if (event.kind === "for") {
       // Each word of the list is a value of the loop's variable.
       const values = into.details === undefined ? [] : commandWords(event.words ?? []).texts;
-      if (values.length > 0) into.details?.push({ texts: [], literals: [], splits: [], assignments: values.map((value) => `${event.name}=${value}`) });
+      if (values.length > 0) into.details?.push({ texts: [], literals: [], splits: [], assigns: [], assignments: values.map((value) => `${event.name}=${value}`) });
     }
     if (event.kind !== "command") {
       collectSubstitutions(event.words ?? [], depth, into);
@@ -209,8 +215,10 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
     for (const redirect of event.redirects) {
       if (redirect.target !== undefined) {
         into.reading?.redirects.push({ op: redirect.op, target: renderWord(redirect.target) });
+        if (redirect.op.endsWith("<<<")) into.inputs?.push(redirect.target.parts.map(bracedPart).join(""));
         collectSubstitutions([redirect.target], depth, into);
       }
+      if (redirect.heredoc !== undefined) into.inputs?.push(redirect.heredoc.map(bracedPart).join(""));
       if (redirect.heredoc !== undefined) collectSubstitutions([{ kind: "word", parts: redirect.heredoc }], depth, into);
     }
     if (event.words.length === 0) {
@@ -387,6 +395,9 @@ function commandWords(words: readonly ShellWord[], assignments: readonly ShellWo
   const texts: string[] = [];
   const literals: (string | undefined)[] = [];
   const splits: boolean[] = [];
+  const assigns: boolean[] = [];
+  const first = words[0]?.parts;
+  const plain = first?.length === 1 && first[0]!.kind === "text" && !first[0]!.quoted;
   for (const word of words) {
     const atoms = word.parts.flatMap((part): Atom[] => part.kind !== "text" ? [part]
       : part.text === "" ? [{ kind: "char", char: "", special: false }]
@@ -400,9 +411,12 @@ function commandWords(words: readonly ShellWord[], assignments: readonly ShellWo
       const literal = exact && !isGlob(result) && result.every((atom) => atom.kind === "char");
       literals.push(literal ? result.map((atom) => (atom.kind === "char" ? atom.char : "")).join("") : undefined);
       splits.push(result.some(splitsWord));
+      const start = word.parts[0];
+      assigns.push(plain && start?.kind === "text" && !start.quoted && /^[A-Za-z_][A-Za-z0-9_]*(?:\[[A-Za-z0-9_]*\])?\+?=/.test(start.text)
+        && !atoms.some((atom) => atom.kind === "char" && atom.special && atom.char === "{"));
     }
   }
-  return { texts, literals, splits, assignments: assignments.map((word) => word.parts.map(bracedPart).join("")) };
+  return { texts, literals, splits, assigns, assignments: assignments.map((word) => word.parts.map(bracedPart).join("")) };
 }
 
 /** A part as {@link renderPart} shows it, but a parameter keeps its braces: `$a'eploy'` is `${a}eploy`, not `$aeploy`. */

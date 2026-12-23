@@ -135,7 +135,9 @@ describe("messages that wait when /cd ends the chat", () => {
     const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     try {
       expect(runChatRelaunchSync(takeChatRelaunch()!, { env })).toBe(0);
-      expect(stderr.mock.calls.join("")).toContain("1 message was still waiting and not sent:\n  first");
+      expect(stderr.mock.calls.join("")).toContain(
+        "1 message was still waiting and not sent:\n  first",
+      );
     } finally {
       stderr.mockRestore();
     }

@@ -17,7 +17,10 @@ describe("rememberLine", () => {
     lines = rememberLine(lines, held, "x [paste]", paste("one"), 3);
     lines = rememberLine(lines, held, "x [paste]", paste("two"), 3);
     expect(lines).toEqual(["old 2", "x [paste]", "x [paste]"]);
-    expect([...held]).toEqual([[1, paste("one")], [2, paste("two")]]);
+    expect([...held]).toEqual([
+      [1, paste("one")],
+      [2, paste("two")],
+    ]);
     lines = rememberLine(lines, held, "y", [], 3);
     lines = rememberLine(lines, held, "z", [], 3);
     expect(lines).toEqual(["x [paste]", "y", "z"]);
@@ -27,9 +30,13 @@ describe("rememberLine", () => {
   it("writes an old paste out in its line when too many lines hold one", () => {
     const held = new Map<number, readonly CollapsedPaste[]>();
     let lines: readonly string[] = [];
-    for (let n = 0; n < 65; n += 1) lines = rememberLine(lines, held, `${n} [paste]`, paste(`text ${n}`));
+    const token = "[pasted 9 lines — sent in full]";
+    for (let n = 0; n < 65; n += 1) {
+      const pasted = [{ placeholder: token, payload: `text ${n}` }];
+      lines = rememberLine(lines, held, `${n} ${token}`, pasted);
+    }
     expect(lines[0]).toBe("0 text 0");
-    expect(lines[1]).toBe("1 [paste]");
+    expect(lines[1]).toBe(`1 ${token}`);
     expect(held.size).toBe(64);
   });
 });

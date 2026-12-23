@@ -185,6 +185,27 @@ export function chatModelPrice(providerId: string, vendor?: string): OmegaModelP
 }
 
 /**
+ * Models with no long-prompt row in core's table, whose own page says that a call above this many input tokens costs twice
+ * the input and 1.5 times the output price.
+ */
+const LONG_PROMPT_ABOVE: readonly (readonly [id: RegExp, inputTokens: number])[] = [
+  [/^(?:google:|gemini:|openrouter:google\/)gemini-(?:2\.5-pro|3-pro|3-pro-preview|3\.1-pro-preview|4|4-pro)$/, 200_000],
+];
+
+/** The price of one call at `price`, a row of the list: core's {@link modelCallPrice}, or the long-prompt price above. */
+function callPrice(price: OmegaModelPrice, terms: ModelCallTerms, inputTokens: number | undefined): OmegaModelPrice {
+  const rate = modelCallPrice(price, { ...terms, inputTokens });
+  const id = OMEGA_MODEL_LIST_PRICES.find((listed) => listed.price === price)?.ids[0] ?? "";
+  if (!LONG_PROMPT_ABOVE.some(([model, above]) => model.test(id) && (inputTokens ?? 0) > above)) return rate;
+  return {
+    inputPerMillionUsd: rate.inputPerMillionUsd * 2,
+    outputPerMillionUsd: rate.outputPerMillionUsd * 1.5,
+    ...(rate.cacheReadPerMillionUsd !== undefined ? { cacheReadPerMillionUsd: rate.cacheReadPerMillionUsd * 2 } : {}),
+    ...(rate.cacheWritePerMillionUsd !== undefined ? { cacheWritePerMillionUsd: rate.cacheWritePerMillionUsd * 2 } : {}),
+  };
+}
+
+/**
  * The price of a turn on `providerId` ({@link chatModelPrice}, with `vendor` when the provider declares a route):
  * the provider's own list price, else, for a provider that names no vendor at all (no `vendor:` prefix and no
  * route, such as the gateway or a test's `fixture`), the list price of the model the chat's `--model` names. A
@@ -250,7 +271,8 @@ export function chatRouteListPriced(providerId: string, route?: ModelProvider["r
  * - the gateway route (`gateway`) costs what the gateway billed for the run's calls, else is unpriced with
  *   {@link CHAT_GATEWAY_NO_COST_REASON} (`gateway-billed-cost.ts`); never a list price by name;
  * - any other route is priced at its vendor's list price ({@link chatTurnPrice}), each call at the rate of its own
- *   service tier and prompt length (core's `modelCallPrice`), else unpriced with {@link CHAT_NO_LIST_PRICE_REASON}.
+ *   service tier and prompt length ({@link callPrice}); without a list price it costs what the vendor says it
+ *   charged, when it says so for each call, else it is unpriced with {@link CHAT_NO_LIST_PRICE_REASON}.
  *
  * `undefined` when the turn reported no usage (nothing to count).
  */
@@ -280,9 +302,9 @@ export function priceChatTurn(input: {
     return { unpricedReason: "local usage · unpriced" };
   }
   const price = chatTurnPrice(input.providerId, input.model, input.route?.providerId);
-  if (price === undefined) return { unpricedReason: CHAT_NO_LIST_PRICE_REASON };
+  if (price === undefined) return chargedCost(input.usage) ?? { unpricedReason: CHAT_NO_LIST_PRICE_REASON };
   const calls = callsOfUsage(input.usage) ?? (input.call !== undefined ? [{ usage: input.usage, terms: input.call }] : []);
-  const rated = calls.map(({ usage, terms }) => ({ usage, price: modelCallPrice(price, { ...terms, inputTokens: usage.inputTokens }) }));
+  const rated = calls.map(({ usage, terms }) => ({ usage, price: callPrice(price, terms, usage.inputTokens) }));
   // Calls that all have one rate are priced as their sum, as a usage nobody metered is, at the list price.
   const parts = rated.some((call) => call.price !== rated[0]!.price) ? rated : [{ usage: input.usage, price: rated[0]?.price ?? price }];
   let usd = 0;
@@ -293,6 +315,17 @@ export function priceChatTurn(input: {
     if (saved !== undefined) cacheSavingsUsd = (cacheSavingsUsd ?? 0) + saved;
   }
   return { usd, ...(cacheSavingsUsd !== undefined ? { cacheSavingsUsd } : {}) };
+}
+
+/** What the vendor charged for the calls behind `usage`, or undefined when it did not say so for each of them. */
+function chargedCost(usage: TurnUsageTokens): ChatTurnCost | undefined {
+  const calls = callsOfUsage(usage) ?? [];
+  let usd = 0;
+  for (const { terms } of calls) {
+    if (terms.chargedUsd === undefined) return undefined;
+    usd += terms.chargedUsd;
+  }
+  return calls.length > 0 ? { usd } : undefined;
 }
 
 function usageCostUsd(providerId: string, usage: TurnUsageTokens, price: OmegaModelPrice): number {
@@ -546,6 +579,19 @@ export async function runAsSessionSpend<T>(
   return result;
 }
 
+/** The price of the calls made under one child from now on, on demand: undefined when one of them has no known price or none is billed. */
+export function childCostFromNow(cost: ChatSessionCost, id: string): () => number | undefined {
+  const paid = () => {
+    const rows = (cost.children ?? []).filter((row) => row.id === id);
+    return { usd: rows.reduce((sum, row) => sum + row.usd, 0), unpriced: rows.reduce((sum, row) => sum + (row.unpricedTurns ?? 0), 0) };
+  };
+  const before = paid();
+  return () => {
+    const now = paid();
+    return now.unpriced > before.unpriced || now.usd <= before.usd ? undefined : now.usd - before.usd;
+  };
+}
+
 /** The model and route that produced one side call's usage. */
 export interface ChatSpendAttribution {
   readonly providerId: string;
@@ -568,8 +614,8 @@ export interface ChatSessionSpend {
    */
   recordTurn(usage: TurnUsageTokens | undefined, requests: ChatTurnRequests | undefined, fallback?: ChatTurnRequestSource): void;
   /**
-   * Hold a conservative side-call estimate before dispatch, so a society checking the budgets meanwhile sees the call;
-   * reported usage replaces it on settle. It never refuses: the session budgets warn, and only `--max-budget-usd` stops.
+   * Opens one side call: its reported usage is added once, on settle. It never refuses. What the call is expected to
+   * cost is held where the calls are metered (`spend-gate.ts`), never here: an estimate is not money spent.
    */
   reserve(estimate: TurnUsageTokens): ChatSessionSpendReservation;
   /**
@@ -614,8 +660,6 @@ export function createChatSessionSpend(input: {
   readonly getModel: () => string;
   readonly tokenBudget?: number;
   readonly costBudgetUsd?: number;
-  /** A hard cap in dollars is set (`--max-budget-usd`), which the calls' own meter enforces. */
-  readonly capped?: boolean;
   /** Production callers bind the actual provider id, model and route to priceChatTurn; retain the original usage object. */
   readonly priceUsage?: (usage: TurnUsageTokens, attribution?: ChatSpendAttribution) => ChatTurnCost | undefined;
   /** Called after each `add` to move the HUD; dollars have already been recorded once. */
@@ -629,6 +673,8 @@ export function createChatSessionSpend(input: {
    * disagree; without it the check reads the session cost's input plus output and its USD.
    */
   readonly billed?: () => { readonly totalTokens: number; readonly totalCostUsd: number };
+  /** The session's spend as its calls were metered (`spend-gate.ts`): the budget check reads the larger of the two. */
+  readonly metered?: () => { readonly totalTokens: number; readonly totalCostUsd: number } | undefined;
 }): ChatSessionSpend {
   const { cost } = input;
   let pending: { inputTokens: number; outputTokens: number; usd: number; priced: boolean; any: boolean; unpricedReason?: string } =
@@ -681,9 +727,6 @@ export function createChatSessionSpend(input: {
     bucket.inputTokens += Math.max(0, tokens(usage.inputTokens) - inputTokens);
     bucket.outputTokens += Math.max(0, tokens(usage.outputTokens) - outputTokens);
   };
-  let reservedInputTokens = 0;
-  let reservedOutputTokens = 0;
-  let reservedUsd = 0;
   const price = (usage: TurnUsageTokens, attribution?: ChatSpendAttribution): ChatTurnCost | undefined => input.priceUsage !== undefined
     ? input.priceUsage(usage, attribution)
     : priceChatTurn({
@@ -707,7 +750,8 @@ export function createChatSessionSpend(input: {
       ...(billed?.cacheSavingsUsd !== undefined ? { estimatedSavingsUsd: billed.cacheSavingsUsd } : {})
     });
     if (child !== undefined) {
-      const row = cost.children?.find((entry) => entry.id === child.id)
+      // A child that ran on two models (a summary on the fast model, then on the active one) has a row for each.
+      const row = cost.children?.find((entry) => entry.id === child.id && entry.model === child.model)
         ?? (() => {
           const created: ChatCostChild = { id: child.id, model: child.model, inputTokens: 0, outputTokens: 0, usd: 0, priced: false };
           (cost.children ??= []).push(created);
@@ -739,9 +783,12 @@ export function createChatSessionSpend(input: {
           totalTokens: billed.totalTokens + (pendingBilled ? 0 : pending.inputTokens + pending.outputTokens),
           totalCostUsd: billed.totalCostUsd + (pendingBilled ? 0 : pending.usd)
         };
+    // What is only expected of the calls in flight is not spent: a society that is refused for it drops work while money
+    // is left. The meter's own total also has the calls that finished and were not added here yet.
+    const metered = input.metered?.();
     const totals = {
-      totalTokens: spent.totalTokens + reservedInputTokens + reservedOutputTokens + extraTokens,
-      totalCostUsd: spent.totalCostUsd + reservedUsd + extraUsd
+      totalTokens: Math.max(spent.totalTokens + extraTokens, metered?.totalTokens ?? 0),
+      totalCostUsd: Math.max(spent.totalCostUsd + extraUsd, metered?.totalCostUsd ?? 0)
     };
     if (sentinelBudgetExceeded(totals, { tokenBudget: input.tokenBudget })) return SESSION_TOKEN_BUDGET_REASON;
     if (sentinelBudgetExceeded(totals, { costBudgetUsd: input.costBudgetUsd })) return SESSION_COST_BUDGET_REASON;
@@ -754,18 +801,8 @@ export function createChatSessionSpend(input: {
         inputTokens: tokens(estimate.inputTokens),
         outputTokens: tokens(estimate.outputTokens),
       };
-      const billed = price(normalized);
-      reservedInputTokens += normalized.inputTokens;
-      reservedOutputTokens += normalized.outputTokens;
-      if (billed?.usd !== undefined) reservedUsd += billed.usd;
       let active = true;
-      const release = (): void => {
-        if (!active) return;
-        active = false;
-        reservedInputTokens -= normalized.inputTokens;
-        reservedOutputTokens -= normalized.outputTokens;
-        if (billed?.usd !== undefined) reservedUsd -= billed.usd;
-      };
+      const release = (): void => { active = false; };
       return {
         estimate: normalized,
         settle(usage, child) {
@@ -838,12 +875,13 @@ export function createChatSessionSpend(input: {
     blockReason,
     society(options) {
       const stopped = (reason: string): void => { societyStops.push(reason); };
-      const prefix = options?.childPrefix, limited = input.tokenBudget !== undefined || input.costBudgetUsd !== undefined || input.capped === true;
+      const prefix = options?.childPrefix;
       const childIdentity = (child?: SocietySpendAttribution): ChatSpendChild | undefined =>
         child === undefined ? undefined : { ...child, id: prefix === undefined ? child.id : `${prefix}:${child.id}`, model: child.model ?? input.getModel() };
+      const limited = input.metered?.() !== undefined;
       return options?.live === true
-        ? { add: (usage, child) => spend.add(usage, "society", childIdentity(child)), blockReason: () => blockReason(), stopped, limited }
-        : { blockReason: (own) => blockReason(own), stopped, limited };
+        ? { limited, add: (usage, child) => spend.add(usage, "society", childIdentity(child)), blockReason: () => blockReason(), stopped }
+        : { limited, blockReason: (own) => blockReason(own), stopped };
     },
   };
   return spend;

@@ -1930,7 +1930,7 @@ export interface SocietyRuntimeOptions {
    * (`SocietyRunResult.workDirectory.conflicts`, naming the path and both members): the work directory keeps the
    * bytes it had when the wave started, each member's version is saved (under `conflictsDirectory`, which the host
    * removes once it has read it), and the run is not `completed`. The paths under a conflicted path are held back
-   * too. The next wave, and a wave's next slice, starts from the merged directory, so members of different slices are not compared and cannot conflict. A wave of one subtask, and every wave at width 1, works in
+   * too. A file that goes away while its copy is read is not there, or is merged under the name it was given, and the rest is merged. A path that cannot be brought in is saved the same way (`failed[].savedPath` of the merge record). A copy that holds work which was neither merged nor saved, such as the copy of a member that was still writing when its time ran out, is not removed: `keptCopy` of its merge record names it, and the host removes it once it has read it (in a git repository with `git worktree remove --force <path>`). The next wave, and a wave's next slice, starts from the merged directory, so members of different slices are not compared and cannot conflict. A wave of one subtask, and every wave at width 1, works in
    * the work directory itself, as before, with no copy. Members that are models (`workerProvider`) get no directory.
    *
    * In a git repository each copy is the member's own detached git worktree at the work directory's HEAD, holding
@@ -2882,8 +2882,8 @@ function composeSocietyFinalAnswer(input: {
     for (const part of input.unfinished) notes.push(`- ${part.subtaskId}, owned by ${part.assignee}, ${part.state}: ${part.reason}`);
   }
   const notMerged = input.merges.flatMap((merge) => [
-    ...(merge.failed ?? []).filter((failure) => failure.arrivedLater !== true).map((failure) => `- ${failure.path} from ${merge.memberId} (${merge.subtaskId}): ${failure.reason}`),
-    ...(merge.notMerged !== undefined ? [`- nothing from ${merge.memberId} (${merge.subtaskId}): ${merge.notMerged}`] : []),
+    ...(merge.failed ?? []).filter((failure) => failure.arrivedLater !== true).map((failure) => `- ${failure.path} from ${merge.memberId} (${merge.subtaskId}): ${failure.reason}${failure.savedPath !== undefined ? `; this version is saved at ${failure.savedPath}` : ""}`),
+    ...(merge.notMerged !== undefined ? [`- nothing from ${merge.memberId} (${merge.subtaskId}): ${merge.notMerged}`] : []), ...(merge.keptCopy !== undefined ? [`- the copy ${merge.memberId} (${merge.subtaskId}) worked in is kept at ${merge.keptCopy}`] : []),
   ]);
   if (input.conflicts.length > 0 || notMerged.length > 0) {
     notes.push("Not merged into the work directory:");
@@ -3060,7 +3060,7 @@ export async function runSociety(
   // Spend per part (`SocietySpend`): every call of the run is made inside the run's own spend scope, opened here by
   // calling the implementation inside it; that call claims it. A run started inside a member opens its own.
   const spendRun = claimSocietySpendRun();
-  if (spendRun === undefined) return runSocietyInSpendScope(() => runSociety(goal, candidates, policy, options));
+  if (spendRun === undefined) return runSocietyInSpendScope(() => asSpendTeam(() => runSociety(goal, candidates, policy, options)));
   const memberTaskPin = currentManagedMemberTaskPin();
   // --- inject helpers ---
   const clock = options.clock ?? Date.now;
@@ -5951,7 +5951,7 @@ export async function runSociety(
 
   /**
    * After an isolating wave, however it ended: bring each dispatched member's copy into the work directory, record
-   * the merges and conflicts on the result and the trace, and remove the copies. A member that did not stop when
+   * the merges and conflicts on the result and the trace, and remove the copies, but one that holds work found nowhere else (`keptCopy`). A member that did not stop when
    * its time ran out may still be writing, so its copy is not merged. Never throws, so the error that ended the wave,
    * if any, is the one the run sees.
    */
@@ -5989,14 +5989,14 @@ export async function runSociety(
       endMerge("failure");
       const reason = `the merge failed, so nothing from this copy was merged: ${error instanceof Error ? error.message : String(error)}`;
       workDirectoryMerges.push(...toMerge.map((copy): SocietyWorkDirectoryMerge => ({
-        waveIndex, subtaskId: copy.subtaskId, memberId: copy.memberId, merged: [], conflicted: [], notMerged: reason,
+        waveIndex, subtaskId: copy.subtaskId, memberId: copy.memberId, merged: [], conflicted: [], notMerged: reason, keptCopy: copy.copy.path,
         // The copy was made and used, so what it cost is still recorded; no merge time, since the merge failed.
         ...(copy.copy.copyBytes !== undefined ? { copyBytes: copy.copy.copyBytes } : {}),
         ...(copy.copy.copyMs !== undefined ? { copyMs: copy.copy.copyMs } : {}),
       })));
     } finally {
       const endCleanup = timing.start("cleanup", { waveIndex });
-      for (const [, copy] of copies) await removeSocietyWorkDirectoryCopy(copy);
+      for (const [, copy] of copies) if (!workDirectoryMerges.some((merge) => merge.keptCopy === copy.path)) await removeSocietyWorkDirectoryCopy(copy);
       endCleanup("success");
     }
     leftOutRecord.merged(workDirectoryMerges, workDirectoryConflicts); for (const merge of workDirectoryMerges.filter((record) => record.waveIndex === waveIndex)) {
@@ -6009,7 +6009,7 @@ export async function runSociety(
         merged: merge.merged.map((change) => change.path),
         conflicted: [...merge.conflicted],
         ...(merge.failed !== undefined ? { failed: merge.failed.map((failure) => failure.path) } : {}),
-        ...(merge.notMerged !== undefined ? { notMerged: merge.notMerged } : {}),
+        ...(merge.notMerged !== undefined ? { notMerged: merge.notMerged } : {}), ...(merge.keptCopy !== undefined ? { keptCopy: merge.keptCopy } : {}),
         ...(merge.commits !== undefined ? { commits: [...merge.commits] } : {}),
         ...(merge.refs !== undefined ? { refs: merge.refs.map((change) => change.ref) } : {}),
       });
@@ -6638,24 +6638,24 @@ export async function runSociety(
           }
           return;
         }
-        const durableRenewal = durableAdmission?.renewal;
+        const durableRenewal = durableAdmission?.renewal; const memberClock = createWorkClock(memberTimeoutMs, remainingWallMs); // waiting for the run's budget is not the member's time
 
         // Post the subtask to the room (fires onDeliver async for the designated owner). It is posted inside the part's
         // spend scope, so every call the member's run makes is charged to this subtask (SocietySpend).
         try {
-          societySpendIn(spendRun, { part: subtaskId }, () => agentRoom.sendTo("sr-coordinator", [assignee], {
+          memberClock.run(() => societySpendIn(spendRun, { part: subtaskId }, () => agentRoom.sendTo("sr-coordinator", [assignee], {
             subtaskId,
             objective: subtask.objective,
             societyId,
           } as JsonObject, {
             intent: "delegation",
-          }));
+          })));
           totalMessages += 1;
 
           // Bound the real worker/provider operation. Once it settles, lifecycle persistence may finish
           // without the worker deadline racing and overwriting its terminal outcome.
-          const executionFinished = await settleOrTimeout(durableRenewal === undefined
-            ? executionSettled : Promise.race([executionSettled, durableRenewal.lost]), memberTimeoutMs);
+          const executionFinished = await settleOnClock(durableRenewal === undefined
+            ? executionSettled : Promise.race([executionSettled, durableRenewal.lost]), memberClock);
           if (executionFinished && !durableLeaseFailures.has(subtaskId)) {
             // Lease ownership also spans criterion/lifecycle persistence after the worker returns.
             // A loss during that tail must enter the same bounded cancellation path below.
@@ -6669,7 +6669,7 @@ export async function runSociety(
             // say so on the result. Otherwise a cut inside the last dispatched subtask ended with no
             // `terminatedBy`, because only the dispatch-time check ever sets it.
             if (leaseFailure === undefined && terminatedBy === undefined
-              && memberTimeoutMs < termination.perSubtaskMs
+              && (memberTimeoutMs < termination.perSubtaskMs || memberClock.waited())
               && clock() - startMs >= termination.maxWallClockMs - 5) { // timers may fire a few ms early
               terminatedBy = `maxWallClockMs:${termination.maxWallClockMs}`;
             }
@@ -6997,8 +6997,8 @@ export async function runSociety(
   // INTEGRATE + CHECK (`integrate`, `completionCheck`): one step writes the final answer from the parts, then the
   // task's own check runs on it. Each is a host step with a time bound and the run's signal; neither runs on an
   // aborted run, which rejects with its snapshot as before.
-  const hostStepBoundMs = (): number =>
-    Math.max(0, Math.min(termination.perSubtaskMs, termination.maxWallClockMs - (clock() - startMs)));
+  let hostStepWallMs = Number.POSITIVE_INFINITY; const hostStepBoundMs = (): number =>
+    Math.max(0, Math.min(termination.perSubtaskMs, (hostStepWallMs = Math.max(0, termination.maxWallClockMs - (clock() - startMs)))));
   const runHostStep = async <T>(boundMs: number, step: (stepSignal: AbortSignal) => T | Promise<T>): Promise<
     { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: string }
   > => {
@@ -7006,9 +7006,9 @@ export async function runSociety(
     const timeoutError = new Error(`it did not finish within ${boundMs}ms`);
     timeoutError.name = "AbortError";
     const stepSignal = signal !== undefined ? AbortSignal.any([signal, controller.signal]) : controller.signal;
-    const timer = setTimeout(() => controller.abort(timeoutError), Math.min(boundMs, MAX_NODE_TIMEOUT_MS));
+    const stepClock = createWorkClock(boundMs, hostStepWallMs); void stepClock.expired.then(() => controller.abort(timeoutError));
     try {
-      const value = await abortableSocietyOperation(Promise.resolve().then(() => step(stepSignal)), stepSignal);
+      const value = await abortableSocietyOperation(stepClock.run(() => Promise.resolve().then(() => step(stepSignal))), stepSignal);
       return { ok: true, value };
     } catch (error) {
       return {
@@ -7016,7 +7016,7 @@ export async function runSociety(
         reason: controller.signal.aborted ? timeoutError.message : error instanceof Error ? error.message : String(error),
       };
     } finally {
-      clearTimeout(timer);
+      stepClock.stop();
     }
   };
   const modelIntegrator: SocietyIntegrator = async (input) => {
@@ -8852,10 +8852,11 @@ function societyRunTurns(options: SocietyRuntimeOptions, signal: AbortSignal | u
     limiter, signal, blockReason: admission,
     gate: (options as { readonly [SOCIETY_RUN_GATE]?: SocietyRunGate })[SOCIETY_RUN_GATE],
   };
+  const startsTeam = (options as { readonly [SOCIETY_NEW_TEAM]?: true })[SOCIETY_NEW_TEAM];
   const onRunTurn = <T>(asks: boolean, work: (blocked: string | undefined) => Promise<T>): Promise<T> => {
     if (limiter === undefined || !asks) return work(undefined);
     let started = false;
-    return onSocietyRunTurn(request, () => { started = true; return work(admission()); }).catch((error: unknown) => {
+    return onSocietyRunTurn({ ...request, startsTeam }, () => { started = true; return work(admission()); }).catch((error: unknown) => {
       if (!started && signal?.aborted === true) throw societyAbortError(signal);
       throw error;
     });
@@ -8863,7 +8864,7 @@ function societyRunTurns(options: SocietyRuntimeOptions, signal: AbortSignal | u
   return {
     onRunTurn,
     onBidTurns: <T>(asks: boolean, form: () => Promise<T>): Promise<T> =>
-      limiter === undefined || !asks ? form() : withSocietyBidTurns(request, form),
+      limiter === undefined || !asks ? form() : withSocietyBidTurns({ ...request, startsTeam }, form),
     afterWaves: <T>(step: (blocked: string | undefined) => Promise<T>): Promise<T> => {
       if (limiter === undefined) return step(undefined);
       let started = false;
@@ -8913,6 +8914,7 @@ import {
   giveBackSocietyRunTurn,
   nestedSocietyRunOptions,
   onSocietyRunTurn,
+  SOCIETY_NEW_TEAM,
   SOCIETY_RUN_GATE,
   societyRunStartsInsideTurn,
   withSocietyBidTurns,
@@ -8921,3 +8923,14 @@ import {
   type SocietyRunTurnRequest,
 } from "./society-run-limiter.js";
 import { textEnd, textStart } from "./society-text-cut.js";
+import { asSpendTeam, createWorkClock, type WorkClock } from "./spend-queue.js";
+/** Whether `promise` settled before the clock ran out. */
+async function settleOnClock(promise: Promise<void>, clock: WorkClock): Promise<boolean> {
+  let late = false;
+  try {
+    await Promise.race([promise, clock.expired.then(() => { late = true; })]);
+  } finally {
+    clock.stop();
+  }
+  return !late;
+}
