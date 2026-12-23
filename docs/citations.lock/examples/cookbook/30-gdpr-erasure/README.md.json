@@ -4,7 +4,7 @@
   "docs": {
     "examples/cookbook/30-gdpr-erasure/README.md": {
       "packages/cli/src/memory-command.ts:2168-2174": [{ "text": "async function memoryConsolidationRollbackGet(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "f216716aa386" }],
-      "packages/cli/src/memory-command.ts:736-781": [{ "text": "...(reachability !== undefined ? [reachability.message] : results.length === 0 ? memorySearchEmptyLine(args) : []), ...(ofNamedUsers > 0 ? [memoryNamedUsersLine(ofNamedUsers)] : []) // an empty result says so", "sha": "b0ad46781fe6" }],
+      "packages/cli/src/memory-command.ts:736-781": [{ "text": "...(reachability !== undefined ? [reachability.message] : results.length === 0 ? memorySearchEmptyLine(args) : []), ...(ofNamedUsers > 0 && io.stdout.isTTY === true ? [memoryNamedUsersLine(ofNamedUsers)] : []) // an empty result says so", "sha": "d0877bc3c186" }],
       "packages/core/src/runtime.ts:10813-10817": [{ "text": "if (requestFailed && onFailure !== undefined) await failed();", "sha": "16cea5713e3e" }],
       "packages/core/src/runtime.ts:9756-9784": [{ "text": "receiptCarry.harvest(messages, review.compactedMessages);", "sha": "ae1b06e8f2c6" }],
       "packages/core/src/runtime.ts:9791-9804": [{ "text": "reason: review.decision.reason", "sha": "fd2600caab70" }],

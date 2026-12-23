@@ -6647,7 +6647,7 @@
         "packages/cli/src/chat/key-stores.ts:11",
         "packages/cli/src/chat/key-stores.ts:47",
         "packages/cli/src/connect/backend.ts:1113",
-        "packages/cli/src/connect/known-secret-values.ts:408",
+        "packages/cli/src/connect/known-secret-values.ts:426",
         "packages/cli/src/connect/providers.ts:577",
         "packages/cli/src/connect/stored-secret-values.ts:124",
         "packages/cli/src/doctor/doctor-command.ts:103",
