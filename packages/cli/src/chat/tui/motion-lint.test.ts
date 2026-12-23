@@ -47,6 +47,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: one wake-up when the prompt cache expires, so the status bar's cold-cache warning shows on time.
   "cache-expiry-clock.ts",
   "entry.tsx",
+  // Non-animation: the last characters of an answer show after a short pause. It must fire with motion off too, or
+  // they show only when the next words come.
+  "error-safety.ts",
   // Non-animation: how long nothing may be typed after a command that can open a form before the message box takes text
   // again. It must fire with motion off, or the box takes no text after such a command.
   "form-command.ts",
