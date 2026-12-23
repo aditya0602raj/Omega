@@ -328,7 +328,7 @@ export function buildChatStartupActionableFailure(input: {
     return {
       summary: `--model ${model} names no backend, and none is configured`,
       fixes: bedrock !== undefined ? [{ label: "next", text: `start again with --backend bedrock --model ${bedrock}` }] : [
-        { label: "next", text: `start again with --model <vendor>:${model}   (for example --model openai:gpt-4o-mini)` },
+        { label: "next", text: `start again with --model <vendor>:${model}   (for example --model openai:gpt-6-luna)` },
         { label: "or", text: `--backend <vendor> --model ${model}` }
       ]
     };

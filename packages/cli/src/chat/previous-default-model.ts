@@ -2,6 +2,7 @@ import {
   isOneKeyFailoverForbidden,
   ModelFallbackError,
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
+  previousSmallOpenAiModel,
   withModelFallbacks,
   type ModelProvider,
   type ModelRequest,
@@ -14,7 +15,12 @@ import {
 import { anthropicBaseUrlFromEnv, VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { telemetryHttpStatus } from "../telemetry/schema.js";
-import { isRefusedDefaultModel, rememberRefusedDefaultModel } from "./default-model-notice.js";
+import {
+  isRefusedDefaultModel,
+  rememberDefaultModel,
+  rememberRefusedDefaultModel,
+} from "./default-model-notice.js";
+import { GATEWAY_FALLBACK_MODEL } from "./gateway-billed-cost.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
 import { defaultModelIn190, oldDefaultModel } from "./old-default-models.js";
 import { resolveChatRequestedReasoningEffort } from "./reasoning-effort-provider.js";
@@ -31,6 +37,8 @@ const MODEL_REFUSALS: readonly (readonly [status: number, body: RegExp])[] = [
   [404, /"(?:code|type)"\s*:\s*"(?:model_not_found|ModelNotFound|not_found_error)"/],
   // Qwen, the same page: the workspace of the key may not call the model.
   [403, /Model\.AccessDenied|Model access denied/],
+  // OpenAI for a project that may not use the model: community.openai.com/t/989589 and /t/1371814. Its other 403s have another code.
+  [403, /"code"\s*:\s*"model_not_found"/],
   // docs.z.ai/api-reference/api-code: Unknown Model.
   [400, /"code"\s*:\s*"?1211\b/],
   // openrouter.ai/docs/api/reference/errors-and-debugging: `error.code` is the HTTP status, and 404 is "The requested resource
@@ -81,7 +89,7 @@ function tellRefusals(provider: ModelProvider): ModelProvider {
   };
 }
 
-/** The model a chat goes on with after its default was refused. */
+/** A default model with its provider, such as the one a chat goes on with after its default was refused. */
 export interface PreviousDefault {
   readonly model: string;
   readonly provider: ModelProvider;
@@ -240,16 +248,128 @@ function usesOwnAddress(vendor: ConnectVendor, env: NodeJS.ProcessEnv): boolean 
       : kind === "anthropic"
         ? anthropicBaseUrlFromEnv(env)
         : undefined;
-  if (address === undefined || address === "") return false;
+  return address !== undefined && address !== "" && !isVendorAddress(address);
+}
+
+/** Whether `address` is OpenAI's, Anthropic's or the Future AGI gateway's own. */
+export function isVendorAddress(address: string): boolean {
   const host = URL.canParse(address) ? new URL(address).hostname : "";
-  return !/^(?:[a-z]+\.)?api\.openai\.com$|^api\.anthropic\.com$/iu.test(host);
+  return /^(?:[a-z]+\.)?api\.openai\.com$|^api\.anthropic\.com$|(?:^|\.)futureagi\.com$/iu.test(host);
+}
+
+/** Whether the managed settings of this machine allow `model`. */
+function isAllowed(vendor: string, model: string, env: NodeJS.ProcessEnv): boolean {
+  const managed = loadManagedSettings(env);
+  return (
+    managed.failClosed !== true && checkManagedModelPolicy(managed.settings, model, vendor).allowed
+  );
+}
+
+/** Where a start says which default it uses. */
+interface DefaultStart {
+  readonly key: string;
+  readonly vendor: string;
+  readonly label: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly notice: (line: string) => void;
+  /** How this command takes another model, when it has no chat to type `/model` in. */
+  readonly choose?: string;
+}
+
+const toChoose = ({ choose = "--model or /model" }: DefaultStart): string =>
+  `To choose another: ${choose}`;
+
+/**
+ * Whether the managed settings of this machine allow `before` and not `current`, the default that nobody named. The start
+ * then runs on `before`, and this says so once.
+ */
+export function isWithheldDefault(current: string, before: string, start: DefaultStart): boolean {
+  const { key, vendor, env } = start;
+  if (isAllowed(vendor, current, env) || !isAllowed(vendor, before, env)) return false;
+  if (rememberDefaultModel(`${key} not allowed`, current, env))
+    start.notice(
+      `${current} is not allowed by the managed settings of this machine; using ${before}, the default before it. ${toChoose(start)}`,
+    );
+  return true;
+}
+
+/**
+ * The provider of `current`, a default model that nobody named, which goes on with `before` when the account can not use it,
+ * says so once and remembers it under `key`.
+ */
+function withPreviousDefault(
+  current: PreviousDefault,
+  before: PreviousDefault,
+  told: DefaultStart,
+): ModelProvider {
+  return pairDefaults(current.provider, before.provider, {
+    model: before.model,
+    inUse: false,
+    listeners: [
+      () => {
+        rememberRefusedDefaultModel(told.key, current.model, told.env);
+        told.notice(
+          `${current.model} is not available to this ${told.label} account; using ${before.model}, the default before it. ${toChoose(told)}`,
+        );
+      },
+    ],
+  });
+}
+
+/**
+ * The small OpenAI default for a start that names no model: `prefix` and the model, on the server at `address`. An address of
+ * the person's own, an account that was refused the new model before, and a machine whose managed settings do not allow the
+ * new one, stay on the model before it while OpenAI has it.
+ */
+export function resolveSmallDefault(
+  start: DefaultStart & {
+    readonly address: string;
+    readonly model: string;
+    readonly prefix: string;
+  },
+  build: (model: string) => ModelProvider,
+): PreviousDefault {
+  const small = previousSmallOpenAiModel();
+  const current = { model: start.model, provider: build(start.model) };
+  if (small === undefined || !isAllowed(start.vendor, `${start.prefix}${small}`, start.env))
+    return current;
+  const model = `${start.prefix}${small}`;
+  const before = { model, provider: build(model) };
+  if (
+    !isVendorAddress(start.address) ||
+    isRefusedDefaultModel(start.key, start.model, start.env) ||
+    isWithheldDefault(start.model, model, start)
+  )
+    return before;
+  return { model: current.model, provider: withPreviousDefault(current, before, start) };
+}
+
+/** {@link resolveSmallDefault} for the Future AGI gateway, which lists the models as `openai/...`. */
+export function resolveGatewayDefault(
+  env: NodeJS.ProcessEnv,
+  notice: (line: string) => void,
+  build: (model: string) => ModelProvider,
+): PreviousDefault {
+  return resolveSmallDefault(
+    {
+      key: "gateway",
+      vendor: "gateway",
+      label: "Future AGI gateway",
+      address: env.OMEGA_MODEL_BASE_URL ?? "",
+      model: GATEWAY_FALLBACK_MODEL,
+      prefix: "openai/",
+      env,
+      notice,
+    },
+    build,
+  );
 }
 
 /**
  * {@link resolveConnectBackend} for a start on which nobody has to have named a model. A model named with a flag, a variable or
  * in the settings is used as it is. The default can go on with the default before it, when that one still works and the
- * managed settings allow it; a provider that refused the default once starts on the previous one until the default changes, and
- * so does a server at an address of the person's own.
+ * managed settings allow it; a provider that refused the default once starts on the previous one until the default changes. So
+ * does a server at an address of the person's own, and a machine whose managed settings do not allow the new default.
  */
 export async function resolveDefaultConnectBackend(
   options: ResolveConnectBackendOptions,
@@ -269,27 +389,15 @@ export async function resolveDefaultConnectBackend(
     oldDefaultModel(vendor, model)?.ended !== false
   )
     return resolved;
-  const managed = loadManagedSettings(env);
-  if (
-    managed.failClosed === true ||
-    !checkManagedModelPolicy(managed.settings, model, vendor).allowed
-  )
-    return resolved;
+  if (!isAllowed(vendor, model, env)) return resolved;
   const before = await resolveConnectBackend({ ...options, model });
   if (!before.ok) return resolved;
-  if (usesOwnAddress(vendor, env) || isRefusedDefaultModel(vendor, resolved.model, env))
+  const told = { key: vendor, vendor, label: profile.label, env, notice };
+  if (
+    usesOwnAddress(vendor, env) ||
+    isRefusedDefaultModel(vendor, resolved.model, env) ||
+    isWithheldDefault(resolved.model, model, told)
+  )
     return before;
-  const provider = pairDefaults(resolved.provider, before.provider, {
-    model,
-    inUse: false,
-    listeners: [
-      () => {
-        rememberRefusedDefaultModel(vendor, resolved.model, env);
-        notice(
-          `${resolved.model} is not available to this ${profile.label} account; using ${model}, the default before it. To choose another: --model or /model`,
-        );
-      },
-    ],
-  });
-  return { ...resolved, provider };
+  return { ...resolved, provider: withPreviousDefault(resolved, before, told) };
 }
