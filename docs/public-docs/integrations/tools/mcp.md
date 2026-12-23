@@ -67,7 +67,7 @@ Servers can ask form questions mid-`tools/call`; opt in with `elicitation: { ask
 
 ## Minimal example
 
-The example starts `notes-server.mjs`, the small MCP server from [cookbook 16](../../../../examples/cookbook/16-mcp-notes-agent/README.md), imports its three tools, and runs an agent that saves a note:
+The example lets an agent save a note with `notes-server.mjs` from [cookbook 16](../../../../examples/cookbook/16-mcp-notes-agent/README.md):
 
 <!-- include: examples/docs/integrations/tools/it1/mcp/minimal.ts#L2-L36 -->
 ```ts
@@ -464,7 +464,7 @@ $ omega mcp remove notes
 Removed MCP server 'notes' (user scope).
 ```
 
-`add` also takes `--url`, `--auth-token-env` and `--header` for HTTP, `--env KEY=VALUE` for stdio, and `--trusted`. `list`, `get` and `test` take `--json` and print no secrets.
+`add` also takes `--url`, `--auth-token-env` and `--header` for HTTP, `--env KEY=VALUE` for stdio, and `--trusted`. `list`, `get` and `test` take `--json`. `get` and `list --json` print arguments and addresses unmasked: keep secrets under `env`.
 
 <details><summary>Source</summary>
 

@@ -145,7 +145,7 @@ describe("a server's address, in a window of any width", () => {
           steps: [["wait", until, 90], ["quiet", 0.6, 10], ["mark"]],
         });
         const shown = compact(rows.map(({ text }) => text));
-        expect(shown, args.join(" ")).toContain("wwwwwwwww=[redacted]");
+        expect(shown, args.join(" ")).toMatch(/wwwwwwwww=\[(redacted|hidden)\]/);
         for (let at = 0; at + 8 <= VALUE.length; at += 1) {
           expect(shown, args.join(" ")).not.toContain(VALUE.slice(at, at + 8));
         }

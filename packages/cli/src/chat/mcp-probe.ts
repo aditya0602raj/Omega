@@ -146,7 +146,7 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
       failure: hint.kind,
       headline: hint.headline,
       note: hint.note,
-      error: cutForDisplay(raw, 120)
+      error: cutForDisplay(shownMcpError(raw, server), 120)
     };
   } finally {
     if (timer !== undefined) {
@@ -254,9 +254,7 @@ export function formatMcpTestReport(
   scope: string,
   env: NodeJS.ProcessEnv = process.env
 ): string {
-  const target = server.url !== undefined
-    ? server.url
-    : consentCommandLine(server.command ?? "?", server.args ?? []);
+  const target = shownMcpServer(server);
   const enabled = server.enabled !== false;
   const lines = [
     `MCP probe "${server.name}" (${scope} scope)`,
@@ -302,8 +300,9 @@ export function mcpTestJsonReceipt(
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { CONSENT_NAME_MAX, consentCommandLine, consentText, laidOutLine } from "../consent-text.js";
+import { CONSENT_NAME_MAX, consentText, laidOutLine } from "../consent-text.js";
 import { cutForDisplay } from "../display-cut.js";
+import { shownMcpError, shownMcpServer } from "../mcp-shown-server.js";
 
 /** A probe note is a headline and one details line: a line break inside the server's own error text stays in that line. */
 function probeNoteLines(note: string): string[] {

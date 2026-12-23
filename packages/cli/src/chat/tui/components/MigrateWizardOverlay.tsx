@@ -86,6 +86,9 @@ export function MigrateWizardOverlay({
   );
 
   const width = boundedOverlayWidth(columns, 114);
+  // A server runs a command: each one is shown, and its whole command.
+  const shown = plan.rows.filter((row, index) => index < 10 || row.category === "mcp");
+  const hidden = plan.rows.length - shown.length;
 
   return (
     <Box
@@ -126,8 +129,8 @@ export function MigrateWizardOverlay({
           <Text color={tokens.border} wrap="truncate-end">
             {`${"─".repeat(13)}─┼─${"─".repeat(24)}───${"─".repeat(24)}─┼─${"─".repeat(28)}`}
           </Text>
-          {plan.rows.slice(0, 10).map((row, idx) => (
-            <Text key={`${row.sourceId}-${row.fromDisplay}-${idx}`} wrap="truncate-end">
+          {shown.map((row, idx) => (
+            <Text key={`${row.sourceId}-${row.fromDisplay}-${idx}`} wrap={row.category === "mcp" ? "wrap" : "truncate-end"}>
               <Text color={tokens.accentBright}>{clip(row.sourceLabel, 13)}</Text>
               <Text color={tokens.border}>{" │ "}</Text>
               <Text color={tokens.text}>{clip(row.fromDisplay, 24)}</Text>
@@ -137,6 +140,11 @@ export function MigrateWizardOverlay({
               <Text color={tokens.muted}>{row.detail}</Text>
             </Text>
           ))}
+          {hidden > 0 ? (
+            <Text color={tokens.warn} wrap="truncate-end">
+              {`${hidden} more item${hidden === 1 ? " is" : "s are"} not shown here: omega migrate detect lists all of them`}
+            </Text>
+          ) : null}
         </Box>
       ) : null}
 

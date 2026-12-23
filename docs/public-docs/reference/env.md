@@ -4,7 +4,7 @@
 
 The package scan finds names that start with `OMEGA_`, `OTEL_`, `GOOGLE_`, `TELEGRAM_` or `ROS_`, or end in `_API_KEY`, plus the `AICORE_*`, `AWS_*`, `AZURE_*`, `DAYTONA_*`, `E2B_*`, `FI_*`, `HTTPS_*`, `HTTP_*`, `NO_*`, `OPENAI_*`, `WATSONX_*` names described here. It covers `packages/*/src/**/*.ts` except tests (`*.test.ts`), the terminal UI (`packages/cli/src/chat/tui/`), unpublished internal packages and the generated models.dev catalog snapshot (`packages/core/src/model-registry/models-dev-providers.ts`). See [models.dev providers](../integrations/models/models-dev.md) for each catalog provider's key and URL variables. The scan also covers the `OMEGA_HARBOR_*` route switches in `integrations/harbor/omega-entry.mjs`.
 
-The scan found 665 variables: 531 with a description here and 134 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
+The scan found 669 variables: 531 with a description here and 138 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
 
 **Read at** cites the lines that read the variable, at most 3, one per file first. A read is `process.env.X`, `env.X`, `env["X"]`, a destructured `process.env`, `hostVariable("X")` (which reads a host variable only when the environment holds it), or `env[ALIAS]` or `hostVariable(ALIAS)` where `ALIAS` is a constant set to `"X"` in the same file. Some variables are only ever **named**: a lookup table holds the name as a string (for example `apiKeyEnv: "OPENAI_API_KEY"`) and generic code reads `env[entry.apiKeyEnv]`. For those, the column says "named only" and cites where the name appears.
 
@@ -161,9 +161,9 @@ Read by `@omega/core/testing`: `liveOrScripted` returns its scripted model unles
 | --- | --- | --- | --- |
 | `OMEGA_OFFLINE` | `1` stops the CLI fetching its model list over the network (the models.dev catalog and each connected provider's own model list), and keeps the CLI's default memory embedder off, so recall stays lexical whatever embedding keys are set. | `packages/agent-harness/src/bench/host-requirements.ts:77`, `packages/cli/src/chat/trajectdb-bridge.ts:711`, `packages/cli/src/connect/model-list-refresh.ts:183` (+8 more) | `@omega/agent-harness`, `@omega/cli` |
 | `OMEGA_MODELS_DEV_REFRESH` | `0` has the same effect as `OMEGA_OFFLINE=1` on the model list refresh (the models.dev catalog and each connected provider's own model list). | `packages/cli/src/connect/model-list-refresh.ts:183`, `packages/cli/src/connect/models-dev.ts:183` | `@omega/cli` |
-| `OMEGA_NO_UPDATE_CHECK` | Any non-empty value turns off the startup update check, which otherwise refreshes at most once a day in a detached `omega update --check --background`. | `packages/cli/src/update/auto-update.ts:60`, `packages/cli/src/update/update-command.ts:789` | `@omega/cli` |
-| `OMEGA_RELEASE_BASE_URL` | Release server for `omega update` on a bundle install. It wins over `releaseBaseUrl` in `~/.omega/config.json`. There is no default, so without one the bundle path makes no network request. | `packages/cli/src/update/release-source.ts:117`; named at `packages/cli/src/update/release-source.ts:35` | `@omega/cli` |
-| `OMEGA_RELEASE_CHANNEL` | Release channel for `omega update`. It wins over `releaseChannel` in the config. The default is `stable`. | `packages/cli/src/update/release-source.ts:134`; named at `packages/cli/src/update/release-source.ts:37` | `@omega/cli` |
+| `OMEGA_NO_UPDATE_CHECK` | Any non-empty value turns off the startup update check, which otherwise refreshes at most once a day in a detached `omega update --check --background`. | `packages/cli/src/update/auto-update.ts:73`, `packages/cli/src/update/update-command.ts:841`, `packages/cli/src/update/update-command.ts:1018` | `@omega/cli` |
+| `OMEGA_RELEASE_BASE_URL` | Release server for `omega update` on a bundle install. It wins over `releaseBaseUrl` in `~/.omega/config.json`. There is no default, so without one the bundle path makes no network request. `omega update` stops at a value it cannot use. | `packages/cli/src/update/release-source.ts:117`, `packages/cli/src/update/release-source.ts:394`; named at `packages/cli/src/update/release-source.ts:35` | `@omega/cli` |
+| `OMEGA_RELEASE_CHANNEL` | Release channel for `omega update`. It wins over `releaseChannel` in the config. The default is `stable`. `omega update` stops at a value it cannot use. | `packages/cli/src/update/release-source.ts:134`, `packages/cli/src/update/release-source.ts:395`; named at `packages/cli/src/update/release-source.ts:37` | `@omega/cli` |
 | `HTTP_PROXY` | With `allowedOrigins` and no proxy option, the browser provider's egress proxies forward the allowed `http:` and `ws:` traffic through this proxy, and the `https:` and `wss:` traffic too when `HTTPS_PROXY` is unset. `http_proxy` is read first and wins; an empty value means none. It must be an http, https or socks5 URL: another value is refused with an error that names the variable but not its value. Read from the provider process's environment, not from `launchOptions.env`. | `packages/browser-tools-provider/src/egress-proxy-upstream.ts:58`; named at `packages/browser-tools-provider/src/egress-proxy-upstream.ts:197`, `packages/core/src/env-proxy-fetch.ts:95` (+2 more) | `@omega/browser-tools-provider`, `@omega/core`, `@omega/sandbox-hosted-provider` |
 | `HTTPS_PROXY` | With `allowedOrigins` and no proxy option, the browser provider's egress proxies forward the allowed `https:` and `wss:` traffic through this proxy. `https_proxy` is read first and wins; an empty value means none. Read from the provider process's environment, not from `launchOptions.env`. | `packages/browser-tools-provider/src/egress-proxy-upstream.ts:59`; named at `packages/browser-tools-provider/src/egress-proxy-upstream.ts:198`, `packages/core/src/env-proxy-fetch.ts:94` (+2 more) | `@omega/browser-tools-provider`, `@omega/core`, `@omega/sandbox-hosted-provider` |
 | `NO_PROXY` | Hosts whose allowed traffic skips the proxy that `HTTP_PROXY` or `HTTPS_PROXY` names in the browser provider's egress proxies: comma or space separated, `*`, an exact host, `.example.com` or `*.example.com`, each with an optional `:port`. `no_proxy` is read first and wins. It applies after the `allowedOrigins` check, so it does not let another origin through. | `packages/browser-tools-provider/src/egress-proxy-upstream.ts:61`; named at `packages/core/src/env-proxy-fetch.ts:46`, `packages/core/src/mcp.ts:1049` (+1 more) | `@omega/browser-tools-provider`, `@omega/core`, `@omega/sandbox-hosted-provider` |
@@ -242,8 +242,8 @@ See [Automatic trace export policy](../production/observability.md#automatic-tra
 | `OMEGA_SUBAGENT_DEPTH` | How deep in a subagent spawn chain this process is: a non-negative integer. The command runner sets it in the env of each subagent process it starts, to the depth of that subagent, and replaces any value a profile or a call's `env` gives for it. An Omega process reads it when its `subagent_spawn` tool or supervisor is created, so `maxDepth` counts from there. A value that is not a non-negative integer is ignored (depth 0). | named only: `packages/core/src/subagents.ts:1371` | `@omega/core` |
 | `OMEGA_SUBAGENT_ROOT` | The run id at the root of the subagent spawn chain this process belongs to. The command runner sets it beside `OMEGA_SUBAGENT_DEPTH` and replaces any value a profile or a call's `env` gives for it. An Omega process uses it as the root its spawns are counted under for `maxConcurrent`. An empty value is ignored. | named only: `packages/core/src/subagents.ts:1372` | `@omega/core` |
 | `OMEGA_CLOUD_ONLY` | Any nonempty value refuses broker-backed credential injection into managed sandboxes, even with an explicit `allow`; an empty or unset value leaves the configured policy in effect (default `allow`) (`packages/core/src/harness-os/managed-sandbox/provider-support.ts:40-46`). | `packages/core/src/harness-os/managed-sandbox/provider-support.ts:46` | `@omega/core` |
-| `OMEGA_CONTAINER_SANDBOX_DOCKER_CONTEXT` | Selects a named Docker context for container sandboxes instead of the host's Docker settings; setting it together with `OMEGA_CONTAINER_SANDBOX_DOCKER_HOST` is an error, and leaving both blank or unset keeps the host settings (`packages/core/src/harness-os/sandbox-docker/run-args.ts:42-48`). | `packages/core/src/harness-os/sandbox-docker/run-args.ts:42`; named at `packages/core/src/harness-os/sandbox-docker/run-args.ts:32` | `@omega/core` |
-| `OMEGA_CONTAINER_SANDBOX_DOCKER_HOST` | Selects a local Docker socket for container sandboxes as `unix:///absolute/path` instead of using the host's Docker settings; use `OMEGA_CONTAINER_SANDBOX_DOCKER_CONTEXT` for a remote engine and leave this variable unset when selecting a context (`packages/core/src/harness-os/sandbox-docker/run-args.ts:42-52`). | `packages/core/src/harness-os/sandbox-docker/run-args.ts:43`; named at `packages/core/src/harness-os/sandbox-docker/run-args.ts:33` | `@omega/core` |
+| `OMEGA_CONTAINER_SANDBOX_DOCKER_CONTEXT` | Selects a named Docker context for container sandboxes instead of the host's Docker settings; setting it together with `OMEGA_CONTAINER_SANDBOX_DOCKER_HOST` is an error, and leaving both blank or unset keeps the host settings; Podman does not use it, so a host with only Podman is refused (`packages/core/src/harness-os/sandbox-docker/run-args.ts:43-49`). | `packages/core/src/harness-os/sandbox-docker/run-args.ts:43`; named at `packages/core/src/harness-os/sandbox-docker/run-args.ts:33` | `@omega/core` |
+| `OMEGA_CONTAINER_SANDBOX_DOCKER_HOST` | Selects a local Docker socket for container sandboxes as `unix:///absolute/path` instead of using the host's Docker settings; use `OMEGA_CONTAINER_SANDBOX_DOCKER_CONTEXT` for a remote engine and leave this variable unset when selecting a context; Podman does not use it, so a host with only Podman is refused (`packages/core/src/harness-os/sandbox-docker/run-args.ts:43-53`). | `packages/core/src/harness-os/sandbox-docker/run-args.ts:44`; named at `packages/core/src/harness-os/sandbox-docker/run-args.ts:34` | `@omega/core` |
 | `OMEGA_PYTHON_SESSION_LIMITS` | Sets the sandbox Python session driver’s limits as a JSON object with optional numeric fields `cellTimeoutMs` (default 120000), `maxOutputBytes` (32768, clamped to 1–32768), `maxLiveJobs` (16) and `maxQueuedCells` (32) (`packages/agent-harness/src/agent/python-session-driver.ts:8`). | named only: `packages/agent-harness/src/agent/python-session-driver.ts:8` | `@omega/agent-harness` |
 
 ## Stores and paths
@@ -251,7 +251,7 @@ See [Automatic trace export policy](../production/observability.md#automatic-tra
 | Variable | Description | Read at | Package |
 | --- | --- | --- | --- |
 | `OMEGA_TOOL_JOURNAL_DIR` | Directory for a file tool journal that an `OmegaRuntime` or `AgentWorkflowRunner` built with no `journal` uses when no `setDefaultToolJournal` default is set: one file per runtime and one per workflow id. The runtime or runner refuses to be built when the directory cannot be created or written (`packages/core/src/tool-journal-default.ts`). | `packages/core/src/tool-journal-default.ts:86`, `packages/core/src/tool-journal-default.ts:103`; named at `packages/core/src/tool-journal-default.ts:35` | `@omega/core` |
-| `OMEGA_HOME` | Omega home directory, `~/.omega` by default. It holds stored credentials (`connect.json`), profiles, custom providers and the gateway files. | `packages/agent-server/src/acp-server.ts:878`, `packages/agent-server/src/deploy/local-revision-mac.ts:63`, `packages/cli/src/chat-command.ts:1626` (+13 more) | `@omega/agent-server`, `@omega/cli`, `@omega/core`, `@omega/gateway` |
+| `OMEGA_HOME` | Omega home directory, `~/.omega` by default. It holds stored credentials (`connect.json`), profiles, custom providers and the gateway files. | `packages/agent-server/src/acp-server.ts:268`, `packages/agent-server/src/deploy/local-revision-mac.ts:63`, `packages/cli/src/chat-command.ts:1627` (+14 more) | `@omega/agent-server`, `@omega/cli`, `@omega/core`, `@omega/gateway` |
 | `OMEGA_STORE_KEY` | Key that encrypts the run, session and approval file stores: 32 random bytes as base64 (for example from `openssl rand -base64 32`) or 64 hex characters. Unset, a per-user `store.key` in the Omega home is made on first use. Give every host or container that shares a store the same key, and keep it out of the workspace. See [Encrypted stores](../deploy/encrypted-stores.md). | `packages/core/src/store-encryption.ts:258` | `@omega/core` |
 | `OMEGA_STORE_ENCRYPTION` | `off` reads plain files again and writes the run, session and approval file stores as plain JSON, removing each store's `<file>.encrypted` marker. While encryption is on, a plain file in an encrypted store is refused. Stores already encrypted stay readable with their key. See [Encrypted stores](../deploy/encrypted-stores.md#turn-encryption-off). | `packages/core/src/store-encryption.ts:102` | `@omega/core` |
 | `OMEGA_HUB_DIR` | Folder of Omega Hub entries that `omega hub` lists, runs and checks, instead of the checkout's `hub/`. The runner files still come from the checkout the CLI runs from. | `packages/cli/src/hub/hub-runner.ts:78` | `@omega/cli` |
@@ -662,7 +662,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 
 ## Undocumented
 
-134 variables the scan found without a description.
+138 variables the scan found without a description.
 
 | Variable | Read at | Package |
 | --- | --- | --- |
@@ -689,7 +689,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_AUTONOMOUS_CONVERGENCE_TURNS` | `packages/core/src/pid-budget-controller.ts:195` | `@omega/core` |
 | `OMEGA_AUTONOMOUS_WRAPUP_MS` | `packages/core/src/pid-budget-controller.ts:194` | `@omega/core` |
 | `OMEGA_AUTONOMOUS_WRAPUP_TURNS` | `packages/core/src/pid-budget-controller.ts:196` | `@omega/core` |
-| `OMEGA_AUTO_UPDATE` | `packages/cli/src/update/auto-update.ts:70`, `packages/cli/src/update/auto-update.ts:85`; named at `packages/cli/src/update/auto-update.ts:19` | `@omega/cli` |
+| `OMEGA_AUTO_UPDATE` | `packages/cli/src/update/auto-update.ts:83`, `packages/cli/src/update/auto-update.ts:95`, `packages/cli/src/update/auto-update.ts:111` | `@omega/cli` |
 | `OMEGA_BACKEND` | `packages/agent-server/src/acp-server.ts:936` | `@omega/agent-server` |
 | `OMEGA_BASE_URL` | `packages/sandbox-hosted-provider/src/omega.ts:514`; named at `packages/cli/src/chat-command.ts:1064`, `packages/cli/src/chat/managed-settings.ts:857` (+2 more) | `@omega/cli`, `@omega/sandbox-hosted-provider` |
 | `OMEGA_BRIDGE_CHILD_GID` | named only: `packages/studio-adapter-bridge/src/postgres-host.ts:26` | `@omega/studio-adapter-bridge` |
@@ -706,6 +706,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_CHAT_STATE_DIR` | `packages/cli/src/chat/state-directory.ts:75`; named at `packages/cli/src/chat/state-directory.ts:13` | `@omega/cli` |
 | `OMEGA_CODE_ACT_JOURNAL` | `packages/core/src/code-act.ts:187` | `@omega/core` |
 | `OMEGA_CONSOLE_URL` | `packages/cli/src/fleet-command.ts:1357`, `packages/sdk/src/fleet.ts:741` | `@omega/cli`, `@omega/sdk` |
+| `OMEGA_CONTAINER_RUNTIME` | `packages/core/src/container-runtime.ts:40`; named at `packages/core/src/container-runtime.ts:18` | `@omega/core` |
 | `OMEGA_CONTEXT_WINDOW` | `packages/cli/src/chat/gateway-billed-cost.ts:581`, `packages/cli/src/chat/gateway-billed-cost.ts:582`; named at `packages/cli/src/chat-command.ts:754` | `@omega/cli` |
 | `OMEGA_CONTRACT_VERIFIER` | `packages/cli/src/chat/headless-contract-verifier.ts:36`, `packages/cli/src/chat/headless-contract-verifier.ts:60`; named at `packages/cli/src/chat/headless-contract-verifier.ts:16` | `@omega/cli` |
 | `OMEGA_CONTRACT_VERIFIER_EXEC` | `packages/cli/src/chat/headless-contract-verifier.ts:88` | `@omega/cli` |
@@ -732,6 +733,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_GITHUB_COPILOT_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:337`, `packages/core/src/model-registry/builtin-providers.ts:355` | `@omega/cli`, `@omega/core` |
 | `OMEGA_GITLAB_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:380`, `packages/core/src/model-registry/builtin-providers.ts:395` | `@omega/cli`, `@omega/core` |
 | `OMEGA_IDE_BRIDGE` | `packages/cli/src/ide-command.ts:62` | `@omega/cli` |
+| `OMEGA_IDE_HOST` | `packages/cli/src/ide-command.ts:91`, `packages/cli/src/ide-command.ts:458` | `@omega/cli` |
 | `OMEGA_IDE_PORT` | `packages/cli/src/ide-command.ts:320` | `@omega/cli` |
 | `OMEGA_IDE_TOKEN` | `packages/cli/src/ide-command.ts:321` | `@omega/cli` |
 | `OMEGA_INITIATOR` | `packages/cli/src/chat/run-initiator.ts:38` | `@omega/cli` |
@@ -741,6 +743,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_MANAGED_POLICY_CACHE_PATH` | named only: `packages/cli/src/chat/managed-settings.ts:276`, `packages/cli/src/chat/managed-settings.ts:766` | `@omega/cli` |
 | `OMEGA_MANAGED_SETTINGS_PATH` | named only: `packages/cli/src/chat/managed-settings.ts:32`, `packages/cli/src/chat/managed-settings.ts:271`, `packages/cli/src/chat/managed-settings.ts:761` | `@omega/cli` |
 | `OMEGA_MAX_OUTPUT_TOKENS` | `packages/cli/src/chat/gateway-billed-cost.ts:509`, `packages/core/src/pid-budget-controller.ts:177`; named at `packages/cli/src/chat-command.ts:755` | `@omega/cli`, `@omega/core` |
+| `OMEGA_MAX_STDIN_BYTES` | `packages/cli/src/stdin-input.ts:38`; named at `packages/cli/src/stdin-input.ts:4` | `@omega/cli` |
 | `OMEGA_MEMORY_PROXY_UPSTREAM` | `packages/cli/src/memory-living-command.ts:383` | `@omega/cli` |
 | `OMEGA_MEMORY_SELECTOR_TIMEOUT_MS` | `packages/core/src/agent-memory-recall.ts:20` | `@omega/core` |
 | `OMEGA_NO_AUTO_UPDATE` | `packages/cli/src/update/auto-update.ts:66`; named at `packages/cli/src/update/auto-update.ts:21` | `@omega/cli` |
@@ -770,7 +773,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_POSTGRES_BRIDGE` | named only: `packages/core/src/harness-os/runtime/psql-bridge.ts:616` | `@omega/core` |
 | `OMEGA_PROMPT_CACHE_KEY` | `packages/core/src/openai-responses-adapter.ts:204`; named at `packages/core/src/openai-responses-adapter.ts:37` | `@omega/core` |
 | `OMEGA_REASONING_EFFORT` | `packages/cli/src/chat/atif-trajectory.ts:148` | `@omega/cli` |
-| `OMEGA_RELEASE_PUBLIC_KEY` | `packages/cli/src/update/bundle-update.ts:151` | `@omega/cli` |
+| `OMEGA_RELEASE_PUBLIC_KEY` | `packages/cli/src/update/release-signature.ts:30` | `@omega/cli` |
 | `OMEGA_REPLAY_REASONING_RECENT_TURNS` | `packages/cli/src/chat/gateway-billed-cost.ts:501` | `@omega/cli` |
 | `OMEGA_RUN_TIMEOUT_MS` | `packages/cli/src/chat/clth-fusion-runner.ts:89` | `@omega/cli` |
 | `OMEGA_SAMPLE_MODEL` | `packages/studio/src/keys/routes.ts:111` | `@omega/studio` |
@@ -785,6 +788,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_SOCIETY_SANDBOX` | `packages/cli/src/society-run-command.ts:444` | `@omega/cli` |
 | `OMEGA_STATE_DIR` | `packages/cli/src/chat/state-directory.ts:77`; named at `packages/cli/src/chat/state-directory.ts:11` | `@omega/cli` |
 | `OMEGA_TELEMETRY_FLUSH_TOKEN` | `packages/cli/src/telemetry/detached-flush.ts:133`, `packages/cli/src/telemetry/detached-flush.ts:197`; named at `packages/cli/src/telemetry/detached-flush.ts:33` | `@omega/cli` |
+| `OMEGA_TERMINAL` | `packages/cli/src/chat/background-worktree-actions.ts:133` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:709`, `packages/core/src/trajectdb-client.ts:664`; named at `packages/core/src/default-trace-sink.ts:124` | `@omega/cli`, `@omega/core` |
 | `OMEGA_TRAJECTDB_AUTODETECT` | `packages/cli/src/chat/trajectdb-bridge.ts:710` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:719` | `@omega/cli` |

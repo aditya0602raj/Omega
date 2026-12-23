@@ -14,17 +14,31 @@ function userTelemetryEnabledForNotice(env: NodeJS.ProcessEnv): boolean {
       telemetry?: unknown;
     };
     if (parsed !== null && typeof parsed === "object") {
-      if (Object.hasOwn(parsed, "features") && parsed.features !== null && typeof parsed.features === "object" && Object.hasOwn(parsed.features, "telemetry") && typeof parsed.features.telemetry === "boolean") {
+      if (
+        Object.hasOwn(parsed, "features") &&
+        parsed.features !== null &&
+        typeof parsed.features === "object" &&
+        Object.hasOwn(parsed.features, "telemetry") &&
+        typeof parsed.features.telemetry === "boolean"
+      ) {
         return parsed.features.telemetry;
       }
-      if (Object.hasOwn(parsed, "chat") && parsed.chat !== null && typeof parsed.chat === "object" && Object.hasOwn(parsed.chat, "telemetry") && typeof parsed.chat.telemetry === "boolean") {
+      if (
+        Object.hasOwn(parsed, "chat") &&
+        parsed.chat !== null &&
+        typeof parsed.chat === "object" &&
+        Object.hasOwn(parsed.chat, "telemetry") &&
+        typeof parsed.chat.telemetry === "boolean"
+      ) {
         return parsed.chat.telemetry;
       }
       if (Object.hasOwn(parsed, "telemetry") && typeof parsed.telemetry === "boolean") {
         return parsed.telemetry;
       }
     }
-  } catch { /* keep default */ }
+  } catch {
+    /* keep default */
+  }
   return true;
 }
 
@@ -53,4 +67,28 @@ export async function maybeShowChatUpdateNotice(
   } catch {
     /* the update check must never block or break chat startup */
   }
+}
+
+/**
+ * The line that says why this install gets no updates, for a person at a terminal; undefined when nothing stops them.
+ * It asks no server, so it does not depend on telemetry. The update code is loaded only when a setting is wrong.
+ */
+export async function chatStoppedUpdatesLine(env: NodeJS.ProcessEnv): Promise<string | undefined> {
+  try {
+    const { releaseSourceProblem } = await import("../update/release-source.js");
+    if (releaseSourceProblem(env) === undefined) return undefined;
+    return (await import("../update/update-command.js")).stoppedUpdatesLine(env);
+  } catch {
+    return undefined; // a chat starts without it
+  }
+}
+
+/** Line-mode chat prints that line; the full-screen chat has it as its first message, because it repaints the screen. */
+export async function showChatStoppedUpdates(
+  args: readonly string[],
+  io: ChatCommandIo,
+): Promise<void> {
+  if (hasFlag(args, "--json") || io.stdout !== undefined) return;
+  const line = await chatStoppedUpdatesLine(io.env ?? process.env);
+  if (line !== undefined) process.stdout.write(`${line}\n`);
 }

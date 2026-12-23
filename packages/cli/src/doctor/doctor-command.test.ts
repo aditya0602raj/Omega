@@ -6,6 +6,8 @@ import { loadChatConfig } from "../chat/config.js";
 import { collectDoctorChecks, runDoctorCommand } from "./doctor-command.js";
 import type { DoctorCheckResult } from "./checks.js";
 import { CONFINING_HOST } from "./host-sandbox.test-helper.js";
+// A broken config makes doctor load this; from source the first load alone takes seconds, so it is not in a test's time.
+import "../update/update-command.js";
 
 /**
  * Findings 7/26 — the doctor must measure the SAME config shape the chat loader prefers:
