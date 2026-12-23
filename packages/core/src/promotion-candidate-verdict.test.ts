@@ -565,9 +565,10 @@ describe("PromotionDecision candidateVerdict (score, bar, baseline)", () => {
     });
   });
 
-  it("does not expose caller metadata as a promotion decision id without a gate", async () => {
-    const result = await runOptimizerWithWinner();
+  it("does not expose caller metadata as a promotion decision id without a gate", () => {
+    const result = optimization(scored("v0", 0.4), scored("v1", 0.9), { minScore: 0.5, minImprovement: 0.1 });
     const promotion = promoteOptimizerWinnerToRelease(result, {
+      policy: POLICY,
       metadata: { promotionDecisionId: "caller-supplied-id" },
     });
     expect(promotion.status).toBe("promoted");
