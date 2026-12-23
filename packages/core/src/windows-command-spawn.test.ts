@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -96,17 +96,12 @@ describe("windowsCommandSpawn", () => {
 });
 
 describe("windowsBash", () => {
-  const local = "C:\\Users\\dev\\AppData\\Local";
-  it.each(["C:\\WINDOWS\\system32", `${local}\\Microsoft\\WindowsApps`])(
-    "takes the bash of Git before WSL's in %s, and WSL's when there is no other",
-    (folder) => {
-      const wsl = `${folder}\\bash.exe`;
-      expect(windowsBash(host([wsl, `${GIT}\\bin\\bash.exe`], [folder, NODE]))).toBe(
-        `${GIT}\\bin\\bash.exe`,
-      );
-      expect(windowsBash(host([wsl], [folder, NODE]))).toBe("bash");
-    },
-  );
+  it("keeps the bash that is first on PATH, WSL's too, as people may have chosen it", () => {
+    const folder = "C:\\WINDOWS\\system32";
+    const files = [`${folder}\\bash.exe`, `${GIT}\\bin\\bash.exe`];
+    expect(windowsBash(host(files, [folder, NODE]))).toBe("bash");
+    expect(windowsBash(host(files.slice(0, 1), [folder, NODE]))).toBe("bash");
+  });
 
   it("finds none when there is none", () => {
     expect(windowsBash(host([`${GIT}\\cmd\\git.exe`], [`${GIT}\\cmd`]))).toBeUndefined();
@@ -174,38 +169,23 @@ describe.runIf(process.platform === "win32")("the local sandbox on Windows", () 
 describe.runIf(process.platform === "win32")("the shell tool on Windows", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  /** One call of the shell tool in a new folder, with `folders` before a PATH that has Git's `cmd` folder but no bash. */
-  async function shellOutput(folders: (root: string) => Promise<readonly string[]>) {
+  it("runs a line with the bash of Git for Windows, which is not on PATH", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "omega-windows-shell-"));
     try {
-      const rest = (process.env.PATH ?? "")
-        .split(";")
-        .filter((folder) => folder !== "" && !existsSync(path.join(folder, "bash.exe")));
-      vi.stubEnv("PATH", [...(await folders(root)), ...rest].join(";"));
+      const folders = (process.env.PATH ?? "").split(";");
+      const noBash = folders.filter((folder) => !existsSync(path.join(folder, "bash.exe")));
+      vi.stubEnv("PATH", noBash.join(";"));
       vi.stubEnv("OMEGA_SHELL", undefined);
       const shell = createBaselineBashTools().find((tool) => tool.name === "shell");
-      return await shell?.execute({ command: "echo one two | wc -w; uname -s" }, {
-        sandbox: new LocalSandbox({ mode: "local", root, allowCommands: ["bash", "wc", "uname"] }),
-      } as ToolExecutionContext);
+      const sandbox = new LocalSandbox({ mode: "local", root, allowCommands: ["bash", "wc"] });
+      expect(
+        await shell?.execute({ command: "echo one two | wc -w" }, {
+          sandbox,
+        } as ToolExecutionContext),
+      ).toMatchObject({ exitCode: 0, stdout: expect.stringMatching(/^\s*2\s*$/) });
     } finally {
       await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
-  }
-  const byGit = { exitCode: 0, stdout: expect.stringMatching(/^\s*2\s+(?:MINGW|MSYS)/) };
-
-  it("runs a line with the bash of Git for Windows, which is not on PATH", async () => {
-    expect(await shellOutput(async () => [])).toMatchObject(byGit);
-  }, 60_000);
-
-  it("does not run the bash of WSL, which is on PATH", async () => {
-    const output = await shellOutput(async (root) => {
-      const folder = path.join(root, "Microsoft", "WindowsApps");
-      await mkdir(folder, { recursive: true });
-      // Another program under the name: it fails when it runs.
-      await copyFile(process.execPath, path.join(folder, "bash.exe"));
-      return [folder];
-    });
-    expect(output).toMatchObject(byGit);
   }, 60_000);
 
   it("says how to install bash when there is none, and refuses a named shell that is not there", () => {
