@@ -105,7 +105,7 @@ export function openQueue({ dir, store = "jsonl", clock, tenantWeights = TENANT_
 
 <details><summary>Source</summary>
 
-Log before memory, and one reducer for replay: `packages/core/src/harness-os/process-queue/queue.ts:79-298`. Torn JSONL lines are skipped: `packages/core/src/harness-os/runtime/persistence.ts:223-251`. The SQLite store: `packages/core/src/harness-os/process-queue/sqlite-store.ts:22-25`, `packages/core/src/harness-os/process-queue/sqlite-store.ts:289`. The defaults: `packages/core/src/harness-os/process-queue/queue.ts:56-60`.
+Log before memory, and one reducer for replay: `packages/core/src/harness-os/process-queue/queue.ts:79-298`. Torn JSONL lines are skipped: `packages/core/src/harness-os/runtime/persistence.ts:223-251`. The SQLite store: `packages/core/src/harness-os/process-queue/sqlite-store.ts:22-25`, `packages/core/src/harness-os/process-queue/sqlite-store.ts:296`. The defaults: `packages/core/src/harness-os/process-queue/queue.ts:56-60`.
 
 </details>
 

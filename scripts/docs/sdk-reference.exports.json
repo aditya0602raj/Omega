@@ -394,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6792,
+      "valueCount": 6793,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -2516,6 +2516,7 @@
         "SupabaseToolError",
         "SupermemoryCompat",
         "SwarmActiveAgentConflictError",
+        "SwarmHubRefusal",
         "SwarmRouterError",
         "SyntheticQaError",
         "SyscallDenied",

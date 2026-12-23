@@ -97404,6 +97404,16 @@ export interface SwarmActiveAgentSetOptions {
 }
 
 // @public
+export interface SwarmAnswerSlice {
+    // (undocumented)
+    readonly answer: number;
+    // (undocumented)
+    readonly from: number;
+    // (undocumented)
+    readonly to: number;
+}
+
+// @public
 export function swarmControlPath(swarmId: string, request: SocietyRemoteControlRequest): string;
 
 // @public
@@ -97434,6 +97444,7 @@ export interface SwarmDispatchExecutorInput {
 // @public
 export interface SwarmDispatchExecutorOptions {
     readonly maxInFlight?: number;
+    readonly onRefused?: (reason: string) => void;
     readonly onUsage?: (usage: SwarmMemberUsage) => void;
     readonly requires?: (input: SwarmDispatchExecutorInput) => Readonly<Record<string, string>>;
     readonly signal?: AbortSignal;
@@ -97470,6 +97481,7 @@ export interface SwarmDispatchRequest {
 export interface SwarmDispatchResult {
     // (undocumented)
     readonly artifact: string;
+    readonly sequence?: number;
     // (undocumented)
     readonly usage?: SwarmMemberUsage;
 }
@@ -97508,6 +97520,10 @@ export interface SwarmHubPort {
 }
 
 // @public
+export class SwarmHubRefusal extends Error {
+}
+
+// @public
 export interface SwarmHubResult {
     // (undocumented)
     readonly error?: string;
@@ -97534,6 +97550,9 @@ export interface SwarmMemberRelayRequest {
     // (undocumented)
     readonly question: string;
 }
+
+// @public
+export type SwarmMemberText = string | readonly (string | SwarmAnswerSlice)[];
 
 // @public
 export interface SwarmMemberUsage {

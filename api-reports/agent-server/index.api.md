@@ -4680,6 +4680,9 @@ export interface SwarmHeldLease {
 
 // @public
 export interface SwarmHub {
+    answers(input: Omit<SwarmHeldLease, "workerId"> & {
+        readonly from?: number;
+    }): readonly string[];
     // (undocumented)
     appendEvent(swarmId: string, event: SocietyTreeStreamEvent): boolean;
     // (undocumented)

@@ -31,7 +31,7 @@
       "packages/cli/src/society/run-society.ts:316-334": [{ "text": "export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emit: (event: SocietyEvent) => void): Promise<SocietyResult> {", "sha": "9a1052c2cc37" }],
       "packages/cli/src/society/run-society.ts:359": [{ "text": "survivalPressure: { enabled: true, ...(Number.isFinite(cap.maxAgents) ? { carryingCapacity: cap.maxAgents } : {}), selection: { atRiskBelow: 0.4, cullAtRisk: true } },", "sha": "4e3de995163f" }],
       "packages/cli/src/society/run-society.ts:359-362": [{ "text": "survivalPressure: { enabled: true, ...(Number.isFinite(cap.maxAgents) ? { carryingCapacity: cap.maxAgents } : {}), selection: { atRiskBelow: 0.4, cullAtRisk: true } },", "sha": "5f694edc2612" }],
-      "packages/cli/src/society/run-society.ts:483-493": [{ "text": "const treeOptions: RunSocietyTreeOptions = {", "sha": "3b4bc6712e47" }],
+      "packages/cli/src/society/run-society.ts:483-493": [{ "text": "const treeOptions: RunSocietyTreeOptions = {", "sha": "82f6f059fc26" }],
       "packages/cli/src/society/society-turn.ts:374-386": [{ "text": "const maxWallClockMs = input.maxWallClockMs ?? resolveSocietyTurnMaxWallClockMs() ?? DEFAULT_SOCIETY_WORKER_MAX_WALL_CLOCK_MS;", "sha": "ea4a9ce0d580" }],
       "packages/cli/src/society/society-turn.ts:84": [{ "text": "readonly maxWallClockMs?: number;", "sha": "1e021cc11137" }],
       "packages/core/src/society-default-bidder.ts:163-222": [{ "text": "export function createModelBidderProvider(model: ModelProvider, roster: ModelBidderRoster): ModelProvider {", "sha": "75d6c59e56af" }],
