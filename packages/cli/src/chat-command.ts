@@ -614,7 +614,7 @@ async function runChatCommand(
       const { writeChatUnknownFlagRefusal } = await import("./chat-command/provider-flag-refusal.js");
       return writeChatUnknownFlagRefusal(io, unknownFlags, args);
     }
-    const launchRefusal = chatLaunchError([...args, ...promptText], io.env ?? process.env, io.workspace);
+    const launchRefusal = chatLaunchError([...args, ...promptText], io.env ?? process.env);
     if (launchRefusal !== undefined) {
       // The exit-2 usage error goes to stderr and leaves stdout empty (a --json refusal envelope prints to stdout); the exit-1 refusals print to stdout.
       if (launchRefusal.exitCode === 2 && launchRefusal.stdout !== true) process.stderr.write(launchRefusal.message);
@@ -734,7 +734,7 @@ async function runChatCommand(
   const envKeyLaunch = await (await import("./chat-command/env-key-question.js")).launchWithEnvKeyQuestion(args, io, shouldRouteToChatTui(args, io));
   if ("exitCode" in envKeyLaunch) return envKeyLaunch.exitCode;
   args = envKeyLaunch.args;
-  const tuiCode = await maybeRunChatTui(args, io);
+  noteChatWorkspace(args, io); const tuiCode = await maybeRunChatTui(args, io);
   // Line mode has no scripted demo: `--demo` there is the offline echo, never a saved provider.
   if (hasFlag(args, "--demo") && valueAfter(args, "--backend") === undefined) args = [...args, "--backend", "echo"];
   if (tuiCode !== undefined) {
@@ -4097,7 +4097,7 @@ async function tellClearedBrowserProfile(
   const notice = await browserProfileClearedNotice(profile, ending);
   if (notice !== undefined) (toStderr ? io.stderr ?? process.stderr : io.stdout ?? process.stdout).write(`\n  ${notice}\n\n`);
 }
-import { failedTurnMessage, localServerNotRunning } from "./model-network-error.js";
+import { failedTurnMessage, localServerNotRunning } from "./model-network-error.js"; import { openChatWorkspace } from "./chat/workspace-root.js"; import { stopStartupProgress } from "./startup-progress.js";
 import { holdAnswer } from "./chat/held-answer.js";
 
 /** Whether this project has a saved session with this id. A store that cannot be read has none. */
@@ -4109,4 +4109,12 @@ async function isSavedSession(id: string, args: readonly string[], io: ChatComma
 function noteFlagsLeftOut(typedArgs: readonly string[], launch: { readonly args: readonly string[]; readonly io: ChatCommandIo }): void {
   if (chatHelpRequested(launch.args)) return;
   for (const line of flagsLeftOutLines(typedArgs, chatWorkspaceRoot(launch.args, launch.io))) (launch.io.stderr ?? process.stderr).write(line);
+}
+
+/** Creates the folder `--workspace` names when it does not exist. That, or why the folder cannot be used, goes to stderr. */
+function noteChatWorkspace(args: readonly string[], io: ChatCommandIo): void {
+  const note = openChatWorkspace(args, io.workspace);
+  if (note === undefined) return;
+  stopStartupProgress(); // or the note lands on the end of its line
+  (io.stderr ?? process.stderr).write(note);
 }
