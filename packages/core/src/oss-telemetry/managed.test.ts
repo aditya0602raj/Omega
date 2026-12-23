@@ -31,6 +31,7 @@ describe("telemetry in managed settings", () => {
     [{ telemetry: { enabled: false } }, { off: true }],
     [{ telemetry: { enabled: "no" } }, { off: true }],
     [{ telemetry: false }, { off: true }],
+    [{ telemetry: [] }, { off: true }],
     [[], { off: true }],
     [{ telemetry: { enabled: false, posthogHost: HOST } }, { off: true, host: HOST }],
     [{ telemetry: { posthogHost: HOST } }, { off: false, host: HOST }],

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AcpClient } from "./acpClient.js";
 import { activateWithApi } from "./extension.js";
 import { createVsCodeTelemetryClient } from "./telemetry.js";
+import * as managed from "../../../packages/core/src/oss-telemetry/managed.js";
 import type { VsCodeApi, VsCodeUri } from "./vscode-types.js";
 
 const FIXTURE_KEY = ["phc", "vscodetestkey0123456789abcdef012"].join("_");
@@ -244,6 +245,56 @@ describe("VS Code extension telemetry & crash scrubbing", () => {
     execFileSync("mkfifo", [path.join(dir, "config.json")]);
     const telemetry = createVsCodeTelemetryClient({ vscode: createMockVsCode().vscode, configDir: dir, env: {}, apiKey: FIXTURE_KEY, allowInTest: true });
     expect(telemetry.isEnabled()).toBe(false);
+  });
+
+  it("obeys the off switch and the host of managed settings", async () => {
+    const GOOD = "https://posthog.corp.example";
+    const read = managed.readManagedTelemetry;
+    // The managed file (undefined: none), OMEGA_POSTHOG_HOST, and where the events go (undefined: nowhere).
+    const cases: ReadonlyArray<readonly [string | undefined, string | undefined, string | undefined]> = [
+      [undefined, undefined, "https://us.i.posthog.com"],
+      ["{}", undefined, "https://us.i.posthog.com"],
+      ['{"telemetry":{"enabled":true}}', undefined, "https://us.i.posthog.com"],
+      [`{"telemetry":{"posthogHost":"${GOOD}/"}}`, undefined, GOOD],
+      [`{"telemetry":{"posthogHost":"${GOOD}"}}`, "http://127.0.0.1:9", "http://127.0.0.1:9"],
+      ['{"telemetry":{"posthogHost":"posthog.corp.example"}}', "http://127.0.0.1:9", "http://127.0.0.1:9"],
+      ['{"telemetry":{"posthogHost":"posthog.corp.example"}}', undefined, undefined],
+      ['{"telemetry":{"posthogHost":""}}', undefined, undefined],
+      [`{"telemetry":{"enabled":false,"posthogHost":"${GOOD}"}}`, undefined, undefined],
+      ['{"telemetry":{"enabled":"false"}}', undefined, undefined],
+      ['{"telemetry":false}', undefined, undefined],
+      ['{"telemetry":', undefined, undefined]
+    ];
+    try {
+      for (const [text, envHost, goesTo] of cases) {
+        const dir = mkdtempSync(path.join(tmpdir(), "omega-vs-managed-"));
+        dirs.push(dir);
+        const home = path.join(dir, "home");
+        mkdirSync(home);
+        const file = path.join(dir, "managed-settings.json");
+        if (text !== undefined) writeFileSync(file, text);
+        vi.spyOn(managed, "readManagedTelemetry").mockImplementation((env) => read(env, file));
+        const sentTo: string[] = [];
+        const telemetry = createVsCodeTelemetryClient({
+          vscode: createMockVsCode().vscode,
+          configDir: home,
+          env: envHost === undefined ? {} : { OMEGA_POSTHOG_HOST: envHost },
+          apiKey: FIXTURE_KEY,
+          allowInTest: true,
+          fetch: async (url) => {
+            sentTo.push(String(url));
+            return { ok: true, status: 200 };
+          }
+        });
+        const label = `${text} ${envHost}`;
+        expect(telemetry.capture("vscode_activated", { acp_mode: "default" }), label).toBe(goesTo !== undefined);
+        await telemetry.shutdown(500);
+        expect(sentTo, label).toEqual(goesTo === undefined ? [] : [`${goesTo}/batch/`]);
+        if (goesTo === undefined) expect(readdirSync(home), label).toEqual([]);
+      }
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it("ZERO-NETWORK-REQUEST PROOF: sends 0 HTTP requests when vscode.env.isTelemetryEnabled=false, omega.telemetry.enabled=false, OMEGA_TELEMETRY=0, DO_NOT_TRACK=1, or telemetry.json=false", async () => {

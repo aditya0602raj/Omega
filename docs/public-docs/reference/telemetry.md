@@ -36,7 +36,7 @@ Any of the following immediately disables telemetry with zero outbound network r
 | `OMEGA_TELEMETRY=0` (or `false`, `off`, `no`, `disabled`) | All Omega surfaces in the process |
 | `DO_NOT_TRACK=1` (or `true`, `yes`, `on`) | All Omega surfaces in the process |
 | `OMEGA_OFFLINE=1` (any truthy value) | All Omega surfaces in the process |
-| `"telemetry": { "enabled": false }` in [managed settings](../chat/managed-settings.md) | Omega Studio, Agent Server and TypeScript SDK on the machine |
+| `"telemetry": { "enabled": false }` in [managed settings](../chat/managed-settings.md) | All Omega surfaces on the machine |
 | `CI=true` (any truthy `CI` value) | Disabled automatically in CI |
 | `NODE_ENV=test`, `VITEST`, `JEST_WORKER_ID`, `PYTEST_CURRENT_TEST` | Disabled automatically in tests |
 | `~/.omega/telemetry.json` (`{"telemetry": false}`) | Persistent opt-out across local Omega surfaces (respects `OMEGA_HOME`) |

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { readManagedTelemetry } from "../../../packages/core/src/oss-telemetry/managed.js";
 import type { VsCodeApi } from "./vscode-types.js";
 
 export type VsCodeTelemetryEventName = "vscode_activated" | "vscode_command_used" | "$exception";
@@ -213,7 +214,10 @@ export function createVsCodeTelemetryClient(options: VsCodeTelemetryOptions = {}
     const explicit = ownStr(options, "host");
     if (explicit !== undefined && explicit.trim().length > 0) return normalizeHost(explicit);
     const fromEnv = ownStr(env, "OMEGA_POSTHOG_HOST");
-    return normalizeHost(fromEnv !== undefined && fromEnv.trim().length > 0 ? fromEnv : BUILD_POSTHOG_HOST);
+    if (fromEnv !== undefined && fromEnv.trim().length > 0) return normalizeHost(fromEnv);
+    const managedHost = readManagedTelemetry(env).host;
+    if (managedHost !== undefined) return managedHost.length > 0 ? normalizeHost(managedHost) : undefined;
+    return normalizeHost(BUILD_POSTHOG_HOST);
   };
 
   const isEnabled = (): boolean => {
@@ -241,6 +245,8 @@ export function createVsCodeTelemetryClient(options: VsCodeTelemetryOptions = {}
         if (val !== undefined && !FALSE_CI_VALUES.has(val)) return false;
       }
     }
+
+    if (readManagedTelemetry(env).off) return false;
 
     const dir = resolveConfigDir(options);
     const primary = readJson(path.join(dir, "telemetry.json"));

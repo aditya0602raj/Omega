@@ -55,7 +55,8 @@ function readOne(file: string, mustBeRootOwned: boolean): ManagedTelemetry | und
     if (typeof settings !== "object" || settings === null || Array.isArray(settings))
       return { off: true };
     const telemetry = own(settings, "telemetry");
-    const isObject = typeof telemetry === "object" && telemetry !== null;
+    const isObject =
+      typeof telemetry === "object" && telemetry !== null && !Array.isArray(telemetry);
     const enabled = isObject ? own(telemetry, "enabled") : telemetry;
     const host = own(telemetry, "posthogHost");
     return {
