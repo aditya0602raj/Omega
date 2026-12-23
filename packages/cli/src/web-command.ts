@@ -1503,7 +1503,7 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
         }
       }
     } catch (err) { if (err === UNREACHABLE) giveBack(message, image); bubble.textContent = webDisplayText((bubble.textContent ? bubble.textContent + "\\n\\n" : "") + (err === UNREACHABLE ? err + " Your text is still in the box below, so you can copy it to the new page." : "error: " + err)); }
-    finally { send.disabled = false; input.focus(); }
+    finally { log.scrollTop = log.scrollHeight; send.disabled = false; input.focus(); }
   });
 
   // Each tab is a renderer over the same runtime artifacts.
