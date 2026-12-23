@@ -3,7 +3,10 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import {
   createRetryingModelProvider,
   isModelStreamInterruptedError,
+  isModelStreamStalledError,
   isRetryingModelProvider,
+  MODEL_STREAM_STALL_RETRY_STATUS,
+  MODEL_STREAM_STALLED_ERROR_CODE,
   markModelTransportFinal,
   modelStreamStalledEnvelopeOf,
   modelErrorHttpStatus,
@@ -32,8 +35,13 @@ interface LineCall {
   readonly sent: Map<ModelProvider, number>;
   /** How often the provider asked last was sent the call, less what comes on top of `most`. */
   sends: number;
-  /** Set when that provider's answer broke off part-way and the call may still be sent again. */
-  cut: { readonly error: unknown } | undefined;
+  /** The providers whose last request went silent. Such a request may be charged, so two in a row end the call. */
+  readonly silent: Set<ModelProvider>;
+  /**
+   * Set when that provider's answer broke off part-way and the call may still be sent again. `silent` is for a request
+   * that brought nothing at all.
+   */
+  cut: { readonly error: unknown; readonly silent: boolean } | undefined;
   /** Whether an answer was cut under the present retry wrapper. It then ends the call at the next refused request. */
   wasCut: boolean;
 }
@@ -59,8 +67,10 @@ const isAnswerText = (event: ModelStreamEvent): boolean =>
  * For a call of {@link resendCutAnswers} it also counts what is really sent, below every retry: once a call was sent
  * `most` times again, its error is final whatever it was, so all reasons to send again share one count. Only without a
  * number from the user the one resend of a silent request is not in the count. An answer that was cut while the model
- * was still thinking is noted as cut as well: the retry wrapper sends that one again at most once. `leaf` must be a
- * wrapper the chat owns, because its `stream` is replaced.
+ * was still thinking is noted as cut as well: the retry wrapper sends that one again at most once. So is a request that
+ * brought nothing at all: the wrapper sends it again only once, and never when it names tools that the vendor runs.
+ * An approval of a remote tool is not repeated by that: it goes out only after a part of the answer has come.
+ * `leaf` must be a wrapper the chat owns, because its `stream` is replaced.
  */
 export function sendOnceAfterText(leaf: ModelProvider): void {
   const stream = leaf.stream;
@@ -92,18 +102,21 @@ export function sendOnceAfterText(leaf: ModelProvider): void {
         yield event;
       }
     } catch (error) {
-      // Before the answer began, the wrapper alone decides on a request that went silent. It sends that one again once.
       const silent = !begun && modelStreamStalledEnvelopeOf(error) !== undefined;
       if (call !== undefined && silent && !call.given) call.sent.set(leaf, (call.sends -= 1));
+      const silentTwice = silent && call?.silent.has(leaf) === true;
+      if (silent) call?.silent.add(leaf);
+      else call?.silent.delete(leaf);
       const limit = resendsLeft.getStore();
       const spent =
-        (call !== undefined && call.sends > call.most) || (limit !== undefined && limit.left <= 0);
+        (call !== undefined && (silentTwice || call.sends > call.most)) ||
+        (limit !== undefined && limit.left <= 0);
       if (limit !== undefined) limit.left -= 1;
-      const partial = begun || (!silent && (arrived || call?.wasCut === true));
+      const partial = begun || (silent ? !arrived : arrived || call?.wasCut === true);
       const canAsk = call !== undefined && (call.script || !text);
       if (canAsk && partial && !whole && !spent && isTransientChatError(error)) {
-        call.cut = { error };
-        call.wasCut = true;
+        call.cut = { error, silent };
+        if (!silent) call.wasCut = true;
       }
       throw begun || spent ? markModelTransportFinal(error, (call?.sends ?? 1) > 1) : error;
     }
@@ -141,6 +154,7 @@ function resendCutAnswers(
     signal,
     sent: new Map(),
     sends: 0,
+    silent: new Set(),
     cut: undefined,
     wasCut: false,
   });
@@ -163,13 +177,17 @@ function resendCutAnswers(
           Object.hasOwn(metadata, "idempotent") &&
           metadata.idempotent === false;
         if (call.cut === undefined || onlyOnce || request.signal?.aborted === true) throw error;
+        const { error: cause, silent } = call.cut;
         const retry = Math.max(1, call.sends);
         const delayMs = retryDelayMs(retry);
-        options.onRetry?.({ attempt: retry, delayMs, error: call.cut.error, request });
+        // A silence is told as the wrapper tells its own: the event with its status line comes before the wait.
+        if (silent) yield silenceWithdrawn(provider, cause);
+        else options.onRetry?.({ attempt: retry, delayMs, error: cause, request });
         await (options.sleep?.(delayMs) ?? pause(delayMs, request.signal));
         if (request.signal?.aborted) throw error;
-        options.onRetryResume?.({ attempt: retry, request });
         call.wasCut = false;
+        if (silent) continue;
+        options.onRetryResume?.({ attempt: retry, request });
         yield {
           kind: "model.stream.retracted",
           metadata: {
@@ -184,6 +202,25 @@ function resendCutAnswers(
     }
   };
   return provider;
+}
+
+/** The event of a silent request that is sent again, as the retry wrapper gives it. */
+function silenceWithdrawn(provider: ModelProvider, error: unknown): ModelStreamEvent {
+  const { phase, afterMs, providerId } = isModelStreamStalledError(error)
+    ? error
+    : { phase: undefined, afterMs: undefined, providerId: undefined };
+  return {
+    kind: "model.stream.retracted",
+    metadata: {
+      reason: modelStreamStalledEnvelopeOf(error)?.cause ?? "",
+      status: MODEL_STREAM_STALL_RETRY_STATUS,
+      code: MODEL_STREAM_STALLED_ERROR_CODE,
+      providerId: providerId ?? provider.id,
+      ...(phase === undefined ? {} : { phase, afterMs }),
+      retry: 1,
+      maxRetries: 1,
+    },
+  };
 }
 
 /** True for the event that withdraws the part of an answer that broke off, before the call is sent again. */

@@ -466,6 +466,43 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
     }
   });
 
+  // Anthropic runs its own web search in these chats, and the retry wrapper sends no such request again.
+  for (const vendor of ["anthropic", "openrouter"] as const)
+    for (const isTty of [false, true])
+      it(`${vendor}, ${isTty ? "a line chat at a terminal" : "piped input"}: a request that brought nothing is sent again`, async () => {
+        const silent = "stall after headers";
+        const ask = async (replies: readonly Reply[], args: readonly string[] = []) => {
+          const chat = world(vendor, replies);
+          const { out } = await chat.line(args, ["one\n"], isTty, isTty);
+          return [chat.sent(), out.includes(WHOLE)];
+        };
+        expect(await ask([silent, "whole"])).toEqual([2, true]);
+        expect(await ask([silent, 503, 503, 503, "whole"])).toEqual([5, true]);
+        expect(await ask([503, silent, 503, silent, "whole"])).toEqual([5, true]);
+        expect(await ask(["drop after thinking", silent, "whole"])).toEqual([3, true]);
+        // Two in a row end the message, as in 1.9.0.
+        expect(await ask([silent, silent, "whole"])).toEqual([2, false]);
+        for (const retries of [0, 1, 2, 3])
+          for (const replies of [[silent], [silent, 503], [503, silent, 503, silent]] as const) {
+            const [sent] = await ask(replies, ["--max-retries", String(retries)]);
+            expect(sent, `${retries}: ${replies.join(", ")}`).toBeLessThanOrEqual(retries + 1);
+          }
+        expect(await ask([silent, "whole"], ["--max-retries", "0"])).toEqual([1, false]);
+        expect(await ask([silent, "whole"], ["--max-retries", "1"])).toEqual([2, true]);
+      });
+
+  it("openrouter, full screen: an answer cut while thinking, then a request that brought nothing: both are asked again", async () => {
+    const replies = ["drop after thinking", "stall after headers", "whole"] as const;
+    const chat = world("openrouter", replies);
+    expect((await chat.fullScreen([])).out).toContain(WHOLE);
+    expect(chat.sent()).toBe(3);
+    for (const retries of [0, 1]) {
+      const counted = world("openrouter", replies);
+      await counted.fullScreen(["--max-retries", String(retries)]);
+      expect(counted.sent(), `--max-retries ${retries}`).toBeLessThanOrEqual(retries + 1);
+    }
+  });
+
   it("piped input: each question is asked again on its own", async () => {
     const cut = "drop after text";
     const chat = world("openrouter", [cut, "whole", cut, "whole"]);
