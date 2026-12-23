@@ -449,7 +449,7 @@ export async function resolveChatStartupRuntime(
 ): Promise<ChatStartupRuntimeResolution> {
   const json = hasFlag(args, "--json");
   const workspaceRoot = chatWorkspaceRoot(args, io);
-  const profileResolution = resolveChatProfileEnvironment(workspaceRoot, io.env ?? process.env);
+  const profileResolution = launchProfileEnvironment(workspaceRoot, io, options.onNotice);
   // An absent env stays absent (the process's own) unless a project profile changed it.
   const changedEnv = io.env !== undefined || profileResolution.env !== process.env;
   const sessionIo = {
@@ -787,3 +787,20 @@ import { bedrockModelNamed, builtInBedrockModel } from "./bedrock-backend.js"; /
 import { withProjectProfile } from "./project-profile.js"; // appended so no line above moves
 export { withProjectProfile };
 import { rememberChatVendor, storedChatChoice, storedChatChoiceLine } from "./unnamed-model.js";
+
+/**
+ * The launch chose the profile of this chat (`io.profile`), and its provider and home with it. A person who trusts the
+ * folder on the launch card makes the project's own profile valid only then: it counts from the next chat on, and this
+ * one says so, because a provider of one profile and the keys of another do not start.
+ */
+function launchProfileEnvironment(
+  workspaceRoot: string,
+  io: ChatCommandIo,
+  onNotice: ((line: string) => void) | undefined
+): ReturnType<typeof resolveChatProfileEnvironment> {
+  const env = io.env ?? process.env;
+  const now = resolveChatProfileEnvironment(workspaceRoot, env);
+  if (io.profile === undefined || now.profile.source !== "project") return now;
+  onNotice?.(`This chat runs in your ${io.profile.name} profile. The next chat in this folder runs in the project's profile, ${now.profile.name}.`);
+  return { env, profile: io.profile, diagnostics: [] };
+}

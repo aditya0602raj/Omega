@@ -11,6 +11,9 @@ import {
   resolveChatStartupRuntime
 } from "./startup-runtime.js";
 import { formatModelWithoutBackendMessage } from "./backend-resolution.js";
+import { resolveChatProfileEnvironment } from "./config.js";
+import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { createProfile } from "./profiles.js";
 import { UNUSED_CLAUDE_TOKEN_REASON } from "../connect/backend.js";
 import { chatRequestedModel, formatChatModelLabel } from "./session-model-label.js";
 import { safeTuiText } from "./tui/error-safety.js";
@@ -565,6 +568,41 @@ describe("chat startup runtime", () => {
       return;
     }
     expect(resolved.runtime.requestedBackend).toBeUndefined();
+  });
+
+  it("keeps the profile of the launch when the folder is trusted after it", async () => {
+    const workspace = makeWorkspace();
+    const home = makeWorkspace();
+    const env: NodeJS.ProcessEnv = { OMEGA_HOME: home };
+    writeFileSync(path.join(home, "groq.key"), "gsk-test", "utf8");
+    createProfile({ name: "work", env });
+    mkdirSync(path.join(home, "profiles", "work"), { recursive: true });
+    writeFileSync(path.join(home, "profiles", "work", "openai.key"), "sk-test", "utf8");
+    writeFileSync(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify({ profile: "work" }), "utf8");
+
+    // As the full-screen launch does: the profile and the saved provider first, then the trust card.
+    const launch = resolveChatProfileEnvironment(workspace, env);
+    expect(launch.profile).toEqual({ name: "default", source: "default" });
+    const start = async (profile: typeof launch.profile, args: readonly string[], from: NodeJS.ProcessEnv) => {
+      const notices: string[] = [];
+      const resolved = await resolveChatStartupRuntime(args, { workspace, env: from, profile, stdin: emptyInput(), isTty: true }, { onNotice: (line) => notices.push(line) });
+      return { resolved, notices: notices.filter((line) => line.includes("profile")) };
+    };
+    const args = ["--backend", "groq"];
+    const untrusted = await start(launch.profile, args, launch.env);
+    expect(untrusted.notices).toEqual([]);
+    expect(untrusted.resolved.ok && untrusted.resolved.runtime.configDiagnostics.map(({ code }) => code)).toEqual(["trust-withheld"]);
+
+    recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "test", env });
+    const answered = await start(launch.profile, args, launch.env);
+    expect(answered.resolved).toMatchObject({ ok: true, runtime: { chatVendor: "groq", configDiagnostics: [] } });
+    expect(answered.notices).toEqual(["This chat runs in your default profile. The next chat in this folder runs in the project's profile, work."]);
+
+    const next = resolveChatProfileEnvironment(workspace, env);
+    expect(next.profile).toEqual({ name: "work", source: "project" });
+    const second = await start(next.profile, [], next.env);
+    expect(second.resolved).toMatchObject({ ok: true, runtime: { chatVendor: "openai" } });
+    expect(second.notices).toEqual([]);
   });
 
   it("an unknown --model is a catalog miss at the top of the failure, not a silent /login wall", async () => {
