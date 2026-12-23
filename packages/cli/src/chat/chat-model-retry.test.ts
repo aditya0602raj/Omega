@@ -24,7 +24,8 @@ import type { ChatTuiController, TuiEventHandlers } from "./tui/types.js";
 
 const PART = "Part of an answer";
 const WHOLE = "All of it.";
-type Point = "headers" | "start" | "text";
+const MORE = " and more of it";
+type Point = "headers" | "start" | "text" | "more text";
 /**
  * One reply: a status; the whole answer; or a stream that ends cleanly (`end`), by a dropped connection (`drop`) or by
  * going silent (`stall`) after the named point.
@@ -132,7 +133,7 @@ function respond(vendor: Vendor, reply: Reply, signal: AbortSignal | null | unde
         ? []
         : reply.endsWith("start")
           ? [...start]
-          : [...start, text(PART)];
+          : [...start, text(PART), ...(reply.endsWith("more text") ? [text(MORE)] : [])];
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
       const next = pending.shift();
@@ -187,11 +188,13 @@ function world(name: VendorName, replies: readonly Reply[]) {
     OMEGA_NO_UPDATE_CHECK: "1",
   } as NodeJS.ProcessEnv;
   let sent = 0;
+  let lastBody = "";
   const fetchStub = (async (target: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(target instanceof Request ? target.url : String(target));
     if (url.host !== vendor.host || typeof init?.body !== "string")
       return Response.json({ data: [] });
     sent += 1;
+    lastBody = init.body;
     return respond(vendor, replies[Math.min(sent, replies.length) - 1]!, init.signal);
   }) as typeof fetch;
   vi.stubGlobal("fetch", fetchStub);
@@ -224,10 +227,17 @@ function world(name: VendorName, replies: readonly Reply[]) {
   };
   const fullScreen = async (args: readonly string[]) => {
     const messages: string[] = [];
+    let live = "";
     let busy = false;
     const handlers: TuiEventHandlers = {
-      onMessage: (message) => void messages.push(message.text),
-      onStreamDelta: () => {},
+      // As the screen does it (tui/state.ts): a message leaves the streamed text, settles it above itself or drops it.
+      onMessage: (message) => {
+        const effect = message.liveStream ?? (message.role === "assistant" ? "discard" : "keep");
+        if (effect === "fold" && live.trim().length > 0) messages.push(live);
+        if (effect !== "keep") live = "";
+        messages.push(message.text);
+      },
+      onStreamDelta: (text) => void (live += text),
       onStreamEnd: () => {},
       onTool: () => {},
       onThinking: () => {},
@@ -266,7 +276,7 @@ function world(name: VendorName, replies: readonly Reply[]) {
     const agent = { id: "one-run", name: "One run", instructions: "Answer.", model: provider.id };
     return await runtime.run(agent, { input: "hello" });
   };
-  return { line, fullScreen, command, sent: () => sent };
+  return { line, fullScreen, command, sent: () => sent, lastBody: () => lastBody };
 }
 const LINE_SURFACES = {
   "line mode": (chat: ReturnType<typeof world>, args: readonly string[]) => chat.line(args),
@@ -345,5 +355,79 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
     ]);
     expect(records.filter((row) => row.type === "run.started")).toHaveLength(1);
     expect(records.at(-1)).toMatchObject({ type: "run.finished", status: "completed" });
+  });
+});
+
+describe("an answer cut after some text", { timeout: 60_000 }, () => {
+  const NOTICE =
+    "Connection dropped mid-reply; the partial reply was withdrawn and is being sent again.";
+  const CARD = [
+    "Message failed: the connection dropped before the answer was complete.",
+    'The part shown above is kept. Type "continue" to go on from there, or /retry to ask again.',
+  ].join("\n");
+  /** Anthropic runs its web tools inside the answer, so a cut one is asked for again only while they are off. */
+  const cut = (vendor: VendorName, replies: readonly Reply[]) => {
+    vi.stubEnv("OMEGA_ANTHROPIC_SERVER_TOOLS", "off");
+    return world(vendor, replies);
+  };
+  it("anthropic, full screen: with its own web tools on it is sent once and the part stays", async () => {
+    const chat = world("anthropic", ["drop after text", "whole"]);
+    const { out } = await chat.fullScreen([]);
+    expect(chat.sent()).toBe(1);
+    expect(out).toContain(`${PART}\n${CARD}`);
+  });
+  for (const vendor of VENDOR_NAMES) {
+    it(`${vendor}, full screen: one new answer takes its place`, async () => {
+      const chat = cut(vendor, ["drop after text", "whole"]);
+      const { out } = await chat.fullScreen([]);
+      expect(chat.sent()).toBe(2);
+      expect(out).toContain(NOTICE);
+      expect(times(out, WHOLE)).toBe(1);
+      expect(out).not.toContain(PART);
+    });
+    it(`${vendor}, full screen: with --max-retries 0 it is sent once and the part stays`, async () => {
+      const chat = cut(vendor, ["drop after text", "whole"]);
+      const { out } = await chat.fullScreen(["--max-retries", "0"]);
+      expect(chat.sent()).toBe(1);
+      expect(out).toContain(`${PART}\n${CARD}`);
+    });
+    for (const replies of [
+      ["drop after more text", "drop after text"],
+      ["drop after text", "drop after more text"],
+    ] as const)
+      it(`${vendor}, full screen: ${replies.join(", then ")} is sent twice and the longer part stays`, async () => {
+        const chat = cut(vendor, [...replies, "whole"]);
+        const { out } = await chat.fullScreen([]);
+        expect(chat.sent()).toBe(2);
+        expect(out).toContain(`${PART}${MORE}\n${CARD}`);
+        expect(times(out, PART)).toBe(1);
+      });
+    it(`${vendor}, full screen: the part comes back when the new request is refused`, async () => {
+      const chat = cut(vendor, ["drop after text", 500]);
+      const { out } = await chat.fullScreen(["--max-retries", "1"]);
+      expect(chat.sent()).toBe(2);
+      expect(times(out, PART)).toBe(1);
+      expect(out).toContain("Message failed");
+    });
+    it(`${vendor}, line mode: says that the connection dropped and how to go on`, async () => {
+      const oneShot = await world(vendor, ["drop after text"]).line([]);
+      expect(oneShot.code).toBe(1);
+      expect(oneShot.out).toContain("The connection dropped before the answer was complete.");
+      expect(oneShot.out).toMatch(
+        /Next: To go on from the part that arrived, run `omega chat --session \S+ .*"continue"`/u,
+      );
+      const session = await world(vendor, ["drop after text"]).line([], ["hello\n", "/exit\n"]);
+      const said = session.out.replace(/\s+/gu, " ");
+      expect(said).toContain("The connection dropped before the answer was complete.");
+      expect(said).toContain('Type "continue" to go on from there, or /retry to ask again.');
+      const { out } = await world(vendor, ["drop after text"]).line(["--json"]);
+      expect(out).toContain('"kind":"connection-dropped"');
+    });
+  }
+  it("the next message of a session goes out with the part that was kept", async () => {
+    const chat = world("openrouter", ["drop after text", "whole"]);
+    await chat.line([], ["hello\n", "continue\n", "/exit\n"]);
+    expect(chat.sent()).toBe(2);
+    expect(chat.lastBody()).toContain(PART);
   });
 });

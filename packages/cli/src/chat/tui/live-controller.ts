@@ -5018,7 +5018,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // flushes it back to the composer. Pure state machine (see steer-delivery.ts) — this file only
   // drives the register/deliver/flush lifecycle at the runtime-loop io seam.
   const steerRegistry = createSteerRegistry();
-  let turnAcc = "";
+  let turnAcc = ""; let withdrawnCutAnswer: WithdrawnCutAnswer | undefined;
   // For the opt-in turn-timing sample: when this turn's first answer text streamed, and the run time
   // of its settled tools (approval waits excluded).
   let turnFirstStreamAtMs: number | undefined;
@@ -8986,6 +8986,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               } else if (event.kind === "model.stream.retracted") {
                 const retractionReason = streamRetractionReason(event.metadata);
                 if (retractionReason === STREAM_CUT_AFTER_OUTPUT_REASON) {
+                  const beforeCut = turnAcc;
                   // The runtime sends the cut call once more: the cut attempt's text (provisional or not) leaves the
                   // live region and the accumulator, so the resend replaces it instead of following it.
                   const withdrawal = withdrawRetractedStreamDraft(
@@ -9002,6 +9003,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     );
                   }
                   if (withdrawal !== undefined) {
+                    if (!candidateResolutionStreamBoundaryActive) withdrawnCutAnswer = { from: turnAcc.length, text: beforeCut.slice(turnAcc.length) };
                     const retry = typeof event.metadata?.retry === "number" ? event.metadata.retry : 1;
                     const maxRetries = typeof event.metadata?.maxRetries === "number" ? event.metadata.maxRetries : 1;
                     h.onStatus?.({ statusLabel: `↻ reconnecting ${retry}/${maxRetries} — replacing the cut-off reply` });
@@ -9025,7 +9027,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   const phrase = reasoningStatusPhrase(turnReasoning);
                   if (phrase.length > 0) { h.onStatus?.({ statusLabel: phrase }); }
                 } else if (thought.length > 0) { h.onStreamHeld?.(thought.length); }
-              } else if (event.kind === "model.stream.raw") { h.onStreamHeld?.(0); /* a provider chunk with nothing to show (Chat Completions reasoning is kept, not streamed) still proves the stream is alive */ } else if (event.kind === "model.stream.completed") {
+              } else if (event.kind === "model.stream.raw") { h.onStreamHeld?.(0); /* a provider chunk with nothing to show (Chat Completions reasoning is kept, not streamed) still proves the stream is alive */ } else if (event.kind === "model.stream.completed") { withdrawnCutAnswer = undefined;
                 // Per-call usage includes internal tool traffic that transcript character counts
                 // cannot see, so it is the authoritative in-flight context floor.
                 const promptTokens = (event as { response?: { usage?: { inputTokens?: number } } }).response?.usage?.inputTokens;
@@ -9923,7 +9925,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       turnFirstStreamAtMs = undefined;
       turnToolTimeMs = 0;
       refreshSleepInhibitor(); // W4-09 — hold the machine awake for the duration of this turn
-      turnAcc = "";
+      turnAcc = ""; withdrawnCutAnswer = undefined;
       candidateResolutionStreamBoundaryActive = false;
       candidateResolutionStreamTail = "";
       candidateResolutionStreamHidden = false;
@@ -13139,6 +13141,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         } catch (err) {
           turnError = err; // W1-04 — the settle hook below notifies "turn failed" instead of "done"
           lastProviderUsageStatus = providerUsageStatusFromError(err);
+          // The request that replaced a cut answer failed too: the longer of the two parts goes back on screen and is kept.
+          const restored = turnAnswerCommitted || candidateResolutionStreamBoundaryActive || uiSettledLen > (withdrawnCutAnswer?.from ?? 0) ? undefined : restoreCutAnswer(turnAcc, withdrawnCutAnswer);
+          if (restored !== undefined && !signal.aborted && ownsTurn()) {
+            const shorterShown = turnAcc.length > withdrawnCutAnswer!.from;
+            if (shorterShown) h.onMessage({ id: `stream-restored-${createIdentifierSuffix()}`, role: "system", text: "The answer was cut again; the longer part of the two is shown.", liveStream: "discard" });
+            h.onStreamDelta(restored.slice(shorterShown ? uiSettledLen : turnAcc.length));
+            turnAcc = restored;
+          }
           const disposition = turnFailureDisposition({
             error: err,
             streamedText: turnAcc,
@@ -13225,7 +13235,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
             const failureCardText = controllerHeldAdmissionRefusal()?.message
               ?? hostOriginatedTurnFailureCard(err)
-              ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries });
+              ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries }, disposition.salvagedReply.length > 0);
             h.onMessage({ id: `sys-${history.length}`, role: "system", text: failureCardText, liveStream: disposition.liveStream });
             // Reserve this turn's position before the async redaction finishes. The same object is
             // later upgraded to the bounded failure card, so a successor cannot checkpoint a
@@ -15723,3 +15733,4 @@ import {
   type FailoverFailureReason,
 } from "../durable-turn.js";
 import { createBedrockModelRow } from "../bedrock-backend.js";
+import { restoreCutAnswer, type WithdrawnCutAnswer } from "../cut-answer.js";

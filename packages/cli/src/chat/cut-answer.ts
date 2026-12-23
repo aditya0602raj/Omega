@@ -1,0 +1,44 @@
+import {
+  isModelStreamInterruptedError,
+  modelStreamStalledEnvelopeOf,
+  transientModelErrorClass,
+} from "@omega/core";
+/** What a chat says when an answer it was showing was cut off. The part shown is kept in the session, so both ways on work. */
+export const CUT_ANSWER_HEADLINE = "The connection dropped before the answer was complete.";
+export const CUT_ANSWER_NEXT = 'Type "continue" to go on from there, or /retry to ask again.';
+export const CUT_ANSWER_KEPT = `The part shown above is kept. ${CUT_ANSWER_NEXT}`;
+const DROPPED: ReadonlySet<string> = new Set([
+  "stream_interrupted",
+  "connection_reset",
+  "socket_hang_up",
+  "socket_timeout",
+]);
+/**
+ * True when `error` ended an answer that had begun: its stream broke off, ended without its end mark or went silent. An
+ * answer the provider ended with an error of its own is not one.
+ */
+export function isAnswerCutError(error: unknown): boolean {
+  return (
+    isModelStreamInterruptedError(error) ||
+    modelStreamStalledEnvelopeOf(error) !== undefined ||
+    DROPPED.has(transientModelErrorClass(error) ?? "")
+  );
+}
+/** The text of a cut answer that was withdrawn while the request was sent again, and where in the turn's text it began. */
+export interface WithdrawnCutAnswer {
+  readonly from: number;
+  readonly text: string;
+}
+/**
+ * The turn's text once the request that replaced a cut answer has failed too: with the longer of the two parts.
+ * `undefined` when what is there is the longer one.
+ */
+export function restoreCutAnswer(
+  accumulated: string,
+  withdrawn: WithdrawnCutAnswer | undefined,
+): string | undefined {
+  if (withdrawn === undefined || accumulated.length < withdrawn.from) return undefined;
+  if (accumulated.slice(withdrawn.from).trim().length >= withdrawn.text.trim().length)
+    return undefined;
+  return accumulated.slice(0, withdrawn.from) + withdrawn.text;
+}
