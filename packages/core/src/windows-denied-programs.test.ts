@@ -214,6 +214,15 @@ describe("a denied program under its Windows names", () => {
       ).toBe("denied");
   });
 
+  it("keeps an allow rule for the whole winpty line", () => {
+    on("win32");
+    const approval = createOmegaWorkerCommandApproval({
+      command: 'winpty bash -c "git status"',
+      policy: { allow: ["winpty bash"] },
+    });
+    expect(approval.decision).toBe("allowed");
+  });
+
   it("asks about a program behind start or winpty by its risk", () => {
     on("win32");
     const ask = { autoApproveMaxRisk: "low" };
