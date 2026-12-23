@@ -1,7 +1,7 @@
 import { defaultOpenBrowser } from "./open-browser.js";
 import { CONNECT_VENDORS, vendorEnvApiKey, vendorForBackend } from "./connect/vendor-metadata.js";
 import { configuredOAuthProviderIds } from "./connect/providers.js";
-import { looksLikePastedCredential } from "./connect/vendor-argument.js";
+import { knownVendorTokens, looksLikePastedCredential } from "./connect/vendor-argument.js"; import { closestProviderNames } from "./provider-name-refusal.js";
 import { OmegaConnectStore, isUnusedClaudeToken } from "./connect/store.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
 import { getProviderCredential, maskSecret, normalizeProviderId, removeGatewayCredentialOnly, scrubAuthKeyringBackup } from "./auth/keyring.js";
@@ -326,7 +326,7 @@ export function shouldRouteLogoutToAuth(
 ): boolean {
   const configured = new Set<string>(configuredOAuthProviderIds(env));
   let afterDoubleDash = false;
-  for (const raw of args) {
+  for (const [index, raw] of args.entries()) {
     const trimmed = raw.trim();
     if (trimmed.length === 0) continue;
     if (!afterDoubleDash && trimmed === "--") {
@@ -353,6 +353,7 @@ export function shouldRouteLogoutToAuth(
     if (afterDoubleDash && trimmed.startsWith("-")) {
       continue;
     }
+    if (!afterDoubleDash && isWordOfUnknownLogoutFlag(args, index, env)) continue;
     if (normalizeProviderId(trimmed) !== "future-agi") {
       return true;
     }
@@ -361,6 +362,21 @@ export function shouldRouteLogoutToAuth(
 }
 
 const GATEWAY_LOGOUT_KNOWN_FLAGS = new Set(["--json", "--help", "-h", "--yes", "-y"]);
+
+/**
+ * Whether `args[index]` is a word after an option that logout does not have, as `bad.json` in `omega logout --spec bad.json`.
+ * 1.9.0 passed over both and signed out of the gateway, and so does this. A word that names a sign-in, or is within a typo
+ * of one, is never passed over: it must not end another sign-in than the one meant.
+ */
+function isWordOfUnknownLogoutFlag(args: readonly string[], index: number, env: NodeJS.ProcessEnv): boolean {
+  const flag = args[index - 1]?.trim() ?? "";
+  const word = args[index]?.trim() ?? "";
+  if (!flag.startsWith("-") || flag === "--" || flag.includes("=") || GATEWAY_LOGOUT_KNOWN_FLAGS.has(flag)) return false;
+  if (word.length === 0 || word.startsWith("-")) return false;
+  if (vendorForBackend(word) !== undefined || normalizeProviderId(word) !== undefined) return false;
+  const names = [...knownVendorTokens(env), "gateway", "future-agi", "custom"].map((name) => ({ name }));
+  return closestProviderNames(word, names).length === 0;
+}
 
 function formatUnknownLogoutFlag(flag: string): string {
   const bare = flag.replace(/^-+/, "");
@@ -384,13 +400,14 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
     );
     return 0;
   }
-  for (const arg of args) {
+  for (const [index, arg] of args.entries()) {
     if (arg === "--") break;
     if (!arg.startsWith("-")) continue;
     if (!GATEWAY_LOGOUT_KNOWN_FLAGS.has(arg)) {
+      const word = isWordOfUnknownLogoutFlag(args, index + 1, io.env ?? process.env) ? " and the word after it" : "";
       writeErr(
         io,
-        `Warning: ignoring unrecognized logout option ${formatUnknownLogoutFlag(arg)}. Run \`omega logout --help\` for supported flags.\n`
+        `Warning: ignoring unrecognized logout option ${formatUnknownLogoutFlag(arg)}${word}. Run \`omega logout --help\` for supported flags.\n`
       );
     }
   }
