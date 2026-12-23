@@ -1644,15 +1644,6 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ],
 [
 "society/roster.ts",
-".slice(0, MAX_ROSTER);",
-"not-display",
-1,
-[
-"BC-213"
-]
-],
-[
-"society/roster.ts",
 "return { base: insight.slice(0, at).trim(), roster: insight.slice(at + marker.length).trim(), verified };",
 "not-display",
 1,

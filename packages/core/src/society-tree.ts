@@ -2114,7 +2114,8 @@ async function executeNodeTree(
       expectedValueGain: 1,
       coordWeight: 0.5,
     };
-    const growth = decideGrowth(growthSignals);
+    // A helper that brought nothing back asks for no helper of its own: with much depth left that chain would only plan.
+    const growth: GrowthAction = grownHelpers.get(options)?.has(updatedNode.id) === true && finishedNothing(ownArtifactSoFar) ? { kind: "none", reason: "a helper that finished nothing" } : decideGrowth(growthSignals);
     if (growth.kind !== "none") {
       const struggleNote = verifiedOk ? `${growth.kind}: ${growth.reason}` : `verification failed: ${(verifyReason ?? "incomplete/incorrect").slice(0, 160)}`;
       // Under childPolicy "all" the helper is chartered for the failed children by name, so its success covers them.
@@ -2172,7 +2173,7 @@ async function executeNodeTree(
           : {}),
       });
       if (helpChild !== null) {
-        if (specialist) {
+        grownHelpers.set(options, (grownHelpers.get(options) ?? new Set<string>()).add(helpChild.id)); if (specialist) {
           const roles = grownSpecialistRoles.get(options) ?? new Map<string, SocietyRole>();
           roles.set(helpChild.id, specialist.role);
           grownSpecialistRoles.set(options, roles);
@@ -2868,3 +2869,13 @@ export function societyTreeControlHasTask(control: SocietyTreeControl, taskId: s
   const state = societyTreeControlStates.get(control);
   return state?.active === true && state.tasks.has(taskId);
 }
+
+/** The teams a struggling team grew to help it, by run. At the end so the cited lines above keep their numbers. */
+const grownHelpers = new WeakMap<object, Set<string>>();
+
+/** Whether a team's joined artifact has no member's work in it: only the runtime's own notes of what failed. */
+function finishedNothing(artifact: string): boolean {
+  return artifact.split("\n---\n").every((piece) => piece.trim() === "" || SOCIETY_FAILURE_ARTIFACT_MARKERS.some((marker) => piece.startsWith(marker)));
+}
+// Imported last (imports are hoisted) so the cited lines above keep their numbers.
+import { SOCIETY_FAILURE_ARTIFACT_MARKERS } from "./society-runtime.js";

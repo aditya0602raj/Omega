@@ -712,7 +712,7 @@ export interface ChatTuiController {
   setWorkflowMode?(mode: ChatWorkflowRouteOverride): void;
   /** The current society depth + agent budget (R17, `/society-config`) — see what the multi-agent run will use. */
   societyConfig?(): { readonly depth: number; readonly maxAgents?: number; readonly maxDepth?: number; readonly memberCopies?: boolean };
-  /** Set the society recursion depth (0–4) for future turns (R17); returns the clamped value applied. */
+  /** Set the society recursion depth (0 or more; Infinity for no limit) for future turns (R17); returns the value applied. */
   setSocietyDepth?(n: number): number;
   /** Set the society agent budget (max agents) for future turns (R17); returns the clamped value applied. */
   setSocietyAgents?(n: number): number;

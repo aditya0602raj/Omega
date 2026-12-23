@@ -1650,8 +1650,8 @@ export interface SocietyRuntimeOptions {
   readonly childHandoffs?: readonly SocietyChildHandoff[];
   /**
    * The roles required to solve this goal. Unset, and with a model (`workerProvider`, else a
-   * `decompositionProvider` that is not a `createMockDecompositionProvider` plan), one model call proposes 2 to 5
-   * roles from the goal, and the best bid fills each, one member per role. No role gets a second member: that needs
+   * `decompositionProvider` that is not a `createMockDecompositionProvider` plan), one model call proposes the
+   * roles the goal needs, and the best bid fills each, one member per role. No role gets a second member: that needs
    * a plan with parallel subtasks for the role, and the society forms before it plans. Without a model, when that
    * call fails, when the proposed roles cannot be formed from the candidates (a required role gets no bid that
    * reaches `roleMinimumFitScore`, or every bid for it fails), with `roleSource: "fixed"`, or when the plan is fixed
@@ -2933,7 +2933,7 @@ const admittedManagedSocietyOptions = new WeakSet<SocietyRuntimeOptions>();
  * 5. Merge: the artifacts are merged into `mergedArtifact`, and the interaction trace yields an
  *    orchestration receipt and a society receipt bundle.
  *
- * Roles: without `roles`, one model call proposes 2 to 5 roles from the goal and every candidate that fits one
+ * Roles: without `roles`, one model call proposes the roles the goal needs and every candidate that fits one
  * is seated (`formation.source` `"goal"`); without a model, the fixed researcher, implementer and critic roles
  * (`"fixed"`). The planner is the society planner (`decomposeSocietyGoal`): it is told the members, their roles
  * and what they can really do, plans no execution for members that cannot execute, and names each subtask's
