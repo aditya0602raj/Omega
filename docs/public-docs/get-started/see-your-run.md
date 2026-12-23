@@ -170,7 +170,7 @@ Omega Chat web GUI running at http://127.0.0.1:8919/?token=<token>  (Ctrl-C to s
   It opens once. Press Enter here for a new address.
 ```
 
-Open the address it printed, with its token (yours differs each start), send a message, and open the traces view: it lists each run the console served, newest first. Stop the server with Ctrl-C. A second browser that opens the same address gets `403` with `this address was already used or has expired; press Enter in the terminal that runs omega web for a new one (with --token-file: send it SIGUSR2)`. The new address opens in that browser, and the server keeps its chats.
+Open the address it printed, with its token (yours differs each start), send a message, and open the traces view: it lists each run the console served, newest first. Stop the server with Ctrl-C. A second browser that opens the same address gets `403` with `this address was already used or has expired; for a new one, press Enter in the terminal that runs omega web, or, if it was started with --token-file, send it SIGUSR2`. The new address opens in that browser, and the server keeps its chats.
 
 In a window 900 pixels wide or narrower, such as a 390-pixel phone, the tabs sit on their own row under the title, and that row scrolls sideways to reach Traces. [Cookbook 72](../../../examples/cookbook/72-local-web-gui/README.md) drives the same console from a test, including its traces view.
 

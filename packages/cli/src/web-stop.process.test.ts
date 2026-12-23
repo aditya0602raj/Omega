@@ -257,6 +257,7 @@ describe("omega web on SIGTERM and SIGINT", () => {
             "  · stopping: the request being answered has up to 5 s to finish. Signal again to stop without waiting.\n",
           ),
       );
+      web.kill("SIGUSR2"); // asks for a new address, which a stopping server does not give; it must not end it either
       w.model.onCall = whole("CONFIRMED");
       whole("the whole answer")(w.calls[0]!.res, w.calls[0]!.streams);
       expect(await pending).toContain("the whole answer");

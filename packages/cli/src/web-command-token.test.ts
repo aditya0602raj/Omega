@@ -185,7 +185,7 @@ describe("omega web — per-start token", () => {
     expect((await exchange(handle)).status).toBe(303);
     const reused = await exchange(handle);
     expect(reused.status).toBe(403);
-    expect(JSON.parse(reused.body)).toEqual({ error: "forbidden", reason: "this address was already used or has expired; press Enter in the terminal that runs omega web for a new one (with --token-file: send it SIGUSR2)" });
+    expect(JSON.parse(reused.body)).toEqual({ error: "forbidden", reason: "this address was already used or has expired; for a new one, press Enter in the terminal that runs omega web, or, if it was started with --token-file, send it SIGUSR2" });
     expect(reused.headers["set-cookie"]).toBeUndefined();
   });
 
@@ -334,7 +334,7 @@ describe("omega web --allow-remote: cookie-free fragment session, one-time addre
     vi.setSystemTime(Date.now() + 10 * 60_000 + 1_000);
     const late = await exchange(handle);
     expect(late.status).toBe(403);
-    expect(JSON.parse(late.body)).toEqual({ error: "forbidden", reason: "this address was already used or has expired; press Enter in the terminal that runs omega web for a new one (with --token-file: send it SIGUSR2)" });
+    expect(JSON.parse(late.body)).toEqual({ error: "forbidden", reason: "this address was already used or has expired; for a new one, press Enter in the terminal that runs omega web, or, if it was started with --token-file, send it SIGUSR2" });
     expect(late.headers["set-cookie"]).toBeUndefined();
     expect(late.body).not.toContain(launchToken(handle));
   });

@@ -46,7 +46,7 @@ import { inspectBeforeApproval } from "./chat/approval-gate.js";
 import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgentFromSpec } from "./web-agent-spec.js";
 import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
 import { webBindHost, webOrigin, webRequestUrl } from "./web-address.js";
-import { offerNewAddress, writeLaunchToken } from "./web-launch-address.js";
+import { ignoreNewAddressSignal, offerNewAddress, writeLaunchToken } from "./web-launch-address.js";
 import { webTurnFailure, type WebTurnFailure } from "./web-turn-failure.js";
 import { createServeSpeechProvider } from "./serve-speech-provider.js";
 import { createSecondSignal, tellGroup, type SecondSignal } from "./second-signal.js"; import { answerFailure, createWebTurns, WEB_STOP_TURN_MS, type WebTurns } from "./web-turns.js";
@@ -1970,13 +1970,13 @@ export async function webCommand(args: readonly string[]): Promise<number> {
       second.stopping(); // before the handlers go: a signal between the two must not leave a command running
       process.off("SIGINT", stop);
       process.off("SIGTERM", stop);
-      address.close();
+      const heedAgain = ignoreNewAddressSignal(); address.close();
       const running = handle.runningRequests();
       if (running > 0) process.stderr.write(`  · stopping: ${running === 1 ? "the request being answered has" : `the ${String(running)} requests being answered have`} up to ${String(WEB_STOP_TURN_MS / 1000)} s to finish. Signal again to stop without waiting.\n`);
       void handle.close(WEB_STOP_TURN_MS, second.now).then((cutOff) => {
         if (cutOff > 0) process.stderr.write(`  ✗ requests left without a full answer: ${String(cutOff)} cut off\n`);
         process.stderr.write("\nomega web — stopped.\n");
-        second.stopped();
+        second.stopped(); heedAgain();
         resolve();
       });
     };
@@ -2088,7 +2088,7 @@ function webSessionGate(portOf: () => number) {
   const spent = (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse): true => {
     req.resume();
     res.writeHead(403, { "content-type": "application/json", "cache-control": "no-store" });
-    res.end(JSON.stringify({ error: "forbidden", reason: "this address was already used or has expired; press Enter in the terminal that runs omega web for a new one (with --token-file: send it SIGUSR2)" }));
+    res.end(JSON.stringify({ error: "forbidden", reason: "this address was already used or has expired; for a new one, press Enter in the terminal that runs omega web, or, if it was started with --token-file, send it SIGUSR2" }));
     return true;
   };
   return {
