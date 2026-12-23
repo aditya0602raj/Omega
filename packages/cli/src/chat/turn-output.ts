@@ -32,7 +32,7 @@ import {
 } from "./utils.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { formatSessionSearchClause, sessionSearchRecall } from "./session-search-recall-line.js";
 import { chatStyleFor } from "./theme.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
-import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { writeOneShotFailureForScript, writeTurnFailureBesideOutput } from "./script-failure-text.js"; import { ownField } from "../own-fields.js";
+import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { TURN_CREDENTIAL_REFUSED, TURN_SIGN_IN_AGAIN, writeOneShotFailureForScript, writeTurnFailureBesideOutput } from "./script-failure-text.js"; import { ownField } from "../own-fields.js";
 import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js";
 import { commandsAfterLastEdit, formatCommandsAfterEdit } from "./commands-after-edit.js";
 
@@ -216,10 +216,6 @@ export function buildTurnFailureRecovery(input: {
   };
 }
 
-/** A retry can not help a refused or expired credential, so that failure names the sign-in instead of /retry. */
-const TURN_CREDENTIAL_REFUSED = "  Turn failed. The provider refused your sign-in or key.";
-const TURN_SIGN_IN_AGAIN = "  /login shows how to sign in again. Then `omega chat --continue` picks this session up.";
-
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
   if (input.oneShot !== undefined) {
     const failed: OneShotTurnFailureInput = { ...input.oneShot, message: input.message, ...(input.answerCut === true ? { answerCut: true } : {}) };
@@ -247,8 +243,8 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   ].flatMap((line) => wrapReceiptLine(line, columns)).map((line) => style.muted(line));
   writeOut(input.io, [
     "",
-    ...(refused ? wrapReceiptLine(TURN_CREDENTIAL_REFUSED, columns) : ["  Turn failed."]),
-    ...(input.answerCut === true && !script ? [`  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}`] : full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`] : [refused ? TURN_SIGN_IN_AGAIN : `  Use ${recovery.commands.previewRetry} to preview the last request.`]).flatMap((line) => wrapReceiptLine(line, columns))
+    ...(refused ? wrapReceiptLine(`  Turn failed. ${TURN_CREDENTIAL_REFUSED}`, columns) : ["  Turn failed."]),
+    ...(input.answerCut === true && !script ? [`  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}`] : full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`] : [refused ? `  ${TURN_SIGN_IN_AGAIN}` : `  Use ${recovery.commands.previewRetry} to preview the last request.`]).flatMap((line) => wrapReceiptLine(line, columns))
       .map((line) => style.bold(line)),
     ...secondary,
     ""

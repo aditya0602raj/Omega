@@ -70,7 +70,7 @@ describe("a failed turn", () => {
   // The message, the fix 1.9.0 printed for it, and what a later version knows better.
   for (const [name, message, fix, better] of [
     ["an answer cut on every try", CUT, again, `run \`${RESUME} "continue"\``],
-    ["a prompt that is too long", "400 prompt is too long", again, "Send a shorter message"],
+    ["a prompt that is too long", "400 prompt is too long", again, "is longer than the model can read"],
     [
       "a model the account cannot use",
       "400 The 'm1' model is not supported when using this account",
@@ -114,7 +114,8 @@ describe("a failed turn", () => {
 
   for (const [name, message, better] of [
     ["an answer cut", CUT, "The connection dropped before the answer was complete."],
-    ["a chat that is too long", "400 prompt is too long", "Type /compact to shorten the chat"],
+    ["a chat that is too long", "400 prompt is too long", "Type /compact to shorten a long chat"],
+    ["a refused key", "401 invalid api key", "/login shows how to sign in again."],
   ] as const) {
     it(`a piped chat, ${name}: 1.9.0's lines on stdout, the better words on stderr`, () => {
       const { stdout, stderr } = fail(false, message, message === CUT, false);

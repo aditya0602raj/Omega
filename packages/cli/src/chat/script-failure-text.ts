@@ -17,6 +17,11 @@ import { writeBesideAnswer } from "./terminal-io.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 
+/** A retry can not help a refused or expired credential, so that failure names the sign-in instead of /retry. */
+export const TURN_CREDENTIAL_REFUSED = "The provider refused your sign-in or key.";
+export const TURN_SIGN_IN_AGAIN =
+  "/login shows how to sign in again. Then `omega chat --continue` picks this session up.";
+
 /** Words that name a cause today and named none in 1.9.0. */
 const NEW_WORDS =
   /were signed out or removed|signed out — \/login|exceeded_current_quota|insufficient balance|used all available credits/giu;
@@ -84,4 +89,6 @@ export function writeTurnFailureBesideOutput(
       io,
       `  This chat is longer than the model can read at once.\n  ${CONTEXT_WINDOW_FULL_FIX}\n`,
     );
+  else if (isAuthError(input.message))
+    writeBesideAnswer(io, `  ${TURN_CREDENTIAL_REFUSED}\n  ${TURN_SIGN_IN_AGAIN}\n`);
 }
