@@ -4,8 +4,8 @@ import { lstatSync, mkdirSync, rmdirSync } from "node:fs";
 import { connectHomeDir } from "../connect/store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import {
-  assertPrivateDirectory, assertPrivateFileWriteSupported, PrivateFileUnsupportedPlatformError,
-  PrivateFileWriteError, readPrivateFile, writePrivateFileAtomic
+  assertPrivateDirectory,
+  PrivateFileWriteError, readPrivateFile, takeTurnsOnWindows, writePrivateFileAtomic
 } from "./private-file-write.js";
 
 /**
@@ -132,16 +132,16 @@ export function mcpOAuthReceiptsPath(env: NodeJS.ProcessEnv = process.env): stri
   return path.join(connectHomeDir(env), MCP_OAUTH_RECEIPTS_FILE);
 }
 
-function credentialWrite<T>(operation: () => T): T {
-  try {
-    assertPrivateFileWriteSupported();
-    return operation();
-  } catch (error) {
-    if (error instanceof PrivateFileUnsupportedPlatformError) {
-      error.message = "saving this credential isn't supported on Windows in this release";
-    }
-    throw error;
-  }
+/**
+ * On Windows, find out before the browser opens whether the login can be saved afterwards: the folder has to be
+ * private and the stores in it readable. Throws the sentence for the person. Elsewhere the save itself decides,
+ * as before.
+ */
+export function assertMcpTokensCanBeSaved(env: NodeJS.ProcessEnv = process.env): void {
+  if (process.platform !== "win32") return;
+  assertPrivateDirectory(path.dirname(mcpTokenStorePath(env)));
+  loadMcpTokens(env);
+  loadMcpOAuthReceipts(env);
 }
 
 /** Intentional credential store and its receipts: no content-screening policy applies here. */
@@ -275,25 +275,24 @@ export function getMcpBearerToken(
  * never steal a lock or race another process's commit. Credential bytes still use the audited helper.
  */
 function tokenTransaction<T>(env: NodeJS.ProcessEnv, operation: () => T): T {
-  return credentialWrite(() => {
-    const file = mcpTokenStorePath(env);
-    const directory = path.dirname(file);
-    try { mkdirSync(directory, { recursive: true, mode: 0o700 }); } catch { throw new PrivateFileWriteError(); }
-    assertPrivateDirectory(directory); // Refuse an unsafe parent before any lock mutation; read the store only under the lock.
-    const lock = `${file}.lock`;
-    try { mkdirSync(lock, { mode: 0o700 }); } catch { throw new PrivateFileWriteError(); }
-    let owned: ReturnType<typeof lstatSync>;
-    try { owned = lstatSync(lock); } catch { throw new PrivateFileWriteError(); }
+  const file = mcpTokenStorePath(env);
+  if (process.platform === "win32") return takeTurnsOnWindows(file, operation);
+  const directory = path.dirname(file);
+  try { mkdirSync(directory, { recursive: true, mode: 0o700 }); } catch { throw new PrivateFileWriteError(); }
+  assertPrivateDirectory(directory); // Refuse an unsafe parent before any lock mutation; read the store only under the lock.
+  const lock = `${file}.lock`;
+  try { mkdirSync(lock, { mode: 0o700 }); } catch { throw new PrivateFileWriteError(); }
+  let owned: ReturnType<typeof lstatSync>;
+  try { owned = lstatSync(lock); } catch { throw new PrivateFileWriteError(); }
+  try {
+    return operation();
+  } finally {
     try {
-      return operation();
-    } finally {
-      try {
-        const current = lstatSync(lock);
-        if (!current.isDirectory() || current.dev !== owned.dev || current.ino !== owned.ino) throw new PrivateFileWriteError();
-        rmdirSync(lock);
-      } catch { throw new PrivateFileWriteError(); }
-    }
-  });
+      const current = lstatSync(lock);
+      if (!current.isDirectory() || current.dev !== owned.dev || current.ino !== owned.ino) throw new PrivateFileWriteError();
+      rmdirSync(lock);
+    } catch { throw new PrivateFileWriteError(); }
+  }
 }
 
 function nextRecord(record: McpTokenRecord, generation: number): McpTokenRecord {
@@ -437,8 +436,8 @@ export interface AppendMcpOAuthReceiptInput {
 
 /** Append one grant/refresh/revoke receipt to the tamper-evident chain and persist 0600. */
 export function appendMcpOAuthReceipt(input: AppendMcpOAuthReceiptInput): McpOAuthReceipt {
-  return credentialWrite(() => {
-    const env = input.env ?? process.env;
+  const env = input.env ?? process.env;
+  return takeTurnsOnWindows(mcpOAuthReceiptsPath(env), () => {
     const now = input.now ?? (() => new Date());
     const entries = loadMcpOAuthReceipts(env);
     const previousHash = entries.length > 0 ? (entries[entries.length - 1] as McpOAuthReceipt).hash : null;

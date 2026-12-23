@@ -27,7 +27,7 @@ import {
   type McpFailureKind
 } from "./mcp-failure-hints.js";
 import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js";
-import { PrivateFileUnsafePathError } from "./private-file-write.js";
+import { ownField, regExpTest } from "../own-fields.js";
 import {
   computeMcpSmartRoutingPlan,
   estimateMcpToolSchemaTokens,
@@ -902,13 +902,13 @@ export function resolveMcpHttpAuthToken(
     // A decoded record without a usable bound bearer requires re-login, not fallback.
     // This includes legacy records; their presence is not evidence of a valid login.
     storedTokenPresent = getMcpToken(server.name, env) !== undefined;
-  } catch (error) {
-    // Windows has no supported private credential store yet; preserve the explicit
-    // env/public transport fallback there. Every other read failure needs a useful
-    // repair instruction instead of being misreported as a remote 401.
-    if (process.platform !== "win32" || !(error instanceof PrivateFileUnsafePathError)) {
-      throw new McpCredentialStoreError(mcpTokenStorePath(env));
-    }
+  } catch {
+    // A missing store reads as empty, so this one exists but cannot be read or trusted.
+    // It may hold the login for this server, so no other credential is sent instead.
+    // Every read failure needs a useful repair instruction and must not be
+    // misreported as a remote 401.
+    // This is the same on every platform.
+    throw new McpCredentialStoreError(mcpTokenStorePath(env));
   }
   const requiresReauth = entry.oauth !== undefined || storedTokenPresent;
   if (requiresReauth) {
@@ -1107,6 +1107,3 @@ function heldMcpBearer(bearer: string): string {
   registerMcpHeldValues([bearer]);
   return bearer;
 }
-
-// Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
-import { ownField, regExpTest } from "../own-fields.js";
