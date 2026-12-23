@@ -270,7 +270,7 @@ export async function resolveChatBackend(
   const backend = valueAfter(args, "--backend");
   const rawRequestedModel = valueAfter(args, "--model");
   const autoModelRequested = rawRequestedModel?.trim().toLowerCase() === "auto";
-  const requestedModel = autoModelRequested ? undefined : rawRequestedModel;
+  const requestedModel = autoModelRequested || rawRequestedModel === undefined ? undefined : modelIdAfterRepeatedBackend(backend, rawRequestedModel);
 
   // Explicit `futureagi:<catalogue-id>` model spec routes through the Future AGI one-key gateway.
   if (backend === undefined && requestedModel !== undefined && /^futureagi:/iu.test(requestedModel.trim())) {
@@ -613,7 +613,7 @@ async function resolveCanonicalModelSelection(
     }
   }
   const resolution = await resolveModelSelection({
-    selection: { ref: parsed.ref },
+    selection: { ref: withWholeModelId(parsed.ref, registry) },
     registry,
     store: new OmegaProviderStore({ env }),
     env,
@@ -699,8 +699,14 @@ export function isKeylessFallbackRefusal(message: string): boolean {
     || message.startsWith("No backend was selected, so this non-interactive run was not sent.");
 }
 
+/** `--backend openrouter --model openrouter:openrouter/free`: the model without the backend's name before the colon. */
+function modelIdAfterRepeatedBackend(backend: string | undefined, typed: string): string {
+  return /^[^/]*:/u.test(typed) ? modelIdTypedForBackend(backend, typed) ?? typed : typed;
+}
+
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
+import { modelIdTypedForBackend, withWholeModelId } from "../providers/typed-model-id.js";
 import { modelRetryOption, resolveExplicitMaxRetries, type ModelRetryOption } from "./retry-policy.js";
 import { bedrockModelNamed, builtInBedrock } from "./bedrock-backend.js";
 import { addedProviderChoices, addedProviderHint, addedProviderModelArgs } from "./added-provider-model.js";

@@ -6319,7 +6319,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // Resolve first, then enforce policy on the canonical model/provider pair. This is the single
     // mutation boundary shared by picker, /model, auto-model, and failover; keeping it here also
     // prevents any persistence callback from observing a refused switch.
-    const refusal = managedModelRefusal(options.io.env ?? process.env, resolved.rebind.model, resolved.rebind.vendor);
+    const refusal = managedModelRefusal(options.io.env ?? process.env, resolved.rebind.model, resolved.rebind.vendor, undefined, switchOptions.requestedName);
     if (refusal !== undefined) {
       return { ok: false, reason: refusal };
     }

@@ -22,7 +22,9 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   reasoningRepetition: "Message failed: the provider stopped reasoning after detecting repeated text.",
   safety: "Message failed: blocked by the AI provider's safety policy.",
   stalled: "Message failed: the model stream stalled before finishing.",
-  network: "Message failed: couldn't reach the AI provider.", window: "Message failed: this chat is longer than the model can read at once."
+  network: "Message failed: couldn't reach the AI provider.", window: "Message failed: this chat is longer than the model can read at once.",
+  modelPrivacy: "Message failed: the privacy settings of your OpenRouter account block this model.",
+  modelRequest: "Message failed: this model cannot take the request."
 } as const);
 
 export type ClassifiedTurnFailureHeadline = (typeof CLASSIFIED_TURN_FAILURE_HEADLINES)[keyof typeof CLASSIFIED_TURN_FAILURE_HEADLINES];
@@ -488,6 +490,8 @@ function providerDiagnosticCause(status: number, message: string): Pick<Provider
     return { cause: "network", next: "check the endpoint and network, then resend" };
   }
   if (status === 404) {
+    const refusal = modelRequestRefusal(message);
+    if (refusal !== undefined) return MODEL_REQUEST_REFUSAL_DIAGNOSIS[refusal];
     return { cause: "model_or_endpoint_not_found", next: "check the model name and base URL" };
   }
   if (status === 400 || status === 422) {
@@ -720,6 +724,13 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
       "Fix: check your internet connection and resend."
     ], message, status);
   }
+  const refusal = modelRequestRefusal(message);
+  if (refusal !== undefined) {
+    return withDetails([
+      refusal === "privacy" ? CLASSIFIED_TURN_FAILURE_HEADLINES.modelPrivacy : CLASSIFIED_TURN_FAILURE_HEADLINES.modelRequest,
+      MODEL_REQUEST_REFUSAL_FIX[refusal]
+    ], undefined, status);
+  }
   return withDetails([
     "Message failed.",
     "Use /model to choose another model."
@@ -738,3 +749,4 @@ const TLS_CERTIFICATE_VERIFICATION_MESSAGES: readonly RegExp[] = [
 import { regExpTest } from "../own-fields.js";
 import { maskEchoedValue } from "../environment-variable-name.js";
 import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
+import { MODEL_REQUEST_REFUSAL_DIAGNOSIS, MODEL_REQUEST_REFUSAL_FIX, modelRequestRefusal } from "./model-request-refusal.js";

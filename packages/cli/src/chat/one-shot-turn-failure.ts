@@ -77,7 +77,9 @@ export function classifyOneShotTurnFailure(message: string): OneShotTurnFailureC
 export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShotTurnFailure {
   const kind = input.noAnswer !== undefined ? input.noAnswer.kind : input.answerCut === true ? "connection-dropped" : classifyOneShotTurnFailure(input.message);
   const resume = input.sessionId === undefined ? undefined : input.resume ?? `omega chat --session ${input.sessionId}`;
-  const detail = oneShotFailureDetail(input.message);
+  const refusal = kind === "model-not-found" ? modelRequestRefusal(input.message) : undefined;
+  const refused = refusal === undefined ? undefined : modelRequestRefusalAdvice(refusal, input.model);
+  const detail = refused?.detail ?? oneShotFailureDetail(input.message);
   const entry = chatProviderCatalogEntryForBackend(input.backend);
   const backend = entry?.backend ?? input.backend?.trim().toLowerCase();
   const name = backend ?? "the model backend";
@@ -91,6 +93,7 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
             ? { fix: `${name} refused the credential. Point ${entry.apiKeyEnv} at a service-account key file that can use this model, ${again}.`, next: [] }
             : { fix: `${name} refused the credential. Fix it, ${again}.`, next: [] };
       case "model-not-found":
+        if (refused !== undefined) return { fix: refused.fix, next: [...refused.next] };
         return backend === "ollama"
           ? { fix: `Ollama has no model named "${input.model}". Download it with \`ollama pull ${input.model}\`, or pick one that \`ollama list\` shows, ${again}.`, next: [`ollama pull ${input.model}`, "ollama list"] }
           : isModelUnavailableError(input.message)
@@ -177,7 +180,8 @@ export function oneShotFailureContext(
 function modelOnBackend(args: readonly string[], model: string): string {
   const slash = model.indexOf("/");
   if (valueAfter(args, "--backend") !== undefined || slash <= 0) return model;
-  return chatProviderCatalogEntryForBackend(model.slice(0, slash)) !== undefined ? model.slice(slash + 1) : model;
+  const entry = chatProviderCatalogEntryForBackend(model.slice(0, slash));
+  return entry === undefined ? model : wholeModelId(entry.vendor ?? entry.backend, model.slice(slash + 1)) ?? model.slice(slash + 1);
 }
 
 /** A flag value as a shell word: bare when it is plain, single-quoted otherwise. */
@@ -188,3 +192,5 @@ import { CUT_ANSWER_HEADLINE } from "./cut-answer.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { boundedErrorText, maskExternalText } from "../environment-variable-name.js";
+import { wholeModelId } from "../providers/typed-model-id.js";
+import { modelRequestRefusal, modelRequestRefusalAdvice } from "./model-request-refusal.js";

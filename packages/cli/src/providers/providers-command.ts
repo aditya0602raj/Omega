@@ -554,7 +554,7 @@ function capabilities(input: {
     );
     return 1;
   }
-  const routing = input.registry.resolveRoute({ ref: parsed.ref, allowUnlistedModel: true });
+  const routing = input.registry.resolveRoute({ ref: withWholeModelId(parsed.ref, input.registry), allowUnlistedModel: true });
   if (!routing.ok) {
     input.warn(routing.message);
     return 1;
@@ -626,7 +626,7 @@ async function check(input: {
     return 1;
   }
   const resolution = await resolveModelSelection({
-    selection: { ref: parsed.ref },
+    selection: { ref: withWholeModelId(parsed.ref, input.registry) },
     store: input.store,
     registry: input.registry,
     env: input.env
@@ -677,7 +677,7 @@ async function check(input: {
     input.write(maskEchoedSpan(mismatch));
     return 1;
   }
-  const key = await boundApiKeyForLiveCheck({ selection: { ref: parsed.ref }, store: input.store, registry: input.registry, env: input.env });
+  const key = await boundApiKeyForLiveCheck({ selection: { ref: withWholeModelId(parsed.ref, input.registry) }, store: input.store, registry: input.registry, env: input.env });
   if (key === undefined) {
     input.warn(`--live checks API keys; the credential for ${maskEchoedSpan(name)} (${maskEchoedSpan(resolution.credentialSource)}) is not one.`);
     return 1;
@@ -698,6 +698,7 @@ async function check(input: {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan } from "../environment-variable-name.js";
+import { withWholeModelId } from "./typed-model-id.js";
 import { keyUnlessStored, misplacedApiKey } from "../auth/pasted-api-key.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { closestProviderNames } from "../provider-name-refusal.js";
