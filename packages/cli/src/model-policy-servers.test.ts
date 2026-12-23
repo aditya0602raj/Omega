@@ -468,7 +468,7 @@ describe("the names a rule can use", () => {
       ]);
   });
 
-  it("covers Google's models on Vertex, with or without a region", () => {
+  it("denies Google's models on Vertex too, with or without a region", () => {
     for (const model of [
       "gemini-3.5-flash",
       "gemini-3.5-flash@global",
@@ -487,10 +487,12 @@ describe("the names a rule can use", () => {
         "vertex:gemini-3.5-flash",
         "vertex:*",
       ]) {
-        expect(refuses(rule, model, "vertex"), `${rule} on ${model}`).toEqual([true, true]);
+        // An allowlist permits them there by the model's id or by the name of Vertex.
+        const permits = !/^(?:google|gemini)[:/]/u.test(rule) || rule === model;
+        expect(refuses(rule, model, "vertex"), `${rule} on ${model}`).toEqual([true, permits]);
         expect(refuses(rule, `vertex:${model}`), `${rule} on vertex:${model}`).toEqual([
           true,
-          true,
+          permits,
         ]);
       }
     }

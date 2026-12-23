@@ -1227,7 +1227,10 @@ export function checkManagedModelPolicy(
   const models = settings.models;
   if (models === undefined) return { allowed: true };
   const covers = (rules: readonly string[], [id, provider]: NamedModel, permits: boolean): boolean =>
-    rules.some((rule) => modelNames(id, provider).some(([name, by]) => ruleNamesModel(rule, name, by, permits)));
+    rules.some((rule) =>
+      // A denylist rule for Google's models covers them on Vertex too, an allowlist rule names Vertex.
+      modelNames(id, provider).some(([name, by]) => (by === provider || !permits) && ruleNamesModel(rule, name, by, permits)),
+    );
   // Claude Code runs Anthropic's models, by their IDs or by a short name, which it is handed as it was typed.
   const claudeCode = providerId !== undefined && sameProvider(providerId, "claude-code");
   const id = claudeCode ? canonicalizeModelAlias("anthropic", withoutProviderName(modelId, providerId)) : modelId;
@@ -1250,11 +1253,17 @@ function namesOtherEndpoint(rule: string, providerId: string): boolean {
   const [named, asked] = [/^\s*([^\s*/:][^*/:]*)[/:]/u.exec(rule)?.[1] ?? "", providerId].map((name) => name.trim().toLowerCase().replace(/^moonshotai$/u, "moonshot"));
   return named !== asked && (OTHER_PROVIDER_NAMES.has(named!) || OTHER_PROVIDER_NAMES.has(asked!)) && sameProvider(named!, asked!);
 }
-/** `permits` for an allowlist rule: by its provider's name it permits only the endpoint it names, a denylist rule blocks them all. */
+/**
+ * `permits` for an allowlist rule. It is about the model's id as it is written, wherever the model runs (`gpt-*`,
+ * `openai/*`), or it names this provider in front (`openrouter:openai/*`, `together/*`), and then only the endpoint it
+ * names. So `openai:*` permits the models of OpenAI's own service and not `openai/gpt-5` on OpenRouter; a denylist rule
+ * blocks them all.
+ */
 function ruleNamesModel(rule: string, modelId: string, providerId: string | undefined, permits: boolean): boolean {
   // A denylist rule written with slashes also covers an id with colons, except on a local server, where `:` starts a tag.
   const local = isLocalServerProvider(providerId);
-  const forms = (id: string) => (permits || local ? modelRuleForms(id) : denyColonForms(modelRuleForms(id)));
+  const forms = (id: string) => (permits ? [id] : local ? modelRuleForms(id) : denyColonForms(modelRuleForms(id)));
+  const named = (id: string) => (permits ? [`${providerId}/${id}`, `${providerId}:${id}`] : forms(`${providerId}/${id}`));
   if (providerId === undefined || providerId.length === 0) return forms(modelId).some((candidate) => matchesPolicyPattern(rule, candidate));
   const bareId = withoutProviderName(modelId, providerId);
   // Where the vendor in the id is not who answers, a rule for all of that vendor does not read the id as `vendor:model`.
@@ -1263,12 +1272,12 @@ function ruleNamesModel(rule: string, modelId: string, providerId: string | unde
   const ids = [...idForms(modelId), ...idForms(bareId)];
   if (ids.some((id) => matchesPolicyPattern(rule, id))) return true;
   if (permits && namesOtherEndpoint(rule, providerId)) return false;
-  const named = ruleForProvider(rule, providerId);
-  if ([...ids, ...forms(`${providerId}/${bareId}`)].some((candidate) => matchesPolicyPattern(named, candidate))) return true;
+  const byName = ruleForProvider(rule, providerId);
+  if ([...ids, ...named(bareId)].some((candidate) => matchesPolicyPattern(byName, candidate))) return true;
   // An id can start with the provider's own name (`openrouter/free`): `free` and `openrouter:openrouter/free` name it too.
   const shortId = withoutProviderName(bareId, providerId);
   const own = idUnderOwnName(providerId, shortId, !permits);
-  return own !== undefined && [...idForms(shortId), ...forms(`${providerId}/${own}`)].some((candidate) => matchesPolicyPattern(named, candidate));
+  return own !== undefined && [...idForms(shortId), ...named(own)].some((candidate) => matchesPolicyPattern(byName, candidate));
 }
 /**
  * The names a rule can give a model: as it was asked for and, on Vertex, without the region at the end of its id
