@@ -373,6 +373,41 @@ describe("omega mcp command", () => {
     expect(written.chat.mcpServers[0].name).toBe("x"); // written where pickChatConfig reads it
   });
 
+  it("`get` masks a credential in the arguments or the address and keeps the rest of the entry", async () => {
+    const servers = [
+      { name: "db", command: "npx", args: ["-y", "db-mcp", "--password", "p4ss-Fake-01", "--port", "5432", "--token=t0k-Fake-02", "--api-key=${config:DB_KEY}"] },
+      { name: "remote", url: "https://me:p4ss-Fake-03@x.invalid/mcp?region=eu&api_key=k3y-Fake-04" }
+    ];
+    await mkdir(path.dirname(cfg()), { recursive: true });
+    await writeFile(cfg(), JSON.stringify({ mcpServers: servers }));
+    const get = async (...argv: string[]): Promise<string> => {
+      out.length = 0;
+      expect(await mcpCommand(["get", ...argv, "--scope", "project"], io())).toBe(0);
+      return out.join("");
+    };
+    const db = { ...servers[0], args: ["-y", "db-mcp", "--password", "[redacted]", "--port", "5432", "--token=[redacted]", "--api-key=${config:DB_KEY}"] };
+    const remote = { ...servers[1], url: "https://me:[redacted]@x.invalid/mcp?region=eu&api_key=[redacted]" };
+    expect(JSON.parse(await get("db"))).toEqual(db);
+    expect(JSON.parse(await get("db", "--json")).server).toEqual(db);
+    expect(JSON.parse(await get("remote"))).toEqual(remote);
+    expect(JSON.parse(await get("remote", "--json")).server).toEqual(remote);
+    expect(JSON.parse(await readFile(cfg(), "utf8")).mcpServers).toEqual(servers);
+  });
+
+  it.each([{ args: "x" }, { args: null }, { args: [1, "--token", "t0k-Fake-05"] }, { env: null }, { url: 7 }])(
+    "`get` and `edit --json` show an entry that was written by hand with %j",
+    async (field) => {
+      await mkdir(path.dirname(cfg()), { recursive: true });
+      await writeFile(cfg(), JSON.stringify({ mcpServers: [{ name: "hand", command: "srv", ...field }] }));
+      const shown = Array.isArray(field.args) ? { args: [1, "--token", "[redacted]"] } : field;
+      expect(await mcpCommand(["get", "hand", "--scope", "project"], io())).toBe(0);
+      expect(JSON.parse(out.join(""))).toEqual({ name: "hand", command: "srv", ...shown });
+      out.length = 0;
+      expect(await mcpCommand(["edit", "hand", "--set", "command=node", "--json", "--scope", "project"], io())).toBe(0);
+      expect(JSON.parse(out.join("")).server).toMatchObject({ name: "hand", command: "node" });
+    }
+  );
+
   it("`get` never prints env or header VALUES, in text or --json; names stay visible (MZ-05)", async () => {
     await mcpCommand(["add", "gh", "node", "echo-mcp.mjs", "--env", "GITHUB_TOKEN=ghp_FAKESECRET123", "--scope", "project"], io());
     await mcpCommand(["add", "remote", "--url", "https://x.invalid/mcp", "--header", "Authorization=Bearer SECRETHDR", "--scope", "project"], io());

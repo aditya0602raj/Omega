@@ -11,7 +11,7 @@ import { mergePluginMcpServers } from "./chat/plugin-mcp-servers.js";
 import { readChatConfigFileForWrite, UnreadableConfigError } from "./chat/config.js";
 import { processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
 import { applyMcpToolToggle, buildMcpToolChecklist, type McpToolSelectionConfig } from "./chat/mcp-tool-selection.js";
-import { ownField } from "./own-fields.js";
+import { ownField, regExpReplace } from "./own-fields.js";
 import {
   McpOAuthError,
   loginMcpServer,
@@ -453,9 +453,9 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       }
       return 1;
     }
-    // Secret VALUES never print (same rule as `list`/`test`): env and header values are masked, their
-    // names stay visible. The config file itself is unchanged.
-    const shown = redactServerSecrets(entry);
+    // Secret VALUES never print: env and header values and the credentials found in the command, the arguments and
+    // the address are masked, their names stay visible. The config file itself is unchanged.
+    const shown = withoutCredentials(redactServerSecrets(entry));
     if (json) {
       out(`${JSON.stringify({ protocol: "omega-mcp-get/v1", scope, found: true, server: shown, safety: { secretValuesPrinted: false } })}\n`);
       return 0;
@@ -909,7 +909,7 @@ export function setMcpServerToolSelection(
   return { found: true, changed: before !== after, name: target.name };
 }
 
-/** The mask `get` prints in place of an env or header value. */
+/** The mask `get` prints in place of an env or header value, and of a credential it finds. */
 const REDACTED_VALUE = "[redacted]";
 
 /** A copy of the entry with every env value and header value masked (names kept, empty values kept). */
@@ -918,8 +918,26 @@ function redactServerSecrets(entry: McpServerEntry): McpServerEntry {
     Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value === "" ? "" : REDACTED_VALUE]));
   return {
     ...entry,
-    ...(entry.env !== undefined ? { env: mask(entry.env) } : {}),
-    ...(entry.headers !== undefined ? { headers: mask(entry.headers) } : {})
+    ...(entry.env ? { env: mask(entry.env) } : {}),
+    ...(entry.headers ? { headers: mask(entry.headers) } : {})
+  };
+}
+
+/** A copy of the entry with the credentials that are found in its command, arguments and address masked. A field that
+ *  was written by hand and does not hold text stays as it is, so that it can be seen and repaired. */
+function withoutCredentials(entry: McpServerEntry): McpServerEntry {
+  const secrets = createMcpSecretPlaceholders("omega_masked");
+  const masked = (text: string): string => regExpReplace(text, /\$\{OMEGA_MASKED_\w+\}/gu, REDACTED_VALUE);
+  const maskedArgs = (args: readonly string[]): string[] => {
+    const texts = secrets.args(args.map((arg) => (typeof arg === "string" ? arg : "")));
+    return args.map((arg, index) => (typeof arg === "string" ? masked(texts[index]!) : arg));
+  };
+  const [command, args, url] = [ownField(entry, "command"), ownField(entry, "args"), ownField(entry, "url")];
+  return {
+    ...entry,
+    ...(typeof command === "string" ? { command: masked(secrets.command(command)) } : {}),
+    ...(Array.isArray(args) ? { args: maskedArgs(args) } : {}),
+    ...(typeof url === "string" ? { url: masked(secrets.url(url)) } : {})
   };
 }
 
@@ -1423,6 +1441,7 @@ async function missingCommandNote(entry: McpServerEntry, io: McpCommandIo): Prom
 }
 
 import { shownMcpCommand, shownMcpServer, shownMcpUrl } from "./mcp-shown-server.js";
+import { createMcpSecretPlaceholders } from "./migrate/mcp-secrets.js";
 import { replacedMcpEntry, replacedMcpEntryNote, type ReplacedMcpEntry } from "./mcp-replaced-entry.js";
 import { mcpJsonEntryProblem, mcpKeyValueProblem, mcpUrlProblem } from "./mcp-entry-check.js";
 import { clashingMcpServerName, findMcpServerByName, mcpNameClashReason } from "./chat/mcp-server-names.js";
