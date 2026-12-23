@@ -190,12 +190,15 @@ describe("a turn that used every round and gave no answer", () => {
         detail: `${USED}, and the model called another tool instead of answering`,
         fix: RAISE,
       });
+      expect(stderr).toContain(
+        `omega chat: turn 1 failed: ${record.noAnswer.detail}. ${RAISE} The JSON record's "noAnswer" field has this too.\n`,
+      );
     },
   );
 
-  it("an event stream keeps the error of 1.9.0", async () => {
+  it("an event stream keeps the error of 1.9.0, and stderr names the reason", async () => {
     const provider = new ToolLoopProvider(everyFile);
-    const { stdout } = await run(
+    const { stdout, stderr } = await run(
       ["--json", "--events", "--max-turns", "2", "look around"],
       provider,
     );
@@ -203,6 +206,9 @@ describe("a turn that used every round and gave no answer", () => {
       /"The model called a tool during the required final-response turn \d+\."/u,
     );
     expect(stdout).not.toContain("--max-turns allows");
+    expect(stderr).toContain(
+      `omega chat: turn 1 failed: ${USED}, and the model called another tool instead of answering. ${RAISE}\n`,
+    );
   });
 
   it("counts the tokens of a turn that was stopped", async () => {
