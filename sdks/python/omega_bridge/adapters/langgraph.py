@@ -20,7 +20,7 @@ from weakref import WeakKeyDictionary
 import asyncio
 
 from omega_bridge import persistence
-from omega_bridge._error_text import caller_strings as _caller_strings, error_text, run_strings
+from omega_bridge._error_text import caller_strings as _caller_strings, error_repr, error_text, run_strings
 from omega_bridge.store_filter import native_filter
 from omega_bridge.registry import Found, json_value, state_parts, valid_checkpoint_namespace, valid_replay_namespace, valid_configurable, valid_recursion_limit
 
@@ -3274,7 +3274,7 @@ def _without_auth(config):
 def _masked_errors(writes, caller_values):
     """A failed task's error as the checkpoint keeps it (the SDK stores its repr), without the values of its run: thread
     state and history show this text later, when those values are no longer known."""
-    return [(channel, error_text(repr(value), caller_values) if channel == "__error__" and isinstance(value, BaseException) else value)
+    return [(channel, error_repr(value, caller_values) if channel == "__error__" and isinstance(value, BaseException) else value)
             for channel, value in writes]
 
 

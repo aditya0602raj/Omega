@@ -6,6 +6,7 @@ expected; the values the caller sent, the values in this process's environment a
 import json
 import os
 import re
+from urllib.parse import quote, quote_plus
 
 HIDDEN = "[REDACTED]"
 _ENV_CRED_NAME_RE = re.compile(r"(?:KEY|TOKEN|SECRET|PASSWORD|PASS|AUTH|CREDENTIAL)", re.IGNORECASE)
@@ -14,6 +15,10 @@ _REDACTED_PATTERNS = (
     (re.compile(r"(?i)(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 " + HIDDEN),
     (re.compile(r"(?i)\b(api[_-]?key|token|secret|password|passwd|authorization)\s*([=:])\s*([^\s,'\"&;}{]{4,})"), r"\1\2" + HIDDEN),
 )
+# How much of a text is searched and kept. An answer shows at most 500 characters; only a thread's stored error keeps more.
+_TEXT_MAX = 5_000
+_CUT_EDGE = 40  # Dropped before a cut, so that no key-shaped text ends there too short to be known as one.
+_URL_VALUE_MAX = 4_096
 _INPUT_VALUE, _INPUT_TYPE = "input_value=", ", input_type="
 # pydantic's own messages that are made from the schema alone (the limit, the pattern, the allowed values). Any other
 # type is named without its message, because that message can repeat the value; a new type is therefore left out too.
@@ -65,8 +70,14 @@ def run_strings(request):
     return caller_strings(*(request.get(key) for key in _REQUEST_VALUES))
 
 
+def _escaped(text):
+    """`text` as repr and JSON print it, without the quotes around it."""
+    in_both_quotes = repr('"' + text + "'")[2:-3]  # As a longer text prints it that holds both kinds of quotes.
+    return {in_both_quotes, repr(text)[1:-1], json.dumps(text)[1:-1], json.dumps(text, ensure_ascii=False)[1:-1]}
+
+
 def _hidden_values(caller_values):
-    """The caller's strings and this process's environment values, also as an error prints them (stripped or escaped).
+    """The caller's strings and this process's environment values, also as an error prints them (stripped, escaped or in a URL).
 
     Every environment value of 8 or more characters counts, not only those with a credential's name: the declared-variable
     list (OMEGA_BRIDGE_DEPLOY_DECLARED_ENV) never reaches this process, so a deployed variable cannot be told by its name.
@@ -77,25 +88,43 @@ def _hidden_values(caller_values):
     forms = set()
     for value in values:
         for form in (value, value.strip()):
-            quoted = repr('"' + form + "'")[2:-3]  # As a longer text prints it that holds both kinds of quotes.
-            forms.update((form, quoted, repr(form)[1:-1], json.dumps(form)[1:-1], json.dumps(form, ensure_ascii=False)[1:-1]))
+            once = _escaped(form)
+            forms.update((form, *once))
+            for text in once - {form}:  # Quoted in a message that is quoted again, as an exception with several arguments does.
+                forms.update(_escaped(text))
+            if len(form) <= _URL_VALUE_MAX:
+                forms.update((quote(form, errors="replace"), quote(form, safe="", errors="replace"), quote_plus(form, errors="replace")))
     return [form for form in forms if len(form) >= 4]
 
 
-def _hide(text, values):
-    """`text` with every occurrence of the values replaced; values that overlap in it are hidden together."""
-    spans = []
+def _hide(text, values, limit):
+    """The first `limit` characters of `text` with every occurrence of the values replaced; values that overlap in it are
+    hidden together. A caller can send thousands of strings and a long text, so each string is searched only up to the
+    limit, and only the longest hit of a place is kept. A value that crosses the limit is still found whole."""
+    reach = {}
     for value in values:
-        start = text.find(value)
+        size = len(value)
+        start = text.find(value, 0, limit + size)
         while start != -1:
-            spans.append((start, start + len(value)))
-            start = text.find(value, start + len(value))
+            reach[start] = max(reach.get(start, 0), start + size)
+            start = text.find(value, start + size, limit + size)
     out, end = [], 0
-    for start, stop in sorted(spans):
+    for start in sorted(reach):
         if start >= end:
             out.extend((text[end:start], HIDDEN))
-        end = max(end, stop)
-    return "".join(out) + text[end:]
+        end = max(end, reach[start])
+    return "".join(out) + text[end:limit]
+
+
+def _hide_shapes(text):
+    for pattern, replacement in _REDACTED_PATTERNS:
+        text = pattern.sub(replacement, text)
+    return text
+
+
+def _masked(text, values):
+    masked = _hide_shapes(_hide(text, values, _TEXT_MAX))
+    return masked if len(text) <= _TEXT_MAX else masked[:-_CUT_EDGE] + "..."
 
 
 def _hide_input_values(text):
@@ -119,18 +148,23 @@ def _validation_text(error, values):
         return None
     try:
         problems, title = error.errors(), error.title
+        # The project's own messages, masked together: one search for each value, however many problems there are.
+        own = {index: str(problem["msg"]) for index, problem in enumerate(problems[:20])
+               if "url" not in problem or problem["type"] in ("value_error", "assertion_error")}
+        between = "\n\0\n"
+        if any("\0" in message for message in own.values()):
+            own = {}
+        own = dict(zip(own, _masked(between.join(own.values()), values).split(between)))
         rows = []
-        for problem in problems[:20]:
+        for index, problem in enumerate(problems[:20]):
             place, kind, message = [str(part) for part in problem["loc"]], problem["type"], problem["msg"]
             if place[-1:] == ["[key]"]:  # A refused key: here the key itself is the wrong value.
                 place[-2:-1] = [HIDDEN]
-            if "url" not in problem or kind in ("value_error", "assertion_error"):  # The project's own text.
-                message = _hide(message, values)
-            elif kind not in _SCHEMA_MESSAGES:
-                message = ""
+            if "url" not in problem or kind not in _SCHEMA_MESSAGES:
+                message = own.get(index, "")
             rows.append(" ".join(part for part in (
                 ".".join(place), message, f"[type={kind}, input_value={HIDDEN}, input_type={type(problem['input']).__name__}]") if part))
-        return f"{len(problems)} validation error{'' if len(problems) == 1 else 's'} for {title} " + " ".join(rows)
+        return _hide_shapes(f"{len(problems)} validation error{'' if len(problems) == 1 else 's'} for {title} " + " ".join(rows))
     except Exception:
         return None
 
@@ -144,10 +178,20 @@ def error_text(error, caller_values=()):
             text = str(error).strip()
         except Exception:
             return ""
-        text = _hide(_hide_input_values(text), values)
-    for pattern, replacement in _REDACTED_PATTERNS:
-        text = pattern.sub(replacement, text)
+        text = _masked(_hide_input_values(text), values)
     return text
+
+
+def error_repr(error, caller_values=()):
+    """The masked repr of an exception, as a checkpoint keeps it. The message is masked before it is quoted: a value that the
+    message already quotes would be escaped twice in the repr, and not be found there."""
+    args = getattr(error, "args", ())
+    message = error_text(args[0] if len(args) == 1 and type(args[0]) is str else error, caller_values)
+    parts = [repr(message)] if message else []
+    inner = getattr(error, "exceptions", None)  # An exception group: its own message does not say what failed.
+    if isinstance(inner, tuple):
+        parts.append("[" + ", ".join(f"{type(item).__name__}({error_text(item, caller_values)!r})" for item in inner[:5]) + "]")
+    return f"{type(error).__name__}({', '.join(parts)})"
 
 
 def one_line(text):

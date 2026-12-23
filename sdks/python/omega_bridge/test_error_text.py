@@ -19,12 +19,13 @@ import time
 from typing import Annotated, Literal, Union
 import unittest
 from unittest import mock
+from urllib.parse import quote, quote_plus, urlencode
 
 BRIDGE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BRIDGE.parent))
-from pydantic import BaseModel, Field, TypeAdapter, field_validator
+from pydantic import AfterValidator, BaseModel, Field, TypeAdapter, field_validator
 from typing_extensions import TypedDict
-from omega_bridge._error_text import HIDDEN, error_text, one_line, run_strings
+from omega_bridge._error_text import HIDDEN, caller_strings, error_repr, error_text, one_line, run_strings
 
 
 class Settings(TypedDict):
@@ -110,6 +111,64 @@ class ErrorText(unittest.TestCase):
                 self.text(ValueError("cannot read " + value), **request)
                 self.assertLess(time.monotonic() - started, 5, piece)  # Far above what it takes; a square of the length takes minutes.
 
+    def test_many_strings_of_the_caller_and_a_long_text_cost_little(self):
+        text = "cannot " + "a" * 1_000_000
+        for value in (["a" * size for size in range(4, 1400)], [f"planted-{index:05}" * 8 for index in range(9_000)],
+                      [f"it's {index:05}\n\"planted\" \u96ea " * 4 for index in range(9_000)]):
+            started = time.monotonic()
+            masked = self.text(ValueError(text), input=value)
+            self.assertLess(time.monotonic() - started, 5)  # Searching the whole text for each takes 20 seconds and 900 MB.
+            self.assertLess(len(masked), 5_100)
+
+    def test_the_messages_of_many_refused_values_are_hidden_and_cost_little(self):
+        def refuse(value):
+            raise ValueError(f"no region {value!r}" + (" token=abcd" if value.startswith("planted-0") else ""))
+        values = [f"planted-{index}\n\"it's\"" for index in range(9_000)]
+        started = time.monotonic()
+        with self.assertRaises(Exception) as caught:
+            TypeAdapter(list[Annotated[str, AfterValidator(refuse)]]).validate_python(values)
+        text = self.text(caught.exception, input=values)
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertNotIn("planted", text)
+        self.assertIn(" 0 Value error, no region '[REDACTED]' token=[REDACTED] [type=value_error,", text)
+        self.assertIn(" 19 Value error, no region '[REDACTED]' [type=value_error,", text)
+        with self.assertRaises(Exception) as caught:
+            TypeAdapter(Annotated[str, AfterValidator(refuse)]).validate_python("planted\0value")
+        self.assertNotIn("planted", self.text(caught.exception, input="planted\0value"))
+
+    def test_a_cut_text_keeps_no_part_of_a_value_or_a_key(self):
+        value, key = "planted-" + "0123456789" * 30, "AK" + "IA" + "Q" * 16
+        for place in range(4_600, 5_010, 7):
+            masked = self.text(ValueError("." * place + value + " " + "." * 5_000), input=[value])
+            self.assertNotIn("planted", masked)
+            self.assertNotIn("0123", masked)
+            self.assertTrue(masked.endswith("..."))
+        for place in range(4_940, 5_010):
+            self.assertNotIn("AKIA", self.text(ValueError("." * place + key + " " + "." * 5_000)))
+
+    def test_a_value_in_a_url_is_hidden(self):
+        value = "planted street 5/7, planted-\u96ea"
+        for printed in (quote(value), quote(value, safe=""), quote_plus(value), urlencode({"q": value})):
+            self.assertNotIn("planted", self.text(ValueError(f"404 for url 'https://example.test/?q={printed}'"), input=value))
+        self.assertIn(HIDDEN, self.text(ValueError("cannot use planted-\ud800"), input="planted-\ud800"))
+
+    def test_the_repr_of_an_error_hides_a_value_that_its_message_quotes(self):
+        for value in ("planted-one\nplanted-two", "planted-\"both\" 'quotes'", "planted\\slash", "planted-plain"):
+            values = caller_strings(value)
+            for message in (f"cannot use {value!r}", f"cannot use {value}", f"cannot use {[value]!r}"):
+                for error in (ValueError(message), OSError(2, message), KeyError(message), ValueError(message, 5)):
+                    text = error_repr(error, values)
+                    self.assertNotIn("planted", text + error_text(error, values))
+                    self.assertTrue(text.startswith(type(error).__name__ + "("), text)
+                    self.assertIn("cannot use ", text)
+        self.assertEqual(error_repr(ValueError("cannot use 'it'")), repr(ValueError("cannot use 'it'")))
+        self.assertEqual(error_repr(KeyError("user_id")), "KeyError('user_id')")
+        self.assertEqual(error_repr(ValueError()), "ValueError()")
+
+        class Group(Exception):
+            exceptions = (ValueError("cannot use 'planted\\nvalue'"),)
+        self.assertEqual(error_repr(Group("two steps"), caller_strings("planted\nvalue")), 'Group(\'two steps\', [ValueError("cannot use \'[REDACTED]\'")])')
+
     def test_several_refusals_on_one_line_leave_no_value(self):
         for text in ("a input_value=one, input_type=int] b input_value=two, input_type=str]", "input_value=one, input_type=int] input_value=two",
                      "input_value=one, input_type=x two, input_type=int]"):
@@ -170,7 +229,7 @@ def graphs():
 
     def step(state, runtime: Runtime):
         if state.get("value"):
-            raise ValueError(f"cannot use {state['value']} here")
+            raise ValueError(f"cannot use {state['value']!r} here")
         if len(runtime.context["token"]) > 1:
             raise ValueError(f"cannot use {runtime.context['token']} " + '"here"')
         return {"value": ""}
@@ -259,7 +318,7 @@ class Child(unittest.TestCase):
                 ("Adapter execution failed: ValidationError: ", " limit Input should be a valid integer [type=int_type,"),
                 ("Adapter execution failed: ValidationError: ", " limit Field required [type=missing,"),
                 ("Adapter execution failed: ValidationError: ", " limit Input should be a valid integer"),
-                ("Adapter execution failed: ValueError: cannot use [REDACTED] here",))):
+                ("Adapter execution failed: ValueError: cannot use '[REDACTED]' here",))):
             for part in parts:
                 self.assertIn(part, message)
             self.assertIn(message.split("execution failed: ")[1][:60], log)  # The log says it too, so its check below is not vacuous.
@@ -282,6 +341,14 @@ class Child(unittest.TestCase):
         self.assertEqual(answers[1][0], 200)
         self.assertIn("ValueError('cannot use [REDACTED] ", answers[1][1])
         self.assertNotIn(planted[-16:], "".join(raw for _, raw in answers) + log)
+
+    def test_the_stored_error_hides_a_value_that_the_message_quotes(self):
+        for planted in ("line one\nplanted-", "it's \"planted\" "):
+            planted += secrets.token_hex(8)
+            answers, log = self.run_child([{"context": {"token": "t", "limit": 1}, "input": {"value": planted}}], state=True)
+            failed = [task["error"] for row in json.loads(answers[1][1])["checkpoints"] for task in row.get("tasks", []) if task.get("error")]
+            self.assertEqual(failed, ["ValueError(\"cannot use '[REDACTED]' here\")"])
+            self.assertNotIn("planted", self.error(answers[0])["message"] + log)
 
     def test_callable_error_repeats_no_value_even_when_the_callable_takes_it_out_of_the_request(self):
         answers, log = self.run_child([{"context": {"token": "planted-" + secrets.token_hex(8)}}], "planted_project:refuse")
