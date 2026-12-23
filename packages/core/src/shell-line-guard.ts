@@ -37,7 +37,7 @@
 import path from "node:path";
 import { realpath, stat } from "node:fs/promises";
 import { ownCopy, ownField, regExpTest } from "./own-fields.js";
-import { askDisk } from "./disk-paths.js"; import { checkReadingOnce, type PathReads } from "./path-lookups.js";
+import { askDisk, lookupSpelling } from "./disk-paths.js"; import { checkReadingOnce, type PathReads } from "./path-lookups.js";
 import { mayNotOpen, onlyInPlainSh, parseShellSteps, type ShellEvent } from "./shell-line-commands.js";
 import { charactersIn, expandShellWord, hasManyBraceWords, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
 import { BASH_ONLY_SYNTAX, joinedLines, lexShellLine, plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
@@ -150,7 +150,7 @@ const readsLikeTheLexer = (shell: string): boolean => shell === "posh" || readsL
 export async function shIsBash(program: string, searched: string | undefined, platform: string = process.platform, real: (file: string) => Promise<string> = (file) => askDisk(file, (each) => realpath(each))): Promise<boolean> {
   const places = program.includes("/") ? [program] : (searched || "/usr/bin:/bin").split(path.delimiter).map((folder) => `${folder || "."}/${program}`); // an empty entry is the folder the command stands in
   for (const place of places) {
-    if (!path.isAbsolute(place)) return false;
+    if (!path.isAbsolute(place) || lookupSpelling(place) === undefined) return false; // on another computer: not looked up, so not known
     let found = await real(place).catch(() => "");
     if (platform === "darwin" && found === "/bin/sh") found = await real("/private/var/select/sh").catch(() => found);
     if (found !== "") return /\/bash$/.test(found);

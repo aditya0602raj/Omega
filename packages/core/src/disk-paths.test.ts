@@ -155,6 +155,10 @@ describe("a path on another computer", () => {
 
 it("a shell on another computer is not looked up to see which one it is", async () => {
   expect(await shIsBash("//192.0.2.1/share/sh", undefined)).toBe(false);
+  // Nor is a later folder of the PATH taken for the answer: the shell there would be the one that runs.
+  const bash = async () => "/usr/bin/bash";
+  expect(await shIsBash("sh", "C:\\bin", "win32", bash)).toBe(true);
+  expect(await shIsBash("sh", "\\\\192.0.2.1\\share;C:\\bin", "win32", bash)).toBe(false);
   expect(asked).toEqual([]);
 });
 

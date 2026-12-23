@@ -2060,8 +2060,24 @@ function filterCommandArgPathCandidates(commandName: string, args: readonly stri
   return out;
 }
 
+/** What a shell fills in: a variable, the output of a command, and the braces of `{a,b}` and `{1..3}`. */
+const FILLED_IN = /\$\{[^{}]*\}|\$\([^()]*\)|`[^`]*`|\$[\p{L}\p{N}_*@#?!$-]+|\{[^{}\s]*\}/gu;
+
+/** Whether a word names `//server/share` on Windows, or can name one when the shell has filled it in (`//$HOST/share`). */
+function mayNameShare(token: string): boolean {
+  if (process.platform !== "win32" || !token.startsWith("//")) return false;
+  let word = token;
+  for (let depth = 0; depth < 8; depth += 1) {
+    // A value can be a server, a share or both.
+    const filled = word.replace(FILLED_IN, (part) => (part.startsWith("{") && !/,|\.\./.test(part) ? part : "x/x/"));
+    if (filled === word) return namesShare(word);
+    word = filled;
+  }
+  return true; // nested too deep to tell
+}
+
 function looksLikeNonPathSlashExpression(token: string): boolean {
-  if (!token.startsWith("/") || isWindowsRootedPath(token) || namesShare(token)) return false;
+  if (!token.startsWith("/") || isWindowsRootedPath(token) || mayNameShare(token)) return false;
   // Regex/sed/awk expressions contain `,/` address ranges, whitespace, braces, parens,
   // or regex metacharacters with a closing `/` delimiter — never plain nested paths like `/opt/a/b/c`.
   const hasAddressOrSyntax = /,\/|[(){}\s]/u.test(token);

@@ -81,11 +81,32 @@ it.each(["cat '//?/C:/other/x'", "cat '//./C:/other/a b(1)'", "cat //?/C:/other/
   },
 );
 
+it.each([
+  "//$H/s/x",
+  "//${H}/s/x",
+  "//${H}",
+  "//$H*/x",
+  "//${H:-${I}}/s*/x",
+  "//$(hostname)/s/(x)",
+  "//`hostname`/s/x",
+  "//h/$S/x",
+  "//{h,i}/s/x",
+  "//{h/s,i/t}/x",
+  "//h/{s,t}/x",
+  "//h{1..2}/s/x",
+])("%s can name another computer when the shell has filled it in", (word) => {
+  expect(outside("shell", { command: `cat ${word}` })).toBeDefined();
+  expect(outside("terminal_exec", { command: "cat", args: [word] })).toBeDefined();
+  expect(asked).toEqual([]);
+});
+
 it("a web address, an expression and a file of the workspace do not", () => {
   for (const command of [
     "git clone https://192.0.2.1/x.git",
     "curl https://192.0.2.1/x",
     "awk '//{print}' a.txt",
+    "awk '//{print $1, $2}' a.txt",
+    "sed -n '//,/x/p' a.txt",
     "sed -n '//s/a*/b/p' a.txt",
     "sed -n '//s/a/b/p' a.txt",
     "sed -n -e '//s/a/(b)/p' a.txt",
