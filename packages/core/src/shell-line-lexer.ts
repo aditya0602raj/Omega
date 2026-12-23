@@ -60,7 +60,7 @@ export type ShellToken =
 export interface ShellLexResult {
   readonly tokens: readonly ShellToken[];
   readonly anomalies: readonly string[];
-  /** The line holds a `$'…'` string, which is read here as Bash reads it. */
+  /** The line holds a `$'…'` string with a code (`\0`, `\x2e`, `\u…`, `\c…`), which is read here as Bash 5 reads it; others that know `$'…'` may not. */
   readonly bashQuotes: boolean;
   /**
    * Where each word of the line itself (not of a substitution) stands in it, and the target of each redirect: for a
@@ -76,9 +76,15 @@ const PLAIN_PARAM = /^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!\-])$/;
 const REDIRECT_AT = /^(?:[0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})?(<<<|<<-|<<|<>|<&|<|>>|>\||>&|>)/;
 const WORD_BREAK = new Set([" ", "\t", "\n", ";", "&", "|", "(", ")", "<", ">"]);
 
-/** Lex a bash command line. Pure; never throws. */
-export function lexShellLine(line: string): ShellLexResult {
-  const lexer = new Lexer(line, 0, []);
+/** What only Bash reads as one thing, or as something of its own. A line without any of it is split the same by every `sh`. */
+export const BASH_ONLY_SYNTAX = /\[\[|\(\(|&>|\$['"[]|\+=|\]=|\{\w+\}[<>]|\bfunction\b/;
+
+/**
+ * Lex a bash command line. Pure; never throws. `plainSh`: as dash and other plain `sh` split it, which know no `$'…'`, `$"…"`,
+ * `$[…]`, `((…))`, `&>` and `{name}>`: `echo &>x CMD` is `echo` in the background, then CMD.
+ */
+export function lexShellLine(line: string, plainSh = false): ShellLexResult {
+  const lexer = new Lexer(line, 0, [], {}, { plainSh });
   const tokens = lexer.list(false);
   return { tokens, anomalies: lexer.anomalies, bashQuotes: lexer.seen.bashQuotes === true, spans: lexer.spans, innerSpans: lexer.innerSpans };
 }
@@ -105,7 +111,7 @@ class Lexer {
     private readonly depth: number,
     readonly anomalies: string[],
     private readonly closes: { of?: Int32Array } = {},
-    readonly seen: { bashQuotes?: boolean } = {}
+    readonly seen: { bashQuotes?: boolean; readonly plainSh?: boolean } = {}
   ) {}
 
   /** A token list; with `closeParen`, stops after the `)` that closes a `$(`/`<(`. */
@@ -128,7 +134,7 @@ class Lexer {
         continue;
       }
       if (ch === "(") {
-        const arith = src[this.i + 1] === "(" ? this.findArithmeticEnd(this.i + 2) : -1;
+        const arith = src[this.i + 1] === "(" && this.seen.plainSh !== true ? this.findArithmeticEnd(this.i + 2) : -1;
         if (arith >= 0) {
           const body = src.slice(this.i + 2, arith);
           this.i = arith + 2;
@@ -143,14 +149,14 @@ class Lexer {
       const op = /^(?:;;&|;;|;&|;|&&|\|\||\|&|\|)/.exec(src.slice(this.i, this.i + 3))?.[0];
       if (op !== undefined) { this.i += op.length; tokens.push({ kind: "op", op }); continue; }
       if (ch === "&") {
-        const both = src.startsWith("&>>", this.i) ? "&>>" : src.startsWith("&>", this.i) ? "&>" : undefined;
+        const both = this.seen.plainSh === true ? undefined : src.startsWith("&>>", this.i) ? "&>>" : src.startsWith("&>", this.i) ? "&>" : undefined;
         if (both !== undefined) { this.i += both.length; tokens.push(this.redirect(both)); continue; }
         this.i += 1;
         tokens.push({ kind: "op", op: "&" });
         continue;
       }
       const redirect = REDIRECT_AT.exec(src.slice(this.i, this.i + 40));
-      if (redirect !== null && !((redirect[1] === "<" || redirect[1] === ">") && src[this.i + redirect[0].length] === "(")) {
+      if (redirect !== null && !(ch === "{" && this.seen.plainSh === true) && !((redirect[1] === "<" || redirect[1] === ">") && src[this.i + redirect[0].length] === "(")) {
         this.i += redirect[0].length;
         tokens.push(this.redirect(redirect[1]!));
         continue;
@@ -247,8 +253,8 @@ class Lexer {
         continue;
       }
       if (ch === "'") { flush(); this.i += 1; parts.push({ kind: "text", text: this.until("'", "single quote"), quoted: true }); continue; }
-      if (ch === "$" && src[this.i + 1] === "'") { flush(); this.i += 2; const decoded = this.ansiC(); parts.push({ kind: "text", text: decoded, quoted: true, ...(decoded === "" ? { decodedEmpty: true as const } : {}) }); continue; }
-      if (ch === "\"" || (ch === "$" && src[this.i + 1] === "\"")) {
+      if (ch === "$" && src[this.i + 1] === "'" && this.seen.plainSh !== true) { flush(); this.i += 2; const decoded = this.ansiC(); parts.push({ kind: "text", text: decoded, quoted: true, ...(decoded === "" ? { decodedEmpty: true as const } : {}) }); continue; }
+      if (ch === "\"" || (ch === "$" && src[this.i + 1] === "\"" && this.seen.plainSh !== true)) {
         flush();
         this.i += ch === "$" ? 2 : 1;
         const inner = this.expandingText("\"");
@@ -310,7 +316,7 @@ class Lexer {
       }
     }
     if (next === "(") { this.i += 2; return { kind: "command-sub", body: this.nestedList(), quoted }; }
-    if (next === "[") {
+    if (next === "[" && this.seen.plainSh !== true) {
       const end = src.indexOf("]", this.i + 2);
       if (end < 0) { this.anomalies.push("unterminated $["); this.i = src.length; return { kind: "arith", body: "", nested: [], quoted }; }
       const body = src.slice(this.i + 2, end);
@@ -382,12 +388,13 @@ class Lexer {
    * decoded NUL ends its text (`$'-S\0s'` is `-S`), because Bash's strings are C strings.
    */
   private ansiC(): string {
-    this.seen.bashQuotes = true;
     const src = this.src;
     const start = this.i;
     while (this.i < src.length && src[this.i] !== "'") this.i += src[this.i] === "\\" ? 2 : 1;
     if (this.i >= src.length) this.anomalies.push("unterminated $'");
-    const out = decodeAnsiC(src.slice(start, Math.min(this.i, src.length)));
+    const body = src.slice(start, Math.min(this.i, src.length));
+    if (/\\[^abfnrtv\\'"]/.test(body.replace(/\\\\/g, ""))) this.seen.bashQuotes = true;
+    const out = decodeAnsiC(body);
     this.i += 1;
     const nul = out.indexOf("\0");
     return nul < 0 ? out : out.slice(0, nul);

@@ -13,7 +13,7 @@
  * lists, a `case` subject, `[[ … ]]` operands — are reported as `data` (still expanded and
  * path-checked); `case` patterns are reported as `pattern` (expanded for substitutions only).
  */
-import { plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import { lexShellLine, plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 
 export type ShellEvent =
   | {
@@ -75,12 +75,53 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
   return parse(tokens, false) as ShellEvent[];
 }
 
-/** The same events with the {@link ShellStep}s between them. */
-export function parseShellSteps(tokens: readonly ShellToken[]): ShellStep[] {
-  return parse(tokens, true);
+/** The same events with the {@link ShellStep}s between them. `plainSh`: as an `sh` that is not Bash runs `tokens`, split for it. */
+export function parseShellSteps(tokens: readonly ShellToken[], plainSh = false): ShellStep[] {
+  return parse(tokens, true, plainSh);
 }
 
-function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
+/**
+ * Whether a plain `sh` finds no program for these words, which are part of a Bash test or sum: `[[ -f a`, `-f b ]]`, `n++`.
+ * It says so and goes on, so they only stand there. (Where `[[` is a program, as in busybox, it is `test`.)
+ */
+function isNoProgram(words: readonly ShellWord[]): boolean {
+  const first = words[0]?.parts[0];
+  if (first?.kind !== "text" || first.quoted) return false;
+  const name = plainText(words[0]!);
+  return name === "[[" || name === "]]" || name?.startsWith("-") === true || ASSIGNMENT.test(first.text) // `x+=1`, `x[0]=1`
+    || (words.length === 1 && name !== undefined && /^[A-Za-z_]\w*(?:\+\+|--)$/.test(name) && !/^[cg]\+\+$/.test(name));
+}
+
+/** Whether a plain `sh` runs, or writes to, something that Bash does not find in the same text, or more often. */
+export function onlyInPlainSh(text: string): boolean {
+  const exact = !/\$['"[]/.test(text); // such a word has another text in each, which the walk looks at
+  const inBash = new Map<string, number>();
+  for (const started of startedIn(lexShellLine(text).tokens, false, exact)) inBash.set(started, (inBash.get(started) ?? 0) + 1);
+  return startedIn(lexShellLine(text, true).tokens, true, exact).some((started) => {
+    const left = inBash.get(started) ?? 0;
+    inBash.set(started, left - 1);
+    return left <= 0;
+  });
+}
+
+/** The commands in `tokens`, with their words or only the number of them, and the files they write to. */
+function startedIn(tokens: readonly ShellToken[], plainSh: boolean, exact: boolean): string[] {
+  return parse(tokens, true, plainSh).flatMap((step) => {
+    if (step.kind === "done" || step.kind === "mark" || step.kind === "join") return [];
+    if (step.kind === "arith") return step.nested.flatMap((body) => startedIn(body, plainSh, exact));
+    const redirects = step.kind === "command" ? step.redirects : [];
+    const words = [...(step.kind === "command" ? step.assignments : []), ...(step.words ?? [])];
+    const started = step.kind === "command" && step.words.length > 0 ? [JSON.stringify(exact ? step.words : [step.words[0], step.words.length])] : [];
+    const written = redirects.flatMap(({ op, target }) => (target !== undefined && op.includes(">") ? [`>${JSON.stringify(target)}`] : []));
+    const parts = [...words.flatMap((word) => word.parts), ...redirects.flatMap(({ target, heredoc }) => [...(target?.parts ?? []), ...(heredoc ?? [])])];
+    const inside = parts.flatMap((part) =>
+      part.kind === "command-sub" || part.kind === "process-sub" ? startedIn(part.body, plainSh, exact)
+      : part.kind === "complex-param" || part.kind === "arith" ? part.nested.flatMap((body) => startedIn(body, plainSh, exact)) : []);
+    return [...started, ...written, ...inside];
+  });
+}
+
+function parse(tokens: readonly ShellToken[], steps: boolean, plainSh = false): ShellStep[] {
   const events: ShellStep[] = [];
   let assignments: ShellWord[] = [];
   let words: ShellWord[] = [];
@@ -127,6 +168,11 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
 
   const finish = (): CommandEvent | undefined => {
     let ended: CommandEvent | undefined;
+    if (plainSh && isNoProgram(words)) {
+      events.push({ kind: "pattern", words: words.slice(0, 1) }); // stands for a program, so it is no path
+      if (words.length > 1) events.push({ kind: "data", words: words.slice(1), cond: true });
+      words = [];
+    }
     if (assignments.length > 0 || words.length > 0 || redirects.length > 0) {
       ended = {
         kind: "command", assignments, words, redirects,
@@ -254,7 +300,7 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
     timeOptions = timeOption < 0 ? [] : timeOptions.slice(timeOption + 1);
     if (timeOption >= 0) continue;
     if (steps && MAY_FAIL.test(partText(token))) failing ??= events.length;
-    if (isAssignmentWord(token)) { assignments.push(token); continue; }
+    if (isAssignmentWord(token, plainSh)) { assignments.push(token); continue; }
     if (text !== undefined && assignments.length === 0 && redirects.length === 0) {
       if (RESETTING_RESERVED.has(text)) {
         if (text === "time") timeOptions = ["-p", "--"];
@@ -266,8 +312,8 @@ function parse(tokens: readonly ShellToken[], steps: boolean): ShellStep[] {
       }
       if (text === "for" || text === "select") { openLoop(); loopSelects = text === "select"; mode = "for-name"; continue; }
       if (text === "case") { openBlock("other"); mode = "case-subject"; continue; }
-      if (text === "function") { mode = "function-name"; continue; }
-      if (text === "[[") { mode = "cond"; continue; }
+      if (text === "function" && !plainSh) { mode = "function-name"; continue; }
+      if (text === "[[" && !plainSh) { mode = "cond"; continue; }
       if (text === "esac" && caseDepth > 0) { caseDepth -= 1; closeBlock(); continue; }
     }
     words.push(token);
@@ -307,8 +353,8 @@ function mayEndTheLine(token: ShellToken): boolean {
 /** The start of an assignment bash may refuse, which ends the input line: to a name it keeps read-only, or to an index that is not a plain number. */
 const MAY_FAIL = /^(?:(?:BASHOPTS|BASH_VERSINFO|EUID|PPID|SHELLOPTS|UID)\+?=|\w+\[(?!\d+\]))/;
 const partText = (word: ShellWord): string => (word.parts[0]?.kind === "text" ? word.parts[0].text : "");
-/** `NAME=value`, `NAME+=value`, `NAME[i]=value` — the name part is unquoted text, the value may be anything. */
-function isAssignmentWord(word: ShellWord): boolean {
+/** `NAME=value`, `NAME+=value`, `NAME[i]=value` — the name part is unquoted text, the value may be anything. A plain `sh` knows the first only. */
+function isAssignmentWord(word: ShellWord, plainSh: boolean): boolean {
   const first = word.parts[0];
-  return first?.kind === "text" && !first.quoted && ASSIGNMENT.test(first.text);
+  return first?.kind === "text" && !first.quoted && (plainSh ? /^[A-Za-z_]\w*=/ : ASSIGNMENT).test(first.text);
 }
