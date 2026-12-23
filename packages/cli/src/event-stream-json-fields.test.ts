@@ -1,7 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OWN_KEY_FILES } from "./connect/stored-secret-values.js";
 import { maskKnownSecretValuesInJson } from "./environment-variable-name.js";
 import { createEventStream } from "./event-stream.js";
 
@@ -155,10 +157,14 @@ describe("a start of a saved key", () => {
 });
 
 describe("the end of an answer", () => {
-  it("stays as it is when only one of Omega's own keys starts so", () => {
-    writeFileSync(path.join(home, "directory-trust.key"), `5${OWN_REST}`, { mode: 0o600 });
-    expect(answer(["exit code ", "5"])).toBe("exit code 5");
-    expect(answer(["see 58aa0"])).toBe("see 58aa0");
+  it.each([...OWN_KEY_FILES])("stays as it is when only %s starts so", (name) => {
+    for (const key of [`5${OWN_REST}`, "Bq8vT2nLw5Rk9XbC4mHd7Yp3Zt6Gf1Js0Ka+Wn/Ue8E="]) {
+      writeFileSync(path.join(home, name), key, { mode: 0o600 });
+      expect(answer(["exit code ", "5"])).toBe("exit code 5");
+      expect(answer(["Take Option ", "B"])).toBe("Take Option B");
+      expect(answer([`see ${key.substring(0, 5)}`])).toBe(`see ${key.substring(0, 5)}`);
+      expect(answer(["it is ", key.substring(0, 9), key.substring(9)])).toBe("it is [redacted]");
+    }
   });
 
   it("a number that is a whole saved key becomes the quoted placeholder", () => {
@@ -167,5 +173,33 @@ describe("the end of an answer", () => {
       n: "[redacted]",
       m: 123456,
     });
+  });
+});
+
+describe("the list of Omega's own key files", () => {
+  /** Written like a file name, and not one: a message type, and an example in a comment. */
+  const NOT_FILES: ReadonlySet<string> = new Set(["embed.key", "weird.key"]);
+
+  it("has every key file name that the packages' source has, and no other", () => {
+    const packages = fileURLToPath(new URL("../../", import.meta.url));
+    const named = new Set<string>();
+    for (const name of readdirSync(packages)) {
+      const source = path.join(packages, name, "src");
+      let files: string[];
+      try {
+        files = readdirSync(source, { recursive: true, encoding: "utf8" });
+      } catch {
+        continue; // a package without a src folder
+      }
+      for (const file of files) {
+        if (!/\.tsx?$/u.test(file) || /\.test\b/u.test(file)) continue;
+        if (file.endsWith("stored-secret-values.ts")) continue;
+        const text = readFileSync(path.join(source, file), "utf8");
+        for (const [, found = ""] of text.matchAll(/["']([a-z0-9][a-z0-9-]*\.key)["']/gu)) {
+          if (!NOT_FILES.has(found)) named.add(found);
+        }
+      }
+    }
+    expect([...named].sort()).toEqual([...OWN_KEY_FILES].sort());
   });
 });
