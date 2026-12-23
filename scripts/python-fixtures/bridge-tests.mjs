@@ -1,5 +1,6 @@
 // Runs every test file of the Python bridge (sdks/python/omega_bridge/**/test_*.py) as the script it is, three at a time, in the venv
 // of its fixture (setup-venvs.sh), with the arguments it declares. Run after `pnpm build` (the bridge's dist assets).
+// The persistence tests need a venv setup-venvs.sh builds only when named: langgraph-python-postgres.
 //   node scripts/python-fixtures/bridge-tests.mjs [--known-failures] [part of a file name...]
 // The files bridge-tests-known-failures.json names are left out, and named; --known-failures runs only those, and fails when
 // one of them passes, so the list can only shrink.
