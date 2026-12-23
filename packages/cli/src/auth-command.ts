@@ -434,12 +434,6 @@ export function promptInterruptedExit(io: Pick<AuthCommandIo, "stdout">, error: 
 }
 
 const LOGIN_VALUE_FLAGS = new Set(["--key", "--vendor", "--provider", "--enterprise-url", "--client-id", "--account", "--org", "--resource"]);
-/** Ctrl-C (130) or a closed input (1) at a prompt ends the command with one line; any other error goes on. */
-export function promptInterruptedExit(io: Pick<AuthCommandIo, "stdout">, error: unknown): number {
-  if (!(error instanceof PromptInterruptedError)) throw error;
-  io.stdout.write("Cancelled; nothing stored.\n");
-  return error.signal === "SIGINT" ? 130 : 1;
-}
 
 const LOGIN_BOOL_FLAGS = new Set([
   "--api-key",
@@ -1895,34 +1889,6 @@ async function checkedApiKey(
 ): Promise<
   { readonly key: string; readonly verification: Exclude<VendorApiKeyVerification, { readonly status: "rejected" }> } | undefined
 > {
-  const key = pastedApiKey(rawKey);
-  if (key.length === 0) {
-    writeErr(io, "No key entered; nothing stored.\n");
-    return undefined;
-  }
-  const incomplete = incompleteApiKeyReason(vendor, key);
-  if (incomplete !== undefined) {
-    writeErr(io, `${incomplete} Nothing stored.\n`);
-    return undefined;
-  }
-  const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
-  if (verification.status === "rejected") {
-    onFailureReason?.("refused_by_vendor");
-    const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
-    writeErr(io, `Rejected ${vendor} API key (HTTP ${verification.httpStatus}${detail}); nothing stored.\n`);
-    return undefined;
-  }
-  return { key, verification };
-}
-
-/** The key of `rawKey` once it can be stored: whole, and not refused by the vendor. Else `undefined`, after saying why. */
-async function checkedApiKey(
-  io: AuthCommandIo,
-  env: NodeJS.ProcessEnv,
-  vendor: ConnectVendor,
-  rawKey: string,
-  onFailureReason?: (reason: LoginFailureReason) => void
-): Promise<{ readonly key: string; readonly verification: VendorApiKeyVerification } | undefined> {
   const key = pastedApiKey(rawKey);
   if (key.length === 0) {
     writeErr(io, "No key entered; nothing stored.\n");

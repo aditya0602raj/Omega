@@ -142,7 +142,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
         servers: mergedServers.map((s) => ({
           name: s.name,
           transport: s.url !== undefined ? s.transport ?? "http" : "stdio",
-          ...shownTarget(s),
+          ...shownTarget(s as McpServerEntry),
           ...(s.cwd !== undefined ? { cwd: s.cwd } : {}),
           envKeys: Object.keys(s.env ?? {}).sort(),
           headerNames: Object.keys(s.headers ?? {}).sort(),

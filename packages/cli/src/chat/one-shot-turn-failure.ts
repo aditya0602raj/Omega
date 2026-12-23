@@ -15,7 +15,7 @@ import { TOOL_CALLS_ON_FIX, isAuthError, isModelUnavailableError, isNetworkError
 import { isContextWindowFullError } from "./context-window-full.js"; import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
-import { truncateText, valueAfter } from "./utils.js";
+import { oneLine, truncateText, valueAfter } from "./utils.js";
 
 export type OneShotTurnFailureCause = "credential" | "model-not-found" | "unreachable" | "rate-limit" | "quota" | "connection-dropped" | "other";
 

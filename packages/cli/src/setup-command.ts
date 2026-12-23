@@ -1735,5 +1735,4 @@ function writeHeadlessModelPolicyBlock(
     : `omega setup: ${maskEchoedSpan(policy.reason)} Nothing written.\n`);
   return 1;
 }
-import { defaultModelNotice } from "./chat/default-model-notice.js";
 import { incompleteApiKeyReason, pastedApiKey } from "./auth/pasted-api-key.js";
