@@ -108,7 +108,7 @@ The chat prints six JSON receipts, keyed `model`, `mode`, `permissions`, `privac
 
 ## Every command
 
-The tables list 155 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 172`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
+The tables list 161 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 172`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
 
 - The names below come from other terminal agents and do nothing in Omega's line mode, so no menu, palette, completion or `/help all` offers them. Typed, each prints one line that names what to use instead, for example `/yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo`, and changes nothing. With `--json`, each prints a receipt with `status: "guidance-only"`.
   - Providers and your account: `/setup-vertex`, `/setup-bedrock`, `/claude-api`, `/usage-credits`, `/upgrade`, `/passes`, `/stickers`, `/privacy-settings`, `/profile`
@@ -395,7 +395,7 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/society-config` | `/societyconfig`, `/society-settings` | set how many agents the team can use and how deeply it splits work | TUI only |
 | `/overview` | `/glance` | session at a glance — model · memory · skills · tasks (also `/glance`) | TUI only |
 | `/schedule` | `/schedules` | run a prompt later or on a schedule — `in 5m <p> \| every 1h <p> \| at <iso> <p> \| list \| cancel <id>` | same name |
-| `/import` |  | bring another AI CLI in — `/import agents` scans Claude Code/Codex/Gemini/Cursor for MCP + instructions (apply is reversible); `/import <tool>` for chats/world import; `/import <path>` or status runs the line-mode `/import` | same name |
+| `/import` |  | bring another AI CLI in — `/import agents` scans Claude Code/Desktop, Codex, Gemini, Cursor, VS Code, Windsurf, OpenCode for MCP + instructions; `/import <tool>` for chats/world import; `/import <path>` or status runs the line-mode `/import` | same name |
 | `/diff` |  | see what files were changed — `/diff` · `/diff --staged` · `/diff --base [ref]` | same name |
 | `/undo` |  | undo the file changes from the last reply | same name |
 | `/redo` |  | re-apply the last undone file changes | same name |
