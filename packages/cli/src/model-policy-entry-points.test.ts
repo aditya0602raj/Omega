@@ -16,7 +16,7 @@ const SRC = path.dirname(fileURLToPath(import.meta.url));
 
 /** The functions that apply the managed model policy, and the local ones that call them. */
 const GATES =
-  /\b(?:requirePermittedModel|modelRefusal|resolvedModelRefusal|permittedBackend|managedModelRefusal|checkCurrentModelPolicy|permittedWebModel|permittedClaudeCodeModel|permittedFetch)\(/u;
+  /\b(?:requirePermittedModel|modelRefusal|resolvedModelRefusal|permittedBackend|managedModelRefusal|checkCurrentModelPolicy|permittedWebModel|permittedClaudeCodeModel|swarmCodeWorkerModel|permittedFetch)\(/u;
 
 /** Names from `@omega/*` that look like provider factories (`create…FromProvider` takes one instead). */
 const FACTORY =
@@ -48,6 +48,7 @@ const PLACES: Readonly<Record<string, Place>> = {
   "cli-main.ts > tryCreateProviderFromSpecModel": [1, "checked"], // run and contract without --backend
   "cli-main.ts > createUncappedProvider": [2, "checked"], // --provider: eval, worker, optimize, simulate and the rest
   "cli-main.ts > main": [1, "checked"], // agents
+  "cli-main.ts > runSwarmCodeWorkerMember": [1, "checked"], // worker --swarm --code-worker
   "auth-command.ts > authStatus": [
     1,
     "exempt: reads which key is in use and sends no model request",

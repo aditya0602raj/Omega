@@ -330,6 +330,22 @@ const COMMANDS: readonly (readonly [name: string, model: string, args: readonly 
     "openai:gpt-blocked",
     ["agents", "run", "say hi", "--model", "openai:gpt-blocked", "--workspace", "."],
   ],
+  [
+    "worker --swarm --code-worker (before it takes a member)",
+    "claude-blocked",
+    [
+      "worker",
+      "--swarm",
+      "http://127.0.0.1:9/swarm/v1/swarms/alpha",
+      "--join-token",
+      "swarm-token",
+      "--provider",
+      "echo",
+      "--code-worker",
+      "--model",
+      "claude-blocked",
+    ],
+  ],
 ];
 
 describe("a command given a model the managed policy refuses", () => {

@@ -6265,6 +6265,8 @@ async function swarmWorker(
   hubUrl: string
 ): Promise<number> {
   const hub = createSwarmHubClient(swarmTargetFromArgs(args, hubUrl));
+  // A model the managed policy refuses stops the worker here, before it takes a member it could only fail.
+  if (hasFlag(args, "--code-worker")) await swarmCodeWorkerModel(args);
   const specPath = valueAfter(args, "--spec");
   const spec = specPath === undefined ? undefined : parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
   const runMember: SwarmMemberRunner = hasFlag(args, "--fake-executor")
@@ -6342,6 +6344,12 @@ async function runSwarmFakeMember(
   };
 }
 
+/** The model `omega worker --swarm --code-worker` starts Claude Code on, checked against the managed model policy. */
+async function swarmCodeWorkerModel(args: string[]): Promise<string | undefined> {
+  const { permittedClaudeCodeModel } = await import("./code-worker-claude-code-route.js");
+  return permittedClaudeCodeModel(valueAfter(args, "--model"), process.env);
+}
+
 async function runSwarmCodeWorkerMember(
   args: string[],
   ...[lease, signal, report, takeSteers]: Parameters<SwarmMemberRunner>
@@ -6351,13 +6359,14 @@ async function runSwarmCodeWorkerMember(
   if (!lookup.ok) throw new Error(lookup.reason);
   report({ toolName: "claude-code", lastLine: "Claude Code started" });
   const maxTurns = optionalInt(args, "--max-turns");
+  const model = await swarmCodeWorkerModel(args);
   // The hub chooses the task, never the directory or the permission mode: both stay this worker's own.
   const run = await runClaudeCodeWorker({
     binary: lookup.path,
     task: swarmMemberInput(lease, takeSteers()),
     cwd: process.cwd(),
     signal,
-    ...(valueAfter(args, "--model") !== undefined ? { model: valueAfter(args, "--model")! } : {}),
+    ...(model !== undefined ? { model } : {}),
     ...(maxTurns !== undefined ? { maxTurns } : {})
   });
   if (!run.ok) throw new Error(run.reason ?? `Claude Code ended ${run.status}.`);
