@@ -1,3 +1,4 @@
+import { redactSecretsInText } from "@omega/core";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,9 +12,21 @@ import {
   cutAfterFormCommand,
   formOpening,
   keysIn,
+  maskSecretsWith,
+  seesAllKeys,
 } from "./form-command.js";
 
 const CHAT = fileURLToPath(new URL("..", import.meta.url));
+
+describe("keys on the first screen", () => {
+  it("are words that begin as a key does, until the App brings the rules of the core", () => {
+    const text = `use ${"sk-" + "live-abcdefghijklmnopqrst"} or AKIA${"ABCDEFGHIJKLMNOP"} now`;
+    const found = () => keysIn(text).map(({ start, end }) => text.slice(start, end));
+    expect([seesAllKeys(), found()]).toEqual([false, ["sk-live-abcdefghijklmnopqrst"]]);
+    maskSecretsWith(redactSecretsInText);
+    expect([seesAllKeys(), found().length]).toEqual([true, 2]);
+  });
+});
 
 describe("commands that can open a form", () => {
   it.each([
@@ -161,6 +174,12 @@ describe("createFormInputHold", () => {
       dropped: true,
     });
     expect(after("/login", "form", ["card", "demo-key"], "closed").dropped).toBe(true);
+    for (const command of ["/secret DEMO_TOKEN", "/mcp key DEMO_TOKEN"]) {
+      const nothing = { seen: [], text: "", dropped: true };
+      expect(after(command, ["box", "two words"], "form")).toEqual(nothing);
+      expect(after(command, "form", ...keys("card", "ab c"))).toEqual(nothing);
+    }
+    expect(after("/login", ["box", "two words"], "form").text).toBe("two words");
     expect(after("/theme", ["box", "a paste"], "form")).toMatchObject({
       text: "a paste",
       dropped: false,
@@ -347,6 +366,52 @@ describe("the shape of a key", () => {
     ],
   ])("only the words that are one: %j", (text, words) => {
     expect(keysIn(text).map(({ start, end }) => text.slice(start, end))).toEqual(words);
+  });
+});
+
+describe("a long text", () => {
+  const line = (n: number) =>
+    `2026-12-23T10:${n % 60}:00Z info step ${n} src/module${n % 97}.ts:42 took ${n % 900} ms\n`;
+  const log = (length: number): string =>
+    Array.from({ length: Math.ceil(length / 60) }, (_, n) => line(n))
+      .join("")
+      .slice(0, length);
+  // Made up, one for each way a key can look.
+  const KEYS = [
+    "sk-fake-745ddb889cd777e9",
+    "q7Zr2mXv9LtB4nKc8WdY",
+    "3b7e19c04d5f8a62b1c9e07d4f3a5862.Qw8Zk2Lm9XcV4bTn",
+    "3b7e19c04d5f8a62b1c9e07d4f3a58623b7e19c04d5f8a62b1c9e07d4f3a5862",
+    "hK3/d9Qw2+Zx7Lm4Tn8/Vb5Rc1Yg6Pj0+Sf3Hd9A",
+    `AKIA${"Q7Z2MXV9LTB4NKC8"}`,
+    `ghp_${"aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5"}`,
+    `xoxb-${"123456789012-abcdefGHIJKL"}`,
+    "postgres://app:s3cr3tpass@db.example.com/app",
+    `password=${"Tr0ub4dor3xYz9"}`,
+    "https://me:s3cr3tpass@example.com/x",
+  ];
+
+  it("has the same keys in it as each of its words has alone", () => {
+    const text = KEYS.map((key, n) => `${log(900 + 40 * n)} ${key} `).join("");
+    const words = text.split(/\s+/u).filter((word) => word !== "");
+    const keys = words.filter((word) => keysIn(`a ${word}`).length > 0);
+    expect(keys).toEqual(expect.arrayContaining(KEYS));
+    expect(keysIn(text).map(({ start, end }) => text.slice(start, end))).toEqual(keys);
+  });
+
+  it("is looked at in one pass", () => {
+    const text = `${log(200_000)} ${KEYS[0]} ${log(200_000)}`;
+    const fastest = (run: () => unknown): number =>
+      Math.min(
+        ...[1, 2, 3].map(() => {
+          const start = performance.now();
+          run();
+          return performance.now() - start;
+        }),
+      );
+    const onePass = fastest(() => redactSecretsInText(text));
+    expect(fastest(() => keysIn(text))).toBeLessThan(12 * onePass);
+    expect(keysIn(text)).toHaveLength(1);
   });
 });
 

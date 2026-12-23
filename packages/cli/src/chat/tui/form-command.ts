@@ -4,12 +4,10 @@
  * A form is on screen once React has drawn it, and the keys pressed after that are for it. What was typed before
  * that is for nobody yet, so the box takes nothing more after such a command until the App has seen what the command
  * did ({@link createFormInputHold}). Then it goes to the box, and no Enter that came with it sends it. Text with the
- * shape of a key goes to no box ({@link keysIn}). In a terminal that is not known to mark pastes the lines wait in
- * the box; there the box ends with the command ({@link cutAfterFormCommand}).
+ * shape of a key goes to no box ({@link keysIn}). In a terminal that is not known to mark pastes the command waits in
+ * the box for its own Enter ({@link cutAfterFormCommand}), and the text goes below it in the same way.
  */
 
-import { redactSecretsInText } from "@omega/core";
-import { hasSecretShape } from "../../environment-variable-name.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 import { afterWaitingKeys, createReadingClock } from "./reading-clock.js";
 import { resolveTuiSlash, type TuiSlashAction } from "./slash.js";
@@ -133,6 +131,25 @@ export function asksForSecret(line: string): boolean {
   return opening === "secret" || opening === "may-ask-secret";
 }
 
+/** Does this line open a field for one secret, so that nothing else can be meant for it? */
+export function asksOnlyForSecret(line: string): boolean {
+  if (!line.trimStart().startsWith("/")) return false;
+  const { kind } = resolveTuiSlash(line);
+  return kind === "secret" || kind === "mcpKey";
+}
+
+/**
+ * Does this line ask for a key as such? What is typed after it is for its field. In a terminal that is not known to mark
+ * pastes it runs at its Enter as well: waiting for more of a paste would put the first letters of the key elsewhere.
+ */
+export function asksForKeyAtOnce(line: string): boolean {
+  if (!line.trimStart().startsWith("/")) return false;
+  const action = resolveTuiSlash(line);
+  if (action.kind === "modelRegistry")
+    return action.argv[0] === "providers" && /^(?:add|rotate)$/u.test(action.argv[1] ?? "");
+  return action.kind === "login" || asksOnlyForSecret(line);
+}
+
 const KEY_START = /^(?:sk|pk|rk|whsec|ghp|gho|glpat|hf|gsk|xai|nvapi|csk|fw|tvly|r8|pplx)[-_]/iu;
 /** A key can look like these too. Alone it counts as one; in a sentence it is a session, a commit or a trace. */
 const ID = /^(?:[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}|[\da-f]{32,40})$/iu;
@@ -152,15 +169,40 @@ function isRandom(run: string, least: number): boolean {
   return run.length >= 20 && changes(run, [/\d/u, /[a-z]/u, /[A-Z]/u]) / run.length >= 0.42;
 }
 
-/** Has this word the shape of a key? A path, a link, a branch, a commit and a long word have not. */
-function isKey(word: string): boolean {
-  if (hasSecretShape(word)) return true;
+/** Has this word an order of letters and digits as a key has it? A path, a link, a branch, a commit and a long word have not. */
+function isRandomWord(word: string): boolean {
   if (word.includes("://")) return false;
   // A path has a slash as well; a key with one is 40 characters of base64.
   if (word.includes("/"))
     return /^[\w/+]{40}$/u.test(word) && isRandom(word.replace(/\W/gu, ""), 30);
   const runs = word.split(/[^A-Za-z\d]+/u);
   return runs.some((run) => isRandom(run, KEY_START.test(word) ? 12 : 16));
+}
+
+/** The words that begin as a key does. That is all the first screen can see: it starts without @omega/core. */
+const maskKeyStarts = (text: string): string =>
+  text.replace(/\S{20,}/gu, (word) => (KEY_START.test(word) ? "" : word));
+let maskSecrets = maskKeyStarts;
+
+/** The App brings the rules of @omega/core for a secret in a text. All boxes use them from then on. */
+export function maskSecretsWith(mask: (text: string) => string): void {
+  maskSecrets = mask;
+}
+
+/** Are the rules of {@link maskSecretsWith} there? */
+export const seesAllKeys = (): boolean => maskSecrets !== maskKeyStarts;
+
+/** No rule for a secret goes on over this, so every word is looked at alone, and all of them in one pass. */
+const BETWEEN_WORDS = "\n;\n";
+
+/** Which of these words is a secret by itself? */
+function secretWords(words: readonly string[]): readonly boolean[] {
+  const text = words.join(BETWEEN_WORDS);
+  const masked = maskSecrets(text);
+  if (masked === text) return words.map(() => false);
+  const shown = masked.split(BETWEEN_WORDS);
+  if (shown.length !== words.length) return words.map((word) => maskSecrets(word) !== word);
+  return words.map((word, at) => word !== shown[at]);
 }
 
 /** A part of a text: from `start` up to `end`. */
@@ -179,9 +221,12 @@ const wordsOf = (text: string): readonly Part[] =>
 export function keysIn(text: string): readonly Part[] {
   const words = wordsOf(text);
   if (ID.test(text.trim())) return words;
-  const keys = words.filter(({ start, end }) => isKey(text.slice(start, end)));
-  const masked = redactSecretsInText(text);
-  if (keys.length > 0 || masked === text) return keys;
+  const found = words.map(({ start, end }) => text.slice(start, end));
+  const secret = secretWords(found);
+  const keys = words.filter((_, at) => secret[at] === true || isRandomWord(found[at] ?? ""));
+  if (keys.length > 0) return keys;
+  const masked = maskSecrets(text);
+  if (masked === text) return keys;
   let from = 0;
   while (from < text.length && text[from] === masked[from]) from += 1;
   let to = text.length;
@@ -227,6 +272,10 @@ export function afterQuietInput(more: () => void, quiet: () => void): () => void
 /** What the chat says about text that it did not take. It never repeats the text. */
 export const FORM_TEXT_DROPPED =
   "Text that followed a command that can open a form was not used. Type it again.";
+
+/** The same for a command with a field for one secret ({@link asksOnlyForSecret}) that still waits for its Enter. */
+export const SECRET_COMMAND_WAITS =
+  "Text that followed a command was not used. Press Enter, then type the secret.";
 
 /** What the chat says when it left out a part of the text only. */
 export const KEY_LEFT_OUT =
@@ -304,7 +353,7 @@ export function createEarlyText(onKept: () => void): EarlyText {
 }
 
 /**
- * The part of `text` the box may take when it is put behind `before`: up to and with the first line that
+ * The part of `text` the box may take at once when it is put behind `before`: up to and with the first line that
  * can open a form. `undefined` when no line with a line break after it can, and the box takes all of it.
  */
 export function cutAfterFormCommand(
@@ -381,11 +430,14 @@ interface KeptInput {
   readonly text: string;
 }
 
+/** `text` without its last character, which can take two places. */
+const withoutLast = (text: string): string =>
+  text.slice(0, (text.codePointAt(text.length - 2) ?? 0) > 0xffff ? -2 : -1);
+
 /** What the pieces make together. Empty when there is only white space. */
 function typedText(pieces: readonly KeptInput[]): string {
   let text = "";
-  for (const piece of pieces)
-    text = piece.text === ERASED ? Array.from(text).slice(0, -1).join("") : text + piece.text;
+  for (const piece of pieces) text = piece.text === ERASED ? withoutLast(text) : text + piece.text;
   return text.trim() === "" ? "" : text.replace(/^\n+/u, "");
 }
 
@@ -397,6 +449,7 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
   let kept: KeptInput[] = [];
   let secondEnter = false;
   let secret = false;
+  let onlySecret = false;
   let opened = false;
   let open = false;
   let aroundForm = false; // some of `kept` was typed before the form, or at it
@@ -404,35 +457,46 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
   let refusing = false; // a key is being read; no part of it is kept
   let ofKey = false;
   let early: Part | undefined; // what was typed into the draft while the command could still ask for a key
+  let clean = ""; // the last text without a key in it; the box gets the same text once more
   const asksForKey = (): boolean => secret || secondEnter;
+  const keysInNew = (text: string): readonly Part[] => {
+    if (text.trim() === clean) return [];
+    const keys = keysIn(text);
+    if (keys.length === 0) clean = text.trim();
+    return keys;
+  };
   /** Take the keys out of `kept`. True when the last of them can still go on. */
   const dropKeys = (): boolean => {
     const text = asksForKey() ? typedText(kept) : "";
-    const keys = keysIn(text);
+    const keys = keysInNew(text);
     if (keys.length === 0) return false;
     dropped = true;
     aroundForm = true;
     kept = [{ again: undefined, text: without(text, keys) }];
     return keys.at(-1)?.end === text.length;
   };
-  /** What the form asks for is a secret of any shape. A line of one word that was pasted can be it; a sentence is not. */
-  const holdsPastedWord = (): boolean => {
+  /**
+   * What the form asks for is a secret of any shape. A line of one word that was pasted can be it; a sentence is not,
+   * except where the form has only the field for the secret.
+   */
+  const holdsSecret = (): boolean => {
     if (!secret) return false;
+    if (onlySecret) return typedText(kept) !== "";
     let line = "";
     let pasted = false;
     for (const { text } of [...kept, { text: "\n" }]) {
-      const parts = text.split("\n");
-      for (const [at, part] of parts.entries()) {
+      if (text === ERASED) {
+        line = withoutLast(line);
+        continue;
+      }
+      for (const [at, part] of text.split("\n").entries()) {
         if (at > 0) {
           if (pasted && /^\S{4,}$/u.test(line.trim())) return true;
           line = "";
           pasted = false;
         }
-        line = typedText([
-          { again: undefined, text: line },
-          { again: undefined, text: part },
-        ]);
-        if (Array.from(part.trim()).length > 1) pasted = true;
+        line += part;
+        if (!/^.?$/su.test(part.trim())) pasted = true;
       }
     }
     return false;
@@ -468,7 +532,10 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
       const start = Math.max(first.start, from);
       const part = after.slice(start, last.end);
       if (ID.test(part) && part !== after.trim()) return undefined;
-      const keys = keysIn(part).map((key) => ({ start: key.start + start, end: key.end + start }));
+      const keys = keysInNew(part).map((key) => ({
+        start: key.start + start,
+        end: key.end + start,
+      }));
       if (keys.length === 0) return undefined;
       opening = "opens";
       ofKey = true;
@@ -521,6 +588,7 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
       opening = next;
       secondEnter = waitsForSecondEnter(command);
       secret = asksForSecret(command);
+      onlySecret = asksOnlyForSecret(command);
       early = undefined;
       clock.stop();
     },
@@ -529,6 +597,7 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
       secondEnter = false;
       secret = false;
       early = undefined;
+      clean = "";
     },
     opening: () => opening,
     drawn(formOpen) {
@@ -548,7 +617,7 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
     },
     end() {
       dropKeys();
-      if ((open || aroundForm) && holdsPastedWord()) {
+      if ((open || aroundForm) && holdsSecret()) {
         dropped = true;
         kept = [];
       }
