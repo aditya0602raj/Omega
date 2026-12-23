@@ -1574,7 +1574,7 @@ const UNCLASSIFIED_DESTRUCTIVE_PATTERNS: readonly RegExp[] = [
 
 /** True when a (classifier-underrated) command matches a conservative destructive shape — gate it. */
 export function looksUnclassifiedDestructive(command: string): boolean {
-  return UNCLASSIFIED_DESTRUCTIVE_PATTERNS.some((pattern) => pattern.test(command));
+  return spellings(command).some((line) => UNCLASSIFIED_DESTRUCTIVE_PATTERNS.some((pattern) => pattern.test(line)));
 }
 
 // Pre-release hardening (B1 follow-through): shapes the classifier rates LOW but that can silently
@@ -1636,11 +1636,11 @@ const HARDENED_APPROVAL_GATE_FACTORS: ReadonlySet<string> = new Set([
 
 /** True when a classifier-LOW command can opaquely execute payloads or egress data — gate it. */
 export function looksOpaqueOrEgressCapable(command: string): boolean {
-  if (OPAQUE_OR_EGRESS_PATTERNS.some((pattern) => pattern.test(command)) || hasPipedCodeReadingInterpreter(command)) {
+  if (spellings(command).some((line) => OPAQUE_OR_EGRESS_PATTERNS.some((pattern) => pattern.test(line))) || hasPipedCodeReadingInterpreter(command)) {
     return true;
   }
   const hardened = classifyHardenedCommandRisk({ command });
-  if (hardened.factors.some((factor) => HARDENED_APPROVAL_GATE_FACTORS.has(factor))) {
+  if (hardened.factors.some((factor) => HARDENED_APPROVAL_GATE_FACTORS.has(factor) || (process.platform === "win32" && factor === "opaque_or_egress_shape"))) {
     return true;
   }
   return PACKAGE_RUNNER_CANDIDATES.some((pattern) => pattern.test(command))
@@ -3072,4 +3072,9 @@ export function createUntrustedTurnReadTracker(
       manualTaint = false;
     }
   };
+}
+
+/** The line, and on Windows also as it reads without the `.exe` a program may be named with (`bash.exe -c`). */
+function spellings(command: string): readonly string[] {
+  return process.platform === "win32" ? [command, command.replace(/\.(?:exe|cmd|bat|com)\.*["']?(?=\s|$)/gi, "")] : [command];
 }

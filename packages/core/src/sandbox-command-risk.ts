@@ -38,6 +38,7 @@ import {
   argsReadProgramFromStdin,
   scanShellInvocation,
   scanWrapper,
+  shellProgramName,
   stdinProgramGrammar
 } from "./shell-line-wrappers.js";
 import {
@@ -134,7 +135,7 @@ function tokenizeSegmentWords(segment: string): string[] {
     }
     if (quote === '"') {
       if (ch === '"') quote = undefined;
-      else if (ch === "\\") escape = true;
+      else if (ch === "\\" && !keepsBackslash(segment, i)) escape = true;
       else current += ch;
       continue;
     }
@@ -165,7 +166,7 @@ function programBasename(token: string): string {
   if (trimmed.length === 0) return "";
   const slashIdx = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
   const base = slashIdx >= 0 ? trimmed.slice(slashIdx + 1) : trimmed;
-  return base.toLowerCase();
+  return process.platform === "win32" ? shellProgramName(base) : base.toLowerCase();
 }
 
 /**
@@ -1766,4 +1767,9 @@ export function gradeSandboxCommandApproval(
     fingerprint,
     approvalId: `worker-command-approval-${fingerprint.slice(0, 16)}`
   };
+}
+
+/** On Windows a `\` in double quotes is a folder separator (`"C:\tools\npx.cmd"`), unless it escapes as a shell reads it. */
+function keepsBackslash(segment: string, at: number): boolean {
+  return process.platform === "win32" && !/[$`"\\\n]/u.test(segment[at + 1] ?? "");
 }

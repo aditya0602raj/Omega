@@ -494,11 +494,17 @@ export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAs
     factors.push(deployment);
     level = "high"; // a line not read to its end is asked about, never rated low
   }
+  const windows = process.platform === "win32";
+  const plain = windows ? withoutProgramEndings(command) : command;
   for (const rule of BUILTIN_RISK_RULES) {
-    if (rule.pattern.test(command) || removeShapeMatches(rule.factor, command)) {
+    if (rule.pattern.test(command) || (plain !== command && regExpTest(rule.pattern, plain)) || removeShapeMatches(rule.factor, command)) {
       factors.push(rule.factor);
       if (RISK_ORDER[rule.level] > RISK_ORDER[level]) level = rule.level;
     }
+  }
+  for (const hit of windows ? windowsCommandRisks(command) : []) {
+    if (!factors.includes(hit.factor)) factors.push(hit.factor);
+    if (RISK_ORDER[hit.level] > RISK_ORDER[level]) level = hit.level;
   }
   return { level, factors };
 }
@@ -893,7 +899,7 @@ function isJsonObject(value: unknown): value is JsonObject {
 // approval, an inherited maxCommandBytes would cut the command the approver is shown, and an inherited approvalId, at,
 // workerId, deliveryId or metadata would be recorded on the approval). Imports are hoisted; this one sits here so the
 // change leaves every earlier line where it was.
-import { ownField } from "./own-fields.js";
+import { ownField, regExpTest } from "./own-fields.js";
 // PPOLL-AUTHZ-DEFAULT fold: the policy's defaultDecision is read as the policy holds it, never from
 // Object.prototype, and one only a Proxy's get trap answers is undetermined, so an unmatched line is denied. Kept at the
 // end of the file so the lines above, which the docs cite, do not move.
@@ -1014,7 +1020,7 @@ let lastRemoval: { command: string; factors: ReadonlySet<string> } | undefined;
  */
 function removalFactors(command: string): ReadonlySet<string> {
   const factors = new Set<string>();
-  const program = (word: string | undefined): string => (word ?? "").slice((word ?? "").lastIndexOf("/") + 1);
+  const program = (word = ""): string => process.platform === "win32" ? shellProgramName(word) : word.slice(word.lastIndexOf("/") + 1);
   for (const words of [...readShellLineAtAnyDepth(command).commands, ...whitespaceCommands(command)]) {
     let recursive = false, force = false, root = false;
     for (let at = words.length - 1; at >= 0; at -= 1) {
@@ -1090,4 +1096,53 @@ function globMatches(glob: string, text: string): boolean {
     at = found + piece.length;
   }
   return true;
+}
+
+// The commands Windows has under names of its own, read only on Windows: other systems have no such programs, and grade
+// every line as before.
+import { shellProgramName } from "./shell-line-wrappers.js";
+
+/** Windows runs `git.exe` for `git`. The line with those endings dropped, so the rules above read both spellings alike. */
+function withoutProgramEndings(command: string): string {
+  return command.replace(/\.(?:exe|cmd|bat|com)\.*["']?(?=\s|$)/gi, "");
+}
+
+/** What `cmd` and PowerShell are given is a line of their own, like `sh -c`. */
+const WINDOWS_SHELLS: ReadonlySet<string> = new Set(["cmd", "powershell", "pwsh"]);
+const CMD_DELETE = /(?<![\w-])(?:del|erase|remove-item)(?![\w-])/i;
+const POWERSHELL_DELETE = /(?<![\w-])(?:remove-item|ri|rm|rd|rmdir|del|erase)(?![\w-])/i;
+const REMOVE_FOLDER = /(?<![\w-])(?:rd|rmdir)(?![\w-])/i;
+/** `rd` removes only an empty folder without its `/s`. */
+const WHOLE_TREE = /(?:\s|rd|rmdir)["']?(?:\/q)*\/{1,2}s(?![\w.-])/i;
+const FORMAT_DISK = /(?<![\w-])(?:format["']?\s+(?:\/\S+\s+)*["']?[a-z]:|(?:format-volume|clear-disk)(?![\w-]))/i;
+
+/** PowerShell's `-EncodedCommand`, or any start of that name, after `-`, `/` or a longer dash. */
+function isEncodedCommandFlag(word: string): boolean {
+  const name = /^[-/\u2013-\u2015]([a-z]+)(?::|$)/iu.exec(word)?.[1]?.toLowerCase();
+  return name !== undefined && (name === "ec" || "encodedcommand".startsWith(name));
+}
+
+/** The risks of a line that runs a Windows command: a delete, a disk format, or a line given to `cmd` or PowerShell. */
+function windowsCommandRisks(command: string): Omit<RiskRule, "pattern">[] {
+  const risks: Omit<RiskRule, "pattern">[] = [];
+  for (const words of [...readShellLineAtAnyDepth(command).commands, ...whitespaceCommands(command)]) {
+    // `winpty` and `start` run the program after their own options.
+    const at = /^(?:winpty|start)$/u.test(shellProgramName(words[0] ?? "")) ? words.findIndex((word, index) => index > 0 && !/^[-/]/u.test(word)) : 0;
+    const name = shellProgramName(words[at] ?? "");
+    const shell = WINDOWS_SHELLS.has(name);
+    const written = withoutProgramEndings([name, ...words.slice(at + 1)].join(" "));
+    const line = name === "cmd" ? written.replace(/(\s\/{1,2}(?:[^\s/]+\/)*[ckr])(?=\S)/iu, "$1 ") : written; // `cmd /cdel` runs `del`
+    const read = shell ? line : name; // an argument of `rd` or `format` is a folder or a disk, not a command
+    if ((shell || name === "format") && FORMAT_DISK.test(line)) risks.push({ level: "critical", factor: "format_filesystem" });
+    if ((name === "powershell" || name === "pwsh" ? POWERSHELL_DELETE : CMD_DELETE).test(read) || (REMOVE_FOLDER.test(read) && WHOLE_TREE.test(line))) {
+      risks.push({ level: "high", factor: "file_delete" });
+    }
+    if (!shell) continue;
+    // `^`, `%NAME%` and `!NAME!` hide words from a reader of a `cmd` line; an encoded line shows none at all.
+    const parts = line.split(/[\s"'&|]+/u);
+    const hidden = /^cmd [^]*[\^%!]/u.test(line)
+      || (parts.some((part) => /^(?:powershell|pwsh)$/u.test(shellProgramName(part))) && parts.some(isEncodedCommandFlag));
+    risks.push({ level: hidden ? "high" : "moderate", factor: "opaque_or_egress_shape" });
+  }
+  return risks;
 }
