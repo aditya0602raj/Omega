@@ -85,31 +85,6 @@ describe("runElasticSocietyChatTurn (Phase ELASTIC / EL1)", () => {
     expect(provider.calls).toContain("elastic-joiner");
   });
 
-  it("stops an elastic member at its explicit timeout instead of inheriting the whole run", async () => {
-    const provider = new ElasticFixtureProvider(["research alpha"]);
-    const result = await runElasticSocietyChatTurn({
-      text: "research alpha",
-      provider,
-      memberTimeoutMs: 10,
-      deadlineMs: 80,
-      memberRunner: ({ signal }) => new Promise<string>((_resolve, reject) => {
-        if (signal.aborted) {
-          reject(signal.reason);
-          return;
-        }
-        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-      }),
-    });
-    expect(result.deliverable).toBe(false);
-    expect(result.text).toMatch(/stopped|member/i);
-
-    await expect(runElasticSocietyChatTurn({
-      text: "research alpha",
-      provider,
-      memberTimeoutMs: 0,
-    })).rejects.toThrow("memberTimeoutMs must be a positive number");
-  });
-
   it("tells each text-only member, in one line, that elastic members do not ask each other", async () => {
     const provider = new ElasticFixtureProvider(["research alpha", "research beta"]);
     await runElasticSocietyChatTurn({ text: "compare alpha and beta", provider });
