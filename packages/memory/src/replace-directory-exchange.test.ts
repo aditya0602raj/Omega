@@ -1258,6 +1258,23 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
         expect(turn).toBeGreaterThan(5);
       }, 60_000);
 
+  it("a tenant's folder that changes places while its records are looked at is not taken for Ana's, without /proc/self/fd", async () => {
+    seam.procOff = true;
+    const [tenant, vault] = [tenantOf("ana"), await open(ana)];
+    const bos = folderOf(ana, await vault.put({ tenant: tenantOf("bo"), bytes: image() }));
+    const anas = folderOf(ana, await (await open(bo)).put({ tenant, bytes: image() }));
+    const before = files(bos);
+    mkdirSync(`${anas}.new`);
+    renameSync(bos, anas); // Bo's folder is at Ana's path until the look at its records
+    renameSync(`${anas}.new`, bos);
+    seam.around = { a: anas, b: bos, back: false, match: (call) => call === "opendir" };
+    expect(await outcome(vault.put({ tenant, bytes: image(1) }))).toBe("MEM_STORE_FILE_REFUSED");
+    expect(seam.hits).toBe(1);
+    await vault.put({ tenant, bytes: image(1) });
+    expect(Object.keys(files(anas))).toHaveLength(2);
+    expect(files(bos)).toEqual(before);
+  });
+
   for (const kind of ["record", "blob"] as const)
     for (const back of [true, false])
       for (const off of [false, true])
