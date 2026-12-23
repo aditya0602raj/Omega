@@ -360,7 +360,7 @@ export interface TelegramPollerOptions {
   readonly statusIntervalMs?: number;
   /** Injected sleep (tests pass immediate). Default: real setTimeout. */
   readonly sleep?: (ms: number) => Promise<void>;
-  /** Called when a message's dispatch throws (the message is dropped, at-most-once), so the loss is observable. */
+  /** Called when a message's dispatch throws, or when its reply could not be delivered (the message is dropped, at-most-once), so the loss is observable. */
   readonly onDispatchError?: (event: MessageEvent, error: unknown) => void;
   /** Called for startup, connection, and reconnect diagnostics. A throwing callback is ignored. */
   readonly onStatus?: (status: TelegramPollerStatus) => void;
@@ -391,7 +391,7 @@ export function createTelegramPoller(options: TelegramPollerOptions): TelegramPo
   // The concurrent mode says when a reply was delivered, so a message is not on record as answered before that.
   const runner: GatewayRunner = options.concurrentDispatch === true && options.runner.finish !== undefined
     ? { handle: (event, opts) => options.runner.handle(event, { ...opts, confirms: true }) } : options.runner;
-  const deliver = (event: MessageEvent, fetch: typeof doFetch) => deliverStreaming({ adapter: createTelegramAdapter({ botToken: options.botToken, fetch }), runner, event });
+  const deliver = (event: MessageEvent, fetch: typeof doFetch, signal: AbortSignal) => deliverStreaming({ adapter: createTelegramAdapter({ botToken: options.botToken, fetch }), runner, event, retry: { signal } });
   let running = false;
   let looping = false;
   let pollFailures = 0;
@@ -424,10 +424,10 @@ export function createTelegramPoller(options: TelegramPollerOptions): TelegramPo
 
   // Long-poll ingress shares the SAME streaming delivery (typing → placeholder → live edits → final) as the
   // webhook ingress, so a Telegram DM streams identically whether the bot runs via webhook or getUpdates.
-  const dispatch = (event: MessageEvent): Promise<DeliveryResult> => calls.delivery((fetch) => deliver(event, fetch));
+  const dispatch = (event: MessageEvent): Promise<DeliveryResult> => calls.delivery((fetch, signal) => deliver(event, fetch, signal));
 
   const concurrent = options.concurrentDispatch === true
-    ? concurrentPollCycle({ fetch: calls.poll, confirm: doFetch, stopped: () => !running, botToken: options.botToken, timeoutSec, sleep, deliver: dispatch, release: (event) => options.runner.release?.(event), finish: (event) => options.runner.finish?.(event), ...(options.onDispatchError !== undefined ? { onDispatchError: options.onDispatchError } : {}) })
+    ? concurrentPollCycle({ fetch: calls.poll, confirm: doFetch, stopped: () => !running, botToken: options.botToken, timeoutSec, sleep, deliver: dispatch, release: (event) => options.runner.release?.(event), finish: (event, failure) => options.runner.finish?.(event, failure), ...(options.onDispatchError !== undefined ? { onDispatchError: options.onDispatchError } : {}) })
     : undefined;
 
   const loop = async (): Promise<void> => {
@@ -440,7 +440,10 @@ export function createTelegramPoller(options: TelegramPollerOptions): TelegramPo
       while (running) {
         try {
           if (concurrent !== undefined) { await concurrent.cycle(); }
-          else { offset = await pollTelegramOnce({ fetch: calls.poll, botToken: options.botToken, offset, timeoutSec, ...(options.onDispatchError !== undefined ? { onDispatchError: options.onDispatchError } : {}) }, async (event) => void (await dispatch(event))); }
+          else { offset = await pollTelegramOnce({ fetch: calls.poll, botToken: options.botToken, offset, timeoutSec, ...(options.onDispatchError !== undefined ? { onDispatchError: options.onDispatchError } : {}) }, async (event) => {
+            const result = await dispatch(event);
+            if (result.delivered === false) { throw new Error(`the reply could not be delivered: ${result.deliveryError}`); }
+          }); }
           reportPollSuccess();
         } catch (error) {
           if (!running) { break; } // stop() ends the open poll: that is no failure to report
@@ -489,7 +492,8 @@ export function createTelegramPoller(options: TelegramPollerOptions): TelegramPo
 
 /** A caught error's message with the bot token replaced: a fetch error can quote the request URL, which carries it. */
 function scrubToken(error: unknown, botToken: string): string {
-  const message = error instanceof Error ? error.message : String(error);
+  const cause = error instanceof Error && error.cause instanceof Error ? error.cause.message : ""; // fetch says only "fetch failed"
+  const message = `${error instanceof Error ? error.message : String(error)}${cause === "" ? "" : `: ${cause}`}`;
   return botToken.length > 0 ? message.split(botToken).join("<bot-token>") : message;
 }
 
@@ -509,8 +513,8 @@ const CONCURRENT_IDLE_MS = 1000;
  * settled after it, may run again. That is the same at-least-once the one-at-a-time mode gives, where a crash
  * re-sends the whole unfinished batch. With a `dedupeStore` in the runner (`omega gateway`), an update whose reply
  * was delivered is not run again, and one that another process is answering is asked for again every second and not
- * confirmed, so it runs here if that process ends first. A delivery that throws is reported through `onDispatchError` and not
- * fetched again (at-most-once for a throw, as in the one-at-a-time mode). While any delivery runs Telegram answers
+ * confirmed, so it runs here if that process ends first. A delivery that throws, or whose reply Telegram did not take, is reported
+ * through `onDispatchError` and not fetched again (at-most-once, as in the one-at-a-time mode). While any delivery runs Telegram answers
  * at once with the unconfirmed updates, so a cycle that brought nothing new waits for a delivery to settle (or a
  * short pause) instead of asking again at once. Telegram returns at most 100 updates a call, counted from the oldest
  * unsettled one (settled or not), so with 100 updates at or after it a newer one is read only once that one settles.
@@ -521,7 +525,7 @@ function concurrentPollCycle(deps: {
   readonly timeoutSec: number;
   readonly sleep: (ms: number) => Promise<void>;
   readonly deliver: (event: MessageEvent) => Promise<DeliveryResult>;
-  readonly release: (event: MessageEvent) => void; readonly finish: (event: MessageEvent) => void;
+  readonly release: (event: MessageEvent) => void; readonly finish: (event: MessageEvent, failure?: string) => void;
   readonly onDispatchError?: (event: MessageEvent, error: unknown) => void;
 }): { cycle(): Promise<void>; finish(graceMs?: number): Promise<number>; releaseUndelivered(): void } {
   const inFlight = new Map<number, Promise<void>>(), undelivered = new Map<number, MessageEvent>();
@@ -554,15 +558,17 @@ function concurrentPollCycle(deps: {
       next = Math.max(next, id + 1);
       const event = parseTelegramUpdate(update);
       if (event === undefined) { continue; } // nothing to deliver: settled at once
+      const failed = (failure: string, error: unknown): void => {
+        if (!undelivered.has(id)) { return; } // a stop released it: it runs again after the restart
+        deps.finish(event, failure);
+        try { deps.onDispatchError?.(event, error); } catch { /* a failing hook must not stall the queue */ }
+      };
       const delivery = deps.deliver(event)
         .then((result) => {
           if (result.running === true) { elsewhere.set(id, performance.now() + CONCURRENT_IDLE_MS); started.delete(id); }
-          else if (result.delivered === false) { deps.release(event); }
+          else if (result.delivered === false) { const failure = result.deliveryError ?? "unknown error"; failed(failure, new Error(`the reply could not be delivered: ${failure}`)); }
           else { deps.finish(event); } // before anything else: until this is on record, a crash answers the message again
-        }, (error: unknown) => {
-          deps.release(event);
-          try { deps.onDispatchError?.(event, error); } catch { /* a failing hook must not stall the queue */ }
-        })
+        }, (error: unknown) => { failed(error instanceof Error ? error.message : String(error), error); })
         .finally(() => { inFlight.delete(id); undelivered.delete(id); });
       inFlight.set(id, delivery); undelivered.set(id, event);
     }
@@ -583,7 +589,7 @@ function concurrentPollCycle(deps: {
     }
     return inFlight.size; // counted last: a reply can be accepted during that call
   };
-  return { cycle, finish, releaseUndelivered: () => { for (const event of undelivered.values()) deps.release(event); } };
+  return { cycle, finish, releaseUndelivered: () => { for (const event of undelivered.values()) deps.release(event); undelivered.clear(); } };
 }
 
 /** How long the last `getUpdates` of a stop may take. */
@@ -597,11 +603,11 @@ function createPollerCalls(base: typeof fetch) {
     base(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal });
   return {
     poll: ((input, init) => closable(poll = new AbortController())(input, init)) as typeof fetch,
-    /** Runs one delivery with a `fetch` that `closeDeliveries` can end. */
-    async delivery<T>(run: (fetch: typeof base) => Promise<T>): Promise<T> {
+    /** Runs one delivery with a `fetch`, and a signal for its other waits, that `closeDeliveries` can end. */
+    async delivery<T>(run: (fetch: typeof base, signal: AbortSignal) => Promise<T>): Promise<T> {
       const controller = new AbortController();
       deliveries.add(controller);
-      try { return await run(closable(controller)); } finally { deliveries.delete(controller); }
+      try { return await run(closable(controller), controller.signal); } finally { deliveries.delete(controller); }
     },
     closePoll: (): void => { poll?.abort(); },
     closeDeliveries: (): void => { for (const controller of deliveries) controller.abort(); }

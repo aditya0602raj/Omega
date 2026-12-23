@@ -26,15 +26,15 @@
       "packages/gateway/src/pairing.ts:126-130": [{ "text": "// Drop this user's prior pending code(s) + any expired records, then add the new one.", "sha": "4efa02784c1f" }],
       "packages/gateway/src/pairing.ts:133-148": [{ "text": "claim(code): PairingClaim {", "sha": "0f81aa853d76" }],
       "packages/gateway/src/pairing.ts:42": [{ "text": "const CODE_ALPHABET = \"ABCDEFGHJKMNPQRSTUVWXYZ23456789\";", "sha": "96fa8ad5f024" }],
-      "packages/gateway/src/runner.ts:199": [{ "text": "...(accountId !== undefined ? { accountId } : {}),", "sha": "8a42aa110011" }],
+      "packages/gateway/src/runner.ts:206": [{ "text": "...(accountId !== undefined ? { accountId } : {}),", "sha": "8a42aa110011" }],
       "packages/gateway/src/runner.ts:24": [{ "text": "const DEFAULT_DEDUPE_CAP = 4096;", "sha": "dc4bc446cf36" }],
-      "packages/gateway/src/runner.ts:242-257": [{ "text": "// Dedupe FIRST so a provider retry never re-runs a turn OR re-issues a pairing code. The key is scoped", "sha": "d50cd1bf538e" }],
-      "packages/gateway/src/runner.ts:249-251": [{ "text": "const thread = event.source.threadId !== undefined ? `:t:${seg(event.source.threadId)}` : \"\";", "sha": "613359e781a2" }],
-      "packages/gateway/src/runner.ts:263-274": [{ "text": "if (options.gate !== undefined) {", "sha": "fd941c73f599" }],
-      "packages/gateway/src/runner.ts:273": [{ "text": "accountId = decision.accountId;", "sha": "ed03419c1156" }],
-      "packages/gateway/src/runner.ts:288": [{ "text": "try { opts?.onAdmitted?.(); } catch { /* a caller hook must not break the turn */ }", "sha": "f2e514928af5" }],
+      "packages/gateway/src/runner.ts:260-275": [{ "text": "// Dedupe FIRST so a provider retry never re-runs a turn OR re-issues a pairing code. The key is scoped", "sha": "d50cd1bf538e" }],
+      "packages/gateway/src/runner.ts:267-269": [{ "text": "const thread = event.source.threadId !== undefined ? `:t:${seg(event.source.threadId)}` : \"\";", "sha": "613359e781a2" }],
+      "packages/gateway/src/runner.ts:281-292": [{ "text": "if (options.gate !== undefined) {", "sha": "fd941c73f599" }],
+      "packages/gateway/src/runner.ts:291": [{ "text": "accountId = decision.accountId;", "sha": "ed03419c1156" }],
+      "packages/gateway/src/runner.ts:306": [{ "text": "try { opts?.onAdmitted?.(); } catch { /* a caller hook must not break the turn */ }", "sha": "f2e514928af5" }],
       "packages/gateway/src/signature.ts:88-102": [{ "text": "export function verifySecretToken(secret: string, provided: string | undefined): boolean {", "sha": "a118cb6490e0" }],
-      "packages/gateway/src/webhook-registry.ts:209-219": [{ "text": "} else {", "sha": "759232380ae1" }]
+      "packages/gateway/src/webhook-registry.ts:210-220": [{ "text": "} else {", "sha": "759232380ae1" }]
     }
   }
 }

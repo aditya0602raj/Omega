@@ -223,7 +223,7 @@ The update without the token did not reach the model. [Test a channel bot end to
 
 <details><summary>Source</summary>
 
-The registry answers every status itself (`packages/gateway/src/webhook-registry.ts:279-336`). With the default `ackFirst`, an exception from `authorize`, `gate`, `resolveAccount` or `sessionKey` happens after the 202: it goes to `onDeliveryError`, or to `console.error` without one, and does not reject `handle`. With `ackFirst: false` it rejects `handle` (`packages/gateway/src/runner.ts:239-285`), which the server answers with 500.
+The registry answers every status itself (`packages/gateway/src/webhook-registry.ts:286-376`). With the default `ackFirst`, an exception from `authorize`, `gate`, `resolveAccount` or `sessionKey` happens after the 202: it goes to `onDeliveryError`, or to `console.error` without one, and does not reject `handle`. With `ackFirst: false` it rejects `handle` (`packages/gateway/src/runner.ts:257-303`), which the server answers with 500.
 
 `examples/docs/integrations/channels/servers.test.ts` also checks a wrong token (401), an oversized body (413) and any other method or path (404); `servers-utf8.test.ts` sends a 210 KB message. `server-process.test.ts` runs the server as a process and checks the stand-in's bot token.
 
@@ -452,13 +452,13 @@ export async function main(botToken = process.env.TELEGRAM_BOT_TOKEN ?? "") {
 | `startupRetries` | `number` | No | — | Number of bounded retries for a network failure while validating the token. Default 2; auth failures are not retried. |
 | `statusIntervalMs` | `number` | No | — | Do not report the same poll error more often than this interval. A changed cause is reported immediately. Default 10000. |
 | `sleep` | `(ms: number) => Promise<void>` | No | — | Injected sleep (tests pass immediate). Default: real setTimeout. |
-| `onDispatchError` | `(event: MessageEvent, error: unknown) => void` | No | — | Called when a message's dispatch throws (the message is dropped, at-most-once), so the loss is observable. |
+| `onDispatchError` | `(event: MessageEvent, error: unknown) => void` | No | — | Called when a message's dispatch throws, or when its reply could not be delivered (the message is dropped, at-most-once), so the loss is observable. |
 | `onStatus` | `(status: TelegramPollerStatus) => void` | No | — | Called for startup, connection, and reconnect diagnostics. A throwing callback is ignored. |
 | `concurrentDispatch` | `boolean` | No | — | Start each message's delivery without waiting for earlier ones (default false), so a slow turn does not hold later messages. An update is confirmed to Telegram only once its delivery and every earlier one have settled. |
 
 <!-- /fields -->
 
-`onDispatchError` is called with the message and the error when handing a message to the runner throws. That message is dropped (at most once), so log or count the loss here; it has no default, and an error it throws is ignored.
+`onDispatchError` is called with the message and the error when handing a message to the runner throws, or when its reply could not be delivered (Telegram refused it, or three attempts failed). That message is dropped (at most once), so log or count the loss here; it has no default, and an error it throws is ignored.
 
 - `botToken` and `runner` are required: the token for the Bot API, and the gateway runner that decides access and runs the agent.
 - One poller runs at a time: calling `start()` twice does not start a second loop (Telegram would answer the second with 409).
