@@ -469,7 +469,8 @@ const EARLIER_CAPABILITIES: ReadonlySet<string> = new Set(["tools", "vision", "r
 
 /** Whether an earlier version could read this file: with any of these in it, that version refused the whole file and used nothing from it. */
 function readByEarlierRelease({ path: file, format, doc }: OverlayFileState): boolean {
-  const mark = byteOrderMark(readFileSync(file)); if (mark === "utf16" || (mark === "utf8" && format === "json")) return false;
+  const mark = byteOrderMark(readFileSync(file));
+  if (mark === "utf16" || (mark === "utf8" && format === "json")) return false;
   const models = doc?.models ?? [];
   return (
     [doc, ...models].every((part) => part?.compaction?.fastModel === undefined) &&

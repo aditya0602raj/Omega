@@ -645,7 +645,9 @@ describe("omega society run", () => {
       expect(done.report.terminatedBy).toContain(why);
       expect(done.report.result).toContain("All areas are inspected.");
       const said = done.err.split("\n").filter((line) => line.includes("the planning call failed"));
-      expect(said).toEqual([`society run: the result is not complete: ${done.report.terminatedBy}`]);
+      expect(said).toEqual([
+        `society run: the result is not complete: ${done.report.terminatedBy}`,
+      ]);
 
       const failed = await run(true);
       expect(failed.code, failed.err).toBe(1);

@@ -238,7 +238,12 @@ describe("SocietyCanvas, members without a task", () => {
     const state = model.at(position);
     const element = (
       <>
-        <SocietyCanvas {...state} selectedMemberId={undefined} onSelect={() => undefined} empty="" />
+        <SocietyCanvas
+          {...state}
+          selectedMemberId={undefined}
+          onSelect={() => undefined}
+          empty=""
+        />
         <SocietyPanel
           memberId="m-3"
           {...state}
