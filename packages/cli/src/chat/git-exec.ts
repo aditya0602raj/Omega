@@ -25,6 +25,8 @@ export interface GitExecOptions {
   readonly env?: Readonly<Record<string, string>>;
   /** Exit codes that still return stdout, such as `git diff --no-index` returning 1 for differences. */
   readonly allowedExitCodes?: readonly number[];
+  /** Ends git at once, and its group with it. */
+  readonly signal?: AbortSignal;
 }
 
 export class GitExecError extends Error {
@@ -75,6 +77,7 @@ export function execGit(args: readonly string[], options: GitExecOptions): Promi
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      options.signal?.removeEventListener("abort", stop);
       if (error !== undefined) {
         reject(error);
         return;
@@ -87,6 +90,13 @@ export function execGit(args: readonly string[], options: GitExecOptions): Promi
       child.stderr.destroy();
       settle(new GitExecError(`timed out after ${Math.max(1, Math.round(options.timeoutMs / 1000))}s — ${label}`, true, undefined, stderr));
     }, options.timeoutMs);
+
+    const stop = (): void => {
+      killGroup();
+      settle(new GitExecError(`stopped — ${label}`, false, undefined, stderr));
+    };
+    options.signal?.addEventListener("abort", stop);
+    if (options.signal?.aborted === true) stop();
 
     child.stdout.on("data", (chunk: Buffer) => {
       stdoutBytes += chunk.length;

@@ -1,5 +1,5 @@
 import { execFileSync, execSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -290,6 +290,7 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     }],
     ["a broken index", "its changes could not be saved as a patch", (checkout) => { writeNew(checkout); writeFileSync(path.join(git(checkout, "rev-parse", "--absolute-git-dir"), "index"), "broken"); }],
     ["a file that a filter changes", "its changes could not be saved as a patch", (checkout) => { writeFileSync(path.join(checkout, ".gitattributes"), "*.txt filter=short\n"); git(checkout, "config", "filter.short.clean", "head -c 1"); writeNew(checkout); }],
+    ["more than a patch may hold", "its changes could not be saved as a patch", (checkout) => { writeNew(checkout); truncateSync(path.join(checkout, "new.txt"), 65 * 1024 * 1024); }],
     ["a staged file that was deleted", "it holds a staged file that is no longer in the folder", (checkout) => { writeNew(checkout); git(checkout, "add", "-A"); rmSync(path.join(checkout, "new.txt")); }],
   ];
   /** The lane has finished: its checkout holds the work and is on the record. */
@@ -509,6 +510,28 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     expect(await stderrOf(() => next.shutdown())).toContain(`stays in ${checkout}`);
     expect(existsSync(checkout)).toBe(true);
     expect(next.tasks[0]!.recoveryPatch!.path).toBe(whole);
+  });
+
+  it.skipIf(process.platform === "win32")("when the process ends while a patch is made, git ends too and leaves no folder behind", async () => {
+    const { lane, checkout } = await finished(writeNew);
+    const scratch = (): string[] => readdirSync(temporary).filter((name) => name.startsWith("omega-lane-patch-"));
+    await vi.waitFor(() => expect(lane.recoveryPatch).toBeDefined(), { timeout: 10_000 }); // the chat makes one itself when a lane ends
+    const git = execSync("command -v git", { encoding: "utf8" }).trim();
+    const started = path.join(temporary, "started");
+    mkdirSync(path.join(temporary, "bin"));
+    writeFileSync(path.join(temporary, "bin", "git"), `#!/bin/sh\ncase " $* " in *" add "*) echo $$ > '${started}'; sleep 60;; esac\nexec '${git}' "$@"\n`, { mode: 0o755 });
+    vi.stubEnv("PATH", `${path.join(temporary, "bin")}:${process.env.PATH}`);
+    const before = process.listeners("exit");
+    const { exportBackgroundWorktreePatch } = await import("./background-worktrees.js");
+    const patch = exportBackgroundWorktreePatch({ workspaceRoot: workspaces[0]!, taskId: "bg-1", worktree: lane.worktree! });
+    await vi.waitFor(() => expect(readFileSync(started, "utf8")).toMatch(/^\d+\n$/u), { timeout: 10_000 });
+    expect(scratch()).toHaveLength(1);
+    for (const listener of process.listeners("exit")) if (!before.includes(listener)) (listener as () => void)();
+    expect(scratch()).toEqual([]);
+    expect(await patch).toBeUndefined();
+    await vi.waitFor(() => expect(() => process.kill(-Number(readFileSync(started, "utf8")), 0)).toThrow(), { timeout: 5_000 });
+    expect(existsSync(checkout)).toBe(true);
+    expect(process.listeners("exit")).toEqual(before);
   });
 
   it("the start-up sweep takes a new patch of an old checkout that changed since the last one", async () => {

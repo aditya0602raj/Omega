@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { constants, existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { constants, existsSync, rmSync } from "node:fs";
+import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
@@ -50,6 +50,10 @@ export interface ChatBackgroundRecoveryPatch {
   readonly bytes: number;
 }
 
+/** What the patches being made now have to end when the process does: a git call goes on without its parent. */
+const unfinishedPatches = new Set<() => void>();
+const endUnfinishedPatches = (): void => { for (const end of unfinishedPatches) end(); };
+
 /**
  * Save all that a lane's checkout holds as one patch, before the checkout is reclaimed. The patch is returned only when it is
  * proven: applied to the commit it was made from, it gives the same files as the checkout. Undefined means the checkout has to stay.
@@ -67,14 +71,26 @@ export async function exportBackgroundWorktreePatch(input: {
     return undefined;
   }
   let scratch: string | undefined;
+  const ended = new AbortController();
+  const end = (): void => {
+    ended.abort();
+    if (scratch !== undefined) rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
+  };
+  if (unfinishedPatches.add(end).size === 1) process.on("exit", endUnfinishedPatches);
   try {
     const git = (args: readonly string[], env: Readonly<Record<string, string>> = {}) => execGit(
       ["-C", checkout, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args],
-      { cwd: checkout, timeoutMs: GIT_DIFF_TIMEOUT_MS, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES, env }
+      { cwd: checkout, timeoutMs: GIT_DIFF_TIMEOUT_MS, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES, env, signal: ended.signal }
     );
     const [above, base = "", ...places] = (await git(["rev-parse", "--show-prefix", "HEAD^{tree}", "--git-path", "index", "--git-path", "objects"])).split("\n");
     if (above !== "") return undefined; // git answers for a folder above
     const [index, objects] = places.map((place) => path.resolve(checkout, place)) as [string, string];
+
+    // Too much for a patch is not copied first.
+    const touched = await Promise.all([["diff-index", "-z", "--name-only", "HEAD"], ["ls-files", "-z", "--others", "--exclude-standard"]].map((args) => git(args)));
+    let size = 0;
+    for (const file of touched.join("").split("\0")) size += file === "" ? 0 : (await lstat(path.join(checkout, file)).catch(() => undefined))?.size ?? 0;
+    if (size > GIT_DIFF_MAX_BUFFER_BYTES) return undefined;
 
     // The files of the checkout as a tree. The index and the objects of the project stay as they are.
     scratch = await mkdtemp(path.join(tmpdir(), "omega-lane-patch-"));
@@ -151,6 +167,8 @@ export async function exportBackgroundWorktreePatch(input: {
   } catch {
     return undefined;
   } finally {
+    unfinishedPatches.delete(end);
+    if (unfinishedPatches.size === 0) process.off("exit", endUnfinishedPatches);
     if (scratch !== undefined) await rm(scratch, { recursive: true, force: true }).catch(() => undefined);
   }
 }
