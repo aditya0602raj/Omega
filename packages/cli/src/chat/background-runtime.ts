@@ -1,3 +1,4 @@
+import { firstApprovalRequirement } from "./unattended-trust-gate.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync } from "node:fs";
 import { hasControlPromptTransport, withConfirmSignal } from "./terminal-io.js";
@@ -22,7 +23,7 @@ import {
   type ToolDefinition
 } from "@omega/core";
 import { ownField, setOwn } from "../own-fields.js";
-import { chatApprovalRequirement, createUntrustedTurnReadTracker, makeChatApproveTool, trifectaEgressApprovalRequirement, withTrifectaEgressReason } from "./approval-gate.js"; import { chatNobodyCanAnswer, insideBackgroundLane, outsideBackgroundLane, reducedDirectoryRunStop, runAsBackgroundLane, stopReducedCallsNobodyCanAnswer } from "./reduced-run-stop.js";
+import { chatApprovalRequirement, createUntrustedTurnReadTracker, makeChatApproveTool, trifectaEgressGate } from "./approval-gate.js"; import { chatNobodyCanAnswer, insideBackgroundLane, outsideBackgroundLane, reducedDirectoryRunStop, runAsBackgroundLane, stopReducedCallsNobodyCanAnswer } from "./reduced-run-stop.js";
 import { enforceDeclinedWrites } from "./declined-write-gate.js";
 import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
 import { attestBackgroundLaneSurface } from "./background-surface-attestation.js";
@@ -2298,6 +2299,7 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
   const laneNobodyCanAnswer = chatNobodyCanAnswer(input.io, interactive);
   const permissionMode = input.permissionMode;
   const untrustedTurnRead = createUntrustedTurnReadTracker(input.sub.tools);
+  const trifectaEgress = trifectaEgressGate(permissionMode ?? (() => "default"), untrustedTurnRead, laneNobodyCanAnswer === undefined ? undefined : input.io);
   const backgroundApp = createOmega({
     providers: [input.provider],
     sandboxFactory: () => new LocalSandbox(chatSandboxPolicy(input.sandboxRoot, { laneEnvironment: input.laneEnvironment })),
@@ -2306,21 +2308,20 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
     middleware: [untrustedTurnRead.middleware],
     memory: input.memory,
     // Core reads a shell tool's own approval policy before approvalRequired, so the gate gets the trifecta reason here.
-    approveTool: withTrifectaEgressReason(laneNobodyCanAnswer === undefined
+    approveTool: trifectaEgress.approveTool(laneNobodyCanAnswer === undefined
       ? backgroundApproveTool
       : stopReducedCallsNobodyCanAnswer(backgroundApproveTool, {
         trustAllowsAutoApprovals: input.trustAllowsAutoApprovals,
         directory: input.workspaceRoot ?? input.sandboxRoot,
         why: `a background lane: ${laneNobodyCanAnswer}`,
         ...(permissionMode !== undefined ? { fullAccess: () => permissionMode() === "full-access" } : {})
-      }), trifectaEgressApprovalRequirement(permissionMode ?? (() => "default"), untrustedTurnRead.hasUntrustedTurnRead, untrustedTurnRead.hasSensitiveTurnRead, untrustedTurnRead.turnReadEvidence)),
+      })),
     approvalRiskThreshold: "high",
     // Plan mode routes writers to the lane gate; reduced directory trust routes network tools there.
-    approvalRequired: chatApprovalRequirement(input.permissionMode ?? (() => "default"), input.trustAllowsAutoApprovals, {
-      hasUntrustedTurnRead: untrustedTurnRead.hasUntrustedTurnRead,
-      hasSensitiveTurnRead: untrustedTurnRead.hasSensitiveTurnRead,
-      turnReadEvidence: untrustedTurnRead.turnReadEvidence
-    }),
+    approvalRequired: firstApprovalRequirement(
+      chatApprovalRequirement(input.permissionMode ?? (() => "default"), input.trustAllowsAutoApprovals, { hasUntrustedTurnRead: untrustedTurnRead.hasUntrustedTurnRead }),
+      trifectaEgress.approvalRequired
+    ),
     rotDetector,
     ...(input.preActionAuthorizer !== undefined ? { preActionAuthorizer: input.preActionAuthorizer } : {})
   });

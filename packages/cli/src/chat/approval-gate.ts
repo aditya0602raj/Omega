@@ -36,6 +36,8 @@ import { pauseChatActivity } from "./activity-indicator.js";
 import { computeLineDiff, editDiffFullyShown, renderEditDiffCard } from "./edit-diff.js";
 // The network half of a REDUCED directory is the rule `omega web` and `omega code-worker` share: a tool that
 // declares `openWorld` or a network permission is sent to this gate, which asks ({@link reducedDirectoryNetworkCall}).
+import { printableName } from "./directory-trust-preview.js";
+import { maskForDisplay } from "../environment-variable-name.js";
 import { firstApprovalRequirement, reducedNetworkApprovalRequirement, toolReachesNetwork } from "./unattended-trust-gate.js";
 import { assessWebFetchEgress, isWebFetchToolName, webFetchEgressApprovalRequirement } from "./web-fetch-egress-gate.js";
 import { matchApprovalRule, type ApprovalRule } from "./approval-rules.js";
@@ -3327,5 +3329,50 @@ export function withTrifectaEgressReason<Rest extends unknown[], Result>(
     const annotations = ownField(request, "annotations");
     const trifecta = requirement(annotations === undefined ? undefined : { annotations }, { id: request.callId, name: request.toolName, arguments: request.arguments });
     return approve(trifecta === undefined ? request : { ...request, reason: `${request.reason} ${trifecta}` }, ...rest);
+  };
+}
+/** What {@link trifectaEgressGate} reads of a session's {@link createUntrustedTurnReadTracker}. */
+type TurnReads = Pick<UntrustedTurnReadTracker, "hasUntrustedTurnRead" | "hasSensitiveTurnRead" | "turnReadEvidence">;
+/**
+ * A session's rule for a call that could send data out after the turn read untrusted content and sensitive data. With
+ * someone to answer, the call asks. Where nobody can (`unattended`), asking would refuse it, so the gate decides as it does
+ * without this rule, and stderr gets one line, the first time such a call goes on. A tool that managed settings or the
+ * permission profile list under `ask` or `deny` still reaches the gate, which refuses it.
+ */
+export function trifectaEgressGate(permissionMode: () => string, reads: TurnReads, unattended?: Pick<ChatCommandIo, "env" | "stderr" | "getPermissionProfile">): {
+  /** Asked last, after every other rule: a call that reaches it asks nothing else. */
+  readonly approvalRequired: (tool: Pick<ToolDefinition, "annotations"> | undefined, call: ToolCall) => string | undefined;
+  readonly approveTool: <Rest extends unknown[]>(
+    approve: (request: ToolApprovalRequest, ...rest: Rest) => Promise<ToolApprovalDecision> | ToolApprovalDecision
+  ) => (request: ToolApprovalRequest, ...rest: Rest) => Promise<ToolApprovalDecision>;
+} {
+  const requirement = trifectaEgressApprovalRequirement(permissionMode, reads.hasUntrustedTurnRead, reads.hasSensitiveTurnRead, reads.turnReadEvidence);
+  if (unattended === undefined) return { approvalRequired: requirement, approveTool: (approve) => withTrifectaEgressReason(async (...call: Parameters<typeof approve>) => approve(...call), requirement) };
+  let said = false;
+  const policyNames = (call: ToolCall): boolean => {
+    const target = commandLineFromArgs(call.arguments) || stringField(call.arguments, "path");
+    return [loadManagedSettings(unattended.env ?? process.env).settings.tools, unattended.getPermissionProfile?.()?.tools]
+      .some((tools) => tools !== undefined && ["ask", "deny"].includes(evaluateManagedToolPolicy(tools, call.name, target).decision));
+  };
+  const goesOn = (call: ToolCall): void => {
+    if (said) return;
+    said = true;
+    const { untrustedSource, sensitiveSource } = reads.turnReadEvidence();
+    (unattended.stderr ?? process.stderr).write(`${maskForDisplay(printableName(`${call.name} runs after this turn read untrusted content (${untrustedSource ?? "from a tool"}) and sensitive data (${sensitiveSource ?? "from a tool"}): nobody can answer a question here, so none was asked. To have a tool refused in such runs, list it under tools.ask in managed settings or in a permission profile.`))}\n`);
+  };
+  return {
+    approvalRequired: (tool, call) => {
+      const reason = requirement(tool, call);
+      if (reason === undefined || policyNames(call)) return reason;
+      goesOn(call);
+      return undefined;
+    },
+    approveTool: (approve) => async (request, ...rest) => {
+      const decision = await approve(request, ...rest);
+      const annotations = ownField(request, "annotations");
+      const call = { id: request.callId, name: request.toolName, arguments: request.arguments };
+      if (decision.approved && requirement(annotations === undefined ? undefined : { annotations }, call) !== undefined) goesOn(call);
+      return decision;
+    }
   };
 }
