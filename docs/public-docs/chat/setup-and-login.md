@@ -112,7 +112,7 @@ $ echo "/model" | omega chat --no-tui    # the saved default /model block
     next      : /model <name> | /models --json | /health --json
 ```
 
-`omega login` stores keys in mode-0600 `~/.omega/connect.json` (printing only their last characters) and makes that vendor your default chat backend in `~/.omega/config.json`. At a terminal its first line reads `Stored anthropic API key (ending in …<last 4>)`; the block above shows what a script gets, when stdout is not a terminal. `omega auth status` lists supported vendors. Pass `--backend echo` to stay offline; `/model` resolves the saved default backend without a model turn or network call.
+`omega login` stores keys in mode-0600 `~/.omega/connect.json` (printing only their last characters) and makes that vendor your default chat backend in `~/.omega/config.json`. At a terminal the first line has `(ending in …<last 4>)`; the block above is what a script gets. `omega auth status` lists supported vendors. Pass `--backend echo` to stay offline; `/model` resolves the saved default backend without a model turn or network call.
 
 Typed into a terminal, `omega login anthropic --api-key` asks for the key with a masked prompt instead, which keeps it out of your shell history.
 
