@@ -520,21 +520,11 @@ export interface PluginServerOutlook {
 }
 
 /** How a plugin's servers would run now, from the same trial start a chat makes. Leaves no folder behind that was not there. */
-export async function pluginServerOutlooks(
+export const pluginServerOutlooks = (
   servers: readonly ChatMcpServerConfig[],
   env: NodeJS.ProcessEnv,
-): Promise<readonly PluginServerOutlook[]> {
-  const made: { readonly first: string; readonly last: string }[] = [];
-  for (const { pluginSandbox } of servers) {
-    if (pluginSandbox === undefined) continue;
-    try {
-      const first = mkdirSync(pluginSandbox.root, { recursive: true, mode: 0o700 });
-      if (first !== undefined) made.push({ first, last: pluginSandbox.root });
-    } catch {
-      // The trial says so.
-    }
-  }
-  try {
+): Promise<readonly PluginServerOutlook[]> =>
+  withStateFolders(servers, async () => {
     const managed = managedPluginConfinement(env);
     return (await settlePluginConfinement(servers, env)).map(({ pluginSandbox }) => {
       const { reason, cause, allowed } = pluginSandbox?.unconfined ?? {};
@@ -546,6 +536,35 @@ export async function pluginServerOutlooks(
         managed,
       };
     });
+  });
+
+/** What keeps this computer from confining one of these servers (empty when not known), or `undefined` when it can. */
+export const computerCannotConfine = (
+  servers: readonly ChatMcpServerConfig[],
+  env: NodeJS.ProcessEnv,
+): Promise<string | undefined> =>
+  withStateFolders(servers, async () => {
+    const problemOf = await hostProblems(servers, env);
+    return servers.map(problemOf).find((problem) => problem !== undefined);
+  });
+
+/** Run a trial start with the servers' data folders in place, and leave none behind that was made for it. */
+async function withStateFolders<T>(
+  servers: readonly ChatMcpServerConfig[],
+  trial: () => Promise<T>,
+): Promise<T> {
+  const made: { readonly first: string; readonly last: string }[] = [];
+  for (const { pluginSandbox } of servers) {
+    if (pluginSandbox === undefined) continue;
+    try {
+      const first = mkdirSync(pluginSandbox.root, { recursive: true, mode: 0o700 });
+      if (first !== undefined) made.push({ first, last: pluginSandbox.root });
+    } catch {
+      // The trial says so.
+    }
+  }
+  try {
+    return await trial();
   } finally {
     for (const { first, last } of made.reverse()) removeEmptyFolders(first, last);
   }

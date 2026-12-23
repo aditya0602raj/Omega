@@ -219,6 +219,26 @@ describe("a plugin that 1.9.0 approved", () => {
     });
   });
 
+  it("is not sent to a sandbox that this computer cannot make", async () => {
+    vi.mocked(LocalSandbox.prototype.spawn).mockImplementation(async () =>
+      spawn("/bin/sh", ["-c", "exit 125"]),
+    );
+    const said = [
+      (await start()).stderr,
+      (await plugins("list")).out,
+      (await plugins("inspect", "acme.notes")).out,
+      (await plugins("enable", "acme.notes", "--unconfined")).out,
+      (await plugins("enable", "acme.notes", "--confined")).out,
+    ];
+    for (const text of said) {
+      expect(text).toMatch(
+        /without the sandbox.*\. This computer cannot make the sandbox \(.+\)\./u,
+      );
+      expect(text).not.toContain("omega plugins add");
+    }
+    expect(existsSync(`${home}-mcp-state`), "no folder is left behind").toBe(false);
+  });
+
   it("stays as it is with --unconfined, and --confined names the command that puts it in the sandbox", async () => {
     const allowed = await plugins("enable", "acme.notes", "--unconfined");
     expect(allowed).toMatchObject({ code: 0 });
@@ -275,6 +295,24 @@ describe("a plugin that 1.9.0 approved", () => {
     // Removed and approved by 1.9.0 after that: its yes was for a server without a sandbox.
     expect((await plugins("remove", "acme.notes")).code).toBe(0);
     expect(readFileSync(approvals(), "utf8")).not.toContain("acme.notes");
+  });
+
+  it("is not taken for one when the list could not be written as it was added, once a chat has started", async () => {
+    writePlainPlugin();
+    mkdirSync(`${approvals()}.lock`);
+    expect((await plugins("add", dir, "--yes")).code).toBe(0);
+    rmSync(`${approvals()}.lock`, { recursive: true });
+    expect(existsSync(approvals())).toBe(false);
+    expect((await start()).stderr).toBe("");
+    rewrittenByOlderVersion();
+    expect(pluginMcpServers({ env }).servers[0]!.pluginSandbox).toBeDefined();
+    expect((await start()).stderr).toBe("");
+  });
+
+  it("stays one when a chat of this version starts", async () => {
+    await start();
+    expect(JSON.parse(readFileSync(approvals(), "utf8")).approved).toEqual({});
+    expect(pluginMcpServers({ env }).withoutSandbox).toHaveLength(1);
   });
 
   it.each([

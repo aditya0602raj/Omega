@@ -53,7 +53,7 @@ import type { McpFailureHintSurface } from "./mcp-failure-hints.js";
 import type { AskPluginUnconfined } from "./plugin-confinement.js";
 import { mergePluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
 import { maskForDisplay } from "../environment-variable-name.js";
-import { untoldWithoutSandboxLines } from "../plugin-earlier-approval.js";
+import { listMissedSandboxApprovals, untoldWithoutSandboxLines } from "../plugin-earlier-approval.js"; import { sandboxAdvice } from "../plugin-outlook.js"; import { readPluginRegistry } from "../plugin-store.js";
 import { withProjectProfile } from "./project-profile.js";
 import { createReadRootSandbox } from "./read-root-sandbox.js";
 import { chatSandboxPolicy, resolveChatSecretEnvNames } from "./sandbox-policy.js";
@@ -1439,7 +1439,8 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     }
   );
   if (pluginServers !== undefined) mcp.notes.push(...pluginMcpSkipNotes(pluginServers.plugins, options.io.profile));
-  for (const line of await untoldWithoutSandboxLines(pluginServers?.plugins.withoutSandbox ?? [], runtimeEnv)) {
+  if (pluginServers !== undefined) await listMissedSandboxApprovals(readPluginRegistry(runtimeEnv, () => undefined).plugins, runtimeEnv);
+  for (const line of await untoldWithoutSandboxLines(pluginServers?.plugins.withoutSandbox ?? [], runtimeEnv, sandboxAdvice)) {
     say(`plugin ${line}`);
   }
   starting = false;

@@ -11,7 +11,7 @@
       "packages/cli/src/mcp-command.ts:167-244": [{ "text": "if (sub === \"add\") {", "sha": "7281bb0e9970" }],
       "packages/cli/src/mcp-command.ts:26-37": [{ "text": "/**", "sha": "70f2e5317dc0" }],
       "packages/cli/src/mcp-command.ts:407-412": [{ "text": "// Secret VALUES never print (same rule as `list`/`test`): env and header values are masked, their", "sha": "b615d5713c8a" }],
-      "packages/cli/src/mcp-command.ts:736-744": [{ "text": "}", "sha": "9463ed9c698a" }],
+      "packages/cli/src/mcp-command.ts:737-745": [{ "text": "}", "sha": "9463ed9c698a" }],
       "packages/cli/src/run-mcp.ts:16-197": [{ "text": "export function runMcpMode(args: readonly string[]): RunMcpMode {", "sha": "6ec3e0547307" }],
       "packages/cli/src/run-mcp.ts:186-189": [{ "text": "const missing = missingTools(agent, tools);", "sha": "09db30c3ee3e" }],
       "packages/cli/src/run-mcp.ts:365-380": [{ "text": "export async function noMcpQueueWarning(args: readonly string[], tools: ToolRegistry, agent: AgentSpec, io: McpIo = {}): Promise<RunNotice | undefined> {", "sha": "708255e73b93" }],

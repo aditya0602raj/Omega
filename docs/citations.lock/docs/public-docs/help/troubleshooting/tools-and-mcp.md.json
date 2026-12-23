@@ -36,7 +36,7 @@
       "packages/cli/src/mcp-command.ts:534-572": [{ "text": "// W2-06 — `omega mcp test <name>`: live probe of ONE configured server (connect → list tools →", "sha": "90507111b5b7" }],
       "packages/cli/src/mcp-command.ts:549-556": [{ "text": "const entry = readServers(file).find((s) => s.name.toLowerCase() === name.toLowerCase());", "sha": "2189a0c9ab9e" }],
       "packages/cli/src/mcp-command.ts:549-571": [{ "text": "const entry = readServers(file).find((s) => s.name.toLowerCase() === name.toLowerCase());", "sha": "d1b0b0847770" }],
-      "packages/cli/src/plugin-command.ts:324-375": [{ "text": "function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): number {", "sha": "226f5f73f00b" }],
+      "packages/cli/src/plugin-command.ts:324-375": [{ "text": "async function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): Promise<number> {", "sha": "669f767c41b8" }],
       "packages/cli/src/plugin-command.ts:909-914": [{ "text": "for (const result of results) out(`  ${result.status === \"ok\" ? \"ok      \" : `${result.status.padEnd(8)}`} ${result.id}  ${result.detail}\\n`);", "sha": "980520627d0b" }],
       "packages/cli/src/trace-command.ts:39-44": [{ "text": "if (command === \"list\" || command === \"get\" || command === \"export\") {", "sha": "d866bd1ca684" }],
       "packages/cli/src/trace-command.ts:411-448": [{ "text": "async function traceInspect(command: \"list\" | \"get\" | \"export\", args: readonly string[], io: TraceCommandIo): Promise<number> {", "sha": "3127e3ae559f" }],
