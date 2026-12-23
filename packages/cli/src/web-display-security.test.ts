@@ -203,7 +203,7 @@ describe("WDS", () => {
     try {
       const page = browser({});
       await page.run('var sent; fetch = async (_path, init) => { sent = init.body; throw new Error("seen"); };');
-      const room = WEB_BODY_LIMITS.chat - 1_000 - JSON.stringify({ message: "", sessionId: "web-" + "0".repeat(32), image: null }).length;
+      const room = WEB_BODY_LIMITS.chat - JSON.stringify({ message: "", sessionId: "web-" + "0".repeat(32), image: null }).length;
       const sentWith = async (length: number): Promise<string | undefined> => {
         page.element("m").value = "é".repeat(length);
         await page.run("sent = undefined;");
@@ -213,7 +213,7 @@ describe("WDS", () => {
       };
       expect(await sentWith(room + 1)).toBeUndefined();
       const body = await sentWith(room);
-      expect(body).toHaveLength(WEB_BODY_LIMITS.chat - 1_000);
+      expect(body).toHaveLength(WEB_BODY_LIMITS.chat);
       const answer = await fetch(`${server.url}/api/chat`, { method: "POST", headers: { cookie: server.cookie, "content-type": "application/json" }, body: body! });
       expect(answer.status).toBe(200);
     } finally {

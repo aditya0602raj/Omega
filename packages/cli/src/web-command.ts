@@ -553,10 +553,10 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
       return;
     }
     if (gate.answer(req, url, res)) return;
+    req.setEncoding("utf8"); // for every route below: a character whose bytes arrive in two parts of the body stays whole
     if (req.method === "GET" && url.pathname === "/") {
       const nonce = randomBytes(18).toString("base64");
-      res.writeHead(200, {
-        "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff",
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff",
         "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'nonce-${nonce}'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
       });
       res.end(renderWebChatPage(model, nonce, speechProvider !== undefined));
@@ -568,7 +568,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     }
     if (req.method === "POST" && url.pathname === "/api/chat") {
       let body = "";
-      req.on("data", (chunk) => {
+      req.on("data", (chunk: string) => {
         body += chunk;
         if (body.length > WEB_BODY_LIMITS.chat) {
           req.destroy(); // bound request size
@@ -581,7 +581,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     }
     if (req.method === "POST" && url.pathname === "/api/speech/transcribe") {
       let body = "";
-      req.on("data", (chunk) => {
+      req.on("data", (chunk: string) => {
         body += chunk;
         if (body.length > WEB_BODY_LIMITS.speech) {
           req.destroy(); // bound an encoded recording before it reaches the provider
@@ -641,7 +641,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     }
     if (req.method === "POST" && url.pathname === "/api/chat/stream") {
       let body = "";
-      req.on("data", (chunk) => {
+      req.on("data", (chunk: string) => {
         body += chunk;
         if (body.length > WEB_BODY_LIMITS.chat) {
           req.destroy();
@@ -654,7 +654,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     }
     if (req.method === "POST" && url.pathname === "/api/eval") {
       let body = "";
-      req.on("data", (chunk) => {
+      req.on("data", (chunk: string) => {
         body += chunk;
         if (body.length > WEB_BODY_LIMITS.chat) {
           req.destroy();
@@ -1331,10 +1331,10 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
   })();
   const UNREACHABLE = "Omega web isn't running any more, or it can't be reached. Start omega web again and open the address it prints.";
   const TOO_LARGE = "it is too large to send";
-  const CHAT_LIMIT = ${WEB_BODY_LIMITS.chat - 1_000}; // the server can count a few characters more: one that arrives in two parts counts twice
+  const CHAT_LIMIT = ${WEB_BODY_LIMITS.chat};
   function apiFetch(path, init) {
     const opts = Object.assign({}, init || {});
-    if (opts.body && opts.body.length > (path === "/api/speech/transcribe" ? ${WEB_BODY_LIMITS.speech - 1_000} : CHAT_LIMIT)) throw TOO_LARGE;
+    if (opts.body && opts.body.length > (path === "/api/speech/transcribe" ? ${WEB_BODY_LIMITS.speech} : CHAT_LIMIT)) throw TOO_LARGE;
     const hdrs = Object.assign({}, opts.headers || {});
     if (sessionToken) hdrs[SESSION_HEADER] = sessionToken;
     opts.headers = hdrs; opts.credentials = "omit";
