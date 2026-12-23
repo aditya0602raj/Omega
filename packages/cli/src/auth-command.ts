@@ -1967,7 +1967,7 @@ async function storeApiKey(
   }
   writeOut(
     io,
-    `Stored ${vendor} API key (${formatStoredKeyHint(key)}) in ${store.file}` +
+    `Stored ${vendor} API key (${((io.stdout ?? process.stdout) as { readonly isTTY?: boolean }).isTTY === true ? formatStoredKeyHint(key) : credential.secret.preview() /* 1.x scripts read this form */}) in ${store.file}` +
       `${overToken === "replaced" ? "; it replaced the Claude subscription token" : ""}.\n`
   );
 

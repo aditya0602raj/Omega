@@ -474,6 +474,19 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     expect(shouldRouteLogoutToAuth(["--claude-token"])).toBe(true);
   });
 
+  it.each([
+    [fakeKey("sk", "pipe", "abcdefghijkl", "a1B2"), "secret(openai-apiKey:…a1B2)"],
+    [fakeKey("sk", "short", "a1B2"), "secret(openai-apiKey:…)"],
+  ])("names a stored key as in 1.9.0 when stdout is not a terminal", async (key, shown) => {
+    const out = capture();
+    const code = await loginCommand(["openai", "--api-key", "--key", key], {
+      ...makeIo({ stdout: out.stdout, stderr: capture().stdout, env: { OMEGA_HOME: home, OPENAI_BASE_URL: "http://127.0.0.1:9999/v1" } as NodeJS.ProcessEnv }),
+    });
+    expect(code).toBe(0);
+    expect(out.text()).toContain(`Stored openai API key (${shown}) in ${path.join(home, "connect.json")}.`);
+    expect(out.text()).not.toContain(key);
+  });
+
   it("does not print Backend ready or internal secret(...) repr when saving a key against a custom base URL", async () => {
     const out = capture();
     const err = capture();
@@ -481,7 +494,7 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     const urls: string[] = [];
     const code = await loginCommand(["openai", "--api-key", "--key", proxyKey], {
       ...makeIo({
-        stdout: out.stdout,
+        stdout: Object.assign({}, out.stdout, { isTTY: true }),
         stderr: err.stdout,
         env: { OMEGA_HOME: home, OPENAI_BASE_URL: "http://127.0.0.1:9999/v1" } as NodeJS.ProcessEnv,
         fetch: (async (url: string | URL | Request) => {
