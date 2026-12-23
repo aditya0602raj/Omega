@@ -1254,10 +1254,17 @@ function namesOtherEndpoint(rule: string, providerId: string): boolean {
   const [named, asked] = [/^\s*([^\s*/:][^*/:]*)[/:]/u.exec(rule)?.[1] ?? "", providerId].map((name) => name.trim().toLowerCase().replace(/^moonshotai$/u, "moonshot"));
   return named !== asked && (OTHER_PROVIDER_NAMES.has(named!) || OTHER_PROVIDER_NAMES.has(asked!)) && sameProvider(named!, asked!);
 }
+/** Whether a person can point this provider at a server of their own: one Omega does not list, or `openai` by its base URL. */
+function ownEndpoint(providerId: string): boolean {
+  const key = providerId.trim().toLowerCase();
+  return key !== "future-agi" && (chatProviderCatalogEntryForBackend(key) === undefined || sameProvider(key, "openai"));
+}
 /** Whether the rule names another provider of Omega in front of a colon: `openai:*` on OpenRouter. */
 function namesOtherProvider(rule: string, providerId: string): boolean {
   const name = /^\s*([^\s*/:][^*/:]*):/u.exec(rule)?.[1]?.trim().toLowerCase();
   if (name === undefined || sameProvider(name, providerId)) return false;
+  if (!rule.includes("*") && ownEndpoint(providerId)) return false; // the whole id: `mistral:7b` is one model's name there
+  if (name === "openai" && providerId.trim().toLowerCase() === "openai-chatgpt") return false; // OpenAI's own sign-in
   return [name, name.replaceAll("-", "")].some((each) => chatProviderCatalogEntryForBackend(each) !== undefined);
 }
 /**
