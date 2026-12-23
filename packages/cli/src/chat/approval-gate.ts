@@ -1752,7 +1752,7 @@ function extractShellPathCandidates(commandLine: string): string[] {
       escape = false;
       continue;
     }
-    if (ch === "\\" && quote !== "'") {
+    if (ch === "\\" && quote !== "'" && !(quote === '"' && isWindowsSeparator(commandLine[i + 1]))) {
       escape = true;
       hasToken = true;
       tokenBare = false;
@@ -1961,7 +1961,7 @@ function filterCommandArgPathCandidates(commandName: string, args: readonly stri
 }
 
 function looksLikeNonPathSlashExpression(token: string): boolean {
-  if (!token.startsWith("/")) return false;
+  if (!token.startsWith("/") || isWindowsRootedPath(token)) return false;
   // Regex/sed/awk expressions contain `,/` address ranges, whitespace, braces, parens,
   // or regex metacharacters with a closing `/` delimiter — never plain nested paths like `/opt/a/b/c`.
   const hasAddressOrSyntax = /,\/|[(){}\s]/u.test(token);
@@ -2007,7 +2007,13 @@ function checkTokenOutsideWorkspace(
   canonicalRoot: string | undefined,
   effectiveCwd: string | undefined
 ): string | undefined {
-  if (token.length === 0 || token === "." || URL_SCHEME_PREFIX.test(token) || isSafeVirtualDevice(token)) {
+  const slashed = windowsSlashes(token);
+  if (slashed !== token) {
+    const outside = checkTokenOutsideWorkspace(slashed, resolvedRoot, canonicalRoot, effectiveCwd);
+    if (outside !== undefined) return token + outside.slice(slashed.length); // named as written
+  }
+  const onDrive = process.platform === "win32" && /^[a-z]:/i.test(token); // `C:..\x` and `D:x` too: from that drive's own folder
+  if (token.length === 0 || token === "." || (!onDrive && URL_SCHEME_PREFIX.test(token)) || isSafeVirtualDevice(token)) {
     return undefined;
   }
   // 1. Explicit home / Omega vault references (~, $HOME, $OMEGA_HOME).
@@ -2020,7 +2026,7 @@ function checkTokenOutsideWorkspace(
     return token;
   }
   // 2. Parent traversal (`..`, `../foo`, `a/../../outside`).
-  if (token === ".." || token.startsWith("../") || token.includes("/../") || token.endsWith("/..")) {
+  if (token === ".." || token.startsWith("../") || token.includes("/../") || token.endsWith("/..") || (onDrive && !path.isAbsolute(token))) {
     if (effectiveCwd === undefined || resolvedRoot === undefined || canonicalRoot === undefined) {
       return token;
     }
@@ -3077,4 +3083,19 @@ export function createUntrustedTurnReadTracker(
 /** The line, and on Windows also as it reads without the `.exe` a program may be named with (`bash.exe -c`). */
 function spellings(command: string): readonly string[] {
   return process.platform === "win32" ? [command, command.replace(/\.(?:exe|cmd|bat|com)\.*["']?(?=\s|$)/gi, "")] : [command];
+}
+
+/** On Windows a `\` in double quotes is a folder separator, unless it stands before a character it escapes there. */
+function isWindowsSeparator(next: string | undefined): boolean {
+  return process.platform === "win32" && !/[$`"\\\n]/u.test(next ?? "");
+}
+
+/** A path as Windows reads it: `\` separates folders like `/`, and `..` keeps its meaning before trailing dots and spaces. */
+function windowsSlashes(token: string): string {
+  return process.platform === "win32" ? token.replaceAll("\\", "/").replace(/(^|\/)\.\.[. ]+$/u, "$1..") : token;
+}
+
+/** `//server/share`, and the folders Git Bash shows at its root (`/c/Users`, `/tmp`), which Windows itself does not have. */
+function isWindowsRootedPath(token: string): boolean {
+  return process.platform === "win32" && /^\/(?:\/[^/]|(?:[a-z]|bin|cygdrive|dev|etc|home|lib|mingw\d*|mnt|proc|sys|tmp|usr|var)(?:\/|$))/iu.test(token);
 }
