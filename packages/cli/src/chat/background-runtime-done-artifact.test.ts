@@ -323,6 +323,40 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     expect(formatBackgroundTasks(runtime.tasks, false)).toContain(`checkout: ${checkout} (remove it: delete that folder)`);
   });
 
+  describe("the command to remove a checkout whose .git file names another project", () => {
+    const shown = async (project: string): Promise<{ readonly command: string; readonly checkout: string }> => {
+      const { runtime, checkout } = await finished(commitNew);
+      writeFileSync(path.join(checkout, ".git"), `gitdir: ${project}/.git/worktrees/bg-1\n`);
+      const command = /\(remove it: (.*)\)$/mu.exec(formatBackgroundTasks(runtime.tasks, false))![1]!;
+      return { command, checkout };
+    };
+    const platform = process.platform;
+    afterEach(() => { Object.defineProperty(process, "platform", { value: platform }); });
+
+    it.skipIf(platform === "win32").each(["it's", "a b", '"a"', "$(touch x)", "`touch x`", "a;b&c", "-dash"])("is read by a shell as the plain path of %j", async (name) => {
+      const { command, checkout } = await shown(`/p/${name}`);
+      const read = execSync(command.replace(/^git/u, "printf '%s\\n'"), { encoding: "utf8" });
+      expect(read.split("\n").slice(0, -1)).toEqual(["-C", `/p/${name}`, "worktree", "remove", "--force", checkout]);
+    });
+
+    it("never starts the path with a dash", async () => {
+      const { command, checkout } = await shown("-dash");
+      expect(command).toContain(path.join(checkout, "-dash"));
+    });
+
+    it.each(["a\nb", "a\u001b[2Jb", "a\u202eb"])("is not printed for %j", async (name) => {
+      expect((await shown(`/p/${name}`)).command).toBe("delete that folder");
+    });
+
+    it.each([["a b", true], ["it's", true], ["$(touch x)", false], ["`touch x`", false], ['"a"', false], ["%PATH%", false]])("on Windows %j is printed in double quotes: %s", async (name, safe) => {
+      const { runtime, checkout } = await finished(commitNew);
+      writeFileSync(path.join(checkout, ".git"), `gitdir: /p/${name}/.git/worktrees/bg-1\n`);
+      Object.defineProperty(process, "platform", { value: "win32" });
+      const tasks = formatBackgroundTasks(runtime.tasks, false);
+      expect(tasks).toContain(safe ? `(remove it: git -C "${path.resolve(`/p/${name}`)}" worktree remove --force ` : "(remove it: delete that folder)");
+    });
+  });
+
   it.each(work)("a cancel keeps a checkout with %s, and says why, where and how to remove it", async (_what, why, change, prepare) => {
     const { runtime, release, lane } = await coderLaneSummarizing(prepare);
     const checkout = lane.worktree!.path;

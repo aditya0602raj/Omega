@@ -1032,8 +1032,12 @@ function removeCheckoutCommand(checkout: string): string {
     // A removal that Windows stopped halfway leaves a folder that git no longer knows.
   }
   const project = /^gitdir: (.+)[\\/]worktrees[\\/][^\\/]+$/u.exec(link.trim())?.[1];
-  const quoted = (folder: string): string => /^[\w@%+=:,.\/-]+$/u.test(folder) ? folder : process.platform === "win32" ? `"${folder}"` : `'${folder.replaceAll("'", "'\\''")}'`;
-  return project === undefined ? "delete that folder" : `git -C ${quoted(path.resolve(checkout, project).replace(/[\\/]\.git$/u, ""))} worktree remove --force ${quoted(checkout)}`;
+  const folder = path.resolve(checkout, project ?? "").replace(/[\\/]\.git$/u, "");
+  const windows = process.platform === "win32";
+  // The lane can write that file: a path that no quotes make safe to paste is not printed.
+  if (project === undefined || /[\p{Cc}\p{Cf}]/u.test(folder) || (windows && /["$`%]/u.test(folder))) return "delete that folder";
+  const quoted = (name: string): string => /^[\w@%+=:,.\/-]+$/u.test(name) ? name : windows ? `"${name}"` : `'${name.replaceAll("'", "'\\''")}'`;
+  return `git -C ${quoted(folder)} worktree remove --force ${quoted(checkout)}`;
 }
 
 /**
