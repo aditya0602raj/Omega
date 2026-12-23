@@ -60,6 +60,11 @@ export interface ChatSessionRecordLookup {
   findBySessionId(sessionId: string): Promise<DurableRunRecord | undefined>;
 }
 
+/** Capability probe (used by session-controls): what the file of a record holds, where keys are masked. */
+export interface ChatSessionStoredRecord {
+  storedRecord(record: DurableRunRecord): DurableRunRecord;
+}
+
 export interface ChatSessionStoreV2Options {
   /** Receives one-line proof notices (migration, corrupt-index rebuild, quarantines). Default: stderr. */
   readonly notify?: (line: string) => void;
@@ -92,7 +97,7 @@ export function chatSessionIndexEntry(record: DurableRunRecord): ChatSessionInde
   };
 }
 
-export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup {
+export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionStoredRecord {
   private readonly legacyPath: string;
   private readonly root: string;
   private readonly recordsDir: string;
@@ -102,6 +107,8 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   private ready = false;
   /** Retain earlier values and include credentials resolved after this store opened. */
   private secretValues: Promise<string[]> | undefined;
+  /** The text written for each record this store returned from a write. */
+  private readonly writtenText = new WeakMap<DurableRunRecord, string>();
 
   constructor(storePath: string, options: ChatSessionStoreV2Options = {}) {
     this.legacyPath = path.resolve(storePath);
@@ -125,6 +132,15 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   async get(id: string): Promise<DurableRunRecord | undefined> {
     await this.ensureReady();
     return this.readRecordFile(chatSessionRecordFileName(id));
+  }
+
+  /**
+   * `record`, returned by a write of this store, as its file held it right after: the returned one still has the keys that
+   * are masked in the file. Reading the file again could show what another window wrote since. Any other record is itself.
+   */
+  storedRecord(record: DurableRunRecord): DurableRunRecord {
+    const text = this.writtenText.get(record);
+    return text === undefined ? record : (JSON.parse(text) as DurableRunRecord);
   }
 
   /** O(store) by contract (returns full records) — reads record files directly, never trusts the index. */
@@ -275,13 +291,13 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     const file = chatSessionRecordFileName(record.id);
     const targetPath = path.join(this.recordsDir, file);
     try {
-      await this.writeJsonAtomic(targetPath, record);
+      this.writtenText.set(record, await this.writeJsonAtomic(targetPath, record));
     } catch (error) {
       if (!isMissingFileError(error)) {
         throw error;
       }
       await this.ensureDirsLocked();
-      await this.writeJsonAtomic(targetPath, record);
+      this.writtenText.set(record, await this.writeJsonAtomic(targetPath, record));
     }
     const read = await this.readIndex();
     const index = read.ok ? read.index : await this.rebuildIndexLocked(read.reason);
@@ -398,8 +414,8 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     return index;
   }
 
-  /** Fix-pass write convention: 0600 tmp + rename, never a partial file at the final path. */
-  private async writeJsonAtomic(filePath: string, value: unknown): Promise<void> {
+  /** Fix-pass write convention: 0600 tmp + rename, never a partial file at the final path. Returns the written text. */
+  private async writeJsonAtomic(filePath: string, value: unknown): Promise<string> {
     const tmpPath = `${filePath}.${process.pid}.tmp`;
     // A key typed into a prompt or printed by a tool must not outlive the turn in a plaintext file: each string is
     // masked by shape and by the values of the keys this process holds (env and connect store).
@@ -414,6 +430,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     await writeFile(tmpPath, text, { encoding: "utf8", mode: 0o600 });
     await chmod(tmpPath, 0o600).catch(() => undefined);
     await rename(tmpPath, filePath);
+    return text;
   }
 }
 

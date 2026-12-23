@@ -89,11 +89,70 @@ describe("the save of a chat that starts again, while another window has it open
     expect(await restart({ ...a, id: fork.durableRunId! })).toEqual({ saved: true });
   });
 
+  it("keeps this window's turns when another window has saved over them", async () => {
+    const { a, b } = await two();
+    await answer(b, "afternoon", "done");
+    await answer(a, "evening", "yes"); // window a never saw the turn of b, and its save removes it
+    expect(await onDisk(b)).toEqual(["morning", "ok", "evening", "yes"]);
+    expect(await restart(b)).toEqual({ saved: false, changedElsewhere: true });
+    expect(await onDisk(b)).toEqual(["morning", "ok", "evening", "yes"]);
+    const fork = await createForkedSession(b.store, agent, "chat-1", "p1", b.history, "");
+    expect(await restart({ ...b, id: fork.durableRunId! })).toEqual({ saved: true });
+    expect(await onDisk({ ...b, id: fork.durableRunId! })).toEqual([
+      "morning",
+      "ok",
+      "afternoon",
+      "done",
+    ]);
+  });
+
+  it("keeps them too when the two windows took turns, and the window that saved last restarts as usual", async () => {
+    const { a, b } = await two();
+    for (const n of [1, 2, 3]) {
+      await answer(b, `b${n}`, "yes");
+      await answer(a, `a${n}`, "yes");
+    }
+    expect(await restart(b)).toEqual({ saved: false, changedElsewhere: true });
+    expect(await restart(a)).toEqual({ saved: true });
+  });
+
+  it("keeps the full chat when the other window has folded it into a summary", async () => {
+    const { a, b } = await two();
+    b.history.splice(0, 2, ...turns("a summary", "ok"));
+    await persistTranscript(b.store, b.id, b.history);
+    expect(await restart(a)).toEqual({ saved: false, changedElsewhere: true });
+  });
+
   it("saves what is not saved yet when no other window changed the chat", async () => {
     const { a, b } = await two();
     a.history.push(...turns("more", "yes"));
     await persistSessionTitle(b.store, b.id, "a new title"); // changes the record, not the chat
     expect(await restart(a)).toEqual({ saved: true });
     expect(await onDisk(a)).toEqual(["morning", "ok", "more", "yes"]);
+  });
+
+  // The record holds these masked. The window still shows them as they were typed.
+  const key = "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5";
+  const pem = (kind: string): string => `-----${kind} PRIVATE KEY-----`;
+  it.each([
+    ["a database address", "DATABASE_URL=postgres://app:hunter22@db.local:5432/app"],
+    ["a Bearer header", `curl -H 'Authorization: Bearer ${key}'`],
+    ["a GitHub key", `clone with ghp_${key}`],
+    ["an AWS key", `AKIA${"ABCDEFGH12345678"} is denied`],
+    ["a JWT", `eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.${key}`],
+    ["a private key", `${pem("BEGIN")}\n${key}\n${pem("END")}`],
+  ])("does not take its own chat for another window's when it holds %s", async (_name, text) => {
+    const { a, b } = await two();
+    await answer(a, text, "noted");
+    expect(await onDisk(a)).not.toContain(text);
+    expect(await restart(a)).toEqual({ saved: true });
+    a.history.push(...turns("a turn that was not saved", "yes"));
+    expect(await restart(a)).toEqual({ saved: true });
+    expect(await onDisk(a)).toContain("a turn that was not saved");
+    // The other window goes on from the masked text, and saves it again.
+    const late = await openWindow(roots.at(-1)!);
+    await answer(late, "from the other window", "ok");
+    expect(await restart(a)).toEqual({ saved: true, changedElsewhere: true });
+    expect(await restart(b)).toEqual({ saved: true, changedElsewhere: true });
   });
 });
