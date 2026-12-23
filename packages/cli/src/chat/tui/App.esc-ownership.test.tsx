@@ -195,6 +195,18 @@ describe("Ctrl-C and other keys in one read", () => {
     expect(draft()).toBe(left);
     expect(controller.submitted).toEqual([]);
   });
+
+  it.each([
+    ["x\u007fabc\u0003def", "def"],
+    ["abc\u0003def\u0003ghi", "ghi"],
+    ["abc\u007f\u007f\u007fabc\u0003", ""],
+  ])("clears a draft typed in the same read, also when the box was empty before (%j)", async (read, left) => {
+    const { controller, stdin, draft } = await open("");
+    stdin.write(read);
+    await settle();
+    expect(draft()).toBe(left);
+    expect(controller.submitted).toEqual([]);
+  });
 });
 
 describe("busy Esc — the Composer's Esc never also stops the turn", () => {
