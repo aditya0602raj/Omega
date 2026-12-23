@@ -744,6 +744,19 @@ async function authStatus(
       status: claudeStatus
     })
   );
+  const home = env.HOME?.trim() || env.USERPROFILE?.trim();
+  const detectedUnused = detectReusableLogins({
+    ...(home ? { home } : {}),
+    ...(env.CODEX_HOME?.trim() ? { codexHome: env.CODEX_HOME.trim() } : {}),
+    ...(env.CLAUDE_CONFIG_DIR?.trim() ? { claudeConfigDir: env.CLAUDE_CONFIG_DIR.trim() } : {}),
+    env
+  }).filter((vendor) => {
+    const mapped = vendor === "codex" ? "openai" : vendor === "claude-code" ? "anthropic" : "github-copilot";
+    return config.credentials[mapped] === undefined;
+  });
+  if (detectedUnused.length > 0) {
+    writeOut(io, `  found, not used yet: ${detectedUnused.map(reusableLoginLabel).join(", ")}\n`);
+  }
   return 0;
 }
 

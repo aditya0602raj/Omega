@@ -3,7 +3,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { authCommand } from "../auth-command.js";
+import { providersCommand } from "../providers/providers-command.js";
 import { setupCommand } from "../setup-command.js";
+import { runFastAuthStatus } from "../startup-fast-path.js";
 import { OmegaConnectStore } from "./store.js";
 
 describe("omega setup and omega login found-on-this-computer sign-in prompt (TTY only)", () => {
@@ -63,6 +65,30 @@ describe("omega setup and omega login found-on-this-computer sign-in prompt (TTY
       });
       expect(out.join("")).toContain("Found on this computer: ChatGPT (Codex) sign-in. Enter uses it.");
       expect(typeof code).toBe("number");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("omega auth status and omega provider list report found, not used yet for a local Codex sign-in (keeping --json unchanged)", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-status-found-"));
+    try {
+      const codexDir = path.join(home, ".codex");
+      mkdirSync(codexDir, { recursive: true });
+      writeFileSync(path.join(codexDir, "auth.json"), JSON.stringify({ tokens: { access_token: "codex-tok-1234567890" } }), "utf8");
+      const env: NodeJS.ProcessEnv = { HOME: home, USERPROFILE: home, CODEX_HOME: codexDir, PATH: "" };
+
+      const fastOut: string[] = [];
+      expect(runFastAuthStatus([], { stdout: { write: (s: string) => (fastOut.push(s), true) }, stderr: { write: () => true }, env, homeDir: home })).toBe(0);
+      expect(fastOut.join("")).toContain("found, not used yet: ChatGPT (Codex)");
+
+      const fastJson: string[] = [];
+      expect(runFastAuthStatus(["--json"], { stdout: { write: (s: string) => (fastJson.push(s), true) }, stderr: { write: () => true }, env, homeDir: home })).toBe(0);
+      expect(fastJson.join("")).not.toContain("found, not used yet");
+
+      const provOut: string[] = [];
+      expect(await providersCommand(["list"], { env, stdout: { write: (s: string) => (provOut.push(s), true) }, stderr: { write: () => true } })).toBe(0);
+      expect(provOut.join("")).toContain("found, not used yet: ChatGPT (Codex)");
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
