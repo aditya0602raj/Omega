@@ -143,4 +143,18 @@ describe("which models a rule of the admin's model policy is about", () => {
     }
     expect(allowed("allowlist", "openai:*", "openai:gpt-5", "openai-chatgpt")).toBe(true);
   });
+
+  it("permits a Claude Code model typed with its provider under a rule for that name, as in 1.9.0", () => {
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    for (const picked of ["claude-code/sonnet", `claude-code/${full}`]) {
+      for (const rule of ["claude-code/*", picked, "claude-*", "*"]) {
+        expect(allowed("allowlist", rule, picked, "claude-code"), `${rule}, ${picked}`).toBe(true);
+        const models = { allowlist: [rule], denylist: [full] };
+        expect(checkManagedModelPolicy({ models }, picked, "claude-code").allowed, picked).toBe(
+          false,
+        );
+      }
+      expect(allowed("allowlist", "claude-code/opus", picked, "claude-code")).toBe(false);
+    }
+  });
 });
