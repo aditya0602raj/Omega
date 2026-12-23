@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { LocalSandbox, type ToolApprovalRequest } from "@omega/core";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWebApprovalHandler } from "../web-approval-gate.js";
 import { inspectBeforeApproval, makeChatApproveTool, quickShellEscalation } from "./approval-gate.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
@@ -11,6 +11,9 @@ import { handleQuickShell } from "./input-workflow.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import { chatShellConfined } from "./shell-confinement-posture.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
+
+// The test setup answers for this module; here the sandbox does.
+vi.mock("./shell-confinement-posture.js", async () => await vi.importActual("./shell-confinement-posture.js"));
 
 let root: string;
 let sandbox: LocalSandbox;
