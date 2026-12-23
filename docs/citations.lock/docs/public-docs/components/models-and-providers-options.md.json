@@ -45,7 +45,7 @@
       "packages/core/src/models.ts:1500-1503": [{ "text": "providerId: this.id,", "sha": "cd0d5c9c0bf1" }],
       "packages/core/src/models.ts:1502-1517": [{ "text": "}", "sha": "30aac4cad6f0" }, { "text": "}", "sha": "30aac4cad6f0" }],
       "packages/core/src/models.ts:1582-1597": [{ "text": "const routing = Object.hasOwn(this.options, \"openRouter\") ? ownField(this.options, \"openRouter\") : undefined;", "sha": "1e0eebbf8403" }],
-      "packages/core/src/models.ts:1610-1732": [{ "text": "private chatBody(postUrl: string, request: ModelRequest, stream = false, names?: ToolWireNameMaps): JsonObject {", "sha": "edef562f37e7" }],
+      "packages/core/src/models.ts:1610-1732": [{ "text": "private chatBody(postUrl: string, request: ModelRequest, stream = false, names?: ToolWireNameMaps): JsonObject {", "sha": "93734db456e8" }],
       "packages/core/src/models.ts:1620": [{ "text": "// passes request.tools === undefined; omit the tools field entirely rather than mapping over undefined", "sha": "90ded3a1015e" }, { "text": "// passes request.tools === undefined; omit the tools field entirely rather than mapping over undefined", "sha": "90ded3a1015e" }],
       "packages/core/src/models.ts:1630-1631": [{ "text": "if (request.toolChoice === \"required\" && !hasTools) {", "sha": "d69fd9efaf30" }],
       "packages/core/src/models.ts:1698": [{ "text": "...(webSearchOptions !== undefined ? { web_search_options: webSearchOptions } : {}),", "sha": "914fc6f90e06" }, { "text": "...(webSearchOptions !== undefined ? { web_search_options: webSearchOptions } : {}),", "sha": "914fc6f90e06" }],

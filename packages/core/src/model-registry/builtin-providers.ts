@@ -469,7 +469,7 @@ const NATIVE_ENDPOINTS: readonly EndpointDescriptor[] = [
     transport: "responses",
     baseUrl: "https://api.openai.com/v1",
     authMethods: ["api-key"],
-    defaultModel: "gpt-4o",
+    defaultModel: OPENAI_DEFAULT_MODELS.standard,
     modelEnv: "OMEGA_OPENAI_MODEL"
   },
   {
@@ -579,3 +579,6 @@ export const BUILTIN_API_KEY_ENV: Readonly<Record<string, string>> = Object.free
     ...COMPATIBLE_VENDORS.map((vendor) => [vendor.id, vendor.apiKeyEnv] as const)
   ])
 );
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { OPENAI_DEFAULT_MODELS } from "./openai-default-models.js";

@@ -16,12 +16,14 @@
 //   (bump none) skips cleanly, and a planned version enables npm, ghcr, pypi-client and github-release.
 //   The tag v<version> is the version's reservation (publish.yml reserve-tag creates it before any
 //   publish job), so a version that is already tagged refuses until the release is recorded.
-// - On either path: a version whose major is above MAX_MAJOR refuses (Omega stays on 1.x).
+// - On either path: a version whose major is above MAX_MAJOR refuses (Omega stays on 1.x), and so does a release
+//   that picks a model its vendor ended or ends within 60 days (scripts/release/default-models.mjs).
 // Writes outputs to GITHUB_OUTPUT. Exit 0 pass (or clean skip); 1 refused; 2 usage/unreadable policy.
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkDefaultModels, releaseRefusals } from "../../release/default-models.mjs";
 import { planRelease } from "../../version-policy/release-plan.mjs";
 import { loadPublishPolicy, parseFlags } from "./lib.mjs";
 
@@ -221,6 +223,7 @@ function main() {
   }
 
   const reasons = refusals({ version, registries, env: process.env, policy, tagCommit: tagCommitIn(process.cwd()), notesLinks, planProblems });
+  reasons.push(...releaseRefusals(checkDefaultModels(process.cwd())));
   if (reasons.length > 0) {
     for (const reason of reasons) console.error(`publish guard: refused: ${reason}`);
     process.exit(1);

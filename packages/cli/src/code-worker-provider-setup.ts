@@ -3,7 +3,7 @@ import {
   ChatCompletionsCompatibleProvider,
   StructuredResponsesProvider,
   EchoModelProvider, LONG_HORIZON_MODEL_IDLE_TIMEOUT_MS, codexResponsesTransportFlags,
-  openAiApiSupportsOriginalImageDetail,
+  openAiApiSupportsOriginalImageDetail, OPENAI_DEFAULT_MODELS,
   type ModelProvider,
   type ModelRequest
 } from "@omega/core";
@@ -107,7 +107,7 @@ export async function codeWorkerProviderFromArgs(
     throw new Error("Terminal-Bench release mode prohibits --llm-call-timeout-ms; its provider deadline is disabled by the validated gate.");
   }
   const providerFlag = codeWorkerKnownProvider(args); // an unknown or missing name never runs as OpenAI
-  const selectedModel = valueAfter(args, "--model") ?? env.OMEGA_CODE_WORKER_MODEL ?? env.OPENAI_MODEL ?? "gpt-4o-mini";
+  const selectedModel = valueAfter(args, "--model") ?? env.OMEGA_CODE_WORKER_MODEL ?? env.OPENAI_MODEL ?? OPENAI_DEFAULT_MODELS.small;
   const openAiAuthMode = valueAfter(args, "--auth-mode") ?? env.OMEGA_CODE_WORKER_AUTH_MODE ?? "apiKey";
   const reasoningEffort = valueAfter(args, "--reasoning-effort") ?? env.OMEGA_CODE_WORKER_REASONING_EFFORT;
   if (releasePolicy.releaseGate) {

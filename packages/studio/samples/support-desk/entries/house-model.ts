@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import {
-  createProviderFromModel, resolveVertexCredentialsPath, VERTEX_CREDENTIAL_ENV_KEYS,
+  createProviderFromModel, OPENAI_DEFAULT_MODELS, resolveVertexCredentialsPath, VERTEX_CREDENTIAL_ENV_KEYS,
   type ModelProvider, type ModelRequest, type ModelResponse, type ModelStreamEvent
 } from "@omega/core";
 
@@ -20,11 +20,11 @@ export const HOUSE_MODEL = "vertex:gemini-3.5-flash";
 
 /** Standard vendor models automatically selected when no Vertex credentials are configured. */
 export const SAMPLE_VENDOR_MODELS = [
-  { provider: "anthropic", model: "anthropic:claude-sonnet-4-5", envKeys: ["ANTHROPIC_API_KEY"] },
-  { provider: "openai", model: "openai:gpt-4o-mini", envKeys: ["OPENAI_API_KEY"] },
+  { provider: "anthropic", model: "anthropic:claude-sonnet-5-5", envKeys: ["ANTHROPIC_API_KEY"] },
+  { provider: "openai", model: `openai:${OPENAI_DEFAULT_MODELS.small}`, envKeys: ["OPENAI_API_KEY"] },
   { provider: "google", model: "google:gemini-3.5-flash-lite", envKeys: ["GEMINI_API_KEY", "GOOGLE_API_KEY"] },
   { provider: "openrouter", model: "openrouter:openai/gpt-4o-mini", envKeys: ["OPENROUTER_API_KEY"] },
-  { provider: "futureagi", model: "openai:gpt-4o-mini", envKeys: ["AGENTCC_API_KEY", "FUTUREAGI_API_KEY", "OMEGA_API_KEY"] }
+  { provider: "futureagi", model: `openai:${OPENAI_DEFAULT_MODELS.small}`, envKeys: ["AGENTCC_API_KEY", "FUTUREAGI_API_KEY", "OMEGA_API_KEY"] }
 ] as const;
 
 /** Provider ids accepted by `houseModel()` in addition to Vertex (read by Studio's model-need check). */
