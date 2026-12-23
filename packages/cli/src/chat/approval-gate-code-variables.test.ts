@@ -20,7 +20,7 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-const call = (toolName: string, args: Record<string, unknown>): ToolApprovalRequest =>
+const call = (toolName: string, args: ToolApprovalRequest["arguments"]): ToolApprovalRequest =>
   asBuiltInCall({
     id: "approval",
     callId: "call",
