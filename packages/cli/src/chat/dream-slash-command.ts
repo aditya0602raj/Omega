@@ -6,7 +6,7 @@ import {
 } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatCommandIo } from "./types.js";
-import { writeOut } from "./utils.js"; import { memoryFileRefusal } from "../memory-file-problem.js"; import { dreamState, NO_UNDO_LINE, WITHOUT_UNDO_FLAG, withoutUndoAdvice } from "../memory-dream-usage.js";
+import { writeOut } from "./utils.js"; import { memoryFileRefusal } from "../memory-file-problem.js"; import { dreamState, leftAsTheyAre, NO_UNDO_LINE, WITHOUT_UNDO_FLAG, withoutUndoAdvice } from "../memory-dream-usage.js";
 
 export interface DreamSlashCommandInput {
   readonly memory: MemoryStore;
@@ -132,9 +132,10 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
         if (inlineJson) {
           writeOut(input.io, `${JSON.stringify(result, null, 2)}\n`);
         } else {
+          const left = leftAsTheyAre(result.skippedRecordIds);
           writeOut(
             input.io,
-            `Rolled back dream ${result.dreamId} (restored ${result.restoredRecordCount} records, byte-exact=${result.byteExact}).\n`
+            `Rolled back dream ${result.dreamId} (restored ${result.restoredRecordCount} records, byte-exact=${result.byteExact}).\n${left !== undefined ? `${left}\n` : ""}`
           );
         }
         return;

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, readlink, rm, rmdir } from "node:fs/promises";
+import { mkdir, readFile, readlink, rm, rmdir, stat } from "node:fs/promises";
 import { hostname, uptime } from "node:os";
 import { ownField } from "../internal/own-fields.js";
 
@@ -36,6 +36,64 @@ export async function dreamLockHost(): Promise<DreamLockHost | undefined> {
   }
 }
 
+/** Whether the process id in `held` was given here, by this machine since its last start. */
+async function madeHere(held: object): Promise<boolean> {
+  const here = await dreamLockHost();
+  if (here === undefined || ownField(held, "host") !== here.host) return false;
+  if (here.bootedAt === undefined) return true;
+  const bootedAt: unknown = ownField(held, "bootedAt");
+  return (
+    typeof bootedAt === "number" && Math.abs(bootedAt - here.bootedAt) <= BOOT_TOLERANCE_SECONDS
+  );
+}
+
+export interface DreamLockHolder {
+  readonly dreamId?: string;
+  /** Whether its process is there. A lock of another machine, an old one and one with the id of this process, which would know, do not say so. */
+  readonly runs: boolean;
+  /** When the lock is old and gives way, if it is not renewed until then. */
+  readonly until: string;
+}
+
+/** Who holds `lockFile`, or `undefined` when nobody does. A lock is renewed while its dream runs, so an old one is of a dream that was stopped. */
+export async function dreamLockHolder(
+  lockFile: string,
+  lockTtlMs: number,
+): Promise<DreamLockHolder | undefined> {
+  let held: unknown;
+  let written: number;
+  try {
+    written = (await stat(lockFile)).mtimeMs;
+    held = JSON.parse(await readFile(lockFile, "utf8"));
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) return undefined;
+    written ??= Date.now();
+  }
+  const lock = held !== null && typeof held === "object" ? held : {};
+  const acquiredAt: unknown = ownField(lock, "acquiredAt");
+  const parsed = typeof acquiredAt === "string" ? Date.parse(acquiredAt) : Number.NaN;
+  const acquired = Number.isFinite(parsed) ? parsed : written;
+  const pid: unknown = ownField(lock, "pid");
+  const dreamId: unknown = ownField(lock, "dreamId");
+  const young = Date.now() - Math.min(acquired, written) <= lockTtlMs;
+  const here = ownField(lock, "host") === undefined || (await madeHere(lock)); // a lock of an earlier release does not say where
+  return {
+    ...(typeof dreamId === "string" ? { dreamId } : {}),
+    runs: young && here && typeof pid === "number" && pid !== process.pid && isThere(pid),
+    until: new Date(acquired + lockTtlMs).toISOString(),
+  };
+}
+
+function isThere(pid: number): boolean {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+  }
+}
+
 /** Whether the process that wrote `lock` is certainly gone. An id that is in use, also by a later process, is not: that lock is waited for. */
 async function holderIsGone(lock: string): Promise<boolean> {
   let held: unknown;
@@ -44,26 +102,15 @@ async function holderIsGone(lock: string): Promise<boolean> {
   } catch {
     return false;
   }
-  if (held === null || typeof held !== "object") return false;
-  const here = await dreamLockHost();
-  if (here === undefined || ownField(held, "host") !== here.host) return false;
-  if (here.bootedAt !== undefined) {
-    const bootedAt: unknown = ownField(held, "bootedAt");
-    if (
-      typeof bootedAt !== "number" ||
-      !(Math.abs(bootedAt - here.bootedAt) <= BOOT_TOLERANCE_SECONDS)
-    )
-      return false;
-  }
+  if (held === null || typeof held !== "object" || !(await madeHere(held))) return false;
   const pid: unknown = ownField(held, "pid");
-  if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid)
-    return false;
-  try {
-    process.kill(pid, 0);
-    return false;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ESRCH";
-  }
+  return (
+    typeof pid === "number" &&
+    Number.isSafeInteger(pid) &&
+    pid > 0 &&
+    pid !== process.pid &&
+    !isThere(pid)
+  );
 }
 
 /**

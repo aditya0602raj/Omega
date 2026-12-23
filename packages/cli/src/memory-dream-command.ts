@@ -8,7 +8,7 @@ import {
   type MemoryScope
 } from "@omega/core";
 import {
-  dreamState, NO_UNDO_LINE, WITHOUT_UNDO_FLAG, withoutUndoAdvice, MEMORY_DREAM_HISTORY_USAGE,
+  dreamState, leftAsTheyAre, NO_UNDO_LINE, WITHOUT_UNDO_FLAG, withoutUndoAdvice, MEMORY_DREAM_HISTORY_USAGE,
   MEMORY_DREAM_ROLLBACK_USAGE,
   MEMORY_DREAM_RUN_USAGE,
   MEMORY_DREAM_SCHEDULE_USAGE,
@@ -97,11 +97,13 @@ function formatHistorySummary(items: readonly DreamReceipt[]): string {
 }
 
 function formatRollbackSummary(res: DreamRollbackResult): string {
+  const left = leftAsTheyAre(res.skippedRecordIds);
   return [
     `Rolled back dream cycle ${res.dreamId}`,
     `  Restored records: ${res.restoredRecordCount}`,
     `  Byte-exact:       ${res.byteExact ? "yes" : "no"}`,
-    `  State SHA-256:    ${res.actualStateSha256}`
+    `  State SHA-256:    ${res.actualStateSha256}`,
+    ...(left !== undefined ? [`  ${left}`] : [])
   ].join("\n") + "\n";
 }
 

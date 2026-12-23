@@ -12,12 +12,12 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { mkdir, open, readdir, readFile, rm, stat } from "node:fs/promises";
 import { resolveStorePath } from "../memory-file-durability.js";
-import { writeFileAtomically, writeFileExclusively } from "../memory-file-lock.js"; import { dreamLockHost, removeLockOfGoneProcess } from "./dream-lock-owner.js"; import { DreamChanges, dreamUndoTooLarge, dropDreamChanges, eraseFromDreamChanges, openDreamChanges, readDreamChanges, undoOfDreamChanges, type DreamChangesFiles, type DreamChangesHeader } from "./dream-changes.js";
+import { writeFileAtomically, writeFileExclusively } from "../memory-file-lock.js"; import { dreamLockHost, dreamLockHolder, removeLockOfGoneProcess } from "./dream-lock-owner.js"; import { askingStore, DreamChanges, dreamUndoTooLarge, dropDreamChanges, eraseFromDreamChanges, openDreamChanges, readDreamChanges, undoChangesSomething, undoOfDreamChanges, type DreamChange, type DreamChangesFiles, type DreamChangesHeader } from "./dream-changes.js";
 import path from "node:path";
 import { createId, nowIso } from "../internal/id.js";
 import { ownField } from "../internal/own-fields.js";
 import type { MemoryEventLog } from "../event-log/index.js";
-import { evictDecayedMemories } from "../memory-decay-eviction.js";
+import { evictDecayedMemories, MEMORY_DECAY_EVICTION_REASON } from "../memory-decay-eviction.js";
 import { demoteMemoryEchoCandidates, memoryTurnRole } from "../memory-echo-demotion.js";
 import { purgeExpired } from "../memory-expired-purge.js";
 import {
@@ -50,7 +50,7 @@ import {
   type MemoryStore,
   type MemoryVersionSnapshot
 } from "../stores/memory.js";
-import { createMemoryRecord, memorySnapshotStateFingerprint } from "../stores/memory.js";
+import { createMemoryRecord, FileMemoryStore, InMemoryMemoryStore, memorySnapshotStateFingerprint } from "../stores/memory.js";
 import { MemorySnapshotRestoreConflictError } from "../stores/memory-store-guards.js";
 import { memoryErasedDigestBacking, memoryStoreDataKey } from "../stores/memory-audit-digests.js";
 import { MemoryFileKeyError } from "../stores/memory-file-encryption.js";
@@ -176,7 +176,7 @@ async function acquireSingleFlightLock(
     }
   }
 
-  let lockFilePath: string | undefined;
+  let lockFilePath: string | undefined, held: ReturnType<typeof renewLock> | undefined;
   if (normalizedPath !== undefined) {
     lockFilePath = `${normalizedPath}.dream.lock`;
   } else if (stateDir !== undefined) {
@@ -193,8 +193,10 @@ async function acquireSingleFlightLock(
     });
     const acquired = await tryCreateLockFile(lockFilePath, payload, lockTtlMs, Date.parse(nowIsoValue));
     if (!acquired.ok) {
-      throw new DreamCycleLockedError(storeKey, acquired.holderDreamId);
+      const holder = await dreamLockHolder(lockFilePath, lockTtlMs);
+      throw new DreamCycleLockedError(storeKey, acquired.holderDreamId, holder === undefined || holder.runs ? undefined : holder.until);
     }
+    held = renewLock(lockFilePath, payload, lockTtlMs);
   }
 
   activeStoreLocks.set(store, dreamId);
@@ -215,13 +217,7 @@ async function acquireSingleFlightLock(
       if (normalizedPath !== undefined && activePathLocks.get(normalizedPath) === dreamId) {
         activePathLocks.delete(normalizedPath);
       }
-      if (lockFilePath !== undefined) {
-        try {
-          await rm(lockFilePath, { force: true });
-        } catch {
-          // Best-effort cleanup if lockfile was already removed.
-        }
-      }
+      await held?.release();
     }
   };
 }
@@ -570,7 +566,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
       : undefined;
     const scrub = (erasedId: string): Promise<void> =>
       serializeReceiptFileWork(this.filePath, async () => {
-        await eraseFromDreamChanges(dreamChangesFiles(this)!, erasedId); const all = await this.readAll();
+        await eraseFromDreamChanges(dreamChangesFiles(this)!, new Set([erasedId])); const all = await this.readAll();
         if (all.length === 0) return;
         let changed = false;
         const updated: DreamReceipt[] = [];
@@ -742,6 +738,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
 
   /** Take the records a store is about to trim (`automaticRecordLimit`) out of the receipts and every undo file. No erase can name them later. */
   private async forgetTrimmed(ids: ReadonlySet<string>): Promise<void> {
+    await eraseFromDreamChanges(dreamChangesFiles(this)!, ids);
     for (const name of await undoFileNames(this.undoDir)) {
       const dreamId = name.slice(0, -UNDO_FILE_SUFFIX.length);
       await forgetTrimmedInFile(this.undoFilePath(dreamId), ids, {
@@ -797,16 +794,14 @@ async function storeErasedIds(store: MemoryStore): Promise<ReadonlySet<string>> 
 }
 
 /** Per-id erasure counts exposed by shipped stores (or undefined on custom stores without count tracking). */
-const DREAM_PURGE_SCOPE_SYMBOL = Symbol.for("omega.memory.dreamPurgeScope");
+const DREAM_ERASED_IDS_SYMBOL = Symbol.for("omega.memory.dreamErasedIds");
 
-async function runInDreamPurgeScope<T>(store: MemoryStore, work: () => Promise<T>): Promise<T> {
-  let holder: object = store;
-  let runScoped = (holder as unknown as Record<symbol, unknown>)[DREAM_PURGE_SCOPE_SYMBOL];
-  if (typeof runScoped !== "function") {
-    holder = memoryErasedDigestBacking(store);
-    runScoped = (holder as unknown as Record<symbol, unknown>)[DREAM_PURGE_SCOPE_SYMBOL];
-  }
-  return typeof runScoped === "function" ? (runScoped as (fn: () => Promise<T>) => Promise<T>).call(holder, work) : work();
+/** The ids a dream erased and nobody has erased since, for a store that keeps them apart. */
+async function storeDreamErasedIds(store: MemoryStore): Promise<ReadonlySet<string> | undefined> {
+  const holder = memoryErasedDigestBacking(store);
+  const ids = (holder as unknown as Record<symbol, unknown>)[DREAM_ERASED_IDS_SYMBOL];
+  const found = typeof ids === "function" ? await (ids as () => unknown).call(holder) : undefined;
+  return found instanceof Set ? (found as ReadonlySet<string>) : undefined;
 }
 
 async function storeErasureCounts(store: MemoryStore): Promise<ReadonlyMap<string, number> | undefined> {
@@ -1709,12 +1704,13 @@ export class DreamingEngine {
       const actor = { agentId: options.actorId ?? "omega-memory-dreaming" };
 
       // Capture pre-dream full snapshot for exact metrics & 1-click rollback.
-      const beforeAllRecords = await this.listAllRecords(options.scope);
+      const wholeStoreRecords = await this.listAllRecords(undefined);
+      const beforeAllRecords = options.scope === undefined ? wholeStoreRecords : await this.listAllRecords(options.scope);
       const beforeRecordCount = beforeAllRecords.length;
       const beforeTokenEstimate = beforeAllRecords.reduce((sum, r) => sum + recordTokenEstimate(r), 0);
-      const priorStateSha256 = computeRecordsStateSha256(await this.listAllRecords(undefined));
+      const priorStateSha256 = computeRecordsStateSha256(wholeStoreRecords);
 
-      const priorRecordsFull = dryRun ? [] : (await this.listAllRecords(undefined)).map((r) => structuredClone(r));
+      const priorRecordsFull = dryRun ? [] : wholeStoreRecords.map((r) => structuredClone(r));
       const captureFullBundle = !dryRun && priorRecordsFull.length <= MAX_FULL_BUNDLE_RECORDS;
       let priorBundle: MemorySnapshotBundle | undefined;
       let priorFileSha256: string | undefined;
@@ -1736,14 +1732,16 @@ export class DreamingEngine {
             label: `pre-dream:${dreamId}`,
             includeOperations: false
           });
+          // Somebody wrote while it was read: a copy of the whole store would then not be the store this dream has seen.
+          if (computeRecordsStateSha256(priorBundle.records) !== priorStateSha256) priorBundle = priorFileBytesBase64 = priorFileSha256 = undefined;
         }
       }
 
       const beforeById = new Map<string, MemoryRecord>(
-        dryRun ? [] : beforeAllRecords.map((r) => [r.id, structuredClone(r)])
+        dryRun ? [] : [...priorRecordsFull, ...beforeAllRecords].map((r) => [r.id, structuredClone(r)])
       );
       const beforeErasedIds = dryRun ? new Set<string>() : await storeErasedIds(this.store);
-      const changes = dryRun ? undefined : await beginDreamChanges(this, priorRecordsFull, {
+      const changes = dryRun ? undefined : await beginDreamChanges(this, [...beforeById.values()], {
         dreamId, startedAt, trigger: options.trigger ?? "manual", maxCostUsd, maxTokens, recordCount: beforeRecordCount, tokenEstimate: beforeTokenEstimate, priorStateSha256,
         priorErasedRecordIds: [...beforeErasedIds], ...(options.actorId !== undefined ? { actorId: options.actorId } : {}), ...(options.scope !== undefined ? { scope: options.scope } : {}),
         ...(storeFilePath !== undefined ? { storeFilePath: await resolveStorePath(storeFilePath) } : {})
@@ -1882,9 +1880,8 @@ export class DreamingEngine {
           let savedId: string;
           if (!dryRun) {
             try {
-              await changes?.start(); const saved = await this.store.put(newRecordInput, { actor });
+              const saved = await this.putOfDream(newRecordInput, actor, addedRecordIds, updatedRecordIds);
               savedId = saved.id;
-              addedRecordIds.push(saved.id);
               workingRecords.set(saved.id, structuredClone(saved));
             } catch {
               continue;
@@ -2161,21 +2158,23 @@ export class DreamingEngine {
               recordBContent: loser.content,
               flaggedAt: startedAt
             };
-            flaggedConflicts.push(flagInfo);
-
+            let flagged = false;
             for (const target of [winner, loser]) {
               const env = buildContestedEnvelope(target, decisionId);
               const nextMeta = withBitemporalEnvelope(target.metadata, env);
-              await this.persistRecordPatch(
+              if (await this.persistRecordPatch(
                 target,
                 { metadata: nextMeta },
                 env,
                 dryRun,
                 actor,
                 workingRecords,
-                updatedRecordIds
-              );
+                updatedRecordIds,
+                [winner.id, loser.id]
+              )) flagged = true;
             }
+            if (!flagged) continue;
+            flaggedConflicts.push(flagInfo);
             diff.push({
               action: "flagged",
               phase: 2,
@@ -2198,15 +2197,16 @@ export class DreamingEngine {
             flaggedAt: startedAt,
             dreamResolvedBy: dreamId
           };
-          await this.persistRecordPatch(
+          if (!(await this.persistRecordPatch(
             loser,
             { metadata: loserNextMeta },
             supersededEnvelope,
             dryRun,
             actor,
             workingRecords,
-            updatedRecordIds
-          );
+            updatedRecordIds,
+            [winner.id]
+          ))) continue;
 
           const existingSupersedes = memorySupersedesIds(winner);
           const nextSupersedes = [...new Set([...existingSupersedes, loser.id])];
@@ -2288,7 +2288,7 @@ export class DreamingEngine {
             const newImportance = Number(Math.max(0.05, previousImportance - echoDemotionDelta).toFixed(4));
 
             if (newImportance < previousImportance) {
-              await this.persistRecordPatch(
+              if (!(await this.persistRecordPatch(
                 current,
                 {
                   importance: newImportance,
@@ -2303,7 +2303,7 @@ export class DreamingEngine {
                 actor,
                 workingRecords,
                 updatedRecordIds
-              );
+              ))) continue;
               demotedEchoes.push({
                 recordId: current.id,
                 echoOfId,
@@ -2336,7 +2336,7 @@ export class DreamingEngine {
               break;
             }
             const beforeImportance = current.importance;
-            await this.persistRecordPatch(
+            if (!(await this.persistRecordPatch(
               current,
               {
                 importance: rw.proposedImportance,
@@ -2351,7 +2351,7 @@ export class DreamingEngine {
               actor,
               workingRecords,
               updatedRecordIds
-            );
+            ))) continue;
             reweightedRecords += 1;
             diff.push({
               action: "reweighted",
@@ -2484,7 +2484,8 @@ export class DreamingEngine {
                 "dream_les",
                 lessonCounter++,
                 workingRecords,
-                addedRecordIds
+                addedRecordIds,
+                updatedRecordIds
               );
             } catch {
               savedId = undefined;
@@ -2564,6 +2565,22 @@ export class DreamingEngine {
               if (!processedConflictPairs.has(pairKey)) {
                 processedConflictPairs.add(pairKey);
                 const decisionId = idFactory("dream_conflict", flaggedConflicts.length);
+                let flagged = false;
+                for (const target of [finding.newer, finding.older]) {
+                  const env = buildContestedEnvelope(target, decisionId);
+                  const nextMeta = withBitemporalEnvelope(target.metadata, env);
+                  if (await this.persistRecordPatch(
+                    target,
+                    { metadata: nextMeta },
+                    env,
+                    dryRun,
+                    actor,
+                    workingRecords,
+                    updatedRecordIds,
+                    [finding.newer.id, finding.older.id]
+                  )) flagged = true;
+                }
+                if (!flagged) continue;
                 flaggedConflicts.push({
                   decisionId,
                   recordAId: finding.newer.id,
@@ -2574,19 +2591,6 @@ export class DreamingEngine {
                   recordBContent: finding.older.content,
                   flaggedAt: startedAt
                 });
-                for (const target of [finding.newer, finding.older]) {
-                  const env = buildContestedEnvelope(target, decisionId);
-                  const nextMeta = withBitemporalEnvelope(target.metadata, env);
-                  await this.persistRecordPatch(
-                    target,
-                    { metadata: nextMeta },
-                    env,
-                    dryRun,
-                    actor,
-                    workingRecords,
-                    updatedRecordIds
-                  );
-                }
                 diff.push({
                   action: "flagged",
                   phase: 3,
@@ -2692,7 +2696,8 @@ export class DreamingEngine {
               "dream_les",
               lessonCounter++,
               workingRecords,
-              addedRecordIds
+              addedRecordIds,
+              updatedRecordIds
             );
           } catch {
             continue;
@@ -2770,16 +2775,16 @@ export class DreamingEngine {
         });
 
         const cappedEvictions = eligibleEvictions.slice(0, options.maxEvictions ?? 200);
-        if (!dryRun && cappedEvictions.length > 0) { await changes?.before("tombstone", cappedEvictions);
+        if (!dryRun && cappedEvictions.length > 0) {
           // If no candidates were filtered out, delegate directly to evictDecayedMemories;
           // otherwise tombstone only the source-protected eligible set through the store's tombstone API.
           if (cappedEvictions.length === decayDry.candidates.length && options.scope === undefined) {
-            const evictRes = await evictDecayedMemories(this.store, {
+            const evictRes = await this.writeOfDream((store) => evictDecayedMemories(store, {
               dryRun: false,
               now: () => startedAt,
               ...(options.decayConfig !== undefined ? { config: options.decayConfig } : {}),
               limit: options.maxEvictions ?? 200
-            });
+            }));
             for (const id of evictRes.evicted) {
               const rec = workingRecords.get(id);
               tombstonedRecordIds.push(id);
@@ -2800,12 +2805,12 @@ export class DreamingEngine {
             }
           } else {
             for (const id of cappedEvictions) {
-              const made = await this.store.tombstone(id, {
-                reason: "decay-eviction",
+              const made = await this.writeOfDream(async (store) => supportsMemoryTombstones(store) ? await store.tombstone(id, {
+                reason: MEMORY_DECAY_EVICTION_REASON,
                 allTenants: true,
                 actor,
                 now: () => startedAt
-              });
+              }) : undefined);
               if (made !== undefined) {
                 const rec = workingRecords.get(id);
                 tombstonedRecordIds.push(id);
@@ -2848,14 +2853,16 @@ export class DreamingEngine {
       }
 
       // 4b: Expired operational lesson purge (REAL purgeExpired organ)
-      const expiring = (apply: boolean) => purgeExpired(this.store, { apply, now: () => startedMs, limit: options.maxPurges ?? 200 });
-      const expiredIds = changes === undefined ? [] : (await expiring(false)).candidates.map((candidate) => candidate.id); await changes?.before("purge", expiredIds);
-      const purge = () => runInDreamPurgeScope(this.store, () => expiring(!dryRun)); const expiredRes = await (changes === undefined ? purge() : changes.whilePurging(expiredIds, purge));
+      const expiring = (store: MemoryStore) => purgeExpired(store, { apply: !dryRun, now: () => startedMs, limit: options.maxPurges ?? 200 });
+      const expiredRes = await (dryRun ? expiring(this.store) : this.writeOfDream(expiring));
       if (!dryRun) {
         const deletedCount = expiredRes.deleted;
         expiredPurged = deletedCount;
         const missingSet = new Set(expiredRes.missing);
-        const failedSet = new Set(expiredRes.failures.map((f) => f.id));
+        const held = new Set(expiredRes.failures.length === 0 ? [] : (await this.listAllRecords(undefined)).map((r) => r.id));
+        const marked = expiredRes.failures.length === 0 ? undefined : await storeDreamErasedIds(this.store), noted = changes?.changes();
+        // A purge that failed after it had removed the record is a purge. One that failed before is not, also when somebody else has removed the record since.
+        const failedSet = new Set(expiredRes.failures.map((f) => f.id).filter((id) => held.has(id) || !(marked?.has(id) ?? noted?.get(id)?.gone === true)));
         for (const cand of expiredRes.candidates) {
           if (missingSet.has(cand.id) || failedSet.has(cand.id)) continue;
           const rec = workingRecords.get(cand.id);
@@ -2942,7 +2949,7 @@ export class DreamingEngine {
         for (const dup of ordered.slice(1)) {
           if (protectedSources.has(dup.id)) continue;
           if (!dryRun) {
-            await changes?.before("purge", [dup.id]); const removed = await this.store.delete(dup.id, { actor });
+            const removed = await this.writeOfDream((store) => store.delete(dup.id, { actor: { ...actor, metadata: { dreamId } } }), [keeper.id]);
             if (!removed) continue;
             purgedRecordIds.push(dup.id);
           }
@@ -3033,10 +3040,13 @@ export class DreamingEngine {
         const postDreamStateSha256 = computeRecordsStateSha256(postDreamRecords);
         const postById = new Map<string, MemoryRecord>(postDreamRecords.map((r) => [r.id, r]));
         const updatedRecordAfterSha256: Record<string, string> = {};
-        for (const id of updatedRecordIds) {
-          const afterRec = postById.get(id);
-          if (afterRec !== undefined) updatedRecordAfterSha256[id] = canonicalRecordSha256(afterRec);
+        // As the dream left them, not as they are by now: somebody may have changed one since.
+        for (const id of [...updatedRecordIds, ...tombstonedRecordIds, ...addedRecordIds]) {
+          const left = changes?.leftSha256(id);
+          if (left !== undefined) updatedRecordAfterSha256[id] = left;
         }
+        const stillErasedByDream = await storeDreamErasedIds(this.store);
+        if (stillErasedByDream !== undefined) erasedByDreamRecordIds.splice(0, erasedByDreamRecordIds.length, ...erasedByDreamRecordIds.filter((id) => stillErasedByDream.has(id)));
         let erasedByDreamCounts: Record<string, number> | undefined;
         const postDreamCounts = await storeErasureCounts(this.store);
         if (postDreamCounts !== undefined) {
@@ -3115,14 +3125,14 @@ export class DreamingEngine {
 
       // SC-006 — dry-run preview promises zero mutations: never persist a dry_run receipt to disk/store.
       if (!dryRun) {
-        await this.receiptStore.save(receipt);
+        await this.saveWithoutErased(receipt, new Set([...beforeErasedIds, ...erasedByDreamRecordIds]));
         await changes?.drop().catch(() => undefined); // the receipt has the undo now; what is left of the copies goes with the next dream
       }
       return receipt;
     } catch (error) {
       // A dream that fails, the save of its receipt included, takes back what it did. What cannot be taken back now is left for a rollback.
-      const back = await this.takeBack().catch(() => false);
-      throw !back && error instanceof DreamingError && error.code === "DREAM_UNDO_TOO_LARGE" ? dreamUndoTooLarge(dreamId) : error;
+      const back = await this.takeBack().catch(() => ({ done: false, kept: [] as readonly string[] }));
+      throw dreamFailure(error, dreamId, back, dreamChangesFiles(this.receiptStore) !== undefined);
     } finally {
       runningDreamChanges.delete(this); await lock.release();
     }
@@ -3212,27 +3222,7 @@ export class DreamingEngine {
         ) {
           useSelectiveUndo = true;
         } else {
-          const priorMap = new Map<string, MemoryRecord>(undo.priorBundle.records.map((r) => [r.id, r]));
-          const addedSet = new Set<string>(undo.addedRecordIds);
-          const updatedSet = new Set<string>(undo.updatedRecordIds);
-          for (const rec of currentRecords) {
-            if (addedSet.has(rec.id)) continue;
-            if (updatedSet.has(rec.id)) {
-              const expectedAfter = undo.updatedRecordAfterSha256 !== undefined && Object.hasOwn(undo.updatedRecordAfterSha256, rec.id)
-                ? undo.updatedRecordAfterSha256[rec.id]
-                : undefined;
-              if (expectedAfter !== undefined && canonicalRecordSha256(rec) !== expectedAfter) {
-                useSelectiveUndo = true;
-                break;
-              }
-              continue;
-            }
-            const preRec = priorMap.get(rec.id);
-            if (preRec === undefined || canonicalRecordSha256(rec) !== canonicalRecordSha256(preRec)) {
-              useSelectiveUndo = true;
-              break;
-            }
-          }
+          useSelectiveUndo = !asDreamLeftIt(undo, undo.priorBundle, { records: currentRecords });
         }
       }
 
@@ -3243,8 +3233,9 @@ export class DreamingEngine {
         const priorBundle = undo.priorBundle;
         const prepareUnparkedFingerprint = async (): Promise<string | undefined> => {
           if (supportsMemoryTombstones(snapshotStore) && undo.tombstonedRecordIds.length > 0) {
+            const parkedByOthers = await parkedSinceDream(snapshotStore, undo);
             for (const id of undo.tombstonedRecordIds) {
-              if ((await readErasedSinceDream()).has(id)) {
+              if (parkedByOthers.has(id) || (await readErasedSinceDream()).has(id)) {
                 return undefined;
               }
               const restoredRec = await snapshotStore.restore(id, { allTenants: true, actor: rollbackActor });
@@ -3257,33 +3248,7 @@ export class DreamingEngine {
             return undefined;
           }
           const currentSnapshot = await snapshotStore.exportSnapshot({ includeOperations: false });
-          const priorMap = new Map<string, MemoryRecord>(priorBundle.records.map((r) => [r.id, r]));
-          const addedSet = new Set<string>(undo.addedRecordIds);
-          const updatedSet = new Set<string>(undo.updatedRecordIds);
-          const tombstonedSet = new Set<string>(undo.tombstonedRecordIds);
-          for (const rec of currentSnapshot.records) {
-            if (addedSet.has(rec.id)) continue;
-            if (tombstonedSet.has(rec.id)) {
-              const unparkedSha = alreadyUnparked.get(rec.id);
-              if (unparkedSha !== undefined && canonicalRecordSha256(rec) !== unparkedSha) {
-                return undefined;
-              }
-              continue;
-            }
-            if (updatedSet.has(rec.id)) {
-              const expectedAfter = undo.updatedRecordAfterSha256 !== undefined && Object.hasOwn(undo.updatedRecordAfterSha256, rec.id)
-                ? undo.updatedRecordAfterSha256[rec.id]
-                : undefined;
-              if (expectedAfter !== undefined && canonicalRecordSha256(rec) !== expectedAfter) {
-                return undefined;
-              }
-              continue;
-            }
-            const preRec = priorMap.get(rec.id);
-            if (preRec === undefined || canonicalRecordSha256(rec) !== canonicalRecordSha256(preRec)) {
-              return undefined;
-            }
-          }
+          if (!asDreamLeftIt(undo, priorBundle, currentSnapshot, alreadyUnparked)) return undefined;
           return memorySnapshotStateFingerprint(currentSnapshot);
         };
 
@@ -3471,9 +3436,11 @@ export class DreamingEngine {
 
     // Step 1: Un-park records tombstoned during Phase 4 (skipping any that were erased after the dream),
     // then restore their exact pre-dream fields inside Step 2.
+    const leftSha256 = (id: string): string | undefined => undo.updatedRecordAfterSha256 === undefined ? undefined : ownField(undo.updatedRecordAfterSha256, id);
     if (supportsMemoryTombstones(this.store) && undo.tombstonedRecordIds.length > 0) {
+      const parkedByOthers = await parkedSinceDream(this.store, undo);
       for (const id of undo.tombstonedRecordIds) {
-        if (erasedSinceDream.has(id)) {
+        if (erasedSinceDream.has(id) || parkedByOthers.has(id)) {
           skipped.push(id);
           continue;
         }
@@ -3487,10 +3454,11 @@ export class DreamingEngine {
           const restored = await this.store.restore(id, { allTenants: true, actor });
           if (restored === undefined) { // not parked: a rollback that was stopped may have brought it back already
             const live = (await this.listAllRecords(undefined)).find((record) => record.id === id), before = priorById.get(id);
-            if (live !== undefined && live.content === before?.content) restoreUpdated.push({ id, before, afterSha256: canonicalRecordSha256(live) }); else skipped.push(id);
+            const sha256 = live === undefined ? undefined : canonicalRecordSha256(live);
+            if (before !== undefined && sha256 !== undefined && (sha256 === leftSha256(id) || sha256 === canonicalRecordSha256(before))) restoreUpdated.push({ id, before, afterSha256: sha256 }); else skipped.push(id);
           } else {
             const before = priorById.get(id);
-            if (before !== undefined) restoreUpdated.push({ id, before });
+            if (before !== undefined) restoreUpdated.push({ id, before, afterSha256: canonicalRecordSha256(restored) });
           }
         } catch {
           skipped.push(id);
@@ -3532,15 +3500,23 @@ export class DreamingEngine {
       restorePurged.push(before);
     }
 
+    const madeByDream = new Map(undo.addedRecordIds.length === 0 ? [] : (await this.listAllRecords(undefined)).filter((r) => addedSet.has(r.id)).map((r) => [r.id, canonicalRecordSha256(r)]));
+    const deleteIds = undo.addedRecordIds.filter((id) => {
+      const left = leftSha256(id), kept = left !== undefined && madeByDream.has(id) && madeByDream.get(id) !== left; // somebody has changed it since: it is theirs now
+      if (kept) skipped.push(id);
+      return !kept;
+    });
     const applyLocked = (this.store as unknown as Record<symbol, unknown>)[MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL];
     if (typeof applyLocked === "function") {
       const res = await (applyLocked as (patch: {
         readonly deleteIds: readonly string[];
+        readonly deleteAfterSha256: Readonly<Record<string, string>>;
         readonly restoreUpdated: typeof restoreUpdated;
         readonly restorePurged: readonly MemoryRecord[];
         readonly actor: { readonly agentId: string };
       }) => Promise<{ readonly skippedRecordIds: readonly string[] }>).call(this.store, {
-        deleteIds: undo.addedRecordIds,
+        deleteIds,
+        deleteAfterSha256: undo.updatedRecordAfterSha256 ?? {},
         restoreUpdated,
         restorePurged,
         actor
@@ -3548,7 +3524,7 @@ export class DreamingEngine {
       for (const id of res.skippedRecordIds) skipped.push(id);
     } else {
       // Fallback for custom MemoryStore implementations: selective per-record undo only (never wipe unrelated records).
-      for (const id of undo.addedRecordIds) {
+      for (const id of deleteIds) {
         try { await this.store.delete(id); } catch { skipped.push(id); }
       }
       const current = await this.listAllRecords(undefined);
@@ -3598,19 +3574,61 @@ export class DreamingEngine {
   }
 
   /** Undo what the dream that runs now has changed, when it cannot go on. */
-  private async takeBack(): Promise<boolean> {
+  private async takeBack(): Promise<{ readonly done: boolean; readonly kept: readonly string[] }> {
     const changes = runningDreamChanges.get(this);
-    if (changes === undefined || !changes.changed) return true;
-    const undo = await undoOfDream(this.store, changes.header, changes.changes(), () => this.listAllRecords(undefined));
+    if (changes === undefined || !changes.changed) {
+      await changes?.drop();
+      return { done: true, kept: [] };
+    }
+    const left = () => undoOfDream(this.store, changes.header, changes.changes(), () => this.listAllRecords(undefined));
+    const undo = await left();
+    let kept: readonly string[] = [];
     if (undo !== undefined) {
       const priorErased = new Set(undo.priorErasedRecordIds), erasedByDream = new Set(undo.erasedByDreamRecordIds);
       const erasedSinceDream = new Set([...await storeErasedIds(this.store)].filter((id) => !priorErased.has(id) && !erasedByDream.has(id)));
-      const { skippedRecordIds } = await this.applySelectiveUndo(undo, { agentId: changes.header.actorId ?? "omega-memory-dreaming-rollback" }, { erasedSinceDream, priorErased, erasedByDream });
-      if (skippedRecordIds.length > 0) return false;
+      kept = (await this.applySelectiveUndo(undo, { agentId: changes.header.actorId ?? "omega-memory-dreaming-rollback" }, { erasedSinceDream, priorErased, erasedByDream })).skippedRecordIds;
+      const more = await left();
+      if (more !== undefined && undoChangesSomething(more)) return { done: false, kept };
     }
     await changes.drop();
-    return true;
+    return { done: true, kept };
   }
+
+  /** Run one write of the dream; `needed`: records that have to be as the dream saw them for it. */
+  private async writeOfDream<T>(work: (store: MemoryStore) => Promise<T>, needed?: readonly string[]): Promise<T> {
+    const changes = runningDreamChanges.get(this)!;
+    const inner = memoryErasedDigestBacking(this.store);
+    const store = inner instanceof FileMemoryStore || inner instanceof InMemoryMemoryStore ? this.store : askingStore(this.store, changes);
+    return changes.write(() => work(store), needed);
+  }
+
+  private async putOfDream(
+    input: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">,
+    actor: { readonly agentId: string },
+    addedRecordIds: string[],
+    updatedRecordIds: Set<string>
+  ): Promise<MemoryRecord> {
+    const from: unknown = input.metadata === undefined ? undefined : ownField(input.metadata, CONSOLIDATED_FROM_KEY);
+    const saved = await this.writeOfDream((store) => store.put(input, { actor }), Array.isArray(from) ? from.filter((id): id is string => typeof id === "string") : []);
+    const changes = runningDreamChanges.get(this)!;
+    if (changes.added(saved.id)) addedRecordIds.push(saved.id);
+    else if (changes.leftSha256(saved.id) !== undefined) updatedRecordIds.add(saved.id); // the store put it into a record it already had
+    return saved;
+  }
+
+  /**
+   * Save the receipt without anything of the records that somebody erased while the dream ran. An erase takes a record out of the receipts there are;
+   * one that lands before this receipt is there does not find it, so the list is read again after the save.
+   */
+  private async saveWithoutErased(receipt: DreamReceipt, known: ReadonlySet<string>): Promise<void> {
+    const erased = async (): Promise<readonly string[]> => [...await storeErasedIds(this.store)].filter((id) => !known.has(id));
+    const before = await erased();
+    await this.receiptStore.save(before.reduce(scrubReceiptForErasedId, receipt));
+    const scrub = (this.receiptStore as unknown as Record<symbol, unknown>)[SCRUB_RECEIPT_STORE_SYMBOL];
+    if (typeof scrub !== "function") return;
+    for (const id of await erased()) if (!before.includes(id)) await (scrub as (id: string) => Promise<void>)(id);
+  }
+
   private async listAllRecords(scope?: MemoryScope): Promise<MemoryRecord[]> {
     try {
       return await this.store.list(scope, { allTenants: true });
@@ -3627,11 +3645,11 @@ export class DreamingEngine {
     prefix: string,
     index: number,
     workingRecords: Map<string, MemoryRecord>,
-    addedRecordIds: string[]
+    addedRecordIds: string[],
+    updatedRecordIds: Set<string>
   ): Promise<string> {
     if (!dryRun) {
-      await runningDreamChanges.get(this)?.start(); const saved = await this.store.put(input, { actor });
-      addedRecordIds.push(saved.id);
+      const saved = await this.putOfDream(input, actor, addedRecordIds, updatedRecordIds);
       workingRecords.set(saved.id, structuredClone(saved));
       return saved.id;
     }
@@ -3641,6 +3659,7 @@ export class DreamingEngine {
     return previewId;
   }
 
+  /** `false`: the store refused, because the record or one of `needed` is no longer as the dream saw it. The dream then leaves it alone. */
   private async persistRecordPatch(
     record: MemoryRecord,
     patch: { readonly importance?: number; readonly metadata?: JsonObject; readonly tags?: readonly string[] },
@@ -3648,8 +3667,9 @@ export class DreamingEngine {
     dryRun: boolean,
     actor: { readonly agentId: string },
     workingRecords: Map<string, MemoryRecord>,
-    updatedRecordIds: Set<string>
-  ): Promise<void> {
+    updatedRecordIds: Set<string>,
+    needed?: readonly string[]
+  ): Promise<boolean> {
     const nextRecord: MemoryRecord = {
       ...record,
       ...(patch.importance !== undefined ? { importance: patch.importance } : {}),
@@ -3657,15 +3677,22 @@ export class DreamingEngine {
       ...(patch.metadata !== undefined ? { metadata: patch.metadata } : {})
     };
     workingRecords.set(record.id, nextRecord);
-    if (dryRun) return;
-
-    updatedRecordIds.add(record.id); const changes = runningDreamChanges.get(this); await changes?.before("update", [record.id]);
-    let left: MemoryRecord | undefined;
-    if (supportsUpdate(this.store)) left = await this.store.update(record.id, patch, { actor });
-    if (temporalEnvelope !== undefined && supportsApplyTemporalEnvelope(this.store)) {
-      left = (await this.store.applyTemporalEnvelope(record.id, temporalEnvelope, { actor })) ?? left;
+    if (dryRun) return true;
+    let left: MemoryRecord | undefined, wrote = false;
+    if (supportsUpdate(this.store)) {
+      wrote = true;
+      left = await this.writeOfDream(async (store) => supportsUpdate(store) ? await store.update(record.id, patch, { actor }) : undefined, needed);
     }
-    if (left?.id === record.id) await changes?.after(record.id, canonicalRecordSha256(left));
+    if (temporalEnvelope !== undefined && supportsApplyTemporalEnvelope(this.store) && (!wrote || left !== undefined)) {
+      wrote = true;
+      left = (await this.writeOfDream(async (store) => supportsApplyTemporalEnvelope(store) ? await store.applyTemporalEnvelope(record.id, temporalEnvelope, { actor }) : undefined, left === undefined ? needed : undefined)) ?? left;
+    }
+    if (wrote && left === undefined) {
+      workingRecords.delete(record.id);
+      return false;
+    }
+    updatedRecordIds.add(record.id);
+    return true;
   }
 }
 
@@ -3745,9 +3772,9 @@ function dreamChangesFiles(receiptStore: DreamReceiptStore): DreamChangesFiles |
   if (!(receiptStore instanceof FileDreamReceiptStore)) return undefined;
   return {
     dir: receiptStore["undoDir"],
-    seal: async (plain) => {
+    sealer: async () => {
       const key = await receiptStore["sealKey"]();
-      return key === undefined ? plain : sealDreamReceipts(key, plain);
+      return (plain) => (key === undefined ? plain : sealDreamReceipts(key, plain));
     },
     unseal: async (raw, filePath) => {
       const parsed = JSON.parse(raw) as unknown;
@@ -3765,7 +3792,7 @@ async function beginDreamChanges(engine: DreamingEngine, prior: readonly MemoryR
       await dropDreamChanges(files, dreamId);
     }
   }
-  const changes = new DreamChanges(header, new Map(prior.map((record) => [record.id, record])), files, maxBytes);
+  const changes = new DreamChanges(header, prior, canonicalRecordSha256, files, maxBytes);
   runningDreamChanges.set(engine, changes);
   return changes;
 }
@@ -3775,26 +3802,96 @@ async function undoOfDream(
   changes: ReturnType<DreamChanges["changes"]>,
   records: () => Promise<readonly MemoryRecord[]>
 ): Promise<DreamUndoSnapshot | undefined> {
+  const erased = await storeErasedIds(store), marked = await storeDreamErasedIds(store);
+  const log = memoryErasedDigestBacking(store) as { listOperations?: (filter: { readonly kind: "record.delete" }) => Promise<readonly MemoryOperation[]> };
+  const removedInLog = new Map<string, boolean>();
+  if (marked !== undefined && [...changes.values()].some(({ kind }) => kind === "purge")) {
+    for (const { memoryId, metadata } of (await log.listOperations?.({ kind: "record.delete" })) ?? []) {
+      if (memoryId !== undefined) removedInLog.set(memoryId, metadata !== undefined && ownField(metadata, "dreamId") === header.dreamId);
+    }
+  }
   return undoOfDreamChanges(header, changes, {
     records: await records(),
-    erasedIds: await storeErasedIds(store),
     erasureCounts: await storeErasureCounts(store),
+    removedByDream: (id, { kind, gone }: DreamChange) =>
+      kind === "erase" ? (marked === undefined ? gone === true : marked.has(id)) : !erased.has(id) && (marked === undefined ? gone === true : removedInLog.get(id) === true),
     sha256: canonicalRecordSha256
   });
 }
+
 /** Whether the dream lock names `dreamId` and its process is there. */
 async function dreamRuns(engine: DreamingEngine, dreamId: string): Promise<boolean> {
   if (engine.activeDreamId() === dreamId) return true;
   const lockFile = engine.storeFilePath !== undefined ? `${engine.storeFilePath}.dream.lock` : engine.stateDir !== undefined ? path.join(engine.stateDir, "memory-dream.lock") : undefined;
-  if (lockFile === undefined) return false;
-  try {
-    const held = JSON.parse(await readFile(lockFile, "utf8")) as { readonly dreamId?: unknown; readonly pid?: unknown };
-    if (held.dreamId !== dreamId || typeof held.pid !== "number") return false;
-    process.kill(held.pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+  const holder = lockFile === undefined ? undefined : await dreamLockHolder(lockFile, DEFAULT_DREAM_LOCK_TTL_MS);
+  return holder?.dreamId === dreamId && holder.runs;
+}
+
+/** Keep a lock young for as long as its dream runs: an old lock is then always one of a dream that was stopped. */
+function renewLock(lockFile: string, payload: string, lockTtlMs: number): { release(): Promise<void> } {
+  const lock = JSON.parse(payload) as { readonly acquiredAt: string };
+  const acquired = Date.parse(lock.acquiredAt), start = Date.now();
+  let held = payload, released = false, renewed: Promise<unknown> = Promise.resolve();
+  const isHeld = async () => (await readFile(lockFile, "utf8")) === held;
+  const renew = async (): Promise<void> => {
+    if (released || !Number.isFinite(acquired) || !(await isHeld())) return;
+    const next = JSON.stringify({ ...lock, acquiredAt: new Date(acquired + Date.now() - start).toISOString() });
+    await writeFileAtomically(lockFile, next);
+    held = next;
+  };
+  const timer = setInterval(() => { renewed = renewed.then(renew).catch(() => undefined); }, Math.max(1_000, lockTtlMs / 5));
+  timer.unref();
+  return {
+    async release() {
+      released = true;
+      clearInterval(timer);
+      await renewed;
+      if (await isHeld().catch(() => false)) await rm(lockFile, { force: true }).catch(() => undefined); // not a lock that was taken over since
+    }
+  };
+}
+
+/** The error of a dream that failed, with what is left of the dream when not everything could be taken back. */
+function dreamFailure(error: unknown, dreamId: string, back: { readonly done: boolean; readonly kept: readonly string[] }, canBeRolledBack: boolean): unknown {
+  if (!back.done && error instanceof DreamingError && error.code === "DREAM_UNDO_TOO_LARGE") return dreamUndoTooLarge(dreamId);
+  if (!(error instanceof Error)) return error;
+  if (!back.done) error.message += canBeRolledBack ? ` Not everything dream "${dreamId}" had changed could be taken back; roll it back to finish that.` : " Not everything the dream had changed could be taken back.";
+  else if (back.kept.length > 0) error.message += ` The dream was taken back, except for what somebody else has changed since: ${back.kept.join(", ")}.`;
+  return error;
+}
+
+/** The records of `undo.tombstonedRecordIds` that were restored and set aside again since the dream: those are not the dream's to bring back. */
+async function parkedSinceDream(store: MemoryStore, undo: DreamUndoSnapshot): Promise<ReadonlySet<string>> {
+  if (!supportsMemoryTombstones(store)) return new Set();
+  const parked = new Map((await store.listTombstones({ allTenants: true })).map((entry) => [entry.id, entry]));
+  return new Set(undo.tombstonedRecordIds.filter((id) => {
+    const entry = parked.get(id);
+    return entry !== undefined && (entry.reason !== MEMORY_DECAY_EVICTION_REASON || entry.tombstonedAt !== undo.capturedAt);
+  }));
+}
+
+/**
+ * Whether the store is as the dream left it, so that a rollback may put the whole store of before the dream back. `unparked`: the records the dream had
+ * set aside, once they are back.
+ */
+function asDreamLeftIt(
+  undo: DreamUndoSnapshot,
+  prior: Pick<MemorySnapshotBundle, "records" | "blocks" | "links">,
+  now: { readonly records: readonly MemoryRecord[] } & Partial<Pick<MemorySnapshotBundle, "blocks" | "links">>,
+  unparked?: ReadonlyMap<string, string>
+): boolean {
+  const added = new Set(undo.addedRecordIds), updated = new Set(undo.updatedRecordIds), parked = new Set(undo.tombstonedRecordIds), purged = new Set(undo.purgedRecordIds);
+  const before = new Map(prior.records.map((record) => [record.id, record])), current = new Set(now.records.map((record) => record.id));
+  for (const record of now.records) {
+    const sha256 = canonicalRecordSha256(record), known = before.get(record.id);
+    if (sha256 === unparked?.get(record.id)) continue;
+    const left = undo.updatedRecordAfterSha256 === undefined ? undefined : ownField(undo.updatedRecordAfterSha256, record.id);
+    if ((added.has(record.id) || updated.has(record.id)) && (left === undefined || left === sha256)) continue;
+    if (added.has(record.id) || updated.has(record.id) || known === undefined || canonicalRecordSha256(known) !== sha256) return false;
   }
+  if (prior.records.some(({ id }) => !current.has(id) && !purged.has(id) && !(parked.has(id) && unparked === undefined))) return false;
+  const others = (held: { readonly blocks: readonly unknown[]; readonly links: readonly unknown[] }) => [...held.blocks, ...held.links].map((entry) => canonicalRecordSha256(entry as MemoryRecord)).sort().join();
+  return now.blocks === undefined || now.links === undefined || others({ blocks: now.blocks, links: now.links }) === others(prior);
 }
 /** The receipt of a dream that was stopped. It ran no phase to its end, so `phases` is empty: that is how a reader tells it from a finished one. */
 function interruptedReceipt(header: DreamChangesHeader, undo?: DreamUndoSnapshot): DreamReceipt {

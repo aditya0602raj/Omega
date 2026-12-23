@@ -155,6 +155,11 @@ describe("/dream", () => {
     const { said } = await lineChat(chat, ["/dream history"]);
     const id = /(dream_[\w-]+) \[interrupted\]/u.exec(said)?.[1];
     expect(id).toBeDefined();
+    for (const [name, value] of Object.entries(chat.root.env)) vi.stubEnv(name, value);
+    let listed = "";
+    const io = { stdout: { write: (text: string) => ((listed += text), true) } };
+    expect(await memoryDreamCommand(["history", "--store", chat.file], io)).toBe(0);
+    expect(listed).toContain(`${id}  [interrupted]`);
     expect((await lineChat(chat, [`/dream rollback ${id}`])).said).toContain("byte-exact=true");
     expect(await chat.contents()).toEqual(chat.before);
     expect(
@@ -165,6 +170,29 @@ describe("/dream", () => {
   }, 120_000);
 });
 
+it.each(["in a chat", "as a command"])(
+  "a rollback %s names what was changed since and stays",
+  async (where) => {
+    const chat = await project();
+    const id = dreamId((await lineChat(chat, ["/dream"])).said);
+    const store = createChatMemoryStore(chat.file, chat.env);
+    const records = await store.list(undefined, { allTenants: true });
+    const made = records.find((record) => !chat.before.join().includes(record.id))!.id;
+    await store.update(made, { content: "Deploys go to the west region" });
+    let said = "";
+    if (where === "in a chat") said = (await lineChat(chat, [`/dream rollback ${id}`])).said;
+    else {
+      for (const [name, value] of Object.entries(chat.root.env)) vi.stubEnv(name, value);
+      const io = { stdout: { write: (text: string) => ((said += text), true) } };
+      expect(await memoryDreamCommand(["rollback", id, "--store", chat.file], io)).toBe(0);
+    }
+    expect(said).toContain(`Left as they are: ${made}.`);
+    const after = await chat.contents();
+    expect(after.filter((record) => !record.includes(made))).toEqual(chat.before);
+    expect(after.join()).toContain("Deploys go to the west region");
+  },
+  120_000,
+);
 describe("a dream that changes more than one undo can hold", () => {
   const log = "a line of the build log\n".repeat(40_000);
   async function largeProject() {

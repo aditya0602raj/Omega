@@ -43,18 +43,22 @@ describe("a dream that changes more than one undo can hold", () => {
   it.each([
     ["a file", async (): Promise<MemoryStore> => open(await memoryFile())],
     ["memory", async (): Promise<MemoryStore> => new InMemoryMemoryStore()],
-  ])("stops when it has to be undoable and leaves a store in %s as it was", async (_name, made) => {
-    const store = await made();
-    await seed(store, 6);
-    const before = await contents(store);
-    const engine = new DreamingEngine({ store });
-    await expect(engine.runDreamCycle({ requireUndo: true })).rejects.toMatchObject({
-      code: "DREAM_UNDO_TOO_LARGE",
-      message: expect.stringContaining("The memories are as they were before it."),
-    });
-    expect(await contents(store)).toEqual(before);
-    expect(await engine.history()).toEqual([]);
-  }, 60_000);
+  ])(
+    "stops when it has to be undoable and leaves a store in %s as it was",
+    async (_name, made) => {
+      const store = await made();
+      await seed(store, 6);
+      const before = await contents(store);
+      const engine = new DreamingEngine({ store });
+      await expect(engine.runDreamCycle({ requireUndo: true })).rejects.toMatchObject({
+        code: "DREAM_UNDO_TOO_LARGE",
+        message: expect.stringContaining("The memories are as they were before it."),
+      });
+      expect(await contents(store)).toEqual(before);
+      expect(await engine.history()).toEqual([]);
+    },
+    60_000,
+  );
 
   it("leaves nothing of itself beside the file it was stopped in", async () => {
     const file = await memoryFile();

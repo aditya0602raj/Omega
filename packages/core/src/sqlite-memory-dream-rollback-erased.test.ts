@@ -421,3 +421,30 @@ describe("SqliteMemoryStore purge-then-erase-then-rollback and receipt scrubbing
     expect(await handle3.erasedIds()).toContain(expired.record.id);
   });
 });
+describe("a dream over a SqliteMemoryStore that fails", () => {
+  it.each(["erases", "removes"])("leaves away what somebody %s meanwhile, and takes the rest back", async (act) => {
+    const { store, openHandle } = await openSqliteFixture();
+    const other = await openHandle();
+    const put = async (content: string) =>
+      (await store.put({ scope: "workspace", workspaceId: "w", kind: "semantic", content, tags: ["ship"], importance: 0.5 })).id;
+    const ids = [await put("Ships on Tuesdays"), await put("Ships on Tuesdays"), await put("ships on tuesdays")];
+    const before = new Map((await store.list(undefined, { allTenants: true })).map((record) => [record.id, record]));
+    const remove = store.delete.bind(store);
+    let theirs: string | undefined;
+    store.delete = async (id, options) => {
+      const done = await remove(id, options);
+      if (theirs === undefined) {
+        theirs = ids.find((one) => one !== id)!;
+        await other.delete(theirs, act === "erases" ? { redactContent: true } : {});
+      }
+      return done;
+    };
+    const receiptStore = new InMemoryDreamReceiptStore();
+    receiptStore.save = () => Promise.reject(new Error("no receipt"));
+    await expect(new DreamingEngine({ store, receiptStore }).runDreamCycle({})).rejects.toThrow("no receipt");
+    const after = new Map((await other.list(undefined, { allTenants: true })).map((record) => [record.id, record]));
+    expect(after.has(theirs!)).toBe(false);
+    before.delete(theirs!);
+    expect(after).toEqual(before);
+  });
+});

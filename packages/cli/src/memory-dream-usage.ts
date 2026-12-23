@@ -14,6 +14,12 @@ export const MEMORY_DREAM_ROLLBACK_USAGE =
 export function dreamState(receipt: { readonly status: string; readonly phases: readonly unknown[] }): string {
   return receipt.status === "applied" && receipt.phases.length === 0 ? "interrupted" : receipt.status;
 }
+/** What a rollback says about memories it left alone, or `undefined` when there are none. */
+export function leftAsTheyAre(ids: readonly string[] | undefined): string | undefined {
+  if (ids === undefined || ids.length === 0) return undefined;
+  const named = ids.slice(0, 10).join(", ") + (ids.length > 10 ? ` and ${ids.length - 10} more` : "");
+  return `Left as they are: ${named}. They were changed or removed after the dream changed them.`;
+}
 /** Flag of a dream that may run without an undo. */
 export const WITHOUT_UNDO_FLAG = "--without-undo";
 /** What a finished dream that has no undo says. */
