@@ -20,6 +20,12 @@ export {
   type TelemetryStateFile,
 } from "./config.js";
 export {
+  installCrashHook,
+  isOwnStreamGone,
+  type CrashHookOptions,
+  type CrashHookStart,
+} from "./crash-hook.js";
+export {
   buildScrubbedCrashReport,
   scrubCrashText,
   type CrashScrubOptions,
@@ -73,4 +79,5 @@ export {
   type TelemetryClient,
   type TelemetryClientOptions,
 } from "./client.js";
+export { reportUnhandledRejection } from "./unhandled-rejection.js";
 export { telemetryCommand, type TelemetryCommandIo } from "./telemetry-command.js";

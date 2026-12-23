@@ -12040,39 +12040,10 @@ async function precheckCliWorkflowResumeAgents(
   return loadedAgents;
 }
 
-let telemetryProcessCrashHooksInstalled = false;
-
 function telemetrySurfaceForCommand(safeSubcommand: string): "worker" | "agent-server" | "cli" {
   if (safeSubcommand === "worker" || safeSubcommand === "workers" || safeSubcommand === "code-worker") return "worker";
   if (safeSubcommand === "serve" || safeSubcommand === "dev" || safeSubcommand === "studio") return "agent-server";
   return "cli";
-}
-
-function installTelemetryCrashHooks(
-  telemetryMod: typeof import("./telemetry/index.js"),
-  subcommand: string | undefined
-): void {
-  if (telemetryProcessCrashHooksInstalled) return;
-  telemetryProcessCrashHooksInstalled = true;
-  const safeSubcommand = telemetryMod.sanitizeCliSubcommand(subcommand);
-  const surface = telemetrySurfaceForCommand(safeSubcommand);
-  // Node 22 fires uncaughtExceptionMonitor for both uncaught exceptions and unhandled rejections
-  // (default --unhandled-rejections=throw) without altering Node's default non-zero crash exit.
-  process.on("uncaughtExceptionMonitor", (error, origin) => {
-    try {
-      const client = telemetryMod.getTelemetryClient({ env: process.env, version: cliVersion() });
-      client.captureCrash("cli_crash", error, {
-        subcommand: safeSubcommand,
-        surface,
-        signal: origin === "unhandledRejection" ? "unhandledRejection" : "uncaughtException"
-      });
-      // The crash is already on disk (captureCrash persists synchronously). This queues the rest and starts the
-      // flusher when the process lives long enough; otherwise the next command's exit sends it.
-      void client.flushDetached();
-    } catch {
-      // Never interfere with Node crash reporting.
-    }
-  });
 }
 
 async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promise<void> {
@@ -12080,12 +12051,16 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
   const command = args[0];
   const isJsonCli = args.includes("--json");
   const telemetryMod = await import("./telemetry/index.js");
+  // `"telemetry": false` counts in the project the command works in, here or behind --workspace.
+  const workspaceRoot = valueAfter(args, "--workspace") ?? args.find((arg) => arg.startsWith("--workspace="))?.slice("--workspace=".length);
   const telemetry = telemetryMod.getTelemetryClient({
     env: process.env,
     version: cliVersion(),
-    isTty: process.stdout.isTTY === true
+    isTty: process.stdout.isTTY === true,
+    ...(workspaceRoot !== undefined ? { workspaceRoot } : {})
   });
   if (
+    telemetry.isEnabled() &&
     process.stderr.isTTY === true &&
     !isJsonCli &&
     command !== "--version" &&
@@ -12098,11 +12073,11 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
       process.stderr.write(`${notice}\n`);
     }
   }
-  if (telemetry.isEnabled()) {
-    installTelemetryCrashHooks(telemetryMod, command);
-  }
   const safeSubcommand = telemetryMod.sanitizeCliSubcommand(command);
   const surface = telemetrySurfaceForCommand(safeSubcommand);
+  if (telemetry.isEnabled()) {
+    telemetryMod.installCrashHook({ subcommand: safeSubcommand, surface, start: "standard", version: cliVersion(), ...(workspaceRoot !== undefined ? { workspaceRoot } : {}), sender: () => telemetryMod });
+  }
   let threw = false;
   try {
     await fn();
@@ -12112,6 +12087,7 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
       telemetry.captureCrash("cli_crash", error, {
         subcommand: safeSubcommand,
         surface,
+        start: "standard",
         signal: "unhandledError"
       });
     }
