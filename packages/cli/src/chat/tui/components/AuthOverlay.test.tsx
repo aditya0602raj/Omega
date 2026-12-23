@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { AuthOverlay, authOverlayAction, AUTH_METHODS, OAUTH_PROVIDER_METHODS, orderAuthMethods, SubscriptionTermsCard, subscriptionTermsAction } from "./AuthOverlay.js";
 import { defaultTuiTheme } from "../theme.js";
+import { TYPING_PAUSE_MS } from "../typing-pause.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 
 describe("a typed line must not pick an auth method", () => {
@@ -45,6 +46,10 @@ describe("a typed line must not pick an auth method", () => {
   it("Esc still cancels, and control bytes are never treated as typing", () => {
     expect(authOverlayAction("", { escape: true }, 0, 4, AUTH_METHODS, true).kind).toBe("cancel");
     expect(authOverlayAction("\u0003", {}, 0, 4, AUTH_METHODS, true).kind).toBe("noop");
+  });
+
+  it.each(["3 bugs to fix", "1 2", "12", "3 ", "2fa"])("text that starts with a digit and arrives in one read is not a choice: %j", (text) => {
+    expect(authOverlayAction(text, {}, 0, 4, AUTH_METHODS, false)).toEqual({ kind: "stray", text });
   });
 
   it("navigation still works after typing (it re-arms the keys)", () => {
@@ -333,5 +338,96 @@ describe("SubscriptionTermsCard (X03: the terms are asked inside the TUI)", () =
     stdin.write("\u001b");
     await vi.waitFor(() => expect(onDecline).toHaveBeenCalledTimes(1));
     expect(onAccept).not.toHaveBeenCalled();
+  });
+});
+
+describe("a login menu that opened by itself", () => {
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const open = (props: { readonly openedItself?: boolean; readonly typedBefore?: boolean }) => {
+    const onChoose = vi.fn();
+    const onStrayInput = vi.fn();
+    const view = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} onStrayInput={onStrayInput} {...props} />);
+    return { ...view, onChoose, onStrayInput };
+  };
+
+  it("keeps a digit pressed for the screen before it as text, and lets that Enter go", async () => {
+    const menu = open({ openedItself: true });
+    menu.stdin.write("\r");
+    menu.stdin.write("3");
+    await vi.waitFor(() => expect(menu.onStrayInput).toHaveBeenCalledWith("3"));
+    await pause(CONSENT_SHORTCUT_ARM_MS + 50);
+    menu.stdin.write(" ");
+    menu.stdin.write("\r");
+    await vi.waitFor(() => expect(menu.lastFrame()).toContain("Enter did not choose"));
+    expect(menu.onChoose).not.toHaveBeenCalled();
+  });
+
+  it.each([["3", "browser-anthropic"], ["\r", "apikey"]])("takes %j once it has been on screen for a moment", async (key, method) => {
+    const menu = open({ openedItself: true });
+    await pause(CONSENT_SHORTCUT_ARM_MS + 200); // the clock starts when the first frame is drawn
+    menu.stdin.write(key);
+    await vi.waitFor(() => expect(menu.onChoose).toHaveBeenCalledWith(method, key === "\r" ? "" : key));
+  });
+
+  it("takes a digit at once when the person asked for it", async () => {
+    const menu = open({});
+    menu.stdin.write("3");
+    await vi.waitFor(() => expect(menu.onChoose).toHaveBeenCalledTimes(1));
+  });
+
+  it("does not take the rest of a message that was begun before it", async () => {
+    const menu = open({ openedItself: true, typedBefore: true });
+    expect(menu.lastFrame()).toContain("your typing is kept for your message");
+    await pause(CONSENT_SHORTCUT_ARM_MS + 50);
+    menu.stdin.write("3");
+    await vi.waitFor(() => expect(menu.onStrayInput).toHaveBeenCalledWith("3"));
+    menu.stdin.write("\r");
+    await vi.waitFor(() => expect(menu.lastFrame()).toContain("Enter did not choose"));
+    expect(menu.onChoose).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["letters", ["3", " ", "b", "u", "g", "s"], ["3", " ", "b", "u", "g", "s"]],
+    ["one read", ["3", " bugs"], ["3", " bugs"]],
+    ["a second digit", ["1", "2", " files"], ["1", "2", " files"]],
+  ])("a digit that begins a sentence chooses nothing and stays text: %s", async (_name, reads, text) => {
+    const menu = open({ openedItself: true });
+    await pause(CONSENT_SHORTCUT_ARM_MS + 200);
+    for (const read of reads) { menu.stdin.write(read); await pause(TYPING_PAUSE_MS / 2); }
+    menu.stdin.write("\r");
+    await pause(TYPING_PAUSE_MS + 100);
+    expect(menu.onChoose).not.toHaveBeenCalled();
+    expect(menu.onStrayInput.mock.calls.map(([part]) => part as string)).toEqual(text);
+    expect(menu.lastFrame()).toContain("Enter did not choose");
+  });
+
+  it("an Enter that text follows chooses nothing", async () => {
+    const menu = open({ openedItself: true });
+    await pause(CONSENT_SHORTCUT_ARM_MS + 200);
+    menu.stdin.write("\r");
+    await pause(TYPING_PAUSE_MS / 2);
+    menu.stdin.write("fix the tests");
+    await pause(TYPING_PAUSE_MS + 100);
+    expect(menu.onChoose).not.toHaveBeenCalled();
+    expect(menu.onStrayInput.mock.calls).toEqual([["fix the tests"]]);
+  });
+
+  it("the arrows say that the person chooses: Enter and a digit then act at once", async () => {
+    const menu = open({ openedItself: true });
+    await pause(CONSENT_SHORTCUT_ARM_MS + 200);
+    menu.stdin.write("\u001b[B");
+    menu.stdin.write("\r");
+    await vi.waitFor(() => expect(menu.lastFrame()).toContain("sign in with a subscription / OAuth"), { timeout: TYPING_PAUSE_MS / 2 });
+  });
+
+  it("keeps a digit that waits when the menu goes away", async () => {
+    const menu = open({ openedItself: true });
+    await pause(CONSENT_SHORTCUT_ARM_MS + 200);
+    menu.stdin.write("3");
+    await pause(50);
+    menu.unmount();
+    await pause(TYPING_PAUSE_MS + 100);
+    expect(menu.onChoose).not.toHaveBeenCalled();
+    expect(menu.onStrayInput.mock.calls).toEqual([["3"]]);
   });
 });

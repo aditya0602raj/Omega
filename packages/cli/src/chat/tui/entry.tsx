@@ -912,7 +912,7 @@ export async function prepareChatTuiLaunch(
       controller,
       initialStatus,
       theme: launchTheme,
-      onboarding,
+      onboarding, fromTerminal: true,
       // First run with nothing to talk to: the login menu opens by itself once trust is answered.
       ...(launchAutoOpensLoginMenu({ onboarding, args, env: io.env ?? process.env, savedRoute: config })
         ? { autoOpenLoginMenu: true }

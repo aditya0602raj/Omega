@@ -1,5 +1,6 @@
 import { Box, Text, useInput, type Key } from "ink";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useShownAt } from "../use-shown-at.js";
 import type { WithTheme } from "../types.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
 import { reusableLoginLabel } from "../../reusable-login.js";
@@ -18,8 +19,9 @@ import {
 import { CONNECT_OAUTH_PROVIDERS } from "../../../connect/providers.js";
 import type { ConnectVendor } from "../../../connect/store.js";
 import { truncateText } from "../../utils.js";
-import { consentShortcutsArmed } from "../consent-gesture.js";
-import { asConsentKey } from "../terminal-input-guard.js";
+import { CONSENT_SHORTCUT_ARM_MS, consentShortcutsArmed } from "../consent-gesture.js";
+import { asConsentKey, terminalQuietBefore } from "../terminal-input-guard.js";
+import { TYPING_PAUSE_MS } from "../typing-pause.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 
 // The menu and import guidance share a non-UI rule; retain the existing public import path.
@@ -144,8 +146,9 @@ export function authOverlayAction(
 ): AuthOverlayAction {
   if (key.escape || (key.ctrl === true && ch === "c")) { return { kind: "cancel" }; }
   if (key.ctrl === true || key.meta === true) { return { kind: "noop" }; }
-  const digit = Number.parseInt(ch, 10);
-  if (!typed && Number.isInteger(digit) && digit >= 1 && digit <= count) {
+  // One digit key, never the start of a longer read: "3 bugs to fix" typed ahead is text.
+  const digit = /^[1-9]$/.test(ch) ? Number(ch) : 0;
+  if (!typed && digit >= 1 && digit <= count) {
     const m = methods[digit - 1];
     if (m !== undefined) { return { kind: "choose", method: m.method }; }
   }
@@ -165,7 +168,8 @@ export function authOverlayAction(
 }
 
 export interface AuthOverlayProps extends WithTheme {
-  readonly onChoose: (method: AuthMethod) => void;
+  /** `digit`: the menu opened by itself, and this was pressed (empty for Enter). */
+  readonly onChoose: (method: AuthMethod, digit?: string) => void;
   readonly onCancel?: () => void;
   /**
    * The one-line offer for a login already saved on this machine (`reusableLoginOffer(...)`).
@@ -173,6 +177,15 @@ export interface AuthOverlayProps extends WithTheme {
   readonly reusableOffer?: string;
   /** Text typed here that the menu does not own — handed to the composer draft. */
   readonly onStrayInput?: (text: string) => void;
+  /**
+   * The menu opened without being asked for (first run, or a sign-in that ended), so the person may be typing a
+   * message. A digit or Enter chooses only when it stands alone: the menu was on screen for
+   * {@link CONSENT_SHORTCUT_ARM_MS}, and nothing was typed for {@link TYPING_PAUSE_MS} before it and after it. Any
+   * other digit is text, and any other Enter does nothing. An arrow key says that the person is choosing.
+   */
+  readonly openedItself?: boolean;
+  /** The message box already holds text, so the person may still be typing it: the menu opens as if it was typed here. */
+  readonly typedBefore?: boolean;
   /** Optional initial step (`"main"` default, or `"oauth-providers"` for tests / direct entry). */
   readonly initialStep?: "main" | "oauth-providers";
   /** Terminal width used to keep the bordered menu readable in narrow windows. */
@@ -186,23 +199,44 @@ export function AuthOverlay({
   onCancel,
   reusableOffer,
   onStrayInput,
+  openedItself = false,
+  typedBefore = false,
   initialStep = "main",
   columns
 }: AuthOverlayProps) {
   const [step, setStep] = useState<"main" | "oauth-providers">(initialStep);
   const [sel, setSel] = useState(0);
-  const [typed, setTypedState] = useState(false);
+  const [typed, setTypedState] = useState(typedBefore);
   const [refused, setRefused] = useState(false);
   // Read through refs: burst input can arrive before Ink commits the menu state change.
   const stepRef = useRef<"main" | "oauth-providers">(initialStep);
   const selRef = useRef(0);
-  const typedRef = useRef(false);
+  const typedRef = useRef(typedBefore);
+  const shownAtRef = useShownAt();
   const pastingRef = useRef(false);
   const handleKey = useRef<(ch: string, key: Key) => void>(() => undefined);
   const setTyped = (value: boolean): void => { typedRef.current = value; setTypedState(value); };
+  /** The person moved with the arrows after the menu was on screen. */
+  const navigatedRef = useRef(false);
+  /** A digit (`text`) or Enter that chooses when nothing follows it. */
+  const waitingRef = useRef<{ readonly timer: ReturnType<typeof setTimeout>; readonly text: string } | undefined>(undefined);
+  const strayRef = useRef(onStrayInput);
+  strayRef.current = onStrayInput;
+  /** Something came: the waiting key was the start of a text. */
+  const giveBackWaiting = (): boolean => {
+    const waiting = waitingRef.current;
+    if (waiting === undefined) { return false; }
+    clearTimeout(waiting.timer);
+    waitingRef.current = undefined;
+    if (waiting.text.length > 0) { strayRef.current?.(waiting.text); }
+    return true;
+  };
+  useEffect(() => () => { giveBackWaiting(); }, []);
   const methods = step === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
+  const act = useRef<(action: AuthOverlayAction, pressed?: string) => void>(() => undefined);
   useInput((ch, key) => { handleKey.current(ch, key); });
   handleKey.current = (ch, key) => {
+    if (giveBackWaiting()) { setTyped(true); }
     const marker = carriesPasteMarker(ch);
     const pastePayload = pastingRef.current || marker;
     if (marker && /\[200~/.test(ch)) { pastingRef.current = true; }
@@ -210,22 +244,47 @@ export function AuthOverlay({
     const activeStep = stepRef.current;
     const activeMethods = activeStep === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
     const pastedText = sanitizeStrayPromptText(ch);
-    const action = pastePayload
+    const pressed: AuthOverlayAction = pastePayload
       ? pastedText !== undefined
         ? { kind: "stray" as const, text: pastedText }
         : { kind: "noop" as const }
       : authOverlayAction(ch, key, selRef.current, activeMethods.length, activeMethods, typedRef.current);
+    const onScreen = Date.now() - shownAtRef.current >= CONSENT_SHORTCUT_ARM_MS;
+    if (pressed.kind === "choose" && openedItself && !navigatedRef.current && onScreen && terminalQuietBefore() >= TYPING_PAUSE_MS) {
+      const waiting = {
+        text: key.return ? "" : ch,
+        // On a busy machine the time can be over while the next key is still unread, so read once more first.
+        timer: setTimeout(() => {
+          setImmediate(() => {
+            if (waitingRef.current !== waiting) { return; }
+            waitingRef.current = undefined;
+            act.current(pressed, waiting.text);
+          });
+        }, TYPING_PAUSE_MS),
+      };
+      waitingRef.current = waiting;
+      return;
+    }
+    const early = openedItself && !(navigatedRef.current && onScreen);
+    if (pressed.kind === "move" && onScreen) { navigatedRef.current = true; }
+    if (pressed.kind === "stray") { navigatedRef.current = false; }
+    act.current(early && pressed.kind === "choose" ? key.return ? { kind: "noop" } : { kind: "stray", text: ch } : pressed);
+  };
+  act.current = (action, digit) => {
+    const activeStep = stepRef.current;
+    const activeMethods = activeStep === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
     if (action.kind === "choose") {
       if (action.method === "oauth") {
         stepRef.current = "oauth-providers";
         selRef.current = 0;
+        navigatedRef.current = false;
         setStep("oauth-providers");
         setSel(0);
         setTyped(false);
         setRefused(false);
         return;
       }
-      onChoose(action.method);
+      if (digit === undefined) { onChoose(action.method); } else { onChoose(action.method, digit); }
     } else if (action.kind === "move") {
       // Navigating is an unambiguous act of choosing, so it re-arms the digit and Enter keys.
       setTyped(false);

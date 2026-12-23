@@ -1,10 +1,12 @@
 import { Box, Text, useInput } from "ink";
 import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
-import { sanitizeStrayPromptText } from "../terminal-input.js";
+import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
 import { API_KEY_VENDOR_CHOICES } from "../../auth-actions.js";
 import { truncateText } from "../../utils.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
+import { terminalQuietBefore } from "../terminal-input-guard.js";
+import { TYPING_PAUSE_MS } from "../typing-pause.js";
 
 /**
  * Vendors that accept a pasted API key: every Connect vendor except the keyless local servers, with its
@@ -44,6 +46,8 @@ export type ApiKeyOverlayAction =
 
 /** Only visible ASCII (incl. the `-`, `_`, `.` API keys use); anything with a control/escape char is rejected. */
 const PRINTABLE_KEY_RUN = /^[\x21-\x7e]+$/;
+/** One read of this many characters without a space is a pasted key, also in a terminal that does not mark pastes. */
+const PASTED_KEY_LENGTH = 8;
 
 /**
  * The part of a raw chunk that can belong to a secret. The session runs in bracketed-paste mode and
@@ -88,6 +92,15 @@ export interface ApiKeyOverlayProps extends WithTheme {
   /** With `vendor`: the model the switch goes to once the key is saved (shown, so the user knows what Enter does). */
   readonly switchTo?: string;
   readonly columns?: number;
+  /**
+   * The field came from a menu that opened without being asked for, so what is typed may be a message. Enter saves
+   * only after nothing was typed for {@link TYPING_PAUSE_MS}. A typed text with a space in it, which no key has, is
+   * never saved: it goes to the message box ({@link onStrayInput}).
+   */
+  readonly openedItself?: boolean;
+  /** With `openedItself`: the digit that opened the field. It leads the message if what follows is one. */
+  readonly openedBy?: string;
+  readonly onStrayInput?: (text: string) => void;
 }
 
 /**
@@ -95,7 +108,7 @@ export interface ApiKeyOverlayProps extends WithTheme {
  * echoed to the screen/scrollback), Enter to store it. The key never appears in the transcript. With
  * `vendor`, the field is for that vendor alone.
  */
-export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, columns }: ApiKeyOverlayProps) {
+export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, columns, openedItself = false, openedBy = "", onStrayInput }: ApiKeyOverlayProps) {
   const vendors = API_KEY_OVERLAY_VENDORS;
   const lockedIndex = vendor !== undefined ? vendors.findIndex((v) => v.id === vendor) : -1;
   const locked = lockedIndex >= 0 ? vendors[lockedIndex] : undefined;
@@ -106,6 +119,12 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, col
   // re-attaches the handler only after a render commits, so an Enter right behind the last keystroke used to
   // meet the previous render's empty key and was dropped.
   const keyRef = useRef("");
+  const [earlyNotice, setEarlyNotice] = useState<string | undefined>(undefined);
+  /** Part of the key was pasted: marked as a paste, or one long piece without a space. It is never shown. */
+  const pastedRef = useRef(false);
+  /** What was typed, with the spaces that a key does not keep. */
+  const typedRef = useRef(openedBy);
+  const pastingRef = useRef(false);
   const vendorSelRef = useRef(Math.max(0, lockedIndex));
   const setKey = (next: string): void => {
     keyRef.current = next;
@@ -116,6 +135,27 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, col
 
   useInput((ch, k) => {
     const action = apiKeyOverlayAction(ch, k);
+    setEarlyNotice(undefined);
+    if (carriesPasteMarker(ch)) {
+      pastingRef.current = ch.includes("[200~");
+      pastedRef.current = true;
+    } else if (!k.ctrl && !k.meta && !k.return && !k.tab) {
+      if (pastingRef.current || (ch.length >= PASTED_KEY_LENGTH && !/\s/u.test(ch))) pastedRef.current = true;
+      else typedRef.current += sanitizeStrayPromptText(ch)?.replace(/[\r\n]/gu, "") ?? "";
+    }
+    const message = openedItself && onStrayInput !== undefined && !pastedRef.current && /\S\s+\S/u.test(typedRef.current);
+    if (message && action.kind === "cancel") onStrayInput(typedRef.current);
+    if (openedItself && action.kind === "submit" && (message || (keyRef.current.trim().length > 0 && terminalQuietBefore() < TYPING_PAUSE_MS))) {
+      if (message) {
+        onStrayInput(typedRef.current);
+        typedRef.current = "";
+        setKey("");
+      }
+      setEarlyNotice(message
+        ? "nothing was saved: that looked like a message, so it is in your message box (esc goes there)"
+        : "nothing is saved yet: press Enter again to save the key");
+      return;
+    }
     if (action.kind === "submit") {
       if (keyRef.current.trim().length > 0) {
         onSubmit((locked ?? vendors[vendorSelRef.current]!).id, keyRef.current.trim());
@@ -127,6 +167,7 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, col
     } else if (action.kind === "pickVendor") {
       if (action.index < vendors.length) { setVendorSel(action.index); }
     } else if (action.kind === "backspace") {
+      typedRef.current = typedRef.current.slice(0, -1);
       setKey(keyRef.current.slice(0, -1));
     } else if (action.kind === "append") {
       setKey(keyRef.current + action.ch);
@@ -170,6 +211,11 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, col
         <Text color={masked.length > 0 ? theme.text : theme.dim}>{masked.length > 0 ? masked : "(paste your key)"}</Text>
         <Text color={theme.accent}>{"▍"}</Text>
       </Box>
+      {earlyNotice !== undefined ? (
+        <Box marginTop={1}>
+          <Text color={theme.warn} wrap="wrap">{earlyNotice}</Text>
+        </Box>
+      ) : null}
       {emptyNotice ? (
         <Box marginTop={1}>
           <Text color={theme.warn}>{"paste or type an API key before pressing Enter (esc cancels)"}</Text>
