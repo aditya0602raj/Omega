@@ -125,6 +125,62 @@ export function mergeTranscript(
 }
 
 /**
+ * The rows on disk with the ones of `known` that are gone put back, each after the row it followed and never between a
+ * question and its answer. For a transcript that an older version wrote over: it knows only its own window's rows, and
+ * of a row only its message (`sameMessage` is the same for both forms), so the form with more fields stays. A
+ * transcript without any known row and without a summary was emptied (`/delete`): it gets nothing back.
+ */
+export function withRowsWrittenOver(
+  known: readonly string[],
+  disk: readonly string[],
+  row: {
+    readonly isUser: (row: string) => boolean;
+    readonly isSummary: (row: string) => boolean;
+    readonly sameMessage: (row: string) => string;
+  },
+): string[] {
+  const knownKeys = known.map(row.sameMessage);
+  const diskKeys = disk.map(row.sameMessage);
+  const moved = leftmost(knownKeys, diskKeys) ?? alignRows(knownKeys, diskKeys);
+  const result = [...disk];
+  // Rows the alignment left out although they are there: past its size limit, or in another order.
+  const there = new Map<string, number[]>();
+  const placed = new Set(moved);
+  diskKeys.forEach((key, index) => {
+    if (!placed.has(index)) there.set(key, [...(there.get(key) ?? []), index]);
+  });
+  const back = new Map<number, string[]>();
+  let found = false;
+  let after = 0;
+  let at: number | undefined;
+  known.forEach((text, index) => {
+    const place = moved[index] ?? there.get(knownKeys[index]!)?.shift();
+    if (place !== undefined) {
+      found = true;
+      if (fields(text) > fields(disk[place]!)) result[place] = text;
+      if (moved[index] === undefined) return;
+      after = place + 1;
+      at = undefined;
+      return;
+    }
+    if (at === undefined) {
+      at = after;
+      if (row.isUser(text)) while (at < disk.length && !row.isUser(disk[at]!)) at += 1;
+    }
+    back.set(at, [...(back.get(at) ?? []), text]);
+  });
+  if (!found && !disk.some(row.isSummary)) return result;
+  const rows: string[] = [];
+  for (let index = 0; index <= disk.length; index += 1) {
+    rows.push(...(back.get(index) ?? []));
+    if (index < disk.length) rows.push(result[index]!);
+  }
+  return rows;
+}
+
+const fields = (row: string): number => Object.keys(JSON.parse(row) as object).length;
+
+/**
  * Where the rows of `old` are in `next` when none is gone, each at the first place it can have: other windows add at the
  * end, so of two rows with the same text the first is the one known before. Undefined when a row is gone.
  */
