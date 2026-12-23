@@ -510,7 +510,7 @@ import { beginTaskPermissionMode, endTaskPermissionMode, type TaskPermissionMode
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import { pluginDirectoriesFromChatArgs } from "../../chat-command/launch-args.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
-import { checkManagedLoginPolicy, checkManagedModePolicy, checkManagedModelPolicy, inferActiveManagedLoginMethod, loadManagedSettings, managedModelRefusal, matchesPolicyPattern } from "../managed-settings.js";
+import { checkManagedLoginPolicy, checkManagedModePolicy, checkManagedModelPolicy, failedClosedRefusal, inferActiveManagedLoginMethod, loadManagedSettings, managedModelRefusal, matchesPolicyPattern } from "../managed-settings.js";
 import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
@@ -6217,7 +6217,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       option: opt,
       env: options.io.env ?? process.env,
     });
-    if (blockReason !== undefined) return { ok: false, reason: blockReason }; const earlyManaged = loadManagedSettings(options.io.env ?? process.env); if (earlyManaged.failClosed === true) return { ok: false, reason: "Model switching is blocked because managed settings failed closed." };
+    if (blockReason !== undefined) return { ok: false, reason: blockReason }; const earlyManaged = loadManagedSettings(options.io.env ?? process.env); if (earlyManaged.failClosed === true) return { ok: false, reason: failedClosedRefusal(earlyManaged, "Model switching") };
     // TUI-B06 (FR-02): a keyless local server binds with no key once it answers; it used to be refused here
     // as "not configured" although the picker said "no key needed".
     const local = await localServerPick(opt, modelId);
@@ -14941,7 +14941,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         return { ok: false, reason: overlayBackendUnavailable(vendor, options.io.env ?? process.env) ?? `unknown onboarding provider: ${vendor}` };
       }
       // TUI-B06 (FR-02): a keyless local server completes setup once it answers, on an installed model.
-      const earlyManaged = loadManagedSettings(options.io.env ?? process.env); if (earlyManaged.failClosed === true) return { ok: false, reason: "Provider setup is blocked because managed settings failed closed." }; const local = await localServerPick(opt, undefined);
+      const earlyManaged = loadManagedSettings(options.io.env ?? process.env); if (earlyManaged.failClosed === true) return { ok: false, reason: failedClosedRefusal(earlyManaged, "Provider setup") }; const local = await localServerPick(opt, undefined);
       if (local !== undefined && !local.ok) {
         return { ok: false, reason: local.reason };
       }
@@ -16496,7 +16496,7 @@ function managedCredentialRebindRefusal(
   if (modelRefusal !== undefined) return modelRefusal;
   const loaded = loadManagedSettings(env);
   if (loaded.failClosed === true) {
-    return `${action} is blocked because managed settings failed closed.`;
+    return failedClosedRefusal(loaded, action);
   }
   const method =
     rebind.loginMethod ?? inferActiveManagedLoginMethod({ backend: rebind.vendor, env });
