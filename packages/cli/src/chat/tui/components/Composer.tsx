@@ -1723,7 +1723,8 @@ export const Composer = memo(function Composer({
     const mentionOpen = !asTyped && !slashOpen && !slashArgOpen && (mentionUnread || (mentionMatches.length > 0
       && !((menuKey.return === true || key.tab === true) && Date.now() < mentionListTypeAheadUntil.current)));
     // A second or held Enter, typed before that late list could be seen, does not send what the first one kept.
-    if (!asTyped && !mentionOpen && mention !== undefined && mentionMatches.length > 0 && menuKey.return === true && keptDraft.current === value) {
+    if (!asTyped && !mentionOpen && mention !== undefined && mentionMatches.length > 0 && keptDraft.current === value
+      && menuKey.return === true && !key.shift && !key.meta) {
       sayDraftKept(mention.token);
       return;
     }
