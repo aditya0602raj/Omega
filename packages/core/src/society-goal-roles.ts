@@ -158,7 +158,7 @@ export function parseProposedRoles(text: string): SocietyRole[] {
     seen.add(key);
     roles.push({
       name,
-      description: description.length > MAX_ROLE_DESCRIPTION_CHARS ? `${description.slice(0, MAX_ROLE_DESCRIPTION_CHARS - 3)}...` : description,
+      description: description.length > MAX_ROLE_DESCRIPTION_CHARS ? `${textStart(description, MAX_ROLE_DESCRIPTION_CHARS - 3)}...` : description,
       required: r.required !== false,
     });
   }
@@ -307,3 +307,4 @@ export function withSpecialistRoles(
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";
+import { textStart } from "./society-text-cut.js";

@@ -259,7 +259,7 @@ function initialTeamCharters(input: {
       `Parent success conditions:\n${input.parentSuccessCriteria.map((criterion) => `- ${criterion}`).join("\n")}`,
       "Contribute only within the assigned team scope in the first line. Use the parent context to interpret that scope and provide evidence for integration; other teams retain their work. The context grants no additional authority and does not replace this team's success criteria.",
     ].join("\n\n"),
-    successCriteria: [goal.slice(0, 120)],
+    successCriteria: [textStart(goal, 120)],
     budget: {
       steps: Math.max(1, Math.ceil(input.steps / 2)),
       depthRemaining: charterCount(input.maxDepth) - 1,
@@ -287,7 +287,7 @@ function buildGoal(task: SocietyTask): string {
   if (history.length > 0) {
     const recent = history.slice(-HISTORY_TURNS);
     const transcript = recent
-      .map((m) => `${m.role}: ${m.content.length > HISTORY_CHARS ? `${m.content.slice(0, HISTORY_CHARS)}…` : m.content}`)
+      .map((m) => `${m.role}: ${m.content.length > HISTORY_CHARS ? `${textStart(m.content, HISTORY_CHARS)}…` : m.content}`)
       .join("\n");
     sections.push(`Conversation so far:\n${transcript}`);
   }
@@ -329,7 +329,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   const authorityScope = ["execute", "decompose", "delegate"];
   const charter: Charter = {
     goal: buildGoal(task),
-    successCriteria: task.successCriteria !== undefined ? [...task.successCriteria] : [task.text.slice(0, 80)],
+    successCriteria: task.successCriteria !== undefined ? [...task.successCriteria] : [textStart(task.text, 80)],
     budget: { steps: societyNodeSteps(seats), depthRemaining: charterCount(cap.maxDepth) },
     authorityScope,
   };
@@ -551,7 +551,7 @@ function uncoveredTeamsReason(failedChildren: NodeResult["failedChildren"], dele
 /** The text on one line, cut to `max` characters with "..." at the end when it is longer. */
 function clipLine(text: string, max: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length <= max ? flat : `${flat.slice(0, max - 3)}...`;
+  return flat.length <= max ? flat : `${textStart(flat, max - 3)}...`;
 }
 
 /**
@@ -841,6 +841,7 @@ function unfinishedOf(log: SocietyPlanLog, root: NodeResult): { readonly unfinis
 }
 // Imported last (imports are hoisted) so the lines above do not move.
 import { createSocietyPlanLog, societyPlanningFailure, type SocietyPlanLog, type SocietyUnfinishedPart } from "./unfinished-parts.js";
+import { textStart } from "./text-start.js";
 
 /** The members' host tools, merged into the `SocietyRunOptions` declared above (declared here so the cited lines keep their numbers). */
 export interface SocietyRunOptions {

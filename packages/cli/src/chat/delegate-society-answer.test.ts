@@ -31,10 +31,15 @@ function delegation(count: number, chars: number, failed = 0): JsonObject {
     summary: "Delegated.",
   };
 }
-const laneOf = (text: string) => {
-  const area = /^Area (\d+) begins/u.exec(text)?.[1];
-  return area === undefined ? undefined : `area-${area}`;
-};
+/** The part of the plan each member's answer is for, as the delegation records it. */
+const lanesOf = (result: JsonObject) =>
+  new Map(
+    String(result["mergedArtifact"])
+      .split("\n---\nArea ")
+      .map((text, i) => [i === 0 ? text : `Area ${text}`, `area-${i}`]),
+  );
+/** Half a character: the first unit of a pair without its second, or the second without its first. */
+const HALF = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 function files() {
   const written = new Map<string, string>();
   const sandbox = {
@@ -53,7 +58,7 @@ describe("the answer of a delegation, as the chat's model reads it", () => {
   it("is whole while it is short, and nothing is saved", async () => {
     const { written, context } = files();
     const result = delegation(8, 8_000);
-    expect(await fitDelegationAnswer(result, context, laneOf)).toBe(result);
+    expect(await fitDelegationAnswer(result, context, lanesOf(result))).toBe(result);
     expect(written.size).toBe(0);
   });
 
@@ -64,7 +69,7 @@ describe("the answer of a delegation, as the chat's model reads it", () => {
   ])("of %i members with %i characters each names every one and fits", async (count, chars) => {
     const { written, context } = files();
     const result = delegation(count, chars, 2);
-    const answer = (await fitDelegationAnswer(result, context, laneOf)) as Record<
+    const answer = (await fitDelegationAnswer(result, context, lanesOf(result))) as Record<
       string,
       JsonValue
     >;
@@ -101,7 +106,7 @@ describe("the answer of a delegation, as the chat's model reads it", () => {
         "\n---\n",
       ),
     };
-    const answer = (await fitDelegationAnswer(result, context, () => undefined)) as JsonObject;
+    const answer = (await fitDelegationAnswer(result, context, new Map())) as JsonObject;
     expect(String(answer["mergedArtifact"]).length).toBeGreaterThan(55_000);
     expect(answer["mergedArtifact"]).toContain("## answer 50\nshort\n");
   });
@@ -110,10 +115,54 @@ describe("the answer of a delegation, as the chat's model reads it", () => {
     const answer = (await fitDelegationAnswer(
       delegation(80, 8_000),
       undefined,
-      laneOf,
+      lanesOf(delegation(80, 8_000)),
     )) as JsonObject;
     expect(answer["answersNote"]).toContain("could not be saved");
     expect(answer["mergedArtifact"]).toContain("Area 79 begins.");
     expect(answer["mergedArtifact"]).not.toContain("from line");
+  });
+
+  it("never cuts an answer in the middle of a character", async () => {
+    const { context } = files();
+    // Two lengths before the emoji, so whatever the share is, one of them would be cut inside a pair.
+    const texts = Array.from(
+      { length: 40 },
+      (_, i) => `${"x".repeat(i % 2)}${"\u{1F600}".repeat(4_000)}`,
+    );
+    const result: JsonObject = {
+      ok: false,
+      completedMemberResults: [
+        { subtaskId: "a", status: "failed", error: texts[0]! },
+        { subtaskId: "b", status: "failed", error: texts[1]! },
+      ],
+      mergedArtifact: texts.join("\n---\n"),
+    };
+    const answer = (await fitDelegationAnswer(result, context, new Map())) as JsonObject;
+    expect(answer["mergedArtifact"]).toContain("\u{1F600} … [");
+    expect(String(answer["mergedArtifact"])).not.toMatch(HALF);
+    for (const member of answer["completedMemberResults"] as JsonObject[])
+      expect(String(member["error"])).not.toMatch(HALF);
+  });
+
+  it("keeps the part's name when an answer has a `---` line of its own", async () => {
+    const { written, context } = files();
+    const lines = (i: number) => `line of area ${i}\n`.repeat(400);
+    const texts = Array.from({ length: 20 }, (_, i) =>
+      i % 2 === 0
+        ? `Summary\n---\nArea ${i}\n${lines(i)}\n---\nend of ${i}`
+        : `Area ${i}\n${lines(i)}end of ${i}`,
+    );
+    // One that is the beginning of another, and one the delegation does not know.
+    texts.push("Summary", `Summary\n---\nunknown\n${lines(99)}`);
+    const lanes = new Map(texts.slice(0, 21).map((text, i) => [text, `area-${i}`]));
+    const result: JsonObject = { ok: true, mergedArtifact: texts.join("\n\n---\n") };
+    const answer = (await fitDelegationAnswer(result, context, lanes)) as JsonObject;
+    const headings = String(answer["mergedArtifact"]).match(/^## .*$/gmu);
+    expect(headings).toEqual([
+      ...texts.slice(0, 21).map((_, i) => `## area-${i}`),
+      "## answer 22",
+      "## answer 23",
+    ]);
+    for (const text of texts.slice(0, 20)) expect([...written.values()].join("")).toContain(text);
   });
 });

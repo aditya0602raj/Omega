@@ -1406,8 +1406,9 @@ describe("the display-cut census rule (cli + core)", () => {
   it("control (scanner): the sites fi-security C2/F3 named are found at head", () => {
     // The named sites in files no other r4 lane edits; deploy-remote.ts:243 and token-endpoint-error-body.ts:53
     // and :385 are OPEN_SITES entries, so the first test covers them until those lanes move them to ROWS.
+    // The cut in society/run-society.ts is gone (textStart keeps whole characters); auth-command.ts stands for the cli.
     const named: readonly (readonly [Pkg, string, string])[] = [
-      ["cli", "society/run-society.ts", "successCriteria: task.successCriteria !== undefined ? [...task.successCriteria] : [task.text.slice(0, 80)],"],
+      ["cli", "auth-command.ts", "return arg.slice(flag.length + 1);"],
       ["core", "a2a-client.ts", "return (await readBoundedA2aText(response, this.maxBytes(), label)).slice(0, 2000);"],
       ["core", "command-output-view.ts", "head: text.slice(0, headEnd),"],
       ["core", "command-output-view.ts", "tail: text.slice(tailStart),"],

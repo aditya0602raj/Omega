@@ -334,7 +334,7 @@ export function createCooperativeDelegateSocietyTool(
         };
       }
       const rootTitle = typeof rawTask === "string" && rawTask.trim().length > 0
-        ? rawTask.trim().slice(0, 80)
+        ? textStart(rawTask.trim(), 80)
         : "delegated task";
       const bridge = sink !== undefined ? createSocietyEventBridge(rootTitle, sink) : undefined;
       const streamSink = wiring?.societyStreamSink();
@@ -387,7 +387,7 @@ export function createCooperativeDelegateSocietyTool(
       // A member of this society that may nest (the binding's `nestingDepth`) starts its own delegation one level down.
       const result = await delegationLevel.run(level + 1, () => nestedDelegationRun(binding, level, () => withSocietyModelRetry(() => engineTool.execute(input, context))));
       bridge?.finish(result);
-      return await fitDelegationAnswer(result, context, (text) => lanes.get(text.trim()));
+      return await fitDelegationAnswer(result, context, lanes);
     },
   };
   return tool;
@@ -467,3 +467,4 @@ function delegationTermination(termination: DelegateSocietyOptions["termination"
 import { withSocietyModelRetry } from "../society/society-model-retry.js";
 import { resolveSocietyTurnMaxWallClockMs } from "../society/society-turn.js";
 import { fitDelegationAnswer } from "./delegate-society-answer.js";
+import { textStart } from "../society/text-start.js";

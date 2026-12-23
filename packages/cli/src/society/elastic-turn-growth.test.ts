@@ -203,6 +203,71 @@ it("a provider that refuses every member gets a few calls a round, not one for e
   expect(stats.members).toBeLessThanOrEqual(12);
   expect(result.unfinished).toHaveLength(200);
   expect(result.unfinished?.[199]?.reason).toContain("Incorrect API key provided");
+  expect(result.unfinished?.[199]?.reason).toMatch(/^not sent, /u);
+});
+
+/** `count` parts; the provider answers `status` and `text` for the first `refused` of them. */
+function refusingFirst(count: number, refused: number, status: number, text: string) {
+  const { provider, stats } = team(count, (_, signal) => after(1_000, signal), { large: true });
+  const refusing: ModelProvider = {
+    ...provider,
+    async generate(request) {
+      const own = /check area (\d+)/u.exec(JSON.stringify(request.messages.at(-1)))?.[1];
+      if (request.agent.id === "elastic-member" && Number(own) <= refused) {
+        stats.members += 1;
+        throw new ModelProviderHttpError(
+          `Model provider gateway failed: ${status} ${text}`,
+          status,
+        );
+      }
+      return await provider.generate(request);
+    },
+  };
+  return { provider: refusing, stats };
+}
+
+it.each([
+  ["says so", 12, "your input was flagged"],
+  ["does not say why", 12, "Forbidden"],
+  ["names a policy", 3, "Request blocked by the usage policy of this gateway"],
+  ["names whose policy", 3, "Blocked by a usage policy of your organization: 2 key terms found"],
+])(
+  "the first parts refused for what they hold do not stop the others: the provider %s",
+  async (_name, refused, text) => {
+    const { provider, stats } = refusingFirst(40, refused, 403, text);
+    const { result } = await finish({ provider });
+    expect(stats.done).toBe(40 - refused);
+    const unfinished = result.unfinished ?? [];
+    expect(unfinished.map(({ part }) => part).sort()).toEqual(
+      Array.from({ length: refused }, (_, i) => `check area ${i + 1}`).sort(),
+    );
+    for (const { reason } of unfinished) expect(reason).toContain(text);
+  },
+);
+
+it.each([
+  "Your API key does not have permission to use this model",
+  '{"error":{"type":"permission_error","message":"Forbidden"}}',
+  "Project `team` does not have access to model `large-1`",
+  "This account has been disabled",
+])(
+  "a key or an account refused every call with 403 makes a few calls a round: %s",
+  async (text) => {
+    const { provider, stats } = refusingFirst(200, 200, 403, text);
+    const { result } = await finish({ provider });
+    expect(result.deliverable).toBe(false);
+    expect(stats.done).toBe(0);
+    expect(stats.members).toBeLessThanOrEqual(12);
+  },
+);
+
+it("a provider that answers every call with a bare 403 is sent each part once", async () => {
+  const { provider, stats } = refusingFirst(200, 200, 403, "Forbidden");
+  const { result } = await finish({ provider });
+  expect(result.deliverable).toBe(false);
+  expect(stats.members).toBe(200);
+  expect(result.unfinished).toHaveLength(200);
+  expect(result.unfinished?.[199]?.reason).toContain("Forbidden");
 });
 
 it("a part the provider refuses for what it holds does not stop the round", async () => {
