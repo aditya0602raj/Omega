@@ -181,7 +181,7 @@ export function coreRouteProvider(
   }
   try {
     // `omega run` sends a call the vendor refuses (429, 502, 503, 504, 529) again, as `runAgent` does.
-    return { provider: createProviderFromModel(`${backend}:${coreRouteModelId(backend, model)}`, { ...call, env, retry: maxRetries !== 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, ...(isAdditionalReplaySafe !== undefined ? { isAdditionalReplaySafe } : {}), ...(maxRetries === undefined ? { connectionBackoff: {} } : { ...namedModelRetries(maxRetries), connectionBackoff: { maxResends: maxRetries } }) } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env) }) };
+    const includeCallerRule = isAdditionalReplaySafe !== undefined; return { provider: createProviderFromModel(`${backend}:${coreRouteModelId(backend, model)}`, { ...call, env, retry: maxRetries !== 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, ...(isAdditionalReplaySafe !== undefined ? { isAdditionalReplaySafe } : {}), ...(maxRetries === undefined ? { connectionBackoff: { includeCallerRule } } : { ...namedModelRetries(maxRetries), connectionBackoff: { maxResends: maxRetries, includeCallerRule } }) } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env) }) };
   } catch (error) {
     return { reason: maskCaughtErrorText(error, (error as Error).message) };
   }

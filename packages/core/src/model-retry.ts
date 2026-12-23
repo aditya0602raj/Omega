@@ -521,7 +521,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
             continue;
           }
           let granted: boolean | "cut" | "gateway" = false; if (isProviderMaskRefusal(error) || request.signal?.aborted === true || !(granted = replaySafe(error, proof, false, noSend)) || attempt >= maxRetries || !transient(error) || tooLong(error)) throw markModelTransportFinal(error, attempt > 0);
-          const connection = connectionResendOf(connectionBackoff, connectionCall, granted, granted === true && connectRefusedOnly(error, proof), granted === true && connectionResetOnly(error, proof, noSend), error); const gatewayTicket = gatewayErrorTicketOf(takeResend(granted, gatewayCall, gatewayGrant, connectCaps, connectionTicketKind(granted === true && connectRefusedOnly(error, proof), connection), error, inner.id, false)); const waited = await refundIfRefused(retry(attempt, error, callerRequest, remaining, gatewayTicket?.info, connection), gatewayTicket);
+          const own = connectionResendOf(connectionBackoff, connectionCall, granted, granted === true && connectRefusedOnly(error, proof), granted === true && connectionResetOnly(error, proof, noSend), error); const gatewayTicket = gatewayErrorTicketOf(takeResend(granted, gatewayCall, gatewayGrant, connectCaps, connectionTicketKind(granted === true && connectRefusedOnly(error, proof), own), error, inner.id, false)); const connection = own ?? callerRuleDropOf(connectionBackoff, connectionCall, granted, error, noSend, options.isAdditionalReplaySafe); const waited = await refundIfRefused(retry(attempt, error, callerRequest, remaining, gatewayTicket?.info, connection), gatewayTicket);
           if (remaining !== undefined) remaining -= waited; if (connection !== undefined) connectionCall.resends += 1; const traced = reportGenerateResend(() => generateResendEvent(inner.id, attempt + 1, waited, error, gatewayTicket, connection, remaining, noSend?.closedBeforeResponse(error) === true)); if (traced !== undefined) await traced;
         } finally {
           noSend?.finish();
@@ -639,8 +639,8 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
               !(granted = postOutputCutGrant ? true : replaySafe(error, proof, output === "reasoning", noSend, cutGrant)) ||
               attempt >= maxRetries || !transient(error) || tooLong(error) ||
               (!postOutputCutGrant && granted === "gateway" && (output !== "none" || cutOutput))) throw markModelTransportFinal(error, attempt > 0);
-          const connection = postOutputCutGrant ? undefined : connectionResendOf(connectionBackoff, connectionCall, granted, granted === true && connectRefusedOnly(error, proof), granted === true && connectionResetOnly(error, proof, noSend), error);
-          const gatewayTicket = postOutputCutGrant ? undefined : yield* takeResend(granted, gatewayCall, gatewayGrant, connectCaps, connectionTicketKind(granted === true && connectRefusedOnly(error, proof), connection), error, inner.id, true);
+          const own = postOutputCutGrant ? undefined : connectionResendOf(connectionBackoff, connectionCall, granted, granted === true && connectRefusedOnly(error, proof), granted === true && connectionResetOnly(error, proof, noSend), error);
+          const gatewayTicket = postOutputCutGrant ? undefined : yield* takeResend(granted, gatewayCall, gatewayGrant, connectCaps, connectionTicketKind(granted === true && connectRefusedOnly(error, proof), own), error, inner.id, true); const connection = own ?? (postOutputCutGrant ? undefined : callerRuleDropOf(connectionBackoff, connectionCall, granted, error, noSend, options.isAdditionalReplaySafe));
           if (granted === "cut" && cutRun !== undefined && cutRun.resends >= resendStreamCutRunBudget) {
             // The run spent its stream-cut resend budget: the call fails as it does without the grant, and the run's
             // first such cut names the budget.
@@ -1213,7 +1213,7 @@ export interface ModelRetryOptions {
    * ({@link ModelRetryOptions.resendGatewayErrorRunBudget}) of the refused-connect resends, and a cut resend against
    * those of the stream-cut grant. A resend that is not sent (an abort, a wait the budget refuses) is not counted.
    * Every other resend (a 5xx, a 429, the gateway-status grant, the proof of Omega's own transport, a caller's rule)
-   * keeps its wait.
+   * keeps its wait; {@link ModelConnectionBackoffOptions.includeCallerRule} changes that for a drop a caller's rule accepts.
    *
    * `onRetry` gets `connectionClass`, and `delayMs` is the wait; on a stream, the resend's `model.stream.retracted`
    * event carries `connection_class` and `wait_ms`. Re-wrapping a retrying provider keeps the option it was built with
@@ -1238,6 +1238,15 @@ export interface ModelConnectionBackoffOptions {
    * @default 3
    */
   readonly maxResends?: number;
+  /**
+   * With `true`, a connection the other side closed or reset waits the connection-class time also when
+   * {@link ModelRetryOptions.isAdditionalReplaySafe} is what lets the call be sent again. Without it such a call waits
+   * the ordinary backoff (`baseDelayMs`, `jitter`). It changes only the wait: `maxRetries` alone limits these resends,
+   * not `maxResends`. A refused connection, a timeout and an HTTP error status keep the ordinary backoff.
+   *
+   * @default false
+   */
+  readonly includeCallerRule?: boolean;
 }
 
 /** How the attempt before a connection-class resend failed: refused at connect, closed or reset before any response, or cut before any model output. */
@@ -1254,7 +1263,7 @@ const CONNECTION_RESENDS_PER_CALL = GATEWAY_ERROR_RESENDS_PER_CALL;
 const DEFAULT_CONNECTION_FLOOR_MS = 1_000;
 
 /** The connection-class backoff of one retrying provider. */
-interface ConnectionBackoff { readonly floorMs: number; readonly maxResends: number }
+interface ConnectionBackoff { readonly floorMs: number; readonly maxResends: number; readonly includeCallerRule: boolean }
 
 /** The connection-class resends one generate or stream invocation has sent. */
 interface ConnectionCall { resends: number }
@@ -1274,7 +1283,9 @@ function connectionBackoffOf(options: ModelRetryOptions): ConnectionBackoff | un
   if (typeof maxResends !== "number" || !Number.isInteger(maxResends) || maxResends < 1) {
     throw new TypeError("Model retry connectionBackoff.maxResends must be a positive integer.");
   }
-  return Object.freeze({ floorMs: floor, maxResends });
+  const includeCallerRule: unknown = (given as ModelConnectionBackoffOptions).includeCallerRule ?? false;
+  if (typeof includeCallerRule !== "boolean") throw new TypeError("Model retry connectionBackoff.includeCallerRule must be a boolean.");
+  return Object.freeze({ floorMs: floor, maxResends, includeCallerRule });
 }
 
 function withInheritedConnectionBackoff(options: ModelRetryOptions, inherited: ConnectionBackoff | undefined): ModelRetryOptions {
@@ -1373,3 +1384,13 @@ import { carryModelProviderDefaults } from "./provider-defaults-report.js";
  */
 const RESET_FIRST_RESEND_JITTER_MS = 50;
 import { modelCallRetriesLeft } from "./model-call-resends.js";
+
+/**
+ * The connection-class wait of a drop that only the caller's rule lets through ({@link ModelConnectionBackoffOptions.includeCallerRule}),
+ * if it is one. It spends no refused-connect or stream-cut allowance and has no cap of its own: `maxRetries` ends it.
+ */
+function callerRuleDropOf(backoff: ConnectionBackoff | undefined, call: ConnectionCall, granted: boolean | "cut" | "gateway", error: unknown,
+  attempt: { closedBeforeResponse(error: unknown): boolean } | undefined, accepts: ((error: unknown) => boolean) | undefined): ConnectionResend | undefined {
+  if (backoff?.includeCallerRule !== true || granted !== true || socketClosureCause(error) === undefined || accepts?.(error) !== true) return undefined;
+  return { connectionClass: attempt?.closedBeforeResponse(error) === true ? "reset" : "cut", n: call.resends, floorMs: backoff.floorMs };
+}

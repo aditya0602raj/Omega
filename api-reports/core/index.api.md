@@ -51575,6 +51575,7 @@ export interface ModelCitation {
 // @public
 export interface ModelConnectionBackoffOptions {
     readonly floorMs?: number;
+    readonly includeCallerRule?: boolean;
     readonly maxResends?: number;
 }
 

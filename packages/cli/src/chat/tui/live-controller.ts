@@ -6057,7 +6057,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    * takes. `fresh` must be a wrapper this session owns: the gate is installed on it in place, so its existing
    * metadata/capability projection is unchanged.
    */
-  const guardLiveProvider = (fresh: ModelProvider, given: ModelProvider = fresh): ModelProvider => { // `given`: what `fresh` goes around
+  const guardLiveProvider = (fresh: ModelProvider): ModelProvider => {
     // Gate each physical attempt, inside transport retries, and every provider-bound organ.
     const generate = fresh.generate;
     fresh.generate = async (request) => {
@@ -6083,7 +6083,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // whole-turn "↻ retrying") and taken down when the backoff ends — foreground turn only.
               onRetry: transportRetryHud.onRetry,
               onRetryResume: transportRetryHud.onRetryResume,
-            }, given),
+            }),
           ), { ...societyRetryWait, maxRetries: providerRetryMaxRetries });
     return providerDeadlinePolicy.providerOperationDeadlineMs === undefined
       ? retrying
@@ -8994,7 +8994,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // counted like every other, at this model's price.
             const { model: fastModel, provider: fast, providerId } = resolved.rebind;
             const fastCalls = meterCallsOn(() => ({ providerId, model: fastModel, route: fast.route }));
-            return { model: fastModel, provider: guardLiveProvider(fastCalls.wrapProvider(fast), fast) };
+            return { model: fastModel, provider: guardLiveProvider(fastCalls.wrapProvider(fast)) };
           },
           // /status, /config and /doctor read the route a live /model switch committed, not the startup --backend.
           getActiveRoute: () => ({ backend: activeBackend, provider: activeProvider }),
