@@ -509,7 +509,7 @@ import { createChatOperatorState, describePermissionMode, operatorSnapshot, appl
 import { beginTaskPermissionMode, endTaskPermissionMode, type TaskPermissionModeScope } from "./task-permission-mode.js";
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
-import { checkManagedModePolicy, checkManagedModelPolicy, loadManagedSettings, managedModelRefusal, matchesPolicyPattern } from "../managed-settings.js";
+import { checkManagedModePolicy, checkManagedModelPolicy, loadManagedSettings, managedModelRefusal, matchesPolicyPattern } from "../managed-settings.js"; import { fullAccessApprovesPageSave } from "../fetched-page-save-consent.js";
 import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
@@ -5148,7 +5148,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let schedulerTimer: ReturnType<typeof setInterval> | undefined;
   // The TUI approval card, once the runtime has built it: a command monitor that needs a person is
   // confirmed here at creation (undefined before start → such a monitor is refused, never unasked).
-  let scheduleMonitorConfirm: ((request: ChatConfirmRequest) => Promise<boolean>) | undefined;
+  let scheduleMonitorConfirm: ((request: ChatConfirmRequest) => Promise<boolean>) | undefined, pageSavePreapproved: ((path: string) => boolean) | undefined;
   // W3-02 — the elicitation controller: MCP `elicitation/create` → durable permission queue + native
   // form, with an out-of-band poll draining `omega permissions approve|reject` back into a still-open
   // form. Built up-front (the App narrows `elicitation` out via `tuiElicitationOf`); the poll ticks
@@ -6473,7 +6473,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
         const scheduleTaskTool = createScheduleTaskTool((spec) => admitAndSchedule(spec, "model"));
         const toolRuntime = await createChatToolRuntime({
-          provider: startupProvider, browserConfirm: () => scheduleMonitorConfirm, // the overlay's confirmation, once the first turn has one
+          provider: startupProvider, browserConfirm: () => scheduleMonitorConfirm, pageSavePreapproved: (path) => pageSavePreapproved?.(path) === true, // the overlay's confirmation, once the first turn has one
           getSessionSpend: () => sessionSpendFn(),
           elicitation: mcpElicitation,
           config: rt.config,
@@ -7129,7 +7129,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
         };
         confirmMeteredFailover = captureIo.confirm;
-        scheduleMonitorConfirm = captureIo.confirm;
+        scheduleMonitorConfirm = captureIo.confirm; pageSavePreapproved = (path) => fullAccessApprovesPageSave({ path, mode: operatorState.permissionMode, profile: captureIo.getPermissionProfile?.(), env: options.io.env ?? process.env });
         // The 7th arg (addApprovedCommandPrefix) was missing — so even a "session"-approved terminal command
         // never got registered. Wire it: a session/always approval pushes the exact command as an approved
         // prefix (deduped) → the gate's prefix check auto-approves an identical re-issue (no re-prompt loop).
