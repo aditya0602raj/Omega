@@ -83,6 +83,34 @@ describe("what an open chat says about updates", () => {
     expect(f.checks()).toBe(2);
   });
 
+  it.each([
+    ["an install.sh copy", { kind: "npm-bundle", version: "1.9.1" }],
+    ["a source checkout", { kind: "git-checkout", root: "/src/omega" }],
+  ] as const)(
+    "leaves the check of %s to the launch: its updater waits for the chat to close, so a second one only piles up",
+    (_name, method) => {
+      const f = fixture({ method });
+      f.clock.now += 25 * HOUR;
+      for (let hour = 0; hour < 5; hour += 1) {
+        f.watch.poll();
+        f.clock.now += HOUR;
+      }
+      expect(f.checks()).toBe(0);
+      f.next.version = "1.9.2"; // updated in another terminal: the chat still says so
+      expect(f.watch.poll()).toBe("Omega 1.9.2 is ready. Restart to use it: /restart");
+    },
+  );
+
+  it("goes on checking after the clock was set back", () => {
+    const f = fixture();
+    f.clock.now += 25 * HOUR;
+    f.watch.poll();
+    expect(f.checks()).toBe(1);
+    f.clock.now -= 100 * HOUR;
+    f.watch.poll();
+    expect(f.checks()).toBe(2);
+  });
+
   it("says nothing while Omega is still getting the new version ready, or when it was skipped or named at launch", () => {
     const f = fixture();
     f.found({ latestVersion: "1.9.2" });

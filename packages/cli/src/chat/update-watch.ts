@@ -3,8 +3,8 @@
  *
  * Every minute the chat asks {@link UpdateWatch.poll}. It reads two or three small files on this computer: the version a
  * new start would run (update/new-start.ts) and what the last daily check found (update/start-notice.ts). When a day has
- * passed it also starts that check in the background, as a launch does, so a chat that stays open for days finds updates.
- * It never downloads or tests anything in the chat's own process.
+ * passed it also starts that check in the background, as a launch does, so a chat of a Homebrew or npm install that stays
+ * open for days finds updates. It never downloads or tests anything in the chat's own process.
  */
 import { accessSync, constants } from "node:fs";
 import path from "node:path";
@@ -64,6 +64,9 @@ export function createUpdateWatch(input: UpdateWatchInput): UpdateWatch {
     input.startCheck ??
     (() => startUpdateCheck(input.cwd, env, { detectMethod: () => method, interactive: true }));
   const writable = input.writable ?? canWrite;
+  // These take the day before they ask (package-manager-update.ts), so several windows ask once. The updater of an
+  // install.sh copy waits for its chat to close and records the day only then: the one the launch started is enough.
+  const takesTheDay = method.kind === "npm-registry" || method.kind === "homebrew";
   const said = new Set<string>(
     input.announced === undefined ? [] : [`available ${input.announced}`],
   );
@@ -80,7 +83,9 @@ export function createUpdateWatch(input: UpdateWatchInput): UpdateWatch {
       if ((env["OMEGA_NO_UPDATE_CHECK"] ?? "").length > 0) return undefined;
       const at = now();
       const state = readUpdateCheckState(env);
-      if (updateCheckDue(state, at) && at - checkedAt >= CHECK_AGAIN_MS) {
+      // A clock that was set back must not stop the checks until it catches up.
+      const waited = at - checkedAt >= CHECK_AGAIN_MS || at < checkedAt;
+      if (takesTheDay && waited && updateCheckDue(state, at)) {
         checkedAt = at;
         startCheck();
       }
