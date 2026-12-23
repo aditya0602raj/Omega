@@ -240,7 +240,7 @@ describe("managed TUI controller", () => {
 
     expect(create).not.toHaveBeenCalled();
     expect(sink.messages.map((message) => message.text).join("\n"))
-      .toContain("attach the image from the managed Library");
+      .toContain("attach the file from the managed Library");
     controller.stop();
   });
 
@@ -697,6 +697,24 @@ describe("managed TUI controller", () => {
     await expect(controller.listSessions!()).resolves.toEqual([
       { id: untitled.id, turns: 0, turnsUnknown: true, createdAt: untitled.createdAt, current: false }
     ]);
+    controller.stop();
+  });
+
+  it("keeps managed turn and usage metadata in session rows", async () => {
+    const managed = { id: "conversation-usage", status: "done" as const, phase: "done", createdAt: "2026-07-15T02:00:00.000Z", turns: 4, totalTokens: 2400, costUsd: 0.0245, costPriced: true };
+    const sdk = client({
+      list: async () => ({ conversations: [managed] }),
+      get: async () => ({ conversation: managed, messages: [], artifacts: [] })
+    });
+    const controller = createManagedTuiController({ client: sdk, workspaceRoot: "/tmp/project", stateStore: memoryStore() });
+    await controller.start(handlers().value);
+    await expect(controller.listSessions!()).resolves.toEqual([{
+      id: managed.id,
+      turns: 4,
+      createdAt: managed.createdAt,
+      current: false,
+      usage: { totalTokens: 2400, costUsd: 0.0245, costPriced: true }
+    }]);
     controller.stop();
   });
 

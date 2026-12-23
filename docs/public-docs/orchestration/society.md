@@ -353,7 +353,7 @@ Every field, with its default and a tested example, is in [SocietyRuntimeOptions
 
 <details><summary>Source</summary>
 
-`runSociety` (`packages/core/src/society-runtime.ts:2984`), the blocked formation (`packages/core/src/society-runtime.ts:3297-3301`), and its options with their defaults (`packages/core/src/society-runtime.ts:1642-2105`, `:1909-1924`). The peer review rounds (`packages/core/src/society-peer-review.ts:62-119`), `ask_member` (`packages/core/src/society-member-ask.ts:159-259`) and the debate (`packages/core/src/society-runtime.ts:4470-4491`). Termination defaults (`packages/core/src/society-runtime.ts:489-538`), and the per-subtask deadline capped by the remaining wall clock (`packages/core/src/society-runtime.ts:6454-6455`). `createMockDecompositionProvider` (`packages/core/src/society-runtime.ts:2626`).
+`runSociety` (`packages/core/src/society-runtime.ts:2984`), the blocked formation (`packages/core/src/society-runtime.ts:3297-3301`), and its options with their defaults (`packages/core/src/society-runtime.ts:1642-2105`, `:1985-2000`). The peer review rounds (`packages/core/src/society-peer-review.ts:62-119`), `ask_member` (`packages/core/src/society-member-ask.ts:159-259`) and the debate (`packages/core/src/society-runtime.ts:4470-4491`). Termination defaults (`packages/core/src/society-runtime.ts:489-538`), and the per-subtask deadline capped by the remaining wall clock (`packages/core/src/society-runtime.ts:6463-6464`). `createMockDecompositionProvider` (`packages/core/src/society-runtime.ts:2626`).
 
 </details>
 
@@ -411,7 +411,7 @@ The tool's defaults differ: `assignmentPolicy` is `"contract-net"`, `minimumMemb
 
 <details><summary>Source</summary>
 
-`createDelegateSocietyTool` and its bounds (`packages/core/src/delegate-society-tool.ts:484-560`, `:1101-1125`); fan-out admission (`packages/core/src/delegate-society-tool.ts:1382-1423`, `:1395-1419`). The verification notice (`packages/core/src/society-answer-qualification.ts:389`).
+`createDelegateSocietyTool` and its bounds (`packages/core/src/delegate-society-tool.ts:483-559`, `:1101-1125`); fan-out admission (`packages/core/src/delegate-society-tool.ts:1385-1426`, `:1395-1419`). The verification notice (`packages/core/src/society-answer-qualification.ts:389`).
 
 </details>
 
@@ -450,7 +450,7 @@ eight -> OMEGA_SOCIETY_FAN_OUT_CONCURRENCY must be an integer between 1 and 32, 
 
 <details><summary>Source</summary>
 
-`resolveFanOutConcurrency` and the limits (`packages/core/src/fan-out-limits.ts:47-93`); the chat lanes read the variable in `packages/cli/src/chat/delegate-society-wiring.ts:64`; the tool's bound on `maxConcurrentSubtasks` (`packages/core/src/delegate-society-tool.ts:537-542`).
+`resolveFanOutConcurrency` and the limits (`packages/core/src/fan-out-limits.ts:47-93`); the chat lanes read the variable in `packages/cli/src/chat/delegate-society-wiring.ts:64`; the tool's bound on `maxConcurrentSubtasks` (`packages/core/src/delegate-society-tool.ts:536-541`).
 
 </details>
 
@@ -568,7 +568,7 @@ An elastic crew runs at most `maxMembers` units at once, 8 unless set, and runs 
 
 <details><summary>Source</summary>
 
-`runSocietyTree` and its defaults (`packages/core/src/society-tree.ts:2433-2500`, `:766`, `:1311`), the seed rule (`packages/core/src/society-tree.ts:2628-2645`) and `verifyNode` (`packages/core/src/society-tree.ts:908-925`); a helper's charter has one level of depth less, and none is made at 0 (`packages/core/src/society-tree.ts:2154`, `packages/core/src/society-tree.ts:1038-1039`). `runElasticSociety`, its limits and its deadline (`packages/core/src/elastic-society.ts:241-495`).
+`runSocietyTree` and its defaults (`packages/core/src/society-tree.ts:2434-2501`, `:1137`, `:1689`), the seed rule (`packages/core/src/society-tree.ts:2629-2646`) and `verifyNode` (`packages/core/src/society-tree.ts:909-926`); a helper's charter has one level of depth less, and none is made at 0 (`packages/core/src/society-tree.ts:2155`, `packages/core/src/society-tree.ts:1039-1040`). `runElasticSociety`, its limits and its deadline (`packages/core/src/elastic-society.ts:241-495`).
 
 </details>
 
@@ -820,7 +820,7 @@ With `mesh: { enabled: true }`, `runSocietyTree` builds one bus for the whole tr
 
 <details><summary>Source</summary>
 
-`createSocietyMeshBus` and `renderMeshInbox` (`packages/core/src/society-mesh-bus.ts:154-249`). The tree builds and injects the bus (`packages/core/src/society-tree.ts:2547-2578`).
+`createSocietyMeshBus` and `renderMeshInbox` (`packages/core/src/society-mesh-bus.ts:154-249`). The tree builds and injects the bus (`packages/core/src/society-tree.ts:2548-2579`).
 
 </details>
 
@@ -904,7 +904,7 @@ Every move is an `omega-society-event/v0` ledger event with a sequence number. F
 The handle (`packages/core/src/harness-os/sdk/define-society.ts:78-196`), the scheduler's moves and refusals (`packages/core/src/harness-os/society/scheduler.ts:409-439`, `:531-811`), the assignment states (`packages/core/src/harness-os/society/assignments.ts:42-49`), and the ledger paths (`packages/core/src/harness-os/runtime/society-file-paths.ts:20-59`) and ledger reads and summaries (`packages/core/src/harness-os/runtime/create-harness-os.ts:651-662`).
 
 
-`packages/core/src/society-runtime.ts:7298-7354`, `packages/core/src/society-runtime.ts:7392-7443`, `packages/core/src/society-run-outcome-events.ts:77-174`, `packages/core/src/agent-society-session.ts:419-454`.
+`packages/core/src/society-runtime.ts:7310-7366`, `packages/core/src/society-runtime.ts:7404-7455`, `packages/core/src/society-run-outcome-events.ts:77-174`, `packages/core/src/agent-society-session.ts:419-454`.
 
 </details>
 

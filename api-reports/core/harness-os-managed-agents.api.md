@@ -288,6 +288,8 @@ interface AgentContractSandbox {
     readonly secretEnv?: readonly string[] | undefined;
     // (undocumented)
     readonly timeoutMs?: number | undefined;
+    // (undocumented)
+    readonly trustedCommandLines?: readonly string[] | undefined;
 }
 
 // @public
@@ -3459,6 +3461,8 @@ export class LiveStepOutputRegistry {
 // @public
 interface LoadedArtifact {
     readonly bytes: Uint8Array;
+    readonly declaredMimeType?: string;
+    readonly detectedMimeType?: string;
     readonly mimeType: string;
     readonly ref: ArtifactRef;
     readonly version: number;
@@ -5210,6 +5214,8 @@ type ModelCapabilitySource =
 | "builtin"
 /** models.dev ingest */
 | "catalog"
+/** context and output limits reported by the active provider account or server */
+| "provider"
 /** transport-wide default constraint */
 | "transport"
 /** endpoint constraint declared in-repo (a route forbids it) */
@@ -5245,7 +5251,7 @@ interface ModelContextWindow {
 }
 
 // @public
-type ModelContextWindowSource = "option" | "route" | "catalog" | "family" | "default";
+type ModelContextWindowSource = "option" | "route" | "provider" | "catalog" | "family" | "default";
 
 // @public
 interface ModelDecline {
@@ -6032,6 +6038,9 @@ export const OMEGA_TRANSFERABLE_ACTION_LESSON_PROTOCOL: "omega-transferable-acti
 
 // @public
 const OMEGA_WAR_PRESSURE_PROTOCOL: "omega-war-pressure/v1";
+
+// @public
+const OMEGA_WEB_FETCH_HINT_PROTOCOL: "omega-web-fetch-hint/v1";
 
 // @public (undocumented)
 interface OmegaAccessGrant {
@@ -7499,6 +7508,7 @@ interface RuntimeMiddleware {
     }>;
     readonly beforeModel?: (request: ModelRequest, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<ModelRequest | RuntimeMiddlewareModelLimit | RuntimeMiddlewareJump>;
     readonly beforeTool?: (call: ToolCall, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<RuntimeMiddlewareToolCallEdit | RuntimeMiddlewareToolLimit | RuntimeMiddlewareToolCallResult>;
+    readonly editsArguments?: boolean | ((call: ToolCall, context: RuntimeMiddlewareContext) => boolean);
     readonly externalToolExecution?: boolean;
     readonly name: string;
     readonly wrapModelCall?: (request: ModelRequest, next: (request?: ModelRequest) => Promise<ModelResponse>, context: RuntimeMiddlewareContext) => Promise<ModelResponse>;
@@ -7708,6 +7718,7 @@ interface Sandbox {
     readFileBytes?(path: string, maxBytes?: number): Promise<Uint8Array>;
     realPath?(path: string): Promise<string>;
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
+    searchProtection?(path: string): Promise<SandboxSearchProtection | undefined>;
     suggestReadPaths?(path: string): Promise<readonly string[]>;
     readonly toolOutputDir?: string;
     writeFile(path: string, content: string): Promise<void>;
@@ -7746,6 +7757,7 @@ interface SandboxCommandResult {
     readonly cancelled?: boolean;
     readonly confinementKill?: "hidden-socket-recreated" | "socket-watch-failed";
     readonly exitCode: number;
+    readonly signal?: string;
     readonly stderr: string;
     readonly stderrTotalBytes?: number;
     readonly stdout: string;
@@ -7904,6 +7916,8 @@ interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];
     readonly containerWorkspaceRoot?: string;
+    readonly dockerNetwork?: string;
+    readonly dockerSocket?: "host";
     readonly egressAllowlist?: readonly string[];
     readonly env?: Record<string, string>;
     readonly image?: string;
@@ -7915,6 +7929,14 @@ interface SandboxPolicy {
     readonly root?: string;
     readonly secretEnv?: string[];
     readonly timeoutMs?: number;
+    readonly trustedCommandLines?: string[];
+}
+
+// @public
+interface SandboxProtectedSearchPath {
+    readonly fromRoot: string;
+    readonly fromSearch: string;
+    readonly name: string;
 }
 
 // @public
@@ -7944,6 +7966,13 @@ interface SandboxRunCommand {
     readonly signal?: AbortSignal;
     readonly stdin?: string;
     readonly timeoutMs?: number;
+}
+
+// @public
+interface SandboxSearchProtection {
+    readonly excluded: readonly SandboxProtectedSearchPath[];
+    readonly protectedPathOf: (path: string) => Promise<string | undefined>;
+    readonly readAllowed?: boolean;
 }
 
 // @public
@@ -8777,6 +8806,14 @@ interface SocietyRole {
 }
 
 // @public
+interface SocietyRunLimiter {
+    readonly active: () => number;
+    readonly run: <T>(work: () => Promise<T>, signal?: AbortSignal, blockReason?: () => string | undefined) => Promise<T>;
+    readonly size: number;
+    readonly waiting: () => number;
+}
+
+// @public
 interface SocietyRuntimeDependencyHandoff {
     readonly artifact?: string;
     readonly depId: string;
@@ -8913,6 +8950,11 @@ interface SocietyRuntimeOptions {
 interface SocietyRuntimeOptions {
     readonly debateParallel?: boolean;
     readonly debateStopOnConsensus?: boolean;
+}
+
+// @public
+interface SocietyRuntimeOptions {
+    readonly runLimiter?: SocietyRunLimiter;
 }
 
 // @public
@@ -10497,6 +10539,23 @@ export interface WarmTaskSandboxResult {
 }
 
 // @public
+interface WebFetchHint extends JsonObject {
+    // (undocumented)
+    readonly browserRecommended: true;
+    // (undocumented)
+    readonly kind: WebFetchHintKind;
+    // (undocumented)
+    readonly nextAction: string;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_WEB_FETCH_HINT_PROTOCOL;
+    // (undocumented)
+    readonly reason: string;
+}
+
+// @public
+type WebFetchHintKind = "javascript-shell" | "consent-wall" | "anti-bot-challenge";
+
+// @public
 interface WebFetchPort {
     // (undocumented)
     fetchPage(url: string, opts?: {
@@ -10511,9 +10570,11 @@ interface WebPage {
     readonly contentType?: string;
     // (undocumented)
     readonly droppedPageCount?: number;
+    readonly hint?: WebFetchHint;
     readonly pageCount?: number;
     readonly rawBody?: string;
     readonly rawBytes?: Uint8Array;
+    readonly retrievalPath?: "programmatic" | "browser";
     // (undocumented)
     readonly text: string;
     // (undocumented)

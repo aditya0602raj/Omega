@@ -143,6 +143,7 @@ interface Sandbox {
     readFileBytes?(path: string, maxBytes?: number): Promise<Uint8Array>;
     realPath?(path: string): Promise<string>;
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
+    searchProtection?(path: string): Promise<SandboxSearchProtection | undefined>;
     suggestReadPaths?(path: string): Promise<readonly string[]>;
     readonly toolOutputDir?: string;
     writeFile(path: string, content: string): Promise<void>;
@@ -181,6 +182,7 @@ interface SandboxCommandResult {
     readonly cancelled?: boolean;
     readonly confinementKill?: "hidden-socket-recreated" | "socket-watch-failed";
     readonly exitCode: number;
+    readonly signal?: string;
     readonly stderr: string;
     readonly stderrTotalBytes?: number;
     readonly stdout: string;
@@ -245,6 +247,8 @@ interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];
     readonly containerWorkspaceRoot?: string;
+    readonly dockerNetwork?: string;
+    readonly dockerSocket?: "host";
     readonly egressAllowlist?: readonly string[];
     readonly env?: Record<string, string>;
     readonly image?: string;
@@ -256,6 +260,14 @@ interface SandboxPolicy {
     readonly root?: string;
     readonly secretEnv?: string[];
     readonly timeoutMs?: number;
+    readonly trustedCommandLines?: string[];
+}
+
+// @public
+interface SandboxProtectedSearchPath {
+    readonly fromRoot: string;
+    readonly fromSearch: string;
+    readonly name: string;
 }
 
 // @public
@@ -270,6 +282,13 @@ interface SandboxRunCommand {
     readonly signal?: AbortSignal;
     readonly stdin?: string;
     readonly timeoutMs?: number;
+}
+
+// @public
+interface SandboxSearchProtection {
+    readonly excluded: readonly SandboxProtectedSearchPath[];
+    readonly protectedPathOf: (path: string) => Promise<string | undefined>;
+    readonly readAllowed?: boolean;
 }
 
 // @public

@@ -1,4 +1,5 @@
-import type { JsonObject, JsonValue, ModelStreamEvent, RunOutput } from "@omega/core";
+import { formatOmegaShellArgv, type JsonObject, type JsonValue, type ModelStreamEvent, type RunOutput } from "@omega/core";
+import { ownField } from "../own-fields.js";
 import type { ChatCommandIo } from "./types.js";
 
 export function valueAfter(args: readonly string[], flag: string): string | undefined {
@@ -44,6 +45,18 @@ export function commandLineFromArgs(args: JsonObject, preserveWhitespace = false
   return preserveWhitespace ? raw : raw.trim();
 }
 
+/**
+ * An argument-list call as one shell line that keeps every word's boundaries, or undefined when there
+ * is no argument list. {@link commandLineFromArgs} joins with spaces, so `["restore", ":!x -S"]` would
+ * read as a `-S` flag: a risk grader rates both lines and keeps the higher.
+ */
+export function quotedCommandLineFromArgs(args: JsonObject): string | undefined {
+  const command = stringArg(args, "command");
+  const list = args.args;
+  if (command === undefined || !Array.isArray(list) || list.length === 0) return undefined;
+  return formatOmegaShellArgv([command, ...list.filter((value): value is string => typeof value === "string")]);
+}
+
 export function stringArg(args: JsonObject, key: string): string | undefined {
   const value = args[key];
   return typeof value === "string" ? value : undefined;
@@ -61,6 +74,13 @@ export function numberField(content: JsonObject, key: string): number | undefine
 export function stringField(content: JsonObject, key: string): string | undefined {
   const value = content[key];
   return typeof value === "string" ? value : undefined;
+}
+
+/** The file's content after a `file_write`: the content, or for `mode: "append"` the current text plus it. */
+export function fileWriteResult(args: unknown, current: string | null): string {
+  const content = ownField(args, "content");
+  const text = typeof content === "string" ? content : "";
+  return ownField(args, "mode") === "append" ? (current ?? "") + text : text;
 }
 
 export function countLines(text: string): number {

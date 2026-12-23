@@ -171,7 +171,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The defaults (`packages/core/src/society-runtime.ts:531-538`), the default with a worker (`packages/core/src/society-termination-defaults.ts:51-54`, `packages/core/src/society-termination-defaults.ts:94-104`), the wall-clock check (`packages/core/src/society-runtime.ts:6318-6320`) and each member's time (`packages/core/src/society-runtime.ts:6453-6455`).
+The defaults (`packages/core/src/society-runtime.ts:531-538`), the default with a worker (`packages/core/src/society-termination-defaults.ts:51-54`, `packages/core/src/society-termination-defaults.ts:94-104`), the wall-clock check (`packages/core/src/society-runtime.ts:6318-6320`) and each member's time (`packages/core/src/society-runtime.ts:6462-6464`).
 
 </details>
 
@@ -184,7 +184,7 @@ The defaults (`packages/core/src/society-runtime.ts:531-538`), the default with 
 TypeError: defaultDepth must be an integer from 0 to 3
 ```
 
-**Why.** The delegation tool checks its bounds when it is built. Its siblings: `maxConcurrentSubtasks must be an integer from 1 to 32`, and `defaultRoles must contain 1-… bounded role names`.
+**Why.** The delegation tool checks its bounds when it is built. Its siblings: `maxConcurrentSubtasks must be a whole number of at least 1`, and `defaultRoles must contain 1-… bounded role names`.
 
 **Fix.** Use values in range:
 
@@ -209,7 +209,7 @@ export function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/delegate-society-tool.ts:527-542`, and the default depth (`packages/core/src/delegate-society-tool.ts:190`).
+`packages/core/src/delegate-society-tool.ts:526-541`, and the default depth (`packages/core/src/delegate-society-tool.ts:189`).
 
 </details>
 

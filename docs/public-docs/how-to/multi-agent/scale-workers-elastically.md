@@ -184,7 +184,7 @@ When each part needs a team that plans and checks its own work, use `runSocietyT
 
 <details><summary>Source</summary>
 
-`runSocietyTree` (`packages/core/src/society-tree.ts:2433-2442`); child teams before their parent, at the same time (`packages/core/src/society-tree.ts:1779-1814`); `verifyNode` and the helper charter that carries the reason (`packages/core/src/society-tree.ts:907-925`, `packages/core/src/society-tree.ts:2117-2158`).
+`runSocietyTree` (`packages/core/src/society-tree.ts:2434-2443`); child teams before their parent, at the same time (`packages/core/src/society-tree.ts:1780-1815`); `verifyNode` and the helper charter that carries the reason (`packages/core/src/society-tree.ts:908-926`, `packages/core/src/society-tree.ts:2118-2159`).
 
 </details>
 

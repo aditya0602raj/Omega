@@ -118,7 +118,7 @@ writeGate: false stored: Token AKIAIOSFODNN7EXAMPLE.
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/runtime/create-harness-os.ts:478`, `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`, `packages/core/src/harness-os/sdk/define-agent-process.ts:292-308`, `packages/cli/src/memory-put-provenance.ts:84-90`, `packages/core/src/runtime.ts:2283`, `packages/core/src/runtime.ts:9513-9532`, `packages/memory/src/ingest/pipeline.ts:885-888`, `packages/memory/src/ingest/write-screen.ts:37-65`.
+`packages/core/src/harness-os/runtime/create-harness-os.ts:478`, `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`, `packages/core/src/harness-os/sdk/define-agent-process.ts:292-308`, `packages/cli/src/memory-put-provenance.ts:84-90`, `packages/core/src/runtime.ts:2291`, `packages/core/src/runtime.ts:9568-9587`, `packages/memory/src/ingest/pipeline.ts:888-891`, `packages/memory/src/ingest/write-screen.ts:37-65`.
 
 </details>
 
@@ -143,7 +143,7 @@ writeGate: false stored: Token AKIAIOSFODNN7EXAMPLE.
 | `secret.assigned-value` | secret | A high-entropy value assigned to a secret-like name (`password: ...`, `GITLAB_TOKEN=...`); only the value is flagged |
 | `pii.email` | pii | Email addresses |
 | `pii.phone-e164` | pii | Phone numbers in E.164 form (`+` and 8 to 15 digits) |
-| `pii.credit-card` | pii | 13 to 19 digits, with optional spaces or dashes, that pass the Luhn check |
+| `pii.credit-card` | pii | 13 to 19 digits, with optional spaces or dashes, that pass the Luhn check. A run that starts inside a UUID does not count |
 
 The list is exported as `SECRET_AND_PII_DETECTORS`, and the poison patterns as `POISON_DETECTOR`.
 
@@ -208,7 +208,7 @@ Ship it. Key [REDACTED:secret.aws-access-key-id], mail [REDACTED:pii.email], cal
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/secret-scan.ts:524-567`, `packages/memory/src/guards/poison-heuristics.ts:137-140`.
+`packages/memory/src/guards/secret-scan.ts:524-567`, `packages/memory/src/guards/poison-heuristics.ts:138-141`.
 
 </details>
 
@@ -226,6 +226,6 @@ A poison preview is the matched phrase, cut at 60 characters. The gate first rep
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/types.ts:47-68`, `packages/memory/src/guards/secret-scan.ts:23-34`, `packages/memory/src/guards/secret-scan.ts:265-270`, `packages/memory/src/guards/poison-heuristics.ts:24-25`, `packages/memory/src/guards/poison-heuristics.ts:142-179`, `packages/memory/src/guards/gate.ts:276-280`. The stored form is `findingToJson` and `storesMatchDetail`, and the keyed subject key `keyedContradictions`, in `packages/memory/src/guards/gate.ts`; the merge of two screens is `sameFinding` in `packages/memory/src/stores/memory-write-masking.ts`.
+`packages/memory/src/guards/types.ts:47-68`, `packages/memory/src/guards/secret-scan.ts:23-34`, `packages/memory/src/guards/secret-scan.ts:265-270`, `packages/memory/src/guards/poison-heuristics.ts:24-25`, `packages/memory/src/guards/poison-heuristics.ts:143-180`, `packages/memory/src/guards/gate.ts:276-280`. The stored form is `findingToJson` and `storesMatchDetail`, and the keyed subject key `keyedContradictions`, in `packages/memory/src/guards/gate.ts`; the merge of two screens is `sameFinding` in `packages/memory/src/stores/memory-write-masking.ts`.
 
 </details>

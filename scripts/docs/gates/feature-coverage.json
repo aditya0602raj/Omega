@@ -1271,7 +1271,7 @@
    "name": "runSociety engine + termination defaults (GATE-CT-010)",
    "status": "works_e2e",
    "placement": "E",
-   "entry": "runSociety (packages/core/src/society-runtime.ts:389-395,1501-1506,3860)",
+   "entry": "runSociety (packages/core/src/society-runtime.ts:389-395,1493-1498,3852)",
    "identifiers": [
     "runSociety"
    ],
@@ -3064,7 +3064,7 @@
    "name": "OTLP from the Ink TUI",
    "status": "not_run",
    "placement": "K",
-   "entry": "packages/cli/src/chat/tui/live-controller.ts:5138 (per the parity audit)",
+   "entry": "packages/cli/src/chat/tui/live-controller.ts:5259 (per the parity audit)",
    "identifiers": [
     "packages/cli/src/chat/tui/live-controller.ts"
    ],
@@ -3111,7 +3111,7 @@
    "name": "omega web local web chat GUI",
    "status": "works_e2e",
    "placement": "E",
-   "entry": "omega web / createWebChatServer (packages/cli/src/web-command.ts:251,1283)",
+   "entry": "omega web / createWebChatServer (packages/cli/src/web-command.ts:257,1283)",
    "identifiers": [
     "omega web",
     "createWebChatServer"
@@ -3295,7 +3295,7 @@
    "name": "omega worker --server (remote run-queue client)",
    "status": "works_partial",
    "placement": "EE",
-   "entry": "packages/cli/src/omega-server-client.ts:121,132,146",
+   "entry": "packages/cli/src/omega-server-client.ts:122,133,147",
    "identifiers": [
     "omega worker"
    ],

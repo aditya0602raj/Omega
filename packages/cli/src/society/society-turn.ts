@@ -485,7 +485,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
       ...(input.beforeNode !== undefined ? { beforeNode: input.beforeNode } : {}),
       ...(input.afterNode !== undefined ? { afterNode: input.afterNode } : {}),
       ...(input.beforeMemberTask !== undefined ? { beforeMemberTask: input.beforeMemberTask } : {}),
-      ...(input.afterMemberTask !== undefined ? { afterMemberTask: input.afterMemberTask } : {}), ...societyTurnMemberCopiesOptions(input),
+      ...(input.afterMemberTask !== undefined ? { afterMemberTask: input.afterMemberTask } : {}), ...societyTurnMemberCopiesOptions(input), ...(input.perSubtaskMs !== undefined ? { perSubtaskMs: input.perSubtaskMs } : {}),
       ...(input.shareTools !== undefined && input.shareTools !== false ? {
         capabilityPlane: societyChatCapabilityPlane(input.shareTools),
         ...(input.shareTools.approveTool !== undefined ? { memberApproval: { approveTool: input.shareTools.approveTool } } : {}),
@@ -644,7 +644,7 @@ export const SOCIETY_CHAIN_WITHOUT_REASON_NOTE =
 export interface SocietyChatTurnInput {
   /** Opt-in, OFF by default: members work in their own copies (`SocietyRunOptions.memberCopies`). Forwarded only when true. */
   readonly memberCopies?: boolean;
-  /** With `memberCopies`: members of a wave at once (2 to 32). Forwarded only with `memberCopies`. */
+  /** Members working at once across the whole run, every team and nested society included (2 to 32 with `memberCopies`). */
   readonly maxConcurrentSubtasks?: number;
   /** With `memberCopies`: the integrating step's mode. Default `"rewrite"`. */
   readonly integratorMode?: SocietyMemberCopiesIntegratorMode;
@@ -652,8 +652,6 @@ export interface SocietyChatTurnInput {
   readonly workspaceRoot?: string;
   /** With `memberCopies`: the one approval card before anything reaches the user's tree. */
   readonly confirmMemberCopies?: (request: ChatConfirmRequest) => Promise<boolean>;
-  /** With `memberCopies`: edits the post-run queue; accepted rows alone are merged. */
-  readonly reviewMemberCopies?: SocietyMemberCopiesReviewHandler;
 }
 
 /** `memberCopies`, merged into the `SocietyChatTurnResult` declared above (declared here so the cited lines keep their numbers). */
@@ -662,22 +660,24 @@ export interface SocietyChatTurnResult {
   readonly memberCopies?: SocietyMemberCopiesOutcome;
 }
 
-/** The member-copies options a turn forwards to `runSociety`: none unless `memberCopies` is true. */
+/** The width a turn forwards to `runSociety` on every route, and the member-copies options only when `memberCopies` is true. */
 function societyTurnMemberCopiesOptions(input: SocietyChatTurnInput): Partial<SocietyRunOptions> {
-  if (input.memberCopies !== true) return {};
+  const width = { ...(input.maxConcurrentSubtasks !== undefined ? { maxConcurrentSubtasks: input.maxConcurrentSubtasks } : {}), ...(input.maxParallelTeams !== undefined ? { maxParallelTeams: input.maxParallelTeams } : {}) };
+  if (input.memberCopies !== true) return width;
   return {
     memberCopies: true,
-    ...(input.maxConcurrentSubtasks !== undefined ? { maxConcurrentSubtasks: input.maxConcurrentSubtasks } : {}),
+    ...width,
     ...(input.integratorMode !== undefined ? { integratorMode: input.integratorMode } : {}),
     ...(input.workspaceRoot !== undefined ? { workspaceRoot: input.workspaceRoot } : {}),
     ...(input.confirmMemberCopies !== undefined ? { confirmMemberCopies: input.confirmMemberCopies } : {}),
-    ...(input.reviewMemberCopies !== undefined ? { reviewMemberCopies: input.reviewMemberCopies } : {}),
+    ...(input.memberCopiesDirectory !== undefined ? { memberCopiesDirectory: input.memberCopiesDirectory } : {}),
+    ...(input.memberCopiesLimits !== undefined ? { memberCopiesLimits: input.memberCopiesLimits } : {}),
   };
 }
 
 // Imports for the opt-in member copies, at the end so the cited lines above do not move.
 import type { ChatConfirmRequest } from "../chat/types.js";
-import { withSocietyMemberCopiesStatus, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesOutcome, type SocietyMemberCopiesReviewHandler } from "./member-copies.js";
+import { withSocietyMemberCopiesStatus, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesLimits, type SocietyMemberCopiesOutcome } from "./member-copies.js";
 
 /**
  * A time-limit stop's text with the partial result appended: each member that finished before the limit, by
@@ -693,4 +693,33 @@ export function withSocietyPartialResult(stopText: string, tree: SocietyTree, ou
     return `### ${agent.label} (${agent.id})\n\n${work.trim()}`;
   });
   return `${stopText}\n\nPartial result: the work ${finished.length} of ${agents.length} members finished before the limit.\n\n${parts.join("\n\n")}`;
+}
+
+/** Seeded teams, merged into the `SocietyChatTurnInput` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyChatTurnInput {
+  /** The most `parallelTeams` the turn seeds, as `SocietyRunOptions.maxParallelTeams`: any whole number, or Infinity (default 4). */
+  readonly maxParallelTeams?: number;
+}
+
+/** The elastic plan, merged into the `SocietyChatTurnResult` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyChatTurnResult {
+  /**
+   * With `splitByParts` (elastic): the members the latest plan started, the most it was allowed, and the planner's
+   * one-line reason for that width when it gave one.
+   */
+  readonly elasticPlan?: { readonly members: number; readonly maxMembers: number; readonly parts?: readonly string[]; readonly why?: string };
+}
+
+/** The member time limit, merged into the `SocietyChatTurnInput` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyChatTurnInput {
+  /** How long one member may work, in milliseconds (`runSociety`'s `perSubtaskMs`). Default 60 s, chat's own. */
+  readonly perSubtaskMs?: number;
+}
+
+/** Where the copies go and how large a workspace they take, merged into the `SocietyChatTurnInput` declared above. */
+export interface SocietyChatTurnInput {
+  /** With `memberCopies`: the folder the run's copies are made under. Default `.omega/society-copies` in the workspace. */
+  readonly memberCopiesDirectory?: string;
+  /** With `memberCopies`: the most files and bytes a workspace may hold to be copied (core's defaults otherwise). */
+  readonly memberCopiesLimits?: SocietyMemberCopiesLimits;
 }

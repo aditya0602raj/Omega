@@ -2,7 +2,8 @@
  * `omega society run`'s caps and its default model, held to what they do (the SOC-S6 verify: HIGH-1, HIGH-2, MEDIUM-1).
  *
  * - The help said `--max-agents` takes 1 to 32, and 6 or more crashed the fixed and tree routes with core's RangeError,
- *   printing nothing: the society tree seats at most 5. Each route now has its own range, checked before any model.
+ *   printing nothing: the society tree seated at most 5. Every route now takes any count, and fixed and tree seat up to
+ *   that many members per team (society-run-any-member-count.test.ts holds the rest).
  * - The help said a run without `--model` takes the model `omega chat` uses with no flags, but the run read only the
  *   environment. omega chat also reads the backend saved in `.omega/chat.config.json` (omega setup) or `~/.omega/config.json`.
  * - The value checks of `--max-output-tokens` and `--max-agents` were tested, and their effect was not.
@@ -18,7 +19,8 @@ import type { ModelProvider, ModelRequest, ModelResponse, SwarmDispatchHubClient
 import { resolveChatBackend } from "./chat/backend-resolution.js";
 import { runSociety } from "./society/run-society.js";
 import { societyCommand, type SocietyCommandIo } from "./society-command.js";
-import { resolveSocietyModel, SOCIETY_RUN_MAX_AGENTS, SOCIETY_RUN_REMOTE_MAX_AGENTS, type SocietyModelResolution } from "./society-run-command.js";
+import { resolveSocietyModel, type SocietyModelResolution } from "./society-run-command.js";
+import { SOCIETY_TREE_SEATS } from "./society/run-society.js";
 
 const GOAL = "Compare two rate limiters";
 const ANSWER = "Use a token bucket for bursty clients and a sliding window log where exact per-minute limits matter.";
@@ -30,6 +32,8 @@ const DECOMPOSE_PROMPT = "Return the JSON array of independent sub-tasks";
 const FAKE_OPENAI_KEY = ["sk", "society", "run", "test"].join("-");
 
 let root: string;
+// The elastic members' tool runtime is imported on the first elastic run: load it once, outside any test's time limit.
+beforeAll(() => import("./society/member-copies-runtime.js"), 120_000);
 beforeAll(async () => {
   root = await mkdtemp(path.join(tmpdir(), "omega-society-run-"));
 });
@@ -98,25 +102,21 @@ interface RunReport {
   members: Array<{ id: string; role: string; status: string }>;
 }
 
-describe("HIGH-1 --max-agents has the range each route runs", () => {
-  it("fixed and tree take 1 to 5 and refuse 6 to 32 (exit 2) before a model resolves; elastic takes up to 32", async () => {
+describe("HIGH-1 --max-agents takes any count on every route", () => {
+  it("fixed and tree take 6 and 32 and seat up to that many; elastic takes 33; a bad value is refused (exit 2) before a model resolves", async () => {
     for (const [route, value] of [["fixed", "6"], ["tree", "6"], ["fixed", "32"], ["tree", "32"]] as const) {
       const model = routeModel(TREE_ANSWER);
       const result = await run(["--goal", GOAL, "--route", route, "--max-agents", value, "--json"], { resolveModel: model.resolveModel });
-      expect(result.code, `${route} ${value}`).toBe(2);
-      expect(result.err).toBe(
-        `society run: --max-agents needs a whole number from 1 to 5 on --route ${route} ` +
-          `(the society tree seats at most 5; --route elastic takes up to 32), not "${value}".\n`
-      );
-      expect(result.out).toBe("");
-      expect(model.specs).toEqual([]);
+      expect(result.code, `${route} ${value}: ${result.err}`).toBe(0);
+      expect((JSON.parse(result.out) as RunReport).members.length, `${route} ${value}`).toBeGreaterThan(0);
     }
+    const elastic = await run(["--goal", GOAL, "--route", "elastic", "--max-agents", "33", "--json"], { resolveModel: routeModel(ANSWER, 3).resolveModel });
+    expect(elastic.code, elastic.err).toBe(0);
     const model = routeModel(ANSWER);
-    const elastic = await run(["--goal", GOAL, "--route", "elastic", "--max-agents", "33"], { resolveModel: model.resolveModel });
-    expect(elastic.code).toBe(2);
-    expect(elastic.err).toBe('society run: --max-agents needs a whole number from 1 to 32 on --route elastic, not "33".\n');
+    const refused = await run(["--goal", GOAL, "--route", "fixed", "--max-agents", "-5"], { resolveModel: model.resolveModel });
+    expect(refused.code).toBe(2);
+    expect(refused.err).toBe('society run: --max-agents needs a whole number of at least 1, or unlimited (also 0) for no member limit, not "-5".\n');
     expect(model.specs).toEqual([]);
-    expect(SOCIETY_RUN_MAX_AGENTS).toEqual({ fixed: 5, elastic: 32, tree: 5 });
   });
 
   it("at its limit each route runs and prints its report: fixed and tree at 5, elastic at 32", async () => {
@@ -130,12 +130,12 @@ describe("HIGH-1 --max-agents has the range each route runs", () => {
     }
   });
 
-  it("5 is the society tree's own limit: runSociety runs with maxAgents 5 and core refuses 6", async () => {
-    const limit = SOCIETY_RUN_MAX_AGENTS.tree;
+  it("5 is the society tree's default seats: runSociety runs with maxAgents 5, and with 6 it seats up to 6", async () => {
+    const limit = SOCIETY_TREE_SEATS;
     const atLimit = await runSociety({ text: GOAL }, { provider: routeModel(ANSWER).provider, budget: { maxAgents: limit } }, () => {});
     expect(atLimit.text.length).toBeGreaterThan(0);
-    await expect(runSociety({ text: GOAL }, { provider: routeModel(ANSWER).provider, budget: { maxAgents: limit + 1 } }, () => {}))
-      .rejects.toThrow(/survival capacity exceeds spanOfControl/u);
+    const past = await runSociety({ text: GOAL }, { provider: routeModel(ANSWER).provider, budget: { maxAgents: limit + 1 } }, () => {});
+    expect(past.text.length).toBeGreaterThan(0);
   });
 });
 
@@ -284,16 +284,13 @@ describe("--swarm runs the members on a swarm hub's workers", () => {
     }
   });
 
-  it("keeps the in-process limits: without --swarm 6 is still refused on fixed and 33 on elastic", async () => {
-    expect(SOCIETY_RUN_MAX_AGENTS).toEqual({ fixed: 5, elastic: 32, tree: 5 });
-    expect(SOCIETY_RUN_REMOTE_MAX_AGENTS).toBe(10_000);
-    const hub = fakeSwarmHub();
-    const fixed = await run(["--goal", GOAL, "--max-agents", "6"], { resolveModel: routeModel(ANSWER).resolveModel, swarmHub: hub.swarmHub });
-    expect(fixed.code).toBe(2);
-    expect(fixed.err).toContain("--max-agents needs a whole number from 1 to 5 on --route fixed");
-    const elastic = await run(["--goal", GOAL, "--route", "elastic", "--max-agents", "33"], { resolveModel: routeModel(ANSWER).resolveModel, swarmHub: hub.swarmHub });
-    expect(elastic.code).toBe(2);
-    expect(hub.requests).toEqual([]);
+  it("puts no limit on the members: --max-agents past 10000 and unlimited run with --swarm", async () => {
+    for (const agents of ["10001", "unlimited"]) {
+      const hub = fakeSwarmHub();
+      const result = await run(["--goal", GOAL, "--swarm", "--max-agents", agents, "--json"], { resolveModel: routeModel(ANSWER, 3).resolveModel, swarmHub: hub.swarmHub });
+      expect(result.code, `${agents}: ${result.err}`).toBe(0);
+      expect(hub.requests.length, agents).toBeGreaterThan(0);
+    }
   });
 
   it("uses the remote width knob only for --swarm", async () => {
@@ -315,10 +312,9 @@ describe("--swarm runs the members on a swarm hub's workers", () => {
     expect(invalid.err).toContain("OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY must be an integer between 1 and 10000");
   });
 
-  it("refuses --swarm above 10000, with no hub, on elastic and with --member-copies, before any model resolves", async () => {
+  it("refuses --swarm with no hub, on elastic and with --member-copies, before any model resolves", async () => {
     const hub = fakeSwarmHub();
     const cases: Array<[readonly string[], SocietyCommandIo["swarmHub"], string]> = [
-      [["--max-agents", "10001"], hub.swarmHub, 'society run: --max-agents needs a whole number from 1 to 10000 on --route fixed with --swarm, not "10001".\n'],
       [[], undefined, "society run: --swarm needs a swarm hub to send the members to, and none is configured for this command.\n"],
       [["--route", "elastic"], hub.swarmHub, "society run: --swarm needs --route fixed or --route tree; the elastic route runs its members in this process.\n"],
       [["--member-copies"], hub.swarmHub, "society run: --swarm cannot be combined with --member-copies, whose members work in copies on this machine.\n"]
