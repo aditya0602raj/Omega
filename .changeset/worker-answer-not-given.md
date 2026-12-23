@@ -12,4 +12,6 @@ The command reports each of these on stderr when it happens, with the delivery a
 
 Also fixed: when several things failed, stderr names the one that came first. A summary given with `--ack-summary` gets the same note as the usual one. An answer command with a time limit above about 24.8 days is no longer stopped at once. An answer command without a time limit (`--worker-control-answer-timeout-ms 0`) that is still running after a minute is reported on stderr, with the time when the claim on its delivery runs out: after that another worker may run the same work.
 
-Upgrade: nothing to change: the work is all still done, and the exit codes are the same. A script that needs every answer reads `workerAnswersIncomplete`. The receipt of a worker pool or a dispatch run now lists a worker with an unanswered question as failed.
+Changed: the receipts of `worker-pool` and `dispatch-run` no longer call such work complete. When a question got no complete answer or the server did not confirm an event, a worker pool's receipt says `degraded` instead of `ready`, and `failed` instead of `ready` for that worker; a dispatch run's receipt says `partial` instead of `succeeded`. The worker's own `exitCode` in them is 1 instead of 0. The exit code of the command stays 0.
+
+Upgrade: the work is all still done, and the exit codes are the same. A script that needs every answer reads `workerAnswersIncomplete`. A script that reads the status in a receipt should expect the words above.

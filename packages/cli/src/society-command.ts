@@ -178,7 +178,7 @@ const RUN_SECTION = [
 ].join("\n");
 
 const RUN_EXIT_CODES = [
-  "  0  — the run delivered its result, or on elastic a result that leaves parts of the goal out (deliverable is false, and stderr names the parts)",
+  "  0  — the run delivered its result, or a result that leaves parts of the goal out (elastic) or was made without a plan, whose call failed (fixed and tree); then deliverable is false, and stderr says what is missing",
   "  1  — the run stopped without its result (the partial result and terminatedBy, such as \"stopped at the <n> s time limit (--max-seconds)\", are printed), or a --member-copies run applied none of the changes its members proposed, or only part of the approved ones",
   "  2  — usage error: an unknown flag, a bad value, no model to run on, or a budget the model cannot measure",
   "  3  — the run stopped at its --token-budget or --cost-budget-usd (the partial result and terminatedBy, which names the budget, are printed)",
