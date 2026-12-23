@@ -67,7 +67,7 @@ import {
   type OmegaAgent,
   type RunInput,
   type RunOutput,
-  type RuntimeToolCallBudget,
+  type RuntimeToolCallBudget, type ToolApprovalRequest,
   type ToolDefinition,
   type ToolCall,
   type ToolResult,
@@ -109,7 +109,7 @@ import {
 } from "../tui-self-awareness.js";
 import { TUI_NATIVE_COMMANDS, tuiNativeHelpCommands } from "./slash.js";
 import { chatApprovalPosture, chatReducedTrustNotice, makeChatApproveTool, looksUnclassifiedDestructive, looksOpaqueOrEgressCapable, quickShellEscalation, withOrchestrationScriptGateRecording } from "../approval-gate.js"; import { createLeftOutOutputLimitNote } from "../left-out-output-limit.js";
-import { taskTreeOrchestrationRequested } from "../approval-orchestration.js";
+import { taskTreeOrchestrationRequested, turnAsksForOrchestration } from "../approval-orchestration.js";
 import { enforceDeclinedWrites, liftDeclinedWritesForNewUserTurn } from "../declined-write-gate.js";
 import { loadApprovalRules, matchApprovalRule, saveApprovalRule } from "../approval-rules.js";
 import { directoryTrustAllowsRelaxations, directoryTrustAutoApprovalGate, directoryTrustWithheldFiles, directoryTrustWithheldLine, shouldRunDirectoryTrustCeremony } from "../directory-trust.js";
@@ -5616,7 +5616,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       attestation.attestationFingerprint
     );
   };
-  let taskTreeReceipts: ChatTaskTreeReceiptRecord[] = [];
+  let taskTreeReceipts: ChatTaskTreeReceiptRecord[] = []; const taskTreesStartedHere = new Set<string>(); // receipt ids of trees this process started, not the ones a saved session brought back
   // LOCAL society lane tree. Controller-scoped on purpose: BOTH society routes (the `delegate_to_society`
   // tool and the routed `run_task_tree_society` fan-out) record into this ONE store, and both read
   // surfaces (`/status`, `society_status`) read it — a per-turn or per-route store would recreate the
@@ -5646,7 +5646,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     if (!currentOrigin && origin !== undefined && !staleTaskTreeReceiptRegistries.has(origin.durableRunRecordId)) {
       staleTaskTreeReceiptRegistries.set(origin.durableRunRecordId, target);
     }
-    const added = appendTaskTreeReceiptsByResultIdentity(target, results, receiptTurn, origin);
+    const added = appendTaskTreeReceiptsByResultIdentity(target, results, receiptTurn, origin); for (const record of added) taskTreesStartedHere.add(record.id);
     // A live dispatch is visible now, even if the foreground model or durable write still waits.
     if (added.length > 0 && currentOrigin) handlers?.onStatus({});
     if (added.length > 0 && sessionStore !== undefined) {
@@ -5833,10 +5833,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   );
   // F3 — did the operator ask for task-tree orchestration on the CURRENT turn? Resolved with the turn's
   // route (submit) and bound to that turn's epoch, so it dies with the turn: an interrupt, a newer turn
-  // or an idle slash command (no model turn active) all read `false`. See taskTreeOrchestrationRequested.
-  let turnOrchestrationConsent = { epoch: -1, requested: false };
-  const orchestrationRequestedThisTurn = (): boolean =>
-    modelTurnActive && turnOrchestrationConsent.epoch === turnEpoch && turnOrchestrationConsent.requested;
+  // or an idle slash command (no model turn active) all read `false`. See turnAsksForOrchestration.
+  let turnOrchestrationConsent = { epoch: -1, requested: false, text: "" };
+  const orchestrationRequestedThisTurn = (request: ToolApprovalRequest): boolean =>
+    modelTurnActive && turnOrchestrationConsent.epoch === turnEpoch && turnAsksForOrchestration(turnOrchestrationConsent, request, taskTreeReceipts, taskTreesStartedHere);
   const history: Message[] = [];
   const historyCharCount = createHistoryCharCount();
   // These prompt additions are real request bytes but intentionally do not enter the durable
@@ -8929,7 +8929,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               redoStack.length = 0; if (omega.rewindCheckpoints !== undefined) redoRewindRestore = createRewindRedoHandler(omega.rewindCheckpoints);
             }
           },
-          backgroundRuntime: background, backgroundTasks: background.tasks, taskTreeReceipts, pinnedContexts,
+          backgroundRuntime: background, backgroundTasks: background.tasks, taskTreeReceipts, pinnedContexts, onTaskTreeStarted: (ids) => { for (const id of ids) taskTreesStartedHere.add(id); },
           getProviderUsageStatus: () => lastProviderUsageStatus,
           getOrchestrationRuns: () => autonomyTools.orchestrationRuns, // /scripts
           getSocietyLanes: () => societyLaneTree.summary(),
@@ -10522,7 +10522,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // `ownsTurn()` before settling anything — a stale (interrupted/superseded) turn stands down.
       turnEpoch += 1;
       const epoch = turnEpoch;
-      turnOrchestrationConsent = { epoch, requested: orchestrationRequested };
+      turnOrchestrationConsent = { epoch, requested: orchestrationRequested, text: routeText };
       const ownsTurn = (): boolean => epoch === turnEpoch;
       // `/resume` rebinds the store's live record without changing the process-boot record id.
       // Snapshot the record that owns this submitted turn so a late provisional/final receipt cannot
