@@ -19,8 +19,8 @@ export interface McpSecretPlaceholders {
   readonly names: readonly string[];
 }
 
-const REFERENCE = /^(?:\$\{(?:env:|input:)?\w+\}|\$\w+)$/u;
-const ANY_REFERENCE = /(\$\{(?:env:|input:)?\w+\}|\$\w+|\$\((?:[^()]|\([^()]*\))*\))/u;
+const REFERENCE = /^(?:\$\{(?:env:|input:|config:)?\w+\}|\$\w+)$/u;
+const ANY_REFERENCE = /(\$\{(?:env:|input:|config:)?\w+\}|\$\w+|\$\((?:[^()]|\([^()]*\))*\))/u;
 const KEY_PREFIX = /^(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AIza|AKIA|hf_|glpat-)[\w-]{6,}/u;
 const URL_START = /^[a-z][a-z0-9+.-]*:\/\//iu;
 const FILE_PATH = /^(?:[~.]{0,2}[\\/]|[A-Za-z]:[\\/])/u;

@@ -2,7 +2,7 @@
  * How Omega shows the command or address of an MCP server. The program, the names of its options and a value that is
  * known to be harmless are shown. Other values read `[hidden]`, because no rule can tell each password from an ordinary
  * word. A word in the place of a package, script, host or model name is shown, whatever it is. `omega mcp get <name>`
- * prints the entry itself.
+ * prints the entry itself, with the credentials that can be recognised masked.
  */
 import { isKeyMaterial, isSecretName, programName } from "./migrate/mcp-secrets.js";
 import { ownField, regExpReplace, regExpTest } from "./own-fields.js";
