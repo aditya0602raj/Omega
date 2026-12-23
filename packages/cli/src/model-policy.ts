@@ -6,7 +6,11 @@
  * source for every place that builds a provider, and fails for one that neither asks here nor gives a reason not to.
  */
 import type { ModelProvider } from "@omega/core";
-import { loadManagedSettings, managedModelRefusal } from "./chat/managed-settings.js";
+import {
+  checkCurrentModelPolicy,
+  loadManagedSettings,
+  managedModelRefusal,
+} from "./chat/managed-settings.js";
 import { OmegaCliUsageError } from "./cli-strict-flags.js";
 
 /** Values as a command holds them: its own copy of the environment, or `process.env`. */
@@ -69,15 +73,18 @@ export function resolvedModelRefusal(
 /**
  * The check a server is given for the models it serves (`omega serve`, `omega dev`, `omega acp`): it reads the policy
  * at each call, so a rule that changes applies while the server runs. An id that names its vendor (`openai:gpt-5`) is
- * judged as `omega run` judges it, and also by the model and vendor its provider says it requests.
+ * judged as `omega run` judges it, and also by the model and vendor its provider says it requests. The words go to the
+ * caller of the server, so they never say which settings file cannot be read or what is in it.
  */
 export function servedModelRefusal(env: PolicyEnv): ((
   served: Pick<ModelProvider, "id" | "requestModel" | "route">,
 ) => string | undefined) & {
   readonly inForce: () => boolean;
 } {
-  const judge = (model: string, provider = /^\s*([^/:\s]+):/u.exec(model)?.[1]) =>
-    managedModelRefusal(env as NodeJS.ProcessEnv, model, provider);
+  const judge = (model: string, provider = /^\s*([^/:\s]+):/u.exec(model)?.[1]) => {
+    const check = checkCurrentModelPolicy(env as NodeJS.ProcessEnv, model, provider);
+    return check.allowed ? undefined : check.reason;
+  };
   const refusal = ({
     id,
     requestModel,
