@@ -355,7 +355,7 @@ async function startWorld(mcp?: "deaf" | "silent") {
   };
 }
 
-describe("omega gateway on SIGTERM and SIGINT", () => {
+describe("omega gateway on SIGTERM, SIGINT and SIGHUP", () => {
   let world: Awaited<ReturnType<typeof startWorld>> | undefined;
   afterEach(async () => {
     await world?.close();
@@ -417,7 +417,7 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
     expect(await next.exit()).toEqual({ code: 0, signal: null });
   });
 
-  it.each(["SIGTERM", "SIGINT"] as const)(
+  it.each(["SIGTERM", "SIGINT", "SIGHUP"] as const)(
     "stops an idle bot on %s without waiting for the poll Telegram holds open",
     { timeout: 120_000 },
     async (name) => {
@@ -427,6 +427,28 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
       bot.kill(name);
       expect(await bot.exit()).toEqual({ code: 0, signal: null });
       expect(bot.output()).toMatch(/Ctrl-C to stop\.\n\nomega gateway — stopped\.\n$/);
+    },
+  );
+
+  it.skipIf(process.platform === "win32").each([
+    ["", ["SIGHUP", "SIGHUP"]],
+    [" after Ctrl-C", ["SIGINT", "SIGHUP"]],
+  ] as const)(
+    "lets the running message finish when its terminal is closed%s",
+    { timeout: 120_000 },
+    async (_name, signals) => {
+      const w = (world = await startWorld());
+      w.message(1, "one");
+      const bot = await w.start();
+      await w.until("the model call", () => w.asked.length === 1);
+      bot.kill(signals[0]);
+      await w.until("the stopping line", () => bot.output().includes("Signal again"));
+      bot.kill(signals[1]);
+      await new Promise((done) => setTimeout(done, 300));
+      w.model.waiting.shift()!();
+      expect(await bot.exit()).toEqual({ code: 0, signal: null });
+      expect(w.sent).toEqual(["re:one"]);
+      expect(w.pending).toEqual([]);
     },
   );
 
@@ -701,4 +723,57 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
     next.kill("SIGTERM");
     expect(await next.exit()).toEqual({ code: 0, signal: null });
   });
+
+  it.skipIf(process.platform === "win32")(
+    "answers a message once after the bot was killed while answering it",
+    { timeout: 180_000 },
+    async () => {
+      const w = (world = await startWorld());
+      w.message(1, "one");
+      w.message(2, "two");
+      const bot = await w.start();
+      await w.until("the first model call", () => w.asked.length === 1);
+      bot.kill("SIGKILL");
+      expect(await bot.exit()).toEqual({ code: null, signal: "SIGKILL" });
+      expect(w.sent).toEqual([]);
+
+      w.model.answers = true;
+      let next = await w.start();
+      await w.until("both messages settled", () => w.pending.length === 0);
+      expect(w.sent).toEqual(["re:one", "re:two"]);
+      expect(next.output()).not.toContain("already handled");
+      next.kill("SIGKILL");
+      await next.exit();
+
+      w.message(2, "two"); // as when the bot is killed between a reply and its confirmation
+      next = await w.start();
+      await w.until("the second message settled", () => w.pending.length === 0);
+      expect(w.sent).toEqual(["re:one", "re:two"]);
+      expect(next.output()).toContain("already handled");
+      next.kill("SIGTERM");
+      expect(await next.exit()).toEqual({ code: 0, signal: null });
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "answers a message once with two copies of the bot running, also when the one answering it is killed",
+    { timeout: 180_000 },
+    async () => {
+      const w = (world = await startWorld());
+      w.message(1, "one");
+      const bot = await w.start();
+      await w.until("the model call", () => w.asked.length === 1);
+      const copy = await w.start();
+      await new Promise((done) => setTimeout(done, 2_500)); // the copy asks for the message every second
+      expect(w.asked).toHaveLength(1);
+      expect(w.pending.map(({ id }) => id)).toEqual([1]);
+      w.model.answers = true;
+      bot.kill("SIGKILL");
+      await w.until("the message settled", () => w.pending.length === 0);
+      expect(w.sent).toEqual(["re:one"]);
+      expect(copy.output()).not.toContain("already handled");
+      copy.kill("SIGTERM");
+      expect(await copy.exit()).toEqual({ code: 0, signal: null });
+    },
+  );
 });

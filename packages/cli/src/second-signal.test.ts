@@ -286,6 +286,39 @@ describe("createSecondSignal", () => {
     15_000,
   );
 
+  it.skipIf(process.platform === "win32")(
+    "gives a command's result within 250 ms in a process that stays busy, and still handles a second signal",
+    async () => {
+      const source = pathToFileURL(resolve(import.meta.dirname, "../dist/second-signal.js")).href;
+      const script = `
+        import { spawn } from "node:child_process";
+        const { createSecondSignal } = await import(${JSON.stringify(source)});
+        const second = createSecondSignal();
+        const busy = () => {
+          for (const began = performance.now(); performance.now() - began < 8; );
+          setImmediate(busy);
+        };
+        busy();
+        second.stopping();
+        await second.command((started) => new Promise((done) => {
+          const child = spawn("true", { detached: true, stdio: "ignore" });
+          const ended = started(child.pid);
+          child.once("exit", () => { globalThis.ended = performance.now(); ended(); done(); });
+        }));
+        console.log(performance.now() - globalThis.ended);`;
+      const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+        stdio: ["ignore", "pipe", "inherit"],
+      });
+      onTestFinished(() => void child.kill("SIGKILL"));
+      const exited = once(child, "exit");
+      const [waited] = await once(child.stdout, "data");
+      expect(Number(waited)).toBeLessThan(1_000);
+      child.kill("SIGTERM");
+      expect(await exited).toEqual([null, "SIGTERM"]);
+    },
+    15_000,
+  );
+
   // Windows ends a process at once on any signal, so there is nothing to handle.
   it.skipIf(process.platform === "win32").each([
     ["2 seconds after a second signal when a command does not end", "new Promise(() => {})", 1_900],

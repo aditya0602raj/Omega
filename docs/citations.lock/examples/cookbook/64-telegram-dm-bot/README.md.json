@@ -20,7 +20,7 @@
       "packages/cli/src/gateway/gateway-command.ts:140": [{ "text": "...(operator === undefined ? { slashCommandReply: GATEWAY_SLASH_REFUSAL } : {})", "sha": "17c776cdbf65" }],
       "packages/cli/src/gateway/gateway-command.ts:161-166": [{ "text": "onEvent: (e) => {", "sha": "247b81df31bd" }],
       "packages/cli/src/gateway/gateway-command.ts:172-177": [{ "text": "const connected = await poller.start();", "sha": "faf484ed06ce" }],
-      "packages/cli/src/gateway/gateway-command.ts:180-187": [{ "text": "await new Promise<void>((resolve) => {", "sha": "3bb5b222dfcc" }],
+      "packages/cli/src/gateway/gateway-command.ts:180-187": [{ "text": "await new Promise<void>((resolve) => {", "sha": "c7bdcd763fb1" }],
       "packages/cli/src/gateway/gateway-command.ts:55-60": [{ "text": "if (config.allowAll) {", "sha": "b4c9a7d949a7" }],
       "packages/cli/src/gateway/gateway-command.ts:61-66": [{ "text": "if (config.allowed.size > 1) {", "sha": "bbd771172ce3" }],
       "packages/cli/src/gateway/gateway-command.ts:78-83": [{ "text": "if (config.allowed.size > 1) {", "sha": "8a2e654adf2e" }],
@@ -38,10 +38,10 @@
       "packages/cli/src/gateway/gateway-turn-policy.ts:34-41": [{ "text": "export function gatewayControllerArgs(args: readonly string[], stableSessionId: string, freshSessionId?: string): string[] {", "sha": "c7b51dd525e8" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:67-107": [{ "text": "export function gatewaySenderArgs(", "sha": "f65dcd772223" }],
       "packages/gateway/src/adapters/telegram.ts:351": [{ "text": "const backoffMs = options.errorBackoffMs ?? 1000;", "sha": "e2b13e2bf451" }],
-      "packages/gateway/src/adapters/telegram.ts:367-385": [{ "text": "const loop = async (): Promise<void> => {", "sha": "27738dc2e1b0" }, { "text": "const loop = async (): Promise<void> => {", "sha": "27738dc2e1b0" }],
-      "packages/gateway/src/adapters/telegram.ts:388-399": [{ "text": "async start(): Promise<boolean> {", "sha": "32aabe91c8e7" }],
+      "packages/gateway/src/adapters/telegram.ts:368-386": [{ "text": "const loop = async (): Promise<void> => {", "sha": "0687530fac02" }, { "text": "const loop = async (): Promise<void> => {", "sha": "0687530fac02" }],
+      "packages/gateway/src/adapters/telegram.ts:389-400": [{ "text": "async start(): Promise<boolean> {", "sha": "32aabe91c8e7" }],
       "packages/gateway/src/delivery.ts:76": [{ "text": "const startTyping = (): void => { void Promise.resolve(adapter.typing?.(chatId)).catch(() => undefined); };", "sha": "ce5ef2fb5826" }],
-      "packages/gateway/src/runner.ts:248": [{ "text": "try { opts?.onAdmitted?.(); } catch { /* a caller hook must not break the turn */ }", "sha": "f2e514928af5" }]
+      "packages/gateway/src/runner.ts:279": [{ "text": "try { opts?.onAdmitted?.(); } catch { /* a caller hook must not break the turn */ }", "sha": "f2e514928af5" }]
     }
   }
 }

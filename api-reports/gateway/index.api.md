@@ -247,8 +247,13 @@ export interface GatewayConfig {
 }
 
 // @public
+export type GatewayDedupeState = "started" | "running" | "answered";
+
+// @public
 export interface GatewayDedupeStore {
+    begin?(key: string): GatewayDedupeState;
     claim(key: string): boolean;
+    finish?(key: string): void;
     release?(key: string): void;
 }
 
@@ -261,6 +266,7 @@ export interface GatewayDedupeStoreOptions {
 
 // @public
 export interface GatewayHandleOptions {
+    readonly confirms?: boolean;
     readonly onAdmitted?: () => void;
     readonly onProgress?: (partial: string) => void;
 }
@@ -320,6 +326,7 @@ export interface GatewayPlatformConfig {
 
 // @public
 export interface GatewayRunner {
+    finish?(event: MessageEvent_2): void;
     handle(event: MessageEvent_2, opts?: GatewayHandleOptions): Promise<TurnResult>;
     release?(event: MessageEvent_2): void;
 }
@@ -939,6 +946,7 @@ export function toWhatsAppText(markdown: string): string;
 // @public
 export interface TurnResult {
     readonly reply?: string;
+    readonly running?: true;
     readonly sessionKey: string;
     readonly status: TurnStatus;
 }

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { SandboxRunCommand } from "@omega/core";
 
 /** How long a second signal waits for the commands to end. One that ignores SIGTERM is killed after 1.5 s. */
@@ -8,6 +9,8 @@ const SECOND_SIGNAL_END_MS = 2_000;
 const GROUP_CHECK_MS = 1_000;
 /** A turn of the event loop that takes longer can have had a signal arrive that it did not see. */
 const SHORT_TURN_MS = 5;
+/** How long a command's result waits for that. A signal that comes to light later is still handled. */
+const RESULT_WAIT_MS = 250;
 /** The field of a run command whose function the local sandbox tells what it started. */
 const SPAWN_OBSERVER: unique symbol = Symbol.for("omega.sandbox.spawn-observer");
 type ObservedCommand = SandboxRunCommand & {
@@ -237,7 +240,10 @@ export function createSecondSignal(
         if (own === undefined) withoutGroup -= 1;
         else if (host.keepsServices()) groups.delete(own);
         update(false);
-        await releasing; // before the command's output is worked through, which can take seconds
+        // Before the command's output is worked through, which can take seconds.
+        const waited = new AbortController();
+        await Promise.race([releasing, sleep(RESULT_WAIT_MS, undefined, waited).catch(() => {})]);
+        waited.abort();
       }
     },
     stopping() {
