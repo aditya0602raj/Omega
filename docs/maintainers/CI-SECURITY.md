@@ -59,10 +59,9 @@ none, `omega-oss`), and compares a pull request with the same analysis on its ba
 Do not rename the job or the category, and do not let the parts upload on their own: the old analysis would stay
 on the Security page, and its alerts would stay open there even once fixed, until somebody deletes it.
 
-Measured on 7a8d395b: the divided and the undivided analysis give the same 651 alerts (rule, file, line, column and
-fingerprint). In three rules that can name several sources (`js/insufficient-password-hash`,
-`js/polynomial-redos`, `js/shell-command-injection-from-environment`) CodeQL's choice of the source in the message
-differs from run to run; two undivided runs over one commit differ in the same way.
+Measured on 7a8d395b: the divided and the undivided analysis give the same alerts (rule, file, line, column and
+fingerprint). In rules that can name several sources CodeQL's choice of the source in the message differs from run to
+run; two undivided runs over one commit differ in the same way.
 
 To try a new division, change the lists and run a part's queries against one database; `--evaluator-log` with
 `codeql generate log-summary` gives the time of each step and the queries that need it. About 1,100 thread-seconds
