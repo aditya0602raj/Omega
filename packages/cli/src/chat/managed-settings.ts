@@ -1149,10 +1149,15 @@ function denyColonForms(candidates: readonly string[]): readonly string[] {
   return [...out];
 }
 
+/** Names @omega/core takes for a vendor of the catalogue below that are not among its aliases: mostly other endpoints with the same models. */
+const OTHER_PROVIDER_NAMES: ReadonlyMap<string, string> = new Map([
+  ["moonshotai", "moonshot"], ["moonshotai-cn", "moonshot"],
+  ["zhipuai", "zai"], ["zhipuai-coding-plan", "zai"], ["zai-coding-plan", "zai"],
+]);
 /** One provider, whichever of its names is written (`gemini` is `google`, `fireworks-ai` is `fireworks`). */
 function sameProvider(name: string, providerId: string): boolean {
   const [a, b] = [name, providerId].map((id) => {
-    const key = id.trim().toLowerCase();
+    const key = OTHER_PROVIDER_NAMES.get(id.trim().toLowerCase()) ?? id.trim().toLowerCase();
     return (chatProviderCatalogEntryForBackend(key) ?? chatProviderCatalogEntryForBackend(key.replaceAll("-", "")))?.backend ?? key;
   });
   return a === b;
@@ -1187,28 +1192,48 @@ export function checkManagedModelPolicy(
   }
   return checkModelRules(models, modelId, providerId);
 }
+/** Whether `rule` names another endpoint of the vendor: `moonshot:*` for `moonshotai-cn`, which is another host. */
+function namesOtherEndpoint(rule: string, providerId: string): boolean {
+  const [named, asked] = [/^\s*([^\s*/:][^*/:]*)[/:]/u.exec(rule)?.[1] ?? "", providerId].map((name) => name.trim().toLowerCase().replace(/^moonshotai$/u, "moonshot"));
+  return named !== asked && (OTHER_PROVIDER_NAMES.has(named!) || OTHER_PROVIDER_NAMES.has(asked!)) && sameProvider(named!, asked!);
+}
+/** `permits` for an allowlist rule: by its provider's name it permits only the endpoint it names, a denylist rule blocks them all. */
+function ruleNamesModel(rule: string, modelId: string, providerId: string | undefined, permits: boolean): boolean {
+  // A denylist rule written with slashes also covers an id with colons, except on a local server, where `:` starts a tag.
+  const forms = (id: string) => (permits || isLocalServerProvider(providerId) ? modelRuleForms(id) : denyColonForms(modelRuleForms(id)));
+  if (providerId === undefined || providerId.length === 0) return forms(modelId).some((candidate) => matchesPolicyPattern(rule, candidate));
+  const bareId = withoutProviderName(modelId, providerId);
+  const ids = [...forms(modelId), ...forms(bareId)];
+  if (ids.some((id) => matchesPolicyPattern(rule, id))) return true;
+  if (permits && namesOtherEndpoint(rule, providerId)) return false;
+  return [...ids, ...forms(`${providerId}/${bareId}`)].some((candidate) => matchesPolicyPattern(ruleForProvider(rule, providerId), candidate));
+}
+/**
+ * The names a rule can give a model: as it was asked for and, on Vertex, without the region at the end of its id
+ * (`gemini-3.5-flash@global`) and as Google's own, unless the id names another publisher: core sends an id without one
+ * to Google's models there.
+ */
+function modelNames(modelId: string, providerId: string | undefined): readonly (readonly [id: string, providerId: string | undefined])[] {
+  if (providerId === undefined || !["vertex", "vertex-maas"].some((name) => sameProvider(providerId, name))) return [[modelId, providerId]];
+  const id = withoutProviderName(modelId, providerId).replace(/(?<!\s)\s*@\s*[a-z][^@]*$/iu, "");
+  const googles = withoutProviderName(id, "google");
+  if (googles.includes("/") || /^claude/iu.test(googles)) return [[modelId, providerId], [id, providerId]];
+  return [[modelId, providerId], [googles, providerId], [googles, "google"]];
+}
 function checkModelRules(
   models: NonNullable<ManagedSettings["models"]>,
   modelId: string,
   providerId: string | undefined,
 ): ManagedCheckResult {
-  const candidates = [...modelRuleForms(modelId)];
-  if (providerId !== undefined && providerId.length > 0) {
-    const bareId = withoutProviderName(modelId, providerId);
-    candidates.push(...modelRuleForms(bareId), ...modelRuleForms(`${providerId}/${bareId}`));
-  }
-  const denyCandidates = isLocalServerProvider(providerId) ? candidates : denyColonForms(candidates);
-  const matchesIn = (list: readonly string[], rule: string): boolean => {
-    const named = providerId !== undefined && providerId.length > 0 ? ruleForProvider(rule, providerId) : rule;
-    return list.some((candidate) => matchesPolicyPattern(named, candidate));
-  };
-  if (models.denylist?.some((rule) => matchesIn(denyCandidates, rule)) === true) {
+  const names = modelNames(modelId, providerId);
+  const matches = (rule: string, permits: boolean): boolean => names.some(([id, provider]) => ruleNamesModel(rule, id, provider, permits));
+  if (models.denylist?.some((rule) => matches(rule, false)) === true) {
     return {
       allowed: false,
       reason: `Model "${modelId}" is blocked by managed policy (models.denylist).`,
     };
   }
-  if (models.allowlist !== undefined && !models.allowlist.some((rule) => matchesIn(candidates, rule))) {
+  if (models.allowlist !== undefined && !models.allowlist.some((rule) => matches(rule, true))) {
     return {
       allowed: false,
       reason: `Model "${modelId}" is not permitted by managed policy (allowed models: ${models.allowlist.join(", ")}).`,
@@ -1297,7 +1322,8 @@ export function checkManagedModePolicy(
  */
 export function managedRefusalAdvice(message: string): string | undefined {
   if (/managed settings failed closed/u.test(message)) return "Ask your administrator to repair the managed settings file, then retry.";
-  return /\bmanaged (?:policy|settings)\b/iu.test(message) ? "Choose a permitted model with /model, or ask your administrator." : undefined;
+  if (/\b(?:Model|Provider) ".*" (?:is (?:blocked|not permitted) by|has no permitted models under) managed policy\b/u.test(message)) return "Choose a permitted model with /model, or ask your administrator.";
+  return /\bmanaged (?:policy|settings)\b/iu.test(message) ? "Ask your administrator if you need it." : undefined;
 }
 
 /**

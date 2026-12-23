@@ -1331,8 +1331,8 @@ export * from "./named-team-tools.js";
 export * from "./workflow-expiry-sweep.js";
 export * from "./speech-google.js";
 // @internal: Omega's own provider wrappers in @omega/cli that expose no physical map link the provider they wrap, for
-// remote-effects detection only.
-export { linkWrappedProviderForDetection } from "./provider-detection-link.js";
+// remote-effects detection only, and @omega/studio reads that link to apply a model policy.
+export { linkWrappedProviderForDetection, wrappedProviderForDetection } from "./provider-detection-link.js";
 export { UNTRUSTED_TOOL_RESULT_NOTE, UNTRUSTED_TOOL_RESULT_SCREEN_MAX_SCAN_CHARS, UNTRUSTED_TOOL_RESULT_SCREEN_VERSION, isUntrustedResultScreenOptedOut, optOutUntrustedResultScreen, screenUntrustedToolResult, untrustedResultSource, type UntrustedContentEnvelope, type UntrustedResultSource, type UntrustedToolResultScreen } from "./untrusted-tool-result-screen.js";
 export { RUN_INJECTION_ESCALATION_PREFIX, noteRunInjection, runInjectionEscalationReason, runInjectionTaint, type RunInjectionFinding, type RunInjectionTaint, type RunInjectionTaintRecord } from "./run-injection-taint.js";
 export { pauseModelStreamFirstByte } from "./model-stream-stall.js";

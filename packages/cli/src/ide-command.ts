@@ -2,6 +2,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writ
 import path from "node:path";
 import { cliVersion } from "./cli-version.js";
 import type { EditorSelectionMention } from "./chat/input-workflow.js";
+import { servedModelRefusal } from "./model-policy.js";
 import { ownField } from "./own-fields.js";
 
 export const IDE_BRIDGE_PROTOCOL = "omega-ide-bridge/v1";
@@ -410,7 +411,7 @@ export async function acpCommand(args: readonly string[], io: IdeCommandIo = {})
   const server = startStdioAcpServer({
     serverName: "omega-acp",
     serverVersion: cliVersion(),
-    backend: useEchoTest ? createDefaultAcpBackend() : createOmegaAcpBackend(),
+    backend: useEchoTest ? createDefaultAcpBackend() : createOmegaAcpBackend({ modelRefusal: servedModelRefusal(env) }),
     // Sessions outlive this process, so an editor that reconnects or reloads can load them again.
     sessionDir: defaultAcpSessionDirectory(env),
   });

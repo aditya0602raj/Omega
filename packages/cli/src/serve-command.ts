@@ -10,6 +10,7 @@ import {
 } from "@omega/agent-server";
 import { checkStudioRunStoreUrl, normalizeStudioOrigin } from "@omega/studio";
 import { isOmegaCliUsageError } from "./cli-strict-flags.js"; import { sharedTokenFileWarning } from "./serve-token-file-mode.js";
+import { servedModelRefusal } from "./model-policy.js";
 import { readServeChannelsConfig, serveChannelStartupRefusal, type ServeChannelsConfig } from "./serve-channels-config.js";
 
 /** Where `omega serve` keeps runs, relative to the project directory, unless --store names another file. */
@@ -219,6 +220,7 @@ async function serveCommand(args: readonly string[], io: ServeCommandIo = DEFAUL
     return isOmegaCliUsageError(error) ? 2 : 1;
   } const warning = sharedTokenFileWarning(token); if (warning !== undefined) io.printError(`omega serve: ${warning}`);
   const options: AgentServerOptions = {
+    modelRefusal: servedModelRefusal(process.env),
     projectPath: parsed.projectPath, host: parsed.host, port: parsed.port, token: token.token ?? token.digest, storePath: parsed.storePath,
     ...serveTokenSourceOption(token),
     ...(parsed.runStoreUrl === undefined ? {} : { runStoreUrl: parsed.runStoreUrl }),
