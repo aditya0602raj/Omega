@@ -1131,7 +1131,7 @@ function formatDeleteReceipt(input: {
   const receipt = {
     ok: true,
     transcriptCleared: true,
-    removedMessages: input.removedMessages, ...(input.turnRecords.turnRecordsErased > 0 || input.turnRecords.turnRecordsKept !== undefined ? input.turnRecords : {}),
+    removedMessages: input.removedMessages, ...(input.turnRecords.turnRecordsErased > 0 || input.turnRecords.turnRecordsUnclear !== undefined || input.turnRecords.turnRecordsKept !== undefined ? input.turnRecords : {}),
     sessionId: input.sessionId,
     memoryPreserved: true,
     ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
@@ -1775,7 +1775,10 @@ function formatLifecycleMissingArgumentError(
 }
 
 /** The receipt's line about the records of the session's past turns; none when there were none. */
-function turnRecordLines({ turnRecordsErased, turnRecordsKept }: TurnRecordErasure): string[] {
+function turnRecordLines({ turnRecordsErased, turnRecordsUnclear = 0, turnRecordsKept }: TurnRecordErasure): string[] {
   if (turnRecordsKept !== undefined) return [`  The records of its past turns could not be erased (${turnRecordsKept}). They are still in trajectories.jsonl.`];
-  return turnRecordsErased > 0 ? [`  Erased ${turnRecordsErased} record${turnRecordsErased === 1 ? "" : "s"} of its past turns.`] : [];
+  return [
+    ...(turnRecordsErased > 0 ? [`  Erased ${turnRecordsErased} record${turnRecordsErased === 1 ? "" : "s"} of its past turns.`] : []),
+    ...(turnRecordsUnclear > 0 ? [`  ${turnRecordsUnclear} record${turnRecordsUnclear === 1 ? "" : "s"} of past turns may be this session's, but the name in ${turnRecordsUnclear === 1 ? "it" : "them"} is masked or cut, and other sessions can share that name. Not erased: still in trajectories.jsonl.`] : [])
+  ];
 }

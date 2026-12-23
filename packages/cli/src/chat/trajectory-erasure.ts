@@ -3,7 +3,15 @@
  * the text of its turns. A user's rows are in a file of their own or, with `--memory-store` or a configured store path, in one
  * file several users share, and then only the rows that name the user go.
  */
-import { appendFileSync, closeSync, openSync, readFileSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  closeSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
 import path from "node:path";
 import { writeFileAtomicSync } from "@omega/core";
 import { ownField } from "../own-fields.js";
@@ -11,6 +19,7 @@ import { loadChatConfig } from "./config.js";
 import {
   defaultTrajectDbStorePath,
   earlierTrajectoryUserId,
+  trajectorySessionId,
   trajectoryUserId,
   trajectoryWorkspace,
 } from "./trajectdb-bridge.js";
@@ -139,7 +148,8 @@ export function findUserTrajectories(userId: string, places: TrajectoryPlaces): 
  * Erase the trajectories of deleted chat sessions, which hold the text of their turns: from `file`, where the chat records them,
  * and from the default files, which a chat with another store path may have copied rows from. These files hold the rows of every
  * project, and a session id is unique neither across projects nor across users, so only rows of the same project folder and the
- * same user (or of no user) go. Returns how many rows are gone.
+ * same user (or of no user) go. A row whose session or user name is masked or cut may be another session's: it stays and is
+ * counted in `unclear`.
  */
 export function eraseSessionTrajectories(
   sessionIds: readonly string[],
@@ -149,31 +159,35 @@ export function eraseSessionTrajectories(
     readonly userId: string | undefined;
     readonly env: NodeJS.ProcessEnv;
   },
-): number {
+): { readonly erased: number; readonly unclear: number } {
   const { file, workspaceRoot, userId, env } = options,
-    ids = new Set<unknown>(sessionIds),
+    ids = new Set<unknown>(sessionIds.filter((id) => trajectorySessionId(id) === id)),
+    stored = new Set<unknown>(sessionIds.map(trajectorySessionId)),
     workspace = trajectoryWorkspace(workspaceRoot),
-    own = userId === undefined ? undefined : trajectoryUserId(userId);
+    own = userId === undefined ? undefined : trajectoryUserId(userId),
+    earlier = userId === undefined ? undefined : earlierTrajectoryUserId(userId);
   const files = [
     file,
     defaultTrajectDbStorePath(env),
     ...(own !== undefined ? [defaultTrajectDbStorePath(env, own)] : []),
+    ...(earlier !== undefined ? [defaultTrajectDbStorePath(env, earlier)] : []),
   ];
-  return distinct(files).reduce(
-    (sum, item) =>
-      sum +
-      eraseRows(
-        item,
-        (row) =>
-          ids.has(row("sessionId")) && row("workspace") === workspace && row("userId") === own,
-      ),
-    0,
-  );
+  const goes: RowRule = (row) =>
+    ids.has(row("sessionId")) && row("workspace") === workspace && row("userId") === own;
+  const mayBeOurs: RowRule = (row) =>
+    stored.has(row("sessionId")) &&
+    row("workspace") === workspace &&
+    (row("userId") === own || row("userId") === earlier);
+  const sum = (work: (item: string) => number): number =>
+    distinct(files).reduce((total, item) => total + work(item), 0);
+  const erased = sum((item) => eraseRows(item, goes));
+  return { erased, unclear: sum((item) => countRows(item, mayBeOurs)) };
 }
 
-/** What `/delete` says about the records of the past turns: how many are gone, or why they are still there. */
+/** What `/delete` says about the records of the past turns: how many are gone, how many may be this session's, or why they are still there. */
 export interface TurnRecordErasure {
   readonly turnRecordsErased: number;
+  readonly turnRecordsUnclear?: number;
   readonly turnRecordsKept?: string;
 }
 
@@ -188,7 +202,11 @@ export function eraseTurnRecords(
   },
 ): TurnRecordErasure {
   try {
-    return { turnRecordsErased: eraseSessionTrajectories(sessionIds, options) };
+    const { erased, unclear } = eraseSessionTrajectories(sessionIds, options);
+    return {
+      turnRecordsErased: erased,
+      ...(unclear > 0 ? { turnRecordsUnclear: unclear } : {}),
+    };
   } catch (error) {
     if (!(error instanceof TrajectoryFileError)) throw error;
     return { turnRecordsErased: 0, turnRecordsKept: error.code };
@@ -198,8 +216,17 @@ export function eraseTurnRecords(
 /** Whether a row goes, by its fields; a line that is no JSON object has none. */
 type RowRule = (row: (key: "sessionId" | "userId" | "workspace") => unknown) => boolean;
 
+/** The files themselves, each once. A chat writes through a symbolic link, so an erase must reach the file behind it. */
 function distinct(files: readonly string[]): string[] {
-  return [...new Set(files.map((file) => path.resolve(file)))];
+  return [...new Set(files.map((file) => behindLink(path.resolve(file))))];
+}
+
+function behindLink(file: string): string {
+  try {
+    return lstatSync(file).isSymbolicLink() ? realpathSync(file) : file;
+  } catch {
+    return file; // a missing file, or a link to nothing: opening it says so
+  }
 }
 
 function lineGoes(line: string, goes: RowRule): boolean {

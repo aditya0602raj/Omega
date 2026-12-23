@@ -1,11 +1,13 @@
 import { spawn } from "node:child_process";
 import {
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1121,6 +1123,45 @@ describe("omega chat with several users in one project", () => {
     },
     120_000,
   );
+
+  it("/delete says when turn records may be the session's but their name is masked, and keeps them", async () => {
+    const at = place(),
+      ids = ["dana", "lee"].map((name) => ["sk", `${name}1234567890abcdef`].join("-")) as [
+        string,
+        string,
+      ];
+    await lineChat(at, undefined, ids[1], [PROMPT]);
+    const { text } = await lineChat(at, undefined, ids[0], [PROMPT, "/delete confirm"]);
+    expect(text).toContain(
+      "2 records of past turns may be this session's, but the name in them is masked or cut",
+    );
+    expect(text).not.toContain("of its past turns.");
+    const file = path.join(path.dirname(at.file), "trajectories.jsonl");
+    expect(readFileSync(file, "utf8").trim().split("\n")).toHaveLength(2);
+  }, 120_000);
+
+  it("/delete and an erase reach the file behind a symbolic link and leave the link", async () => {
+    const at = place(),
+      real = path.join(at.env.HOME!, "real.jsonl"),
+      link = path.join(path.dirname(at.file), "trajectories.jsonl");
+    mkdirSync(path.dirname(link), { recursive: true });
+    writeFileSync(real, "");
+    symlinkSync(real, link);
+    const names = (): (string | undefined)[] =>
+      readFileSync(real, "utf8")
+        .split("\n")
+        .filter((line) => line.length > 0)
+        .map((line) => (JSON.parse(line) as { userId?: string }).userId);
+    await lineChat(at, "lee", "main", [PROMPT]);
+    await lineChat(at, "dana", "second", [PROMPT]);
+    const { text } = await lineChat(at, "dana", "main", [PROMPT, "/delete confirm"]);
+    expect(text).toContain("Erased 1 record of its past turns.");
+    expect(names()).toEqual(["lee", "dana"]);
+    const options = { memoryStorePath: at.file, workspaceRoot: at.workspace, env: at.env };
+    expect(findUserTrajectories("dana", options).erase().rows).toBe(1);
+    expect(names()).toEqual(["lee"]);
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+  }, 120_000);
 
   it("an erase keeps the turns other chats record while it runs, counts what is there then, and finds the files of ids the redaction changes", async () => {
     const at = place(),

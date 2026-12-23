@@ -1316,3 +1316,8 @@ export function earlierTrajectoryUserId(userId: string): string {
 export function trajectoryWorkspace(workspaceRoot: string): string {
   return sanitizeText(workspaceRoot, 320);
 }
+
+/** A session id as a row names it. An id that looks like a key or is very long is masked or cut there, and other such ids may share that name. */
+export function trajectorySessionId(sessionId: string): string {
+  return sanitizeText(sessionId, 120);
+}
