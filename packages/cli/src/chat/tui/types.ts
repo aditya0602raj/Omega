@@ -554,6 +554,11 @@ export interface ChatTuiController {
    * `/…` commands here so stateful commands mutate the same session as turns.
    */
   dispatchSlash?(line: string): void;
+  /**
+   * Does this name (`/pr-reviewer`) run a command right now? Also true for the skills, plugin commands, saved
+   * workflows and project commands of this session, which no list of the App holds. False until the session started.
+   */
+  answersSlash?(token: string): boolean;
   /** Fork the current session, rewind through a selected user turn, and return its text for editing. */
   editTranscriptTurn?(turn: number): Promise<TuiTranscriptEditResult>;
   /** Run a `!cmd` quick-shell through the governed sandbox, rendering output to the transcript. */

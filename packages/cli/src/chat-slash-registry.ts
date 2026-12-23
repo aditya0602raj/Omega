@@ -371,12 +371,16 @@ export class ChatSlashRegistry<Ctx> {
    * therefore shadow extensions by construction.
    */
   resolve(line: string): ChatSlashMatch<Ctx> | undefined {
-    for (const command of [...this.commands, ...this.dynamicCommands().map(({ command: dynamic }) => dynamic)]) {
-      if (commandMatches(command, line)) {
-        return { command };
-      }
-    }
-    return undefined;
+    const registered = this.resolveRegistered(line);
+    if (registered !== undefined) return registered;
+    const dynamic = this.dynamicCommands().find(({ command }) => commandMatches(command, line));
+    return dynamic === undefined ? undefined : { command: dynamic.command };
+  }
+
+  /** {@link resolve} without the dynamic sources: those read their files anew each time, too slow for every key press. */
+  resolveRegistered(line: string): ChatSlashMatch<Ctx> | undefined {
+    const command = this.commands.find((candidate) => commandMatches(candidate, line));
+    return command === undefined ? undefined : { command };
   }
 
   private dynamicCommands(): readonly { readonly at: number; readonly command: ChatSlashCommand<Ctx> }[] {

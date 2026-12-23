@@ -52,7 +52,7 @@ export interface SlashMenuEnterInput {
    * menu never lists. A token the user typed in full is a command in its own right even when the menu
    * highlights a longer one it happens to prefix.
    */
-  readonly knownTokens?: ReadonlySet<string>;
+  readonly knownTokens?: Pick<ReadonlySet<string>, "has">;
   /**
    * The picked command needs something after it before it can do its job: a required argument
    * (`/background <agent> <task>`), or a value list the composer offers next (`/effort`). Enter then

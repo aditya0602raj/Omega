@@ -1349,6 +1349,12 @@ export async function maintainerSlashTokens(): Promise<readonly string[]> {
  * swapped for the listed `/profiles` it prefixes, and none of them shows "No command". Lazy + cached.
  */
 let cachedUnlistedTokens: readonly string[] | undefined;
+/** Built-in names the catalog does not carry. A test compares them with the names the chat registers. */
+const NAMES_OUTSIDE_THE_CATALOG: readonly string[] = [
+  "/add-repo", "/allowed-tools", "/bashes", "/checkpoint", "/claims", "/continue-fresh", "/fresh-start", "/lang",
+  "/locale", "/perm-profile", "/permission-profile", "/pr", "/project-instructions", "/remotes", "/repo-add",
+  "/reset", "/restart-chat", "/retry-start", "/run-summary", "/state", "/tree", "/webhooks", "/whatsnew",
+];
 export async function unlistedSlashTokens(): Promise<readonly string[]> {
   if (cachedUnlistedTokens !== undefined) {
     return cachedUnlistedTokens;
@@ -1358,7 +1364,14 @@ export async function unlistedSlashTokens(): Promise<readonly string[]> {
   const hidden = createExternalPlatformSlashCommands({} as never)
     .filter((command) => command.hidden === true)
     .flatMap((command) => [command.name, ...(command.aliases ?? [])]);
-  cachedUnlistedTokens = [...new Set([...(await maintainerSlashTokens()), ...hidden.map((token) => token.toLowerCase())])].sort();
+  // The commands that need a hosted backend answer too, with the reason why they do not run here.
+  const { hostedBackendUnavailableTokens } = await import("../command-palette.js");
+  cachedUnlistedTokens = [...new Set([
+    ...(await maintainerSlashTokens()),
+    ...hidden.map((token) => token.toLowerCase()),
+    ...hostedBackendUnavailableTokens(),
+    ...NAMES_OUTSIDE_THE_CATALOG,
+  ])].sort();
   return cachedUnlistedTokens;
 }
 
