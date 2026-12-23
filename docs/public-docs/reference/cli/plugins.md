@@ -11,8 +11,8 @@ omega plugins — install and manage third-party extensions
   omega plugins list [--json]                                  installed plugins and whether each can run right now
   omega plugins search <words> [--registry url] [--json]       find reviewed community plugins
   omega plugins add <dir|hub:publisher/name> [--registry url] [--yes] [--json]  install a local or reviewed plugin
-      [--confine | --unconfined]            whether its servers may run without limits; --yes without a terminal, in a
-                                            script, runs them without limits unless you add --confine
+      [--confine | --unconfined]            whether its servers may run without limits; --yes in a script (no
+                                            terminal, or CI is set) runs them so unless you add --confine
   omega plugins inspect <id> [--json]                          the exact servers, tools-prefix, config and unsupported claims
   omega plugins verify [<id>] [--json] [--repin]  re-digest the plugin on disk and report drift;
   omega plugins enable|disable <id>         toggle without uninstalling

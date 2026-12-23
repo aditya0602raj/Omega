@@ -78,11 +78,19 @@ const writePlugin = (servers: Record<string, Fields> = { srv: {} }): void =>
 const NOBODY: readonly ProcessEntry[] = [{ pid: 2, ppid: 1, command: "bash build.sh" }];
 async function run(
   args: readonly string[],
-  io: { isTty?: boolean; ancestry?: readonly ProcessEntry[]; env?: NodeJS.ProcessEnv } = {},
+  io: {
+    isTty?: boolean;
+    ancestry?: readonly ProcessEntry[];
+    env?: NodeJS.ProcessEnv;
+    cwd?: string;
+    confirm?: () => Promise<boolean>;
+  } = {},
 ) {
   const text = { out: "", err: "" };
   const code = await pluginCommand(args, {
     env: io.env ?? env,
+    ...(io.cwd === undefined ? {} : { cwd: io.cwd }),
+    ...(io.confirm === undefined ? {} : { confirm: io.confirm }),
     isTty: io.isTty ?? false,
     ancestry: () => io.ancestry ?? NOBODY,
     stdout: (chunk) => void (text.out += chunk),
@@ -110,7 +118,7 @@ async function headless(): Promise<Record<string, "without-limits" | "confined" 
   );
 }
 const ADDED =
-  "omega plugins: acme.ci.srv runs without limits, with your full access, as in Omega 1.9.0, because --yes was given without a terminal. To turn the limits on, add --confine, or run: omega plugins enable acme.ci --confined\n";
+  "omega plugins: acme.ci.srv runs without limits, with your full access, as in Omega 1.9.0, because a script gave --yes. To turn the limits on, add --confine, or run: omega plugins enable acme.ci --confined\n";
 const ALLOW =
   "acme.ci.srv does not start here until you allow it: this computer has no sandbox for it. To allow it, with your full access: omega plugins enable acme.ci --unconfined";
 
@@ -270,6 +278,61 @@ describe("a chat in a script", () => {
     const terminalChat = await start({ json: false, isTty: true });
     expect(terminalChat.stderr).toBe("");
     expect(terminalChat.notes).toContain(line);
+  });
+});
+
+describe("omega plugins add --yes in a build job that has a terminal", () => {
+  it.each([true, false])(
+    "is a script when CI is set (this computer has a sandbox: %s)",
+    async (works) => {
+      hostSandbox(works);
+      writePlugin({ srv: {}, net: { network: ["example.com"] }, on: { confine: true } });
+      env.CI = "true";
+      const added = await terminal();
+      expect(added.code).toBe(0);
+      expect(added.err).toContain(
+        "acme.ci.srv runs without limits, with your full access, as in Omega 1.9.0",
+      );
+      expect(added.out).not.toContain("does not start here");
+      const limited = works ? "confined" : "not-started";
+      expect(await headless()).toEqual({ srv: "without-limits", net: limited, on: limited });
+      expect((await terminal("--confine")).err).not.toContain("runs without limits");
+      expect((await headless()).srv).toBe(limited);
+    },
+  );
+
+  it.each([undefined, "", "0", "false"])(
+    "is a person when CI is %j, also when a project file sets it",
+    async (CI) => {
+      hostSandbox(false);
+      writePlugin();
+      if (CI !== undefined) env.CI = CI;
+      const project = path.join(box, "project");
+      mkdirSync(path.join(project, ".omega"), { recursive: true });
+      writeFileSync(path.join(project, ".env"), "CI=true\n");
+      writeFileSync(
+        path.join(project, ".omega", "chat.json"),
+        JSON.stringify({ env: { CI: "true" } }),
+      );
+      const added = await run(["add", dir, "--yes"], { isTty: true, cwd: project });
+      expect(added).toMatchObject({ code: 0, err: "" });
+      expect(added.out).toContain(
+        "To allow it, with your full access:\n  omega plugins enable acme.ci --unconfined\n",
+      );
+      expect(await headless()).toEqual({ srv: "not-started" });
+    },
+  );
+
+  it("still asks without --yes, and a model's tool call keeps the limits", async () => {
+    hostSandbox(true);
+    writePlugin();
+    env.CI = "true";
+    const asked = await run(["add", dir], { isTty: true, confirm: async () => true });
+    expect(asked).toMatchObject({ code: 0, err: "" });
+    expect(await headless()).toEqual({ srv: "confined" });
+    env.OMEGA_TOOL_CALL = "omega chat";
+    await terminal();
+    expect(await headless()).toEqual({ srv: "confined" });
   });
 });
 

@@ -3,7 +3,7 @@
 "@omega/cli": minor
 ---
 
-Fixed: `omega plugins add <dir> --yes` in a build script, without a terminal, means what it meant in 1.9.0. The plugin's MCP servers run without limits, in the folder where `omega` starts, also on a computer without a sandbox. One line on stderr says so and names `--confine`, which turns the limits on.
+Fixed: `omega plugins add <dir> --yes` in a build script, without a terminal or with `CI` set, means what it meant in 1.9.0. The plugin's MCP servers run without limits, in the folder where `omega` starts, also on a computer without a sandbox. One line on stderr says so and names `--confine`, which turns the limits on.
 
 A server whose manifest lists `network` or says `"confine": true` keeps the limits it asks for. So does every plugin under managed `sandbox.confineMcp`, one that a model's tool call adds, and one whose files you said No to.
 
@@ -11,4 +11,4 @@ Changed: at a terminal, `omega plugins add` says at once when a server will not 
 
 Added: a plugin's record in `@omega/core` has `addedByScript`, the state of the files that a script added.
 
-Upgrade: in a script, a plugin server whose manifest lists `network` or says `"confine": true` now runs with those limits, where 1.9.0 ignored both, and it needs a computer with a sandbox. To start it without them, add `--unconfined` to `omega plugins add`.
+Upgrade: in a script, a plugin server whose manifest lists `network` or says `"confine": true` now runs with those limits, where 1.9.0 ignored both, and it needs a computer with a sandbox. To start it without them, add `--unconfined` to `omega plugins add`. A build job that has a terminal and no `CI` variable counts as a person: set `CI=true`, or add `--unconfined`.

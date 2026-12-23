@@ -29,6 +29,7 @@ import {
 
 import { closeInteractivePrompt, PromptInterruptedError, readLine } from "./auth-command.js";
 import { repinMcpSurfaceAfterApproval } from "./chat/mcp-surface.js";
+import { ciEnvironment } from "./chat/directory-trust-line-card.js";
 import { omegaToolCallContext, processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
 import { managedPluginConfinement, pluginUnconfinedAnswer, withPluginAddedByScript, withPluginUnconfinedAnswer } from "./chat/plugin-confinement.js";
 import { forgetPluginData, pluginDataFolders } from "./chat/plugin-mcp-servers.js";
@@ -281,8 +282,8 @@ function usage(): string {
     "  omega plugins list [--json]               installed plugins and whether each can run right now",
     "  omega plugins search <words> [--registry url] [--json]  find reviewed community plugins",
     "  omega plugins add <dir|hub:publisher/name> [--registry url] [--yes] [--json]  install a local (native, Claude Code, Codex or Gemini) or reviewed plugin",
-    "      [--confine | --unconfined]            whether its servers may run without limits; --yes without a terminal, in a",
-    "                                            script, runs them without limits unless you add --confine",
+    "      [--confine | --unconfined]            whether its servers may run without limits; --yes in a script (no",
+    "                                            terminal, or CI is set) runs them so unless you add --confine",
     "  omega plugins new <publisher.name> [dir]  scaffold a manifest, example MCP server and skill",
     "  omega plugins validate <dir> [--json]     parse and lint a plugin without installing it",
     "  omega plugins inspect <id> [--json]       the exact servers, tools-prefix, config and unsupported claims",
@@ -563,8 +564,9 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
   }
 
   const env = io.env ?? process.env;
-  // Without a terminal `--yes` means what it meant before there were limits. Not for a command that a model's own tool call runs.
-  const atTerminal = isAtTerminal(io);
+  // In a script `--yes` means what it meant before there were limits. Not for a command that a model's own tool call runs.
+  // A build job with a terminal (`docker run -t`) is a script too: CI is read from the process, which loads no project file.
+  const atTerminal = isAtTerminal(io) && !(args.includes("--yes") && ciEnvironment(env));
   const script = args.includes("--yes") && !atTerminal && !confine;
   const forbidden = !script ? undefined
     : managedPluginConfinement(env) ? "managed policy keeps plugin servers confined" : omegaToolCallContext(env, (io.ancestry ?? processAncestry)());
@@ -689,9 +691,14 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
   if (availability.status === "available") {
     out("Its tools bridge into the next `omega chat` session.\n");
   }
-  if (atTerminal) for (const note of notes) out(`${note}\n`);
+  if (atTerminal) tellPerson(out, notes);
   else tellScript(io, notes);
   return 0;
+}
+
+/** The command on a line of its own, so that a narrow terminal does not break it. */
+function tellPerson(out: (text: string) => void, notes: readonly string[]): void {
+  for (const note of notes) out(`${note.replace(/: (?=omega plugins )/u, ":\n  ")}\n`);
 }
 
 /** On stderr: a script's own output stays what it was. */
@@ -1090,7 +1097,7 @@ async function togglePlugin(enable: boolean, args: readonly string[], io: Plugin
   else if (enable) {
     const plugin = readPluginRegistry(env).plugins.find((entry) => entry.id === id)!;
     const notes = [await withoutLimitsNote(plugin, env), notStartedHereLine(await pluginServersNow(plugin, env), plugin)].filter((line) => line !== undefined);
-    if (isAtTerminal(io)) for (const note of notes) out(`${note}\n`);
+    if (isAtTerminal(io)) tellPerson(out, notes);
     else tellScript(io, notes);
   }
   return 0;
