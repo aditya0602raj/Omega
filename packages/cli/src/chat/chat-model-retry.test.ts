@@ -295,7 +295,8 @@ const times = (text: string, part: string): number => text.split(part).length - 
 const CUT_AFTER_TEXT = ["end after text", "drop after text", "stall after text"] as const;
 
 describe("a script asks again for an answer that broke off part-way", { timeout: 60_000 }, () => {
-  for (const vendor of VENDOR_NAMES)
+  // Bedrock is asked once: chat/bedrock-chat.test.ts.
+  for (const vendor of VENDOR_NAMES.filter((name) => name !== "bedrock"))
     for (const [surface, ask] of Object.entries(LINE_SURFACES))
       for (const cut of CUT_AFTER_TEXT) {
         it(`${vendor}, ${surface}: ${cut} is sent again up to --max-retries times`, async () => {
@@ -343,6 +344,7 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
     let asked = 0;
     const gateway: ModelProvider = {
       id: "gateway",
+      supports: ["text"],
       route: { providerId: "gateway", endpointId: "api", modelId: "m" },
       generate: async () => ({ content: WHOLE }),
       async *stream() {
