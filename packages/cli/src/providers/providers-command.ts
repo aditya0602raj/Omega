@@ -524,6 +524,7 @@ async function check(input: {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan } from "../environment-variable-name.js";
 import { misplacedApiKey } from "../auth/pasted-api-key.js";
+import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { closestProviderNames } from "../provider-name-refusal.js";
 import { customProvidersListJson, customProvidersListLines, isProvidersRegistryInvocation, providersRegistryCommand } from "../models-registry-command.js";
 
@@ -542,7 +543,7 @@ function customProvidersJsonField(env: Readonly<Record<string, string | undefine
 /** The key given with `--key`, `--api-key`, or as a word after the provider (`omega provider add openai sk-...`). */
 function keyArgument(args: readonly string[]): string | undefined {
   const apiKey = valueAfter(args, "--api-key");
-  return valueAfter(args, "--key") ?? (apiKey?.startsWith("-") === true ? undefined : apiKey) ?? misplacedApiKey(args.slice(1), ["--endpoint", "--label"], () => undefined);
+  return valueAfter(args, "--key") ?? (apiKey?.startsWith("-") === true ? undefined : apiKey) ?? misplacedApiKey(vendorForBackend(args[1]), args.slice(1), ["--endpoint", "--label"], () => undefined);
 }
 
 /** The refusal without a key, with a command that works in the shells of this system (PowerShell and cmd have no `printf`). */

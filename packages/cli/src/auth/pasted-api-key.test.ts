@@ -9,8 +9,15 @@ import {
   readLine,
   type AuthCommandIo,
 } from "../auth-command.js";
+import { RedactedSecret } from "../connect/redacted-secret.js";
 import { OmegaConnectStore } from "../connect/store.js";
-import { incompleteApiKeyReason, pastedApiKey, pasteHint } from "./pasted-api-key.js";
+import { vendorForBackend } from "../connect/vendor-metadata.js";
+import {
+  incompleteApiKeyReason,
+  misplacedApiKey,
+  pastedApiKey,
+  pasteHint,
+} from "./pasted-api-key.js";
 
 const KEY = "sk-test-not-real-0000000000WXYZ";
 
@@ -48,7 +55,7 @@ describe("pastedApiKey", () => {
       expect(incompleteApiKeyReason("ollama", key), key).toBeUndefined();
     }
     expect(incompleteApiKeyReason("openai", KEY)).toBeUndefined();
-    expect(incompleteApiKeyReason("vertex", "C:\\Users\\some one\\key.json")).toBeUndefined();
+    expect(incompleteApiKeyReason("vertex", "C:\\Users\\someone\\my key.json")).toBeUndefined();
   });
 });
 
@@ -119,6 +126,45 @@ describe("omega login with a pasted key", () => {
       expect(printed.join("")).not.toContain(KEY);
     },
   );
+
+  it.each([
+    ["an address", ["openai", "https://api.mycompany.example.com/v1"]],
+    ["an email", ["openai", "someone@mycompany.example.com"]],
+    ["a file", ["openai", "/Users/someone/Downloads/OpenAI-key-2.txt"]],
+    ["a model", ["openai", "Meta-Llama-3.1-70B-Instruct"]],
+    ["the name of a variable", ["openai", "OPENAI_API_KEY_PRODUCTION"]],
+    ["a word after --api-key", ["openai", "--api-key", "someone@mycompany.example.com"]],
+  ])("takes %s for no key: a stored key is unchanged", async (_label, args) => {
+    const { prompt: _none, ...script } = io([], { isTty: false });
+    expect(await loginCommand(["openai", "--key", KEY], script)).toBe(0);
+    sent.length = 0;
+    expect(await loginCommand(args, script)).toBe(1);
+    expect(sent).toEqual([]);
+    expect(await stored()).toBe(KEY);
+  });
+
+  it.each(["azure", "copilot", "gitlab", "openai-chatgpt", "opencode", "vertex", "ollama"])(
+    "takes a word typed after %s only with --api-key",
+    (name) => {
+      const vendor = vendorForBackend(name);
+      expect(misplacedApiKey(vendor, [name, KEY], [], vendorForBackend)).toBeUndefined();
+      expect(misplacedApiKey(vendor, [name, "--api-key", KEY], [], vendorForBackend)).toBe(KEY);
+    },
+  );
+
+  it("keeps the ChatGPT credential when an email is typed after its name", async () => {
+    const store = new OmegaConnectStore({ dir: home });
+    await store.setCredential({
+      vendor: "openai-chatgpt",
+      authMode: "apiKey",
+      secret: new RedactedSecret(KEY, "test"),
+    });
+    const { prompt: _none, ...script } = io([], { isTty: false });
+    expect(
+      await loginCommand(["openai-chatgpt", "someone@mycompany.example.com"], script),
+    ).not.toBe(0);
+    expect((await store.load()).credentials["openai-chatgpt"]?.secret.reveal()).toBe(KEY);
+  });
 
   it("needs no key for a local server", async () => {
     expect(await loginCommand(["ollama"], io([""]))).toBe(0);

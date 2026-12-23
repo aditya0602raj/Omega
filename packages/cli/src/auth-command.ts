@@ -1784,5 +1784,6 @@ import { LOCAL_SERVER_VENDORS, VENDOR_ARGUMENT_VALUE_FLAGS } from "./connect/ven
 /** The key of `omega login openai sk-...`, unless the command signs in another way. */
 function misplacedLoginKey(args: readonly string[]): string | undefined {
   if (["--oauth", "--reuse", "--device", "--headless", "--browser", "--adc"].some((flag) => args.includes(flag))) return undefined;
-  return misplacedApiKey(args, [...VENDOR_ARGUMENT_VALUE_FLAGS, "--provider", "--org", "--resource"], vendorForBackend);
+  const named = resolveVendorArgument(args);
+  return misplacedApiKey(named.kind === "vendor" ? named.vendor : undefined, args, [...VENDOR_ARGUMENT_VALUE_FLAGS, "--provider", "--org", "--resource"], vendorForBackend);
 }

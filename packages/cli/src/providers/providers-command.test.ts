@@ -289,6 +289,27 @@ describe("omega provider, the way people type it", () => {
     expect(all()).not.toContain(KEY);
   });
 
+  it.each([
+    ["openai", "someone@mycompany.example.com"],
+    ["openai", "--key-file", "/Users/someone/Downloads/OpenAI-key-2.txt"],
+    ["openai", "--key-file", KEY],
+    ["openai", "--organization", "org-0123456789abcdef"],
+    ["openai", "--env", "OPENAI_API_KEY_PRODUCTION"],
+    ["openrouter", "meta-llama/Llama-3.1-70B-Instruct"],
+    ["azure", "--resource", "my-azure-openai-resource"],
+    ["azure", KEY]
+  ])("add %j %j %j stores nothing and exits 1 as before", async (...words) => {
+    expect(await providersCommand(["add", ...words], io())).toBe(1);
+    expect(err.join("")).toContain("No key supplied.");
+    expect((await store.list()).accounts).toEqual([]);
+  });
+
+  it.each([["ollama", "http://192.168.1.50:11434"], ["lmstudio", "--base-url", "http://localhost:1234/v1"]])("add %j %j stays an account without a key", async (...words) => {
+    expect(await providersCommand(["add", ...words], io())).toBe(0);
+    expect((await store.list()).accounts[0]?.authMethod).toBe("none");
+    expect(err).toEqual([]);
+  });
+
   it("add without a key names a command for this system, with the provider's name in it", async () => {
     const system = Object.getOwnPropertyDescriptor(process, "platform")!;
     for (const [platform, words] of [["win32", "omega provider add groq --key"], ["linux", '| omega provider add groq --key-stdin']] as const) {

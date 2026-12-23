@@ -1,3 +1,4 @@
+import { looksLikeSecretValue } from "../chat/credential-value.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 
@@ -38,26 +39,59 @@ export function pasteHint(platform: NodeJS.Platform = process.platform): string 
 
 /**
  * An API key typed where a vendor command reads none: `omega login openai sk-...` or `omega login openai --api-key sk-...`.
- * The first word that is no flag and no flag's value names the vendor; a second one of 16 or more characters is the key.
+ * The first word that is no flag and no flag's value names the vendor; a second one that {@link isKeyShaped} is the key.
+ * A word after a flag this command does not know is that flag's value. `vendor` is the one the command goes to: one that
+ * signs in without a key takes a typed word only with `--api-key`.
  */
 export function misplacedApiKey(
+  vendor: string | undefined,
   args: readonly string[],
   valueFlags: readonly string[],
   vendorOf: (word: string) => unknown,
 ): string | undefined {
+  if (vendor !== undefined && signsInWithoutKey(vendor) && !args.includes("--api-key"))
+    return undefined;
   let vendorSeen = false;
+  let afterUnknownFlag = false;
   for (let index = 0; index < args.length; index += 1) {
     const word = args[index]!;
+    const flagValue = afterUnknownFlag;
+    afterUnknownFlag = false;
     if (valueFlags.includes(word)) {
       if (word === "--provider" || word === "--vendor") vendorSeen = true;
       index += 1;
     } else if (word.startsWith("-")) {
-      vendorSeen ||= vendorOf(word.replace(/^-+/u, "")) !== undefined;
+      const namesVendor = vendorOf(word.replace(/^-+/u, "")) !== undefined;
+      vendorSeen ||= namesVendor;
+      afterUnknownFlag = !namesVendor && word !== "--api-key";
+    } else if (flagValue) {
+      continue;
     } else if (!vendorSeen) {
       vendorSeen = true;
-    } else if (/^\S{16,}$/u.test(word) && vendorOf(word) === undefined) {
+    } else if (isKeyShaped(word) && vendorOf(word) === undefined) {
       return word;
     }
   }
   return undefined;
+}
+
+/** The vendors whose login is no key unless `--api-key` is given: a browser, an editor, a cloud account or a local server. */
+function signsInWithoutKey(vendor: string): boolean {
+  return (
+    ["azure", "github-copilot", "gitlab", "openai-chatgpt", "opencode", "vertex"].includes(
+      vendor,
+    ) || VENDOR_PROFILES[vendor as ConnectVendor]?.keyless === true
+  );
+}
+
+/**
+ * Only what can be nothing but a key: a typed word replaces a stored credential without a question. A file, a model or
+ * the name of a cloud resource can be as long and as mixed (`Llama-3.1-70B-Instruct`), so a word with a dash, a dot or
+ * a slash needs the first letters of a key; any other key is asked for.
+ */
+function isKeyShaped(word: string): boolean {
+  return (
+    looksLikeSecretValue(word) &&
+    /^(?:\w+|(?:(?:sk|csk|xai|pplx|nvapi)-|AIza)[\w-]+|eyJ[\w.-]+)$/u.test(word)
+  );
 }
