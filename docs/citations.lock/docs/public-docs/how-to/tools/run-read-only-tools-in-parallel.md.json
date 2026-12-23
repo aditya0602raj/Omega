@@ -12,7 +12,7 @@
       "packages/core/src/runtime.ts:2471": [{ "text": "this.toolConcurrency = Math.max(1, Math.floor(finiteRuntimeLimit(options.toolConcurrency ?? 1, \"toolConcurrency\"))); registerRuntimeToolRateLimits(this, options);", "sha": "e083587ad814" }],
       "packages/core/src/runtime.ts:9146-9163": [{ "text": "const isSerialCall = (call: ToolCall): boolean => {", "sha": "c04736132759" }],
       "packages/core/src/runtime.ts:9161": [{ "text": "approvalRequiredOnce(this.approvalRequired, tool, call) !== undefined // last, so it is read only for a call that would otherwise fan out; the call's approval check reuses this answer", "sha": "1068c187ea42" }],
-      "packages/core/src/runtime.ts:9168-9171": [{ "text": "const turnToolConcurrency =", "sha": "268a8411e54d" }],
+      "packages/core/src/runtime.ts:9165-9171": [{ "text": "// A per-agent override (agent.toolConcurrency) takes precedence over the runtime default,", "sha": "ec51bca5b352" }],
       "packages/core/src/runtime.ts:9190-9227": [{ "text": "const outcomes = await inToolBatchScope({ runId, turn, stamp: stampToolBatchReceipt }, dispatchToolCalls)(pendingDispatchCalls, { // a parallel batch's traces and results carry batchId and lane", "sha": "ea3ba8499d42" }],
       "packages/core/src/tool-batch-trace.ts:1-18": [{ "text": "/**", "sha": "e3d9f6a65b6f" }],
       "packages/core/src/tool-batch-trace.ts:64-82": [{ "text": "export function inToolBatchLane<R>(", "sha": "3bd8640c9fe4" }],
