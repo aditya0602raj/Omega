@@ -593,7 +593,7 @@ export function changesFiles(
       return (
         some(/^-(?:delete|fprint|fls)/) ||
         args.some((word, index) => CHANGERS.test(word) && /^-(?:exec|ok)/.test(args[index - 1] ?? "")) ||
-        CHANGES_NAMES.test(line)
+        regExpTest(CHANGES_NAMES, line)
       );
     case "git":
       return gitChanges(args);
@@ -606,7 +606,7 @@ export function changesFiles(
     case "mawk":
       return some(/^(?:-i|--include)|[>|]\s*"|\bsystem\b/);
     default:
-      return CHANGES_NAMES.test(line);
+      return regExpTest(CHANGES_NAMES, line);
   }
 }
 
