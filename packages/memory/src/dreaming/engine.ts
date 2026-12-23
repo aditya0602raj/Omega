@@ -12,7 +12,7 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { mkdir, open, readdir, readFile, rm, stat } from "node:fs/promises";
 import { resolveStorePath } from "../memory-file-durability.js";
-import { writeFileAtomically, writeFileExclusively } from "../memory-file-lock.js"; import { dreamLockHost, dreamLockHolder, removeLockOfGoneProcess } from "./dream-lock-owner.js"; import { askingStore, damagedDreamFile, DreamChanges, dreamUndoTooLarge, dropDreamChanges, eraseFromDreamChanges, openDreamChanges, readDreamChanges, undoChangesSomething, undoOfDreamChanges, type DreamChange, type DreamChangesFiles, type DreamChangesHeader } from "./dream-changes.js";
+import { writeFileAtomically, writeFileExclusively } from "../memory-file-lock.js"; import { dreamLockHost, dreamLockHolder, dreamLockRefusal, removeLockOfGoneProcess } from "./dream-lock-owner.js"; import { askingStore, damagedDreamFile, DreamChanges, dreamUndoTooLarge, dropDreamChanges, eraseFromDreamChanges, openDreamChanges, readDreamChanges, undoChangesSomething, undoOfDreamChanges, type DreamChange, type DreamChangesFiles, type DreamChangesHeader } from "./dream-changes.js";
 import path from "node:path";
 import { createId, nowIso } from "../internal/id.js";
 import { ownField } from "../internal/own-fields.js";
@@ -194,7 +194,7 @@ async function acquireSingleFlightLock(
     const acquired = await tryCreateLockFile(lockFilePath, payload, lockTtlMs, Date.parse(nowIsoValue));
     if (!acquired.ok) {
       const holder = await dreamLockHolder(lockFilePath, lockTtlMs);
-      throw new DreamCycleLockedError(storeKey, acquired.holderDreamId, holder === undefined || holder.runs ? undefined : holder.until);
+      throw dreamLockRefusal(storeKey, acquired.holderDreamId, holder);
     }
     held = renewLock(lockFilePath, payload, lockTtlMs);
   }

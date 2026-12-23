@@ -55,13 +55,10 @@ export class DreamCycleLockedError extends DreamingError {
   readonly storeKey: string;
   readonly holderDreamId?: string;
 
-  /** `freeAt`: the holder does not run here; it was stopped, or runs on another machine, and unless it goes on the store is free at that time. */
-  constructor(storeKey: string, holderDreamId?: string, freeAt?: string) {
+  constructor(storeKey: string, holderDreamId?: string) {
     super(
       "DREAM_LOCKED",
-      freeAt === undefined
-        ? `A dream cycle is already running on store "${storeKey}"${holderDreamId ? ` (dream ${holderDreamId})` : ""}.`
-        : `Store "${storeKey}" is still reserved${holderDreamId ? ` for ${holderDreamId.startsWith("rollback:") ? `the rollback of dream ${holderDreamId.slice("rollback:".length)}` : `dream ${holderDreamId}`}` : ""}, which does not run here: it was stopped, or it runs on another machine or in another container. If it was stopped, a new dream or a rollback can start after ${freeAt}.`,
+      `A dream cycle is already running on store "${storeKey}"${holderDreamId ? ` (dream ${holderDreamId})` : ""}.`,
       { storeKey, ...(holderDreamId !== undefined ? { holderDreamId } : {}) }
     );
     this.name = "DreamCycleLockedError";

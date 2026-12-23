@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, readlink, rm, rmdir, stat } from "node:fs/promises";
 import { hostname, uptime } from "node:os";
 import { ownField } from "../internal/own-fields.js";
+import { DreamCycleLockedError } from "./types.js";
 
 /**
  * Who holds a dream lock. A process id says something only on the machine that gave it, until that machine starts again, so a lock names both. A lock
@@ -135,4 +136,23 @@ export async function removeLockOfGoneProcess(lockFile: string, lock: string): P
   } finally {
     await rmdir(claim).catch(() => undefined);
   }
+}
+
+/** The refusal while a lock is held. A holder that does not run here was stopped, or runs elsewhere: that says so, with the time the store is free. */
+export function dreamLockRefusal(
+  storeKey: string,
+  holderDreamId: string | undefined,
+  holder: DreamLockHolder | undefined,
+): DreamCycleLockedError {
+  const refusal = new DreamCycleLockedError(storeKey, holderDreamId);
+  if (holder === undefined || holder.runs) return refusal;
+  const rollback = "rollback:";
+  const name = holderDreamId?.startsWith(rollback)
+    ? ` for the rollback of dream ${holderDreamId.slice(rollback.length)}`
+    : holderDreamId !== undefined
+      ? ` for dream ${holderDreamId}`
+      : "";
+  refusal.message = `Store "${storeKey}" is still reserved${name}, which does not run here: it was stopped, or it runs on another machine or in another container. If it was stopped, a new dream or a rollback can start after ${holder.until}.`;
+  Error.captureStackTrace?.(refusal, dreamLockRefusal); // the stack starts with the message
+  return refusal;
 }

@@ -173,7 +173,7 @@ export type DreamConflictPolicy = "auto-safe" | "flag-only";
 
 // @public
 export class DreamCycleLockedError extends DreamingError {
-    constructor(storeKey: string, holderDreamId?: string, freeAt?: string);
+    constructor(storeKey: string, holderDreamId?: string);
     // (undocumented)
     readonly holderDreamId?: string;
     // (undocumented)
