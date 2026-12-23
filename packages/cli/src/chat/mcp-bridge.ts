@@ -903,7 +903,7 @@ export function resolveMcpHttpAuthToken(
     // This includes legacy records; their presence is not evidence of a valid login.
     storedTokenPresent = getMcpToken(server.name, env) !== undefined;
   } catch {
-    // A missing store reads as empty, so this one exists but cannot be read or trusted.
+    // A missing store reads as empty, so this one exists but cannot be opened or trusted.
     // It may hold the login for this server, so no other credential is sent instead.
     // Every read failure needs a useful repair instruction and must not be
     // misreported as a remote 401.

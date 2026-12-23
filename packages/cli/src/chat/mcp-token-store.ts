@@ -140,8 +140,8 @@ export function mcpOAuthReceiptsPath(env: NodeJS.ProcessEnv = process.env): stri
 export function assertMcpTokensCanBeSaved(env: NodeJS.ProcessEnv = process.env): void {
   if (process.platform !== "win32") return;
   assertPrivateDirectory(path.dirname(mcpTokenStorePath(env)));
-  loadMcpTokens(env);
-  loadMcpOAuthReceipts(env);
+  loadTokenState(env, true);
+  readReceipts(env, true);
 }
 
 /** Intentional credential store and its receipts: no content-screening policy applies here. */
@@ -213,19 +213,19 @@ interface McpTokenState {
   readonly generation: number;
 }
 
-function loadTokenState(env: NodeJS.ProcessEnv): McpTokenState {
+function loadTokenState(env: NodeJS.ProcessEnv, forSave = false): McpTokenState {
   const empty = (): McpTokenState => ({ records: new Map(), generation: 0 });
   const raw = readPrivateFile(mcpTokenStorePath(env));
   if (raw === undefined) return empty();
   let parsed: { servers?: unknown; generation?: unknown } | null;
-  try { parsed = JSON.parse(raw); } catch { keepUnreadableOnWindows(); return empty(); }
+  try { parsed = JSON.parse(raw); } catch { keepUnreadableOnWindows(forSave); return empty(); }
   const records = new Map<string, McpTokenRecord>();
   let generation = isGeneration(parsed?.generation) ? parsed.generation : 0;
   const duplicateNames = new Set<string>();
   if (Array.isArray(parsed?.servers)) {
     for (const entry of parsed.servers) {
       const record = parseTokenRecord((entry ?? {}) as RawTokenRecord);
-      if (record === undefined) { keepUnreadableOnWindows(); continue; }
+      if (record === undefined) { keepUnreadableOnWindows(forSave); continue; }
       generation = Math.max(generation, record.generation ?? 0);
       if (records.has(record.server) || duplicateNames.has(record.server)) {
         duplicateNames.add(record.server);
@@ -234,11 +234,11 @@ function loadTokenState(env: NodeJS.ProcessEnv): McpTokenState {
         records.set(record.server, record);
       }
     }
-  } else keepUnreadableOnWindows();
+  } else keepUnreadableOnWindows(forSave);
   return { records, generation };
 }
 
-/** Missing/corrupt is empty (on Windows corrupt throws); unsafe permissions still throw. Names are exact, including Unicode. */
+/** Missing/corrupt is empty; unsafe permissions still throw. Names are exact, including Unicode. */
 export function loadMcpTokens(env: NodeJS.ProcessEnv = process.env): Map<string, McpTokenRecord> {
   return loadTokenState(env).records;
 }
@@ -306,7 +306,7 @@ function nextRecord(record: McpTokenRecord, generation: number): McpTokenRecord 
 /** Login/upsert assigns the generation, never trusts a generation supplied by the caller. */
 export function setMcpToken(record: McpTokenRecord, env: NodeJS.ProcessEnv = process.env): McpTokenRecord {
   return tokenTransaction(env, () => {
-    const state = loadTokenState(env);
+    const state = loadTokenState(env, true);
     const saved = nextRecord(record, state.generation);
     state.records.set(record.server, saved);
     writeMcpTokens(state.records, saved.generation!, env);
@@ -323,7 +323,7 @@ export function compareAndSetMcpToken(
   record: McpTokenRecord, expected: McpTokenRecord, env: NodeJS.ProcessEnv = process.env
 ): McpTokenCompareAndSetResult {
   return tokenTransaction(env, () => {
-    const state = loadTokenState(env);
+    const state = loadTokenState(env, true);
     const current = state.records.get(record.server);
     const currentBinding = current === undefined ? undefined : ownField(current, "binding");
     const expectedBinding = ownField(expected, "binding");
@@ -345,7 +345,7 @@ export function compareAndSetMcpToken(
 /** Logout preserves the high-water mark even when the last credential is removed. */
 export function removeMcpToken(server: string, env: NodeJS.ProcessEnv = process.env): boolean {
   return tokenTransaction(env, () => {
-    const state = loadTokenState(env);
+    const state = loadTokenState(env, true);
     const removed = state.records.delete(server);
     if (removed) writeMcpTokens(state.records, state.generation, env);
     return removed;
@@ -410,8 +410,12 @@ function isReceiptShape(value: unknown): value is McpOAuthReceipt {
   );
 }
 
-/** Load the append-only receipt ledger (oldest first). Missing/corrupt ⇒ empty (on Windows corrupt throws). */
+/** Load the append-only receipt ledger (oldest first). Missing/corrupt ⇒ empty. */
 export function loadMcpOAuthReceipts(env: NodeJS.ProcessEnv = process.env): McpOAuthReceipt[] {
+  return readReceipts(env, false);
+}
+
+function readReceipts(env: NodeJS.ProcessEnv, forSave: boolean): McpOAuthReceipt[] {
   const file = mcpOAuthReceiptsPath(env);
   const raw = readPrivateFile(file);
   if (raw === undefined) return [];
@@ -419,11 +423,11 @@ export function loadMcpOAuthReceipts(env: NodeJS.ProcessEnv = process.env): McpO
   try {
     parsed = JSON.parse(raw);
   } catch {
-    keepUnreadableOnWindows();
+    keepUnreadableOnWindows(forSave);
     return [];
   }
   const list = (parsed as { entries?: unknown })?.entries;
-  if (!Array.isArray(list) || !list.every(isReceiptShape)) keepUnreadableOnWindows();
+  if (!Array.isArray(list) || !list.every(isReceiptShape)) keepUnreadableOnWindows(forSave);
   return Array.isArray(list) ? list.filter(isReceiptShape) : [];
 }
 
@@ -441,7 +445,7 @@ export function appendMcpOAuthReceipt(input: AppendMcpOAuthReceiptInput): McpOAu
   const env = input.env ?? process.env;
   return takeTurnsOnWindows(mcpOAuthReceiptsPath(env), () => {
     const now = input.now ?? (() => new Date());
-    const entries = loadMcpOAuthReceipts(env);
+    const entries = readReceipts(env, true);
     const previousHash = entries.length > 0 ? (entries[entries.length - 1] as McpOAuthReceipt).hash : null;
     const recordedAt = now().toISOString();
     const entryId = `mcp-oauth-${String(entries.length).padStart(12, "0")}-${input.server}`;
@@ -489,5 +493,22 @@ export function verifyMcpOAuthReceiptChain(
   return { ok: true, length: entries.length };
 }
 
-// Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
+/**
+ * For whoever asks for the state: on Windows one sentence when a file with saved logins, secrets or receipts cannot be
+ * used. A chat goes on without what is in it. Creates nothing.
+ */
+export function mcpStoreNotes(env: NodeJS.ProcessEnv = process.env, withSecrets = true): readonly string[] {
+  if (process.platform !== "win32") return [];
+  try {
+    loadTokenState(env, true);
+    readReceipts(env, true);
+    if (withSecrets) assertMcpSecretsCanBeSaved(env);
+    return [];
+  } catch (error) {
+    return [error instanceof Error ? error.message : String(error)];
+  }
+}
+
+// Imports are hoisted; these sit last so the lines above keep the numbers the docs cite.
 import { ownCopy, ownField } from "../own-fields.js";
+import { assertMcpSecretsCanBeSaved } from "./mcp-secrets.js";
