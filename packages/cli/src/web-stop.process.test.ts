@@ -166,10 +166,10 @@ async function startWorld() {
         [cli, "chat", "--backend", "echo", "--trust-directory", "trusted"],
         { cwd: join(root, "work"), env, input: "/exit\n", stdio: ["pipe", "ignore", "ignore"] },
       ),
-    async start() {
+    async start(...options: string[]) {
       const child = (web = spawn(
         process.execPath,
-        [cli, "web", "--backend", "gateway", "--port", "0", "--token-file", tokenFile],
+        [cli, "web", "--backend", "gateway", "--port", "0", "--token-file", tokenFile, ...options],
         {
           cwd: join(root, "work"),
           stdio: ["ignore", "pipe", "pipe"],
@@ -443,20 +443,22 @@ describe("omega web on SIGTERM and SIGINT", () => {
       const w = (world = await startWorld());
       const id = `301.${process.pid}`;
       const running = (): number => sleeping(`${id}1`) + sleeping(`${id}2`);
+      const ended = command(id).endsWith("&");
+      // Where the system allows a confined command a process namespace, nothing it started outlives it.
+      const options = ended ? ["--confine-shell", "off"] : [];
       w.trust();
       for (const third of [false, true]) {
         const seen = w.calls.length;
         w.model.onCall = (res, streams) => {
           if (w.calls.length === seen + 1) runs(command(id))(res, streams); // the call after it is not answered
         };
-        const web = await w.start();
+        const web = await w.start(...options);
         const pending = web.post("/api/chat", { message: "run it" }).catch(() => "dropped");
         await vi.waitFor(() => expect(running()).toBe(count), {
           timeout: SEEN_BOUND_MS,
           interval: 100,
         });
-        if (count === 1 && command(id).endsWith("&"))
-          await w.until("the next model call", () => w.calls.length === seen + 2);
+        if (ended) await w.until("the next model call", () => w.calls.length === seen + 2);
         web.kill("SIGINT");
         await w.until("the stopping line", () => web.output().includes("Signal again"));
         web.kill("SIGTERM");
