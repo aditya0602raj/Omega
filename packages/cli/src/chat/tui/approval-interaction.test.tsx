@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
-import { ChatApp } from "./App.js";
+import { ChatApp, IDLE_CTRL_C_EXIT_WINDOW_MS } from "./App.js";
 import { promptTakesEnter } from "./prompt-ready.test-helper.js";
 import type {
   ChatTuiController,
@@ -307,7 +307,8 @@ describe("ChatApp approval interaction", () => {
 
     stdin.write("\u0003");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("not supported"));
-    await settleKey();
+    // A second Ctrl-C inside the exit window leaves the chat from anywhere, so press again after it.
+    await new Promise((resolve) => setTimeout(resolve, IDLE_CTRL_C_EXIT_WINDOW_MS + 100));
     stdin.write("\u0003");
     await settleKey();
     expect(lastFrame() ?? "").toContain("rm -rf tmp");
