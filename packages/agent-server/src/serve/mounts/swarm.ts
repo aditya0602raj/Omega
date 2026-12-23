@@ -276,8 +276,10 @@ export interface SwarmHub {
       readonly ack?: readonly number[];
     }[];
   }): SwarmHeartbeat;
-  /** Settled members after the sequence `after`, in order: the first `limit` of them, or all. */
-  results(swarmId: string, after?: number, limit?: number): readonly SwarmResult[];
+  /** Settled members after the sequence `after`, in order. */
+  results(swarmId: string, after?: number): readonly SwarmResult[];
+  /** As `results`, each read when the caller gets to it, so a page of large answers is never held whole. */
+  eachResult(swarmId: string, after?: number): Iterable<SwarmResult>;
   /** The answers a leased member's input names, in order, from the one at `from`: a page of them. No lease reads others. */
   answers(input: Omit<SwarmHeldLease, "workerId"> & { readonly from?: number }): readonly string[];
   appendEvent(swarmId: string, event: SocietyTreeStreamEvent): boolean;
@@ -877,6 +879,15 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     }
     if (swept.length > 0) wake(swarm);
   };
+  const eachResult = (inputSwarmId: string, after = -1): Iterable<SwarmResult> => {
+    const id = swarmId(inputSwarmId);
+    if (!Number.isSafeInteger(after))
+      throw new SwarmHubError("invalid_request", 400, "after must be an integer.");
+    for (let shard = 0; shard < shardCount; shard += 1) settleUnkept(shardKey(id, shard));
+    return (function* () {
+      for (const settled of results.after(id, after)) yield resultOf(settled);
+    })();
+  };
   // Settled work leaves the queue once its result is kept, so its memory and its log follow the live work only.
   const checkpoint = (): void => {
     settleUnkept();
@@ -1380,13 +1391,8 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       };
     },
 
-    results(inputSwarmId, after = -1, limit): readonly SwarmResult[] {
-      const id = swarmId(inputSwarmId);
-      if (!Number.isSafeInteger(after))
-        throw new SwarmHubError("invalid_request", 400, "after must be an integer.");
-      for (let shard = 0; shard < shardCount; shard += 1) settleUnkept(shardKey(id, shard));
-      return results.after(id, after, limit).map(resultOf);
-    },
+    results: (inputSwarmId, after) => [...eachResult(inputSwarmId, after)],
+    eachResult,
 
     answers({ from = 0, ...lease }): readonly string[] {
       const { item, meta } = heldLease(lease);
@@ -1831,10 +1837,9 @@ async function handleSwarm(
         throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
       context.req.resume();
       const after = new URLSearchParams(context.search ?? "").get("after");
-      const results = hub.results(
+      const results = hub.eachResult(
         id,
         after === null || after.trim() === "" ? -1 : Number(after),
-        RESULTS_PAGE.members,
       );
       if (context.res.headersSent === false)
         context.res.writeHead(200, {
@@ -1843,11 +1848,13 @@ async function handleSwarm(
           connection: "keep-alive",
         });
       let bytes = 0;
+      let members = 0;
       for (const result of results) {
         const event = `id: ${result.sequence}\nevent: result\ndata: ${JSON.stringify(result)}\n\n`;
         context.res.write(event);
         bytes += event.length;
-        if (bytes >= RESULTS_PAGE.bytes) break;
+        members += 1;
+        if (members >= RESULTS_PAGE.members || bytes >= RESULTS_PAGE.bytes) break;
       }
       context.res.end();
       return;
