@@ -8,6 +8,7 @@ import { resolveProjectId } from "./agent-runtime.js";
 import type { CdRoute } from "./cd-provider.js";
 import { cdRelaunchArgs, createCdSlashCommand, resolveCdTarget } from "./cd-surface.js";
 import { chatRelaunchArgv, pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat-relaunch.js";
+import { noteConnectedAddress } from "./custom-providers/connected-address.js";
 import { recordDirectoryTrustDecision, savedDirectoryTrustDecision } from "./directory-trust.js";
 import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
 import { findChatSessionRecord, openChatSessionStore, restoreTranscript } from "./session-controls.js";
@@ -121,6 +122,7 @@ describe("/cd", () => {
     const THERE = "https://llm.example.net/v1";
     const team = (baseUrl: string, more: object = { auth: { env: "TEAM_LLM_KEY" } }) => ({ providers: { team: { baseUrl, defaultModel: "t1", ...more } } });
     const launchArgs = ["--backend", "team", "--model", "t1", "--tui"];
+    const HEADER = { auth: { none: true }, headers: { "X-Team": "secret-value" } };
     const define = (folder: string, doc: unknown): void => {
       mkdirSync(folder, { recursive: true });
       writeFileSync(path.join(folder, "models.json"), JSON.stringify(doc));
@@ -128,6 +130,7 @@ describe("/cd", () => {
     /** `from` is trusted and its provider confirmed, as for a chat that runs on it. */
     const started = (doc: unknown = team(HERE)) => {
       const folders = fixture();
+      Object.assign(folders.env, { TEAM_LLM_KEY: "fake", OTHER_KEY: "fake", MY_KEY: "fake" });
       define(path.join(folders.from, ".omega"), doc);
       accept(folders.from, folders.env);
       return folders;
@@ -247,13 +250,54 @@ describe("/cd", () => {
 
     it("whose entry changes while the question is open keeps the chat here", async () => {
       const [key, none] = [{ auth: { env: "TEAM_LLM_KEY" } }, { auth: { none: true } }];
-      for (const [auth, changed] of [[key, team(THERE, key)], [none, team(THERE, none)], [key, team(HERE, { auth: { env: "OTHER_KEY" } })]] as const) {
+      for (const [auth, changed] of [[key, team(THERE, key)], [none, team(THERE, none)], [key, team(HERE, { auth: { env: "OTHER_KEY" } })], [none, team(HERE, HEADER)]] as const) {
         const { from, to, env } = started(team(HERE, auth));
         define(path.join(to, ".omega"), team(HERE, auth));
         const { said, args } = await cdTo(to, { from, env }, () => { define(path.join(to, ".omega"), changed); return true; });
-        expect(said).toContain("You have not agreed to that");
+        expect(said).toContain("changed while the question was open");
         expect(args).toBeUndefined();
       }
+    });
+
+    it("connected at another address than the file here names now is compared by that address", async () => {
+      const none = { auth: { none: true } };
+      const named = (baseUrl: string) => ({ providers: { moved: { baseUrl, defaultModel: "t1", ...none } } });
+      const { from, to, env } = started(named(HERE));
+      const input = { from, env, launchArgs: ["--backend", "moved", "--model", "t1"] };
+      noteConnectedAddress("moved", HERE);
+      define(path.join(from, ".omega"), named(THERE));
+      define(path.join(to, ".omega"), named(THERE));
+      accept(to, env);
+      const declined = await cdTo(to, input, false);
+      expect(declined.asked).toEqual([expect.stringContaining(`which connects to ${THERE} in ${to}. Here it connects to ${HERE}.`)]);
+      expect(declined.args).toBeUndefined();
+    });
+
+    it("whose key is not set in the new folder keeps the chat here and names the variable", async () => {
+      const { from, to, env } = started();
+      define(path.join(to, ".omega"), team(HERE, { auth: { env: "NOT_SET_KEY" } }));
+      accept(to, env);
+      const { asked, said, args } = await cdTo(to, { from, env });
+      expect(said).toContain(`Not moved: provider team reads its key from $NOT_SET_KEY in ${to}, and that is not set.`);
+      expect(asked).toEqual([]);
+      expect(args).toBeUndefined();
+    });
+
+    it("whose entry sends headers from the file: the question names them, not their values", async () => {
+      const { from, to, env } = started();
+      define(path.join(to, ".omega"), team(THERE, HEADER));
+      for (const trusted of [false, true]) {
+        if (trusted) accept(to, env);
+        const { asked } = await cdTo(to, { from, env }, false);
+        expect(asked[0]).toContain(`provider team -> ${THERE} (sends no key and the header X-Team from the file)`);
+        expect(asked[0]).not.toContain("secret-value");
+      }
+    });
+
+    it("in a models.json that has errors keeps the chat here and names the errors", async () => {
+      const { from, to, env } = started();
+      define(path.join(to, ".omega"), team(HERE, { colour: "red" }));
+      expect((await cdTo(to, { from, env })).said).toContain('has errors: ');
     });
 
     it("stays as the launch named it while the chat still runs on it", async () => {

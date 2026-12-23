@@ -168,7 +168,7 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   // The file may have changed while the question was open: the answer covers what the question showed.
   const after = checkCdProvider(checked);
   if (after.refusal !== undefined) return stay(after.refusal);
-  if (after.ask !== undefined && (after.ask.waits || after.ask.text !== provider.ask?.text)) return stay({ reason: "provider-changed", why: `${after.ask.text} You have not agreed to that; /cd again to be asked.` });
+  if (after.waits === true || after.seen !== provider.seen) return stay({ reason: "provider-changed", why: `what ${target} says about the provider of this chat changed while the question was open; /cd again to see it.` });
 
   // Carry the conversation into the target folder's store.
   await input.persistCurrent().catch(() => undefined);
