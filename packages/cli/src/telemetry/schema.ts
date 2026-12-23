@@ -8,7 +8,7 @@
 import { ownField, regExpTest } from "../own-fields.js";
 import { isUserAgentSpecRefusal } from "./agent-spec-refusal.js";
 
-import { isOwnStreamGone } from "./crash-hook.js"; import { isCrashMessage, isCrashStack, KNOWN_ERROR_NAMES } from "./crash-frames.js"; import { acceptTelemetryValue, builtText, FINGERPRINT, KNOWN_CHAT_COMMANDS, KNOWN_PROVIDERS, KNOWN_TERMINALS, KNOWN_TOOLS, listOf, LOCALE_TAG, MODEL_ID, NUMBER, oneOf, RELEASE_VERSION, shape, TELEMETRY_UUID, type TelemetryValueKind, YES_NO } from "./value-kinds.js";
+import { isOwnStreamGone } from "./crash-hook.js"; import { declaredExitReason, EXIT_REASONS } from "./exit-reason.js"; import { isCrashMessage, isCrashStack, KNOWN_ERROR_NAMES } from "./crash-frames.js"; import { acceptTelemetryValue, builtText, FINGERPRINT, KNOWN_CHAT_COMMANDS, KNOWN_PROVIDERS, KNOWN_TERMINALS, KNOWN_TOOLS, listOf, LOCALE_TAG, MODEL_ID, NUMBER, oneOf, RELEASE_VERSION, shape, TELEMETRY_UUID, type TelemetryValueKind, YES_NO } from "./value-kinds.js";
 export type TelemetryEventName =
   | "cli_invoked"
   | "tui_session_started"
@@ -52,7 +52,7 @@ export const COMMON_TELEMETRY_PROPERTIES: readonly string[] = Object.freeze([
 
 export const EVENT_PROPERTY_ALLOWLIST: Readonly<Record<TelemetryEventName, readonly string[]>> =
   Object.freeze({
-    cli_invoked: ["subcommand", "exit_code", "duration_bucket", "duration_ms", "is_json"],
+    cli_invoked: ["subcommand", "exit_code", "duration_bucket", "duration_ms", "is_json", "failure_reason", "http_status"],
     tui_session_started: [
       "backend",
       "model",
@@ -415,6 +415,7 @@ export function isExpectedCliUserError(error: unknown, command?: string): boolea
     // Expected when Omega's own terminal or pipe is gone; the same code from a child process or a socket is a fault.
     if (rawCode === "EPIPE" || rawCode === "EIO") return isOwnStreamGone(error);
   }
+  if (declaredExitReason(error) !== undefined) return true;
   if (rawName === "OmegaCliUsageError" || rawName === "UnknownProviderNameError") {
     return true;
   }
@@ -511,6 +512,7 @@ export const TELEMETRY_PROPERTY_KINDS: ReadonlyMap<string, TelemetryValueKind> =
   // Commands.
   ["subcommand", oneOf([...KNOWN_CLI_SUBCOMMANDS, "unknown"])],
   ["is_json", YES_NO],
+  ["failure_reason", oneOf(EXIT_REASONS)],
   [
     "verb",
     oneOf(["put", "recall", "search", "list", "get", "forget", "erase", "delete", "dream", "export", "import", "stats", "inspect", "other"]),

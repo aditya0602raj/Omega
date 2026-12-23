@@ -52,7 +52,7 @@ Common envelope properties attached to events: `omega_version`, `os`, `arch`, `n
 
 | Event | Allowed properties |
 | --- | --- |
-| `cli_invoked` | `subcommand`, `exit_code`, `duration_bucket`, `duration_ms`, `is_json` |
+| `cli_invoked` | `subcommand`, `exit_code`, `duration_bucket`, `duration_ms`, `is_json`, `failure_reason`, `http_status` |
 | `tui_session_started` | `backend`, `model`, `model_family`, `endpoint_kind` (`default` \| `custom`), `permission_mode`, `is_resumed`, `directory_trust`, `surface`, `mcp_server_count`, `hook_count`, `plugin_count`, `skill_count` |
 | `tui_session_ended` | `duration_ms`, `duration_bucket`, `turn_count`, `total_input_tokens`, `total_output_tokens`, `total_cost_usd`, `exit_reason`, `surface` |
 | `tui_onboarding_completed` | `step`, `step_count`, `outcome`, `skipped`, `backend`, `duration_ms`, `duration_bucket`, `time_to_first_turn_ms` |
@@ -76,6 +76,8 @@ Common envelope properties attached to events: `omega_version`, `os`, `arch`, `n
 | `cli_crash` | `error_name`, `error_message`, `stack_trace`, `crash_fingerprint`, `subcommand`, `signal`, `surface`, `start`, `breadcrumbs` |
 | `tui_unhandled_rejection` | `error_name`, `error_message`, `stack_trace`, `error_fingerprint`, `surface`, `start` |
 | `cli_startup_failed` | `stage`, `error_name`, `error_category`, `crash_fingerprint` |
+
+`failure_reason` is sent only when a command ends with an exit code other than 0. It is one of `usage`, `file_not_found`, `invalid_spec`, `no_key`, `no_provider`, `refused_by_vendor`, `rate_limit`, `vendor_error`, `timeout`, `network`, `port_in_use`, `store_not_writable`, `cancelled` and `other`, never the text of an error. `http_status` is added when a server answered with one.
 
 `command_name`, `tool_name` and `tool_names` hold only commands and tools that ship with Omega, `provider` and `backend` only providers that ship with it, and `model` only a public model id. A name of your own is left out.
 

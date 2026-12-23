@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { modelRetryEnabled, namedModelRetries, type AgentSpec } from "@omega/core";
+import { modelRetryEnabled, namedModelRetries, parseAgentSpec, type AgentSpec } from "@omega/core";
 import { createProviderFromModel, NATIVE_PROTOCOL_VENDOR_INFO, type CreateProviderFromModelOptions, type ModelProvider, type ModelRetryOptions } from "@omega/core";
 import { parseStrictFlags, refuseStrictFlags } from "./strict-flags.js";
-import { RUN_FLAG_TABLE } from "./strict-flag-tables.js";
+import { RUN_FLAG_TABLE } from "./strict-flag-tables.js"; import { withExitReason } from "./telemetry/exit-reason.js";
 
 /**
  * `omega run`'s arguments with every `--flag=value` split, or undefined after refusing a flag `omega run`
@@ -138,14 +138,14 @@ export async function readRunSpecJson(specPath: string, command = "omega run"): 
     text = await readFile(specPath, "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      throw new Error(`${command}: cannot read the agent spec ${specPath}: no such file. Pass --spec <file> (default omega.agent.json).${specHereHint(command)}`);
+      throw withExitReason(new Error(`${command}: cannot read the agent spec ${specPath}: no such file. Pass --spec <file> (default omega.agent.json).${specHereHint(command)}`), "file_not_found");
     }
     throw error;
   }
   try {
     return JSON.parse(text.replace(/^\uFEFF/u, "")); // a UTF-8 BOM (Notepad, PowerShell) is not JSON syntax
   } catch (error) {
-    throw new Error(`${command}: the agent spec ${specPath} is not valid JSON: ${sanitizeJsonParseError(error)}`);
+    throw withExitReason(new Error(`${command}: the agent spec ${specPath} is not valid JSON: ${sanitizeJsonParseError(error)}`), "invalid_spec");
   }
 }
 
@@ -215,4 +215,12 @@ export function coreRouteModelId(backend: string, model: string): string {
   const lead = model.slice(0, backend.length + 1).toLowerCase();
   const named = lead === `${backend.toLowerCase()}:` || lead === "bedrock/" && backend.toLowerCase() === "bedrock";
   return named && model.length > lead.length ? model.slice(lead.length) : model;
+}
+/** Check a spec that was read. The message of a refusal is core's; the usage data says only that the spec is not valid. */
+export function checkedRunSpec(value: unknown): AgentSpec {
+  try {
+    return parseAgentSpec(value);
+  } catch (error) {
+    throw error instanceof Error ? withExitReason(error, "invalid_spec") : error;
+  }
 }
