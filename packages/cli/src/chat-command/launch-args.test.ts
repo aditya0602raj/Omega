@@ -421,6 +421,14 @@ describe.skipIf(!existsSync(bin))("omega chat --json from a script (built CLI, n
     expect(result.stdout).not.toContain("Echo:");
   }, 150_000);
 
+  it("--backend=<name> that cannot start stops the chat: it names the backend, why, and what to do", () => {
+    const result = run(["chat", "--backend=openai", "--model=gpt-4o-mini", "hello"]);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("⚠ Omega can't chat yet: openai could not start — No openai credential found.");
+    expect(result.stdout).toContain("Fix: run `omega setup` (or set OPENAI_API_KEY), then run this command again.");
+    expect(result.stdout).toContain("The message was not sent.");
+  }, 150_000);
+
   it("--flag=value the chat cannot use: the run ends with 0 as without it, and stderr names the flag and the folder", () => {
     const result = run(["chat", "--backend=echo", "--max-turns=abc", "--continue=no such title", "--workspace=/no/such/folder", "hello"]);
     expect(result.status, result.stderr).toBe(0);
