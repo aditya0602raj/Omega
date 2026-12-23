@@ -382,7 +382,7 @@ export function computeMcpSmartRoutingPlan(input: {
   const threshold = Math.max(1, input.threshold ?? MCP_SMART_ROUTING_TOOL_THRESHOLD);
   const totalMcpTools = input.mcpTools.length;
   const countedMcpTools = input.mcpTools.filter((tool) => {
-    const metadata = tool.annotations?.metadata;
+    const metadata = Object.hasOwn(tool, "annotations") ? tool.annotations?.metadata : undefined;
     return metadata === undefined || !Object.hasOwn(metadata, MCP_CONTEXT_TOOL_METADATA_KEY);
   }).length;
   const tokenByName = new Map<string, number>();
