@@ -7,14 +7,14 @@ import { renderRecallStrip } from "../chat-recall-strip.js";
 import { learnedConventionRecord, renderLearnedCard } from "./learning-workflow.js";
 import { formatMemoryMaskedNotice, withMaskedMemoryWrites } from "./memory-masked-notice.js"; import { formatRememberSecretsNotice, toolSecretNoticeLines, type ToolSecretTraceEvent } from "./tool-secret-notice.js";
 import { isAuthError } from "./auth-error-hint.js";
-import { buildOneShotTurnFailure, formatOneShotTurnFailure, type OneShotTurnFailureInput } from "./one-shot-turn-failure.js";
+import { buildOneShotTurnFailure, formatCutAnswerBesideOutput, formatOneShotTurnFailure, type OneShotTurnFailureInput } from "./one-shot-turn-failure.js";
 export { oneShotFailureContext } from "./one-shot-turn-failure.js";
 import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
 import {
   renderSentinelCard,
   toToolResultRecord
 } from "./stream-records.js";
-import { chatOutputColumns, indentSubsequentLines, writeBesideAnswer } from "./terminal-io.js";
+import { chatOutputColumns, indentSubsequentLines, isInteractiveChatIo, writeBesideAnswer } from "./terminal-io.js";
 import type {
   ChatCommandIo,
   ChatLearnedRecord,
@@ -222,10 +222,10 @@ const TURN_SIGN_IN_AGAIN = "  /login shows how to sign in again. Then `omega cha
 
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
   if (input.oneShot !== undefined) {
-    const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message, ...(input.answerCut === true ? { answerCut: true } : {}) });
+    const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message, ...(input.answerCut === true ? { answerCut: true } : {}) }), cutInScript = !input.json && input.answerCut === true && !isInteractiveChatIo(input.io);
     writeOut(input.io, input.json
       ? `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: input.message, stopReason: "failed", recovery: failure })}\n`
-      : formatOneShotTurnFailure(failure));
+      : formatOneShotTurnFailure(cutInScript ? buildOneShotTurnFailure({ ...input.oneShot, message: input.message }) : failure)); if (cutInScript) writeBesideAnswer(input.io, formatCutAnswerBesideOutput(failure));
     return;
   }
   const recovery = buildTurnFailureRecovery(input);
