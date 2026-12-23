@@ -1207,15 +1207,6 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ]
 ],
 [
-"mcp-command.ts",
-"if (eq > 0) out[args[i + 1]!.slice(0, eq)] = args[i + 1]!.slice(eq + 1);",
-"not-display",
-1,
-[
-"BC-153"
-]
-],
-[
 "memory-repair-tenant-ids-command.ts",
 "const left = eq === -1 ? \"\" : value.slice(0, eq);",
 "not-display",
@@ -2281,7 +2272,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // chat-command/launch-args.ts:38: splits a launch argument at = to read its flag name; the name is matched, never printed cut.
 ["chat-command/launch-args.ts", "const flag = equals < 0 ? token : token.slice(0, equals);", "not-display", 1, ["BC-403"]],
 // mcp-command.ts:355: names the fields --set changed: the part before =, a whole field name applyMcpEdits accepted; no text is cut.
-["mcp-command.ts", "out(`${JSON.stringify({ protocol: \"omega-mcp-edit/v1\", scope, name: updated.name, changed: sets.map((set) => set.slice(0, set.indexOf(\"=\"))), server: redactServerSecrets(updated) })}\\n`);", "not-display", 1, ["BC-404"]],
+["mcp-command.ts", "out(`${JSON.stringify({ protocol: \"omega-mcp-edit/v1\", scope, name: updated.name, changed: sets.map((set) => set.slice(0, set.indexOf(\"=\"))), server: shownEntry(updated) })}\\n`);", "not-display", 1, ["BC-404"]],
 // mcp-command.ts:357: names the fields --set changed: the part before =, a whole field name applyMcpEdits accepted; no text is cut.
 ["mcp-command.ts", "out(`Updated MCP server '${updated.name}' (${scope} scope): ${sets.map((set) => set.slice(0, set.indexOf(\"=\"))).join(\", \")}.\\n`);", "not-display", 1, ["BC-405"]],
 // mcp-command.ts:1054: splits a --set key=value to read the field name; the name is matched against the supported fields, never printed here.

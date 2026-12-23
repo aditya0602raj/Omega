@@ -16,7 +16,7 @@ import { loadGatewayAuth } from "../gateway-auth-store.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import { writeChatConfigFileAtomically } from "./config.js";
 import { profileConnectStore, profileHome } from "./profiles.js";
-import { ciEnvironment } from "./directory-trust-line-card.js";
+import { ciEnvironment } from "./ci-environment.js";
 import { takeEnvKey } from "./taken-env-keys.js";
 import type { ChatCommandIo } from "./types.js";
 import { valueAfter } from "./utils.js";

@@ -1131,7 +1131,7 @@ function withSocietyRunUnfinished(text: string, unfinished: readonly SocietyUnfi
 import { societyUnfinishedNote, type SocietyUnfinishedPart } from "./society/unfinished-parts.js";
 import { resolvedModelRefusal } from "./model-policy.js";
 import type { ChatConfig } from "./chat/config.js";
-import { ciEnvironment } from "./chat/directory-trust-line-card.js";
+import { ciEnvironment } from "./chat/ci-environment.js";
 
 /**
  * The saved chat config without a `maxRetries` of 0. That 0 is a choice for the chat, where the user can send a turn

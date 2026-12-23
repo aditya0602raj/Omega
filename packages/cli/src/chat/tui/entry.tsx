@@ -35,7 +35,7 @@ import {
   resolveGitRootAsync,
 } from "../directory-trust.js";
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js";
-import { ciEnvironment } from "../directory-trust-line-card.js";
+import { ciEnvironment } from "../ci-environment.js";
 import { detectProviders } from "../onboarding-wizard.js";
 import { requestIdeBridgeApproval } from "../../ide-command.js";
 import { defaultModelForVendor, VENDOR_PROFILES, vendorForBackend } from "../../connect/backend.js";

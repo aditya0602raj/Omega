@@ -10,6 +10,7 @@ import {
 } from "./directory-trust.js";
 import { directoryTrustPreview, printableName } from "./directory-trust-preview.js";
 import { attachPasteInput, insertPaste } from "./pasted-input.js";
+import { ciEnvironment } from "./ci-environment.js";
 import type { ChatCommandIo } from "./types.js";
 
 /**
@@ -115,15 +116,6 @@ export function lineModeTrustCardAsks(io: ChatCommandIo, input: { readonly json:
   if (input.json || input.oneShot || io.oneShot === true || ciEnvironment(io.env ?? process.env)) return false;
   if (io.readControlLine !== undefined) return io.isTty === true;
   return io.stdin === undefined && io.isTty !== false && process.stdin.isTTY === true && process.stdout.isTTY === true;
-}
-
-/**
- * A CI run (`CI` set to anything but empty, `0` or `false`) is not asked the trust question, terminal or not: it is a
- * headless run, so the directory stays undecided (reduced) unless `--trust-directory trusted` answered in advance.
- */
-export function ciEnvironment(env: NodeJS.ProcessEnv): boolean {
-  const value = env["CI"];
-  return value !== undefined && value !== "" && value !== "0" && value.toLowerCase() !== "false";
 }
 
 /** How long the terminal must stay quiet before a question is shown, and the longest wait for that. */
