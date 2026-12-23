@@ -55,20 +55,20 @@ function isInside(file: string, directory: string): boolean {
 }
 
 function isInOmegaHome(file: string, env: NodeJS.ProcessEnv): boolean {
-  const real = path.join(realPathOr(path.dirname(file)), path.basename(file));
-  return [connectHomeDir(env), connectBaseHomeDir(env)].some(
-    (home) => isInside(file, path.resolve(home)) || isInside(real, realPathOr(home)),
-  );
+  const folder = holderOfOmegaDir(file) ?? path.dirname(file);
+  const real = path.join(realPathOr(folder), path.relative(folder, file));
+  return [connectHomeDir(env), connectBaseHomeDir(env)].some((home) => isIn(home, file, real));
 }
 
 /** The folder whose `.omega/` holds `filePath`; undefined for the Omega home and for a file outside any `.omega/`. */
 function projectFolderOf(filePath: string, env: NodeJS.ProcessEnv): string | undefined {
   const file = path.resolve(filePath);
-  if (isInOmegaHome(file, env)) return undefined;
-  for (let at = path.dirname(file); at !== path.dirname(at); at = path.dirname(at)) {
-    if (path.basename(at) === ".omega") return path.dirname(at);
-  }
-  return undefined;
+  return isInOmegaHome(file, env) ? undefined : holderOfOmegaDir(file);
+}
+function holderOfOmegaDir(file: string): string | undefined {
+  let at = path.dirname(file);
+  while (at !== path.dirname(at) && path.basename(at) !== ".omega") at = path.dirname(at);
+  return path.basename(at) === ".omega" ? path.dirname(at) : undefined;
 }
 
 /** `directory` and the folders above it up to the one that holds `.git`; empty outside a repository. */
@@ -194,8 +194,37 @@ export function dreamScheduleHeld(filePath: string, env: NodeJS.ProcessEnv = pro
   return (
     existsSync(schedule) &&
     waitsForTrust(path.resolve(filePath), env) &&
-    trackedByGit([schedule], env) !== undefined
+    (trackedByGit([schedule], env) !== undefined || liesOutside(schedule, env))
   );
+}
+/** Where the memory file at `filePath` really lies: undefined when that cannot be told. */
+export function memoryPlace(
+  filePath: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  const file = path.resolve(filePath);
+  const folder = projectFolderOf(file, env) ?? path.dirname(file);
+  return placeOf(realPathOr(folder), path.relative(folder, file))?.place;
+}
+/**
+ * Whether a link leads `file`, in the `.omega/` of a project, out of that project, and this person did not make it so: they did when they worked in the
+ * project with an earlier release after the link was made. It is written down then for this project and this place, so it is asked once.
+ */
+function liesOutside(file: string, env: NodeJS.ProcessEnv): boolean {
+  const project = projectFolderOf(file, env);
+  if (project === undefined) return false;
+  const root = realPathOr(project);
+  const found = placeOf(root, path.relative(project, file));
+  if (found === undefined) return true;
+  const { place, linkedAt } = found;
+  if (isInside(place, root)) return false;
+  if (isOwnMemoryPlace(place, env, project)) return false;
+  noteFirstStart(env);
+  const end = earlierReleaseEnd(env);
+  if (end === undefined || linkedAt === undefined || !(linkedAt < end)) return true;
+  if (!workedInBefore(project, end, env, linkedAt)) return true;
+  noteOwnMemoryPlace(place, env, project);
+  return false;
 }
 /**
  * Why nothing may be read from or written to the encrypted memory at `filePath` now, or undefined when it may. In a folder that is not trusted it is
@@ -209,6 +238,7 @@ export function foreignMemoryHold(
 ): "came-with-project" | undefined {
   const file = path.resolve(filePath);
   if (!waitsForTrust(file, env)) return undefined;
+  if (liesOutside(file, env)) return "came-with-project";
   if ((ownField(env, "OMEGA_MEMORY_FILE_KEY") ?? "") !== "")
     return clearTextBeside(file).some((name) => trackedByGit([name], env) !== undefined)
       ? "came-with-project"
@@ -292,6 +322,19 @@ export function dreamScheduleNotice(
   const file = path.resolve(filePath);
   return `[omega] The dream schedule ${shownPath(`${file}.dream-schedule.json`)} came with this project. No memory dreaming runs in the background until you trust the folder with ${trustCommandFor(file, env)} and start the server again.`;
 }
+/** Whether the memory file at `filePath` is held because a link leads it out of its project: a key in the environment does not change that. */
+export function memoryLeadsOutside(
+  filePath: string,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return liesOutside(path.resolve(filePath), env);
+}
+/** Why such a memory is not simply the person's own. */
+function whereFrom(file: string, env: NodeJS.ProcessEnv): string {
+  return liesOutside(file, env)
+    ? `is a link to ${printableLine(memoryPlace(file, env) ?? "a place that cannot be read")}, outside this project`
+    : "came with this project or from another computer";
+}
 /** The one line about a memory that came with the project: what is done with it, and how to use it in full. `way` is one that needs no terminal. */
 export function foreignMemoryNotice(
   filePath: string,
@@ -302,7 +345,7 @@ export function foreignMemoryNotice(
   const file = path.resolve(filePath);
   const noted = ownMemoryKeysCanBeNoted(env); // the answer that trusts a folder is saved in the same home
   const what = noted
-    ? `[omega] The memory in ${shownPath(file)} came with this project or from another computer.`
+    ? `[omega] The memory in ${shownPath(file)} ${whereFrom(file, env)}.`
     : `[omega] Omega cannot tell whether the memory in ${shownPath(file)} is yours: it cannot write its own notes in ${printableLine(connectBaseHomeDir(env))}.`;
   const trust = noted ? ` until you trust the folder with ${trustCommandFor(file, env)}` : "";
   if (use === "used-as-asked")
@@ -320,7 +363,7 @@ export function foreignMemoryRefusal(
   const file = path.resolve(filePath);
   const noted = ownMemoryKeysCanBeNoted(env);
   const what = noted
-    ? `The memory in ${printableLine(file)} came with this project or from another computer`
+    ? `The memory in ${printableLine(file)} ${whereFrom(file, env)}`
     : `Omega cannot tell whether the memory in ${printableLine(file)} is yours, because it cannot write its own notes in ${printableLine(connectBaseHomeDir(env))}`;
   const trust = noted ? `, or trust the folder once with ${trustCommandFor(file, env)}` : "";
   return `${what}. So it is not used, and nothing in it was changed. To use it, start this command with \`${withPath("--store", file)}\`${trust}.`;
@@ -352,5 +395,16 @@ export function memoryEncryptionHoldNotice(
         : `To use it in full, ${trust}, and then ${save}.`;
   return `[omega] ${shown} is not encrypted${why}. ${USE_SENTENCE[use]} ${steps}`;
 }
+/** Whether a home holds `file`, which is `real` when the links to the folder of its `.omega/` are followed: an `.omega/` that is a link to a home is the project's. */
+function isIn(home: string, file: string, real: string): boolean {
+  const named = path.join(realPathOr(path.dirname(home)), path.basename(home));
+  return [path.resolve(home), realPathOr(home), named].some((at, index) =>
+    isInside(index === 0 ? file : real, at),
+  );
+}
 // Imported last (imports are hoisted) so no line above moves.
+import { workedInBefore } from "./earlier-work.js";
+import { earlierReleaseEnd } from "./first-start.js";
+import { isOwnMemoryPlace, noteOwnMemoryPlace } from "./own-memory-keys.js";
+import { placeOf } from "./project-memory-place.js";
 import { printableLine } from "./chat/terminal-text-sanitizer.js";
