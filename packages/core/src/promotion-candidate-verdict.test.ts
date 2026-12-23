@@ -565,7 +565,7 @@ describe("PromotionDecision candidateVerdict (score, bar, baseline)", () => {
     });
   });
 
-  it("does not expose caller metadata as a promotion decision id without a gate", () => {
+  it("preserves caller metadata as a promotion decision id without a gate", () => {
     const result = optimization(scored("v0", 0.4), scored("v1", 0.9), { minScore: 0.5, minImprovement: 0.1 });
     const promotion = promoteOptimizerWinnerToRelease(result, {
       policy: POLICY,
@@ -573,7 +573,7 @@ describe("PromotionDecision candidateVerdict (score, bar, baseline)", () => {
     });
     expect(promotion.status).toBe("promoted");
     expect(promotion.promotedRelease?.metadata?.promotionDecisionId).toBe("caller-supplied-id");
-    expect(promotion.promotionDecisionId).toBeUndefined();
+    expect(promotion.promotionDecisionId).toBe("caller-supplied-id");
   });
 
   it("extractReleaseCandidateVerdict returns undefined when a release has no optimization verdict", () => {
