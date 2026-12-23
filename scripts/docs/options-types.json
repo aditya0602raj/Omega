@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1724,
-    "fields": 13930
+    "types": 1726,
+    "fields": 13948
   },
   "types": [
     {
@@ -13710,6 +13710,11 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "toolRateLimits",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "maxModelCalls",
           "from": "RuntimeMiddlewareOptions",
           "in": "packages/core/src/runtime-middleware.ts"
@@ -22417,6 +22422,11 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "toolRateLimits",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "maxModelCalls",
           "from": "RuntimeMiddlewareOptions",
           "in": "packages/core/src/runtime-middleware.ts"
@@ -22837,6 +22847,11 @@
         },
         {
           "name": "memoryModel",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolRateLimits",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -26620,7 +26635,24 @@
         "enabled",
         "enabledTools",
         "disabledTools",
-        "deferLoading"
+        "deferLoading",
+        {
+          "name": "rateLimits",
+          "from": "OmegaMcpServerConfig",
+          "in": "packages/core/src/mcp-config.ts"
+        }
+      ]
+    },
+    {
+      "id": "OmegaMcpServerRateLimits",
+      "name": "OmegaMcpServerRateLimits",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/mcp-config.ts",
+      "reachedFrom": "OmegaMcpServerConfig.rateLimits",
+      "fields": [
+        "maxConcurrentCalls",
+        "apiKey",
+        "apiKeyMaxConcurrentCalls"
       ]
     },
     {
@@ -29230,6 +29262,11 @@
         },
         {
           "name": "memoryModel",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "toolRateLimits",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -35687,6 +35724,11 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "toolRateLimits",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "maxModelCalls",
           "from": "RuntimeMiddlewareOptions",
           "in": "packages/core/src/runtime-middleware.ts"
@@ -40410,6 +40452,24 @@
         "method",
         "path",
         "version"
+      ]
+    },
+    {
+      "id": "ToolRateLimitsOptions",
+      "name": "ToolRateLimitsOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/tool-rate-limits.ts",
+      "reachedFrom": "GovernedBrowserRunOptions.toolRateLimits",
+      "fields": [
+        "perServer",
+        "perApiKey",
+        "serverApiKeys",
+        "rateLimitRetries",
+        "maxRetryDelayMs",
+        "baseRetryDelayMs",
+        "now",
+        "sleep",
+        "random"
       ]
     },
     {

@@ -2468,7 +2468,7 @@ export class OmegaRuntime {
     this.routePolicyStore = options.routePolicyStore;
     this.speechProvider = options.speechProvider;
     this.audioPartTranscription = options.audioPartTranscription ?? "utterance";
-    this.toolConcurrency = Math.max(1, Math.floor(finiteRuntimeLimit(options.toolConcurrency ?? 1, "toolConcurrency")));
+    this.toolConcurrency = Math.max(1, Math.floor(finiteRuntimeLimit(options.toolConcurrency ?? 1, "toolConcurrency"))); registerRuntimeToolRateLimits(this, options);
     this.rotDetector = options.rotDetector;
     this.onContextWindowExceeded = contextWindowMode(ownField(options, "onContextWindowExceeded"), "OmegaRuntime") ?? "error";
     this.preActionAuthorizer = runtimeGateOption(options, "preActionAuthorizer");
@@ -2688,7 +2688,7 @@ export class OmegaRuntime {
     const capturedResponseHandoffs: ResponseHandoffCaptures = new WeakMap();
     const requestedModel = ownField(options, "model"); const inputAuthoredByOwner = ownDataTrueOption(options, "inputAuthoredByOwner"); // read before any copy of the options can turn an accessor into data
     const toolErrors = ownField(options, "toolErrors");
-    const toolRetry = ownField(options, "toolRetry");
+    const toolRetry = runtimeToolRetryUnderLimits(this, ownField(options, "toolRetry"), (name) => this.tools.get(name)); // leaves a 429 to toolRateLimits (at the end of this file)
     const onModelRefusal = ownField(options, "onModelRefusal");
     const continueOnOutputTruncation = !this.unboundedTurns && ownField(options, "continueOnOutputTruncation") === true;
     const failOnOutputTruncation = ownField(options, "failOnOutputTruncation") === true;
@@ -8665,19 +8665,19 @@ export class OmegaRuntime {
             const onRetryAttempt = (attempt: JsonObject) => { retryAttempts.push(attempt); };
             // `attemptErrors` is set for one toolRetry attempt the runtime runs itself (see executeToolChecked): the registry
             // then runs the body once, with that attempt's error capture, and does not retry.
-            const registryExecute = (runArguments: JsonObject, attemptErrors?: ToolErrorPolicy) => withModelStreamForward(nestedModelStreamForward(ownField(options, "onModelStreamEvent") as RuntimeModelStreamEventHandler | undefined, context), () => withRunInjectionParent(context, () => this.tools.execute( // a run this call starts (an agent-as-tool child) shares this run's taint
+            const registryExecute = (runArguments: JsonObject, attemptErrors?: ToolErrorPolicy) => runtimeToolRateLimited(this, toolDefinition, runSignal, (limited) => withModelStreamForward(nestedModelStreamForward(ownField(options, "onModelStreamEvent") as RuntimeModelStreamEventHandler | undefined, context), () => withRunInjectionParent(context, () => this.tools.execute( // a run this call starts (an agent-as-tool child) shares this run's taint
                 call.name,
                 { ...runArguments, callId: call.id },
                 toolContext,
                 {
                   mediaAdmission: toolMediaAdmission,
-                  ...(attemptErrors !== undefined ? { toolErrors: attemptErrors } : toolErrors !== undefined ? { toolErrors } : {}),
+                  ...(attemptErrors !== undefined ? { toolErrors: attemptErrors } : limited !== undefined && toolRetry !== undefined ? { toolErrors: limited.noteFailure(registryToolErrorPolicy(this.tools, toolErrors)) } : toolErrors !== undefined ? { toolErrors } : {}),
                   ...(toolRetry !== undefined && attemptErrors === undefined ? { toolRetry, onRetryAttempt } : {}),
                   supportsResultMedia: (modalities) =>
                     providerSupportsToolResultMedia(runProvider, modalities),
                   ...(this.toolTimeoutMs !== undefined ? { timeoutMs: this.toolTimeoutMs } : {})
                 }
-              )));
+              )))); // runtimeToolRateLimited: the `toolRateLimits` slots and 429 retries (at the end of this file)
             const executeTool = (runArguments: JsonObject) => observeVerificationExecution(runCall, () => registryExecute(runArguments));
             // One record of the one-key model requests this call's executions start: a retry from afterTool reads it.
             const toolOneKeyAttempts = createOneKeyGatewayAttemptRecord();
@@ -9138,8 +9138,8 @@ export class OmegaRuntime {
             isOrUndetermined(toolMetadataField(tool, OMEGA_TOOL_EXECUTION_ORDER_METADATA_KEY),
               OMEGA_TOOL_EXECUTION_ORDER_SERIAL) ||
             toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) !== undefined ||
-            this.approvalRequired?.(tool, call) !== undefined ||
-            (this.screenUntrustedToolResults && runInjectionEscalationOrdersSerially(tool)) // a read-only call a flagged result would escalate by its declared risk, flags or URL-fetcher identity is serial, tainted or not, so it is checked after every earlier call of its turn
+            (this.screenUntrustedToolResults && runInjectionEscalationOrdersSerially(tool)) || // a read-only call a flagged result would escalate by its declared risk, flags or URL-fetcher identity is serial, tainted or not, so it is checked after every earlier call of its turn
+            approvalRequiredOnce(this.approvalRequired, tool, call) !== undefined // last, so it is read only for a call that would otherwise fan out; the call's approval check reuses this answer
           );
         };
 
@@ -9168,7 +9168,7 @@ export class OmegaRuntime {
             }
           }
         }
-        const outcomes = await dispatchToolCalls(pendingDispatchCalls, {
+        const outcomes = await inToolBatchScope({ runId, turn, stamp: stampToolBatchReceipt }, dispatchToolCalls)(pendingDispatchCalls, { // a parallel batch's traces and results carry batchId and lane
           execute: !canHaltForReliability ? processCall : async (call, callIndex): Promise<ToolCallOutcome> => {
             if (failedReliabilityCall !== undefined) {
               // Pair every unstarted sibling with a not-run result, without entering its middleware,
@@ -10915,7 +10915,7 @@ export class OmegaRuntime {
     /** A policy reason already read for this call (a resume), used instead of reading the policy again. */
     policy?: { readonly reason: ReturnType<OmegaRuntime["toolApprovalPolicy"]> }
   ): Promise<ToolApprovalDecision> {
-    const policyReason = policy === undefined ? this.toolApprovalPolicy(tool, call) : policy.reason;
+    const read = policy ?? takeScheduledApprovalPolicy(this.approvalRequired, tool, call, () => toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools)); const policyReason = read === undefined ? this.toolApprovalPolicy(tool, call) : read.reason; // the scheduler's reading of approvalRequired for this call, if it took one (approvalRequiredOnce)
     // after a flagged result, the escalation asks even where the policy would not ("never" included). With a
     // policy reason it is added to that reason, so the approver sees both.
     const escalation = this.runInjectionEscalation(context, tool);
@@ -14178,3 +14178,180 @@ function withTurnRecallBlock(messages: readonly Message[], kept: Message[]): Mes
   if (last === undefined) return [{ role: "user", content: block }];
   return [...kept.slice(0, -1), { ...last, content: `${block}\n\n${conversationTurnText(last.content)}` }];
 }
+
+// Declared last so the lines above keep their numbers (docs cite them).
+import { createToolRateLimiter, isToolRateLimiter, toolRateLimitReading, type ToolCallSettlement, type ToolRateLimiter, type ToolRateLimitReading, type ToolRateLimitsOptions } from "./tool-rate-limits.js";
+import { toolResultFailure } from "./tool-result-failure.js";
+
+export interface OmegaRuntimeOptions {
+  /**
+   * Caps on tool calls in flight at once to each MCP server (`perServer`) and on each API key (`perApiKey`), shared
+   * by every run of this runtime, and retries after a server answers HTTP 429. Pass the options, or one limiter from
+   * `createToolRateLimiter` to share the caps with other runtimes in the process.
+   *
+   * A call holds its slots only while its tool body runs, never while it waits for approval, and calls get their
+   * slots first in, first out. Results still come back in call order. A 429 retry waits the server's `Retry-After`
+   * (else an exponential backoff), and no other call to that server or key starts meanwhile; it is sent again only
+   * when the server did not process it. Without this option nothing changes.
+   *
+   * Only a call with a server or a key is limited: an imported MCP tool, or a tool that names its key in
+   * `annotations.metadata.rateLimitKey`. With `toolRetry` set too, `toolRetry` does not send such a call's 429 again
+   * (these limits do), so a refused call is sent at most `rateLimitRetries` more times; other failures retry as before.
+   */
+  readonly toolRateLimits?: ToolRateLimitsOptions | ToolRateLimiter;
+}
+
+const runtimeToolRateLimiters = new WeakMap<object, ToolRateLimiter>();
+
+/** Reads the caller's own `toolRateLimits` (an inherited value is ignored) and builds the runtime's limiter. */
+function registerRuntimeToolRateLimits(runtime: object, options: OmegaRuntimeOptions): void {
+  const descriptor = Object.getOwnPropertyDescriptor(options, "toolRateLimits");
+  if (descriptor === undefined || !Object.hasOwn(descriptor, "value") || descriptor.value === undefined) return;
+  const value: unknown = descriptor.value;
+  if (value === null || typeof value !== "object") throw new TypeError("toolRateLimits must be an options object or a limiter from createToolRateLimiter.");
+  runtimeToolRateLimiters.set(runtime, isToolRateLimiter(value) ? value : createToolRateLimiter(value as ToolRateLimitsOptions));
+}
+
+/** What one limited execution of a call gives the registry options it builds (see runtimeToolRateLimited). */
+interface RuntimeToolRateLimitedExecution {
+  /**
+   * The error policy for a call the registry's `toolRetry` retries: it notes the failure the last attempt threw, which
+   * the result `toolRetry` returns does not keep, so the limiter reads its 429; then it applies `policy`.
+   */
+  noteFailure(policy: ToolErrorPolicy): ToolErrorPolicy;
+}
+
+/**
+ * A tool call's registry execution, run under the runtime's `toolRateLimits` when they cover the call (it has a
+ * server or a key); else run as it is, with no `limited`.
+ */
+function runtimeToolRateLimited(
+  runtime: object,
+  tool: ToolDefinition | undefined,
+  signal: AbortSignal | undefined,
+  execute: (limited?: RuntimeToolRateLimitedExecution) => Promise<ToolResult>
+): Promise<ToolResult> {
+  const limiter = runtimeToolRateLimiters.get(runtime);
+  if (limiter === undefined) return execute();
+  const keys = limiter.keysFor(tool);
+  if (keys.length === 0) return execute();
+  let noted: unknown;
+  const limited: RuntimeToolRateLimitedExecution = {
+    noteFailure: (policy) => (error, call) => {
+      noted = error;
+      return typeof policy === "function" ? policy(error, call) : policy;
+    }
+  };
+  // A 429 the tool body threw: raised, kept by the registry behind the failed result it returned, or noted above.
+  const rateLimit = (settled: ToolCallSettlement<ToolResult>): ToolRateLimitReading => {
+    if (!settled.ok) return toolRateLimitReading(settled.error);
+    return settled.value.ok ? undefined : toolRateLimitReading(toolResultFailure(settled.value) ?? noted);
+  };
+  return limiter.run(keys, () => {
+    noted = undefined;
+    return execute(limited);
+  }, { ...(signal === undefined ? {} : { signal }), rateLimit });
+}
+
+/**
+ * The run's `toolRetry`, made to leave a 429 to the runtime's `toolRateLimits`: a failure `markToolCallRateLimited`
+ * marked, on a call the limiter covers, is not retried by `toolRetry`. The limiter sends it again after the server's
+ * `Retry-After`, with the call's server and key paused; `toolRetry` would send it again at once, inside the held slot,
+ * and each limiter retry would repeat every `toolRetry` attempt. Any other failure retries as `toolRetry` says. The
+ * copy keeps the caller's own fields, as the retry loop reads them, with only `retryOn` wrapped.
+ */
+function runtimeToolRetryUnderLimits(
+  runtime: object,
+  toolRetry: ToolRetryOptions | undefined,
+  toolNamed: (name: ToolCall["name"]) => ToolDefinition | undefined
+): ToolRetryOptions | undefined {
+  const limiter = runtimeToolRateLimiters.get(runtime);
+  if (limiter === undefined || toolRetry === null || typeof toolRetry !== "object") return toolRetry;
+  const copy: Record<string, unknown> = Object.create(null);
+  for (const key of ["maxRetries", "initialDelayMs", "backoffFactor", "maxDelayMs", "jitter", "retryOn", "tools", "sleep", "random"] as const) {
+    const value = ownField(toolRetry, key);
+    if (value !== undefined) copy[key] = value;
+  }
+  const retryOn = copy.retryOn;
+  copy.retryOn = function (this: unknown, error: unknown, call: ToolCall): boolean {
+    if (toolRateLimitReading(error) !== undefined && limiter.keysFor(toolNamed(call.name)).length > 0) return false;
+    return retryOn === undefined ? true : (retryOn as (error: unknown, call: ToolCall) => boolean).call(this, error, call);
+  };
+  return copy as unknown as ToolRetryOptions;
+}
+
+/** The scheduler's reading of a host `approvalRequired` callback for one call, and what it was read for. */
+type ScheduledApprovalAnswer = {
+  readonly approvalRequired: NonNullable<OmegaRuntimeOptions["approvalRequired"]>;
+  readonly tool: ToolDefinition | undefined;
+  readonly arguments: string;
+  readonly answer: string | undefined;
+};
+
+/**
+ * The scheduler's readings of `approvalRequired` ({@link approvalRequiredOnce}), keyed by the arguments object of the
+ * call it placed, then by the call's id and name. The runtime copies a call before its approval check (`beforeTool`
+ * middleware) but keeps that object unless a hook edits the arguments, so the check finds the reading. Edited
+ * arguments are a new object, so the check reads the policy itself for them. The check takes the reading out.
+ */
+const scheduledApprovalAnswers = new WeakMap<object, Map<string, ScheduledApprovalAnswer>>();
+
+/** The scheduler's reading for `call`, when it took one for this tool, callback and these arguments. */
+function scheduledApprovalAnswer(
+  approvalRequired: NonNullable<OmegaRuntimeOptions["approvalRequired"]>,
+  tool: ToolDefinition | undefined,
+  call: ToolCall
+): ScheduledApprovalAnswer | undefined {
+  const args: unknown = call.arguments;
+  if (typeof args !== "object" || args === null) return undefined;
+  const kept = scheduledApprovalAnswers.get(args)?.get(`${call.id}\u0000${call.name}`);
+  return kept !== undefined && kept.approvalRequired === approvalRequired && kept.tool === tool && kept.arguments === canonicalJson(args)
+    ? kept
+    : undefined;
+}
+
+/**
+ * Reads `approvalRequired` for a call the scheduler is placing (above `toolConcurrency` 1), once while it places it,
+ * and keeps the answer for that call's approval check ({@link takeScheduledApprovalPolicy}). A reason is used by the
+ * check as given: a call the scheduler ran alone because the callback gave a reason is asked about with that reason,
+ * so a callback that keeps state (one that asks only the first time it sees a tool or a call) cannot give the
+ * scheduler a reason and the check nothing. A "no reason" answer is read again by the check, as at 1, so a posture the
+ * host switched after the call was placed (plan mode, a REDUCED directory) still asks, while its siblings may run.
+ */
+function approvalRequiredOnce(
+  approvalRequired: OmegaRuntimeOptions["approvalRequired"],
+  tool: ToolDefinition | undefined,
+  call: ToolCall
+): string | undefined {
+  if (approvalRequired === undefined) return undefined;
+  const kept = scheduledApprovalAnswer(approvalRequired, tool, call);
+  if (kept !== undefined) return kept.answer;
+  const answer = approvalRequired(tool, call);
+  const args: unknown = call.arguments;
+  if (typeof args === "object" && args !== null) {
+    const byCall = scheduledApprovalAnswers.get(args) ?? new Map<string, ScheduledApprovalAnswer>();
+    byCall.set(`${call.id}\u0000${call.name}`, { approvalRequired, tool, arguments: canonicalJson(args), answer });
+    scheduledApprovalAnswers.set(args, byCall);
+  }
+  return answer;
+}
+
+/**
+ * The approval policy of a call the scheduler already read `approvalRequired` for ({@link approvalRequiredOnce}),
+ * taken out so it is used once: the tool's own reason, else the scheduler's reason. Undefined when it took no reading
+ * for this call, tool, callback and arguments, or the reading gave no reason: the check then reads the policy itself.
+ */
+function takeScheduledApprovalPolicy(
+  approvalRequired: OmegaRuntimeOptions["approvalRequired"],
+  tool: ToolDefinition | undefined,
+  call: ToolCall,
+  toolReason: () => string | undefined
+): { readonly reason: string | undefined } | undefined {
+  if (approvalRequired === undefined) return undefined;
+  const kept = scheduledApprovalAnswer(approvalRequired, tool, call);
+  if (kept === undefined) return undefined;
+  scheduledApprovalAnswers.get(call.arguments)?.delete(`${call.id}\u0000${call.name}`);
+  return kept.answer === undefined ? undefined : { reason: toolReason() ?? kept.answer }; // "no reason" is read again, so a posture switched since placing (plan mode, REDUCED) asks, as at 1
+}
+
+import { inToolBatchScope, stampToolBatchReceipt } from "./tool-batch-trace.js";
