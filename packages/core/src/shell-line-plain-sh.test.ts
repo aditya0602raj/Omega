@@ -55,6 +55,7 @@ const RUNS_MORE = [
   "echo hi &>>x . ./s.sh",
   "echo $[ 1 && . ./s.sh ]",
   "echo $'a\\'; . ./s.sh #'",
+  "echo $'\\'' ; echo '; . ./s.sh #'",
   'x=$(echo &>x . ./s.sh); echo "$x"',
   'echo "`echo &>x . ./s.sh`"',
   'cat <<$"E"\n$E\n. ./s.sh\nE',

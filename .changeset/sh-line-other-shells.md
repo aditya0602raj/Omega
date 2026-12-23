@@ -3,6 +3,6 @@
 "@omega/cli": patch
 ---
 
-Fixed: a command that `sh` runs, such as the command of a scheduled monitor, is now also checked as a plain `sh` reads it. On Debian and Ubuntu `sh` is dash, which does not know `[[ ]]`, `(( ))`, `&>` or `$'...'` and can run what stands after them as a command of its own. Omega asks about such a line. Lines that do nothing more under a plain `sh`, such as `[[ -f done ]] && echo ready` or `printf %s $'a\n'`, are not asked about. Nothing changes on macOS and on Linux systems where `sh` is Bash. In a container, on a remote machine and on Windows, Omega does not know which `sh` runs the line and asks as for a plain one.
+Changed: a command that `sh` runs, such as the command of a scheduled monitor, is now also checked as a plain `sh` reads it. On Debian and Ubuntu `sh` is dash, which does not know `[[ ]]`, `(( ))`, `&>` or `$'...'` and can run what stands after them as a command of its own. Omega asks about such a line. Lines that do nothing more under a plain `sh`, such as `[[ -f done ]] && echo ready` or `printf %s $'a\n'`, are not asked about. Nothing changes on macOS and on Linux systems where `sh` is Bash. In a container, on a remote machine and on Windows, Omega does not know which `sh` runs the line and asks as for a plain one.
 
 **Upgrade:** a saved monitor with such a part, for example `(( n > 3 ))`, stops where `sh` is not Bash and says what it needs. Under dash that test never worked: it runs `n` as a command. Write it as `[ "$n" -gt 3 ]`, or create the monitor again and confirm it once.
