@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { filterSlashEntries } from "./components/SlashMenu.js";
 import { allSlashCommandEntries } from "./slash.js";
 import {
@@ -10,6 +10,10 @@ import {
 } from "./slash-menu-enter.js";
 
 const connect = { name: "/connect", aliases: [] as readonly string[] };
+
+// The menu loads every command once; that takes longer than one test may on a busy machine.
+let entries: Awaited<ReturnType<typeof allSlashCommandEntries>>;
+beforeAll(async () => { entries = await allSlashCommandEntries(); }, 60_000);
 
 describe("slash menu Enter (OMEGA-QA-041)", () => {
   it("runs the token the user typed instead of the fuzzy neighbour the menu highlighted", () => {
@@ -104,9 +108,9 @@ describe("slash menu Enter (OMEGA-QA-041)", () => {
       .toEqual({ kind: "run", text: "/continue" });
   });
 
-  it("from a partial query, Enter only fills /checkpoint-fresh, which leaves the session for a new one", async () => {
+  it("from a partial query, Enter only fills /checkpoint-fresh, which leaves the session for a new one", () => {
     // `/fre` reaches it through its alias /fresh-start, on the menu as people see it.
-    const picked = filterSlashEntries("/fre", await allSlashCommandEntries())[0]!;
+    const picked = filterSlashEntries("/fre", entries)[0]!;
     expect(picked.name).toBe("/checkpoint-fresh");
     expect(resolveSlashMenuEnter({ typed: "/fre", picked, fromEnter: true, navigated: false }))
       .toEqual({ kind: "complete", name: "/checkpoint-fresh" });
