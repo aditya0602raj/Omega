@@ -230,7 +230,7 @@ describe("a run-wide limit covers the society's own model calls", () => {
 });
 
 describe("a run that stops while teams wait to name a helper", () => {
-  /** Every team finishes part 1 and fails part 2, so each asks the model to name a helper; `naming` runs in that call. */
+  /** The model refuses part 2 of every team, so each asks it to name a helper that plans it anew; `naming` runs in that call. */
   function helperProvider(naming?: (nth: number, signal?: AbortSignal) => Promise<void>) {
     const seen = { members: 0, done: [] as string[], naming: 0 };
     const provider: ModelProvider = {
@@ -258,7 +258,8 @@ describe("a run that stops while teams wait to name a helper", () => {
         const part = /Complete subtask s\d: write (part (\d) of \S+)/.exec(text);
         if (part !== null) {
           seen.members += 1;
-          if (part[2] === "2") throw new Error("this part cannot be written");
+          if (part[2] === "2")
+            throw new Error("Model provider helpers failed: 400 this part cannot be written");
           seen.done.push(part[1]!);
           return { content: `WROTE ${part[1]}.` };
         }
