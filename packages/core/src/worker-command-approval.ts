@@ -526,6 +526,20 @@ export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAs
   return { level, factors };
 }
 
+/** A line that sets a variable: `d=x`, `declare d=x`, `${d:=x}`. */
+const SETS_VARIABLE = /(?:^|[\s;&|({'"]|\$\{)([A-Za-z_]\w*):?=/g;
+
+/**
+ * How to write a line so that it runs where nobody can be asked, for one rated `deployment_change` that sets a variable and
+ * uses it. Undefined for a line without one (`CI=1 omega $X`), and for one that names a deployment itself.
+ */
+export function writtenOutAdvice(line: string): string | undefined {
+  if (/deploy/i.test(line)) return undefined;
+  const used = new Set([...line.matchAll(/\$\{?([A-Za-z_]\w*)/g)].map(([, name]) => name));
+  if (![...line.matchAll(SETS_VARIABLE)].some(([, name]) => used.has(name))) return undefined;
+  return "This line sets a variable, and what it then runs cannot be told from its text; write the value out where it is used, for example `make -C $PWD/build` instead of `DIR=$PWD/build; make -C $DIR`.";
+}
+
 /**
  * Rules are exact text, a leading-text prefix (`git push` matches `git push origin main`), a `*` glob
  * over the whole command, or `re:<regex>`. A shell line is graded per simple command: the commands
@@ -656,6 +670,8 @@ export function createOmegaWorkerCommandApproval(
   } else if (tooLarge || RISK_ORDER[risk.level] > RISK_ORDER[maxRisk]) {
     decision = tooLarge && graded.denies ? "denied" : "requires_approval"; // a deny rule may match a command never read
     reasons.push(tooLarge ? TOO_LARGE_TO_GRADE_REASON : `risk ${risk.level} exceeds auto-approve max ${maxRisk}`);
+    const advice = !tooLarge && risk.factors.includes("deployment_change") ? writtenOutAdvice(command) : undefined;
+    if (advice !== undefined) reasons.push(advice);
   } else if (ownField(policy, "allow") !== undefined || configuredDefaultDecision !== undefined) {
     if (allowRule !== undefined) {
       decision = "allowed";

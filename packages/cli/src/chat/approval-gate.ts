@@ -1,6 +1,6 @@
 import {
   applyFileEdits,
-  builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram, rateAskedLine,
+  builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram, rateAskedLine, writtenOutAdvice,
   SANDBOX_DEFAULT_HOME_SECRET_PATHS, screenToolResultSecrets,
   planTerminalExecCommand,
   resolveShellForTarget,
@@ -1313,13 +1313,14 @@ async function approveTerminalCommand(
       reviewerId: CHAT_CONFIRM_REVIEWER
     };
   }
+  const advice = cause === "no_interactive_channel" && factor === "deployment_change" ? writtenOutAdvice(command) : undefined;
   return {
     approved: false,
     reason: unfinished !== undefined && cause === "no_interactive_channel" ? sandboxPolicyRefusalReason(unfinished) : approvalDeclineReason(
       `this ${level}-risk command${factor !== undefined ? ` (${factor})` : ""}`,
       cause,
       `Declined: ${level}-risk command not confirmed${factor !== undefined ? ` (${factor})` : ""}.`, named.length > 0 && (inspection?.wayOut?.text ?? true)
-    ),
+    ) + (advice === undefined ? "" : ` ${advice}`),
     reviewerId: CHAT_CONFIRM_REVIEWER,
     ...approvalDeclineMetadata(cause)
   };
