@@ -184,7 +184,7 @@ export function restartedLine(note: RestartNote, running: string = RUNNING_VERSI
   return [
     version,
     ...(note.changedElsewhere === true
-      ? ["Another window changed this chat after you opened it here. You now see that newer chat."]
+      ? ["Another window also wrote in this chat. You now see its messages too."]
       : []),
     ...(note.fullAccessEnded === true
       ? ["Full access is off after a restart. To turn it on: /mode full-access"]

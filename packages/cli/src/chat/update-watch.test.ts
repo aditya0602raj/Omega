@@ -231,7 +231,7 @@ describe("what an open chat says about updates", () => {
     const note = { sessionId: "s", fromVersion: "1.9.1", changedElsewhere: true };
     expect(restartedLine(note, "1.9.2").split("\n")).toEqual([
       "You are now on Omega 1.9.2 (before: 1.9.1). /changelog shows what changed.",
-      "Another window changed this chat after you opened it here. You now see that newer chat.",
+      "Another window also wrote in this chat. You now see its messages too.",
     ]);
   });
 
