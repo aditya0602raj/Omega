@@ -262,10 +262,10 @@ export function formatMcpTestReport(
   scope: string,
   env: NodeJS.ProcessEnv = process.env
 ): string {
-  const targetServer = shownServer(server);
-  const target = targetServer.url !== undefined
-    ? targetServer.url
-    : consentCommandLine(targetServer.command ?? "?", targetServer.args ?? []);
+  const shown = shownServer(server);
+  const target = shown.url !== undefined
+    ? shown.url
+    : consentCommandLine(shown.command ?? "?", shown.args ?? []);
   const enabled = server.enabled !== false;
   const lines = [
     `MCP probe "${server.name}" (${scope} scope)`,
@@ -314,10 +314,13 @@ export function mcpTestJsonReceipt(
 import { CONSENT_NAME_MAX, consentCommandLine, consentText, laidOutLine } from "../consent-text.js";
 import { cutForDisplay } from "../display-cut.js";
 
-/** A probe note is a headline and one details line: a line break inside the server's own error text stays in that line. */
+/** A probe note is a headline, one details line and what the server wrote last: a line break inside its error text stays in that line. */
 function probeNoteLines(note: string): string[] {
-  const details = note.indexOf("\n    details: ");
-  return details === -1 ? [note] : [note.slice(0, details), note.slice(details + 1)];
+  const said = note.search(/\n {4}server said: [^\n]*$/u);
+  const before = said === -1 ? note : note.slice(0, said);
+  const details = before.indexOf("\n    details: ");
+  const lines = details === -1 ? [before] : [before.slice(0, details), before.slice(details + 1)];
+  return said === -1 ? lines : [...lines, note.slice(said + 1)];
 }
 import { PrivateFileWriteError } from "./private-file-write.js"; // last, so the documented line numbers above stay
 import { toolServerVariable } from "./taken-env-keys.js"; // last, so the documented line numbers above stay
