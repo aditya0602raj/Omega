@@ -121,7 +121,7 @@ What stays, and what does not:
 - These belong to the window, and you set them again: an effort you chose with `/effort`, a goal that is still running, and trust you gave to a folder for this session only.
 - Keys you type while the old chat is gone and the new one is not there yet, about a second, are lost.
 
-If you opened the same chat in two windows, `/restart` never writes over what the other window saved. When only the other window has something new, this one comes back with it and says so. When this window has messages that are not in the saved chat, for example because the other window saved over them, it does not restart. It asks you to type `/fork` first, which keeps both. To go on with the saved chat instead, close this window and open the chat again.
+If you opened the same chat in two windows, `/restart` never writes over what the other window saved. When only the other window has something new, this one comes back with it and says so. When this window has messages that are not in the saved chat, for example because the other window saved over them, it does not restart. It asks you to type `/fork` on an empty line first, which keeps both. To go on with the saved chat instead, close this window and open the chat again.
 
 You do not have to restart. The next `omega` you start uses the new version. Windows that are open keep working on the version they have until you restart them, because the update changes no file they use.
 

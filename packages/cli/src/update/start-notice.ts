@@ -9,6 +9,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
+import { isNewerVersion } from "./release-source.js";
 
 export interface UpdateCheckState {
   readonly lastCheck?: number;
@@ -18,8 +19,10 @@ export interface UpdateCheckState {
   readonly latestVersion?: string;
   readonly updateAvailable?: boolean;
   readonly autoUpdatedFrom?: string; readonly autoUpdatedTo?: string;
-  /** Version the user explicitly rolled back from; auto-update skips re-installing this version. */
+  /** The newest version the user rolled back from. An update that runs by itself never installs it again. */
   readonly skippedVersion?: string;
+  /** The other versions the user rolled back from. An older Omega reads only `skippedVersion`. */
+  readonly alsoSkipped?: readonly string[];
   /**
    * A version the background update will not put in use by itself here: it does not start on this computer ("start"),
    * or older windows could not read the data it writes ("data", update/data-version.ts). A newer version clears it.
@@ -63,6 +66,7 @@ export function readUpdateCheckState(env: NodeJS.ProcessEnv = process.env): Upda
       ...(typeof record["autoUpdatedFrom"] === "string" && record["autoUpdatedFrom"].length > 0 ? { autoUpdatedFrom: record["autoUpdatedFrom"] } : {}),
       ...(typeof record["autoUpdatedTo"] === "string" && record["autoUpdatedTo"].length > 0 ? { autoUpdatedTo: record["autoUpdatedTo"] } : {}),
       ...(typeof record["skippedVersion"] === "string" && record["skippedVersion"].length > 0 ? { skippedVersion: record["skippedVersion"] } : {}),
+      ...alsoSkippedOf(record["alsoSkipped"]),
       ...notReadyOf(record["notReady"]),
       ...(record["installedBy"] === "homebrew" || record["installedBy"] === "npm" ? { installedBy: record["installedBy"] } : {})
     };
@@ -72,13 +76,43 @@ export function readUpdateCheckState(env: NodeJS.ProcessEnv = process.env): Upda
   }
 }
 
+function alsoSkippedOf(value: unknown): Pick<UpdateCheckState, "alsoSkipped"> {
+  const versions = Array.isArray(value) ? value.filter((version): version is string => typeof version === "string") : [];
+  return versions.length > 0 ? { alsoSkipped: versions } : {};
+}
+
 function notReadyOf(value: unknown): Pick<UpdateCheckState, "notReady"> {
   const { version, why } = (value ?? {}) as { readonly version?: unknown; readonly why?: unknown };
   return typeof version === "string" && (why === "start" || why === "data") ? { notReady: { version, why } } : {};
 }
 
-/** Atomic (0600 tmp + rename) write of the per-user cache. Fail-soft: returns false, never throws. */
+/** Did the user roll back from `version`? Only the versions left are skipped: a repaired one can have a lower number. */
+export function isSkippedVersion(state: UpdateCheckState | undefined, version: string): boolean {
+  return version === state?.skippedVersion || state?.alsoSkipped?.includes(version) === true;
+}
+
+/** Skip a version the user rolls back from. Returns what takes it back when the rollback does not happen. */
+export function skipVersion(version: string, env: NodeJS.ProcessEnv = process.env): () => void {
+  const before = readUpdateCheckState(env) ?? {};
+  if (isSkippedVersion(before, version)) return () => {};
+  const { skippedVersion, alsoSkipped = [] } = before;
+  const newest = skippedVersion !== undefined && isNewerVersion(version, skippedVersion) ? skippedVersion : version;
+  const others = [...alsoSkipped, ...(skippedVersion === undefined ? [] : [skippedVersion]), version].filter((one) => one !== newest);
+  writeState({ ...before, skippedVersion: newest, ...(others.length > 0 ? { alsoSkipped: others } : {}) }, env);
+  return () => void writeState(before, env);
+}
+
+/**
+ * Write what is known now. The versions the user rolled back from stay: `omega update` and npm do not ask for them, so
+ * the user can still install one. Fail-soft: returns false, never throws.
+ */
 export function persistUpdateCheckState(state: UpdateCheckState, env: NodeJS.ProcessEnv = process.env): boolean {
+  const { skippedVersion, alsoSkipped } = readUpdateCheckState(env) ?? {};
+  return writeState({ ...(skippedVersion === undefined ? {} : { skippedVersion }), ...(alsoSkipped === undefined ? {} : { alsoSkipped }), ...state }, env);
+}
+
+/** Atomic (0600 tmp + rename) write of the per-user cache. */
+function writeState(state: UpdateCheckState, env: NodeJS.ProcessEnv): boolean {
   try {
     const file = updateCheckCachePath(env);
     mkdirSync(path.dirname(file), { recursive: true });

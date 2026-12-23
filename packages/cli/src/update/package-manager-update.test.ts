@@ -37,7 +37,7 @@ import {
 import { writeNpmInstall } from "./npm-install.test-helper.js";
 import { OMEGA_DATA_VERSION } from "./data-version.js";
 import { keepAsReady, npmPackageDir, READY_DIR, readyCopies } from "./ready-copy.js";
-import { cachedUpdateNotice, readUpdateCheckState } from "./start-notice.js";
+import { cachedUpdateNotice, persistUpdateCheckState, readUpdateCheckState } from "./start-notice.js";
 import { defaultProbeVersion } from "./staged-install.js";
 import { detectInstallMethod, maybeShowUpdateNotice } from "./update-command.js";
 
@@ -796,6 +796,29 @@ describe("the launch refresh on a global npm install", () => {
     }
   });
 
+  it("never installs a version the user rolled back from, but a repaired one with a lower number arrives", async () => {
+    const { prefix, method, env } = npmInstall();
+    const skipped = { skippedVersion: "2.0.0", alsoSkipped: ["1.4.0"] };
+    mkdirSync(env["OMEGA_HOME"]!, { recursive: true });
+    const day = async (latest: string): Promise<string | undefined> => {
+      persistUpdateCheckState({ lastCheck: 1, installedBy: "npm" }, env);
+      const s = seams([], {
+        fetchLatestVersion: async () => latest,
+        runStep: (step) => {
+          if (step.tool === "npm") writeNpmInstall(step.prefix, latest);
+          return { status: 0 };
+        },
+      });
+      await runPackageManagerUpdate({ args: ["--check", "--background"], io: capture(env).io, env, method, seams: s });
+      return defaultProbeVersion(path.join(prefix, "bin", "omega"), process.env);
+    };
+    persistUpdateCheckState(skipped, env);
+    expect(await day("2.0.0")).toBe("1.0.1");
+    expect(await day("1.4.0")).toBe("1.0.1"); // 2.0.0 was withdrawn
+    expect(await day("1.4.1")).toBe("1.4.1");
+    expect(readUpdateCheckState(env)).toMatchObject({ ...skipped, autoUpdatedTo: "1.4.1" });
+  });
+
   it("asks once more under the lock, and once more just before the switch", async () => {
     for (const variant of ["under-the-lock", "before-the-switch"] as const) {
       const { prefix, method, env } = npmInstall();
@@ -897,7 +920,7 @@ describe("the launch refresh on a global npm install", () => {
 
   it("honours every opt-out, CI, a rolled-back version and an unwritable prefix: notice only", () => {
     const { method } = npmInstall();
-    const ok = { platform: "linux" as const, writable: () => true };
+    const ok = { platform: "linux" as const, writable: () => true, skipped: false };
     expect(backgroundUpdateRefusal(method, "1.4.0", {}, ok)).toBeUndefined();
     expect(backgroundUpdateRefusal(method, "1.4.0", { OMEGA_NO_AUTO_UPDATE: "1" }, ok)).toBe(
       "automatic updates are turned off",
@@ -912,7 +935,7 @@ describe("the launch refresh on a global npm install", () => {
       "automatic updates are turned off",
     );
     expect(backgroundUpdateRefusal(method, "1.4.0", { CI: "true" }, ok)).toBe("CI");
-    expect(backgroundUpdateRefusal(method, "1.4.0", {}, { ...ok, skippedVersion: "1.4.0" })).toBe(
+    expect(backgroundUpdateRefusal(method, "1.4.0", {}, { ...ok, skipped: true })).toBe(
       "the user rolled back from 1.4.0",
     );
     expect(backgroundUpdateRefusal(method, "1.4.0", {}, { ...ok, writable: () => false })).toBe(

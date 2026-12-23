@@ -1947,6 +1947,8 @@ export function rememberTranscript(store: DurableRunStore, record: DurableRunRec
 export interface TranscriptHandOffResult extends TranscriptPersistResult {
   /** Another window changed the record. With `saved`, its version was kept; without, this window has something it lacks. */
   readonly changedElsewhere?: boolean;
+  /** With `changedElsewhere`: it deleted the chat, so the record holds nothing to go back to. */
+  readonly deletedElsewhere?: boolean;
 }
 
 /**
@@ -1966,7 +1968,8 @@ export async function persistTranscriptForRestart(
   const stored = record === undefined ? undefined : messageDigests(restoreTranscript(record));
   if (stored !== undefined && (known === undefined || !sameMessages(stored, known.disk))) {
     const saved = known !== undefined && sameMessages(messageDigests(history), known.mine) && beginsWith(stored, known.disk);
-    return { saved, changedElsewhere: true };
+    const deleted = !saved && stored.length === 0 && record?.metadata?.["deletedAt"] !== undefined;
+    return { saved, changedElsewhere: true, ...(deleted ? { deletedElsewhere: true } : {}) };
   }
   return persistTranscriptToRecord(store, liveId, history, usage);
 }

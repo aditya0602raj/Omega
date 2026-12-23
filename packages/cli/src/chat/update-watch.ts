@@ -17,6 +17,7 @@ import {
 import { newStartCommand, newStartVersion } from "../update/new-start.js";
 import { isNewerVersion } from "../update/release-source.js";
 import {
+  isSkippedVersion,
   readUpdateCheckState,
   updateCheckDue,
   type UpdateCheckState,
@@ -99,7 +100,7 @@ export function createUpdateWatch(input: UpdateWatchInput): UpdateWatch {
         latest === undefined ||
         isOfflineMode(env) ||
         !isNewerVersion(running, latest) ||
-        latest === state?.skippedVersion
+        isSkippedVersion(state, latest)
       )
         return undefined;
       return once(

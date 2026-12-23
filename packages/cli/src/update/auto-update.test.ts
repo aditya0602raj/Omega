@@ -309,6 +309,30 @@ describe("automatic background self-update, rollback, lock, and opt-outs (real a
     });
   });
 
+  it("does not install a version again that the user rolled back from, also when a later one is withdrawn", async () => {
+    const bundle = installShBundle("0.1.0", { base: "https://r.example", channel: "stable" });
+    const env = { OMEGA_HOME: scratch("omega-auto-skip-home-") };
+    const omega = async (latest: string, ...args: string[]): Promise<string | undefined> => {
+      vi.stubGlobal("fetch", serverFetch(latest, bundleTarball(bundle.root, latest)));
+      const seams = { ...noRunningBundleSessions, installAnchor: pathToFileURL(bundle.entry).href };
+      await runUpdateCommand(args, captureIo(env).io, { kind: "npm-bundle", version: versionOf(bundle.pkgDir)! }, seams);
+      return versionOf(bundle.pkgDir);
+    };
+    const auto = ["--auto", "--background"];
+    await asEntry(bundle.entry, async () => {
+      expect(await omega("0.2.0", ...auto)).toBe("0.2.0");
+      expect(await omega("0.2.0", "rollback")).toBe("0.1.0");
+      await omega("0.2.0", "--check"); // a check a person types keeps it in mind
+      expect(await omega("0.2.0", ...auto)).toBe("0.1.0");
+      expect(await omega("0.3.0", ...auto)).toBe("0.3.0");
+      expect(await omega("0.3.0", "rollback")).toBe("0.1.0");
+      expect(await omega("0.2.0", ...auto)).toBe("0.1.0");
+      expect(await omega("0.2.1", ...auto)).toBe("0.2.1"); // a repaired release may have a lower number
+      expect(await omega("0.2.1", "rollback")).toBe("0.1.0");
+      expect(await omega("0.3.0", "--yes")).toBe("0.3.0"); // the user asks for it
+    });
+  });
+
   it("SHA-256 mismatch in background auto-update fails silently (exit 0, no output) and leaves the install untouched", async () => {
     const bundle = installShBundle("0.1.0", { base: "https://r.example", channel: "stable" });
     const env = { OMEGA_HOME: scratch("omega-auto-badsha-home-") };

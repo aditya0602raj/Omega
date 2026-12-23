@@ -198,8 +198,10 @@ describe("registry install: omega update rollback", () => {
     expect((await run(["rollback", "--yes"], f, "2.0.0", { FAKE_OMEGA_VERSION: "0.9.0" }, { publishedSize })).code).toBe(1);
     expect(during).toBe("3.0.0");
     expect(skipped()).toBe("3.0.0");
+    expect(readFileSync(state, "utf8")).not.toContain("alsoSkipped"); // 2.0.0 was not left
     expect((await run(["rollback", "--yes"], f, "2.0.0")).code).toBe(0);
-    expect(JSON.parse(readFileSync(state, "utf8"))).toMatchObject({ skippedVersion: "3.0.0", latestVersion: "3.0.0" });
+    // Both stay away, also when 3.0.0 is withdrawn and the registry's `latest` goes back to 2.0.0.
+    expect(JSON.parse(readFileSync(state, "utf8"))).toMatchObject({ skippedVersion: "3.0.0", alsoSkipped: ["2.0.0"], latestVersion: "3.0.0" });
   });
 
   it("an older skipped version does not stop a rollback from skipping the version it leaves, at once", async () => {

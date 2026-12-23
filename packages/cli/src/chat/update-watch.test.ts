@@ -118,6 +118,8 @@ describe("what an open chat says about updates", () => {
     const skipped = fixture({}, { OMEGA_NO_AUTO_UPDATE: "1" });
     skipped.found({ latestVersion: "1.9.2", skippedVersion: "1.9.2" });
     expect(skipped.watch.poll()).toBeUndefined();
+    skipped.found({ latestVersion: "1.9.2", skippedVersion: "1.9.5", alsoSkipped: ["1.9.2"] }); // 1.9.5 was withdrawn
+    expect(skipped.watch.poll()).toBeUndefined();
     const named = fixture({ announced: "1.9.2" }, { OMEGA_NO_AUTO_UPDATE: "1" });
     named.found({ latestVersion: "1.9.2" });
     expect(named.watch.poll()).toBeUndefined();

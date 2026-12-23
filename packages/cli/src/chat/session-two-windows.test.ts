@@ -123,6 +123,17 @@ describe("the save of a chat that starts again, while another window has it open
     expect(await restart(a)).toEqual({ saved: false, changedElsewhere: true });
   });
 
+  it("says that the other window deleted the chat, until that window writes in it again", async () => {
+    const { a, b } = await two();
+    b.history.length = 0;
+    await persistTranscript(b.store, b.id, b.history);
+    const { metadata } = (await b.store.get(b.id))!;
+    await b.store.update(b.id, { metadata: { ...metadata, deletedAt: "2026-12-23T00:00:00.000Z" } });
+    expect(await restart(a)).toEqual({ saved: false, changedElsewhere: true, deletedElsewhere: true });
+    await answer(b, "new", "ok");
+    expect(await restart(a)).toEqual({ saved: false, changedElsewhere: true });
+  });
+
   it("saves what is not saved yet when no other window changed the chat", async () => {
     const { a, b } = await two();
     a.history.push(...turns("more", "yes"));

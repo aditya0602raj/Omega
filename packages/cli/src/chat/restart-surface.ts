@@ -214,10 +214,16 @@ async function runRestart(input: RestartSlashCommandInput): Promise<void> {
     saved: false,
     ...(error instanceof Error ? { warning: error.message } : {}),
   }));
+  const ownChat = "type /fork on an empty line and then /restart: this window goes on as a chat of its own.";
+  if (!saved.saved && saved.deletedElsewhere === true)
+    return stay(
+      "changed-elsewhere",
+      `another window deleted this chat, and only this window still has it. To keep it, ${ownChat}`,
+    );
   if (!saved.saved && saved.changedElsewhere === true)
     return stay(
       "changed-elsewhere",
-      "another window changed this chat, and this window has something that is not saved there. To keep both, type /fork and then /restart: this window goes on as a chat of its own. To use the saved chat instead, close this window and open the chat again.",
+      `another window changed this chat, and this window has something that is not saved there. To keep both, ${ownChat} To use the saved chat instead, close this window and open the chat again.`,
     );
   if (!saved.saved)
     return stay(

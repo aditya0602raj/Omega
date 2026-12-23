@@ -84,6 +84,7 @@ import {
   type StagedInstallSeams,
 } from "./staged-install.js";
 import {
+  isSkippedVersion,
   persistUpdateCheckState,
   readUpdateCheckState,
   updateCheckDue,
@@ -842,12 +843,11 @@ export function placeBesideOthers(
   };
 }
 
-/** Keep what a new check must not forget: the version the user rolled back from, and that this one cannot be used. */
+/** Keep what a new check must not forget: that this version cannot be used here. */
 function withKnown(state: UpdateCheckState, env: NodeJS.ProcessEnv): UpdateCheckState {
-  const { skippedVersion, notReady } = readUpdateCheckState(env) ?? {};
+  const { notReady } = readUpdateCheckState(env) ?? {};
   return {
     ...state,
-    ...(skippedVersion !== undefined ? { skippedVersion } : {}),
     ...(notReady?.version === state.latestVersion ? { notReady } : {}),
   };
 }
@@ -860,7 +860,8 @@ export function backgroundUpdateRefusal(
   latest: string,
   env: NodeJS.ProcessEnv,
   context: {
-    readonly skippedVersion?: string;
+    /** The user rolled back from it (start-notice.ts). */
+    readonly skipped: boolean;
     readonly platform: NodeJS.Platform;
     readonly writable: (dir: string) => boolean;
   },
@@ -871,7 +872,7 @@ export function backgroundUpdateRefusal(
     return "automatic updates are turned off";
   if (isCiEnvironment(env)) return "CI";
   if (context.platform === "win32") return "Windows";
-  if (latest === context.skippedVersion) return `the user rolled back from ${latest}`;
+  if (context.skipped) return `the user rolled back from ${latest}`;
   const dir = managedDir(method, context.platform);
   if (dir === undefined || !context.writable(dir)) return NOT_WRITABLE;
   // The new version goes beside the running one, so the omega command has to name another file.
@@ -920,9 +921,8 @@ async function runBackgroundRefresh(
   const { prefix, packageName } = method;
   const platform = seams.platform ?? process.platform;
   const refusalNow = (): string | undefined => {
-    const skippedVersion = readUpdateCheckState(env)?.skippedVersion;
     return backgroundUpdateRefusal(method, latest, env, {
-      ...(skippedVersion !== undefined ? { skippedVersion } : {}),
+      skipped: isSkippedVersion(readUpdateCheckState(env), latest),
       platform,
       writable: seams.writable ?? defaultWritable,
     });

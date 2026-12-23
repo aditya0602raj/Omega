@@ -19,7 +19,7 @@ import path from "node:path";
 import { hasFlag, writeOut } from "../chat/utils.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import { behindCount, decideUpdateAction, gitFetch, gitPullFfOnly, hasUpstream, isGitRepo, rebuildCli, repoToplevel, shortSha } from "./git-update.js";
-import { cachedUpdateNotice, persistUpdateCheckState, readUpdateCheckState, updateCheckDue, type UpdateCheckState } from "./start-notice.js";
+import { cachedUpdateNotice, isSkippedVersion, persistUpdateCheckState, readUpdateCheckState, skipVersion, updateCheckDue, type UpdateCheckState } from "./start-notice.js";
 import { checkBundleUpdate, performBundleUpdate, type BundleUpdateOutcome, type BundleUpdatePlan, type BundleUpdateSeams } from "./bundle-update.js";
 import { isNewerVersion, resolveReleaseSource } from "./release-source.js";
 import { readInstallerReleaseSource, withInstallerReleaseSource, type InstallerReleaseSource } from "./installer-release-source.js";
@@ -728,14 +728,11 @@ async function runRollbackCommand(input: {
     }
     const outcome = rollbackBundleInstall(installDir, seams.installAnchor === undefined ? {} : { anchor: seams.installAnchor });
     if (outcome.kind === "rolled-back") {
-      // Rolled back from a newer release: keep showing the notice, but record skippedVersion so
+      // Rolled back from a newer release: keep showing the notice, but skip that version, so
       // automatic background updates do not silently reinstall the version the user just reverted.
-      persistUpdateCheckState(
-        isNewerVersion(outcome.toVersion, outcome.fromVersion)
-          ? { lastCheck: Date.now(), latestVersion: outcome.fromVersion, updateAvailable: true, skippedVersion: outcome.fromVersion }
-          : {},
-        env
-      );
+      const older = isNewerVersion(outcome.toVersion, outcome.fromVersion);
+      if (older) skipVersion(outcome.fromVersion, env);
+      persistUpdateCheckState(older ? { lastCheck: Date.now(), latestVersion: outcome.fromVersion, updateAvailable: true } : {}, env);
     }
     const [text, code] = renderBundleRollback(outcome, formatRollbackInstruction(plan));
     writeOut(io, text);
@@ -747,24 +744,20 @@ async function runRollbackCommand(input: {
       const yes = confirmedYes(input.args);
       const owned = { ...method, prefix };
       const pmSeams = seams.packageManager ?? {};
-      const before = readUpdateCheckState(env);
-      // A second rollback leaves an older version than the one skipped already: the newer one is what must stay away.
-      const skipped = before?.skippedVersion;
-      const left = skipped !== undefined && method.version !== undefined && isNewerVersion(method.version, skipped) ? skipped : method.version;
       // Written first, so a background update in this moment, or a stop half way, does not bring the version back.
-      if (yes && left !== undefined) persistUpdateCheckState({ ...(before ?? {}), skippedVersion: left }, env);
+      const unskip = yes && method.version !== undefined ? skipVersion(method.version, env) : undefined;
       const outcome = await rollbackRegistryInstall({
         env, packageName: method.packageName, runningVersion: method.version, prefix, yes, seams: pmSeams,
         place: (copyDir) => placeBesideOthers(owned, pmSeams, copyDir),
         useKept: (copy) => useKeptCopy(copy, prefix, method.packageName, env)
       });
-      if (yes && outcome.kind !== "rolled-back") persistUpdateCheckState(before ?? {}, env);
+      if (outcome.kind !== "rolled-back") unskip?.();
       if (outcome.kind !== "nothing-recorded" || plan.kind !== "npm-command") {
         const [text, code] = renderRegistryRollback(outcome, method.packageName);
         writeOut(io, text);
-        if (outcome.kind === "rolled-back" && left !== undefined) {
-          // skippedVersion: the background npm update must not reinstall the version the user just left.
-          persistUpdateCheckState({ lastCheck: Date.now(), latestVersion: left, updateAvailable: true, skippedVersion: left, installedBy: "npm" }, env);
+        const newest = readUpdateCheckState(env)?.skippedVersion;
+        if (outcome.kind === "rolled-back" && newest !== undefined) {
+          persistUpdateCheckState({ lastCheck: Date.now(), latestVersion: newest, updateAvailable: true, installedBy: "npm" }, env);
         }
         return code;
       }
@@ -928,7 +921,6 @@ async function runAutoBundleUpdate(input: {
   if (background && anotherBundleSessionIsRunning()) {
     return 0;
   }
-  const skippedVersion = readUpdateCheckState(env)?.skippedVersion;
   const locked = await withAutoUpdateLock(env, async () => {
     // The launching session can exit while the lock is acquired. Re-check so a second chat cannot be swapped
     // underneath after the first process-table read.
@@ -937,7 +929,7 @@ async function runAutoBundleUpdate(input: {
       currentVersion,
       installDir,
       confirmed: true,
-      ...(skippedVersion !== undefined ? { skipVersion: skippedVersion } : {}),
+      isSkipped: (version) => isSkippedVersion(readUpdateCheckState(env), version),
       env,
       ...(bundleSeams !== undefined ? { seams: bundleSeams } : {})
     });
@@ -968,8 +960,7 @@ async function runAutoBundleUpdate(input: {
   persistUpdateCheckState(
     {
       lastCheck: Date.now(),
-      ...cacheFromOutcome(outcome),
-      ...(skippedVersion !== undefined ? { skippedVersion } : {})
+      ...cacheFromOutcome(outcome)
     },
     env
   );

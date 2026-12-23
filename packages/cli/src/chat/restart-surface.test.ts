@@ -139,7 +139,18 @@ describe("/restart", () => {
     [
       "another window and this one both have something new",
       { persistCurrent: async () => ({ saved: false, changedElsewhere: true }) },
-      "To keep both, type /fork and then /restart: this window goes on as a chat of its own. To use the saved chat instead, close this window and open the chat again.",
+      "To keep both, type /fork on an empty line and then /restart: this window goes on as a chat of its own. To use the saved chat instead, close this window and open the chat again.",
+    ],
+    [
+      "another window deleted the chat",
+      {
+        persistCurrent: async () => ({
+          saved: false,
+          changedElsewhere: true,
+          deletedElsewhere: true,
+        }),
+      },
+      "only this window still has it. To keep it, type /fork on an empty line and then /restart: this window goes on as a chat of its own.\n",
     ],
     [
       "saving throws",
