@@ -73,19 +73,23 @@ describe("omega chat with a --trust-directory value it cannot read", () => {
     [["--trust-directory", "trust"], 'must be trusted or reduced, got "trust"'],
     [["--trust-directory=maybe"], 'must be trusted or reduced, got "maybe"'],
     [["--trust-directory", "trusted", "--trust-directory=reduced"], "two different decisions"],
-  ])("%j names the right values and runs with reduced trust", async (flags, reason) => {
-    const run = await launch(flags);
-    expect(run).toMatchObject({ code: 0, calls: 1, saved: undefined, posture: "reduced" });
-    expect(run.stderr).toContain("omega chat: --trust-directory");
-    expect(run.stderr).toContain(reason);
-  });
+  ])(
+    "%j names the right values and runs with reduced trust in a new folder",
+    async (flags, reason) => {
+      const run = await launch(flags);
+      expect(run).toMatchObject({ code: 0, calls: 1, saved: undefined, posture: "reduced" });
+      expect(run.stderr).toContain("omega chat: --trust-directory");
+      expect(run.stderr).toContain(reason);
+    },
+  );
 
-  it("does not use a trust that was saved earlier, and keeps it", async () => {
-    const run = await launch(["--trust-directory=maybe"], "trusted");
-    expect(run).toMatchObject({ code: 0, calls: 1, saved: "trusted", posture: "reduced" });
-    expect(run.stderr).toContain(
-      'must be trusted or reduced, got "maybe". This directory is recorded trusted; this session runs with reduced trust',
-    );
+  it.each([
+    ["trusted", "full"],
+    ["reduced", "reduced"],
+  ] as const)("keeps to a decision that was saved earlier (%s)", async (saved, posture) => {
+    const run = await launch(["--trust-directory=maybe"], saved);
+    expect(run).toMatchObject({ code: 0, calls: 1, saved, posture });
+    expect(run.stderr).toContain('--trust-directory must be trusted or reduced, got "maybe"');
   });
 
   it.each([[], ["--json"]])(
