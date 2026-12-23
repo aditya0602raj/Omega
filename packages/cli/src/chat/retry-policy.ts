@@ -5,7 +5,8 @@ import {
   modelRequestDispatchState,
   isTransientModelError,
   modelRetryDelayMs,
-  modelRetryEnabled
+  modelRetryEnabled,
+  namedModelRetries
 } from "@omega/core";
 import { isModelUnavailableError } from "./model-unavailable-error.js";
 import { valueAfter } from "./utils.js";
@@ -55,7 +56,7 @@ export interface ModelRetryOption {
  */
 export function modelRetryOption(maxRetries: number | undefined, env: NodeJS.ProcessEnv): ModelRetryOption {
   if (maxRetries === undefined) return {};
-  return { retry: maxRetries > 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { maxRetries } : false };
+  return { retry: maxRetries > 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? namedModelRetries(maxRetries) : false };
 }
 
 export function retryDelayMs(attempt: number): number {

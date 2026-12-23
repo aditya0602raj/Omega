@@ -47,7 +47,7 @@ import {
   createRetryingModelProvider,
   gatewayModel,
   globalModelFetch,
-  modelRetryEnabled,
+  modelRetryEnabled, namedModelRetries,
   resolveOpenAIApiMode,
   withRefusedRetry,
   type ModelProvider
@@ -634,7 +634,7 @@ export function createGatewayChatProvider(
   return createRetryingModelProvider(
     provider,
     withRefusedRetry({
-      maxRetries: retryBudget,
+      ...(explicitMaxRetries === undefined ? { maxRetries: retryBudget } : namedModelRetries(retryBudget)),
       jitter: "full",
       resendStreamCutBeforeOutput: true,
       resendGatewayErrorStatus: true,
