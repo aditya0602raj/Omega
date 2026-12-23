@@ -378,7 +378,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:96-124`, `:774-792`,
 >
 <details><summary>Source</summary>
 
-Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:377-394`. Lines that match no pattern count as low (`packages/core/src/worker-command-approval.ts:501-518`) and run on their own only in a trusted directory with no safety-net flag (`packages/cli/src/chat/approval-gate.ts:1205-1222`), never in `plan` (`packages/cli/src/chat/approval-gate.ts:565-568`). The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:415-421`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:132-156` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
+Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:377-394`. Lines that match no pattern count as low (`packages/core/src/worker-command-approval.ts:501-518`) and run on their own only in a trusted directory with no safety-net flag (`packages/cli/src/chat/approval-gate.ts:1205-1222`), never in `plan` (`packages/cli/src/chat/approval-gate.ts:565-568`). The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:415-421`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:179-203` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
 
 </details>
 

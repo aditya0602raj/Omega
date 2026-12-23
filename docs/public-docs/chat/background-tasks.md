@@ -226,7 +226,7 @@ Chat removes a coder lane's worktree when nothing in it is unsaved. Cancel and e
 
 <details><summary>Source</summary>
 
-The branch and the path are `packages/cli/src/chat/background-worktrees.ts:140-147`. The worktree is added at `packages/cli/src/chat/background-worktrees.ts:153` from `HEAD`, or from the base commit a task-tree lane passes (`packages/cli/src/chat/background-worktrees.ts:132`). Merge review is `packages/cli/src/chat/background-merge-review.ts:13-33`. The merge turn's instructions are `buildMergeBackgroundArtifactPrompt` (`packages/cli/src/chat/background-tasks.ts:1273-1290`); from a subfolder workspace `/merge-task` adds `backgroundMergeWorkspaceNote` (`packages/cli/src/chat/background-worktree-base.ts:345-368`) and prints its `outside` and `continue` lines (`packages/cli/src/chat/background-lane-surface.ts:301-324`). The sweep is `packages/cli/src/chat/worktree-sweep.ts:6-24`.
+The branch and the path are `packages/cli/src/chat/background-worktrees.ts:187-194`. The worktree is added at `packages/cli/src/chat/background-worktrees.ts:200` from `HEAD`, or from the base commit a task-tree lane passes (`packages/cli/src/chat/background-worktrees.ts:179`). Merge review is `packages/cli/src/chat/background-merge-review.ts:13-33`. The merge turn's instructions are `buildMergeBackgroundArtifactPrompt` (`packages/cli/src/chat/background-tasks.ts:1284-1301`); from a subfolder workspace `/merge-task` adds `backgroundMergeWorkspaceNote` (`packages/cli/src/chat/background-worktree-base.ts:345-368`) and prints its `outside` and `continue` lines (`packages/cli/src/chat/background-lane-surface.ts:301-324`). The sweep is `packages/cli/src/chat/worktree-sweep.ts:6-24`.
 
 </details>
 
