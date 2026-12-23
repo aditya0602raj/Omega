@@ -122,4 +122,18 @@ describe("which models a rule of the admin's model policy is about", () => {
       expect(allowed("allowlist", typed, typed, provider), typed).toBe(true);
     }
   });
+
+  it("does not permit a short name at Claude Code under a rule for a full ID, as in 1.9.0", () => {
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    for (const rule of [full, `anthropic/${full}`, `anthropic:${full}`, "claude-sonnet-*"]) {
+      for (const typed of ["sonnet", "Sonnet", "claude-code/sonnet"]) {
+        expect(allowed("allowlist", rule, typed, "claude-code"), `${rule}, ${typed}`).toBe(false);
+        expect(allowed("denylist", rule, typed, "claude-code"), `${rule}, ${typed}`).toBe(false);
+      }
+    }
+    for (const rule of ["sonnet", "claude-code/*", "claude-code:*", "anthropic/*", "*"]) {
+      expect(allowed("allowlist", rule, "sonnet", "claude-code"), rule).toBe(true);
+    }
+    expect(allowed("allowlist", full, full, "claude-code")).toBe(true);
+  });
 });
