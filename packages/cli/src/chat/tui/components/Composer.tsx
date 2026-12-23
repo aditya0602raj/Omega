@@ -1606,6 +1606,9 @@ export const Composer = memo(function Composer({
   const earlyEnter = useRef<{ readonly value: string; readonly cursor: number; readonly input: string; readonly key: InputKey; readonly answering: boolean } | undefined>(undefined);
   /** True when an arrow walked the list before its folder was read and nothing was typed since. */
   const earlyWalk = useRef(false);
+  /** The draft whose early Enter did not send it, because its `@` word is only the start of a name in the list. */
+  const keptDraft = useRef<string | undefined>(undefined);
+  const sayDraftKept = (token: string): void => { setFooterNotice(`${token}: enter picks from the list, esc then enter sends it as typed`); };
   /** Take the early Enter back, if its draft is still the one to send and no question came in between. */
   const takeEarlyEnter = (): typeof earlyEnter.current => {
     const enter = earlyEnter.current;
@@ -1623,7 +1626,8 @@ export const Composer = memo(function Composer({
     if (enter === undefined || mention === undefined) { return; }
     const matches = mentionMatchesFor(mention, false, value, cursor, livePathListing(), liveNamedListing());
     if (mentionEnterWaits(mention.token, matches, earlyWalk.current)) {
-      setFooterNotice(`${mention.token}: enter picks from the list, esc then enter sends it as typed`);
+      keptDraft.current = value;
+      sayDraftKept(mention.token);
       return;
     }
     if (holdsEnter?.(value) !== true) { handleChunk(enter.input, enter.key, false, true, true); }
@@ -1718,6 +1722,11 @@ export const Composer = memo(function Composer({
     const mentionUnread = !liveMentionDismissed() && mentionUnreadIn(mention);
     const mentionOpen = !asTyped && !slashOpen && !slashArgOpen && (mentionUnread || (mentionMatches.length > 0
       && !((menuKey.return === true || key.tab === true) && Date.now() < mentionListTypeAheadUntil.current)));
+    // A second or held Enter, typed before that late list could be seen, does not send what the first one kept.
+    if (!asTyped && !mentionOpen && mention !== undefined && mentionMatches.length > 0 && menuKey.return === true && keptDraft.current === value) {
+      sayDraftKept(mention.token);
+      return;
+    }
     const slashHintEntry = !liveMenuDismissed() && !liveSlashArgDismissed() && !slashOpen && !slashArgOpen && !mentionOpen
       ? activeSlashCommandHint(value, commandEntries)
       : undefined;
