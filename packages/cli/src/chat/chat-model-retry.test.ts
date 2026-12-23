@@ -31,10 +31,10 @@ const WHOLE = "All of it.";
 const MORE = " and more of it";
 type Point = "headers" | "start" | "text" | "more text";
 /**
- * One reply: a status; the whole answer; or a stream that ends cleanly (`end`), by a dropped connection (`drop`) or by
+ * One reply: a status; a connection reset before any; the whole answer; or a stream that ends cleanly (`end`), by a dropped connection (`drop`) or by
  * going silent (`stall`) after the named point.
  */
-type Reply = 429 | 500 | 503 | "whole" | `${"end" | "drop" | "stall"} after ${Point}`;
+type Reply = 429 | 500 | 503 | "reset" | "whole" | `${"end" | "drop" | "stall"} after ${Point}`;
 type Frames = Record<"start" | "stop", readonly Uint8Array[]> & { text(text: string): Uint8Array };
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -129,6 +129,10 @@ function respond(vendor: Vendor, reply: Reply, signal: AbortSignal | null | unde
     const body = { message: "refused", error: { type: "api_error", message: "refused" } };
     return Response.json(body, { status: reply });
   }
+  if (reply === "reset") {
+    const cause = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
+    throw new TypeError("fetch failed", { cause });
+  }
   const { start, text, stop } = vendor.frames;
   const pending =
     reply === "whole"
@@ -195,11 +199,13 @@ function world(name: VendorName, replies: readonly Reply[], more: NodeJS.Process
   let sent = 0;
   let lastBody = "";
   const waits: number[] = [];
+  const sentAt: number[] = [];
   const fetchStub = (async (target: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(target instanceof Request ? target.url : String(target));
     if (url.host !== vendor.host || typeof init?.body !== "string")
       return Response.json({ data: [] });
     sent += 1;
+    sentAt.push(performance.now());
     lastBody = init.body;
     return respond(vendor, replies[Math.min(sent, replies.length) - 1]!, init.signal);
   }) as typeof fetch;
@@ -284,7 +290,7 @@ function world(name: VendorName, replies: readonly Reply[], more: NodeJS.Process
     const agent = { id: "one-run", name: "One run", instructions: "Answer.", model: provider.id };
     return await runtime.run(agent, { input: "hello" });
   };
-  return { line, fullScreen, command, waits, sent: () => sent, lastBody: () => lastBody };
+  return { line, fullScreen, command, waits, sentAt, sent: () => sent, lastBody: () => lastBody };
 }
 const LINE_SURFACES = {
   "line mode": (chat: ReturnType<typeof world>, args: readonly string[]) => chat.line(args),
@@ -398,7 +404,13 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
   });
 });
 
-const BEFORE_TEXT = [503, "end after headers", "end after start", "drop after start"] as const;
+const BEFORE_TEXT = [
+  503,
+  "reset",
+  "end after headers",
+  "end after start",
+  "drop after start",
+] as const;
 describe("--max-retries is the most one request is sent again", { timeout: 60_000 }, () => {
   for (const vendor of VENDOR_NAMES)
     for (const [surface, ask] of Object.entries(LINE_SURFACES))
@@ -450,12 +462,33 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
   for (const vendor of VENDOR_NAMES)
     for (const [surface, ask] of Object.entries(LINE_SURFACES))
       it(`${vendor}, ${surface}: waits the whole 0.5, 1 and 2 seconds, so that a short outage passes`, async () => {
-        for (const status of [500, 503, 429] as const) {
+        for (const status of [500, 503, 429, "reset"] as const) {
           const chat = world(vendor, [status]);
           await ask(chat, []);
-          expect(chat.waits.map(Math.round), `HTTP ${status}`).toEqual([500, 1_000, 2_000]);
+          expect(chat.waits.map(Math.round), String(status)).toEqual([500, 1_000, 2_000]);
         }
       });
+  for (const vendor of VENDOR_NAMES)
+    it(`${vendor}, full screen: the tries after a closed connection are spread, so that a restart passes`, async () => {
+      const chat = world(vendor, ["reset", "reset", "whole"]);
+      expect((await chat.fullScreen([])).out).toContain(WHOLE);
+      expect(chat.sent()).toBe(3);
+      const [first, second, third] = chat.sentAt as [number, number, number];
+      expect(second - first).toBeLessThan(1_500);
+      // At least 2 s; a timer may fire a moment early.
+      expect(third - second).toBeGreaterThan(1_950);
+    });
+  for (const reply of ["drop after headers", "drop after start"] as const)
+    it(`openrouter, full screen: also after a ${reply}`, async () => {
+      const chat = world("openrouter", [reply, "whole"]);
+      expect((await chat.fullScreen([])).out).toContain(WHOLE);
+      expect(chat.sentAt[1]! - chat.sentAt[0]!).toBeGreaterThan(950);
+    });
+  it("anthropic, full screen: with its own web tools on, a drop after the headers is sent again too", async () => {
+    const chat = world("anthropic", ["drop after headers"]);
+    await chat.fullScreen(["--max-retries", "2"]);
+    expect(chat.sent()).toBe(3);
+  });
   it("line mode shows each wait and says how often the request was sent", async () => {
     const recovering = await world("openrouter", [500, 503, "whole"]).line([]);
     expect(recovering.out).toMatch(/↻ transient error \(.*500.*\); retrying 1\/3…/u);
