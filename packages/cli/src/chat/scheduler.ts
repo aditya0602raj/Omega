@@ -404,6 +404,7 @@ export async function drainDueScheduledTaskStore(options: {
   const tasks = [...options.store.load()];
   const byId = new Map(tasks.map((task) => [task.id, task] as const));
   const handledIds = new Set<string>();
+  const refusedIds = new Set<string>();
   const fired: ScheduledTask[] = [];
   const queue = dueTasks(tasks, options.now).map((task) => task.id);
   while (queue.length > 0) {
@@ -420,7 +421,10 @@ export async function drainDueScheduledTaskStore(options: {
     }
     handledIds.add(id);
     byId.set(id, afterFire(task, options.now, admitted));
-    if (!admitted) continue;
+    if (!admitted) {
+      refusedIds.add(id);
+      continue;
+    }
     fired.push(task);
     // Completion event `task:<id>` — event-deferred tasks chain off it (same rule as SchedulerService).
     for (const candidate of byId.values()) {
@@ -436,7 +440,7 @@ export async function drainDueScheduledTaskStore(options: {
   }
   if (handledIds.size > 0) {
     // A fire can take minutes: advance the tasks as they are stored now, so what was added or cancelled meanwhile stays.
-    options.store.update((stored) => stored.map((task) => handledIds.has(task.id) && task.status !== "cancelled" ? afterFire(task, options.now) : task));
+    options.store.update((stored) => stored.map((task) => handledIds.has(task.id) && task.status !== "cancelled" ? afterFire(task, options.now, !refusedIds.has(task.id)) : task));
   }
   return fired;
 }
