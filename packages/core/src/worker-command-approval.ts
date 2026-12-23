@@ -1127,12 +1127,16 @@ function isEncodedCommandFlag(word: string): boolean {
   return name !== undefined && (name === "ec" || "encodedcommand".startsWith(name));
 }
 
+/** `winpty` and `start` run the program after their own options. */
+function startedProgramAt(words: readonly string[]): number {
+  return /^(?:winpty|start)$/u.test(shellProgramName(words[0] ?? "")) ? words.findIndex((word, index) => index > 0 && !/^[-/]/u.test(word)) : 0;
+}
+
 /** The risks of a line that runs a Windows command: a delete, a disk format, or a line given to `cmd` or PowerShell. */
 function windowsCommandRisks(command: string): Omit<RiskRule, "pattern">[] {
   const risks: Omit<RiskRule, "pattern">[] = [];
   for (const words of [...readShellLineAtAnyDepth(command).commands, ...whitespaceCommands(command)]) {
-    // `winpty` and `start` run the program after their own options.
-    const at = /^(?:winpty|start)$/u.test(shellProgramName(words[0] ?? "")) ? words.findIndex((word, index) => index > 0 && !/^[-/]/u.test(word)) : 0;
+    const at = startedProgramAt(words);
     const name = shellProgramName(words[at] ?? "");
     const shell = WINDOWS_SHELLS.has(name);
     const written = withoutProgramEndings([name, ...words.slice(at + 1)].join(" "));
@@ -1166,7 +1170,9 @@ function withPlainNames(command: string, candidates: readonly string[]): string[
   for (const line of new Set([command, withPlainPrograms(command)])) {
     spendShellReading(line.length);
     for (const { words } of omegaShellCommandWords(line)) {
-      if (words.length > 0) texts.add([shellProgramName(words[0]!), ...words.slice(1)].join(" "));
+      for (const at of new Set([0, startedProgramAt(words)])) {
+        if (words[at] !== undefined) texts.add([shellProgramName(words[at]), ...words.slice(at + 1)].join(" "));
+      }
     }
   }
   spendShellReading([...texts].reduce((sum, text) => sum + text.length, 0));

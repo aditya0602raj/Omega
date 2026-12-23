@@ -137,6 +137,8 @@ describe("a denied program under its Windows names", () => {
     ["git push", 'BASH.EXE -lc "git push"'],
     ["git push", "C:\\Git\\bin\\bash.exe -c 'git status; GIT push'"],
     ["Git.exe push", "git push"],
+    ["git push", "winpty git push"],
+    ["git push", "start /wait GIT.EXE push"],
     ["npm publish", "NPM.CMD publish"],
     ["npm *", "C:\\t\\npm.cmd i"],
     ["docker", "Docker.exe run x"],
