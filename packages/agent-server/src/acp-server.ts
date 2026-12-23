@@ -22,11 +22,15 @@ import path from "node:path";
 import { Readable, Writable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  builtinModelRegistry,
   ChatCompletionsCompatibleProvider,
   createBaselineBashTools,
   createCorePersonalTools,
   LocalSandbox,
   createProviderFromModel,
+  findModelsDevProvider,
+  isHandRoutedModelVendor,
+  OPENAI_DEFAULT_MODELS,
   resolveOmegaVaultSecretPaths,
   SANDBOX_DEFAULT_HOME_SECRET_PATHS,
   ToolRegistry,
@@ -938,7 +942,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
   const explicitModel = pickNonEmpty(options.model, env["OMEGA_ACP_MODEL"], env["OMEGA_MODEL"]);
 
   const buildCustomBaseProvider = (apiKey: string, baseUrl: string): ModelProvider => {
-    const modelName = explicitModel?.includes(":") ? explicitModel.split(":").slice(1).join(":") : (explicitModel ?? "gpt-4o-mini");
+    const modelName = explicitModel?.includes(":") ? explicitModel.split(":").slice(1).join(":") : (explicitModel ?? OPENAI_DEFAULT_MODELS.small);
     return new ChatCompletionsCompatibleProvider({
       id: `omega-acp:${modelName}`,
       baseUrl: normalizeBaseUrl(baseUrl),
@@ -950,7 +954,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
   const buildOpenAiBaseProvider = (apiKey: string, baseUrl: string): ModelProvider => {
     const modelName = explicitModel?.startsWith("openai:")
       ? explicitModel.slice("openai:".length)
-      : (explicitModel ?? "gpt-4o-mini");
+      : (explicitModel ?? OPENAI_DEFAULT_MODELS.small);
     return new ChatCompletionsCompatibleProvider({
       id: `openai:${modelName}`,
       baseUrl: normalizeBaseUrl(baseUrl),
@@ -980,20 +984,39 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
   // 3. Explicit vendor:model or inferred vendor from env first, then connect.json
   const providerCandidates: Array<{ readonly spec: string; readonly apiKey?: string }> = [];
   const defaultModelForBackend = (backend: string): string => {
-    switch (backend) {
+    const registry = builtinModelRegistry();
+    const vendor = registry.providerId(backend) ?? backend;
+    switch (vendor) {
       case "anthropic":
-      case "claude":
         return "claude-sonnet-4-6";
-      case "gemini":
+      case "google":
         return "gemini-3.5-flash-lite";
       case "openrouter":
         return "anthropic/claude-sonnet-4.6";
       case "groq":
         return "openai/gpt-oss-120b";
+      case "vertex":
+        return registry.endpoint("google", "vertex")!.defaultModel!;
       case "openai":
-      default:
-        return "gpt-4o-mini";
+      // Azure deployments are often named after OpenAI's model, and these gateways list it by OpenAI's own name.
+      case "azure":
+      case "azure-cognitive-services":
+      case "abacus":
+      case "concentrate":
+      case "cortecs":
+      case "edenai":
+      case "helicone":
+      case "llmgateway":
+        return OPENAI_DEFAULT_MODELS.small;
     }
+    const ownDefault = registry.endpoint(vendor, "api")?.defaultModel;
+    if (ownDefault !== undefined) return ownDefault;
+    // A name no route knows keeps createProviderFromModel's error, which lists the known ones.
+    if (!isHandRoutedModelVendor(vendor) && findModelsDevProvider(vendor) === undefined) return OPENAI_DEFAULT_MODELS.small;
+    const variable = pickNonEmpty(env["OMEGA_ACP_BACKEND"]) !== undefined ? "OMEGA_ACP_BACKEND" : "OMEGA_BACKEND";
+    throw new Error(
+      `${variable}=${backend} needs a model, because Omega has no default model for it. Set OMEGA_MODEL to a model id from ${backend}, as in OMEGA_MODEL=${backend}:<model id>.`
+    );
   };
   if (explicitModel || (explicitBackend !== undefined && explicitBackend !== "gateway")) {
     const vendorPrefix = explicitBackend !== undefined && explicitBackend !== "gateway" ? explicitBackend : "openai";
@@ -1031,7 +1054,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     // Environment variables always take precedence over stored connect.json keys.
     const anthropicEnvKey = pickNonEmpty(env["ANTHROPIC_API_KEY"]);
     if (anthropicEnvKey) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: anthropicEnvKey });
-    if (openAiEnvKey) providerCandidates.push({ spec: "openai:gpt-4o-mini", apiKey: openAiEnvKey });
+    if (openAiEnvKey) providerCandidates.push({ spec: `openai:${OPENAI_DEFAULT_MODELS.small}`, apiKey: openAiEnvKey });
     const geminiEnvKey = pickNonEmpty(env["GEMINI_API_KEY"], env["GOOGLE_API_KEY"]);
     if (geminiEnvKey) providerCandidates.push({ spec: "gemini:gemini-3.5-flash-lite", apiKey: geminiEnvKey });
     const openRouterEnvKey = pickNonEmpty(env["OPENROUTER_API_KEY"]);
@@ -1039,7 +1062,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     const groqEnvKey = pickNonEmpty(env["GROQ_API_KEY"]);
     if (groqEnvKey) providerCandidates.push({ spec: "groq:openai/gpt-oss-120b", apiKey: groqEnvKey });
     const oneEnvKey = pickNonEmpty(env["OMEGA_API_KEY"], env["OMEGA_GATEWAY_API_KEY"]);
-    if (oneEnvKey) providerCandidates.push({ spec: "openai:gpt-4o-mini" });
+    if (oneEnvKey) providerCandidates.push({ spec: `openai:${OPENAI_DEFAULT_MODELS.small}` });
     if (providerCandidates.length === 0) {
       const anthropicAuthToken = pickNonEmpty(env["ANTHROPIC_AUTH_TOKEN"]);
       if (anthropicAuthToken) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: anthropicAuthToken });
@@ -1056,7 +1079,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       }
       const storedAnthropicKey = storedKey("anthropic");
       if (storedAnthropicKey) providerCandidates.push({ spec: "anthropic:claude-sonnet-4-6", apiKey: storedAnthropicKey });
-      if (storedOpenAiKey) providerCandidates.push({ spec: "openai:gpt-4o-mini", apiKey: storedOpenAiKey });
+      if (storedOpenAiKey) providerCandidates.push({ spec: `openai:${OPENAI_DEFAULT_MODELS.small}`, apiKey: storedOpenAiKey });
       const storedGeminiKey = pickNonEmpty(storedKey("gemini"), storedKey("google"));
       if (storedGeminiKey) providerCandidates.push({ spec: "gemini:gemini-3.5-flash-lite", apiKey: storedGeminiKey });
       const storedOpenRouterKey = storedKey("openrouter");
@@ -1064,7 +1087,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       const storedGroqKey = storedKey("groq");
       if (storedGroqKey) providerCandidates.push({ spec: "groq:openai/gpt-oss-120b", apiKey: storedGroqKey });
       const storedOneKey = storedKey("omega");
-      if (storedOneKey) providerCandidates.push({ spec: "openai:gpt-4o-mini" });
+      if (storedOneKey) providerCandidates.push({ spec: `openai:${OPENAI_DEFAULT_MODELS.small}` });
     }
   }
 
