@@ -716,7 +716,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_FUSION_TRIGGER_FRACTION` | `packages/core/src/clth-fusion.ts:177` | `@omega/core` |
 | `OMEGA_FUSION_TRIGGER_TURNS` | `packages/core/src/clth-fusion.ts:171` | `@omega/core` |
 | `OMEGA_GATEWAY_API_KEY` | `packages/agent-server/src/acp-server.ts:380`, `packages/cli/src/chat/model-surface.ts:363`, `packages/cli/src/gateway-cli-commands.ts:83` | `@omega/agent-server`, `@omega/cli` |
-| `OMEGA_GATEWAY_URL` | `packages/cli/src/auth-command.ts:698`, `packages/cli/src/chat/backend-resolution.ts:206`, `packages/cli/src/chat/provider-catalog.ts:88` (+8 more) | `@omega/cli` |
+| `OMEGA_GATEWAY_URL` | `packages/cli/src/auth-command.ts:758`, `packages/cli/src/chat/backend-resolution.ts:206`, `packages/cli/src/chat/provider-catalog.ts:88` (+8 more) | `@omega/cli` |
 | `OMEGA_GITHUB_COPILOT_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:337`, `packages/core/src/model-registry/builtin-providers.ts:355` | `@omega/cli`, `@omega/core` |
 | `OMEGA_GITLAB_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:380`, `packages/core/src/model-registry/builtin-providers.ts:395` | `@omega/cli`, `@omega/core` |
 | `OMEGA_IDE_BRIDGE` | `packages/cli/src/ide-command.ts:62` | `@omega/cli` |
