@@ -449,6 +449,37 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
     ]
   },
   {
+    vendor: "Anthropic",
+    // The Markdown form of the pricing page.
+    url: "https://platform.claude.com/docs/en/about-claude/pricing.md",
+    accessedAt: "2026-12-23T06:29:46Z",
+    sha256: "04f664dbf11c8bcafb8317f951666f3b4d736c542b754cb82b47c92933d7d5c2",
+    header: "Model | Base input tokens | 5m cache writes | 1h cache writes | Cache hits and refreshes | Output tokens",
+    columns: ["Model", "Base input tokens", "5m cache writes", "1h cache writes", "Cache hits and refreshes", "Output tokens"],
+    priceCells: {
+      inputPerMillionUsd: { line: 0, column: "Base input tokens" },
+      cacheWritePerMillionUsd: { line: 0, column: "5m cache writes" },
+      cacheReadPerMillionUsd: { line: 0, column: "Cache hits and refreshes" },
+      outputPerMillionUsd: { line: 0, column: "Output tokens" }
+    },
+    rows: [
+      {
+        row: `${ANTHROPIC_ROW}: Claude Fable 5.2`,
+        quote: ["| Claude Fable 5.2 | $8 / MTok | $10 / MTok | $16 / MTok | $0.20 / MTok<sup>1</sup> | $40 / MTok |"],
+        ids: anthropicIds("claude-fable-5-2"),
+        idSource: anthropicModelPage("fable-5-2", "| Claude API | `claude-fable-5-2` |"),
+        inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheWritePerMillionUsd: 10, cacheReadPerMillionUsd: 0.2
+      },
+      {
+        row: `${ANTHROPIC_ROW}: Claude Mythos 5.2`,
+        quote: ["| Claude Mythos 5.2 ([limited availability](https://support.claude.com/articles/14604842)) | $8 / MTok | $10 / MTok | $16 / MTok | $0.20 / MTok<sup>1</sup> | $40 / MTok |"],
+        ids: anthropicIds("claude-mythos-5-2"),
+        idSource: anthropicModelPage("mythos-5-2", "| Claude API | `claude-mythos-5-2` |"),
+        inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheWritePerMillionUsd: 10, cacheReadPerMillionUsd: 0.2
+      }
+    ]
+  },
+  {
     vendor: "OpenAI",
     url: "https://developers.openai.com/api/docs/pricing",
     requestedUrl: "https://platform.openai.com/docs/pricing",
@@ -839,6 +870,19 @@ export const OPENAI_CALL_RATE_ROWS: { readonly long: readonly string[]; readonly
     "gpt-4o-mini | $0.25 | $1.00 | $0.125"
   ]
 };
+
+/**
+ * Anthropic's "Fast mode pricing" table: model, input, output. From the pricing page's Markdown form (the same reading as
+ * Claude Fable 5.2's row above: its time and SHA-256), which adds: "Prompt caching multipliers and the data residency
+ * multiplier apply on top of fast mode prices", "across the full context window".
+ */
+export const ANTHROPIC_FAST_MODE_ROWS: readonly string[] = [
+  "| Claude Fable 5.2 | $16 USD / MTok | $80 USD / MTok |",
+  "| Claude Mythos 5.2 | $16 USD / MTok | $80 USD / MTok |",
+  "| Claude Opus 5.6 | $8 USD / MTok | $40 USD / MTok |",
+  "| Claude Opus 5.5 | $8 USD / MTok | $40 USD / MTok |",
+  "| Claude Opus 5 | $10 USD / MTok | $50 USD / MTok |"
+];
 
 /** What each OpenRouter model page prints for prompts from `min_prompt_tokens` on, in US dollars per token. */
 export const OPENROUTER_LONG_PROMPT_OVERRIDES: readonly { readonly model: string; readonly accessedAt: string; readonly sha256: string; readonly overrides: string }[] = [

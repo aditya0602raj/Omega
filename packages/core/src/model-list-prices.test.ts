@@ -4,7 +4,7 @@
  * own column (`model-list-prices.fixture.ts`, MA-N6-b LOW-1).
  */
 import { describe, expect, it } from "vitest";
-import { OPENAI_CALL_RATE_ROWS, OPENROUTER_GEMINI_CACHE_STORAGE, OPENROUTER_LONG_PROMPT_OVERRIDES, VENDOR_PRICE_PAGES, type VendorPriceField, type VendorPricePageSnapshot, type VendorPriceRowSnapshot } from "./model-list-prices.fixture.js";
+import { ANTHROPIC_FAST_MODE_ROWS, OPENAI_CALL_RATE_ROWS, OPENROUTER_GEMINI_CACHE_STORAGE, OPENROUTER_LONG_PROMPT_OVERRIDES, VENDOR_PRICE_PAGES, type VendorPriceField, type VendorPricePageSnapshot, type VendorPriceRowSnapshot } from "./model-list-prices.fixture.js";
 import { modelCallPrice, modelListPrice, OMEGA_MODEL_CALL_RATES, OMEGA_MODEL_LIST_PRICES, VERTEX_REGION_PLACEHOLDER, type OmegaModelListPrice } from "./model-list-prices.js";
 import { knownModelPrice, OMEGA_KNOWN_MODEL_PRICES, type OmegaModelPrice } from "./spend-budget.js";
 
@@ -321,6 +321,17 @@ describe("the price of one call", () => {
       if (standard !== undefined) expect(printed(standard, 1), `${id}: the short-prompt rate is the list price`).toEqual(modelListPrice(id));
       if (Object.values(rates).some((rate) => rate !== undefined)) expected[id] = rates;
     }
+    for (const listed of OMEGA_MODEL_LIST_PRICES.filter((candidate) => candidate.ids[0]!.startsWith("anthropic:"))) {
+      const row = ANTHROPIC_FAST_MODE_ROWS.find((candidate) => listed.source.row.endsWith(`: ${tableCells(candidate)[0]!}`));
+      if (row === undefined) continue;
+      const [, input, output] = tableCells(row).map((cell) => Number(/^\$([0-9.]+) USD/.exec(cell)?.[1]));
+      // Cache reads and writes keep their multiple of the input price.
+      const cached = (rate: number): number => Number((rate * input! / listed.price.inputPerMillionUsd).toFixed(9));
+      expected[listed.ids[0]!] = { fast: {
+        inputPerMillionUsd: input, outputPerMillionUsd: output,
+        cacheReadPerMillionUsd: cached(listed.price.cacheReadPerMillionUsd!), cacheWritePerMillionUsd: cached(listed.price.cacheWritePerMillionUsd!)
+      } };
+    }
     for (const { model, overrides } of OPENROUTER_LONG_PROMPT_OVERRIDES) {
       const [row, ...others] = JSON.parse(overrides) as { min_prompt_tokens: number; prompt: string; completion: string; input_cache_read: string; input_cache_write?: string }[];
       expect([row!.min_prompt_tokens, others.length], model).toEqual([272_000, 0]);
@@ -368,9 +379,20 @@ describe("the price of one call", () => {
     expect(modelCallPrice(own, { serviceTier: "priority", inputTokens: 300_000 })).toBe(own);
   });
 
+  it("prices Claude's fast mode, and no other tier of a Claude call, above the list price", () => {
+    expect(modelCallPrice(modelListPrice("anthropic:claude-opus-5-5")!, { serviceTier: "fast", inputTokens: 900_000 })).toEqual({ inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheWritePerMillionUsd: 10, cacheReadPerMillionUsd: 0.4 });
+    expect(rate("claude:claude-fable-5-2", { serviceTier: "fast" })).toEqual([16, 80]);
+    expect(rate("anthropic:claude-mythos-5-2", { serviceTier: "fast" })).toEqual([16, 80]);
+    // The page prints no fast price for this model: twice the standard price.
+    expect(rate("anthropic:claude-sonnet-5-5", { serviceTier: "fast" })).toEqual([4, 20]);
+    for (const serviceTier of [undefined, "standard", "priority", "batch"]) expect(rate("anthropic:claude-opus-5-5", { serviceTier })).toEqual([4, 20]);
+    // OpenRouter and Google Cloud set their own prices.
+    expect(rate("openrouter:anthropic/claude-opus-5.5", { serviceTier: "fast" })).toEqual([4, 20]);
+  });
+
   it("never costs less than the list price", () => {
     for (const listed of OMEGA_MODEL_LIST_PRICES) {
-      for (const call of [{ serviceTier: "priority" }, { inputTokens: 300_000 }, { serviceTier: "priority", inputTokens: 300_000 }]) {
+      for (const call of [{ serviceTier: "priority" }, { serviceTier: "fast" }, { inputTokens: 300_000 }, { serviceTier: "priority", inputTokens: 300_000 }]) {
         const price = modelCallPrice(listed.price, call);
         for (const field of Object.keys(listed.price) as (keyof OmegaModelPrice)[]) expect(price[field], `${listed.ids[0]} ${field}`).toBeGreaterThanOrEqual(listed.price[field]!);
       }

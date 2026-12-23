@@ -899,9 +899,10 @@ How the chat prices a turn depends first on how the route it ran on is billed:
   - A route that names no vendor takes the one row whose model its provider id, or else `--model`, names, whichever vendor that row is for. Such routes are a custom endpoint from your config and a provider an embedding program passes in.
   - A turn whose model has no row has no USD figure, labelled `price unknown for this model`.
 
-OpenAI charges by the call's service tier and prompt length, so the chat prices each of its calls on its own:
+OpenAI charges by the call's service tier and prompt length, and Anthropic by its speed, so the chat prices each of its calls on its own:
 
 - **Priority tier.** A call that OpenAI's answer says ran on the priority tier (also called Fast) counts at the model's Fast price. `omega chat` asks for that tier by default with an OpenAI API key; when the answer names `default`, `flex`, `scale` or `auto`, the call counts at the standard price. A tier name Omega does not know counts at the Fast price. An answer that names no tier, or a call that failed after it reported usage, counts at the tier the request asked for. A model with no Fast price on OpenAI's page counts at twice its standard price. `/fast off` asks for the standard tier.
+- **Claude fast mode.** A call that Anthropic's answer says ran at the speed `fast` counts at the model's fast mode price, twice the standard one, cache reads and writes included. An answer that names no speed counts at the one the request asked for.
 - **Long prompts.** A call with more than 272,000 input tokens, cached ones included, counts at the long-prompt price of the GPT-6 models and `gpt-5.4`, on OpenAI and on OpenRouter.
 
 `/cost`, `--cost-budget-usd`, `--max-budget-usd` and the cost budget of `omega society run` all count this way, though `omega society run` counts only calls that were answered. Two estimates still use the standard price: the cost shown for an attachment before you send it, and what the chat sets aside for a side call until its usage arrives. A `spendBudget` in your own code uses one price per model.

@@ -920,7 +920,7 @@ export {
   VERTEX_REGION_PLACEHOLDER,
   type OmegaModelListPrice, type OmegaModelPricedCall,
   type OmegaModelListPriceSource
-} from "./model-list-prices.js"; export { modelRequestServiceTier } from "./model-request-reasoning.js";
+} from "./model-list-prices.js"; export { modelRequestServiceTier, modelResponseServiceTier } from "./model-request-reasoning.js";
 // Where a tool comes from and whether its own hints count: the rule the approval gates and every read-only tool set read.
 export * from "./tool-source.js";
 // Keys the process holds never reach a model provider in tool or system text.
