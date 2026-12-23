@@ -1,0 +1,142 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ChatApp } from "./App.js";
+import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
+import { createMockTuiController } from "./mock-controller.js";
+import {
+  OUTGOING_KEY_HELD_LINE,
+  createOutgoingKeyCheck,
+  lineReachesModel,
+  maskOutgoingKeys,
+} from "./outgoing-key-check.js";
+import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
+import type { TuiStatus } from "./types.js";
+
+const KEY = "sk-proj-" + "FAKE0123456789abcdefABCDEF0123456789";
+const { render, cleanup } = createTrackedInkRenderer();
+afterEach(() => {
+  cleanup();
+});
+
+const STATUS: TuiStatus = {
+  model: "fixture",
+  branch: "main",
+  sandbox: true,
+  turn: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  costUsd: 0,
+  costPriced: false,
+  bgTasks: 0,
+  busy: false,
+  statusLabel: "ready",
+};
+const settle = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, COMPOSER_ALT_ENTER_MS + 30));
+
+describe("a message with a key in it", () => {
+  function chat() {
+    const controller = createMockTuiController({
+      schedule: (run) => {
+        run();
+      },
+    });
+    const sent: string[] = [];
+    controller.submit = (text) => {
+      sent.push(text);
+    };
+    const view = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={120} rows={40} />,
+    );
+    const enter = async (): Promise<void> => {
+      await settle();
+      view.stdin.write("\r");
+      await settle();
+    };
+    return { sent, view, enter, frame: () => view.lastFrame() ?? "" };
+  }
+
+  it("is held with a notice, and the same text sent again goes out with the key masked in the user's row", async () => {
+    const { sent, view, enter, frame } = chat();
+    await vi.waitFor(() => expect(frame()).toContain("type a task"));
+    view.stdin.write(`connect ${KEY} please`);
+    await vi.waitFor(() => expect(frame()).toContain("please"));
+    await enter();
+    await vi.waitFor(() =>
+      expect(frame()).toContain("Not sent: this message has what looks like an API key"),
+    );
+    expect(sent).toEqual([]);
+    expect(frame()).toContain(`› connect ${KEY} please`); // the draft is still in the composer
+    await enter();
+    await vi.waitFor(() => expect(sent).toEqual([`connect ${KEY} please`]));
+    await vi.waitFor(() => expect(frame()).toContain("connect [redacted] please"));
+    expect(frame()).not.toContain(KEY);
+  });
+
+  it("stays in the message box when it was typed while the chat started and another message came after it", async () => {
+    const controller = createMockTuiController({ schedule: (run) => run() });
+    const sent: string[] = [];
+    controller.submit = (text) => {
+      sent.push(text);
+    };
+    const view = render(
+      <ChatApp
+        controller={controller}
+        initialStatus={STATUS}
+        columns={120}
+        rows={40}
+        initialSubmits={[{ text: `connect ${KEY} please` }, { text: "second message" }]}
+        initialDraft="not sent yet"
+      />,
+    );
+    await vi.waitFor(() => expect(sent).toEqual(["second message"]));
+    await vi.waitFor(() => expect(view.lastFrame()).toContain(OUTGOING_KEY_HELD_LINE.slice(0, 40)));
+    await vi.waitFor(() => expect(view.lastFrame()).toContain("not sent yet"));
+    expect(view.lastFrame()).toContain(`› connect ${KEY} please`);
+  });
+
+  it("is held when the key is inside a collapsed paste", async () => {
+    const { sent, view, enter, frame } = chat();
+    await vi.waitFor(() => expect(frame()).toContain("type a task"));
+    view.stdin.write(
+      Array.from({ length: 20 }, (_, i) => (i === 12 ? `api: ${KEY}` : `line ${i}`)).join("\n"),
+    );
+    await vi.waitFor(() => expect(frame()).toContain("[pasted 20 lines"));
+    await enter();
+    await vi.waitFor(() => expect(frame()).toContain("Not sent:"));
+    expect(sent).toEqual([]);
+    expect(frame()).toContain("[pasted 20 lines");
+    await enter();
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toContain(KEY);
+  });
+});
+
+describe("the outgoing key check", () => {
+  it("asks once per text and starts over for any other text", () => {
+    const check = createOutgoingKeyCheck();
+    expect(check.holds(`a ${KEY}`)).toBe(true);
+    expect(check.holds(`a ${KEY} b`)).toBe(true);
+    expect(check.holds(`a ${KEY} b`)).toBe(false);
+    expect(check.holds(`a ${KEY} b`)).toBe(true); // a later message with it asks again
+    expect(check.holds("plain")).toBe(false);
+  });
+
+  it.each([
+    "why does OPENAI_API_KEY=... fail?",
+    "fix token=foo parsing in api.ts",
+    "look at commit 357c5bf29d9b4eac44d0052a59f08c981f4687b8",
+    "api_key: process.env.OPENAI_API_KEY",
+    "rename sk-test to sk-demo",
+  ])("lets ordinary work text through: %s", (text) => {
+    expect(createOutgoingKeyCheck().holds(text)).toBe(false);
+    expect(maskOutgoingKeys(text)).toBe(text);
+  });
+
+  it("covers lines that reach the model, not local commands", () => {
+    expect(lineReachesModel("hello", false)).toBe(true);
+    expect(lineReachesModel("/unknown words", true)).toBe(true);
+    expect(lineReachesModel("/model x", false)).toBe(false);
+    expect(lineReachesModel("!npm test", false)).toBe(false);
+    expect(OUTGOING_KEY_HELD_LINE).toContain("press Enter again");
+  });
+});

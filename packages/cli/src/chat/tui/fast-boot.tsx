@@ -467,6 +467,7 @@ function BootableChatRoot({
   };
   const inputGuard = useTerminalInputGuard({
     isActive: prepared === undefined,
+    asksTerminal: false, // the chat asks, with its own guard
     exitWindowMs: 1500,
     takesText: () => hydrationFailure === undefined,
     onExit: () => {
@@ -686,9 +687,11 @@ export async function tryRunFastChatTui(
     }
   };
 
-  const onSig = (): void => {
+  // Runs before the chat's own listener (installTuiLifecycleCleanup in entry.tsx), and the first exit code given is the
+  // one that counts: it is the signal's own, not the 0 of `/exit`.
+  const onSig = (signal: "SIGINT" | "SIGTERM"): void => {
     if (preparedRef !== undefined) {
-      preparedRef.lifecycle.exitProcess(0);
+      preparedRef.lifecycle.exitProcess(signal === "SIGTERM" ? 143 : 130);
       return;
     }
     abortEarly();
@@ -741,7 +744,7 @@ export async function tryRunFastChatTui(
     process.removeListener("SIGTERM", onSig);
     if (preparedRef !== undefined) {
       preparedRef.disposeRejectionHandler();
-      preparedRef.lifecycle.exitProcess(exitCode);
+      exitCode = preparedRef.lifecycle.exitProcess(exitCode);
     } else if (abortedEarly && altScreen) {
       try {
         out.write("\x1b[?1049l");
