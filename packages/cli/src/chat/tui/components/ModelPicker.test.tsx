@@ -5,15 +5,14 @@ import path from "node:path";
 import { ModelPicker, modelPickerAction, expensiveConfirmAction, connectProviderRowLabel, modelRowNote } from "./ModelPicker.js";
 import { CUSTOM_MODEL_ENTRY, modelsForVendor } from "../model-catalog.js";
 import { resetProviderListedModels, setProviderListedModels } from "../../../connect/models-dev.js";
+import { promptTakesEnter } from "../prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "../theme.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 import type { TuiModelOption } from "../types.js";
 import type { ModelRateTable, UsageVolume } from "../../model-cost.js";
-import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import { setManagedSettingsSystemPathForTests } from "../../managed-settings.js";
 
 const { render, cleanup: cleanupInkRenders } = createTrackedInkRenderer();
-const waitForConsentArm = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 25));
 afterEach(() => { cleanupInkRenders(); setManagedSettingsSystemPathForTests(undefined); });
 
 const options: readonly TuiModelOption[] = [
@@ -348,7 +347,7 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     stdin.write("y"); // too early: the card is not armed yet
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(onSelectModel).not.toHaveBeenCalled();
-    await waitForConsentArm();
+    await promptTakesEnter();
     stdin.write("y");
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-pro"));
   });
@@ -370,10 +369,15 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
     stdin.write(proRow);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("confirm model switch"));
-    stdin.write("\r"); // the repeated Enter lands as the card appears
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    const held = setInterval(() => stdin.write("\r"), 33); // the repeated Enter lands as the card appears, and goes on
+    await promptTakesEnter();
+    clearInterval(held);
+    stdin.write("\u001b[13;3u"); // Alt+Enter while it may still be held
     expect(onSelectModel).not.toHaveBeenCalled();
-    await waitForConsentArm();
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("confirm model switch")); // Alt+Enter is an Esc
+    stdin.write(proRow);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("confirm model switch"));
+    await promptTakesEnter();
     stdin.write("\r");
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-pro"));
   });
@@ -395,7 +399,7 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
     stdin.write(proRow); // gemini-2.5-pro → confirm
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("cheaper: gemini-2.5-flash"));
-    await waitForConsentArm();
+    await promptTakesEnter();
     stdin.write("c"); // take the cheaper suggestion
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-flash"));
   });

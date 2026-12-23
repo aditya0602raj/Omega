@@ -7,6 +7,7 @@ import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import type { WithTheme } from "../types.js";
 import {
   COMPOSER_ALT_ENTER_MS,
+  isUnambiguousEscape,
   createPasteDecoder,
   isComposerCtrlEnterSequence,
   isComposerNewlineSequence,
@@ -523,6 +524,12 @@ export interface ComposerProps extends WithTheme {
   readonly onEscapeConsumed?: () => void;
   /** Return true when plain Ctrl-Z suspended the terminal; otherwise it undoes, as Ctrl-Shift-Z always does. */
   readonly onSuspend?: () => boolean;
+  /**
+   * Asked before each key: does an earlier Esc still owe the draft a clear? App waits out the ⌥⏎
+   * window before it clears, and the next key can come before that timer runs. True means App has just
+   * cleared the draft, so this key acts on an empty line.
+   */
+  readonly settleDueEscape?: () => boolean;
   /**
    * F2 — a line App put back into the composer because the command registry did not know its first
    * token (`/fix the bug`). While the draft is still exactly this text, the footer offers ⏎ to send
@@ -1061,6 +1068,7 @@ export const Composer = memo(function Composer({
   onQuickHelp,
   onEscapeConsumed,
   onSuspend,
+  settleDueEscape,
   messageDraft,
   attachmentsEnabled = true,
   previewInputCost,
@@ -2063,8 +2071,13 @@ export const Composer = memo(function Composer({
       clearTimeout(flushTimer.current);
       flushTimer.current = undefined;
     }
+    // Never on an Esc: App may already have armed the clear for THIS keypress, and a menu that is about
+    // to use the key has not said so yet. A repeated Esc re-arms the clear in App anyway.
+    if (!key.escape && settleDueEscape?.() === true) {
+      adoptExternalDraft("");
+    }
     const pending = pendingAltEnter.current;
-    if (key.escape && !key.return) {
+    if (key.escape && !key.return && !isUnambiguousEscape(key)) {
       pendingAltEnter.current = { at: Date.now(), vim: liveVim(), cursor: draftRef.current.cursor };
     } else if (
       key.return
