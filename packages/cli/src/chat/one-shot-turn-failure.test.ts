@@ -10,6 +10,7 @@ import {
   oneShotFailureDetail
 } from "./one-shot-turn-failure.js";
 import { requestedChatBackend } from "./requested-backend.js";
+import { withoutQuotedText } from "./auth-error-hint.js";
 
 const OLLAMA_404 =
   'Model provider nosuchmodel failed: 404 {"error":{"message":"model \'nosuchmodel\' not found","type":"not_found_error","param":null,"code":null}}\n';
@@ -22,6 +23,35 @@ describe("one-shot turn failure", () => {
     expect(oneShotFailureDetail(OPENAI_401)).toBe("401 Incorrect API key provided: sk-test-****real.");
     expect(oneShotFailureDetail("fetch failed")).toBe("fetch failed");
     expect(oneShotFailureDetail("Model provider x failed: socket hang up")).toBe("socket hang up");
+  });
+
+  it("reads the provider's own words out of a long error body too", () => {
+    const long = JSON.stringify({ request: "word ".repeat(20_000), error: { message: "The request is too long." } });
+    expect(oneShotFailureDetail(`Model provider m failed: 400 ${long}`)).toBe("400 The request is too long.");
+    expect(oneShotFailureDetail(`Model provider m failed: 400 [${long}] Try a shorter one.`)).toBe("400 The request is too long. (Try a shorter one.)");
+    expect(oneShotFailureDetail(`Model provider m failed: 400 ${long} Try a shorter one.`)).toBe("400 The request is too long. (Try a shorter one.)");
+  });
+
+  it("reads any long error text without a wait", () => {
+    const before = process.cpuUsage();
+    const detail = oneShotFailureDetail(`Model provider m failed: ${"500 { ".repeat(30_000)}`);
+    const used = process.cpuUsage(before);
+    expect(detail.startsWith("500 { 500 {")).toBe(true);
+    expect((used.user + used.system) / 1000).toBeLessThan(1_500);
+  });
+
+  it("names the cause of a failed turn without a wait, whatever the text holds", () => {
+    const text = `Model provider m failed: 401 ${"\\".repeat(100_000)} Incorrect API key provided`;
+    const before = process.cpuUsage();
+    const cause = classifyOneShotTurnFailure(text);
+    const used = process.cpuUsage(before);
+    expect(cause).toBe("credential");
+    expect((used.user + used.system) / 1000).toBeLessThan(1_500);
+  });
+
+  it("leaves out what an error text only quotes, however it is escaped", () => {
+    for (const quote of ['"', '\\"', '\\\\\\"'])
+      expect(withoutQuotedText(`400 {${quote}input${quote}: "billing", ${quote}code${quote}: 1}`)).toBe(`400 {, ${quote}code${quote}: 1}`);
   });
 
   it("reads the words of the vendors that put them elsewhere, never raw JSON", () => {
