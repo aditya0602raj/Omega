@@ -181,7 +181,7 @@ Trust never removes the gate from a tool that can write. It only lets you stop a
 
 <details><summary>Source</summary>
 
-The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3341`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4244`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:672`.
+The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3341`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4244`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:673`.
 
 </details>
 
@@ -307,7 +307,7 @@ The command family: `packages/cli/src/mcp-command.ts:28`. The config file: `scop
 
 <details><summary>Source</summary>
 
-Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:675`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:1342`, `packages/cli/src/chat/mcp-bridge.ts:1424-1457`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:948-966`.
+Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:675`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:1342`, `packages/cli/src/chat/mcp-bridge.ts:1424-1457`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:1028-1046`.
 
 </details>
 

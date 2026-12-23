@@ -440,7 +440,7 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
   it("when every answer breaks off, the longest part is kept", async () => {
     const chat = world("openrouter", ["drop after more text", "drop after text", "whole"]);
     const { code } = await chat.line(["--max-retries", "1"], ["hello\n", "continue\n"]);
-    expect(code).toBe(1);
+    expect(code).toBe(0); // "continue" was answered
     expect(chat.sent()).toBe(3);
     expect(chat.lastBody()).toContain(PART + MORE);
   });
