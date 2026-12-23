@@ -181,7 +181,7 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 <details><summary>Source</summary>
 
-`runAgent` builds the provider with `providerFromModel` when no `providers` are passed (`packages/core/src/framework.ts:2993-2995`). `createProviderFromModel` wraps every provider in the retry unless `retry: false` or `OMEGA_MODEL_RETRY=off`, and options keep the default rule (`packages/core/src/models.ts:7129-7160`, `packages/core/src/models.ts:7163-7166`). A refused request is a 408, 409, 502, 503, 504, 529 or a 429 that is not a spent quota (`packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:23`, `packages/core/src/model-provider-http-error.ts:81`). The defaults: 500 ms before the first retry, doubling to 8 s, 3 retries at most (`packages/core/src/model-retry.ts:41-46`), and a `Retry-After` waited out up to 60 s (`packages/core/src/model-retry.ts:262-263`).
+`runAgent` builds the provider with `providerFromModel` when no `providers` are passed (`packages/core/src/framework.ts:2993-2995`). `createProviderFromModel` wraps every provider in the retry unless `retry: false` or `OMEGA_MODEL_RETRY=off`, and options keep the default rule (`packages/core/src/models.ts:7129-7160`, `packages/core/src/models.ts:7163-7166`). A refused request is a 408, 409, 502, 503, 504, 529 or a 429 that is not a spent quota (`packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:23`, `packages/core/src/model-provider-http-error.ts:90`). The defaults: 500 ms before the first retry, doubling to 8 s, 3 retries at most (`packages/core/src/model-retry.ts:41-46`), and a `Retry-After` waited out up to 60 s (`packages/core/src/model-retry.ts:262-263`).
 
 </details>
 

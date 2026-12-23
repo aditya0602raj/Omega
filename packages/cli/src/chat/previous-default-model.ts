@@ -399,5 +399,12 @@ export async function resolveDefaultConnectBackend(
     isWithheldDefault(resolved.model, model, told)
   )
     return before;
+  if (!checkManagedModelPolicy(managed.settings, resolved.model, vendor).allowed) {
+    if (rememberDefaultModel(`${vendor} not allowed`, resolved.model, env))
+      notice(
+        `${resolved.model} is not allowed by the managed settings of this machine; using ${model}, the default before it. To choose another: --model or /model`,
+      );
+    return before;
+  }
   return { ...resolved, provider: withPreviousDefault(resolved, before, told) };
 }

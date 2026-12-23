@@ -1479,8 +1479,11 @@ function readRegularFile(filePath: string, mustBeRootOwned: boolean): string {
     if (mustBeRootOwned && (opened.uid !== 0 || (opened.mode & 0o022) !== 0)) {
       throw new Error("its owner or its mode changed while it was read");
     }
-    return readFileSync(fd, "utf8");
+    return readTextFileSync(fd);
   } finally {
     closeSync(fd);
   }
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFileSync } from "../json-file.js";

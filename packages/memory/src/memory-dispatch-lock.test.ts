@@ -12,10 +12,12 @@ import {
   takeMemoryDispatchLock,
 } from "./memory-dispatch-lock.js";
 import { FileMemoryStore } from "./stores/memory.js";
+const asked = vi.hoisted(() => ({ owner: "" }));
 vi.mock("node:fs/promises", async (original) => {
   const real = await original<typeof import("node:fs/promises")>();
   // As a FAT disk answers: a name that is taken comes first.
-  const symlink = async (_target: string, at: string): Promise<void> => {
+  const symlink = async (target: string, at: string): Promise<void> => {
+    asked.owner = target;
     const there = await real.lstat(at).then(
       () => true,
       () => false,
@@ -97,6 +99,25 @@ describe.skipIf(process.platform === "win32")("a memory on a disk without symbol
     expect(
       (await next.search({ text: "API port", scopes: ["global"] })).map((hit) => hit.record.id),
     ).toEqual([saved.id]);
+    expect((await fs.readdir(dir)).filter((name) => name.includes("lock"))).toEqual([]);
+  });
+  it("waits for a lock file of release 1.9.4, and takes over one whose owner is dead", async () => {
+    const file = path.join(dir, "memory.json");
+    const store = new FileMemoryStore(file, { encryption: false });
+    await store.put(note("first"));
+    const domain = /-v1-([a-f0-9]{16})-/.exec(asked.owner)?.[1];
+    expect(domain).toBeDefined();
+    const left = (pid: number) => fs.writeFile(lock, owner(pid).replace(DOMAIN, domain!));
+    await left(process.ppid);
+    await expect(store.put(note("too early"), { lockTimeoutMs: 200 })).rejects.toMatchObject({
+      code: "MEMORY_LOCK_TIMEOUT",
+    });
+    await left(deadPid());
+    await store.put(note("after a crash"));
+    expect((await store.list()).map((one) => one.content).sort()).toEqual([
+      "after a crash",
+      "first",
+    ]);
     expect((await fs.readdir(dir)).filter((name) => name.includes("lock"))).toEqual([]);
   });
 });

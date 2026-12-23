@@ -4,9 +4,9 @@ import { windowsSystemDirectory } from "./windows-access-rights.js";
 
 /**
  * Windows' own encryption for the person who is signed in (DPAPI, current user). Node has no call for it, so Windows
- * PowerShell does it: started by its full path, the bytes go in and out through pipes, never through an argument.
- * It takes about a quarter of a second, and it does not work everywhere (a remote login with a key, a locked-down
- * PowerShell). Then the answer is undefined, and the caller decides what to do.
+ * PowerShell does it: started by its full path, the bytes only in pipes, and without any cmdlet, because to find one it
+ * may read every installed module: 20 s where there are many. So it takes about a quarter of a second. Where it does not
+ * work (a remote login with a key, a locked-down PowerShell) the answer is undefined, and the caller decides.
  */
 
 /** How every such file begins: version 1 and the number of Windows' own provider. */
@@ -16,11 +16,11 @@ const FLAGS_OFFSET = 40;
 const WHOLE_COMPUTER = 0x4;
 
 const script = (operation: "Protect" | "Unprotect"): string => `$ErrorActionPreference = 'Stop'
+$PSModuleAutoLoadingPreference = 'None'
 try {
-Add-Type -AssemblyName System.Security
-$source = [Console]::OpenStandardInput()
-$buffer = New-Object System.IO.MemoryStream
-$source.CopyTo($buffer)
+[void][System.Reflection.Assembly]::Load('System.Security, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a')
+$buffer = [System.IO.MemoryStream]::new()
+[Console]::OpenStandardInput().CopyTo($buffer)
 $result = [System.Security.Cryptography.ProtectedData]::${operation}($buffer.ToArray(), $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
 $target = [Console]::OpenStandardOutput()
 $target.Write($result, 0, $result.Length)

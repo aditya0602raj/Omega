@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readTextFileSync } from "../../json-file.js";
 import { CONNECT_VENDORS } from "../../connect/backend.js";
 import { customProvidersPath } from "./path.js";
 import { normalizeCustomProvider } from "./normalize.js";
@@ -26,12 +26,12 @@ function readProvidersFile(
 
 /** Why the person's own providers.json, though it is there, does not say which providers are theirs. */
 export function customProvidersProblem(env: NodeJS.ProcessEnv = process.env): string | undefined {
-  return readProvidersFile(env, (p) => readFileSync(p, "utf8")).problem;
+  return readProvidersFile(env, readTextFileSync).problem;
 }
 
 export function loadCustomProviders(
   env: NodeJS.ProcessEnv = process.env,
-  read: (path: string) => string = (p) => readFileSync(p, "utf8"),
+  read: (path: string) => string = readTextFileSync,
 ): readonly CustomProviderDef[] {
   const { parsed } = readProvidersFile(env, read);
   const list = (parsed as { providers?: unknown })?.providers;

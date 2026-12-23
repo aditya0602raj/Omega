@@ -505,3 +505,12 @@ export function isTypedAtTerminal(
     io.stdinIsTty ?? (io.stdin !== undefined ? io.isTty === true : process.stdin.isTTY === true)
   );
 }
+
+/**
+ * A line about the turn that is not part of the answer. A person's line chat shows it on screen; for `-p` and every other
+ * script it goes to stderr, because what 1.x prints on stdout for the same answer must not change.
+ */
+export function writeBesideAnswer(io: ChatCommandIo, text: string): void {
+  if (io.oneShot !== true && isInteractiveChatIo(io)) writeOut(io, text);
+  else (io.stderr ?? process.stderr).write(text);
+}

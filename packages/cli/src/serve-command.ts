@@ -9,7 +9,7 @@ import {
   prepareManagedRevisionServer, type AgentServerOptions, type AgentServerHandle, type ManagedRevisionServer, type ServeToken
 } from "@omega/agent-server";
 import { checkStudioRunStoreUrl, normalizeStudioOrigin } from "@omega/studio";
-import { isOmegaCliUsageError } from "./cli-strict-flags.js"; import { sharedTokenFileWarning } from "./serve-token-file-mode.js";
+import { isOmegaCliUsageError } from "./cli-strict-flags.js"; import { sharedTokenFileWarning } from "./serve-token-file-mode.js"; import { serveListenRefusal } from "./serve-listen-refusal.js";
 import { servedModelRefusal } from "./model-policy.js";
 import { readServeChannelsConfig, serveChannelStartupRefusal, type ServeChannelsConfig } from "./serve-channels-config.js";
 
@@ -238,7 +238,7 @@ async function serveCommand(args: readonly string[], io: ServeCommandIo = DEFAUL
     // listens, and names no field.
     const refusal = serveChannelStartupRefusal(parsed, error);
     if (refusal !== undefined) { io.printError(refusal); return 2; } // every other refusal is re-thrown as it is (the bin prints it, exit 1)
-    if (studioModuleScopeRefusal(error)) io.printError(SERVE_NOT_STARTED_LINE); throw error;
+    if (studioModuleScopeRefusal(error)) io.printError(SERVE_NOT_STARTED_LINE); throw serveListenRefusal(error, parsed) ?? error;
   }
   for (const line of serveBannerLines(handle, token, process.stdout.isTTY === true)) io.print(line);
   for (const line of serveSkippedLines(handle)) io.printError(line); const ready = new AbortController(), readyBlock = printServeReadyBlock(handle, token, io.print, ready.signal, { tokenInStudioLink: serveBannerLines(handle, token, process.stdout.isTTY === true).some((line) => line.startsWith("  Studio  ") && line.includes("/#t=")) }); // a terminal's signed-in Studio link carries the token: the Ready block says so

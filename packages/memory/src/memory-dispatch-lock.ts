@@ -22,7 +22,8 @@ export async function takeMemoryDispatchLock(owner: string, lock: string): Promi
     await rename(staged, lock);
   } catch (error) {
     await rm(staged, { recursive: true, force: true });
-    if (codeOf(error) !== "ENOTEMPTY") throw error;
+    // Release 1.9.4 puts a file there on such a disk, and that one is held too.
+    if (codeOf(error) !== "ENOTEMPTY" && codeOf(error) !== "ENOTDIR") throw error;
     throw Object.assign(new Error("The memory dispatch lock is taken."), { code: "EEXIST" });
   }
 }
