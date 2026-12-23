@@ -2,6 +2,6 @@
 "@omega/cli": patch
 ---
 
-Changed: `/review --uncommitted`, `/code-review --uncommitted` and `/security-review --uncommitted` now also send new files that git does not track yet to the model, without the protected ones such as `.env`, `.ssh` and `secrets`; name a file in `.gitignore` to leave it out. The review and the full-screen `/diff` take at most 200 new files and 8 MB of them, and a line says how many were left out and why. A file you `git add` first is not counted.
+Changed: the full-screen `/diff` also shows new files that git does not track yet, at most 200 of them and 8 MB; a line says how many were left out and why. `/review --uncommitted`, `/code-review --uncommitted` and `/security-review --uncommitted` cover tracked changes, as before. A line now says how many new files are not in the review; `git add -N <file>` puts one in. With `-p`, with `--json` and in a script that line is on stderr.
 
-Upgrade: nothing to do, unless the folder holds new files the model should not see: name those in `.gitignore` first.
+Upgrade: nothing to do.
