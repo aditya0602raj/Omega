@@ -55,6 +55,15 @@ describe("omega web and Windows commands", () => {
     },
   );
 
+  it.each([
+    'start "my t" del a.txt',
+    'start "my t" powershell -enc AAAA',
+    "start /d C:\\x cmd /c dir",
+    "winpty env del a.txt",
+  ])("refuses %s, by the program start or winpty runs", async (command) => {
+    expect(await decide("win32", command)).toBe(false);
+  });
+
   it("still runs low-risk commands on Windows, with or without .exe", async () => {
     for (const command of [
       "ls",
