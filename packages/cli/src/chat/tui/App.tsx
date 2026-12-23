@@ -251,7 +251,9 @@ import { collapsePaste, expandPastePlaceholders, type CollapsedPaste } from "./p
 import { deliverClipboardText } from "../clipboard-delivery.js";
 import { useLiveState } from "./live-state.js";
 import {
+  appendTuiInputHistory,
   fileTuiInputHistoryStore,
+  INPUT_HISTORY_CAP,
   memoryTuiInputHistoryStore,
   tuiInputHistoryFilePath,
   type TuiInputHistoryStore,
@@ -834,10 +836,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const historyRef = useRef<readonly string[]>(history);
   const recordInputHistory = (entry: string): void => {
     const current = historyRef.current;
-    if (current[current.length - 1] === entry) {
-      return;
-    }
-    const next = [...current, entry];
+    const next = appendTuiInputHistory(current, entry, INPUT_HISTORY_CAP);
+    if (next === current) return;
     historyRef.current = next;
     setHistory(next);
   };

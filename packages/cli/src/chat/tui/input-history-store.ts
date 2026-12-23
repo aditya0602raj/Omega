@@ -33,6 +33,12 @@ export interface TuiInputHistoryStore {
   readonly append: (line: string) => void;
 }
 
+/** Keep the in-memory recall mirror bounded like the durable store. */
+export function appendTuiInputHistory(current: readonly string[], entry: string, cap = INPUT_HISTORY_CAP): readonly string[] {
+  if (entry.length === 0 || entry === current[current.length - 1]) return current;
+  return [...current, entry].slice(-Math.max(1, Math.floor(cap)));
+}
+
 /** The durable history file, honoring `OMEGA_HOME` like the rest of the config system. */
 export function tuiInputHistoryFilePath(env: NodeJS.ProcessEnv = process.env): string {
   return path.join(connectHomeDir(env), "chat-input-history.jsonl");

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  appendTuiInputHistory,
   fileTuiInputHistoryStore,
   INPUT_HISTORY_CAP,
   INPUT_HISTORY_MAX_ENTRY_BYTES,
@@ -44,6 +45,13 @@ describe("parseInputHistoryJsonl", () => {
     const giant = "y".repeat(INPUT_HISTORY_MAX_ENTRY_BYTES + 1);
     const raw = `${JSON.stringify({ text: "small" })}\n${JSON.stringify({ text: giant })}\n${JSON.stringify({ text: "recent" })}\n`;
     expect(parseInputHistoryJsonl(raw)).toEqual(["small", "recent"]);
+  });
+});
+
+describe("appendTuiInputHistory", () => {
+  it("keeps the in-memory recall mirror bounded to the newest entries", () => {
+    expect(appendTuiInputHistory(["a", "b"], "c", 2)).toEqual(["b", "c"]);
+    expect(appendTuiInputHistory(["a", "b"], "b", 2)).toEqual(["a", "b"]);
   });
 });
 
