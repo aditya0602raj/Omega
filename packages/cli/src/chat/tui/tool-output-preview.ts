@@ -14,7 +14,7 @@
  * STRUCTURED VALUE here, before any cap, so a cap can never break a parser again.
  */
 
-import { formatTuiToolNotRun, toolFailureNextStep } from "./turn-error-copy.js";
+import { formatTuiToolNotRun, formatTuiToolRanThenRefused, toolFailureNextStep } from "./turn-error-copy.js";
 import type { JsonObject, ToolResult } from "@omega/core";
 import { ownField } from "../../own-fields.js";
 import { NO_INTERACTIVE_CHANNEL_REFUSAL } from "../approval-decline-copy.js"; import { toolAllowlistRefusal } from "../tool-allowlist-refusal.js";
@@ -491,6 +491,7 @@ export function previewToolResult(result: ToolResult, summary?: string): ToolOut
   const notRun = notRunPreview(result);
   if (notRun !== undefined) return notRun;
   if (result.ok === false && typeof result.error === "string" && result.error.length > 0) {
+    if (result.metadata != null && ownField(result.metadata, "sandboxRefusal") === "after_run") return { output: formatTuiToolRanThenRefused(result.name, result.error) };
     // The CAUSE is in hand and must be rendered. Dropping it left every failed tool reading
     // "Tool X couldn't complete. [TUI-TOOL-001] Check the connection and configuration, then retry." — the
     // same eleven words whether the selector was wrong, the site served a CAPTCHA, or the browser had died.
