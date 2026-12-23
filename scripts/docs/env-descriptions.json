@@ -661,7 +661,7 @@
     },
     "OMEGA_SEARCH_PROVIDER": {
       "group": "Web search",
-      "description": "Search provider id to use: for example `parallel`, `brave`, `tavily`, `exa`, `firecrawl`, `you`, `context`, `perplexity`, `google` or `searxng`. Without it, the first provider whose key is set is used, in the order Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Context.dev, Perplexity, Serper, SerpApi; Google and SearXNG are used only when named, here or by the `preferred` option of `createDefaultWebSearchTool`. A named provider whose key is missing, or an unknown id, falls back to the keyless provider with a note saying so on every result the default tool returns; with no provider named and no key set, only the first result carries that note (`packages/core/src/web-search-providers.ts:676`, `packages/core/src/web-search-providers.ts:742-826`)."
+      "description": "Search provider id to use: for example `parallel`, `brave`, `tavily`, `exa`, `firecrawl`, `you`, `context`, `perplexity`, `google` or `searxng`. Without it, the first provider whose key is set is used, in the order Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Perplexity, Serper, SerpApi, Context.dev; Google and SearXNG are used only when named, here or by the `preferred` option of `createDefaultWebSearchTool`. A named provider whose key is missing, or an unknown id, falls back to the keyless provider with a note saying so on every result the default tool returns; with no provider named and no key set, only the first result carries that note (`packages/core/src/web-search-providers.ts:676`, `packages/core/src/web-search-providers.ts:742-826`)."
     },
     "PARALLEL_API_KEY": {
       "group": "Web search",
