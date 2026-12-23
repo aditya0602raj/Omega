@@ -1643,7 +1643,10 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
       await store.setCredential({
         vendor: "openai",
         authMode: "apiKey",
-        secret: new RedactedSecret(fakeKey("sk", "openai", "logout", "json", "112233"), "openai-apiKey"),
+        secret: new RedactedSecret(
+          fakeKey("sk", "openai", "logout", "json", "112233"),
+          "openai-apiKey",
+        ),
       });
     };
 
@@ -1848,7 +1851,11 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
       }),
     ).toBe(2);
     expect(unknownErr.text()).toBe("");
-    const unknownParsed = JSON.parse(unknownOut.text()) as { ok: boolean; loggedOut: boolean; error: string };
+    const unknownParsed = JSON.parse(unknownOut.text()) as {
+      ok: boolean;
+      loggedOut: boolean;
+      error: string;
+    };
     expect(unknownParsed.ok).toBe(false);
     expect(unknownParsed.loggedOut).toBe(false);
     expect(unknownParsed.error).toContain("Unsupported vendor");
@@ -1865,7 +1872,11 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
       }),
     ).toBe(2);
     expect(badFlagErr.text()).toBe("");
-    const badFlagParsed = JSON.parse(badFlagOut.text()) as { ok: boolean; loggedOut: boolean; error: string };
+    const badFlagParsed = JSON.parse(badFlagOut.text()) as {
+      ok: boolean;
+      loggedOut: boolean;
+      error: string;
+    };
     expect(badFlagParsed.ok).toBe(false);
     expect(badFlagParsed.loggedOut).toBe(false);
     expect(badFlagParsed.error).toContain("Unknown logout option");

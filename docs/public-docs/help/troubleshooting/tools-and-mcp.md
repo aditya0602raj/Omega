@@ -216,7 +216,7 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:154-156`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:210-228` and `packages/cli/src/chat/tui/tool-output-preview.ts:450-452`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7846-7851`, `packages/cli/src/chat/tui/live-controller.ts:7859-7867`, `packages/cli/src/chat/tui/live-controller.ts:7883-7891`, and `packages/cli/src/chat/tui/error-safety.ts:77-80`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7409`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:154-156`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:210-228` and `packages/cli/src/chat/tui/tool-output-preview.ts:450-452`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7851-7856`, `packages/cli/src/chat/tui/live-controller.ts:7864-7872`, `packages/cli/src/chat/tui/live-controller.ts:7888-7896`, and `packages/cli/src/chat/tui/error-safety.ts:77-80`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7414`.
 
 </details>
 
@@ -228,7 +228,7 @@ Time spent on MCP servers never causes `startup timed out after 30s` (`TUI-START
 
 <details><summary>Source</summary>
 
-The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3276`, `packages/cli/src/chat/tui/live-controller.ts:6492-6503`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:16435-16449`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:1113-1125`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:621`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3274`, `packages/cli/src/chat/tui/live-controller.ts:3278-3289`, `packages/cli/src/chat/tui/live-controller.ts:6467-6483`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2162`.
+The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3282`, `packages/cli/src/chat/tui/live-controller.ts:6497-6508`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:16447-16461`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:1114-1126`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:622`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3280`, `packages/cli/src/chat/tui/live-controller.ts:3284-3295`, `packages/cli/src/chat/tui/live-controller.ts:6472-6488`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2162`.
 
 </details>
 
@@ -238,7 +238,7 @@ For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name
 
 <details><summary>Source</summary>
 
-Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7792-7799`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:8140-8157`.
+Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7797-7804`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:8145-8162`.
 
 </details>
 
@@ -250,7 +250,7 @@ A strike is a failed connection attempt or a thrown call error whose message sta
 
 <details><summary>Source</summary>
 
-Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:120-160`, `packages/cli/src/chat/mcp-bridge.ts:262-270`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:164-195`, `packages/cli/src/chat/mcp-bridge.ts:287-304`, `packages/cli/src/chat/mcp-bridge.ts:887-895`.
+Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:121-161`, `packages/cli/src/chat/mcp-bridge.ts:263-271`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:165-196`, `packages/cli/src/chat/mcp-bridge.ts:288-305`, `packages/cli/src/chat/mcp-bridge.ts:888-896`.
 
 </details>
 
@@ -262,7 +262,7 @@ After a successful user-scope probe, [retry `/mcp reconnect <name>` in full-scre
 
 <details><summary>Source</summary>
 
-Probe status and exit: `packages/cli/src/mcp-command.ts:546-584`, `packages/cli/src/chat/mcp-probe.ts:195-200`, `packages/cli/src/chat/mcp-probe.ts:250-278`.
+Probe status and exit: `packages/cli/src/mcp-command.ts:565-603`, `packages/cli/src/chat/mcp-probe.ts:203-208`, `packages/cli/src/chat/mcp-probe.ts:258-286`.
 
 </details>
 
@@ -274,7 +274,7 @@ After a successful user-scope probe, exit and restart `omega chat --no-tui`. Che
 
 <details><summary>Source</summary>
 
-Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1159-1170`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:954-976`, `packages/cli/src/chat/mcp-bridge.ts:120-160`.
+Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1159-1170`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:954-976`, `packages/cli/src/chat/mcp-bridge.ts:121-161`.
 
 </details>
 
@@ -304,7 +304,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:561-568`, `packages/cli/src/chat/tui/live-controller.ts:7776-7779`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:580-587`, `packages/cli/src/chat/tui/live-controller.ts:7781-7784`.
 
 </details>
 
@@ -314,7 +314,7 @@ From the project, run `omega mcp test <name> --scope project` only for an entry 
 
 <details><summary>Source</summary>
 
-Scoped probe: `packages/cli/src/mcp-command.ts:561-583`. Chat configuration: `packages/cli/src/chat/config.ts:1028-1046`.
+Scoped probe: `packages/cli/src/mcp-command.ts:580-602`. Chat configuration: `packages/cli/src/chat/config.ts:1028-1046`.
 
 </details>
 
@@ -517,7 +517,7 @@ MCP probe "notes" (user scope)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:35-39`, `packages/cli/src/mcp-command.ts:170-173`, `packages/cli/src/doctor/checks.ts:280-282`.
+`packages/cli/src/mcp-command.ts:35-39`, `packages/cli/src/mcp-command.ts:188-191`, `packages/cli/src/doctor/checks.ts:280-282`.
 
 </details>
 

@@ -16,7 +16,6 @@
       "packages/core/src/harness-os/process-queue/queue.ts:501-503": [{ "text": "ageUpMs,", "sha": "6e8d13a2dc9a" }],
       "packages/core/src/harness-os/process-queue/queue.ts:55-59": [{ "text": "/** Default visibility timeout: a worker has 30s to settle or renew before the sweep may reclaim. */", "sha": "19f656bc2406" }],
       "packages/core/src/harness-os/process-queue/queue.ts:610-619": [{ "text": "return next;", "sha": "6303d1665a89" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:613-614": [{ "text": "expireLeases(timeOptions?: WorkQueueTimeOptions): readonly WorkQueueItem[] {", "sha": "e13284c1c054" }],
       "packages/core/src/harness-os/process-queue/queue.ts:68": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/core/src/harness-os/process-queue/queue.ts:78-217": [{ "text": "*/", "sha": "5e2b06ce7b70" }],
       "packages/core/src/harness-os/process-queue/scheduler.ts:35-36": [{ "text": "/** Default age-up interval: a waiting item climbs one band every 5 minutes. */", "sha": "fa7a4d4fec54" }],

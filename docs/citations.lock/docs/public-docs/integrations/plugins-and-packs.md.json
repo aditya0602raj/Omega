@@ -20,7 +20,7 @@
       "packages/cli/src/plugin-store.ts:115-356": [{ "text": "function walkPluginFiles(", "sha": "2aa6310e6a77" }],
       "packages/cli/src/plugin-store.ts:405-421": [{ "text": "// A stdio command that points INSIDE the plugin must actually exist — otherwise the failure only", "sha": "704312dd8b72" }],
       "packages/cli/src/plugin-store.ts:41-51": [{ "text": "/**", "sha": "9f5384a73874" }],
-      "packages/cli/src/plugin-store.ts:574-588": [{ "text": "export function writePluginRegistry(registry: OmegaPluginRegistry, env: NodeJS.ProcessEnv = process.env): void {", "sha": "6f26562c53dc" }],
+      "packages/cli/src/plugin-store.ts:574-588": [{ "text": "export function writePluginRegistry(registry: OmegaPluginRegistry, env: NodeJS.ProcessEnv = process.env): void {", "sha": "274ba3bbb523" }],
       "packages/cli/src/plugin-store.ts:97-100": [{ "text": "export function pluginRegistryPath(env: NodeJS.ProcessEnv = process.env): string {", "sha": "9e33de238c4c" }],
       "packages/core/src/capability-packs.ts:460-466": [{ "text": "export async function readCapabilityPackFromDirectory(options: ReadCapabilityPackOptions): Promise<CapabilityPackManifest> {", "sha": "99bc81807f27" }],
       "packages/core/src/capability-packs.ts:863-886": [{ "text": "export async function rollbackCapabilityPackAppliedFiles(", "sha": "4d57a8020139" }],
@@ -33,11 +33,11 @@
       "packages/core/src/plugin-manifest.ts:621-642": [{ "text": "export function omegaPluginIntegrity(", "sha": "03f5e381f3a8" }],
       "packages/core/src/plugin-manifest.ts:644-652": [{ "text": "export function resolveOmegaPluginPlaceholders(", "sha": "e34a868e3353" }],
       "packages/core/src/plugin-manifest.ts:664-689": [{ "text": "/** Control characters, line separators and text-direction controls: a name holding one can move, hide or reorder the line it is printed on. */", "sha": "0d55c5a933dc" }],
-      "packages/core/src/plugin-registry.ts:120-143": [{ "text": "export function resolveOmegaPluginAvailability(", "sha": "e5a53e4f9e91" }],
-      "packages/core/src/plugin-registry.ts:228-356": [{ "text": "export interface OmegaPluginResolveOptions extends OmegaPluginAvailabilityOptions {", "sha": "5acf60331cf9" }],
-      "packages/core/src/plugin-registry.ts:244-356": [{ "text": "export function resolveOmegaPluginMcpServers(", "sha": "88ef8c268eaa" }],
-      "packages/core/src/plugin-registry.ts:252-278": [{ "text": "for (const plugin of plugins) {", "sha": "3c5c75a54372" }],
-      "packages/core/src/plugin-registry.ts:95-143": [{ "text": "export interface OmegaPluginAvailabilityOptions {", "sha": "d7cbbbc43e93" }]
+      "packages/core/src/plugin-registry.ts:121-144": [{ "text": "export function resolveOmegaPluginAvailability(", "sha": "e5a53e4f9e91" }],
+      "packages/core/src/plugin-registry.ts:229-359": [{ "text": "export interface OmegaPluginResolveOptions extends OmegaPluginAvailabilityOptions {", "sha": "4eb3e5c7cdee" }],
+      "packages/core/src/plugin-registry.ts:247-359": [{ "text": "export function resolveOmegaPluginMcpServers(", "sha": "32b984c4d39c" }],
+      "packages/core/src/plugin-registry.ts:255-281": [{ "text": "for (const plugin of plugins) {", "sha": "3c5c75a54372" }],
+      "packages/core/src/plugin-registry.ts:96-144": [{ "text": "export interface OmegaPluginAvailabilityOptions {", "sha": "d7cbbbc43e93" }]
     }
   }
 }

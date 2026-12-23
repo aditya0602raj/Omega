@@ -173,7 +173,7 @@
       "packages/core/src/types.ts:420-426": [{ "text": "/** Explicit per-request attribution for direct OpenRouter only; never derived from run metadata. */", "sha": "cbb034349299" }],
       "packages/core/src/types.ts:434-438": [{ "text": "readonly maxOutputTokens?: number;", "sha": "8d730477ac81" }],
       "packages/core/src/types.ts:453-460": [{ "text": "/**", "sha": "db9d2481fa72" }],
-      "packages/core/src/types.ts:470-733": [{ "text": "/**", "sha": "170b0c13a9e5" }],
+      "packages/core/src/types.ts:470-733": [{ "text": "/**", "sha": "7bb69daf979f" }],
       "packages/core/src/types.ts:501-505": [{ "text": "/**", "sha": "f3fca98f9f07" }],
       "packages/core/src/types.ts:511-514": [{ "text": "/** OpenRouter-reported charge in USD-denominated credits (0..1e6). A spend ledger charges the larger of the price table and this cost, unless {@link providerReportedByok} is true. */", "sha": "a1b52c002d07" }],
       "packages/core/src/types.ts:58": [{ "text": "export type ToolName = string;", "sha": "da0c55644ee4" }],

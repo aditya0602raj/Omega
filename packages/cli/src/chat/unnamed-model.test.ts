@@ -228,9 +228,12 @@ describe("which saved provider a plain chat uses", () => {
       controller.submit("say hello");
       await expect.poll(() => asked.length, { timeout: 20_000 }).toBeGreaterThan(0);
       await expect
-        .poll(() => readChatModelMemory(work).lastVendor ?? readChatModelMemory(at.env).lastVendor, {
-          timeout: 20_000,
-        })
+        .poll(
+          () => readChatModelMemory(work).lastVendor ?? readChatModelMemory(at.env).lastVendor,
+          {
+            timeout: 20_000,
+          },
+        )
         .toBe("openai");
       expect(readChatModelMemory(work).lastVendor).toBe("openai");
       expect(readChatModelMemory(at.env).lastVendor).toBeUndefined();

@@ -22,7 +22,7 @@ omega run: cannot read the agent spec omega.agent.json: no such file. Pass --spe
 
 <details><summary>Source</summary>
 
-`packages/cli/src/json-file.ts:41-52` and the `runSpec` call in `packages/cli/src/cli-main.ts:903-905`.
+`packages/cli/src/json-file.ts:41-52` and the `runSpec` call in `packages/cli/src/cli-main.ts:925-927`.
 
 </details>
 
@@ -343,7 +343,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:5989-5991`, `packages/cli/src/cli-main.ts:10215-10216`, `packages/cli/src/worker-exit-code.ts:63-72`.
+`packages/cli/src/cli-main.ts:5989-5991`, `packages/cli/src/cli-main.ts:10216-10217`, `packages/cli/src/worker-exit-code.ts:63-72`.
 
 </details>
 

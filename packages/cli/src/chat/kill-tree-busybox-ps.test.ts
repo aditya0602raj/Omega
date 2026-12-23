@@ -27,7 +27,13 @@ function onAlpine(body: string): { readonly out: unknown; readonly stderr: strin
     const module = JSON.stringify(fileURLToPath(new URL("./kill-tree.ts", import.meta.url)));
     const child = spawnSync(
       process.execPath,
-      ["--import", "tsx", "--input-type=module", "-e", `const killTree = await import(${module}); ${body}`],
+      [
+        "--import",
+        "tsx",
+        "--input-type=module",
+        "-e",
+        `const killTree = await import(${module}); ${body}`,
+      ],
       {
         encoding: "utf8",
         env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` },
