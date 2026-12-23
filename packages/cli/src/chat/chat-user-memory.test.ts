@@ -1159,15 +1159,27 @@ describe("omega chat with several users in one project", () => {
 
   // A row stores a home folder as `~`, whosever it is. The folders need not be there: a row only names them.
   it.each([
-    ["the project is in the user's own home", "/home/dana", "/home/dana/work/app", "~/work/app", 1],
-    ["the own home is below another folder", "/data/home/dana", "/data/home/dana/app", "/data~/app", 1],
-    ["the own home has a blank in its name", "/Users/dana lee", "/Users/dana lee/app", "~ lee/app", 1],
-    ["the project is in another home", "/home/lee", "/home/dana/work/app", "~/work/app", 0],
-    ["the other home only starts like the own", "/home/dan", "/home/dana/work/app", "~/work/app", 0],
+    ["the project is in the user's own home", "/home/user", "/home/user/work/app", "~/work/app", 1],
+    [
+      "the own home is below another folder",
+      "/data/home/user",
+      "/data/home/user/app",
+      "/data~/app",
+      1,
+    ],
+    [
+      "the own home has a blank in its name",
+      "/Users/user lee",
+      "/Users/user lee/app",
+      "~ lee/app",
+      1,
+    ],
+    ["the project is in another home", "/home/alice", "/home/user/work/app", "~/work/app", 0],
+    ["the other home only starts like the own", "/home/u", "/home/user/work/app", "~/work/app", 0],
     [
       "a folder in the own home looks like a key",
-      "/home/dana",
-      `/home/dana/${["sk", "dana1234567890abcdef"].join("-")}`,
+      "/home/user",
+      `/home/user/${["sk", "user1234567890abcdef"].join("-")}`,
       "~/[redacted-key]",
       0,
     ],
@@ -1187,7 +1199,7 @@ describe("omega chat with several users in one project", () => {
 
   it("/delete knows the own home folder also when HOME is a symbolic link to it", () => {
     const at = place(),
-      real = path.join(realpathSync(at.workspace), "home", "dana"),
+      real = path.join(realpathSync(at.workspace), "home", "user"),
       link = path.join(at.env.HOME!, "link"),
       file = path.join(at.env.HOME!, "rows.jsonl"),
       workspaceRoot = path.join(real, "app");
@@ -1197,7 +1209,12 @@ describe("omega chat with several users in one project", () => {
     expect(workspace).toMatch(/~\/app$/u);
     writeFileSync(file, `${JSON.stringify({ sessionId: "main", workspace })}\n`);
     expect(
-      eraseSessionTrajectories(["main"], { file, workspaceRoot, userId: undefined, env: { ...at.env, HOME: link } }),
+      eraseSessionTrajectories(["main"], {
+        file,
+        workspaceRoot,
+        userId: undefined,
+        env: { ...at.env, HOME: link },
+      }),
     ).toEqual({ erased: 1, unclear: 0 });
   });
 
