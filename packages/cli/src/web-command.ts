@@ -41,7 +41,7 @@ import { formatVerificationCaveat } from "./chat/interactive-verification.js";
 import { chatCompletionFileCheck } from "./chat/completion-contract-surface.js";
 import { attestWebChatSurface } from "./web-surface-attestation.js";
 import { directoryTrustAutoApprovalGate } from "./chat/directory-trust.js"; import { omegaToolCallEnv } from "./chat/tool-call-ancestry.js";
-import { createWebApprovalHandler, webApprovalPosture, webReducedTrustApprovalRequirement, webReducedTrustNotice } from "./web-approval-gate.js";
+import { createWebApprovalHandler, webApprovalPosture, webReducedTrustApprovalRequirement, webReducedTrustNotice, webUnconfinedShellNotice } from "./web-approval-gate.js";
 import { inspectBeforeApproval } from "./chat/approval-gate.js";
 import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgentFromSpec } from "./web-agent-spec.js";
 import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
@@ -431,7 +431,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   // The default chat agent declares no tools, so this remains inert for plain chat.
   const workspaceRoot = options.workspace ?? process.cwd();
   const webFetchAllowCidrs = options.webFetchAllowCidrs ?? loadChatConfig(workspaceRoot, options.env ?? process.env).webFetch?.allowCidrs;
-  process.stderr.write(webReducedTrustNotice(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }), workspaceRoot)); // ruling 92
+  process.stderr.write(webReducedTrustNotice(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }), workspaceRoot) + webUnconfinedShellNotice(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }), () => webShellUnconfined(workspaceRoot, options))); // ruling 92
   // A TOOLKIT IS NOT A TERMINAL FEATURE EITHER. Discovery used to attach `web_search` only when a Brave key was present,
   // so on a box without one (the default) the GUI had NO web search of any kind while the terminal always had a
   // keyless one, because the keyless fallback lived privately inside `chat/tool-runtime.ts`.
@@ -482,7 +482,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
         workspaceRoot,
         env: options.env ?? process.env
       }),
-      workspaceRoot,
+      workspaceRoot, shellUnconfined: () => webShellUnconfined(workspaceRoot, options),
       env: options.env ?? process.env,
       // The same sandbox the tool call will run in answers first: refusals are final, and what its
       // shell-line guard cannot check in advance is denied (this surface cannot ask).
@@ -623,7 +623,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
       return;
     }
     if (req.method === "GET" && url.pathname === "/api/posture") {
-      handlePosture(model, webApprovalPosture(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env })), res);
+      handlePosture(model, webApprovalPosture(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }), webShellUnconfined(workspaceRoot, options)), res);
       return;
     }
     if (req.method === "GET" && url.pathname === "/api/surface-parity") {
@@ -2032,7 +2032,17 @@ function webForbiddenPaths(): string[] {
   return [...WEB_FORBIDDEN_PATHS, ...(home === "" ? [] : CHAT_HOME_SECRET_DIRS.map((entry) => path.join(home, entry)))];
 }
 
+/**
+ * Whether commands here would run without isolation although nobody asked for that: chat's own rule, except that
+ * `--confine-shell off` (or `OMEGA_SHELL_CONFINEMENT=off`) is the operator's choice, and low-risk commands then run.
+ */
+function webShellUnconfined(workspaceRoot: string, options: CreateWebChatServerOptions): boolean {
+  const mode = webShellConfinement(options);
+  return mode !== "off" && chatShellUnconfined(webSandbox(workspaceRoot, mode));
+}
+
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { chatShellUnconfined } from "./chat/shell-confinement-posture.js";
 import { maskCaughtErrorText, maskEchoedSpan } from "./environment-variable-name.js";
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
