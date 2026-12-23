@@ -67,6 +67,7 @@ import {
   type ChatCompletionListPathEntries,
   type ChatCompletionPathEntry
 } from "../../input-completion.js";
+import { MENTION_LIST_PAGE } from "../../mention-folder.js";
 import type { ChatInputCostPreview } from "../../input-cost-preview.js"; import { formatInputCostPreview } from "../../input-cost-text.js";
 import {
   collapsePaste,
@@ -2747,4 +2748,3 @@ function mergePathEntries(
   const known = new Set(first.map((entry) => entry.name));
   return [...first, ...found.filter((entry) => !known.has(entry.name))];
 }
-import { MENTION_LIST_PAGE } from "../../mention-folder.js";
