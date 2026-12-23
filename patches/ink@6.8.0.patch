@@ -348,7 +348,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..d97e0f09c6eca2f725f42aa4030f63f7
          // This variable is used only in debug mode to store full static output
          // so that it's rerendered every time, not just new static parts, like in non-debug mode
          this.fullStaticOutput = '';
-@@ -202,17 +221,86 @@ export default class Ink {
+@@ -202,17 +221,87 @@ export default class Ink {
          return size?.columns ?? 80;
      };
      resized = () => {
@@ -408,7 +408,8 @@ index 30019a073d38ed05dca08f6221af187c429a536b..d97e0f09c6eca2f725f42aa4030f63f7
 +        const frame = this.lastOutputToRender.split('\n').map((line) => stringWidth(line));
 +        // The cursor is in the message box when the app placed it there, else on the empty row below the frame. What to
 +        // erase is counted from it, in rows of the resized screen.
-+        const cursor = this.log.cursor?.() ?? { x: 0, y: frame.length - 1 };
++        const { x, y } = this.log.cursor?.() ?? { x: 0, y: frame.length };
++        const cursor = { x, y: Math.min(y, frame.length - 1) };
 +        // A terminal that gets shorter drops the rows below its cursor before it pushes rows off the top.
 +        const rowsBelow = frame.length - 1 - cursor.y - Math.max(0, Math.min(previousRows - rows, frame.length - 1 - cursor.y));
 +        const countRows = (list) => list.reduce((sum, width) => sum + rowsOf(width), 0);
@@ -444,7 +445,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..d97e0f09c6eca2f725f42aa4030f63f7
      resolveExitPromise = () => { };
      rejectExitPromise = () => { };
      unsubscribeExit = () => { };
-@@ -239,12 +327,13 @@ export default class Ink {
+@@ -239,12 +328,13 @@ export default class Ink {
      };
      calculateLayout = () => {
          const terminalWidth = this.getTerminalWidth();
@@ -459,7 +460,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..d97e0f09c6eca2f725f42aa4030f63f7
              return;
          }
          const startTime = performance.now();
-@@ -314,17 +403,32 @@ export default class Ink {
+@@ -314,17 +404,32 @@ export default class Ink {
          }
          if (hasStaticOutput) {
              this.fullStaticOutput += staticOutput;
@@ -493,7 +494,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..d97e0f09c6eca2f725f42aa4030f63f7
              this.lastOutput = output;
              this.lastOutputToRender = outputToRender;
              this.lastOutputHeight = outputHeight;
-@@ -355,9 +459,85 @@ export default class Ink {
+@@ -355,9 +460,85 @@ export default class Ink {
          this.lastOutputToRender = outputToRender;
          this.lastOutputHeight = outputHeight;
      };
@@ -580,7 +581,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..d97e0f09c6eca2f725f42aa4030f63f7
          if (this.options.concurrent) {
              // Concurrent mode: use updateContainer (async scheduling)
              reconciler.updateContainer(tree, this.container, null, noop);
-@@ -372,6 +552,15 @@ export default class Ink {
+@@ -372,6 +553,15 @@ export default class Ink {
          if (this.isUnmounted) {
              return;
          }
@@ -596,7 +597,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..d97e0f09c6eca2f725f42aa4030f63f7
          if (this.options.debug) {
              this.options.stdout.write(data + this.fullStaticOutput + this.lastOutput);
              return;
-@@ -385,6 +574,7 @@ export default class Ink {
+@@ -385,6 +575,7 @@ export default class Ink {
              this.options.stdout.write(bsu);
          }
          this.log.clear();
@@ -604,7 +605,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..d97e0f09c6eca2f725f42aa4030f63f7
          this.options.stdout.write(data);
          this.restoreLastOutput();
          if (sync) {
-@@ -404,11 +594,22 @@ export default class Ink {
+@@ -404,11 +595,22 @@ export default class Ink {
              this.options.stderr.write(data);
              return;
          }
@@ -627,7 +628,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..d97e0f09c6eca2f725f42aa4030f63f7
          this.options.stderr.write(data);
          this.restoreLastOutput();
          if (sync) {
-@@ -456,6 +657,7 @@ export default class Ink {
+@@ -456,6 +658,7 @@ export default class Ink {
          // that could re-enter exit() via synchronous write callbacks.
          this.isUnmounted = true;
          this.unsubscribeExit();
@@ -635,7 +636,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..d97e0f09c6eca2f725f42aa4030f63f7
          if (typeof this.restoreConsole === 'function') {
              this.restoreConsole();
          }
-@@ -544,6 +746,9 @@ export default class Ink {
+@@ -544,6 +747,9 @@ export default class Ink {
      }
      clear() {
          if (!isInCi && !this.options.debug) {

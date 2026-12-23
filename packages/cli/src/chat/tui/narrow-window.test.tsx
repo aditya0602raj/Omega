@@ -295,6 +295,27 @@ it("takes no answer with it when the cursor was asked for below the frame", asyn
   expect(await settled(stdout)).toEqual([...ABOVE, "the next frame"]);
 });
 
+it("takes no answer with it when the window is resized while the cursor is asked for below the frame", async () => {
+  runsIn("cursor on its text");
+  const stdout = new ResizableStdout(110, "cursor on its text");
+  const stream = stdout as unknown as NodeJS.WriteStream;
+  const instance = inkRender(<CursorBelow />, {
+    stdout: stream,
+    stderr: stream,
+    patchConsole: false,
+  });
+  cleanups.push(() => {
+    instance.unmount();
+    instance.cleanup();
+  });
+  for (const columns of [80, 60]) {
+    await settled(stdout);
+    await stdout.resizeWindow(columns);
+    stdout.tellProgram();
+  }
+  expect(await settled(stdout)).toEqual([...ABOVE, "two rows", "and no more"]);
+});
+
 it("erases down from the second column, because tmux copies a window erased from its corner", async () => {
   const { stdout } = await mountFrame(110, true, "cursor on its text");
   stdout.output = "";
