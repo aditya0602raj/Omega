@@ -614,7 +614,6 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
-maskSecretsWith(redactSecretsInText);
 const EMPTY_LIVE_LAYOUT_SNAPSHOT = { streaming: "", thinking: undefined, statusLabel: undefined } as const;
 export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, composerDraftStore, fromTerminal = false, modelListEnv, keysWereTaken = false, initialSubmits, firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
@@ -7041,6 +7040,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 // Kept below the component so the unrelated model-picker hunk keeps its citation lines.
 import { formatUserMessageSanitizationNotice, isMcpCredentialAdmissionError, redactSecretsInText, sanitizeUserMessageText } from "@omega/core"; import { memoryFileProblem } from "../../memory-file-problem.js";
 import { assertHeldSecretAdmission } from "../../connect/known-secret-values.js";
+
+maskSecretsWith(redactSecretsInText);
 
 function mcpCommandFailureText(error: unknown, code: string, action: string): string {
   if (isMcpCredentialAdmissionError(error)) {
