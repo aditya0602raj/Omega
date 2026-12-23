@@ -52339,6 +52339,12 @@ export interface ModelResponseFormat {
 export function modelResponseRejectedToolCall(response: ModelResponse): boolean;
 
 // @public
+export function modelResponseServiceTier(response: {
+    readonly raw?: unknown;
+    readonly metadata?: unknown;
+}): string | undefined;
+
+// @public
 export function modelRetryDelayMs(attempt: number, baseDelayMs: number, maxDelayMs: number): number;
 
 // @public
