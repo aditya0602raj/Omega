@@ -64,6 +64,8 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "turn-retry.ts",
   // Non-animation: when a card or menu was first drawn. It must run with motion off, or the card never takes a key.
   "use-shown-at.ts",
+  // Non-animation: looks for a sign-in finished in another window while the start screen is open, also with motion off.
+  "use-found-logins.ts",
   // Non-animation: a digit or Enter in the login menu acts when nothing follows it (TYPING_PAUSE_MS), also with motion off.
   "components/AuthOverlay.tsx",
   "components/ActivityLane.tsx",

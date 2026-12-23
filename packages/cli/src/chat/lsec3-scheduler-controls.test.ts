@@ -183,6 +183,7 @@ it("Ink refuses a scheduled shell line and sends queued exit text as a model pro
       controller,
       initialStatus: status,
       detectReusableLogins: () => [],
+  detectReusableLoginEntries: () => [],
       columns: 100,
     }),
   );
