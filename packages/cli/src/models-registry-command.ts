@@ -77,6 +77,7 @@ import {
   readImportSource,
   type ImportFormat,
 } from "./connect/model-registry-import.js";
+import { registryFileProblem } from "./connect/model-registry-problem.js";
 import {
   overlayProviderInactiveReason,
   overlayProviderRefusal,
@@ -405,6 +406,8 @@ function resolveProviderFor(
       );
     }
     if (!knownProviderIds(registry, env).has(provider)) {
+      const problem = registryFileProblem(registry, provider);
+      if (problem !== undefined) throw new UsageError(problem);
       throw new UsageError(
         `Unknown provider "${provider}". Built-in: ${CONNECT_VENDORS.join(", ")}; or add one: omega providers add --openai-compatible <base-url> --id ${provider}`,
       );
