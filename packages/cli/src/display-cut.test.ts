@@ -2416,7 +2416,45 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // telemetry/crash-frames.ts:369: bounds a line before it is tested; only the number of frames comes out.
 ["telemetry/crash-frames.ts", "const others = lines.filter((line) => regExpTest(FRAME_LINE, line.slice(0, MAX_LINE_CHARS)));", "not-display", 1, ["BC-468"]],
 // telemetry/value-kinds.ts:57: bounds a list of allowed values; slices an array to whole items; no text is cut.
-["telemetry/value-kinds.ts", ".slice(0, kind.max);", "not-display", 1, ["BC-469"]]
+["telemetry/value-kinds.ts", ".slice(0, kind.max);", "not-display", 1, ["BC-469"]],
+// framework-command.ts:144: keeps the first word of the arguments; slices an array to whole items; no text is cut.
+["framework-command.ts", "const manifestPath = await frameworkManifestPath(positional(args).slice(0, 1), \"commands\");", "not-display", 1, ["BC-470"]],
+// framework-command.ts:160: keeps the first word of the arguments; slices an array to whole items; no text is cut.
+["framework-command.ts", "const manifestPath = await frameworkManifestPath(positional(args).slice(0, 1), \"status\");", "not-display", 1, ["BC-471"]],
+// import/mcp-normalize.ts:284: names the first eight servers and counts the others; slices an array to whole items; no text is cut.
+["import/mcp-normalize.ts", "const list = (items: readonly string[]): string => items.length > 8 ? `${items.slice(0, 8).join(\", \")} and ${items.length - 8} more` : items.join(\", \");", "not-display", 1, ["BC-472"]],
+// import/read-helpers.ts:35: puts a space in place of a comma before JSON is read; both sides of it stay.
+["import/read-helpers.ts", "if ((c === \"}\" || c === \"]\") && comma >= 0) text = `${text.slice(0, comma)} ${text.slice(comma + 1)}`;", "not-display", 1, ["BC-473"]],
+// import/read-helpers.ts:51: counts the lines in front of a place; only numbers come out.
+["import/read-helpers.ts", "const before = text.slice(0, at).split(\"\\n\");", "not-display", 1, ["BC-474"]],
+// import/settings-secrets.ts:122: reads the option name in front of `=`; the name is whole, and the value after it is replaced.
+["import/settings-secrets.ts", "const flag = /^--?[\\w.-]+=/.exec(arg.slice(0, 100))?.[0];", "not-display", 1, ["BC-475"]],
+// import/settings-secrets.ts:123: tests an option name without its `=`; the value after it is replaced.
+["import/settings-secrets.ts", "return `${flag !== undefined && !carriesKey(\"\", flag.slice(0, -1)) ? flag : \"\"}${REDACTED_VALUE}`;", "not-display", 1, ["BC-476"]],
+// import/settings-secrets.ts:135: bounds an address before it is read; only its scheme, host and port come out.
+["import/settings-secrets.ts", "if (url.length > LONGEST_TEXT) url = url.slice(0, LONGEST_TEXT);", "not-display", 1, ["BC-477"]],
+// init-command-model.ts:59: puts a colon in place of a slash; both sides of it stay.
+["init-command-model.ts", "const spelled = slash > 0 ? `${model.slice(0, slash)}:${model.slice(slash + 1)}` : family === undefined ? undefined : `${family}:${model}`;", "not-display", 1, ["BC-478"]],
+// init-wording.ts:491: names the first files and counts the others; slices an array to whole items; no text is cut.
+["init-wording.ts", "const shown = names.length <= INIT_OVERWRITE_NAMES ? names.join(\", \") : `${names.slice(0, INIT_OVERWRITE_NAMES - 1).join(\", \")} and ${String(names.length - INIT_OVERWRITE_NAMES + 1)} more`;", "not-display", 1, ["BC-479"]],
+// json-file.ts:45: counts the lines in front of a place, and looks at one character for the advice; none of the text comes out.
+["json-file.ts", "const before = text.slice(0, at);", "not-display", 1, ["BC-480"]],
+// mcp-command.ts:1572: splits `Name: value`; both sides of it stay.
+["mcp-command.ts", "if (colon > 0 && (eq === -1 || colon < eq)) return { key: text.slice(0, colon).trim(), value: text.slice(colon + 1).trim() };", "not-display", 1, ["BC-481"]],
+// mcp-command.ts:1573: splits `KEY=VALUE`; both sides of it stay.
+["mcp-command.ts", "return eq > 0 ? { key: text.slice(0, eq), value: text.slice(eq + 1) } : undefined;", "not-display", 1, ["BC-482"]],
+// migrate/chat-takeover.ts:85: puts a block into an instruction file in place of its earlier form; the text goes to the file.
+["migrate/chat-takeover.ts", "to < 0 ? `${next}\\n${body}\\n` : `${next.slice(0, from)}${body}${next.slice(to + end.length)}`;", "not-display", 1, ["BC-483"]],
+// migrate/chat-takeover.ts:99: names the first twelve servers and counts the others; slices an array to whole items; no text is cut.
+["migrate/chat-takeover.ts", "? `${names.slice(0, 12).join(\", \")} and ${names.length - 12} more`", "not-display", 1, ["BC-484"]],
+// migrate/chat-takeover.ts:221: takes a block out of an instruction file; the text goes to the file.
+["migrate/chat-takeover.ts", "next = next.slice(0, from).replace(/\\n$/, \"\") + next.slice(to + end.length).replace(/^\\n/, \"\");", "not-display", 1, ["BC-485"]],
+// migrate/chat-takeover.ts:268: keeps the servers that were added; slices an array to whole items; no text is cut.
+["migrate/chat-takeover.ts", "const landed = fresh.slice(0, added.length);", "not-display", 1, ["BC-486"]],
+// model-provider-failure.ts:206: reads the provider in `provider:model`; it is compared with the known names and is whole.
+["model-provider-failure.ts", "const prefix = colon > 0 ? id.slice(0, colon) : undefined;", "not-display", 1, ["BC-487"]],
+// welcome.ts:42: bounds the first word of a saved model name, which is no secret; it is read as terminal text first.
+["welcome.ts", ".slice(0, 80);", "internal-ncr", 1, ["BC-488"]]
 ];
 /** Census sites bound to the helpers, with the helper calls each file holds (cutForDisplay/cutShaped/maskCutText/maskCapturedCut/maskForDisplay/displayText). */
 const HELPER_CALLS: Readonly<Record<string, number>> = {"deploy-agents-output.ts": 1, "bench-repair-artifacts-command.ts": 2, "update/checkout-rollback.ts": 1, "account-command.ts": 2, "bench-readiness-command.ts": 2, "capability-packs-command.ts": 2, "chat-command/run-turn.ts": 1, "chat-plan.ts": 1, "cli-main.ts": 3, "code-worker-case-file-read-model.ts": 1, "code-worker-chat-run-receipt.ts": 1, "code-worker-continuity-next-commands.ts": 1, "code-worker-delegated-session-persistence.ts": 1, "code-worker-interactive-session.ts": 1, "code-worker-mailbox-bridge.ts": 1, "code-worker-patch-capture-persistence.ts": 1, "code-worker-proof-learning-feedback.ts": 1, "code-worker-repl-command.ts": 1, "code-worker-supervisor-answer-response.ts": 1, "code-worker-tool-results.ts": 1, "hub/hub-command.ts": 1, "hub/registry/blocklist.ts": 2, "hub/registry/login.ts": 1, "hub/registry/outdated.ts": 3, "hub/registry/publish.ts": 2, "hub/registry/read.ts": 3, "hub/registry/resolve.ts": 1, "hub/registry/submissions.ts": 2, "plugin-command.ts": 3, "society-run-command.ts": 2, "society/elastic-turn.ts": 3, "society/execution-verifier.ts": 1, "society/fold-tree.ts": 6, "society/society-turn.ts": 3, "web-command.ts": 3, "web-turn-failure.ts": 1,

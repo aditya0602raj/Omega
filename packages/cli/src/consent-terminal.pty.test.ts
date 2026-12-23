@@ -135,8 +135,7 @@ describe("a server's address, in a window of any width", () => {
           contributes: { mcpServers: [{ name: "far", transport: "http", url }] },
         }),
       );
-      // The question before an install names the whole address; the lists leave out what may hold a key.
-      const listed = "http://127.0.0.1:9/[redacted]";
+      const listed = "http://127.0.0.1:9/sse?wwwwwwwww=[hidden]";
       for (const [args, until, address] of [
         [["mcp", "list", "--scope", "project"], "never auto-load", listed],
         [["mcp", "test", "far", "--scope", "project"], "retry:", listed],
