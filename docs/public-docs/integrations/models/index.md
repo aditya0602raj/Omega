@@ -578,7 +578,7 @@ OpenAI charges by the call's service tier and prompt length, and Anthropic by it
 
 <details><summary>Source</summary>
 
-The rate of one OpenAI or Claude call, by its tier, speed and prompt length: `packages/core/src/model-list-prices.ts:329-403`. The chat applies it to each call of a turn: `packages/cli/src/chat/turn-cost.ts:232-296`.
+The rate of one OpenAI or Claude call, by its tier, speed and prompt length: `packages/core/src/model-list-prices.ts:331-418`. The chat applies it to each call of a turn: `packages/cli/src/chat/turn-cost.ts:232-296`.
 
 </details>
 
