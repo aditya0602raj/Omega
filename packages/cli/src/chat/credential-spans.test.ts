@@ -207,6 +207,37 @@ describe("credential values in a command", () => {
     );
   });
 
+  it.each([
+    "echo Bearer\nrm -rf ./build-out",
+    "grep -i bearer\r\n./evil.sh",
+    "grep -r bearer /etc/passwd",
+    "docker login --password-stdin registry.example.test -u bob",
+    "psql --password -c 'drop table x'",
+    "tool --token --quiet; echo next",
+    "npm publish --no-token build",
+  ])("shows a text without a credential value as it is written: %s", (command) => {
+    expect(redactApprovalVisibleText(command)).toBe(command);
+    expect(onCard(command)).toContain(command.split(/\r?\n/u).at(-1));
+  });
+
+  it("hides the value after bearer on the same line, and keeps the word and the blanks", () => {
+    expect(redactApprovalVisibleText(`curl -H "X-Auth: bearer  ${VALUE}" h; ${REST}`)).toBe(
+      `curl -H "X-Auth: bearer  [redacted]" h; ${REST}`,
+    );
+    expect(redactApprovalVisibleText(`Bearer ${VALUE}\n${REST}`)).toBe(
+      `Bearer [redacted]\n${REST}`,
+    );
+  });
+
+  it.each(["-Zq7rTnWv3kLp", `"-c${VALUE}"`])(
+    "hides a value that starts with a dash: %s",
+    (value) => {
+      expect(redactApprovalVisibleText(`tool --token ${value}; ${REST}`)).toBe(
+        `tool --token [redacted]; ${REST}`,
+      );
+    },
+  );
+
   it("leaves text without a credential value as it is", () => {
     for (const text of [
       "key = os.getenv('API_KEY'); print(1)",
