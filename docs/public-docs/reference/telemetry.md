@@ -51,7 +51,7 @@ Any of the following immediately disables telemetry with zero outbound network r
 | `OMEGA_TELEMETRY` | enabled | Set to `0`, `false`, `off`, `no`, or `disabled` to turn telemetry off. |
 | `DO_NOT_TRACK` | unset | Set to `1` to turn telemetry off across all surfaces. |
 | `OMEGA_POSTHOG_KEY` | Omega's project | Public PostHog project ingest key. Set it to send to your own project instead. With no key, telemetry is a safe no-op with zero network traffic. |
-| `OMEGA_POSTHOG_HOST` | `https://us.i.posthog.com` | PostHog ingest base URL (override for EU cloud or self-hosted PostHog). |
+| `OMEGA_POSTHOG_HOST` | `https://us.i.posthog.com` | PostHog ingest base URL (override for EU cloud or self-hosted PostHog). It must be a full `http://` or `https://` address without a user name or password. With any other value telemetry is off: nothing goes to the default host instead. |
 | `OMEGA_HOME` | `~/.omega` | Directory storing `telemetry.json`. |
 
 ## Local Studio & Agent Server API

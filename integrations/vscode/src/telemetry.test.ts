@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -200,6 +201,49 @@ describe("VS Code extension telemetry & crash scrubbing", () => {
     } finally {
       await sink.close();
     }
+  });
+
+  it("a host that was set but cannot be used sends nothing, not even to the default host", async () => {
+    const withLogin = ["https://", "someone", ":", "word", "@", "posthog.corp.example"].join("");
+    const GOOD = "https://posthog.corp.example";
+    const cases: ReadonlyArray<readonly [boolean, string]> = [
+      [true, GOOD],
+      [false, "posthog.corp.example"],
+      [false, "posthog.corp.example:8000"],
+      [false, "ftp://posthog.corp.example"],
+      [false, withLogin]
+    ];
+    for (const [on, host] of cases) {
+      for (const options of [{ host }, { env: { OMEGA_POSTHOG_HOST: host } }]) {
+        const dir = mkdtempSync(path.join(tmpdir(), "omega-vs-host-"));
+        dirs.push(dir);
+        const sentTo: string[] = [];
+        const telemetry = createVsCodeTelemetryClient({
+          vscode: createMockVsCode().vscode,
+          configDir: dir,
+          env: {},
+          apiKey: FIXTURE_KEY,
+          allowInTest: true,
+          fetch: async (url) => {
+            sentTo.push(String(url));
+            return { ok: true, status: 200 };
+          },
+          ...options
+        });
+        expect(telemetry.capture("vscode_activated", { acp_mode: "default" }), host).toBe(on);
+        await telemetry.shutdown(500);
+        expect(sentTo, host).toEqual(on ? [`${GOOD}/batch/`] : []);
+        if (!on) expect(readdirSync(dir), host).toEqual([]);
+      }
+    }
+  });
+
+  it.runIf(process.platform !== "win32")("a pipe in place of a settings file counts as off", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-vs-pipe-"));
+    dirs.push(dir);
+    execFileSync("mkfifo", [path.join(dir, "config.json")]);
+    const telemetry = createVsCodeTelemetryClient({ vscode: createMockVsCode().vscode, configDir: dir, env: {}, apiKey: FIXTURE_KEY, allowInTest: true });
+    expect(telemetry.isEnabled()).toBe(false);
   });
 
   it("ZERO-NETWORK-REQUEST PROOF: sends 0 HTTP requests when vscode.env.isTelemetryEnabled=false, omega.telemetry.enabled=false, OMEGA_TELEMETRY=0, DO_NOT_TRACK=1, or telemetry.json=false", async () => {

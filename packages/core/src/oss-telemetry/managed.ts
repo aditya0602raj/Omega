@@ -4,6 +4,7 @@ import path from "node:path";
 /** What the managed settings of an organization say about telemetry. */
 export interface ManagedTelemetry {
   readonly off: boolean;
+  /** The host as it was set, usable or not. Empty when the setting holds no text. */
   readonly host?: string;
 }
 
@@ -59,7 +60,7 @@ function readOne(file: string, mustBeRootOwned: boolean): ManagedTelemetry | und
     const host = own(telemetry, "posthogHost");
     return {
       off: enabled !== undefined && enabled !== true,
-      ...(typeof host === "string" && host.trim().length > 0 ? { host: host.trim() } : {}),
+      ...(host === undefined ? {} : { host: typeof host === "string" ? host.trim() : "" }),
     };
   } catch (error) {
     const code = own(error, "code");

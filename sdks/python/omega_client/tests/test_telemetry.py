@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import http.server
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -183,6 +184,65 @@ class TestPythonTelemetry(unittest.TestCase):
                         self.assertEqual(sorted(item.name for item in home.iterdir()), before, case)
         finally:
             sink.close()
+
+    def test_a_host_that_cannot_be_used_sends_nothing(self) -> None:
+        """Events never go to the default host in place of one that was set."""
+        with_login = "".join(["https://", "someone", ":", "word", "@", "posthog.corp.example"])
+        good = "https://posthog.corp.example"
+        cases = [
+            (True, good),
+            (True, None),
+            (True, " "),
+            (False, "posthog.corp.example"),
+            (False, "posthog.corp.example:8000"),
+            (False, "ftp://posthog.corp.example"),
+            (False, "http://posthog.corp.example:port"),
+            (False, "http://[posthog"),
+            (False, with_login),
+        ]
+        for expected, host in cases:
+            for named in ("option", "environment"):
+                with tempfile.TemporaryDirectory(prefix="omega-py-host-") as tmp:
+                    env = {"OMEGA_POSTHOG_HOST": host} if named == "environment" and host is not None else {}
+                    with mock.patch.object(_telemetry.Path, "cwd", return_value=Path(tmp)):
+                        status = _telemetry.read_telemetry_status(
+                            env=env,
+                            config_dir=tmp,
+                            api_key=FIXTURE_KEY,
+                            host=host if named == "option" else None,
+                            allow_in_test=True,
+                        )
+                        self.assertEqual(status["enabled"], expected, (named, host))
+                        if expected:
+                            self.assertEqual(status["host"], good if host == good else _telemetry.DEFAULT_POSTHOG_HOST)
+                            continue
+                        self.assertEqual(status["source"], "host", (named, host))
+                        client = _telemetry.PythonTelemetryClient(
+                            env=env,
+                            config_dir=tmp,
+                            api_key=FIXTURE_KEY,
+                            host=host if named == "option" else None,
+                            allow_in_test=True,
+                        )
+                        with mock.patch.object(_telemetry.urllib.request, "urlopen") as urlopen:
+                            self.assertFalse(client.capture("sdk_initialized", {"sdk_client": "sync"}), (named, host))
+                            client.shutdown(0.5)
+                        urlopen.assert_not_called()
+                    self.assertEqual(os.listdir(tmp), [], (named, host))
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "needs named pipes")
+    def test_a_pipe_in_place_of_a_settings_file_counts_as_off(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="omega-py-pipe-") as tmp:
+            (Path(tmp) / ".omega").mkdir()
+            os.mkfifo(Path(tmp) / ".omega" / "chat.config.json")
+            with mock.patch.object(_telemetry.Path, "cwd", return_value=Path(tmp)):
+                status = _telemetry.read_telemetry_status(
+                    env={},
+                    config_dir=str(Path(tmp) / "home"),
+                    api_key=FIXTURE_KEY,
+                    allow_in_test=True,
+                )
+            self.assertEqual((status["enabled"], status["source"]), (False, "config"))
 
     def test_strict_allowlist_and_forced_crash_scrubbing(self) -> None:
         forbidden = {

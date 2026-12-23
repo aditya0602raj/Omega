@@ -22,6 +22,7 @@ import os
 import platform
 import queue
 import re
+import stat
 import sys
 import tempfile
 import threading
@@ -226,17 +227,21 @@ def resolve_config_dir(env: Mapping[str, str], config_dir: Optional[str] = None)
     return Path.home() / ".omega"
 
 
-def normalize_posthog_host(raw: Optional[str]) -> str:
-    trimmed = (raw or "").strip()
-    if not trimmed:
-        return DEFAULT_POSTHOG_HOST
-    parsed = urllib.parse.urlsplit(trimmed)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        return DEFAULT_POSTHOG_HOST
-    if parsed.username or parsed.password:
-        return DEFAULT_POSTHOG_HOST
+def _usable_host(raw: str) -> Optional[str]:
+    """A full http(s) address without a user name or password, normalized; None for anything else."""
+    try:
+        parsed = urllib.parse.urlsplit(raw.strip())
+        _ = parsed.port  # raises when the port is not a number
+        if parsed.scheme not in ("http", "https") or not parsed.hostname or "@" in parsed.netloc:
+            return None
+    except ValueError:
+        return None
     path = parsed.path.rstrip("/")
     return f"{parsed.scheme}://{parsed.netloc}{path}"
+
+
+def normalize_posthog_host(raw: Optional[str]) -> str:
+    return _usable_host(raw or "") or DEFAULT_POSTHOG_HOST
 
 
 class _Unreadable(dict[str, Any]):
@@ -245,6 +250,8 @@ class _Unreadable(dict[str, Any]):
 
 def _read_json_file(path: Path) -> Optional[dict[str, Any]]:
     try:
+        if not stat.S_ISREG(path.stat().st_mode):  # reading a pipe could wait for ever
+            return _Unreadable()
         parsed = json.loads(path.read_text(encoding="utf-8"))
         return parsed if isinstance(parsed, dict) else _Unreadable()
     except Exception:
@@ -325,7 +332,8 @@ def read_telemetry_status(
 
     resolved_key = api_key if api_key is not None else _env_or_build(active_env, OMEGA_POSTHOG_KEY_ENV, _BUILD_POSTHOG_KEY)
     key_ok = isinstance(resolved_key, str) and bool(resolved_key.strip()) and not any(ch.isspace() for ch in resolved_key.strip())
-    resolved_host = normalize_posthog_host(host if host is not None else _env_or_build(active_env, OMEGA_POSTHOG_HOST_ENV, _BUILD_POSTHOG_HOST))
+    chosen_host = host if host is not None else _env_or_build(active_env, OMEGA_POSTHOG_HOST_ENV, _BUILD_POSTHOG_HOST)
+    resolved_host = normalize_posthog_host(chosen_host)
 
     omega_tel = (active_env.get(OMEGA_TELEMETRY_ENV) or "").strip().lower()
     if omega_tel in _DISABLED_VALUES:
@@ -349,6 +357,10 @@ def read_telemetry_status(
 
     if stored_flag is False:
         return {"enabled": False, "user_enabled": False, "configured": key_ok, "source": "config", "host": resolved_host}
+
+    # Events never go to the default host in place of one that was set.
+    if chosen_host.strip() and _usable_host(chosen_host) is None:
+        return {"enabled": False, "user_enabled": user_enabled, "configured": key_ok, "source": "host", "host": resolved_host}
 
     return {
         "enabled": True,

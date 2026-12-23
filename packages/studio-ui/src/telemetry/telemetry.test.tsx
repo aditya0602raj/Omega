@@ -191,6 +191,14 @@ describe("Studio UI telemetry, ErrorBoundary, crash scrubber, and opt-out toggle
     expect(envToggle.disabled).toBe(true);
     expect(envToggle.checked).toBe(false);
     expect(host.querySelector('[data-testid="telemetry-override-note"]')?.textContent).toContain("OMEGA_TELEMETRY");
+
+    // So does a host that was set but cannot be used.
+    const hostMock = createMockTransport({ enabled: false, userEnabled: true, configured: true, source: "host" });
+    const hostClient = new StudioUiTelemetryClient({ transport: hostMock.transport, respectDoNotTrack: false });
+    await act(async () => {
+      root!.render(<TelemetryToggle key="host" client={hostClient} />);
+    });
+    expect(host.querySelector('[data-testid="telemetry-override-note"]')?.textContent).toContain("cannot be used");
   });
 
   it("TelemetryToggle says so when telemetry stays off after it was switched on", async () => {

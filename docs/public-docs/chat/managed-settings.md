@@ -65,7 +65,7 @@ Every supported top-level key in `managed-settings.json`:
 | `sandbox.egressAllowlist` | `string[]` | Allowed hostnames, wildcards, or CIDRs when `sandbox.network` is `egress`. |
 | `permissionProfiles` | `Record<string, object>` | Named reusable permission profiles (`mode`, `description`, `sandboxNetwork`, `egressAllowlist`, `tools`) that override user/project profiles of the same name. |
 | `telemetry.enabled` | `boolean` | When `false`, disables CLI/TUI product analytics and crash reporting across the host, even for users who ran `omega telemetry on`. `true` changes nothing: telemetry is on by default, and a user's own off control still wins. |
-| `telemetry.posthogHost` | `string` | Self-hosted PostHog ingestion host override. |
+| `telemetry.posthogHost` | `string` | Self-hosted PostHog ingestion host override. A full `http://` or `https://` address without a user name or password. With any other value nothing is sent, and `omega telemetry status` says so. |
 
 ## Example `managed-settings.json`
 
