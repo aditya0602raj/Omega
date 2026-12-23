@@ -3,7 +3,7 @@ import stringWidth from "string-width";
 import { HardwareCursor } from "./HardwareCursor.js";
 import { busyComposerHint } from "../busy-input-policy.js";
 import { slashQuestionHint } from "../../slash-question-channel.js";
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import type { WithTheme } from "../types.js";
 import {
   carriesPasteMarker,
@@ -532,6 +532,12 @@ export interface ComposerProps extends WithTheme {
   readonly onEscapeConsumed?: () => void;
   /** Return true when plain Ctrl-Z suspended the terminal; otherwise it undoes, as Ctrl-Shift-Z always does. */
   readonly onSuspend?: () => boolean;
+  /**
+   * Holds a function while the composer is on screen. App calls it at the start of each key: Ink runs the two key
+   * handlers in no fixed order, and a message whose Enter still waits for a folder must be gone before a shortcut of
+   * App (Ctrl-G, Ctrl-S) reads the draft.
+   */
+  readonly sendWaitingEnter?: RefObject<((input: string, key: Key) => void) | undefined>;
   /**
    * Asked before each key: does an earlier Esc still owe the draft a clear? App waits out the ⌥⏎
    * window before it clears, and the next key can come before that timer runs. True means App has just
@@ -1093,6 +1099,7 @@ export const Composer = memo(function Composer({
   onQuickHelp,
   onEscapeConsumed,
   onSuspend,
+  sendWaitingEnter,
   settleDueEscape,
   messageDraft,
   attachmentsEnabled = true,
@@ -1554,7 +1561,7 @@ export const Composer = memo(function Composer({
   /** `asTyped`: this Enter sends the draft as it stands, whatever the `@` list has for it. */
   const handleChunk = (input: string, key: InputKey, forcePaste = false, asTyped = false): void => {
     if (earlyEnter.current !== undefined) {
-      const behind = keyBehindEnter(input, key, forcePaste || isPrintable(input));
+      const behind = keyBehindEnter(input, key, forcePaste || isPrintable(input), vimEnabled && liveVim().mode === "insert");
       const enter = behind === "wait" ? undefined : takeEarlyEnter();
       if (behind === "send" && enter !== undefined) { handleChunk(enter.input, enter.key, false, true); }
     }
@@ -2258,6 +2265,16 @@ export const Composer = memo(function Composer({
       else if (step.kind === "erase") { onKey("", ERASE_KEY); }
       else { onKey("\r", RETURN_KEY); }
     }
+  });
+
+  useEffect(() => {
+    if (sendWaitingEnter === undefined) { return; }
+    sendWaitingEnter.current = (input, key) => {
+      if (key.eventType === "release" || decoder.current.isPasting()) { return; }
+      const enter = earlyEnter.current !== undefined && keyBehindEnter(input, key, false) === "send" ? takeEarlyEnter() : undefined;
+      if (enter !== undefined) { handleChunk(enter.input, enter.key, false, true); }
+    };
+    return () => { sendWaitingEnter.current = undefined; };
   });
 
   const cursorGlyph = cursorOn ? CURSOR_GLYPH : " ";
