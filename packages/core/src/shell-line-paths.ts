@@ -28,7 +28,7 @@
  *   line was never checked, so with protected paths set it counts as naming one: the line is refused.
  */
 import { access, constants, lstat, stat } from "node:fs/promises";
-import path from "node:path";
+import path from "node:path"; import { askDisk } from "./disk-paths.js";
 import { ownCopy } from "./own-fields.js";
 import type { ShellField } from "./shell-line-expand.js";
 import type { PatternUse, ShellMention } from "./shell-line-mentions.js";
@@ -84,6 +84,8 @@ const SHELL_STATE_PROGRAMS = new Set(["cd", "pushd", "popd", "builtin", "command
  * followed from every directory before it, so the set can double per hop; past this the guard gives up on the line.
  */
 const MAX_DIRECTORIES = 1_024;
+/** A longer path may be on disk although it cannot be looked up. */
+const LONGEST_NOT_THERE = 2_000;
 /** What a refusal names when the guard gave up: the part of the line it did not check may name any protected path. */
 const UNCHECKED = "unknown, because the line names more paths or directories than can be checked (split it into shorter commands)";
 
@@ -95,6 +97,10 @@ const MAY_CHANGE = "the command names this protected path, which may be read, an
 
 export class ShellPathTracker {
   private readonly cwds = new Set<string>();
+  /** Where those of {@link cwds} are that are not on disk: how deep below which directory ({@link isAnother}). */
+  private readonly notThere = new Set<string>();
+  /** Everything the policy lists, as written and as it really is ({@link isAnother}). */
+  private kept: Promise<string[][]> | undefined;
   /** How many of {@link cwds} are the directory the line starts in, as given and as it really is. */
   private startsIn = 0;
   /** Where the current command's program moves to (`-C DIR`): its operands resolve from there too. */
@@ -179,13 +185,47 @@ export class ShellPathTracker {
     return matches;
   }
 
-  async addCwd(directory: string): Promise<void> {
-    if (this.cwds.has(directory)) return;
+  async addCwd(directory: string, from?: string): Promise<void> {
+    if (this.cwds.has(directory) || (from !== undefined && (await this.isAnother(directory, from)))) return;
     if (this.cwds.size >= MAX_DIRECTORIES) { this.giveUp("more directory changes than the guard follows"); return; }
     if (!this.spend(1)) return;
     this.cwds.add(directory);
     for (const real of await this.realDirectories(directory)) this.cwds.add(real);
     this.startsIn ||= this.cwds.size;
+  }
+
+  /**
+   * Whether `directory`, reached by a `cd` from `from`, is one more of those that count as one: neither is on disk, and one as deep below
+   * the same directory on disk is followed already. A path from either is the same once its `..` lead out, and before that it names nothing
+   * that is there. One that is protected, or may have something protected below it, always counts by itself.
+   */
+  private async isAnother(directory: string, from: string): Promise<boolean> {
+    const { protectedPathOf, protectedTargets, protectedNames, root } = this.policy;
+    if (protectedPathOf === undefined || protectedTargets === undefined || root === undefined || this.policy.directoryOnHost !== undefined || directory.length > LONGEST_NOT_THERE) return false;
+    if ((await this.realPath(from)) !== undefined || (await this.realPath(directory)) !== undefined) return false;
+    let top = directory;
+    let depth = 1;
+    for (; (await this.realPath(path.dirname(top))) === undefined; depth += 1) {
+      if (path.dirname(top) === top) return false;
+      top = path.dirname(top);
+    }
+    const listed = [...protectedTargets.map((entry) => entry.path), ...(protectedNames ?? []).map((name) => path.resolve(root, name))];
+    const kept = await (this.kept ??= Promise.all(listed.map(async (entry) => [entry, await this.throughLinks(entry)])));
+    for (const each of [top, await this.throughLinks(top)]) if (kept.flat().some((entry) => entry === each || entry.startsWith(each + path.sep))) return false;
+    for (const each of [directory, path.join(directory, "x")]) if ((await protectedPathOf(each)) !== undefined) return false;
+    const place = `${depth}:${path.dirname(top)}`;
+    if (this.notThere.has(place)) return true;
+    this.notThere.add(place);
+    return false;
+  }
+
+  /** Where a path is once the links on its way are followed; the part that is not on disk stays as it is. */
+  private async throughLinks(given: string): Promise<string> {
+    for (let at = given; ; at = path.dirname(at)) {
+      const real = await this.realPath(at);
+      if (real !== undefined) return path.join(real, path.relative(at, given));
+      if (path.dirname(at) === at) return given;
+    }
   }
 
   /** Where a directory really is: through the host's links, and through the links a container follows. */
@@ -235,7 +275,7 @@ export class ShellPathTracker {
             if (options.mention === "writes") this.report("unresolvable_path_shape", `the command creates or changes this protected file${options.reopens === true ? ", and may read it back and show it" : ""}`, matched);
             continue;
           }
-          if (pattern && !named.includes(candidate) && !quoted.has(candidate) && !(await lstat(absolute).then(() => true, () => false))) {
+          if (pattern && !named.includes(candidate) && !quoted.has(candidate) && !(await askDisk(absolute, (each) => lstat(each)).then(() => true, () => false))) {
             if (options.excluded !== true) this.report("unresolvable_path_shape", "a quoted pattern under a protected path, which the program it is given may expand");
             continue;
           }
@@ -393,7 +433,7 @@ export class ShellPathTracker {
     const text = target === undefined ? home : target.literal;
     if (text === undefined || cdPathSet) this.cwdUnknown = true;
     if (text === undefined) return;
-    for (const base of [...this.cwds]) for (const directory of await this.physical(fromDirectory(base, text))) await this.addCwd(directory);
+    for (const base of [...this.cwds]) for (const directory of await this.physical(fromDirectory(base, text))) await this.addCwd(directory, base);
     const options = fields.slice(1, i).map((field) => field.literal ?? "");
     if (!first || !plain || name !== "cd" || fields.length !== i + 1 || !options.every((option) => PLAIN_CD_OPTIONS.has(option))) return;
     if (this.policy.directoryOnHost !== undefined) return; // whether a container's cd succeeds is not read from the host
@@ -554,9 +594,12 @@ export function readsGitObjects(words: readonly (string | undefined)[]): boolean
 /** The files a word of such a command names: after a `:`, up to the next one, without pathspec magic (`:/`, `:(top)`). git skips what follows `:!` or `:(exclude)`. */
 function gitPlaces(word: string): string[] {
   if (/^:(?:[!^]|\([^)]*exclude)/.test(word)) return [];
-  const places = word.replace(/^:\([^)]*\)/, ":").split(":").slice(1);
+  const places = withoutWebAddresses(word).replace(/^:\([^)]*\)/, ":").split(":").slice(1);
   return places.map((place) => (word.startsWith(":") ? place.replace(/^\/+/, "") : place)).filter(couldBePath);
 }
+
+/** `text` without the `https://host/path` of its web addresses, which names no file; `file:` and a drive (`C://`) stay. */
+export const withoutWebAddresses = (text: string): string => text.replace(/(?<![\w.\/~+@%-])(?!fileb?:)[a-z][a-z0-9+-]+:\/\/(?!\/)[\w.\/~+@%-]*/giu, " ");
 
 /** No file has a longer path or name. */
 const couldBePath = (text: string): boolean => text.length > 0 && text.length <= 4_096 && !/[^/]{256}/.test(text);
@@ -656,8 +699,8 @@ const PLAIN_CD_OPTIONS = new Set(["-L", "-P", "--"]);
 
 /** Whether `cd` into `directory` succeeds: it is a directory the shell may search. */
 async function enters(directory: string): Promise<boolean> {
-  const isDirectory = await stat(directory).then((info) => info.isDirectory(), () => false);
-  return isDirectory && (await access(directory, constants.X_OK).then(() => true, () => false));
+  const isDirectory = await askDisk(directory, (each) => stat(each)).then((info) => info.isDirectory(), () => false);
+  return isDirectory && (await askDisk(directory, (each) => access(each, constants.X_OK)).then(() => true, () => false));
 }
 
 const SEPARATOR = path.sep === "/" ? "/" : /[\\/]/;

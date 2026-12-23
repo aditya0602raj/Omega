@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FORM_QUIET_MS } from "./form-command.js";
+import { readTuiExitEpilogue } from "./exit-epilogue.js";
 import { ChatApp, IDLE_CTRL_C_EXIT_WINDOW_MS } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
@@ -1898,6 +1899,21 @@ describe("ChatApp — /schedule (Phase V: the wired path App→parser→controll
     expect(lastFrame() ?? "").not.toMatch(/⏰ scheduled/);
   });
 
+  it("`/schedule list` and `/manage` on a schedule file that cannot be read do not end the chat; the first says why", async () => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = {
+      ...base,
+      listScheduledTasks: () => { throw new Error("the scheduled tasks can not be read: EACCES: permission denied"); }
+    } as typeof base;
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/schedule list");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⚠ the scheduled tasks can not be read: EACCES"));
+    expect(lastFrame() ?? "").not.toContain("no scheduled tasks.");
+    await submitSlashLine(stdin, lastFrame, "/manage");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("standing Society role"));
+  });
+
   it("a malformed `/schedule` surfaces the parser error and never creates a task", async () => {
     let created = 0;
     const base = createMockTuiController({ schedule: (fn) => { fn(); } });
@@ -1965,6 +1981,37 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     stdin.write("k"); // cancel the selected (scheduled) row
     await vi.waitFor(() => expect(cancelled).toEqual(["sch_9"]));
     expect(interrupted).toBe(0); // did NOT interrupt the active turn
+  });
+
+  it("'k' on a scheduled row says why when the schedule file cannot be read, and the chat goes on", async () => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = {
+      ...base,
+      listProcesses: () => [{ id: "sch_9", kind: "scheduled" as const, label: "nightly", status: "running" as const }],
+      cancelScheduledTask: () => { throw new Error("the scheduled tasks can not be read: EACCES: permission denied"); }
+    } as typeof base;
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/processes");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("nightly"));
+    stdin.write("k");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⚠ the scheduled tasks can not be read: EACCES"));
+    expect(lastFrame() ?? "").not.toContain("cancelled scheduled");
+  });
+
+  it("the text at the end of the chat does not promise to resume a running background task: ending cancels it", async () => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = {
+      ...base,
+      listProcesses: () => [{ id: "bg-1", kind: "background-task" as const, label: "build the report", status: "running" as const }]
+    } as typeof base;
+    const { lastFrame } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    const text = readTuiExitEpilogue(controller);
+    expect(text).toContain("background lane still running: bg-1");
+    expect(text).toContain("build the report");
+    expect(text).toContain("it cannot be resumed. Start it again in the next session, for example with /background.");
+    expect(text).not.toMatch(/resume-task|resume:|stays saved/u);
   });
 
   it("'k' on a selected background-task row cancels THAT task, not the active turn (R23)", async () => {

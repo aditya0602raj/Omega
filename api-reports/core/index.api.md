@@ -42058,6 +42058,9 @@ export class InMemoryWorkflowStore implements WorkflowStore {
     sweep(): Promise<number>;
 }
 
+// @internal
+export function inModelCallResends<T>(count: number, attempt: () => T): T;
+
 // @public
 export function innovationPressureFrom(signals: ThreatSignals): number;
 

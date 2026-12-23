@@ -288,8 +288,9 @@ test("every slash command these pages name in inline code is a command the chat 
     const named = [...page.matchAll(/`(\/[a-z][a-z0-9_-]*)/g)].map((match) => match[1]!);
     // `/tmp` and `/var/tmp` (background-tasks.md) are folders the confined shell may write, not commands.
     // `/user:<name>` (slash-commands.md) is the prefix of a project command, not a command itself.
+    // `/omega:pr` (slash-commands.md) runs the built-in beside your own command of that name; `/omega` alone is no command.
     const unknown = [...new Set(named)].filter(
-      (name) => !known.has(name) && !name.startsWith("/path") && name !== "/tmp" && name !== "/var" && name !== "/user"
+      (name) => !known.has(name) && !name.startsWith("/path") && name !== "/tmp" && name !== "/var" && name !== "/user" && name !== "/omega"
         && !TYPED_QUERIES.has(name)
     );
     assert.deepEqual(unknown, [], `${file} names commands the chat does not have`);

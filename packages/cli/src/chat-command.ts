@@ -19,7 +19,7 @@ import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecy
 import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine } from "./chat/scheduler.js";
 import { resolvesToSavedWorkflow } from "./chat/saved-workflow-lane.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
-import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js"; import { upgradeChatMemoryFile } from "./user-data-migration.js"; import { answeredMemoryProblem, sayMemoryUnusable } from "./chat/memory-command-problem.js";
+import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js"; import { upgradeChatMemoryFile } from "./user-data-migration.js"; import { answeredMemoryProblem, sayMemoryUnusable } from "./chat/memory-command-problem.js"; import { answeredScheduleProblem } from "./chat/schedule-surface.js";
 import {
   estimateContextTokens,
   estimatePromptOverheadTokens,
@@ -2276,7 +2276,7 @@ async function runChatCommand(
       return handled; } catch (error) {
       // Ctrl-C stopped the command: the chat goes on. A JSON caller still gets the failure.
       if (!json && command.signal.aborted) { writeOut(io, `\n  \u2298 ${slashName ?? "command"} stopped\n`); return true; }
-      if (!answeredMemoryProblem(error, line, { io, json, endsChat: true })) throw error; oneShotFailed ||= oneShot; pipedCommandFailed ||= !stdinIsTerminal; return true; // exits 1
+      if (!answeredScheduleProblem(error, line, { io, json }) && !answeredMemoryProblem(error, line, { io, json, endsChat: true })) throw error; oneShotFailed ||= oneShot; pipedCommandFailed ||= !stdinIsTerminal; return true; // exits 1
     } finally {
       liveSlashCommands.delete(command);
     }

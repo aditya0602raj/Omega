@@ -6,6 +6,7 @@
  */
 import { realpath } from "node:fs/promises";
 import path from "node:path";
+import { askDisk } from "./disk-paths.js";
 
 export type PathLookup<T> = (absolute: string) => Promise<T | undefined>;
 
@@ -27,7 +28,8 @@ const GONE = Symbol("does not exist");
 /**
  * `ask`, called once per spelling, with `undefined` for a path it fails on (`whenMissing` for one that does not exist).
  * Nothing is asked about a path below one that does not exist (`ENOENT`): it does not exist either. Any other failure says
- * nothing about the paths below. Nor is anything asked about a path past {@link LONGEST_PATH}.
+ * nothing about the paths below. Nor is anything asked about a path past {@link LONGEST_PATH}, or one that {@link askDisk}
+ * does not look up; the answer is then `undefined`.
  */
 export function pathLookup<T extends string>(
   ask: (absolute: string) => Promise<T>,
@@ -50,12 +52,12 @@ export function pathLookup<T extends string>(
     }
     return false;
   };
-  const askDisk = (absolute: string): Promise<T | undefined | typeof GONE> =>
-    ask(absolute).catch((error: unknown) =>
+  const answerFor = (absolute: string): Promise<T | undefined | typeof GONE> =>
+    askDisk(absolute, ask).catch((error: unknown) =>
       (error as NodeJS.ErrnoException).code === "ENOENT" ? GONE : undefined,
     );
   const read = async (absolute: string): Promise<T | undefined> => {
-    const answer = await askDisk(absolute);
+    const answer = await answerFor(absolute);
     found.set(absolute, answer);
     if (answer !== GONE) return answer;
     missing.add(absolute);
@@ -75,7 +77,7 @@ export function pathLookup<T extends string>(
     const again = [...found].filter(
       ([absolute, was]) => was !== GONE || !missing.has(parentOf(absolute)),
     );
-    const differs = again.map(async ([absolute, was]) => (await askDisk(absolute)) !== was);
+    const differs = again.map(async ([absolute, was]) => (await answerFor(absolute)) !== was);
     return (await Promise.all(differs)).includes(true);
   };
   return Object.assign(lookup, { changed });
@@ -95,7 +97,7 @@ export class PathReads {
   lookup<T extends string>(ask: (absolute: string) => Promise<T>, whenMissing?: T): PathLookup<T> {
     if (!this.remember)
       return async (absolute) =>
-        absolute.length > LONGEST_PATH ? undefined : ask(absolute).catch(() => undefined);
+        absolute.length > LONGEST_PATH ? undefined : askDisk(absolute, ask).catch(() => undefined);
     const lookup = pathLookup(ask, whenMissing);
     this.made.push(lookup);
     return lookup;

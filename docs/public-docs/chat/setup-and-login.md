@@ -44,7 +44,7 @@ echo "/model" | omega chat --no-tui
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/login.ts timeout=90 -->
 ```text
 $ omega login anthropic --api-key --key "$ANTHROPIC_API_KEY"
-Stored anthropic API key (ending in …<last 4>) in ~/.omega/connect.json.
+Stored anthropic API key (secret(anthropic-apiKey:…<last 4>)) in ~/.omega/connect.json.
 Note: could not verify anthropic API key (offline: OMEGA_OFFLINE=1); key saved unverified. Run `omega doctor --online` once online.
 
 $ omega auth status
@@ -112,7 +112,7 @@ $ echo "/model" | omega chat --no-tui    # the saved default /model block
     next      : /model <name> | /models --json | /health --json
 ```
 
-`omega login` stores keys in mode-0600 `~/.omega/connect.json` (printing only their last characters) and makes that vendor your default chat backend in `~/.omega/config.json`. `omega auth status` lists supported vendors. `/model` resolves the saved default backend without a model turn or network call.
+`omega login` stores keys in mode-0600 `~/.omega/connect.json` (printing only their last characters) and makes that vendor your default chat backend in `~/.omega/config.json`. At a terminal the first line has `(ending in …<last 4>)`; the block above is what a script gets. `omega auth status` lists supported vendors. `/model` resolves the saved default backend without a model turn or network call.
 
 Typed into a terminal, `omega login anthropic --api-key` asks for the key with a masked prompt, so it stays out of your shell history.
 
