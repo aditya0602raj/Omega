@@ -64,7 +64,7 @@ describe("C26 repair origin paint custody", () => {
     const onDecide = vi.fn();
     ownPromptTime();
     const view = render(<ApprovalOverlay theme={defaultTuiTheme}
-      request={{ ...request, origin: `background lane bg-long · ${"lane ".repeat(100)}` }}
+      request={{ ...request, origin: `background lane bg-long · ${"lane ".repeat(200)}` }}
       onDecide={onDecide} columns={52} rows={20} motion="off" />);
     await vi.waitFor(() => expect((view.lastFrame() ?? "").replace(/\s+/gu, " ")).toContain("background lane bg-long"));
     vi.advanceTimersByTime(1_000);
