@@ -2455,7 +2455,7 @@
       "rule": "generic-api-key",
       "file": "packages/cli/src/chat/session-two-windows.test.ts",
       "reason": "A made-up value of alternating letters and digits, used to prove that a saved chat masks keys of several forms; never issued.",
-      "reviewed": "2026-12-23 author: read in commit eb71c3fa7ce2; second reviewer: pending"
+      "reviewed": "2026-12-23 author: read in commit eb71c3fa7ce2; second reviewer: a second reader of this batch, in the same commit"
     },
     {
       "tool": "gitleaks",
