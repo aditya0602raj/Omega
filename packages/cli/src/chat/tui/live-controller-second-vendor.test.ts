@@ -170,7 +170,7 @@ describe("a vendor in trouble whose call then ends in another way", { timeout: 9
     [1, [429], "first second", true],
     [1, [500], "first second", true],
     [1, [529], "first second", true],
-    [1, [503], "first first", true],
+    [1, [503], "first second", true],
     [1, ["silent"], "first first", true],
     [2, [429, "silent"], "first first second", true],
     [2, [503, 429], "first first second", true],
@@ -187,7 +187,7 @@ describe("a vendor in trouble whose call then ends in another way", { timeout: 9
     ],
     // The number is used up before the answer.
     [1, [429, 429], "first second", false],
-    [1, [503, 503], "first first", false],
+    [1, [503, 503], "first second", false],
     [1, [429, "silent", 503, "silent"], "first second", false],
     [1, ["silent", 429, "silent", 503], "first first", false],
     [2, [429, 429, 429], "first first second", false],
@@ -202,7 +202,7 @@ describe("a vendor in trouble whose call then ends in another way", { timeout: 9
   it("counts the next message from the start", async () => {
     // Runs in one chat: the first message uses the whole number up.
     const got = await ask([429, 429, 503], ["--max-retries", "1"], { messages: 2 });
-    expect(got).toEqual({ asked: "first second first first", answered: true });
+    expect(got).toEqual({ asked: "first second first second", answered: true });
   });
 
   it.each<[string, readonly Answer[], readonly string[], Setup]>([

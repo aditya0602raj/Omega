@@ -35,14 +35,14 @@ export function createTypedRetryCount(options: {
   readonly most: () => number | undefined;
   /** Whether a request belongs to the running turn itself. */
   readonly isForeground: (request: ModelRequest) => boolean;
-  /** Whether the last request that is left goes to another vendor after `error`, the failure of request `sent`. */
-  readonly keepsLast: (error: unknown, sent: number) => boolean;
+  /** Whether the last request that is left goes to another vendor after `error`. */
+  readonly keepsLast: (error: unknown) => boolean;
 }): TypedRetryCount {
   let sent = 0;
   let goesOn = false;
   const judge = (error: unknown, most: number, ownRetry: boolean): unknown => {
     if (ownRetry && isModelTransportRetriesExhausted(error)) sent = most + 1;
-    const last = sent > most || (sent === most && options.keepsLast(error, sent));
+    const last = sent > most || (sent === most && options.keepsLast(error));
     return last ? markModelTransportFinal(error, sent > 1) : error;
   };
   return {

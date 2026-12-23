@@ -251,7 +251,7 @@ import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, un
 import { clearMcpScopeChallenge, loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, mcpSignInScopes, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, setMcpSurfaceChangeListener, setMcpWarningSink, type ChatMcpBridgeDiagnostic, type ChatMcpBridgeResult, type ChatMcpConnectingServer } from "../mcp-bridge.js";
 import { recordEarlierMcpServersAtStart } from "../mcp-earlier-servers.js";
 import { formatMcpSurfaceChange, resetMcpSurface as resetPinnedMcpSurface, trustMcpSurface as trustPinnedMcpSurface } from "../mcp-surface.js";
-import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, isRetryingModelProvider, modelErrorHttpStatus, modelRetryEnabled, modelStreamStallStatusOf, namedModelRetries, rateAskedLine } from "@omega/core"; import { chatShellConfined } from "../shell-confinement-posture.js";
+import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, isRetryingModelProvider, modelRetryEnabled, modelStreamStallStatusOf, namedModelRetries, rateAskedLine } from "@omega/core"; import { chatShellConfined } from "../shell-confinement-posture.js";
 import { knownSecretValues, registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import {
   checkLiveCredentialBeforeTurn as checkCredentialBeforeTurn,
@@ -6004,7 +6004,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     maxRetries: () => providerTransportRetryPolicy.maxRetries,
   });
   const isForegroundRequest = (request: ModelRequest): boolean => !stopped && modelTurnActive && request.agent.id === (agent?.spec.id ?? CHAT_AGENT_ID);
-  let otherVendorNext: ((error: unknown, sent: number) => boolean) | undefined; const typedRetryCount = createTypedRetryCount({ most: () => providerRetryMaxRetries, isForeground: isForegroundRequest, keepsLast: (error, sent) => otherVendorNext?.(error, sent) === true });
+  let otherVendorNext: ((error: unknown) => boolean) | undefined; const typedRetryCount = createTypedRetryCount({ most: () => providerRetryMaxRetries, isForeground: isForegroundRequest, keepsLast: (error) => otherVendorNext?.(error) === true });
   const societyRetryWait = createSocietyRetryWait((societyWait) => { if (!stopped) handlers?.onStatus({ societyWait }); }); let providerRetryMaxRetries = resolveExplicitMaxRetries(options.args);
   let providerTransportRetryPolicy = resolveModelTransportRetryPolicy(
     providerRetryMaxRetries === undefined ? {} : { maxRetries: providerRetryMaxRetries }
@@ -11824,13 +11824,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 });
                 return { billingBoundary, meteredPermission };
               };
-              // With `--max-retries` the last request goes to the other vendor when this one is in trouble. After a 408,
-              // 502, 503 or 504 the vendor itself is asked a second time first, as in 1.9.0.
-              const keepsLastForOther = (error: unknown, sent: number): boolean => {
+              // With `--max-retries` the last request goes to the other vendor when this one is in trouble, whatever the
+              // trouble is. So with `--max-retries 1` a single 503 changes vendor: a vendor that stays down would use up
+              // both requests, and the message would end without an answer.
+              const keepsLastForOther = (error: unknown): boolean => {
                 const trouble = vendorTroubleOf(error, vendorSaid);
                 if (failoverTransaction !== undefined || signal.aborted || !isVendorBrownout(trouble)) return false;
                 if (turnAcc.length !== baselineAcc || turnToolCalls !== baselineTools) return false;
-                if (sent < 2 && [408, 502, 503, 504].includes(modelErrorHttpStatus(trouble) ?? 0)) return false;
                 const { failoverProvider } = pickOtherVendor();
                 return failoverProvider !== undefined && meteredPermissionTo(failoverProvider).meteredPermission !== "deny";
               };
