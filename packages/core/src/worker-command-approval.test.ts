@@ -388,6 +388,11 @@ describe("classifyOmegaCommandRisk", () => {
     expect(classifyOmegaCommandRisk(command)).toEqual({ level: "low", factors: [] });
   });
 
+  it("asks about a default for PATH, not about one for a plain value", () => {
+    expect(classifyOmegaCommandRisk(": ${PATH:=./bin}; git status").level).toBe("high");
+    expect(classifyOmegaCommandRisk(": ${PORT:=3000}; git status").level).toBe("low");
+  });
+
   it.each([
     "export() { \"$@\"; }; export $X deploy",
     "function readonly { \"$@\"; }; readonly $X deploy",
