@@ -297,17 +297,20 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
     writeErr(io, `Unknown auth subcommand: ${maskEchoedSpan(sub)}\n\n${authHelp()}`);
     return 1;
   } catch (error) {
-    if (error instanceof PromptInterruptedError) {
-      writeOut(io, "Cancelled; nothing stored.\n");
-      return error.signal === "SIGINT" ? 130 : 1;
-    }
-    throw error;
+    return promptInterruptedExit(io, error);
   } finally {
     // Close the shared interactive interface if any prompt opened it (no-op when tests inject prompts).
     if (io.prompt === undefined) {
       closeInteractivePrompt();
     }
   }
+}
+
+/** Ctrl-C (130) or a closed input (1) at a prompt ends the command with one line; any other error goes on. */
+function promptInterruptedExit(io: AuthCommandIo, error: unknown): number {
+  if (!(error instanceof PromptInterruptedError)) throw error;
+  writeOut(io, "Cancelled; nothing stored.\n");
+  return error.signal === "SIGINT" ? 130 : 1;
 }
 
 const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id", "--account", "--org", "--resource"]);
@@ -471,6 +474,8 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
     const store = io.store ?? new OmegaConnectStore({ env });
     try {
       return await anthropicConsoleLogin(io, store, env, valueAfter(args, "--key"), hasFlag(args, "--yes"));
+    } catch (error) {
+      return promptInterruptedExit(io, error);
     } finally {
       // The key prompt may have opened the shared readline on a terminal; close it so the CLI exits.
       if (io.prompt === undefined) closeInteractivePrompt();
@@ -521,6 +526,8 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   const prompt = io.prompt ?? readLine;
   try {
     return await runInteractiveLoginPicker(io, prompt);
+  } catch (error) {
+    return promptInterruptedExit(io, error);
   } finally {
     if (io.prompt === undefined) {
       closeInteractivePrompt();
