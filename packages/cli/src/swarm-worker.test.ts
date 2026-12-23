@@ -227,6 +227,39 @@ describe("omega worker --swarm against a local hub", () => {
     ]);
   });
 
+  it("hands in a finished member again after a dropped connection, and fails one whose result the hub refuses", async () => {
+    const local = await localHub();
+    enqueueMembers(local, 2);
+    let drops = 1;
+    const dropping: typeof fetch = async (input, init) => {
+      if (String(input).endsWith("/swarm/v1/complete") && drops-- > 0)
+        throw new TypeError("fetch failed");
+      return fetch(input, init);
+    };
+    let runs = 0;
+    const result = await runSwarmWorker({
+      hub: createSwarmHubClient({
+        serverUrl: local.url,
+        swarmId: "alpha",
+        token: TOKEN,
+        fetchImpl: dropping,
+      }),
+      workerId: "worker-a",
+      slots: 1,
+      runMember: async (lease) => {
+        runs += 1;
+        const large = lease.item.subtaskId === "member-2";
+        return { output: large ? "x".repeat(2 << 20) : "small", transcript: "" };
+      },
+    });
+    expect(result.runs.map((run) => run.status)).toEqual(["completed", "failed"]);
+    expect(runs).toBe(2); // neither member's paid work is done twice
+    expect(local.hub.results("alpha")).toMatchObject([
+      { status: "done", result: { artifact: "small" } },
+      { status: "failed", error: expect.stringContaining("the hub refused the member's result") },
+    ]);
+  }, 20_000);
+
   it("releases running members for an immediate retry when the worker is stopped", async () => {
     const local = await localHub();
     enqueueMembers(local, 1);

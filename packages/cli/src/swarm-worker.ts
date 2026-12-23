@@ -8,6 +8,7 @@ import {
   type JsonObject,
   type Message,
   type OmegaRuntime,
+  type SwarmMemberUsage,
   type TraceEvent,
   type TraceSink,
 } from "@omega/core";
@@ -26,12 +27,16 @@ const LAST_LINE_CHARS = 200;
 /** The hub stores at most this much transcript per member; the head is kept and the cut is said. */
 const TRANSCRIPT_CHARS = 8 * 1024 * 1024;
 const ERROR_CHARS = 4_000;
+/** About the lease's length, a second apart: after that another worker has the member. */
+const COMPLETE_TRIES = 30;
 
 export interface SwarmMemberOutput {
   /** The member's answer: the hub hands it back to the society as the member's artifact. */
   readonly output: string;
   /** The full transcript, uploaded as an artifact when the member completes. */
   readonly transcript: string;
+  /** The model tokens the member used, reported with its result so the society's budget can count them. */
+  readonly usage?: SwarmMemberUsage;
 }
 
 /**
@@ -263,10 +268,15 @@ async function runLease(
       // Finished work is never failed for its transcript; only a lost lease or token stops the completion.
       if (unauthorized(error) || leaseGone(error)) throw error;
     }
-    await hub.complete(workerId, lease, {
+    const refused = await completeMember(hub, workerId, lease, member.signal, {
       artifact: output.output,
       ...(transcriptArtifactId !== undefined ? { transcript: transcriptArtifactId } : {}),
+      ...(output.usage !== undefined ? { usage: { ...output.usage } } : {}),
     });
+    if (refused !== undefined) {
+      await hub.fail(workerId, lease, refused, false);
+      return { ...base, status: "failed", error: refused };
+    }
     return {
       ...base,
       status: "completed",
@@ -292,6 +302,32 @@ async function runLease(
     workerSignal.removeEventListener("abort", onWorkerStop);
     member.abort(new SwarmLeaseLost("The member settled."));
     progress.dispose(); // a heartbeat still in flight is left to settle on its own: it can no longer change this member
+  }
+}
+
+/**
+ * Hand in a finished member. Its work is paid for, so a hub that is briefly away is asked again while the lease may still
+ * be live. Returns why when the hub refuses the result itself (too large, say): running the member again would not help.
+ */
+async function completeMember(
+  hub: SwarmHubClient,
+  workerId: string,
+  lease: SwarmWorkLease,
+  signal: AbortSignal,
+  result: JsonObject,
+): Promise<string | undefined> {
+  for (let tries = 1; ; tries += 1) {
+    signal.throwIfAborted();
+    try {
+      await hub.complete(workerId, lease, result);
+      return undefined;
+    } catch (error) {
+      if (unauthorized(error) || leaseGone(error)) throw error;
+      if (error instanceof OmegaServerHttpError && error.status < 500 && error.status !== 429)
+        return messageOf(`the hub refused the member's result: ${messageOf(error)}`);
+      if (tries >= COMPLETE_TRIES) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
   }
 }
 
@@ -354,7 +390,7 @@ export function swarmMemberInput(lease: SwarmWorkLease, steers: readonly string[
 export async function runSwarmHarnessMember(
   runtime: OmegaRuntime,
   agent: AgentSpec,
-  trace: { readonly events: readonly TraceEvent[] },
+  trace: { readonly events: readonly TraceEvent[]; readonly usage?: SwarmMemberUsage },
   ...[lease, signal, report, takeSteers]: Parameters<SwarmMemberRunner>
 ): Promise<SwarmMemberOutput> {
   const output = await runtime.run(
@@ -378,6 +414,7 @@ export async function runSwarmHarnessMember(
     transcript: [...trace.events, { kind: "run.output", output }]
       .map((line) => JSON.stringify(line))
       .join("\n"),
+    ...(trace.usage !== undefined ? { usage: trace.usage } : {}),
   };
 }
 
@@ -461,12 +498,15 @@ export class SwarmProgressCoalescer {
 /** A trace sink that turns a harness run's tool and model events into member progress (tool name, token counts). */
 export function swarmProgressTrace(
   report: (progress: Omit<SwarmProgressUpdate, "status">) => void,
-): TraceSink & { readonly events: TraceEvent[] } {
+): TraceSink & { readonly events: TraceEvent[]; readonly usage: SwarmMemberUsage } {
   const events: TraceEvent[] = [];
   let input = 0;
   let output = 0;
   return {
     events,
+    get usage() {
+      return { inputTokens: input, outputTokens: output };
+    },
     record(event) {
       events.push(event);
       const data: JsonObject = event.data;
@@ -477,6 +517,7 @@ export function swarmProgressTrace(
         if (usage !== null && typeof usage === "object" && !Array.isArray(usage)) {
           input += typeof usage.inputTokens === "number" ? usage.inputTokens : 0;
           output += typeof usage.outputTokens === "number" ? usage.outputTokens : 0;
+          output += typeof usage.reasoningTokens === "number" ? usage.reasoningTokens : 0; // billed as output
         }
         report({
           tokens: { input, output },
