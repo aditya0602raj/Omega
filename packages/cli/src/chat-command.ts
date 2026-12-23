@@ -7,7 +7,7 @@ import {
   snapshotEgressHostEntries,
   type EgressHostSource
 } from "./chat/status-formatters.js";
-import { canFoldDefaultHistory } from "./chat/compact-surface.js"; import { debugReceiptLinesEnabled, verifyTreeReceiptLineForChat, withDebugReceiptFilter } from "./chat/debug-receipt-lines.js";
+import { canFoldDefaultHistory } from "./chat/compact-surface.js"; import { changedTestFilesLine, debugReceiptLinesEnabled, misleadingCheckLine, verifyTreeReceiptLineForChat, withDebugReceiptFilter } from "./chat/debug-receipt-lines.js";
 import { ensureChatPlanContext, saveChatPlanProposal } from "./chat/plan-file.js";
 import {
   autoCompactOptInFilePath, autoCompactSavedOptIn, autoCompactionThresholdsFor, chatAutoCompactEnabled, compactionKeepRecentTurnsFor, createAutoCompactionMonitor, formatAutoCompactAutoRunIntro,
@@ -18,7 +18,7 @@ import { withKnownCredentialMemoryWrites } from "./chat/known-credential-memory.
 import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecycleHookConfigWarner, runWorkspaceLifecycleHooks } from "./chat/lifecycle-hooks.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
 import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine } from "./chat/scheduler.js";
 import { resolvesToSavedWorkflow } from "./chat/saved-workflow-lane.js";
-import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
+import { droppedSchedulesNotice, workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
 import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js"; import { upgradeChatMemoryFile } from "./user-data-migration.js"; import { answeredMemoryProblem } from "./chat/memory-command-problem.js";
 import {
   estimateContextTokens,
@@ -92,7 +92,7 @@ import type { ChatSandboxPolicyOptions } from "./chat/sandbox-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "./telemetry/index.js";
 import { createChatAutonomyTools } from "./chat/chat-autonomy-tools.js";
 import { chatOrchestrationScriptsRequested, createChatOrchestrationScriptStudioRecorder, ORCHESTRATION_SCRIPT_TOOL_NAME } from "./chat/orchestration-script-tool.js";
-import type { ChatPendingBackgroundMerge } from "./chat/background-merge-receipt.js";
+import { formatChatBackgroundMergeReceiptNotice, type ChatPendingBackgroundMerge } from "./chat/background-merge-receipt.js";
 import {
   runOutputWithAdditionalToolResults
 } from "./chat/elastic-member-tool-events.js";
@@ -112,7 +112,7 @@ import {
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatLaunchError, maybeRunChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./chat-command/launch-args.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, singleTurnInput, splitChatFlagValues } from "./chat-command/launch-args.js";
 import { buildChatAttachmentInput, type ChatAttachmentRef } from "./chat/attachment-input.js";
 import { CHAT_TIMEOUT_EXIT_CODE, formatChatTimeout, parseChatTimeout } from "./chat/chat-timeout.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
@@ -507,7 +507,7 @@ export async function chatCommand(
   let exitCode: number;
   let sessionIo = io;
   try {
-    const launch = await applyChatWorktreeLaunch(args, io);
+    const launch = await applyChatWorktreeLaunch(splitChatFlagValues(args), io);
     if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
     worktreeRelease = launch.release;
     sessionIo = launch.io;
@@ -975,7 +975,7 @@ async function runChatCommand(
   activeProvider = reasoningProvider; const showDebugReceiptLines = (): boolean => debugReceiptLinesEnabled({ verbose: operatorState.verboseMode, env: io.env ?? process.env }); if (!json) io = withDebugReceiptFilter(io, showDebugReceiptLines); // receipt lines only under /verbose or OMEGA_DEBUG; --json keeps every field.
   const editUndoStack: ChatEditDelta[] = [];
   const editRedoStack: ChatEditDelta[] = [];
-  let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined;
+  let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined; let runningMerges: readonly ChatPendingBackgroundMerge[] = []; // the merges the running turn is on: it may read their checkouts
   let sharedSocietyBrain: SocietyBrain | undefined;
   let activeElasticSessionId: string | undefined;
   let elasticVerifyNode: ReturnType<typeof createExecutionVerifier> | undefined;
@@ -985,8 +985,8 @@ async function runChatCommand(
     provider: reasoningProvider, workspaceRoot,
     getProvider: () => activeProvider,
     mergeCoordinator: {
-      getEditStackSize: () => editUndoStack.length,
-      setPendingBackgroundMerge: (next) => { pendingBackgroundMerge = next; },
+      setPendingBackgroundMerge: (next) => { pendingBackgroundMerge = next;
+        if (next !== undefined) runningMerges = [...runningMerges, next]; },
     },
     createElasticMemberRunner: memberToolBridge.createElasticMemberRunner,
     onElasticMemberToolResult: memberToolBridge.onElasticMemberToolResult,
@@ -1033,7 +1033,7 @@ async function runChatCommand(
         // REVIEW-33 — this runtime only serves classic/line-mode chat (the TUI returned above),
         // where `/mcp key` / `/mcp reconnect` don't exist: failure hints get the shell/restart fixes.
         mcpHintSurface: "line",
-        getExtraReadDirs: () => operatorState.extraReadDirs,
+        getExtraReadDirs: () => [...operatorState.extraReadDirs, ...runningMerges.flatMap((merge) => merge.readRoot ?? [])],
         getExtraWritableDirs: () => operatorState.extraWritableDirs ?? [],
         beforeStatusWrite: () => startupActivity.stop(),
         extraTools: autonomyTools.tools, delegateSociety: memberToolBridge.delegateSociety,
@@ -1602,7 +1602,7 @@ async function runChatCommand(
     // operator configured a collector or a trace file — into the egress beside it. The activity
     // adapter observes only the foreground run's existing lifecycle, never its draft content.
     trace: teeWithDefaultTraceEgress(turnActivityTrace),
-    isTty,
+    isTty, runningMerges: () => runningMerges,
     json, ...chatReducedRunStopOption(io, isTty, workspaceRoot), // nobody can answer: a reduced directory stops the run at its first command or network tool
     onLifecycleHookAudit: createLifecycleHookConfigWarner((line) => { if (json) process.stderr.write(`omega chat: ${line}\n`); else writeOut(io, `omega chat: ${line}\n`); }), io // skipped .omega/hooks.json entries, once per error set
   });
@@ -2201,7 +2201,7 @@ async function runChatCommand(
   // follow-up line is folded as a course-correction over the preserved (partial) work, not a cold-start prompt.
   // Undefined except in the one turn immediately after an interrupt. See chat-steering.ts.
   let steerContext: SteerContext | undefined;
-  let oneShotFailed = false;
+  let oneShotFailed = false; let answerCheckFailed = false;
   let hardBudgetExitCode: number | undefined;
   let structuredIoExitCode: number | undefined;
   let lastTurnFailed = false;
@@ -2560,7 +2560,7 @@ async function runChatCommand(
     // next attempt at those paths prompts again; inside a turn a decline still binds every tool.
     if (operatorInput) liftDeclinedWritesForNewUserTurn(operatorState.declinedWritePaths);
     const turnBackgroundMerge = pendingBackgroundMerge;
-    pendingBackgroundMerge = undefined;
+    pendingBackgroundMerge = undefined; runningMerges = turnBackgroundMerge === undefined ? [] : [turnBackgroundMerge];
 
     // X3: resolve `@file` mentions into governed file context (anti-leak enforced). The MODEL sees the
     // augmented input; the USER sees the original line + an "included" notice per file.
@@ -2797,7 +2797,7 @@ async function runChatCommand(
     // Hand the test (or SIGINT wiring) a trigger bound to THIS turn's controller.
     io.onTurnStart?.(turn, () => controller.abort());
 
-    let lastCallContextTokens = 0;
+    let lastCallContextTokens = 0; let repeatedCall = createRepeatedCallStop(io.env ?? process.env);
     // The turn's own model calls, failed attempts and the verifier's check included; its price is the sum of theirs.
     const turnRequests: ChatTurnRequests = {};
     const turnLedgerCalls: ChatLedgerCall[] = [];
@@ -2871,7 +2871,7 @@ async function runChatCommand(
       const headlessContractVerifier: ReturnType<typeof chatHeadlessContractVerifierOption> = oneShot ? chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, effectiveEnv), explicitlyOff: isChatContractVerifierExplicitlyOff(args, effectiveEnv), verifyGateSetting, verifyMode: verifyTreeController.getMode(), env: effectiveEnv, provider: activeProvider, workspaceRoot }) : {};
       turnRuntime = await runChatCommandTurnRuntime({
         run: async (hooks) => {
-          let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
+          repeatedCall = createRepeatedCallStop(io.env ?? process.env); let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
           for (;;) {
             const output = await turnCalls.run(() => turnActivityTrace.run((event) => {
               atifRecorder?.observeTrace(event);
@@ -2907,7 +2907,7 @@ async function runChatCommand(
             appendTaskTreeReceiptsFromToolResults(taskTreeReceipts, [result], {
               turn,
               runId: `${result.name}:${result.id}`,
-            });
+            }); const repeats = repeatedCall.record(call, result); if (!json && repeats !== undefined && repeatedCall.stopped !== undefined) writeOut(io, `  ${repeatedCallStopLine(repeatedCall.stopped)}\n`); return repeats;
           },
             })));
             if (outputSchemaFlag.schema === undefined) return output;
@@ -3139,7 +3139,7 @@ async function runChatCommand(
         emitHardBudgetStop(hardBudgetHit);
         break;
       }
-      const message = runError instanceof Error ? runError.message : String(runError);
+      const noAnswer = turnWithoutAnswer(runError, cfgArgs, repeatedCall.stopped); const message = noAnswer?.detail ?? (runError instanceof Error ? runError.message : String(runError));
       atifRecorder?.endTurn({ status: "failed", error: message });
       const reducedStop = reducedDirectoryRunStop(runError);
       if (eventStream !== undefined) {
@@ -3160,7 +3160,7 @@ async function runChatCommand(
         turnApprovalsGranted = 0;
         turnApprovalsDenied = 0;
         if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, stop: reducedStop });
-        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message, ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
+        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message, ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, ...(noAnswer !== undefined ? { noAnswer } : {}), canRetry: io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true), ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
         legacyTurnAwaitingRecord = undefined;
       }
       notifyLine({
@@ -3509,35 +3509,28 @@ async function runChatCommand(
     }
     // The same one-line caveat the TUI shows beside an answer the interactive verifier delivered
     // but could not confirm (interactive-verification.ts). Kept out of the stored transcript.
-    const verificationCaveat = json ? undefined : formatVerificationCaveat(run);
+    const verificationCaveat = json ? undefined : formatVerificationCaveat(run); const contractFailure = contractVerificationFailure(run); if (contractFailure !== undefined) answerCheckFailed = true; // the answer stands, the exit code says the check failed
     if (verificationCaveat !== undefined) {
       writeOut(io, `${verificationCaveat}\n`);
     }
-    if (!json && !oneShot && verifyTreeReceipt !== undefined && verifyTreeReceipt.verdict !== "skipped") {
-      const verifyLine = verifyTreeReceiptLineForChat(verifyTreeReceipt, showDebugReceiptLines()); if (verifyLine !== undefined) writeOut(io, `  ${verifyLine}\n`);
+    if (!json && contractFailure !== undefined) writeOut(io, `\n${contractFailure}\n`); const misleading = !json && oneShot ? misleadingCheckLine(verifyTreeReceipt) : undefined; if (misleading !== undefined) writeOut(io, `  ${misleading}\n`); if (!json && !oneShot && verifyTreeReceipt !== undefined && verifyTreeReceipt.verdict !== "skipped") {
+      const verifyLine = verifyTreeReceiptLineForChat(verifyTreeReceipt, showDebugReceiptLines(), verificationCaveat !== undefined); if (verifyLine !== undefined) writeOut(io, `  ${verifyLine}\n`); const testFilesLine = changedTestFilesLine(verifyTreeReceipt, showDebugReceiptLines(), verificationCaveat !== undefined); if (testFilesLine !== undefined) writeOut(io, `  ${testFilesLine}\n`);
     }
     if (!json && !oneShot && capturedEpisode.dreamNotice !== undefined) {
       writeOut(io, `  ${capturedEpisode.dreamNotice}\n`);
     }
 
     const completedBackgroundMerge = turnBackgroundMerge ?? pendingBackgroundMerge;
-    pendingBackgroundMerge = undefined;
+    pendingBackgroundMerge = undefined; runningMerges = [];
     if (completedBackgroundMerge !== undefined) {
       const receiptArtifact = await backgroundRuntime.recordMergeReceipt({
         taskId: completedBackgroundMerge.taskId,
         artifactId: completedBackgroundMerge.artifactId,
         turn,
-        deltas: editUndoStack.slice(completedBackgroundMerge.editStackStart)
+        deltas: completedBackgroundMerge.edits
       });
       if (receiptArtifact !== undefined) {
-        if (!json) {
-          const latestReceipt = receiptArtifact.mergeReceipts?.at(-1);
-          const editCount = latestReceipt?.edits.length ?? 0;
-          writeOut(
-            io,
-            `  merge receipt: ${latestReceipt?.id ?? "recorded"} · ${latestReceipt?.status ?? "recorded"} · ${editCount} file edit${editCount === 1 ? "" : "s"}\n`
-          );
-        }
+        if (!json) writeOut(io, `  ${formatChatBackgroundMergeReceiptNotice(receiptArtifact) ?? "merge receipt: recorded"}\n`);
       }
     }
     // Settle-time capture under the SAME per-result identity the tool-boundary capture used, so
@@ -3608,17 +3601,17 @@ async function runChatCommand(
     renderPostTurnActions(io, { json, isTty });
     if (eventStream !== undefined) {
       eventStream.turn(settledTurn.usage, turnCostUsd);
-      eventStream.finish("completed", content, undefined, undefined, outputSchemaFlag.schema === undefined ? undefined : {
+      eventStream.finish(contractFailure === undefined ? "completed" : "failed", content, contractFailure, undefined, outputSchemaFlag.schema === undefined ? undefined : {
         mode: typeof outputSchemaFlag.schema === "object" ? "native" : "prompt",
         repairs: structuredOutputRepairs
       });
       eventStream = undefined;
     }
     notifyLine({
-      kind: "turn-complete",
-      elapsedMs: phase1ElapsedMs,
-      toolCalls: toolCalls.length + run.toolResults.length,
-      replyPreview: content
+      ...(contractFailure === undefined
+        ? { kind: "turn-complete", replyPreview: content }
+        : { kind: "turn-failed", headline: "the work did not pass its check" }),
+      elapsedMs: phase1ElapsedMs, toolCalls: toolCalls.length + run.toolResults.length
     });
     const settledHead = history[0];
     const settledTail = history.at(-1);
@@ -3680,6 +3673,10 @@ async function runChatCommand(
         : `session saved — resume: omega chat --continue (or --session ${finalSessionId})\n`);
     }
   }
+  const droppedSchedules = droppedSchedulesNotice(workspaceRoot, io.env ?? process.env);
+  if (droppedSchedules !== undefined) {
+    if (json) process.stderr.write(`${droppedSchedules}\n`); else writeOut(io, `${droppedSchedules}\n`);
+  }
   } catch (error) {
     // A post-run checkpoint can still fail after the runtime has stopped tracing.
     // After a signal the interrupted record is the terminal one; a throwing finish keeps the original error.
@@ -3736,7 +3733,7 @@ async function runChatCommand(
   if (hardBudgetExitCode !== undefined) return hardBudgetExitCode;
   if (structuredIoExitCode !== undefined) return structuredIoExitCode;
   const headlessTurnFailed = !isTty && lastTurnFailed && (json || !explicitExit);
-  return oneShotFailed || pipedTurnFailed || headlessTurnFailed ? 1 : 0;
+  return oneShotFailed || pipedTurnFailed || headlessTurnFailed || answerCheckFailed ? 1 : 0;
 }
 
 /**
@@ -3936,7 +3933,12 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
       if (typeof value === "number") usage[key] = (typeof usage[key] === "number" ? (usage[key] as number) : 0) + value;
     }
   }
-  return { ...output, usage: usage as NonNullable<RunOutput["usage"]> };
+  const contractVerification = [...earlier, output].map((attempt) => attempt.metadata?.contractVerification).filter((value) => value !== undefined).at(-1);
+  return { ...output, usage: usage as NonNullable<RunOutput["usage"]>, ...(contractVerification !== undefined ? { metadata: { ...output.metadata, contractVerification } } : {}) };
 }
+
+import { contractVerificationFailure } from "./chat/contract-verification-failure.js";
+import { turnWithoutAnswer } from "./chat/turn-without-answer.js"; import type { ModelUsage } from "@omega/core";
+import { createRepeatedCallStop, repeatedCallStopLine } from "./chat/repeated-call-stop.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { societyCallProvider } from "./society/society-model-retry.js";

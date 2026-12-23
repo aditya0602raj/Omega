@@ -741,7 +741,7 @@ export function createChatModelSkepticVerifier(options: {
             protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
             verdict: "uncertain",
             accept: true,
-            verificationUnavailable: "verifier_judgement"
+            verificationUnavailable: "verifier_judgement", verifierError: verdict.verifierError ?? "Error" // core marks the receipt as asked (`retries`), so the caveat shows when no later pass judges either
           };
         }
         return verdict.accept ? verdict : { ...verdict, repair: "none" };
@@ -771,7 +771,7 @@ function bindChatRuntimeRunSignal(
   const runtime = app.runtime;
   const run = runtime.run.bind(runtime);
   runtime.run = ((agent, input, runOptions) => activeRunSignal.run(
-    input.signal,
+    input.signal ?? runOptions?.signal, // both chat surfaces pass theirs in the run options
     () => activeRunIdentity.run(
       { input, signal: input.signal ?? runOptions?.signal },
       () => withGatewayRunBilling(() => run(agent, input, runOptions)), // each run's gateway calls priced as its own
@@ -1281,7 +1281,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
             excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS
           })
         ]
-      : [])
+      : []), ...(forgeWorkspace !== undefined && options.runningMerges !== undefined ? [createBackgroundMergeEditMiddleware({ workspaceRoot: forgeWorkspace, running: options.runningMerges })] : [])
   ];
   const approvalOptions = chatApprovalOptions(options); const reducedRunStop: ReducedRunStopLatch = {}; const app = createOmega({
     ...runtimeWiring,
@@ -1446,6 +1446,7 @@ import {
   createRewindCheckpointStore,
   type RewindCheckpointStore
 } from "./rewind-checkpoints.js";
+import { createBackgroundMergeEditMiddleware, type ChatPendingBackgroundMerge } from "./background-merge-receipt.js";
 import { createUntrustedTurnReadTracker, rememberSupersessionApprovalRequirement } from "./approval-gate.js";
 import { firstApprovalRequirement } from "./unattended-trust-gate.js";
 
@@ -1461,6 +1462,8 @@ const CHAT_INTERNAL_HELPER_AGENT_IDS: ReadonlySet<string> = new Set([
 export interface ChatOmegaRuntimeOptions {
   /** Optional shared rewind file-checkpoint store; created automatically when a workspace root is available. */
   readonly rewindCheckpoints?: RewindCheckpointStore;
+  /** The background merges the running turn is on; their `edits` are filled as its file tools write. */
+  readonly runningMerges?: () => readonly ChatPendingBackgroundMerge[];
   /** Optional observer for `.omega/hooks.json` lifecycle hook audit records. */
   readonly onLifecycleHookAudit?: (audit: LifecycleHookAuditRecord) => void;
 }
