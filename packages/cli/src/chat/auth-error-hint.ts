@@ -505,6 +505,8 @@ function providerDiagnosticCause(status: number, message: string): Pick<Provider
     return { cause: "network", next: "check the endpoint and network, then resend" };
   }
   if (status === 404) {
+    const refusal = modelRequestRefusal(message);
+    if (refusal !== undefined) return MODEL_REQUEST_REFUSAL_DIAGNOSIS[refusal];
     return { cause: "model_or_endpoint_not_found", next: "check the model name and base URL" };
   }
   if (status === 400 || status === 422) {
@@ -749,7 +751,7 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
     return withDetails([
       refusal === "privacy" ? CLASSIFIED_TURN_FAILURE_HEADLINES.modelPrivacy : CLASSIFIED_TURN_FAILURE_HEADLINES.modelRequest,
       MODEL_REQUEST_REFUSAL_FIX[refusal]
-    ], reply, status);
+    ], undefined, status);
   }
   return withDetails([
     "Message failed.",
@@ -768,7 +770,7 @@ const TLS_CERTIFICATE_VERIFICATION_MESSAGES: readonly RegExp[] = [
 ];
 import { regExpReplace, regExpTest } from "../own-fields.js";
 import { maskEchoedValue } from "../environment-variable-name.js";
-import { MODEL_REQUEST_REFUSAL_FIX, modelRequestRefusal } from "./model-request-refusal.js";
+import { MODEL_REQUEST_REFUSAL_DIAGNOSIS, MODEL_REQUEST_REFUSAL_FIX, modelRequestRefusal } from "./model-request-refusal.js";
 import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
 
 /**
@@ -777,7 +779,7 @@ import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-win
  * nothing about the account. A quoted JSON string goes alone; anything else is cut to the end of the text.
  */
 export function withoutQuotedText(reply: string): string {
-  return regExpReplace(reply, /\\*["'](?:failed_generation|input)\\*["']\s*:\s*(?:"[^"\\]*(?:\\.[^"\\]*)*(?:"|$)|.*$)|\binput_value=.*$/gsu, "");
+  return regExpReplace(reply, /(?<!\\)\\*["'](?:failed_generation|input)\\*["']\s*:\s*(?:"[^"\\]*(?:\\.[^"\\]*)*(?:"|$)|.*$)|\binput_value=.*$/gsu, "");
 }
 
 /** Why a request with tools was refused: the `model` has none (Ollama's words), or its `server` was started without them (vLLM, llama.cpp). */
