@@ -7,7 +7,7 @@
       "packages/core/src/framework.ts:4354-4383": [{ "text": "supports: provider.supports,", "sha": "4e7b32523503" }],
       "packages/core/src/framework.ts:4366-4383": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "8fae385ca6f7" }],
       "packages/core/src/model-registry/builtin-providers.ts:399-417": [{ "text": "{", "sha": "f46fa858ae0c" }],
-      "packages/core/src/models.ts:1084-1136": [{ "text": "}", "sha": "374236026f76" }],
+      "packages/core/src/models.ts:1084-1136": [{ "text": "}", "sha": "924b8bef6875" }],
       "packages/core/src/models.ts:1140-1141": [{ "text": "* provider.", "sha": "16c0c5af0a72" }],
       "packages/core/src/models.ts:1179": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/models.ts:1261-1308": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "ff7131f993d7" }],

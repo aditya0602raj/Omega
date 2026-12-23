@@ -230,7 +230,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 
 <details><summary>Source</summary>
 
-`BUILTIN_MODELS`: `packages/core/src/model-registry/builtin-models.ts:166-216`. The `openai:` route's lookup: `packages/core/src/model-registry/transport-flags.ts:82-89`. The native Vertex AI provider's limits: `packages/core/src/vertex-gemini-stream.ts:880-888`. An unknown capability behaves like an absent one: `packages/core/src/model-registry/transport-flags.ts:9-10`.
+`BUILTIN_MODELS`: `packages/core/src/model-registry/builtin-models.ts:166-218`. The `openai:` route's lookup: `packages/core/src/model-registry/transport-flags.ts:82-89`. The native Vertex AI provider's limits: `packages/core/src/vertex-gemini-stream.ts:880-888`. An unknown capability behaves like an absent one: `packages/core/src/model-registry/transport-flags.ts:9-10`.
 
 </details>
 
@@ -299,7 +299,7 @@ The last column says whether `@omega/core` has a `vendor:` prefix under the same
 
 <details><summary>Source</summary>
 
-`BUILTIN_PROVIDERS` and `BUILTIN_ENDPOINTS`: `packages/core/src/model-registry/builtin-providers.ts:36-572`. The Azure and Snowflake addresses: `packages/cli/src/connect/configured-endpoint.ts:59-110`. A `--model` route is sent to the configured address or refused: `packages/cli/src/providers/resolve-selection.ts:646-654`. The Azure sign-in and Vertex AI refusals: `packages/cli/src/providers/resolve-selection.ts:334-349`. The `azure:` prefix: `packages/core/src/azure-openai-provider.ts:205-230`.
+`BUILTIN_PROVIDERS` and `BUILTIN_ENDPOINTS`: `packages/core/src/model-registry/builtin-providers.ts:36-572`. The Azure and Snowflake addresses: `packages/cli/src/connect/configured-endpoint.ts:59-110`. A `--model` route is sent to the configured address or refused: `packages/cli/src/providers/resolve-selection.ts:653-661`. The Azure sign-in and Vertex AI refusals: `packages/cli/src/providers/resolve-selection.ts:334-349`. The `azure:` prefix: `packages/core/src/azure-openai-provider.ts:205-230`.
 
 </details>
 
@@ -568,7 +568,7 @@ The list leaves out some models whose price changes with the prompt's length (Ge
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:112-277`, `packages/core/src/model-list-prices.ts:281-300`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:312-315`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:232-296`, `packages/cli/src/chat/turn-cost.ts:154-220`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:123-139`, `packages/cli/src/os-serve-provider.ts:195-208`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:112-282`, `packages/core/src/model-list-prices.ts:286-305`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:317-320`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:254-318`, `packages/cli/src/chat/turn-cost.ts:154-242`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:123-139`, `packages/cli/src/os-serve-provider.ts:195-208`.
 
 </details>
 
@@ -583,7 +583,7 @@ OpenAI charges by the call's service tier and prompt length, so the chat prices 
 
 <details><summary>Source</summary>
 
-The rate of one OpenAI call, by its tier and prompt length: `packages/core/src/model-list-prices.ts:330-404`. The chat applies it to each call of a turn: `packages/cli/src/chat/turn-cost.ts:232-296`.
+The rate of one OpenAI call, by its tier and prompt length: `packages/core/src/model-list-prices.ts:335-409`. The chat applies it to each call of a turn: `packages/cli/src/chat/turn-cost.ts:254-318`.
 
 </details>
 

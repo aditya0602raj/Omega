@@ -8,7 +8,7 @@
       "packages/cli/src/chat/task-tree-review.ts:30-60": [{ "text": "export function reviewEvidenceNode(", "sha": "ac30fcd96b8a" }],
       "packages/cli/src/chat/task-tree-run/tool.ts:21-27": [{ "text": "name: \"run_task_tree\",", "sha": "c4d31b05689e" }],
       "packages/cli/src/chat/task-tree-tool.ts:30-54": [{ "text": "export type ChatTaskPlanRole =", "sha": "0a33b4124bd1" }],
-      "packages/cli/src/chat/tui/live-controller.ts:1851-1854": [{ "text": "// DEFAULT = direct assistant (2026-07-05, owner steer): a simple request must get a simple answer, not", "sha": "82f6d2b16534" }],
+      "packages/cli/src/chat/tui/live-controller.ts:1852-1855": [{ "text": "// DEFAULT = direct assistant (2026-07-05, owner steer): a simple request must get a simple answer, not", "sha": "82f6d2b16534" }],
       "packages/core/src/forged-tool-persistence.ts:522-528": [{ "text": "/**", "sha": "c98da3a15f05" }],
       "packages/core/src/forged-tool-versioning.ts:171-177": [{ "text": "/**", "sha": "4d957a8e3bd5" }],
       "packages/core/src/framework.ts:3368-3371": [{ "text": "*   derived from it and a tool without `schema` takes no arguments.", "sha": "97152e9bcdaa" }],
@@ -63,10 +63,10 @@
       "packages/memory/src/backends/memory-neo4j.ts:336": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-pgvector.ts:474": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-qdrant.ts:372": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/stores/memory.ts:11765-11771": [{ "text": "export function admittedMemoryRecords(", "sha": "16e1cb367299" }],
-      "packages/memory/src/stores/memory.ts:12908-12911": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
-      "packages/memory/src/stores/memory.ts:12937-12979": [{ "text": "export function memoryAdmissionVerdict(record: MemoryRecord, query: MemoryQuery): MemoryAdmissionVerdict {", "sha": "000f25ebd0c4" }],
-      "packages/memory/src/stores/memory.ts:15345-15387": [{ "text": "/**", "sha": "4a5dba255880" }]
+      "packages/memory/src/stores/memory.ts:11794-11800": [{ "text": "export function admittedMemoryRecords(", "sha": "16e1cb367299" }],
+      "packages/memory/src/stores/memory.ts:12937-12940": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
+      "packages/memory/src/stores/memory.ts:12966-13008": [{ "text": "export function memoryAdmissionVerdict(record: MemoryRecord, query: MemoryQuery): MemoryAdmissionVerdict {", "sha": "000f25ebd0c4" }],
+      "packages/memory/src/stores/memory.ts:15374-15416": [{ "text": "/**", "sha": "4a5dba255880" }]
     }
   }
 }

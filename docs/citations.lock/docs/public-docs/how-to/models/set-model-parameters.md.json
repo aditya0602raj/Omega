@@ -11,7 +11,7 @@
       "packages/core/src/models.ts:1741-1748": [{ "text": "", "sha": "0eb5729c0243" }],
       "packages/core/src/models.ts:1800-1811": [{ "text": "readonly honorsMaxOutputTokens?: boolean;", "sha": "72b0ba87fc4a" }],
       "packages/core/src/models.ts:295-303": [{ "text": "/**", "sha": "81d986e1921c" }],
-      "packages/core/src/models.ts:3243-3300": [{ "text": "if (drop.dropChain === true) chainOutcome = { mode: \"full\", reason: \"previous_response_rejected\" };", "sha": "5e210667dba4" }],
+      "packages/core/src/models.ts:3243-3300": [{ "text": "if (drop.dropChain === true) chainOutcome = { mode: \"full\", reason: \"previous_response_rejected\" };", "sha": "cc2983a6199e" }],
       "packages/core/src/models.ts:3279-3283": [{ "text": "throw new Error(`Model provider ${this.id} cannot honor toolChoice \"required\" without a declared tool.`);", "sha": "6b0b72ed5843" }],
       "packages/core/src/models.ts:3281-3288": [{ "text": "const allowed = this.bodyOptions.allowedTools;", "sha": "41b4071aa2c0" }],
       "packages/core/src/models.ts:3365-3374": [{ "text": "...(maxOutputTokens !== undefined", "sha": "b7aa6529b3b3" }],
