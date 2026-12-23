@@ -963,7 +963,7 @@ export class ToolRegistry {
           ...(error instanceof ToolRequiredResultMediaMissingError
             ? { requiredResultMediaMissing: [...error.missing] }
             : {}),
-          ...(error instanceof ToolTimeoutError ? { timedOut: true, timeoutMs: error.timeoutMs } : {}),
+          ...(error instanceof ToolTimeoutError ? { timedOut: true, timeoutMs: error.timeoutMs } : toolSandboxRefusal(tool, maskedToolErrorText(error))),
           ...(annotations ? { annotations: annotationsToJson(annotations) } : {})
         }
       };
@@ -1002,6 +1002,7 @@ function assertNotSandboxApprovalToolName(name: string): void {
 
 import { pinReturnsCommand } from "./tool-returns-command.js";
 import { forgetCoreRefusal } from "./refusal-provenance.js";
+import { toolSandboxRefusal } from "./tool-sandbox-refusal.js";
 
 const TOOL_INPUT_ERROR_MAX_CHARS = 2000;
 

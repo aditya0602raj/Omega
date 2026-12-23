@@ -9,6 +9,7 @@ import { defaultTuiTheme } from "./theme.js";
 import { TrustPrompt } from "./components/TrustPrompt.js";
 import { answerLinks } from "./answer-links.js";
 import { answerEvidence } from "./answer-evidence.js";
+import { stoppedBy } from "./stopped-call.test-helper.js";
 import { formatTuiTurnFailure } from "./turn-failure-disposition.js";
 import { approvalDeclineReason } from "../approval-decline-copy.js";
 import { formatCostStatus } from "../cost-surface.js";
@@ -87,13 +88,26 @@ describe("settled turn feedback", () => {
     ["you declined it", { approval: "rejected", refusedBy: "operator", promptShown: true }, approvalDeclineReason("the fetch", "denied", "")],
     ["its approval got no answer", { approval: "rejected", refusedBy: "no_answer", promptShown: true }, approvalDeclineReason("the fetch", "timed_out", "")],
     ["it was refused before it started", { approval: "rejected" }, 'Blocked by permission profile "paranoid"'],
-    ["it was refused before it started", null, "Tool call skipped: the shared tool-call budget was exhausted."],
   ])("says a stopped tool did not run: %s", (why, content, error) => {
     const refused = { name: "web_fetch", ok: false, content, error };
     expect(answerEvidence("use the web_fetch tool", "title", [refused], [])).toBe(`Tool not run · ${why}`);
     // One attempt that did start and failed is still a failure.
     const failed = { name: "web_fetch", ok: false, content: null, error: "fetch failed: connect ECONNREFUSED 127.0.0.1:9" };
     expect(answerEvidence("use the web_fetch tool", "title", [refused, failed], [])).toBe("Tool ran but failed · no tool result");
+  });
+  it.each([
+    ["budget", "Tool call skipped: the shared tool-call budget was exhausted."],
+    ["hook", "Blocked by a PreToolUse hook in .omega/hooks.json: no"],
+    ["sandbox", "Sandbox path escapes root: ../a"],
+  ] as const)("says a call stopped by the %s did not run", (by, error) => {
+    const request = "use the web_fetch tool";
+    expect(answerEvidence(request, "title", [{ name: "web_fetch", ...stoppedBy(by, error) }], [])).toBe(
+      "Tool not run · it was refused before it started",
+    );
+    // The same words from a tool that ran are only its error.
+    expect(answerEvidence(request, "title", [{ name: "web_fetch", ...stoppedBy(undefined, error) }], [])).toBe(
+      "Tool ran but failed · no tool result",
+    );
   });
   it("lists bare links and existing workspace files, excluding outside paths", () => {
     const links = answerLinks(

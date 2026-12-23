@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createBaselineBashTools, createDeclinedWriteLedger, LocalSandbox, withDeclinedWriteEnforcement, type ToolDefinition, type ToolResult } from "@omega/core";
 import { previewToolResult, replacedChangeNotice } from "./tool-output-preview.js";
 import { approvalDeclineReason, sandboxPolicyRefusalReason } from "../approval-decline-copy.js";
+import { stoppedBy, type StoppedBy } from "./stopped-call.test-helper.js";
 import { toolCardBody } from "./tool-card-body.js";
 import { deriveToolResultState } from "./tool-result-status.js";
 import { summarizeToolResult } from "./tool-result-summary.js";
@@ -525,12 +526,12 @@ describe("previewToolResult — never a raw JSON wall", () => {
  * a problem the operator does not have.
  */
 describe("a tool that did not run", () => {
-  function output(name: string, error: string): string {
-    return previewToolResult({ name, ok: false, error } as unknown as Parameters<typeof previewToolResult>[0]).output;
+  function output(name: string, error: string, by?: StoppedBy): string {
+    return previewToolResult({ id: "c1", name, ...stoppedBy(by, error) }).output;
   }
 
   it("renders an operator decline as a decline, with the way to allow it", () => {
-    const text = output("run_task_tree", "Declined: high-risk tool request not confirmed (writes_outside_workspace).");
+    const text = output("run_task_tree", "Declined: high-risk tool request not confirmed (writes_outside_workspace).", "gate");
 
     expect(text).toContain("was declined");
     expect(text).toContain("[TUI-TOOL-002]");
@@ -547,7 +548,7 @@ describe("a tool that did not run", () => {
   // meant to approve read "did not get it", and a sandbox refusal was reported as the approval gate.
   describe("says WHY it did not run (approval-decline-copy.ts)", () => {
     it("the operator chose deny → 'you chose deny', re-askable", () => {
-      const text = output("edit_file", approvalDeclineReason("the edit to dedupe.js", "denied", "legacy"));
+      const text = output("edit_file", approvalDeclineReason("the edit to dedupe.js", "denied", "legacy"), "gate");
       expect(text).toContain("was declined — you chose deny on its approval card");
       expect(text).toContain("[TUI-TOOL-002]");
       expect(text).toContain("choose once or session");
@@ -556,7 +557,7 @@ describe("a tool that did not run", () => {
     });
 
     it.each(["interrupted", "timed_out"] as const)("no answer (%s) → 'got no answer', never 'you declined'", (cause) => {
-      const text = output("edit_file", approvalDeclineReason("the edit to dedupe.js", cause, "legacy"));
+      const text = output("edit_file", approvalDeclineReason("the edit to dedupe.js", cause, "legacy"), "gate");
       expect(text).toContain("did not run — its approval card got no answer");
       expect(text).toContain("[TUI-TOOL-006]");
       expect(text).toContain("Nobody declined it");
@@ -566,7 +567,7 @@ describe("a tool that did not run", () => {
     });
 
     it("sandbox policy refused before any prompt → the sandbox, and 'you were not asked'", () => {
-      const text = output("shell", sandboxPolicyRefusalReason("Sandbox command is denied by policy: rm (find -delete)"));
+      const text = output("shell", sandboxPolicyRefusalReason("Sandbox command is denied by policy: rm (find -delete)"), "gate");
       expect(text).toContain("was blocked by the sandbox — a policy rule refused it before any approval prompt, so you were not asked");
       expect(text).toContain("[TUI-TOOL-004]");
       expect(text).toContain("Sandbox command is denied by policy: rm (find -delete)");
@@ -577,7 +578,7 @@ describe("a tool that did not run", () => {
 
   // Sweep flow f0021 — the gate's plan-mode refusal of `ls`, verbatim.
   it("renders a plan-mode refusal as the posture, not a connection failure", () => {
-    const text = output("shell", "plan mode (read-only): proposing changes only — not executing. Switch posture (Shift+Tab or /mode) to act.");
+    const text = output("shell", "plan mode (read-only): proposing changes only — not executing. Switch posture (Shift+Tab or /mode) to act.", "gate");
 
     expect(text).toContain("Tool shell was not run — plan mode is read-only");
     expect(text).toContain("[TUI-TOOL-007]");
@@ -588,7 +589,7 @@ describe("a tool that did not run", () => {
   });
 
   it("renders a runtime skip as a skip, not a failure", () => {
-    const text = output("find_files", "Tool call skipped: the shared tool-call budget was exhausted.");
+    const text = output("find_files", "Tool call skipped: the shared tool-call budget was exhausted.", "budget");
 
     expect(text).toContain("was not run");
     expect(text).toContain("[TUI-TOOL-003]");
@@ -599,7 +600,7 @@ describe("a tool that did not run", () => {
   // GATE-CT-016 — the two denial strings the gate verifier read seven times across three sessions,
   // verbatim from core/sandbox.ts.
   it("renders a sandbox path denial as a denial, pointing at /sandbox", () => {
-    const text = output("file_read", "Sandbox path escapes root: ../state/chat-input-history.jsonl");
+    const text = output("file_read", "Sandbox path escapes root: ../state/chat-input-history.jsonl", "sandbox");
 
     expect(text).toContain("was blocked by the sandbox");
     expect(text).toContain("[TUI-TOOL-004]");
@@ -615,7 +616,7 @@ describe("a tool that did not run", () => {
   });
 
   it("renders an anti-leak denial the same way", () => {
-    const text = output("shell", "Sandbox anti-leak policy forbids command referencing protected path: .env");
+    const text = output("shell", "Sandbox anti-leak policy forbids command referencing protected path: .env", "sandbox");
 
     expect(text).toContain("was blocked by the sandbox");
     expect(text).toContain("[TUI-TOOL-004]");
@@ -649,7 +650,7 @@ describe("a tool that did not run", () => {
     const refused = async (command: string): Promise<string> => {
       const decision = await gate({ id: "a1", toolName: "shell", callId: "c1", arguments: { command }, reason: "test" }, undefined);
       expect(decision.approved, command).toBe(false);
-      return output("shell", decision.reason ?? "");
+      return output("shell", decision.reason ?? "", "gate");
     };
 
     const tests = await refused("npm test");
@@ -666,7 +667,8 @@ describe("a tool that did not run", () => {
   it("renders a carried-forward decline with the next steps that are actually true", () => {
     const text = output(
       "shell",
-      "Declined earlier in this turn: the operator declined a write to hello.txt, so this command will not write it either."
+      "Declined earlier in this turn: the operator declined a write to hello.txt, so this command will not write it either.",
+      "gate"
     );
 
     expect(text).toContain("was refused");
@@ -684,7 +686,7 @@ describe("a tool that did not run", () => {
   });
 
   it("still renders a FRESH decline as a re-askable decline (GATE-CT-009 unchanged)", () => {
-    const text = output("file_write", "Declined: the operator did not confirm the write to hello.txt.");
+    const text = output("file_write", "Declined: the operator did not confirm the write to hello.txt.", "gate");
 
     expect(text).toContain("[TUI-TOOL-002]");
     expect(text).toContain("choose once or session");
