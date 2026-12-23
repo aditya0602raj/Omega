@@ -108,24 +108,66 @@ describe("a diff with many new files", () => {
     });
   });
 
-  it("tells the person and the reviewer, on the screen or in the receipt", async () => {
-    writeNew(repo, 201);
-    mkdirSync(path.join(repo, "secrets"));
-    writeFileSync(path.join(repo, "secrets", "key.txt"), "not for the model\n");
-    writeFileSync(path.join(repo, ".env"), "not for the model\n");
-    const line = "1 new file left out: 1 over the limit of 200 files or 8 MB.";
-    for (const json of [false, true]) {
-      const written: string[] = [];
+  describe("a review", () => {
+    const review = async (json: boolean, atTerminal: boolean) => {
+      const out: string[] = [];
+      const err: string[] = [];
       const ctx: { pendingTurnInput: string | undefined } = { pendingTurnInput: undefined };
-      const review = createPromptWorkflowSlashCommands<typeof ctx>({
-        io: { stdout: { write: (text: string) => written.push(text) > 0 }, workspace: repo },
+      const command = createPromptWorkflowSlashCommands<typeof ctx>({
+        io: {
+          stdout: { write: (text: string) => out.push(text) > 0 },
+          stderr: { write: (text: string) => err.push(text) > 0 },
+          isTty: atTerminal,
+          stdinIsTty: atTerminal,
+          color: false,
+          workspace: repo,
+        },
         json,
-      }).find((command) => command.name === "/review")!;
-      await review.run("/review --uncommitted", ctx);
-      expect(written.join("")).toContain(line);
-      expect(ctx.pendingTurnInput).toContain(line);
-      expect(ctx.pendingTurnInput).not.toContain("not for the model");
-    }
+      }).find((candidate) => candidate.name === "/review")!;
+      await command.run("/review --uncommitted", ctx);
+      return { out: out.join(""), err: err.join(""), prompt: String(ctx.pendingTurnInput) };
+    };
+    const line = "4 new files are not in this review; `git add -N <file>` puts one in.";
+
+    beforeEach(() => {
+      writeFileSync(path.join(repo, "a.txt"), "after\n");
+      for (const file of [".env", ".env.local", "sub/.env", "secrets/key.txt", "other.txt", "plain.txt"]) {
+        mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+        writeFileSync(path.join(repo, file), "not for the model\n");
+      }
+    });
+
+    it("sends tracked changes only, and the line goes to the person, not to the model", async () => {
+      const script = await review(false, false);
+      expect(script.err).toBe(`${line}\n`);
+      const json = await review(true, false);
+      expect(json.err).toBe(`${line}\n`);
+      const person = await review(false, true);
+      expect(person.err).toBe("");
+      expect(person.out).toContain(`  ${line}\n`);
+      for (const { out, prompt } of [script, json, person]) {
+        expect(prompt).toContain("+after");
+        expect(prompt).not.toMatch(/not for the model|not in this review|(?:plain|other)\.txt|\.env\.local|sub\//u);
+        expect(out).not.toContain("not for the model");
+      }
+      for (const { out } of [script, json]) expect(out).not.toContain("not in this review");
+      expect(git.started).toBe(0);
+    });
+
+    it("holds a new file after `git add -N`, and only that one", async () => {
+      execFileSync("git", ["-C", repo, "add", "-N", "plain.txt"]);
+      const { prompt, err } = await review(false, false);
+      expect(prompt).toContain("b/plain.txt");
+      expect(prompt.match(/not for the model/gu)).toHaveLength(1);
+      expect(err).toContain("3 new files are not in this review");
+    });
+
+    it("sends no new file when nothing else has changed", async () => {
+      writeFileSync(path.join(repo, "a.txt"), "before\n");
+      const { prompt, err } = await review(false, false);
+      expect(prompt).not.toMatch(/not for the model|plain\.txt/u);
+      expect(err).toBe(`${line}\n`);
+    });
   });
 });
 
