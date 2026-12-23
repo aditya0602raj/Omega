@@ -535,8 +535,7 @@ async function readJson(req: IncomingMessage, maxBytes = MAX_BODY_BYTES): Promis
     // The rest is read and dropped: leaving early closes the connection, and the caller never sees the 413.
     if (size <= maxBytes) chunks.push(bytes);
   }
-  if (size > maxBytes)
-    throw new SwarmHubError("body_too_large", 413, "Request body is too large.");
+  if (size > maxBytes) throw new SwarmHubError("body_too_large", 413, "Request body is too large.");
   if (size === 0) return {};
   let parsed: unknown;
   try {

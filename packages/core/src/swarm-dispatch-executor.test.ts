@@ -201,7 +201,9 @@ function fakeHub() {
       sequence: sequence++,
       taskId: key,
       status,
-      ...(artifact === undefined ? { error: "member said no" } : { result: { artifact, ...(usage === undefined ? {} : { usage }) } }),
+      ...(artifact === undefined
+        ? { error: "member said no" }
+        : { result: { artifact, ...(usage === undefined ? {} : { usage }) } }),
     };
   };
   return { port, items, enqueued, settle };

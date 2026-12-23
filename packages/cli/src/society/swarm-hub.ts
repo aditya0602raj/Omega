@@ -78,7 +78,9 @@ export async function connectSwarmHub(
       } catch (error) {
         if (!transient(error) || Date.now() >= deadline) throw error;
       }
-      await sleep(retryMs, undefined, signal === undefined ? {} : { signal }).catch(() => undefined);
+      await sleep(retryMs, undefined, signal === undefined ? {} : { signal }).catch(
+        () => undefined,
+      );
     }
   };
 
@@ -124,9 +126,13 @@ export async function connectSwarmHub(
       cancel: (_swarm, idempotencyKey) =>
         persist(
           () =>
-            call(`${swarm}/members/${encodeURIComponent(idempotencyKey)}/stop`, target.operatorToken, {
-              reason: "the planner stopped waiting",
-            }),
+            call(
+              `${swarm}/members/${encodeURIComponent(idempotencyKey)}/stop`,
+              target.operatorToken,
+              {
+                reason: "the planner stopped waiting",
+              },
+            ),
           { forMs: CANCEL_MS },
         ),
     },
