@@ -123,7 +123,7 @@ describe("omega serve after omega init's printed steps, on the packed and instal
     }
     const served = await serveUntilReady("omega serve --token-file .omega/serve/token --create-token-file --port 0", cwd);
     expect(served.ready[0], served.output).toMatch(/^Ready: omega serve answers on http:\/\/127\.0\.0\.1:\d+$/u);
-    expect(served.ready[3]).toBe("  Agents  agent");
+    expect(served.ready[3]).toBe("  Agents  workflow, agent");
     expect(served.health).toBe(200);
   });
 
