@@ -179,7 +179,9 @@ function resendCutAnswers(
         if (call.cut === undefined || onlyOnce || request.signal?.aborted === true) throw error;
         const { error: cause, silent } = call.cut;
         const retry = Math.max(1, call.sends);
-        const delayMs = retryDelayMs(retry);
+        const asked = askedWaitMs(cause);
+        if (asked > MAX_ASKED_WAIT_MS) throw error;
+        const delayMs = Math.max(retryDelayMs(retry), asked);
         // A silence is told as the wrapper tells its own: the event with its status line comes before the wait.
         if (silent) yield silenceWithdrawn(provider, cause);
         else options.onRetry?.({ attempt: retry, delayMs, error: cause, request });
@@ -202,6 +204,20 @@ function resendCutAnswers(
     }
   };
   return provider;
+}
+
+/** The longest wait a vendor may ask for that is waited out, as in the retry wrapper. */
+const MAX_ASKED_WAIT_MS = 60_000;
+/** The wait the vendor asked for when it refused a request (`Retry-After`), or 0. */
+function askedWaitMs(error: unknown): number {
+  let asked = 0;
+  let entry = error;
+  for (let depth = 0; depth < 8 && entry !== null && typeof entry === "object"; depth += 1) {
+    const { retryAfterMs, cause } = entry as { retryAfterMs?: unknown; cause?: unknown };
+    if (typeof retryAfterMs === "number" && retryAfterMs > asked) asked = retryAfterMs;
+    entry = cause;
+  }
+  return asked;
 }
 
 /** The event of a silent request that is sent again, as the retry wrapper gives it. */

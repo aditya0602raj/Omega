@@ -503,6 +503,19 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
     }
   });
 
+  it("a rate limit after a cut answer is waited out as long as the vendor asks, up to a minute", async () => {
+    const limited = (wait: string) => ({ status: 429, message: "slow down", wait });
+    for (const vendor of ["anthropic", "openrouter"] as const) {
+      const chat = world(vendor, ["drop after thinking", limited("4"), "whole"]);
+      expect((await chat.line([])).code).toBe(0);
+      expect(chat.sent()).toBe(3);
+      expect(chat.waits.at(-1)).toBeGreaterThanOrEqual(4_000);
+      const tooLong = world(vendor, ["drop after thinking", limited("3600"), "whole"]);
+      expect((await tooLong.line([])).code).toBe(1);
+      expect(tooLong.sent()).toBe(2);
+    }
+  });
+
   it("piped input: each question is asked again on its own", async () => {
     const cut = "drop after text";
     const chat = world("openrouter", [cut, "whole", cut, "whole"]);
