@@ -22,7 +22,7 @@ import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, i
 import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js"; import { modelArgSource } from "./slash-arg-sources.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
-import { createFormInputHold, FORM_QUIET_MS, FORM_TEXT_DROPPED, formOpening } from "./form-command.js";
+import { createEarlyText, createFormInputHold, EARLY_TEXT_KEPT, FORM_TEXT_DROPPED, formOpening, waitsForSecondEnter } from "./form-command.js";
 import { joinedLines } from "./joined-lines.js";
 import { switchPasteMarkersOff, switchPasteMarkersOn } from "./paste-markers.js";
 import { QuickHelp } from "./components/QuickHelp.js";
@@ -271,7 +271,7 @@ import type { ChatActiveTurnQueueItem } from "../active-turn-command-queue.js";
 import type { ChatTuiController, TuiApprovalDecision, TuiApprovalDenyCause, TuiApprovalRequest, TuiStatus } from "./types.js";
 import { TranscriptPager } from "./components/TranscriptPager.js";
 import { MOUSE_ENABLE, MOUSE_DISABLE, parseMouseEvent } from "./mouse.js";
-import { terminalInputAt } from "./terminal-input-guard.js";
+import { afterQuietInput } from "./form-command.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 import { resolveTypedModelTarget } from "./model-query.js";
 import { focusMessages } from "./focus-view.js";
@@ -5564,6 +5564,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const slashQuestionIdRef = useRef(slashQuestion?.id);
   slashQuestionIdRef.current = slashQuestion?.id;
 
+  const [earlyText] = useState(() => createEarlyText(() => dispatch({ type: "system", text: EARLY_TEXT_KEPT })));
+  const holdsEnter = useCallback((draft: string) => trustEnterHold.holds(draft) || (earlyText.holds(draft) && "line"), []);
   const stableComposerChange = useCallback((next: string) => {
     const live = liveSlashAnswer();
     if (live?.question.id !== slashQuestionIdRef.current) return;
@@ -5571,6 +5573,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setSlashAnswer({ ...live, draft: next });
     } else {
       composerDraft.edit(next);
+      earlyText.edited(next);
     }
   }, [composerDraft]);
   // Lines sent from one read go one at a time, each after React has drawn the one before it: then a line
@@ -5581,28 +5584,25 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const formOpenRef = useRef((): boolean => false);
   formOpenRef.current = () => overlayActive || liveSlashAnswer() !== undefined || modelRegistrySlash.pending();
   const [formHold] = useState(() => createFormInputHold());
+  const formOpenNow = formOpenRef.current();
   useEffect(() => {
     const [next, ...rest] = laterLinesRef.current;
     if (next === undefined) {
       // The command that can open a form has run and is drawn. What came with it is not for the model.
       if (formHold.opening() === undefined) return;
-      if (formHold.opening() === "may-open" && !formOpenRef.current()) {
+      formHold.drawn(formOpenNow);
+      if (formHold.opening() === "may-open" && !formHold.wasOpen()) {
         for (const again of formHold.end().again) again();
         return;
       }
-      const end = (): void => {
-        if (Date.now() - terminalInputAt() < FORM_QUIET_MS) nextLaterLine();
-        else if (formHold.end().hadText) dispatch({ type: "system", text: FORM_TEXT_DROPPED });
-      };
-      let afterReads: NodeJS.Immediate | undefined;
-      // What already waits in the terminal is read before the immediate runs, however late the timer was.
-      const timer = setTimeout(() => {
-        afterReads = setImmediate(end);
-      }, FORM_QUIET_MS - Math.min(FORM_QUIET_MS, Date.now() - terminalInputAt()));
-      return () => {
-        clearTimeout(timer);
-        clearImmediate(afterReads);
-      };
+      return afterQuietInput(nextLaterLine, () => {
+        const held = formHold.end();
+        if (held.dropped || (held.hadText && !held.closedByHand)) dispatch({ type: "system", text: FORM_TEXT_DROPPED });
+        // Text typed now may still be meant for a form that did not come.
+        if (held.secondEnter && !formOpenRef.current()) earlyText.start();
+        // What came after the person closed the form is for the box.
+        if (held.closedByHand) for (const again of held.again) again();
+      });
     }
     if (pendingTurnSubmitRef.current) return;
     if (formOpenRef.current()) {
@@ -5618,10 +5618,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     for (const paste of line.pastes) addPasteRef.current(paste);
     submitRef.current(line.text, next.options);
     if (rest.length > 0 || formHold.active()) nextLaterLine();
-  }, [laterLines, pendingTurnSubmit]);
+  }, [laterLines, pendingTurnSubmit, formOpenNow]);
   const stableComposerSubmit = useCallback((text: string, options?: ComposerSubmitOptions) => {
-    const opening = options?.asMessage === true ? undefined : formOpening(joinedLines.split(text)?.command ?? text);
-    if (opening !== undefined) formHold.start(opening);
+    const command = joinedLines.split(text)?.command ?? text; const opening = options?.asMessage === true ? undefined : formOpening(command);
+    if (opening !== undefined) formHold.start(opening, waitsForSecondEnter(command));
     if (options?.later !== true && laterLinesRef.current.length === 0) {
       submitRef.current(text, options);
       if (opening !== undefined) nextLaterLine();
@@ -6883,7 +6883,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           inputHold={formHold}
           value={slashAnswer?.draft ?? ""}
           onChange={stableComposerChange}
-          onSubmit={slashQuestion === undefined ? stableComposerSubmit : stableQuestionSubmit} holdsEnter={trustEnterHold.holds}
+          onSubmit={slashQuestion === undefined ? stableComposerSubmit : stableQuestionSubmit} holdsEnter={slashQuestion === undefined ? holdsEnter : trustEnterHold.holds}
           onHistorySearchActive={stableHistorySearchActive}
           onEscapeConsumed={stableEscapeConsumed}
           onSuspend={suspendToShell}

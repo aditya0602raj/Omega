@@ -8,7 +8,10 @@
  * the box ends with the command ({@link cutAfterFormCommand}).
  */
 
+import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
+import { afterWaitingKeys, createReadingClock } from "./reading-clock.js";
 import { resolveTuiSlash, type TuiSlashAction } from "./slash.js";
+import { terminalInputCount } from "./terminal-input-guard.js";
 
 /** `opens`: it can open a form, maybe after a while. `may-open`: it opens one at once, or none. */
 export type FormOpening = "opens" | "may-open";
@@ -113,6 +116,14 @@ export function formOpening(line: string): FormOpening | undefined {
   return opening === "may-ask-secret" ? "may-open" : opening;
 }
 
+/** The commands after which text waits for a second Enter ({@link EarlyText}); their other names count too. */
+export function waitsForSecondEnter(line: string): boolean {
+  if (!line.trimStart().startsWith("/")) return false;
+  const action = resolveTuiSlash(line);
+  if (action.kind === "passthrough") return /^\/setup(?:\s|$)/iu.test(action.text.trim());
+  return action.kind === "login" || action.kind === "tools";
+}
+
 /** Can this line lead to a question whose answer is a secret? */
 export function asksForSecret(line: string): boolean {
   const opening = openingOf(line);
@@ -120,14 +131,81 @@ export function asksForSecret(line: string): boolean {
 }
 
 /**
- * How long the terminal must have sent nothing before the box takes text again (ms). A form can close, or show the
+ * How long nothing may be read after a drawing before the box takes text again (ms). A form can close, or show the
  * next one, while the text that came with the command is still being read.
  */
 export const FORM_QUIET_MS = 100;
 
+/**
+ * Wait {@link FORM_QUIET_MS}, then read what waits in the terminal. `quiet` runs when no key came in all that time,
+ * `more` when one did. A slow drawing makes both later, and changes nothing else. Returns how to stop it.
+ */
+export function afterQuietInput(more: () => void, quiet: () => void): () => void {
+  const before = terminalInputCount();
+  let stopReading = (): void => undefined;
+  const timer = setTimeout(() => {
+    stopReading = afterWaitingKeys(() => (terminalInputCount() === before ? quiet() : more()));
+  }, FORM_QUIET_MS);
+  return () => {
+    clearTimeout(timer);
+    stopReading();
+  };
+}
+
 /** What the chat says about text that it did not take. It never repeats the text. */
 export const FORM_TEXT_DROPPED =
   "Text that followed a command that can open a form was not used. Type it again.";
+
+/** What the chat says when Enter did not send the text that was typed right after a command. */
+export const EARLY_TEXT_KEPT =
+  "Not sent: this was typed right after the command. Press Enter again to send it.";
+
+/**
+ * Text typed right after a command that asked for nothing. It can be an answer to a form that did not come, so it stays
+ * in the box: Enter does not send it for {@link CONSENT_SHORTCUT_ARM_MS} of reading time, and later it takes a second
+ * Enter. A draft that was there before and is not changed in that time is sent as always.
+ */
+export interface EarlyText {
+  /** The command has been drawn, and no form is open. */
+  readonly start: () => void;
+  /** The person changed the draft. */
+  readonly edited: (draft: string) => void;
+  /** Does this Enter leave the draft in the box? Never for a command. */
+  readonly holds: (draft: string) => boolean;
+}
+
+/** `onKept` runs when Enter did not send, once for all of them in that time. */
+export function createEarlyText(onKept: () => void): EarlyText {
+  const clock = createReadingClock(CONSENT_SHORTCUT_ARM_MS);
+  let early = false; // some of the draft was typed in that time
+  let refused = false; // and Enter was pressed on it
+  let told = false;
+  return {
+    start() {
+      early = false;
+      refused = false;
+      told = false;
+      clock.restart();
+    },
+    edited(draft) {
+      const counting = clock.counting();
+      early = draft.trim() !== "" && (early || counting);
+      if (counting) refused = false;
+    },
+    holds(draft) {
+      if (!early || draft.trim() === "" || draft.trimStart().startsWith("/")) return false;
+      const counting = clock.counting();
+      if (!counting && refused) return false;
+      if (counting) refused = true;
+      else setImmediate(() => {
+        early = false; // another Enter of the same read does not send it either
+      });
+      if (!told || !counting) onKept();
+      told = true;
+      return true;
+    },
+  };
+}
 
 /**
  * The part of `text` the box may take when it is put behind `before`: up to and with the first line that
@@ -156,15 +234,33 @@ export interface InputHold {
 
 export interface FormInputHold extends InputHold {
   /** A command that can open a form was sent; the box takes nothing more until {@link end}. */
-  readonly start: (opening: FormOpening) => void;
+  readonly start: (opening: FormOpening, secondEnter: boolean) => void;
   readonly opening: () => FormOpening | undefined;
-  readonly end: () => { readonly again: readonly (() => void)[]; readonly hadText: boolean };
+  /** What is on screen now. Once its form is there, what was kept so far came before it and is not used. */
+  readonly drawn: (formOpen: boolean) => void;
+  readonly wasOpen: () => boolean;
+  /**
+   * `again`: what is kept, since the form opened if one did. `hadText`: there is text in it. `dropped`: there was text
+   * before the form. `closedByHand`: the form has closed, and it was there long enough for a person to read and close it.
+   */
+  readonly end: () => {
+    readonly again: readonly (() => void)[];
+    readonly hadText: boolean;
+    readonly dropped: boolean;
+    readonly closedByHand: boolean;
+    /** As given to {@link start}. */
+    readonly secondEnter: boolean;
+  };
 }
 
 export function createFormInputHold(): FormInputHold {
   let opening: FormOpening | undefined;
   let again: (() => void)[] = [];
   let hadText = false;
+  let secondEnter = false;
+  let openedAt: number | undefined;
+  let shownMs: number | undefined; // how long the form was there, once it has closed
+  let dropped = false;
   return {
     active: () => opening !== undefined,
     add(run, text) {
@@ -172,15 +268,33 @@ export function createFormInputHold(): FormInputHold {
       hadText ||= text.trim().length > 0;
       return undefined;
     },
-    start(next) {
+    start(next, second) {
       opening = next;
+      secondEnter = second;
+      openedAt = undefined;
+      shownMs = undefined;
     },
     opening: () => opening,
+    drawn(formOpen) {
+      if (openedAt !== undefined) {
+        shownMs = formOpen ? undefined : (shownMs ?? Date.now() - openedAt);
+        return;
+      }
+      if (!formOpen) return;
+      openedAt = Date.now();
+      dropped = hadText;
+      again = [];
+      hadText = false;
+    },
+    wasOpen: () => openedAt !== undefined,
     end() {
-      const held = { again, hadText };
+      const held = { again, hadText, dropped, closedByHand: (shownMs ?? 0) >= CONSENT_SHORTCUT_ARM_MS, secondEnter };
       opening = undefined;
       again = [];
       hadText = false;
+      openedAt = undefined;
+      shownMs = undefined;
+      dropped = false;
       return held;
     },
   };

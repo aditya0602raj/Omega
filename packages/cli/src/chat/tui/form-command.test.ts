@@ -1,10 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   asksForSecret,
+  createEarlyText,
   createFormInputHold,
+  waitsForSecondEnter,
   cutAfterFormCommand,
   formOpening,
 } from "./form-command.js";
@@ -90,7 +92,7 @@ describe("createFormInputHold", () => {
   it("keeps the input in order, and says whether it had text", () => {
     const hold = createFormInputHold();
     expect(hold.active()).toBe(false);
-    hold.start("may-open");
+    hold.start("may-open", false);
     const seen: string[] = [];
     hold.add(() => seen.push("a"), "a");
     hold.add(() => seen.push("Enter"), "");
@@ -98,8 +100,113 @@ describe("createFormInputHold", () => {
     const { again, hadText } = hold.end();
     for (const run of again) run();
     expect([seen, hadText, hold.active()]).toEqual([["a", "Enter"], true, false]);
-    hold.start("opens");
+    hold.start("opens", false);
     hold.add(() => undefined, "");
     expect(hold.end().hadText).toBe(false);
   });
+});
+
+describe("a form that opened and closed", () => {
+  it("keeps apart what came before it and what came after it closed", () => {
+    const hold = createFormInputHold();
+    hold.start("opens", true);
+    hold.add(() => undefined, "before");
+    hold.drawn(true);
+    const seen: string[] = [];
+    hold.add(() => seen.push("after"), "after");
+    hold.drawn(false);
+    expect(hold.wasOpen()).toBe(true);
+    const held = hold.end();
+    for (const run of held.again) run();
+    expect([seen, held.dropped, held.hadText, hold.wasOpen()]).toEqual([["after"], true, true, false]);
+  });
+
+  it.each([
+    [100, false],
+    [700, true],
+  ])("a form that was there for %d ms: closed by hand is %s", (shown, byHand) => {
+    vi.useFakeTimers();
+    try {
+      const hold = createFormInputHold();
+      hold.start("opens", false);
+      hold.drawn(true);
+      vi.advanceTimersByTime(shown);
+      hold.drawn(false);
+      vi.advanceTimersByTime(1_000);
+      hold.drawn(false);
+      expect(hold.end().closedByHand).toBe(byHand);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("createEarlyText", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("holds nothing before a command was drawn", () => {
+    const text = createEarlyText(() => undefined);
+    text.edited("a message");
+    expect(text.holds("a message")).toBe(false);
+  });
+
+  it("holds every Enter of the first moment, says so once, and lets the next one go", () => {
+    const kept = vi.fn();
+    const text = createEarlyText(kept);
+    text.start();
+    text.edited("a message");
+    expect([text.holds("a message"), text.holds("a message"), text.holds(" "), text.holds("/model")]).toEqual([true, true, false, false]);
+    vi.advanceTimersByTime(1_000);
+    expect([text.holds("a message"), kept.mock.calls.length]).toEqual([false, 1]);
+  });
+
+  it("holds the first Enter later for text that was begun in that moment", () => {
+    const text = createEarlyText(() => undefined);
+    text.start();
+    text.edited("a");
+    vi.advanceTimersByTime(1_000);
+    text.edited("a message");
+    expect([text.holds("a message"), text.holds("a message")]).toEqual([true, true]);
+    vi.runAllTimers(); // the read has ended
+    expect(text.holds("a message")).toBe(false);
+  });
+
+  it("does not hold a draft that was there before and was not changed", () => {
+    const text = createEarlyText(() => undefined);
+    text.edited("an older draft");
+    text.start();
+    expect(text.holds("an older draft")).toBe(false);
+  });
+
+  it("does not hold text that was begun later, or after the box was emptied", () => {
+    const text = createEarlyText(() => undefined);
+    text.start();
+    text.edited("a");
+    text.edited("");
+    vi.advanceTimersByTime(1_000);
+    text.edited("a message");
+    expect(text.holds("a message")).toBe(false);
+  });
+});
+
+it.each([
+  ["/setup", true],
+  ["/setup bootstrap", true],
+  ["/tools", true],
+  ["/login", true],
+  ["/login openai", true],
+  ["/signin", true],
+  ["/cd ..", false],
+  ["/model", false],
+  ["/sessions", false],
+  ["/connect github", false],
+  ["/setupx", false],
+  ["a message about /setup", false],
+])("%s: text right after it waits for a second Enter: %s", (line, waits) => {
+  expect(waitsForSecondEnter(line)).toBe(waits);
 });
