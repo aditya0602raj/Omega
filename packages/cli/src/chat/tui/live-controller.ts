@@ -5027,6 +5027,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Bound when the composition is built; read at the dispatch site so a command that correctly writes
   // nothing to the command io is not reported as having "produced no output".
   let resolveSlashResultChannel: ((line: string) => ChatSlashResultChannel | undefined) | undefined;
+  let answersSlashImpl: ((token: string) => boolean) | undefined;
   // Text questions and addressed approvals share one slot. The channel below is only a transport
   // for the question of the admitted owner, not a second source of prompt admission.
   const controlPrompts = createControlPromptSerializer();
@@ -8975,6 +8976,22 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         isReservedWorkflowCommand = (command) => savedWorkflowTokenReserved(composition.registry, command);
         runsSavedWorkflowFn = (line, command) => resolvesToSavedWorkflow(composition.registry, line, command);
         resolveSlashResultChannel = (line: string) => composition.registry.resolve(line)?.command.resultChannel;
+        // The composer asks while it draws, and the answer reads the skills from the disk. So one name is looked up at
+        // most every half second, and files that cannot be read mean "no".
+        let answered: { readonly token: string; readonly yes: boolean; readonly at: number } | undefined;
+        answersSlashImpl = (token) => {
+          const now = performance.now();
+          if (answered?.token !== token || now - answered.at >= 500) {
+            let yes = false;
+            try {
+              yes = composition.registry.resolveRegistered(token) !== undefined;
+            } catch {
+              // Enter then does what the menu says, as for a name that no command has.
+            }
+            answered = { token, yes, at: now };
+          }
+          return answered.yes;
+        };
         liveRegisteredSlashCommandsFn = () => [
           ...new Set([
             ...TUI_NATIVE_COMMANDS.map((command) => command.name),
@@ -14287,6 +14304,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       handlers?.onStatus({ turn });
       return { ok: true, text };
     },
+
+    answersSlash: (token: string) => answersSlashImpl?.(token) === true,
 
     dispatchSlash(line: string) {
       if (stopped) { return; }
