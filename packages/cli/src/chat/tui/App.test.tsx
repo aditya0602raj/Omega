@@ -33,6 +33,7 @@ import type { ReusableLoginVendor } from "../reusable-login.js";
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
   detectReusableLogins: () => [],
+  detectReusableLoginEntries: () => [],
 }));
 
 /**

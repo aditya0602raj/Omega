@@ -4,21 +4,22 @@ import path from "node:path";
 import { Text } from "ink";
 import { render } from "ink-testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReusableLoginVendor } from "../reusable-login.js";
+import type { ReusableLoginEntry } from "../reusable-login.js";
 import type { TuiModelOption } from "./types.js";
 import { FOUND_LOGIN_LOOK_MS, useFoundLogins, type FoundLoginsHost } from "./use-found-logins.js";
 
-const codex: ReusableLoginVendor = "codex";
-const claude: ReusableLoginVendor = "claude-code";
+const codex: ReusableLoginEntry = { vendor: "codex", source: "file" };
+const claude: ReusableLoginEntry = { vendor: "claude-code", source: "file" };
+const unchecked: ReusableLoginEntry = { vendor: "claude-code", source: "binary-unchecked" };
 
 function Probe(host: FoundLoginsHost) {
   const { now, inMenu } = useFoundLogins(host);
-  return <Text>{`now=${now.join()} menu=${inMenu.join()}`}</Text>;
+  return <Text>{`now=${now.join()} menu=${inMenu.map((entry) => entry.vendor).join()}`}</Text>;
 }
 
 describe("a sign-in finished in another window", () => {
   let dir: string;
-  let found: readonly ReusableLoginVendor[];
+  let found: readonly ReusableLoginEntry[];
   let host: FoundLoginsHost;
   const read = vi.fn(() => found);
   const say = vi.fn();
@@ -56,6 +57,21 @@ describe("a sign-in finished in another window", () => {
     await look();
     expect(lastFrame()).toBe("now=codex menu=codex");
     expect(say).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it("is not a `claude` program that nobody may be signed in to, until its sign-in file is there", async () => {
+    found = [unchecked];
+    const { lastFrame, unmount } = render(<Probe {...host} atLaunch={[unchecked]} menuOpen />);
+    await look();
+    expect(lastFrame()).toBe("now= menu=claude-code");
+    expect(say).not.toHaveBeenCalled();
+    found = [claude];
+    await look();
+    expect(lastFrame()).toBe("now=claude-code menu=claude-code");
+    expect(say.mock.calls).toEqual([
+      ["found your Claude sign-in from Claude Code: Esc shows it on the start screen."],
+    ]);
     unmount();
   });
 

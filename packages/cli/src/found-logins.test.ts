@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setManagedSettingsSystemPathForTests } from "./chat/managed-settings.js";
 import { persistOnboardingDismissal } from "./chat/onboarding-persistence.js";
 import { runDoctorCommand } from "./doctor/doctor-command.js";
 import { foundLoginWelcome } from "./found-logins.js";
@@ -33,6 +34,7 @@ describe("a sign-in of another tool that Omega has not used yet", () => {
     env = { HOME: home, OMEGA_HOME: path.join(home, ".omega"), PATH: "" };
   });
   afterEach(() => {
+    setManagedSettingsSystemPathForTests(undefined);
     rmSync(home, { recursive: true, force: true });
   });
 
@@ -49,6 +51,20 @@ describe("a sign-in of another tool that Omega has not used yet", () => {
     );
     expect(text).toContain("  1.  omega chat ");
     expect(text).not.toMatch(/example\.com|fixture-only/);
+  });
+
+  it("is not a `claude` program without a sign-in file, and not one that managed settings refuse", async () => {
+    put("bin/claude", "exit 1\n");
+    chmodSync(path.join(home, "bin/claude"), 0o755);
+    env = { ...env, PATH: path.join(home, "bin") };
+    expect(foundLoginWelcome(env, home)).toBeUndefined();
+    expect(await doctor([])).not.toContain("found on this machine");
+    put(".codex/auth.json", "{}");
+    expect(foundLoginWelcome(env, home)).toContain("not used yet: ChatGPT (Codex)\n");
+    put("managed.json", JSON.stringify({ auth: { allowedProviders: ["anthropic"] } }));
+    setManagedSettingsSystemPathForTests(path.join(home, "managed.json"));
+    expect(foundLoginWelcome(env, home)).toBeUndefined();
+    expect(await doctor([])).not.toContain("found on this machine");
   });
 
   it("leaves bare omega as it was once anything is connected, or setup was closed in this folder", () => {

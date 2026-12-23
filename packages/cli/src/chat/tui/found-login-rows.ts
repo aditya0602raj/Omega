@@ -1,4 +1,6 @@
-import type { ReusableLoginVendor } from "../reusable-login.js";
+import { checkManagedLoginPolicy, loadManagedSettings } from "../managed-settings.js";
+import { detectReusableLoginEntries, type ReusableLoginVendor } from "../reusable-login.js";
+import { authMenuOffers } from "./auth-menu-offers.js";
 import type { TuiModelOption } from "./types.js";
 
 /** The provider that a sign-in of another tool is saved under when a chat starts with it. */
@@ -36,4 +38,32 @@ export function foundLoginRows(
         option.vendor === FOUND_LOGIN_PROVIDER[login],
     );
   return [...shown, ...found.filter((login) => !shown.includes(login) && !connected(login))];
+}
+
+/** Why managed settings do not allow starting with this sign-in, or undefined when they do. */
+export function foundLoginRefusal(
+  login: ReusableLoginVendor,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  const managed = loadManagedSettings(env);
+  if (managed.failClosed === true) {
+    return `managed settings failed closed (${managed.errors.join("; ") || "malformed admin file"}).`;
+  }
+  const orgId = env["OMEGA_ORG_ID"]?.trim();
+  const check = checkManagedLoginPolicy(managed.settings, {
+    method: "oauth-browser",
+    provider: FOUND_LOGIN_PROVIDER[login],
+    ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {}),
+  });
+  return check.allowed ? undefined : check.reason;
+}
+
+/** Whether the start screen has a found sign-in to offer. A `claude` program alone is none: nobody may be signed in to it. */
+export function foundLoginOnLaunch(env: NodeJS.ProcessEnv): boolean {
+  return detectReusableLoginEntries({ env }).some(
+    (entry) =>
+      entry.source === "file" &&
+      authMenuOffers({ reuse: entry.vendor }) &&
+      foundLoginRefusal(entry.vendor, env) === undefined,
+  );
 }

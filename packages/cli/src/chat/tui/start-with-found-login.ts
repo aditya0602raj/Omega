@@ -1,31 +1,15 @@
 import { useMemo, useRef } from "react";
-import { checkManagedLoginPolicy, loadManagedSettings } from "../managed-settings.js";
 import type { ReusableLoginVendor } from "../reusable-login.js";
 import { safeTuiError } from "./error-safety.js";
 import { completeTuiOnboardingAfterProviderAuth } from "./onboarding-completion.js";
 import { signInFailureText } from "./sign-in-failure.js";
-import { FOUND_LOGIN_PROVIDER, foundLoginName } from "./found-login-rows.js";
+import { foundLoginName, foundLoginRefusal } from "./found-login-rows.js";
 import type { ChatTuiController } from "./types.js";
 
 type StartController = Pick<
   ChatTuiController,
   "loginReuse" | "completeOnboarding" | "selectModel" | "signInRefusal"
 >;
-
-/** Why managed settings do not allow starting with this sign-in, or undefined when they do. */
-function managedRefusal(login: ReusableLoginVendor, env: NodeJS.ProcessEnv): string | undefined {
-  const managed = loadManagedSettings(env);
-  if (managed.failClosed === true) {
-    return `managed settings failed closed (${managed.errors.join("; ") || "malformed admin file"}).`;
-  }
-  const orgId = env["OMEGA_ORG_ID"]?.trim();
-  const check = checkManagedLoginPolicy(managed.settings, {
-    method: "oauth-browser",
-    provider: FOUND_LOGIN_PROVIDER[login],
-    ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {}),
-  });
-  return check.allowed ? undefined : check.reason;
-}
 
 /** The found sign-ins that this chat may start with: none in a chat that signs nothing in, none that a policy refuses. */
 export function startableLogins(
@@ -34,7 +18,7 @@ export function startableLogins(
   env: NodeJS.ProcessEnv = process.env,
 ): readonly ReusableLoginVendor[] {
   if (controller.loginReuse === undefined || controller.signInRefusal !== undefined) return [];
-  return found.filter((login) => managedRefusal(login, env) === undefined);
+  return found.filter((login) => foundLoginRefusal(login, env) === undefined);
 }
 
 export interface FoundLoginStart {
@@ -58,7 +42,7 @@ export async function startWithFoundLogin(
     host.onFailed();
   };
   try {
-    const refusal = managedRefusal(login, host.env ?? process.env);
+    const refusal = foundLoginRefusal(login, host.env);
     if (refusal !== undefined) {
       host.say(`Login blocked by managed settings: ${refusal}`);
       return;

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { readOnboardingDismissal } from "./chat/onboarding-persistence.js";
-import { detectReusableLogins, reusableLoginLabel } from "./chat/reusable-login.js";
+import { detectReusableLoginEntries, reusableLoginLabel } from "./chat/reusable-login.js";
+import { foundLoginRefusal } from "./chat/tui/found-login-rows.js";
 import { connectStorePath } from "./connect/store.js";
 import { CONNECT_VENDORS, vendorEnvApiKey } from "./connect/vendor-metadata.js";
 
@@ -11,12 +12,15 @@ import { CONNECT_VENDORS, vendorEnvApiKey } from "./connect/vendor-metadata.js";
 export function foundLoginLabels(env: NodeJS.ProcessEnv): readonly string[] {
   const home = env.HOME?.trim() || env.USERPROFILE?.trim();
   if (home === undefined || home.length === 0) return [];
-  // An empty value counts as not set, as in detectReusableLogins.
-  return detectReusableLogins({
+  return detectReusableLoginEntries({
     home,
-    codexHome: env.CODEX_HOME?.trim() ?? "",
-    claudeConfigDir: env.CLAUDE_CONFIG_DIR?.trim() ?? "",
-  }).map(reusableLoginLabel);
+    codexHome: env.CODEX_HOME?.trim(),
+    claudeConfigDir: env.CLAUDE_CONFIG_DIR?.trim(),
+  })
+    .filter(
+      (entry) => entry.source === "file" && foundLoginRefusal(entry.vendor, env) === undefined,
+    )
+    .map((entry) => reusableLoginLabel(entry.vendor));
 }
 
 /** Whether Omega itself holds a sign-in or a key. A file that cannot be read counts as one: `omega doctor` explains it. */

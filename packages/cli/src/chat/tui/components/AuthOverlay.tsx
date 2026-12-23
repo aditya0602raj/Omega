@@ -3,13 +3,15 @@ import { useEffect, useRef, useState } from "react";
 import { useShownAt } from "../use-shown-at.js";
 import type { WithTheme } from "../types.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
-import { reusableLoginLabel } from "../../reusable-login.js";
+import { reusableLoginEntryHint, reusableLoginEntryLabel, reusableLoginLabel, type ReusableLoginEntry } from "../../reusable-login.js";
 import {
   AUTH_MENU_REUSABLE_LOGINS,
   OAUTH_PROVIDER_MENU_ENTRIES,
   authMenuOffers,
   oauthMethodToVendor,
   providerSignInMethods,
+  reuseMethodToVendor,
+  vendorToReuseMethod,
   type AuthMethod,
   type OAuthProviderMenuEntry,
   type OAuthProviderMethod,
@@ -31,6 +33,8 @@ export {
   authMenuOffers,
   oauthMethodToVendor,
   providerSignInMethods,
+  reuseMethodToVendor,
+  vendorToReuseMethod,
   type AuthMethod,
   type AuthMenuEntry,
   type OAuthProviderMenuEntry,
@@ -108,16 +112,34 @@ export const OAUTH_PROVIDER_METHODS: readonly AuthMethodEntry[] = OAUTH_PROVIDER
 }));
 
 /**
- * Order the auth methods when a reusable login was detected on this machine.
- * Detection can reorder only an already-offered reuse row; it cannot create one.
+ * Order the auth methods when one or more reusable logins were detected on this machine.
+ * Keeps "Use an API key" at row 1 (highlighted by default, preserving X03 / bare-Enter safety),
+ * and places each detected login as its own explicit-pick row right below it.
+ * Detection can reorder only already-offered reuse rows; it cannot create one.
  */
-export function orderAuthMethods(detectedOffer?: string): readonly AuthMethodEntry[] {
-  if (detectedOffer === undefined || detectedOffer.length === 0) {
-    return AUTH_METHODS;
-  }
+export function orderAuthMethods(
+  detectedOffer?: string,
+  detectedReusables?: readonly ReusableLoginEntry[]
+): readonly AuthMethodEntry[] {
   const reuse = AUTH_METHODS.find((m) => m.method === "reuse");
   const apikey = AUTH_METHODS.find((m) => m.method === "apikey");
   if (reuse === undefined || apikey === undefined) {
+    return AUTH_METHODS;
+  }
+  const offeredEntries = (detectedReusables ?? []).filter((entry) => authMenuOffers({ reuse: entry.vendor }));
+  if (offeredEntries.length > 0) {
+    const reuseRows: AuthMethodEntry[] = offeredEntries.map((entry) => ({
+      method: vendorToReuseMethod(entry.vendor),
+      label: reusableLoginEntryLabel(entry),
+      hint: reusableLoginEntryHint(entry)
+    }));
+    return [
+      apikey,
+      ...reuseRows,
+      ...AUTH_METHODS.filter((m) => m.method !== "reuse" && m.method !== "apikey")
+    ];
+  }
+  if (detectedOffer === undefined || detectedOffer.length === 0) {
     return AUTH_METHODS;
   }
   return [
@@ -176,6 +198,8 @@ export interface AuthOverlayProps extends WithTheme {
    * The one-line offer for a login already saved on this machine (`reusableLoginOffer(...)`).
    */
   readonly reusableOffer?: string;
+  /** Per-vendor detected reusable logins; each renders as its own row starting at row 1. */
+  readonly detectedReusables?: readonly ReusableLoginEntry[];
   /** Text typed here that the menu does not own — handed to the composer draft. */
   readonly onStrayInput?: (text: string) => void;
   /**
@@ -201,6 +225,7 @@ export function AuthOverlay({
   onChoose,
   onCancel,
   reusableOffer,
+  detectedReusables,
   onStrayInput,
   onKeyText,
   openedItself = false,
@@ -239,7 +264,7 @@ export function AuthOverlay({
     const text = stopWaiting();
     if (text.length === 1) { strayRef.current?.(text); }
   }, []);
-  const methods = step === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
+  const methods = step === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer, detectedReusables);
   const act = useRef<(action: AuthOverlayAction) => void>(() => undefined);
   useInput((ch, key) => { handleKey.current(ch, key); });
   /** The digit or Enter was not alone (`more`), or nothing followed it for {@link TYPING_PAUSE_MS}. */
@@ -288,7 +313,7 @@ export function AuthOverlay({
       settle.current(true);
       if (keyFieldRef.current) { return; }
     }
-    const activeMethods = stepRef.current === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
+    const activeMethods = stepRef.current === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer, detectedReusables);
     const pressed: AuthOverlayAction = pastePayload
       ? pastedText !== undefined
         ? { kind: "stray" as const, text: pastedText }
@@ -306,7 +331,7 @@ export function AuthOverlay({
   };
   act.current = (action) => {
     const activeStep = stepRef.current;
-    const activeMethods = activeStep === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
+    const activeMethods = activeStep === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer, detectedReusables);
     if (action.kind === "choose") {
       if (action.method === "oauth") {
         stepRef.current = "oauth-providers";

@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { connectStorePath } from "../../connect/store.js";
-import type { ReusableLoginVendor } from "../reusable-login.js";
+import type { ReusableLoginEntry, ReusableLoginVendor } from "../reusable-login.js";
 import { foundLoginName } from "./found-login-rows.js";
 import type { TuiModelOption } from "./types.js";
 
@@ -18,11 +18,18 @@ function fileMark(file: string): string {
   }
 }
 
+const loginMark = (logins: readonly ReusableLoginEntry[]): string =>
+  logins.map((entry) => `${entry.vendor} ${entry.source}`).join();
+
+/** The sign-ins whose file is there. A `claude` program alone may have nobody signed in, so it is none. */
+const signIns = (logins: readonly ReusableLoginEntry[]): readonly ReusableLoginVendor[] =>
+  logins.filter((entry) => entry.source === "file").map((entry) => entry.vendor);
+
 export interface FoundLoginsHost {
   /** What was found when the chat opened. */
-  readonly atLaunch: readonly ReusableLoginVendor[];
+  readonly atLaunch: readonly ReusableLoginEntry[];
   /** Looks for sign-in files on this machine, without opening one. */
-  readonly read: () => readonly ReusableLoginVendor[];
+  readonly read: () => readonly ReusableLoginEntry[];
   /** The start screen, or the login menu over it, is open. At any other time nothing is looked at. */
   readonly watching: boolean;
   /** The login menu is open: it keeps the rows it opened with, so a new sign-in is told in a line. */
@@ -34,13 +41,13 @@ export interface FoundLoginsHost {
   readonly say: (text: string) => void;
 }
 
-/** The sign-ins found on this machine, for the start screen (`now`) and for the login menu (`inMenu`). */
+/** The sign-ins found on this machine, for the start screen (`now`) and, with those not checked, for the login menu (`inMenu`). */
 export function useFoundLogins(host: FoundLoginsHost): {
   readonly now: readonly ReusableLoginVendor[];
-  readonly inMenu: readonly ReusableLoginVendor[];
+  readonly inMenu: readonly ReusableLoginEntry[];
 } {
   const { read, watching, menuOpen, env } = host;
-  const [later, setLater] = useState<readonly ReusableLoginVendor[] | undefined>(undefined);
+  const [later, setLater] = useState<readonly ReusableLoginEntry[] | undefined>(undefined);
   const now = later ?? host.atLaunch;
   const latest = useRef({ host, now });
   latest.current = { host, now };
@@ -52,11 +59,11 @@ export function useFoundLogins(host: FoundLoginsHost): {
     const look = (): void => {
       const before = latest.current.now;
       const found = read();
-      if (found.join() !== before.join()) {
+      if (loginMark(found) !== loginMark(before)) {
         latest.current.now = found;
         setLater(found);
-        for (const login of found) {
-          if (latest.current.host.menuOpen && !before.includes(login)) {
+        for (const login of signIns(found)) {
+          if (latest.current.host.menuOpen && !signIns(before).includes(login)) {
             latest.current.host.say(
               `found your ${foundLoginName(login)}: Esc shows it on the start screen.`,
             );
@@ -92,5 +99,5 @@ export function useFoundLogins(host: FoundLoginsHost): {
 
   const inMenuRef = useRef(now);
   if (!menuOpen) inMenuRef.current = now;
-  return { now, inMenu: inMenuRef.current };
+  return { now: useMemo(() => signIns(now), [now]), inMenu: inMenuRef.current };
 }

@@ -744,6 +744,20 @@ async function authStatus(
       status: claudeStatus
     })
   );
+  const home = env.HOME?.trim() || env.USERPROFILE?.trim();
+  const detectedUnused = detectReusableLoginEntries({
+    ...(home ? { home } : {}),
+    ...(env.CODEX_HOME?.trim() ? { codexHome: env.CODEX_HOME.trim() } : {}),
+    ...(env.CLAUDE_CONFIG_DIR?.trim() ? { claudeConfigDir: env.CLAUDE_CONFIG_DIR.trim() } : {}),
+    env
+  }).filter((entry) => {
+    if (entry.source !== "file") return false;
+    const mapped = entry.vendor === "codex" ? "openai" : entry.vendor === "claude-code" ? "anthropic" : "github-copilot";
+    return config.credentials[mapped] === undefined;
+  });
+  if (detectedUnused.length > 0) {
+    writeOut(io, `  found, not used yet: ${detectedUnused.map((entry) => reusableLoginLabel(entry.vendor)).join(", ")}\n`);
+  }
   return 0;
 }
 
@@ -1326,6 +1340,27 @@ async function oauthLogin(
     hasAutoCallback: io.autoCallback !== undefined
   });
 
+  if (flowVariant === "device-code") {
+    const loadedManaged = loadManagedSettings(env);
+    if (loadedManaged.failClosed === true) {
+      writeErr(
+        io,
+        `Login blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).\n`
+      );
+      return 2;
+    }
+    const attemptOrg = options.orgId?.trim() || env["OMEGA_ORG_ID"]?.trim();
+    const devicePolicyCheck = checkManagedLoginPolicy(loadedManaged.settings, {
+      method: "oauth-device",
+      provider: vendor,
+      ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
+    });
+    if (!devicePolicyCheck.allowed) {
+      writeErr(io, `Login blocked by managed settings: ${devicePolicyCheck.reason}\n`);
+      return 2;
+    }
+  }
+
   const signal = options.signal;
   const reportFailure = (failure: OAuthLoginFailure): void => {
     try {
@@ -1649,6 +1684,19 @@ async function runInteractiveLoginPicker(
   io: AuthCommandIo,
   prompt: (q: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>
 ): Promise<number> {
+  const pickerEnv = io.env ?? process.env;
+  const isTerminal = io.isTty ?? Boolean(process.stdin.isTTY);
+  const detectedReusables = isTerminal
+    ? detectReusableLoginEntries({
+        ...(pickerEnv.HOME?.trim() || pickerEnv.USERPROFILE?.trim() ? { home: pickerEnv.HOME?.trim() || pickerEnv.USERPROFILE?.trim() } : {}),
+        ...(pickerEnv.CODEX_HOME?.trim() ? { codexHome: pickerEnv.CODEX_HOME.trim() } : {}),
+        ...(pickerEnv.CLAUDE_CONFIG_DIR?.trim() ? { claudeConfigDir: pickerEnv.CLAUDE_CONFIG_DIR.trim() } : {}),
+        env: pickerEnv
+      })
+    : [];
+  if (detectedReusables.length > 0) {
+    writeOut(io, `${reusableLoginDetectedNotice(detectedReusables[0]!)}. Choose 0 or type "reuse" to use it.\n`);
+  }
   writeOut(io, "Connect a model to Omega:\n");
   writeOut(io, "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker\n");
   writeOut(io, "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)\n");
@@ -1656,6 +1704,16 @@ async function runInteractiveLoginPicker(
   writeOut(io, "  4) Sign in with OAuth / subscription — ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Qwen Code, Kimi, OpenRouter, Google, GitLab Duo, Snowflake Cortex, Poe\n");
   writeOut(io, "  5) Other vendor API key — any supported model provider\n");
   const choice = (await prompt("Choose [1-5] or type a vendor name: ")).trim();
+  if (detectedReusables.length > 0 && (choice === "0" || /^(?:reuse|y|yes)$/iu.test(choice))) {
+    const firstReuse = detectedReusables[0]!.vendor;
+    if (firstReuse === "claude-code") {
+      const env = io.env ?? process.env;
+      const store = io.store ?? new OmegaConnectStore({ env });
+      return await runClaudeCodeLoginAndPersist(io, store, env, false);
+    }
+    const reuseFlag = firstReuse === "github-copilot" ? "--github-copilot" : "--openai";
+    return await authCommand(["login", reuseFlag, "--reuse"], { ...io, prompt });
+  }
   if (choice === "1" || /^(?:claude-code|claude-sub|claude-subscription|claude\s+(?:--)?oauth|anthropic\s+(?:--)?oauth)$/iu.test(choice)) {
     const env = io.env ?? process.env;
     const store = io.store ?? new OmegaConnectStore({ env });
@@ -1741,3 +1799,4 @@ function oauthLoginFailureOf(error: unknown, status: number | undefined): OAuthL
 }
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";
+import { detectReusableLoginEntries, reusableLoginDetectedNotice, reusableLoginLabel } from "./chat/reusable-login.js";

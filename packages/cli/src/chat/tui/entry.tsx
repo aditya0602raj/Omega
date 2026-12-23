@@ -989,7 +989,7 @@ function launchAutoOpensLoginMenu(input: {
   let reusableLoginDetected = true;
   try {
     providerConfigured = detectProviders(input.env).some((provider) => provider.configured);
-    reusableLoginDetected = detectReusableLogins().some((reuse) => authMenuOffers({ reuse }));
+    reusableLoginDetected = foundLoginOnLaunch(input.env);
   } catch {
     // A failed read must never open a menu over a setup that could have used it: stay closed.
   }
@@ -1009,8 +1009,7 @@ function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { read
 }
 
 // Imported last (imports are hoisted) so the cited line numbers above keep their place.
-import { detectReusableLogins } from "../reusable-login.js";
-import { authMenuOffers } from "./auth-menu-offers.js";
+import { foundLoginOnLaunch } from "./found-login-rows.js";
 import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
 import { launchMotionOverride, type MotionLevel } from "./motion.js";
 import { attachTerminalTitle, createTerminalTitle, silenceTerminalTitle, terminalTitleEnabled } from "./terminal-title.js";

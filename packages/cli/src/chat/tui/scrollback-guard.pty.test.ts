@@ -28,6 +28,7 @@ const savedCiEnv = vi.hoisted(() => {
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
   detectReusableLogins: () => [],
+  detectReusableLoginEntries: () => [],
 }));
 
 import { render as inkRender } from "ink";
@@ -173,6 +174,7 @@ async function mountApp(columns: number, rows: number): Promise<Harness> {
       rows,
       keymapStore: { load: () => ({}), save: () => {} },
       detectReusableLogins: () => [],
+  detectReusableLoginEntries: () => [],
     }),
     { stdout: stdout as unknown as NodeJS.WriteStream, stdin: stdin as unknown as NodeJS.ReadStream, stderr: stdout as unknown as NodeJS.WriteStream, exitOnCtrlC: false, patchConsole: false }
   );
