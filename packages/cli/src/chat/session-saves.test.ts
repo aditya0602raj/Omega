@@ -88,6 +88,14 @@ describe("a message is saved when it is sent", () => {
     expect(model.requests).toHaveLength(1);
   });
 
+  it("closing between Enter and the start of the first turn of a new chat keeps the question", async () => {
+    const workspace = sessionWorkspace();
+    const window = await openWindow(workspace, new ScriptedModel((_request, call) => `answer ${call}`));
+    window.controller.willSubmit?.("only question");
+    await window.controller.shutdown?.();
+    expect(savedTexts(workspace)).toEqual(["only question", "[cut off: the chat closed before this turn finished]"]);
+  });
+
   it("the next chat says which message was never answered", async () => {
     const workspace = sessionWorkspace();
     const model = new ScriptedModel(never);
