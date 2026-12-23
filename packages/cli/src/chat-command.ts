@@ -169,7 +169,7 @@ import {
   createChatInputCoordinator, reportUnreadableInput,
   installInterruptTrigger,
   isChatOutputTty,
-  isInteractiveChatIo
+  isInteractiveChatIo, isTypedAtTerminal
 } from "./chat/terminal-io.js";
 import {
   CHAT_AGENT_ID,
@@ -3312,7 +3312,7 @@ async function runChatCommand(
       lastAssistantMessage = content;
       liveSessionEntry?.update({ lastReply: content });
     }
-    if (operatorState.permissionMode === "plan" && content.length > 0) {
+    if (operatorState.permissionMode === "plan" && content.length > 0 && isTypedAtTerminal(io)) { // a script reads the answer itself
       const planFile = await saveChatPlanProposal(content, line, liveSessionId, workspaceRoot);
       if (planFile !== undefined) ensureChatPlanContext(history, liveSessionId, workspaceRoot);
     }
