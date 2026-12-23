@@ -6,6 +6,8 @@
  * manifest is the plugin author's text, so it can only ask. Interactive chat puts the question once, No by default; a run with
  * nobody to ask never asks and does not start the server. The answer is kept in the plugin's registry record together with the
  * folder, the fingerprint and the manifest digest it was given for, so a plugin that changed or moved is asked about again.
+ * A plugin that a script added (`omega plugins add --yes` where nobody was at a terminal) runs without limits, as 1.9.0 ran it,
+ * except a server whose manifest asks for some.
  * Managed `sandbox.confineMcp`
  * keeps every plugin server confined and asks nothing.
  */
@@ -31,6 +33,7 @@ import {
 } from "@omega/core";
 import { connectBaseHomeDir, connectHomeDir } from "../connect/store.js";
 import { maskForDisplay } from "../environment-variable-name.js";
+import { ownField } from "../own-fields.js";
 import { pluginRegistryPath, updatePluginRegistry } from "../plugin-store.js";
 import type { ChatMcpServerConfig, PluginFolder } from "./config.js";
 import { printableName } from "./directory-trust-preview.js";
@@ -40,7 +43,7 @@ export type PluginUnconfinedAnswer = "allowed" | "refused";
 /** Puts the question to the person at this chat; `undefined` when it was not answered (Esc, end of input). */
 export type AskPluginUnconfined = (question: string) => Promise<boolean | undefined>;
 type PluginSandboxConfig = NonNullable<ChatMcpServerConfig["pluginSandbox"]>;
-/** Why a server would have to run without limits: its manifest asks for that, or this computer has no sandbox for it. */
+/** Why a server would run without limits: its manifest asks for that, this computer has no sandbox for it, or a script added it. */
 export type PluginUnconfinedReason = NonNullable<PluginSandboxConfig["unconfined"]>["reason"];
 
 /** Answers given in this process, for a session-only plugin directory and for a registry that could not be written. */
@@ -63,6 +66,45 @@ export function pluginFolder(root: string): PluginFolder {
   }
 }
 
+type ApprovedState = NonNullable<InstalledOmegaPlugin["addedByScript"]>;
+const holdsForState = (
+  state: ApprovedState,
+  plugin: InstalledOmegaPlugin,
+  folder = pluginFolder(plugin.root).folder,
+): boolean =>
+  state.folder === folder &&
+  state.fingerprint === plugin.integrity.fingerprint &&
+  state.manifestSha256 === plugin.integrity.manifestSha256;
+const stateOf = (plugin: InstalledOmegaPlugin): ApprovedState => ({
+  folder: pluginFolder(plugin.root).folder,
+  fingerprint: plugin.integrity.fingerprint,
+  manifestSha256: plugin.integrity.manifestSha256,
+});
+/** `plugin` as added by a script in the state it is in now, or as not. */
+export function withPluginAddedByScript(
+  plugin: InstalledOmegaPlugin,
+  added: boolean,
+): InstalledOmegaPlugin {
+  const { addedByScript: _previous, ...rest } = plugin;
+  return added ? { ...rest, addedByScript: stateOf(plugin) } : rest;
+}
+/** Whether this server runs without limits because a script added exactly these files and its manifest asks for no limits. */
+export const runsAsScriptAdded = (
+  plugin: InstalledOmegaPlugin,
+  server: { readonly network?: readonly string[]; readonly confine?: boolean },
+): boolean =>
+  plugin.addedByScript !== undefined &&
+  !asksForLimits(server) &&
+  holdsForState(plugin.addedByScript, plugin);
+/** A manifest asks for limits with `"confine": true`, or by listing the hosts a server may reach. */
+export function asksForLimits(server: {
+  readonly network?: readonly string[];
+  readonly confine?: boolean;
+}): boolean {
+  const confine = ownField(server, "confine");
+  return confine === true || (confine === undefined && ownField(server, "network") !== undefined);
+}
+
 /** The answer that holds for exactly this plugin state: another folder, fingerprint or manifest digest has none. */
 export function pluginUnconfinedAnswer(
   plugin: InstalledOmegaPlugin,
@@ -70,12 +112,7 @@ export function pluginUnconfinedAnswer(
 ): PluginUnconfinedAnswer | undefined {
   const recorded = plugin.unconfined;
   const { folder } = pluginFolder(plugin.root);
-  if (
-    recorded !== undefined &&
-    recorded.folder === folder &&
-    recorded.fingerprint === plugin.integrity.fingerprint &&
-    recorded.manifestSha256 === plugin.integrity.manifestSha256
-  ) {
+  if (recorded !== undefined && holdsForState(recorded, plugin, folder)) {
     return recorded.allowed ? "allowed" : "refused";
   }
   return sessionAnswers.get(answerKey(plugin.id, folder, plugin.integrity.fingerprint, env));
@@ -94,9 +131,7 @@ export function withPluginUnconfinedAnswer(
         ...rest,
         unconfined: {
           allowed,
-          folder: pluginFolder(plugin.root).folder,
-          fingerprint: plugin.integrity.fingerprint,
-          manifestSha256: plugin.integrity.manifestSha256,
+          ...stateOf(plugin),
           answeredAt: now,
         },
       };
@@ -436,7 +471,7 @@ export async function readUnconfinedAnswer(
 
 /**
  * Decide, before anything is spawned, how each plugin server may run: confined (the default), without limits because
- * the user said so, or not at all. `ask` is given only by a chat with a person at it. One question covers every server
+ * the user said so or a script added it, or not at all. `ask` is given only by a chat with a person at it. One question covers every server
  * of a plugin.
  */
 export async function settlePluginConfinement<T extends ChatMcpServerConfig>(
@@ -449,7 +484,9 @@ export async function settlePluginConfinement<T extends ChatMcpServerConfig>(
   const answers = new Map<string, PluginUnconfinedAnswer | undefined>();
   const problemOf = await hostProblems(
     servers.filter(
-      (server) => server.enabled !== false && (managed || server.pluginSandbox?.confine === true),
+      ({ enabled, pluginSandbox }) =>
+        enabled !== false &&
+        (managed || (pluginSandbox?.confine === true && pluginSandbox.addedByScript !== true)),
     ),
     env,
   );
@@ -458,6 +495,11 @@ export async function settlePluginConfinement<T extends ChatMcpServerConfig>(
     const config = server.pluginSandbox;
     if (config === undefined || server.enabled === false) {
       settled.push(server);
+      continue;
+    }
+    if (config.addedByScript === true && !managed) {
+      const unconfined = { reason: "script", allowed: true } as const;
+      settled.push({ ...server, pluginSandbox: { ...config, unconfined } });
       continue;
     }
     const problem = problemOf(server);

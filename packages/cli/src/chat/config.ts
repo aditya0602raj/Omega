@@ -72,10 +72,12 @@ export interface ChatMcpServerConfig {
     /** The plugin state an answer is given for, and the recorded answer for it. */
     readonly fingerprint?: string;
     readonly answer?: "allowed" | "refused";
+    /** A script added the plugin and this server's manifest asks for no limits: it runs without them, in the folder Omega runs in. */
+    readonly addedByScript?: true;
     /** From `--plugin-dir`: an answer holds for this session only. */
     readonly sessionOnly?: boolean;
     /** Set just before the start (`settlePluginConfinement`) for a server that has no sandbox to run in, or asks for none. */
-    readonly unconfined?: { readonly reason: "manifest" | "host"; /** What stood in the way at the trial start, where it is more than "no sandbox here". */ readonly cause?: string; readonly allowed: boolean; /** A No given before this start. */ readonly remembered?: boolean };
+    readonly unconfined?: { readonly reason: "manifest" | "host" | "script"; /** What stood in the way at the trial start, where it is more than "no sandbox here". */ readonly cause?: string; readonly allowed: boolean; /** A No given before this start. */ readonly remembered?: boolean };
   };
   /** W2-07 — per-tool blocklist: these raw tool names never bridge (wins over `enabledTools`). */
   readonly disabledTools?: readonly string[];

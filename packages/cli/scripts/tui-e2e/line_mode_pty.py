@@ -3,7 +3,8 @@
 
 Usage: line_mode_pty.py <cli-index.js> <workspace> <home> <steps-json>
 Each step is ["send", text] (escape sequences as \\xNN / \\n / \\t are decoded), ["wait", needle, seconds],
-["sleep", seconds] or ["exit", seconds] (wait for the child to exit and record its exit status).
+["sleep", seconds], ["exit", seconds] (wait for the child to exit and record its exit status; minus the signal number
+when a signal ended it) or ["hangup", seconds] (close the terminal, then the same; only as the last step).
 Prints a JSON object { "ok": bool, "failedWait": str|null, "exitStatus": int|null, "transcript": str,
 "pasteMode": "on"|"off"|null }. Exits 0 when every wait was met.
 pasteMode is the last bracketed-paste switch the child wrote, read after SIGTERM ended it.
@@ -35,6 +36,20 @@ for step in steps:
     if step[0] == "sleep":
         time.sleep(step[1])
         continue
+    if step[0] == "hangup":
+        os.close(fd)
+        fd = None
+        end = time.time() + step[1]
+        while time.time() < end and exit_status is None:
+            done, status = os.waitpid(pid, os.WNOHANG)
+            if done == pid:
+                exit_status = os.waitstatus_to_exitcode(status)
+            else:
+                time.sleep(0.02)
+        if exit_status is None:
+            ok = False
+            failed = "<hangup>"
+        break
     if step[0] == "exit":
         end = time.time() + step[1]
         while time.time() < end and exit_status is None:
@@ -93,7 +108,7 @@ if exit_status is None:
     except ProcessLookupError:
         pass
 t_end = time.time() + 10
-while time.time() < t_end:
+while fd is not None and time.time() < t_end:
     ready, _, _ = select.select([fd], [], [], 0.2)
     if not ready:
         continue

@@ -135,9 +135,9 @@ describe("two pastes of the same size", () => {
     await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe(""));
 
     view.stdin.write(UP);
-    await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe("[pasted 12 lines #2 — sent in full]"));
-    view.stdin.write(UP);
     await vi.waitFor(() => expect(draftOf(view.lastFrame)).toBe("[pasted 12 lines — sent in full]"));
+    view.stdin.write(UP);
+    await pause(); // both lines read the same; what is sent tells them apart
     await send(view, submitted);
     expect(submitted[2]).toBe(log("first"));
   });

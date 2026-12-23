@@ -42056,6 +42056,7 @@ export function inputStep(id?: string, options?: OmegaWorkflowStepOptions): Omeg
 
 // @public (undocumented)
 export interface InstalledOmegaPlugin {
+    readonly addedByScript?: Omit<OmegaPluginUnconfinedAnswer, "allowed" | "answeredAt">;
     // (undocumented)
     readonly enabled: boolean;
     // (undocumented)

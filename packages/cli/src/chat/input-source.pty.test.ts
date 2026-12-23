@@ -300,6 +300,12 @@ describe("interactive line source (real PTY)", () => {
     expect(existsSync(directoryTrustStorePath({ OMEGA_HOME: path.join(run.home, ".omega") }))).toBe(false);
   }, 150_000);
 
+  it("a closed terminal ends the chat by its hang-up signal, not as a crash", async () => {
+    const run = await drive([["wait", "complete", 60], ["sleep", 1.5], ["hangup", 20]]);
+    expect(run.failedWait).toBeNull();
+    expect(run.exitStatus).toBe(-1); // SIGHUP: a shell reports 129
+  }, 150_000);
+
   it("sends one bracketed paste as one prompt and turns paste mode off when a signal ends the chat", async () => {
     const run = await drive([
       ["wait", "complete", 60], ["sleep", 1.5],

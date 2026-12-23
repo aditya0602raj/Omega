@@ -378,9 +378,10 @@ describe("finding where to connect a model", () => {
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/model");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("3. + connect another provider"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/\b[1-9]\. \+ connect another provider/));
     await settle();
-    stdin.write("3"); // a digit only highlights the row; Enter opens it
+    // A digit only highlights the row; Enter opens it.
+    stdin.write(/\b([1-9])\. \+ connect another provider/.exec(lastFrame() ?? "")![1]!);
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("log in / add a provider"));
   });
