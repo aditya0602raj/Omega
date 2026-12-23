@@ -49,6 +49,17 @@ describe("omega web approval gate consults the sandbox's shell-line guard", () =
     }
   });
 
+  it("tells how to write a line it denies for the variable it sets", async () => {
+    const approve = await webGate();
+    for (const line of ["DIR=$PWD/build; make -C $DIR", "declare DIR=./build; make -C $DIR"]) {
+      const decision = await approve(shell(line));
+      expect(decision.approved, line).toBe(false);
+      expect(decision.reason, line).toContain("write the value out where it is used, for example `make -C $PWD/build`");
+    }
+    for (const line of ["make -C $PWD/build", "make -C ./build"]) expect((await approve(shell(line))).approved, line).toBe(true);
+    expect((await approve(shell("omega deploy"))).reason).not.toContain("write the value out");
+  });
+
   it("denies a git option or assignment that starts a program, and still runs plain git", async () => {
     const approve = await webGate();
     for (const line of [

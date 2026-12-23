@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   rateAskedLine,
+  writtenOutAdvice,
   OMEGA_WORKER_COMMAND_APPROVAL_PROTOCOL,
   classifyOmegaCommandRisk,
   createOmegaWorkerCommandApproval,
@@ -10,6 +11,32 @@ import {
   parseOmegaWorkerCommandApproval,
   summarizeOmegaWorkerCommandApproval
 } from "./index.js";
+
+describe("writtenOutAdvice", () => {
+  it.each([
+    "DIR=$PWD/build; make -C $DIR",
+    "declare DIR=$PWD/build; make -C $DIR",
+    "declare DIR=./build; make -C $DIR",
+    "f() { local DIR=$PWD; pytest $DIR; }; f",
+    ": ${DIR:=$PWD}; make -C $DIR",
+    "bash -c declare DIR=$PWD/build; make -C $DIR",
+  ])("tells how to write a line that is held for the variable it sets: %s", (command) => {
+    const approval = createOmegaWorkerCommandApproval({ command });
+    expect(approval.decision).toBe("requires_approval");
+    expect(approval.reasons.join("; ")).toContain("write the value out where it is used");
+  });
+
+  it.each(["make -C $PWD/build", "make -C ./build", "bash -c make -C ./build"])("names a form that runs: %s", (command) => {
+    expect(createOmegaWorkerCommandApproval({ command }).decision).toBe("allowed");
+  });
+
+  it("gives no such advice for a line that sets nothing or names a deployment", () => {
+    for (const command of ["omega $X", "declare o=omega; $o deploy", "omega deploy"]) {
+      expect(writtenOutAdvice(command), command).toBeUndefined();
+      expect(createOmegaWorkerCommandApproval({ command }).reasons.join("; "), command).not.toContain("write the value out");
+    }
+  });
+});
 
 describe("classifyOmegaCommandRisk", () => {
   it("flags critical destructive / remote-exec shapes", () => {

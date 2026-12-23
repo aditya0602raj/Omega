@@ -38,7 +38,7 @@
  * annotations at all is still never gated and no posture here can refuse it; the sandbox denylist +
  * anti-leak (`web-command.ts` `webSandboxFactory`) remain the layer that governs at execution time.
  */
-import { builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk, terminalExecArgumentsNeedShell, type OmegaCommandRiskLevel, type SandboxCommandInspection, type ToolApprovalDecision, type ToolApprovalRequest } from "@omega/core";
+import { builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk, terminalExecArgumentsNeedShell, writtenOutAdvice, type OmegaCommandRiskLevel, type SandboxCommandInspection, type ToolApprovalDecision, type ToolApprovalRequest } from "@omega/core";
 import { SHELL_LIKE_TOOL_NAMES, SHELL_LINE_ESCALATIONS, notOmegasCommandRefusal, outsideWorkspacePathForWorkspace, refuseWithoutShell, terminalCommandEscalation } from "./chat/approval-gate.js";
 import { hasHiddenApprovalText } from "./chat/terminal-text-sanitizer.js";
 import { assessWebFetchEgress, webFetchEgressApprovalRequirement } from "./chat/web-fetch-egress-gate.js";
@@ -225,7 +225,8 @@ export function createWebApprovalHandler(
       return notOmegas ? webToolNotOmegasDecision(request) : { approved: true, reason: `Risk ${level}; auto-approved.` };
     }
     // Moderate/high/critical in a non-interactive web session → fail-closed deny.
-    return { approved: false, reason: `Denied: ${level}-risk command requires interactive approval (web is non-interactive).` };
+    const advice = baseRisk.factors.includes("deployment_change") ? writtenOutAdvice(command) : undefined;
+    return { approved: false, reason: `Denied: ${level}-risk command requires interactive approval (web is non-interactive).${advice === undefined ? "" : ` ${advice}`}` };
   };
 }
 
