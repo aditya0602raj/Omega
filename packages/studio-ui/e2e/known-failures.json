@@ -79,6 +79,7 @@
     "W3b inspection in chromium (built omega dev; router uses a function model (deterministic)) fake-detector: step 2 State shows nodes.route, and its Diff equals an independent RFC 6902 diff of GET checkpoints 1 and 0"
   ],
   "l0-six-verbs.spec.ts": [
+    "L0 an omega init scaffold in chromium: its workflow runs its tools up to its approval; its agent chats (echo model) the agent entry opens in Chat and answers (it was shown, not run, before)",
     "L0 an omega init scaffold in chromium: its workflow runs its tools up to its approval; its agent chats (echo model) the workflow's agent step runs (no 'Agent contract blocked'), the approval waits for a person, Approve finishes the run",
     "L0 six verbs in chromium: Run, See, Change, Rerun, Keep, Compare (built omega dev; triage's model is scripted, deterministic) Compare: an experiment as written and one under the setting, by the check 'the output contains A-1001': Better, row by row",
     "L0 six verbs in chromium: Run, See, Change, Rerun, Keep, Compare (built omega dev; triage's model is scripted, deterministic) Keep: the triage step is kept as a test from its step view (in .omega/studio/datasets); the setting is a versioned preset"
@@ -134,6 +135,7 @@
     "STUDIO-S2-POLISH in chromium (built omega dev; scripted, deterministic) 4. P14 with slack: the step view at 1024 and 1440 and a mid version's run record at 1440 are at most 13; the versions switcher is one control"
   ],
   "society.e2e.test.ts": [
+    "Society view in chromium (built omega dev; scripted bidding model, planner and workers (deterministic)) after omega dev restarts, the replayed society equals the live one, from the same frames and ids",
     "Society view in chromium (built omega dev; scripted bidding model, planner and workers (deterministic)) fake-detector: scrubbing to frame N shows an independent fold of the first N frames; Replay plays them back; panels show that moment",
     "Society view in chromium (built omega dev; scripted bidding model, planner and workers (deterministic)) the society evolves live; sequences are contiguous from 0; rosters follow the streamed bids; the page equals the fold"
   ],
@@ -200,10 +202,10 @@
     "Studio phone polish in chromium (built omega dev; scripted, deterministic) at 390 every target on Home is 44 x 44 or more",
     "Studio phone polish in chromium (built omega dev; scripted, deterministic) conversations that start with the same words read apart"
   ],
-  "walk-r2.e2e.test.ts": "all",
+  "walk-ui-annotation-queues/walk-r2.e2e.test.ts": "all",
+  "walk-ui-annotation-queues/walk.e2e.test.ts": "all",
   "walk-ui-projects-queues.e2e.test.ts": [
     "projects and review queues, walked as a new user walks the review queue goals at 1440",
     "projects and review queues, walked as a new user walks the review queue goals at 390"
-  ],
-  "walk.e2e.test.ts": "all"
+  ]
 }

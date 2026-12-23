@@ -64,9 +64,13 @@ function boundArgs(usage, source, out) {
   });
 }
 
-/** Whether the output shows at least one test: a file that ran nothing must not count as passed. */
+const total = (output, pattern) =>
+  [...output.matchAll(pattern)].reduce((sum, match) => sum + Number(match[1]), 0);
+
+/** Whether the output shows at least one test that ran: a file that ran nothing, or skipped all it has, must not count as passed. */
 export const ranSomething = (output) =>
-  /^(?:PASS|✓)/mu.test(output) || /^Ran [1-9]\d* tests?/mu.test(output);
+  /^(?:PASS|✓)/mu.test(output) ||
+  total(output, /^Ran (\d+) tests?/gmu) > total(output, /^(?:OK|FAILED) \(.*?\bskipped=(\d+)/gmu);
 
 async function run(file, venvs) {
   const source = readFileSync(path.join(BRIDGE, file), "utf8");
