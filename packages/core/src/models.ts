@@ -1714,7 +1714,8 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       ...(() => {
         const cap = capDefaultModelOutputAllowance(request, isOwnOutputAllowance(request) ? this.outputAllowanceLimit : undefined).maxOutputTokens ?? this.options.defaultMaxOutputTokens;
         if (cap === undefined) return {};
-        return { [this.outputTokenField]: positiveOutputTokenCap(cap, this.id) };
+        const field = this.outputTokenField;
+        return { [field]: positiveOutputTokenCap(cap, this.id) };
       })(),
       ...(stream
         ? {
