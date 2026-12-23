@@ -9,6 +9,7 @@ import {
   ChatCompletionsCompatibleProvider,
   StructuredResponsesProvider,
 } from "./models.js";
+import { createRetryingModelProvider } from "./model-retry.js";
 import { createOpenAIEmbedder } from "./openai-embedder.js";
 import { createOmegaOpenAISpeechProvider } from "./speech.js";
 import { createVoyageEmbedder } from "./voyage-embedder.js";
@@ -208,6 +209,88 @@ describe("a fetch the caller passes in", () => {
     const text = allText(await failure(call()));
     expect(text).toContain("[redacted]@host.example");
     expect(text).not.toContain("hidden-word");
+  });
+});
+
+class PrivateFieldsError extends Error {
+  readonly #status = 503;
+  get status(): number {
+    return this.#status;
+  }
+  get url(): string {
+    return this.message;
+  }
+}
+
+describe("a failed request is sent again when its error quotes the address", () => {
+  const address = "http://name:hidden-word@host.example/v1";
+  it.each<[string, (url: string) => Error]>([
+    [
+      "a refused connection",
+      (url) =>
+        Object.assign(new Error(`request to ${url} failed`), {
+          code: "ECONNREFUSED",
+          syscall: "connect",
+        }),
+    ],
+    [
+      "a closed socket",
+      (url) => Object.assign(new Error(`request to ${url} failed`), { code: "ECONNRESET" }),
+    ],
+    [
+      "a closed socket as the cause",
+      (url) =>
+        new TypeError("fetch failed", {
+          cause: Object.assign(new Error(`socket ${url}`), { code: "ECONNRESET" }),
+        }),
+    ],
+    ["a status behind a private field", (url) => new PrivateFieldsError(`failed ${url}`)],
+  ])("%s", async (_name, make) => {
+    for (const timeoutMs of [undefined, 0]) {
+      const calls = { quoted: 0, plain: 0 };
+      const errors: Error[] = [];
+      for (const kind of ["quoted", "plain"] as const) {
+        const provider = createRetryingModelProvider(
+          new ChatCompletionsCompatibleProvider({
+            id: "m",
+            model: "m",
+            apiKey: "test-key",
+            baseUrl: address,
+            ...(timeoutMs === undefined ? {} : { timeoutMs }),
+            fetch: (async (input: unknown) => {
+              calls[kind] += 1;
+              throw make(kind === "quoted" ? String(input) : "the server");
+            }) as typeof fetch,
+          }),
+          {
+            maxRetries: 3,
+            sleep: async () => {},
+            resendStreamCutBeforeOutput: true,
+            resendGatewayErrorStatus: true,
+            connectionBackoff: {},
+          },
+        );
+        errors.push(
+          await failure(
+            provider.generate({ model: "m", messages: [{ role: "user", content: "hi" }] }),
+          ),
+        );
+      }
+      expect(calls).toEqual({ quoted: 4, plain: 4 });
+      expect(allText(errors[0])).not.toContain("hidden-word");
+      expect(allText(errors[0])).toContain("[redacted]@host.example");
+    }
+  });
+
+  it("a getter that reads a private field gives its value, masked", async () => {
+    const error = await failure(
+      withAddressMaskedInErrors(async (input) => {
+        throw new PrivateFieldsError(`failed ${String(input)}`);
+      })(address),
+    );
+    expect(error).toBeInstanceOf(PrivateFieldsError);
+    expect(Reflect.get(error, "status")).toBe(503);
+    expect(Reflect.get(error, "url")).toBe("failed http://[redacted]@host.example/v1");
   });
 });
 

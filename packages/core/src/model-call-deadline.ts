@@ -77,8 +77,8 @@ export interface ModelCallStreamOptions {
 
 /**
  * Binds one model call to its deadlines. `defaultTimeoutMs` is the idle limit when `options.timeoutMs` is absent
- * (300,000 ms for the built-in providers; none for `vertex:`). With neither limit, `fetchImpl` and `callerSignal`
- * come back unchanged, except that inside a retry attempt the fetch only records retry evidence (see the end of this file).
+ * (300,000 ms for the built-in providers; none for `vertex:`). With neither limit, `callerSignal` comes back unchanged, and
+ * the fetch only keeps an address's password out of errors and, inside a retry attempt, records retry evidence (end of this file).
  *
  * `stream`, given by a provider's streaming path, adds the stream-idle guard: a request whose answer body sends no
  * byte within `firstByteTimeoutMs`, or nothing for `streamIdleTimeoutMs` while a read waits on it, fails the call
@@ -91,11 +91,11 @@ export function modelCall(
   defaultTimeoutMs?: number,
   stream?: ModelCallStreamOptions
 ): ModelCall {
-  const idleMs = limit(options.timeoutMs ?? defaultTimeoutMs);
+  fetchImpl = withAddressMaskedInErrors(fetchImpl); const idleMs = limit(options.timeoutMs ?? defaultTimeoutMs); // masked first: the retry evidence belongs to the error that is thrown on
   const totalMs = limit(resolveModelTotalTimeoutMs(options.totalTimeoutMs));
   const resolvedStall = stream !== undefined ? resolveModelStreamStallLimits(options, stream) : { firstByteMs: undefined, idleMs: undefined };
   const stall = stream?.firstByteOnly === true ? { firstByteMs: resolvedStall.firstByteMs, idleMs: undefined } : resolvedStall;
-  if (idleMs === undefined && totalMs === undefined && stall.firstByteMs === undefined && stall.idleMs === undefined) return { fetch: withAddressMaskedInErrors(insideModelAttempt() ? trackedFetch(fetchImpl) : fetchImpl), signal: callerSignal };
+  if (idleMs === undefined && totalMs === undefined && stall.firstByteMs === undefined && stall.idleMs === undefined) return { fetch: insideModelAttempt() ? trackedFetch(fetchImpl) : fetchImpl, signal: callerSignal };
 
   const controller = new AbortController();
   // With only the stream-idle guard on (`timeoutMs` 0 or absent with no default, no `totalTimeoutMs`), the request
@@ -325,7 +325,7 @@ export function modelCall(
     return carryOneKeyGatewayEvidence(response, new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers }));
   }) as typeof fetch;
 
-  return { fetch: withAddressMaskedInErrors(callFetch), signal };
+  return { fetch: callFetch, signal };
 }
 
 // Retry evidence. Inside a retry attempt (model-retry.ts), `attemptRequest` records when the attempt's only request

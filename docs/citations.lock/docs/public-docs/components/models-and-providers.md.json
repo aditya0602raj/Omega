@@ -35,7 +35,7 @@
       "packages/core/src/framework.ts:5501-5513": [{ "text": "instructions: appendOutputContract(agent.instructions, output),", "sha": "f7395ae86a5d" }],
       "packages/core/src/framework.ts:611-627": [{ "text": "readonly proofEvidence?: OmegaAppProofReleaseEvidence;", "sha": "335e03d14e72" }],
       "packages/core/src/framework.ts:651-686": [{ "text": "\"toolErrors\",", "sha": "65937c5cc3d1" }],
-      "packages/core/src/model-call-deadline.ts:78-329": [{ "text": "/**", "sha": "5c1c207ae75e" }],
+      "packages/core/src/model-call-deadline.ts:78-329": [{ "text": "/**", "sha": "5bef531d2f9c" }],
       "packages/core/src/model-http-fetch.ts:187-293": [{ "text": "/**", "sha": "9c9893cbc1b2" }],
       "packages/core/src/model-provider-http-error.ts:134-152": [{ "text": "export async function modelProviderHttpError(providerId: string, response: Response, detail = \"\"): Promise<ModelProviderHttpError> {", "sha": "5b07ddabde9e" }],
       "packages/core/src/model-provider-http-error.ts:39-83": [{ "text": "/** A model provider's non-2xx answer. */", "sha": "78e84997b1b6" }],

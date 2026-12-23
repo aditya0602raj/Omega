@@ -102,12 +102,34 @@ function maskedCopy(error: unknown, mask: Mask, depth: number): unknown {
     else if (typeof own.value === "string") own.value = mask(own.value);
     Object.defineProperty(copy, key, own);
   }
+  copyGetters(error, copy, mask);
   Object.defineProperty(copy, "stack", {
     value: mask(error.stack ?? ""),
     writable: true,
     configurable: true,
   });
   return carryOneKeyGatewayEvidence(error, copy);
+}
+
+/** A getter of the error's class may read a private field, which the copy does not have: the copy gets the value instead. */
+function copyGetters(error: Error, copy: Error, mask: Mask): void {
+  let proto = Reflect.getPrototypeOf(error);
+  while (proto !== null && proto !== Error.prototype && proto !== Object.prototype) {
+    for (const key of Reflect.ownKeys(proto)) {
+      if (Object.hasOwn(copy, key) || !Reflect.getOwnPropertyDescriptor(proto, key)?.get) continue;
+      try {
+        const value: unknown = Reflect.get(error, key);
+        Object.defineProperty(copy, key, {
+          value: typeof value === "string" ? mask(value) : value,
+          writable: true,
+          configurable: true,
+        });
+      } catch {
+        // it throws on the original too
+      }
+    }
+    proto = Reflect.getPrototypeOf(proto);
+  }
 }
 
 /** Replaces what stands before the host in `input`, as written and as the URL parser writes it; undefined when it holds no name or password. */
