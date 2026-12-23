@@ -355,6 +355,63 @@ describe("text Omega did not write is cleaned in one order", () => {
     expect(stream.flush()).toBe("[redacted]");
   });
 
+  it("a pause shows an end of up to three characters, and a value that goes on after it stays hidden", () => {
+    for (let length = 1; length <= SAVED.length; length += 1) {
+      const stream = createStreamTerminalSanitizer();
+      let out = stream.push(`The word ${SAVED.slice(0, length)}`) + stream.pause();
+      const end = length === SAVED.length ? "[redacted]" : length < 4 ? SAVED.slice(0, length) : "";
+      expect(out, `${length}`).toBe(`The word ${end}`);
+      expect(stream.pause(), `${length}`).toBe("");
+      for (const letter of SAVED.slice(length)) {
+        out += stream.push(letter) + stream.pause();
+        expect(shown(out, SAVED), `${length}`).toBeLessThan(4);
+      }
+      out += stream.push(" ok") + stream.flush();
+      expect(out.endsWith("[redacted] ok"), out).toBe(true);
+      expect(shown(out, SAVED), `${length}`).toBeLessThan(4);
+    }
+  });
+
+  it("an end that a pause showed is not shown again", () => {
+    for (const [rest, whole] of [["es it", "Fixes it"], ["", "Fix"], ["ture", "Fixture"], ["Fix it", "FixFix it"]] as const) {
+      const stream = createStreamTerminalSanitizer();
+      const out = stream.push("The word Fix") + stream.pause() + stream.push(rest) + stream.pause();
+      expect(out + stream.flush()).toBe(`The word ${whole}`);
+    }
+  });
+
+  it("a key that is not saved stays hidden when a pause showed the start it shares with a saved one", () => {
+    registerHeldSecretValues(["sk-ant-api03-Saved8Key6Fixture4Body2Here"]);
+    const stream = createStreamTerminalSanitizer();
+    const out = stream.push("Use sk-") + stream.pause() + stream.push(`${SHAPED.slice(3)} now`) + stream.flush();
+    expect(out).not.toContain("Fixture7");
+    expect(out.startsWith("Use sk-"), out).toBe(true);
+    expect(out.endsWith(" now"), out).toBe(true);
+  });
+
+  it("the full screen shows the last letter of an answer when the model pauses", () => {
+    vi.useFakeTimers();
+    try {
+      let seen = "";
+      const handlers = safeTuiHandlers({
+        onStreamDelta: (text: string) => {
+          seen += text;
+        },
+        onStreamEnd: () => {},
+      } as unknown as TuiEventHandlers);
+      for (const letter of "I read F") handlers.onStreamDelta(letter);
+      expect(seen).toBe("I read ");
+      vi.advanceTimersByTime(1_000);
+      expect(seen).toBe("I read F");
+      handlers.onStreamDelta("iles");
+      handlers.onStreamEnd();
+      vi.advanceTimersByTime(1_000);
+      expect(seen).toBe("I read Files");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("thinking text shows no part of a saved value while it arrives", () => {
     const seen: string[] = [];
     const handlers = safeTuiHandlers({
