@@ -3885,7 +3885,12 @@ async function resolveContinueWord(
   if (choice.kind === "prompt") return { args };
   const json = hasFlag(args, "--json");
   if (choice.kind === "refused") {
-    writeOut(io, formatContinueWordRefusal(choice, json));
+    const asBefore = json || isInteractiveChatIo(io) || summaries === undefined ? undefined : resolveContinueTarget(summaries, word);
+    if (asBefore?.kind === "no-match" || asBefore?.kind === "ambiguous") {
+      // A script reads the refusal as 1.9.0 wrote it; what to do instead goes beside it.
+      writeOut(io, formatContinueResolutionFailure(asBefore, false, "--continue "));
+      (io.stderr ?? process.stderr).write(formatContinueWordRefusal(choice, false));
+    } else writeOut(io, formatContinueWordRefusal(choice, json));
     return { args, exitCode: 1 };
   }
   // A JSON launch keeps stdout for its records.

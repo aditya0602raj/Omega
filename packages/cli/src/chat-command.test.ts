@@ -11761,7 +11761,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
     provider.lastUserInput = "";
     const wordAmbiguous = await word(["--continue", "parser"]);
     expect(wordAmbiguous.code).toBe(1);
-    expect(wordAmbiguous.text).toMatch(/matches the titles of 2 saved sessions\. No turn ran\.\n(?: {3}· cont-titled(?:-2)? {2}"parser fix(?: v2)?"\n){2}/u);
+    // A script reads 1.9.0's text on stdout; what to do instead is beside it.
+    expect(wordAmbiguous.text).toMatch(/^\n {2}--continue "parser" matches 2 sessions:\n(?: {3}· cont-titled(?:-2)? {2}"parser fix(?: v2)?" {2}\S+\n){2} {2}pick one: omega chat --session <id> · most recently active: omega chat --continue\n$/u);
+    expect(wordAmbiguous.beside).toMatch(/matches the titles of 2 saved sessions\. No turn ran\.\n(?: {3}· cont-titled(?:-2)? {2}"parser fix(?: v2)?"\n){2}/u);
     expect(provider.lastUserInput).toBe("");
 
     // No saved sessions at all → honest notice, fresh session, clean exit.

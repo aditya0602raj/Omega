@@ -156,7 +156,7 @@ describe("omega chat --output-schema prints one answer", () => {
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line) as { type: string; text?: string; output?: string });
-      const from = lines.findLastIndex((line) => line.type === "model.retracted");
+      const from = lines.map((line) => line.type).lastIndexOf("model.retracted");
       expect(from).toBeGreaterThan(0);
       const text = lines
         .slice(from)

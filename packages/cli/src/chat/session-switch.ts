@@ -256,7 +256,8 @@ export function resolveContinueTarget(
 /** Human/JSON copy for a failed `--continue="title"` resolution (the process exits without starting). */
 export function formatContinueResolutionFailure(
   resolution: Extract<ChatContinueResolution, { kind: "no-match" | "ambiguous" }>,
-  json: boolean
+  json: boolean,
+  form: "--continue=" | "--continue " = "--continue="
 ): string {
   const candidates = resolution.candidates.map((row) => ({
     id: row.id,
@@ -279,7 +280,7 @@ export function formatContinueResolutionFailure(
     `   · ${row.id}${row.title !== undefined ? `  "${row.title}"` : ""}  ${row.createdAt.slice(0, 10)}`
   );
   const headline = resolution.kind === "ambiguous"
-    ? `--continue="${resolution.requested}" matches ${candidates.length} session${candidates.length === 1 ? "" : "s"}:`
+    ? `${form}"${resolution.requested}" matches ${candidates.length} session${candidates.length === 1 ? "" : "s"}:`
     : `no saved session titled "${resolution.requested}" in this project.`;
   return [
     "",
