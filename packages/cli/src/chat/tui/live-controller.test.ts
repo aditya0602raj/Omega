@@ -50,6 +50,7 @@ import { taskTreeBackgroundContinuationPrompt } from "../task-tree-continuation-
 import { CHAT_WORKFLOW_STATUS_INSPECTION_PREFIX } from "../workflow-status-inspection-control.js";
 import { nodeHasStablePermissionModel } from "../forged-tools.js";
 import type { ChatTuiController, TuiApprovalRequest, TuiEventHandlers, TuiMessage, TuiStatus, TuiTool } from "./types.js";
+import { collectStream } from "./streamed-answer.test-helper.js";
 import type { RunningProcess } from "../process-registry.js";
 import type { SocietyTree } from "../../society/contract.js";
 import { applyTuiEvent, initialTuiState, type TuiEvent } from "./state.js";
@@ -4385,9 +4386,10 @@ function collector(): { handlers: TuiEventHandlers; deltas: string[]; messages: 
   const status: Partial<TuiStatus>[] = [];
   const trees: (SocietyTree | undefined)[] = [];
   const tools: TuiTool[] = [];
+  const stream = collectStream(deltas);
   const handlers: TuiEventHandlers = {
-    onMessage: (m) => messages.push(m),
-    onStreamDelta: (t) => deltas.push(t),
+    onMessage: (m) => { messages.push(m); stream.finished(m); },
+    onStreamDelta: stream.onStreamDelta,
     onStreamEnd: () => {},
     onTool: (tool) => tools.push(tool),
     onThinking: () => {},
