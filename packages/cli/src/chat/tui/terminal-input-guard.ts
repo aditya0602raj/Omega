@@ -495,7 +495,7 @@ export function installTerminalInputGuard(
     }
     notePerson();
     if (typeof filtered === "string") {
-      return broadcast(filtered);
+      return guard.isPasting() ? asPastedKey(() => broadcast(filtered)) : broadcast(filtered);
     }
     const sent = broadcast(ESC);
     const queue: string[] = [];
@@ -666,9 +666,24 @@ function asSharedReadKey<T>(send: () => T): T {
   }
 }
 
-/** The key as a consent surface must judge it: a key split out of a shared read is Alt+key, never Enter or Tab. */
+/**
+ * Pasted text is never a key: a paste that holds only a line break reaches the cards as an Enter, and one that holds
+ * only a letter or a digit as that key. While a paste is broadcast, no card may take it for an answer.
+ */
+let deliveringPaste = false;
+
+function asPastedKey(send: () => boolean): boolean {
+  deliveringPaste = true;
+  try {
+    return send();
+  } finally {
+    deliveringPaste = false;
+  }
+}
+
+/** The key as a consent surface must judge it: pasted text and a key split out of a shared read are Alt+key, never Enter or Tab. */
 export function asConsentKey<K extends { readonly meta?: boolean; readonly return?: boolean; readonly tab?: boolean }>(key: K): K {
-  return deliveringSharedReadKey ? { ...key, meta: true, return: false, tab: false } : key;
+  return deliveringPaste || deliveringSharedReadKey ? { ...key, meta: true, return: false, tab: false } : key;
 }
 
 /**
