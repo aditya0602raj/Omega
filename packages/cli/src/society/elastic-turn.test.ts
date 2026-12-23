@@ -94,7 +94,7 @@ describe("runElasticSocietyChatTurn (Phase ELASTIC / EL1)", () => {
         provider,
         memberRunner: ({ signal }) => new Promise<string>((resolve, reject) => {
           const done = setTimeout(() => resolve("a finding"), 75_000);
-          signal.addEventListener("abort", () => { clearTimeout(done); reject(signal.reason); }, { once: true });
+          signal?.addEventListener("abort", () => { clearTimeout(done); reject(new Error("cut")); }, { once: true });
         }),
       });
       await vi.advanceTimersByTimeAsync(75_000);

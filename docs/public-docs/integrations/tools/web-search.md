@@ -80,7 +80,7 @@ export BRAVE_API_KEY="<your Brave Search API key>"
 
 ### Pin the provider only to override the order
 
-The key alone selects its provider. With keys for several providers set, the tool takes the first in this order: Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Perplexity, Serper, SerpApi, Context.dev. Set `OMEGA_SEARCH_PROVIDER=<id>` to use a provider later in that order, or Google or SearXNG, which the tool does not pick from their variables alone. [How the provider is chosen](#how-the-provider-is-chosen) shows the whole chain.
+The key alone selects its provider. With keys for several providers set, the tool takes the first in this order: Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Perplexity, Serper, SerpApi, Context.dev. Set `OMEGA_SEARCH_PROVIDER=<id>` to use one later in that order, or Google or SearXNG, which the tool does not pick from their variables alone. [How the provider is chosen](#how-the-provider-is-chosen) shows the whole chain.
 <!-- /steps -->
 
 <details><summary>Source</summary>

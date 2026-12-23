@@ -1,7 +1,7 @@
 import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { McpHttpClient, type McpClient, type McpTool } from "@omega/core";
+import { McpHttpClient, type JsonObject, type McpClient, type McpTool } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createChatMcpClient,
@@ -149,7 +149,7 @@ describe("chat MCP bridge", () => {
     expect(result.tools.map((tool) => tool.name)).toEqual(["tools-only_echo"]);
   });
 
-  const contextNames = async (lists: Partial<McpClient>, declared: Record<string, object> = { resources: {}, prompts: {} }) =>
+  const contextNames = async (lists: Partial<McpClient>, declared: JsonObject = { resources: {}, prompts: {} }) =>
     (await loadChatMcpTools([{ name: "demo", command: "demo-mcp" }], {
       mcpClientFactory: () => ({
         async listTools() { return [{ name: "echo", inputSchema: { type: "object" as const } }]; },
