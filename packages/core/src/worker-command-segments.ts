@@ -240,7 +240,7 @@ function scriptStandsForLine(shell: string): boolean {
  * (`env env … true` reads each word once); only the texts it hands the rules cost more, and each is spent from the
  * judgement's reading budget.
  */
-function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShellCommandWords, depth: number, into: Into): boolean {
+function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShellCommandWords, depth: number, into: Into, started = new Set<ShellWord>()): boolean {
   const literals = shellWords.map(literalText);
   const splits: (readonly [string, OmegaShellCommandWords[]])[] = [];
   const followed = new Set<string>();
@@ -260,7 +260,7 @@ function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShell
       break;
     }
     if (process.platform === "win32" && WINDOWS_STARTERS.has(program)) {
-      collectStarted(program, shellWords, literals, command, start + 1, depth, into);
+      collectStarted(startedPrograms(program, shellWords, literals, start + 1), shellWords, command, depth, into, started);
       break;
     }
     const wrapper = COMMAND_WRAPPERS[program];
@@ -317,19 +317,22 @@ function startedPrograms(program: string, words: readonly ShellWord[], literals:
   return found;
 }
 
-/** Read what `start` or `winpty` runs as commands of the line, with whatever those run in turn. */
-function collectStarted(program: string, shellWords: readonly ShellWord[], literals: readonly (string | undefined)[], command: OmegaShellCommandWords, from: number, depth: number, into: Into): void {
-  if (depth >= MAX_DEPTH) {
-    tooDeep(into);
-    return;
-  }
-  for (const at of startedPrograms(program, shellWords, literals, from)) {
+/**
+ * Read what `start` or `winpty` runs as commands of the line, with whatever those run in turn. `read` holds the first
+ * word of each one: two readings that meet at a word go on alike, so the rest is read once.
+ */
+function collectStarted(programs: readonly number[], shellWords: readonly ShellWord[], command: OmegaShellCommandWords, depth: number, into: Into, read: Set<ShellWord>): void {
+  if (depth >= MAX_DEPTH || programs.length > MAX_DEPTH) tooDeep(into);
+  if (depth >= MAX_DEPTH) return;
+  for (const at of new Set([...programs.slice(0, MAX_DEPTH), ...programs.slice(-1)])) {
+    if (read.has(shellWords[at]!)) continue;
+    read.add(shellWords[at]!);
     const started = { words: command.words.slice(at), exact: command.exact.slice(at) };
     spendShellReading(started.words.reduce((sum, word) => sum + word.length + 1, 0));
     into.reading?.commands.push(started.words);
     into.all?.push(started);
     into.details?.push(commandWords(shellWords.slice(at)));
-    collectInvocation(shellWords.slice(at), started, depth + 1, { ...into, leaves: [] });
+    collectInvocation(shellWords.slice(at), started, depth + 1, { ...into, leaves: [] }, read);
   }
 }
 

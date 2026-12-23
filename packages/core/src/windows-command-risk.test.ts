@@ -130,11 +130,22 @@ describe("the risk of Windows commands", () => {
       "format /a ",
       "cmd rd ",
       'start "start" ',
+      "start /x ",
+      'start "/c/start" ',
       "winpty ",
     ]) {
       const started = performance.now();
       classifyHardenedCommandRisk({ command: word.repeat(5_000) });
-      expect(performance.now() - started).toBeLessThan(5_000);
+      classifyOmegaCommandRisk(word.repeat(5_000));
+      expect(performance.now() - started, word).toBeLessThan(5_000);
     }
+  });
+
+  it("reads the last of many words that may be the program start runs", () => {
+    on("win32");
+    const words = "/x ".repeat(20_000);
+    const started = performance.now();
+    expect(classifyOmegaCommandRisk(`start ${words}del a.txt`).level).toBe("high");
+    expect(performance.now() - started).toBeLessThan(5_000);
   });
 });
