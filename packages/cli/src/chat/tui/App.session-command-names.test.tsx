@@ -188,7 +188,13 @@ describe("names only the session knows", () => {
 
   it("an own /pr runs at the first Enter, and the menu shows the built-in beside it as /omega:pr", async () => {
     const signed = admitAndSignSkill(
-      { name: "pr", version: "1.0.0", description: "My own way", instructions: "Do it.", tools: [] },
+      {
+        name: "pr",
+        version: "1.0.0",
+        description: "My own way",
+        instructions: "Do it.",
+        tools: [],
+      },
       undefined,
     );
     if (!signed.ok) throw new Error(signed.blockedReason);
@@ -217,7 +223,9 @@ describe("names only the session knows", () => {
   it("a workflow of the repository does not take /secret, and the chat says so; an own skill does, and its row says what it is", async () => {
     write(".omega/workflows/secret.workflow.json", FIXTURE_WORKFLOW);
     const first = await openChat();
-    await vi.waitFor(() => expect(first.frame()).toContain("skipped secret.workflow.json (workspace)"));
+    await vi.waitFor(() =>
+      expect(first.frame()).toContain("skipped secret.workflow.json (workspace)"),
+    );
     await first.type("/secret NAME", "/secret NAME");
     first.stdin.write("\r");
     await vi.waitFor(() => expect(first.frame()).toMatch(/enter the .*secret for NAME/u));
@@ -226,7 +234,13 @@ describe("names only the session knows", () => {
     await live?.shutdown?.();
 
     const signed = admitAndSignSkill(
-      { name: "secret", version: "1.0.0", description: "Keeps one", instructions: "Do it.", tools: [] },
+      {
+        name: "secret",
+        version: "1.0.0",
+        description: "Keeps one",
+        instructions: "Do it.",
+        tools: [],
+      },
       undefined,
     );
     if (!signed.ok) throw new Error(signed.blockedReason);

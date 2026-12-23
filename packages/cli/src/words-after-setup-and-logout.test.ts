@@ -57,7 +57,10 @@ describe("a word after omega setup", () => {
   });
 
   it("keeps stdout one JSON object with --json", async () => {
-    for (const args of [["openai", "--json"], ["--spec", "bad.json", "--json"]]) {
+    for (const args of [
+      ["openai", "--json"],
+      ["--spec", "bad.json", "--json"],
+    ]) {
       const run = await setup(args);
       expect(run.code, run.err).toBe(0);
       expect(JSON.parse(run.out)).toHaveProperty("setupOnboarding");
@@ -79,7 +82,10 @@ describe("a word after omega setup", () => {
     expect(vendor.err).not.toContain("was not used");
     expect(questions[0]).toContain("openai API key");
     questions.length = 0;
-    const other = await setup(["list"], { isTty: true, prompt: async (question) => (questions.push(question), "skip") });
+    const other = await setup(["list"], {
+      isTty: true,
+      prompt: async (question) => (questions.push(question), "skip"),
+    });
     expect(other.err).toContain("was not used");
     expect(questions[0]).not.toContain("API key:");
   });

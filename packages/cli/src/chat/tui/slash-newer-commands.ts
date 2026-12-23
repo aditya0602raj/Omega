@@ -56,7 +56,9 @@ export const BUILTIN_SLASH_PREFIX = "/omega:";
 /** `/omega:pr x` → `/pr x`; `undefined` for a line without the prefix. */
 export function builtinSlashLine(line: string): string | undefined {
   const trimmed = line.trim();
-  return /^\/omega:[a-z?]/iu.test(trimmed) ? `/${trimmed.slice(BUILTIN_SLASH_PREFIX.length)}` : undefined;
+  return /^\/omega:[a-z?]/iu.test(trimmed)
+    ? `/${trimmed.slice(BUILTIN_SLASH_PREFIX.length)}`
+    : undefined;
 }
 
 /** A skill or a saved workflow whose name is also that of a built-in newer than 1.9.0. */

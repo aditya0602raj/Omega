@@ -188,7 +188,7 @@ export async function askVertexGemini(parts: ContentPart[], tokenSource: () => P
 
 <details><summary>Source</summary>
 
-The Responses provider's parts: `packages/core/src/models.ts:8393-8440`. Anthropic's parts, documents and citations default: `packages/core/src/models.ts:5836-5874`, `packages/core/src/models.ts:5880-5909`, `packages/core/src/models.ts:4588-4592`. Chat Completions' image part and file label: `packages/core/src/models.ts:7808-7817`, `packages/core/src/models.ts:7819-7823`. `createVertexGeminiProvider` is a Chat Completions provider (`packages/core/src/vertex-auth.ts:249-291`). The Vertex AI streaming provider's declared modalities and parts: `packages/core/src/vertex-gemini-stream.ts:209-210`, `packages/core/src/vertex-gemini-stream.ts:757-776`; its id: `packages/core/src/vertex-auth.ts:30-44`.
+The Responses provider's parts: `packages/core/src/models.ts:8403-8450`. Anthropic's parts, documents and citations default: `packages/core/src/models.ts:5846-5884`, `packages/core/src/models.ts:5890-5919`, `packages/core/src/models.ts:4588-4592`. Chat Completions' image part and file label: `packages/core/src/models.ts:7818-7827`, `packages/core/src/models.ts:7829-7833`. `createVertexGeminiProvider` is a Chat Completions provider (`packages/core/src/vertex-auth.ts:249-291`). The Vertex AI streaming provider's declared modalities and parts: `packages/core/src/vertex-gemini-stream.ts:209-210`, `packages/core/src/vertex-gemini-stream.ts:757-776`; its id: `packages/core/src/vertex-auth.ts:30-44`.
 
 </details>
 
@@ -203,7 +203,7 @@ The Responses provider's parts: `packages/core/src/models.ts:8393-8440`. Anthrop
 
 <details><summary>Source</summary>
 
-The OpenAI provider's image bound (`packages/core/src/models.ts:2527-2549`). The file shapes: `packages/core/src/models.ts:8418-8431`, `packages/core/src/models.ts:5880-5909`. Only a `block`-mode budget asks for that bound (`packages/core/src/runtime.ts:3260`, `packages/core/src/runtime.ts:4027-4038`); `warn` mode estimates on its own (`packages/core/src/spend-budget.ts:454-461`). With a `speechProvider`, base64 audio parts become text before the model call (`packages/core/src/runtime.ts:10481-10513`).
+The OpenAI provider's image bound (`packages/core/src/models.ts:2527-2549`). The file shapes: `packages/core/src/models.ts:8428-8441`, `packages/core/src/models.ts:5890-5919`. Only a `block`-mode budget asks for that bound (`packages/core/src/runtime.ts:3260`, `packages/core/src/runtime.ts:4027-4038`); `warn` mode estimates on its own (`packages/core/src/spend-budget.ts:454-461`). With a `speechProvider`, base64 audio parts become text before the model call (`packages/core/src/runtime.ts:10481-10513`).
 
 </details>
 
@@ -215,7 +215,7 @@ The OpenAI provider's image bound (`packages/core/src/models.ts:2527-2549`). The
 
 <details><summary>Source</summary>
 
-A router drops the routes that cannot take the request's modalities before it ranks the rest (`packages/core/src/framework.ts:4812-4846`). The providers build the `data:` URL from `mimeType` and `data` (`packages/core/src/models.ts:7813`, `packages/core/src/models.ts:8376`).
+A router drops the routes that cannot take the request's modalities before it ranks the rest (`packages/core/src/framework.ts:4812-4846`). The providers build the `data:` URL from `mimeType` and `data` (`packages/core/src/models.ts:7823`, `packages/core/src/models.ts:8386`).
 
 </details>
 

@@ -121,7 +121,7 @@ Use `providerDefaults` when `runAgent` builds a provider from a `vendor:model` s
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2907-2919`, `packages/core/src/models.ts:7204`, `packages/core/src/models.ts:7240`, `packages/core/src/models.ts:7276-7290`.
+`packages/core/src/framework.ts:2907-2919`, `packages/core/src/models.ts:7214`, `packages/core/src/models.ts:7250`, `packages/core/src/models.ts:7286-7300`.
 
 </details>
 
@@ -1830,7 +1830,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/runtime.ts:1465-1470`, `packages/core/src/framework.ts:4558-4564`, `packages/core/src/runtime.ts:5472`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1700-1702`, `packages/core/src/models.ts:5492-5507`, `packages/core/src/models.ts:3352-3354`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/runtime.ts:1465-1470`, `packages/core/src/framework.ts:4558-4564`, `packages/core/src/runtime.ts:5472`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1700-1702`, `packages/core/src/models.ts:5502-5517`, `packages/core/src/models.ts:3352-3354`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -1984,7 +1984,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/framework.ts:608-611`, `packages/core/src/runtime.ts:1465-1470`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework.ts:1885-1893`, `packages/core/src/framework.ts:4635-4641`, `packages/core/src/runtime.ts:5472`, `packages/core/src/models.ts:5247-5252`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/framework.ts:608-611`, `packages/core/src/runtime.ts:1465-1470`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework.ts:1885-1893`, `packages/core/src/framework.ts:4635-4641`, `packages/core/src/runtime.ts:5472`, `packages/core/src/models.ts:5256-5261`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -2145,7 +2145,7 @@ Use `deniedTools` to exclude named tools from one agent, even with `toolAccess: 
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:1138-1142`; marker selection and defaults: `packages/core/src/models.ts:5235`, `packages/core/src/models.ts:5280-5286`, `packages/core/src/models.ts:5502-5511`; retained hints: `packages/core/src/runtime.ts:12781-12791`; validation: `packages/core/src/schema.ts:1397`, `packages/core/src/schema.ts:2630-2634`.
+Declaration: `packages/core/src/types.ts:1138-1142`; marker selection and defaults: `packages/core/src/models.ts:5244`, `packages/core/src/models.ts:5289-5295`, `packages/core/src/models.ts:5512-5521`; retained hints: `packages/core/src/runtime.ts:12781-12791`; validation: `packages/core/src/schema.ts:1397`, `packages/core/src/schema.ts:2630-2634`.
 
 </details>
 

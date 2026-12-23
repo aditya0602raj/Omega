@@ -480,10 +480,16 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
   ])("names a stored key as in 1.9.0 when stdout is not a terminal", async (key, shown) => {
     const out = capture();
     const code = await loginCommand(["openai", "--api-key", "--key", key], {
-      ...makeIo({ stdout: out.stdout, stderr: capture().stdout, env: { OMEGA_HOME: home, OPENAI_BASE_URL: "http://127.0.0.1:9999/v1" } as NodeJS.ProcessEnv }),
+      ...makeIo({
+        stdout: out.stdout,
+        stderr: capture().stdout,
+        env: { OMEGA_HOME: home, OPENAI_BASE_URL: "http://127.0.0.1:9999/v1" } as NodeJS.ProcessEnv,
+      }),
     });
     expect(code).toBe(0);
-    expect(out.text()).toContain(`Stored openai API key (${shown}) in ${path.join(home, "connect.json")}.`);
+    expect(out.text()).toContain(
+      `Stored openai API key (${shown}) in ${path.join(home, "connect.json")}.`,
+    );
     expect(out.text()).not.toContain(key);
   });
 

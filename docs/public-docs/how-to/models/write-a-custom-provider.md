@@ -233,7 +233,7 @@ service request 3: turns system, user; functions none
 
 <details><summary>Source</summary>
 
-The smoke request and its one-time phrase: `packages/core/src/models.ts:6585-6634`, `packages/core/src/models.ts:9847-9877`. The gates, the verdict and `ready`: `packages/core/src/models.ts:6882-6908`. The live gate: `packages/core/src/models.ts:7445-7466`. `redactionSecrets` join the kit's forbidden strings: `packages/model-provider-adapter/src/index.ts:197`.
+The smoke request and its one-time phrase: `packages/core/src/models.ts:6595-6644`, `packages/core/src/models.ts:9857-9887`. The gates, the verdict and `ready`: `packages/core/src/models.ts:6892-6918`. The live gate: `packages/core/src/models.ts:7455-7476`. `redactionSecrets` join the kit's forbidden strings: `packages/model-provider-adapter/src/index.ts:197`.
 
 </details>
 
@@ -255,7 +255,7 @@ Add a `stream` function that yields text deltas, tool calls and a completed even
 
 <details><summary>Source</summary>
 
-The budget's refusal of a provider without the declarations: `packages/core/src/spend-budget.ts:884-900`. The kit's single call, with no tools and text only: `packages/core/src/models.ts:6603-6626`.
+The budget's refusal of a provider without the declarations: `packages/core/src/spend-budget.ts:884-900`. The kit's single call, with no tools and text only: `packages/core/src/models.ts:6613-6636`.
 
 </details>
 
@@ -267,7 +267,7 @@ The budget's refusal of a provider without the declarations: `packages/core/src/
 
 <details><summary>Source</summary>
 
-A call that throws fails the smoke: `packages/core/src/models.ts:6738-6823`. Any failed gate fails the kit: `packages/core/src/models.ts:7573-7583`. The contract error and its two lines: `packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/agent-contract.ts:483`.
+A call that throws fails the smoke: `packages/core/src/models.ts:6748-6833`. Any failed gate fails the kit: `packages/core/src/models.ts:7583-7593`. The contract error and its two lines: `packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/agent-contract.ts:483`.
 
 </details>
 

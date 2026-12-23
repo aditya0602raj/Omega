@@ -170,7 +170,7 @@ Every gate passes except the live one, so the verdict is `warning` and `ready` i
 
 <details><summary>Source</summary>
 
-The request the kit's smoke call sends: `packages/core/src/models.ts:6585-6629`. The gates and the verdict: `packages/core/src/models.ts:6882-6905`, `packages/core/src/models.ts:7579-7581`. The generate context: `packages/model-provider-adapter/src/index.ts:118-134`.
+The request the kit's smoke call sends: `packages/core/src/models.ts:6595-6639`. The gates and the verdict: `packages/core/src/models.ts:6892-6915`, `packages/core/src/models.ts:7589-7591`. The generate context: `packages/model-provider-adapter/src/index.ts:118-134`.
 
 </details>
 
@@ -849,7 +849,7 @@ The test runs it twice and checks the same challenge, the agent on the request, 
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:185-250`, `packages/model-provider-adapter/src/index.ts:69-83`. Filling them from the descriptor: `packages/model-provider-adapter/src/index.ts:142-200`. The challenge: `packages/core/src/models.ts:9847-9877`. The smoke call and its deadline: `packages/core/src/models.ts:6585-6629`, `packages/core/src/models.ts:9812-9829`. The gates, the verdict and redaction: `packages/core/src/models.ts:6851-6959`, `packages/core/src/models.ts:7424-7527`, `packages/core/src/models.ts:7573-7583`, `packages/core/src/models.ts:7595-7612`. Release evidence and the proof receipt: `packages/core/src/models.ts:7325-7390`. The stream-integrity gate, its cases and its wires: `packages/core/src/model-stream-integrity-kit.ts:19-311`.
+The options: `packages/core/src/models.ts:185-250`, `packages/model-provider-adapter/src/index.ts:69-83`. Filling them from the descriptor: `packages/model-provider-adapter/src/index.ts:142-200`. The challenge: `packages/core/src/models.ts:9857-9887`. The smoke call and its deadline: `packages/core/src/models.ts:6595-6639`, `packages/core/src/models.ts:9822-9839`. The gates, the verdict and redaction: `packages/core/src/models.ts:6861-6969`, `packages/core/src/models.ts:7434-7537`, `packages/core/src/models.ts:7583-7593`, `packages/core/src/models.ts:7605-7622`. Release evidence and the proof receipt: `packages/core/src/models.ts:7335-7400`. The stream-integrity gate, its cases and its wires: `packages/core/src/model-stream-integrity-kit.ts:19-311`.
 
 </details>
 
@@ -868,7 +868,7 @@ The options: `packages/core/src/models.ts:185-250`, `packages/model-provider-ada
 
 <details><summary>Source</summary>
 
-The smoke request: `packages/core/src/models.ts:6601-6629`. The deadline races the call without a signal: `packages/core/src/models.ts:9812-9829`. The exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`, `packages/model-provider-adapter/src/cli.ts:78`.
+The smoke request: `packages/core/src/models.ts:6611-6639`. The deadline races the call without a signal: `packages/core/src/models.ts:9822-9839`. The exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`, `packages/model-provider-adapter/src/cli.ts:78`.
 
 </details>
 
