@@ -1,4 +1,4 @@
-/** Chat's gate asks about, and the web gate refuses, a line that looks harmless and starts something else by a variable; both read the real sandbox and the real rating. */
+/** Chat's gate asks about a line that looks harmless and starts something else by a variable. The web gate can ask nobody and runs it. Both read the real sandbox and the real rating. */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -13,7 +13,6 @@ import {
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { handleQuickShell } from "./input-workflow.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
-import { chatShellConfined } from "./shell-confinement-posture.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 
 // The test setup answers for this module; here the sandbox does.
@@ -74,7 +73,6 @@ async function decide(request: ToolApprovalRequest) {
     workspaceRoot: root,
     trustAllowsAutoApprovals: trusted,
     inspect: (each) => inspectBeforeApproval(sandbox, each),
-    isShellConfined: () => chatShellConfined(sandbox),
   });
   return {
     chat: (await chat(request)).approved,
@@ -92,13 +90,13 @@ describe("a line with a variable that decides what starts", () => {
     "export PATH=.:$PATH; npm test && git status",
     "export PATH=.:$PATH; npm test",
     "PATH=.:$PATH npm test",
-  ])("is asked about in chat and refused in web: %s", async (command) => {
-    expect(await decide(call("shell", { command }))).toEqual({ chat: false, asked: 1, web: false });
+  ])("is asked about in chat and runs in web, where nobody can answer: %s", async (command) => {
+    expect(await decide(call("shell", { command }))).toEqual({ chat: false, asked: 1, web: true });
   });
 
   it("is asked about when the words of the command are given one by one", async () => {
     const request = call("terminal_exec", { command: "env", args: ["PATH=.", "git", "status"] });
-    expect(await decide(request)).toEqual({ chat: false, asked: 1, web: false });
+    expect(await decide(request)).toEqual({ chat: false, asked: 1, web: true });
   });
 
   it.each([
@@ -172,6 +170,6 @@ describe("the same line in a shell the kernel confines", () => {
   it("asks when the kernel does not confine it", async () => {
     setShell("unenforced");
     const command = "export PATH=./bin:$PATH && ls";
-    expect(await decide(call("shell", { command }))).toEqual({ chat: false, asked: 1, web: false });
+    expect(await decide(call("shell", { command }))).toEqual({ chat: false, asked: 1, web: true });
   });
 });

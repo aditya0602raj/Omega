@@ -253,7 +253,7 @@ import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, un
 import { clearMcpScopeChallenge, loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, mcpSignInScopes, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, setMcpSurfaceChangeListener, setMcpWarningSink, type ChatMcpBridgeDiagnostic, type ChatMcpBridgeResult, type ChatMcpConnectingServer } from "../mcp-bridge.js";
 import { recordEarlierMcpServersAtStart } from "../mcp-earlier-servers.js";
 import { formatMcpSurfaceChange, resetMcpSurface as resetPinnedMcpSurface, trustMcpSurface as trustPinnedMcpSurface } from "../mcp-surface.js";
-import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelRetryEnabled, modelStreamStallStatusOf, namedModelRetries } from "@omega/core";
+import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelRetryEnabled, modelStreamStallStatusOf, namedModelRetries, rateAskedLine } from "@omega/core";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import {
   checkLiveCredentialBeforeTurn,
@@ -7365,7 +7365,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const canAlways = request.refusalReason === undefined && request.origin === undefined
                 && (request.grants === undefined || request.grants.includes("always"))
                 && !looksUnclassifiedDestructive(request.command)
-                && !looksOpaqueOrEgressCapable(request.command);
+                && !rateAskedLine(() => looksOpaqueOrEgressCapable(request.command));
               if (canAlways && request.hasHiddenControlCharacters !== true && !hasHiddenApprovalText(request.command)) {
                 const trustOk = directoryTrustAllowsRelaxations({
                   workspaceRoot: options.workspaceRoot,

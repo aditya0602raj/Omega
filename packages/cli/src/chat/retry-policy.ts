@@ -97,6 +97,8 @@ function classifyTransientChatError(error: unknown, allowExhaustedFinal: boolean
   const chain = errorCauseChain(error);
   // A model the account cannot use fails the same way on every attempt, even behind a 503 status.
   if (chain.some((entry) => isModelUnavailableError(typeof entry === "string" ? entry : entry instanceof Error ? entry.message : ""))) return false;
+  // Nor does an account without credit or quota get any back by waiting. Only `--retry-window` waits for that, on request.
+  if (!allowExhaustedFinal && chain.some(isSpentAccount)) return false;
   if (chain.some((entry) => {
     if (typeof entry !== "object" || entry === null) return false;
     const metadata = entry as TransportErrorMetadata;
@@ -145,3 +147,5 @@ function isAbortShape(error: unknown): boolean {
     || record.code === "ERR_ABORTED"
     || record.code === "UND_ERR_ABORTED";
 }
+// Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
+import { isSpentAccount } from "../providers/quota-failover.js";

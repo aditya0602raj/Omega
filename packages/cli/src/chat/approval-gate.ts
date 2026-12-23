@@ -1,6 +1,6 @@
 import {
   applyFileEdits,
-  builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram,
+  builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram, rateAskedLine,
   SANDBOX_DEFAULT_HOME_SECRET_PATHS, screenToolResultSecrets,
   planTerminalExecCommand,
   resolveShellForTarget,
@@ -1255,7 +1255,7 @@ async function approveTerminalCommand(
     // this branch, a destructive/opaque command shape refuses the skip right here (the command keeps
     // prompting even with a matching rule), the sandbox denylist/anti-leak still governs at execution time
     // (1B), and outside a trusted directory it is withheld entirely — a rule is not a free pass.
-    if (autoApprovalsAllowed && durableApprovalRules !== undefined && unresolved === undefined && !looksUnclassifiedDestructive(command) && !looksOpaqueOrEgressCapable(command)) {
+    if (autoApprovalsAllowed && durableApprovalRules !== undefined && unresolved === undefined && !looksUnclassifiedDestructive(command) && !rateAskedLine(() => looksOpaqueOrEgressCapable(command))) {
       const rule = matchApprovalRule(durableApprovalRules(), command);
       if (rule !== undefined) {
         return {
@@ -2993,7 +2993,7 @@ function nonShellApprovalRuleFields(request: ToolApprovalRequest): Pick<ChatConf
     ? Object.getOwnPropertyDescriptor(request.arguments, "command")
     : undefined;
   if (rawCommand !== undefined && rawCommand.get === undefined && typeof rawCommand.value === "string"
-      && (looksUnclassifiedDestructive(rawCommand.value) || looksOpaqueOrEgressCapable(rawCommand.value))) {
+      && (looksUnclassifiedDestructive(rawCommand.value) || rateAskedLine(() => looksOpaqueOrEgressCapable(rawCommand.value)))) {
     return { grants: [] };
   }
   const ruleKey = canonicalToolApprovalRuleKey(request);

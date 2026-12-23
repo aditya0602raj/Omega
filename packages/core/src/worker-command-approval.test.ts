@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  rateAskedLine,
   OMEGA_WORKER_COMMAND_APPROVAL_PROTOCOL,
   classifyOmegaCommandRisk,
   createOmegaWorkerCommandApproval,
@@ -328,6 +329,8 @@ describe("classifyOmegaCommandRisk", () => {
   });
 
   it.each([
+    "export GOPATH=$HOME/go PATH=$PATH:$HOME/go/bin && go version",
+    "bash -c export GOPATH=$HOME/go PATH=$PATH:$HOME/go/bin",
     "export PATH=$PATH:/snap/bin && git status",
     "export PATH=$HOME/.local/bin:$PATH; git status",
     "env PATH=/usr/local/bin:$PATH git status",
@@ -372,8 +375,9 @@ describe("classifyOmegaCommandRisk", () => {
     "bash -c 'export PATH=./bin:$PATH; git status'",
     "eval 'export PATH=./bin:$PATH'; git status",
   ])("asks when a line may change which program a name starts, and calls it no deployment: %s", (command) => {
-    expect(classifyOmegaCommandRisk(command)).toEqual({ level: "high", factors: ["env_command_injection"] });
-    expect(createOmegaWorkerCommandApproval({ command }).decision).toBe("requires_approval");
+    expect(rateAskedLine(() => classifyOmegaCommandRisk(command))).toEqual({ level: "high", factors: ["env_command_injection"] });
+    expect(rateAskedLine(() => createOmegaWorkerCommandApproval({ command })).decision).toBe("requires_approval");
+    expect(classifyOmegaCommandRisk(command)).toEqual({ level: "low", factors: [] }); // nobody can be asked
   });
 
   it.each([
