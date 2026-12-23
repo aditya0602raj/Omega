@@ -295,10 +295,14 @@ describe("omega worker --swarm against a local hub", () => {
       const note = `\n[transcript cut at ${limit} characters]`;
 
       it("keeps no part of one that the limit cuts", async () => {
-        const head = "w".repeat(limit - 20);
-        const { transcript } = await kept({ transcript: `${head}${known}${"v".repeat(100_000)}` });
-        expect(transcript?.slice(limit - 25)).toBe(`wwwww[redacted]vvvvvvvvvv${note}`);
-        expect(transcript?.startsWith(head)).toBe(true);
+        const rest = "v".repeat(100_000);
+        // The mask is 28 characters shorter than the value, and the text ends that much before the limit.
+        const cut = await kept({ transcript: `${"w".repeat(limit - 20)}${known}${rest}` });
+        expect(cut.transcript?.slice(limit - 33)).toBe(`wwwww${note}`);
+        const before = await kept({ transcript: `${"w".repeat(limit - 60)}${known}${rest}` });
+        expect(before.transcript?.slice(limit - 65)).toBe(
+          `wwwww[redacted]${"v".repeat(22)}${note}`,
+        );
       });
 
       it("keeps no part of any when the text is full of them", async () => {
