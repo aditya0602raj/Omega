@@ -255,7 +255,7 @@ export function AuthOverlay({
   const setTyped = (value: boolean): void => { typedRef.current = value; setTypedState(value); };
   /** The person moved with the arrows after the menu was on screen. */
   const navigatedRef = useRef(false);
-  /** A digit or Enter that chooses when nothing follows it. `text`: the digit and what came right behind it. */
+  /** What waits for a pause: a digit or Enter that chooses when nothing follows it, or a read of several characters. `text`: with what came right behind. */
   const waitingRef = useRef<{ readonly timer: ReturnType<typeof setTimeout>; readonly text: string; readonly choice: AuthOverlayAction } | undefined>(undefined);
   /** The API-key field opens: what still comes here belongs to it. */
   const keyFieldRef = useRef(false);
@@ -268,8 +268,8 @@ export function AuthOverlay({
     return text;
   };
   useEffect(() => () => {
-    const text = stopWaiting();
-    if (text.length === 1) { strayRef.current?.(text); }
+    const choice = waitingRef.current?.choice, text = stopWaiting();
+    if (text.length === 1 || (choice?.kind === "stray" && !mayHoldKey(choice, text))) { strayRef.current?.(text); }
   }, []);
   const methods = step === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer, detectedReusables);
   const act = useRef<(action: AuthOverlayAction) => void>(() => undefined);
@@ -287,7 +287,7 @@ export function AuthOverlay({
     else { setTyped(true); }
   };
   const wait = (choice: AuthOverlayAction, text: string): void => {
-    stopWaiting();
+    stopWaiting(); if (mayHoldKey(choice, text)) { setLeftOut(true); }
     const waiting = {
       choice,
       text,
@@ -295,6 +295,7 @@ export function AuthOverlay({
       timer: setTimeout(() => { setImmediate(() => { if (waitingRef.current === waiting) { settle.current(false); } }); }, TYPING_PAUSE_MS),
     };
     waitingRef.current = waiting;
+    if (wordIsOver(choice, text)) { settle.current(true); }
   };
   /** Backspace: a digit that has not chosen yet is gone, and nothing is chosen. Of text, it takes the last character. */
   const takeBack = (held: typeof waitingRef.current, erase: { readonly erased: number; readonly text: string }): void => {
@@ -338,7 +339,6 @@ export function AuthOverlay({
     }
     if (held !== undefined && held.text.length > 0 && text !== undefined) {
       wait(held.choice, held.text + text);
-      if (/\s/u.test(text)) { settle.current(true); }
       return;
     }
     if (held !== undefined) {
@@ -358,7 +358,7 @@ export function AuthOverlay({
     }
     const early = openedItself && !(navigatedRef.current && onScreen);
     if (pressed.kind === "move" && onScreen) { navigatedRef.current = true; }
-    if (pressed.kind === "stray") { navigatedRef.current = false; }
+    if (pressed.kind === "stray") { navigatedRef.current = false; if (pressed.text.length > 1) { wait(pressed, pressed.text); return; } }
     act.current(early && pressed.kind === "choose" ? key.return ? { kind: "noop" } : { kind: "stray", text: ch } : pressed);
   };
   act.current = (action) => {
@@ -544,4 +544,14 @@ export function SubscriptionTermsCard({ theme, notice, vendor, onAccept, onDecli
       </Box>
     </Box>
   );
+}
+
+/** Text that waits and has a word that may be a key: it is said at once that it is left out. */
+function mayHoldKey(choice: AuthOverlayAction, text: string): boolean {
+  return choice.kind === "stray" && regExpTest(MAY_HOLD_A_KEY, text);
+}
+
+/** Behind a digit, any space says that a message is typed. Other text waits for the end of its last word, which may come in parts. */
+function wordIsOver(choice: AuthOverlayAction, text: string): boolean {
+  return regExpTest(choice.kind === "stray" ? /\s$/u : /\s/u, text);
 }

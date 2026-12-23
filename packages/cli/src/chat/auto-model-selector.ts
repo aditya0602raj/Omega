@@ -1,6 +1,6 @@
 import { VENDOR_PROFILES, isCodexBackend, vendorForBackend } from "../connect/backend.js";
 import { rememberedLocalServerModels } from "../connect/local-server-probe.js";
-import { codexSupportedModels } from "../connect/codex-models.js";
+import { codexOfferedModels } from "../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../connect/model-aliases.js";
 import { catalogModelIdsForVendor } from "../connect/models-dev.js";
 import type { ConnectVendor } from "../connect/store.js";
@@ -319,7 +319,7 @@ function candidateModels(candidate: AutoModelCandidate): readonly string[] {
     const vendor = candidate.vendor as ConnectVendor;
     if (isCodexBackend(vendor, candidate.authMode)) {
       return [
-        ...new Set([candidate.defaultModel, ...codexSupportedModels()].filter((m) => m.length > 0)),
+        ...new Set([candidate.defaultModel, ...codexOfferedModels()].filter((m) => m.length > 0)),
       ];
     }
     const aliasIds = modelAliasNames(vendor).map((alias) => canonicalizeModelAlias(vendor, alias));

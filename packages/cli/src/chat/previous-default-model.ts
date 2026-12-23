@@ -8,6 +8,8 @@ import {
   type ModelRequest,
 } from "@omega/core";
 import {
+  defaultModelForVendor,
+  isCodexBackend,
   resolveConnectBackend,
   type ConnectBackendResolution,
   type ResolveConnectBackendOptions,
@@ -32,6 +34,8 @@ import { resolveChatRequestedReasoningEffort } from "./reasoning-effort-provider
 const MODEL_REFUSALS: readonly (readonly [status: number, body: RegExp])[] = [
   // platform.claude.com/docs/en/manage-claude/api-and-data-retention#model-specific-data-retention-requirements
   [400, /must have data retention enabled/],
+  // OpenAI for a ChatGPT sign-in whose plan or workspace does not have the model: github.com/openai/codex/issues/14190.
+  [400, /model is not supported when using Codex with a ChatGPT account/],
   // The same page and platform.claude.com/docs/en/api/errors: not_found_error. OpenAI, developers.openai.com/api/docs/guides/error-codes,
   // and Qwen, alibabacloud.com/help/en/model-studio/error-code: model_not_found. Poe, creator.poe.com/docs/external-applications/openai-compatible-api: not_found_error.
   [404, /"(?:code|type)"\s*:\s*"(?:model_not_found|ModelNotFound|not_found_error)"/],
@@ -100,6 +104,8 @@ interface Pair {
   /** Set once the previous default has answered. */
   inUse: boolean;
   readonly listeners: ((next: PreviousDefault) => void)[];
+  /** Called when the provider refuses every one of the models. */
+  readonly onAllRefused?: () => void;
 }
 const pairs = new WeakMap<
   ModelProvider,
@@ -127,7 +133,7 @@ export function wrapEachDefault(
   const found = pairs.get(provider);
   return found === undefined
     ? wrap(provider)
-    : pairDefaults(wrap(found.primary), wrap(found.previous), found.pair);
+    : pairDefaults(wrap(found.primary), wrapEachDefault(found.previous, wrap), found.pair);
 }
 
 /**
@@ -170,7 +176,9 @@ function pairDefaults(primary: ModelProvider, previous: ModelProvider, pair: Pai
     async generate(request) {
       if (pair.inUse) return await older.generate(request);
       const { chain, answered } = attempt();
-      const response = await chain.generate(request).catch(throwVendorError);
+      const response = await chain
+        .generate(request)
+        .catch((error: unknown) => throwVendorError(error, pair));
       answered();
       return response;
     },
@@ -188,7 +196,7 @@ function pairDefaults(primary: ModelProvider, previous: ModelProvider, pair: Pai
           yield event;
         }
       } catch (error) {
-        throwVendorError(error);
+        throwVendorError(error, pair);
       }
     };
   }
@@ -214,8 +222,9 @@ function pairDefaults(primary: ModelProvider, previous: ModelProvider, pair: Pai
 }
 
 /** The vendor's own words: when both models are refused, those about the default. */
-function throwVendorError(error: unknown): never {
+function throwVendorError(error: unknown, pair: Pair): never {
   if (error instanceof ModelFallbackError) {
+    pair.onAllRefused?.();
     const first = error.failures[0]?.error;
     if (first instanceof ModelRefused) throw first.refusal;
   }
@@ -379,6 +388,12 @@ export async function resolveDefaultConnectBackend(
   const env = options.env ?? process.env;
   const { vendor } = options;
   const profile = VENDOR_PROFILES[vendor];
+  if (resolved.ok && isCodexBackend(vendor, resolved.authMode)) {
+    const named = options.model !== undefined || (env[profile.modelEnv]?.trim() ?? "") !== "";
+    return named || resolved.model !== defaultModelForVendor(vendor, resolved.authMode)
+      ? resolved
+      : await withNextChatGptModels(resolved, options, notice);
+  }
   const model = defaultModelIn190(vendor);
   if (
     !resolved.ok ||
@@ -400,4 +415,106 @@ export async function resolveDefaultConnectBackend(
   )
     return before;
   return { ...resolved, provider: withPreviousDefault(resolved, before, told) };
+}
+
+/**
+ * What a ChatGPT sign-in goes on with when its workspace does not have the default, in this order. In Enterprise and Edu an
+ * administrator has to enable GPT-6 Luna first, and GPT-6.2 Sol too: they may have enabled only the second
+ * (developers.openai.com/codex/enterprise/workspace-model-availability, read 2026-12-23). GPT-6.1 Terra follows GPT-5.6 Terra,
+ * and GPT-5.6 Terra, the default of 1.9.0, is what workspaces with UAE inference residency still have.
+ */
+const NEXT_CHATGPT_MODELS: readonly string[] = ["gpt-6.2-sol", "gpt-6.1-terra", "gpt-5.6-terra"];
+
+/**
+ * A ChatGPT sign-in on its default, which goes on with {@link NEXT_CHATGPT_MODELS} when OpenAI refuses it. Nothing is
+ * remembered: an administrator can enable the default any day, and the next sign-in can be another account.
+ */
+async function withNextChatGptModels(
+  resolved: Extract<ConnectBackendResolution, { ok: true }>,
+  options: ResolveConnectBackendOptions,
+  notice: (line: string) => void,
+): Promise<ConnectBackendResolution> {
+  const managed = loadManagedSettings(options.env ?? process.env);
+  if (managed.failClosed === true) return resolved;
+  const models = NEXT_CHATGPT_MODELS.filter(
+    (model) => checkManagedModelPolicy(managed.settings, model, options.vendor).allowed,
+  );
+  let next: PreviousDefault | undefined;
+  for (const model of [...models].reverse()) {
+    const resolve = () => resolveConnectBackend({ ...options, model });
+    const built = await resolve();
+    if (!built.ok) continue;
+    const one = { model, provider: withSavedSignIn(built.provider, resolve) };
+    next = next === undefined ? one : oneAfterTheOther(one, next);
+  }
+  if (next === undefined) return resolved;
+  const last = next;
+  let told = false;
+  const provider = pairDefaults(resolved.provider, last.provider, {
+    get model() {
+      return last.model;
+    },
+    inUse: false,
+    listeners: [
+      ({ model }) =>
+        notice(
+          `${resolved.model} is not enabled for this ChatGPT account; using ${model}. In a ChatGPT workspace an administrator can enable it. To choose another: --model or /model`,
+        ),
+    ],
+    onAllRefused: () => {
+      if (told) return;
+      told = true;
+      notice(
+        `None of ${[resolved.model, ...models].join(", ")} is enabled for this ChatGPT account. In a ChatGPT workspace, ask an administrator to enable one of them. To choose another: --model or /model`,
+      );
+    },
+  });
+  return { ...resolved, provider };
+}
+
+/** `first`, and `next` once the provider has refused it. */
+function oneAfterTheOther(first: PreviousDefault, next: PreviousDefault): PreviousDefault {
+  const pair: Pair = {
+    get model() {
+      return next.model;
+    },
+    inUse: false,
+    listeners: [],
+  };
+  return {
+    get model() {
+      return pair.inUse ? next.model : first.model;
+    },
+    provider: pairDefaults(first.provider, next.provider, pair),
+  };
+}
+
+/**
+ * `provider`, built again from the saved sign-in when it is first asked. The model before it may have renewed the sign-in by
+ * then, and OpenAI takes each renewal token once.
+ */
+function withSavedSignIn(
+  provider: ModelProvider,
+  resolve: () => Promise<ConnectBackendResolution>,
+): ModelProvider {
+  let built: ModelProvider | undefined;
+  const current = async () => {
+    if (built !== undefined) return built;
+    const now = await resolve();
+    if (now.ok) built = now.provider;
+    return built ?? provider;
+  };
+  const { [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: _whole, ...own } = provider;
+  return {
+    ...own,
+    generate: async (request) => await (await current()).generate(request),
+    ...(provider.stream !== undefined
+      ? {
+          stream: async function* (request) {
+            const now = await current();
+            if (now.stream !== undefined) yield* now.stream(request);
+          },
+        }
+      : {}),
+  };
 }
