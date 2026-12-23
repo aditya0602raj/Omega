@@ -413,38 +413,6 @@ export function hubNodeCommand(hubRoot: string, args: readonly string[]): Proces
   refuseHeldPath(path.resolve(hubRoot));
   return { command: process.execPath, args: [...args] };
 }
-/** The options that only limit a program, in {@link confinedSourceNodeCommand} and {@link confinedScriptNodeCommand}. */
-const LIMITS: readonly string[] = ["--permission", "--disallow-code-generation-from-strings", "--no-expose-wasm", "--jitless"];
-const confinedOption = (option: string): boolean => LIMITS.includes(option) || option.startsWith("--allow-fs-read=");
-/**
- * The command that runs source held in a string (`-e`) with this Node, for a sandbox to run. It names no file: before
- * `-e` stand only the options that limit the program and `--import` with a `data:` URL; anything else is refused.
- */
-export function confinedSourceNodeCommand(args: readonly string[]): ProcessCommand {
-  refusePublicHelperInWorker("confinedSourceNodeCommand");
-  let at = 0;
-  while (args[at] !== "-e") {
-    const option = args[at];
-    const preload = option === "--import" && args[at + 1]?.startsWith("data:text/javascript,") === true;
-    if (option === undefined || (!preload && !confinedOption(option))) throw new ModuleScopeError("confinedSourceNodeCommand runs source given with -e, and takes no script and no other option.");
-    at += preload ? 2 : 1;
-  }
-  if (typeof args[at + 1] !== "string") throw new ModuleScopeError("confinedSourceNodeCommand needs the source after -e.");
-  return { command: process.execPath, args: [...args] };
-}
-/**
- * The command that runs one script with this Node, for a sandbox to run in the folder that holds the script. Before the
- * script stand only the options that limit the program, with `--permission` among them; the caller answers for the folder
- * `--allow-fs-read` names. The script is a path inside the sandbox's folder: not an absolute one, not one of a Windows
- * drive (`C:a.js`) and not one with `..`. Anything else is refused.
- */
-export function confinedScriptNodeCommand(args: readonly string[]): ProcessCommand {
-  refusePublicHelperInWorker("confinedScriptNodeCommand");
-  const given = [...args], script = given.at(-1), options = given.slice(0, -1);
-  if (script === undefined || script === "" || script.startsWith("-") || path.isAbsolute(script) || path.win32.parse(script).root !== "" || script.split(/[\\/]/).includes("..") || !options.every(confinedOption) || !options.includes("--permission"))
-    throw new ModuleScopeError("confinedScriptNodeCommand runs one script by its path inside the sandbox's folder, under --permission and other limits, and takes no other option.");
-  return { command: process.execPath, args: given };
-}
 
 /**
  * One of {@link CHECKOUT_COMMANDS}, to run with the Omega checkout the caller is built in as its working
@@ -935,4 +903,37 @@ export function installedCommandProblem(command: string): string | undefined {
     }
   }
   return undefined;
+}
+
+/** The options that only limit a program, in {@link confinedSourceNodeCommand} and {@link confinedScriptNodeCommand}. */
+const LIMITS: readonly string[] = ["--permission", "--disallow-code-generation-from-strings", "--no-expose-wasm", "--jitless"];
+const confinedOption = (option: string): boolean => LIMITS.includes(option) || option.startsWith("--allow-fs-read=");
+/**
+ * The command that runs source held in a string (`-e`) with this Node, for a sandbox to run. It names no file: before
+ * `-e` stand only the options that limit the program and `--import` with a `data:` URL; anything else is refused.
+ */
+export function confinedSourceNodeCommand(args: readonly string[]): ProcessCommand {
+  refusePublicHelperInWorker("confinedSourceNodeCommand");
+  let at = 0;
+  while (args[at] !== "-e") {
+    const option = args[at];
+    const preload = option === "--import" && args[at + 1]?.startsWith("data:text/javascript,") === true;
+    if (option === undefined || (!preload && !confinedOption(option))) throw new ModuleScopeError("confinedSourceNodeCommand runs source given with -e, and takes no script and no other option.");
+    at += preload ? 2 : 1;
+  }
+  if (typeof args[at + 1] !== "string") throw new ModuleScopeError("confinedSourceNodeCommand needs the source after -e.");
+  return { command: process.execPath, args: [...args] };
+}
+/**
+ * The command that runs one script with this Node, for a sandbox to run in the folder that holds the script. Before the
+ * script stand only the options that limit the program, with `--permission` among them; the caller answers for the folder
+ * `--allow-fs-read` names. The script is a path inside the sandbox's folder: not an absolute one, not one of a Windows
+ * drive (`C:a.js`) and not one with `..`. Anything else is refused.
+ */
+export function confinedScriptNodeCommand(args: readonly string[]): ProcessCommand {
+  refusePublicHelperInWorker("confinedScriptNodeCommand");
+  const given = [...args], script = given.at(-1), options = given.slice(0, -1);
+  if (script === undefined || script === "" || script.startsWith("-") || path.isAbsolute(script) || path.win32.parse(script).root !== "" || script.split(/[\\/]/).includes("..") || !options.every(confinedOption) || !options.includes("--permission"))
+    throw new ModuleScopeError("confinedScriptNodeCommand runs one script by its path inside the sandbox's folder, under --permission and other limits, and takes no other option.");
+  return { command: process.execPath, args: given };
 }
