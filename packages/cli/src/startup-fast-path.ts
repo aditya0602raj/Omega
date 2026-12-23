@@ -715,11 +715,11 @@ function noteFastKeyHome(env: NodeJS.ProcessEnv, io: FastPathIo): void {
   const shown = (text: string): string => text.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "?");
   io.stderr.write(`omega: keys in the home ${shown(home)} of the profile "${path.basename(home)}", which \`omega profiles use\` saved.\n`);
   const vendorsIn = (dir: string): readonly string[] => {
-    const signedIn = objectRecord(readJsonFileChecked(path.join(dir, "connect.json")).doc?.["credentials"]) ?? {};
-    const added = readJsonFileChecked(path.join(dir, "providers.json")).doc?.["accounts"];
-    const accounts = (Array.isArray(added) ? added : []).map(objectRecord).filter((account) => account?.["status"] !== "revoked");
+    const signedIn = objectRecord(ownField(readJsonFileChecked(path.join(dir, "connect.json")).doc ?? {}, "credentials")) ?? {};
+    const added = ownField(readJsonFileChecked(path.join(dir, "providers.json")).doc ?? {}, "accounts");
+    const accounts = (Array.isArray(added) ? added : []).map((account) => objectRecord(account) ?? {}).filter((account) => ownField(account, "status") !== "revoked");
     return FAST_VENDORS.map(([vendor]) => vendor).filter((vendor) => Object.hasOwn(signedIn, vendor) ||
-      accounts.some((account) => account?.["providerId"] === vendor) || readKeyFileChecked(path.join(dir, `${vendor}.key`)));
+      accounts.some((account) => ownField(account, "providerId") === vendor) || readKeyFileChecked(path.join(dir, `${vendor}.key`)));
   };
   const has = vendorsIn(home);
   const left = vendorsIn(mainHome).filter((vendor) => !has.includes(vendor));
