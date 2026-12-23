@@ -60,7 +60,7 @@ import { createRemoteSandbox, type RemoteSandboxLinePreflightOptions, type Remot
 import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js"; import { keepAppleToolLookups } from "./sandbox-apple-tool-lookup.js";
 import { copyFileInside, mkdirInside, readFileInside, removeDirectoryInside, renameInside, replaceFileInside, unlinkInside, type Admit } from "./confined-file-io.js";
 import { routeWslProcess } from "./wsl.js";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import {
   accessSync,
   constants as fsConstants,
@@ -102,7 +102,8 @@ import {
   type OmegaWorkerCommandApproval, type OmegaWorkerCommandApproverContext,
   type OmegaWorkerCommandApprovalPolicy
 } from "./worker-command-approval.js";
-import { guardShellCommandReading, type ShellLineGuardPolicy, type ShellLineVerdict } from "./shell-line-guard.js";
+import { BASH_READ_SHELLS, guardShellCommandReading, type ShellLineGuardPolicy, type ShellLineVerdict } from "./shell-line-guard.js";
+import { lexShellLine, plainText, type ShellToken } from "./shell-line-lexer.js";
 import { GENERIC_LAUNCHERS, isShellProgram, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
 import {
   ALLOWLIST_FREE_BUILTINS,
@@ -142,7 +143,7 @@ import {
   warnUnrecognisedLinuxMountGate,
   planLinuxMountConfinement,
   probeLinuxGroupIsolation,
-  probeLinuxMountConfinement,
+  probeLinuxMountConfinement, rememberLinuxLinkedStores,
   warnLinuxMountGroupExposure,
   watchLinuxMountExposedSockets,
   type LinuxMountPlan,
@@ -177,7 +178,7 @@ import {
   LINUX_EGRESS_BRIDGE_SOURCE
 } from "./sandbox-network-confinement.js";
 import { parseSandboxEgressAllowlist } from "./sandbox-egress-allowlist.js";
-import { SandboxEgressProxy } from "./sandbox-egress-proxy.js";
+import { SandboxEgressProxy, type SandboxEgressDecision } from "./sandbox-egress-proxy.js";
 import { copyReadOnlyPath, restoreReadOnlyPath, SANDBOX_READ_ONLY_COPY_LIMIT_BYTES, type SandboxReadOnlyCopy } from "./sandbox-read-only-restore.js";
 import type {
   ObservedDockerExecutedVerificationAttempt,
@@ -296,8 +297,8 @@ export interface SandboxAntiLeakPolicy {
    * canary/task-private data, and test fixtures the worker must never see.
    */
   readonly forbiddenPaths?: readonly string[];
-  /** Names refused at any depth below the root, such as `.env`: a file or folder with exactly that name and everything in it, as `forbiddenPaths` refuses an entry (`.env.example` is another name). `.env.*` refuses `.env.local` and the like, except templates (a last part of `example`, `sample`, `template` or `dist`). One name each, no path. A command is refused when it names such a path in a folder that exists; for `.env.*`, one of the usual variants (`local`, `production` and the like). It is not refused when it only prints or stores the name (`echo`, `printf`, the message of `git commit -m`) or searches for it as text (the pattern of `grep`, `rg` or `git grep`). It is reported in `unresolved`, so that an approval gate asks and a sandbox without one runs it, when it only lists names (`ls`, `find`, `git ls-files`, `git log --oneline`), creates or changes the file (`cp` to it, `touch`, `>`), or has a program load it (`source`, `node --env-file`, `docker run --env-file`). */
-  readonly forbiddenNames?: readonly string[];
+  /** Names refused at any depth below the root, such as `.env`: a file or folder with exactly that name and everything in it, as `forbiddenPaths` refuses an entry (`.env.example` is another name). `.env.*` refuses `.env.local` and the like, except templates (a last part of `example`, `sample`, `template` or `dist`). One name each, no path. A command is refused when it names such a path in a folder that exists; for `.env.*`, one of the usual variants (`local`, `production` and the like). It is not refused when it only prints or stores the name (`echo`, `printf`, the message of `git commit -m`) or searches for it as text (the pattern of `grep`, `rg` or `git grep`). It is reported in `unresolved`, so that an approval gate asks and a sandbox without one runs it, when it only lists names (`ls`, `find`, `git ls-files`, `git log --oneline`), creates or changes the file (`cp` to it, `touch`, `>`), or has a program load it (`source`, `node --env-file`, `docker run --env-file`). */ readonly forbiddenNames?: readonly string[];
+  /** Names that may be read at any depth below the root and never written, such as `.git`: a file or folder with exactly that name and everything in it. One name each, no path. The file tools read, list and search it and refuse a write. A command may read it with a program known only to read its files (`cat`, `head`, `grep`, `rg`, `ls`, `find`, `git log` and the like). A command known to change files (`mv`, `sed -i`, `truncate`) is refused when it names one. Any other command that names one is reported in `unresolved`, so that an approval gate asks and a sandbox without one runs it. An entry of `forbiddenPaths` or `forbiddenNames` that covers the same path decides first. */ readonly readOnlyNames?: readonly string[];
   /**
    * Paths that may be read and executed but never written. Use this for the
    * grading harness (e.g. `run-tests.sh`, the `tests/` directory) so a worker
@@ -523,7 +524,10 @@ export type LocalSandboxPolicy = SandboxPolicy & SandboxAttendancePolicy & {
    * @remarks Security: the path checks on the file tools are reliable; the scan of command strings is
    * best-effort, because a shell command cannot be resolved to every path it touches.
    */
-  readonly antiLeak?: SandboxAntiLeakPolicy; readonly egressAllowedPorts?: readonly number[];
+  readonly antiLeak?: SandboxAntiLeakPolicy;
+  readonly egressAllowedPorts?: readonly number[];
+  /** Receives egress proxy decisions for a receipt or audit surface. */
+  readonly egressDecisionSink?: (decision: SandboxEgressDecision) => void;
   /**
    * Optional risk-graded command approval enforced before execution (opt-in; default off).
    * When set, each command is graded by {@link createOmegaWorkerCommandApproval}, every simple
@@ -570,14 +574,16 @@ export type LocalSandboxPolicy = SandboxPolicy & SandboxAttendancePolicy & {
    */
   readonly extraReadOnlyPaths?: readonly string[];
   /**
-   * Protected secret paths that a confined command may read (writes stay denied), for a toolchain
-   * that must read a credentials file, without turning `confineShell` off.
-   *
-   * Entries that are not protected secret paths are ignored: `.env` and `secrets` are readable by
-   * toolchains already, and a git-tracked secret is readable without listing it. Each entry is listed
-   * in the {@link SandboxConfinementReport}.
+   * Protected secret paths that a confined command may read (writes stay denied), for a toolchain that must read a credentials
+   * file, without turning `confineShell` off. Entries that are not protected secret paths are ignored: `.env` and `secrets` are
+   * readable by toolchains already, and a git-tracked secret is readable without listing it. An absolute path of a directory inside
+   * one of the home directory's credential stores is taken too, on Linux as well: that directory is readable and the rest of the
+   * store stays hidden. Each entry is listed in the {@link SandboxConfinementReport}.
    */
   readonly kernelReadableProtectedPaths?: readonly string[];
+  /** The directory you checked at an entry above, by its real path: `<device>:<inode>`, as `stat` gives them. A command is refused
+   *  when another one, a link or nothing is there at its start. */
+  readonly kernelReadableProtectedIdentities?: Readonly<Record<string, string>>;
   /**
    * Delete programs on the `commandDenylist` (such as `rm`) that are asked about instead of refused,
    * but only while shell confinement is active. Entries not on `commandDenylist` have no effect.
@@ -844,8 +850,8 @@ export class LocalSandbox implements Sandbox {
   private linuxMount(commandEnvironment?: NodeJS.ProcessEnv): { readonly report: SandboxMountNamespaceReport; readonly plan: LinuxMountPlan; readonly tools?: Required<LinuxMountTools> } | undefined {
     if (process.platform !== "linux") return undefined;
     const confineShell = ownField(this.policy, "confineShell");
-    const hasProtectedPaths = [...(ownFieldOf(this.antiLeak, "forbiddenPaths") ?? []), ...(ownFieldOf(this.antiLeak, "readOnlyPaths") ?? [])].some((entry) => entry !== "");
-    const gate = linuxMountGate(confineShell, hasProtectedPaths);
+    // Protected paths ask for it too, unless `confineShell` is "off".
+    const gate = linuxMountGate(confineShell, namesProtectedPaths(this.antiLeak));
     if (!gate.active) return undefined;
     if (gate.unrecognised) warnUnrecognisedLinuxMountGate();
     const tryRealpath = (target: string): string | undefined => {
@@ -893,6 +899,7 @@ export class LocalSandbox implements Sandbox {
       ...(ownFieldOf(this.antiLeak, "forbiddenPaths") !== undefined ? { protectedPaths: ownFieldOf(this.antiLeak, "forbiddenPaths")! } : {}),
       ...(ownFieldOf(this.antiLeak, "readOnlyPaths") !== undefined ? { readOnlyPaths: ownFieldOf(this.antiLeak, "readOnlyPaths")! } : {}),
       hideHomeSecrets: true,
+      ...(ownField(this.policy, "kernelReadableProtectedPaths") !== undefined ? { readablePaths: ownField(this.policy, "kernelReadableProtectedPaths")!, readableIdentities: ownField(this.policy, "kernelReadableProtectedIdentities") ?? {} } : {}),
       hostSocketPaths: LINUX_MOUNT_HOST_SOCKET_PATHS,
       // Isolate /tmp behind a private tmpfs whenever the sandbox uses a private temp dir and
       // extraWritablePaths does not name /tmp itself. Operator-configured paths under /tmp
@@ -914,9 +921,9 @@ export class LocalSandbox implements Sandbox {
     });
     const probe = probeLinuxMountConfinement();
     const lists = {
-      readOnlyPaths: plan.readOnly, hiddenPaths: plan.hidden, skipped: plan.skipped,
+      readOnlyPaths: [...plan.readOnly, ...(plan.readableInHidden ?? []).flatMap((entry) => entry.paths)], hiddenPaths: plan.hidden, skipped: plan.skipped,
       socketMechanisms: Object.entries(plan.socketMechanisms ?? {}).map(([socket, mechanism]) => ({ path: socket, mechanism })),
-      ...(plan.groupIsolation === undefined ? {} : { groupIsolation: plan.groupIsolation })
+      ...(plan.groupIsolation === undefined ? {} : { groupIsolation: plan.groupIsolation }), ...(plan.linkedStores === undefined ? {} : { linkedStores: plan.linkedStores })
     };
     if (!probe.ok) return { plan, report: { enforced: false, ...lists, reason: probe.reason } };
     return { plan, tools: probe, report: { enforced: true, ...lists } };
@@ -929,7 +936,7 @@ export class LocalSandbox implements Sandbox {
   protected fileToolReadRoots(): readonly string[] {
     return [this.root];
   }
-
+  /** Whether a command line that could not be checked to its end may start (`starting`, asked once by each `run`) or may be put to a person (`inspectCommand`). No, unless a subclass that asks a person says otherwise. */ protected mayStartUncheckedLine(_starting: boolean): boolean { return false; }
   /**
    * The temp directory commands get now (`tempDirectory`): its path once a command has needed it, a
    * creation failure, why a command got the host's variables (`withheld`), directories `dispose()`
@@ -975,9 +982,9 @@ export class LocalSandbox implements Sandbox {
     const original = command;
     command = ownRunCommand(original);
     withSpawnObserverOf(original, command);
-    const { cwd, env, shell, proxyPort } = await this.preflightCommand(command, true);
+    const { cwd, env, shell, proxyPort, unfinished } = await this.preflightCommand(command, true); if (unfinished !== undefined && !this.mayStartUncheckedLine(true)) throw new Error(unfinished);
     const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, "timeoutMs"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(" ");
-    const maxOutputBytes = effectiveSandboxMaxOutputBytes(command.maxOutputBytes, ownField(this.policy, "maxOutputBytes"));
+    const maxOutputBytes = effectiveSandboxMaxOutputBytes(command.maxOutputBytes, ownField(this.policy, "maxOutputBytes")); if (process.platform === "linux" && linuxMountGate(ownField(this.policy, "confineShell"), namesProtectedPaths(this.antiLeak)).active && probeLinuxMountConfinement().ok) rememberLinuxLinkedStores({ root: this.root });
     const outputEncoding = effectiveSandboxOutputEncoding(command.outputEncoding, ownField(this.policy, "outputEncoding"));
     // Where no kernel rule holds the read-only paths, they are copied first and put back after the command, once
     // everything it started has ended (`commandToken`).
@@ -1025,6 +1032,52 @@ export class LocalSandbox implements Sandbox {
   }
 
   /**
+   * Starts an interactive stdio child through the same preflight and kernel confinement as `run`.
+   * The caller owns the returned pipes and must eventually call {@link dispose}; this is intended for
+   * long-lived protocols such as a local MCP server, not for captured command output.
+   */
+  async spawn(command: SandboxRunCommand): Promise<ChildProcessWithoutNullStreams> {
+    const normalized = ownRunCommand(command);
+    const { cwd, env, shell, proxyPort } = await this.preflightCommand(normalized, true);
+    if (!shell.active) throw sandboxShellConfinementUnavailableError(shell);
+    // `run` copies a read-only path the kernel does not hold and puts it back after the command. A long-lived child has no "after".
+    const readOnlyPaths = ownFieldOf(this.antiLeak, "readOnlyPaths")?.filter((entry) => entry !== "") ?? [];
+    if (readOnlyPaths.length > 0 && readOnlyPathsNeedCopy(shell, ownField(this.policy, "confineShell"), this.root, readOnlyPaths)) {
+      throw new Error(`This host cannot hold the sandbox's read-only paths (${readOnlyPaths.join(", ")}) for a long-lived process, so ${JSON.stringify(normalized.command)} was not started. Create the paths before the process starts, or run it in a sandbox without readOnlyPaths.`);
+    }
+    const confined = this.confineCommand(shell, proxyPort, normalized.command, normalized.args ?? [], env);
+    let watchdog: LinuxMountSocketWatchdog | undefined;
+    try {
+      watchdog = confined.watchSockets === undefined ? undefined : watchLinuxMountExposedSockets(confined.watchSockets);
+      const detached = process.platform !== "win32";
+      const child = spawn(confined.command, [...confined.args], {
+        cwd,
+        env: ownCopy({ ...(ownField(confined, "env") ?? env), [SANDBOX_REAP_TOKEN_ENV]: getSandboxReapToken(this) }),
+        stdio: this.network.egressBridge === undefined ? "pipe" : ["pipe", "pipe", "pipe", "pipe"],
+        detached
+      }) as ChildProcessWithoutNullStreams;
+      if (this.network.egressBridge !== undefined && child.stdio[3] !== undefined && child.stdio[3] !== null && this.egressProxy !== undefined) {
+        this.egressProxy.serveChannel(child.stdio[3] as Duplex);
+      }
+      const groupSettled = detached && child.pid !== undefined
+        ? trackLocalSandboxCommandGroup(this, child.pid, normalized.command, [normalized.command, ...(normalized.args ?? [])].join(" "))
+        : undefined;
+      if (this.network.mechanism === "linux-network-namespace") child.once("exit", () => terminateChild(child.pid, detached, "SIGKILL"));
+      watchdog?.onTrip(() => terminateChild(child.pid, detached, "SIGKILL"));
+      const cleanup = (): void => {
+        watchdog?.close();
+        groupSettled?.();
+      };
+      child.once("error", cleanup);
+      child.once("close", cleanup);
+      return child;
+    } catch (error) {
+      watchdog?.close();
+      throw error;
+    }
+  }
+
+  /**
    * What `run(command)` would do, without spawning: the refusal it would throw, verbatim, or — for a
    * command it would start — what the shell-line guard could not resolve statically. The same
    * {@link preflightCommand} both paths call, so an approval gate that asks this first can never
@@ -1032,8 +1085,8 @@ export class LocalSandbox implements Sandbox {
    */
   async inspectCommand(command: SandboxRunCommand): Promise<SandboxCommandInspection> {
     try {
-      const { unresolved, requiresApproval } = await this.preflightCommand(ownRunCommand(command), false);
-      return { unresolved, ...(requiresApproval !== undefined ? { requiresApproval } : {}) };
+      const { unresolved, requiresApproval, unfinished } = await this.preflightCommand(ownRunCommand(command), false); if (unfinished !== undefined && !this.mayStartUncheckedLine(false)) throw new Error(unfinished);
+      return { unresolved: unfinished === undefined ? unresolved : [{ factor: "line_not_fully_checked", detail: unfinished }, ...unresolved], ...(requiresApproval !== undefined ? { requiresApproval } : {}) };
     } catch (error) {
       return { refusal: error instanceof Error ? error.message : String(error), unresolved: [] };
     }
@@ -1054,7 +1107,7 @@ export class LocalSandbox implements Sandbox {
     readonly unresolved: readonly SandboxCommandUnresolved[];
     readonly shell: SandboxShellConfinement;
     readonly proxyPort?: number;
-    readonly requiresApproval?: string;
+    readonly requiresApproval?: string; readonly unfinished?: string;
   }> {
     const pathDirectories = this.allowlistPathDirectories(command);
     assertSandboxCommandAllowed(this.policy, command.command, (program) => this.asksInsteadOfRefusing(program), pathDirectories);
@@ -1098,12 +1151,12 @@ export class LocalSandbox implements Sandbox {
         rule: "forbidden-path",
         requested: [command.command, ...(command.args ?? [])].join(" "),
         matched: verdict.protectedPath.matched,
-        message: protectedPathRefusal(verdict.protectedPath.matched, verdict.protectedPath.inWord, verdict.instead)
+        message: protectedPathRefusal(verdict.protectedPath.matched, verdict.protectedPath.inWord, verdict.instead ?? (verdict.protectedPath.readable === true ? READ_IT_WITH : undefined))
       }, notify);
     }
     await this.assertPathAntiLeakAllowed("exec", command.cwd ?? ".", cwd, notify);
     await programApproval?.stillApproved?.(); // an approval from the run's gate ends with the gate and covers only the cwd and env it was asked about
-    return { cwd, env, unresolved: verdict?.unresolved ?? [], shell, ...(proxyPort !== undefined ? { proxyPort } : {}), ...(programApproval?.requiresApproval !== undefined ? { requiresApproval: programApproval.requiresApproval } : {}) };
+    return { cwd, env, unresolved: verdict?.unresolved ?? [], ...(verdict?.unfinished !== undefined ? { unfinished: verdict.unfinished } : {}), shell, ...(proxyPort !== undefined ? { proxyPort } : {}), ...(programApproval?.requiresApproval !== undefined ? { requiresApproval: programApproval.requiresApproval } : {}) };
   }
 
   /**
@@ -1112,7 +1165,13 @@ export class LocalSandbox implements Sandbox {
    */
   private async applyEgressProxy(env: NodeJS.ProcessEnv): Promise<number | undefined> {
     if (this.network.requested !== "egress" || this.network.enforcement !== "enforced") return undefined;
-    this.egressProxy ??= new SandboxEgressProxy(parseSandboxEgressAllowlist(this.network.egressAllowlist ?? []), ownField(this.policy, "egressAllowedPorts") !== undefined ? { allowedPorts: ownField(this.policy, "egressAllowedPorts")! } : {});
+    this.egressProxy ??= new SandboxEgressProxy(
+      parseSandboxEgressAllowlist(this.network.egressAllowlist ?? []),
+      {
+        ...(ownField(this.policy, "egressAllowedPorts") !== undefined ? { allowedPorts: ownField(this.policy, "egressAllowedPorts")! } : {}),
+        ...(ownField(this.policy, "egressDecisionSink") !== undefined ? { onDecision: ownField(this.policy, "egressDecisionSink")! } : {})
+      }
+    );
     // Linux: no listener on the host at all. The bridge in the command's own namespace reaches the proxy over a descriptor
     // `run` hands that command alone (`serveChannel`), so nothing else can name the proxy.
     const port = this.network.egressBridge === undefined ? await this.egressProxy.start() : undefined;
@@ -1134,7 +1193,7 @@ export class LocalSandbox implements Sandbox {
     args: readonly string[],
     env: NodeJS.ProcessEnv
   ): { readonly command: string; readonly args: readonly string[]; readonly env?: NodeJS.ProcessEnv; readonly watchSockets?: readonly string[]; readonly unixSocketsBlocked?: boolean } {
-    const networkRules = seatbeltNetworkRules(this.network, proxyPort);
+    refuseReplacedReadableDirectories(ownField(this.policy, "kernelReadableProtectedIdentities")); const networkRules = seatbeltNetworkRules(this.network, proxyPort);
     if (shell.active && shell.mechanism === "macos-seatbelt") {
       if (networkRules.length === 0) return applySandboxShellConfinement(shell, command, args);
       return { command: MACOS_SEATBELT_EXECUTABLE, args: ["-p", `${shell.profile!}\n${networkRules.join("\n")}`, command, ...args] };
@@ -1249,7 +1308,7 @@ export class LocalSandbox implements Sandbox {
     const allowlist = ownField(this.policy, "commandAllowlist") ?? [];
     const trustedCommandLines = ownField(this.policy, "trustedCommandLines") ?? [];
     const forbidden = ownFieldOf(this.antiLeak, "forbiddenPaths") ?? [];
-    if (denylist.length === 0 && allowlist.length === 0 && forbidden.length === 0 && this.commandApproval === undefined && forbiddenNamesOf(this.antiLeak).length === 0) {
+    if (denylist.length === 0 && allowlist.length === 0 && forbidden.length === 0 && this.commandApproval === undefined && protectedNamesOf(this.antiLeak).length === 0) {
       return undefined;
     }
     const programs: AllowlistProgram[] = [];
@@ -1282,7 +1341,7 @@ export class LocalSandbox implements Sandbox {
       }, dockerCliSandboxExecutables.get(this));
     }
     // Walked only to list the programs for `commandApproval`: report nothing else, as before.
-    return denylist.length === 0 && forbidden.length === 0 && forbiddenNamesOf(this.antiLeak).length === 0 ? { ...verdict, unresolved: [] } : verdict;
+    return denylist.length === 0 && forbidden.length === 0 && protectedNamesOf(this.antiLeak).length === 0 ? { ...verdict, unresolved: [], unfinished: undefined } : verdict;
   }
 
   /**
@@ -1319,7 +1378,7 @@ export class LocalSandbox implements Sandbox {
       }
     }
     const stdin = ownField(where.command, "stdin");
-    const own = ownField(this.policy, "commandApprover"), linePending = lineGrade.pending ?? (ask ? undefined : requiresApprovalLine(lineGrade.line, this.commandApproval, stdin)); // inspectCommand grades the line without asking
+    const own = ownField(this.policy, "commandApprover"), linePending = lineGrade.pending ?? (ask ? undefined : requiresApprovalLine(lineGrade.line, this.commandApproval, stdin, () => this.confinesShell())); // inspectCommand grades the line without asking
     if (own === undefined && held?.decision !== "denied" && commandApprovalOptsIn(this.policy) && (linePending !== undefined || heldAll.length > 0)) {
       // The opt-in alone picks this branch, not whether the gate is open now (it closes when the tool call ends): then `gate === undefined` refuses. Asks the gate once for the line and every held program.
       const items = [...(linePending !== undefined ? [{ approval: linePending }] : []), ...heldAll];
@@ -1394,15 +1453,15 @@ export class LocalSandbox implements Sandbox {
       onUnresolvableConstruct,
       ...(command.signal !== undefined ? { signal: command.signal } : {}),
       ...(stdin !== undefined ? { stdin } : {}),
-      ...(forbidden.length > 0 || forbiddenNamesOf(this.antiLeak).length > 0
+      ...(forbidden.length > 0 || protectedNamesOf(this.antiLeak).length > 0
         ? {
             protectedTargets,
             protectedPaths: listedPaths(this.root, forbidden),
-            protectedNames: [...forbiddenNamesInCommands(forbiddenNamesOf(this.antiLeak)), ...forbidden],
+            protectedNames: [...forbiddenNamesInCommands(protectedNamesOf(this.antiLeak)), ...forbidden],
             ...(protectsGitRepository(this.root, forbidden) ? { protectedGitDirectory: path.join(this.root, ".git") } : {})
           }
         : {})
-    }), ({ realPath }) => (forbidden.length > 0 || forbiddenNamesOf(this.antiLeak).length > 0 ? { protectedPathOf: commandPathMatcher(this.root, forbidden, forbiddenNamesOf(this.antiLeak), realPath) } : {}));
+    }), ({ realPath }) => (forbidden.length > 0 || protectedNamesOf(this.antiLeak).length > 0 ? commandPathRules(this.root, forbidden, this.antiLeak, realPath) : {}));
   }
 
   /** Reads a UTF-8 file inside the root (or an allowed read-only root). Throws for a path outside allowed roots or one `antiLeak` forbids. */
@@ -1755,7 +1814,7 @@ export class LocalSandbox implements Sandbox {
     }
     await unlinkInside(this.root, resolved, this.admitAntiLeak("write", true));
   }
-  /** What a search under `searchPath` must leave out ({@link Sandbox.searchProtection}), from the rules `readFile` is checked against. Throws as `readFile` does when `searchPath` itself is protected. */ async searchProtection(searchPath: string): Promise<SandboxSearchProtection | undefined> { const resolved = this.resolveInsideRoot(searchPath); await this.assertPathAntiLeakAllowed("read", searchPath, resolved); await this.assertCanonicalPathInsideRoot(searchPath, resolved, true); return searchProtectionOf(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths"), forbiddenNamesOf(this.antiLeak)); }
+  /** What a search under `searchPath` must leave out ({@link Sandbox.searchProtection}), from the rules `readFile` is checked against. Throws as `readFile` does when `searchPath` itself is protected. */ async searchProtection(searchPath: string): Promise<SandboxSearchProtection | undefined> { const resolved = this.resolveInsideRoot(searchPath); await this.assertPathAntiLeakAllowed("read", searchPath, resolved); await this.assertCanonicalPathInsideRoot(searchPath, resolved, true); return withReadOnlySearchPath(await searchProtectionOf(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths"), forbiddenNamesOf(this.antiLeak)), await matchAntiLeakPath(this.root, resolved, [], false, readOnlyNamesOf(this.antiLeak)) !== undefined); }
   private resolveInsideRoot(inputPath: string): string {
     const resolved = path.resolve(this.root, inputPath);
     if (!isPathInsideRoot(this.root, resolved)) {
@@ -1816,7 +1875,7 @@ export class LocalSandbox implements Sandbox {
     if (!this.antiLeak) {
       return;
     }
-    const forbidden = await matchAntiLeakPath(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths"), includeDescendants, forbiddenNamesOf(this.antiLeak));
+    const forbidden = await matchAntiLeakPath(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths"), includeDescendants, operation === "write" || operation === "exec" ? protectedNamesOf(this.antiLeak) : forbiddenNamesOf(this.antiLeak));
     if (forbidden !== undefined) {
       this.raiseAntiLeakViolation({
         operation,
@@ -1864,7 +1923,7 @@ export class LocalSandbox implements Sandbox {
     // is read back as one script whose simple commands are graded too.
     const line = formatOmegaShellArgv([command.command, ...(command.args ?? [])]);
     const stdin = ownField(command, "stdin");
-    const approval = gradeSandboxCommandApproval({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy: this.commandApproval });
+    const approval = gradeWhereItRuns({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy: this.commandApproval }, () => this.confinesShell());
     if (approval.decision === "allowed") {
       return { line, approved: false };
     }
@@ -1884,6 +1943,16 @@ export class LocalSandbox implements Sandbox {
       throw refuse("requires_approval, not approved");
     }
     return { line, approved: true };
+  }
+
+  /** Whether a command of this sandbox runs in a kernel sandbox; a state that cannot be read counts as no. */
+  private confinesShell(): boolean {
+    try {
+      const { shell } = this.describeConfinement();
+      return shell.writeConfinement === "enforced" && shell.mountNamespace?.enforced !== false;
+    } catch {
+      return false;
+    }
   }
 
   private async assertCommandAntiLeakAllowed(command: SandboxRunCommand, cwd: string, notify = true, verdict?: ShellLineVerdict): Promise<void> {
@@ -1907,19 +1976,19 @@ export class LocalSandbox implements Sandbox {
     }
     const listed = listedPaths(this.root, ownFieldOf(this.antiLeak, "forbiddenPaths") ?? []);
     const unmentioned = withoutSearchText(command, verdict?.unmentioned);
-    const read = unmentioned === undefined ? undefined : commandPathTokenCandidates({ ...command, command: unmentioned[0]!, args: unmentioned.slice(1) });
-    await checkReadingOnce(async ({ realPath }) => { const protectedPathOf = commandPathMatcher(this.root, ownFieldOf(this.antiLeak, "forbiddenPaths") ?? [], forbiddenNamesOf(this.antiLeak), realPath); for (const [candidate, inWord] of commandPathTokenCandidates(command)) {
+    const read = unmentioned === undefined ? undefined : commandPathTokenCandidates({ ...command, command: unmentioned[0]!, args: unmentioned.slice(1) }, false); const unread = withoutSearchText(command, verdict?.unread), notRead = unread === undefined ? undefined : commandPathTokenCandidates({ ...command, command: unread[0]!, args: unread.slice(1) }, false), asked = new Set((verdict?.unresolved ?? []).map((entry) => entry.path));
+    await checkReadingOnce(async ({ realPath }) => { const { protectedPathOf, mayRead } = commandPathRules(this.root, ownFieldOf(this.antiLeak, "forbiddenPaths") ?? [], this.antiLeak, realPath); for (const [candidate, inWord] of commandPathTokenCandidates(command)) {
       const resolved = this.resolveCommandPathToken(candidate, cwd);
       if (resolved === undefined) continue;
       const forbidden = await protectedPathOf(resolved);
       const onlyMentioned = read?.has(candidate) === false && (inWord || !listed.includes(forbidden ?? ""));
-      if (forbidden !== undefined && !onlyMentioned) {
+      if (forbidden !== undefined && !onlyMentioned && !((notRead?.has(candidate) === false || asked.has(forbidden)) && (await mayRead?.(resolved)) === true)) {
         this.raiseAntiLeakViolation({
           operation: "exec",
           rule: "forbidden-path",
           requested: haystack,
           matched: forbidden,
-          message: protectedPathRefusal(forbidden, inWord, verdict?.instead)
+          message: protectedPathRefusal(forbidden, inWord, verdict?.instead ?? ((await mayRead?.(resolved)) === true ? READ_IT_WITH : undefined))
         }, notify);
       }
       if (!inWord && ownFieldOf(this.antiLeak, "protectIgnoredPaths") === true) {
@@ -6831,7 +6900,7 @@ async function assertDockerCommandLineNotDenied(
   const allowlist = ownField(policy, "commandAllowlist") ?? [];
   const trustedCommandLines = ownField(policy, "trustedCommandLines") ?? [];
   const forbidden = (ownFieldOf(ownField(policy, "antiLeak"), "forbiddenPaths") ?? []).filter((entry) => entry);
-  const approvalPolicy = dockerCommandApproval(policy), names = forbiddenNamesOf(ownField(policy, "antiLeak"));
+  const approvalPolicy = dockerCommandApproval(policy), names = protectedNamesOf(ownField(policy, "antiLeak"));
   if (denylist.length === 0 && allowlist.length === 0 && forbidden.length === 0 && approvalPolicy === undefined && names.length === 0) {
     return { unresolved: [] };
   }
@@ -6851,7 +6920,7 @@ async function assertDockerCommandLineNotDenied(
     ...(forbidden.length > 0 || names.length > 0 ? { protectedTargets: await dockerProtectedTargets(root, forbidden, containerRoot), protectedPaths: listedPaths(root, forbidden), protectedNames: [...forbiddenNamesInCommands(names), ...forbidden] } : {}),
     ...(command.signal !== undefined ? { signal: command.signal } : {}),
     ...(stdin !== undefined ? { stdin } : {})
-  }), (reads) => (forbidden.length > 0 || names.length > 0 ? containerPathsOnHost(commandPathMatcher(root, forbidden, names, reads.realPath), root, containerRoot, reads) : {}));
+  }), (reads) => (forbidden.length > 0 || names.length > 0 ? containerPathsOnHost(commandPathRules(root, forbidden, ownField(policy, "antiLeak"), reads.realPath), root, containerRoot, reads) : {}));
   if (verdict.denied !== undefined) {
     const via = verdict.denied.via !== undefined ? ` (${verdict.denied.via})` : "";
     throw new Error(`Sandbox command is denied by policy: ${verdict.denied.program}${via}`);
@@ -6880,11 +6949,11 @@ async function assertDockerCommandLineNotDenied(
     const gated: { approval: OmegaWorkerCommandApproval; program?: string }[] = [], budget = new ShellReadBudget(wholeLine.length + (stdin?.length ?? 0)); // one reading budget for the line and every program
     if (programs.some(({ words }) => words === UNFOLLOWED_PROGRAMS)) budget.exhaust(); // the walk could not list them all
     for (const [line, context] of graded) {
-      const approval = withinShellReadBudget(budget, () => gradeSandboxCommandApproval({
+      const approval = withinShellReadBudget(budget, () => gradeWhereItRuns({
         command: line,
         ...(context.program === undefined && stdin !== undefined ? { stdin } : {}),
         policy: approvalPolicy
-      }));
+      }, () => true));
       if (approval.decision === "allowed") continue;
       const refuse = (outcome: string): Error =>
         new Error(`Sandbox command-approval ${outcome} (risk ${approval.riskLevel}): ${line} — ${approval.reasons.join("; ")}`);
@@ -6913,7 +6982,7 @@ async function assertDockerCommandLineNotDenied(
     }
   }
   if (verdict.protectedPath !== undefined) {
-    const message = protectedPathRefusal(verdict.protectedPath.matched, verdict.protectedPath.inWord, verdict.instead);
+    const message = protectedPathRefusal(verdict.protectedPath.matched, verdict.protectedPath.inWord, verdict.instead ?? (verdict.protectedPath.readable === true ? READ_IT_WITH : undefined));
     try {
       if (report) reportAntiLeakViolation(ownField(policy, "antiLeak"), { // nothing ran for an inspection: no violation to report
         operation: "exec",
@@ -6928,7 +6997,7 @@ async function assertDockerCommandLineNotDenied(
     throw new Error(message);
   }
   // As LocalSandbox: what the guard could not resolve counts only when a denylist or protected path made it walk the line.
-  const unresolved = denylist.length === 0 && forbidden.length === 0 && names.length === 0 ? [] : verdict.unresolved;
+  const unresolved = denylist.length === 0 && forbidden.length === 0 && names.length === 0 ? [] : verdict.unresolved; if (verdict.unfinished !== undefined && (denylist.length > 0 || forbidden.length > 0 || names.length > 0)) throw new Error(verdict.unfinished);
   return { unresolved, ...(requiresApproval !== undefined ? { requiresApproval } : {}) };
 }
 
@@ -7286,8 +7355,15 @@ function isRemoteGitRepositoryUrl(value: string): boolean {
   return /^[^@\s/]+@[^\s:]+:[^\s]+\.git$/.test(value);
 }
 
-function commandPathTokenCandidates(command: SandboxRunCommand): Map<string, boolean> {
-  const values = [command.command, ...(command.args ?? []), ...Object.values(command.env ?? {})];
+/**
+ * The words of a command that may name a path. `skipCopiedText` leaves out text the line only copies. Pass `false` for a line
+ * that already had words blanked: it no longer reads as the line that runs, so nothing more may be left out of it.
+ */
+function commandPathTokenCandidates(command: SandboxRunCommand, skipCopiedText = true): Map<string, boolean> {
+  const argv = [command.command, ...(command.args ?? [])];
+  // Only a `-c` line can hold a here-document, and only these shells end it where the lexer does (csh does not).
+  const script = skipCopiedText && BASH_READ_SHELLS.has(path.basename(command.command)) ? scanShellInvocation(argv, 1).command : undefined;
+  const values = [...argv.map((value, index) => (index === script ? withoutCopiedHeredocBodies(value) : value)), ...Object.values(command.env ?? {})];
   const candidates = new Map<string, boolean>(); // whether the path was found only inside a longer word
   for (const value of values) {
     for (const part of value.split(/[;&|\n]+/)) { const git = readsGitObjects(part.split(/[\s"'`,()[\]{}]+/)); for (const rawToken of part.split(WORD_BREAK)) {
@@ -7304,6 +7380,45 @@ function commandPathTokenCandidates(command: SandboxRunCommand): Map<string, boo
 /** `antiLeak.forbiddenPaths` as a refusal names them. */
 function listedPaths(root: string, forbidden: readonly string[]): string[] {
   return forbidden.filter((entry) => entry).map((entry) => relativeToRoot(root, path.resolve(root, entry)));
+}
+
+/** Programs that only copy a here-document's body to their output. */
+const HEREDOC_COPY_PROGRAMS = new Set(["cat", "tee"]);
+
+/**
+ * `line` without its here-document bodies when the whole line is one bare `cat` or `tee` copying them, as in
+ * `cat > a.test.ts <<'EOF'`: that body is file content, so a `.omega` string in it is not a path the command
+ * opens. Any other line is scanned whole: a second command, a function, a program named by a path, any
+ * substitution in a word, target or body, a body with a backslash-newline (bash joins it first), a delimiter that is
+ * not a plain name, bare, wholly quoted or after one backslash (`<<E$X`: bash and the lexer can end the body at
+ * different lines), or anything the lexer cannot read. The shell-line guard still judges every path really named.
+ */
+function withoutCopiedHeredocBodies(line: string): string {
+  if (!line.includes("<<")) return line;
+  const { tokens, anomalies } = lexShellLine(line);
+  const end = tokens.findIndex((token) => token.kind !== "word" && token.kind !== "redirect");
+  const command = tokens.slice(0, end < 0 ? tokens.length : end);
+  const first = command.find((token) => token.kind === "word");
+  if (
+    anomalies.length > 0 ||
+    tokens.slice(command.length).some((token) => token.kind !== "op" || token.op !== "\n") ||
+    first?.kind !== "word" ||
+    !HEREDOC_COPY_PROGRAMS.has(plainText(first) ?? "") ||
+    !command.every(onlyCopiesText)
+  ) {
+    return line;
+  }
+  const spans = command.flatMap((token) => (token.kind === "redirect" && token.heredocSpan !== undefined ? [token.heredocSpan] : []));
+  const unread = line.slice(0, Math.min(...spans.map(([start]) => start))).replace(/(?<!<)<<-?[ \t]*(?:'[\w.-]+'|"[\w.-]+"|\\?[\w.-]+)(?=[ \t\n;&|<>()]|$)/gu, "");
+  if (unread.includes("<<") || spans.some(([start, stop]) => line.slice(start, stop).includes("\\\n"))) return line;
+  // From the last body to the first, so an earlier span still points at its own text.
+  return spans.sort((a, b) => b[0] - a[0]).reduce((text, [start, stop]) => `${text.slice(0, start)}${text.slice(stop)}`, line);
+}
+
+/** A word, or a redirect's target and body, made of plain text and `$NAME` only: nothing in it runs a program. */
+function onlyCopiesText(token: ShellToken): boolean {
+  const parts = token.kind === "word" ? token.parts : token.kind === "redirect" ? [...(token.target?.parts ?? []), ...(token.heredoc ?? [])] : [];
+  return parts.every((part) => part.kind === "text" || part.kind === "param");
 }
 
 function normalizeCommandPathToken(rawToken: string): string | undefined {
@@ -7815,7 +7930,7 @@ async function commandBinding(input: { readonly cwd: string; readonly envNames: 
   return { fingerprint: JSON.stringify([real ?? input.cwd, envNames, ...(stdinDigest !== undefined ? [stdinDigest] : [])]), envNames };
 }
 import { mergeCommandApprovals, sandboxCommandApprovalGate, type SandboxCommandGateContext } from "./sandbox-command-approval-gate.js";
-import { gradeSandboxCommandApproval, sandboxStdinDigest } from "./sandbox-command-risk.js";
+import { gradeSandboxCommandApproval, rateConfinedLine, sandboxStdinDigest, type GradeSandboxCommandApprovalInput } from "./sandbox-command-risk.js";
 import { ShellReadBudget, TOO_LARGE_TO_GRADE, withinShellReadBudget } from "./worker-command-segments.js";
 import { UNFOLLOWED_PROGRAMS } from "./shell-line-programs.js";
 
@@ -7825,9 +7940,16 @@ function commandApprovalOptsIn(policy: object): boolean {
 }
 
 /** The line's grade when `commandApproval` holds it for approval (what the line grade returns unasked, for `inspectCommand`), else undefined. */
-function requiresApprovalLine(line: string, policy: OmegaWorkerCommandApprovalPolicy, stdin?: string): OmegaWorkerCommandApproval | undefined {
-  const approval = gradeSandboxCommandApproval({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy });
+function requiresApprovalLine(line: string, policy: OmegaWorkerCommandApprovalPolicy, stdin: string | undefined, isConfined: () => boolean): OmegaWorkerCommandApproval | undefined {
+  const approval = gradeWhereItRuns({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy }, isConfined);
   return approval.decision === "requires_approval" ? approval : undefined;
+}
+
+/** The grade of a line, as one that runs in a kernel sandbox where it does (`isConfined`, asked only when it matters). */
+function gradeWhereItRuns(input: GradeSandboxCommandApprovalInput, isConfined: () => boolean): OmegaWorkerCommandApproval {
+  const approval = gradeSandboxCommandApproval(input);
+  const mayDiffer = approval.decision === "requires_approval" && approval.riskFactors.includes("env_command_injection");
+  return mayDiffer && isConfined() ? rateConfinedLine(() => gradeSandboxCommandApproval(input)) : approval;
 }
 
 /** The text of a remote machine's workspace is not a host folder, so path rules are read against this fixed virtual root. */
@@ -7949,11 +8071,12 @@ function remoteProgramLists(policy: LocalSandboxPolicy): Pick<DockerSandboxPolic
  * gives that host place. Each link is read once for the command.
  */
 function containerPathsOnHost(
-  matcher: (resolved: string) => Promise<string | undefined>,
+  rules: CommandPathRules,
   root: string,
   containerRoot: string | undefined, reads: PathReads
-): Pick<ShellLineGuardPolicy, "protectedPathOf" | "directoryOnHost"> {
-  if (containerRoot === undefined) return { protectedPathOf: matcher };
+): Pick<ShellLineGuardPolicy, "protectedPathOf" | "mayRead" | "directoryOnHost"> {
+  if (containerRoot === undefined) return rules;
+  const { protectedPathOf: matcher, mayRead } = rules;
   const linkTarget = reads.lookup((link) => readlink(link), MISSING);
   const directoryOnHost = (directory: string) => containerPathOnHost(directory, root, containerRoot, linkTarget);
   const protectedPathOf = async (resolved: string) => {
@@ -7962,7 +8085,15 @@ function containerPathsOnHost(
     const onHost = await directoryOnHost(resolved);
     return onHost === undefined ? undefined : matcher(onHost);
   };
-  return { protectedPathOf, directoryOnHost };
+  if (mayRead === undefined) return { protectedPathOf, directoryOnHost };
+  return {
+    protectedPathOf,
+    mayRead: async (resolved) => {
+      const onHost = await directoryOnHost(resolved);
+      return (await mayRead(resolved)) && (onHost === undefined || (await mayRead(onHost)));
+    },
+    directoryOnHost
+  };
 }
 
 /** What reading a link gives for a path that does not exist; no link's target is empty. */
@@ -8216,11 +8347,28 @@ async function searchProtectionOf(root: string, searchRoot: string, forbiddenPat
   return { excluded: [...excluded.values()], ...(names.length > 0 ? { excludedNames: names } : {}), protectedPathOf: (found) => matches(path.resolve(root, found)) };
 }
 
+/** A search inside a path that may only be read: the engine is not given the path as an argument, which the command check would refuse. */
+function withReadOnlySearchPath(protection: SandboxSearchProtection | undefined, readOnly: boolean): SandboxSearchProtection | undefined {
+  return readOnly ? { excluded: [], protectedPathOf: async () => undefined, ...protection, readAllowed: true } : protection;
+}
+
 /** `antiLeak.forbiddenNames`, checked. */
 function forbiddenNamesOf(antiLeak: SandboxAntiLeakPolicy | undefined): readonly string[] {
   const names = ownFieldOf(antiLeak, "forbiddenNames") ?? [];
   createForbiddenNameTest(names);
   return names;
+}
+
+/** `antiLeak.readOnlyNames`, checked. */
+function readOnlyNamesOf(antiLeak: SandboxAntiLeakPolicy | undefined): readonly string[] {
+  const names = ownFieldOf(antiLeak, "readOnlyNames") ?? [];
+  createForbiddenNameTest(names, undefined, "readOnlyNames");
+  return names;
+}
+
+/** The names no write may reach: `forbiddenNames` and `readOnlyNames`. */
+function protectedNamesOf(antiLeak: SandboxAntiLeakPolicy | undefined): readonly string[] {
+  return [...forbiddenNamesOf(antiLeak), ...readOnlyNamesOf(antiLeak)];
 }
 
 /** The outermost part of a path below the root that has a forbidden name, relative to the root. `roots` and `candidates` are both as written and with links resolved. */
@@ -8235,6 +8383,9 @@ function protectedNameOf(roots: readonly string[], candidates: readonly string[]
   }
   return undefined;
 }
+
+/** What a refusal adds for a path that may be read. */
+const READ_IT_WITH = "It may be read and not changed: read it with a command that does not change files, such as `cat`, `head` or `grep`";
 
 /** The refusal of a command that names a protected path. `inWord`: the path was read out of a longer word (`HEAD:.env`), so the message says why. */
 function protectedPathRefusal(matched: string, inWord = false, instead?: string): string {
@@ -8256,6 +8407,16 @@ function commandPathMatcher(root: string, protectedPaths: readonly string[], nam
   };
 }
 
+type CommandPathRules = Required<Pick<ShellLineGuardPolicy, "protectedPathOf">> & Pick<ShellLineGuardPolicy, "mayRead">;
+
+/** {@link commandPathMatcher} for everything `antiLeak` protects, and which of those paths a command may read. */
+function commandPathRules(root: string, forbidden: readonly string[], antiLeak: SandboxAntiLeakPolicy | undefined, real: PathLookup<string>): CommandPathRules {
+  const protectedPathOf = commandPathMatcher(root, forbidden, protectedNamesOf(antiLeak), real);
+  if (readOnlyNamesOf(antiLeak).length === 0) return { protectedPathOf };
+  const unreadable = commandPathMatcher(root, forbidden, forbiddenNamesOf(antiLeak), real);
+  return { protectedPathOf, mayRead: async (resolved) => (await unreadable(resolved)) === undefined };
+}
+
 import { containerCliHome, insideRoot, pathsFollowed, refusePodmanHomeInside } from "./container-runtime-trust.js";
 import { askContainerRuntime, CONTAINER_CLI_PATH, type ContainerRuntimeAnswer } from "./container-runtime-answer.js";
 
@@ -8273,7 +8434,7 @@ const DOCKER_SANDBOX_POLICY_FIELDS = [
   "mode", "provider", "egressAllowlist", "image", "containerWorkspaceRoot", "root", "network", "dockerNetwork", "dockerSocket", "timeoutMs", "env",
   "inheritEnv", "secretEnv", "commandAllowlist", "trustedCommandLines", "commandDenylist", "maxOutputBytes", "outputEncoding",
   "antiLeak", "commandApproval", "commandApprover", "confineShell", "egressAllowedPorts", "extraWritablePaths", "extraReadOnlyPaths",
-  "unattended", "kernelReadableProtectedPaths", "confinedDeletePrograms", "tempDirectory", "dockerExecutable", "containerRuntime", "memory", "cpus", "userNamespace"
+  "egressDecisionSink", "unattended", "kernelReadableProtectedPaths", "kernelReadableProtectedIdentities", "confinedDeletePrograms", "tempDirectory", "dockerExecutable", "containerRuntime", "memory", "cpus", "userNamespace"
 ] as const satisfies readonly (keyof DockerSandboxPolicy)[];
 const dockerSandboxPolicyFieldsComplete: EveryField<DockerSandboxPolicy, typeof DOCKER_SANDBOX_POLICY_FIELDS> = true;
 void dockerSandboxPolicyFieldsComplete;
@@ -8424,4 +8585,21 @@ export interface SandboxAttendancePolicy {
    * and one that fails on it says so on stderr. Without it, it can. @default false
    */
   readonly unattended?: boolean;
+}
+
+/** Whether the policy names a path to protect. */
+function namesProtectedPaths(antiLeak: SandboxAntiLeakPolicy | undefined): boolean {
+  return [...(ownFieldOf(antiLeak, "forbiddenPaths") ?? []), ...(ownFieldOf(antiLeak, "readOnlyPaths") ?? [])].some((entry) => entry !== "");
+}
+
+/** Refuses a command when a directory its caller checked (`kernelReadableProtectedIdentities`) is gone, reached through a link, or another one now. */
+function refuseReplacedReadableDirectories(checked: Readonly<Record<string, string>> | undefined): void {
+  for (const [directory, identity] of Object.entries(checked ?? {})) {
+    let found: string | undefined;
+    try {
+      const stat = lstatSync(directory, { bigint: true });
+      if (stat.isDirectory() && realpathSync(directory) === directory) found = `${stat.dev}:${stat.ino}`;
+    } catch { /* gone: refused below */ }
+    if (found !== identity) throw new Error(`Sandbox command is refused: the directory it may read is not the one that was checked: ${JSON.stringify(directory)}.`);
+  }
 }

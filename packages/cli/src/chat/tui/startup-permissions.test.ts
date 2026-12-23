@@ -114,7 +114,12 @@ function allowedIn(screen: Screen): Promise<readonly string[]> {
   const answer = Promise.all(
     CALLS.map(async (call, index) => {
       const decision = await approve(
-        asBuiltInCall({ ...call, id: `call-${index}`, callId: `call-${index}` } as never),
+        asBuiltInCall({
+          ...call,
+          id: `call-${index}`,
+          callId: `call-${index}`,
+          reason: "requires approval",
+        } as never),
       );
       return decision.approved ? [`${index}: ${JSON.stringify(call.arguments)}`] : [];
     }),

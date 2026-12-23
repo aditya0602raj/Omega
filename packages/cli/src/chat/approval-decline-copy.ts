@@ -33,9 +33,9 @@ export const SANDBOX_REFUSED_BEFORE_PROMPT =
 /**
  * The model-facing reason for a confirmation that came back "no". `subject` names the action
  * ("the edit to a.ts", "this high-risk command (recursive_force_remove)"); `legacy` is the gate's
- * neutral sentence, kept for a surface that never says why (`reportDecline` not called).
+ * neutral sentence, kept for a surface that never says why (`reportDecline` not called). `namesProtected`: the command names a protected path it may change, so a script is told the flag that runs it.
  */
-export function approvalDeclineReason(subject: string, cause: ChatConfirmDeclineCause | undefined, legacy: string): string {
+export function approvalDeclineReason(subject: string, cause: ChatConfirmDeclineCause | undefined, legacy: string, namesProtected = false): string {
   switch (cause) {
     case "denied":
       return `Declined: ${APPROVAL_CHOSE_DENY_MARK} on the approval prompt for ${subject}.${scriptDeniedNextStep(subject)}`;
@@ -47,7 +47,7 @@ export function approvalDeclineReason(subject: string, cause: ChatConfirmDecline
       const recovery = /^the orchestration script(?: \(sha256 [a-f0-9]{12}\))?$/u.test(subject)
         ? "Rerun the same omega chat command (for example, `omega chat --orchestration-scripts`)"
         : "Rerun `omega chat`";
-      return `${NO_INTERACTIVE_CHANNEL_REFUSAL}no interactive channel was available to approve ${subject}.\n${recovery} in an interactive terminal (TTY) and ask again to see the approval card.`;
+      return `${NO_INTERACTIVE_CHANNEL_REFUSAL}no interactive channel was available to approve ${subject}.\n${recovery} in an interactive terminal (TTY) and ask again to see the approval card.${namesProtected ? " In a script, the command names a protected path and runs only with `--dangerously-allow-all-tools`, which approves every tool call." : ""}`;
     }
     default:
       return legacy;

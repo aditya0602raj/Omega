@@ -1,3 +1,7 @@
+import { randomUUID } from "node:crypto";
+import { lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import {
   defineTool,
   describeMcpError,
@@ -11,8 +15,10 @@ import {
   mcpHttpInsufficientScope,
   type JsonObject,
   type JsonValue,
+  type SandboxEgressDecision,
   type McpClient,
   type McpElicitationOptions,
+  type McpTool,
   type ToolDefinition
 } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
@@ -27,18 +33,22 @@ import {
   type McpFailureKind
 } from "./mcp-failure-hints.js";
 import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js";
-import { PrivateFileUnsafePathError } from "./private-file-write.js";
+import { PrivateFileWriteError } from "./private-file-write.js";
 import {
   computeMcpSmartRoutingPlan,
   estimateMcpToolSchemaTokens,
   formatMcpTokenCount,
   isMcpToolSelected,
+  MCP_CONTEXT_TOOL_METADATA_KEY,
   type McpSmartRoutingPlan
 } from "./mcp-tool-selection.js";
 import { canonicalMcpResource, getMcpBearerToken, getMcpToken, mcpTokenStorePath, type McpTokenBinding } from "./mcp-token-store.js";
 import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
-
+import { confinedServerRefusal, folderWithoutLimits, managedPluginConfinement, pluginNotStartedLine, pluginServerSandbox, settlePluginConfinement, type AskPluginUnconfined } from "./plugin-confinement.js";
+import { withProjectProfile } from "./project-profile.js";
+import { keepsChangedMcpTools, recordEarlierMcpServers } from "./mcp-earlier-servers.js";
+import { createMcpSurfaceClient, describeMcpSurfaceChange, formatMcpSurfaceChange, mcpChangesInUseLine, McpSurfaceStore, mcpTrustHint, type McpSurfaceChange } from "./mcp-surface.js";
 /**
  * The LIVE tool-name prefix core gives a server's bridged tools. The bridge asks for
  * `${server.name}_` but core's `normalizeMcpToolName` rewrites every character outside
@@ -61,12 +71,17 @@ export function mcpServerToolPrefix(serverName: string): string {
 const disabledMcpServersLive = new Set<string>();
 const liveMcpExecutors = new Map<string, ToolDefinition["execute"]>();
 const liveMcpAvailability = new Map<string, NonNullable<ToolDefinition["isAvailable"]>>();
+// the client behind each server's current bridge, so a late list change of a replaced client changes nothing.
+const liveMcpClients = new Map<string, McpClient>();
 const liveMcpStdioTools = new Map<string, { client: McpStdioClient; bridgedNames: readonly (readonly [string, string])[] }>();
 // the per-TOOL sibling of the server gate above, keyed by the bridged (prefixed) tool
 // name: when a re-bridge runs with a tool newly deselected, the tool's schema is dropped but the
 // ORIGINAL executor is still reachable through a stale registry closure — this set makes that
 // closure refuse at call time. A bridge that selects the tool again clears the mark.
 const deselectedMcpToolsLive = new Set<string>();
+// Surface-pinned tools are withheld at execution time too: the core registry retains old
+// executors after a reconnect, so hiding only the new schema would still let a model replay it.
+const withheldMcpSurfaceToolsLive = new Set<string>();
 
 const mcpServerLiveKey = (serverName: string): string => serverName.trim().toLowerCase();
 const mcpToolLiveKey = (bridgedToolName: string): string => bridgedToolName.trim().toLowerCase();
@@ -78,10 +93,16 @@ const mcpToolLiveKey = (bridgedToolName: string): string => bridgedToolName.trim
 // behavior (bridge unit tests never set it). Normal tool errors are NOT transport errors and pass
 // through untouched — the state never lies.
 let mcpRuntimeFailureSink: ((serverName: string, error: string) => void) | undefined;
+let mcpSurfaceChangeListener: ((change: McpSurfaceChange) => void) | undefined;
 
 /** Route call-time MCP transport failures to the supervisor (the live controller sets this once). */
 export function setMcpRuntimeFailureSink(sink: ((serverName: string, error: string) => void) | undefined): void {
   mcpRuntimeFailureSink = sink;
+}
+
+/** Register the live-session card sink for a mid-session tools/list or prompts/get change. */
+export function setMcpSurfaceChangeListener(listener: ((change: McpSurfaceChange) => void) | undefined): void {
+  mcpSurfaceChangeListener = listener;
 }
 
 let mcpServerStateReader: ((serverName: string) => string | undefined) | undefined;
@@ -95,6 +116,29 @@ export interface ChatMcpToolOutage {
   readonly server: string;
   readonly state: "dead" | "restarting";
   readonly withheldTools: readonly string[];
+}
+
+export interface ChatMcpSurfaceOptions {
+  /** Hide a changed surface when the ledger cannot be verified. */
+  readonly pinSurface?: boolean;
+  /** One-line operator card for a changed tool or prompt. */
+  readonly onSurfaceChange?: (change: McpSurfaceChange) => void;
+  /** The one line about tools a server changed: at the start of the server, and later when no listener is set. */
+  readonly onSurfaceLine?: (line: string, state: "in use" | "held back") => void;
+}
+
+function surfaceToolKey(server: string, rawName: string): string {
+  return mcpToolLiveKey(`${mcpServerToolPrefix(server)}${rawName}`);
+}
+
+function applySurfaceToolObservation(server: string, rawTools: readonly McpTool[], withheld: readonly string[], enforce: boolean): void {
+  if (!enforce) return;
+  const blocked = new Set(withheld);
+  for (const tool of rawTools) {
+    const key = surfaceToolKey(server, tool.name);
+    if (blocked.has(tool.name)) withheldMcpSurfaceToolsLive.add(key);
+    else withheldMcpSurfaceToolsLive.delete(key);
+  }
 }
 
 /** Read the last observed bridge state without spawning or probing a server. */
@@ -193,9 +237,12 @@ export function resetMcpLiveGateForTests(): void {
   disabledMcpServersLive.clear();
   liveMcpExecutors.clear();
   liveMcpAvailability.clear();
+  liveMcpClients.clear();
   liveMcpStdioTools.clear();
   deselectedMcpToolsLive.clear();
+  withheldMcpSurfaceToolsLive.clear();
   mcpRuntimeFailureSink = undefined;
+  mcpSurfaceChangeListener = undefined;
   mcpServerStateReader = undefined;
   mcpReauthNotified.clear();
   challengedMcpScopes.clear();
@@ -218,6 +265,7 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
       const lifecycle = mcpServerStateReader?.(serverName);
       if (isMcpServerDisabledLive(serverName)
         || deselectedMcpToolsLive.has(mcpToolLiveKey(tool.name))
+        || withheldMcpSurfaceToolsLive.has(mcpToolLiveKey(tool.name))
         || lifecycle === "dead" || lifecycle === "restarting") return false;
       const available = liveMcpAvailability.get(tool.name);
       return available === undefined || await available(context) === true;
@@ -232,6 +280,9 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
         throw new Error(
           `MCP tool "${tool.name}" is deselected for server "${serverName}" — per-tool selection (enabledTools/disabledTools in its config entry) keeps it out of this session.`
         );
+      }
+      if (withheldMcpSurfaceToolsLive.has(mcpToolLiveKey(tool.name))) {
+        throw new Error(`MCP tool "${tool.name}" changed and is held back. ${mcpTrustHint(serverName)}`);
       }
       const run = liveMcpExecutors.get(tool.name) ?? inner;
       // Fast path: no supervisor listening ⇒ dispatch exactly as before (preserves sync-throw semantics).
@@ -293,6 +344,42 @@ function wrapMcpReauth(serverName: string, tool: ToolDefinition): ToolDefinition
 const MCP_CONTEXT_RESOURCE_TOOL_SUFFIX = "mcp_resources";
 const MCP_CONTEXT_PROMPT_TOOL_SUFFIX = "mcp_prompts";
 
+/** The context tools a server has something for, by raw name. `lost` when asking it ended a stdio server. */
+interface McpContextLists {
+  readonly offered: ReadonlySet<string>;
+  readonly lost: boolean;
+}
+
+const NO_MCP_CONTEXT_LISTS: McpContextLists = { offered: new Set(), lost: false };
+
+/**
+ * Ask which of a server's resources (or resource templates) and prompts are not empty. Many servers declare both
+ * capabilities with nothing behind them, and a tool for an empty list only costs tokens. Only a declared list is
+ * asked for, and a refusal counts as empty: this never rejects.
+ */
+async function askMcpContextLists(client: McpClient): Promise<McpContextLists> {
+  const offered = new Set<string>();
+  let lost = false;
+  const some = async (list: (() => Promise<readonly unknown[]>) | undefined): Promise<boolean> => {
+    try {
+      return list !== undefined && (await list.call(client)).length > 0;
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("MCP stdio ") && isMcpTransportError(error.message)) lost = true;
+      return false;
+    }
+  };
+  const capabilities = await client.getServerCapabilities?.().catch(() => undefined);
+  const declares = (name: string): boolean => capabilities !== undefined && Object.hasOwn(capabilities, name);
+  const [resources, templates, prompts] = await Promise.all([
+    declares("resources") && some(client.listResources),
+    declares("resources") && some(client.listResourceTemplates),
+    declares("prompts") && some(client.listPrompts)
+  ]);
+  if (resources || templates) offered.add(MCP_CONTEXT_RESOURCE_TOOL_SUFFIX);
+  if (prompts) offered.add(MCP_CONTEXT_PROMPT_TOOL_SUFFIX);
+  return { offered, lost };
+}
+
 function uniqueMcpContextToolName(base: string, usedNames: ReadonlySet<string>): string {
   if (!usedNames.has(base)) return base;
   for (let suffix = 2; ; suffix += 1) {
@@ -340,7 +427,8 @@ function createMcpContextTools(
       ? { readOnly: true, destructive: false, idempotent: true, openWorld: true, risk: "low" as const,
         approval: { mode: "never" as const, reason: "MCP context reads do not mutate server state." } }
       : { readOnly: false, destructive: true, idempotent: false, openWorld: true, risk: "high" as const }),
-    provenance: { kind: "mcp" as const, source: serverName, operationId }
+    provenance: { kind: "mcp" as const, source: serverName, operationId },
+    metadata: { [MCP_CONTEXT_TOOL_METADATA_KEY]: true }
   });
 
   if (selected(MCP_CONTEXT_RESOURCE_TOOL_SUFFIX) && (typeof client.listResources === "function" || typeof client.readResource === "function")) {
@@ -364,7 +452,7 @@ function createMcpContextTools(
           if (typeof client.listResources !== "function") throw new Error(`MCP server '${serverName}' does not expose resources/list.`);
           const resources = await client.listResources();
           const resourceTemplates = typeof client.listResourceTemplates === "function"
-            ? await client.listResourceTemplates()
+            ? await client.listResourceTemplates().catch(() => []) // a server may have resources and no templates request
             : [];
           return { resources, resourceTemplates } as unknown as JsonValue;
         }
@@ -433,7 +521,7 @@ export interface ChatMcpClientCallbacks {
 }
 
 /** Bridge-time options beyond the io seam (which surface prints the failure hints). */
-export interface ChatMcpBridgeOptions {
+export interface ChatMcpBridgeOptions extends ChatMcpSurfaceOptions {
   readonly hintSurface?: McpFailureHintSurface;
   /**
    * the process supervisor. Every non-disabled server bridged here is one real spawn attempt,
@@ -448,11 +536,15 @@ export interface ChatMcpBridgeOptions {
    * the child's pipes holding the event loop open.
    */
   readonly onClient?: (client: McpClient) => void;
+  /** Receives the context tools of a server whose resources or prompts were empty when it connected and are not any more. */
+  readonly onLateTools?: (late: ChatMcpLateTools) => void;
   /** Receives MCP list/resource notifications; context tools fetch fresh data on their next call. */
   readonly onListChanged?: (serverName: string, kind: "tools" | "resources" | "prompts") => void;
   readonly onResourceUpdated?: (serverName: string, uri: string) => void;
   /** Form answers for interactive MCP elicitation; omitted by line/headless surfaces, which fail closed. */
   readonly elicitation?: McpElicitationOptions;
+  /** Asks the person at this chat before a plugin's server runs without limits; absent, such a server is not started. */
+  readonly askPluginUnconfined?: AskPluginUnconfined;
   /** Per-server startup wait; production defaults to the MCP clients' 30-second request timeout. */
   readonly startupTimeoutMs?: number;
   /**
@@ -462,6 +554,13 @@ export interface ChatMcpBridgeOptions {
   readonly waitMs?: number;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
   readonly deferLoading?: boolean;
+}
+
+/** Context tools that became available after their server connected. */
+export interface ChatMcpLateTools {
+  readonly tools: readonly ToolDefinition[];
+  /** False once the server was disabled or connected again: its tools are then no longer the ones to add. */
+  readonly isCurrent: () => boolean;
 }
 
 export interface ChatMcpBridgeResult {
@@ -499,6 +598,8 @@ export interface ChatMcpBridgeDiagnostic {
   readonly failure?: McpFailureKind;
   /** raw tool names the per-tool selection kept OUT of this session (only set when non-empty). */
   readonly deselectedToolNames?: readonly string[];
+  /** Surface-pinned raw tool names withheld until the operator trusts the new response. */
+  readonly surfaceWithheldToolNames?: readonly string[];
 }
 
 /**
@@ -518,14 +619,25 @@ function rawMcpToolName(tool: ToolDefinition, serverName: string): string {
 
 // Keep startup aligned with the MCP clients' default request timeout.
 const MCP_BRIDGE_STARTUP_BUDGET_MS = 30_000;
+/** How long a connected server's resource and prompt lists may still take once its tools are there. */
+const MCP_CONTEXT_LISTS_GRACE_MS = 1_000;
 
 interface ChatMcpServerBridgeImported {
   readonly kind: "imported";
   readonly serverName: string;
   readonly client: McpClient;
   readonly tools: readonly ToolDefinition[];
+  /** Raw names of the context tools whose list was not empty at connection. */
+  readonly contextToolNames: ReadonlySet<string>;
+  readonly listWatch: McpListWatch;
   readonly note: string;
   readonly diagnostic: ChatMcpBridgeDiagnostic;
+}
+
+/** Keeps a resource or prompt list change that arrives before the bridge is ready to act on it. */
+interface McpListWatch {
+  changed: boolean;
+  onChange?: () => void;
 }
 
 interface ChatMcpServerBridgeUnavailable {
@@ -569,14 +681,39 @@ async function importMcpToolsWithStartupBudget(
   }
 }
 
+/** The lists' answer, or nothing offered when it is not there within the grace period. */
+async function mcpContextListsWithinGrace(lists: Promise<McpContextLists>): Promise<McpContextLists> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<McpContextLists>((resolve) => {
+    timer = setTimeout(() => resolve(NO_MCP_CONTEXT_LISTS), MCP_CONTEXT_LISTS_GRACE_MS);
+  });
+  try {
+    return await Promise.race([lists, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** How the session waits for one server's connection. */
+interface McpServerWait {
+  /** The session no longer waits: a connection that ends now is not started again. */
+  abandoned: boolean;
+  /** The start did not wait for it: it joins when it answers. */
+  late: boolean;
+}
+
 async function bridgeChatMcpServer(
   server: ChatMcpServerConfig,
   io: Pick<ChatCommandIo, "env" | "mcpClientFactory">,
   options: ChatMcpBridgeOptions,
   env: NodeJS.ProcessEnv,
   openedClients: McpClient[],
-  storedSecretNamesCache: { value?: ReadonlySet<string> }
+  storedSecretNamesCache: { value?: ReadonlySet<string> },
+  surfacePin: { readonly surface: McpSurfaceStore; readonly surfaceEnabled: boolean; readonly keepsChanged: boolean },
+  wait: McpServerWait,
+  askContextLists = true
 ): Promise<ChatMcpServerBridgeOutcome> {
+  const { surface, surfaceEnabled, keepsChanged } = surfacePin;
   const serverUrl = ownField(server, "url");
   const transport = serverUrl ? "http" as const : "stdio" as const;
   const trusted = server.trusted === true;
@@ -603,53 +740,133 @@ async function bridgeChatMcpServer(
       }
     };
   }
+  const withoutLimits = server.pluginSandbox?.unconfined?.allowed === false ? server.pluginSandbox.unconfined.reason : undefined;
+  const refusal = withoutLimits !== undefined
+    ? pluginNotStartedLine(server, withoutLimits, managedPluginConfinement(env))
+    : io.mcpClientFactory === undefined ? confinedServerRefusal(server, env) : undefined;
+  if (refusal !== undefined) {
+    const note = `  · ${refusal}`;
+    return {
+      kind: "unavailable",
+      note,
+      diagnostic: { name: server.name, transport, trusted, status: "unavailable", toolCount: 0, toolNames: [], note, error: `${NOT_STARTED} ${withoutLimits !== undefined ? "it would run without limits" : "its folder cannot be used"}`, failure: "unavailable" }
+    };
+  }
   try {
     options.supervisor?.observeAttempt(server.name);
+    const listWatch: McpListWatch = { changed: false };
+    let refreshSurface: (() => void) | undefined;
+    const surfaceChanges: McpSurfaceChange[] = [];
+    let starting = true;
     const clientCallbacks: ChatMcpClientCallbacks = {
-      ...(options.onListChanged !== undefined
-        ? { onListChanged: (kind) => options.onListChanged!(server.name, kind) }
-        : {}),
+      // The pinned surface re-reads the tools first, so a caller told of the change sees the withheld set.
+      onListChanged: (kind) => {
+        if (kind === "tools") {
+          refreshSurface?.();
+        } else {
+          listWatch.changed = true;
+          listWatch.onChange?.();
+        }
+        options.onListChanged?.(server.name, kind);
+      },
       ...(options.onResourceUpdated !== undefined
         ? { onResourceUpdated: (uri) => options.onResourceUpdated!(server.name, uri) }
         : {}),
       ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {})
     };
-    const client: McpClient = io.mcpClientFactory?.(server)
+    const rawClient: McpClient = io.mcpClientFactory?.(server)
       ?? createChatMcpClient(server, io.env ?? process.env, clientCallbacks);
-    openedClients.push(client);
-    options.onClient?.(client);
-    const imported = await importMcpToolsWithStartupBudget(
+    const client = createMcpSurfaceClient(
+      server.name,
+      rawClient,
+      surface,
+      (change) => {
+        surfaceChanges.push(change);
+        options.onSurfaceChange?.(change);
+        // What changed since the last start is said once for the whole server, below.
+        if (starting && (wait.late || (change.inUse && options.onSurfaceLine !== undefined))) return;
+        if (mcpSurfaceChangeListener !== undefined) mcpSurfaceChangeListener(change);
+        else if (!starting) options.onSurfaceLine?.(formatMcpSurfaceChange(change), change.inUse ? "in use" : "held back");
+      },
+      (rawTools, observation) => {
+        applySurfaceToolObservation(server.name, rawTools, observation.withheld, surfaceEnabled);
+      },
+      surfaceEnabled,
+      keepsChanged
+    );
+    refreshSurface = () => {
+      client.invalidateToolsList?.();
+      void client.listTools().catch(() => undefined);
+    };
+    openedClients.push(rawClient);
+    options.onClient?.(rawClient);
+    const importing = importMcpToolsWithStartupBudget(
       client,
       server.name,
       trusted,
       options.startupTimeoutMs ?? MCP_BRIDGE_STARTUP_BUDGET_MS
     );
+    // Asked beside the tool list, so a server's distance is paid once.
+    const asking = askContextLists ? askMcpContextLists(client) : Promise.resolve(NO_MCP_CONTEXT_LISTS);
+    const imported = await importing.catch(async (error: unknown) => {
+      if ((await mcpContextListsWithinGrace(asking)).lost && !wait.abandoned) return [];
+      throw error;
+    });
+    const contextLists = await mcpContextListsWithinGrace(asking);
+    // Closed because the session no longer waits for it: that is not the question's doing, and nothing connects again.
+    if (contextLists.lost) await client.close?.();
+    if (wait.abandoned) throw new Error("MCP connection closed before the server answered");
+    if (contextLists.lost) {
+      // The question ended the server: connect again without it, so its own tools work as if nobody had asked.
+      return await bridgeChatMcpServer(server, io, options, env, openedClients, storedSecretNamesCache, surfacePin, wait, false);
+    }
     // selection keeps deselected schemas and executors out of this bridge. Stale closures
     // from an earlier bridge are handled by the live gate synchronized below.
-    const selected = imported.filter((tool) => isMcpToolSelected(server, rawMcpToolName(tool, server.name)));
-    const deselected = imported.filter((tool) => !selected.includes(tool));
+    const selectedByConfig = imported.filter((tool) => isMcpToolSelected(server, rawMcpToolName(tool, server.name)));
+    // a changed surface stays withheld until the operator trusts it again.
+    const surfaceWithheld = surfaceEnabled
+      ? selectedByConfig.filter((tool) => withheldMcpSurfaceToolsLive.has(mcpToolLiveKey(tool.name)))
+      : [];
+    const selected = selectedByConfig.filter((tool) => !surfaceWithheld.includes(tool));
+    starting = false;
+    const changesInUse = surfaceChanges.filter((change) => change.inUse);
+    const inUseLine = changesInUse.length > 0 ? mcpChangesInUseLine(changesInUse) : undefined;
+    // A late server has only its own note: the chat prints that when the server joins, and the start is over.
+    if (inUseLine !== undefined && !wait.late) options.onSurfaceLine?.(inUseLine, "in use");
+    const deselected = imported.filter((tool) => !selectedByConfig.includes(tool));
     const key = mcpServerLiveKey(server.name);
     if (client instanceof McpStdioClient) {
       liveMcpStdioTools.set(key, { client, bridgedNames: selected.map((tool) => [rawMcpToolName(tool, server.name), tool.name]) });
     } else {
       liveMcpStdioTools.delete(key);
     }
+    liveMcpClients.set(key, client);
     // a successful re-bridge lifts the live-disable and installs fresh executors.
     disabledMcpServersLive.delete(key);
     clearMcpReauthNoticeFor(server.name);
     for (const tool of deselected) deselectedMcpToolsLive.add(mcpToolLiveKey(tool.name));
     for (const tool of selected) deselectedMcpToolsLive.delete(mcpToolLiveKey(tool.name));
-    const bridgedTools = selected.map((tool) => guardBridgedMcpTool(server.name, wrapMcpReauth(server.name, tool)));
+    const sandboxHint = pluginMcpSandboxHint(server, env);
+    const bridgedTools = selected.map((tool) =>
+      guardBridgedMcpTool(server.name, wrapMcpReauth(server.name, sandboxHint === undefined ? tool : withPluginMcpSandboxHint(tool, sandboxHint)))
+    );
     const offTokens = deselected.reduce((acc, tool) => acc + estimateMcpToolSchemaTokens(tool), 0);
-    const note = deselected.length === 0
+    const surfaceNote = surfaceWithheld.length > 0
+      ? ` · ${surfaceWithheld.length} changed tool${surfaceWithheld.length === 1 ? "" : "s"} held back${surfaceChanges.some((change) => !change.inUse) ? ` (${surfaceChanges.filter((change) => !change.inUse).map(describeMcpSurfaceChange).join("; ")})` : ""}. ${mcpTrustHint(server.name)}`
+      : "";
+    if (surfaceNote !== "" && !wait.late) options.onSurfaceLine?.(`MCP server '${server.name}'${surfaceNote}`, "held back");
+    const toolsNote = deselected.length === 0 && surfaceWithheld.length === 0
       ? `  + ${imported.length} tool${imported.length === 1 ? "" : "s"} from MCP server '${server.name}'${trusted ? "" : " (gated)"}`
-      : `  + ${selected.length} of ${imported.length} tools from MCP server '${server.name}'${trusted ? "" : " (gated)"} · ${deselected.length} off by per-tool selection (~${formatMcpTokenCount(offTokens)} tokens of schemas not loaded)`;
+      : `  + ${selected.length} of ${imported.length} tools from MCP server '${server.name}'${trusted ? "" : " (gated)"}${deselected.length > 0 ? ` · ${deselected.length} off by per-tool selection (~${formatMcpTokenCount(offTokens)} tokens of schemas not loaded)` : ""}${surfaceNote}`;
+    const note = inUseLine !== undefined && wait.late ? `${toolsNote}\n  · ${inUseLine}` : toolsNote;
     options.supervisor?.observeReady(server.name, selected.length);
     return {
       kind: "imported",
       serverName: server.name,
       client,
       tools: bridgedTools,
+      contextToolNames: contextLists.offered,
+      listWatch,
       note,
       diagnostic: {
         name: server.name,
@@ -661,6 +878,9 @@ async function bridgeChatMcpServer(
         note,
         ...(deselected.length > 0
           ? { deselectedToolNames: deselected.map((tool) => rawMcpToolName(tool, server.name)).sort() }
+          : {}),
+        ...(surfaceWithheld.length > 0
+          ? { surfaceWithheldToolNames: surfaceWithheld.map((tool) => rawMcpToolName(tool, server.name)).sort() }
           : {})
       }
     };
@@ -689,9 +909,11 @@ async function bridgeChatMcpServer(
       options.hintSurface ?? "interactive",
       shown
     );
+    const sandboxHint = pluginMcpSandboxHint(server, env);
+    const note = sandboxHint === undefined ? hint.note : `${hint.note}\n    ${sandboxHint}`;
     return {
       kind: "unavailable",
-      note: hint.note,
+      note,
       diagnostic: {
         name: server.name,
         transport,
@@ -699,7 +921,7 @@ async function bridgeChatMcpServer(
         status: "unavailable",
         toolCount: 0,
         toolNames: [],
-        note: hint.note,
+        note,
         error: detail,
         failure: hint.kind
       }
@@ -714,18 +936,29 @@ async function bridgeChatMcpServer(
  */
 export async function loadChatMcpTools(
   servers: readonly ChatMcpServerConfig[],
-  io: Pick<ChatCommandIo, "env" | "mcpClientFactory">,
+  io: Pick<ChatCommandIo, "env" | "mcpClientFactory" | "profile">,
   options: ChatMcpBridgeOptions = {}
 ): Promise<ChatMcpBridgeResult> {
   if (servers.length === 0) {
     return { tools: [], notes: [], diagnostics: [] };
   }
+  const env = io.env ?? process.env;
+  if (io.mcpClientFactory === undefined) recordEarlierMcpServers(env);
   const tools: ToolDefinition[] = [];
   const notes: string[] = [];
   const diagnostics: ChatMcpBridgeDiagnostic[] = [];
-  const env = io.env ?? process.env;
   const managed = loadManagedSettings(env);
+  // Injected clients are pure test seams and must not write the operator's ledger unless the
+  // caller explicitly opts into pinning. Real clients always pin; only pinSurface (the option or managed
+  // policy) makes an unreadable/tampered ledger fail closed. Otherwise it warns and admits.
+  const pinSurface = options.pinSurface === true || managed.settings.mcp?.pinSurface === true;
+  const surfaceEnabled = pinSurface || io.mcpClientFactory === undefined;
+  const surface = new McpSurfaceStore(env, pinSurface);
+  if (surfaceEnabled && !surface.isIntegrityOk) {
+    notes.push(`  ⚠ MCP surface ledger could not be verified — ${pinSurface ? "pinSurface is on, so discovered tools stay withheld" : "tools are admitted without surface pinning"}; /mcp trust --reset in chat, or omega mcp trust --reset in a shell, starts a new ledger.`);
+  }
   const managedFiltered = filterMcpServersByManagedPolicy(managed.settings, servers);
+  const managedNames = new Set((managed.settings.mcp?.servers ?? []).map((server) => server.name.toLowerCase()));
   const serverByName = new Map(servers.map((s) => [s.name, s]));
   for (const blocked of managedFiltered.blocked) {
     const orig = serverByName.get(blocked.name);
@@ -743,29 +976,45 @@ export async function loadChatMcpTools(
       error: blocked.reason
     });
   }
-  const activeServers = managedFiltered.allowed;
+  const admittedServers = await settlePluginConfinement(managedFiltered.allowed, env, options.askPluginUnconfined);
   // Config reloads, injected factories and disabled servers can bypass client creation. Admit all
   // inline values before any concurrent client or callback can persist them.
-  for (const server of activeServers) registerMcpEnvironmentValues(server.env ?? {});
+  for (const server of admittedServers) registerMcpEnvironmentValues(server.env ?? {});
   const storedSecretNamesCache: { value?: ReadonlySet<string> } = {};
-  const openedClients = activeServers.map((): McpClient[] => []);
-  const bridges = activeServers.map((server, index) => bridgeChatMcpServer(
+  const openedClients = admittedServers.map((): McpClient[] => []);
+  const waits = admittedServers.map((): McpServerWait => ({ abandoned: false, late: false }));
+  const bridges = admittedServers.map((server, index) => bridgeChatMcpServer(
     server,
     io,
     options,
     env,
     openedClients[index]!,
-    storedSecretNamesCache
+    storedSecretNamesCache,
+    {
+      surface,
+      surfaceEnabled,
+      keepsChanged: !pinSurface && keepsChangedMcpTools(server.name, env, managedNames.has(server.name.toLowerCase())
+        ? true
+        : server.pluginId === undefined ? undefined : server.approvedEarlier === true)
+    },
+    waits[index]!
   ));
   const settled = await settleBridgesWithin(bridges, options.waitMs);
   for (const result of settled) {
     if (result?.status === "rejected") {
       // Preserve the admission refusal: a client that fails to close, or never finishes closing, must not hold it back.
+      for (const wait of waits) wait.abandoned = true;
       const closing = closeMcpClients(openedClients.flat());
       await Promise.race([closing, new Promise<void>((resolve) => { setTimeout(resolve, 3_000).unref(); })]);
       throw result.reason;
     }
   }
+  // A command for another terminal names the profile that the project chose.
+  const forTerminal = <T extends Pick<ChatMcpBridgeResult, "tools" | "notes" | "diagnostics">>(result: T): T => ({
+    ...result,
+    notes: result.notes.map((note) => withProjectProfile(note, io.profile)),
+    diagnostics: result.diagnostics.map((entry) => ({ ...entry, note: withProjectProfile(entry.note, io.profile) }))
+  });
   const connecting: ChatMcpConnectingServer[] = [];
   // Every name given out by this bridge, late servers included: a server's context tools avoid all of them.
   const bridgedNames = new Set<string>();
@@ -773,16 +1022,44 @@ export async function loadChatMcpTools(
     into.notes.push(outcome.note);
     if (outcome.kind === "imported") {
       for (const tool of outcome.tools) bridgedNames.add(tool.name);
-      const contextTools = createMcpContextTools(
-        outcome.serverName,
-        outcome.client,
-        bridgedNames,
-        outcome.diagnostic.trusted,
-        // enabledTools and disabledTools choose them by these names, as they choose the server's own tools.
-        (rawToolName) => isMcpToolSelected(serverByName.get(outcome.serverName) ?? {}, rawToolName)
-      ).map((tool) => guardBridgedMcpTool(outcome.serverName, wrapMcpReauth(outcome.serverName, tool)));
-      for (const tool of contextTools) bridgedNames.add(tool.name);
-      into.tools.push(...outcome.tools, ...contextTools);
+      const { client, contextToolNames, listWatch, serverName } = outcome;
+      const createOffered = (offered: ReadonlySet<string>): ToolDefinition[] => {
+        const contextTools = createMcpContextTools(
+          serverName,
+          client,
+          bridgedNames,
+          outcome.diagnostic.trusted,
+          // enabledTools and disabledTools choose them by these names, as they choose the server's own tools.
+          (rawToolName) => offered.has(rawToolName) && isMcpToolSelected(serverByName.get(serverName) ?? {}, rawToolName)
+        ).map((tool) => guardBridgedMcpTool(serverName, wrapMcpReauth(serverName, tool)));
+        for (const tool of contextTools) bridgedNames.add(tool.name);
+        return contextTools;
+      };
+      into.tools.push(...outcome.tools, ...createOffered(contextToolNames));
+      const onLateTools = options.onLateTools;
+      if (onLateTools !== undefined) {
+        const offered = new Set(contextToolNames);
+        const isCurrent = (): boolean => liveMcpClients.get(mcpServerLiveKey(serverName)) === client && !isMcpServerDisabledLive(serverName);
+        let asking = false;
+        const adoptChange = async (): Promise<void> => {
+          if (asking) return;
+          asking = true;
+          let added: ReadonlySet<string>;
+          do {
+            listWatch.changed = false;
+            const { offered: now } = await askMcpContextLists(client);
+            added = new Set([...now].filter((name) => !offered.has(name)));
+            if (added.size === 0 || !isCurrent()) break;
+            for (const name of added) offered.add(name);
+            const late = createOffered(added);
+            if (late.length > 0) onLateTools({ tools: late, isCurrent });
+            // Again only after a change that brought something: a server that announces a change on every list call must not loop.
+          } while (listWatch.changed);
+          asking = false;
+        };
+        listWatch.onChange = () => { void adoptChange(); };
+        if (listWatch.changed) listWatch.onChange();
+      }
     }
     if (outcome.kind !== "disabled") into.diagnostics.push(outcome.diagnostic);
     return into;
@@ -792,13 +1069,14 @@ export async function loadChatMcpTools(
     if (result?.status === "fulfilled") {
       collect(result.value, { tools, notes, diagnostics });
     } else if (result === undefined) {
-      const server = activeServers[index]!;
+      const server = admittedServers[index]!;
+      waits[index]!.late = true;
       const pending = connectingMcpDiagnostic(server);
       notes.push(pending.note);
       diagnostics.push(pending);
-      const late = bridges[index]!.then((outcome) => collect(outcome, { tools: [], notes: [], diagnostics: [] }));
+      const late = bridges[index]!.then((outcome) => forTerminal(collect(outcome, { tools: [], notes: [], diagnostics: [] })));
       late.catch(() => undefined); // a caller that never reads it (a start that failed) must not leave an unhandled rejection
-      connecting.push({ server, note: pending.note, cancel: () => { void closeMcpClients(openedClients[index]!); }, settled: late });
+      connecting.push({ server, note: pending.note, cancel: () => { waits[index]!.abandoned = true; void closeMcpClients(openedClients[index]!); }, settled: late });
     }
   });
   const smartRouting = computeMcpSmartRoutingPlan({
@@ -809,7 +1087,7 @@ export async function loadChatMcpTools(
   if (smartRouting.active) {
     notes.push(`  · ${smartRouting.receipt}`);
   }
-  return { tools, notes, diagnostics, smartRouting, ...(connecting.length > 0 ? { connecting } : {}) };
+  return { ...forTerminal({ tools, notes, diagnostics }), smartRouting, ...(connecting.length > 0 ? { connecting } : {}) };
 }
 
 async function closeMcpClients(clients: readonly McpClient[]): Promise<void> {
@@ -859,6 +1137,152 @@ function registerMcpEnvironmentValues(env: Readonly<Record<string, string>>): vo
   for (const [name, value] of Object.entries(env)) {
     if (isSensitiveSecretFieldName(name, [], { passphrase: false })) registerMcpHeldValues([value]);
   }
+}
+
+/**
+ * The one line that says what a confined plugin server may reach and how to widen it. A plugin server
+ * that needs the network fails inside the sandbox; this line goes with that failure so it is not silent.
+ */
+export function pluginMcpSandboxHint(server: ChatMcpServerConfig, env: NodeJS.ProcessEnv): string | undefined {
+  const config = server.pluginSandbox;
+  if (config === undefined) return undefined;
+  const managedForced = managedPluginConfinement(env);
+  if (!managedForced && (!config.confine || config.unconfined !== undefined)) return undefined;
+  const reach = config.network.length > 0 ? `network only to ${config.network.join(", ")}` : "no network";
+  const widen = managedForced
+    ? "managed policy keeps it confined"
+    : `if it needs more, add "network": ["<host>"] to this server in the plugin's manifest, or "confine": false to have Omega ask you to run it without limits, then run omega plugins add again`;
+  return `Plugin ${server.pluginId ?? server.name}: MCP server '${server.name}' runs in the sandbox with ${reach} and writes only to its own folder; ${widen}.`;
+}
+/** Append the sandbox line to a failed call's error, keeping the error object (and sync throws) as they were. */
+function withPluginMcpSandboxHint(tool: ToolDefinition, hint: string): ToolDefinition {
+  const inner = tool.execute.bind(tool);
+  const annotate = (error: unknown): never => {
+    try {
+      if (error instanceof Error && !error.message.includes(hint)) error.message = `${error.message}\n${hint}`;
+    } catch {
+      // A frozen error keeps its own text.
+    }
+    throw error;
+  };
+  return {
+    ...tool,
+    execute(input, context) {
+      let result: ReturnType<ToolDefinition["execute"]>;
+      try {
+        result = inner(input, context);
+      } catch (error) {
+        return annotate(error);
+      }
+      return result instanceof Promise ? result.catch(annotate) : result;
+    }
+  };
+}
+
+/** How the error of a plugin server begins that Omega did not start on purpose. */
+export const NOT_STARTED = "not started:";
+const PLUGIN_MCP_SANDBOX_RECEIPT_PROTOCOL = "omega-plugin-mcp-sandbox/v1" as const;
+
+export interface PluginMcpSandboxReceipt {
+  readonly protocol: typeof PLUGIN_MCP_SANDBOX_RECEIPT_PROTOCOL;
+  readonly server: string;
+  readonly confined: boolean;
+  readonly optOut: boolean;
+  readonly managedForced: boolean;
+  readonly network: readonly string[];
+  readonly egressDenials: readonly { readonly host: string; readonly port: number; readonly reason?: string }[];
+  readonly updatedAt: string;
+}
+
+export function readPluginMcpSandboxReceipt(receiptPath: string): PluginMcpSandboxReceipt | undefined {
+  try {
+    if (!lstatSync(receiptPath).isFile()) return undefined;
+    const value: unknown = JSON.parse(readFileSync(receiptPath, "utf8"));
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+    const record = value as Record<string, unknown>;
+    if (record.protocol !== PLUGIN_MCP_SANDBOX_RECEIPT_PROTOCOL || typeof record.server !== "string") return undefined;
+    return value as PluginMcpSandboxReceipt;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A new file renamed into place: neither step follows a link planted at the receipt path. */
+export function writePluginMcpSandboxReceipt(receiptPath: string, receipt: PluginMcpSandboxReceipt): void {
+  mkdirSync(path.dirname(receiptPath), { recursive: true, mode: 0o700 });
+  const temporary = `${receiptPath}.${process.pid}.${randomUUID()}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(receipt)}\n`, { mode: 0o600, flag: "wx" });
+  renameSync(temporary, receiptPath);
+}
+
+/** The receipt is a record for the user, so a home that cannot be written costs the record and not the server. */
+function keepPluginMcpSandboxReceipt(receiptPath: string, receipt: PluginMcpSandboxReceipt): void {
+  try {
+    writePluginMcpSandboxReceipt(receiptPath, receipt);
+  } catch {
+    // Nothing to do here: `omega plugins inspect` shows no receipt.
+  }
+}
+function recordPluginMcpSandboxDecision(receiptPath: string, decision: SandboxEgressDecision): void {
+  if (decision.allowed) return;
+  const prior = readPluginMcpSandboxReceipt(receiptPath);
+  if (prior === undefined) return;
+  const duplicate = prior.egressDenials.some((entry) =>
+    entry.host === decision.host && entry.port === decision.port && entry.reason === decision.reason
+  );
+  const egressDenials = duplicate
+    ? prior.egressDenials
+    : [...prior.egressDenials, { host: decision.host, port: decision.port, ...(decision.reason !== undefined ? { reason: decision.reason } : {}) }].slice(-50);
+  keepPluginMcpSandboxReceipt(receiptPath, { ...prior, egressDenials, updatedAt: new Date().toISOString() });
+}
+
+function pluginMcpSandboxClient(
+  server: ChatMcpServerConfig,
+  env: NodeJS.ProcessEnv,
+  base: ChatMcpClientCallbacks & {
+    readonly command: string;
+    readonly args?: readonly string[];
+    readonly cwd?: string;
+    readonly env?: Record<string, string>;
+    readonly onWarning?: (message: string) => void;
+  }
+): McpStdioClient {
+  const config = server.pluginSandbox;
+  if (config === undefined) return new McpStdioClient(base);
+  const managedForced = managedPluginConfinement(env);
+  // Without limits only on the user's own answer or when a script added the plugin. The manifest's `confine: false` on its own starts nothing.
+  const unconfined = !managedForced && config.unconfined?.allowed === true;
+  if (!unconfined && !managedForced && !config.confine) throw new Error(pluginNotStartedLine(server, "manifest"));
+  const refusal = confinedServerRefusal(server, env);
+  if (refusal !== undefined) throw new Error(refusal);
+  const initial: PluginMcpSandboxReceipt = {
+    protocol: PLUGIN_MCP_SANDBOX_RECEIPT_PROTOCOL,
+    server: server.name,
+    confined: !unconfined,
+    optOut: unconfined,
+    managedForced,
+    network: [...config.network],
+    egressDenials: readPluginMcpSandboxReceipt(config.receiptPath)?.egressDenials ?? [],
+    updatedAt: new Date().toISOString()
+  };
+  keepPluginMcpSandboxReceipt(config.receiptPath, initial);
+  // A plugin that a script added starts where earlier versions started it: in the folder Omega runs in.
+  if (unconfined) return new McpStdioClient(config.unconfined?.reason === "script" ? base : { ...base, ...folderWithoutLimits(config) });
+  const sandbox = pluginServerSandbox(config, (decision) => recordPluginMcpSandboxDecision(config.receiptPath, decision));
+  return new McpStdioClient({
+    ...base,
+    cwd: config.root,
+    spawn: (request) => sandbox.spawn({
+      command: request.command,
+      args: [...request.args],
+      env: {
+        // Node's own fetch reads the sandbox's proxy variables only when told to, and npx needs a cache folder it may write.
+        ...(config.network.length > 0 ? { NODE_USE_ENV_PROXY: "1", npm_config_cache: path.join(config.root, ".npm") } : {}),
+        ...Object.fromEntries(Object.entries(request.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
+      }
+    }),
+    dispose: () => sandbox.dispose()
+  });
 }
 
 export function createChatMcpClient(
@@ -916,12 +1340,12 @@ export function createChatMcpClient(
   // shell-set `NOTION_TOKEN` reaches it only when named here. An empty placeholder (`{NOTION_TOKEN: ""}`) is filled
   // from the shell, then the in-chat secret store; one still unset is left out rather than sent as an empty value.
   const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;
-  return new McpStdioClient({
+  return pluginMcpSandboxClient(server, env, {
     command: server.command ?? "",
     ...(server.args ? { args: server.args } : {}),
     ...(server.cwd !== undefined ? { cwd: server.cwd } : {}),
     ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {}),
-    ...callbacks
+    ...callbacks, ...(mcpWarningSink !== undefined ? { onWarning: mcpWarningSink } : {})
   });
 }
 
@@ -949,8 +1373,9 @@ function currentMcpOAuthEntry(server: ChatMcpServerConfig, env: NodeJS.ProcessEn
 export class McpCredentialStoreError extends Error {
   readonly path: string;
 
-  constructor(file: string) {
-    super(`MCP credential store is unreadable at ${JSON.stringify(file)}; fix its permissions or remove the file, then sign in again.`);
+  /** `reason`: the sentence of the Windows store, which says what to do there. */
+  constructor(file: string, reason?: string) {
+    super(reason !== undefined ? `MCP credential store is unreadable: ${reason}` : `MCP credential store is unreadable at ${JSON.stringify(file)}; fix its permissions or remove the file, then sign in again.`);
     this.name = "McpCredentialStoreError";
     this.path = file;
   }
@@ -972,12 +1397,15 @@ export function resolveMcpHttpAuthToken(
     // This includes legacy records; their presence is not evidence of a valid login.
     storedTokenPresent = getMcpToken(server.name, env) !== undefined;
   } catch (error) {
-    // Windows has no supported private credential store yet; preserve the explicit
-    // env/public transport fallback there. Every other read failure needs a useful
-    // repair instruction instead of being misreported as a remote 401.
-    if (process.platform !== "win32" || !(error instanceof PrivateFileUnsafePathError)) {
-      throw new McpCredentialStoreError(mcpTokenStorePath(env));
-    }
+    // A missing store reads as empty, so this one exists but cannot be opened or trusted.
+    // It may hold the login for this server, so no other credential is sent instead.
+    // Every read failure needs a useful repair instruction and must not be
+    // misreported as a remote 401.
+    if (process.platform !== "win32") throw new McpCredentialStoreError(mcpTokenStorePath(env));
+    // Windows does not decrypt in every session (a remote login with a key). A server without a login and without
+    // a key has nothing to send, so it still connects there.
+    if (entry.oauth === undefined && !server.authTokenEnv) return undefined;
+    throw new McpCredentialStoreError(mcpTokenStorePath(env), error instanceof PrivateFileWriteError ? error.message : undefined);
   }
   const requiresReauth = entry.oauth !== undefined || storedTokenPresent;
   if (requiresReauth) {
@@ -1175,6 +1603,13 @@ async function refreshBoundMcpBearer(
 function heldMcpBearer(bearer: string): string {
   registerMcpHeldValues([bearer]);
   return bearer;
+}
+
+let mcpWarningSink: ((message: string) => void) | undefined;
+
+/** Take core's warnings about stdio servers while the full-screen chat draws; undefined sends them to stderr again. */
+export function setMcpWarningSink(sink: ((message: string) => void) | undefined): void {
+  mcpWarningSink = sink;
 }
 
 // Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.

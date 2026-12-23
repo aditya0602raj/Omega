@@ -141,8 +141,10 @@ describe.skipIf(process.platform === "win32")("PD", () => {
 
   it("PD-4", () => {
     Object.defineProperty(process, "platform", { ...platformDescriptor, value: "win32" });
-    expect(attempt(() => assertPrivateDirectory(home)), "PD-4: Windows accepts a real directory").toBeUndefined();
-    expect(probe.opens === 0 && probe.closes === 0, "PD-4: no POSIX descriptor effects").toBe(true);
+    const error = attempt(() => assertPrivateDirectory(home));
+    expect(error instanceof PrivateFileUnsafePathError, "PD-4: Windows refuses when it cannot check the rights").toBe(true);
+    expect(String(error).includes(home), "PD-4: the refusal names no path").toBe(false);
+    expect(probe.opens === 0 && probe.closes === 0, "PD-4: no descriptor effects").toBe(true);
   });
 
   for (const fault of ["path-owner", "fd-owner", "fd-mode", "fd-inode", "close"]) {

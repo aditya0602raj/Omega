@@ -3,7 +3,7 @@ import type { K1SemanticIdentity, K1DisplayEnvelope } from "../../decision-surfa
 import { countAddedRedactionSpans, formatApprovalMaskedNotice, APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, redactApprovalTextWithCount, sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import { Box, Text, useInput, useStdout } from "ink";
 import { useApprovalAutoDeny } from "./useApprovalAutoDeny.js";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { TuiApprovalDecision, TuiApprovalDenyCause, TuiApprovalRequest, WithTheme } from "../types.js";
 import { approvalFactorSuffix } from "../../approval-risk-gloss.js";
 import { CONSENT_DISARM_NOTICE, CONSENT_SHORTCUT_ARM_MS, consentConfirmNotice, consentShortcutsArmed } from "../consent-gesture.js";
@@ -433,16 +433,20 @@ export function ApprovalOverlay({
   /** Fallback start for the wait clock when the request has no `requestedAt`. */
   const mountAtRef = useRef(Date.now());
   const mountedRequestRef = useRef(request.id);
-  /** A pager key starts a new arming window if the user later takes over the card. */
-  const barrierSinceRef = useRef(0);
   /** Display mirror of {@link arrivalBarrierRef}. */
   const [arrivalHint, setArrivalHint] = useState(preempted);
   const [, refreshShortcutHints] = useState(0);
-  const cardShownMs = useShownMs(`${request.id} ${panelWidth}`);
-  /** Rule 9's time on screen: since the terminal showed this card, or since its keys last went to what is underneath. */
-  const shownMs = (): number => Math.min(cardShownMs(), Date.now() - barrierSinceRef.current);
+  /**
+   * Rule 9's clock: since the terminal showed this card, since its keys last went to what is underneath, or since an Esc
+   * that only closed the full view.
+   */
+  const question = useMemo(
+    () => JSON.stringify([request.id, request.kind, request.command, request.detail, request.origin, request.executionTarget]),
+    [request]
+  );
+  const clock = usePromptClock(`${panelWidth} ${question}`);
   const shortcutsArmed = mountedRequestRef.current === request.id && !submitting && consentShortcutsArmed({
-    shownMs: shownMs(),
+    shownMs: clock.shownMs(),
     strayText: strayHint,
     arrivalBarrier: arrivalHint
   });
@@ -531,6 +535,8 @@ export function ApprovalOverlay({
    * once the person has typed or pasted here, digits stay text for this card.
    */
   const strayTextRef = useRef(false);
+  /** The card could be answered before: `v` stays a key while an Esc out of the full view makes the grants wait again. */
+  const armedOnceRef = useRef(false);
   /** Display mirror of {@link typedRef} — never read for the security decision. */
   const [typedHint, setTypedHint] = useState(false);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
@@ -578,9 +584,9 @@ export function ApprovalOverlay({
     arrivalBarrierRef.current = preempted;
     setArrivalHint(preempted);
     pagerUnderRef.current = coversPager;
-    barrierSinceRef.current = 0;
     strayTextRef.current = false;
     setStrayHint(false);
+    armedOnceRef.current = false;
     setTypedHint(false);
     setRefusal(undefined);
     awaitingConfirmRef.current = undefined;
@@ -598,14 +604,15 @@ export function ApprovalOverlay({
 
   useEffect(() => {
     if (arrivalHint || strayHint) return;
-    const remaining = Math.max(1, CONSENT_SHORTCUT_ARM_MS - shownMs());
+    const remaining = Math.min(CONSENT_SHORTCUT_ARM_MS, Math.max(1, CONSENT_SHORTCUT_ARM_MS - clock.shownMs()));
     // A single repaint is needed when the input affordance becomes live, even with motion off.
     const cancel = subscribeMotion({ level: "full", baseMs: remaining, onTick: () => {
+      if (clock.shownMs() < CONSENT_SHORTCUT_ARM_MS) return; // the app was busy: look again
       cancel();
       refreshShortcutHints((revision) => revision + 1);
     } });
     return cancel;
-  }, [request.id, arrivalHint, strayHint, panelWidth, rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [question, arrivalHint, strayHint, panelWidth, rows, viewTop]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useApprovalAutoDeny({
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
@@ -668,7 +675,7 @@ export function ApprovalOverlay({
     setViewScope("request");
   };
 
-  useInput((ch, inkKey) => { const key = asConsentKey(inkKey); // a split Esc's held key stays Alt+key: it never decides
+  useInput((ch, inkKey) => { const key = asAnswerKey(inkKey, ch); // a split Esc's held key stays Alt+key: it never decides
     // F24 review — a PASTE is never a keystroke. Ink hands this card a pasted `1` as three events
     // (`[200~`, `1`, `[201~`), and the marker-only event sanitizes to nothing below — so it is caught
     // here, before anything can return early: from the first marker on, digits are text for this card's
@@ -701,7 +708,7 @@ export function ApprovalOverlay({
       // row was on screen. Either closes the view and decides through the path below. Digits stay viewer keys here:
       // the card's warning is not on screen in the full view, so a grant is only taken from the card itself.
       const viewLetter = isScriptCard && (ch === "a" || ch === "d") && key.meta !== true
-        && consentShortcutsArmed({ shownMs: shownMs(), strayText: strayTextRef.current, arrivalBarrier: arrivalBarrierRef.current })
+        && consentShortcutsArmed({ shownMs: clock.shownMs(), strayText: strayTextRef.current, arrivalBarrier: arrivalBarrierRef.current, keyHeld: clock.keyHeld() })
         && (ch === "d" || editReviewRef.current.allowed);
       if (viewLetter) {
         closeReview();
@@ -713,6 +720,7 @@ export function ApprovalOverlay({
         const closes = key.escape === true || ch === "q" || ch === "v" || (key.ctrl === true && ch === "o");
         if (closes) {
           closeReview();
+          if (key.escape === true) clock.restart(); // an Enter right behind it was not aimed at the choice
         } else {
           const next = key.upArrow === true || ch === "k" ? Math.max(0, at - 1)
             : key.downArrow === true || ch === "j" ? Math.min(last, at + 1)
@@ -736,13 +744,19 @@ export function ApprovalOverlay({
     // mirror, which lags a commit and is frozen entirely at /motion off. Measured from when this card
     // appeared (not `requestedAt`: a queued card's request is old and would arm the instant it showed).
     const arm = {
-      shownMs: shownMs(),
+      shownMs: clock.shownMs(),
       strayText: strayTextRef.current,
-      arrivalBarrier: arrivalBarrierRef.current
+      arrivalBarrier: arrivalBarrierRef.current,
+      keyHeld: clock.keyHeld(),
+      choseEarly: chosenRef.current && !clock.chose(opts[selRef.current] ?? "")
     };
+    // A first Enter from before the card changed does not hold for what it says now.
+    if (awaitingConfirmRef.current !== undefined && !clock.chose(awaitingConfirmRef.current)) awaitingConfirmRef.current = undefined;
     // X06 — `v` opens the command and the previewed diff, under the digits' arming (rule 9): before the card is
     // armed, after typing, or over the pager, `v` is text (or a pager key) exactly as before.
-    if (ch === "v" && key.ctrl !== true && key.meta !== true && fullViewAvailableRef.current && !pagerUnderRef.current && consentShortcutsArmed(arm)) {
+    if (consentShortcutsArmed(arm)) armedOnceRef.current = true;
+    if (ch === "v" && key.ctrl !== true && key.meta !== true && fullViewAvailableRef.current && !pagerUnderRef.current
+      && armedOnceRef.current && !arm.strayText && !arm.arrivalBarrier) {
       // Leaving the choice drops a pending second Enter (rule 8): it is asked again after.
       awaitingConfirmRef.current = undefined;
       setConfirmHint(undefined);
@@ -832,6 +846,7 @@ export function ApprovalOverlay({
     } else if (action.kind === "confirm") {
       // Asked, NOT decided: a saved rule outlives this run, so it costs a second, explicit Enter.
       awaitingConfirmRef.current = action.decision;
+      clock.choose(action.decision);
       setConfirmHint({ decision: action.decision, viaShortcut: action.viaShortcut === true });
       setRefusal(undefined);
     } else if (action.kind === "disarm") {
@@ -850,6 +865,7 @@ export function ApprovalOverlay({
       selRef.current = next;
       setSel(next);
       chosenRef.current = true;
+      clock.choose(opts[next] ?? "");
     } else if (action.kind === "text") {
       // T4 — hand the user's sentence back rather than swallowing it, and arm the Enter barrier.
       // W5-01 — but hand back what the user SAID. This overlay replaces the composer, so a paste that
@@ -872,7 +888,7 @@ export function ApprovalOverlay({
         const routed = coveredPagerKey(spoken);
         arrivalBarrierRef.current = true;
         setArrivalHint(true);
-        barrierSinceRef.current = Date.now();
+        clock.restart();
         setRefusal(routed.notice);
         if (routed.closesPager) { onClosePager?.(); }
         return;
@@ -888,6 +904,7 @@ export function ApprovalOverlay({
     } else if (action.kind === "refuse") {
       // Never silent: tell the user why their Enter did not decide.
       setRefusal(action.reason);
+      if (key.return === true) clock.choose(opts[selRef.current] ?? "", true);
     }
   });
 
@@ -896,7 +913,7 @@ export function ApprovalOverlay({
   // read from the clock at each keypress); the digits still wait for the hand-over. The `esc` pill
   // follows the window on the motion tick. Known cosmetic gap: with motion off `now` never ticks, so
   // the pill stays hidden after the window although Esc works.
-  const escBeforeHandover = approvalArrivalWindowPassed(now - mountAtRef.current);
+  const escBeforeHandover = approvalArrivalWindowPassed(clock.shownMs());
   const elapsedMs = approvalWaitMs(request.requestedAt, now, mountAtRef.current);
   const waitLabel = formatApprovalWait(elapsedMs);
   // BLOCKER 4 — show the countdown, not just the elapsed clock (a "waiting Ns" line that never says
@@ -1035,11 +1052,10 @@ export function ApprovalOverlay({
   const review = editReviewRef.current;
   const requiredRows = requestViewRows.flatMap((row, index) => !isEdit || row.main === true
     || row.tone === "add" || row.tone === "del" || row.tone === "note" ? [index] : []);
-  // What a key decides on is on the terminal first: the highlight, a pending second Enter, and the rows the
-  // review below counts as seen. Frames wait their turn on a slow screen; these do not.
-  const { paintPending } = useStdout();
+  // What a key decides on is on the terminal first: the highlight, a pending second Enter, what typing or a hand-over
+  // changed, and the rows the review below counts as seen. Frames wait their turn on a slow screen; these do not.
   const shownRows = viewTop === undefined ? plan.body.map((row) => row.text).join("\n") : `${viewStart}+${viewRows}`;
-  useLayoutEffect(() => paintPending(), [paintPending, reviewKey, shownRows, sel, confirmHint]);
+  usePaintAtOnce(JSON.stringify([reviewKey, shownRows, sel, confirmHint, typedHint, strayHint, arrivalHint, refusal]));
   useLayoutEffect(() => {
     drawnViewRef.current = viewTop === undefined ? undefined : { top: viewStart, rows: viewRows };
     paintFitsRef.current = viewTop === undefined ? plan.paintFits : viewPage.fits;
@@ -1135,5 +1151,5 @@ export function browserLoginDestination(value: string | undefined): string | und
 }
 
 import { approvalScriptFooterHint } from "./approval-script-compact.js";
-import { asConsentKey } from "../terminal-input-guard.js";
-import { useShownMs } from "./use-shown-ms.js";
+import { asAnswerKey } from "../terminal-input-guard.js";
+import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";

@@ -16,6 +16,8 @@ import {
   renderToolResultCard,
   toolCallRecordsFromModelStreamEvent,
 } from "../chat/stream-records.js";
+import { isInteractiveChatIo } from "../chat/terminal-io.js";
+import { replacedChangeNotice } from "../chat/tui/tool-output-preview.js";
 import type { ChatCommandIo, ChatToolCallRecord } from "../chat/types.js";
 import { contentToText, writeOut } from "../chat/utils.js";
 
@@ -63,13 +65,13 @@ export interface ChatCommandTurnRuntimeInput {
   readonly activity: ChatActiveTurnActivity;
   readonly io: ChatCommandIo;
   readonly json: boolean;
-  readonly eventStream?: Pick<ReturnType<typeof import("../event-stream.js").createEventStream>, "beginAttempt" | "trace" | "model" | "close">;
+  readonly eventStream?: Pick<ReturnType<typeof import("../event-stream.js").createEventStream>, "beginAttempt" | "retried" | "trace" | "model" | "close">;
   /** Keep masked tool-call arguments on the turn record (default true). */
   readonly recordToolArguments?: boolean;
   readonly turnRich: boolean;
   readonly turnLiveStream: boolean;
   readonly verboseTools: boolean;
-  readonly maxRetries: number;
+  readonly maxRetries: number; readonly resends?: Pick<TurnResends, "listen">;
   /** Opt-in post-budget window for trace-free transient provider failures. */
   readonly retryWindowMs?: number;
   /** Injectable clock for deterministic retry-window fixtures. */
@@ -127,15 +129,16 @@ export async function runChatCommandTurnRuntime(
     let presentedTextInModelCall = false;
     let repairTurn: number | undefined;
     let foregroundRunId: string | undefined;
+    const answer = trackCutAnswer(events, toolCalls);
     if (!input.json) input.activity.set({ phase: "thinking", attempt });
 
-    let activeAttempt = true;
+    let activeAttempt = true; const resends = trackResends(input, attempt);
     input.eventStream?.beginAttempt(attempt);
     try {
       output = await input.run({
         signal: input.controller.signal,
         onTraceEvent: (event) => {
-          if (!activeAttempt) return;
+          if (!activeAttempt) return; if (event.kind === "model.requested") { resends.newRequest(); answer.begin(streamed); }
           if (input.eventStream !== undefined) {
             if (event.kind === "run.started") foregroundRunId ??= event.runId;
             input.eventStream.trace(event);
@@ -165,6 +168,7 @@ export async function runChatCommandTurnRuntime(
           if (!activeAttempt || input.controller.signal.aborted) {
             return;
           }
+          const cutAnswer = isCutAnswerWithdrawn(event);
           if (input.eventStream !== undefined) {
             // Core also delivers generate() as synthetic started/delta/completed callbacks.
             // Forward released completion boundaries, but not synthetic deltas as live text.
@@ -173,10 +177,16 @@ export async function runChatCommandTurnRuntime(
                 event.kind === "model.stream.completed" || event.kind === "model.stream.retracted") {
               input.eventStream.model(event);
             }
-            if (event.kind === "model.stream.retracted") {
+            if (event.kind === "model.stream.retracted" && !cutAnswer) {
               streamed = "";
               completedContent = "";
             }
+          }
+          if (cutAnswer) {
+            const shown = streamed;
+            streamed = answer.withdraw(streamed);
+            // Printed text stays where it is, so say that it does not count.
+            if (!input.json && shown !== streamed && (!input.turnRich || input.turnLiveStream)) (input.io.stderr ?? process.stderr).write(CUT_ANSWER_ASKED_AGAIN);
           }
           if (event.kind === "model.stream.completed") {
             const completedText = contentToText(event.response?.content);
@@ -216,7 +226,9 @@ export async function runChatCommandTurnRuntime(
             }
           }
           if (input.json) {
-            if (input.eventStream === undefined) events.push(modelStreamEventToJson(event));
+            // Raw provider chunks and partial tool-call arguments repeat what the record already carries
+            // (text deltas, completed calls), and made a long turn's one line megabytes long.
+            if (input.eventStream === undefined && event.kind !== "model.stream.raw" && event.kind !== "model.stream.tool_call_delta") events.push(modelStreamEventToJson(event));
             if (event.kind === "model.stream.delta" && event.content !== undefined) {
               streamed += contentToText(event.content);
             }
@@ -254,6 +266,9 @@ export async function runChatCommandTurnRuntime(
             modelActivityActive = false;
             input.activity.stop();
             writeOut(input.io, renderToolResultCard(result, { verbose: input.verboseTools }));
+            // Only a person's chat says it on screen; a script's output stays as it was, and the model is told either way.
+            const replaced = isInteractiveChatIo(input.io) && input.io.oneShot !== true ? replacedChangeNotice(result.content, "line") : undefined;
+            if (replaced !== undefined) writeOut(input.io, `  ${replaced}\n`);
             input.activity.set({
               phase: "composing",
               toolCount: toolCalls.length,
@@ -265,17 +280,19 @@ export async function runChatCommandTurnRuntime(
       runError = error;
     } finally {
       // Each retry is a fresh runtime run; keep the logical stream, not the old detail subscription.
-      activeAttempt = false;
+      activeAttempt = false; resends.stop();
       input.eventStream?.close();
     }
+    if (output === undefined) streamed = answer.restore(streamed);
 
     if (input.controller.signal.aborted) {
+      if (resends.waiting() && input.eventStream === undefined && streamed.length === 0 && toolCalls.length === 0) clearAttemptRecord();
       break;
     }
     const transientFailure = runError !== undefined && isTransientChatError(runError);
     const retryWindowFailure = runError !== undefined && isTransientChatErrorForRetryWindow(runError);
     const traceFreeFailure = streamed.length === 0 && completedContent.length === 0 && toolCalls.length === 0;
-    const withinNormalBudget = transientFailure && attempt <= input.maxRetries;
+    const withinNormalBudget = transientFailure && traceFreeFailure && attempt <= input.maxRetries;
     const withinRetryWindow = retryWindowFailure
       && traceFreeFailure
       && retryWindowMs > 0
@@ -326,7 +343,7 @@ export async function runChatCommandTurnRuntime(
       });
       continue;
     }
-    break;
+    attempt += runError === undefined ? resends.inTurn() : resends.ofRequest(); break;
   }
 
   return {
@@ -346,3 +363,61 @@ import { maskCaughtErrorText } from "../environment-variable-name.js";
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutForDisplay } from "../display-cut.js";
+/**
+ * Shows the resends the retry wrapper makes inside one run, as the turn loop shows its own, and counts them: a turn that
+ * worked tells how often it had to send again in all, a failed one how often its last request was sent.
+ */
+function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number) {
+  let ofRequest = 0;
+  let inTurn = 0;
+  let waiting = false;
+  const stop = input.resends?.listen({
+    waiting(retry, error) {
+      waiting = true;
+      ofRequest = retry;
+      input.activity.stop();
+      const detail = cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 60);
+      if (!input.json) writeOut(input.io, `\n  ↻ transient error (${detail}); retrying ${retry}/${input.maxRetries}…\n  `);
+      input.activity.set({ phase: "retrying", attempt: attempt + retry, detail });
+    },
+    resumed(retry) {
+      waiting = false;
+      inTurn += 1;
+      input.eventStream?.retried(attempt + retry);
+      input.activity.set({ phase: "waiting", attempt: attempt + retry });
+    },
+  });
+  return {
+    newRequest: () => { ofRequest = 0; },
+    ofRequest: () => ofRequest,
+    inTurn: () => inTurn,
+    /** True while a request waits to be sent again. */
+    waiting: () => waiting,
+    stop: () => stop?.(),
+  };
+}
+/**
+ * An answer that broke off and is asked for again: its text, tool calls and events leave the turn, because the new
+ * answer takes their place. When no new answer comes, the longest part is the turn's text again.
+ */
+function trackCutAnswer(events: JsonObject[], toolCalls: ChatToolCallRecord[]) {
+  let from = { text: 0, events: 0, toolCalls: 0 };
+  let withdrawn: WithdrawnCutAnswer | undefined;
+  return {
+    begin(streamed: string): void {
+      from = { text: streamed.length, events: events.length, toolCalls: toolCalls.length };
+      withdrawn = undefined;
+    },
+    withdraw(streamed: string): string {
+      const text = streamed.slice(from.text);
+      if (text.trim().length > (withdrawn?.text.trim().length ?? 0)) withdrawn = { from: from.text, text };
+      events.length = from.events;
+      toolCalls.length = from.toolCalls;
+      return streamed.slice(0, from.text);
+    },
+    restore: (streamed: string): string => restoreCutAnswer(streamed, withdrawn) ?? streamed,
+  };
+}
+const CUT_ANSWER_ASKED_AGAIN = "omega chat: the answer was cut off and is asked for again; the new answer replaces the part already printed.\n";
+import { isCutAnswerWithdrawn, type TurnResends } from "../chat/chat-model-retry.js";
+import { restoreCutAnswer, type WithdrawnCutAnswer } from "../chat/cut-answer.js";

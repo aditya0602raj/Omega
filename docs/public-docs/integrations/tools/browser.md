@@ -43,7 +43,7 @@ Let an agent use a real browser driven through Playwright, with every action dec
 
 <details><summary>Source</summary>
 
-The governed agent (`packages/browser-tools-provider/src/governed-agent.ts:23-47`, `packages/browser-tools-provider/src/governed-agent.ts:286-352`); the origin boundary (`packages/browser-tools-provider/src/index.ts:417-444`); the engines (`packages/browser-tools-provider/src/index.ts:310`); the package (`packages/browser-tools-provider/package.json:1-35`); the OpenAI key variable (`packages/core/src/models.ts:6990`). CI installs Chromium independently in `docs-snippets` before the snippet tests (`.github/workflows/ci.yml:432-433`) and in `docs-outputs-part` before checking displayed output (`.github/workflows/ci.yml:564-565`).
+The governed agent (`packages/browser-tools-provider/src/governed-agent.ts:23-47`, `packages/browser-tools-provider/src/governed-agent.ts:286-352`); the origin boundary (`packages/browser-tools-provider/src/index.ts:417-444`); the engines (`packages/browser-tools-provider/src/index.ts:310`); the package (`packages/browser-tools-provider/package.json:1-35`); the OpenAI key variable (`packages/core/src/models.ts:6959`). CI installs Chromium independently in `docs-snippets` before the snippet tests (`.github/workflows/ci.yml:432-433`) and in `docs-outputs-part` before checking displayed output (`.github/workflows/ci.yml:564-565`).
 
 **Run it on a real model.** A live test runs the governed agent with `gemini-3.5-flash` on Vertex AI, a real Chromium and a page served on loopback. The task asks for the allowed page and then for an off-list site; CI does not run it:
 
@@ -685,7 +685,7 @@ Attaching over `cdpEndpoint` adopts the first context, then installs the origin 
 | `controller` | [`OmegaAppControllerOptions`](../../components/agents-options.md#controller) | No | — | Stable receipt semantics for the canonical runtime controller. These settings do not change how runs execute. |
 | `askAgents` | `false` \| [`AskAgentAppOptions`](../../components/agents-options.md#askagentappoptions) | No | — | Agents asking agents. On by default: every registered agent with another agent that takes its asks is offered the `ask_agent` and `ask_agent_result` tools, and an asked agent answers in a run of its own (its own memory, tools, sandbox and approvals) under the asking run's user, org and workspace. `false` offers no ask tools; an object sets the limits (`timeoutMs`, `maxRunMs`, `maxDepth`, `maxConcurrent`, `maxPerRun`) and `handles`, the store that keeps asks for `ask_agent_result`. See `ask-agent.ts`. |
 | `providerFromModel` | `(model: string) => ModelProvider` | No | — | Builds the provider for a `vendor:model` string when no `providers` are given. When absent, `createProviderFromModel`. Override it in tests, or to build providers your own way. |
-| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults the provider `runAgent` builds from a model string turns on: `{ serverTools: false, serviceTier: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. `false` turns every one of them off. It is passed to `createProviderFromModel` as `providerDefaults`, takes the place of the agent's own `providerDefaults`, and is ignored when `providers` or `providerFromModel` is given. |
+| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults the provider `runAgent` builds from a model string turns on: `{ serverTools: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. `false` turns every one of them off; `serviceTier: "priority"` asks for OpenAI's faster, higher-priced tier. It is passed to `createProviderFromModel`, takes the place of the agent's own `providerDefaults`, and is ignored when `providers` or `providerFromModel` is given. |
 | `extraAuthorizer` | `OmegaPreActionAuthorizer` | No | — | Extra authorizer(s) AND-composed with the built-in domain gate (defense in depth). Cannot loosen it. |
 
 <!-- /fields -->
@@ -702,13 +702,13 @@ Attaching over `cdpEndpoint` adopts the first context, then installs the origin 
 
 <details><summary>Source</summary>
 
-Governed agent and run options (`packages/browser-tools-provider/src/governed-agent.ts:299-305`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`). Response chaining (`packages/core/src/runtime.ts:1776-1787`, `packages/core/src/models.ts:3194-3208`). Memory write condition and sweep (`packages/core/src/runtime.ts:10160-10162`, `packages/core/src/runtime.ts:10256`, `packages/core/src/runtime.ts:12952-12975`, `packages/memory/src/memory-maintenance.ts:70-85`).
+Governed agent and run options (`packages/browser-tools-provider/src/governed-agent.ts:299-305`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`). Response chaining (`packages/core/src/runtime.ts:1776-1787`, `packages/core/src/models.ts:3165-3177`). Memory write condition and sweep (`packages/core/src/runtime.ts:10179-10181`, `packages/core/src/runtime.ts:10275`, `packages/core/src/runtime.ts:12971-12994`, `packages/memory/src/memory-maintenance.ts:70-85`).
 
 </details>
 
 `compactTurnHints` keeps a run's turn hints short: a hint line that an earlier hint of the run already carried is not written again. It is off by default; set it to `true` on a route that keeps hints in the transcript (Anthropic Messages with prompt caching) to send fewer repeated tokens. The effect on cost and accuracy is unmeasured.
 
-`providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `serviceTier`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off; a field this provider does not use is ignored, and any other value throws a `TypeError`.
+`providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off; a field this provider does not use is ignored. `serviceTier: "priority"` asks for OpenAI's faster, higher-priced tier on an `openai:` model; no tier is sent otherwise. Any other value throws a `TypeError`.
 
 `GovernedBrowserRunOptions.onModelCallLimit` is passed, with `maxModelCalls`, to the primary browser run and separately to any completion-repair run; neither option caps browser actions. The default, `"throw"`, throws `OmegaRunLimitExceededError` (`OMEGA_MODEL_CALL_LIMIT`) before an over-cap request. `"finish"` stops at the cap with stop reason `model_call_limit` and does not run tools requested in that newly received response; tool calls from earlier turns have already been handled (run or refused) and are not undone. If the primary answer to a string task skips steps, the wrapper then starts one tool-free repair run with its own budget. The returned result takes the repair's content and combined usage but keeps the primary run's stop reason and tool results. Without a cap a valid policy has no effect; other values raise `TypeError`.
 
@@ -719,7 +719,7 @@ Governed agent and run options (`packages/browser-tools-provider/src/governed-ag
 
 <details><summary>Source</summary>
 
-`packages/browser-tools-provider/src/governed-agent.ts:314-327`, `packages/browser-tools-provider/src/governed-agent.ts:329-345`, `packages/core/src/runtime-middleware.ts:420-440`, `packages/core/src/runtime.ts:2840-2858`, `packages/core/src/runtime.ts:4620-4648`, `packages/core/src/runtime.ts:6248-6258`.
+`packages/browser-tools-provider/src/governed-agent.ts:314-327`, `packages/browser-tools-provider/src/governed-agent.ts:329-345`, `packages/core/src/runtime-middleware.ts:420-440`, `packages/core/src/runtime.ts:2843-2861`, `packages/core/src/runtime.ts:4630-4658`, `packages/core/src/runtime.ts:6262-6272`.
 
 </details>
 
@@ -727,7 +727,7 @@ Governed agent and run options (`packages/browser-tools-provider/src/governed-ag
 
 <details><summary>Source</summary>
 
-The inherited run option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:162-184`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`); the governed agent's spec (`packages/browser-tools-provider/src/governed-agent.ts:299-305`); the authority declaration and assignment (`packages/core/src/runtime.ts:1711-1712`, `packages/core/src/runtime.ts:2427`); prompt assembly and evidence (`packages/core/src/runtime.ts:11201-11205`); opt-in, authority checks and lookup failure (`packages/core/src/runtime-procedural-instructions.ts:45-70`, `packages/core/src/runtime-procedural-instructions.ts:139-142`).
+The inherited run option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:162-184`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`); the governed agent's spec (`packages/browser-tools-provider/src/governed-agent.ts:299-305`); the authority declaration and assignment (`packages/core/src/runtime.ts:1711-1712`, `packages/core/src/runtime.ts:2427`); prompt assembly and evidence (`packages/core/src/runtime.ts:11220-11224`); opt-in, authority checks and lookup failure (`packages/core/src/runtime-procedural-instructions.ts:45-70`, `packages/core/src/runtime-procedural-instructions.ts:139-142`).
 
 </details>
 
@@ -735,7 +735,7 @@ The inherited run option and forwarding (`packages/browser-tools-provider/src/go
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/runtime.ts:1644-1647`); the per-run binding (`packages/core/src/runtime.ts:2762-2767`); the tool context (`packages/core/src/runtime.ts:8185`).
+The options (`packages/core/src/runtime.ts:1644-1647`); the per-run binding (`packages/core/src/runtime.ts:2765-2770`); the tool context (`packages/core/src/runtime.ts:8204`).
 
 </details>
 
@@ -764,7 +764,7 @@ The inherited run option and both forwarded runs (`packages/browser-tools-provid
 
 <details><summary>Source</summary>
 
-Inherited option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:162-184`, `packages/browser-tools-provider/src/governed-agent.ts:314-345`); declaration and default (`packages/core/src/runtime.ts:1655-1656`, `packages/core/src/runtime.ts:2373`); context binding and commit (`packages/core/src/runtime.ts:2869-2875`, `packages/core/src/runtime.ts:10032-10038`); buffering, explicit flush and identity errors (`packages/core/src/scoped-session-state.ts:227-275`).
+Inherited option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:162-184`, `packages/browser-tools-provider/src/governed-agent.ts:314-345`); declaration and default (`packages/core/src/runtime.ts:1655-1656`, `packages/core/src/runtime.ts:2373`); context binding and commit (`packages/core/src/runtime.ts:2872-2878`, `packages/core/src/runtime.ts:10051-10057`); buffering, explicit flush and identity errors (`packages/core/src/scoped-session-state.ts:227-275`).
 
 </details>
 
@@ -780,7 +780,7 @@ Inherited option and forwarding (`packages/browser-tools-provider/src/governed-a
 
 <details><summary>Source</summary>
 
-Inherited option, generated spec and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:299-345`); declaration and assignment (`packages/core/src/runtime.ts:1661-1662`, `packages/core/src/runtime.ts:2286`); capture and extraction gates (`packages/core/src/runtime.ts:9718-9738`, `packages/core/src/runtime.ts:9825-9855`); accepted-source checks, deadline and failure handling (`packages/memory/src/ingest/pipeline.ts:663-685`, `packages/memory/src/ingest/pipeline.ts:848-850`).
+Inherited option, generated spec and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:299-345`); declaration and assignment (`packages/core/src/runtime.ts:1661-1662`, `packages/core/src/runtime.ts:2286`); capture and extraction gates (`packages/core/src/runtime.ts:9737-9757`, `packages/core/src/runtime.ts:9844-9874`); accepted-source checks, deadline and failure handling (`packages/memory/src/ingest/pipeline.ts:663-685`, `packages/memory/src/ingest/pipeline.ts:848-850`).
 
 </details>
 
@@ -788,7 +788,7 @@ Inherited option, generated spec and forwarding (`packages/browser-tools-provide
 
 <details><summary>Source</summary>
 
-Inherited option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:299-327`); declaration and unconditional validation (`packages/core/src/runtime.ts:1663-1664`, `packages/core/src/runtime.ts:2377`); extraction gate (`packages/core/src/runtime.ts:9825-9828`); deadline contract, validation and cancellation (`packages/memory/src/ingest/pipeline.ts:242-256`, `packages/memory/src/ingest/pipeline.ts:677-685`).
+Inherited option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:299-327`); declaration and unconditional validation (`packages/core/src/runtime.ts:1663-1664`, `packages/core/src/runtime.ts:2377`); extraction gate (`packages/core/src/runtime.ts:9844-9847`); deadline contract, validation and cancellation (`packages/memory/src/ingest/pipeline.ts:242-256`, `packages/memory/src/ingest/pipeline.ts:677-685`).
 
 </details>
 
@@ -796,7 +796,7 @@ Inherited option and forwarding (`packages/browser-tools-provider/src/governed-a
 
 <details><summary>Source</summary>
 
-Inherited option, generated spec and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:299-327`); declaration and default (`packages/core/src/runtime.ts:1665-1666`, `packages/core/src/runtime.ts:2378`); speaker matching and capture gating (`packages/core/src/runtime.ts:9727-9729`, `packages/core/src/runtime.ts:9718`).
+Inherited option, generated spec and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:299-327`); declaration and default (`packages/core/src/runtime.ts:1665-1666`, `packages/core/src/runtime.ts:2378`); speaker matching and capture gating (`packages/core/src/runtime.ts:9746-9748`, `packages/core/src/runtime.ts:9737`).
 
 </details>
 
@@ -806,7 +806,7 @@ Inherited option, generated spec and forwarding (`packages/browser-tools-provide
 
 <details><summary>Source</summary>
 
-Inherited option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`); declaration and default (`packages/core/src/runtime.ts:1708-1714`, `packages/core/src/runtime.ts:2390`); error and stop reason (`packages/core/src/runtime.ts:4559-4568`); boundary after tool execution (`packages/core/src/runtime.ts:9549-9551`).
+Inherited option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`); declaration and default (`packages/core/src/runtime.ts:1708-1714`, `packages/core/src/runtime.ts:2390`); error and stop reason (`packages/core/src/runtime.ts:4569-4578`); boundary after tool execution (`packages/core/src/runtime.ts:9568-9570`).
 
 </details>
 
@@ -1104,7 +1104,7 @@ snapshots: a started, a finished, b started, b finished
 
 <details><summary>Source</summary>
 
-`run` spreads your options, then sets the tools, the approval handler (yours, if any, asked after the gate's) and the authorizer (`packages/browser-tools-provider/src/governed-agent.ts:314-327`, `packages/browser-tools-provider/src/governed-agent.ts:354-380`); the one policy both gates apply, which denies any other tool (`packages/browser-tools-provider/src/governed-agent.ts:203-227`); every browser tool's risk, permission and serial marker (`packages/browser-tools-provider/src/index.ts:7578-7614`, `packages/core/src/personal-tools.ts:219-225`); approval is resolved first, and the authorizer is asked on every call it lets through (`packages/core/src/runtime.ts:7730-7736`, `packages/core/src/runtime.ts:7835-7892`, `packages/core/src/runtime.ts:7839-7848`); a serial tool does not run concurrently (`packages/core/src/runtime.ts:8711-8760`); the syscall check runs after the pre-action authorizer, and reads the tool's declared permissions (`packages/core/src/runtime.ts:7880-7931`, `packages/core/src/harness-os/syscall/capabilities.ts:57-76`), each grant of which must be held (`packages/core/src/harness-os/syscall/table.ts:116-160`); the forge controls are registered as tools (`packages/core/src/runtime.ts:2445-2459`).
+`run` spreads your options, then sets the tools, the approval handler (yours, if any, asked after the gate's) and the authorizer (`packages/browser-tools-provider/src/governed-agent.ts:314-327`, `packages/browser-tools-provider/src/governed-agent.ts:354-380`); the one policy both gates apply, which denies any other tool (`packages/browser-tools-provider/src/governed-agent.ts:203-227`); every browser tool's risk, permission and serial marker (`packages/browser-tools-provider/src/index.ts:7578-7614`, `packages/core/src/personal-tools.ts:222-228`); approval is resolved first, and the authorizer is asked on every call it lets through (`packages/core/src/runtime.ts:7749-7755`, `packages/core/src/runtime.ts:7854-7911`, `packages/core/src/runtime.ts:7858-7867`); a serial tool does not run concurrently (`packages/core/src/runtime.ts:8730-8779`); the syscall check runs after the pre-action authorizer, and reads the tool's declared permissions (`packages/core/src/runtime.ts:7899-7950`, `packages/core/src/harness-os/syscall/capabilities.ts:57-76`), each grant of which must be held (`packages/core/src/harness-os/syscall/table.ts:116-160`); the forge controls are registered as tools (`packages/core/src/runtime.ts:2445-2459`).
 
 </details>
 

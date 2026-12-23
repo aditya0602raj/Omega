@@ -9082,9 +9082,11 @@ describe("live TUI controller (real runtime turn)", () => {
     await controller.start(c.handlers);
     controller.submit("research the published population figures for the three largest cities and compare them");
 
+    // "Overloaded" may pass, so each of the member's calls is sent again six times, as in line mode
+    // (SOCIETY_MODEL_RETRIES), and the screen says that it waits. That takes about a minute here.
     await vi.waitFor(() => {
       expect(settledTurnCount(c.status)).toBe(1);
-    }, { timeout: 15_000 });
+    }, { timeout: 150_000 });
 
     // The elastic lane engaged (its prompts hit the provider) and its collapse is on the record…
     expect(provider.seen.join(" ")).toContain("tool-capable member of an elastic society");
@@ -9097,7 +9099,7 @@ describe("live TUI controller (real runtime turn)", () => {
     const finalAssistant = c.messages.filter((message) => message.role === "assistant").at(-1)?.text;
     expect(finalAssistant).toBe("FINAL ANSWER: direct lane recovered");
     expect(finalAssistant ?? "").not.toContain("stopped before producing an answer");
-  }, 30000);
+  }, 180_000);
 
   it("hydrates a required strict pass from registered tools omitted by the lazy base agent", () => {
     expect(dispatchToolNamesForPass({
@@ -9962,7 +9964,7 @@ describe("live TUI controller (real runtime turn)", () => {
     const c = collector();
     const controller = createLiveTuiController({
       io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot },
-      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "0"],
+      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "1"],
       workspaceRoot,
     });
     c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
@@ -9987,7 +9989,7 @@ describe("live TUI controller (real runtime turn)", () => {
     const c = collector();
     const controller = createLiveTuiController({
       io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot },
-      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "0"],
+      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "1"],
       workspaceRoot,
     });
     c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
@@ -10806,7 +10808,7 @@ describe("live TUI controller (real runtime turn)", () => {
     const c = collector();
     const controller = createLiveTuiController({
       io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot },
-      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "0"],
+      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "1"],
       workspaceRoot,
     });
     c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };

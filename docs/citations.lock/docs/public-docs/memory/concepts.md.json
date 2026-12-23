@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/concepts.md": {
-      "packages/core/src/runtime.ts:9708-9765": [{ "text": "messages.push(...freshStartReseedMessages(messages, review.freshStartMessages));", "sha": "5042db1c7580" }],
-      "packages/core/src/runtime.ts:9769-9784": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"context.escalated\", {", "sha": "25f1fe5811d1" }],
+      "packages/core/src/runtime.ts:9727-9784": [{ "text": "messages.push(...freshStartReseedMessages(messages, review.freshStartMessages));", "sha": "5042db1c7580" }],
+      "packages/core/src/runtime.ts:9788-9803": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"context.escalated\", {", "sha": "25f1fe5811d1" }],
       "packages/memory/src/embedding.ts:277-279": [{ "text": "", "sha": "7807d5f115f2" }],
       "packages/memory/src/embedding.ts:71": [{ "text": "export interface MemoryEmbedder {", "sha": "4358783acd41" }],
       "packages/memory/src/eval/report.ts:101-145": [{ "text": "/** Construct a report, or throw. The throw is the feature. */", "sha": "03bd2679d240" }],
@@ -49,7 +49,7 @@
       "packages/memory/src/stores/memory.ts:15039-15047": [{ "text": "const score =", "sha": "631e24a607e6" }],
       "packages/memory/src/stores/memory.ts:15174-15181": [{ "text": "function memoryRecordEntities(record: MemoryRecord): string[] {", "sha": "4f98e75eaf16" }],
       "packages/memory/src/stores/memory.ts:266": [{ "text": "* The four operations every memory store implements. Stores with blocks, links and an operation log", "sha": "904717aa45cc" }],
-      "packages/memory/src/stores/memory.ts:3387-3423": [{ "text": "async put(", "sha": "3f82cba669fa" }],
+      "packages/memory/src/stores/memory.ts:3387-3423": [{ "text": "async put(", "sha": "d4617eb8d53c" }],
       "packages/memory/src/stores/memory.ts:3516-3566": [{ "text": "this.gistEmbeddingIndex.delete(saved.id);", "sha": "9fb872fb59b8" }],
       "packages/memory/src/stores/memory.ts:3533-3565": [{ "text": "private async searchUnlogged(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "04435e40c4a8" }],
       "packages/memory/src/stores/memory.ts:532": [{ "text": "...(embedder.id !== undefined ? { embedderId: embedder.id } : {})", "sha": "b79c55b4c7f6" }],

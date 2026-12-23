@@ -14,7 +14,7 @@ import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor, isCodexBackend
 import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { isCodexSupportedModel } from "../connect/codex-models.js";
 import { catalogModelIdsForVendor } from "../connect/models-dev.js";
-import { isUnusedClaudeToken, type ConnectVendor } from "../connect/store.js";
+import { isUnusedClaudeToken, type ConnectCredential, type ConnectVendor } from "../connect/store.js";
 import { profileConnectStore } from "./profiles.js";
 import {
   chatProviderBackendId,
@@ -33,6 +33,7 @@ import {
 } from "./vertex-backend.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import type { ChatConfig } from "./config.js";
+import { savedOldDefaultNotice } from "./default-model-notice.js";
 import type { ChatCommandIo } from "./types.js";
 import { hasFlag, valueAfter } from "./utils.js";
 
@@ -40,7 +41,11 @@ export type ChatBackendResolution =
   | {
       readonly ok: true;
       readonly provider: ModelProvider;
-      readonly model?: string; /** The backend chosen when none was named and the provider carries no route that names it. */ readonly impliedBackend?: string;
+      readonly model?: string;
+      /** The backend chosen when none was named and the provider carries no route that names it. */
+      readonly impliedBackend?: string;
+      /** Real vendor or gateway identifier whose credentials back this resolved provider (e.g. `"gateway"`, `"mistral"`). */
+      readonly resolvedCredentialVendor?: string;
       /** Set when NO backend was requested anywhere (flag/config) and chat fell back to the offline echo provider. */
       readonly keylessFallback?: true;
     }
@@ -90,8 +95,8 @@ export const KEYLESS_FALLBACK_SCRIPT_NOTICE =
   "No model is connected, so this non-interactive run was not sent. Connect one with `omega login <vendor> --api-key`, then run `omega chat --backend <vendor>`.";
 
 /** The refusal for `--model <id>` when no backend is named or configured, so the model has nowhere to run. */
-export function formatModelWithoutBackendMessage(model: string): string {
-  return (
+export function formatModelWithoutBackendMessage(model: string): string { const bedrock = bedrockModelNamed(model);
+  return bedrock !== undefined ? `--model ${model} names no backend, and none is configured. Pass --backend bedrock --model ${bedrock}.` : (
     `--model ${model} names no backend, and none is configured. ` +
     `Pass --model <vendor>:${model} (for example --model openai:gpt-4o-mini), or --backend <vendor> --model ${model}.`
   );
@@ -239,7 +244,7 @@ function tryCreateOneKeyGatewayProvider(
 export async function resolveChatBackend(
   io: ChatCommandIo,
   args: readonly string[],
-  options?: { readonly config?: ChatConfig; readonly keylessScriptRefusal?: boolean },
+  options?: { readonly config?: ChatConfig; readonly keylessScriptRefusal?: boolean; /** The chat itself asks. */ readonly chatTurns?: boolean; /** Where one-line notices go in an interactive chat (default: stderr). */ readonly onNotice?: (line: string) => void },
 ): Promise<ChatBackendResolution> {
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
@@ -264,7 +269,7 @@ export async function resolveChatBackend(
         ...stallOptions, ...modelRetryOption(resolveExplicitMaxRetries(args), env),
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
       });
-      return { ok: true, provider, model: modelId, impliedBackend: "gateway" };
+      return { ok: true, provider, model: modelId, impliedBackend: "gateway", resolvedCredentialVendor: "gateway" };
     }
   }
 
@@ -284,7 +289,7 @@ export async function resolveChatBackend(
       const model = resolveGatewayModelId(effectiveEnv, requestedModel);
       const maxRetries = resolveExplicitMaxRetries(args);
       const gatewayContextWindow = options?.config?.gateway?.contextWindow;
-      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), model };
+      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), model, resolvedCredentialVendor: "gateway" };
     }
   }
 
@@ -302,6 +307,13 @@ export async function resolveChatBackend(
 
   const vendor = chatProviderVendor(backend);
   if (vendor !== undefined) {
+    const noticeSavedOldDefault = (used: string, authMode?: ConnectCredential["authMode"]): void => {
+      const notice = savedOldDefaultNotice({
+        config: options?.config, vendor, requested: requestedModel, used, standard: defaultModelForVendor(vendor, authMode),
+        interactive: options?.onNotice !== undefined, env: io.env ?? process.env
+      });
+      if (notice !== undefined) (options?.onNotice ?? writeStderrNotice)(notice);
+    };
     // W3-14 — resolve the model credential from the ACTIVE profile's isolated store. For the default
     // profile this is the base connect store (unchanged); for a named tenant it is that tenant's own
     // `connect.json`, so one profile's run can never pick up another profile's key.
@@ -354,11 +366,13 @@ export async function resolveChatBackend(
       );
       const oneKeyProvider = tryCreateOneKeyGatewayProvider(`${vendor}:${effectiveModel}`, env, io.fetch, { ...stallOptions, ...modelRetryOption(resolveExplicitMaxRetries(args), env) });
       if (oneKeyProvider !== undefined) {
-        return { ok: true, provider: oneKeyProvider, model: effectiveModel };
+        noticeSavedOldDefault(effectiveModel);
+        return { ok: true, provider: oneKeyProvider, model: effectiveModel, resolvedCredentialVendor: vendor };
       }
       return { ok: false, message: resolution.reason };
     }
-    return { ok: true, provider: resolution.provider, model: resolution.model };
+    noticeSavedOldDefault(resolution.model, resolution.authMode);
+    return { ok: true, provider: resolution.provider, model: resolution.model, resolvedCredentialVendor: vendor };
   }
 
   // THE HOUSE MODEL IS THE DEFAULT WHEN ITS CREDENTIAL IS SITTING RIGHT THERE.
@@ -388,7 +402,7 @@ export async function resolveChatBackend(
     // the start: the operator gets the normal remediation for whatever they actually configured.
     if (resolution.ok) {
       writeStderrNotice(vertexHouseDefaultNotice(io.env ?? process.env, resolution.model));
-      return { ok: true, provider: resolution.provider, model: resolution.model, impliedBackend: "vertex" };
+      return { ok: true, provider: resolution.provider, model: resolution.model, impliedBackend: "vertex", resolvedCredentialVendor: "vertex" };
     }
   }
 
@@ -436,7 +450,8 @@ export async function resolveChatBackend(
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {})
       }),
-      model
+      model,
+      resolvedCredentialVendor: "gateway"
     }; // priced at what the gateway billed, not by name
   }
   if (backendId === "vertex") {
@@ -478,7 +493,7 @@ export async function resolveChatBackend(
             ...stallOptions,
           });
           if (autoResolution.ok) {
-            return { ok: true, provider: autoResolution.provider, model: autoResolution.model };
+            return { ok: true, provider: autoResolution.provider, model: autoResolution.model, resolvedCredentialVendor: autoVendor };
           }
           return {
             ok: false,
@@ -517,17 +532,17 @@ export async function resolveChatBackend(
     ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), ...stallOptions,
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
   });
-  if (custom.ok) return { ok: true, provider: custom.provider, model: custom.model };
-  // Bedrock is @omega/core's own route, built as `omega run` builds it; a custom provider named bedrock wins above.
+  if (custom.ok) return { ok: true, provider: custom.provider, model: custom.model, resolvedCredentialVendor: backendId };
+  // Bedrock is @omega/core's own route (chat/bedrock-backend.ts); a custom provider named bedrock wins above.
   // No `model`: the provider registers as `bedrock:<id>`, so a caller that names the agent's model takes `provider.id`.
-  // An entry of that name in models.json that is not in use never takes the route out of service; one line says so.
-  const unusedEntry = backendId === "bedrock" && overlayBackendUnavailable(backendId, io.env ?? process.env) === custom.reason;
-  if (backendId === "bedrock" && (unusedEntry || custom.reason.startsWith("unknown custom provider:"))) {
-    if (unusedEntry) (io.stderr ?? process.stderr).write(`omega: ${custom.reason}. Using the built-in bedrock instead.\n`);
-    if (!requestedModel) return { ok: false, message: "--backend bedrock needs a model: pass --model <id>, such as amazon.nova-lite-v1:0." };
-    const maxRetries = resolveExplicitMaxRetries(args);
-    const core = coreRouteProvider(backendId, requestedModel, io.env ?? process.env, { ...stallOptions, maxRetries, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
-    return "provider" in core ? { ok: true, provider: core.provider } : { ok: false, message: core.reason };
+  const bedrock = builtInBedrock({
+    backend: backendId, refusal: custom.reason, model: requestedModel, env: io.env ?? process.env,
+    maxRetries: resolveExplicitMaxRetries(args), chatTurns: options?.chatTurns === true,
+    ...stallOptions, fetch: io.fetch,
+    warn: (line) => (io.stderr ?? process.stderr).write(line),
+  });
+  if (bedrock !== undefined) {
+    return "provider" in bedrock ? { ok: true, provider: bedrock.provider } : { ok: false, message: bedrock.reason };
   }
   return { ok: false, message: custom.reason };
 }
@@ -600,7 +615,9 @@ async function resolveCanonicalModelSelection(
       return {
         ok: true,
         provider: oneKeyProvider,
-        model: parsed.ref.modelId, impliedBackend: parsed.ref.providerId
+        model: parsed.ref.modelId,
+        impliedBackend: parsed.ref.providerId,
+        resolvedCredentialVendor: parsed.ref.providerId
       };
     }
     return { ok: false, message: `${resolution.code}: ${resolution.message}` };
@@ -609,6 +626,7 @@ async function resolveCanonicalModelSelection(
     ok: true,
     provider: resolution.provider,
     model: resolution.route.ref.modelId,
+    resolvedCredentialVendor: parsed.ref.providerId,
   };
 }
 
@@ -668,5 +686,4 @@ export function isKeylessFallbackRefusal(message: string): boolean {
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
 import { modelRetryOption, resolveExplicitMaxRetries, type ModelRetryOption } from "./retry-policy.js";
-import { coreRouteProvider } from "../run-spec-file.js";
-import { overlayBackendUnavailable } from "../connect/model-registry-providers.js";
+import { bedrockModelNamed, builtInBedrock } from "./bedrock-backend.js";

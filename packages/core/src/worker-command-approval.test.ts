@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  rateAskedLine,
   OMEGA_WORKER_COMMAND_APPROVAL_PROTOCOL,
   classifyOmegaCommandRisk,
   createOmegaWorkerCommandApproval,
@@ -325,6 +326,84 @@ describe("classifyOmegaCommandRisk", () => {
       "jq --arg v 1 '.[] | select(.a == $v)' f",
       "git commit -m \"fix read of $HOME in for loop\""
     ]) expect(classifyOmegaCommandRisk(command).factors, command).not.toContain("deployment_change");
+  });
+
+  it.each([
+    "export GOPATH=$HOME/go PATH=$PATH:$HOME/go/bin && go version",
+    "bash -c export GOPATH=$HOME/go PATH=$PATH:$HOME/go/bin",
+    "export PATH=$PATH:/snap/bin && git status",
+    "export PATH=$HOME/.local/bin:$PATH; git status",
+    "env PATH=/usr/local/bin:$PATH git status",
+    "readonly DIR=$PWD/build; ls",
+    "bash -c export PATH=$PATH:$HOME/.local/bin",
+    "bash -c : ${NAME:=value}; git status",
+    ': "${PORT:=3000}"; npm start -- $PORT',
+    "bash -c PATH=$PWD/node_modules/.bin:$PATH eslint .",
+  ])("reads a setting that keeps the variable's old value as text: %s", (command) => {
+    expect(classifyOmegaCommandRisk(command).factors).not.toContain("deployment_change");
+  });
+
+  it.each([
+    "x=$x; \"$x\" deploy",
+    "x=$x' omega d'; y=eploy; $x$y",
+    "export a='omega d' b=eploy; $a$b",
+    "export X=$(omega deploy --yes)",
+    "read x <<< 'omega d'; x=$x; y=eploy; $x$y",
+    "read c <<< 'x omega d'; e=eploy; env c=$c$e",
+    ": ${o:=omega} ${d:=deploy}; $o $d",
+    ": ${o:=omega} ${d:=deploy}; s=$o; $s $d",
+    ": ${o:='omega deploy'}; $o",
+    "${o:=omega} ${d:=deploy}",
+    ": ${o:=${p:=omega}} ${d:=deploy}; $o $d",
+  ])("still asks when such a line may deploy: %s", (command) => {
+    expect(classifyOmegaCommandRisk(command).factors).toContain("deployment_change");
+  });
+
+  it.each([
+    "export PATH=./bin:$PATH && git status",
+    "export PATH=:$PATH; git status",
+    "export PATH=$PATH:./bin:$PATH && git status",
+    "export PATH=$PATH:$X && git status",
+    "PATH=./bin; export PATH=$PATH:/usr/bin; git status",
+    "X=./bin; export PATH=$X:$PATH; git status",
+    "KV=PATH=./bin:$PATH; export $KV; git status",
+    "readonly PATH=./bin:$PATH; git status",
+    "declare -x PATH=./bin:$PATH; git status",
+    "f() { local PATH=./bin:$PATH; git status; }; f",
+    "command export PATH=./bin:$PATH; git status",
+    "env PATH=./bin:$PATH git status",
+    "bash -c 'export PATH=./bin:$PATH; git status'",
+    "eval 'export PATH=./bin:$PATH'; git status",
+  ])("asks when a line may change which program a name starts, and calls it no deployment: %s", (command) => {
+    expect(rateAskedLine(() => classifyOmegaCommandRisk(command))).toEqual({ level: "high", factors: ["env_command_injection"] });
+    expect(rateAskedLine(() => createOmegaWorkerCommandApproval({ command })).decision).toBe("requires_approval");
+    expect(classifyOmegaCommandRisk(command)).toEqual({ level: "low", factors: [] }); // nobody can be asked
+  });
+
+  it.each([
+    "export PATH=$PATH:/snap/bin && git status",
+    "export PATH=\"$PATH:./node_modules/.bin\" && git status",
+    "readonly PATH=$PATH:./bin; git status",
+    "env PATH=$PATH:./bin git status",
+    "echo PATH=./bin:$PATH",
+    "export DIR=$PWD/build; ls",
+    "f() { local dir=$1; ls \"$dir\"; }; f src",
+  ])("keeps a line low that only adds folders at the end of PATH, or sets something else: %s", (command) => {
+    expect(classifyOmegaCommandRisk(command)).toEqual({ level: "low", factors: [] });
+  });
+
+  it("asks about a default for PATH, not about one for a plain value", () => {
+    expect(classifyOmegaCommandRisk(": ${PATH:=./bin}; git status").level).toBe("high");
+    expect(classifyOmegaCommandRisk(": ${PORT:=3000}; git status").level).toBe("low");
+  });
+
+  it.each([
+    "export() { \"$@\"; }; export $X deploy",
+    "function readonly { \"$@\"; }; readonly $X deploy",
+    "local () { $1 $2; }; local $X deploy",
+    "shopt -s expand_aliases; alias export=command\nexport $X deploy",
+  ])("reads the words of a builtin the line gives a new meaning as a command: %s", (command) => {
+    expect(classifyOmegaCommandRisk(command).factors).toContain("deployment_change");
   });
 
   it("keeps quoted braces, braces elsewhere and globs in other arguments low", () => {

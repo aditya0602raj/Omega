@@ -14,6 +14,7 @@ import { ArtifactRefKind } from '@omega/memory';
 import { AwsCredentials } from '@omega/memory/backends';
 import { BarMemAssemblyOptions } from '@omega/memory';
 import { BlockList } from 'node:net';
+import { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { ConsolidationApplyPort } from '@omega/memory/machinery';
 import { ConsolidationApplyReceipt } from '@omega/memory/machinery';
 import { ContextPack } from '@omega/memory/stores';
@@ -22702,7 +22703,7 @@ export function createFirecrawlSearchPort(options: {
 }): WebSearchPort;
 
 // @public
-export function createForbiddenNameTest(entries: readonly string[], ignoreCase?: boolean): (name: string) => boolean;
+export function createForbiddenNameTest(entries: readonly string[], ignoreCase?: boolean, field?: "forbiddenNames" | "readOnlyNames"): (name: string) => boolean;
 
 // @public
 export function createForestRouter(options: ForestRouterOptions): ForestRouter;
@@ -35000,6 +35001,7 @@ export type FileEditOutcome = {
     readonly updated: string;
     readonly applied: readonly AppliedFileEdit[];
     readonly editRanges?: readonly (readonly [number, number, number, number])[];
+    readonly skipped?: readonly number[];
 } | {
     readonly ok: false;
     readonly error: string;
@@ -42072,6 +42074,7 @@ export function inputStep(id?: string, options?: OmegaWorkflowStepOptions): Omeg
 
 // @public (undocumented)
 export interface InstalledOmegaPlugin {
+    readonly addedByScript?: Omit<OmegaPluginUnconfinedAnswer, "allowed" | "answeredAt">;
     // (undocumented)
     readonly enabled: boolean;
     // (undocumented)
@@ -42083,8 +42086,10 @@ export interface InstalledOmegaPlugin {
     // (undocumented)
     readonly manifest: OmegaPluginManifest;
     readonly root: string;
+    readonly sandboxRules?: 1;
     // (undocumented)
     readonly source: OmegaPluginSource;
+    readonly unconfined?: OmegaPluginUnconfinedAnswer;
     // (undocumented)
     readonly version: string;
 }
@@ -46201,6 +46206,7 @@ export class LocalSandbox implements Sandbox {
     listEntries(dirPath: string, options?: SandboxListEntriesOptions): Promise<readonly SandboxDirectoryEntry[]>;
     listEntriesBounded(dirPath: string, options: SandboxBoundedListEntriesOptions): Promise<SandboxBoundedDirectoryListing>;
     listFiles(dirPath: string): Promise<string[]>;
+    protected mayStartUncheckedLine(_starting: boolean): boolean;
     readonly mode: "local";
     moveFile(from: string, to: string, options?: SandboxMoveOptions): Promise<void>;
     protected planShellConfinement(input: SandboxShellConfinementInput): SandboxShellConfinement;
@@ -46210,6 +46216,7 @@ export class LocalSandbox implements Sandbox {
     readonly root: string;
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
     searchProtection(searchPath: string): Promise<SandboxSearchProtection | undefined>;
+    spawn(command: SandboxRunCommand): Promise<ChildProcessWithoutNullStreams>;
     // (undocumented)
     suggestReadPaths(filePath: string): Promise<readonly string[]>;
     writeFile(filePath: string, content: string): Promise<void>;
@@ -46220,12 +46227,14 @@ export class LocalSandbox implements Sandbox {
 export type LocalSandboxPolicy = SandboxPolicy & SandboxAttendancePolicy & {
     readonly antiLeak?: SandboxAntiLeakPolicy;
     readonly egressAllowedPorts?: readonly number[];
+    readonly egressDecisionSink?: (decision: SandboxEgressDecision) => void;
     readonly commandApproval?: OmegaWorkerCommandApprovalPolicy;
     readonly commandApprover?: (approval: OmegaWorkerCommandApproval, context: OmegaWorkerCommandApproverContext) => boolean | Promise<boolean>;
     readonly confineShell?: SandboxShellConfinementMode;
     readonly extraWritablePaths?: readonly string[];
     readonly extraReadOnlyPaths?: readonly string[];
     readonly kernelReadableProtectedPaths?: readonly string[];
+    readonly kernelReadableProtectedIdentities?: Readonly<Record<string, string>>;
     readonly confinedDeletePrograms?: readonly string[];
     readonly tempDirectory?: SandboxTempDirectoryMode;
 };
@@ -48626,6 +48635,7 @@ export class McpAutoClient implements McpClient {
     close(): Promise<void>;
     complete(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult>;
     getPrompt(name: string, args?: JsonObject): Promise<McpGetPromptResult>;
+    getServerCapabilities(): Promise<JsonObject | undefined>;
     invalidateToolsList(): void;
     listPrompts(): Promise<McpPrompt[]>;
     listResources(): Promise<McpResource[]>;
@@ -48692,6 +48702,7 @@ export interface McpClient {
     close?(): Promise<void>;
     complete?(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult>;
     getPrompt?(name: string, args?: JsonObject): Promise<McpGetPromptResult>;
+    getServerCapabilities?(): Promise<JsonObject | undefined>;
     invalidateToolsList?(): void;
     listPrompts?(): Promise<McpPrompt[]>;
     listResources?(): Promise<McpResource[]>;
@@ -48778,6 +48789,7 @@ export class McpHttpClient implements McpClient {
     close(): Promise<void>;
     complete(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult>;
     getPrompt(name: string, args?: JsonObject): Promise<McpGetPromptResult>;
+    getServerCapabilities(): Promise<JsonObject | undefined>;
     invalidateToolsList(): void;
     listPrompts(): Promise<McpPrompt[]>;
     listResources(): Promise<McpResource[]>;
@@ -49095,6 +49107,7 @@ export class McpSseClient implements McpClient {
     close(): Promise<void>;
     complete(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult>;
     getPrompt(name: string, args?: JsonObject): Promise<McpGetPromptResult>;
+    getServerCapabilities(): Promise<JsonObject | undefined>;
     invalidateToolsList(): void;
     listPrompts(): Promise<McpPrompt[]>;
     listResources(): Promise<McpResource[]>;
@@ -49120,6 +49133,7 @@ export class McpStdioClient implements McpClient {
     close(): Promise<void>;
     complete(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult>;
     getPrompt(name: string, args?: JsonObject): Promise<McpGetPromptResult>;
+    getServerCapabilities(): Promise<JsonObject | undefined>;
     getWithheldToolNames(): readonly string[];
     invalidateToolsList(): void;
     listPrompts(): Promise<McpPrompt[]>;
@@ -49141,12 +49155,14 @@ export interface McpStdioClientOptions {
     readonly clientInfo?: McpClientInfo;
     readonly command: string;
     readonly cwd?: string;
+    readonly dispose?: () => Promise<void> | void;
     readonly elicitation?: McpElicitationOptions;
     readonly env?: Record<string, string>;
     readonly logLevel?: McpLogLevel;
     readonly onListChanged?: (kind: "tools" | "resources" | "prompts") => void;
     readonly onLog?: McpLogHandler;
     readonly onResourceUpdated?: (uri: string) => void;
+    readonly onWarning?: (message: string) => void;
     readonly protocolVersion?: string;
     readonly requestTimeoutMs?: number;
     readonly roots?: McpRootsOptions;
@@ -49157,6 +49173,7 @@ export interface McpStdioClientOptions {
         }) => boolean | Promise<boolean>;
         readonly maxTokens?: number;
     };
+    readonly spawn?: (request: McpStdioSpawnRequest) => Promise<ChildProcessWithoutNullStreams>;
     readonly stderr?: (chunk: string) => void;
 }
 
@@ -49171,6 +49188,18 @@ export interface McpStdioServeOptions {
 export interface McpStdioServer {
     close(): Promise<void>;
     readonly done: Promise<void>;
+}
+
+// @public
+export interface McpStdioSpawnRequest {
+    // (undocumented)
+    readonly args: readonly string[];
+    // (undocumented)
+    readonly command: string;
+    // (undocumented)
+    readonly cwd?: string;
+    // (undocumented)
+    readonly env: NodeJS.ProcessEnv;
 }
 
 // @public (undocumented)
@@ -49731,6 +49760,7 @@ export class McpWebSocketClient implements McpClient {
     complete(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult>;
     // (undocumented)
     getPrompt(name: string, args?: JsonObject): Promise<McpGetPromptResult>;
+    getServerCapabilities(): Promise<JsonObject | undefined>;
     // (undocumented)
     invalidateToolsList(): void;
     // (undocumented)
@@ -50462,6 +50492,7 @@ export function mergeSocietyWorkDirectoryCopies(input: {
     readonly options: ResolvedSocietyMemberWorkDirectoryOptions;
     readonly conflictsDirectory?: string;
     readonly now?: () => number;
+    readonly dryRun?: boolean;
 }): Promise<{
     readonly merges: SocietyWorkDirectoryMerge[];
     readonly conflicts: SocietyWorkDirectoryConflict[];
@@ -51464,6 +51495,9 @@ interface ModelCallDeadlineOptions extends ModelStreamStallOptions {
 // @public
 export function modelCallLimitMiddleware(options: CallLimitMiddlewareOptions): RuntimeMiddleware;
 
+// @public
+export function modelCallPrice(price: OmegaModelPrice, call: OmegaModelPricedCall): OmegaModelPrice;
+
 // @public (undocumented)
 export interface ModelCapability {
     readonly note?: string;
@@ -52318,6 +52352,9 @@ export interface ModelRequest {
 
 // @public
 export function modelRequestDispatchState(error: unknown, gatewayOnly?: boolean): true | false | "unknown" | undefined;
+
+// @public
+export function modelRequestServiceTier(provider: ModelProvider, request: ModelRequest): string | undefined;
 
 // @public
 export interface ModelRequestTooLargeDetails {
@@ -54352,6 +54389,11 @@ export interface MultiVectorRetrieverOptions {
 // @public
 export function namedCallerTenant(input: ManagedTaskOwnerInput): string | undefined;
 
+// @internal
+export function namedModelRetries(maxRetries: number): {
+    readonly maxRetries: number;
+};
+
 // @public
 export class NamedTeamConflictError extends Error {
     constructor();
@@ -56150,6 +56192,9 @@ export const OMEGA_HIERARCHICAL_GOAL_RSI_PROTOCOL: "omega-hierarchical-goal-rsi/
 export const OMEGA_IMAGINATION_PROTOCOL: "omega-imagination/v0";
 
 // @public
+export const OMEGA_IN_TOTO_STATEMENT_TYPE: "https://in-toto.io/Statement/v1";
+
+// @public
 export const OMEGA_INTERACTION_ROOM_PROTOCOL: "omega-interaction-room/v0";
 
 // @public (undocumented)
@@ -56568,6 +56613,12 @@ export const OMEGA_SELF_LEARNING_REPLAY_GATE_PROTOCOL: "omega-self-learning-repl
 
 // @public
 export const OMEGA_SEMANTIC_MEDIA_PROTOCOL: "omega-semantic-media/v0";
+
+// @public
+export const OMEGA_SESSION_RECEIPT_PREDICATE_TYPE: "https://omega.dev/receipts/session/v1";
+
+// @public
+export const OMEGA_SESSION_RECEIPT_SIGNATURE_ALGORITHM: "ed25519";
 
 // @public (undocumented)
 export const OMEGA_SHARED_MEMORY_LEASE_LEARNING_PROOF_PROTOCOL: "omega-shared-memory-lease-learning-proof/v0";
@@ -63028,6 +63079,12 @@ export interface OmegaModelPrice {
 }
 
 // @public
+export interface OmegaModelPricedCall {
+    readonly inputTokens?: number | undefined;
+    readonly serviceTier?: string | undefined;
+}
+
+// @public
 export class OmegaModelRefusalError extends Error {
     constructor(
     provider: string,
@@ -63700,6 +63757,7 @@ export type OmegaPluginAvailability = {
 
 // @public (undocumented)
 export interface OmegaPluginAvailabilityOptions {
+    readonly configOf?: (plugin: InstalledOmegaPlugin) => Readonly<Record<string, string | undefined>>;
     // (undocumented)
     readonly env: Readonly<Record<string, string | undefined>>;
     readonly integrityOf?: (plugin: InstalledOmegaPlugin) => OmegaPluginIntegrityCheck;
@@ -63727,6 +63785,21 @@ export interface OmegaPluginCommandResolution {
     // (undocumented)
     readonly skipped: readonly OmegaPluginSkip[];
 }
+
+// @public
+export interface OmegaPluginCompatibility {
+    // (undocumented)
+    readonly grade: OmegaPluginCompatibilityGrade;
+    // (undocumented)
+    readonly imported: readonly string[];
+    // (undocumented)
+    readonly notLoaded: readonly OmegaPluginNotLoadedContribution[];
+    // (undocumented)
+    readonly source: "claude-code" | "codex" | "gemini-cli";
+}
+
+// @public
+export type OmegaPluginCompatibilityGrade = "full" | "partial";
 
 // @public (undocumented)
 export interface OmegaPluginConfigVar {
@@ -63792,6 +63865,7 @@ export type OmegaPluginIntegrityCheck = {
 
 // @public (undocumented)
 export interface OmegaPluginManifest {
+    readonly compatibility?: OmegaPluginCompatibility;
     // (undocumented)
     readonly config: readonly OmegaPluginConfigVar[];
     // (undocumented)
@@ -63834,14 +63908,26 @@ export interface OmegaPluginMcpServerContribution {
     // (undocumented)
     readonly args: readonly string[];
     readonly command?: string;
+    readonly confine?: boolean;
     // (undocumented)
     readonly env: Readonly<Record<string, string>>;
     // (undocumented)
     readonly headers: Readonly<Record<string, string>>;
     // (undocumented)
     readonly name: string;
+    readonly network?: readonly string[];
     readonly tools?: readonly string[];
     readonly url?: string;
+}
+
+// @public
+export interface OmegaPluginNotLoadedContribution {
+    // (undocumented)
+    readonly contribution: string;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly reason: string;
 }
 
 // @public (undocumented)
@@ -63894,6 +63980,20 @@ export interface OmegaPluginSource {
 
 // @public (undocumented)
 export type OmegaPluginSourceKind = "local";
+
+// @public
+export interface OmegaPluginUnconfinedAnswer {
+    // (undocumented)
+    readonly allowed: boolean; /** The real folder of the plugin the answer was given for. */
+    // (undocumented)
+    readonly answeredAt: string; /** The real folder of the plugin the answer was given for. */
+    // (undocumented)
+    readonly fingerprint: string; /** The real folder of the plugin the answer was given for. */
+    // (undocumented)
+    readonly folder: string; /** The real folder of the plugin the answer was given for. */
+    // (undocumented)
+    readonly manifestSha256: string;
+}
 
 // @public (undocumented)
 export interface OmegaPortableConformanceCell {
@@ -67969,6 +68069,128 @@ export class OmegaSession {
 // @public (undocumented)
 export interface OmegaSessionOptions extends Omit<OmegaAppRunOptions, "journal"> {
     readonly id?: string;
+}
+
+// @public
+export interface OmegaSessionReceipt {
+    // (undocumented)
+    readonly predicate: OmegaSessionReceiptPredicate;
+    // (undocumented)
+    readonly predicateType: typeof OMEGA_SESSION_RECEIPT_PREDICATE_TYPE;
+    // (undocumented)
+    readonly signature: OmegaSessionReceiptSignature;
+    // (undocumented)
+    readonly subject: readonly OmegaSessionReceiptSubject[];
+    // (undocumented)
+    readonly _type: typeof OMEGA_IN_TOTO_STATEMENT_TYPE;
+}
+
+// @public
+export interface OmegaSessionReceiptApprovalDecision {
+    // (undocumented)
+    readonly action?: string;
+    // (undocumented)
+    readonly decision: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly recordedAt?: string;
+    // (undocumented)
+    readonly resource?: string;
+}
+
+// @public
+export interface OmegaSessionReceiptCommand {
+    // (undocumented)
+    readonly command: string;
+    // (undocumented)
+    readonly profile?: string;
+    // (undocumented)
+    readonly sandboxMode?: string;
+}
+
+// @public
+export interface OmegaSessionReceiptDigest {
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly sha256: string;
+}
+
+// @public
+export interface OmegaSessionReceiptEgressDecision {
+    // (undocumented)
+    readonly allowed: boolean;
+    // (undocumented)
+    readonly host: string;
+    // (undocumented)
+    readonly port: number;
+    // (undocumented)
+    readonly reason?: string;
+}
+
+// @public
+export interface OmegaSessionReceiptInput {
+    // (undocumented)
+    readonly predicate: OmegaSessionReceiptPredicate;
+    // (undocumented)
+    readonly subject: readonly OmegaSessionReceiptSubject[];
+}
+
+// @public
+export interface OmegaSessionReceiptPredicate {
+    // (undocumented)
+    readonly approvalDecisions: readonly OmegaSessionReceiptApprovalDecision[];
+    // (undocumented)
+    readonly commands: readonly OmegaSessionReceiptCommand[];
+    // (undocumented)
+    readonly egressDecisions: readonly OmegaSessionReceiptEgressDecision[];
+    // (undocumented)
+    readonly generatedAt: string;
+    readonly managedSettingsSha256: string | null;
+    // (undocumented)
+    readonly mcpServers: readonly OmegaSessionReceiptDigest[];
+    // (undocumented)
+    readonly models: readonly string[];
+    // (undocumented)
+    readonly sessionId: string;
+    // (undocumented)
+    readonly skills: readonly OmegaSessionReceiptDigest[];
+}
+
+// @public
+export interface OmegaSessionReceiptSignature {
+    // (undocumented)
+    readonly algorithm: typeof OMEGA_SESSION_RECEIPT_SIGNATURE_ALGORITHM;
+    // (undocumented)
+    readonly keyid: string;
+    // (undocumented)
+    readonly publicKey: string;
+    // (undocumented)
+    readonly sig: string;
+}
+
+// @public
+export function omegaSessionReceiptSigningPayload(receipt: OmegaSessionReceiptInput | OmegaSessionReceipt): string;
+
+// @public
+export interface OmegaSessionReceiptSubject {
+    // (undocumented)
+    readonly digest: {
+        readonly sha256: string;
+    };
+    // (undocumented)
+    readonly name: string;
+}
+
+// @public
+export interface OmegaSessionReceiptVerification {
+    // (undocumented)
+    readonly keyFingerprint?: string;
+    // (undocumented)
+    readonly ok: boolean;
+    // (undocumented)
+    readonly reason?: string;
 }
 
 // @public
@@ -76255,7 +76477,7 @@ export interface ProviderDefaultsOptOut {
     readonly promptCacheTtl?: false;
     readonly reasoningSummary?: false;
     readonly serverTools?: false;
-    readonly serviceTier?: false;
+    readonly serviceTier?: "priority" | false;
 }
 
 // @public (undocumented)
@@ -77164,6 +77386,12 @@ export interface RatchetMerit {
 
 // @public
 export type RatchetVerdict = "pass" | "inconclusive" | "insufficient" | "fail";
+
+// @public
+export function rateAskedLine<T>(rate: () => T): T;
+
+// @public
+export function rateConfinedLine<T>(rate: () => T): T;
 
 // @public
 export const REACT_DEFAULT_MAX_PARSE_RETRIES = 2;
@@ -80792,6 +81020,7 @@ export interface RememberReceipt {
 export const REMOTE_ANTI_LEAK_FIELDS: {
     readonly forbiddenPaths: "enforced";
     readonly forbiddenNames: "refuse";
+    readonly readOnlyNames: "refuse";
     readonly readOnlyPaths: "refuse";
     readonly forbiddenCommandTokens: "enforced";
     readonly commandMutationExemptPaths: "refuse";
@@ -80833,6 +81062,7 @@ export const REMOTE_CONTROL_SIGNATURE_SKEW_MS: number;
 export const REMOTE_LOCAL_ONLY_POLICY_FIELDS: {
     readonly antiLeak: "enforced";
     readonly egressAllowedPorts: "refuse";
+    readonly egressDecisionSink: "refuse";
     readonly commandApproval: "enforced";
     readonly commandApprover: "enforced";
     readonly confineShell: "refuse";
@@ -80840,6 +81070,7 @@ export const REMOTE_LOCAL_ONLY_POLICY_FIELDS: {
     readonly extraWritablePaths: "refuse";
     readonly extraReadOnlyPaths: "refuse";
     readonly kernelReadableProtectedPaths: "refuse";
+    readonly kernelReadableProtectedIdentities: "refuse";
     readonly confinedDeletePrograms: "refuse";
     readonly tempDirectory: "ignore";
     readonly dockerExecutable: "ignore";
@@ -81777,6 +82008,7 @@ export interface ResolvedOmegaPluginMcpServer {
     readonly args?: readonly string[];
     // (undocumented)
     readonly command?: string;
+    readonly confine?: boolean;
     // (undocumented)
     readonly enabled: true;
     // (undocumented)
@@ -81786,6 +82018,7 @@ export interface ResolvedOmegaPluginMcpServer {
     // (undocumented)
     readonly headers?: Record<string, string>;
     readonly name: string;
+    readonly network?: readonly string[];
     // (undocumented)
     readonly pluginId: string;
     readonly trusted: false;
@@ -85762,6 +85995,7 @@ export interface SandboxAntiLeakPolicy {
     readonly forbiddenPaths?: readonly string[];
     readonly onViolation?: (violation: SandboxAntiLeakViolation) => void;
     readonly protectIgnoredPaths?: boolean;
+    readonly readOnlyNames?: readonly string[];
     readonly readOnlyPaths?: readonly string[];
 }
 
@@ -85835,7 +86069,7 @@ export interface SandboxCommandUnresolved {
     // (undocumented)
     readonly detail: string;
     // (undocumented)
-    readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete";
+    readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete" | "line_not_fully_checked";
     readonly path?: string;
 }
 
@@ -85993,6 +86227,7 @@ export class SandboxEgressProxy {
 // @public
 export interface SandboxEgressProxyOptions {
     readonly allowedPorts?: readonly number[];
+    readonly onDecision?: (decision: SandboxEgressDecision) => void;
     readonly resolve?: (host: string) => Promise<readonly string[]>;
 }
 
@@ -86144,6 +86379,11 @@ export interface SandboxMountNamespaceReport {
     readonly groupIsolation?: "helpers" | "refused-groups" | "exposed-groups" | "no-risky-groups";
     // (undocumented)
     readonly hiddenPaths: readonly string[];
+    readonly linkedStores?: {
+        readonly file: string;
+        readonly unlinked: readonly string[];
+        readonly problem?: string;
+    };
     // (undocumented)
     readonly readOnlyPaths: readonly string[];
     // (undocumented)
@@ -87265,7 +87505,7 @@ export interface SealSelfImproveReceiptInput {
 }
 
 // @public
-export const SEARCH_PROVIDER_AUTO_ORDER: readonly ["parallel", "brave", "tavily", "exa", "firecrawl", "you", "context", "perplexity", "serper", "serpapi"];
+export const SEARCH_PROVIDER_AUTO_ORDER: readonly ["parallel", "brave", "tavily", "exa", "firecrawl", "you", "perplexity", "serper", "serpapi", "context"];
 
 // @public
 export const SEARCH_PROVIDERS: readonly SearchProviderEntry[];
@@ -89154,6 +89394,7 @@ export interface ShellLineGuardPolicy {
     readonly denylist: readonly string[];
     readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
     readonly env: Readonly<Record<string, string | undefined>>;
+    readonly mayRead?: (absolutePath: string) => Promise<boolean>;
     readonly onProgram?: (words: readonly (string | undefined)[], wrapped: boolean) => void;
     readonly onUnresolvableConstruct?: (detail: string) => void;
     readonly protectedGitDirectory?: string;
@@ -89188,9 +89429,12 @@ export interface ShellLineVerdict {
     readonly protectedPath?: {
         readonly matched: string;
         readonly inWord?: boolean;
+        readonly readable?: boolean;
     };
     readonly shellLine: boolean;
+    readonly unfinished?: string | undefined;
     readonly unmentioned: readonly string[];
+    readonly unread: readonly string[];
     // (undocumented)
     readonly unresolved: readonly ShellLineUnresolved[];
 }
@@ -89542,6 +89786,9 @@ export interface SignedRsiSkillArtifact {
     // (undocumented)
     readonly signature: string;
 }
+
+// @public
+export function signOmegaSessionReceipt(input: OmegaSessionReceiptInput, privateKey: SkillSigningKeyInput): OmegaSessionReceipt;
 
 // @public
 export function signPcaeCertificate(unsigned: PcaeUnsignedCertificate, signing: PcaeSigningMaterial): PcaeProofCertificate;
@@ -93271,6 +93518,7 @@ export interface SocietyWorkDirectoryCopy {
 // @public
 export interface SocietyWorkDirectoryCopyToMerge {
     readonly copy: SocietyWorkDirectoryCopy;
+    readonly expected?: SocietyWorkDirectorySnapshot;
     readonly memberId: string;
     readonly notMerged?: string;
     readonly subtaskId: string;
@@ -93294,6 +93542,8 @@ export interface SocietyWorkDirectoryMerge {
 
 // @public
 export interface SocietyWorkDirectoryMergeFailure {
+    readonly arrivedLater?: true;
+    readonly neverMerged?: true;
     readonly path: string;
     readonly reason: string;
 }
@@ -103198,6 +103448,7 @@ export interface VerifyGatePolicy {
     invokesEntryPoint(call: ToolCall): boolean;
     onMutation?(call: ToolCall): void;
     onRejected?(report: VerifyGateReport): void;
+    readOnlyCall?(call: ToolCall): boolean;
     testsRan?(call: ToolCall, result: ToolResult): boolean;
 }
 
@@ -103225,6 +103476,9 @@ export function verifyOmegaAuditLogChain(entries: readonly OmegaAuditLogEntry[],
 
 // @public
 export function verifyOmegaEvidenceIntegrity(value: unknown): OmegaEvidenceIntegrityCheck;
+
+// @public
+export function verifyOmegaSessionReceipt(value: unknown): OmegaSessionReceiptVerification;
 
 // @public
 export function verifyOmegaSkillArtifact(artifact: OmegaSkillArtifact, options?: OmegaSkillVerificationOptions): OmegaSkillVerification;
@@ -104702,7 +104956,7 @@ export function withFileLock<T>(lockPath: string, operation: () => Promise<T>, o
 export function withFileLockSync<T>(lockPath: string, operation: () => T, options?: Pick<FileLockOptions, "timeoutMs" | "staleMs">): T;
 
 // @public
-export function withFileMutationLock<T>(key: string, mutate: () => Promise<T>): Promise<T>;
+export function withFileMutationLock<T>(key: string, mutate: () => Promise<T>, signal?: AbortSignal): Promise<T>;
 
 // @public (undocumented)
 export function withFileStoreLock<T>(filePath: string, storeName: string, operation: () => Promise<T>): Promise<T>;
@@ -104758,7 +105012,7 @@ export function withRefusedRetry(options: ModelRetryOptions): ModelRetryOptions;
 export function withRetryParser<T>(parser: OutputParser<T>, options: OutputRepairOptions): RetryOutputParser<Awaited<T>>;
 
 // @public
-export function withSandboxFileLock<T>(sandbox: Sandbox, filePath: string, mutate: () => Promise<T>): Promise<T>;
+export function withSandboxFileLock<T>(sandbox: Sandbox, filePath: string, mutate: () => Promise<T>, signal?: AbortSignal): Promise<T>;
 
 // @public
 export function withSemanticIndex(store: WorkflowStore, options: SemanticWorkflowStoreOptions): SemanticWorkflowStore;

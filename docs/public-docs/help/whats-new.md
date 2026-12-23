@@ -113,7 +113,7 @@ Source:
 - `packages/browser-tools-provider/src/consequential-action.ts:11-14`
 - `packages/browser-tools-provider/src/consequential-action.ts:86-114`
 - `packages/browser-tools-provider/src/index.ts:9948-9988`
-- `packages/cli/src/agent-platform-tools.ts:222-222`
+- `packages/cli/src/agent-platform-tools.ts:259-259`
 - `packages/agent-harness/src/agents/browser.ts:374-394`
 
 </details>
@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5335-5344`
-- `packages/core/src/models.ts:10387-10392`
+- `packages/core/src/models.ts:5304-5313`
+- `packages/core/src/models.ts:10362-10367`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -178,7 +178,7 @@ Source:
 
 - `packages/core/src/structured-output-native.ts:125-134`
 - `packages/core/src/structured-output-native-fallback.ts:102-132`
-- `packages/core/src/models.ts:4648-4648`
+- `packages/core/src/models.ts:4617-4617`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1491`
+- `packages/cli/src/cli-main.ts:1514`
 
 </details>
 
@@ -296,7 +296,7 @@ In the full-screen terminal chat, a local PNG, JPEG, GIF or WebP image you attac
 
 Source:
 
-- `packages/cli/src/agent-platform-tools.ts:273-312`
+- `packages/cli/src/agent-platform-tools.ts:329-368`
 - `packages/cli/src/chat/browser-upload-attachments.ts:206-233`
 - `packages/cli/src/chat/browser-upload-attachments.ts:84-100`
 - `packages/cli/src/chat/browser-upload-attachments.ts:173-199`
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:596-613`
-- `packages/core/src/sandbox.ts:763-773`
+- `packages/core/src/sandbox.ts:602-619`
+- `packages/core/src/sandbox.ts:769-779`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:7021-7095`
+- `packages/core/src/sandbox.ts:7090-7164`
 
 </details>
 
@@ -353,11 +353,11 @@ MCP stdio and HTTP clients accept `cacheToolsList: true`, so callers that share 
 
 Source:
 
-- `packages/core/src/mcp.ts:61-65`
-- `packages/core/src/mcp.ts:755-768`
-- `packages/core/src/mcp.ts:1405-1417`
-- `packages/core/src/mcp.ts:2460`
-- `packages/core/src/mcp.ts:2509-2515`
+- `packages/core/src/mcp.ts:73-77`
+- `packages/core/src/mcp.ts:769-782`
+- `packages/core/src/mcp.ts:1438-1450`
+- `packages/core/src/mcp.ts:2509`
+- `packages/core/src/mcp.ts:2558-2564`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3576-3580`
-- `packages/core/src/mcp.ts:4340-4356`
+- `packages/core/src/mcp.ts:3631-3635`
+- `packages/core/src/mcp.ts:4395-4411`
 - `packages/core/src/mcp-config.ts:139-143`
 - `packages/core/src/mcp-config.ts:188-197`
 - `packages/core/src/mcp-registry.ts:254-267`

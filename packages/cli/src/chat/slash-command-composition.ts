@@ -96,7 +96,7 @@ import { CHECKPOINT_SOURCE_METADATA_KEY, CHECKPOINT_SOURCE_METADATA_VALUE } from
 import { createRetrySlashCommand } from "./retry-surface.js";
 import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
 import { createFreshStartSlashCommand } from "./fresh-start-surface.js";
-import { createEditHistorySlashCommands } from "./edit-history-surface.js";
+import { createEditHistorySlashCommands, noteFileLeft } from "./edit-history-surface.js";
 import path from "node:path";
 import { chatScopeMemoryBlockReader, createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
 import { createDreamSlashCommand } from "./dream-slash-command.js";
@@ -559,7 +559,7 @@ export function createChatSlashComposition(
     },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
-
+  const onBuiltInBedrock = (): boolean => io.provider === undefined && chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")) === "bedrock" && isBuiltInBedrockProvider({ id: input.getActiveProviderId() });
   const modelSlashCommands = createModelSlashCommands<ChatSlashContext>({
     io: io,
     json: input.json,
@@ -568,18 +568,18 @@ export function createChatSlashComposition(
     getProviderId: input.getActiveProviderId,
     getContextWindow: () => modelContextWindow(input.getProvider?.() ?? input.provider),
     getBackend: () => liveRouteBackend() ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
-    isSwitchable: () => input.switchModel !== undefined || input.chatVendor !== undefined,
+    isSwitchable: () => input.switchModel !== undefined || input.chatVendor !== undefined || onBuiltInBedrock(),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     switchModel: async (target): Promise<ChatModelSwitchResult> => {
       if (input.switchModel !== undefined) return await input.switchModel(target);
-      if (input.chatVendor === undefined) {
+      if (input.chatVendor === undefined && !onBuiltInBedrock()) {
         return { ok: false, reason: "This chat process was not started with a Connect backend." };
       }
-      const switched = permittedBackend(await resolveConnectBackend({
+      const switched = permittedBackend(input.chatVendor === undefined ? await resolveTypedBedrockModel({ model: target, io, config: input.config, args: input.cfgArgs }) : await resolveConnectBackend({
         vendor: input.chatVendor,
         model: target,
         ...(io.env !== undefined ? { env: io.env } : {}), ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
-      }), io.env ?? process.env, input.chatVendor);
+      }), io.env ?? process.env, input.chatVendor ?? "bedrock");
       if (!switched.ok) {
         return { ok: false, reason: switched.reason };
       }
@@ -598,13 +598,14 @@ export function createChatSlashComposition(
           : undefined,
       );
       input.setAgent(nextAgent);
-      return { ok: true, model: input.getModel(), providerId: input.getActiveProviderId() };
+      return { ok: true, model: input.getModel(), providerId: input.getActiveProviderId(), ...saveSwitchedModel(io, input.workspaceRoot, valueAfter(input.cfgArgs, "--backend"), input.getModel()) };
     }
   });
 
   const configSafetySlashCommands = createConfigSafetySlashCommands<ChatSlashContext>({
     io: io,
     json: input.json,
+    launchArgs: input.cfgArgs,
     buildConfigStatus: () => ({
       json: input.json,
       model: input.getModel(),
@@ -662,7 +663,7 @@ export function createChatSlashComposition(
     isTty: input.isTty,
     ...(input.inputLayer !== undefined ? { inputLayer: input.inputLayer } : {}),
     workspaceRoot: input.workspaceRoot,
-    launchArgs: input.args,
+    launchArgs: input.args, getRoute: () => { const backend = liveRouteBackend(); return backend === undefined ? undefined : { backend, provider: liveRouteProvider(), model: input.getModel() }; },
     getSessionId: liveSessionId,
     getHistory: () => input.history,
     getAgentSpec: () => input.getAgent().spec,
@@ -876,7 +877,7 @@ export function createChatSlashComposition(
     getCdpEndpoint: () => input.config.browser?.cdpEndpoint
   });
   const recordFileUndo = (delta: ChatEditDelta): void => {
-    input.editUndoStack.push(delta);
+    input.editUndoStack.push(noteFileLeft(delta, input.workspaceRoot));
     input.editRedoStack.length = 0;
   };
   const contextSlashCommands = createContextSlashCommands<ChatSlashContext>({
@@ -1280,7 +1281,7 @@ export function createChatSlashComposition(
   });
   const editHistorySlashCommands = createEditHistorySlashCommands<ChatSlashContext>({
     io: io,
-    json: input.json,
+    json: input.json, workspaceRoot: input.workspaceRoot,
     sandbox: input.mentionSandbox,
     undoStack: input.editUndoStack,
     redoStack: input.editRedoStack,
@@ -1958,6 +1959,7 @@ export function createChatSlashComposition(
         };
         const fitsSummary = (source: readonly Message[], prompt: string, room: SummaryRoom): boolean =>
           estimateContextTokens(makeSummaryRequest(source, prompt).messages) + room.maxOutputTokens <= room.window;
+        let summaryFailure: string | undefined; // why the last request for a typed /compact failed, in fixed words
         const usageTotal = (left: ModelUsage | undefined, right: ModelUsage | undefined): ModelUsage | undefined => {
           if (left === undefined) return right;
           if (right === undefined) return left;
@@ -1975,7 +1977,7 @@ export function createChatSlashComposition(
           // The helper call is session spend: /cost and the session token and cost budgets count it.
           const response = await runAsSessionSpend(input.getSessionSpend?.(), "compaction", { id: "compaction", model }, () => generateViaStream(route, {
             agent: { id: "chat-compaction", name: "Chat compaction", model, instructions },
-            messages, tools: [], toolChoice: "none", modalities: ["text"], maxOutputTokens,
+            messages, tools: [], toolChoice: "none", modalities: ["text"], ...(route.honorsMaxOutputTokens === false ? {} : { maxOutputTokens }), // Omega's own cap: a route that takes none (a ChatGPT sign-in) runs without it
             ...(signal !== undefined ? { signal } : {})
           }, { stream: spendBudgetLedgerForProvider(route) === undefined }), reportedUsageForSpendResponse);
           summaryUsage = usageTotal(summaryUsage, reportedUsageForSpendResponse(response));
@@ -1997,7 +1999,11 @@ export function createChatSlashComposition(
             input: prompt, sessionId: liveSessionId(), workspaceId: input.projectId, history: [request.transcript],
             ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
             ...(signal !== undefined ? { signal } : {})
-          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: { maxOutputTokens: room.maxOutputTokens }, failOnOutputTruncation: true }), (run) => run.usage);
+          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: provider.honorsMaxOutputTokens === false ? {} : { maxOutputTokens: room.maxOutputTokens }, failOnOutputTruncation: true }), (run) => run.usage).catch((error: unknown) => {
+            if (isCompactionStop(error, signal)) throw error;
+            return compactSummaryFailure(error, signal);
+          });
+          if ("failed" in run) { summaryFailure = run.failed; return undefined; }
           summaryUsage = usageTotal(summaryUsage, run.usage);
           return run;
         };
@@ -2053,7 +2059,7 @@ export function createChatSlashComposition(
             let partials: string[] = [];
             for (const chunk of chunks) {
               const partial = await runSummary(chunk, promptFor(chunk), room);
-              if (partial === undefined || contentToText(partial.content).trim().length === 0) return foldedNothing("refused", "the helper did not return a complete text summary");
+              if (partial === undefined || contentToText(partial.content).trim().length === 0) return foldedNothing("refused", summaryFailure ?? "the helper did not return a complete text summary");
               partials.push(contentToText(partial.content));
               summaryRun = partial;
             }
@@ -2075,7 +2081,7 @@ export function createChatSlashComposition(
               for (const entries of groups) {
                 const source: Message[] = [{ role: "user", content: entries.join("\n\n--- Partial summary ---\n\n") }];
                 const merged = await runSummary(source, promptFor(source, true), room);
-                if (merged === undefined || contentToText(merged.content).trim().length === 0) return foldedNothing("refused", "the helper did not return a complete merged summary");
+                if (merged === undefined || contentToText(merged.content).trim().length === 0) return foldedNothing("refused", summaryFailure ?? "the helper did not return a complete merged summary");
                 next.push(contentToText(merged.content));
                 summaryRun = merged;
               }
@@ -2089,7 +2095,7 @@ export function createChatSlashComposition(
         if (signal?.aborted === true) {
           return foldedNothing("cancelled", "stopped before anything was folded");
         }
-        if (summaryRun === undefined) return foldedNothing("refused", "the helper did not return a complete text summary");
+        if (summaryRun === undefined) return foldedNothing("refused", summaryFailure ?? "the helper did not return a complete text summary");
         const summary = contentToText(summaryRun.content);
         if (summary.trim().length === 0) {
           // Folding in an empty summary would silently erase the conversation it was meant to keep.
@@ -2364,6 +2370,7 @@ export function createChatSlashComposition(
     workspaceRoot: input.workspaceRoot,
     io: io,
     json: input.json,
+    pluginDirectories: pluginDirectoriesFromChatArgs(input.args, input.workspaceRoot),
     builtins,
     // saved workflows (`.omega/workflows/*.workflow.json`) as chat commands, run as background lanes.
     savedWorkflows: {
@@ -2860,15 +2867,20 @@ function foldedTurnsLine(toSummarize: readonly Message[]): string {
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { compactionStrategyInstruction, effectiveCompactionSettings, overlaySessionContextWindow, overlaySessionVendor } from "../connect/model-registry-overlay.js";
-import { modelRegistryConfigView } from "./model-registry-config.js";
+import { modelRegistryConfigView } from "./model-registry-config.js"; import { compactSummaryFailure } from "./compact-summary-failure.js";
 import { OmegaSpendBudgetExceededError } from "@omega/core";
 import { isHeldSecretAdmissionRefused } from "../connect/known-secret-values.js";
 import { findChatHardBudgetExceededError } from "./hard-budget.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
 import { permittedBackend } from "./managed-settings.js";
+import { pluginDirectoriesFromChatArgs } from "../chat-command/launch-args.js";
 
 /** The user's stop, a spent budget and a refused held secret end a fold; no second model is asked after one. */
 function isCompactionStop(error: unknown, signal: AbortSignal | undefined): boolean {
   return signal?.aborted === true || isHeldSecretAdmissionRefused()
     || error instanceof OmegaSpendBudgetExceededError || findChatHardBudgetExceededError(error) !== undefined;
 }
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { isBuiltInBedrockProvider } from "./bedrock-backend.js";
+import { resolveTypedBedrockModel } from "./bedrock-model-switch.js";
+import { saveSwitchedModel } from "./model-switch-save.js";

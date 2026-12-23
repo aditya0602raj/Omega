@@ -4848,6 +4848,7 @@ interface McpClient {
     close?(): Promise<void>;
     complete?(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult>;
     getPrompt?(name: string, args?: JsonObject): Promise<McpGetPromptResult>;
+    getServerCapabilities?(): Promise<JsonObject | undefined>;
     invalidateToolsList?(): void;
     listPrompts?(): Promise<McpPrompt[]>;
     listResources?(): Promise<McpResource[]>;
@@ -7778,7 +7779,7 @@ interface SandboxCommandUnresolved {
     // (undocumented)
     readonly detail: string;
     // (undocumented)
-    readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete";
+    readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete" | "line_not_fully_checked";
     readonly path?: string;
 }
 

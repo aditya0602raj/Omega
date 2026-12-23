@@ -152,6 +152,13 @@ describe("chat tool surface: default request", () => {
 });
 
 describe("chat tool surface: discovery", () => {
+  it("sends create_visualization only once it was found, and never in a one-shot run", () => {
+    const tools = ["shell", "tool_search", "create_visualization"].map((name) => ({ name }));
+    for (const oneShot of [false, true]) {
+      expect(resolveChatToolSurface({ env: {}, tools, oneShot }).deferred.has("create_visualization")).toBe(true);
+    }
+  });
+
   it("loads a tool a tool_search result offered and adds its operating guidance", () => {
     const shaped = shapeChatToolSurfaceRequest(request([
       { role: "user", content: "What is the approval posture?" },

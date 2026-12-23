@@ -121,12 +121,12 @@ Run one copy per token. When Telegram refuses a second poller, the bot silently 
 kill -TERM <pid of omega gateway>
 ```
 
-`SIGTERM`, or Ctrl-C, stops polling, prints `omega gateway — stopped.` and exits 0. Allow 10 seconds: the running turn gets 5, and Telegram resends unanswered messages. The next start in the same directory resumes each conversation from `.omega/`; your DM is the session `gateway-telegram-<your id>`. `--new-session` starts fresh conversations for one run. With one allowed id, `--session <id>` uses another saved session.
+`SIGTERM`, Ctrl-C or a closed terminal stops polling, prints `omega gateway — stopped.` and exits 0. Allow 10 seconds: the running turn gets 5. Telegram resends unanswered messages. The next start in the same directory resumes conversations from `.omega/`; your DM is the session `gateway-telegram-<your id>`. `--new-session` starts fresh conversations for one run. With one allowed id, `--session <id>` uses another session.
 <!-- /steps -->
 
 <details><summary>Source</summary>
 
-The working directory: `packages/cli/src/gateway/gateway-command.ts:110`. The saved sessions and the two flags: `packages/cli/src/gateway/gateway-command.ts:116`, `packages/cli/src/gateway/gateway-command.ts:126`, `packages/cli/src/gateway/gateway-sessions.ts:34-39`, `packages/cli/src/gateway/gateway-turn-policy.ts:25-41`. Long polling, with no server of its own: `packages/gateway/src/adapters/telegram.ts:384`, `packages/gateway/src/adapters/telegram.ts:530-531`. The backend chosen when none is named: `packages/cli/src/chat/backend-resolution.ts:380-393`. Credential resolution and the separate project override: `packages/core/src/vertex-credentials.ts:3-18`, `packages/cli/src/chat/vertex-backend.ts:92-107`. The stop: `packages/cli/src/gateway/gateway-command.ts:191-198`. The poller's reported retry: `packages/gateway/src/adapters/telegram.ts:387`, `packages/gateway/src/adapters/telegram.ts:533-535`, `packages/gateway/src/adapters/telegram.ts:432-453`. The resumed conversation after a restart, and `--new-session`, are asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`.
+The working directory: `packages/cli/src/gateway/gateway-command.ts:110`. The saved sessions and the two flags: `packages/cli/src/gateway/gateway-command.ts:116`, `packages/cli/src/gateway/gateway-command.ts:126`, `packages/cli/src/gateway/gateway-sessions.ts:34-39`, `packages/cli/src/gateway/gateway-turn-policy.ts:25-41`. Long polling, with no server of its own: `packages/gateway/src/adapters/telegram.ts:384`, `packages/gateway/src/adapters/telegram.ts:535-536`. The backend chosen when none is named: `packages/cli/src/chat/backend-resolution.ts:394-407`. Credential resolution and the separate project override: `packages/core/src/vertex-credentials.ts:3-18`, `packages/cli/src/chat/vertex-backend.ts:92-107`. The stop: `packages/cli/src/gateway/gateway-command.ts:191-198`. The poller's reported retry: `packages/gateway/src/adapters/telegram.ts:387`, `packages/gateway/src/adapters/telegram.ts:538-540`, `packages/gateway/src/adapters/telegram.ts:433-454`. The resumed conversation after a restart, and `--new-session`, are asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`.
 
 </details>
 
@@ -170,7 +170,7 @@ Cold runners expire after 30 minutes; at most 64 stay resident. Set session-brai
 
 <details><summary>Source</summary>
 
-The allowlist and the console lines: `packages/cli/src/gateway/gateway-config.ts:63-68`, `packages/cli/src/gateway/gateway-command.ts:152-167`. One session per sender, one turn at a time: `packages/cli/src/gateway/gateway-sessions.ts:34-39`, `packages/cli/src/gateway/gateway-sessions.ts:42-52`, `packages/cli/src/gateway/gateway-sessions.ts:209-245`. Approvals denied: `packages/cli/src/gateway/chat-turn.ts:72`. The failure line and the terminal copy: `packages/cli/src/gateway/gateway-turn-policy.ts:156-163`, `packages/cli/src/gateway/chat-turn.ts:87-89`. Repeats: `packages/gateway/src/runner.ts:21`. The failed-call reply is asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`.
+The allowlist and the console lines: `packages/cli/src/gateway/gateway-config.ts:63-68`, `packages/cli/src/gateway/gateway-command.ts:152-167`. One session per sender, one turn at a time: `packages/cli/src/gateway/gateway-sessions.ts:34-39`, `packages/cli/src/gateway/gateway-sessions.ts:42-52`, `packages/cli/src/gateway/gateway-sessions.ts:209-245`. Approvals denied: `packages/cli/src/gateway/chat-turn.ts:72`. The failure line and the terminal copy: `packages/cli/src/gateway/gateway-turn-policy.ts:156-163`, `packages/cli/src/gateway/chat-turn.ts:87-89`. Repeats: `packages/gateway/src/runner.ts:24`. The failed-call reply is asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`.
 
 </details>
 

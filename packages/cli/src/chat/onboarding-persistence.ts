@@ -2,6 +2,7 @@ import {
   projectChatConfigPath,
   readChatConfigFileForWrite,
   readJsonFileSafely,
+  setModelUnlessDefault,
   withChatConfigFileLock,
   writeChatConfigFileAtomicallyWhileLocked,
 } from "./config.js";
@@ -64,7 +65,7 @@ export function persistOnboardingProviderChoice(
     const target = chatSectionOf(raw);
     const currentSetup = setupSectionOf(target);
     target.backend = backend;
-    target.model = input.model;
+    setModelUnlessDefault(target, backend, input.model);
     if (configured) {
       const completedAt = typeof currentSetup.completedAt === "string" && currentSetup.completedAt.length > 0
         ? currentSetup.completedAt

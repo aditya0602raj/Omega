@@ -20,8 +20,7 @@ import { SPINNER_STYLE_NAMES, TUI_THEME_NAMES } from "./theme.js";
 import { SKIN_NAMES } from "./skin.js";
 import { MOTION_LEVELS } from "./motion.js";
 import { sessionMutatingBackendSlash } from "./busy-input-policy.js";
-import { discoverExtensionCommands, type ExtensionCommandSpec } from "../../chat-slash-registry.js";
-import { workspaceOmegaStoresTrusted } from "../scheduler-store.js";
+import type { ExtensionCommandSpec } from "../../chat-slash-registry.js";
 
 export type TuiSlashAction =
   | { readonly kind: "help" }
@@ -84,16 +83,17 @@ export type TuiSlashAction =
   | { readonly kind: "mcpAdd"; readonly argv: readonly string[] }
   | { readonly kind: "mcpReconnect"; readonly target?: string }
   | { readonly kind: "mcpTools"; readonly target: string }
+  | { readonly kind: "mcpTrust"; readonly target: string }
   | { readonly kind: "mcpToggle"; readonly enable: boolean; readonly target: string }
   | { readonly kind: "mcpKey"; readonly envVar: string }
   | { readonly kind: "secret"; readonly envVar: string }
   | { readonly kind: "schedule"; readonly argv: readonly string[] }
   | { readonly kind: "import"; readonly tool?: string }
   | { readonly kind: "diff"; readonly argv: readonly string[] }
-  | { readonly kind: "undo" }
+  | { readonly kind: "undo"; readonly force?: true }
   /** TUI-B08 — `/trust` opens the directory trust card; `/trust reset` forgets a saved `trusted`. */
   | { readonly kind: "trust"; readonly reset?: true }
-  | { readonly kind: "redo" }
+  | { readonly kind: "redo"; readonly force?: true }
   /** An argument the command does not take: answered with a one-line usage hint, never a guess. */
   | { readonly kind: "usage"; readonly command: string; readonly text: string }
   | { readonly kind: "passthrough"; readonly text: string };
@@ -169,7 +169,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/mode", summary: "what Omega can do without asking — default | auto-edit | plan | full-access", aliases: ["/permission-mode"] },
   { name: "/browser", summary: "browser autonomy — auto (default) | approve (ask per action) | status" },
   { name: "/login", summary: "connect Future AGI Gateway or an AI provider — sign in or paste a key (also /signin)", aliases: ["/signin"] },
-  { name: "/logout", summary: "sign out and remove stored provider or Gateway credentials — /logout [vendor|gateway|all]" },
+  { name: "/logout", summary: "sign out and delete stored provider or Gateway keys — asks to confirm (also /signout)", aliases: ["/signout"] },
   { name: "/credits", summary: "show live Future AGI Gateway credit balance, session spend, and top-up URL (also /billing)", aliases: ["/billing"] },
   { name: "/subscribe", summary: "view Future AGI Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr), 0% model markup, active vCPU-only billing, and top-up URL" },
   { name: "/migrate", summary: "1-command migration from Claude Code, OpenCode, Codex, Cursor, Windsurf, or LangGraph/CrewAI/Mem0/Composio (read-only source + 1-click rollback)" },
@@ -287,9 +287,9 @@ export function sessionMutationCommandOf(line: string): string | undefined {
     case "resumeSession":
       return "/resume";
     case "undo":
-      return "/undo";
+      return action.force === true ? "/undo --force" : "/undo";
     case "redo":
-      return "/redo";
+      return action.force === true ? "/redo --force" : "/redo";
     case "transcriptRewrite": {
       const verb = action.text.trim().split(/\s+/, 1)[0]!.toLowerCase();
       return verb === "/delete" ? "/delete confirm" : verb;
@@ -930,7 +930,8 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       }
       return words.length > 0 ? { kind: "login", requested: words.join(" ") } : { kind: "login" };
     }
-    case "/logout": {
+    case "/logout":
+    case "/signout": {
       if (hasReceiptFlag(trimmed)) return { kind: "passthrough", text: trimmed };
       const words = slashArgWords(trimmed);
       return words.length > 0 ? { kind: "logout", requested: words.join(" ") } : { kind: "logout" };
@@ -1007,6 +1008,10 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
         const target = parts[2]?.trim();
         return target !== undefined && target.length > 0 ? { kind: "mcpReconnect", target } : { kind: "mcpReconnect" };
       }
+      // Surface admission is explicit: a changed tool/prompt response is never silently trusted.
+      if (parts[1]?.toLowerCase() === "trust" && parts[2] !== undefined && parts[2].length > 0) {
+        return { kind: "mcpTrust", target: parts[2] };
+      }
       // W1-08 — `/mcp enable|disable <name>`: a REAL live toggle (config kept either way) — disable
       // unloads the server's bridged tools from this session, enable hot re-bridges them (no restart).
       // Bare (no name) stays on the backend capability surface, which lists the configured names.
@@ -1044,12 +1049,14 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     case "/undo": {
       const words = slashArgWords(trimmed);
       if (words.length === 0) return { kind: "undo" };
+      if (words.every((w) => w === "--force")) return { kind: "undo", force: true };
       if (words.every((w) => w === "--json")) return { kind: "passthrough", text: trimmed };
       return usageAction("/undo", trimmed);
     }
     case "/redo": {
       const words = slashArgWords(trimmed);
       if (words.length === 0) return { kind: "redo" };
+      if (words.every((w) => w === "--force")) return { kind: "redo", force: true };
       if (words.every((w) => w === "--json")) return { kind: "passthrough", text: trimmed };
       return usageAction("/redo", trimmed);
     }
@@ -1176,6 +1183,8 @@ export interface TuiSubmitHandlers {
   readonly mcpReconnect: (target: string | undefined) => void;
   /** Open the per-tool MCP selection checklist for one configured server. */
   readonly mcpTools?: (target: string) => void;
+  /** Admit a changed MCP response surface and re-bridge its server. */
+  readonly mcpTrust?: (target: string) => void;
   /**
    * W1-08 — `/mcp enable|disable <name>`: flip the server's `enabled` config flag (kept, never removed)
    * and apply it to THIS session (disable unloads its tools live; enable hot re-bridges). Optional like
@@ -1193,10 +1202,10 @@ export interface TuiSubmitHandlers {
   /** UI-G4 — `/diff [--staged|--base [ref]|--commit <ref>]`: render the working-tree diff into the transcript. */
   readonly diff: (argv: readonly string[]) => void;
   /** UI-G1 — `/undo` / `/redo`: revert / re-apply the last turn's file changes. */
-  readonly undo: () => void;
+  readonly undo: (force?: boolean) => void;
   /** TUI-B08 — `/trust` (open the trust card) and `/trust reset` (forget a saved `trusted`). Absent ⇒ inert. */
   readonly trust?: (reset: boolean) => void;
-  readonly redo: () => void;
+  readonly redo: (force?: boolean) => void;
   /** A backend slash command (starts with "/") → route to the real registry bridge. */
   readonly backendSlash: (command: string) => void;
   /** A plain task → the model. */
@@ -1269,15 +1278,16 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "mcpAdd": handlers.mcpAdd(action.argv); return "mcpAdd";
     case "mcpReconnect": handlers.mcpReconnect(action.target); return "mcpReconnect";
     case "mcpTools": if (handlers.mcpTools !== undefined) handlers.mcpTools(action.target); else handlers.backendSlash(`/mcp tools ${action.target}`); return "mcpTools";
+    case "mcpTrust": handlers.mcpTrust?.(action.target); return "mcpTrust";
     case "mcpToggle": handlers.mcpToggle?.(action.enable, action.target); return "mcpToggle";
     case "mcpKey": handlers.mcpKey(action.envVar); return "mcpKey";
     case "secret": handlers.secret?.(action.envVar); return "secret";
     case "schedule": handlers.schedule(action.argv); return "schedule";
     case "import": handlers.importConfig(action.tool); return "import";
     case "diff": handlers.diff(action.argv); return "diff";
-    case "undo": handlers.undo(); return "undo";
+    case "undo": handlers.undo(action.force === true); return "undo";
     case "trust": handlers.trust?.(action.reset === true); return "trust";
-    case "redo": handlers.redo(); return "redo";
+    case "redo": handlers.redo(action.force === true); return "redo";
     case "processes": handlers.processes(); return "processes";
     case "memory": handlers.memory(); return "memory";
     case "memorySearch": handlers.memorySearch(action.query); return "memorySearch";
@@ -1369,18 +1379,6 @@ export function projectSlashCommandEntriesFromSpecs(specs: readonly ExtensionCom
     effectLabel: CHAT_COMMAND_TURN_EFFECT_LABELS["model-turn"],
     safetyLabel: "project prompt",
   }));
-}
-
-/** Read the trusted workspace extension point fresh so picker/help state can follow edits and trust changes. */
-export function projectSlashCommandEntries(
-  workspaceRoot: string | undefined,
-  env: NodeJS.ProcessEnv = process.env,
-  reservedNames: ReadonlySet<string> = new Set(),
-): readonly TuiSlashCommandInfo[] {
-  if (workspaceRoot === undefined || !workspaceOmegaStoresTrusted({ workspaceRoot, env })) {
-    return [];
-  }
-  return projectSlashCommandEntriesFromSpecs(discoverExtensionCommands(workspaceRoot, reservedNames).accepted);
 }
 
 /** Prefix project-owned rows wherever a command list is rendered, without changing the stored description. */
@@ -1613,7 +1611,7 @@ function tuiNativeUsage(name: string): string {
     case "/hardware-cursor":
       return "/ime on | off | status";
     case "/mcp":
-      return "/mcp add <name> <command...> | /mcp tools <name> | /mcp key <ENV_VAR> | /mcp reconnect [name] | /mcp enable|disable <name>";
+      return "/mcp add <name> <command...> | /mcp tools <name> | /mcp key <ENV_VAR> | /mcp reconnect [name] | /mcp trust <name>|--reset | /mcp enable|disable <name>";
     case "/secret":
       return "/secret <ENV_VAR>";
     case "/schedule":

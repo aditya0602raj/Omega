@@ -232,7 +232,7 @@ export type RemotePolicyFieldDisposition = "enforced" | "refuse" | "ignore";
  * (a write refused or put back, a fingerprint of files), which a hosted machine's files are not.
  */
 export const REMOTE_ANTI_LEAK_FIELDS = {
-  forbiddenPaths: "enforced", forbiddenNames: "refuse",
+  forbiddenPaths: "enforced", forbiddenNames: "refuse", readOnlyNames: "refuse",
   readOnlyPaths: "refuse",
   forbiddenCommandTokens: "enforced",
   commandMutationExemptPaths: "refuse",
@@ -258,12 +258,13 @@ export const REMOTE_COMMAND_APPROVAL_FIELDS = {
 export const REMOTE_LOCAL_ONLY_POLICY_FIELDS = {
   antiLeak: "enforced",
   egressAllowedPorts: "refuse",
+  egressDecisionSink: "refuse",
   commandApproval: "enforced",
   commandApprover: "enforced",
   confineShell: "refuse", unattended: "ignore",
   extraWritablePaths: "refuse",
   extraReadOnlyPaths: "refuse",
-  kernelReadableProtectedPaths: "refuse",
+  kernelReadableProtectedPaths: "refuse", kernelReadableProtectedIdentities: "refuse",
   confinedDeletePrograms: "refuse",
   tempDirectory: "ignore",
   dockerExecutable: "ignore",

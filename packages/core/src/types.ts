@@ -453,9 +453,9 @@ export interface ModelRequest {
   /**
    * Per-request speed tier. `"fast"` asks for the route's faster, higher-priced tier: Anthropic Messages sends
    * `speed: "fast"`, and the OpenAI Responses provider sends `service_tier: "priority"`. `"standard"` asks for the
-   * standard tier: the Responses provider then sends `service_tier: "default"` where it would otherwise send a
-   * priority tier, and Anthropic sends no `speed`. Providers without a speed tier ignore it. Omit to keep the
-   * provider's own default. Any other value is a TypeError on the providers that read it.
+   * standard tier: the Responses provider then sends `service_tier: "default"` in place of a priority tier, and to
+   * OpenAI's own API in place of no tier, and Anthropic sends no `speed`. Providers without a speed tier ignore it.
+   * Omit to keep the provider's own setting. Any other value is a TypeError on the providers that read it.
    */
   readonly speed?: "fast" | "standard";
   /**
@@ -644,6 +644,12 @@ export interface VerifyGatePolicy {
    * of `entryPointsFound()` does.
    */
   testsRan?(call: ToolCall, result: ToolResult): boolean;
+  /**
+   * Whether the call only reads the workspace (such as `git status` or `ls`): `true` runs it without arming the gate, so
+   * it neither needs a check after it nor interrupts a check that is running. Any other value, or a throw, keeps the
+   * call a possible mutation. Absent: every shell, terminal and Python session call arms the gate.
+   */
+  readOnlyCall?(call: ToolCall): boolean;
   /**
    * Called once with the run's final counters when the run ends by throwing (a turn or call limit, a failed model call, an
    * abort), which has no output to carry them. A run that returns reports them on its output instead. A throw from this
@@ -2263,10 +2269,10 @@ export interface SandboxRunCommand {
  * — a word or redirect target whose value is known only when bash expands it;
  * `confined_file_delete` — it runs a denylisted delete program (`rm`, `find -delete`) that the policy
  * asks about instead of refusing because the shell is kernel-confined (`confinedDeletePrograms`):
- * gates ask EVERY time — no remembered approval covers it.
+ * gates ask EVERY time — no remembered approval covers it. `line_not_fully_checked` — the check stopped before the end of the line (`detail` says why): asked EVERY time too.
  */
 export interface SandboxCommandUnresolved {
-  readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete";
+  readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete" | "line_not_fully_checked";
   readonly detail: string;
   /** The protected path the command names, when it is known. */
   readonly path?: string;

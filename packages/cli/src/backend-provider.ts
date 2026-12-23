@@ -83,10 +83,10 @@ export function backendRefusalExitCode(error: unknown): 1 | 2 {
   return error instanceof UnknownProviderNameError || isOmegaCliUsageError(error) ? UNKNOWN_PROVIDER_EXIT_CODE : 1;
 }
 
-/** Wraps a CLI-resolved provider in a single jittered retrying layer (honoring Retry-After on 429) while preserving provider defaults. `maxRetries` replaces the default of 6; 0 adds no layer. */
+/** Wraps a CLI-resolved provider in a single jittered retrying layer (honoring Retry-After on 429) while preserving provider defaults. `maxRetries` replaces the default of 6; with 0 the layer sends nothing again and keeps the runtime's own retry from doing it. */
 export function wrapCliModelRetry(provider: ModelProvider, env: NodeJS.ProcessEnv, maxRetries = 6): ModelProvider {
   if (provider.id === "echo" || isRetryingModelProvider(provider)) return provider;
-  if (maxRetries === 0 || !modelRetryEnabled(env.OMEGA_MODEL_RETRY, true)) return provider;
+  if (!modelRetryEnabled(env.OMEGA_MODEL_RETRY, true)) return provider;
   const wrapped = createRetryingModelProvider(provider, withRefusedRetry({ maxRetries, jitter: "full" }));
   carryModelProviderDefaults(provider, wrapped);
   return wrapped;

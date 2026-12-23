@@ -45,6 +45,8 @@ export interface ShellRedirect {
   readonly target?: ShellWord;
   /** Here-document body: text parts when the delimiter was quoted, otherwise parts with expansions. */
   readonly heredoc?: readonly ShellPart[];
+  /** Where the here-document body sits in the line, `[start, end)`: set for a top-level redirect only. */
+  readonly heredocSpan?: readonly [number, number];
 }
 
 export type ShellToken =
@@ -63,6 +65,8 @@ export interface ShellLexResult {
    * here-document, where its text stands.
    */
   readonly spans: ReadonlyMap<ShellWord, readonly [start: number, end: number]>;
+  /** The same for the words of its `$(…)` and `<(…)`. */
+  readonly innerSpans: ReadonlyMap<ShellWord, readonly [start: number, end: number]>;
 }
 
 const MAX_NESTING = 16;
@@ -74,20 +78,21 @@ const WORD_BREAK = new Set([" ", "\t", "\n", ";", "&", "|", "(", ")", "<", ">"])
 export function lexShellLine(line: string): ShellLexResult {
   const lexer = new Lexer(line, 0, []);
   const tokens = lexer.list(false);
-  return { tokens, anomalies: lexer.anomalies, spans: lexer.spans };
+  return { tokens, anomalies: lexer.anomalies, spans: lexer.spans, innerSpans: lexer.innerSpans };
 }
 
 interface PendingHeredoc {
   readonly delimiter: string;
   readonly stripTabs: boolean;
   readonly quoted: boolean;
-  readonly redirect: { readonly target: ShellWord; heredoc?: readonly ShellPart[] };
+  readonly redirect: { readonly target: ShellWord; heredoc?: readonly ShellPart[]; heredocSpan?: readonly [number, number] };
 }
 
 class Lexer {
   private i = 0;
   private pending: PendingHeredoc[] = [];
   readonly spans = new Map<ShellWord, readonly [number, number]>();
+  readonly innerSpans = new Map<ShellWord, readonly [number, number]>();
 
   /**
    * `anomalies` is shared with every nested lexer, so one list reports the whole line; `closes`
@@ -174,7 +179,7 @@ class Lexer {
     const start = this.i;
     const target = this.word();
     this.spans.set(target, [start, this.i]);
-    const result: { kind: "redirect"; op: string; target: ShellWord; heredoc?: readonly ShellPart[] } = { kind: "redirect", op, target };
+    const result: { kind: "redirect"; op: string; target: ShellWord; heredoc?: readonly ShellPart[]; heredocSpan?: readonly [number, number] } = { kind: "redirect", op, target };
     if (op === "<<" || op === "<<-") {
       this.pending.push({
         delimiter: target.parts.map((part) => (part.kind === "text" ? part.text : "")).join(""),
@@ -204,6 +209,7 @@ class Lexer {
         if (lineText === doc.delimiter) { closed = true; break; }
         lines.push(lineText);
       }
+      if (this.depth === 0) doc.redirect.heredocSpan = [start, closed ? end : this.src.length];
       if (!closed && lines.length > 0) this.anomalies.push("unterminated here-document");
       this.spans.set(doc.redirect.target, [start, end]);
       const body = lines.length > 0 ? `${lines.join("\n")}\n` : "";
@@ -339,6 +345,7 @@ class Lexer {
     lexer.i = this.i;
     const tokens = lexer.list(true);
     this.i = lexer.i;
+    for (const [word, span] of [...lexer.spans, ...lexer.innerSpans]) this.innerSpans.set(word, span);
     return tokens;
   }
 

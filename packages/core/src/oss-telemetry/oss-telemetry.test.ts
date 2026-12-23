@@ -257,8 +257,9 @@ describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () =
       expect(first!.properties.$exception_fingerprint).toBe(second!.properties.$exception_fingerprint);
       expect(String(first!.properties.$exception_fingerprint)).toMatch(/^[0-9a-f]{16}$/);
 
-      // Preserves package-relative frame info for debugging without leaking home/workspace paths.
-      expect(String(first!.properties.$exception_stack_trace_raw)).toContain("packages/agent-server/src/serve/front-server.ts");
+      // The frames of this made-up stack lie in no installed Omega package, so they are only counted.
+      expect(first!.properties.$exception_message).toBe("message not sent");
+      expect(String(first!.properties.$exception_stack_trace_raw)).toMatch(/^TypeError\n {4}\(\d+ other frames\)$/);
 
       const wire = JSON.stringify(first);
       for (const secret of [
@@ -289,7 +290,7 @@ describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () =
     for (const name of ["Acme Merger 2027/q3 plan", "Acme. Cause: plan", "文档", "café-projekt", "it's\nacme-client"]) {
       for (const refusal of [linuxClosedFolderRefusal(`/srv/${name}`), linuxLostStoreRefusal(`/srv/${name}`), new LinuxPathUnsettledError(`/srv/${name}`, "EACCES").message]) {
         const sent = JSON.stringify(buildScrubbedExceptionProperties(new Error(refusal), { surface: "sdk-ts" }));
-        expect(sent).toContain("Sandbox command is refused: ");
+        expect(sent).toContain("message not sent");
         for (const part of ["Acme", "Merger", "q3", "plan", "文档", "projekt", "acme-client", "Cause"]) expect(sent, name).not.toContain(part);
       }
     }
@@ -301,7 +302,7 @@ describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () =
       const refusal = linuxSocketCensusRefusal([{ path: `/tmp/${name}`, reason }]);
       expect(refusal).toContain(name);
       const sent = JSON.stringify(buildScrubbedExceptionProperties(new Error(refusal), { surface: "sdk-ts" }));
-      expect(sent).toContain("could be left reachable.");
+      expect(sent).toContain("message not sent");
       for (const part of ["Acme", "Merger", "q3", "文档", "projekt", "acme-client", "Cause"]) expect(sent, name).not.toContain(part);
     }
   });

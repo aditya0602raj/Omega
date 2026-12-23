@@ -81,6 +81,15 @@ export type TerminalInputEvent =
  */
 export const COMPOSER_ALT_ENTER_MS = 40;
 
+/**
+ * True for an Esc that cannot be the first half of ⌥⏎. A terminal that accepted the Kitty keyboard
+ * protocol sends Esc under its own key code (`CSI 27 u`) and ⌥⏎ under another (`CSI 13;3 u`), and Ink
+ * reports an event type for both. A bare `\x1b` has none, and stays ambiguous for the window above.
+ */
+export function isUnambiguousEscape(key: { readonly escape?: boolean; readonly eventType?: string }): boolean {
+  return key.escape === true && key.eventType !== undefined;
+}
+
 export function isComposerNewlineSequence(chunk: string): boolean {
   if (chunk.length === 0) {
     return false;

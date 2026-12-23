@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { render } from "ink-testing-library";
 import React from "react";
 import { SocietyWatchOverlay, memberElapsedMs, collapsedLines } from "./SocietyWatchOverlay.js";
@@ -29,7 +29,17 @@ function boardEvent(sequence: number, kind: string, memberId: string, metadata: 
   };
 }
 
+/** Wait for the question, then let the time pass that it must be readable before `y` counts, on the clock alone. */
+async function questionRead(frame: () => string | undefined): Promise<void> {
+  await vi.waitFor(() => expect(frame() ?? "").toContain("y/n"), { timeout: 5_000 });
+  await new Promise<void>((resolve) => setTimeout(resolve, 50));
+  vi.setSystemTime(Date.now() + 1_000);
+}
+
 describe("SocietyWatchOverlay", () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); });
+  afterEach(() => { vi.useRealTimers(); });
+
   it("renders a header with member + working counts and each member section", () => {
     const ledger = societyWatchFromTree(foldSocietyTree(EVENTS));
     const out = render(<SocietyWatchOverlay theme={defaultTuiTheme} ledger={ledger} onClose={() => {}} />).lastFrame() ?? "";
@@ -178,7 +188,7 @@ describe("SocietyWatchOverlay", () => {
     stopView.stdin.write("\r");
     await tick();
     stopView.stdin.write("x");
-    await tick();
+    await questionRead(stopView.lastFrame);
     stopView.stdin.write("y");
     await tick();
     stopView.unmount();
@@ -233,7 +243,8 @@ describe("SocietyWatchOverlay", () => {
     await frameShows("▸ ◐");
     await wait(50);
     view.stdin.write("x");
-    expect(await frameShows("stop ship the patch? y/n")).toContain("stop ship the patch? y/n");
+    expect(await frameShows("stop member-1 · ship the patch? y/n")).toContain("stop member-1 · ship the patch? y/n");
+    await questionRead(view.lastFrame);
     view.stdin.write("y");
     const stopped = await frameShows("controls are not available for this run");
     expect(calls).toEqual(["stop:task-1"]);

@@ -171,7 +171,7 @@ describe("model-aware effort and speed on the wire", () => {
     expect(bodies[0]!.output_config).toEqual({ effort: "high" });
   });
 
-  it("OpenAI API: effort fitted to the model, priority by default, the standard tier once fast is turned off", async () => {
+  it("OpenAI API: effort fitted to the model, no tier by default, each tier once fast is turned on or off", async () => {
     const { provider, bodies } = responses("gpt-5.5", "https://api.openai.com/v1");
     const knobs: Knobs = { effort: "max", chosen: true, speed: undefined };
     const wrapped = wrap(provider, "gpt-5.5", { vendor: "openai", authMode: "apiKey" }, knobs);
@@ -181,7 +181,7 @@ describe("model-aware effort and speed on the wire", () => {
     knobs.speed = "fast";
     await wrapped.generate(request);
     expect(bodies.map((body) => body.reasoning?.effort)).toEqual(["xhigh", "xhigh", "xhigh"]);
-    expect(bodies.map((body) => body.service_tier)).toEqual(["priority", "default", "priority"]);
+    expect(bodies.map((body) => body.service_tier)).toEqual([undefined, "default", "priority"]);
   });
 
   it("ChatGPT-account backend: gpt-6 sends no effort until one is picked; the Fast tier sends priority", async () => {
@@ -270,7 +270,7 @@ describe("model-aware effort and speed on the wire", () => {
     expect(bodies[0]!.reasoning?.effort).toBe("high");
   });
 
-  it("a model with no effort setting is sent no effort, and its route's priority default can still be turned off", async () => {
+  it("a model with no effort setting is sent no effort, and can still choose its route's tier", async () => {
     const { provider, bodies } = responses("gpt-4o", "https://api.openai.com/v1");
     const knobs: Knobs = { effort: "max", chosen: true, speed: undefined };
     const wrapped = wrap(provider, "gpt-4o", { vendor: "openai", authMode: "apiKey" }, knobs);
@@ -278,8 +278,8 @@ describe("model-aware effort and speed on the wire", () => {
     knobs.speed = "standard";
     await wrapped.generate(request);
     expect(bodies.map((body) => body.reasoning?.effort)).toEqual([undefined, undefined]);
-    // Unset keeps the provider's own default tier; /fast off sends the standard tier.
-    expect(bodies.map((body) => body.service_tier)).toEqual(["priority", "default"]);
+    // Nothing chosen sends no tier; /fast off names the standard one.
+    expect(bodies.map((body) => body.service_tier)).toEqual([undefined, "default"]);
   });
 
   it("the live session bindings: each model's remembered level and the fast toggle reach the wire after switches", async () => {
@@ -309,6 +309,28 @@ describe("model-aware effort and speed on the wire", () => {
     expect(opus46.bodies.map((body) => [body.output_config?.effort, "speed" in body])).toEqual([
       ["low", false],
     ]);
+  });
+
+  it("a fresh session on OpenAI's API sends no tier; /fast on sends priority, /fast off the standard tier, to every request the session wraps", async () => {
+    const state = createDefaultChatOperatorState();
+    const route: ChatEffortRoute = { model: "gpt-5.5", vendor: "openai", authMode: "apiKey" };
+    const main = responses("gpt-5.5", "https://api.openai.com/v1");
+    const member = responses("gpt-5.5", "https://api.openai.com/v1");
+    const bind = (inner: ModelProvider) =>
+      createChatReasoningEffortProvider(inner, {
+        ...chatEffortProviderBindings(state, () => route),
+        getModel: () => route.model,
+      });
+    const [chat, teammate] = [bind(main.provider), bind(member.provider)];
+    for (const choice of [undefined, true, false]) {
+      if (choice !== undefined) applyChatFastSelection(state, choice, route);
+      await chat.generate(request);
+      await teammate.generate(request);
+    }
+    for (const { bodies } of [main, member]) {
+      expect(bodies.map((body) => "service_tier" in body)).toEqual([false, true, true]);
+      expect(bodies.map((body) => body.service_tier)).toEqual([undefined, "priority", "default"]);
+    }
   });
 
   it("a strict release route never takes a speed", async () => {

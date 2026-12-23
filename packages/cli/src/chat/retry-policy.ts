@@ -5,8 +5,10 @@ import {
   modelRequestDispatchState,
   isTransientModelError,
   modelRetryDelayMs,
-  modelRetryEnabled
+  modelRetryEnabled,
+  namedModelRetries
 } from "@omega/core";
+import { isModelUnavailableError } from "./model-unavailable-error.js";
 import { valueAfter } from "./utils.js";
 
 /** The TUI uses the core transport default unless the user explicitly overrides it. */
@@ -54,7 +56,7 @@ export interface ModelRetryOption {
  */
 export function modelRetryOption(maxRetries: number | undefined, env: NodeJS.ProcessEnv): ModelRetryOption {
   if (maxRetries === undefined) return {};
-  return { retry: maxRetries > 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { maxRetries } : false };
+  return { retry: maxRetries > 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? namedModelRetries(maxRetries) : false };
 }
 
 export function retryDelayMs(attempt: number): number {
@@ -88,6 +90,10 @@ function classifyTransientChatError(error: unknown, allowExhaustedFinal: boolean
   }
   if (isModelTransportFinal(error) && !(allowExhaustedFinal && isModelTransportRetriesExhausted(error))) return false;
   const chain = errorCauseChain(error);
+  // A model the account cannot use fails the same way on every attempt, even behind a 503 status.
+  if (chain.some((entry) => isModelUnavailableError(typeof entry === "string" ? entry : entry instanceof Error ? entry.message : ""))) return false;
+  // Nor does an account without credit or quota get any back by waiting. Only `--retry-window` waits for that, on request.
+  if (!allowExhaustedFinal && chain.some(isSpentAccount)) return false;
   if (chain.some((entry) => {
     if (typeof entry !== "object" || entry === null) return false;
     const metadata = entry as TransportErrorMetadata;
@@ -136,3 +142,5 @@ function isAbortShape(error: unknown): boolean {
     || record.code === "ERR_ABORTED"
     || record.code === "UND_ERR_ABORTED";
 }
+// Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
+import { isSpentAccount } from "../providers/quota-failover.js";

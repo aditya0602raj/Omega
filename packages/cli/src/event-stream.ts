@@ -101,7 +101,7 @@ const whitespace = regExpTester(/\s/);
 const maxPending = 64 * 1024;
 
 export function createEventStream(write: (line: string) => void, options: { approvals?: boolean; recordArguments?: boolean; refusalReason?: RefusalReason } = {}) {
-  let root: string | undefined, traceId: string | undefined, started = false, finished = false;
+  let root: string | undefined, traceId: string | undefined, sessionId: string | undefined, started = false, finished = false;
   let canBindRoot = true, completedBeforeTrace = false, respondedAt: string | undefined;
   let outputTruncation: JsonObject | undefined;
   let unregister: (() => void) | undefined;
@@ -172,21 +172,23 @@ export function createEventStream(write: (line: string) => void, options: { appr
     canBindRoot = false;
   }
   function ensureStarted() {
-    if (!started) { emit("run.started"); started = true; }
+    if (!started) { emit("run.started", sessionId === undefined ? {} : { session_id: screen(sessionId) }); started = true; }
   }
-  return {
+  return { bindSession(id: string): void { sessionId = id; }, // run.started names this chat session, so a script can continue it
     beginAttempt(attempt: number): void {
       if (finished) return;
       close(); canBindRoot = true; outputTruncation = undefined;
       if (attempt > 1) { ensureStarted(); emit("run.retry", { attempt }); }
     },
+    /** A request sent again inside the run that is going on: the same record as a new attempt, without a new run. */
+    retried(attempt: number): void { if (!finished) { ensureStarted(); emit("run.retry", { attempt }); } },
     trace(event: TraceEvent): void {
       if (finished) return;
       if (event.kind === "run.started" && root === undefined && canBindRoot) {
         root = event.runId; traceId = event.traceId;
         unregister = registerTraceEventDetailConsumer(e => e.runId === root && e.traceId === traceId &&
           (e.kind === "tool.finished" || (e.kind === "tool.started" && options.recordArguments !== false)));
-        if (!started) emit("run.started", { run_id: screen(root), trace_id: screen(traceId) }, event.timestamp);
+        if (!started) emit("run.started", { ...(sessionId === undefined ? {} : { session_id: screen(sessionId) }), run_id: screen(root), trace_id: screen(traceId) }, event.timestamp);
         started = true;
       }
       if (event.runId !== root || event.traceId !== traceId) return;
