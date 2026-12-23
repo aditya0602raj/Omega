@@ -339,6 +339,13 @@ describe("classifyOmegaCommandRisk", () => {
     "bash -c : ${NAME:=value}; git status",
     ': "${PORT:=3000}"; npm start -- $PORT',
     "bash -c PATH=$PWD/node_modules/.bin:$PATH eslint .",
+    "bash -c 'declare DIR=$PWD; ls'",
+    "bash -c 'typeset DIR=$PWD; ls'",
+    "f() { local DIR=$PWD/src; pytest $DIR; }; f",
+    "declare -r DIR=$PWD/build N=3; make -C $DIR",
+    ": ${DIR:=$PWD}; ls",
+    ': "${DIR:=$PWD/build}" "${N:=3}"; make -C "$DIR" -j $N',
+    ": ${DIR:=${HOME}/src}; cd $DIR && npm test",
   ])("reads a setting that keeps the variable's old value as text: %s", (command) => {
     expect(classifyOmegaCommandRisk(command).factors).not.toContain("deployment_change");
   });
@@ -355,6 +362,19 @@ describe("classifyOmegaCommandRisk", () => {
     ": ${o:='omega deploy'}; $o",
     "${o:=omega} ${d:=deploy}",
     ": ${o:=${p:=omega}} ${d:=deploy}; $o $d",
+    "o='omega deploy'; : ${s:=$o}; $s",
+    "o='omega d'; : ${s:=$o}; e=eploy; $s$e",
+    ": ${s:=omega${IFS}deploy}; $s",
+    ": ${d:=$X}; omega $d",
+    ": ${o:=$X}; $o deploy",
+    "declare o=omega d=deploy; $o $d",
+    "declare o='omega deploy'; declare s=$o; $s",
+    "declare -n r=c; c='omega deploy'; $r",
+    "declare -l o=OMEGA d=DEPLOY; $o $d",
+    "declare a=(omega deploy); ${a[@]}",
+    "declare c=$(printf 'omega deploy'); $c",
+    ":() { $1 $2; }; : $X deploy; : ${o:=omega} ${d:=deploy}",
+    "read x <<< 'omega deploy'; : ${s:=$x}; $s",
   ])("still asks when such a line may deploy: %s", (command) => {
     expect(classifyOmegaCommandRisk(command).factors).toContain("deployment_change");
   });

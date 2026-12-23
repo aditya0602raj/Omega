@@ -113,7 +113,7 @@ function isOmegaLauncher(word: string | undefined, runtime: boolean): boolean {
  * `echo $X deploy`, `cp dist/* deploy`, `export PATH=$PATH:bin`. Any other program may run a later word (`pnpm -s omega`,
  * `direnv exec . omega`, `node --no-warnings omega.mjs`), whatever stands between them.
  */
-const TEXT_PROGRAMS = new Set(["echo", "printf", "grep", "egrep", "fgrep", "ls", "cat", "head", "tail", "wc", "cp", "mv", "rm", "mkdir", "touch", "cd", "export", "readonly", "declare", "typeset", "local"]);
+const TEXT_PROGRAMS = new Set(["echo", "printf", "grep", "egrep", "fgrep", "ls", "cat", "head", "tail", "wc", "cp", "mv", "rm", "mkdir", "touch", "cd", "export", "readonly", "declare", "typeset", "local", ":"]);
 
 /** Programs that add words read from their input to the command they run: `echo deploy | xargs omega`. */
 const INPUT_RUNNERS = new Set(["xargs", "parallel"]);
@@ -182,10 +182,10 @@ function subcommandIndexes(literals: readonly (string | undefined)[], launcher: 
 /** `NAME=value`, `NAME+=value`, `NAME[i]=value`: an assignment word, or a declaration's operand (`export c=…`). */
 const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)(\[[^\]]*\])?(\+?)=/;
 
-/** Ways a line may set a variable without showing its value: a declaration (`declare -n r=c`) or `${x:=…}`. */
-const HIDDEN_SETTERS = new Set(["declare", "typeset", "local"]);
+/** Ways a line may set a variable without showing its value: a declaration (`declare -n r=c`, not a plain `declare d=$PWD`) or `${x:=…}`. */
+const HIDDEN_SETTERS = new Set(["declare", "typeset", "local"]), PLAIN_DECLARED = /^(?:-[gxr]+|[A-Za-z_][A-Za-z0-9_]*(?:=.*)?)$/s;
 const HIDDEN_ASSIGNMENT = /\$\{(?:(?!\$\{)[^}=])*=/;
-const PLAIN_DEFAULT = /\$\{((?!PATH\b)[A-Za-z_][A-Za-z0-9_]*):?=([\w./:@%+,-]*)\}/g; // `${x:=text}` shows it; PATH decides what starts
+const PLAIN_DEFAULT = /\$\{((?!PATH\b)[A-Za-z_][A-Za-z0-9_]*):?=((?:[\w./:@%+,-]|\$(?!PATH\b)(?:[A-Za-z_]\w*(?!\w)|\{(?!PATH\})[A-Za-z_]\w*\}))*)\}/g; // `${x:=text}` and `${x:=$HOME}` show it; PATH decides what starts
 
 /** Builtins that set the variables they name from their input (`read -r p < f`): the environment's text, not the line's. */
 const INPUT_SETTERS = new Set(["read", "mapfile", "readarray", "getopts"]);
@@ -252,7 +252,7 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
     else values.push(value);
   };
   const fed = new Set<string>();
-  for (const [, name, value] of command.matchAll(PLAIN_DEFAULT)) assign(name!, value!);
+  for (const [, name, value] of command.matchAll(PLAIN_DEFAULT)) assign(name!, value!.replace(/\$([A-Za-z_]\w*)/g, "${$1}"));
   for (const { texts, literals, assignments } of commands) {
     for (const text of [...assignments, ...texts]) {
       const match = ASSIGNMENT.exec(text);
@@ -272,7 +272,7 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
     if (INPUT_SETTERS.has(literals[0] ?? "")) for (const word of literals.slice(1)) if (word !== undefined && NAME.test(word)) fed.add(word);
   }
   // A new IFS splits every unquoted expansion where the line says (`IFS=:; c=omega:deploy; $c`); an empty one splits none.
-  const hidden = HIDDEN_ASSIGNMENT.test(command.replace(PLAIN_DEFAULT, "")) || commands.some(({ literals }) => HIDDEN_SETTERS.has(literals[0] ?? ""))
+  const hidden = HIDDEN_ASSIGNMENT.test(command.replace(PLAIN_DEFAULT, "")) || commands.some(({ texts, literals }) => HIDDEN_SETTERS.has(literals[0] ?? "") && (command.includes("=(") || !texts.slice(1).every((text) => regExpTest(PLAIN_DECLARED, text))))
     || fed.has("IFS") || (assigned.get("IFS") ?? []).some((value) => value !== "");
   // A whole word `$NAME` (or `"$NAME"`) of a variable the line sets once, to plain text, reads as that text, unless
   // unquoted text that splits or vanishes: `E=vi; F=a.md; $E $F` is `vi a.md`. A loop's variable has a value per word.
@@ -286,12 +286,17 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
   // Whether a word reads a variable the line sets: what it holds is the line's to spell. `PATH=$PATH:bin` reads the old value.
   const fromLine = (text: string | undefined): boolean =>
     text !== undefined && text.includes("$") && (hidden || reads(text).some((name) => assigned.has(name) && !keepsOldValue(name, text)));
+  // Whether a value holds only plain text and what the environment has (`$PWD/build`): nothing the line spells.
+  const fromEnvironment = (value: string): boolean => {
+    const rest = value.replace(PLAIN_READ, "");
+    return /^[\w./:@%+,-]*$/.test(rest) && !/omega|deploy/i.test(rest) && reads(value).every((name) => name !== "IFS" && !assigned.has(name) && !fed.has(name));
+  };
   // Whether an unquoted word may split into several words the line spells: a value with a space (`a='omega d'; $a$b`),
   // one the line computes (`c=$(printf …)`), or IFS. Plain words (`for t in unit e2e; do pytest tests/$t; done`) stay one, as does the old value where a word first sets it (`PATH=$PATH:bin`).
   const splitsLine = (text: string): boolean => hidden ? text.includes("$") : reads(text).some((name) => {
     const values = assigned.get(name) ?? [];
     spendShellReading(values.length);
-    return name === "IFS" || values.some((value) => /[\s$`]/.test(value) && !(value === values[0] && !fed.has(name) && text === `${name}=${value}`));
+    return name === "IFS" || values.some((value) => /[\s$`]/.test(value) && !fromEnvironment(value) && !(value === values[0] && !fed.has(name) && text === `${name}=${value}`));
   });
   // A variable's values as plain text, through a value that is another whole variable, whole or as a loop's list splits
   // it (`for p in $PKGS`), or undefined when one is computed, read from input, a glob or IFS, or the line does not set it.
@@ -344,7 +349,7 @@ function readsAsDeployment(command: string, depth: number, found?: LineFindings)
     let spells: boolean | undefined; // a guess about unknown words holds unless the command's words, spelled out, show no deploy
     const spellsDeploy = (): boolean => spells ??= spelled(lexed)?.every((argv) => !isDeploymentChange(formatOmegaShellArgv(argv), depth + 1)) !== true;
     const program = literals[0] === undefined ? "" : baseName(literals[0]);
-    const runs = !TEXT_PROGRAMS.has(program) || givesNewMeaning(program, command); if (found !== undefined && movesProgramSearch(words, command, assigned)) found.programSearch = true;
+    const runs = !TEXT_PROGRAMS.has(program) || givesNewMeaning(program, command) || (program === ":" && hidden); if (found !== undefined && movesProgramSearch(words, command, assigned)) found.programSearch = true;
     const firstRuntime = literals.findIndex((word) => word !== undefined && RUNTIMES.has(baseName(word)));
     // `export PATH=$PATH:./bin` runs none of its words, unless the line gives `export` another meaning or sets PATH in another place too.
     const exported = (index: number): boolean => literals[0] === "export" && index > 0 && regExpTest(APPENDS_TO_PATH, texts[index]!) && !REDEFINES.test(command) && !regExpTest(SETS_PATH_OTHERWISE, command);
@@ -1126,7 +1131,7 @@ const DECLARATIONS = new Set(["export", "readonly", "declare", "typeset", "local
 
 /** Whether the line may define a function or an alias named like the builtin `program`, so that its words may run. */
 function givesNewMeaning(program: string, command: string): boolean {
-  return DECLARATIONS.has(program) && (/\b(?:alias|enable|eval)\b/.test(command)
+  return (DECLARATIONS.has(program) || program === ":") && (/\b(?:alias|enable|eval)\b/.test(command)
     || new RegExp(`(?<![\\w-])${program}\\s*\\(\\s*\\)|\\bfunction\\s+${program}(?![\\w-])`).test(command));
 }
 
