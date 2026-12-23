@@ -90,7 +90,7 @@ import { hasFlag, numericValueAfter, valueAfter } from "../utils.js"; import { m
 import { createIdentifierSuffix } from "../../identifiers.js";
 import { isHostedBackendUnavailableToken, renderUnknownSlashCommand } from "../command-palette.js";
 import type { ChatSessionCost, ChatTurnRequests, TurnUsageTokens } from "../turn-cost.js";
-import { addModelCallsCost, addUnsettledTurn, chatCacheStatus, chatModelPrice, countTurnRequest, modelCallChild, priceChatTurn, recordChatCacheUsage, type ModelCallsCost } from "../turn-cost.js";
+import { addModelCallsCost, addUnsettledTurn, chatCacheStatus, chatPreviewPrice, countTurnRequest, modelCallChild, priceChatTurn, recordChatCacheUsage, type ModelCallsCost } from "../turn-cost.js";
 import { previewInputCost as estimateInputPreview } from "../input-cost-preview.js";
 import { createChatSessionSpend, formatSocietyBudgetStops, mergeTurnUsage, SESSION_COST_BUDGET_REASON, type ChatSessionSpend } from "../turn-cost.js";
 import { ModelCallAccount } from "../model-call-account.js";
@@ -8348,7 +8348,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // it, at the list price of the vendor whose route it ran on (cached input and thinking tokens at their
         // own rates), so a /model switch never reprices earlier turns; an unpriced turn adds no dollars.
         // No dollar figure is ever fabricated: a session none of whose turns had a price keeps
-        // priced:false, and /cost reports its tokens with "(price unknown for this model)". The rates
+        // priced:false, and /cost reports its tokens with "(no list price known for <model>)". The rates
         // themselves live in `@omega/core`'s OMEGA_MODEL_LIST_PRICES, each with its vendor page and date.
         const refreshSessionCost = (usage?: TurnUsageTokens, cost?: ModelCallsCost): void => {
           sessionCost.inputTokens = sessionInputTokens;
@@ -8910,8 +8910,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           livingMemory: liveLivingMemory,
           mentionSandbox: toolRuntime.mentionSandbox,
           previewInputCost: async (input) => {
-            const price = chatModelPrice(activeProviderId, liveProvider?.route?.providerId);
-            return estimateInputPreview(input, toolRuntime.mentionSandbox, price, price === undefined ? "price unknown for this model" : undefined);
+            const { price, reason } = chatPreviewPrice(activeProviderId, liveProvider?.route);
+            return estimateInputPreview(input, toolRuntime.mentionSandbox, price, reason);
           },
           memory, operatorState, getEffortRoute: liveEffortRoute, getSessionRoute: () => liveRoute(),
           // DEFECT C — `/browser take|give|close`. Present only when this session actually owns a
@@ -16291,9 +16291,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     async previewInputCost(input: string) {
       if (mentionSandbox === undefined) return undefined;
-      const routeVendor = liveProvider?.route?.providerId;
-      const price = chatModelPrice(activeProviderId, routeVendor);
-      return estimateInputPreview(input, mentionSandbox, price, price === undefined ? "price unknown for this model" : undefined);
+      const { price, reason } = chatPreviewPrice(activeProviderId, liveProvider?.route);
+      return estimateInputPreview(input, mentionSandbox, price, reason);
     },
 
     sessionTitle() {
