@@ -11,9 +11,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
 
-/** `second`: a key for the second vendor. */
+/** `second`: a key for the second vendor. `third`: one for a third. */
 type Setup = {
   readonly second?: boolean;
+  readonly third?: boolean;
   readonly offline?: boolean;
   readonly messages?: number;
 };
@@ -69,7 +70,7 @@ function reply(answer: Answer, signal: AbortSignal | null | undefined): Promise<
 async function ask(
   answers: readonly Answer[],
   args: readonly string[] = [],
-  { second = true, offline = false, messages = 1 }: Setup = {},
+  { second = true, third = false, offline = false, messages = 1 }: Setup = {},
 ) {
   home = await mkdtemp(path.join(tmpdir(), "omega-second-vendor-"));
   const env: NodeJS.ProcessEnv = {
@@ -80,17 +81,20 @@ async function ask(
     OMEGA_TELEMETRY: "0",
     OPENROUTER_API_KEY: "fixture-first",
     ...(second ? { DEEPSEEK_API_KEY: "fixture-second" } : {}),
+    ...(third ? { GROQ_API_KEY: "fixture-third" } : {}),
     ...(offline ? { OMEGA_OFFLINE: "1" } : {}),
   };
   // The limit for a silent request is read from the process.
   vi.stubEnv("OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS", "150");
   const asked: string[] = [];
+  const vendors: string[] = [];
   const fetchStub = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (init?.method !== "POST") return new Response("{}", { status: 404 });
     if (!String(init.body).includes("the only message")) return reply("whole", init.signal);
     const answer = answers[asked.length] ?? "whole";
-    asked.push(url.hostname.includes("openrouter") ? "first" : "second");
+    if (!vendors.includes(url.hostname)) vendors.push(url.hostname);
+    asked.push(["first", "second", "third"][vendors.indexOf(url.hostname)] ?? url.hostname);
     return reply(answer, init.signal);
   }) as typeof fetch;
   vi.stubGlobal("fetch", fetchStub);
@@ -198,6 +202,26 @@ describe("a vendor in trouble whose call then ends in another way", { timeout: 9
     const got = await ask(answers, ["--max-retries", String(most)]);
     expect(got).toEqual({ asked: vendors, answered });
   });
+
+  // A refused key brought nothing: the request is given back once, and only for the way back.
+  it.each<[number, readonly Answer[], string, boolean]>([
+    [1, [429, 401], "first second first", true],
+    [2, [503, 503, 401], "first first second first", true],
+    [3, [503, 503, "lost thinking", 401], "first first first second first", true],
+    [3, [503, "silent", "lost thinking", 401], "first first first second first", true],
+    [3, ["silent", 503, "lost thinking", 401], "first first first second first", true],
+    [3, ["lost thinking", "silent", 503, 401], "first first first second first", true],
+    [1, [429, 401, 429], "first second first", false],
+    [2, [503, 503, 401, 503], "first first second first", false],
+    // A refusal that is not about the key counts.
+    [2, [503, 503, 403], "first first second", false],
+  ])(
+    "--max-retries %i, %j, the second key refused or not: %s",
+    async (most, answers, vendors, answered) => {
+      const got = await ask(answers, ["--max-retries", String(most)], { third: true });
+      expect(got).toEqual({ asked: vendors, answered });
+    },
+  );
 
   it("counts the next message from the start", async () => {
     // Runs in one chat: the first message uses the whole number up.

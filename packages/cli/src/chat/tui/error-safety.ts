@@ -423,7 +423,6 @@ export function createStreamTerminalSanitizer(safe: (text: string) => string = s
       pending = "";
       afterPause.forget();
       known = knownValueStream({ onScreen: true });
-      afterPause.forget();
     }
   };
 }

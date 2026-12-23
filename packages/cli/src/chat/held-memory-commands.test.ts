@@ -220,7 +220,7 @@ describe("line mode", () => {
   for (const [state, why] of [
     ["held", HELD],
     ["damaged", DAMAGED],
-    ["no folder", "the folder it is kept in could not be used"],
+    ["no folder", "its folder, its file or its key could not be opened"],
   ] as const)
     it(`a script: what went on in 1.9.0 prints the same and exits 0, and stderr says why nothing was saved or read (${state})`, async () => {
       const chat = await project(state === "no folder" ? "held" : state);

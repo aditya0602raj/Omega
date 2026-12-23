@@ -8,7 +8,9 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
+  accessSync,
   closeSync,
+  constants,
   existsSync,
   fstatSync,
   lstatSync,
@@ -415,3 +417,39 @@ export function memoryEncryptionHoldNotice(
 }
 // Imported last (imports are hoisted) so no line above moves.
 import { printableLine } from "./chat/terminal-text-sanitizer.js";
+
+const CANNOT_OPEN: Readonly<Record<string, string>> = {
+  EACCES: "permission denied",
+  EPERM: "permission denied",
+  ENOTDIR: "a file is in the place of the folder",
+  ELOOP: "its links lead in a circle",
+};
+/** Why this user may not read what is at `at`; undefined when they may, and when nothing is there. */
+function cannotOpen(at: string): string | undefined {
+  try {
+    accessSync(at, constants.R_OK);
+    return undefined;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? "unknown error";
+    return code === "ENOENT" ? undefined : (CANNOT_OPEN[code] ?? code);
+  }
+}
+/**
+ * The one line about a memory that cannot be opened, so that a chat, a run or a server goes on without it: its folder is closed to this user or is a file, or the memory
+ * file or its key may not be read. Undefined when it opens or is not there yet. A key from the environment is used in place of the one beside the file.
+ */
+export function closedMemoryNotice(
+  filePath: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  const file = path.resolve(filePath);
+  let why = cannotOpen(file);
+  if (why === undefined && (ownField(env, "OMEGA_MEMORY_FILE_KEY") ?? "") === "") {
+    const key = memoryKeyFile(file);
+    const closed = key === undefined ? undefined : cannotOpen(key);
+    if (closed !== undefined) why = `${closed} for its key ${path.basename(key!)}`;
+  }
+  return why === undefined
+    ? undefined
+    : `[omega] The memory in ${printableLine(path.dirname(file))} cannot be opened: ${printableLine(why)}. It is not used: nothing is read from it or saved in it.`;
+}

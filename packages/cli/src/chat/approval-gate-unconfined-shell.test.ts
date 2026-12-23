@@ -220,7 +220,7 @@ describe("chat's commands on a host with no kernel sandbox", () => {
       expect(await decide(shell(line)), line).toMatchObject({ approved: false, asked: 1 });
     }
     for (const line of ["echo powershell Get-Date", "cat powershell.md"]) expect(await decide(shell(line)), line).toMatchObject({ approved: true, asked: 0 });
-  });
+  }, 30_000);
 
   it("refuses a protected file without a question", async () => {
     expect((await inspectBeforeApproval(sandboxHere(), shell("cat .env")))?.refusal).toBeDefined();

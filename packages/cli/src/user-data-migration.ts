@@ -32,7 +32,7 @@ import { FileMemoryStore, isSealedMemoryFile, MemoryFileCipher } from "@omega/co
 import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
 import { applyConfigMigrations } from "./chat/config-migrations.js";
 import { appendConfigHistory } from "./chat/config-forensics.js";
-import { cliVersion, isNewerRelease } from "./cli-version.js"; import { chatMemoryWay, foreignMemoryHold, foreignMemoryNotice, memoryEncryptionHold, memoryEncryptionHoldNotice, openMemoryKeyNotice, projectConfigHold, type HeldMemoryUse, type ProjectDataHold } from "./project-data-gate.js"; import { noteOwnMemoryKey, projectCannotBeOpened } from "./own-memory-keys.js";
+import { cliVersion, isNewerRelease } from "./cli-version.js"; import { chatMemoryWay, closedMemoryNotice, foreignMemoryHold, foreignMemoryNotice, memoryEncryptionHold, memoryEncryptionHoldNotice, openMemoryKeyNotice, projectConfigHold, type HeldMemoryUse, type ProjectDataHold } from "./project-data-gate.js"; import { noteOwnMemoryKey, projectCannotBeOpened } from "./own-memory-keys.js";
 
 /** Current `~/.omega/` state schema version. */
 export const OMEGA_USER_DATA_SCHEMA_VERSION = 2;
@@ -494,8 +494,8 @@ export async function ensureMemoryStoreMigrated(
     readonly heldUse?: (hold: ProjectDataHold) => HeldMemoryUse; /** The person named the file, so one that came with the project is used. */ readonly named?: boolean; /** For a chat, which goes on without a memory whose key file others can read: say that. */ readonly sayOpenKey?: boolean;
   } = {}
 ): Promise<OmegaUserDataMigrationResult> {
-  if (chatHasNoProjectMemory(filePath)) return { migrated: false, schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION, items: [], skipped: [] };
   const env = options.env ?? process.env;
+  if (chatHasNoProjectMemory(filePath, env, options.notice)) return { migrated: false, schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION, items: [], skipped: [] };
   const now = (options.now ?? (() => new Date()))();
   const release = options.release ?? cliVersion();
   const omegaHome = connectHomeDir(env);
@@ -561,23 +561,35 @@ export function noteChatMemoryOpened(filePath: string, hold: ProjectDataHold | u
   else openedBeforeTrust.delete(path.resolve(filePath));
 }
 
-/** The memory files whose project folder could not be used when they were first asked for. */
-const withoutProjectMemory = new Set<string>();
+/** The memory files that could not be opened when they were first asked for, each with the line about it until that is said. */
+const withoutProjectMemory = new Map<string, string | undefined>();
 
 /**
- * Whether a chat goes without its project's memory, because the folder is none or may not be opened (own-memory-keys.ts). Decided once: a yes holds
- * until the process ends, so nothing is read or written there later either, also when the folder opens.
+ * Whether a chat goes without its project's memory, because the project folder is none or may not be opened (own-memory-keys.ts), which the chat has
+ * said by then, or because the memory in it cannot be opened, which `say` gets once. Decided once: a yes holds until the process ends, so nothing is
+ * read or written there later either, also when it opens: no key is made beside one that could not be read.
  */
-export function chatHasNoProjectMemory(filePath: string): boolean {
+export function chatHasNoProjectMemory(filePath: string, env: NodeJS.ProcessEnv = process.env, say?: (line: string) => void): boolean {
   const file = path.resolve(filePath);
-  if (!withoutProjectMemory.has(file) && projectCannotBeOpened(file)) withoutProjectMemory.add(file);
-  return withoutProjectMemory.has(file);
+  if (!withoutProjectMemory.has(file)) {
+    const noProject = projectCannotBeOpened(file);
+    const line = noProject ? undefined : closedMemoryNotice(file, env);
+    if (!noProject && line === undefined) return false;
+    withoutProjectMemory.set(file, line);
+  }
+  const line = withoutProjectMemory.get(file);
+  if (line !== undefined && say !== undefined) {
+    withoutProjectMemory.set(file, undefined);
+    say(line);
+  }
+  return true;
 }
 
 /** The chat's memory file, upgraded when it may be; `say` gets the line that tells what was done, or why it was left as it is. Never throws. */
 export async function upgradeChatMemoryFile(filePath: string, env: NodeJS.ProcessEnv, say: (line: string) => void, named = false): Promise<void> {
-  if (chatHasNoProjectMemory(filePath) || (!needsPlaintextMemoryMigration(filePath, env) && foreignMemoryHold(filePath, env) === undefined && openMemoryKeyNotice(filePath, env) === undefined)) return;
-  await ensureMemoryStoreMigrated(filePath, { env, named, sayOpenKey: true, notice: (line) => { say(line.replace(/^\[omega\] /u, "")); } }).catch(() => undefined);
+  const tell = (line: string): void => { say(line.replace(/^\[omega\] /u, "")); };
+  if (chatHasNoProjectMemory(filePath, env, tell) || (!needsPlaintextMemoryMigration(filePath, env) && foreignMemoryHold(filePath, env) === undefined && openMemoryKeyNotice(filePath, env) === undefined)) return;
+  await ensureMemoryStoreMigrated(filePath, { env, named, sayOpenKey: true, notice: tell }).catch(() => undefined);
 }
 
 /**
