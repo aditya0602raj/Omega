@@ -114,7 +114,7 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
     protocol: "omega-chat-one-shot-turn-failure/v0",
     status: "failed",
     summary: kind === "connection-dropped"
-      ? `${CUT_ANSWER_HEADLINE} ${resume !== undefined ? `The part that arrived is saved in session ${input.sessionId}, and` : "The part that arrived was not saved, and"} chat has exited.`
+      ? `${CUT_ANSWER_HEADLINE} ${resume !== undefined ? "The part that arrived is saved in the session, and" : "The part that arrived was not saved, and"} chat has exited.`
       : resume !== undefined
       ? `The message was not answered, and chat has exited. It is saved: after the fix, ${resume} reopens the session.`
       : "The message was not answered, and chat has exited.",
