@@ -433,7 +433,7 @@ import { terminalClipboardCopyText } from "../clipboard-delivery.js";
 import { formatTuiStartupException } from "./turn-error-copy.js";
 import { chatSkepticJudgedRun, foregroundTurnReview, formatVerificationCaveat, reconcileTurnVerdict } from "../interactive-verification.js";
 import { chatCompletionFileCheck } from "../completion-contract-surface.js";
-import { changedNothing, writtenFilesFromToolResults } from "../written-files.js";
+import { writtenFilesFromToolResults } from "../written-files.js";
 import { readWorkspaceBaseRevision, readWorkspaceDiff, workspaceDiffReviewable } from "./workspace-diff.js";
 import {
   exactAnswerWithheldError, formatTuiTurnFailure,
@@ -10494,7 +10494,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const turnBackgroundMerge = pendingBackgroundMerge;
       pendingBackgroundMerge = undefined;
       const showEvidence = (answer: string, results: ToolResult[]) => {
-        const text = answerEvidence(persistedTurnText, answer, results, extractChangedFilesFromToolResults(results.filter((result) => !changedNothing(result)), options.workspaceRoot));
+        const text = answerEvidence(persistedTurnText, answer, results, changedFilesFromToolResults(results, options.workspaceRoot));
         if (text) h.onMessage({ id: `evidence-${epoch}`, role: "system", text });
       };
       let turnCompleted = false;
@@ -13613,7 +13613,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 text: sentinelBudgetCard,
               });
             }
-            const turnFilesChanged = extractChangedFilesFromToolResults(settledRun.toolResults, options.workspaceRoot);
+            const turnFilesChanged = changedFilesFromToolResults(settledRun.toolResults, options.workspaceRoot);
             const turnToolsUsed = [...new Set(settledRun.toolResults.map((r) => r.name))];
             const verifyReceipt = liveVerifyTree !== undefined && liveVerifyTree.getMode() !== "off"
               ? await liveVerifyTree.evaluateTurn({
@@ -16351,6 +16351,7 @@ import { chatSurfaceOperatorToolNames, computeMcpSmartRoutingPlan, type McpSmart
 import { createTrajectDbBridge, formatPriorTrajectoriesHint, type TrajectDbBridge } from "../trajectdb-bridge.js";
 import { ownField } from "../../own-fields.js";
 import {
+  changedFilesFromToolResults,
   createVerifyTreeController,
   extractChangedFilesFromToolResults,
   extractShellWrittenFilesFromToolResults,

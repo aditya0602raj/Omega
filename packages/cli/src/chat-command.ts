@@ -3386,7 +3386,7 @@ async function runChatCommand(
       skipQuestionOnlyWorkspaceMemory: true, // a question stays in the transcript, not in project memory
       ...(correction !== undefined ? { correction } : {})
     });
-    const turnFilesChanged = extractChangedFilesFromToolResults(run.toolResults, workspaceRoot);
+    const turnFilesChanged = changedFilesFromToolResults(run.toolResults, workspaceRoot);
     const completionFileReceipt = chatCompletionFileCheck(run, workspaceRoot, writtenFilesFromToolResults(run.toolResults, workspaceRoot, phase1StartedAtMs));
     const verifyTreeReceipt = verifyTreeController.getMode() !== "off" && !(hardBudget?.isExceeded() ?? false)
       ? await verifyTreeController.evaluateTurn({
@@ -3908,7 +3908,7 @@ import { normalizeChatEffortMode } from "./chat/operator-effort.js";
 import {
   CHAT_VERIFY_TREE_ENV,
   createVerifyTreeController,
-  extractChangedFilesFromToolResults,
+  changedFilesFromToolResults,
   parseVerifyTreeLaunchArgs,
   resolveVerifyTreeMode
 } from "./chat/verify-tree.js";
