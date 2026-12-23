@@ -4495,6 +4495,6 @@ import { formatTokenCount } from "../connect/model-registry-overlay.js";
 /** Which layer holds the protected paths, in the words of `/permissions`, where the kernel does not hold them all. */
 function protectedPathWords(confinement: SandboxConfinementReport): string {
   return confinement.shell.policyLayers.protectedWrites === "kernel-if-present"
-    ? "no program can write to a protected path that is there; reads of protected paths are checked by the text guard only"
+    ? "no program can write to a protected path that is there, unless it is a link; reads of protected paths are checked by the text guard only"
     : "protected paths are checked by the text guard only";
 }

@@ -36,7 +36,7 @@ omega doctor sandbox: this host's sandbox
     Docker: not usable (no docker executable on PATH)
     affected: shell commands of a local sandbox that sets network "none" or "egress", such as the omega init project's, are refused; chat's own commands run with full network
     this project: no omega.agent.json sandbox with network "none" or "egress" in <directory>
-    chat's shell: The Linux mount namespace is unavailable here, so a program that a command starts can change protected paths (such as .git): the change is found after the command, which then fails, and only read-only paths are put back. The home directory's credential stores stay readable. (a user and mount namespace could not be made (unshare: write failed /proc/self/uid_map: Operation not permitted); this host sets kernel.apparmor_restrict_unprivileged_userns=1, which restricts unprivileged user namespaces)
+    chat's shell: The Linux mount namespace is unavailable here, so a program that a command starts can change protected paths (such as .git): the change is found after the command, which then fails, and only read-only paths are put back. A program left running can change them later, and nothing reports it. The home directory's credential stores stay readable. (a user and mount namespace could not be made (unshare: write failed /proc/self/uid_map: Operation not permitted); this host sets kernel.apparmor_restrict_unprivileged_userns=1, which restricts unprivileged user namespaces)
     fix, any one of:
     - install Docker and use a docker sandbox with "network": "none" (omega init writes one where Docker answers)
     - allow unprivileged user namespaces host-wide with sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 (lowers a kernel protection for the whole machine)

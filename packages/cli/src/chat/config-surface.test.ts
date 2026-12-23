@@ -576,6 +576,8 @@ describe("config and permissions chat surface", () => {
         expect(text).toContain(mounted ? "    ↳ reads          : text guard only" : "    ↳ changes        : a started program can change them");
         expect(text).toContain(mounted ? "    home stores      : hidden from every program (~/.ssh, " : "    home stores      : a started program can read them (~/.ssh, ");
         expect(text).toContain("    denied programs  : text guard only — a started program can run them");
+        expect(text).toContain(mounted ? "    ↳ but            : one that is a link can be replaced" : "    ↳ later          : a program left running can still change them");
+        expect(text).toContain("    ↳ which          : only the ones at the top of the workspace");
         expect(text).toContain(`    shell reads      : NOT CONFINED${mounted ? " beyond those" : ""} — a command can read any other file`);
       } else if (!/kernel: no read/.test(text)) {
         // Where no kernel confines the shell, the text says exactly what is and is not confined.

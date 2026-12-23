@@ -881,7 +881,8 @@ export interface SandboxMountNamespaceReport {
 /** Stated when the mount namespace was wanted and cannot be made: the report must not read as if it held. */
 export const SANDBOX_MOUNT_NAMESPACE_UNAVAILABLE_WARNING =
   "The Linux mount namespace is unavailable here, so a program that a command starts can change protected paths (such as .git): the change is " +
-  "found after the command, which then fails, and only read-only paths are put back. The home directory's credential stores stay readable.";
+  "found after the command, which then fails, and only read-only paths are put back. A program left running can change them later, and nothing " +
+  "reports it. The home directory's credential stores stay readable.";
 
 /** Stated whenever the Linux mount namespace is enforced: what it does not hide. */
 export const SANDBOX_MOUNT_NAMESPACE_SOCKET_SCOPE_NOTE =
@@ -976,8 +977,10 @@ export interface SandboxPolicyLayers {
   /** Reads of the workspace's secret paths (`.ssh`). A program can read `.env` and `secrets` on every host, as builds need. */
   readonly secretReads: "kernel" | "text-guard-only";
   /**
-   * Writes to the protected paths. `kernel-if-present`: refused for a path that is there when the command starts; one the
-   * command makes is found after it. `found-after-command`: the write happens, and the command fails after it.
+   * Writes to the protected paths, each meant from the workspace root (`.env` is not `pkg/.env`). `kernel-if-present`: refused
+   * for a path that is there when the command starts; a link there can be replaced and a missing path made, which is found after
+   * the command. `found-after-command`: the write happens, and the command fails after it; one that a program left running
+   * makes later is not found.
    */
   readonly protectedWrites: "kernel" | "kernel-if-present" | "found-after-command";
   /** Reads of the home directory's credential stores. The text guard knows them only where the policy lists them, as chat does. */
@@ -1011,6 +1014,7 @@ function policyLayerClaim(layers: SandboxPolicyLayers): string {
 
 /** Stated where a Linux mount namespace holds the writes, and nothing but the text guard the rest. */
 export const SANDBOX_SHELL_MOUNTS_AND_TEXT_GUARD_WARNING =
-  "No program can write to a protected path that is there when the command starts. Reads of the protected paths, and denied programs, " +
+  "No program can write to a protected path that is there when the command starts; one that is a link can be replaced and a missing one can " +
+  "be made, which is found after the command. The policy's paths are meant from the workspace root: `.env` is not `pkg/.env`. Reads of the protected paths, and denied programs, " +
   "are checked by the text guard only: it reads the command line, so a program that starts another program (git, make, npm scripts, " +
   "python -c, node -e) can read what the line never names and start what it never shows.";

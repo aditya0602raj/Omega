@@ -1383,13 +1383,16 @@ function policyLayerLines(confinement: SandboxConfinementReport): string[] {
   return [
     ...(protectedWrites === "kernel-if-present"
       ? [
-          "    protected paths  : no write, whatever program asks, to one that is there when the command starts; one it makes is found after it",
+          "    protected paths  : no write, whatever program asks, to one that is there when the command starts",
+          "    ↳ but            : one that is a link can be replaced and a missing one can be made; that is found after the command, and it stays",
           "    ↳ reads          : text guard only — it checks the command line, not what a started program opens"
         ]
       : [
           "    protected paths  : text guard only — it checks the command line, not what a started program opens",
-          "    ↳ changes        : a started program can change them; that is found after the command, which then fails, and the change stays"
+          "    ↳ changes        : a started program can change them; that is found after the command, which then fails, and the change stays",
+          "    ↳ later          : a program left running can still change them, and nothing reports it"
         ]),
+    "    ↳ which          : only the ones at the top of the workspace; a started program can change the same names in a folder below it",
     ...(confinement.shell.writeConfinement !== "enforced"
       ? []
       : [homeStoreReads === "kernel" ? `    home stores      : hidden from every program (${stores})` : `    home stores      : a started program can read them (${stores})`]),
