@@ -82,7 +82,7 @@ import {
   withModelProviderOperationDeadline
 } from "@omega/core";
 import { chatModelRetryOptions } from "../chat-model-retry.js";
-import { chatRequestedModel, resolveChatStartupRuntime, withProjectProfile, type ChatRequestedModel } from "../startup-runtime.js";
+import { chatRequestedModel, resolveChatStartupRuntime, runningChatEnvironment, withProjectProfile, type ChatRequestedModel } from "../startup-runtime.js";
 import {
   createChatToolRuntime,
   filterBenchmarkIsolationTools,
@@ -369,7 +369,7 @@ import {
   type ChatWorkflowTurnReceipt,
 } from "../workflow-turn-receipt.js";
 import { detectImportSources, mapProviderCredentials, readEnv, importEnvPath } from "../import-config.js";
-import { loadChatConfig, persistDefaultUserChatBackend, resolveChatProfileEnvironment, type ChatMcpServerConfig } from "../config.js"; import { createConfigWarningPrinter } from "./config-warning-notice.js";
+import { loadChatConfig, persistDefaultUserChatBackend, type ChatMcpServerConfig } from "../config.js"; import { createConfigWarningPrinter } from "./config-warning-notice.js";
 import {
   CLAUDE_CODE_BACKEND,
   CLAUDE_CODE_DEFAULT_MODEL,
@@ -14111,7 +14111,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               h.onMessage({ id: `sys-demo-${createIdentifierSuffix()}`, role: "system", text: DEMO_ANSWER_LINE });
             }
             if (strictTaskFinalityProven && turnError === undefined && !signal.aborted) {
-              void rememberChatVendor(resolveChatProfileEnvironment(options.workspaceRoot, options.io.env ?? process.env).env, activeProvider); // it answered
+              void rememberChatVendor(runningChatEnvironment(options.workspaceRoot, options.io), activeProvider); // it answered
             }
             if (strictTaskFinalityProven) {
               // The 90% auto-fold claims the busy period BEFORE this frame, so the frame already

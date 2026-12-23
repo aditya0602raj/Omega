@@ -806,3 +806,9 @@ function launchProfileEnvironment(
   onNotice(`This chat runs in the ${own} profile, because the folder was not trusted when it started. To use the project's profile, ${project}, start again once the trust answer is saved, or start with OMEGA_PROFILE=${project}.`);
   return { env, profile: io.profile, diagnostics: [] };
 }
+
+/** The environment of the profile this chat runs in: the one its launch chose, whatever trust answer came since, else the folder's. */
+export function runningChatEnvironment(workspaceRoot: string, io: Pick<ChatCommandIo, "env" | "profile">): NodeJS.ProcessEnv {
+  const env = io.env ?? process.env;
+  return io.profile !== undefined ? env : resolveChatProfileEnvironment(workspaceRoot, env).env;
+}

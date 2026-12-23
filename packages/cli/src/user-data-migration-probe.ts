@@ -81,7 +81,7 @@ function needsPlaintextMemoryMigrationFast(filePath: string, env: NodeJS.Process
 /** A project's config file as the chat reads it: through a link too, and a damaged one as if it were not there. */
 function readProjectConfig(filePath: string): Record<string, unknown> | undefined {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
+    const parsed = readJsonFileSync(filePath);
     return isPlainObject(parsed) ? parsed : undefined;
   } catch {
     return undefined;

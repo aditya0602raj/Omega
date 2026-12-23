@@ -277,7 +277,7 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
       const env: NodeJS.ProcessEnv = { HOME: root, OMEGA_HOME: path.join(root, "home") };
       mkdirSync(path.join(ws, ".omega"), { recursive: true });
       for (const [name, value] of Object.entries(files)) {
-        writeFileSync(path.join(ws, ".omega", name), typeof value === "string" ? value : JSON.stringify(value));
+        writeFileSync(path.join(ws, ".omega", name), typeof value === "string" || Buffer.isBuffer(value) ? value : JSON.stringify(value));
       }
       if (options.registered !== false) createProfile({ name: "work", env });
       if (options.trusted !== false) recordDirectoryTrustDecision({ workspaceRoot: ws, decision: "trusted", sessionId: "test", env });
@@ -288,6 +288,8 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
       ["chat.config.json", { "chat.config.json": { ...VERSION, profile: "work" } }],
       ["chat.config.json, under chat", { "chat.config.json": { chat: { ...VERSION, profile: "work" } } }],
       ["chat.config.json, in capitals", { "chat.config.json": { ...VERSION, profile: " Work " } }],
+      ["chat.config.json with a byte order mark", { "chat.config.json": `\uFEFF${JSON.stringify({ ...VERSION, profile: "work" })}` }],
+      ["chat.config.json in UTF-16", { "chat.config.json": Buffer.from(`\uFEFF${JSON.stringify({ ...VERSION, profile: "work" })}`, "utf16le") }],
       ["config.json", { "config.json": { profile: "work" } }],
       ["config.json, under chat", { "config.json": { chat: { profile: "work" } } }],
       ["config.json beside a chat.config.json without one", { "chat.config.json": { ...VERSION, plain: true }, "config.json": { profile: "work" } }],
