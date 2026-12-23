@@ -69,8 +69,8 @@ test("erase one user's records as one set, one receipt per record", async (t) =>
   assert.match(verifyStale!.stdout, /\n6 receipts re-checked: 5 verified /);
   assert.equal(rewrite?.status, 0);
   assert.equal(verifyAll?.status, 0, "every receipt in the folder verifies after the restart");
-  assert.match(rewrite!.stdout, /\nthe receipt there had failed\. No record holds the whole text any more; a copy inside a longer text is not looked for\n/);
-  assert.match(verifyAll!.stdout, /^6 receipts re-checked: 6 verified \(\.omega\/erase-receipts\/ against memory\.json\)\nOnly the id was checked for [^\n]*a copy inside a longer text is not looked for\n$/);
+  assert.match(rewrite!.stdout, /\nthe receipt there had failed\. No record holds the whole text in its content or a tag any more; a copy in metadata or inside a longer text is not looked for\n/);
+  assert.match(verifyAll!.stdout, /^6 receipts re-checked: 6 verified \(\.omega\/erase-receipts\/ against memory\.json\)\nOnly the id was checked for [^\n]*is not looked for, neither whole nor inside a longer text\n$/);
   assert.equal(putBack?.status, 0);
   assert.equal(verifyPutBack?.status, 3, "the receipt whose text is held again fails");
   assert.equal(verifyPutBack!.stdout.split("\n")[0], `  memory ${ids.dana[2]}: a copy is held by record ${ids.putBack}; 1 operation-log entry holds its text · VERIFY FAILED ✗`);

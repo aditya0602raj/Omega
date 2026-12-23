@@ -601,9 +601,8 @@ function idOnlyLine(checked: readonly VerifiedReceiptFile[]): string[] {
   const ids = checked.flatMap(({ result, idOnly }) => (idOnly && result?.verified === true ? [shown(result.id)] : []));
   if (ids.length === 0) return [];
   const named = `${ids.slice(0, SHOWN_HOLDERS).join(", ")}${ids.length > SHOWN_HOLDERS ? ` and ${ids.length - SHOWN_HOLDERS} more` : ""}`;
-  return [`Only the id was checked for ${named}: the receipt was written when the record was already gone. A whole copy stored since is not looked for, and ${LONGER_TEXT_NOT_LOOKED_FOR}`];
+  return [`Only the id was checked for ${named}: the receipt was written when the record was already gone. A copy of its text in another record is not looked for, neither whole nor inside a longer text`];
 }
-const LONGER_TEXT_NOT_LOOKED_FOR = "a copy inside a longer text is not looked for";
 /** What {@link writeDeletionReceipt} did: the reason it left the file as it is, or what the new receipt does not say. */
 export interface WrittenDeletionReceipt {
   readonly kept?: string;
@@ -613,7 +612,7 @@ export interface WrittenDeletionReceipt {
  * Write the receipt of `omega memory delete <id> --erase` to `file`. When the erase found no record under the id and `file` holds
  * a receipt of the same id that reads `verified: false`, that receipt stays until no whole copy of its text is left: the erase of
  * an id that is gone does not look for the text, so its receipt would hide the copy the first one found. The digest of the first
- * receipt is compared with every record of `store`. `store` is undefined for a tenant's delete, which reads no record of
+ * receipt is compared with the content and the tags of every record of `store`, not with its metadata. `store` is undefined for a tenant's delete, which reads no record of
  * another tenant: the receipt that failed then stays.
  */
 export async function writeDeletionReceipt(file: string, receipt: JsonObject, store: FileMemoryStore | undefined): Promise<WrittenDeletionReceipt> {
@@ -626,14 +625,16 @@ export async function writeDeletionReceipt(file: string, receipt: JsonObject, st
   }
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, `${JSON.stringify(receipt, null, 2)}\n`, "utf8");
-  return failed ? { note: `the receipt there had failed. No record holds the whole text any more; ${LONGER_TEXT_NOT_LOOKED_FOR}` } : {};
+  return failed ? { note: `the receipt there had failed. No record holds the whole text in its content or a tag any more; a copy in metadata or inside a longer text is not looked for` } : {};
 }
 /** Why the receipt in `file` stays, by id and count only, and what to do. */
 function keptReceiptLine(file: string, left: MemoryDeletionReceiptRecheck | undefined): string {
   const stays = `The receipt in ${shown(file)} failed and stays as it is`;
   if (left === undefined) return `${stays}: this erase found nothing under the id, so it cannot answer it.`;
   const copies = copiesLeft(left);
-  if (copies.length === 0) return `${stays}: ${left.digestCompared ? "this erase does not verify either, or a check could not run" : NO_DIGEST}.\nNext: look for the text with omega memory list --json, erase what still holds it, then move that file away and run this command again.`;
+  if (!left.digestCompared) return `${stays}: ${NO_DIGEST}.\nNext: look for the text with omega memory list --json, erase what still holds it, then move that file away and run this command again.`;
+  if (copies.length === 0) return `${stays}: this erase does not verify either.\nNext: run it with --json and act on the reason its receipt gives, then run it again.`;
+  if (left.heldBy.length === 0) return `${stays}: ${copies.join("; ")}.\nNext: erase the deleted record those entries belong to with omega memory delete <its-id> --erase, then run this command again.`;
   return `${stays}: ${copies.join("; ")}.\nNext: erase that copy with omega memory delete <its-id> --erase, then run this command again. If it is not part of this erase, such as the same words of another person, move that file away first.`;
 }
 const NO_DIGEST = "the receipt has no keyed digest this store can compare, so copies cannot be looked for";

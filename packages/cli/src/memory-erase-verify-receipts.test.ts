@@ -188,7 +188,7 @@ describe("S8 omega memory erase: the dry run counts the ids it does not print, a
     expect((await run(["delete", erased, "--erase", "--store", file, "--receipt-out", path.join(receipts, `${erased}.json`)])).code).toBe(0);
     const result = await run(["erase", "--verify-receipts", "--store", file, "--receipt-dir", receipts]);
     expect(result.code, result.stdout).toBe(0);
-    expect(result.stdout).toBe(`1 receipt re-checked: 1 verified (${receipts}/ against memory.json)\nOnly the id was checked for ${erased}: the receipt was written when the record was already gone. A whole copy stored since is not looked for, and a copy inside a longer text is not looked for\n`);
+    expect(result.stdout).toBe(`1 receipt re-checked: 1 verified (${receipts}/ against memory.json)\nOnly the id was checked for ${erased}: the receipt was written when the record was already gone. A copy of its text in another record is not looked for, neither whole nor inside a longer text\n`);
   });
 
   /** One record erased with `delete --erase --receipt-out` while another record of the same workspace holds its text as `copy` says. */
@@ -229,12 +229,12 @@ describe("S8 omega memory erase: the dry run counts the ids it does not print, a
     const third = await again();
     expect(third.code).toBe(0);
     expect(third.stderr).toBe("");
-    expect(third.stdout).toContain(`receipt written to ${receipt}\nthe receipt there had failed. No record holds the whole text any more; a copy inside a longer text is not looked for\n`);
+    expect(third.stdout).toContain(`receipt written to ${receipt}\nthe receipt there had failed. No record holds the whole text in its content or a tag any more; a copy in metadata or inside a longer text is not looked for\n`);
     const clean = await verify();
     expect(clean.code, clean.stdout).toBe(0);
     expect(clean.stdout.split("\n").slice(0, 2)).toEqual([
       `1 receipt re-checked: 1 verified (${receipts}/ against memory.json)`,
-      `Only the id was checked for ${erased}: the receipt was written when the record was already gone. A whole copy stored since is not looked for, and a copy inside a longer text is not looked for`
+      `Only the id was checked for ${erased}: the receipt was written when the record was already gone. A copy of its text in another record is not looked for, neither whole nor inside a longer text`
     ]);
     expect((JSON.parse((await verify("--json")).stdout) as { receipts: unknown[] }).receipts).toEqual([expect.objectContaining({ id: erased, verified: true, idOnly: true })]);
   });
@@ -243,10 +243,10 @@ describe("S8 omega memory erase: the dry run counts the ids it does not print, a
     const second = await again();
     expect(second.code).toBe(0);
     expect(second.stdout).toContain(`receipt written to ${receipt}\n`);
-    expect(second.stdout).toContain("a copy inside a longer text is not looked for");
+    expect(second.stdout).toContain("a copy in metadata or inside a longer text is not looked for");
     const checked = await verify();
     expect(checked.code, "exit status as before").toBe(0);
-    expect(checked.stdout).toContain("a copy inside a longer text is not looked for");
+    expect(checked.stdout).toContain("is not looked for, neither whole nor inside a longer text");
   });
   it("(l) a failed receipt with no digest stays, and the message says what to do; a file that is no receipt of this id is overwritten", { timeout: 120_000 }, async () => {
     const { erased, receipt, again } = await failedReceipt({ content: "SYNTH other", tags: [`${TEXT} kept`] });
@@ -275,7 +275,7 @@ describe("S8 omega memory erase: the dry run counts the ids it does not print, a
     const receipt = path.join(receipts, `${deleted}.json`);
     const again = () => run(["delete", deleted, "--erase", "--store", file, "--receipt-out", receipt]);
     expect((await run(["delete", deleted, "--store", file])).code).toBe(0);
-    await again();
+    expect((await again()).stdout, "the first erase does not see the copy, and says that it may not").toContain("a copy of its text in another record may not show here");
     const failed = await again();
     expect(failed.code, failed.stdout).toBe(1);
     expect(JSON.parse(await readFile(receipt, "utf8"))).toMatchObject({ found: false, verified: false });
@@ -283,6 +283,17 @@ describe("S8 omega memory erase: the dry run counts the ids it does not print, a
     const clean = await again();
     expect(clean.code, clean.stderr).toBe(0);
     expect(clean.stderr).toBe("");
+    expect(JSON.parse(await readFile(receipt, "utf8"))).toMatchObject({ found: false, verified: true });
+  });
+  it("(o) a copy left only in the operation log: the failed receipt stays, and the message says which record to erase", { timeout: 120_000 }, async () => {
+    const { file, holder, receipt, again } = await failedReceipt({ content: "SYNTH other", tags: [`${TEXT} kept`] });
+    const before = await readFile(receipt, "utf8");
+    expect((await run(["delete", holder, "--store", file])).code).toBe(0);
+    const second = await again();
+    expect(second.stderr).toMatch(/failed and stays as it is: \d+ operation-log entr(?:y holds|ies hold) its text\.\nNext: erase the deleted record those entries belong to/u);
+    expect(await readFile(receipt, "utf8")).toBe(before);
+    expect((await run(["delete", holder, "--erase", "--store", file])).code).toBe(0);
+    expect((await again()).stdout).toContain(`receipt written to ${receipt}\n`);
     expect(JSON.parse(await readFile(receipt, "utf8"))).toMatchObject({ found: false, verified: true });
   });
   it("(m) a tenant's erase that finds nothing leaves the failed receipt and names no record", { timeout: 120_000 }, async () => {
