@@ -51,7 +51,11 @@ export function passedOverLines(flags: readonly string[], workspace: string): re
     const [, named = "", value = ""] = /^(--[a-z-]+)=(.*)$/su.exec(token) ?? [];
     if (named !== "--continue" && CHAT_TUI_BOOL_FLAGS.includes(named) && !flags.includes(named)) {
       const off = ["false", "0", "no", "off"].includes(value.trim().toLowerCase());
-      return off ? [] : [`omega chat: ${named}=<value> is NOT in force: this flag takes no value. Write ${named}.\n`];
+      return off
+        ? []
+        : [
+            `omega chat: ${named}=<value> is NOT in force: this flag takes no value. Write ${named}.\n`,
+          ];
     }
     const flag = passedOverFlag(token);
     if (flag === undefined || flags.includes(flag)) return [];
