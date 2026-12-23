@@ -137,7 +137,7 @@ describe("the files a turn reports as written", () => {
             generate: async ({ messages }) => {
               const round = messages.filter(({ role }) => role === "assistant").length;
               return round < rounds
-                ? { content: "", toolCalls: calls[round] }
+                ? { content: "", toolCalls: calls[round] ?? [] }
                 : { content: "I wrote `new.txt`." };
             },
           },
