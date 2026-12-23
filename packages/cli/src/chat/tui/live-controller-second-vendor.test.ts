@@ -1,0 +1,170 @@
+/**
+ * A message whose vendor says it is in trouble and then fails in another way, in a chat that has a key for a second
+ * vendor: the chat asks the other vendor, as it does when the call ends on the trouble itself. Real controller, provider
+ * classes and model switch; only the vendors' answers are scripted, in the order the requests arrive.
+ */
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { InMemoryMemoryStore } from "@omega/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createLiveTuiController } from "./live-controller.js";
+import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
+
+/** `second`: a key for the second vendor. */
+type Setup = { readonly second?: boolean; readonly offline?: boolean };
+type Answer = number | "silent" | "lost" | "lost thinking" | "whole";
+let home: string | undefined;
+let controller: ChatTuiController | undefined;
+afterEach(async () => {
+  if (controller !== undefined)
+    await (controller.shutdown?.() ?? Promise.resolve(controller.stop()));
+  controller = undefined;
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  if (home !== undefined)
+    await rm(home, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
+  home = undefined;
+});
+
+const chunk = (delta: object, finish_reason: string | null = null): Uint8Array =>
+  new TextEncoder().encode(
+    `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }] })}\n\n`,
+  );
+const lost = (): Error =>
+  Object.assign(new TypeError("fetch failed"), {
+    cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
+  });
+
+function reply(answer: Answer, signal: AbortSignal | null | undefined): Promise<Response> {
+  if (typeof answer === "number")
+    return Promise.resolve(
+      new Response(JSON.stringify({ error: { message: "try later" } }), { status: answer }),
+    );
+  if (answer === "lost") return Promise.reject(lost());
+  if (answer === "silent")
+    return new Promise((_, reject) => {
+      signal?.addEventListener("abort", () => reject(signal.reason as Error), { once: true });
+    });
+  const frames =
+    answer === "whole"
+      ? [chunk({ role: "assistant", content: "All of it." }), chunk({}, "stop")]
+      : [chunk({ role: "assistant", content: "" }), chunk({ reasoning_content: "Let me see" })];
+  const body = new ReadableStream<Uint8Array>({
+    pull(stream) {
+      const next = frames.shift();
+      if (next !== undefined) stream.enqueue(next);
+      else if (answer === "whole") stream.close();
+      else stream.error(lost());
+    },
+  });
+  return Promise.resolve(new Response(body, { headers: { "content-type": "text/event-stream" } }));
+}
+
+/** Sends one message; gives the vendors asked, in order, and whether the whole answer came. */
+async function ask(
+  answers: readonly Answer[],
+  args: readonly string[] = [],
+  { second = true, offline = false }: Setup = {},
+) {
+  home = await mkdtemp(path.join(tmpdir(), "omega-second-vendor-"));
+  const env: NodeJS.ProcessEnv = {
+    PATH: process.env.PATH,
+    HOME: home,
+    OMEGA_HOME: home,
+    CODEX_HOME: path.join(home, "codex-empty"),
+    OMEGA_TELEMETRY: "0",
+    OPENROUTER_API_KEY: "fixture-first",
+    ...(second ? { DEEPSEEK_API_KEY: "fixture-second" } : {}),
+    ...(offline ? { OMEGA_OFFLINE: "1" } : {}),
+  };
+  // The limit for a silent request is read from the process.
+  vi.stubEnv("OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS", "150");
+  const asked: string[] = [];
+  const fetchStub = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (init?.method !== "POST") return new Response("{}", { status: 404 });
+    if (!String(init.body).includes("the only message")) return reply("whole", init.signal);
+    const answer = answers[asked.length] ?? "whole";
+    asked.push(url.hostname.includes("openrouter") ? "first" : "second");
+    return reply(answer, init.signal);
+  }) as typeof fetch;
+  vi.stubGlobal("fetch", fetchStub);
+  const statuses: TuiStatus[] = [];
+  const live = createLiveTuiController({
+    io: { memory: new InMemoryMemoryStore(), workspace: home, env, fetch: fetchStub },
+    args: [
+      "--backend",
+      "openrouter",
+      "--model",
+      "openai/gpt-4o-mini",
+      "--no-society-auto",
+      ...args,
+    ],
+    workspaceRoot: home,
+  });
+  controller = live;
+  let shown = "";
+  const handlers: TuiEventHandlers = {
+    onMessage: (message) => {
+      if (message.role === "assistant") shown += message.text;
+    },
+    onStreamDelta: (text) => {
+      shown += text;
+    },
+    onStreamEnd: () => {},
+    onTool: () => {},
+    onThinking: () => {},
+    onStatus: (status) => statuses.push(status as TuiStatus),
+    onApproval: (request) => live.resolveApproval(request.id, "once"),
+    onModelOptions: () => {},
+    onExit: () => {},
+  };
+  await live.start(handlers);
+  live.setWorkflowMode?.("direct");
+  live.submit("the only message");
+  await vi.waitFor(
+    () => expect(statuses.some((status) => status.settledTurn === true)).toBe(true),
+    { timeout: 40_000 },
+  );
+  return { asked: asked.join(" "), answered: shown.includes("All of it.") };
+}
+
+describe("a vendor in trouble whose call then ends in another way", { timeout: 90_000 }, () => {
+  // Each of these got its answer in 1.9.0, which asked the second vendor right after the first line of trouble.
+  it.each<[string, readonly Answer[]]>([
+    ["429, silent, silent", [429, "silent", "silent"]],
+    ["429, silent, 503, silent", [429, "silent", 503, "silent"]],
+    ["503, 429, silent, silent", [503, 429, "silent", "silent"]],
+    ["silent, 429, silent", ["silent", 429, "silent"]],
+    ["500, silent, silent", [500, "silent", "silent"]],
+    ["529, silent, silent", [529, "silent", "silent"]],
+    ["429, lost while thinking, lost", [429, "lost thinking", "lost"]],
+    ["429, a key refused", [429, 401]],
+  ])("%s: the second vendor answers", async (_, answers) => {
+    const { asked, answered } = await ask(answers);
+    expect(answered).toBe(true);
+    expect(asked).toMatch(/^first( first)* second/u);
+  });
+
+  it.each<[string, readonly Answer[], string]>([
+    ["refuses the key", [401], "second"],
+    ["is silent too", ["silent", "silent"], "second second"],
+  ])("goes back to the first vendor when the second one %s", async (_, answers, second) => {
+    expect(await ask([429, "silent", "silent", ...answers])).toEqual({
+      asked: `first first first ${second} first`,
+      answered: true,
+    });
+  });
+
+  it.each<[string, readonly Answer[], readonly string[], Setup]>([
+    ["for silence alone", ["silent", "silent"], [], {}],
+    ["with a number of retries", [429, "silent", "silent"], ["--max-retries", "1"], {}],
+    ["without a second key", [429, "silent", "silent"], [], { second: false }],
+    ["offline", [429, "silent", "silent"], [], { offline: true }],
+  ])("asks nobody else %s", async (_, answers, args, setup) => {
+    const { asked, answered } = await ask(answers, args, setup);
+    expect(answered).toBe(false);
+    expect(asked).toMatch(/^first( first)*$/u);
+  });
+});

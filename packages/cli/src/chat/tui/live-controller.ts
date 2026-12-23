@@ -634,7 +634,7 @@ import {
   pickFailoverChainCandidate,
   pickFailoverProvider,
   remoteFailoverAllowed,
-  remoteChatRouteBlockReason,
+  remoteChatRouteBlockReason, vendorTroubleOf,
 } from "../durable-turn.js";
 import {
   shouldRunVerifiedRetry,
@@ -5996,7 +5996,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const retryingProviders = new WeakMap<ModelProvider, ModelProvider>(); const signedOutGate = new SignedOutGate();
   // Every consumer shares the wrapper, so only the foreground turn's OWN requests (the live agent's
   // id — lanes are `chat-sub-*`, the verifier `chat-model-skeptic-verifier`) may paint the HUD.
-  const transportRetryHud = createTransportRetryHud({
+  let vendorSaid: unknown; const transportRetryHud = createTransportRetryHud({ onError: (error) => { if (isVendorBrownout(error)) vendorSaid = error; }, // of this pass, see vendorTroubleOf
     isForeground: (request) =>
       !stopped && modelTurnActive && request.agent.id === (agent?.spec.id ?? CHAT_AGENT_ID),
     currentLabel: () => lastHudLabel,
@@ -11744,7 +11744,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 ),
               );
               passOut = await runTurnWithRetry({
-                run: () => runTurn!(
+                run: () => { vendorSaid = undefined; return runTurn!(
                   passInput,
                   signal,
                   epoch,
@@ -11756,7 +11756,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   passToolCallBudget,
                   candidateResolutionRequired,
                   initialReasoningEffort,
-                ),
+                ); },
                 maxRetries: turnMaxRetries,
                 retryWindowMs: turnRetryWindowMs,
                 signal,
@@ -11820,8 +11820,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     ]),
                     ...failoverPolicy,
                   });
-                  const decision = decideTurnRecovery({
-                    error,
+                  const decision = decideTurnRecovery({ // with `--max-retries` the count of the call is the limit
+                    error: providerRetryMaxRetries === undefined ? vendorTroubleOf(error, vendorSaid) : error,
                     // A vendor brownout (incl. quota/usage-limit exhaustion) is failover-eligible
                     // even when the transport classifier would not call it transient — switching
                     // vendor is precisely the recovery a same-vendor retry cannot provide.
