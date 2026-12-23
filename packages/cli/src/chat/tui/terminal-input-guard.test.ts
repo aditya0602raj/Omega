@@ -364,7 +364,7 @@ describe("installTerminalInputGuard", () => {
 
     const paste = [`${ESC}[200~`, "\u0003\u0003", "\u0003", "a\u0003\u0003", `${ESC}[201~`];
     for (const event of paste) emitter.emit("input", event);
-    expect(seen).toEqual(paste);
+    expect(seen).toEqual([`${ESC}[200~`, "a", `${ESC}[201~`]); // the text, and no byte that would act as a key
     expect(onArmed).not.toHaveBeenCalled();
     expect(onExit).not.toHaveBeenCalled();
   });
@@ -628,8 +628,38 @@ describe("several keys in one read — one event per key", () => {
   it("never splits inside a bracketed paste", () => {
     const { emitter, seen, onArmed } = wired();
     for (const event of [`${ESC}[200~`, "a\u0003b\u007f", `${ESC}[201~`]) emitter.emit("input", event);
-    expect(seen).toEqual([`${ESC}[200~`, "a\u0003b\u007f", `${ESC}[201~`]);
+    expect(seen).toEqual([`${ESC}[200~`, "ab", `${ESC}[201~`]);
     expect(onArmed).not.toHaveBeenCalled();
+  });
+
+  it("takes no key out of a paste that is cut so that a control byte comes alone", () => {
+    const { emitter, seen, onArmed, onExit } = wired();
+    const pieces = ["one", "\u0003", "\u0003", "\u0004", "\u007f", "\u001a", "\r", "two"];
+    for (const event of [`${ESC}[200~`, ...pieces, `${ESC}[201~`]) emitter.emit("input", event);
+    expect(seen).toEqual([`${ESC}[200~`, "one", "\r", "two", `${ESC}[201~`]);
+    expect(onArmed).not.toHaveBeenCalled();
+    expect(onExit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["hello\r\u0003", ["hello", "\u0003"]],
+    ["\u0003\r", ["\u0003"]],
+    ["\u0003rm x\r", ["\u0003", "rm x"]],
+    ["\u0003one\rtwo\n", ["\u0003", "one\rtwo"]],
+  ])("leaves out an Enter that was read together with a Ctrl-C (%j)", (chunk, keys) => {
+    const { emitter, seen } = wired();
+    emitter.emit("input", chunk);
+    expect(seen).toEqual(keys);
+  });
+
+  it("delivers Esc and a Ctrl-C of one read as two keys, and leaves Alt+Backspace alone", () => {
+    const { emitter, seen, onArmed } = wired();
+    emitter.emit("input", "\u001b\u0003");
+    expect(seen).toEqual([ESC, "\u0003"]);
+    expect(onArmed).toHaveBeenCalledTimes(1);
+    seen.length = 0;
+    emitter.emit("input", "\u001b\u007f");
+    expect(seen).toEqual(["\u001b\u007f"]);
   });
 
   it("still drops a late background answer whose BEL is in the same event", () => {
