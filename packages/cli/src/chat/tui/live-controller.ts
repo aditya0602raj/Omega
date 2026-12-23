@@ -4435,7 +4435,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let liveSelfAwarenessLearningFn: () => boolean = () => true;
   let liveVerifyTree: VerifyTreeController | undefined;
   let liveTrajectDb: TrajectDbBridge | undefined;
-  let liveTurnPriorTrajectoriesHint: string | undefined;
+  let liveTurnPriorTrajectoriesHint: string | undefined; const liveTurnPrompts = new ChatTurnPrompts();
   let liveLivingMemory: LivingMemoryCoordinator | undefined;
   let liveMcpSmartRoutingFn: () => McpSmartRoutingPlan | undefined = () => undefined;
   let refreshLiveSelfAwareness: (() => void) | undefined;
@@ -9295,10 +9295,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   ),
                 ).spec
               : undefined;
-          const baseTurnAgentSpec = detailedSelfAwarenessSpec ?? agent!.spec;
-          const activeTurnAgentSpec = liveTurnPriorTrajectoriesHint !== undefined
-            ? { ...baseTurnAgentSpec, instructions: `${baseTurnAgentSpec.instructions}\n\n${liveTurnPriorTrajectoriesHint}` }
-            : baseTurnAgentSpec;
+          const turnPrompt = liveTurnPrompts.next({ // the same system prompt every turn where the vendor caches it (stable-prompt.ts)
+            spec: agent!.spec, detailed: detailedSelfAwarenessSpec, note: liveTurnPriorTrajectoriesHint, historyLength: history.length,
+            keep: !strictTaskToolCap && keepsOneSystemPrompt(liveInnerProvider, options.io.env ?? process.env)
+          }), activeTurnAgentSpec = turnPrompt.spec;
           const unguardedDispatchAgent = recoveryReadOnly
             ? { ...activeTurnAgentSpec, tools: [] }
             : activeTurnAgentSpec;
@@ -9464,7 +9464,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   },
                 }
               : {}),
-            ...(priorToolOffers.length > 0 ? { priorToolOffers } : {}),
+            ...(priorToolOffers.length > 0 ? { priorToolOffers } : {}), ...(turnPrompt.turnContext !== undefined ? { turnContext: turnPrompt.turnContext } : {}),
             // Own field (core reads it with ownField): this host honors `provisional` deltas and
             // `model.stream.retracted` below, so read-only verifier turns stream live instead of being held
             // until the verdict. Mutating evidence and output-stage checks keep the runtime hold.
@@ -16495,7 +16495,7 @@ import { isRuntimeSteeringText } from "./resumed-transcript.js";
 import { createLivingMemoryCoordinator, selectRecalledPlaybooks, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "../living-memory-bridge.js";
 import { chatSurfaceOperatorToolNames, computeMcpSmartRoutingPlan, type McpSmartRoutingPlan } from "../mcp-tool-selection.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint, type TrajectDbBridge } from "../trajectdb-bridge.js";
-import { ownField } from "../../own-fields.js";
+import { ownField } from "../../own-fields.js"; import { ChatTurnPrompts, keepsOneSystemPrompt } from "../stable-prompt.js";
 import {
   changedFilesFromToolResults,
   createVerifyTreeController,

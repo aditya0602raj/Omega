@@ -74,7 +74,7 @@ import {
   operatorSnapshot
 } from "./chat/operator-state.js";
 import { createChatReasoningEffortProvider } from "./chat/reasoning-effort-provider.js";
-import { chatEffortProviderBindings, chatEffortRouteFor, openAiAuthModeFromProvider, type ChatEffortRoute } from "./chat/model-effort-profile.js";
+import { chatEffortProviderBindings, chatEffortRouteFor, openAiAuthModeFromProvider, type ChatEffortRoute } from "./chat/model-effort-profile.js"; import { ChatTurnPrompts, keepsOneSystemPrompt } from "./chat/stable-prompt.js";
 import {
   createChatHealthRuntime
 } from "./chat/health-runtime.js";
@@ -966,7 +966,7 @@ async function runChatCommand(
   // `/effort` and `/fast` commands describe, so what they say is what the next request carries.
   // The OpenAI auth route (an API key, or the subscription backend) is read off the provider in use, the route
   // its requests take; any other provider leaves it unknown, which offers no OpenAI fast tier.
-  let lineInnerProvider: ModelProvider = startupProvider;
+  let lineInnerProvider: ModelProvider = startupProvider; const lineTurnPrompts = new ChatTurnPrompts();
   const lineEffortRoute = (): ChatEffortRoute => {
     const authMode = openAiAuthModeFromProvider(lineInnerProvider);
     return chatEffortRouteFor({
@@ -2914,17 +2914,17 @@ async function runChatCommand(
       // Scoped to this single turn's retry attempts so completed turn tool payloads are released for GC.
       const turnToolJournal = new InMemoryOmegaDurableTaskJournalStore();
       const turnInquiryText = typeof runInput.input === "string" ? runInput.input : line;
-      const baseTurnAgentSpec =
-        !oneShot &&
-        io.oneShot !== true &&
-        toolSurface.mode !== "lean" &&
-        isTuiCapabilityInquiry(turnInquiryText) &&
-        memberBaseAgentSpec.instructions === lastLineBaseInstructions
+      const interactiveTurn = !oneShot && io.oneShot !== true && toolSurface.mode !== "lean";
+      const turnPrompt = lineTurnPrompts.next({ // the same system prompt every turn where the vendor caches it (stable-prompt.ts)
+        spec: agent.spec,
+        detailed: interactiveTurn && isTuiCapabilityInquiry(turnInquiryText) && memberBaseAgentSpec.instructions === lastLineBaseInstructions
           ? composeChatAgent(chatAgent(activeProviderId, tools, projectInstructionText, lineChatEnvironment("detailed"))).spec
-          : agent.spec;
-      let turnAgentSpec = preTurnTrajectHint !== undefined
-        ? { ...baseTurnAgentSpec, instructions: `${baseTurnAgentSpec.instructions}\n\n${preTurnTrajectHint}` }
-        : baseTurnAgentSpec;
+          : undefined,
+        note: preTurnTrajectHint,
+        keep: interactiveTurn && keepsOneSystemPrompt(lineInnerProvider, io.env ?? process.env),
+        historyLength: history.length
+      });
+      let turnAgentSpec = turnPrompt.spec;
       if (outputSchemaFlag.schema !== undefined) {
         const outputMetadata = typeof outputSchemaFlag.schema === "object"
           ? {
@@ -2963,7 +2963,7 @@ async function runChatCommand(
           // One stable run id per turn: when the turn is re-run after a transient model failure, the
           // journal replays every tool that already succeeded instead of firing it a second time.
           journal: { store: turnToolJournal, runId: durableTurnRunId({ sessionId: liveSessionId, turn }) },
-          ...chatPromptCacheOptions(liveSessionId),
+          ...chatPromptCacheOptions(liveSessionId), ...(turnPrompt.turnContext !== undefined ? { turnContext: turnPrompt.turnContext } : {}),
           rawStringToolResults: true,
           // Core performs the deterministic claimed-file check in every posture, including --lean.
           // No declared outputs are needed: the contract inspects files the final answer names.
