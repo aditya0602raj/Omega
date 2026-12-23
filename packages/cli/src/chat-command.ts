@@ -190,7 +190,7 @@ import {
   type OmegaTuiSelfAwarenessMcpServer
 } from "./chat/tui-self-awareness.js";
 import { memberSafeTools } from "./society/tool-member-runner.js";
-import { addUnsettledTurn, chatModelPrice, countTurnRequest, createChatSessionSpend, estimateChatTurnCostUsd, modelCallChild, priceChatTurn, type ChatSessionCost, type ChatTurnRequests } from "./chat/turn-cost.js";
+import { addUnsettledTurn, chatPreviewPrice, countTurnRequest, createChatSessionSpend, estimateChatTurnCostUsd, modelCallChild, priceChatTurn, type ChatSessionCost, type ChatTurnRequests } from "./chat/turn-cost.js";
 import { previewInputCost as estimateInputPreview } from "./chat/input-cost-preview.js";
 import { createAtifTrajectoryRecorder, resolveAtifPath, resolveLaunchReasoningEffort, resolvePositiveIntLaunchOption, type AtifTrajectoryRecorder } from "./chat/atif-trajectory.js"; import { createLeftOutOutputLimitNote } from "./chat/left-out-output-limit.js";
 import { createRequire } from "node:module";
@@ -2162,8 +2162,8 @@ async function runChatCommand(
     livingMemory: livingMemoryCoordinator,
     mentionSandbox,
     previewInputCost: (input) => {
-      const price = chatModelPrice(activeProviderId, activeProvider.route?.providerId);
-      return estimateInputPreview(input, mentionSandbox, price, price === undefined ? "price unknown for this model" : undefined);
+      const { price, reason } = chatPreviewPrice(activeProviderId, activeProvider.route);
+      return estimateInputPreview(input, mentionSandbox, price, reason);
     },
     memory,
     operatorState,
