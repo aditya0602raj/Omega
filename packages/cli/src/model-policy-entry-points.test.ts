@@ -75,7 +75,7 @@ const PLACES: Readonly<Record<string, Place>> = {
   "chat/tui/live-controller.ts > createLiveTuiController": [7, "checked"],
   "chat/tui/provider-rebind.ts > resolveTuiProviderRebind": [5, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiClaudeCodeProviderRebind": [1, "passes"],
-  "chat/tui/provider-rebind.ts > resolveTuiConnectProviderRebind": [2, "passes"],
+  "chat/tui/provider-rebind.ts > resolveTuiConnectProviderRebind": [3, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiVertexProviderRebind": [1, "passes"],
   "chat/slash-command-composition.ts > createChatSlashComposition": [
     1,
@@ -90,12 +90,18 @@ const PLACES: Readonly<Record<string, Place>> = {
   "chat/claude-code-backend.ts > resolveClaudeCodeChatBackend": [1, "passes"],
   "chat/custom-providers/resolve.ts > resolveCustomProviderBackend": [3, "passes"],
   "chat/gateway-billed-cost.ts > createGatewayChatProvider": [3, "passes"],
+  "chat/previous-default-model.ts > resolveDefaultConnectBackend": [2, "passes"],
   "chat/vertex-backend.ts > resolveVertexChatBackend": [2, "passes"],
   "connect/backend.ts > buildProvider": [8, "passes"],
   "connect/backend.ts > resolveConnectBackend": [3, "passes"],
   "connect/configured-endpoint.ts > azureApiKeyProvider": [1, "passes"],
   "providers/resolve-selection.ts > buildTransport": [3, "passes"],
   "providers/resolve-selection.ts > resolveModelSelection": [2, "passes"],
+  // Sends the same, already checked model to another address of the same server.
+  "connect/ollama-context.ts > withOllamaContextWindow": [
+    1,
+    "exempt: moves the caller's model to the server's own address; the caller asks the policy",
+  ],
   // Built to read a name or a route, never called.
   "auth-command.ts > anthropicStillResolves": [
     1,
