@@ -265,7 +265,7 @@ interface MemoryEraseRecheck {
   readonly heldBy: ReadonlyMap<string, readonly string[]>;
   /** The ids in `heldBy` of parked records: they are listed without their text, so each only may hold a copy. */
   readonly parked: ReadonlySet<string>;
-  /** The re-checked ids that verified again and that only a parked record in reach keeps from counting as verified. */
+  /** The re-checked ids whose first receipt names no other cause, that verified again, and that only a parked record in reach keeps from counting as verified. */
   readonly unconfirmed: ReadonlySet<string>;
   /** the re-checked ids whose erased text only a record derived from them, of another owner, holds; that record is not named here. */
   readonly derived: readonly string[];
@@ -325,7 +325,8 @@ async function recheckUnverified(
     else {
       heldBy.set(recordId, [...inReach, ...holding.parked]);
       for (const id of holding.parked) parked.add(id);
-      if (again.get(recordId)!.verified && holding.live.length === 0 && holding.parked.length > 0) unconfirmed.add(recordId);
+      const first = firstOf.get(recordId)!; // the second verify passes for an id that is gone: another cause of the first receipt stays the cause
+      if ((first.verified || heldTextSignature(first)) && again.get(recordId)!.verified && holding.live.length === 0 && holding.parked.length > 0) unconfirmed.add(recordId);
     }
   }
   return { checked: pending.length, verified, unverified: pending.filter((recordId) => !verified.has(recordId)), heldBy, parked, unconfirmed, derived };
@@ -678,12 +679,12 @@ function idOf(value: unknown): string {
 function idsByOwner(records: readonly MemoryRecord[]): (target: MemoryRecord) => ReadonlySet<string> {
   const ofOwner = new Map<string, MemoryRecord[]>(), known = new Map<string, ReadonlySet<string>>();
   for (const record of records) {
-    const owner = idOf(record.ownerId), list = ofOwner.get(owner);
+    const owner = idOf(ownField(record, "ownerId")), list = ofOwner.get(owner);
     if (list === undefined) ofOwner.set(owner, [record]);
     else list.push(record);
   }
   return (target) => {
-    const owner = idOf(target.ownerId), key = JSON.stringify([owner, idOf(target.orgId)]);
+    const owner = idOf(ownField(target, "ownerId")), key = JSON.stringify([owner, idOf(ownField(target, "orgId"))]);
     const ids = known.get(key) ?? new Set((ofOwner.get(owner) ?? []).filter((record) => sameOwner(record, target)).map((record) => record.id));
     known.set(key, ids);
     return ids;
