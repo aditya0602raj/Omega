@@ -4,6 +4,7 @@ import {
   OMEGA_PROFILE_ENV,
   validateOmegaProfileEnv,
 } from "./connect/store.js";
+import { stopStartupProgress } from "./startup-progress.js";
 
 /** Commands that store, replace or delete a key, or sign in or out: all of the family, or the named subcommands. */
 const KEY_CHANGES = new Map<string, "all" | readonly string[]>([
@@ -86,6 +87,7 @@ export async function settleProfileName(
   } catch (error) {
     if (!(error instanceof InvalidOmegaProfileError)) throw error;
     if (changesKeys(args)) {
+      stopStartupProgress();
       stderr.write(`${oneLine(error.message)}\n`);
       return false;
     }
@@ -93,8 +95,10 @@ export async function settleProfileName(
   }
   delete env[OMEGA_PROFILE_ENV];
   const { commandEnvironment, keyHomesText } = await import("./chat/key-homes.js");
+  const homes = keyHomesText(await commandEnvironment(args, env));
+  stopStartupProgress(); // "starting Omega… 2.6s" stands on the same line of a terminal
   stderr.write(
-    `${OMEGA_PROFILE_ENV} "${droppedProfileName()}" is not a valid profile name, so omega goes on as if it were not set, with ${keyHomesText(await commandEnvironment(args, env))}. ` +
+    `${OMEGA_PROFILE_ENV} "${droppedProfileName()}" is not a valid profile name, so omega goes on as if it were not set, with ${homes}. ` +
       `A profile name starts with a letter or digit and has only lower-case letters, digits, "-" or "_" (max 64 characters).\n`,
   );
   return true;
