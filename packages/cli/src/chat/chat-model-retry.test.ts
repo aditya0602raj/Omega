@@ -405,6 +405,7 @@ describe("an answer cut after some text", { timeout: 60_000 }, () => {
       const chat = cut(vendor, ["stall after text", "whole"]);
       const { out } = await chat.fullScreen([]);
       expect(chat.sent()).toBe(2);
+      expect(out).toContain(NOTICE);
       expect(times(out, WHOLE)).toBe(1);
       expect(out).not.toContain(PART);
     });
