@@ -40,7 +40,10 @@ const TAB = String.fromCharCode(9);
 const CASES: readonly Case[] = [
   { name: "one short command", servers: servers(1, () => ["a.mjs"]) },
   { name: "nine short commands, two rows each", servers: servers(9, (i) => [`a${i}.mjs`]) },
-  { name: "characters written as code points", servers: servers(2, () => ["\u6771\u4eac".repeat(40)]) },
+  {
+    name: "characters written as code points",
+    servers: servers(2, () => ["\u6771\u4eac".repeat(40)]),
+  },
   { name: "one long unbroken word", servers: servers(2, () => ["x".repeat(620)]) },
   {
     name: "tabs and spaces",
@@ -86,7 +89,10 @@ function read(screens: readonly string[][]): string {
     trail += text;
     all += text.slice(
       0,
-      Math.max(text.endsWith("--") ? text.lastIndexOf("--", text.length - 3) : text.lastIndexOf("Install"), 0),
+      Math.max(
+        text.endsWith("--") ? text.lastIndexOf("--", text.length - 3) : text.lastIndexOf("Install"),
+        0,
+      ),
     );
   }
   return all;
@@ -252,15 +258,22 @@ function expectRead(screens: readonly string[][], item: Case, where: string): vo
   const shown = all.slice(Math.max(all.lastIndexOf("Formatter("), 0));
   for (const { name, args } of item.servers) {
     const command = args.map((arg) =>
-      arg.replace(/[^\x20-\x7e]/gu, (c) => `<U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>`),
+      arg.replace(
+        /[^\x20-\x7e]/gu,
+        (c) => `<U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>`,
+      ),
     );
     expect(shown.replaceAll("'", ""), `${item.name} at ${where}`).toContain(
       compact(`${item.id ?? "acme.fmt"}.${name}:  node ${command.join(" ")}`),
     );
   }
   // Who made it stands under its name, on the screens the reader is taken through.
-  expect(shown, `${item.name} at ${where}`).toContain("(acme.fmt@1.0.0)".replace("acme.fmt", item.id ?? "acme.fmt"));
-  expect(shown, `${item.name} at ${where}`).toContain("publisher:AcmeWorkshomepage:https://acme.example/fmt");
+  expect(shown, `${item.name} at ${where}`).toContain(
+    "(acme.fmt@1.0.0)".replace("acme.fmt", item.id ?? "acme.fmt"),
+  );
+  expect(shown, `${item.name} at ${where}`).toContain(
+    "publisher:AcmeWorkshomepage:https://acme.example/fmt",
+  );
   for (let i = 0; i < (item.prompts ?? 0); i += 1)
     expect(shown, `${item.name} at ${where}`).toContain(`:p${i}:does${i}`);
   expect(compact(screens.at(-1)!.join("")).endsWith(`@1.0.0?${ANSWER}`), where).toBe(true);

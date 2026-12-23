@@ -312,9 +312,9 @@ export function ungated(primary: ModelProvider, backup: ModelProvider): ModelPro
     }
     inspectPost(post);
     expect(gateAt, "RULE_GAP Responses post() resends without the one-key resend check").toBeGreaterThanOrEqual(0);
-    expect(resendAt.length, "RULE_GAP Responses post() resend count changed").toBe(4);
+    expect(resendAt.length, "RULE_GAP Responses post() resend count changed").toBe(3);
     for (const at of resendAt) expect(at > gateAt, "RULE_GAP Responses post() resend before the one-key resend check").toBe(true);
-    // The reasoning-summary and service-tier resends also follow the one-argument check on the error alone.
+    // The reasoning-summary resend also follows the one-argument check on the error alone.
     expect(errorGateAt > gateAt, "RULE_GAP Responses post() lacks the error-only one-key resend check").toBe(true);
     for (const at of resendAt.slice(2)) expect(at > errorGateAt, "RULE_GAP Responses post() late resend before the error-only one-key resend check").toBe(true);
     // Anthropic send(): the 401 retry condition carries `!isOneKeyResendForbidden(...)`.

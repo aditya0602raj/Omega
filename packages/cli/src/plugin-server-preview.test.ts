@@ -165,14 +165,20 @@ describe("a question under a long text", () => {
     [20, 4],
     [30, 3],
     [80, 1],
-  ])("is not asked in a window of %d by %d, which has no room for the text", async (columns, rows) => {
-    const { accepted, questions, screen } = await ask(long, ["", "y", "y"], rows, columns);
-    expect(accepted).toBe(false);
-    expect(questions).toEqual([]);
-    expect(screen).toMatch(
-      new RegExp(`^This window is too small .* at least \\d+ rows at ${columns} columns\\..*\\n$`, "u"),
-    );
-    const needed = Number(/at least (\d+) rows/u.exec(screen)![1]);
-    expect((await ask("one\n", ["y"], needed, columns)).accepted).toBe(true);
-  });
+  ])(
+    "is not asked in a window of %d by %d, which has no room for the text",
+    async (columns, rows) => {
+      const { accepted, questions, screen } = await ask(long, ["", "y", "y"], rows, columns);
+      expect(accepted).toBe(false);
+      expect(questions).toEqual([]);
+      expect(screen).toMatch(
+        new RegExp(
+          `^This window is too small .* at least \\d+ rows at ${columns} columns\\..*\\n$`,
+          "u",
+        ),
+      );
+      const needed = Number(/at least (\d+) rows/u.exec(screen)![1]);
+      expect((await ask("one\n", ["y"], needed, columns)).accepted).toBe(true);
+    },
+  );
 });
