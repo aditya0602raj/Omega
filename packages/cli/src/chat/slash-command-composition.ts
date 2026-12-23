@@ -1779,8 +1779,8 @@ export function createChatSlashComposition(
             input: prompt, sessionId: liveSessionId(), workspaceId: input.projectId, history: [transcript],
             ...(input.userId !== undefined ? { userId: input.userId } : {}),
             ...(signal !== undefined ? { signal } : {})
-          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: provider.honorsMaxOutputTokens === false ? {} : { maxOutputTokens }, failOnOutputTruncation: true });
-          summaryRun = run;
+          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: provider.honorsMaxOutputTokens === false ? {} : { maxOutputTokens }, failOnOutputTruncation: true }).catch((error: unknown) => compactSummaryFailure(error, signal));
+          if ("failed" in run) return foldedNothing("refused", run.failed); summaryRun = run;
           summaryUsage = run.usage;
         }
         // A stop that raced the summary's arrival still means stop: nothing is folded.
@@ -2528,4 +2528,4 @@ function foldedTurnsLine(toSummarize: readonly Message[]): string {
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { compactionStrategyInstruction, effectiveCompactionSettings, overlaySessionContextWindow, overlaySessionVendor } from "../connect/model-registry-overlay.js";
-import { modelRegistryConfigView } from "./model-registry-config.js";
+import { modelRegistryConfigView } from "./model-registry-config.js"; import { compactSummaryFailure } from "./compact-summary-failure.js";
