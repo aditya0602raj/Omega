@@ -1,5 +1,5 @@
 import { cliVersion } from "./cli-version.js";
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "./async-scope.js";
 import path from "node:path";
 import { commandOwnsProcess } from "./bin-process.js";
 import {
@@ -838,7 +838,7 @@ async function runChatCommand(
   writeOut(io, formatChatConfigDiagnostics(configDiagnostics, { json }));
   const isTty = isInteractiveChatIo(io);
   let signalTurnController: AbortController | undefined;
-  const slashSignals = new AsyncLocalStorage<AbortSignal>();
+  const slashSignals = new AsyncScope<AbortSignal>();
   const liveSlashCommands = new Set<AbortController>();
   const getControlPromptSignal = () => slashSignals.getStore() ?? signalTurnController?.signal;
   const inputCoordinator = createChatInputCoordinator({
