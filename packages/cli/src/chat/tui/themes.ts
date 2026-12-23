@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { regExpTest } from "../../own-fields.js";
 import { connectHomeDir } from "../../connect/store.js";
 import os from "node:os";
@@ -423,9 +423,9 @@ function objectRecord(value: unknown): Record<string, unknown> | undefined {
 function parseCustomTheme(filePath: string, source: string): { readonly theme?: CustomTuiTheme; readonly diagnostic?: CustomThemeDiagnostic } {
   let raw: Record<string, unknown>;
   try {
-    raw = objectRecord(JSON.parse(readFileSync(filePath, "utf8"))) ?? {};
+    raw = objectRecord(readJsonFileSync(filePath)) ?? {};
   } catch (error) {
-    return { diagnostic: { path: filePath, message: `invalid JSON${error instanceof SyntaxError ? `: ${error.message}` : ""}` } };
+    return { diagnostic: { path: filePath, message: error instanceof SyntaxError ? error.message : "invalid JSON" } };
   }
   const stem = path.basename(filePath, ".json").toLowerCase();
   const idRaw = typeof raw.id === "string" ? raw.id : typeof raw.name === "string" ? raw.name : stem;
