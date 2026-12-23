@@ -113,7 +113,7 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
         }
         const own = withCallTotal({ ...usage });
         billing.attach(own);
-        markCallUsage(own, { ...asked, ...servedTier(response) });
+        markCallUsage(own, { ...asked, ...servedTier(response), ...charged(response) });
         const call: ModelCallRecord = {
           usage: own,
           completed,
@@ -241,6 +241,18 @@ function servedModel(response: unknown): { readonly servedModel?: string } {
 function servedTier(response: unknown): ModelCallTerms {
   const serviceTier = field(field(response, "raw"), "service_tier");
   return typeof serviceTier === "string" ? { serviceTier } : {};
+}
+
+/** What the vendor charged for the call. With the person's own provider key that is a fee only, so it is no price of the call. */
+function charged(response: unknown): ModelCallTerms {
+  const usage = field(response, "usage");
+  const cost = field(usage, "providerReportedCost");
+  return typeof cost === "number" &&
+    Number.isFinite(cost) &&
+    cost >= 0 &&
+    field(usage, "providerReportedByok") !== true
+    ? { chargedUsd: cost }
+    : {};
 }
 
 /** `value`'s usage when it counts tokens. A reading with a price or a total alone cannot be metered. */

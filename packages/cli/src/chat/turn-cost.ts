@@ -250,7 +250,8 @@ export function chatRouteListPriced(providerId: string, route?: ModelProvider["r
  * - the gateway route (`gateway`) costs what the gateway billed for the run's calls, else is unpriced with
  *   {@link CHAT_GATEWAY_NO_COST_REASON} (`gateway-billed-cost.ts`); never a list price by name;
  * - any other route is priced at its vendor's list price ({@link chatTurnPrice}), each call at the rate of its own
- *   service tier and prompt length (core's `modelCallPrice`), else unpriced with {@link CHAT_NO_LIST_PRICE_REASON}.
+ *   service tier and prompt length (core's `modelCallPrice`); without a list price it costs what the vendor says it
+ *   charged, when it says so for each call, else it is unpriced with {@link CHAT_NO_LIST_PRICE_REASON}.
  *
  * `undefined` when the turn reported no usage (nothing to count).
  */
@@ -280,7 +281,7 @@ export function priceChatTurn(input: {
     return { unpricedReason: "local usage · unpriced" };
   }
   const price = chatTurnPrice(input.providerId, input.model, input.route?.providerId);
-  if (price === undefined) return { unpricedReason: CHAT_NO_LIST_PRICE_REASON };
+  if (price === undefined) return chargedCost(input.usage) ?? { unpricedReason: CHAT_NO_LIST_PRICE_REASON };
   const calls = callsOfUsage(input.usage) ?? (input.call !== undefined ? [{ usage: input.usage, terms: input.call }] : []);
   const rated = calls.map(({ usage, terms }) => ({ usage, price: modelCallPrice(price, { ...terms, inputTokens: usage.inputTokens }) }));
   // Calls that all have one rate are priced as their sum, as a usage nobody metered is, at the list price.
@@ -293,6 +294,17 @@ export function priceChatTurn(input: {
     if (saved !== undefined) cacheSavingsUsd = (cacheSavingsUsd ?? 0) + saved;
   }
   return { usd, ...(cacheSavingsUsd !== undefined ? { cacheSavingsUsd } : {}) };
+}
+
+/** What the vendor charged for the calls behind `usage`, or undefined when it did not say so for each of them. */
+function chargedCost(usage: TurnUsageTokens): ChatTurnCost | undefined {
+  const calls = callsOfUsage(usage) ?? [];
+  let usd = 0;
+  for (const { terms } of calls) {
+    if (terms.chargedUsd === undefined) return undefined;
+    usd += terms.chargedUsd;
+  }
+  return calls.length > 0 ? { usd } : undefined;
 }
 
 function usageCostUsd(providerId: string, usage: TurnUsageTokens, price: OmegaModelPrice): number {

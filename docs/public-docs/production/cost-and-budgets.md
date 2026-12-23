@@ -897,7 +897,7 @@ The chat prices a turn by how its route is billed:
   - A `vendor:model` provider id, such as the Vertex AI house route's, takes its own row. A regional Vertex AI id gets the regional rate.
   - A `--backend <vendor>` or `--model <provider>/<model>` route takes that vendor's row for the model, not another vendor's. So `gemini-3.5-flash` on the Gemini API has no USD figure, though Vertex AI lists the model, and neither has a model on a vendor the table does not list, such as Apertis or AI/ML API.
   - A route that names no vendor takes the one row whose model its provider id, or else `--model`, names, whichever vendor that row is for. Such routes are a custom endpoint from your config and a provider an embedding program passes in.
-  - A turn whose model has no row has no USD figure, labelled `price unknown for this model`.
+  - A turn whose model has no row costs what OpenRouter says it charged, when it says so for each call of the turn. A call on your own provider key does not count here, because OpenRouter then charges only its fee. Any other such turn has no USD figure, labelled `price unknown for this model`.
 
 OpenAI calls are priced by [tier and prompt length](../integrations/models/index.md#how-omega-chat-prices-an-openai-call).
 
