@@ -5,9 +5,16 @@ describe("the failed turns of a piped chat", () => {
   it("are named in one line", () => {
     expect(failedPipedTurnsLine([], 3)).toBeUndefined();
     expect(failedPipedTurnsLine([2], 3)).toBe("omega chat: turn 2 of 3 failed.\n");
-    expect(failedPipedTurnsLine([1, 4, 9], 10)).toBe("omega chat: turns 1, 4 and 9 of 10 failed.\n");
-    const many = failedPipedTurnsLine(Array.from({ length: 500 }, (_, index) => index + 1), 600)!;
-    expect(many).toMatch(/^omega chat: 500 of 600 turns failed, the first ones are 1, 2, .*, 20\.\n$/u);
+    expect(failedPipedTurnsLine([1, 4, 9], 10)).toBe(
+      "omega chat: turns 1, 4 and 9 of 10 failed.\n",
+    );
+    const many = failedPipedTurnsLine(
+      Array.from({ length: 500 }, (_, index) => index + 1),
+      600,
+    )!;
+    expect(many).toMatch(
+      /^omega chat: 500 of 600 turns failed, the first ones are 1, 2, .*, 20\.\n$/u,
+    );
   });
 
   it("fail the command with --json, and in plain text only when nothing was answered", () => {

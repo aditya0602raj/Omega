@@ -735,7 +735,7 @@ The approval rule in the runtime and the MCP tool server reads `annotations`, `r
 
 <details><summary>Source</summary>
 
-A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:8758-8779`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:8781-8787`).
+A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:9146-9163`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:9165-9171`).
 
 </details>
 
