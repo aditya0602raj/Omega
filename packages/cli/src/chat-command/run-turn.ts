@@ -136,7 +136,7 @@ export async function runChatCommandTurnRuntime(
     let presentedTextInModelCall = false;
     let repairTurn: number | undefined;
     let foregroundRunId: string | undefined;
-    let requestedAt = { events: 0, toolCalls: 0 };
+    let requestedAt = { events: 0, toolCalls: 0, shown: 0 };
     if (!input.json) input.activity.set({ phase: "thinking", attempt });
 
     let activeAttempt = true; const answer = input.json ? undefined : knownValueStream(); const resends = trackResends(input, attempt, () => writeAnswer(input.io, answer?.end() ?? "", input.turnRich));
@@ -145,7 +145,7 @@ export async function runChatCommandTurnRuntime(
       output = await input.run({
         signal: input.controller.signal,
         onTraceEvent: (event) => {
-          if (!activeAttempt) return; if (event.kind === "model.requested") { resends.newRequest(); requestedAt = { events: events.length, toolCalls: toolCalls.length }; }
+          if (!activeAttempt) return; if (event.kind === "model.requested") { resends.newRequest(); requestedAt = { events: events.length, toolCalls: toolCalls.length, shown: shown.length }; }
           if (input.eventStream !== undefined) {
             if (event.kind === "run.started") foregroundRunId ??= event.runId;
             input.eventStream.trace(event);
@@ -190,7 +190,8 @@ export async function runChatCommandTurnRuntime(
             : event.kind === "model.stream.delta" && event.content !== undefined ? contentToText(event.content) : "";
           const cutPart = cutAnswer && turnText.streamed; turnText.observe(event, eventText, context, cutAnswer);
           if (cutAnswer) {
-            // The new answer takes the place of the part: its events and tool calls leave the record too.
+            // The new answer takes the place of the part: its text, events and tool calls leave the turn too.
+            shown = shown.slice(0, requestedAt.shown);
             events.length = Math.min(events.length, requestedAt.events);
             toolCalls.length = Math.min(toolCalls.length, requestedAt.toolCalls);
           }
@@ -285,7 +286,7 @@ export async function runChatCommandTurnRuntime(
       activeAttempt = false; resends.stop(); writeAnswer(input.io, answer?.end() ?? "", input.turnRich);
       input.eventStream?.close();
     }
-    if (output === undefined) turnText.restoreCutParts();
+    if (output === undefined && turnText.restoreCutParts()) shown = turnText.streamed;
 
     if (input.controller.signal.aborted) {
       if (resends.waiting() && input.eventStream === undefined && shown.length === 0 && toolCalls.length === 0) clearAttemptRecord();

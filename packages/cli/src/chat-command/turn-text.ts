@@ -83,14 +83,17 @@ export class ChatTurnText {
     }
   }
 
-  /** No whole answer came for a call that was sent again: the longest part it gave is its text again. */
-  restoreCutParts(): void {
+  /** No whole answer came for a call that was sent again: the longest part it gave is its text again. True when there was one. */
+  restoreCutParts(): boolean {
+    let restored = false;
     for (const call of this.current.values()) {
       const text = this.textOf(call);
       if (call.cutPart === "" || longer(text, call.cutPart) === text) continue;
       this.streamedText = this.streamedText.filter((entry) => entry.call !== call);
       this.streamedText.push({ call, text: call.cutPart });
+      restored = true;
     }
+    return restored;
   }
 
   private textOf(call: ModelCall): string {

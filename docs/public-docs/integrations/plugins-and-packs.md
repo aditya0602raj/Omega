@@ -27,7 +27,7 @@ Add work other people wrote to Omega after you have read what it will do. A plug
 
 <details><summary>Source</summary>
 
-The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:19-23`, `packages/core/src/plugin-manifest.ts:381-457`); the registry path and file mode (`packages/cli/src/plugin-store.ts:95-98`, `packages/cli/src/plugin-store.ts:558-572`, `packages/cli/src/connect/store.ts:198-228`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:216-324`, `packages/core/src/mcp.ts:1694-1710`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:72-78`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
+The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:19-23`, `packages/core/src/plugin-manifest.ts:381-457`); the registry path and file mode (`packages/cli/src/plugin-store.ts:95-98`, `packages/cli/src/plugin-store.ts:558-572`, `packages/cli/src/connect/store.ts:198-228`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:221-329`, `packages/core/src/mcp.ts:1694-1710`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:72-78`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
 
 </details>
 
@@ -85,7 +85,7 @@ A plugin is a directory with an `omega.plugin.json`. This one runs [cookbook 16]
 }
 ```
 
-`${pluginRoot}` becomes the directory the plugin is installed from, and `${config:NOTES_FILE}` the value of the declared variable `NOTES_FILE` when the server starts. In `omega chat` a plugin's server runs in the sandbox, where it writes only to its own folder and has no network; this one writes a file you choose, so its manifest asks to run without those limits with `"confine": false`. The first `omega chat` asks you before it starts such a server; a script needs `omega plugins enable acme.notes --unconfined`. `commands` here lists names only, so it is reported but not acted on; a command with a `prompt` is loaded (see [Options](#options)).
+`${pluginRoot}` becomes the directory the plugin is installed from, and `${config:NOTES_FILE}` the value of the declared variable `NOTES_FILE` when the server starts. In `omega chat` a plugin's server runs in the sandbox, where it writes only to its own folder and has no network; this one writes a file you choose, so its manifest asks to run without those limits with `"confine": false`. The first `omega chat` asks you before it starts such a server; a script's `--yes` allows it. `commands` here lists names only, so it is reported but not acted on; a command with a `prompt` is loaded (see [Options](#options)).
 
 ### Read what it will do, then install it
 
@@ -124,7 +124,7 @@ disable: exit 0; remove: exit 0
 
 <details><summary>Source</summary>
 
-`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:255-759`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:494-506`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:97-119`); the fingerprint (`packages/core/src/plugin-manifest.ts:524-545`, `packages/cli/src/plugin-store.ts:113-354`).
+`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:264-805`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:505-522`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:102-124`); the fingerprint (`packages/core/src/plugin-manifest.ts:524-545`, `packages/cli/src/plugin-store.ts:113-354`).
 
 </details>
 
@@ -481,7 +481,7 @@ files changed  not started: drifted
 
 <details><summary>Source</summary>
 
-The options and the resolution (`packages/core/src/plugin-registry.ts:90-138`, `packages/core/src/plugin-registry.ts:223-351`); placeholders (`packages/core/src/plugin-manifest.ts:644-652`).
+The options and the resolution (`packages/core/src/plugin-registry.ts:95-143`, `packages/core/src/plugin-registry.ts:228-356`); placeholders (`packages/core/src/plugin-manifest.ts:644-652`).
 
 </details>
 
@@ -489,7 +489,7 @@ The options and the resolution (`packages/core/src/plugin-registry.ts:90-138`, `
 
 | Command | What it does |
 | --- | --- |
-| `add <dir> [--yes] [--disabled] [--json]` | Validates the manifest, fingerprints the directory, prints what will run and asks. `--yes` skips the question and is required with `--json`; `--disabled` installs it switched off. Adding the same id again replaces the record, which is how you approve a change; `add` names the installed version and folder it replaces, and `--json` has them in `replaced`. |
+| `add <dir> [--yes] [--confine \| --unconfined] [--disabled] [--json]` | Validates the manifest, fingerprints the directory, prints what will run and asks. `--yes` skips the question and is required with `--json`; `--disabled` installs it switched off. With `--yes` and no terminal, as in a build script, the servers run without limits, in the folder where you start `omega`, as in 1.9.0, and one line on stderr says so; `--confine` turns the limits on. A server whose manifest has `network` or `"confine": true` keeps those limits, so on a computer without the sandbox it does not start before `--unconfined`. The limits also stay when a model's tool call runs the command, and after a No for the same files. A build system that gives its jobs a terminal counts as one: add `< /dev/null` to the command there. `--unconfined` allows the servers to run without limits where the plugin asks for that or this computer cannot limit them, as with `enable`. Adding the same id again replaces the record, which is how you approve a change; `add` names the installed version and folder it replaces, and `--json` has them in `replaced`. |
 | `list [--json]` | Every installed plugin and whether it can currently start, with the same checks as startup. |
 | `inspect <id> [--json]` | The servers that would start, with resolved commands and the names of their variables, and why any would not. |
 | `verify [<id>] [--json]` | Re-digests the plugins on disk; exits 1 when any has changed or cannot be read. |
@@ -516,7 +516,7 @@ Every command takes `--json`, and `--store` and `--journal` to move the two file
 
 <details><summary>Source</summary>
 
-The plugin commands and their flags (`packages/cli/src/plugin-command.ts:62-276`); the walk and its caps (`packages/cli/src/plugin-store.ts:39-49`, `packages/cli/src/plugin-store.ts:113-156`); the pack commands (`packages/cli/src/capability-packs-command.ts:62-583`); read options and their defaults (`packages/cli/src/capability-packs-command.ts:844-865`, `packages/core/src/capability-packs.ts:460-466`); the help text (`packages/cli/src/capability-packs-command.ts:1038-1058`).
+The plugin commands and their flags (`packages/cli/src/plugin-command.ts:62-287`); the walk and its caps (`packages/cli/src/plugin-store.ts:39-49`, `packages/cli/src/plugin-store.ts:113-156`); the pack commands (`packages/cli/src/capability-packs-command.ts:62-583`); read options and their defaults (`packages/cli/src/capability-packs-command.ts:844-865`, `packages/core/src/capability-packs.ts:460-466`); the help text (`packages/cli/src/capability-packs-command.ts:1038-1058`).
 
 </details>
 
@@ -536,7 +536,7 @@ The plugin commands and their flags (`packages/cli/src/plugin-command.ts:62-276`
 
 <details><summary>Source</summary>
 
-Plugin failures (`packages/cli/src/plugin-command.ts:356-454`, `packages/core/src/plugin-registry.ts:224-249`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
+Plugin failures (`packages/cli/src/plugin-command.ts:367-465`, `packages/core/src/plugin-registry.ts:229-254`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
 
 </details>
 
@@ -548,7 +548,8 @@ Plugin failures (`packages/cli/src/plugin-command.ts:356-454`, `packages/core/sr
 > - A plugin contributes MCP servers and prompt commands and nothing else; hooks and providers are recorded, not loaded.
 > - Only `omega chat` starts installed plugins by itself. `omega run` and the SDK start them only through your own code.
 > - A plugin's stdio server runs in the local sandbox: it writes only to its own state folder and has no network unless its manifest lists hosts in `network`. `"confine": false` in the manifest, or a computer where that sandbox does not start (Windows, Linux without unprivileged user namespaces, and others; a short trial start decides), makes chat ask you once. After a Yes it is an ordinary process with your user's permissions; Omega then limits its environment and gates its tool calls only. After a No, and where nobody can answer, it is not started, and one line names the command that changes that. A changed or moved plugin is asked about again. `omega plugins enable <id> --unconfined` answers in advance, and `--confined` takes that back. Each copy of a plugin has its own data folder, a run without limits another one, and `omega plugins remove` deletes them.
-> - A plugin that Omega 1.9.0 or earlier approved runs as it did there while its files are unchanged: without the sandbox, in the folder where you start `omega`, with nobody asked, also when its manifest already had `network` or `confine`. One line says so at its first start after the update (on stderr in a script) and in `omega plugins list` and `inspect`; `omega plugins add <dir>` puts it in the sandbox. Managed `sandbox.confineMcp` confines every plugin.
+> - With `--yes` and no terminal, servers run without limits ([Options](#options)).
+> - A plugin that Omega 1.9.0 or earlier approved runs as it did there while its files are unchanged: without the sandbox, in the folder where you start `omega`, also when its manifest already had `network` or `confine`. One line says so at its first start (on stderr in a script) and in `omega plugins list` and `inspect`; `omega plugins add <dir> --confine` puts it in the sandbox. Managed `sandbox.confineMcp` confines every plugin.
 > - A capability pack's fingerprint depends on its path, so a fingerprint from another checkout does not match.
 
 ## Related

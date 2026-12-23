@@ -30,12 +30,12 @@ import {
 
 import { closeInteractivePrompt, PromptInterruptedError, readLine } from "./auth-command.js";
 import { repinMcpSurfaceAfterApproval } from "./chat/mcp-surface.js";
-import { processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
-import { pluginUnconfinedAnswer, withPluginUnconfinedAnswer } from "./chat/plugin-confinement.js";
+import { omegaToolCallContext, processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
+import { managedPluginConfinement, pluginUnconfinedAnswer, withPluginAddedByScript, withPluginUnconfinedAnswer } from "./chat/plugin-confinement.js";
 import { forgetPluginData, pluginDataFolders } from "./chat/plugin-mcp-servers.js";
 import { askAfterReading, pluginServerLines, visibleText, type PreviewScreen } from "./plugin-server-preview.js";
-import { allowedWithoutLimitsLine, pluginServersNow, runsAsBefore, sandboxAdvice, sandboxNowLine } from "./plugin-outlook.js";
-import { approvedBeforeSandbox, forgetSandboxApproval, listSandboxApproval, withoutSandboxLine } from "./plugin-earlier-approval.js";
+import { allowedWithoutLimitsLine, notStartedHereLine, pluginServersNow, runsAsBefore, sandboxAdvice, sandboxNowLine, scriptAddedLine, withoutLimitsNote } from "./plugin-outlook.js";
+import { approvedBeforeSandbox, forgetSandboxApproval, listSandboxApproval } from "./plugin-earlier-approval.js";
 import { ownField, regExpTest } from "./own-fields.js";
 
 import { installedPluginRows } from "./installed-plugin-rows.js";
@@ -63,6 +63,8 @@ export const OMEGA_PLUGINS_VALIDATE_PROTOCOL = "omega-plugins-validate/v1" as co
 
 export interface PluginCommandIo {
   readonly stdout?: (text: string) => void;
+  /** Where a script reads what is not the command's own output. */
+  readonly stderr?: (text: string) => void;
   readonly cwd?: string;
   readonly env?: NodeJS.ProcessEnv;
   /** Test seam: the processes above this one (chat/tool-call-ancestry.ts). */
@@ -82,13 +84,14 @@ export interface PluginCommandIo {
   readonly integrityOf?: typeof pluginIntegrityCheck;
 }
 
-const ADD_FLAGS = ["--yes", "--disabled", "--json", "--registry"] as const;
+const ADD_FLAGS = ["--yes", "--disabled", "--json", "--registry", "--confine", "--unconfined"] as const;
 const READ_FLAGS = ["--json"] as const;
 const VERIFY_FLAGS = ["--json", "--repin"] as const;
 const NEW_FLAGS = ["--json"] as const;
 const VALIDATE_FLAGS = ["--json"] as const;
 const ENABLE_FLAGS = ["--unconfined", "--confined"] as const;
 const NO_FLAGS: readonly string[] = [];
+const LIMIT_FLAGS: ReadonlySet<string> = new Set(["--confine", "--unconfined"]);
 const HUB_PLUGIN_REFERENCE = /^(?:hub:)?[a-z][a-z0-9-]{1,38}\/[a-z][a-z0-9-]{2,39}(?:@[0-9]+\.[0-9]+\.[0-9]+)?$/u;
 
 function unknownFlags(args: readonly string[], known: readonly string[], valueFlags: readonly string[] = []): string[] {
@@ -221,7 +224,13 @@ async function addHubPlugin(target: string, args: readonly string[], io: PluginC
       out,
       now: io.now ?? (() => new Date().toISOString()),
       delegates: {
-        plugins: (pluginArgs) => pluginCommand(pluginArgs, { cwd, env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) }),
+        plugins: (pluginArgs) => pluginCommand([...pluginArgs, ...(pluginArgs[0] === "add" ? args.filter((arg) => LIMIT_FLAGS.has(arg)) : [])], {
+          cwd, env,
+          ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+          ...(io.stderr !== undefined ? { stderr: io.stderr } : {}),
+          ...(io.isTty !== undefined ? { isTty: io.isTty } : {}),
+          ...(io.ancestry !== undefined ? { ancestry: io.ancestry } : {})
+        }),
         capabilityPacks: async (packArgs) => (await import("./capability-packs-command.js")).capabilityPacksCommand(packArgs),
         mcp: (mcpArgs) => import("./mcp-command.js").then(({ mcpCommand }) => mcpCommand(mcpArgs, { cwd, env }))
       }
@@ -274,6 +283,8 @@ function usage(): string {
     "  omega plugins list [--json]               installed plugins and whether each can run right now",
     "  omega plugins search <words> [--registry url] [--json]  find reviewed community plugins",
     "  omega plugins add <dir|hub:publisher/name> [--registry url] [--yes] [--json]  install a local (native, Claude Code, Codex or Gemini) or reviewed plugin",
+    "      [--confine | --unconfined]            whether its servers may run without limits; --yes without a terminal, in a",
+    "                                            script, runs them without limits unless you add --confine",
     "  omega plugins new <publisher.name> [dir]  scaffold a manifest, example MCP server and skill",
     "  omega plugins validate <dir> [--json]     parse and lint a plugin without installing it",
     "  omega plugins inspect <id> [--json]       the exact servers, tools-prefix, config and unsupported claims",
@@ -336,7 +347,7 @@ async function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t
     return {
       ...row,
       ...(plugin.manifest.compatibility !== undefined ? { compatibility: plugin.manifest.compatibility } : {}),
-      ...(runsAsBefore(plugin, env) ? { withoutSandbox: withoutSandboxLine(plugin, await sandboxAdvice(plugin, env)) } : {})
+      ...(await withoutLimitsNote(plugin, env).then((line) => (line === undefined ? {} : { withoutSandbox: line })))
     };
   }));
   if (args.includes("--json")) {
@@ -490,6 +501,11 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     out(`Nothing was installed: unknown flag(s) ${unknown.map(maskEchoedValue).join(", ")}. Supported: ${ADD_FLAGS.join(", ")}\n`);
     return 2;
   }
+  const confine = args.includes("--confine"), unconfined = args.includes("--unconfined");
+  if (confine && unconfined) {
+    out("Nothing was installed: --confine and --unconfined exclude each other.\n");
+    return 2;
+  }
   const asJson = args.includes("--json");
   const target = positionalWithoutOption(args, "--registry")[0];
   if (target === undefined) {
@@ -555,10 +571,21 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     return 1;
   }
 
+  // Without a terminal `--yes` means what it meant before there were limits. Not for a command that a model's own tool call runs.
+  const atTerminal = isAtTerminal(io);
+  const script = args.includes("--yes") && !atTerminal && !confine;
+  const forbidden = !script ? undefined
+    : managedPluginConfinement(env) ? "managed policy keeps plugin servers confined" : omegaToolCallContext(env, (io.ancestry ?? processAncestry)());
+  // A No that somebody gave for exactly these files stands until `--unconfined` or a Yes.
+  const keepsLimits = (plugin: InstalledOmegaPlugin): string | undefined =>
+    forbidden ?? (plugin.unconfined?.allowed === false ? "you said No to running these files without limits" : undefined);
   // The same files in the same folder keep the answer about running without limits; a changed or moved plugin is asked about again.
   const recordAt = (now: string, previous: InstalledOmegaPlugin | undefined): InstalledOmegaPlugin => {
     const record = installedPluginRecord({ root, manifest, integrity, enabled: !args.includes("--disabled"), now });
-    return previous?.unconfined === undefined || pluginUnconfinedAnswer({ ...record, unconfined: previous.unconfined }, env) === undefined ? record : { ...record, unconfined: previous.unconfined };
+    const kept = previous?.unconfined === undefined ? undefined : pluginUnconfinedAnswer({ ...record, unconfined: previous.unconfined }, env);
+    const answered = unconfined ? withPluginUnconfinedAnswer(record, true, now)
+      : kept === undefined || (confine && kept === "allowed") ? record : { ...record, unconfined: previous!.unconfined! };
+    return withPluginAddedByScript(answered, script && keepsLimits(answered) === undefined);
   };
   const candidate = recordAt("", asJson ? undefined : readPluginRegistry(env).plugins.find((entry) => entry.id === manifest.id));
   const outlooks = asJson ? new Map() : await pluginServersNow(candidate, env);
@@ -600,7 +627,7 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     for (const server of manifest.contributes.mcpServers) {
       for (const line of pluginServerLines(manifest.id, server)) say(`${line}\n`);
       const now = outlooks.get(`${manifest.id}.${server.name}`);
-      if (now !== undefined) say(`      sandbox: ${sandboxNowLine(now, ownField(server, "network") ?? [], pluginUnconfinedAnswer(candidate, env) === "refused")}\n`);
+      if (now !== undefined) say(`      sandbox: ${sandboxNowLine(now, ownField(server, "network") ?? [], pluginUnconfinedAnswer(candidate, env) === "refused", atTerminal)}\n`);
       say(`      tools bridge as ${`${manifest.id}.${server.name}`.replace(/[^A-Za-z0-9_.-]/gu, "_")}_<tool>\n`);
     }
     say("\n");
@@ -621,15 +648,17 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
   const record = recordAt(now, undefined);
   if (record.enabled && !args.includes("--yes") && !(await promptPluginConfig(record, io, out))) return 1;
   // The yes is for the files that were read before the question. They are only compared again here, never taken over.
+  let stored = record;
   if (!skipPrompt && !holdsApprovedFiles(root, loaded)) {
     out(`Nothing was installed: the files in ${visibleText(root)} changed while the question was open. Run the command again to see what they hold now.\n`);
     return 1;
   }
   let replaced: InstalledOmegaPlugin | undefined;
   try {
-    replaced = await updatePluginRegistry(env, (current) => {
-      return { registry: upsertOmegaPlugin(current, recordAt(now, current.plugins.find((entry) => entry.id === record.id))), result: replacedIn(current) };
-    });
+    ({ stored, replaced } = await updatePluginRegistry(env, (current) => {
+      const next = recordAt(now, current.plugins.find((entry) => entry.id === record.id));
+      return { registry: upsertOmegaPlugin(current, next), result: { stored: next, replaced: replacedIn(current) } };
+    }));
   } catch (error) {
     out(`${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
     return 1;
@@ -639,7 +668,14 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
   await listSandboxApproval([record], env).catch(() => undefined);
   repinMcpSurfaceAfterApproval(contributedServerNames(record), env, io.ancestry ?? processAncestry);
   const availability = availabilityOf(record, io);
+  const local = manifest.contributes.mcpServers.some((server) => server.command !== undefined);
+  const waiting = stored.enabled ? notStartedHereLine(await pluginServersNow(stored, env), stored) : undefined;
+  const notes = [
+    unconfined ? undefined : scriptAddedLine(stored, env),
+    waiting ?? (script && !unconfined && local && keepsLimits(stored) !== undefined ? `${stored.id} keeps its limits, because ${keepsLimits(stored)}.` : undefined)
+  ].filter((line) => line !== undefined);
   if (asJson) {
+    tellScript(io, notes);
     out(`${JSON.stringify({
       protocol: OMEGA_PLUGINS_ADD_PROTOCOL,
       installed: true,
@@ -666,8 +702,18 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
   if (availability.status === "available") {
     out("Its tools bridge into the next `omega chat` session.\n");
   }
+  if (atTerminal) for (const note of notes) out(`${note}\n`);
+  else tellScript(io, notes);
   return 0;
 }
+
+/** On stderr: a script's own output stays what it was. */
+function tellScript(io: PluginCommandIo, notes: readonly string[]): void {
+  const write = io.stderr ?? ((text: string) => void process.stderr.write(text));
+  for (const note of notes) write(`omega plugins: ${note}\n`);
+}
+
+const isAtTerminal = (io: PluginCommandIo): boolean => io.isTty ?? process.stdin.isTTY === true;
 
 /** Whether the plugin's folder still holds exactly what was read and shown. */
 function holdsApprovedFiles(root: string, shown: Extract<ReturnType<typeof loadPluginFromDirectory>, { readonly ok: true }>): boolean {
@@ -682,7 +728,7 @@ async function askConfirm(io: PluginCommandIo, preview: string, question: string
     printPreview(io, preview);
     return io.confirm(question);
   }
-  if (!(io.isTty ?? process.stdin.isTTY === true)) {
+  if (!isAtTerminal(io)) {
     printPreview(io, preview);
     write("Refusing to install without confirmation off a TTY. Re-run with --yes once you have read the summary above.\n");
     return false;
@@ -841,7 +887,8 @@ async function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: 
   out(`  ${consentText(plugin.manifest.description)}\n`);
   out(`  root: ${printableName(plugin.root)}\n  installed: ${plugin.installedAt}\n`);
   out(`  status: ${consentText(describeOmegaPluginAvailability(availability), 1000)}\n`);
-  if (runsAsBefore(plugin, env) && (availability.status === "available" || availability.status === "needs-config")) out(`  ${withoutSandboxLine(plugin, await sandboxAdvice(plugin, env))}\n`);
+  const withoutLimits = availability.status === "available" || availability.status === "needs-config" ? await withoutLimitsNote(plugin, env) : undefined;
+  if (withoutLimits !== undefined) out(`  ${withoutLimits}\n`);
   out(`  integrity: sha256:${cutShaped(plugin.integrity.fingerprint, 16, HEX_SHAPE)} over ${plugin.integrity.files.length} file(s)\n`);
   if (plugin.manifest.config.length > 0) {
     out("\n  Configuration sources (values never shown):\n");
@@ -1031,7 +1078,7 @@ async function togglePlugin(enable: boolean, args: readonly string[], io: Plugin
       const plugin = answers ? next?.plugins.find((entry) => entry.id === id) : undefined;
       return {
         registry: next === undefined || plugin === undefined ? next
-          : upsertOmegaPlugin(next, withPluginUnconfinedAnswer(plugin, allowed, io.now?.() ?? new Date().toISOString())),
+          : upsertOmegaPlugin(next, withPluginUnconfinedAnswer(allowed === true ? plugin : withPluginAddedByScript(plugin, false), allowed, io.now?.() ?? new Date().toISOString())),
         result: next !== undefined
       };
     });
@@ -1053,6 +1100,12 @@ async function togglePlugin(enable: boolean, args: readonly string[], io: Plugin
     out(`${await allowedWithoutLimitsLine(await pluginServersNow(plugin, env), plugin, env)}\n`);
   }
   else if (answers) out("Its servers do not run without limits until you allow it again.\n");
+  else if (enable) {
+    const plugin = readPluginRegistry(env).plugins.find((entry) => entry.id === id)!;
+    const notes = [await withoutLimitsNote(plugin, env), notStartedHereLine(await pluginServersNow(plugin, env), plugin)].filter((line) => line !== undefined);
+    if (isAtTerminal(io)) for (const note of notes) out(`${note}\n`);
+    else tellScript(io, notes);
+  }
   return 0;
 }
 

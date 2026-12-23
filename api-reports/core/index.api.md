@@ -42056,6 +42056,7 @@ export function inputStep(id?: string, options?: OmegaWorkflowStepOptions): Omeg
 
 // @public (undocumented)
 export interface InstalledOmegaPlugin {
+    readonly addedByScript?: Omit<OmegaPluginUnconfinedAnswer, "allowed" | "answeredAt">;
     // (undocumented)
     readonly enabled: boolean;
     // (undocumented)
@@ -58698,7 +58699,7 @@ export const omegaAgentSpecSchema: {
                 };
                 trustLevel: {
                     type: string;
-                    enum: ("local" | "trusted" | "review_required" | "external")[];
+                    enum: ("external" | "local" | "trusted" | "review_required")[];
                 };
                 trustDomain: {
                     type: string;
@@ -108040,6 +108041,9 @@ export interface WorldModel {
         nll: number;
     };
 }
+
+// @public
+export function wrappedProviderForDetection(wrapper: object, checkInheritedLink?: (holder: object, layers: readonly object[]) => void): object | undefined;
 
 // @public
 export type WrappedTurnOutcome<R, C> = AdmittedTurnOutcome<R, C> | HeldTurnOutcome<C>;

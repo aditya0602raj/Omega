@@ -10321,7 +10321,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega mcp add <name> --url https://… [--auth-token-env ENV] [--header K=V] [--trusted]   (remote/http MCP server)
   omega mcp list | get <name> | edit <name> | tools <name> | remove <name> | connect <name> | add-json <name> '{…}'
   omega plugins search <words> [--registry url] [--json]   (find reviewed community plugins)
-  omega plugins add <dir|hub:publisher/name> [--registry url] [--yes]   (install a local or reviewed omega.plugin.json extension)
+  omega plugins add <dir|hub:publisher/name> [--registry url] [--yes] [--confine | --unconfined]   (install a local or reviewed omega.plugin.json extension)
   omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
   omega plugins new <publisher.name> [dir]   (scaffold a manifest, example MCP server and skill)
   omega plugins validate <dir> [--json]   (parse and lint a plugin without installing it)

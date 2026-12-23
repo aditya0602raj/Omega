@@ -67,8 +67,10 @@ import {
   collapsePaste,
   collapsePasteAtCursor,
   expandPasteAtCursor,
+  pastesIn,
   placeholderSpanAfter,
   placeholderSpanBefore,
+  renumberPastes,
   splitPastePlaceholders,
   type CollapsedPaste
 } from "../paste-collapse.js";
@@ -513,10 +515,12 @@ export interface ComposerProps extends WithTheme {
    * insert verbatim (no ledger to keep the token's promise true).
    */
   readonly onPasteCollapsed?: (paste: CollapsedPaste) => void;
-  /** Pastes whose tokens can still come back to the draft: a new paste of the same size gets its own number. */
-  readonly pastesInUse?: () => readonly CollapsedPaste[];
   /** Existing paste payloads, used by Ctrl-L to expand and Ctrl-Shift-L to collapse at the cursor. */
   readonly pasteLedger?: () => readonly CollapsedPaste[];
+  /** The draft now shows text from elsewhere (history, undo): these are the pastes behind its tokens. */
+  readonly onPastesRestored?: (pastes: readonly CollapsedPaste[]) => void;
+  /** The pastes behind the tokens of `history[index]`. */
+  readonly historyPastes?: (index: number) => readonly CollapsedPaste[];
   /**
    * W2-13 — a bare `?` typed into an EMPTY composer pops the state-aware quick-help sheet. Only an
    * empty buffer triggers it (a `?` mid-text is left untouched); absent ⇒ `?` types verbatim.
@@ -802,7 +806,6 @@ export function applyComposerKey(
   commands: readonly string[] = [],
   options: {
     readonly collapsePastes?: boolean;
-    readonly pastesInUse?: readonly CollapsedPaste[];
     readonly forcePaste?: boolean;
     readonly newlineBinding?: KeyBindingSpec;
     readonly submitBinding?: KeyBindingSpec;
@@ -836,8 +839,6 @@ function applyComposerKeyStep(
      * and the token's "sent in full" would be a lie, so the fail-safe default inserts verbatim.
      */
     readonly collapsePastes?: boolean;
-    /** Pastes whose tokens can still come back to the draft (see {@link collapsePaste}). */
-    readonly pastesInUse?: readonly CollapsedPaste[];
     /**
      * T2 — the terminal PROVED this input is pasted content (it arrived between bracketed-paste
      * markers), so insert it verbatim without consulting {@link pasteChunkText}. That heuristic can
@@ -877,7 +878,7 @@ function applyComposerKeyStep(
   if (!key.ctrl && !key.meta) {
     const pasted = options.forcePaste === true ? input : pasteChunkText(input);
     if (pasted !== undefined) {
-      const collapsed = collapsePastes ? collapsePaste(pasted, value, options.pastesInUse) : undefined;
+      const collapsed = collapsePastes ? collapsePaste(pasted, value) : undefined;
       const insert = collapsed?.placeholder ?? pasted;
       const next = value.slice(0, cursor) + insert + value.slice(cursor);
       const result: ComposerKeyResult = { value: next, historyIndex: 0, cursor: cursor + insert.length };
@@ -1043,7 +1044,7 @@ function applyComposerKeyStep(
   // Printable input → insert at the cursor. W1-13 — a huge single-line paste has no newlines/tabs
   // (so it missed pasteChunkText above) and lands here as one multi-char chunk: collapse it too.
   if (isPrintable(input)) {
-    const collapsed = collapsePastes ? collapsePaste(input, value, options.pastesInUse) : undefined;
+    const collapsed = collapsePastes ? collapsePaste(input, value) : undefined;
     if (collapsed !== undefined) {
       const next = value.slice(0, cursor) + collapsed.placeholder + value.slice(cursor);
       return { value: next, historyIndex: 0, cursor: cursor + collapsed.placeholder.length, collapsedPaste: collapsed };
@@ -1088,8 +1089,9 @@ export const Composer = memo(function Composer({
   newlineBinding = DEFAULT_NEWLINE_BINDING,
   submitBinding = DEFAULT_SUBMIT_BINDING,
   onPasteCollapsed,
-  pastesInUse,
   pasteLedger,
+  onPastesRestored,
+  historyPastes,
   onQuickHelp,
   onEscapeConsumed,
   onSuspend,
@@ -1208,6 +1210,29 @@ export const Composer = memo(function Composer({
   // Set true right before an undo/redo restore so `emitChange` doesn't re-record that restore as a
   // brand-new edit (which would clobber the redo branch and make undo/redo un-cyclable).
   const suppressRecord = useRef(false);
+  // A token reads the same for two pastes of one size, so text that leaves the box and comes back (undo, a cut,
+  // a trip through history) brings its own payloads. `shownPastes` are those of the draft as it is now.
+  const shownPastes = useRef<readonly CollapsedPaste[]>([]);
+  const parkedPastes = useRef<readonly CollapsedPaste[]>([]);
+  const killedPastes = useRef<readonly CollapsedPaste[]>([]);
+  const registerPastes = useRef<readonly CollapsedPaste[]>([]);
+  const livePastes = (): readonly CollapsedPaste[] => pasteLedger?.() ?? [];
+  const insertAgain = (text: string, pastes: readonly CollapsedPaste[], draft: string): string => {
+    const again = renumberPastes(text, pastes, draft);
+    for (const paste of again.pastes) { onPasteCollapsed?.(paste); }
+    return again.text;
+  };
+  /** `applyVimKey`, where `p` and `P` put back the pastes that were in the text when it was taken. */
+  const applyVim = (state: VimState, text: string, cursor: number, input: string, key: Parameters<typeof applyVimKey>[4]): ReturnType<typeof applyVimKey> => {
+    const puts = state.mode !== "insert" && (input === "p" || input === "P") && state.register !== undefined;
+    const from: VimState = puts ? { ...state, register: insertAgain(state.register ?? "", registerPastes.current, text) } : state;
+    if (puts) { registerPastes.current = pastesIn(from.register ?? "", livePastes()); }
+    const action = applyVimKey(from, text, cursor, input, key);
+    if ("vim" in action && action.vim.register !== undefined && action.vim.register !== from.register) {
+      registerPastes.current = pastesIn(action.vim.register, livePastes());
+    }
+    return action;
+  };
   const emitChange = (next: string): void => {
     // W4-06 — snapshot the state BEFORE every value change so `⌃⇧Z` can walk back through it. This is
     // the single choke point every edit path (reducer, clipboard, menus, vim, yank) flows through.
@@ -1218,7 +1243,8 @@ export const Composer = memo(function Composer({
     } else {
       editHistory.current = record(editHistory.current, {
         value: draftRef.current.value,
-        cursor: draftRef.current.cursor
+        cursor: draftRef.current.cursor,
+        pastes: shownPastes.current
       });
     }
     // T1 — commit to the ref BEFORE handing the value up. The next keystroke may arrive before React
@@ -1229,6 +1255,7 @@ export const Composer = memo(function Composer({
     draftRef.current = { ...draftRef.current, value: next, draft: undefined };
     emittedRef.current = [...emittedRef.current, next].slice(-EMITTED_MEMORY);
     onChange(next);
+    shownPastes.current = livePastes();
   };
   // The parent wrote the draft: adopt it. W5-01 — an externally written draft also ends any
   // parking: the line no longer belongs to the sentence the user was writing before they reached
@@ -1241,8 +1268,9 @@ export const Composer = memo(function Composer({
   const adoptExternalDraft = (next: string): void => {
     const replaced = draftRef.current;
     if (replaced.value.length > 0 && replaced.value !== next) {
-      editHistory.current = record(editHistory.current, { value: replaced.value, cursor: replaced.cursor });
+      editHistory.current = record(editHistory.current, { value: replaced.value, cursor: replaced.cursor, pastes: shownPastes.current });
     }
+    shownPastes.current = livePastes();
     draftRef.current = { ...draftRef.current, value: next, draft: undefined };
     emittedRef.current = [];
     setCursor(next.length);
@@ -1482,7 +1510,7 @@ export const Composer = memo(function Composer({
     // W1-13 — a big clipboard paste collapses to an atomic token, exactly like a terminal paste
     // (only when a ledger listener exists — otherwise the payload would have nowhere to live).
     const collapsed = clipText !== undefined && onPasteCollapsed !== undefined
-      ? collapsePaste(clipText, value, pastesInUse?.())
+      ? collapsePaste(clipText, value)
       : undefined;
     const insert = collapsed !== undefined
       ? collapsed.placeholder
@@ -1562,6 +1590,7 @@ export const Composer = memo(function Composer({
         ? collapsePasteAtCursor(value, curCursor, pasteLedger())
         : expandPasteAtCursor(value, curCursor, pasteLedger());
       if (edit !== undefined) {
+        if (edit.paste !== undefined) { onPasteCollapsed?.(edit.paste); }
         emitChange(edit.text);
         setCursor(edit.cursor);
         setFooterNotice(key.shift
@@ -1608,6 +1637,7 @@ export const Composer = memo(function Composer({
       else if (action.kind === "cancel") { setHistorySearch(undefined); }
       else if (action.kind === "accept") {
         setHistorySearch(undefined);
+        if (action.index !== undefined) { onPastesRestored?.(historyPastes?.(action.index) ?? []); }
         emitChange(action.value);
         setCursor(action.value.length);
       }
@@ -1642,8 +1672,9 @@ export const Composer = memo(function Composer({
     // and a yanked paste-collapse token stays atomic — its exact token substring re-matches the W1-13
     // span/render helpers, so the cursor still steps over it as one unit.
     if (key.ctrl && input === "y") {
-      const yanked = yankLatest(killRing.current);
-      if (yanked !== undefined && yanked.length > 0) {
+      const cut = yankLatest(killRing.current);
+      if (cut !== undefined && cut.length > 0) {
+        const yanked = insertAgain(cut, killedPastes.current, value);
         const next = value.slice(0, curCursor) + yanked + value.slice(curCursor);
         emitChange(next); // records the pre-yank state → ⌃⇧Z removes the yank in one atomic step
         setCursor(curCursor + yanked.length);
@@ -1657,11 +1688,12 @@ export const Composer = memo(function Composer({
     const isRedo = input === "\x1f" || (key.ctrl && !key.meta && (input === "_" || input === "/" || (key.shift && input === "-")));
     if (isUndo || isRedo) {
       const step = isUndo
-        ? undo(editHistory.current, { value, cursor: curCursor })
-        : redo(editHistory.current, { value, cursor: curCursor });
+        ? undo(editHistory.current, { value, cursor: curCursor, pastes: livePastes() })
+        : redo(editHistory.current, { value, cursor: curCursor, pastes: livePastes() });
       if (step !== undefined) {
         editHistory.current = step.history;
         suppressRecord.current = true;
+        onPastesRestored?.(step.snapshot.pastes ?? []);
         emitChange(step.snapshot.value);
         setCursor(step.snapshot.cursor);
       }
@@ -1944,16 +1976,17 @@ export const Composer = memo(function Composer({
             cur += rest.length;
             break;
           }
-          const a = applyVimKey(v, val, cur, chars[idx]!, noFlags);
+          const a = applyVim(v, val, cur, chars[idx]!, noFlags);
           if (a.kind === "state") { v = a.vim; }
           else if (a.kind === "history") {
             const step = a.direction === "undo"
-              ? undo(editHistory.current, { value: val, cursor: cur })
-              : redo(editHistory.current, { value: val, cursor: cur });
+              ? undo(editHistory.current, { value: val, cursor: cur, pastes: livePastes() })
+              : redo(editHistory.current, { value: val, cursor: cur, pastes: livePastes() });
             if (step !== undefined) {
               editHistory.current = step.history;
               suppressRecord.current = true;
               v = a.vim;
+              onPastesRestored?.(step.snapshot.pastes ?? []);
               val = step.snapshot.value;
               cur = step.snapshot.cursor;
             }
@@ -1972,19 +2005,20 @@ export const Composer = memo(function Composer({
         if (submitted !== undefined && submitted.length > 0) { onSubmit(submitted); }
         return;
       }
-      const action = applyVimKey(vim, value, curCursor, input, key);
+      const action = applyVim(vim, value, curCursor, input, key);
       // Esc that leaves INSERT (or cancels a pending `d`) is the vim layer's; App must not also treat
       // it as "stop the turn". A second Esc, already in NORMAL, is App's again.
       if (key.escape && (vim.mode === "insert" || vim.pendingOp !== undefined)) { onEscapeConsumed?.(); }
       if (action.kind === "state") { setVim(action.vim); return; }
       if (action.kind === "history") {
         const step = action.direction === "undo"
-          ? undo(editHistory.current, { value, cursor: curCursor })
-          : redo(editHistory.current, { value, cursor: curCursor });
+          ? undo(editHistory.current, { value, cursor: curCursor, pastes: livePastes() })
+          : redo(editHistory.current, { value, cursor: curCursor, pastes: livePastes() });
         if (step !== undefined) {
           editHistory.current = step.history;
           suppressRecord.current = true;
           setVim(action.vim);
+          onPastesRestored?.(step.snapshot.pastes ?? []);
           emitChange(step.snapshot.value);
           setCursor(step.snapshot.cursor);
         }
@@ -2023,8 +2057,7 @@ export const Composer = memo(function Composer({
         collapsePastes: onPasteCollapsed !== undefined,
         forcePaste,
         newlineBinding,
-        submitBinding,
-        ...(pastesInUse !== undefined ? { pastesInUse: pastesInUse() } : {})
+        submitBinding
       }
     );
     // W1-13 — a collapsed paste's payload goes to App's ledger BEFORE any state lands, so the
@@ -2035,6 +2068,16 @@ export const Composer = memo(function Composer({
     // W4-06 — a ⌃K/⌃U/⌃W cut lands on the kill ring so ⌃Y can yank it back (the ring survives submit).
     if (result.killed !== undefined) {
       killRing.current = kill(killRing.current, result.killed);
+      if (result.killed.length > 0) { killedPastes.current = pastesIn(result.killed, livePastes()); }
+    }
+    // Only a move through history brings back the pastes of an earlier line; typing the same words does not.
+    if (result.historyIndex !== historyIndex) {
+      if (historyIndex === 0) { parkedPastes.current = livePastes(); }
+      if (result.historyIndex > 0) {
+        onPastesRestored?.(historyPastes?.(history.length - result.historyIndex) ?? []);
+      } else if (key.downArrow) {
+        onPastesRestored?.(parkedPastes.current);
+      }
     }
     if (result.historyIndex !== historyIndex) {
       setHistoryIndex(result.historyIndex);

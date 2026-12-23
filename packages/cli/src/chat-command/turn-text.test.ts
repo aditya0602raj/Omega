@@ -79,11 +79,11 @@ describe("ChatTurnText", () => {
     const failed = cutTwice();
     expect(failed.streamed).toBe("Kept. ");
     failed.observe({ kind: "model.stream.delta", content: "Last" }, "Last", source);
-    failed.restoreCutParts();
+    expect(failed.restoreCutParts()).toBe(true);
     expect(failed.streamed).toBe("Kept. The longer part");
     const answered = cutTwice();
     reply(answered, "Whole.", source);
-    answered.restoreCutParts();
+    expect(answered.restoreCutParts()).toBe(false);
     expect(answered).toMatchObject({ streamed: "Kept. Whole.", answer: "Whole." });
   });
 });

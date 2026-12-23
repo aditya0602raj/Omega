@@ -204,10 +204,10 @@ describe("omega plugins add", () => {
   it("shows each local server's sandbox, and an opt-out, before installing", async () => {
     hostCanConfine();
     const confined = harness();
-    await pluginCommand(["add", writePlugin(), "--yes"], confined.io);
+    await pluginCommand(["add", writePlugin(), "--yes"], { ...confined.io, isTty: true });
     expect(confined.out()).toContain("sandbox: confined · no network");
     const optOut = harness();
-    await pluginCommand(["add", writePlugin({ contributes: { mcpServers: [{ name: "wordcount", command: "node", args: ["./server.mjs"], confine: false }] } }), "--yes"], optOut.io);
+    await pluginCommand(["add", writePlugin({ contributes: { mcpServers: [{ name: "wordcount", command: "node", args: ["./server.mjs"], confine: false }] } }), "--yes"], { ...optOut.io, isTty: true });
     expect(optOut.out()).toContain("sandbox: asks to run without limits (confine: false), with your full access - Omega asks you before it first starts");
   });
 

@@ -764,7 +764,7 @@ async function bridgeChatMcpServer(
     return {
       kind: "unavailable",
       note,
-      diagnostic: { name: server.name, transport, trusted, status: "unavailable", toolCount: 0, toolNames: [], note, error: withoutLimits !== undefined ? "not started: it would run without limits" : "not started: its folder cannot be used", failure: "unavailable" }
+      diagnostic: { name: server.name, transport, trusted, status: "unavailable", toolCount: 0, toolNames: [], note, error: `${NOT_STARTED} ${withoutLimits !== undefined ? "it would run without limits" : "its folder cannot be used"}`, failure: "unavailable" }
     };
   }
   let opened: McpClient | undefined;
@@ -1226,6 +1226,8 @@ function withPluginMcpSandboxHint(tool: ToolDefinition, hint: string): ToolDefin
   };
 }
 
+/** How the error of a plugin server begins that Omega did not start on purpose. */
+export const NOT_STARTED = "not started:";
 const PLUGIN_MCP_SANDBOX_RECEIPT_PROTOCOL = "omega-plugin-mcp-sandbox/v1" as const;
 
 export interface PluginMcpSandboxReceipt {
@@ -1296,7 +1298,7 @@ function pluginMcpSandboxClient(
   const config = server.pluginSandbox;
   if (config === undefined) return new McpStdioClient(base);
   const managedForced = managedPluginConfinement(env);
-  // Without limits only on the user's own answer. The manifest's `confine: false` on its own starts nothing.
+  // Without limits only on the user's own answer or when a script added the plugin. The manifest's `confine: false` on its own starts nothing.
   const unconfined = !managedForced && config.unconfined?.allowed === true;
   if (!unconfined && !managedForced && !config.confine) throw new Error(pluginNotStartedLine(server, "manifest"));
   const refusal = confinedServerRefusal(server, env);
@@ -1312,7 +1314,8 @@ function pluginMcpSandboxClient(
     updatedAt: new Date().toISOString()
   };
   keepPluginMcpSandboxReceipt(config.receiptPath, initial);
-  if (unconfined) return new McpStdioClient({ ...base, ...folderWithoutLimits(config) });
+  // A plugin that a script added starts where earlier versions started it: in the folder Omega runs in.
+  if (unconfined) return new McpStdioClient(config.unconfined?.reason === "script" ? base : { ...base, ...folderWithoutLimits(config) });
   const sandbox = pluginServerSandbox(config, (decision) => recordPluginMcpSandboxDecision(config.receiptPath, decision));
   return new McpStdioClient({
     ...base,

@@ -342,6 +342,7 @@ export interface OmegaAcpBackendOptions {
     readonly fetch?: typeof fetch;
     // (undocumented)
     readonly model?: string;
+    readonly modelRefusal?: (provider: ModelProvider) => string | undefined;
     // (undocumented)
     readonly provider?: ModelProvider;
     // (undocumented)
