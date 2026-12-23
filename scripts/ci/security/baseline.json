@@ -2514,15 +2514,6 @@
       "kind": "false-positive",
       "reason": "list of environment variable names, no value; found in commit dcdc1b137ece, the current list has a remark there",
       "reviewed": "2026-12-23: read in commit dcdc1b137ece; one name in the list is read as the key of the next name"
-    },
-    {
-      "tool": "gitleaks",
-      "fingerprint": "994ec54e0184674a4e6b7d0b03c3c13ae8805be3ff9b7d80b6c698b161b41440",
-      "rule": "generic-api-key",
-      "file": "packages/cli/src/chat/tui/form-command.test.ts",
-      "kind": "false-positive",
-      "reason": "A made-up password of a test, never issued; line 372 as it was in commit c5df632e0c7c. The file writes it in two parts now.",
-      "reviewed": "2026-12-23 author: read in commit c5df632e0c7c; second reviewer: a second reader of this batch, who recomputed the fingerprint from line 372 of that commit"
     }
   ]
 }
