@@ -278,6 +278,9 @@ describe("a server whose project names a model the managed policy refuses", () =
         const refused = await api(served, "", RUN);
         expect(refused.json.status, words).toBe("failed");
         expect(refused.text).toContain(JSON.stringify(words).slice(1, -1));
+        // Which file cannot be read, and what is in it, is for the server's own log.
+        for (const { text } of [tried, refused])
+          expect(text).not.toMatch(/managed-settings|not json/u);
       }
       expect(requested).toEqual([]);
       noPolicy();
@@ -314,6 +317,23 @@ it.each([
 );
 
 describe("the check a server is given", () => {
+  it("tells the caller only that the settings refuse the model, and its own log why, once until they change", () => {
+    const log: string[] = [];
+    const refusal = servedModelRefusal({}, (line) => log.push(line));
+    const served = { id: "openai:gpt-blocked" };
+    policy("{ not json");
+    expect([refusal(served), refusal(served)]).toEqual([unreadable, unreadable]);
+    expect(log).toHaveLength(1);
+    expect(log[0]).toContain("Every model of this server is blocked because managed settings");
+    expect(log[0]).toContain(root);
+    policy(DENY);
+    expect(refusal(served)).toBe(denied);
+    expect(log).toHaveLength(1);
+    policy("{ not json");
+    expect(refusal(served)).toBe(unreadable);
+    expect(log).toHaveLength(2);
+  });
+
   const refuses = (
     models: { readonly allowlist?: string[]; readonly denylist?: string[] },
     served: Parameters<ReturnType<typeof servedModelRefusal>>[0],

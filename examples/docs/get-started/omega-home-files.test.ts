@@ -82,6 +82,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("connect/stored-secret-values.ts")]: { writes: [] },
   // LaunchServices is read only; studio-open.html is written in the project, not the home.
   [cli("dev/dev-open.ts")]: { writes: [], other: ["com.apple.launchservices.secure.plist"] },
+  // The fast answers of `omega auth status` and others: it reads which sign-ins and settings are there and writes nothing.
+  [cli("startup-fast-path.ts")]: { writes: [], other: ["connect.json", "providers.json", "auth.json", "apps.json"] },
   [cli("update/release-source.ts")]: { writes: [], other: ["config.json"] },
   [cli("update/start-notice.ts")]: { writes: ["update-check.json"], derived: ["update-check.json.corrupt-<time>"] },
   [cli("update/auto-update.ts")]: { writes: ["auto-update.lock", "owner.json"] },
@@ -118,6 +120,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   },
   [cli("chat/tui/preferences.ts")]: { writes: ["tui-preferences.json"] },
   [cli("chat/auto-compaction.ts")]: { writes: ["tui-preferences.json"] },
+  [cli("chat/default-model-notice.ts")]: { writes: ["default-model-notices.json"] },
+  [cli("chat/unnamed-model.ts")]: { writes: ["chat-model-choice.json"] },
   [cli("chat/tui/keymap.ts")]: { writes: ["tui-keymap.json"] },
   [cli("chat/first-touch-hints.ts")]: { writes: ["chat-first-touch-hints.json"] },
   [cli("chat/notify-sinks.ts")]: { writes: ["notify-settings.json"], derived: ["notify-settings.json.corrupt-<time>"] },
@@ -182,7 +186,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat-command/update-notice.ts")]: { writes: [], other: ["config.json"] },
   [cli("chat/tui/fast-boot.tsx")]: {
     writes: [],
-    other: ["tui-preferences.json", "config.json", "connect.json", "managed-settings.json", "chat.config.json"]
+    other: ["tui-preferences.json", "config.json", "connect.json", "managed-settings.json", "chat.config.json", "chat-model-choice.json"]
   },
   [cli("chat/tui/provider-rebind.ts")]: { writes: [] },
   // Signing out also removes the key from the connect.json copies in backups/, as in auth-command.ts.

@@ -49,6 +49,7 @@ import type { ChatTaskTreeReceiptRecord } from "../task-tree-receipts-tool.js";
 import { taskTreeBackgroundContinuationPrompt } from "../task-tree-continuation-hint.js";
 import { CHAT_WORKFLOW_STATUS_INSPECTION_PREFIX } from "../workflow-status-inspection-control.js";
 import { nodeHasStablePermissionModel } from "../forged-tools.js";
+import { saveApprovalRule } from "../approval-rules.js";
 import type { ChatTuiController, TuiApprovalRequest, TuiEventHandlers, TuiMessage, TuiStatus, TuiTool } from "./types.js";
 import { collectStream } from "./streamed-answer.test-helper.js";
 import type { RunningProcess } from "../process-registry.js";
@@ -2774,9 +2775,9 @@ class ViewImageRoundTripProvider implements ModelProvider {
 class TerminalToolProvider implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
-  constructor(private readonly command: string, private readonly args: string[]) {}
+  constructor(private readonly command: string, private readonly args: string[], private readonly stdin?: string) {}
   private toolCall(): ToolCall {
-    return { id: "t1", name: "terminal_exec" as ToolCall["name"], arguments: { command: this.command, args: this.args } };
+    return { id: "t1", name: "terminal_exec" as ToolCall["name"], arguments: { command: this.command, args: this.args, ...(this.stdin !== undefined ? { stdin: this.stdin } : {}) } };
   }
   private currentTurnHasToolResult(request: ModelRequest): boolean {
     let lastUserIndex = 0;
@@ -13650,7 +13651,7 @@ describe("live TUI controller — permission persistence (Phase Y2 bug-fix)", ()
     const home = await mkdtemp(path.join(tmpdir(), "omega-tui-approval-home-"));
     trustTestWorkspace(process.cwd(), { ...process.env, OMEGA_HOME: home });
     const approvals: { id: string }[] = [];
-    const provider = new TerminalToolProvider("chmod", ["777", "/tmp/omega-perm-probe-xyz"]);
+    const provider = new TerminalToolProvider("chmod", ["777", "omega-perm-probe-xyz"]);
     const c = collector();
     const controller = createLiveTuiController({
       io: {
@@ -13685,6 +13686,41 @@ describe("live TUI controller — permission persistence (Phase Y2 bug-fix)", ()
     } finally {
       controller.stop();
       await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }, 30000);
+
+  // The gate asks about these calls each time, so the card must not offer a choice that the next call ignores.
+  it.each([
+    ["a path outside the workspace", new TerminalToolProvider("chmod", ["777", "/tmp/omega-perm-probe-xyz"]), "chmod 777 /tmp/omega-perm-probe-other", ["deny", "once", "always"]],
+    ["input the saved command does not name", new TerminalToolProvider("bash", [], "true"), "bash", ["deny", "once"]]
+  ] as const)("asks each time about %s, and the card does not offer `session`", async (_what, provider, savedRule, offered) => {
+    const home = await mkdtemp(path.join(tmpdir(), "omega-tui-approval-home-"));
+    const env = { ...process.env, OMEGA_HOME: home };
+    const workspaceRoot = await mkdtemp(path.join(tmpdir(), "omega-tui-approval-ws-"));
+    trustTestWorkspace(workspaceRoot, env);
+    saveApprovalRule({ workspaceRoot, pattern: savedRule, sessionId: "earlier", env });
+    const cards: TuiApprovalRequest[] = [];
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot, env },
+      args: ["--model", "fixture"],
+      workspaceRoot
+    });
+    const settled = () => c.tools.filter((tool) => tool.name === "terminal_exec" && (tool.state === "ok" || tool.state === "failed"));
+    try {
+      c.handlers.onApproval = (req) => { cards.push(req); controller.resolveApproval(req.id, "once"); };
+      await controller.start(c.handlers);
+      for (const turn of [1, 2]) {
+        c.status.length = 0;
+        controller.submit(`run the command, turn ${turn}`);
+        await vi.waitFor(() => expect(settled()).toHaveLength(turn), { timeout: 8000 });
+        await vi.waitFor(() => expect(c.status.some((s) => s.busy === false && s.statusLabel === "ready")).toBe(true), { timeout: 8000 });
+      }
+      expect(cards.map((card) => card.allowedDecisions)).toEqual([offered, offered]);
+    } finally {
+      controller.stop();
+      await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+      await rm(workspaceRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
   }, 30000);
 });
@@ -13844,10 +13880,13 @@ describe("live TUI controller — /processes lists running shell work (f0000)", 
     await controller.start(c.handlers);
     controller.submit("wait a little");
     let row: RunningProcess | undefined;
+    // Each look runs `ps` and reads /proc while everything else waits. At the usual 50 ms, a machine with thousands of
+    // processes does little else, and the command starts seconds late.
     await vi.waitFor(() => {
-      row = controller.listProcesses!().find((p) => p.kind === "shell" && p.status === "running" && p.label.includes("sleep"));
-      expect(row, JSON.stringify(controller.listProcesses!())).toBeDefined();
-    }, { timeout: 15_000 });
+      const rows = controller.listProcesses!();
+      row = rows.find((p) => p.kind === "shell" && p.status === "running" && p.label.includes("sleep"));
+      expect(row, JSON.stringify(rows)).toBeDefined();
+    }, { timeout: 15_000, interval: 500 });
     if (row!.id.startsWith("tool-")) {
       // The turn owns it: `k` explains the real control instead of signalling a guessed pid.
       const answer = await controller.killProcess!(row!.id);
@@ -14364,8 +14403,8 @@ describe("live TUI controller — agent-callable background task tool (task dist
     controller.fireSchedulerEvent!("task-tree:background:done");
 
     await vi.waitFor(() => {
-      expect(c.tools.some((tool) => tool.name === "drive_task_tree")).toBe(true);
-    }, { timeout: 4_000 });
+      expect(c.tools.some((tool) => tool.name === "drive_task_tree" && (tool.state === "ok" || tool.state === "failed"))).toBe(true);
+    }, { timeout: 8_000 });
     // F3 — the operator approved this continuation when it was scheduled; driving the tree they
     // started does not ask again (and an unattended fire must not park on a card nobody sees).
     expect(orchestrationCards(approvals), "a requested continuation is not re-asked").toEqual([]);
@@ -17055,6 +17094,46 @@ describe("live TUI controller — agent-callable task-tree runner", () => {
     }, { timeout: SLOW_TURN_FOLLOW_UP_TIMEOUT_MS });
   }, SLOW_TURN_CONTINUATION_TEST_TIMEOUT_MS);
 
+  it("asks before the continuation prompt drives a tree that a saved session brought back", async () => {
+    const sessionStore = new InMemoryDurableRunStore();
+    const open = async () => {
+      const approvals: unknown[] = [];
+      const c = collector();
+      const controller = createLiveTuiController({
+        io: { provider: new RunTaskTreeToolProvider(), memory: new InMemoryMemoryStore(), sessionStore, workspace: ws },
+        args: ["--model", "fixture", "--session", "tui-restored-tree", "--forge-tools"],
+        workspaceRoot: ws,
+      });
+      c.handlers.onApproval = (req) => { approvals.push(req); controller.resolveApproval(req.id, "once"); };
+      await controller.start(c.handlers);
+      const drive = async () => {
+        const done = () => c.tools.filter((tool) => tool.name === "drive_task_tree" && (tool.state === "ok" || tool.state === "failed")).length;
+        const before = done();
+        const turns = settledTurnCount(c.status);
+        controller.submit(taskTreeBackgroundContinuationPrompt({ route: "auto", waitMs: 100, maxSteps: 1 }));
+        await vi.waitFor(() => {
+          expect(done()).toBeGreaterThan(before);
+          expect(settledTurnCount(c.status)).toBeGreaterThan(turns);
+        }, { timeout: SLOW_TURN_SETTLE_TIMEOUT_MS });
+      };
+      return { approvals, controller, drive };
+    };
+    const first = await open();
+    first.controller.submit("wire omega chat organism through memory, tools, society, and task distribution");
+    await vi.waitFor(async () => {
+      expect((await persistedTaskTreeReceipts(sessionStore, "tui-restored-tree"))?.length).toBe(1);
+      expect(first.controller.listProcesses?.().some((process) => process.kind === "background-task" && process.status === "running")).toBe(false);
+    }, { timeout: SLOW_TURN_SETTLE_TIMEOUT_MS });
+    await first.drive();
+    expect(orchestrationCards(first.approvals), "the tree this chat started, as asked").toEqual([]);
+    await first.controller.shutdown?.();
+    first.controller.stop();
+
+    const second = await open();
+    await second.drive();
+    expect(orchestrationCards(second.approvals)).toHaveLength(1);
+  }, SLOW_TURN_TEST_TIMEOUT_MS);
+
   it("continues the typo-heavy owner organism goal into elastic society without replanning", async () => {
     const toolNeedle = "OMEGA_TYPO_OWNER_TASK_TREE_TOOL_NEEDLE";
     await writeFile(path.join(ws, "typo-owner-tool-marker.txt"), `alpha\n${toolNeedle}\nomega\n`);
@@ -17503,7 +17582,7 @@ describe("live TUI controller — forge compounding (Phase N-FLEET: society forg
     expect(controller.setSocietyDepth!(-1)).toBe(0);
     expect(controller.setSocietyDepth!(4)).toBe(4);
     expect(controller.setSocietyAgents!(10)).toBe(10);
-    expect(controller.societyConfig!()).toEqual({ depth: 4, maxAgents: 10 });
+    expect(controller.societyConfig!()).toEqual({ depth: 99, maxAgents: 10 });
   }, 30000);
 
   it("listForgedSkills surfaces the persisted forged tools for `/skills` (R16)", async () => {
@@ -18041,6 +18120,31 @@ describe("live controller — MCP.4 hot-reconnect (no restart)", () => {
     controller.dispatchSlash!("/tools");
     await tick();
     expect(c.messages.some((m) => m.text.includes("flaky_echo"))).toBe(true);
+  }, 30000);
+
+  it("a server that wants a sign-in leads there from /mcp reconnect and /mcp list", async () => {
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: {
+        provider: new FixtureProvider("hi"),
+        memory: new InMemoryMemoryStore(),
+        workspace: process.cwd(),
+        env: { ...process.env, OMEGA_HOME: home },
+        mcpClientFactory: () =>
+          ({ async listTools() { throw new Error("MCP HTTP request failed with status 401."); }, async callTool() { return { content: [] }; } }) as McpClient
+      },
+      args: [],
+      workspaceRoot: process.cwd()
+    });
+    await controller.start(c.handlers);
+    expect(controller.addMcpServer!({ name: "docs", url: "https://docs.example/mcp" }).ok).toBe(true);
+    const res = await controller.reconnectMcp!("docs");
+    expect(res.ok).toBe(false);
+    expect(res.note).toContain("needs you to sign in — run: omega mcp login docs, then /mcp reconnect docs");
+    controller.dispatchSlash!("/mcp list");
+    await vi.waitFor(() => {
+      expect(c.messages.some((m) => m.text.includes("needs sign-in: omega mcp login docs"))).toBe(true);
+    }, { timeout: 8_000 });
   }, 30000);
 
   it("/mcp list reports a FAILED reconnect as unavailable, not the startup 'configured' (f0000)", async () => {

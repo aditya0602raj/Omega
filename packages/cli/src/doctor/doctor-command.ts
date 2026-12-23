@@ -4,8 +4,8 @@
  * `/doctor` renders the SAME registry through `collectDoctorChecks`, so the two surfaces agree by
  * construction. `--json` emits an `omega-doctor-report/v1` document for support bundles.
  */
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
+import { existsSync } from "node:fs";
+import path from "node:path"; import { ShellResolutionError, resolveShell } from "@omega/core";
 import { CONNECT_VENDORS, vendorEnvApiKey } from "../connect/vendor-metadata.js";
 import { connectStorePath } from "../connect/store.js";
 import { resolveGatewayAuthPath } from "../gateway-auth-store.js";
@@ -24,7 +24,7 @@ import {
   type DoctorChatConfig,
   type DoctorChatConfigSources,
   type DoctorJsonFile,
-  type DoctorMcpEntry,
+  type DoctorMcpEntry, type DoctorShell,
   type DoctorStatus
 } from "./checks.js";
 import { applyChatBackendFix } from "./fixes.js";
@@ -44,7 +44,7 @@ function readJsonFile(file: string): DoctorJsonFile {
     return { exists: false };
   }
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const parsed = readJsonFileSync(file);
     if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
       return { exists: true, parsed: parsed as Record<string, unknown> };
     }
@@ -68,16 +68,16 @@ function rawMcpServers(parsed: Record<string, unknown> | undefined): readonly Do
 }
 
 /** Is `command` resolvable — an existing path, or a bare name found on PATH? */
-export function commandOnPath(command: string, env: NodeJS.ProcessEnv): boolean {
+export function commandOnPath(command: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform, exists: (file: string) => boolean = existsSync): boolean {
   const trimmed = command.trim();
-  if (trimmed.length === 0) {
-    return false;
-  }
+  if (trimmed.length === 0) return false;
+  // Windows programs have an extension that people leave out: `node` is node.exe, `npx` is npx.cmd.
+  if (platform === "win32") return onWindowsPath(trimmed, env, exists);
   if (trimmed.includes("/") || trimmed.includes(path.sep)) {
-    return existsSync(trimmed);
+    return exists(trimmed);
   }
   const dirs = (env.PATH ?? "").split(path.delimiter).filter((dir) => dir.length > 0);
-  return dirs.some((dir) => existsSync(path.join(dir, trimmed)));
+  return dirs.some((dir) => exists(path.join(dir, trimmed)));
 }
 
 export interface CollectedDoctorChecks {
@@ -123,7 +123,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
     ...(modelSource !== undefined ? { model: modelSource } : {})
   };
   const userMcpEntries = rawMcpServers(userConfigFile.parsed);
-  const results = runDoctorChecks({
+  const results = applyDoctorMcpRemoteState(runDoctorChecks({
     nodeVersion: process.version,
     platform: process.platform,
     configuredVendors,
@@ -142,7 +142,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
       ...(userMcpEntries !== undefined ? { entries: userMcpEntries } : {}),
       projectDeclared: rawMcpServers(chatConfigFile.parsed)?.length ?? 0
     },
-    commandOnPath: (command) => commandOnPath(command, env),
+    commandOnPath: (command) => commandOnPath(command, env), ...(env.OMEGA_SHELL?.trim() ? { shell: chosenShell(env) } : {}),
     now: Date.now(), ...(browser !== undefined ? { browser } : {})
   }).map((result): DoctorCheckResult => {
     if (result.id !== "chat-backend" && result.id !== "backend-vendor") {
@@ -162,7 +162,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
         fix: { ...result.fix, description: `${result.fix.description} in project config ${chatConfigPath}` }
       } : {})
     };
-  });
+  }), userMcpEntries, env);
   return { results: withInitFindings(results, workspaceRoot), chatConfigPath };
 }
 
@@ -216,7 +216,7 @@ export async function runDoctorCommand(
   const problem = doctorArgumentProblem(args);
   if (problem !== undefined) {
     (io.stderr ?? process.stderr).write(`omega doctor: ${maskEchoedSpan(problem)}\n${DOCTOR_USAGE}`);
-    return 2;
+    return exitFor("usage", 2);
   }
   const env = io.env ?? process.env;
   const workspaceRoot = io.workspace ?? process.cwd();
@@ -231,9 +231,9 @@ export async function runDoctorCommand(
   if (fix && fixable.length > 0) {
     for (const r of fixable) {
       if (r.fix.kind === "set-chat-backend") {
-        const outcome = applyChatBackendFix(chatConfigPath, r.fix.vendor);
+        const outcome = applyChatBackendFix(chatConfigPath, r.fix.vendor, readChatConfigScopes(workspaceRoot, env).user);
         fixLines.push(outcome.ok
-          ? `  ✓ fixed: ${r.fix.description} → wrote ${r.fix.vendor}/${outcome.model}${outcome.backupPath !== undefined ? ` (backed up to ${outcome.backupPath})` : ""}`
+          ? `  ✓ fixed: ${r.fix.description} → wrote ${r.fix.vendor}${outcome.model !== undefined ? `/${outcome.model}` : ", no model saved"}${outcome.backupPath !== undefined ? ` (backed up to ${outcome.backupPath})` : ""}`
           : `  ✗ could not fix: ${r.fix.description} — ${outcome.error ?? "unknown error"}`);
       }
     }
@@ -241,7 +241,7 @@ export async function runDoctorCommand(
     ({ results } = await withUpdateServer(env, collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env))));
   }
   if (online) {
-    results = await applyDoctorOnlineCredentialChecks(results, env, io.fetch);
+    results = await applyDoctorOnlineMcpChecks(await applyDoctorOnlineCredentialChecks(results, env, io.fetch), rawMcpServers(readJsonFile(userChatConfigPath(env)).parsed), env, io.mcpClientFactory);
   }
 
   const doctorTelemetry = getTelemetryClient({ env });
@@ -252,7 +252,7 @@ export async function runDoctorCommand(
   }
   if (json) {
     writeOut(io, `${JSON.stringify(buildDoctorReport(results))}\n`);
-    return results.some((r) => r.status === "fail") ? 1 : 0;
+    return verdictCode(results.some((r) => r.status === "fail") ? 1 : 0);
   }
 
   writeOut(io, "omega doctor — checking your setup\n\n");
@@ -271,7 +271,7 @@ export async function runDoctorCommand(
   const unverified = results.some((r) => r.id === "credentials" && r.status === "ok" && r.measured.includes("not checked"));
   const summary = failed ? "✗ problems found" : warned ? warningsFooter(results) : unverified ? "✓ local checks passed (API key unverified — run `omega doctor --online` to verify)" : "✓ all good";
   writeOut(io, `\n  ${summary}\n`);
-  return failed ? 1 : 0;
+  return verdictCode(failed ? 1 : 0);
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
@@ -321,7 +321,7 @@ async function runDoctorMachineOrServer(
       return 1;
     }
     writeOut(io, out);
-    return ok ? 0 : 1;
+    return verdictCode(ok ? 0 : 1);
   } catch (error) {
     if (error instanceof UsageError) return refuse(error.message);
     throw error;
@@ -587,4 +587,33 @@ function checkStartCache(env: NodeJS.ProcessEnv): DoctorCheckResult | undefined 
     expected: "a folder in Omega's home that belongs to you, that nobody else can open, with no link in its path",
     ...(inHome && below !== "" ? { fixHint: `delete ${path.join(shown.slice(0, shown.length - below.length), "compile-cache")}; the next chat makes it again` } : {})
   };
+}
+import { exitFor, verdictCode } from "../telemetry/exit-reason.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readJsonFileSync } from "../json-file.js";
+import { applyDoctorMcpRemoteState, applyDoctorOnlineMcpChecks } from "./mcp-sign-in.js";
+
+/**
+ * Whether Windows finds `command`: the name with each PATHEXT extension, and as it is when it already has one, in the
+ * PATH folders. Only full folder paths count, so a file in the current folder is never taken for an installed program.
+ */
+function onWindowsPath(command: string, env: NodeJS.ProcessEnv, exists: (file: string) => boolean): boolean {
+  // Windows writes it `Path`, and a copied environment object no longer ignores the case.
+  const read = (name: string): string => Object.entries(env).find(([key]) => key.toUpperCase() === name)?.[1] ?? "";
+  const extensions = (read("PATHEXT") || ".COM;.EXE;.BAT;.CMD").split(";").filter((extension) => extension.length > 0);
+  const extended = extensions.map((extension) => `${command}${extension}`);
+  if (/[\\/:]/.test(command)) return [command, ...extended].some(exists);
+  const names = path.win32.extname(command).length > 0 ? [command, ...extended] : extended;
+  return read("PATH").split(";").filter((dir) => path.win32.isAbsolute(dir)).some((dir) => names.some((name) => exists(path.win32.join(dir, name))));
+}
+
+/** The shell that OMEGA_SHELL names, by the rules chat itself uses. */
+export function chosenShell(env: NodeJS.ProcessEnv): DoctorShell {
+  try {
+    return { executable: resolveShell({ env }).executable };
+  } catch (error) {
+    if (!(error instanceof ShellResolutionError)) throw error;
+    return { error: `OMEGA_SHELL is ${error.candidate}, which ${error.code === "unsupported" ? "is not bash or zsh" : "was not found"}` };
+  }
 }

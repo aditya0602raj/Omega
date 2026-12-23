@@ -805,9 +805,11 @@ export type ConnectBackendResolution =
  * The input a default model is given when nobody named a model: the tokens its list price covers. A longer prompt is billed at twice
  * the price (developers.openai.com/api/docs/models/gpt-6.2-sol). A model that a person named is not limited here.
  */
-const DEFAULT_MODEL_INPUT_TOKENS: Readonly<Record<string, number>> = { "openai/gpt-6.2-sol": 272_000, "openrouter/openai/gpt-6-luna": 272_000 };
+const DEFAULT_MODEL_INPUT_TOKENS: Readonly<Record<string, number>> = {
+  "openai/gpt-6.2-sol": 272_000, "openai/gpt-6-luna": 272_000, "openrouter/openai/gpt-6-luna": 272_000, "gateway/openai/gpt-6-luna": 272_000
+};
 
-function defaultModelLimits(vendor: string, model: string): ModelLimits {
+export function defaultModelLimits(vendor: string, model: string): ModelLimits {
   const value = DEFAULT_MODEL_INPUT_TOKENS[`${vendor}/${model}`];
   return value === undefined ? {} : { inputTokens: { value, source: "builtin" } };
 }
@@ -876,7 +878,7 @@ export async function resolveConnectBackend(
   }
   const model = canonicalizeModelAlias(
     vendor,
-    explicitModel ?? configuredOAuthForModel?.defaultModel ?? defaultModelForVendor(vendor, storedUsable?.authMode)
+    explicitModel ?? configuredOAuthForModel?.defaultModel ?? await installedLocalDefaultModel(vendor, options) ?? defaultModelForVendor(vendor, storedUsable?.authMode)
   );
 
   if (vendor === "vertex") {
@@ -1860,7 +1862,7 @@ function buildProvider(
         instanceUrl: credential.meta?.gitlabInstanceUrl?.trim() || effectiveEnv["GITLAB_INSTANCE_URL"]?.trim() || "https://gitlab.com"
       })
     : options.fetch;
-  return withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({
+  return withLocalContextWindow(withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({
     id: model,
     model,
     baseUrl: compatBaseUrl,
@@ -1870,7 +1872,20 @@ function buildProvider(
       ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
       ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
     ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(gitlabApiKeyFetch !== undefined ? { fetch: gitlabApiKeyFetch } : {})
-  }));
+  })));
+  function withLocalContextWindow(provider: ModelProvider): ModelProvider {
+    if (vendor !== "ollama") return provider;
+    const apiKey = credential.secret.reveal();
+    const { totalTimeoutMs, firstByteTimeoutMs, streamIdleTimeoutMs, fetch: fetchImpl } = options;
+    return withOllamaContextWindow(provider, {
+      model, baseUrl: compatBaseUrl,
+      ...(apiKey !== "local" ? { apiKey } : {}),
+      ...(totalTimeoutMs !== undefined ? { totalTimeoutMs } : {}),
+      ...(firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs } : {}),
+      ...(streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs } : {}),
+      ...(fetchImpl !== undefined ? { fetch: fetchImpl } : {})
+    });
+  }
 }
 
 export { DEFAULT_MODELS, API_KEY_ENV };
@@ -1886,3 +1901,6 @@ import {
   resolveGoogleAdcCredential
 } from "./vertex-adc.js";
 import { createGitLabOAuthFetch } from "./gitlab-token-exchange.js";
+// A local server answers with a model it has, and Ollama with a window the chat fits in.
+import { installedLocalDefaultModel } from "./local-server-probe.js";
+import { withOllamaContextWindow } from "./ollama-context.js";

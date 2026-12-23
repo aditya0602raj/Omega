@@ -44,7 +44,12 @@ type Reply =
   | "reset"
   | "whole"
   | `${"end" | "drop" | "stall"} after ${Point}`;
-type Refusal = { readonly status: number; readonly message: string; readonly code?: string };
+type Refusal = {
+  readonly status: number;
+  readonly message: string;
+  readonly code?: string;
+  readonly wait?: string;
+};
 type Frames = Record<"start" | "stop", readonly Uint8Array[]> & { text(text: string): Uint8Array };
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -140,8 +145,9 @@ function respond(vendor: Vendor, reply: Reply, signal: AbortSignal | null | unde
     return Response.json(body, { status: reply });
   }
   if (typeof reply === "object") {
-    const { status, message, code = "error" } = reply;
-    return Response.json({ message, error: { type: code, code, message } }, { status });
+    const { status, message, code = "error", wait } = reply;
+    const headers: Record<string, string> = wait === undefined ? {} : { "retry-after": wait };
+    return Response.json({ message, error: { type: code, code, message } }, { status, headers });
   }
   if (reply === "reset") {
     const cause = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
@@ -666,6 +672,38 @@ describe("an account without credit is asked once, and the chat says so at once"
     expect((await chat.fullScreen([])).out).toContain(WHOLE);
     expect(chat.sent()).toBe(2);
   });
+});
+
+const QUOTA = "You exceeded your current quota, please check your plan and billing details.";
+describe("a spent quota with a wait in the header", { timeout: 60_000 }, () => {
+  const surfaces = {
+    ...LINE_SURFACES,
+    "full screen": (chat: ReturnType<typeof world>, args: readonly string[]) =>
+      chat.fullScreen(args),
+    "a command with --backend": async (
+      chat: ReturnType<typeof world>,
+      args: readonly string[],
+    ) => ({ code: 0, out: JSON.stringify(await chat.command(args)) }),
+  };
+  for (const vendor of ["openrouter", "anthropic"] as const)
+    for (const [surface, ask] of Object.entries(surfaces)) {
+      it(`${vendor}, ${surface}: a wait of seconds is waited out`, async () => {
+        const passes = { status: 429, message: QUOTA, wait: "1" };
+        const chat = world(vendor, [passes, passes, "whole"]);
+        expect((await ask(chat, [])).out).toContain(WHOLE);
+        expect(chat.sent()).toBe(3);
+      });
+      it.each([
+        ["the code of an empty account", { code: "insufficient_quota", wait: "1" }],
+        ["a quota per day", { code: "GenerateRequestsPerDayPerProject", wait: "1" }],
+        ["an hour", { wait: "3600" }],
+        ["no wait", {}],
+      ])(`${vendor}, ${surface}: %s is asked once`, async (_name, more) => {
+        const chat = world(vendor, [{ status: 429, message: QUOTA, ...more }, "whole"]);
+        await ask(chat, []).catch(() => undefined);
+        expect(chat.sent()).toBe(1);
+      });
+    }
 });
 
 describe("a number named with --max-retries holds for 502, 503 and 504 too", {

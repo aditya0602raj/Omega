@@ -144,6 +144,10 @@ export interface SocietyRunBudget {
   readonly limits: SocietyRunBudgetLimits;
   /** `provider`, with every call counted against the budget and stopped by it. */
   wrap(provider: ModelProvider): ModelProvider;
+  /** Counts tokens used outside this process (a remote member's), and stops the run when they spend the budget. */
+  charge(tokens: number): void;
+  /** Aborts when the budget is spent. */
+  readonly signal: AbortSignal;
   /** The stop, once the budget is spent. */
   stopped(): SocietyRunBudgetStop | undefined;
   /** The stop's text once the budget is spent, else undefined: the society tree's work-block reason. */
@@ -204,10 +208,14 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
   const count = (provider: ModelProvider, request: ModelRequest, response: ModelResponse): void => {
     running.delete(request);
     const call = callTokens(provider, request, response);
-    tokens += call.total;
-    costUsd += response.usage?.costUsd
+    spend(call.total, response.usage?.costUsd
       ?? (provider.billing === "free" ? 0
-        : priceChatTurn({ providerId: provider.id, usage: call.usage, model: modelId, route: provider.route, call: callTerms(provider, request, response) })?.usd ?? 0);
+        : priceChatTurn({ providerId: provider.id, usage: call.usage, model: modelId, route: provider.route, call: callTerms(provider, request, response) })?.usd ?? 0));
+  };
+
+  const spend = (usedTokens: number, usedUsd: number): void => {
+    tokens += usedTokens;
+    costUsd += usedUsd;
     if (stop !== undefined) return;
     if (limits.tokens !== undefined && tokens >= limits.tokens) stop = { flag: "--token-budget", used: tokens, limit: limits.tokens };
     else if (limits.costUsd !== undefined && costUsd >= limits.costUsd) stop = { flag: "--cost-budget-usd", used: costUsd, limit: limits.costUsd };
@@ -302,6 +310,8 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
         ...(inner.stream !== undefined ? { stream: (request: ModelRequest) => budgetedStream(inner, request) } : {})
       });
     },
+    charge: (used) => spend(used, 0),
+    signal: controller.signal,
     stopped: () => stop,
     blockReason: () => (stop !== undefined ? societyRunBudgetStopText(stop) : undefined),
     inFlightAtStop: () => inFlight

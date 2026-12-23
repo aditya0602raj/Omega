@@ -298,10 +298,12 @@ export interface ChatSlashCompositionInput {
   readonly preactionDeny: boolean;
   readonly editUndoStack: ChatEditDelta[];
   readonly editRedoStack: ChatEditDelta[];
-  /** Monotonic cursor for bounded edit history; falls back to the array length for line-mode callers. */
-  readonly getEditStackSize?: () => number;
-  /** Reset the monotonic cursor when the owning TUI clears bounded edit history. */
+  /**
+   * Reset the monotonic cursor when the owning TUI clears bounded edit history.
+   */
   readonly onClearEditUndoStack?: () => void;
+  /** Called once a new chat (`/new`, `/clear context`) has replaced the live one, with both session ids; they are equal when the id was kept. */
+  readonly onNewChat?: (previousSessionId: string, sessionId: string) => void;
   readonly rewindCheckpoints?: RewindCheckpointStore;
   /** Called after `/rewind` rewinds turns or restores files so TUI-local edit undo stacks stay in sync (SC-001). */
   readonly onRewind?: (event: { readonly remainingTurns: number; readonly removedTurns: number; readonly filesRestored: boolean }) => void;
@@ -315,7 +317,7 @@ export interface ChatSlashCompositionInput {
   readonly taskSources?: readonly ChatTaskSource[];
   /** Local society lane counts for the `/framework` society line. Absent ⇒ that line is unchanged. */
   readonly getSocietyLanes?: () => SocietyLaneTreeSummary | undefined;
-  readonly taskTreeReceipts: readonly ChatTaskTreeReceiptRecord[];
+  readonly taskTreeReceipts: readonly ChatTaskTreeReceiptRecord[]; readonly onTaskTreeStarted?: (receiptIds: readonly string[]) => void; // of a tree `/task-tree run` just started
   readonly pinnedContexts: ChatPinnedContext[];
   readonly persistPinnedContexts?: () => Promise<void>;
   readonly healthRuntime: Pick<
@@ -577,6 +579,7 @@ export function createChatSlashComposition(
       if (input.chatVendor === undefined && !onBuiltInBedrock()) {
         return { ok: false, reason: "This chat process was not started with a Connect backend." };
       }
+      await dropRefusedEnvKeys(io.env ?? process.env);
       const switched = permittedBackend(input.chatVendor === undefined ? await resolveTypedBedrockModel({ model: target, io, config: input.config, args: input.cfgArgs }) : await resolveConnectBackend({
         vendor: input.chatVendor,
         model: target,
@@ -734,7 +737,7 @@ export function createChatSlashComposition(
     // `new-chat-reset-target.ts` holds that invariant: it only ever empties a record that already
     // has no turns, and otherwise starts a new session. See OMEGA-QA-044 — rebinding to the startup
     // record here used to wipe the PARENT after `/fork`, because the parent IS the startup record.
-    const startup = { sessionId: input.sessionId, recordId: input.sessionRecord.id };
+    const startup = { sessionId: input.sessionId, recordId: input.sessionRecord.id }; const previousSessionId = liveSessionId();
     const target = await resolveNewChatResetTarget({
       store: input.sessionStore,
       agent: input.getAgent().spec,
@@ -745,10 +748,10 @@ export function createChatSlashComposition(
       ...(carryBrief !== undefined ? { carryBrief } : {})
     });
     if (target.kind === "in-memory-only") {
-      return target;
+      input.onNewChat?.(previousSessionId, previousSessionId); return target;
     }
     // Switch BEFORE persisting so the alias redirect cannot land the emptied history anywhere else.
-    switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
+    switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId }); input.onNewChat?.(previousSessionId, target.sessionId);
     if (target.kind === "carried") {
       input.history.push({ role: "user", content: target.brief, metadata: { omegaSyntheticTurn: "new-carry" } });
       historyCharCount.appendMany(input.history.slice(-1));
@@ -1414,7 +1417,7 @@ export function createChatSlashComposition(
     routeMergeTask: (id) => {
       const routed = input.backgroundRuntime.prepareMergeTask(id);
       if ("prompt" in routed) {
-        input.setPendingBackgroundMerge({ taskId: routed.taskId, artifactId: routed.artifactId, editStackStart: input.getEditStackSize?.() ?? input.editUndoStack.length });
+        input.setPendingBackgroundMerge({ taskId: routed.taskId, artifactId: routed.artifactId, edits: [], ...(routed.readRoot !== undefined ? { readRoot: routed.readRoot } : {}) });
       }
       return routed;
     },
@@ -2478,7 +2481,7 @@ async function runTaskTreeFromSlash(
         turn: input.getTurn(),
         runId,
       })
-    : [];
+    : []; input.onTaskTreeStarted?.(persistedReceipts.map((receipt) => receipt.id));
   if (persistedReceipts.length > 0 && target !== undefined) {
     await persistTaskTreeReceipts(input.sessionStore, input.sessionRecord.id, target);
   }
@@ -2897,3 +2900,4 @@ function isCompactionStop(error: unknown, signal: AbortSignal | undefined): bool
 import { isBuiltInBedrockProvider } from "./bedrock-backend.js";
 import { resolveTypedBedrockModel } from "./bedrock-model-switch.js";
 import { saveSwitchedModel } from "./model-switch-save.js";
+import { dropRefusedEnvKeys } from "./unnamed-model.js";

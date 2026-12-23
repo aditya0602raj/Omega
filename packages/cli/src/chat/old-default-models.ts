@@ -16,7 +16,7 @@ const OLD_DEFAULT_MODELS: readonly (readonly [backend: string, model: string, en
     ["openai-chatgpt", "gpt-5.6-terra"],
     ["google", "gemini-2.5-flash"],
     ["google", "gemini-3.5-flash-lite"],
-    ["openrouter", "openai/gpt-4o-mini"],
+    ["openrouter", "openai/gpt-4o-mini", "2027-01-14"],
     ["qwen", "qwen-max", "2027-03-01"],
     ["zai", "glm-4.6"],
     ["poe", "Claude-Sonnet-4.5"],

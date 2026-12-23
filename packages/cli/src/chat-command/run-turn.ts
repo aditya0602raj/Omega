@@ -303,7 +303,7 @@ export async function runChatCommandTurnRuntime(
       && (attempt > input.maxRetries || !transientFailure);
     if (withinNormalBudget || withinRetryWindow) {
       input.activity.stop();
-      const detail = cutForDisplay(maskCaughtErrorText(runError, runError instanceof Error ? runError.message : String(runError)), 60);
+      const detail = cutForDisplay(oneShotFailureDetail(maskCaughtErrorText(runError, runError instanceof Error ? runError.message : String(runError))), 60);
       let delayMs = retryDelayMs(attempt);
       let windowRemainingMs: number | undefined;
       if (withinRetryWindow) {
@@ -381,7 +381,7 @@ function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number, write
       ofRequest = retry;
       input.activity.stop();
       writeHeldText(); // a cut answer can have printed text
-      const detail = cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 60);
+      const detail = cutForDisplay(oneShotFailureDetail(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))), 60);
       if (!input.json) writeOut(input.io, `\n  ↻ transient error (${detail}); retrying ${retry}/${input.maxRetries}…\n  `);
       input.activity.set({ phase: "retrying", attempt: attempt + retry, detail });
     },
@@ -407,3 +407,5 @@ import { ChatTurnText } from "./turn-text.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { knownValueStream } from "../environment-variable-name.js";
+import { restoreCutAnswer, type WithdrawnCutAnswer } from "../chat/cut-answer.js";
+import { oneShotFailureDetail } from "../chat/one-shot-turn-failure.js";

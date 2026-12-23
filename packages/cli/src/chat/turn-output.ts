@@ -6,6 +6,7 @@ import { formatSocietyBudgetStops, type ChatSessionUsageBreakdown } from "./turn
 import { renderRecallStrip } from "../chat-recall-strip.js";
 import { learnedConventionRecord, renderLearnedCard } from "./learning-workflow.js";
 import { formatMemoryMaskedNotice, withMaskedMemoryWrites } from "./memory-masked-notice.js"; import { formatRememberSecretsNotice, toolSecretNoticeLines, type ToolSecretTraceEvent } from "./tool-secret-notice.js";
+import { isAuthError } from "./auth-error-hint.js";
 import { buildOneShotTurnFailure, formatOneShotTurnFailure, type OneShotTurnFailureInput } from "./one-shot-turn-failure.js";
 export { oneShotFailureContext } from "./one-shot-turn-failure.js";
 import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
@@ -13,7 +14,7 @@ import {
   renderSentinelCard,
   toToolResultRecord
 } from "./stream-records.js";
-import { chatOutputColumns, indentSubsequentLines } from "./terminal-io.js";
+import { chatOutputColumns, indentSubsequentLines, writeBesideAnswer } from "./terminal-io.js";
 import type {
   ChatCommandIo,
   ChatLearnedRecord,
@@ -33,7 +34,7 @@ import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; imp
 import { chatStyleFor } from "./theme.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
 import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { ownField } from "../own-fields.js";
 import { memoryWriteFailureReason } from "./save-failure.js";
-import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js";
+import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js"; import type { TurnWithoutAnswer } from "./turn-without-answer.js";
 import { commandsAfterLastEdit, formatCommandsAfterEdit } from "./commands-after-edit.js";
 
 const CHAT_INTERRUPTED_TURN_RECOVERY_COMMANDS = [
@@ -79,6 +80,10 @@ export interface RenderFailedTurnOutputInput {
   readonly initiator?: ChatInitiator;
   readonly attempt?: number;
   readonly maxAttempts?: number;
+  /** Set when the model gave no final answer: the failure says why instead of withholding it. */
+  readonly noAnswer?: TurnWithoutAnswer;
+  /** False when a script writes stdin: chat ends with the script, so nobody can type /retry. Default: true. */
+  readonly canRetry?: boolean;
   /**
    * Set when the prompt was given as an argument: that launch is one turn, so the failure names the fix and the
    * shell commands that work (one-shot-turn-failure.ts) instead of the session's /retry recovery.
@@ -216,9 +221,13 @@ export function buildTurnFailureRecovery(input: {
   };
 }
 
+/** A retry can not help a refused or expired credential, so that failure names the sign-in instead of /retry. */
+const TURN_CREDENTIAL_REFUSED = "  Turn failed. The provider refused your sign-in or key.";
+const TURN_SIGN_IN_AGAIN = "  /login shows how to sign in again. Then `omega chat --continue` picks this session up.";
+
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
   if (input.oneShot !== undefined) {
-    const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message, ...(input.answerCut === true ? { answerCut: true } : {}) });
+    const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message, ...(input.noAnswer !== undefined ? { noAnswer: input.noAnswer } : {}), ...(input.answerCut === true ? { answerCut: true } : {}) });
     writeOut(input.io, input.json
       ? `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: input.message, stopReason: "failed", recovery: failure })}\n`
       : formatOneShotTurnFailure(failure));
@@ -237,15 +246,21 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   }
   const style = chatStyleFor(input.io);
   const columns = chatOutputColumns(input.io) ?? 80;
-  const full = isContextWindowFullError(input.message); const secondary = [ // a full chat is named, with what to do; every other cause stays withheld
-    ...(full ? [] : ["  Details withheld."]),
+  // A turn without an answer says why. A full chat is named, with what to do; every other cause stays withheld.
+  const noAnswer = input.noAnswer; const full = noAnswer === undefined && isContextWindowFullError(input.message);
+  const refused = !full && noAnswer === undefined && isAuthError(input.message);
+  const headline = noAnswer === undefined ? [refused ? TURN_CREDENTIAL_REFUSED : "  Turn failed."] : [`  Turn failed: ${noAnswer.detail}.`, `  ${noAnswer.fix}`];
+  const secondary = [
+    ...(full || noAnswer !== undefined ? [] : ["  Details withheld."]),
     `  State: ${formatFailureState(recovery.failure)}`
   ].flatMap((line) => wrapReceiptLine(line, columns)).map((line) => style.muted(line));
   writeOut(input.io, [
     "",
-    "  Turn failed.",
+    ...headline.flatMap((line) => wrapReceiptLine(line, columns)),
     ...(full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`]
-      : [input.answerCut === true ? `  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}` : `  Use ${recovery.commands.previewRetry} to preview the last request.`])
+      : input.answerCut === true ? [`  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}`]
+        : refused ? [TURN_SIGN_IN_AGAIN]
+        : input.canRetry === false ? [] : [`  Use ${recovery.commands.previewRetry} to preview the last request.`])
       .flatMap((line) => wrapReceiptLine(line, columns))
       .map((line) => style.bold(line)),
     ...secondary,
@@ -338,7 +353,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       content: input.content,
       ...(input.completionFileCheck !== undefined ? { completionFileCheck: input.completionFileCheck } : {}),
       ...(input.run.outputTruncation !== undefined ? { outputTruncation: input.run.outputTruncation } : {}),
-      ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}),
+      ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}), ...(input.run.metadata?.contractVerification !== undefined ? { contractVerification: input.run.metadata.contractVerification } : {}),
       ...(sessionId !== undefined ? { sessionId } : {}),
       ...(afterEdit !== undefined ? { commandsAfterLastEdit: afterEdit } : {}),
       runId: input.run.id,
@@ -366,12 +381,12 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
 
   renderAssistantReply(input);
   if (input.completionFileCheck?.notice !== undefined) {
-    for (const line of input.completionFileCheck.notice.split("\n")) writeOut(input.io, `  ${line}\n`);
+    for (const line of input.completionFileCheck.notice.split("\n")) writeBesideAnswer(input.io, `  ${line}\n`);
   }
   const truncationNotice = outputTruncationNotice(input.run);
   if (truncationNotice) writeOut(input.io, `\n${truncationNotice}\n`);
-  if (afterEdit !== undefined && input.io.oneShot === true) writeOut(input.io, `  ${sanitizeExternalTerminalText(formatCommandsAfterEdit(afterEdit))}\n`);
-  if (input.run.stopReason === "turn_limit") writeOut(input.io, "  stopped: the turn used every round --max-turns allows; raise --max-turns to give it more\n");
+  if (afterEdit !== undefined && input.io.oneShot === true) writeBesideAnswer(input.io, `  ${sanitizeExternalTerminalText(formatCommandsAfterEdit(afterEdit))}\n`);
+  if (input.run.stopReason === "turn_limit") writeBesideAnswer(input.io, "  stopped: the turn used every round --max-turns allows; raise --max-turns to give it more\n");
   if (input.refused !== undefined && input.refused.length > 0) writeOut(input.io, reducedRunRefusalLine(input.refused));
   for (const notice of toolSecretNoticeLines(input.run, input.traceEvents ?? [], 2)) writeOut(input.io, `  ${notice}\n`); renderMemoryMaskedNotice(input, memoriesMasked); const remembered = formatRememberSecretsNotice(input.run.toolResults); if (remembered !== undefined) writeOut(input.io, `  ${remembered}\n`);
   if (effectiveMemoryWarning !== undefined) writeOut(input.io, `  ${effectiveMemoryWarning}\n`);

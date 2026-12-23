@@ -859,11 +859,11 @@ describe("provider-switch refusals name the managed policy", () => {
     writeFileSync(path.join(chat.root, "managed-settings.json"), "{ not json");
     await expect(controller.switchModel?.("openai")).resolves.toMatchObject({
       ok: false,
-      reason: expect.stringMatching(/managed settings failed closed/i),
+      reason: expect.stringMatching(/managed settings failed closed\. .*managed-settings\.json": /i),
     });
     await expect(controller.completeOnboarding?.("openai")).resolves.toMatchObject({
       ok: false,
-      reason: expect.stringMatching(/managed settings failed closed/i),
+      reason: expect.stringMatching(/managed settings failed closed\. .*managed-settings\.json": /i),
     });
   }, 60_000);
 
@@ -1163,7 +1163,10 @@ describe("provider-switch refusals name the managed policy", () => {
     // 5. When Enter offers OAuth sign-in (openai), a policy permitting OAuth's default (gpt-6-luna)
     //    must still show the key/Enter prompt instead of refusing gpt-6.2-sol up front, while pasting an
     //    API key at that prompt is refused before verification or storage.
-    for (const policy of [allow("openai/gpt-6-*"), deny(VENDOR_PROFILES.openai.defaultModel)] as const) {
+    for (const policy of [
+      allow("openai/gpt-6-*"),
+      deny(VENDOR_PROFILES.openai.defaultModel),
+    ] as const) {
       const wEnter = world(policy, { TOGETHER_API_KEY: "" });
       const seenPrompts: string[] = [];
       const enterOut: string[] = [];

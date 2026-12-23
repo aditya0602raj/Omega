@@ -150,7 +150,7 @@ import { estimateContextTokens, estimatePromptOverheadTokens } from "./context-b
 import { ContextOverflowGuard, markStableMessage, resolveDefaultUndeclaredWindowBytes, restoredRunStart } from "./context-overflow-guard.js";
 import { createOneKeyGatewayAttemptRecord, createOneKeyGatewayReplayScope, isOneKeyReplayForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, withToolRetryOneKeyRecord } from "./one-key-gateway-evidence.js";
 import { isToolResultMediaRefusalStatus, stripToolResultMedia } from "./model-provider-media.js";
-import { hasUnresolvedPhysicalRoute } from "./model-provider-physical-map.js"; import { alwaysRefusesOutputCap, markRunOutputCap, mayRefuseOutputCap } from "./model-chain-output-cap.js";
+import { hasUnresolvedPhysicalRoute } from "./model-provider-physical-map.js"; import { markRunOutputCap, mayRefuseOutputCap, takesNoOutputCap } from "./model-chain-output-cap.js";
 import { modelErrorHttpStatus, withModelTransportRetryObserver } from "./model-retry.js";
 import {
   ZERO_SPEND,
@@ -1454,7 +1454,7 @@ export interface OmegaRuntimeRunOptions {
   readonly receiptCarry?: SocietyReceiptCarry;
   /** Aborts the run, like `RunInput.signal`; the input's signal wins when both are set. */
   readonly signal?: AbortSignal;
-  /** Reuse a host-owned background shell table instead of making one that ends with this run. */
+  /** Keeps this run's background shell jobs in a host session's table (`createRunShellJobs({ persistent: true })`) instead of ending them with the run. The sandbox must outlive the run too. A child run keeps its own table. */
   readonly shellJobs?: RunShellJobs;
   /**
    * The provider-enforced tool choice (`"auto"`, `"none"` or `"required"`) for the first model request
@@ -1595,6 +1595,8 @@ export interface OmegaRuntimeRunOptions {
     readonly graderPaths?: readonly string[];
     readonly allowShellProbes?: boolean;
     readonly maxRepairCycles?: number;
+    /** Check the last repair too, when it called tools. It is never sent back again. @default true */
+    readonly checkLastRepair?: boolean;
     readonly maxTurns?: number;
     readonly maxOutputTokens?: number;
     readonly timeoutMs?: number;
@@ -3195,7 +3197,7 @@ export class OmegaRuntime {
       );
       throw error;
     }
-    let sandboxForCleanup: Sandbox | undefined; const runShellJobs = options.shellJobs ?? createRunShellJobs({ onEvent: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind as string as TraceEvent["kind"], data)) }); const reapRunShellJobs = options.shellJobs === undefined; const blockingShellJobs = reapRunShellJobs ? runShellJobs : createRunShellJobs({ onEvent: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind as string as TraceEvent["kind"], data)) }); // background jobs may outlive this invocation, but blocking-shell orphans stay run-scoped
+    let sandboxForCleanup: Sandbox | undefined; const runShellJobs = createRunShellJobs({ onEvent: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind as string as TraceEvent["kind"], data)) }); // this run's own background shell jobs, and what its blocking calls leave behind, reaped in `finally`; their two event kinds are plain strings outside `TraceEventKind`
     let unsubscribeSpendLedger: (() => void) | undefined;
     let executedVerifierSandbox: Sandbox | undefined;
     let primaryFailed = false;
@@ -3733,7 +3735,7 @@ export class OmegaRuntime {
                   mode: activeAdversarialVerify.mode,
                   capability: verdict.verificationUnavailable,
                   policy: "abstain",
-                  claim: adversarialVerificationAbstentionClaim(verdict.verificationUnavailable)
+                  claim: adversarialVerificationAbstentionClaim(verdict.verificationUnavailable), ...(verdict.verificationUnavailable === "verifier_judgement" && verdict.verifierError !== undefined ? { retries: adversarialVerifyRetries } : {})
                 };
           }
         }
@@ -4463,8 +4465,8 @@ export class OmegaRuntime {
         verifyGateNeeded = true;
         verificationMutationEpoch += 1;
       };
-      const observeVerificationExecution = (call: ToolCall, execute: () => Promise<ToolResult>): Promise<ToolResult> => {
-        if (verifyBeforeFinishMax === 0 && verifyGate === undefined) return execute();
+      const observeVerificationExecution = (call: ToolCall, execute: () => Promise<ToolResult>, ranOnce = false): Promise<ToolResult> => {
+        if (verifyBeforeFinishMax === 0 && verifyGate === undefined) return execute(); const before = { needed: verifyBeforeFinishNeeded, gate: verifyGateNeeded }; const disarmUnstarted = (result: ToolResult, epoch: number): boolean => { if (!ranOnce || !commandNeverStarted(this.tools.get(call.name), call, result)) return false; if (epoch === verificationMutationEpoch) { verifyBeforeFinishNeeded &&= before.needed; verifyGateNeeded &&= before.gate; } return true; }; // a command the sandbox refused changed nothing, so the call arms nothing; a change made meanwhile still does
         if (verifyGate === undefined && verifyBeforeFinishMode === "any_mutation") {
           const toolDef = this.tools.get(call.name);
           const classify = (res?: ToolResult): "mutation" | "verification" | "neutral" => {
@@ -4503,7 +4505,7 @@ export class OmegaRuntime {
           armVerification();
           const executionEpoch = verificationMutationEpoch;
           return execute().then((result) => {
-            const postKind = verifyBeforeFinishClassify !== undefined ? classify(result) : "mutation";
+            const postKind = verifyBeforeFinishClassify !== undefined ? classify(result) : disarmUnstarted(result, executionEpoch) ? "neutral" : "mutation";
             if (postKind === "verification" && result.ok === true && executionEpoch === verificationMutationEpoch) {
               verifyBeforeFinishNeeded = false;
             } else if (postKind !== "neutral") {
@@ -4537,7 +4539,7 @@ export class OmegaRuntime {
         armVerification();
         const executionEpoch = verificationMutationEpoch;
         return execute().then((result) => {
-          const uninterrupted = executionEpoch === verificationMutationEpoch;
+          const uninterrupted = executionEpoch === verificationMutationEpoch; if (disarmUnstarted(result, executionEpoch)) return result;
           // The host may discover project files this call created or changed; `onMutation` sees the call, never the result.
           // It runs first, so the clear decision below sees the entry points this call brought.
           if (verifyGate !== undefined) ownField(verifyGate, "onMutation")?.call(verifyGate, call);
@@ -4732,7 +4734,7 @@ export class OmegaRuntime {
           : undefined;
       const headlessAutonomousMode = pidBudgetController?.isHeadlessAutonomousMode() === true;
       const contractVerifier = ownField(options, "contractVerifier");
-      let contractVerifyCycles = 0; let contractVerifySkipped = false;
+      let contractVerifyCycles = 0; let contractVerifySkipped = false; let contractFinding: ContractVerificationFinding | undefined; // what the last check that judged the work said
       let bestContractCounterexampleCount: number | undefined;
       let lastContractPreRepairCheckpointId: string | undefined;
       let initialWorkspaceSnapshotSaved = false;
@@ -5125,7 +5127,7 @@ export class OmegaRuntime {
           pidBudgetController !== undefined &&
           resumedToolTurn === undefined &&
           !finalizationOnly
-            ? { ...pidBudgetController.planTurn(turn), ...((pidBudgetController["outputCapChosen"] === false ? mayRefuseOutputCap(registeredProvider) : alwaysRefusesOutputCap(registeredProvider)) ? { maxOutputTokens: undefined } : {}) } // a route here refuses capped requests: leave out the built-in cap; a chosen one only when every route here does (in a mixed chain, only at the member that refuses it)
+            ? { ...pidBudgetController.planTurn(turn), ...((pidBudgetController["outputCapChosen"] === false ? mayRefuseOutputCap(registeredProvider) : takesNoOutputCap(registeredProvider)) ? { maxOutputTokens: undefined } : {}) } // a route here refuses capped requests: leave out the built-in cap; a chosen one only when every route here does (in a mixed chain, only at the member that refuses it)
             : undefined;
         const clthSuffixChars = (epistemicAdvisory?.message.length ?? 0) + (pidDecision?.advisory?.length ?? 0);
         // The provider prompt the model reads is instructions + tool schemas + messages +
@@ -5710,9 +5712,9 @@ export class OmegaRuntime {
           tools.length > 0 &&
           (this.unboundedTurns || turn + 1 < this.maxTurns);
         const contractRemainingWallMs = pidBudgetController?.remainingDeadlineMs();
-        const contractVerifyMaySendBack =
+        const contractRepairLeft = contractVerifyCycles < (contractVerifier?.maxRepairCycles ?? 2); const contractVerifyMayRun = // the last repair is checked too, but not sent back
           contractVerifier !== undefined &&
-          contractVerifyCycles < (contractVerifier.maxRepairCycles ?? 2) &&
+          (contractRepairLeft || (contractVerifier.checkLastRepair !== false && workedSinceFailedCheck(contractFinding, toolResults.length))) &&
           (contractRemainingWallMs === undefined || contractRemainingWallMs >= 25_000) &&
           completionGate === undefined &&
           completionAuditPending.length === 0 &&
@@ -5724,7 +5726,7 @@ export class OmegaRuntime {
           tools.length > 0 &&
           toolGuidance.nonReadOnlyActionCalls > 0 &&
           (this.unboundedTurns || turn + 2 < this.maxTurns) &&
-          (this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 3 <= this.callControls.maxModelCalls);
+          (this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 3 <= this.callControls.maxModelCalls); const contractVerifyMaySendBack = contractVerifyMayRun && contractRepairLeft;
         // Bounded one-shot CLTH v3.4 final end-to-end verification before STOP when unverified
         // workspace mutations exist in headless autonomous mode (strictly capped per run).
         // When an explicit verifyGate is configured, it owns single-gate post-mutation verification.
@@ -6626,7 +6628,7 @@ export class OmegaRuntime {
                 role: "system",
                 content:
                   "Tool call rejected: final-response turns do not execute tools, and the provider returned " +
-                  "nothing. Ignore any earlier instruction to call a tool first. Write the final answer now, " +
+                  "nothing. Do not call a tool first, even if an earlier instruction says to. Write the final answer now, " +
                   "as plain text, from the evidence already in this conversation."
               });
               await onTurnCommitted?.(
@@ -6810,7 +6812,7 @@ export class OmegaRuntime {
           // Executable Clean-Context Adversarial Contract Verifier (`Contract-Verify-Refine`, CLTH).
           // Fail-open on error/timeout; route any `verify_shell` probe through the runtime approval & policy gates.
           if (
-            !fromTool && contractVerifyMaySendBack && !preFinishCheckMaySendBack && contractVerifier !== undefined &&
+            !fromTool && contractVerifyMayRun && !preFinishCheckMaySendBack && contractVerifier !== undefined &&
             runSignal?.aborted !== true &&
             deadlineRun?.endsRun() !== true &&
             response.decline === undefined && responseHandoff(response, capturedResponseHandoffs) === undefined
@@ -6840,7 +6842,7 @@ export class OmegaRuntime {
               ...(runSignal !== undefined ? { signal: runSignal } : {})
             });
             let rolledBackCheckpointId: string | undefined;
-            if (contractOutcome.verdict === "fail" && contractOutcome.counterexamples.length > 0) {
+            if (contractVerifyMaySendBack && contractOutcome.verdict === "fail" && contractOutcome.counterexamples.length > 0) {
               const count = contractOutcome.counterexamples.length;
               const regressed = bestContractCounterexampleCount !== undefined && count > bestContractCounterexampleCount;
               if (regressed && lastContractPreRepairCheckpointId !== undefined && workspaceTransactions !== undefined) {
@@ -6862,7 +6864,7 @@ export class OmegaRuntime {
               ...(rolledBackCheckpointId !== undefined ? { rolledBackCheckpointId } : {}),
               ...(contractOutcome.abstainReason !== undefined ? { abstainReason: contractOutcome.abstainReason } : {})
             }));
-            if (contractOutcome.verdict === "fail" && contractOutcome.counterexamples.length > 0) {
+            contractFinding = contractFindingAfter(contractFinding, contractOutcome, toolResults.length); if (contractVerifyMaySendBack && contractOutcome.verdict === "fail" && contractOutcome.counterexamples.length > 0) {
               contractVerifyCycles += 1;
               let preRepairCheckpointId = lastContractPreRepairCheckpointId;
               if (rolledBackCheckpointId === undefined) {
@@ -8565,7 +8567,7 @@ export class OmegaRuntime {
             recallMemory: pinRecallNow(recallMemory, runRecallNow),
             sandbox,
             ...(resumedSuspension === undefined ? {} : { suspended: resumedSuspension }),
-            ...(journalExecution !== undefined && isSuspendableTool(toolDefinition) ? { [SUSPENSION_JOURNALED]: true } : {}), ...{ [RUN_SHELL_JOBS]: runShellJobs, [RUN_BLOCKING_SHELL_JOBS]: blockingShellJobs },
+            ...(journalExecution !== undefined && isSuspendableTool(toolDefinition) ? { [SUSPENSION_JOURNALED]: true } : {}), ...{ [RUN_SHELL_JOBS]: ownField(options, "shellJobs") ?? runShellJobs, [RUN_BLOCKING_SHELL_JOBS]: runShellJobs },
             // The run's own cancel reaches the tool body (a nested model call or fan-out would
             // otherwise keep spending after the owner stopped the run). A background lane's run
             // carries its own signal, so a foreground Esc never reaches a lane's tools this way.
@@ -8697,7 +8699,7 @@ export class OmegaRuntime {
                   ...(this.toolTimeoutMs !== undefined ? { timeoutMs: this.toolTimeoutMs } : {})
                 }
               )))); // runtimeToolRateLimited: the `toolRateLimits` slots and 429 retries (at the end of this file)
-            const executeTool = (runArguments: JsonObject) => observeVerificationExecution(runCall, () => registryExecute(runArguments));
+            const executeTool = (runArguments: JsonObject) => observeVerificationExecution(runCall, () => registryExecute(runArguments), toolRetry === undefined && !runtimeToolRateLimitsCover(this, toolDefinition));
             // One record of the one-key model requests this call's executions start: a retry from afterTool reads it.
             const toolOneKeyAttempts = createOneKeyGatewayAttemptRecord();
             const sandboxCommandAsk = this.approveTool === undefined ? undefined : (request: SandboxCommandApprovalRequest) => this.resolveToolApproval(request.tool, { id: `${call.id}.sandbox-command-${request.sequence}-${createId("nonce")}`, name: request.tool.name, arguments: request.arguments }, context, runSignal, { reason: request.reason });
@@ -10097,7 +10099,7 @@ export class OmegaRuntime {
         );
       }
 
-      const acceptedConversationSources: MemoryRecord[] = [];
+      const acceptedConversationSources: MemoryRecord[] = []; let userTurn: TurnRecordToWrite | undefined; // the screened question, while it waits to be written together with the answer
       const gatedPut = async (candidate: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, role: "user" | "assistant"): Promise<void> => {
         // Only the host-enabled fact branch (a fact writer, or `conversationProvenance`) adds source-order metadata. An inability to read
         // source order disables enrichment, not raw capture. No unaccepted history is copied into this window.
@@ -10137,7 +10139,7 @@ export class OmegaRuntime {
         } catch {
           return;
         }
-        // A store that throws is not the run's failure: the answer already exists. Retry transient lock timeouts before tracing failure.
+        const write = async (): Promise<MemoryRecord | undefined> => { // A store that throws is not the run's failure: the answer already exists. Retry transient lock timeouts before tracing failure.
         let lastWriteError: unknown;
         let saved: MemoryRecord | undefined;
         let writeSucceeded = false;
@@ -10163,22 +10165,22 @@ export class OmegaRuntime {
             await new Promise((resolve) => setTimeout(resolve, backoffMs));
           }
         }
-        if (writeSucceeded) {
-          if (saved !== undefined) {
-            memoriesWritten.push(saved);
-            if (conversationSource(saved) !== undefined) acceptedConversationSources.push(saved);
-          }
-        } else {
-          await this.trace.record(traceEvent(traceId, runId, "memory.write.failed", {
+        if (!writeSucceeded) await this.trace.record(traceEvent(traceId, runId, "memory.write.failed", {
             scope: record.scope,
             error: lastWriteError instanceof Error ? lastWriteError.message : String(lastWriteError)
           }));
-        }
+        return saved; };
+        if (role === "user" && writesTurnTogether) { userTurn = { record, write }; return; }
+        if (userTurn !== undefined && isSameTurnRecord(userTurn.record, record)) return; // as `automaticConversationWriteHeld` answers once the question is stored
+        await writeTurnRecords(write);
+      };
+      const writeTurnRecords = async (...answer: ReadonlyArray<() => Promise<MemoryRecord | undefined>>): Promise<void> => {
+        const question = userTurn; userTurn = undefined; for (const saved of await Promise.all([...(question === undefined ? [] : [question.write]), ...answer].map((write) => write()))) if (saved !== undefined) { memoriesWritten.push(saved); if (conversationSource(saved) !== undefined) acceptedConversationSources.push(saved); }
       };
 
       // `enabled` gates the automatic writes as well as recall: a policy that says memory is off
       // stores nothing, whatever its write flags say.
-      const automaticMemoryWrites = agent.memory?.enabled === true;
+      const automaticMemoryWrites = agent.memory?.enabled === true; const writesTurnTogether = automaticMemoryWrites && agent.memory?.writeAssistantMessages === true && finalResponse !== undefined && agent.memoryConflictPolicy === undefined && this.conversationFactWriter === undefined && !this.conversationProvenance && sharesMemoryWrites(this.memory);
       const automaticWriteScope = automaticMemoryWrites ? automaticConversationWriteScope(agent.memory, runScope) : "session"; const automaticSessionBound = automaticWriteScope === "session" || !automaticWriteNamesUser(ownField(runScope, "userId")); const ownDataField = (holder: unknown, key: string): unknown => { if (holder === null || typeof holder !== "object") return undefined; const desc = Object.getOwnPropertyDescriptor(holder, key); return desc !== undefined && Object.hasOwn(desc, "value") ? desc.value : undefined; }; const automaticTurnRole = (role: "user" | "assistant"): { readonly turnRole?: "user" | "assistant" } => ownDataField(ownDataField(agent.memory, "retrieval"), "echoDemotion") === false ? {} : { turnRole: role }; // a record at a scope other than `session` that names its owner keeps the run's session in `metadata.sessionId`, not on the record, so the owner's later conversations recall it; a run that names no user, or names the empty string, writes as at BASE (round 2: it carries `metadata.omegaAutomaticWrite: true`, and the admission law admits it only to a query naming the same owner; round 3: "" names no user); echo demotion reads it (own data echoDemotion: false writes none)
       if (automaticMemoryWrites && agent.memory?.writeUserMessages) {
         await gatedPut({
@@ -10211,7 +10213,7 @@ export class OmegaRuntime {
       // Publish only the same sanitized/projected content returned below. A thrown
       // output check never reaches this boundary; tool-call publication stays in-loop.
       if (finalResponse !== undefined && terminalStream !== undefined) {
-        await terminalStream.release({ ...finalResponse, content: qualifiedContent });
+        try { await terminalStream.release({ ...finalResponse, content: qualifiedContent }); } catch (error) { await writeTurnRecords(); throw error; } // the question is kept, an answer that was not shown is not
       }
 
       if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {
@@ -10230,7 +10232,7 @@ export class OmegaRuntime {
           metadata: { runId, ...(automaticSessionBound ? {} : { sessionId, omegaAutomaticWrite: true }), ...automaticTurnRole("assistant"), ...(sourceTimestamps && finalResponseProducedAtMs !== undefined ? { source: { timestamp: new Date(finalResponseProducedAtMs).toISOString() } } : {}) }
         }, "assistant");
       }
-      if (this.conversationFactWriter !== undefined) useConversationFactWriteGate(acceptedConversationSources, this.memoryWriteGate ?? false); // derived facts are screened with this runtime's own write gate before put (the call below passes writeGate: false; screenMemoryWrite still masks content)
+      await writeTurnRecords(); /* the question alone, when no answer was stored with it */ if (this.conversationFactWriter !== undefined) useConversationFactWriteGate(acceptedConversationSources, this.memoryWriteGate ?? false); // derived facts are screened with this runtime's own write gate before put (the call below passes writeGate: false; screenMemoryWrite still masks content)
       if (this.conversationFactWriter !== undefined && acceptedConversationSources.some((r) => conversationSource(r)?.role === "user")) {
         const factStore: MemoryConversationStore = this.memory;
         const derived = await writeAcceptedConversationFacts(acceptedConversationSources, {
@@ -10337,7 +10339,7 @@ export class OmegaRuntime {
           ...(answerQualification !== undefined
             ? { societyAnswerQualification: societyAnswerQualificationToJson(answerQualification) }
             : {}),
-          ...(completionAuditActive ? { completionAudit: { ...auditCounters } } : {}),
+          ...(completionAuditActive ? { completionAudit: { ...auditCounters } } : {}), ...contractVerificationMetadata(contractFinding, toolResults.length),
           ...handoffRouteDisabledMarker(agent, handoff, lastTurnHandoffs) // a handoff set on the response to a route hidden on that turn
         }
       };
@@ -10363,7 +10365,7 @@ export class OmegaRuntime {
       this.responsesChains.delete(runId);
       discardInputTrace();
       pendingInputPublications.length = 0;
-      if (parallelInputState.pending) parallelInputAbort?.abort(primaryFailureError ?? new Error("Runtime run ended.")); if (reapRunShellJobs) await runShellJobs.reap(); else await blockingShellJobs.reap(); // run-owned jobs and blocking-shell left-behind groups end before the sandbox is disposed
+      if (parallelInputState.pending) parallelInputAbort?.abort(primaryFailureError ?? new Error("Runtime run ended.")); await runShellJobs.reap(); // every job of the run and left-behind process group ends with the run, before the sandbox is disposed
       try { unsubscribeSpendLedger?.();
       let cleanupFailureKind: "executed_verifier" | "primary" | undefined;
       // A remote machine the runtime built itself from the spec (no sandboxFactory) is the runtime's to delete.
@@ -13560,7 +13562,7 @@ import { RUN_BLOCKING_SHELL_JOBS, RUN_SHELL_JOBS, createRunShellJobs, type RunSh
 function shellJobReadSucceeded(result: ToolResult): boolean {
   const content = result.content;
   if (!result.ok || content === null || typeof content !== "object" || Array.isArray(content)) return false;
-  return ownField(content, "state") === "exited" && ownField(content, "exitCode") === 0 && ownField(content, "timedOut") !== true;
+  return ownField(content, "state") === "exited" && ownField(content, "exitCode") === 0 && ownField(content, "timedOut") !== true && ownField(content, "warning") === undefined;
 }
 
 /** Run option: a host check in the same synchronous step as the run's first provider request. */
@@ -14085,6 +14087,9 @@ function sanitizedRunInput(input: RunInput): RunInput {
     ...(descriptors.history !== undefined ? { history: plain("history", history?.messages ?? historyValue) } : {})
   });
 }
+// After every line the docs cite: a command the sandbox refused before it started changed nothing (sandbox-command-refusal.ts).
+import { commandNeverStarted } from "./sandbox-command-refusal.js";
+import { contractFindingAfter, contractVerificationMetadata, workedSinceFailedCheck, type ContractVerificationFinding } from "./contract-verification-report.js";
 
 // Declared last so the lines above keep their numbers (docs cite them).
 /**
@@ -14205,6 +14210,18 @@ function withTurnRecallBlock(messages: readonly Message[], kept: Message[]): Mes
   if (last === undefined) return [{ role: "user", content: block }];
   return [...kept.slice(0, -1), { ...last, content: `${block}\n\n${conversationTurnText(last.content)}` }];
 }
+/** One screened record of a turn and how it is written. */
+interface TurnRecordToWrite {
+  readonly record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">;
+  readonly write: () => Promise<MemoryRecord | undefined>;
+}
+/** Whether records put in `memory` at the same time go to disk in one write, in the order of the calls (a `FileMemoryStore`, also through a wrapper). */
+function sharesMemoryWrites(memory: MemoryStore): boolean {
+  return (memory as unknown as { readonly [name: symbol]: unknown })[Symbol.for("omega.memory.sharedPuts")] === true;
+}
+function isSameTurnRecord(question: TurnRecordToWrite["record"], answer: TurnRecordToWrite["record"]): boolean {
+  return question.scope === answer.scope && question.content === answer.content;
+}
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { pairToolMessages } from "./tool-message-pairs.js";
@@ -14282,6 +14299,11 @@ function runtimeToolRateLimited(
     noted = undefined;
     return execute(limited);
   }, { ...(signal === undefined ? {} : { signal }), rateLimit });
+}
+
+/** Whether the runtime's `toolRateLimits` cover this tool's calls: such a call may run its body again after a 429. */
+function runtimeToolRateLimitsCover(runtime: object, tool: ToolDefinition | undefined): boolean {
+  return (runtimeToolRateLimiters.get(runtime)?.keysFor(tool).length ?? 0) > 0;
 }
 
 /**

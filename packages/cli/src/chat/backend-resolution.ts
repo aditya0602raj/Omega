@@ -10,7 +10,7 @@ import {
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import { resolveModelSelection } from "../providers/resolve-selection.js";
 import { catalogBackedRegistry } from "../providers/catalog-registry.js";
-import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor, isCodexBackend, vendorEnvApiKey } from "../connect/backend.js";
+import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor, defaultModelLimits, isCodexBackend, vendorEnvApiKey } from "../connect/backend.js";
 import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { isCodexSupportedModel } from "../connect/codex-models.js";
 import { catalogModelIdsForVendor } from "../connect/models-dev.js";
@@ -21,7 +21,7 @@ import {
   chatProviderVendor,
 } from "./provider-catalog.js";
 import { resolveCustomProviderBackend } from "./custom-providers.js";
-import { createGatewayChatProvider, GATEWAY_FALLBACK_MODEL, resolveGatewayModelId } from "./gateway-billed-cost.js";
+import { createGatewayChatProvider, resolveGatewayModelId } from "./gateway-billed-cost.js";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../gateway-auth-store.js";
 import {
   CLAUDE_CODE_BACKEND,
@@ -33,7 +33,7 @@ import {
 } from "./vertex-backend.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import type { ChatConfig } from "./config.js";
-import { defaultModelNotice } from "./default-model-notice.js"; import { resolveDefaultConnectBackend } from "./previous-default-model.js";
+import { defaultModelNotice, gatewayDefaultModelNotice } from "./default-model-notice.js"; import { resolveDefaultConnectBackend, resolveGatewayDefault } from "./previous-default-model.js";
 import type { ChatCommandIo } from "./types.js";
 import { hasFlag, valueAfter } from "./utils.js";
 
@@ -98,7 +98,7 @@ export const KEYLESS_FALLBACK_SCRIPT_NOTICE =
 export function formatModelWithoutBackendMessage(model: string, env?: NodeJS.ProcessEnv): string { const bedrock = env !== undefined && addedProviderChoices(model, env)?.listsModel === true ? undefined : bedrockModelNamed(model);
   return bedrock !== undefined ? `--model ${model} names no backend, and none is configured. Pass --backend bedrock --model ${bedrock}.` : addedProviderModelMessage(model, env) ?? (
     `--model ${model} names no backend, and none is configured. ` +
-    `Pass --model <vendor>:${model} (for example --model openai:gpt-4o-mini), or --backend <vendor> --model ${model}.`
+    `Pass --model <vendor>:${model} (for example --model openai:gpt-6-luna), or --backend <vendor> --model ${model}.`
   );
 }
 
@@ -184,7 +184,7 @@ function vertexHouseDefaultNotice(env: NodeJS.ProcessEnv, model: string): string
 }
 
 /** Write a one-line notice to stderr (keeps `--json` stdout clean). Never throws into resolution. */
-function writeStderrNotice(line: string): void {
+export function writeStderrNotice(line: string): void {
   try {
     process.stderr.write(`${line}\n`);
   } catch {
@@ -211,6 +211,22 @@ function withOneKeyGatewayUrl(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const gwUrl = env["OMEGA_GATEWAY_URL"]?.trim();
   if (!gwUrl) return env;
   return { ...env, AGENTCC_BASE_URL: gatewayCompletionsBaseUrl(gwUrl) };
+}
+
+/** The gateway's model for a start that names none. An interactive chat says once that it is another one than before. */
+function gatewayDefault(
+  env: NodeJS.ProcessEnv,
+  onNotice: ((line: string) => void) | undefined,
+  build: (model: string, window?: number) => ModelProvider
+) {
+  // The prompt its list price covers, unless the person set a window in OMEGA_CONTEXT_WINDOW or, in `build`, in the config.
+  const window = (model: string) => env.OMEGA_CONTEXT_WINDOW?.trim() ? undefined : defaultModelLimits("gateway", model).inputTokens?.value;
+  let told = false; // One line is enough when the start says why it does not use the default.
+  const notice = (line: string) => { told = true; (onNotice ?? writeStderrNotice)(line); };
+  const chosen = resolveGatewayDefault(env, notice, (model) => build(model, window(model)));
+  const line = onNotice === undefined ? undefined : gatewayDefaultModelNotice(chosen.model, env);
+  if (line !== undefined && !told) onNotice!(line);
+  return chosen;
 }
 
 type ChatModelStallTimeoutOptions = Readonly<Pick<ChatConfig, "firstByteTimeoutMs" | "streamIdleTimeoutMs">>;
@@ -249,12 +265,12 @@ export async function resolveChatBackend(
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
   }
-
+  await dropRefusedEnvKeys(io.env ?? process.env);
   const stallOptions = modelStallTimeoutOptions(options?.config), args = addedProviderModelArgs(launchArgs, io.env ?? process.env);
   const backend = valueAfter(args, "--backend");
   const rawRequestedModel = valueAfter(args, "--model");
   const autoModelRequested = rawRequestedModel?.trim().toLowerCase() === "auto";
-  const requestedModel = autoModelRequested ? undefined : rawRequestedModel;
+  const requestedModel = autoModelRequested || rawRequestedModel === undefined ? undefined : modelIdAfterRepeatedBackend(backend, rawRequestedModel);
 
   // Explicit `futureagi:<catalogue-id>` model spec routes through the Future AGI one-key gateway.
   if (backend === undefined && requestedModel !== undefined && /^futureagi:/iu.test(requestedModel.trim())) {
@@ -280,16 +296,18 @@ export async function resolveChatBackend(
     const env = io.env ?? process.env;
     const storedGateway = loadGatewayAuth(env);
     if (storedGateway !== undefined) {
+      const named = requestedModel?.trim() || storedGateway.defaultModel || env.OMEGA_MODEL?.trim() || undefined;
       const effectiveEnv: NodeJS.ProcessEnv = {
         ...env,
         OMEGA_MODEL_BASE_URL: gatewayCompletionsBaseUrl(storedGateway.gatewayUrl),
         OMEGA_MODEL_API_KEY: storedGateway.accessToken,
-        OMEGA_MODEL: requestedModel?.trim() || storedGateway.defaultModel || env.OMEGA_MODEL?.trim() || GATEWAY_FALLBACK_MODEL
+        ...(named !== undefined ? { OMEGA_MODEL: named } : {})
       };
       const model = resolveGatewayModelId(effectiveEnv, requestedModel);
       const maxRetries = resolveExplicitMaxRetries(args);
       const gatewayContextWindow = options?.config?.gateway?.contextWindow;
-      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), model, resolvedCredentialVendor: "gateway" };
+      const build = (id: string, window?: number) => createGatewayChatProvider(effectiveEnv, id, { maxRetries, futureAgi: true, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), contextWindow: gatewayContextWindow ?? window });
+      return { ok: true, ...(named !== undefined ? { provider: build(model), model } : gatewayDefault(effectiveEnv, options?.onNotice, build)), resolvedCredentialVendor: "gateway" };
     }
   }
 
@@ -432,25 +450,23 @@ export async function resolveChatBackend(
           ? {
               ...gatewayEnv,
               OMEGA_MODEL_BASE_URL: oneKey.baseUrl,
-              OMEGA_MODEL_API_KEY: gatewayEnv["AGENTCC_API_KEY"]!.trim(),
-              ...(!gatewayEnv.OMEGA_MODEL?.trim() && !normalizedRequestedModel
-                ? { OMEGA_MODEL: GATEWAY_FALLBACK_MODEL }
-                : {})
+              OMEGA_MODEL_API_KEY: gatewayEnv["AGENTCC_API_KEY"]!.trim()
             }
           : gatewayEnv;
     // `--model` and OMEGA_MODEL go through the one resolver, so both send the same id, and the header shows it.
     const model = resolveGatewayModelId(effectiveEnv, normalizedRequestedModel);
     const maxRetries = resolveExplicitMaxRetries(args);
     const gatewayContextWindow = options?.config?.gateway?.contextWindow;
+    const build = (id: string, window?: number) => createGatewayChatProvider(effectiveEnv, id, {
+      maxRetries, futureAgi: effectiveEnv !== gatewayEnv,
+      ...stallOptions,
+      ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+      contextWindow: gatewayContextWindow ?? window
+    });
+    const unnamed = oneKey?.configured === true && !effectiveEnv.OMEGA_MODEL?.trim() && !normalizedRequestedModel;
     return {
       ok: true,
-      provider: createGatewayChatProvider(effectiveEnv, model, {
-        maxRetries,
-        ...stallOptions,
-        ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
-        ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {})
-      }),
-      model,
+      ...(unnamed ? gatewayDefault(effectiveEnv, options?.onNotice, build) : { provider: build(model), model }),
       resolvedCredentialVendor: "gateway"
     }; // priced at what the gateway billed, not by name
   }
@@ -597,7 +613,7 @@ async function resolveCanonicalModelSelection(
     }
   }
   const resolution = await resolveModelSelection({
-    selection: { ref: parsed.ref },
+    selection: { ref: withWholeModelId(parsed.ref, registry) },
     registry,
     store: new OmegaProviderStore({ env }),
     env,
@@ -683,8 +699,14 @@ export function isKeylessFallbackRefusal(message: string): boolean {
     || message.startsWith("No backend was selected, so this non-interactive run was not sent.");
 }
 
+/** `--backend openrouter --model openrouter:openrouter/free`: the model without the backend's name before the colon. */
+function modelIdAfterRepeatedBackend(backend: string | undefined, typed: string): string {
+  return /^[^/]*:/u.test(typed) ? modelIdTypedForBackend(backend, typed) ?? typed : typed;
+}
+
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
+import { modelIdTypedForBackend, withWholeModelId } from "../providers/typed-model-id.js";
 import { modelRetryOption, resolveExplicitMaxRetries, type ModelRetryOption } from "./retry-policy.js";
 import { bedrockModelNamed, builtInBedrock } from "./bedrock-backend.js";
 import { addedProviderChoices, addedProviderHint, addedProviderModelArgs } from "./added-provider-model.js";
@@ -708,3 +730,4 @@ function addedProviderEchoNotice(env: NodeJS.ProcessEnv): string | undefined {
   const hint = addedProviderHint("", env);
   return hint !== undefined ? `Using offline echo (no --backend given). ${hint}` : undefined;
 }
+import { dropRefusedEnvKeys } from "./unnamed-model.js";

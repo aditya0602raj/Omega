@@ -123,7 +123,7 @@ The model is offered every tool in the table under [The tools](#the-tools). It w
 
 <details><summary>Source</summary>
 
-`createFullAccessAgentToolkit` sets the approval overrides, merges the file tools with the shell tools, and adds `forge_tool`, `compose_tool`, `sync_tools` and `tool_search` (`packages/core/src/agent-toolkit.ts:215-285`). Without a policy or factory the run's sandbox is a `NoopSandbox`, which refuses every operation (`packages/core/src/sandbox.ts:641-673`, `packages/core/src/sandbox.ts:6676-6679`).
+`createFullAccessAgentToolkit` sets the approval overrides, merges the file tools with the shell tools, and adds `forge_tool`, `compose_tool`, `sync_tools` and `tool_search` (`packages/core/src/agent-toolkit.ts:215-285`). Without a policy or factory the run's sandbox is a `NoopSandbox`, which refuses every operation (`packages/core/src/sandbox.ts:641-673`, `packages/core/src/sandbox.ts:6680-6683`).
 
 </details>
 
@@ -315,7 +315,7 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 | `maxOutputChars` | `number` | No | — | Cap on returned characters: grep matches and fetch_url bodies (default 20000), and each shell stream (default 10000, shown as a 6,000-character head and a 4,000-character tail). A shell stream over its cap comes back as its head and tail after a notice, and the full output is saved (in the sandbox's `toolOutputDir`, else `.tool-output/` at the root) for the model to read. |
 | `salienceCompression` | `boolean` | No | — | Enable salience-preserving structured compression on shell streams (collapses progress bars and repetitive template lines and extracts mid-log diagnostic hunks while saving the full raw stream). Default false. |
 | `findFilesTimeoutMs` | `number` | No | — | Timeout for recursive file discovery. Defaults to defaultTimeoutMs; interactive callers can tighten it. |
-| `backgroundJobs` | `boolean` | No | `false` | Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. |
+| `backgroundJobs` | `boolean` | No | `false` | Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run, or with the session whose table the run's `shellJobs` option names. |
 | `maxBackgroundJobs` | `number` | No | `4` | With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. |
 | `cwd` | `string` | No | — | Default working directory for shell/grep/find (default "."). |
 | `loginShell` | `boolean` | No | — | Run bash (or the shell `OMEGA_SHELL` names) as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
@@ -719,7 +719,7 @@ The options are `packages/core/src/agent-toolkit.ts:43-88`, `packages/core/src/p
 | `fileReadToolName` | `string` | No | `file_read` | What this agent's file-reading tool is called (default `file_read`). The notice on an over-budget shell output names it for reading the rest; set it when the host renames `file_read`. |
 | `defaultTimeoutMs` | `number` | No | — | Default command timeout in ms (default 60000). |
 | `findFilesTimeoutMs` | `number` | No | — | Timeout for recursive file discovery. Defaults to defaultTimeoutMs; interactive callers can tighten it. |
-| `backgroundJobs` | `boolean` | No | `false` | Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. |
+| `backgroundJobs` | `boolean` | No | `false` | Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run, or with the session whose table the run's `shellJobs` option names. |
 | `maxBackgroundJobs` | `number` | No | `4` | With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. |
 | `cwd` | `string` | No | — | Default working directory for shell/grep/find (default "."). |
 | `loginShell` | `boolean` | No | — | Run bash (or the shell `OMEGA_SHELL` names) as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |

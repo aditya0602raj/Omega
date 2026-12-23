@@ -2,7 +2,7 @@
 // (--local-docker) or through a control plane (--control-plane, the omega-deploy/1 contract). Parsing,
 // help and printing live here; the bundle, the deployers and the wire contract in @omega/agent-server.
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, type Stats } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, type Stats } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { omegaDocsUrl } from "./docs-urls.js";
@@ -314,7 +314,7 @@ const baseDeployFlags: readonly DeployFlag[] = [
   {
     names: ["--allow-secret-file"],
     value: "<path>",
-    help: "explicitly allow a project-relative file past bundle content secret scanning (repeatable)",
+    help: "send this project-relative file without the check of its text, or although it is an earlier bundle (repeatable)",
     apply: (d, v) => {
       const list = (ownField(d, "allowSecretFiles") as string[] | undefined) ?? [];
       list.push(v);
@@ -2748,7 +2748,7 @@ function secretValues(
 ): Record<string, string> {
   const values: Record<string, string> = {};
   if (parsed.envFile !== undefined)
-    Object.assign(values, parseEnvFile(readFileSync(parsed.envFile, "utf8"), parsed.envFile));
+    Object.assign(values, parseEnvFile(readTextFileSync(parsed.envFile), parsed.envFile));
   for (const name of parsed.secrets) {
     const value = Object.hasOwn(env, name) ? env[name] : undefined;
     if (value === undefined) {
@@ -4548,3 +4548,6 @@ function emitDeployRefusal(io: DeployCommandIo, error: unknown): void {
       io.onDeploy({ refusal: { reason: "docker_unreachable" } });
   }
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFileSync } from "./json-file.js";

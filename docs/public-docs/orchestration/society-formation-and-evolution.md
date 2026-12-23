@@ -114,13 +114,13 @@ Set `minimumFitScore` (0 to 100) to leave a role nobody fits unfilled instead: a
 
 Without `parallelSubtasks`, no role gets a second member. `maxSeats` stops the extra seats once that many members are seated. A count for a role you did not list, or below 1, throws `RangeError`. `runSociety` forms before it plans, so it seats no second member.
 
-`proposeSocietyRoles({ goal, provider })` asks a model, in one call, for 2 to 5 roles (`minRoles` and `maxRoles` from 1 to 5), each a name, a description and `required`. It resolves to `{ ok: true, roles, droppedRoleCount }` or `{ ok: false, reason }` and does not throw for a model failure. `resolveSocietyRoles` wraps it the way `runSociety` does: the caller's roles, else the proposal, else `FIXED_SOCIETY_ROLES` with the reason.
+`proposeSocietyRoles({ goal, provider })` asks a model, in one call, for the roles the goal needs (at least `minRoles`, 2 unless set; every role in the reply is kept unless `maxRoles` is set), each a name, a description and `required`. It resolves to `{ ok: true, roles, droppedRoleCount }` or `{ ok: false, reason }` and does not throw for a model failure. `resolveSocietyRoles` wraps it the way `runSociety` does: the caller's roles, else the proposal, else `FIXED_SOCIETY_ROLES` with the reason.
 
 `examples/docs/gaps/gap-talk/society/form.live.test.ts` runs this example that way on a real model. Run it with `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=/abs/path/key.json node --import tsx --test examples/docs/gaps/gap-talk/society/form.live.test.ts`, or set `OMEGA_DOCS_LIVE_OLLAMA=<model>` to use a local Ollama model. On 6 October 2026 it passed on Gemini 3.5 Flash: all six bids parsed, Ana won `investigator` (95), Raj won `fixer` (100), and the plan was `formed`. Gemini wrapped every reply in a code fence; before the bidder stripped it, all six bids failed and the plan was blocked.
 
 <details><summary>Source</summary>
 
-`formSociety` and its rules (`packages/core/src/society-emergence.ts:267-455`); a role is required unless `required` is `false` (`packages/core/src/society-emergence.ts:375`); only a required role whose bids all fail blocks the plan (`packages/core/src/society-emergence.ts:372-380`); the capability scorer (`packages/core/src/society-default-bidder.ts:93-108`), which `omega society form` uses without `--model` (`packages/cli/src/society-command.ts:518-530`); `formSocietyWithModel` (`packages/core/src/society-llm-emergence.ts:243-279`).
+`formSociety` and its rules (`packages/core/src/society-emergence.ts:267-455`); a role is required unless `required` is `false` (`packages/core/src/society-emergence.ts:375`); only a required role whose bids all fail blocks the plan (`packages/core/src/society-emergence.ts:372-380`); the capability scorer (`packages/core/src/society-default-bidder.ts:97-112`), which `omega society form` uses without `--model` (`packages/cli/src/society-command.ts:518-530`); `formSocietyWithModel` (`packages/core/src/society-llm-emergence.ts:243-279`).
 
 </details>
 

@@ -257,7 +257,10 @@ def cases():
                 for context in ({"token": "t"}, {"token": "t", "limit": "2"}, {"token": 1, "limit": 2}, {"token": "t", "limit": 2.5}):
                     status, frames = runtime.request("POST", "runs", body("typed", context=context))
                     self.assertEqual(status, 200)
-                    self.assertEqual(self.terminal(frames, "error")["message"], "Adapter execution failed")
+                    # Refused before the graph starts: one error frame, no node and no checkpoint.
+                    self.assertEqual([frame["kind"] for frame in frames], ["error"])
+                    self.assertEqual(frames[0]["code"], "adapter_failed")
+                    self.assertTrue(frames[0]["message"].startswith("Adapter execution failed"))
                 self.assertEqual(json_reply(raw_request(runtime, "runs", body("typed", context=[]))), REFUSED)
 
         def planted_runs(self, runtime, planted):

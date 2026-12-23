@@ -1,7 +1,9 @@
+import { closedTerminalEndsProcess } from "./closed-terminal.js";
+
 /** Streams that should end quietly when their reader disappears. */
 export interface ErrorEventStream {
-  on(event: "error", listener: (error: NodeJS.ErrnoException) => void): unknown;
   readonly isTTY?: boolean;
+  on(event: "error", listener: (error: NodeJS.ErrnoException) => void): unknown;
 }
 
 /** A closed pipe (EPIPE) or a gone terminal (EIO): the reader went away; nothing is wrong with the command. */
@@ -33,7 +35,8 @@ const HANG_UP_EXIT_CODE = 129;
 
 /**
  * Avoid turning a closed terminal or pipe into an uncaught exception. Other stream errors are
- * deliberately re-thrown so they keep their normal crash and telemetry path.
+ * deliberately re-thrown so they keep their normal crash and telemetry path. A program that finishes a shutdown of its
+ * own when its terminal is gone (the full-screen chat) comes first: a plain exit here would cut that shutdown short.
  */
 export function installBrokenPipeHandlers(
   streams: readonly ErrorEventStream[],
@@ -42,7 +45,7 @@ export function installBrokenPipeHandlers(
   const handleError = (stream: ErrorEventStream, error: NodeJS.ErrnoException): void => {
     // A shutdown that is under way must not get a second hang-up from its own failed write.
     if (shutdownExits && isReaderGone(error)) return;
-    if (endsAsHangup(error)) return;
+    if (closedTerminalEndsProcess(stream, error) || endsAsHangup(error)) return;
     if (!isReaderGone(error)) {
       throw error;
     }
@@ -53,4 +56,17 @@ export function installBrokenPipeHandlers(
   for (const stream of streams) {
     stream.on("error", (error) => handleError(stream, error));
   }
+}
+
+/**
+ * Node sets the terminal back to its normal mode when a readline question ends. On a terminal that is already gone the
+ * interface reports that as `setRawMode EIO`, which nothing handled. The interface still closes, so its question ends
+ * as at the end of the input. Any other error still throws.
+ */
+export function endWithClosedTerminal(readline: ErrorEventStream): void {
+  readline.on("error", (error) => {
+    if (!isReaderGone(error)) {
+      throw error;
+    }
+  });
 }

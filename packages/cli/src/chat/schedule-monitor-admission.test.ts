@@ -93,6 +93,11 @@ describe("admitScheduleTrigger — at creation", () => {
   it("a surface that cannot ask refuses what needs a confirmation, and a sandbox that is not ready refuses everything", async () => {
     await expect(admitScheduleTrigger(monitor("eval \"$CHECK\""), { inspect: inspect(), confirm: undefined }, "model"))
       .rejects.toThrow(/needs an explicit confirmation \(unresolvable_shell_construct\) and this surface cannot ask/);
+    for (const line of ["DIR=$PWD/build; make -C $DIR", "declare DIR=./build; make -C $DIR"])
+      await expect(admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm: undefined }, "model"), line)
+        .rejects.toThrow(/\(deployment_change\) and this surface cannot ask\. .*write the value out where it is used/);
+    for (const line of ["make -C $PWD/build", "make -C ./build"])
+      await expect(admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm: undefined }, "model"), line).resolves.not.toThrow();
     await expect(admitScheduleTrigger(monitor("true"), { inspect: undefined, confirm: asker(true).confirm }, "operator"))
       .rejects.toThrow(/sandbox is not ready/);
   });
@@ -110,6 +115,8 @@ describe("a monitor whose line sets PATH", () => {
     const { asked, confirm } = asker(true);
     await admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm }, "operator");
     expect(asked.map((card) => card.factor)).toEqual(["env_command_injection"]);
+    await admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm, isConfined: true }, "operator");
+    expect(asked).toHaveLength(1); // in a kernel sandbox it asks nothing
     const unasked = await admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm: undefined }, "model");
     expect(confirmedOf(unasked)).toEqual([]);
   });

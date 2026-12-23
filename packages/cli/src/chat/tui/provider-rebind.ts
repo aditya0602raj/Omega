@@ -32,6 +32,7 @@ import {
 } from "../vertex-backend.js";
 import { resolveBedrockModel } from "../bedrock-model-switch.js";
 import { loadChatConfig } from "../config.js";
+import { dropRefusedEnvKeys } from "../unnamed-model.js";
 import { createGatewayChatProvider, resolveGatewayModelId } from "../gateway-billed-cost.js";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../../gateway-auth-store.js";
 import type { ManagedLoginMethod } from "../managed-settings.js";
@@ -236,6 +237,7 @@ export async function resolveTuiClaudeCodeProviderRebind(
 export async function resolveTuiProviderRebind(
   options: ResolveTuiConnectProviderRebindOptions,
 ): Promise<TuiProviderRebindResolution> {
+  await dropRefusedEnvKeys(options.env ?? process.env); // a key saved in this chat answers from here on
   if (options.vendor === "echo") {
     const provider = new EchoModelProvider();
     return { ok: true, rebind: { vendor: "echo", model: "echo", providerId: provider.id, provider, source: "builtin" } };
@@ -271,6 +273,7 @@ export async function resolveTuiProviderRebind(
         ? loadChatConfig(options.workspaceRoot ?? process.cwd(), gatewayEnv).gateway?.contextWindow
         : undefined;
     const provider = createGatewayChatProvider(effectiveEnv, resolvedModel, {
+      futureAgi: effectiveEnv !== gatewayEnv,
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
       ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}),
     });

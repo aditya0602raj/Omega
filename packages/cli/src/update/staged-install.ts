@@ -29,6 +29,7 @@ import {
   rmSync,
   statfsSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { open } from "node:fs/promises";
@@ -37,7 +38,13 @@ import path from "node:path";
 import { cutForDisplay } from "../display-cut.js";
 import { pathSegment } from "../path-segment.js";
 import { regExpExec } from "../own-fields.js";
-import { autoUpdateLockPath, isPidAlive, withAutoUpdateLock, withLock, type LockOutcome } from "./auto-update.js";
+import {
+  autoUpdateLockPath,
+  isPidAlive,
+  withAutoUpdateLock,
+  withLock,
+  type LockOutcome,
+} from "./auto-update.js";
 import {
   attempt,
   commandOf,
@@ -395,7 +402,8 @@ function clearLeftovers(prefix: string, packageName: string): void {
       attempt(() => {
         if (beside) return removeRetired(dir);
         if (!lstatSync(dir).isDirectory() || !ours(dir)) return;
-        if (readFileSync(path.join(dir, COPY_MARK), "utf8") === stagingMark()) removeCopy(dir, packageName);
+        if (readFileSync(path.join(dir, COPY_MARK), "utf8") === stagingMark())
+          removeCopy(dir, packageName);
       });
     }
   });
@@ -403,7 +411,7 @@ function clearLeftovers(prefix: string, packageName: string): void {
   attempt(() => {
     const retired = npmRetiredPath(path.join(prefix, "bin", "omega"));
     const target = path.resolve(path.dirname(retired), readlinkSync(retired));
-    if (target.startsWith(live + path.sep) && ours(retired) && old(retired)) rmSync(retired);
+    if (target.startsWith(live + path.sep) && ours(retired) && old(retired)) unlinkSync(retired);
   });
 }
 
@@ -598,7 +606,10 @@ export async function installStagedNpm(input: {
   const seams = input.seams ?? {};
   const live = npmPackageDir(prefix, packageName);
   const bin = path.join(prefix, "bin", "omega");
-  const refuse = (reason: string, npmFailed = false): Extract<StagedInstallResult, { readonly ok: false }> => ({
+  const refuse = (
+    reason: string,
+    npmFailed = false,
+  ): Extract<StagedInstallResult, { readonly ok: false }> => ({
     ok: false,
     reason,
     oldCopyKept: !keepStaging,

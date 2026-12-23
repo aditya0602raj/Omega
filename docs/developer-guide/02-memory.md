@@ -167,7 +167,7 @@ gets a fresh `session_…` id, so every such run starts with empty session memor
 Recall's query (`packages/core/src/contexts.ts:242-254`); the two automatic writes
 (`packages/core/src/runtime.ts:9793-9806`, `packages/core/src/runtime.ts:9827-9842`) and the
 `enabled` gate on them (`packages/core/src/runtime.ts:9768`); the session match on recall
-(`packages/memory/src/stores/memory.ts:13208-13218`); the fresh session id
+(`packages/memory/src/stores/memory.ts:13237-13247`); the fresh session id
 (`packages/core/src/runtime.ts:2763`).
 
 </details>
@@ -198,7 +198,7 @@ Recall's query (`packages/core/src/contexts.ts:242-254`); the two automatic writ
 <details><summary>Source</summary>
 
 `enabled` gates recall (`packages/core/src/contexts.ts:184`) and the automatic writes
-(`packages/core/src/runtime.ts:9765`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12970-12972`);
+(`packages/core/src/runtime.ts:9765`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12999-13001`);
 `namespace` on shared blocks (`packages/core/src/contexts.ts:713`) and the block binding rules
 (`packages/core/src/contexts.ts:715-722`); the `topK` default (`packages/core/src/contexts.ts:206`).
 
@@ -246,8 +246,8 @@ recalls `user` scope for alice sees it. Give it an `agentId` and only that agent
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:13189-13190`
-- `packages/memory/src/stores/memory.ts:13162-13170`
+- `packages/memory/src/stores/memory.ts:13218-13219`
+- `packages/memory/src/stores/memory.ts:13191-13199`
 
 </details>
 
@@ -290,7 +290,7 @@ agents' memories apart, give them different ids.
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:13162-13170`
+- `packages/memory/src/stores/memory.ts:13191-13199`
 - `packages/core/src/contexts.ts:713`
 
 </details>
@@ -307,7 +307,7 @@ store for several tenants.
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:13176-13228`
+- `packages/memory/src/stores/memory.ts:13205-13257`
 
 </details>
 
@@ -375,7 +375,7 @@ there anything there?".
 To be fair to the library, this is deliberate and stated: `@omega/memory`'s own test
 (`packages/memory/src/memory-deletion.test.ts`) is named *"treats an absent record as
 already-erased (found:false, verified:true)"*, and `omega memory delete --verify` prints
-`not found (already absent) — verified erased`, which tells you the truth in the order you need it.
+`not found (already absent)` first, then that a copy of the text in another record may not show in that check.
 The hazard is on the reader's side: if you consume the **receipt** from `verifiablyDeleteMemory`
 in your own erasure flow, `verified` is named after the
 guarantee and is therefore the field you are most likely to check, and on a mistyped or stale id it

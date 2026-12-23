@@ -1090,7 +1090,7 @@ function chatCompletionsPostUrl(baseUrl: string): string {
 /**
  * Recursively ensures every JSON Schema `type: "array"` node declares `items` before sending
  * function tool definitions to OpenAI-compatible Chat Completions endpoints (many providers either
- * reject missing `items` with HTTP 400 or constrain array arguments to `[]`).
+ * reject missing `items` with HTTP 400 or constrain array arguments to `[]`). A tool without arguments gets empty `properties`.
  */
 export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject {
   const visit = (node: unknown): unknown => {
@@ -1104,8 +1104,8 @@ export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject
         for (const [pk, pv] of Object.entries(v as Record<string, unknown>)) {
           props[pk] = visit(pv);
         }
-        out[k] = props;
-      } else if (k === "$defs" || k === "definitions") {
+        out[k] = props; // Anything but a map (null, [] or text from a hand-made schema) is no parameter list, and llama.cpp refuses the request for it.
+      } else if (k === "properties") { out[k] = {}; } else if (k === "$defs" || k === "definitions") {
         if (v !== null && typeof v === "object" && !Array.isArray(v)) {
           const defs: Record<string, unknown> = {};
           for (const [dk, dv] of Object.entries(v as Record<string, unknown>)) {
@@ -1128,7 +1128,7 @@ export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject
     }
     return out;
   };
-  return visit(schema) as JsonObject;
+  return withToolProperties(visit(schema) as JsonObject);
 }
 
 /**
@@ -1161,7 +1161,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   /** The model this adapter names in every request body (`options.model`); the trace records it as the request model. */
   readonly requestModel: string;
   private readonly fetchImpl: typeof fetch;
-  private readonly options: ChatCompletionsCompatibleOptions; private promptCacheKeyRefused = false; private outputAllowanceLimit: number | undefined;
+  private readonly options: ChatCompletionsCompatibleOptions; private promptCacheKeyRefused = false; private outputAllowanceLimit: number | undefined; private get outputTokenField(): string { return this.options.outputTokenParameter ?? "max_tokens"; }
 
   /**
    * `options.fetch` is captured here, so a test that replaces `fetch` must do so before the provider is
@@ -1284,7 +1284,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   async generate(unmaskedRequest: ModelRequest): Promise<ModelResponse> { const request = maskChatCompletionsRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
-    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, (limit) => { this.outputAllowanceLimit = limit; }));
+    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, this.outputTokenField, (limit) => { this.outputAllowanceLimit = limit; }));
     const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
       providerId: this.id,
       local: isLocalModelBaseUrl(this.options.baseUrl),
@@ -1389,7 +1389,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskChatCompletionsRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
-    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, (limit) => { this.outputAllowanceLimit = limit; }));
+    const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, this.outputTokenField, (limit) => { this.outputAllowanceLimit = limit; }));
     const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
       providerId: this.id,
       local: isLocalModelBaseUrl(this.options.baseUrl)
@@ -1714,8 +1714,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       ...(() => {
         const cap = capDefaultModelOutputAllowance(request, isOwnOutputAllowance(request) ? this.outputAllowanceLimit : undefined).maxOutputTokens ?? this.options.defaultMaxOutputTokens;
         if (cap === undefined) return {};
-        const field = this.options.outputTokenParameter ?? "max_tokens";
-        return { [field]: positiveOutputTokenCap(cap, this.id) };
+        return { [this.outputTokenField]: positiveOutputTokenCap(cap, this.id) };
       })(),
       ...(stream
         ? {
@@ -10344,6 +10343,7 @@ function oneKeyGatewayProviderFromModel(modelSpec: string, options: CreateProvid
     baseUrl: route.baseUrl,
     token: route.token,
     ...(limits !== undefined ? { limits } : {}),
+    ...reasoningOptionsOf(options),
     ...nativeStructuredOutputOption(options),
     ...modelCallDeadlineOptions(options),
     // A model that reads images gets a tool's screenshot through the user-message bridge, as on its own route.
@@ -10626,3 +10626,11 @@ function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompati
 }
 import { withAddressMaskedInCopy } from "./model-address-mask.js";
 import { capDefaultModelOutputAllowance, isOwnOutputAllowance } from "./default-output-allowance.js";
+
+/** Local model servers refuse a tool whose schema has no `properties` object ("properties must be an object"), which a tool without arguments may leave out. */
+function withToolProperties(schema: JsonObject): JsonObject {
+  const properties = ownField(schema, "properties"), type = ownField(schema, "type");
+  if (properties !== null && typeof properties === "object" && !Array.isArray(properties)) return schema;
+  if (type !== "object" && (type !== undefined || ["anyOf", "oneOf", "allOf", "$ref"].some((key) => Object.hasOwn(schema, key)))) return schema;
+  return { ...schema, type: "object", properties: {} };
+}

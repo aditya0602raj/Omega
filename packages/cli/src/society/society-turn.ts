@@ -72,6 +72,8 @@ export interface SocietyChatTurnInput {
   readonly verifyNode?: SocietyRunOptions["verifyNode"];
   /** Optional governed member executor. The chat runtime uses this to let fixed-society members call read-only tools. */
   readonly workerExecutor?: SocietyRunOptions["workerExecutor"];
+  /** `--swarm`: the hub whose workers run the members (`SocietyRunOptions.swarmHub`). */
+  readonly swarmHub?: SocietyRunOptions["swarmHub"];
   /** Phase L2 — cap-only budget (max agents/depth). The society self-configures within it. */
   readonly budget?: SocietyRunOptions["budget"];
   /**
@@ -474,7 +476,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
       ...(input.parallelTeams !== undefined ? { parallelTeams: input.parallelTeams } : {}),
       ...(input.depth !== undefined ? { depth: input.depth } : {}),
       ...(input.verifyNode !== undefined ? { verifyNode: input.verifyNode } : {}),
-      ...(input.workerExecutor !== undefined ? { workerExecutor: input.workerExecutor } : {}), ...(input.memberTools !== undefined ? { memberTools: input.memberTools } : {}),
+      ...(input.workerExecutor !== undefined ? { workerExecutor: input.workerExecutor } : {}), ...(input.memberTools !== undefined ? { memberTools: input.memberTools } : {}), ...(input.swarmHub !== undefined ? { swarmHub: input.swarmHub } : {}),
       ...(input.budget !== undefined ? { budget: input.budget } : {}),
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
       ...(input.getWorkBlockReason !== undefined ? { getWorkBlockReason: input.getWorkBlockReason } : {}),
@@ -614,7 +616,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
     members: provider.ledger.participants(),
     execution: diagnostics.snapshot(result.stoppedEarly !== undefined ? "failed" : "returned", provider.totals(), societyNestedRuntimeUsage(input.workerExecutor !== undefined, provider.ledger.memberRunnerReported())),
     ...(recapMesh !== undefined ? { mesh: recapMesh } : {}),
-    ...(result.stoppedEarly !== undefined ? { deliverable: false, ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}) } : {}), ...(spendStop !== undefined ? { spendStop } : {}),
+    ...(result.stoppedEarly !== undefined ? { deliverable: false, ...(result.finishedWithoutPlan === true ? { partsMissing: result.stoppedEarly } : {}), ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}) } : {}), ...(spendStop !== undefined ? { spendStop } : {}),
     ...(result.planSubstituted === true ? { planSubstituted: true as const } : {}),
     ...(brainContribution !== undefined ? { brainContribution } : {}), ...(result.memberCopies !== undefined ? { memberCopies: result.memberCopies } : {}),
     candidateReconciliation,
@@ -758,6 +760,8 @@ function withSocietyTeamsPartialResult(work: readonly SocietyFinishedWork[]): ty
 }
 /** The undone parts, merged into the `SocietyChatTurnResult` declared above (declared here so the cited lines keep their numbers). */
 export interface SocietyChatTurnResult {
+  /** With `deliverable` false: the turn ended by itself with an answer, and only this is missing: parts of the request (elastic), or a plan, whose call failed. */
+  readonly partsMissing?: string;
   /** On a turn that stopped before it was done: the parts of the request nobody finished, by name, each with its reason. */
   readonly unfinished?: readonly SocietyUnfinishedPart[];
 }

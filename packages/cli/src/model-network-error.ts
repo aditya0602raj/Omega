@@ -178,7 +178,7 @@ const KEY_REASON_LIMIT = 120;
 
 /**
  * "<Vendor> refused the key (<status>: <reason>). Set <VARIABLE> to a valid key and run again. See <docs>." for a model
- * provider's 401 or 403 on `--backend <vendor>`, the same sentence the library's own key errors give; `undefined` for
+ * provider's 401 or 403 (or a 400 that says the key is wrong) on `--backend <vendor>`, the same sentence the library's own key errors give; `undefined` for
  * any other error, a backend that takes no key, or a message that is not the provider's `Model provider <id> failed:
  * <status> <body>`. The vendor's reply stays out of the line but its reason ({@link vendorReplyReason}); the caller
  * masks the text. The error is read, not changed.
@@ -188,7 +188,7 @@ const KEY_REASON_LIMIT = 120;
  */
 export function modelKeyRefusalSentence(error: unknown, backend: string | undefined): string | undefined {
   const status = own(error, "status");
-  if (status !== 401 && status !== 403) return undefined;
+  if (status !== 401 && status !== 403 && !(status === 400 && saysKeyRefused(messageOf(error)))) return undefined;
   const match = PROVIDER_FAILURE.exec(messageOf(error));
   if (match === null || Number(match[1]) !== status) return undefined;
   const entry = chatProviderCatalogEntryForBackend(backend);
@@ -214,6 +214,18 @@ export function keyRefusedSentence(vendor: string, status: number, reason: strin
 }
 
 /**
+ * The vendor's own sentence in its parsed JSON reply: the body's `error.message`, `message`, `error` or `detail`
+ * string, or the first of its `errors`. Google's OpenAI-compatible endpoint wraps the body in an array. Not masked.
+ */
+export function vendorReplyMessage(parsed: unknown): string | undefined {
+  const body: unknown = Array.isArray(parsed) ? parsed[0] : parsed;
+  const inner = own(body, "error"), errors = own(body, "errors");
+  const first: unknown = Array.isArray(errors) ? errors[0] : undefined;
+  return [own(inner, "message"), own(body, "message"), inner, own(body, "detail"), own(first, "message"), own(first, "detail"), first]
+    .find((value): value is string => typeof value === "string" && value.trim() !== "");
+}
+
+/**
  * The vendor's reason in its JSON reply, as the library's key errors show it: the body's `error.message`, `message`,
  * `error` or `detail` string, with anything shaped like a key (a known key prefix, or an unbroken run of 24 or more
  * key characters, as OpenAI's masked echo of the key is) replaced by `[redacted]`, on one line with no closing period,
@@ -223,13 +235,11 @@ export function keyRefusedSentence(vendor: string, status: number, reason: strin
 export function vendorReplyReason(body: string): string | undefined {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(body);
+    parsed = JSON.parse(body); if (Array.isArray(parsed)) [parsed] = parsed; // Google's OpenAI-compatible address answers with a list of one error
   } catch {
     return undefined;
   }
-  const inner = own(parsed, "error");
-  const found = [own(inner, "message"), own(parsed, "message"), inner, own(parsed, "detail")]
-    .find((value): value is string => typeof value === "string" && value.trim() !== "");
+  const found = vendorReplyMessage(parsed);
   if (found === undefined) return undefined;
   // Masked whole for registered values (maskForDisplay, environment-variable-name.ts:306) BEFORE the key-shape rules and
   // the whitespace normalization below, which could otherwise change a registered value's spelling so neither cutReason's
@@ -466,6 +476,7 @@ function own(value: unknown, key: string): unknown {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { displayText, maskForDisplay } from "./display-cut.js";
+import { saysKeyRefused } from "./chat/key-refused-words.js";
 
 /**
  * `text` with a `[redacted]` placeholder extended over the masked echo of a key right after it (`[redacted]****…0000`):
@@ -483,13 +494,33 @@ function refusedModelAddress(error: unknown): string | undefined {
   return failure?.code === "ECONNREFUSED" ? failure.host : undefined;
 }
 
+/** The proxy variables Node uses that name `address`, an address of this computer. */
+function proxyNamesAt(address: string, env: NodeJS.ProcessEnv): string[] {
+  if (!proxyInUse(env)) return [];
+  return setProxyNames(env).filter((name) => {
+    if (!URL.canParse(env[name]!)) return false;
+    const { protocol, hostname, port } = new URL(env[name]!);
+    const at = port || (protocol === "https:" ? "443" : "80");
+    const hosts = hostname === "localhost" ? ["127.0.0.1", "[::1]", hostname] : [hostname];
+    return hosts.some((host) => `${host}:${at}` === address);
+  });
+}
+
 /**
- * Plain words for a model server of this computer that is not running, `undefined` for any other failure: an address
- * elsewhere may be refused by a firewall, and its owner starts it.
+ * Plain words for a proxy or a model server of this computer that is not running, `undefined` for any other failure: an
+ * address elsewhere may be refused by a firewall, and its owner starts it.
  */
-export function localServerNotRunning(error: unknown): { readonly what: string; readonly start: string } | undefined {
+export function localServerNotRunning(error: unknown, env: NodeJS.ProcessEnv = process.env): { readonly what: string; readonly start: string } | undefined {
   const address = refusedModelAddress(error);
   if (address === undefined || !/^(?:127\.|\[::1\]|localhost\b)/u.test(address)) return undefined;
+  const proxies = proxyNamesAt(address, env);
+  if (proxies.length > 0) {
+    const names = joinNames(proxies);
+    return {
+      what: `the proxy at ${address} does not answer (connection refused); ${names} ${proxies.length === 1 ? "names" : "name"} it`,
+      start: `Start the proxy, or correct ${names}`
+    };
+  }
   return {
     what: `nothing is listening at ${address} (connection refused)`,
     start: `Start your model server there (for Ollama: \`ollama serve\`)`

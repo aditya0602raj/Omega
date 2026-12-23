@@ -396,7 +396,7 @@ async function startObservedStudioDev(args: StudioDevArgs, _options: StudioDevSt
     observation.setShutdown(stop); healthy();
     const loadedSince = Date.now();
     worker = await StudioWorkerHost.start({ target, root, reload: args.reload, ...(deployment.workerEnv === undefined ? {} : { env: deployment.workerEnv }),
-      ...(args.inspectPort === undefined ? {} : { inspectPort: args.inspectPort }), ...(args.pythonDebug === undefined ? {} : { pythonDebug: args.pythonDebug }), contentLane: args.contentLane !== "off", observation: observation.options, modelRefusal: servedModelRefusal(process.env) });
+      ...(args.inspectPort === undefined ? {} : { inspectPort: args.inspectPort }), ...(args.pythonDebug === undefined ? {} : { pythonDebug: args.pythonDebug }), contentLane: args.contentLane !== "off", observation: observation.options, modelRefusal: servedModelRefusal(process.env, () => undefined) }); // its host captures stderr
     const host = worker;
     // Independent of print: a PREENTRY reload refusal can precede carrier construction.
     unsubscribe = host.subscribe(({ event }) => {

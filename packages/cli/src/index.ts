@@ -20,6 +20,7 @@
 import "./quiet-sqlite-warning.js";
 import "./startup-progress.js";
 import { endsAsHangup, installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
+import { closedTerminalEndsProcess } from "./closed-terminal.js";
 import { paintStartupProgress } from "./startup-progress.js";
 import { markSession } from "./session-marker.js";
 import { readFileSync, realpathSync } from "node:fs";
@@ -213,7 +214,7 @@ function isMainModule(): boolean {
 }
 
 if (!SKIP_CLI_MAIN && isMainModule()) {
-  cli.runMainUntilExit().catch((error: unknown) => {
+  cli.runMainUntilExit().catch((caught: unknown) => { const error = cli.explainOmegaHomePermission(caught);
     cli.writeStderrUnmasked(`${error instanceof Error ? error.message : String(error)}\n${cli.boundaryRefusalDetailLines(error)}`);
     process.exitCode = 1;
   });
@@ -229,7 +230,7 @@ if (isMainModule()) {
   // the command still finishes and exits with its own code; Node crashed on the unhandled `write EPIPE` instead and
   // exited 1. Later writes to the closed stream report nothing. Any other stream error still throws.
   process.stderr.on("error", (error: NodeJS.ErrnoException) => {
-    if (endsAsHangup(error)) return;
+    if (closedTerminalEndsProcess(process.stderr, error) || endsAsHangup(error)) return;
     if (!isReaderGone(error)) {
       throw error;
     }

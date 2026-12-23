@@ -1626,15 +1626,6 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ],
 [
 "society/roster.ts",
-".slice(0, MAX_ROSTER);",
-"not-display",
-1,
-[
-"BC-213"
-]
-],
-[
-"society/roster.ts",
 "return { base: insight.slice(0, at).trim(), roster: insight.slice(at + marker.length).trim(), verified };",
 "not-display",
 1,
@@ -2184,10 +2175,6 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // census sync: living-memory-hook.ts non-display/bounded cut.
 ["living-memory-hook.ts", "goal: options.task.slice(0, 400),", "not-display", 1, ["BC-334"]],
 // census sync: memory-living-command.ts non-display/bounded cut.
-["memory-living-command.ts", "const headerBlock = cursor.slice(0, headerEnd);", "not-display", 1, ["BC-335"]],
-// census sync: memory-living-command.ts non-display/bounded cut.
-["memory-living-command.ts", "const line = cursor.slice(0, newlineIdx).trim();", "not-display", 1, ["BC-336"]],
-// census sync: memory-living-command.ts non-display/bounded cut.
 ["memory-living-command.ts", "cycleId: `evolve_${proposal.fingerprint.slice(0, 12)}`,", "not-display", 1, ["BC-337"]],
 // census sync: memory-multimodal.ts non-display/bounded cut.
 ["memory-multimodal.ts", "`${idx + 1}. [${h.modality}] ${h.citation} (score=${h.fusedScore.toFixed(4)})\\n   ${h.record.content.replace(/\\s+/g, \" \").slice(0, 180)}`", "not-display", 1, ["BC-338"]],
@@ -2377,8 +2364,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["connect/stored-secret-values.ts", "lastKeyFileNames = { identity, names: readdirSync(dir).filter((name) => /^[a-z0-9][a-z0-9-]*\\.key$/u.test(name)).sort().slice(0, KEY_FILES_MAX) };", "not-display", 1, ["BC-445"]],
 // environment-variable-name.ts:1154: takes off the end mark that the line before put on; the text is whole.
 ["environment-variable-name.ts", "return open.endsWith(COMPLETE_TEXT_END) ? open.slice(0, -COMPLETE_TEXT_END.length) : open;", "not-display", 1, ["BC-446"]],
-// environment-variable-name.ts:1162: bounds a provider's error at 65,536 characters before it is read; the three callers mask it after that with `mayBeCut`, which hides the start of a known value at the mark.
-["environment-variable-name.ts", "return text.length <= ERROR_TEXT_MAX ? text : `${text.slice(0, isHighSurrogate(text.charCodeAt(ERROR_TEXT_MAX - 1)) ? ERROR_TEXT_MAX - 1 : ERROR_TEXT_MAX)}\\u2026`;", "cut-before-mask", 1, ["BC-447"]],
+// environment-variable-name.ts:1162: bounds a provider's error at 65,536 characters before it is read, without the word at the mark; the three callers mask it after that with `mayBeCut`, which hides the start of a known value at the mark.
+["environment-variable-name.ts", "return text.length <= ERROR_TEXT_MAX ? text : `${text.slice(0, wordStart(text, ERROR_TEXT_MAX))}\\u2026`;", "cut-before-mask", 1, ["BC-447"]],
 // environment-variable-name.ts:1221: a piece of a masked answer; the end that can be the start of a known value waits for the next piece.
 ["environment-variable-name.ts", "return text.slice(0, from);", "masked-before-cut", 1, ["BC-448"]],
 // environment-variable-name.ts:1248: a growing answer, masked whole; leaves out the end that can be the start of a known value.

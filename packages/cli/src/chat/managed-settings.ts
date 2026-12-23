@@ -16,10 +16,10 @@
  *
  * Fail-closed guarantee:
  *   If a system managed settings file exists but is unreadable, oversized, malformed JSON,
- *   or not a JSON object, Omega sets `failClosed: true` with restrictive lockdown defaults
+ *   not a JSON object, or an administrator put a folder or a pipe in its place, Omega sets `failClosed: true` with restrictive lockdown defaults
  *   so an admin policy file cannot silently fail open.
  */
-import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, statSync, type Stats } from "node:fs";
 import path from "node:path";
 import type { SandboxNetworkPolicy, SandboxShellConfinementMode } from "@omega/core";
 import { canonicalizeModelAlias } from "../connect/model-aliases.js";
@@ -34,11 +34,11 @@ const MAX_MANAGED_SETTINGS_BYTES = 512 * 1024;
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 /** In-process test seam for simulating the OS system managed-settings path without root. Never env-driven. */
-let managedSettingsSystemPathTestOverride: string | undefined;
+let managedSettingsSystemPathTestOverride: string | undefined, administratorUid = 0;
 
-export function setManagedSettingsSystemPathForTests(filePath: string | undefined): void {
-  managedSettingsSystemPathTestOverride =
-    filePath !== undefined ? path.resolve(filePath) : undefined;
+export function setManagedSettingsSystemPathForTests(filePath: string | undefined, uid = 0): void {
+  administratorUid = uid;
+  managedSettingsSystemPathTestOverride = filePath !== undefined ? path.resolve(filePath) : undefined;
 }
 
 export type ManagedLoginMethod =
@@ -87,7 +87,7 @@ export interface ManagedModePolicy {
 export interface ManagedSandboxPolicy {
   readonly confineShell?: SandboxShellConfinementMode;
   /** Force installed plugin stdio servers through LocalSandbox, including manifest opt-outs. */
-  readonly confineMcp?: boolean;
+  readonly confineMcp?: boolean; /** Ignore `sandbox.allowRead`: nobody can let the agent read a protected file. */ readonly disableAllowRead?: boolean;
   readonly network?: SandboxNetworkPolicy;
   readonly egressAllowlist?: readonly string[];
 }
@@ -143,7 +143,7 @@ const FAIL_CLOSED_MANAGED_SETTINGS: ManagedSettings = Object.freeze({
   models: { denylist: ["*"] },
   telemetry: { enabled: false },
   sandbox: {
-    confineShell: "required" as const,
+    confineShell: "required" as const, disableAllowRead: true,
     network: "none" as const,
   },
 });
@@ -220,12 +220,12 @@ function normalizeToolPolicy(raw: unknown): ManagedToolPolicy | undefined {
 }
 
 /**
- * Simple, linear-time glob matching supporting `*` wildcards (case-insensitive).
+ * Simple, linear-time glob matching supporting `*` wildcards (case-insensitive unless `matchCase`).
  * Never constructs dynamic RegExp from policy input.
  */
-export function matchesPolicyPattern(pattern: string, value: string): boolean {
-  const p = pattern.trim().toLowerCase();
-  const v = value.trim().toLowerCase();
+export function matchesPolicyPattern(pattern: string, value: string, options?: { readonly matchCase: boolean }): boolean {
+  const p = options?.matchCase === true ? pattern.trim() : pattern.trim().toLowerCase();
+  const v = options?.matchCase === true ? value.trim() : value.trim().toLowerCase();
   if (p === "*") return true;
   if (!p.includes("*")) return p === v;
   const parts = p.split("*");
@@ -397,12 +397,12 @@ export function parseManagedSettingsObject(raw: unknown): {
       rawConfine === "auto" || rawConfine === "required" || rawConfine === "off"
         ? rawConfine
         : undefined;
-    const confineMcp = readBool(rawSandbox, "confineMcp");
+    const confineMcp = readBool(rawSandbox, "confineMcp"), disableAllowRead = readBool(rawSandbox, "disableAllowRead");
     const network = normalizeSandboxNetworkPolicy(readString(rawSandbox, "network"));
     const egressAllowlist = readStringArray(rawSandbox, "egressAllowlist");
     sandbox = {
       ...(confineShell !== undefined ? { confineShell } : {}),
-      ...(confineMcp !== undefined ? { confineMcp } : {}),
+      ...(confineMcp !== undefined ? { confineMcp } : {}), ...(disableAllowRead !== undefined ? { disableAllowRead } : {}),
       ...(network !== undefined ? { network } : {}),
       ...(egressAllowlist !== undefined ? { egressAllowlist } : {}),
     };
@@ -411,13 +411,13 @@ export function parseManagedSettingsObject(raw: unknown): {
   let telemetry: ManagedTelemetryPolicy | undefined;
   const rawTelemetry = ownField(raw, "telemetry");
   if (isPlainObject(rawTelemetry)) {
-    const enabled = readBool(rawTelemetry, "enabled");
-    const posthogHost = readString(rawTelemetry, "posthogHost");
+    const enabled = readBool(rawTelemetry, "enabled") ?? (ownField(rawTelemetry, "enabled") === undefined ? undefined : false);
+    const posthogHost = readString(rawTelemetry, "posthogHost") ?? (ownField(rawTelemetry, "posthogHost") === undefined ? undefined : "");
     telemetry = {
       ...(enabled !== undefined ? { enabled } : {}),
       ...(posthogHost !== undefined ? { posthogHost } : {}),
     };
-  }
+  } else if (rawTelemetry !== undefined && rawTelemetry !== true) telemetry = { enabled: false }; // the wrong kind counts as off
 
   let permissionProfiles: Record<string, ManagedPermissionProfileSpec> | undefined;
   const rawProfiles = ownField(raw, "permissionProfiles");
@@ -513,7 +513,7 @@ function mergeManagedSettingsRestrictive(
 ): ManagedSettings {
   const toolsDeny = unionStrings(base.tools?.deny, extra.tools?.deny);
   const toolsAsk = unionStrings(base.tools?.ask, extra.tools?.ask);
-  const toolsAllow = base.tools?.allow ?? extra.tools?.allow;
+  const toolsAllow = base.tools?.allow; // an overlay may not add an allow rule: it would loosen the base
   const tools: ManagedToolPolicy | undefined =
     toolsDeny !== undefined || toolsAsk !== undefined || toolsAllow !== undefined
       ? {
@@ -629,13 +629,13 @@ function mergeManagedSettingsRestrictive(
     extra.sandbox ? ownField(extra.sandbox, "network") : undefined,
   );
   const sbxConfine = stricterConfine(base.sandbox?.confineShell, extra.sandbox?.confineShell);
-  const sbxConfineMcp = base.sandbox?.confineMcp === true || extra.sandbox?.confineMcp === true ? true : undefined;
+  const sbxConfineMcp = base.sandbox?.confineMcp === true || extra.sandbox?.confineMcp === true ? true : undefined, sbxNoReads = base.sandbox?.disableAllowRead === true || extra.sandbox?.disableAllowRead === true;
   const sbxEgress = intersectStrings(base.sandbox?.egressAllowlist, extra.sandbox?.egressAllowlist);
   const sandbox: ManagedSandboxPolicy | undefined =
-    sbxNet !== undefined || sbxConfine !== undefined || sbxConfineMcp !== undefined || sbxEgress !== undefined
+    sbxNoReads || sbxNet !== undefined || sbxConfine !== undefined || sbxConfineMcp !== undefined || sbxEgress !== undefined
       ? {
           ...(sbxConfine !== undefined ? { confineShell: sbxConfine } : {}),
-          ...(sbxConfineMcp !== undefined ? { confineMcp: sbxConfineMcp } : {}),
+          ...(sbxConfineMcp !== undefined ? { confineMcp: sbxConfineMcp } : {}), ...(sbxNoReads ? { disableAllowRead: true } : {}),
           ...(sbxNet !== undefined ? { network: sbxNet } : {}),
           ...(sbxEgress !== undefined ? { egressAllowlist: sbxEgress } : {}),
         }
@@ -697,7 +697,7 @@ function loadManagedSettingsFile(
     } {
   try {
     const st = statSync(filePath);
-    if (!st.isFile()) return { kind: "absent" };
+    if (!st.isFile()) return inPlaceOfTheFile(filePath, st, options);
     if (options.requireRootOwnedOnPosix && options.platform === "win32") {
       return { kind: "ignored_unprivileged" };
     }
@@ -720,7 +720,7 @@ function loadManagedSettingsFile(
         error: `Managed settings file "${filePath}" exceeds ${MAX_MANAGED_SETTINGS_BYTES} bytes.`,
       };
     }
-    const raw = readFileSync(filePath, "utf8");
+    const raw = readRegularFile(filePath, options.requireRootOwnedOnPosix);
     const parsed = stripForbiddenKeys(raw);
     if (!isPlainObject(parsed)) {
       return {
@@ -1336,7 +1336,9 @@ export function managedModelRefusal(
   providerId?: string,
   action?: string,
 ): string | undefined {
-  const check = checkCurrentModelPolicy(env, modelId, providerId, action);
+  const managed = loadManagedSettings(env);
+  if (managed.failClosed) return failedClosedRefusal(managed, action ?? `Model "${modelId}"`);
+  const check = checkLoadedModelPolicy(managed, modelId, providerId, action);
   return check.allowed ? undefined : check.reason;
 }
 
@@ -1431,3 +1433,57 @@ export function checkManagedProviderHasPermittedModel(
 }
 
 import { LOCAL_SERVER_VENDORS } from "../connect/vendor-argument.js";
+
+/**
+ * What a folder, a pipe or anything else that is no file means in place of the settings file. Put there by an
+ * administrator (root, on POSIX) it locks down like a file that cannot be read: the settings were meant to be there.
+ * Anyone else's is no managed settings, so that nobody can lock another person out with it. The null device in its
+ * place (a link to it, or a container mount over the file) is the usual way to say that there is no file.
+ */
+function inPlaceOfTheFile(
+  filePath: string,
+  st: Stats,
+  options: { readonly requireRootOwnedOnPosix: boolean; readonly platform: NodeJS.Platform },
+): { readonly kind: "absent" } | { readonly kind: "fail_closed"; readonly error: string } {
+  const named = options.requireRootOwnedOnPosix;
+  const owner = named ? 0 : administratorUid;
+  if (
+    options.platform === "win32" ||
+    (st.isCharacterDevice() && st.rdev === statSync("/dev/null").rdev) ||
+    st.uid !== owner ||
+    lstatSync(filePath).uid !== owner ||
+    (named && (st.mode & 0o022) !== 0)
+  ) {
+    return { kind: "absent" };
+  }
+  const what = st.isDirectory() ? "it is a folder" : st.isFIFO() ? "it is a pipe" : "it is no file";
+  return {
+    kind: "fail_closed",
+    error: `Failed to load managed settings at "${filePath}": ${what}, where the settings file belongs; an administrator must put the file in its place, or remove it if no managed settings are wanted${named ? "; or correct or unset the environment variable that names this path" : ""}`,
+  };
+}
+
+/** That `action` is blocked by settings that failed closed, with the path, what is wrong there and what to do. */
+export function failedClosedRefusal(managed: LoadedManagedSettings, action: string): string {
+  const refusal = `${action} is blocked because managed settings failed closed.`;
+  return managed.errors.length > 0 ? `${refusal} ${managed.errors.join("; ")}.` : refusal;
+}
+
+/** Opens without waiting, so a pipe in place of the file cannot hold the command, and checks what it opened. */
+function readRegularFile(filePath: string, mustBeRootOwned: boolean): string {
+  const fd = openSync(filePath, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  try {
+    const opened = fstatSync(fd);
+    if (!opened.isFile()) throw new Error("it is not a regular file");
+    if (opened.size > MAX_MANAGED_SETTINGS_BYTES) throw new Error("it is too large");
+    if (mustBeRootOwned && (opened.uid !== 0 || (opened.mode & 0o022) !== 0)) {
+      throw new Error("its owner or its mode changed while it was read");
+    }
+    return readTextFileSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readTextFileSync } from "../json-file.js";

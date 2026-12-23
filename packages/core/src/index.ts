@@ -45,7 +45,7 @@ export * from "@omega/memory/conformance";
 export * from "@omega/memory/backends";
 export * from "@omega/memory/living";
 export * from "@omega/memory/dreaming";
-export * from "./spend-budget.js"; export { mayRefuseOutputCap } from "./model-chain-output-cap.js";
+export * from "./spend-budget.js"; export { mayRefuseOutputCap, takesNoOutputCap } from "./model-chain-output-cap.js";
 export * from "./model-output-reserve.js";
 export * from "./model-provider-declaration.js";
 export * from "./model-finish-reason.js";
@@ -129,7 +129,7 @@ export * from "./collective-knowledge.js";
 export * from "./learning-dataset.js";
 export * from "./benchmark-learning-bridge.js";
 export * from "./tool-dispatch.js";
-export * from "./tool-contract.js";
+export * from "./tool-contract.js"; export { checkedInputSchema } from "./registered-tool-name.js";
 export * from "./web-research.js";
 export { assertPublicHttpUrl, redirectTargetOf, PUBLIC_URL_MAX_REDIRECTS } from "./public-url-guard.js";
 export * from "./research-grounding.js";
@@ -415,6 +415,7 @@ export * from "./durable-task.js";
 export * from "./agent-communication.js";
 export * from "./agent-mailbox.js";
 export * from "./agent-mailbox-guards.js";
+export * from "./agent-mailbox-postgres.js";
 export * from "./agent-orchestration.js";
 export * from "./society-ledger.js";
 export * from "./acceptance-verifier.js";
@@ -640,6 +641,8 @@ export * from "./society-answer-qualification.js";
 export * from "./society-receipt-carry.js";
 export * from "./society-child-handoff.js";
 export * from "./society-runtime.js";
+export * from "./swarm-dispatch-executor.js";
+export * from "./swarm-control-client.js";
 export * from "./named-team.js";
 export type {
   SocietyDebateAnswer,
@@ -1345,7 +1348,7 @@ export { runOutputFiles, runOutputFileListing, runOutputFileBytes, type RunOutpu
 // A provider of your own records the no-send evidence Core's HTTP providers record by wrapping its `fetch` (model-no-send.ts).
 export { trackModelFetch } from "./model-no-send.js";
 // Background shell jobs: `shell` with `background`, `shell_output` and `shell_kill`, one job table per run (shell-background-jobs.ts).
-export { RUN_BLOCKING_SHELL_JOBS, RUN_SHELL_JOBS, SANDBOX_BACKGROUND_RUN, SHELL_JOB_SANDBOX_CAPTURE_BYTES, ShellJobError, backgroundRunnerFor, createRunShellJobs, createShellJobTools, shellCommandName, type RunShellJobs, type RunShellJobsOptions, type ShellJobErrorCode, type ShellJobPoll, type ShellJobReapReport, type ShellJobState, type ShellJobSummary, type ShellJobToolOptions } from "./shell-background-jobs.js";
+export { RUN_BLOCKING_SHELL_JOBS, RUN_SHELL_JOBS, SANDBOX_BACKGROUND_RUN, SHELL_JOB_SANDBOX_CAPTURE_BYTES, ShellJobError, backgroundRunnerFor, createRunShellJobs, createShellJobTools, shellCommandName, type RunShellJobs, type RunShellJobsOptions, type SessionShellJobs, type ShellJobErrorCode, type ShellJobPoll, type ShellJobReapReport, type ShellJobState, type ShellJobSummary, type ShellJobToolOptions, type ShellJobView } from "./shell-background-jobs.js";
 export { currentModelStreamForward, forwardedModelStreamNamespace, withModelStreamForward, type ModelStreamForward, type ModelStreamForwardSource } from "./model-stream-forward.js";
 // Members' own copies of a work directory: snapshot, copy, merge and remove, for a host that stages a team's work
 // outside the user's tree and applies it after approval (the CLI's opt-in member copies).

@@ -290,7 +290,7 @@ file: buy milk
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6667-6697`); `NoopSandbox` (`packages/core/src/sandbox.ts:641-673`); the `mode` values (`packages/core/src/types.ts:1356-1363`); the `agent()` default (`packages/core/src/framework.ts:7668`).
+`createSandbox` (`packages/core/src/sandbox.ts:6671-6701`); `NoopSandbox` (`packages/core/src/sandbox.ts:641-673`); the `mode` values (`packages/core/src/types.ts:1356-1363`); the `agent()` default (`packages/core/src/framework.ts:7668`).
 
 </details>
 
@@ -335,7 +335,7 @@ protected paths, denylist: text-guard-only
 warnings:                 4
 ```
 
-The report carries `writableRoots`, the kernel rules when they apply, a `reason` when the shell is not confined, and a one-line `summary`.
+The report carries `writableRoots`, the kernel rules when they apply, a `reason` when the shell is not confined, and a one-line `summary`. `shell.policyLayers` says what stops a program that a command starts, whose doings the command line does not show: the kernel, or only the text guard, for reads of `.ssh`, writes to the protected paths, reads of the home directory's credential stores, and denied programs. macOS (Seatbelt) has a rule for all four; whether a protected path that is a link can be replaced there is not measured. A Linux mount namespace holds the writes, for a path that is there when the command starts, and the credential stores; a protected path that is a link can still be replaced, which is found after the command. Landlock alone holds none of the four, and a program left running can change a protected path after the command without a report. The policy means its paths from the workspace root: `.env` is not `pkg/.env`.
 
 <details><summary>Source</summary>
 
@@ -537,7 +537,7 @@ The container runtime must share `root` with its VM, or the first command throws
 
 <details><summary>Source</summary>
 
-The container flags (`packages/core/src/sandbox.ts:2399-2447`); the network and environment projection (`packages/core/src/sandbox.ts:7115-7144`); the command checks in `run` (`packages/core/src/sandbox.ts:2345-2365`), with the shell-line guard for the denylist (`packages/core/src/sandbox.ts:6755-6866`); the file operations (`packages/core/src/sandbox.ts:2780-2803`, `packages/core/src/sandbox.ts:3040-3055`).
+The container flags (`packages/core/src/sandbox.ts:2399-2447`); the network and environment projection (`packages/core/src/sandbox.ts:7123-7152`); the command checks in `run` (`packages/core/src/sandbox.ts:2345-2365`), with the shell-line guard for the denylist (`packages/core/src/sandbox.ts:6759-6874`); the file operations (`packages/core/src/sandbox.ts:2780-2803`, `packages/core/src/sandbox.ts:3040-3055`).
 
 </details>
 
@@ -708,7 +708,7 @@ A refusal is thrown inside the tool body, so the call returns `ok: false` with t
 
 <details><summary>Source</summary>
 
-The messages are thrown in `packages/core/src/sandbox.ts:1818-1859`, `packages/core/src/sandbox.ts:1875-1903`, `packages/core/src/sandbox.ts:1930-1944`, `packages/core/src/sandbox.ts:7224-7292`, `packages/core/src/sandbox.ts:6848-6862` and `packages/core/src/sandbox-shell-confinement.ts:823-830`. A `git` subcommand that writes a protected `.git` is refused at `packages/core/src/shell-line-git.ts:61-72`, by the list in `packages/core/src/shell-line-git-writes.ts:82-116`; the repository it targets is decided in `packages/core/src/shell-line-git-writes.ts:118-192`.
+The messages are thrown in `packages/core/src/sandbox.ts:1818-1859`, `packages/core/src/sandbox.ts:1875-1903`, `packages/core/src/sandbox.ts:1930-1944`, `packages/core/src/sandbox.ts:7232-7300`, `packages/core/src/sandbox.ts:6856-6870` and `packages/core/src/sandbox-shell-confinement.ts:823-830`. A `git` subcommand that writes a protected `.git` is refused at `packages/core/src/shell-line-git.ts:61-72`, by the list in `packages/core/src/shell-line-git-writes.ts:82-116`; the repository it targets is decided in `packages/core/src/shell-line-git-writes.ts:118-192`.
 
 </details>
 

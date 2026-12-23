@@ -851,12 +851,7 @@ export const ROWS: readonly Row[] = [
 ["cli","memory-dream-command.ts","if (arg?.startsWith(`${flag}=`)) return arg.slice(flag.length + 1);","not-display",1,"memory-dream-command.ts:32 census sync (bounded/non-display slice)"],
 ["cli","memory-dream-command.ts","const rest = args.slice(1);","not-display",1,"memory-dream-command.ts:125 census sync (bounded/non-display slice)"],
 ["cli","memory-living-command.ts","if (arg.startsWith(`${flag}=`)) return arg.slice(flag.length + 1);","not-display",1,"memory-living-command.ts:97 census sync (bounded/non-display slice)"],
-["cli","memory-living-command.ts","cursor = cursor.slice(headerEnd + 4);","not-display",1,"memory-living-command.ts:240 census sync (bounded/non-display slice)"],
-["cli","memory-living-command.ts","if (Buffer.byteLength(cursor.slice(bodyStart), \"utf8\") < contentLength) break;","not-display",1,"memory-living-command.ts:245 census sync (bounded/non-display slice)"],
-["cli","memory-living-command.ts","const bodyBuf = Buffer.from(cursor.slice(bodyStart), \"utf8\");","not-display",1,"memory-living-command.ts:246 census sync (bounded/non-display slice)"],
-["cli","memory-living-command.ts","messages.push(bodyBuf.subarray(0, contentLength).toString(\"utf8\"));","not-display",1,"memory-living-command.ts:247 census sync (bounded/non-display slice)"],
-["cli","memory-living-command.ts","cursor = bodyBuf.subarray(contentLength).toString(\"utf8\");","not-display",1,"memory-living-command.ts:248 census sync (bounded/non-display slice)"],
-["cli","memory-living-command.ts","cursor = cursor.slice(newlineIdx + 1);","not-display",1,"memory-living-command.ts:253 census sync (bounded/non-display slice)"],
+["cli","memory-living-command.ts","return { frames, remainder: buffer.subarray(at) };","not-display",1,"memory-living-command.ts:259 census sync (bounded/non-display slice)"],
 ["cli","memory-multimodal.ts","if (arg?.startsWith(`${flag}=`)) return arg.slice(flag.length + 1);","not-display",1,"memory-multimodal.ts:57 census sync (bounded/non-display slice)"],
 ["cli","memory-multimodal.ts","const rest = args.slice(1);","not-display",1,"memory-multimodal.ts:198 census sync (bounded/non-display slice)"],
 ["cli","migrate/apply.ts","const after = existing.slice(endIdx + MIGRATED_BLOCK_END.length).trimStart();","not-display",1,"migrate/apply.ts:175 census sync (bounded/non-display slice)"],
@@ -1312,9 +1307,9 @@ export const OPEN_ALL: readonly OpenSite[] = [...OPEN_SITES, ...OPEN_BULK];
  * its cut), each new line a ROW, and five sidecar lines found twice in their file (mcp.ts's four SSE parser lines,
  * thread-memory.ts's torn-tail truncate) move to ROWS with count 2.
  */
-const OPEN_SITES_COUNT = 2652;
+const OPEN_SITES_COUNT = 2651;
 /** sha256 of openSitesCanonical(OPEN_ALL). */
-const OPEN_SITES_SHA256 = "aa614c888d9a28980c4dda562cbc59517ab3c53f367489c8329e1c56bb2d7fb8";
+const OPEN_SITES_SHA256 = "5300c099b65c3dfaea7be25105e4cbee8a4b6a54b51b1ec6adcfc611f0cef60d";
 
 describe("the display-cut census rule (cli + core)", () => {
   const roots = { cli: SRC_DIR, core: CORE_SRC } as const;
@@ -1406,8 +1401,9 @@ describe("the display-cut census rule (cli + core)", () => {
   it("control (scanner): the sites fi-security C2/F3 named are found at head", () => {
     // The named sites in files no other r4 lane edits; deploy-remote.ts:243 and token-endpoint-error-body.ts:53
     // and :385 are OPEN_SITES entries, so the first test covers them until those lanes move them to ROWS.
+    // The cut in society/run-society.ts is gone (textStart keeps whole characters); auth-command.ts stands for the cli.
     const named: readonly (readonly [Pkg, string, string])[] = [
-      ["cli", "society/run-society.ts", "successCriteria: task.successCriteria !== undefined ? [...task.successCriteria] : [task.text.slice(0, 80)],"],
+      ["cli", "auth-command.ts", "return arg.slice(flag.length + 1);"],
       ["core", "a2a-client.ts", "return (await readBoundedA2aText(response, this.maxBytes(), label)).slice(0, 2000);"],
       ["core", "command-output-view.ts", "head: text.slice(0, headEnd),"],
       ["core", "command-output-view.ts", "tail: text.slice(tailStart),"],

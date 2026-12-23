@@ -769,7 +769,7 @@ export function formatMcpInventory(input: ChatMcpInventoryInput): string {
   if (inventory.servers.length === 0) {
     const workflow = inventory.workflow !== undefined ? `  workflow: ${formatWorkflowCockpitSummary(inventory.workflow)}\n` : "";
     // REVIEW-20 — dual-surface truth: only the interactive TUI can bridge live; line mode loads at start.
-    return "\n  No MCP servers configured. Add one:\n    omega mcp add <name> <command> [args…] [--trusted]\n    e.g. omega mcp add filesystem npx -y @modelcontextprotocol/server-filesystem /tmp\n" + workflow + "  Its tools load at the next start; in the interactive TUI, /mcp reconnect <name> bridges them live — no restart.\n\n";
+    return "\n  No MCP servers configured. Add one:\n    omega mcp add <name> <command> [args…] [--trusted]\n    e.g. omega mcp add filesystem npx -y @modelcontextprotocol/server-filesystem " + (process.platform === "win32" ? "." : "/tmp") + "\n" + workflow + "  Its tools load at the next start; in the interactive TUI, /mcp reconnect <name> bridges them live — no restart.\n\n";
   }
   const s = chatStyle(input.color === true);
   const width = Math.min(input.width ?? 60, 60);
@@ -2534,8 +2534,8 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     `    Shell: ${confinement.shell.writeConfinement === "enforced" && confinement.shell.kernelRules !== undefined
       ? `writes confined by ${confinement.shell.mechanism}; kernel-enforced (${describeKernelRules(confinement.shell.kernelRules, input.workspaceRoot)}); other reads NOT confined`
       : confinement.shell.writeConfinement === "enforced"
-        ? `writes confined by ${confinement.shell.mechanism}; other reads NOT confined`
-        : "NOT confined — a command can read AND write outside the workspace; protected paths are checked by the text guard only"}${confinement.shell.unixSockets === "open" ? "; the host's Unix sockets are open to a command" : ""} · /sandbox for the rules`,
+        ? `writes confined by ${confinement.shell.mechanism}; ${protectedPathWords(confinement)}; reads NOT confined`
+        : "NOT confined — a command can read AND write outside the workspace; "}${confinement.shell.writeConfinement === "enforced" ? "" : protectedPathWords(confinement)}${confinement.shell.unixSockets === "open" ? "; the host's Unix sockets are open to a command" : ""} · /sandbox for the rules`,
     ...(networkNone.enforceable ? [] : [`    Network "none": ${networkNone.summary.replace(/^network "none": /u, "")}`]),
     `    Allowed without asking this session: ${sessionAllows}`,
     ...egressLine,
@@ -4491,3 +4491,10 @@ export function formatModelRegistryConfigLines(view: ChatModelRegistryConfigView
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import type { ChatModelRegistryConfigView } from "./model-registry-config.js";
 import { formatTokenCount } from "../connect/model-registry-overlay.js";
+
+/** Which layer holds the protected paths, in the words of `/permissions`, where the kernel does not hold them all. */
+function protectedPathWords(confinement: SandboxConfinementReport): string {
+  return confinement.shell.policyLayers.protectedWrites === "kernel-if-present"
+    ? "no program can write to a protected path that is there, unless it is a link; reads of protected paths are checked by the text guard only"
+    : "protected paths are checked by the text guard only";
+}

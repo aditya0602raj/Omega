@@ -18,7 +18,7 @@ import {
   decorateTurnError,
   formatTlsSetupCard,
   isNetworkError,
-  isTlsCertificateVerificationError,
+  isTlsCertificateVerificationError, withoutQuotedText,
   providerTurnDiagnostic,
   providerUsageStatusFromError,
 } from "../auth-error-hint.js";
@@ -29,6 +29,7 @@ import { loadSkillTrustRefusal } from "../load-skill-trust-refusal.js";
 import { toolAllowlistRefusal } from "../tool-allowlist-refusal.js";
 import { safeTuiDetailText, safeTuiErrorDetail } from "./error-safety.js";
 import { isGatewayInsufficientCreditsError } from "../gateway-billed-cost.js";
+import { type ChatHardBudgetExceededError, findChatHardBudgetExceededError, formatBudgetUsd } from "../hard-budget.js";
 
 export const UNKNOWN_MODEL_TURN_HEADLINE = "Message failed: that model isn't available.";
 export const SANDBOX_TURN_HEADLINE = "Message failed: the sandbox blocked this action.";
@@ -79,12 +80,43 @@ function isContextLengthError(error: unknown, message: string): boolean {
     : /context_length_exceeded|maximum context length|prompt is too long|exceeds the context window|context window exceeded|model_context_window_exceeded/iu.test(message);
 }
 
+/** The first line of the card when `--max-budget-usd` stops a message. */
+export const SPEND_CAP_TURN_HEADLINES = Object.freeze({
+  "used-up": "Message stopped: this chat has reached its spend cap.",
+  "route-unpriced": "Message stopped: the spend cap cannot price this model.",
+  "cost-unknown": "Message stopped: the spend cap cannot count what this model costs.",
+} as const);
+
+/** What `--max-budget-usd` stopped, and how to go on. The cap lasts as long as this chat is open. */
+function spendCapCopy(cap: ChatHardBudgetExceededError): string {
+  const limit = formatBudgetUsd(cap.budgetUsd);
+  const spent = formatBudgetUsd(cap.spentUsd);
+  const reopen = "close this chat and start it again as you did before, with --continue";
+  const [why, next] = {
+    "used-up": [
+      `Spent ${spent} of the ${limit} set with --max-budget-usd. No more model calls are made in this chat.`,
+      `To go on: ${reopen} and a new --max-budget-usd <amount>. The new cap counts from zero.`,
+    ],
+    "route-unpriced": [
+      `The ${limit} cap set with --max-budget-usd needs a model with a known price. The call was not made.`,
+      `To go on: choose another model with /model, or ${reopen} and without --max-budget-usd.`,
+    ],
+    "cost-unknown": [
+      `The provider's last answer came without a cost that counts toward the ${limit} cap, so no more model calls are made in this chat.`,
+      `To go on: ${reopen} and without --max-budget-usd, or with a model that reports its usage.`,
+    ],
+  }[cap.stop];
+  return [SPEND_CAP_TURN_HEADLINES[cap.stop], why, next, `[${TUI_TURN_CODE}]`].join("\n");
+}
+
 /**
  * Classified turn-failure copy: stable code, plain-words cause, one next step,
  * redacted details. Unclassified failures keep the line-mode decorator (auth,
  * quota, rate-limit, network) plus the TUI code.
  */
 export function formatTuiTurnError(error: unknown): string {
+  const cap = findChatHardBudgetExceededError(error);
+  if (cap !== undefined) return spendCapCopy(cap);
   if (isGatewayInsufficientCreditsError(error)) {
     return [
       `Insufficient Future AGI Gateway credits (balance: $${error.balanceUsd.toFixed(4)}, required: $${error.requiredUsd.toFixed(4)}).`,
@@ -93,7 +125,7 @@ export function formatTuiTurnError(error: unknown): string {
     ].join("\n");
   }
   const cause = causeText(error);
-  const diagnostic = providerTurnDiagnostic(error);
+  const diagnostic = providerTurnDiagnostic(error, `${withoutQuotedText(cause)} ${providerReason(error)}`);
   const addDiagnostic = (text: string): string => {
     if (diagnostic === undefined) return text;
     const detailsMarker = "\nDetails withheld.";
@@ -151,7 +183,7 @@ export function formatTuiTurnError(error: unknown): string {
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
-  return `${addDiagnostic(decorateTurnError(cause, providerUsageStatusFromError(error)))}\n[${TUI_TURN_CODE}]`;
+  return `${addDiagnostic(decorateTurnError(`${withoutQuotedText(cause)} ${providerReason(error)}`, providerUsageStatusFromError(error), cause))}\n[${TUI_TURN_CODE}]`; // the reason can stand late in a long reply
 }
 
 const TUI_CRASH_CODE = "TUI-CRASH-001";
@@ -527,3 +559,28 @@ export function formatTuiToolRanThenRefused(toolName: string, error: string): st
     `${putBack ? "That path was put back. Everything else the command changed stays." : "What the command changed stays."} Check its changes before you go on. Type /sandbox to see what this session may read, write and run.`
   ].join("\n");
 }
+
+/**
+ * What a provider's reply says about the failure, from anywhere in it: its codes, the names of the quotas Google counts,
+ * and its own sentence. Nothing else, because the rest can be the model's or the person's own words. Only for choosing
+ * the copy; it is not masked.
+ */
+function providerReason(error: unknown): string {
+  const body = regExpExec(/\d{3}\s*(\{.*\}|\[.*\])/su, error instanceof Error ? error.message : String(error))?.[1];
+  if (body === undefined) return "";
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return "";
+  }
+  const outer: unknown = Array.isArray(parsed) ? parsed[0] : parsed;
+  const field = (value: unknown, key: string): unknown => (value === null || value === undefined ? undefined : ownField(value, key));
+  const codes = [outer, field(outer, "error")].flatMap((part) => ["code", "type", "status"].map((key) => field(part, key)));
+  const quotas = regExpMatchAll(body, /"quotaId"\s*:\s*"([^"]*)"/gu).map((match) => match[1]);
+  return withoutQuotedText([...codes, ...quotas, vendorReplyMessage(parsed)].filter((part) => typeof part === "string" || typeof part === "number").join(" "));
+}
+
+// Last, so the documented line numbers above stay right.
+import { vendorReplyMessage } from "../../model-network-error.js";
+import { ownField, regExpExec, regExpMatchAll } from "../../own-fields.js";

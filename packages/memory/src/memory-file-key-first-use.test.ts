@@ -10,6 +10,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -22,6 +23,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const at = vi.hoisted(() => ({
   link: undefined as (() => void) | undefined,
   sealedLook: undefined as (() => void) | undefined,
+  /** Before a key is renamed into place. */
+  rename: undefined as (() => Promise<void>) | undefined,
+  /** The code with which the disk refuses a hard link (Android answers EACCES); none when it makes them. */
+  noHardLinks: undefined as string | undefined,
+  /** Every file can be read by all users, whatever it is created with. */
+  modeOfMount: false,
 }));
 function once(step: "link" | "sealedLook"): void {
   const other = at[step];
@@ -32,7 +39,20 @@ vi.mock("node:fs/promises", async (original) => {
   const real = await original<typeof import("node:fs/promises")>();
   return {
     ...real,
+    rename: async (from: string, to: string) => {
+      const other = String(to).endsWith(".key") ? at.rename : undefined;
+      if (other !== undefined) at.rename = undefined;
+      await other?.();
+      await real.rename(from, to);
+    },
+    lstat: async (name: string) => {
+      const stats = await real.lstat(name);
+      if (at.modeOfMount) stats.mode |= 0o055;
+      return stats;
+    },
     link: async (from: string, to: string) => {
+      if (at.noHardLinks !== undefined)
+        throw Object.assign(new Error(at.noHardLinks), { code: at.noHardLinks });
       await real.link(from, to);
       once("link");
     },
@@ -63,7 +83,9 @@ beforeEach(() => {
   vi.stubEnv("OMEGA_MEMORY_FILE_KEY", "");
 });
 afterEach(() => {
-  at.link = at.sealedLook = undefined;
+  at.link = at.sealedLook = at.rename = undefined;
+  at.noHardLinks = undefined;
+  at.modeOfMount = false;
   vi.unstubAllEnvs();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -138,32 +160,40 @@ describe("one store object", () => {
 });
 
 describe("two processes", () => {
-  it("uses the key of one that made key and file between this one's look for the key and its look at the file", {
-    timeout: 90_000,
-  }, async () => {
-    at.sealedLook = () => anotherProcessSaves("theirs");
-    const mine = await new MemoryFileCipher(file).seal("mine");
-    expect(at.sealedLook).toBeUndefined();
-    expect(sealedMemoryFileKeyId(mine)).toBe(sealedMemoryFileKeyId(readFileSync(file, "utf8")));
-    await new FileMemoryStore(file).put(note("mine"));
-    expect(await contents()).toEqual(["mine", "theirs"]);
-  });
-  it("lets the other one save while this one is putting the key in place", {
-    timeout: 90_000,
-  }, async () => {
-    let theirs = "";
-    at.link = () => {
-      const before = readFileSync(key, "utf8");
-      anotherProcessSaves("theirs");
-      theirs = readFileSync(key, "utf8");
-      expect(theirs).toBe(before);
-    };
-    const mine = await new MemoryFileCipher(file).seal("mine"); // no store here: it holds the file's lock, and the other process waits for that
-    expect(theirs).not.toBe("");
-    expect(readFileSync(key, "utf8")).toBe(theirs);
-    expect(sealedMemoryFileKeyId(mine)).toBe(sealedMemoryFileKeyId(readFileSync(file, "utf8")));
-    expect(await contents()).toEqual(["theirs"]);
-  });
+  it(
+    "uses the key of one that made key and file between this one's look for the key and its look at the file",
+    {
+      timeout: 90_000,
+    },
+    async () => {
+      at.sealedLook = () => anotherProcessSaves("theirs");
+      const mine = await new MemoryFileCipher(file).seal("mine");
+      expect(at.sealedLook).toBeUndefined();
+      expect(sealedMemoryFileKeyId(mine)).toBe(sealedMemoryFileKeyId(readFileSync(file, "utf8")));
+      await new FileMemoryStore(file).put(note("mine"));
+      expect(await contents()).toEqual(["mine", "theirs"]);
+    },
+  );
+  it(
+    "lets the other one save while this one is putting the key in place",
+    {
+      timeout: 90_000,
+    },
+    async () => {
+      let theirs = "";
+      at.link = () => {
+        const before = readFileSync(key, "utf8");
+        anotherProcessSaves("theirs");
+        theirs = readFileSync(key, "utf8");
+        expect(theirs).toBe(before);
+      };
+      const mine = await new MemoryFileCipher(file).seal("mine"); // no store here: it holds the file's lock, and the other process waits for that
+      expect(theirs).not.toBe("");
+      expect(readFileSync(key, "utf8")).toBe(theirs);
+      expect(sealedMemoryFileKeyId(mine)).toBe(sealedMemoryFileKeyId(readFileSync(file, "utf8")));
+      expect(await contents()).toEqual(["theirs"]);
+    },
+  );
 });
 
 describe("a key file with a second name", () => {
@@ -225,4 +255,49 @@ describe("a configured key file", () => {
       reason: "target_is_hardlinked",
     });
   });
+});
+describe.each(["EPERM", "EACCES"])("on a disk without hard links (%s)", (code) => {
+  const shared = (name: string) =>
+    new FileMemoryStore(join(dir, name), { encryption: { keyFile: key } });
+  beforeEach(() => {
+    at.noHardLinks = code;
+  });
+  it("two memories with one key file, made at the same moment, get one key", async () => {
+    let theirs: Promise<unknown> | undefined;
+    at.rename = async () => {
+      // The other one looks for a key, finds none and makes its own, if nothing stops it.
+      theirs = shared("b.json").put(note("b"));
+      await Promise.race([theirs, new Promise((resolve) => setTimeout(resolve, 700))]);
+    };
+    await shared("a.json").put(note("a"));
+    await theirs;
+    expect(theirs).toBeDefined();
+    for (const name of ["a", "b"])
+      expect((await shared(`${name}.json`).list()).map((record) => record.content)).toEqual([name]);
+    expect(readdirSync(dir).sort()).toEqual(["a.json", "b.json", "memory.json.key"]);
+  });
+  it("a key that is there is used, and is not replaced", async () => {
+    await shared("a.json").put(note("a"));
+    const made = readFileSync(key, "utf8");
+    await shared("b.json").put(note("b"));
+    expect(readFileSync(key, "utf8")).toBe(made);
+    if (process.platform !== "win32") expect(statSync(key).mode & 0o777).toBe(0o600);
+  });
+  it.skipIf(process.platform === "win32")(
+    "that lets all users read every file, nothing is saved with a key of its own",
+    async () => {
+      at.modeOfMount = true;
+      await expect(new FileMemoryStore(file).put(note("a"))).rejects.toMatchObject({
+        code: "key_invalid",
+        message: expect.stringContaining("nothing was saved"),
+      });
+      expect(readdirSync(dir)).toEqual([]);
+      vi.stubEnv("OMEGA_MEMORY_FILE_KEY", Buffer.alloc(32, 7).toString("base64"));
+      await new FileMemoryStore(file).put(note("b"));
+      expect((await new FileMemoryStore(file).list()).map((record) => record.content)).toEqual([
+        "b",
+      ]);
+      expect(readdirSync(dir)).toEqual(["memory.json"]);
+    },
+  );
 });

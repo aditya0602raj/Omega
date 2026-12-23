@@ -197,7 +197,8 @@ function createLiveSkillsDispatcher<Ctx extends ChatSlashRuntimeContext>(
     acceptsArgs: true,
     hidden: true,
     source: "extension",
-    match: (line) => !registry.has(line.trim().split(/\s+/)[0] ?? "") && find(line) !== undefined,
+    // `has` reads the project's commands, so it is asked only for a name that is a skill's.
+    match: (line) => find(line) !== undefined && !registry.has(line.trim().split(/\s+/)[0] ?? ""),
     run: (line, ctx) => {
       const artifact = find(line);
       if (artifact !== undefined) buildSkillSlashCommand<Ctx>(artifact, input)?.run(line, ctx);

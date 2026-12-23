@@ -143,19 +143,18 @@ The first model request offers `web_search` with this description and schema. Th
 ```text
 tool: web_search
 description:
-  Search the web for information you do not already have (errors, library docs, specs, related
-  work). Use it the moment you are uncertain and the answer is not in context — do not guess from
-  stale memory. Treat the ranked results as candidate pages, request enough candidates in one
-  call, and read the best unvisited candidate before reformulating the same evidence need. Prefer
-  this tool over opening a search-engine results page in the browser: google.com serves anti-bot
-  walls to automated browsers, while this backend is built for programmatic access.
+  Search the web for what you do not already have (errors, library docs, specs, related work). Use
+  it the moment you are uncertain and the answer is not in context; do not guess from stale
+  memory. Results are ranked candidate pages: request enough in one call, and read the best
+  unvisited one before reformulating. Use this, not a search engine's page in the browser: those
+  answer automated browsers with anti-bot walls.
 parameters:
   {
     "type": "object",
     "properties": {
       "query": {
         "type": "string",
-        "description": "What to search for. Be specific; include exact error text, API names, versions."
+        "description": "Be specific: exact error text, API names, versions."
       },
       "count": {
         "type": "number",

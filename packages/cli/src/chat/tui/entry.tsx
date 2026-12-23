@@ -455,7 +455,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     for (const [signal, listener] of Object.entries(listeners) as Array<[TuiTerminationSignal, () => void]>) {
       processRef.removeListener(signal, listener);
     }
-    processRef.removeListener("exit", cleanup); stopWatchingInput();
+    processRef.removeListener("exit", cleanup); stopWatchingInput(); endOnClosedTerminal(undefined);
   };
   const terminate = (code: number): void => {
     if (terminating) return;
@@ -463,7 +463,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
   }; const leave = (code: number): void => { cleanup();
     const requestedTimeout = options.shutdownTimeoutMs ?? (pendingChatRelaunch()?.restart !== undefined ? RESTART_SHUTDOWN_TIMEOUT_MS : TUI_SHUTDOWN_TIMEOUT_MS);
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
-    void awaitBounded(shutdown(), timeoutMs).then(() => {
+    void awaitBounded(shutdown(), pendingChatRelaunch() === undefined ? timeoutMs : Math.max(timeoutMs, RELAUNCH_SHUTDOWN_TIMEOUT_MS)).then(() => {
       dispose(); if (options.output.writableLength && !options.alternateScreen) writeTerminalRestore(options.output, "\r\n\x1b[J"); // the rest is dropped, so the shell's prompt would stand behind half a line
       (options.terminate ?? ((exitCode: number) => process.exit(exitCode === 0 ? relaunchChatAfterTuiExit() ?? exitCode : exitCode)))(code); // /cd restarts the chat in its new folder
     });
@@ -478,7 +478,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
   }
   // An uncaught exception skips every signal path but still emits `exit`; only synchronous work
   // runs there, which is exactly what the terminal restore is.
-  processRef.once("exit", cleanup); const stopWatchingInput = whenTerminalIsGone(options.input, listeners.SIGHUP);
+  processRef.once("exit", cleanup); const stopWatchingInput = whenTerminalIsGone(options.input, listeners.SIGHUP); endOnClosedTerminal(listeners.SIGHUP); // a failed write can come before the signal, and more follow it
   return {
     cleanup,
     shutdown,
@@ -670,20 +670,20 @@ export async function prepareChatTuiLaunch(
   // already set up — used both to skip re-onboarding in fresh projects AND to launch directly on that
   // stored provider when neither `--backend` nor `config.json` specifies one (Day-0 `omega setup` /
   // `omega login` -> `omega chat` must never fall back to offline `echo` + `offline echo — /login`).
-  // `storedChatChoice` picks among several the one used last, the same one line mode picks, and the
+  // `personChatChoice` picks among several the one used last, the same one line mode picks, and the
   // chat's first line says which. A chat somewhere else (a remote workspace, a managed daemon) keeps
   // the model of that place.
   let globalCredentialStored = false;
   let storedChoice: StoredChatChoice | undefined;
   if (savedVendors !== undefined) {
-    globalCredentialStored = savedVendors.size > 0;
+    globalCredentialStored = savedVendors.size > 0 || agreedEnvKey(managedEnv) !== undefined;
     // A provider named without a model runs on its default: show that, not the "echo" placeholder.
     const named = remoteWorkspace === undefined ? vendorForBackend(backend) : undefined;
     if (named !== undefined && valueAfter(cfgArgs, "--model") === undefined) {
       model = managedEnv[VENDOR_PROFILES[named].modelEnv]?.trim() || defaultModelForVendor(named, savedVendors.get(named));
     }
     if (remoteWorkspace === undefined && !managedDaemonConfigured) {
-      storedChoice = await storedChatChoice(cfgArgs, managedEnv);
+      storedChoice = await personChatChoice(cfgArgs, managedEnv);
     }
   }
   if (storedChoice !== undefined) {
@@ -691,6 +691,8 @@ export async function prepareChatTuiLaunch(
     model = defaultModelForVendor(storedChoice.vendor, storedChoice.authMode);
     cfgArgs.push("--backend", storedChoice.vendor);
   }
+  // No provider was chosen for this chat, so the launch sends no key of the environment anywhere, not even for a list.
+  const runsOnNoProvider = model === "echo" && (backend === undefined || backend === "echo") && !globalCredentialStored && !chatRouteNamed([], managedEnv);
   const onboarding = shouldOnboard(
     args,
     io.env ?? process.env,
@@ -804,7 +806,7 @@ export async function prepareChatTuiLaunch(
           )
     : createLiveTuiController({
         io: controllerIo,
-        args: cfgArgs, ...(storedChoice !== undefined ? { storedChoice } : {}),
+        args: cfgArgs, labelsDemo: true, ...(storedChoice !== undefined ? { storedChoice } : {}),
         workspaceRoot: path.resolve(workspaceRoot),
         ...(lifecycleObservers.length > 0
           ? { onLifecycleEvent: (event: LiveControllerLifecycleEvent) => {
@@ -923,7 +925,7 @@ export async function prepareChatTuiLaunch(
       controller,
       initialStatus,
       theme: launchTheme,
-      onboarding, fromTerminal: true,
+      onboarding, fromTerminal: true, ...(runsOnNoProvider ? { modelListEnv: withoutProviderKeys(managedEnv) } : {}),
       // First run with nothing to talk to: the login menu opens by itself once trust is answered.
       ...(launchAutoOpensLoginMenu({ onboarding, args, env: io.env ?? process.env, savedRoute: config })
         ? { autoOpenLoginMenu: true }
@@ -976,7 +978,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   } finally {
     prepared.disposeRejectionHandler();
     exitCode = prepared.lifecycle.exitProcess(exitCode);
-  }
+  } if (commandOwnsProcess() && pendingChatRelaunch() !== undefined) await awaitBounded(prepared.lifecycle.shutdown(), pendingChatRelaunch()?.restart !== undefined ? RESTART_SHUTDOWN_TIMEOUT_MS : RELAUNCH_SHUTDOWN_TIMEOUT_MS); // the caller starts the next chat as soon as this returns; a program that calls main() goes on by itself
   return exitCode;
 }
 
@@ -991,8 +993,9 @@ let tuiLiveSession: ReturnType<typeof registerLiveSession> | undefined;
 
 /** After a clean exit that `/cd` asked for, run the chat again in its new folder (only when this process owns the terminal). */
 function relaunchChatAfterTuiExit(): number | undefined {
+  if (!commandOwnsProcess()) return undefined; // the request stays for main(), which says how to go on
   const request = takeChatRelaunch();
-  if (request === undefined || !commandOwnsProcess()) return undefined;
+  if (request === undefined) return undefined;
   tuiLiveSession?.close();
   return runChatRelaunchSync(request);
 }
@@ -1150,7 +1153,7 @@ function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { read
 // Imported last (imports are hoisted) so the cited line numbers above keep their place.
 import { foundLoginOnLaunch } from "./found-login-rows.js";
 import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
-import { launchMotionOverride, type MotionLevel } from "./motion.js";
+import { launchMotionOverride, type MotionLevel } from "./motion.js"; import { endOnClosedTerminal } from "../../closed-terminal.js";
 import { detectAllProviderOptions } from "../custom-providers/options.js";
 import { chatProviderBackendId } from "../provider-catalog-data.js";
 import { attachTerminalTitle, createTerminalTitle, silenceTerminalTitle, terminalTitleEnabled } from "./terminal-title.js";
@@ -1182,4 +1185,11 @@ function lastFrameWritten(output: TuiLifecycleOutput): Promise<void> {
     (output.write as (value: string, written: () => void) => unknown).call(output, "", resolve);
   });
 }
-import { storedChatChoice, storedChatVendors, type StoredChatChoice } from "../unnamed-model.js";
+
+/**
+ * How long a `/cd` waits for the old chat's commands to end; the wait is over as soon as they have. This process then
+ * stands still for as long as the next chat runs, so a command that ignores SIGTERM has to be gone before.
+ */
+const RELAUNCH_SHUTDOWN_TIMEOUT_MS = 6_000;
+
+import { agreedEnvKey, chatRouteNamed, personChatChoice, storedChatVendors, withoutProviderKeys, type StoredChatChoice } from "../unnamed-model.js";
