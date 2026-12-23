@@ -24,7 +24,7 @@ import { useLiveState } from "../live-state.js";
 import { splitPickerChunk, type ControlChunkStep, type PickerChunkStep } from "../picker-input.js";
 import { FRAME_DRAWN_MS } from "../use-shown-at.js";
 import { completeSlash } from "../complete.js";
-import { cutAfterFormCommand, FORM_TEXT_DROPPED, formOpening, type InputHold } from "../form-command.js";
+import { cutAfterFormCommand, ERASED, FORM_TEXT_DROPPED, formOpening, type InputHold } from "../form-command.js";
 import {
   describeSlashArgEnter,
   describeSlashMenuEnter,
@@ -457,8 +457,8 @@ export interface ComposerProps extends WithTheme {
   readonly uncontrolledDraft?: boolean;
   readonly onChange: (v: string) => void;
   readonly onSubmit: (v: string, options?: ComposerSubmitOptions) => void;
-  /** Asked before Enter does anything: true when it is still the key that closed the card before the composer. */
-  readonly holdsEnter?: (draft: string) => boolean;
+  /** Asked before Enter does anything: true for the key that closed the card before the composer, `line` for one that ends a line which is not sent yet. */
+  readonly holdsEnter?: (draft: string) => boolean | "line";
   readonly placeholder?: string;
   readonly busy?: boolean;
   /**
@@ -1099,7 +1099,7 @@ export const Composer = memo(function Composer({
   uncontrolledDraft = false,
   onChange,
   onSubmit: send,
-  holdsEnter,
+  holdsEnter: asksEnter,
   placeholder = "",
   busy = false,
   modelTurnSteerable = true,
@@ -1630,13 +1630,19 @@ export const Composer = memo(function Composer({
       sayDraftKept(mention.token);
       return;
     }
-    if (holdsEnter?.(value) !== true) { handleChunk(enter.input, enter.key, false, true, true); }
+    if (!holdsEnter(value)) { handleChunk(enter.input, enter.key, false, true, true); }
   };
   useEffect(carryOutEarlyEnter, [pathListing]);
 
   /** After a command that can open a form the box takes nothing until the owner has seen what it did (form-command.ts). */
   const isHeld = (again: () => void, text: string): boolean => {
-    if (inputHold?.active() !== true) { return false; }
+    if (inputHold === undefined) { return false; }
+    if (!inputHold.active()) {
+      const { value, cursor } = draftRef.current;
+      if (answeringQuestion || text === "" || text === ERASED || !inputHold.refusesKey(value, value.slice(0, cursor) + text + value.slice(cursor))) { return false; }
+      emitChange("");
+      setCursor(0);
+    }
     const notice = inputHold.add(again, text);
     if (notice !== undefined) { setFooterNotice(notice); }
     return true;
@@ -1644,7 +1650,7 @@ export const Composer = memo(function Composer({
   const latestHandleChunk = useRef((_input: string, _key: InputKey, _forcePaste?: boolean, _collapse?: boolean, _asTyped?: boolean): void => undefined);
   /** `asTyped`: this Enter sends the draft as it stands, whatever the `@` list has for it. */
   const handleChunk = (input: string, key: InputKey, forcePaste = false, collapse = true, asTyped = false): void => {
-    if (isHeld(() => latestHandleChunk.current(input, key, forcePaste, collapse, asTyped), input)) { return; }
+    if (isHeld(() => { if (!key.return || key.shift || !holdsEnter(draftRef.current.value)) { latestHandleChunk.current(input, key, forcePaste, collapse, asTyped); } }, key.return ? "\n" : key.backspace || key.delete ? ERASED : key.ctrl || key.meta || key.tab ? "" : input)) { return; }
     if (earlyEnter.current !== undefined) {
       const behind = keyBehindEnter(input, key, forcePaste || isPrintable(input), vimEnabled && liveVim().mode === "insert");
       const enter = behind === "wait" ? undefined : takeEarlyEnter();
@@ -2290,6 +2296,12 @@ export const Composer = memo(function Composer({
       setFooterNotice(`Not sent: several lines came together. ${enter}`);
     }
   };
+  /** Does this Enter leave the draft in the box? Text of the same read then starts a new line. */
+  const holdsEnter = (draft: string): boolean => {
+    const held = asksEnter?.(draft) ?? false;
+    if (held === "line") { unsentEnterAt.current = Date.now(); }
+    return held !== false;
+  };
   latestHandleChunk.current = handleChunk;
   latestInsertUnmarkedLines.current = insertUnmarkedLines;
   // The first read of such a paste can end right after its first line: the same bytes as text and Enter. So an
@@ -2304,7 +2316,7 @@ export const Composer = memo(function Composer({
     heldEnter.current = undefined;
     if (held.early) { unsentEnterAt.current = Date.now(); return; }
     // The box can belong to a question, or to a card, that was not there when the Enter was typed.
-    if (held.answering === answeringQuestion && holdsEnter?.(draftRef.current.value) !== true) {
+    if (held.answering === answeringQuestion && !holdsEnter(draftRef.current.value)) {
       if (!held.unread) { handleChunk("", RETURN_KEY); return; }
       // The folder of its `@path` may have been read since, but the Enter was typed before.
       const { value, cursor } = draftRef.current;
@@ -2376,7 +2388,7 @@ export const Composer = memo(function Composer({
       } else if (key.shift || key.meta) {
         // Kitty CSI-u Shift+Enter is printable `\r` with shift set; the decoder emits `submit`.
         handleChunk("", NEWLINE_KEY);
-      } else if (events.length > 1 && holdsEnter?.(draftRef.current.value) === true) {
+      } else if (events.length > 1 && holdsEnter(draftRef.current.value)) {
         // This Enter still belongs to the card that was answered; the lines typed after it do not.
       } else {
         handleChunk("", enterKey(key.ctrl));
@@ -2419,7 +2431,7 @@ export const Composer = memo(function Composer({
       return;
     }
     // A held Enter can also arrive as one chunk of several returns, which would otherwise read as a paste.
-    if ((key.return || /^\r+$/u.test(input)) && !key.shift && !key.meta && !decoder.current.isPasting() && holdsEnter?.(draftRef.current.value) === true) {
+    if ((key.return || /^\r+$/u.test(input)) && !key.shift && !key.meta && !decoder.current.isPasting() && holdsEnter(draftRef.current.value)) {
       return;
     }
     if (flushTimer.current !== undefined) {
