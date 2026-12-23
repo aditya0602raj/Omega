@@ -22,7 +22,7 @@ describe("chat workspace root validation", () => {
     const workspace = tempDir("omega-workspace-root-");
 
     expect(chatLaunchWorkspaceRoot(["--workspace", workspace])).toBe(path.resolve(workspace));
-    expect(chatLaunchWorkspaceRoot([`--workspace=${workspace}`])).toBe(path.resolve(workspace));
+    expect(chatLaunchWorkspaceRoot([`--workspace=${workspace}`])).toBe(process.cwd()); // passed over, as at the launch
     expect(workspaceRootLaunchError(["--workspace", workspace])).toBeUndefined();
   });
 
