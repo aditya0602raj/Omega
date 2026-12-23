@@ -199,6 +199,10 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     ["pg://user:pw@F.x/pwFAKE/@db/app", "pg://user:${S_URL_PASSWORD}@db/app"],
     ["https://user:pw@F.x/pwFAKE/@mcp.test/x", "https://user:${S_URL_PASSWORD}@mcp.test/x"],
     ["https://user:pw@F.x/pwFAKE/@db:80/@scope/x", "https://user:${S_URL_PASSWORD}@db:80/@scope/x"],
+    ["pg://user:pw#FAKE@db.test/app", "pg://user:${S_URL_PASSWORD}@db.test/app"],
+    ["pg://user:pw/a#FAKE@db.test/app", "pg://user:${S_URL_PASSWORD}@db.test/app"],
+    ["pg://user:12#FAKE@db.test/app", "pg://user:${S_URL_PASSWORD}@db.test/app"],
+    ["pg://user:pw?a/FAKE#x@db.test/app?a=1", "pg://user:${S_URL_PASSWORD}@db.test/app?a=1"],
     ["https://user:pwFAKE@mcp.test/@scope/x", "https://user:${S_URL_PASSWORD}@mcp.test/@scope/x"],
     [
       "https://mcp.test/x?token=pwFAKE&team=7#frag",
@@ -220,7 +224,10 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     ["psql", "-h db.test -p PW", "-h db.test -p ${S_PASSWORD}"],
     ["srv", "-k PW --port 80", "-k ${S_KEY} --port 80"],
     ["curl", "-u name:PW https://a.test", "-u name:${S_PASSWORD} https://a.test"],
+    ["curl", "-su name:PW https://a.test", "-su name:${S_PASSWORD} https://a.test"],
+    ["curl", "-sSu name:PW", "-sSu name:${S_PASSWORD}"],
     ["curl", "--user name:PW", "--user name:${S_PASSWORD}"],
+    ["srv", "--pw PW --port 80", "--pw ${S_PW} --port 80"],
     ["curl", "--user=name:PW", "--user=name:${S_PASSWORD}"],
     ["curl", "--proxy-user name:PW", "--proxy-user name:${S_PASSWORD}"],
     ["curl", "-uname:PW", "-uname:${S_PASSWORD}"],
@@ -237,6 +244,11 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     ["srv", "-p=PW -k=PW", "-p=${S_PASSWORD} -k=${S_KEY}"],
     ["srv", "-pPW1x", "-p${S_PASSWORD}"],
     ["npx", "-y -p @scope/a a -p PW", "-y -p @scope/a a -p ${S_PASSWORD}"],
+    [
+      "srv",
+      '--id "$(curl -su name:PW "https://a.test")"',
+      '--id "$(curl -su name:${S_PASSWORD} "https://a.test")"',
+    ],
     ["srv", '{"args":["-u","name:PW"]}', '{"args":["-u","name:${S_PASSWORD}"]}'],
   ])("replaces the password in %s %s", async (command, line, expected) => {
     const inLine = (text: string): string => text.replaceAll("PW", "pwFAKE");
@@ -287,6 +299,7 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
       "--header",
       "Authorization:${AUTH_HEADER}",
       "https://mcp.test:8443/@scope/x?page=2",
+      "http://localhost:8080?mail=a@b.test#c",
       "--read-only",
       "C:\\Tools\\Me\\srv.js",
       "--keyboard",
@@ -399,7 +412,13 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     ["names in front of a value", "a=".repeat(10_000), "", "PASSWORD=pwFAKE"],
     ["names in front of a value with spaces", "a=".repeat(10_000), " two", "PASSWORD=pwFAKE"],
     ["quotes around a value", `PASSWORD=${"'".repeat(10_000)}`, "'".repeat(10_000), "pwFAKE"],
-    ["commands inside commands", "K=$(".repeat(10_000), ")".repeat(10_000), "PASSWORD=pwFAKE"],
+    [
+      "named commands inside commands",
+      "K=$(".repeat(10_000),
+      ")".repeat(10_000),
+      "PASSWORD=pwFAKE",
+    ],
+    ["commands inside commands", "$(".repeat(10_000), ")".repeat(10_000), "PASSWORD=pwFAKE"],
     [
       "quoted commands inside commands",
       'KEY="$('.repeat(10_000),

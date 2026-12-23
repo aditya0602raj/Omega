@@ -64,7 +64,7 @@ export function isSecretName(name: string): boolean {
   return (
     isSensitiveSecretFieldName(bare) ||
     isCredentialKeyName(bare) ||
-    /^(?:key|auth|bearer|pass|passwd|pwd|pat|sig|signature|cookie|credentials?)$/u.test(last)
+    /^(?:key|auth|bearer|pass|passwd|pwd|pw|pat|sig|signature|cookie|credentials?)$/u.test(last)
   );
 }
 
@@ -131,8 +131,11 @@ export function createMcpSecretPlaceholders(
       .join("&");
 
   const url = (text: string): string => {
+    // A login may hold a "?" or a "#" that was not escaped: `user:pa#ss@host`.
     const [, scheme = "", rest = "", query = "", hash = ""] =
-      /^([a-z][a-z0-9+.-]*:\/\/)([^?#]*)(\?[^#]*)?([\s\S]*)$/iu.exec(text) ?? [];
+      /^([a-z][a-z0-9+.-]*:\/\/)([^/?#@:]*:(?!\d*[/?])[^?#@]*[?#][\s\S]*@[^?#]*|[^?#]*)(\?[^#]*)?([\s\S]*)$/iu.exec(
+        text,
+      ) ?? [];
     if (scheme === "") return text;
     // A password may hold a "/" that was not escaped, so with "user:" in front the last "@" ends it.
     const slash = rest.indexOf("/");
@@ -238,6 +241,9 @@ export function createMcpSecretPlaceholders(
     const parsed = json(value);
     if (parsed !== undefined) return parsed;
     const words = shellWords(value);
+    // `"$(curl -u name:password "https://a.test")"`: one word, with quotes of its own inside the command.
+    const [, inQuotes] = words.length === 1 ? (/^"\$\(([\s\S]*)\)"$/u.exec(value) ?? []) : [];
+    if (inQuotes !== undefined) return `"$(${text(inQuotes, "-c")})"`;
     // The names in front of `A=B=value`. A loop: one call for each name would run out of stack on a long run of them.
     const runsProgram = words.length > 1 && RUNS_PROGRAM.test(value);
     const assigned = /(-{0,2}[A-Za-z][\w.-]*)=/uy;
@@ -348,9 +354,9 @@ export function createMcpSecretPlaceholders(
 
 const MAX_DEPTH = 50;
 
-/** `curl -u name:password`, `--user name:password`. */
+/** `curl -u name:password`, also behind options that take no value, as in `-sSu`, and `--user name:password`. */
 function takesLogin(flag: string): boolean {
-  return /^(?:-[uU]|--(?:proxy-)?user(?:name)?|--basic|--login)$/u.test(flag);
+  return /^(?:-[sSfLkgvi#]*[uU]|--(?:proxy-)?user(?:name)?|--basic|--login)$/u.test(flag);
 }
 
 /** Programs that run the program named after them. */
