@@ -62,7 +62,7 @@ import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWS
 import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest, ChatEditDelta } from "./types.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
-import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, whereTheCheckStopped, yesToUnfinishedLine } from "./unfinished-line.js";
+import { evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { modeInForce } from "./managed-mode.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, whereTheCheckStopped, yesToUnfinishedLine } from "./unfinished-line.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
@@ -700,10 +700,10 @@ function makeChatApproveToolBase(
     if (managedToolDecision.decision === "deny") { // a rule refused this, not a person: the posture keeps its words, and the path stays closed for the turn under the rule's name
       return { approved: false, reason: `Blocked by managed settings: ${managedToolDecision.reason}`, metadata: { posture: "managed-settings" } };
     }
-    const modeCheck = checkManagedModePolicy(managedSettings, requestedMode);
-    const mode: ChatPermissionMode = modeCheck.allowed
-      ? requestedMode
-      : (checkManagedModePolicy(managedSettings, "default").allowed ? "default" : "plan");
+    // A mode that the managed settings forbid is not in force, whoever chose it and whenever: a saved
+    // setting, a launch flag, a profile or a rule that came during the session. The screen asks the
+    // same rules before it takes a mode over.
+    const mode = modeInForce(managedSettings, requestedMode);
     const activeProfile = io.getPermissionProfile?.();
     const profileToolDecision = activeProfile?.tools !== undefined
       ? evaluateManagedToolPolicy(activeProfile.tools, request.toolName, toolTargetLine)

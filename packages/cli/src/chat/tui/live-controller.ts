@@ -507,13 +507,13 @@ import {
 } from "./post-turn-settle.js";
 import { splitStreamForRender } from "./stream-format.js";
 import { currentGitBranch } from "../git-branch.js";
-import { createChatOperatorState, describePermissionMode, operatorSnapshot, applyOperatorControlFrame, launchRequestsFullAccess, CHAT_PERMISSION_CYCLE, type ChatPermissionMode } from "../operator-state.js";
+import { createChatOperatorState, describePermissionMode, operatorSnapshot, applyOperatorControlFrame, launchRequestsFullAccess, type ChatPermissionMode } from "../operator-state.js";
 import { beginTaskPermissionMode, endTaskPermissionMode, type TaskPermissionModeScope } from "./task-permission-mode.js";
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import { pluginDirectoriesFromChatArgs } from "../../chat-command/launch-args.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
 import { checkManagedLoginPolicy, checkManagedModePolicy, checkManagedModelPolicy, inferActiveManagedLoginMethod, loadManagedSettings, managedModelRefusal, matchesPolicyPattern } from "../managed-settings.js";
-import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
+import { modeRefusal, nextPermittedMode } from "../managed-mode.js"; import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
 import { createChatReasoningEffortProvider } from "../reasoning-effort-provider.js";
@@ -14993,8 +14993,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // X07 — "allow edits this session" on a file-edit card IS the session's auto-edit posture: the same
       // switch Shift+Tab and `/mode auto-edit` flip (the HUD says so, `/mode default` turns it back off).
       if (decision === "session" && pending.request.origin === undefined && pending.request.kind === "file_edit" && permissionModeFn() === "default") {
-        setPermissionModeImpl("auto-edit");
-        handlers?.onMessage({ id: `permission-mode-${createIdentifierSuffix()}`, role: "system", text: `permission mode → ${describePermissionMode("auto-edit")}` });
+        const forbidden = modeRefusal(options.io.env ?? process.env, "auto-edit"); if (forbidden === undefined) setPermissionModeImpl("auto-edit");
+        handlers?.onMessage({ id: `permission-mode-${createIdentifierSuffix()}`, role: "system", text: forbidden === undefined ? `permission mode → ${describePermissionMode("auto-edit")}` : `This edit only: file edits keep asking. ${forbidden}` });
       }
       // A deny the person chose is `denied`; one the App sent for them (Ctrl-C at the card, the
       // unattended auto-deny timer) carries its own cause, so the model hears "no answer".
@@ -15715,11 +15715,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     setPermissionMode(mode: ChatPermissionMode) {
       if (startupFailure !== undefined) return;
-      dropTaskPermissionScope(); if (!ready) { startupPermissions.hold(`/mode ${mode}`); return; } startupPermissions.supersede(["mode"]);
+      if (ready && modeRefusal(options.io.env ?? process.env, mode) !== undefined) return; dropTaskPermissionScope(); if (!ready) { startupPermissions.hold(`/mode ${mode}`); return; } startupPermissions.supersede(["mode"]);
       setPermissionModeImpl(mode);
     },
 
-    setTaskPermissionMode() {
+    permissionModeRefusal: (mode) => ready ? modeRefusal(options.io.env ?? process.env, mode) : undefined, setTaskPermissionMode() {
       if (startupFailure !== undefined) return { ok: false, reason: "permission mode requires an active session." };
       return beginOperatorTaskPermissionMode();
     },
@@ -15727,9 +15727,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     permissionModePending: () => !ready && startupFailure === undefined, cyclePermissionMode(): ChatPermissionMode | undefined {
       const current = ready ? permissionModeFn() : startupPermissions.mode();
       if (startupFailure !== undefined) return current;
-      const idx = CHAT_PERMISSION_CYCLE.indexOf(current);
       // From full-access (not in the cycle) or an unknown state, land on the first cycle entry; else step forward.
-      const next = idx < 0 ? CHAT_PERMISSION_CYCLE[0]! : CHAT_PERMISSION_CYCLE[(idx + 1) % CHAT_PERMISSION_CYCLE.length]!;
+      // A mode the managed settings forbid is stepped over: the gate would not work in it.
+      const next = nextPermittedMode(loadManagedSettings(options.io.env ?? process.env).settings, current);
       dropTaskPermissionScope(); if (!ready) { startupPermissions.hold(`/mode ${next}`); return undefined; } startupPermissions.supersede(["mode"]);
       setPermissionModeImpl(next);
       return next;

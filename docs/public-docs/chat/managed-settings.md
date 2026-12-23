@@ -55,8 +55,8 @@ Every supported top-level key in `managed-settings.json`:
 | `models.allowlist` | `string[]` | Glob patterns of allowed model IDs, enforced by chat (startup, `/model`, `/getstarted use`), by the local-server choice in `omega setup`, and by the commands that call a model themselves, such as `omega run`, `omega society run`, `omega mcp serve`, `omega web`, `omega eval` and `omega code-worker`. A refused command exits with code 2 and sends nothing. A pattern matches the ID alone (`claude-*`) or with its provider, by any of the provider's names: `google/*`, `google:*` and `gemini:*` cover every Google model. |
 | `models.denylist` | `string[]` | Glob patterns of blocked model IDs, written the same way (takes precedence over `models.allowlist`). |
 | `models.defaultModel` | `string` | Default model policy hint for managed sessions. |
-| `modes.disableBypassMode` (alias `modes.disableFullAccessMode`) | `boolean` | Blocks `full-access` mode at launch (`--full-access`, `--yolo`, `--dangerously-allow-all-tools`), via `/permission-profile`, and in the approval gate. |
-| `modes.disableAutoMode` (alias `modes.disableAutoEditMode`) | `boolean` | Blocks `auto-edit` mode at launch, via `/permission-profile`, and in the approval gate. |
+| `modes.disableBypassMode` (alias `modes.disableFullAccessMode`) | `boolean` | Blocks `full-access` mode at launch (`--full-access`, `--yolo`, `--dangerously-allow-all-tools`), via `/mode` in the full-screen chat, via `/permission-profile`, and in the approval gate. |
+| `modes.disableAutoMode` (alias `modes.disableAutoEditMode`) | `boolean` | Blocks `auto-edit` mode at launch, via `/mode` and Shift+Tab in the full-screen chat, via `/permission-profile`, and in the approval gate. |
 | `modes.allowedModes` | `("default" \| "auto-edit" \| "plan" \| "full-access")[]` | Explicit allowlist of permitted chat permission modes. |
 | `modes.defaultMode` | `string` | Default permission mode when no override is requested. |
 | `modes.defaultProfile` / `defaultPermissionProfile` | `string` | Default named permission profile applied at chat startup. |
