@@ -218,8 +218,8 @@ type WebFailureOf = (error: unknown, signal: AbortSignal) => WebTurnFailure;
 
 /** One entry in the server-side run/trace log (the Traces tab renders these, newest first). */
 interface RunLogEntry {
-  /** Absent for a turn that failed: the run returned no record of itself. */
-  readonly runId?: string;
+  /** The run's id. A turn that failed returned no record of its run, so its entry gets an id of its own. */
+  readonly runId: string;
   readonly sessionId: string;
   readonly input: string;
   readonly reply: string;
@@ -267,7 +267,7 @@ function pushRunLog(log: RunLogEntry[], entry: RunLogEntry): void {
 
 /** Log a turn that failed and return what to answer. */
 function failedTurn(log: RunLogEntry[], turn: { readonly sessionId: string; readonly input: string }, failure: WebTurnFailure): WebTurnFailure {
-  pushRunLog(log, { ...turn, reply: "", error: failure.message, tools: [], at: Date.now() });
+  pushRunLog(log, { runId: createId("run"), ...turn, reply: "", error: failure.message, tools: [], at: Date.now() });
   return failure;
 }
 
@@ -796,9 +796,9 @@ async function handleChatStream(
     res.end(JSON.stringify({ error: "empty message" }));
     return;
   }
+  // Always a 200 stream: a turn that fails, also before its first text, ends it with an `error` frame.
+  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
   const sse = (data: Record<string, unknown>): void => {
-    // The headers wait for the first frame, so a turn that fails before it is answered with a status of its own.
-    if (!res.headersSent) res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
     res.write(`data: ${JSON.stringify(data)}\n\n`);
   };
   const session = sessions.get(sessionId) ?? { history: [] };
@@ -859,9 +859,9 @@ async function handleChatStream(
       ...(output.memoriesRecalled !== undefined ? { recalled: output.memoriesRecalled.length } : {})
     });
   } catch (error) {
+    // Never a status here: a client that reads the `data:` lines would see neither `done` nor `error`.
     const failure = failedTurn(runLog, { sessionId, input: message }, failureOf(error, signal));
-    if (res.headersSent) sse({ error: failure.message });
-    else answerFailure(res, failure);
+    sse({ error: failure.message });
   } finally {
     res.end();
   }
@@ -1017,7 +1017,7 @@ function handleOrgans(
   app: ReturnType<typeof createOmega>,
   res: import("node:http").ServerResponse
 ): void {
-  const events: Array<{ runId: string | undefined; sessionId: string; at: number; kind: string; disposition: string; toolName: string; turn: number; detail: string }> = [];
+  const events: Array<{ runId: string; sessionId: string; at: number; kind: string; disposition: string; toolName: string; turn: number; detail: string }> = [];
   let runsWithRot = 0;
   for (const entry of runLog) {
     if (entry.contextRot === undefined || entry.contextRot.length === 0) {
@@ -1727,7 +1727,7 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
         const row = document.createElement("div"); row.className = "trace-row";
         const q = document.createElement("div"); q.className = "q"; q.textContent = webDisplayText("▸ " + r.input);
         const a = document.createElement("div"); a.className = "a"; if (r.error) appendIconText(a, "✗", "fail", " " + r.error); else a.textContent = webDisplayText(r.reply || "");
-        const bits = r.runId ? [r.runId] : ["failed"];
+        const bits = r.error ? ["failed", r.runId] : [r.runId];
         if (r.tools && r.tools.length) bits.push(r.tools.map(function(t){return t.name + (t.ok?"":"✗");}).join(","));
         if (r.totalTokens) bits.push(r.totalTokens + " tok");
         const m = document.createElement("div"); m.className = "meta"; m.textContent = webDisplayText("· " + bits.join(" · "));
