@@ -371,8 +371,7 @@ async function sharedTrialStartProblem(
   config: PluginSandboxConfig,
   { first, forAdvice }: SharedTrialStarts,
 ): Promise<string | undefined> {
-  const start = (): Promise<string | undefined> =>
-    trialStartProblem(config).catch(() => undefined);
+  const start = (): Promise<string | undefined> => trialStartProblem(config).catch(() => undefined);
   const showsItsFolder = config.pluginRoot !== undefined && liesInOmegaHome(config.pluginRoot);
   const kind = [config.network.length > 0, showsItsFolder].join();
   const earlier = first.get(kind);
@@ -393,8 +392,7 @@ async function cannotConfine(
   trials: SharedTrialStarts,
 ): Promise<string | undefined> {
   const problem =
-    confinedPluginServerProblem(config, env) ??
-    (await sharedTrialStartProblem(config, trials));
+    confinedPluginServerProblem(config, env) ?? (await sharedTrialStartProblem(config, trials));
   // Not the computer's fault, and no reason to drop the limits: the start itself refuses it.
   if (pluginFolderProblem(config) !== undefined) return undefined;
   return problem === undefined || problem === ""

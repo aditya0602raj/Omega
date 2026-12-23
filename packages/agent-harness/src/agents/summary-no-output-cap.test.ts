@@ -8,18 +8,27 @@ import { ModelCallLedger } from "./budget.js";
 async function summary(honorsMaxOutputTokens: boolean | undefined) {
   const requests: ModelRequest[] = [];
   const provider: ModelProvider = {
-    id: "route", supports: ["text"], limits: { inputTokens: { value: 64_000, source: "catalog" } },
+    id: "route",
+    supports: ["text"],
+    limits: { inputTokens: { value: 64_000, source: "catalog" } },
     ...(honorsMaxOutputTokens === undefined ? {} : { honorsMaxOutputTokens }),
     generate: async (request) => {
       requests.push(request);
-      if (honorsMaxOutputTokens === false && request.maxOutputTokens !== undefined) throw new Error("capped request refused before dispatch");
+      if (honorsMaxOutputTokens === false && request.maxOutputTokens !== undefined)
+        throw new Error("capped request refused before dispatch");
       return { content: "Two files were read." };
     },
   };
   const text = await budgetedSummarizer({
-    provider, agent: { id: "summary", name: "Summary", model: "route", instructions: "" }, signal: new AbortController().signal,
-    ledger: new ModelCallLedger(10), budget: new CompactionBudget(8, 2), maxSummaryChars: 4_000,
-    todos: () => ({ protocol: "omega-agent-todos/v1" as const, items: [] }), approvalsPending: () => 0, onSkip: () => {},
+    provider,
+    agent: { id: "summary", name: "Summary", model: "route", instructions: "" },
+    signal: new AbortController().signal,
+    ledger: new ModelCallLedger(10),
+    budget: new CompactionBudget(8, 2),
+    maxSummaryChars: 4_000,
+    todos: () => ({ protocol: "omega-agent-todos/v1" as const, items: [] }),
+    approvalsPending: () => 0,
+    onSkip: () => {},
   })({ goal: "Read the files", transcript: "user: read both\nassistant: done" } as never);
   return { text, caps: requests.map((request) => request.maxOutputTokens) };
 }

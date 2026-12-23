@@ -253,7 +253,9 @@ describe("a plugin that 1.9.0 approved", () => {
     });
     writeFileSync(registry(), JSON.stringify({ protocol: "omega-plugins/v1", plugins: many }));
     const { out } = await plugins("list", "--json");
-    const notes = JSON.parse(out).plugins.map((row: { withoutSandbox: string }) => row.withoutSandbox);
+    const notes = JSON.parse(out).plugins.map(
+      (row: { withoutSandbox: string }) => row.withoutSandbox,
+    );
     expect(notes).toHaveLength(12);
     for (const [index, note] of notes.entries()) {
       expect(note).toContain(`acme.notes${index} runs without the sandbox, as before`);

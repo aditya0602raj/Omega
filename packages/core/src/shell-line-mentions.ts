@@ -475,7 +475,8 @@ export function insteadOfReading(words: readonly (string | undefined)[]): string
 
 /** The same for a quoted pattern that also matches the protected file: the files a person wants can be named one by one. */
 export function insteadOfPattern(matched: string): string {
-  const example = matched === ".env" || /[\\/]\.env$/u.test(matched) ? ", such as `.env.example`" : "";
+  const example =
+    matched === ".env" || /[\\/]\.env$/u.test(matched) ? ", such as `.env.example`" : "";
   return `The pattern matches this path too. Put the names of the files you want in its place${example}.`;
 }
 
@@ -488,8 +489,7 @@ const NAMES_FILES = /^(?:-\w*[LRlr]|--(?:dereference|files|recursive))/;
 const FIND_ACTS = /^-(?:exec|ok|delete|fprint|fls|files0)/;
 const SED_READS =
   /^(?:(?:(?:\d+|\$)(?:,(?:\d+|\$))?|\/[^/\\\n]*\/)[dpq]|s([/#,|])(?:(?!\1)[^\\\n])*\1(?:(?!\1)[^\\\n])*\1[Ig\dp]*)$/;
-const COPY_ONLY =
-  /^(?:-[LPRTadfinprv]+|--(?:archive|force|no-clobber|recursive|update|verbose))$/;
+const COPY_ONLY = /^(?:-[LPRTadfinprv]+|--(?:archive|force|no-clobber|recursive|update|verbose))$/;
 const GIT_READS =
   /^(?:blame|cat-file|describe|diff|for-each-ref|grep|log|ls-files|ls-tree|rev-list|rev-parse|shortlog|show|show-ref|status)$/;
 const GIT_CONFIG_READS = /^(?:-l|--(?:get|get-all|get-regexp|list))$/;
@@ -604,7 +604,9 @@ export function changesFiles(
     case "find":
       return (
         some(/^-(?:delete|fprint|fls)/) ||
-        args.some((word, index) => CHANGERS.test(word) && /^-(?:exec|ok)/.test(args[index - 1] ?? "")) ||
+        args.some(
+          (word, index) => CHANGERS.test(word) && /^-(?:exec|ok)/.test(args[index - 1] ?? ""),
+        ) ||
         regExpTest(CHANGES_NAMES, line)
       );
     case "git":

@@ -1,16 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { runExecutableContractVerification } from "./contract-verifier.js";
 import { ingestMemoryConversation, InMemoryMemoryStore } from "./index.js";
-import { conversationFactWriterFromProvider, factResolveExtractorFromProvider } from "./memory-extraction-provider.js";
+import {
+  conversationFactWriterFromProvider,
+  factResolveExtractorFromProvider,
+} from "./memory-extraction-provider.js";
 import { modelModerationClient } from "./moderation-middleware.js";
-import { createModelPreWriteAuthorizer, createPolicyCompletenessVerifier } from "./pre-write-verify.js";
-import { OMEGA_MODEL_PROVIDER_PHYSICAL_MAP, type ModelProvider, type ModelRequest } from "./types.js";
+import {
+  createModelPreWriteAuthorizer,
+  createPolicyCompletenessVerifier,
+} from "./pre-write-verify.js";
+import {
+  OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
+  type ModelProvider,
+  type ModelRequest,
+} from "./types.js";
 
 // Omega's own model calls set an output cap. A route that takes none (a ChatGPT sign-in, for example) refuses a capped
 // request, so the built-in cap is left out there. A cap the caller chose is sent, and refused by the route.
 const CAPPED = "capped request refused before dispatch";
 
-function route(answer: string, kind: "takes caps" | "takes none" | "a chain with a route that takes none") {
+function route(
+  answer: string,
+  kind: "takes caps" | "takes none" | "a chain with a route that takes none",
+) {
   const caps: Array<number | undefined> = [];
   const provider: ModelProvider = {
     id: "route",
@@ -22,12 +35,29 @@ function route(answer: string, kind: "takes caps" | "takes none" | "a chain with
     ...(kind === "takes none" ? { honorsMaxOutputTokens: false } : {}),
   };
   if (kind !== "a chain with a route that takes none") return { provider, caps };
-  const member: ModelProvider = { id: "member", generate: provider.generate, honorsMaxOutputTokens: false };
-  const chain: ModelProvider = { ...provider, id: "chain", [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map) => { map(member); return chain; } };
+  const member: ModelProvider = {
+    id: "member",
+    generate: provider.generate,
+    honorsMaxOutputTokens: false,
+  };
+  const chain: ModelProvider = {
+    ...provider,
+    id: "chain",
+    [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map) => {
+      map(member);
+      return chain;
+    },
+  };
   return { provider: chain, caps };
 }
 
-const tool = { name: "write_file", description: "Write a file", inputSchema: { type: "object" }, annotations: { readOnly: false, destructive: true }, execute: async () => "ok" };
+const tool = {
+  name: "write_file",
+  description: "Write a file",
+  inputSchema: { type: "object" },
+  annotations: { readOnly: false, destructive: true },
+  execute: async () => "ok",
+};
 
 /** Each helper call: what it answers when the model was reached, and what it answers when the call failed. */
 const calls: ReadonlyArray<{
@@ -39,30 +69,73 @@ const calls: ReadonlyArray<{
   readonly takesCap: boolean;
 }> = [
   {
-    name: "the contract verifier", answer: "CONTRACT_VERDICT: PASS", builtIn: 16_384, takesCap: true,
-    run: async (provider, cap) => (await runExecutableContractVerification({
-      specification: "Write a.txt", claimedSummary: "Done", provider, sandbox: {} as never, ...(cap !== undefined ? { maxOutputTokens: cap } : {}),
-    })).verdict,
+    name: "the contract verifier",
+    answer: "CONTRACT_VERDICT: PASS",
+    builtIn: 16_384,
+    takesCap: true,
+    run: async (provider, cap) =>
+      (
+        await runExecutableContractVerification({
+          specification: "Write a.txt",
+          claimedSummary: "Done",
+          provider,
+          sandbox: {} as never,
+          ...(cap !== undefined ? { maxOutputTokens: cap } : {}),
+        })
+      ).verdict,
     reached: "pass",
   },
   {
-    name: "the check before a write", answer: "BLOCK: not asked for", builtIn: 4_096, takesCap: true,
-    run: async (provider, cap) => (await createModelPreWriteAuthorizer({ provider, ...(cap !== undefined ? { maxOutputTokens: cap } : {}) }).authorize({
-      toolName: "write_file", toolCallId: "c1", tool: tool as never, arguments: { path: "a.txt" },
-      context: { sessionId: "s", runId: "r", agentId: "a", traceId: "t", turn: 1 } as never,
-    })).allowed,
+    name: "the check before a write",
+    answer: "BLOCK: not asked for",
+    builtIn: 4_096,
+    takesCap: true,
+    run: async (provider, cap) =>
+      (
+        await createModelPreWriteAuthorizer({
+          provider,
+          ...(cap !== undefined ? { maxOutputTokens: cap } : {}),
+        }).authorize({
+          toolName: "write_file",
+          toolCallId: "c1",
+          tool: tool as never,
+          arguments: { path: "a.txt" },
+          context: { sessionId: "s", runId: "r", agentId: "a", traceId: "t", turn: 1 } as never,
+        })
+      ).allowed,
     reached: false,
   },
   {
-    name: "the policy completeness check", answer: "REFUTE: the second file was not written", builtIn: 4_096, takesCap: true,
-    run: async (provider, cap) => (await createPolicyCompletenessVerifier({ provider, systemInstructions: "Do all of it.", ...(cap !== undefined ? { maxOutputTokens: cap } : {}) }).verify({
-      task: "Write both files", claimedSolution: "I wrote both files.", toolCalls: [{ name: "write_file", mutating: true, ok: true }],
-    } as never)).accept,
+    name: "the policy completeness check",
+    answer: "REFUTE: the second file was not written",
+    builtIn: 4_096,
+    takesCap: true,
+    run: async (provider, cap) =>
+      (
+        await createPolicyCompletenessVerifier({
+          provider,
+          systemInstructions: "Do all of it.",
+          ...(cap !== undefined ? { maxOutputTokens: cap } : {}),
+        }).verify({
+          task: "Write both files",
+          claimedSolution: "I wrote both files.",
+          toolCalls: [{ name: "write_file", mutating: true, ok: true }],
+        } as never)
+      ).accept,
     reached: false,
   },
   {
-    name: "the moderation judge", answer: '{"flagged":true,"categories":[]}', builtIn: 512, takesCap: false,
-    run: async (provider) => await modelModerationClient({ model: provider }).moderate(["text"]).then((all) => all[0]?.flagged, () => "failed"),
+    name: "the moderation judge",
+    answer: '{"flagged":true,"categories":[]}',
+    builtIn: 512,
+    takesCap: false,
+    run: async (provider) =>
+      await modelModerationClient({ model: provider })
+        .moderate(["text"])
+        .then(
+          (all) => all[0]?.flagged,
+          () => "failed",
+        ),
     reached: true,
   },
 ];
@@ -93,17 +166,45 @@ describe("Omega's own output caps", () => {
   it("the fact writers leave their cap out, and send one the caller chose", async () => {
     const chosen = (cap?: number) => (cap === undefined ? {} : { maxOutputTokens: cap });
     const writers: ReadonlyArray<(provider: ModelProvider, cap?: number) => Promise<unknown>> = [
-      (provider, cap) => ingestMemoryConversation({
-        conversationId: "c", sessionId: "s", binding: { scope: "session", sessionId: "b" }, participants: [{ id: "u", name: "Ari" }],
-        turns: [{ turnId: "t", turnIndex: 0, speaker: "u", role: "user", content: "I prefer tea." }],
-      }, { store: new InMemoryMemoryStore({ embedder: null }), factWriter: conversationFactWriterFromProvider(provider, chosen(cap)) }),
-      async (provider, cap) => await factResolveExtractorFromProvider(provider, chosen(cap))({
-        query: "What does Ari drink?", records: [{ id: "m1", content: "Ari prefers tea.", createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" }],
-      }),
+      (provider, cap) =>
+        ingestMemoryConversation(
+          {
+            conversationId: "c",
+            sessionId: "s",
+            binding: { scope: "session", sessionId: "b" },
+            participants: [{ id: "u", name: "Ari" }],
+            turns: [
+              { turnId: "t", turnIndex: 0, speaker: "u", role: "user", content: "I prefer tea." },
+            ],
+          },
+          {
+            store: new InMemoryMemoryStore({ embedder: null }),
+            factWriter: conversationFactWriterFromProvider(provider, chosen(cap)),
+          },
+        ),
+      async (provider, cap) =>
+        await factResolveExtractorFromProvider(
+          provider,
+          chosen(cap),
+        )({
+          query: "What does Ari drink?",
+          records: [
+            {
+              id: "m1",
+              content: "Ari prefers tea.",
+              createdAt: "2026-01-01T00:00:00.000Z",
+              updatedAt: "2026-01-01T00:00:00.000Z",
+            },
+          ],
+        }),
     ];
     for (const write of writers) {
       const seen: Array<readonly (number | undefined)[]> = [];
-      for (const [kind, cap] of [["takes caps", undefined], ["takes none", undefined], ["takes none", 300]] as const) {
+      for (const [kind, cap] of [
+        ["takes caps", undefined],
+        ["takes none", undefined],
+        ["takes none", 300],
+      ] as const) {
         const { provider, caps } = route('{"facts":[],"claims":[]}', kind);
         await write(provider, cap).catch(() => undefined);
         seen.push([...new Set(caps)]);

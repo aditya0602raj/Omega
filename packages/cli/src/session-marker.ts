@@ -7,7 +7,15 @@
  * Builtins only: the bin loads it before anything else. Like the launcher, a process that may not write its marker names
  * the copy in its title, which the updater reads too.
  */
-import { chmodSync, lchownSync, mkdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  lchownSync,
+  mkdirSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 /** The directories that get a marker for a process running from `dir`. */

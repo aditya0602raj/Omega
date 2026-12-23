@@ -93,8 +93,13 @@ describe("the save of a chat that starts again, while another window has it open
       await answer(b, `b${n}`, "yes");
       await answer(a, `a${n}`, "yes");
     }
-    for (const window of [b, a]) expect(await restart(window)).toEqual({ saved: true, changedElsewhere: true });
-    expect(await onDisk(a)).toEqual(["morning", "ok", ...[1, 2, 3].flatMap((n) => [`b${n}`, "yes", `a${n}`, "yes"])]);
+    for (const window of [b, a])
+      expect(await restart(window)).toEqual({ saved: true, changedElsewhere: true });
+    expect(await onDisk(a)).toEqual([
+      "morning",
+      "ok",
+      ...[1, 2, 3].flatMap((n) => [`b${n}`, "yes", `a${n}`, "yes"]),
+    ]);
   });
 
   it("refuses when the other window has folded into a summary what this one still shows, and a fork keeps it", async () => {
@@ -113,8 +118,14 @@ describe("the save of a chat that starts again, while another window has it open
     b.history.length = 0;
     await persistTranscript(b.store, b.id, b.history);
     const { metadata } = (await b.store.get(b.id))!;
-    await b.store.update(b.id, { metadata: { ...metadata, deletedAt: "2026-12-23T00:00:00.000Z" } });
-    expect(await restart(a)).toEqual({ saved: false, changedElsewhere: true, deletedElsewhere: true });
+    await b.store.update(b.id, {
+      metadata: { ...metadata, deletedAt: "2026-12-23T00:00:00.000Z" },
+    });
+    expect(await restart(a)).toEqual({
+      saved: false,
+      changedElsewhere: true,
+      deletedElsewhere: true,
+    });
     await answer(b, "new", "ok");
     expect(await restart(a)).toEqual({ saved: false, changedElsewhere: true });
   });

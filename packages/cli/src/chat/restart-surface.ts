@@ -207,7 +207,8 @@ async function runRestart(input: RestartSlashCommandInput): Promise<void> {
     saved: false,
     ...(error instanceof Error ? { warning: error.message } : {}),
   }));
-  const ownChat = "type /fork on an empty line and then /restart: this window goes on as a chat of its own.";
+  const ownChat =
+    "type /fork on an empty line and then /restart: this window goes on as a chat of its own.";
   if (!saved.saved && saved.deletedElsewhere === true)
     return stay(
       "changed-elsewhere",
