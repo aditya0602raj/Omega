@@ -214,7 +214,7 @@ export function touchesGraderPath(text: string, graderPaths: readonly string[], 
     // Check direct absolute reference as a token boundary (e.g. `/tests`, `/tests/foo`, `"/tests"`).
     const escaped = (windows ? asWindowsPathText(grader) : grader).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
     const directRe = new RegExp(`(?:^|[\\s"'=:;(])${escaped}(?:$|[/\\s"'&|;)])`, windows ? "iu" : "u");
-    if (directRe.test(read)) return true;
+    if (directRe.test(read) || (windows && namesFullPathInside(read, grader))) return true;
     if (workspaceRoot !== undefined) {
       if (isPathInsideRoot(grader, path.resolve(workspaceRoot, read.trim()))) return true;
     }
@@ -688,13 +688,27 @@ export const VERIFIER_SHELL_APPROVAL_TOOL: ToolDefinition = {
 };
 
 /**
- * Text with the paths in it written one way, as Windows reads them: `\`, `\\?\C:\` and Git Bash's `/c/` as `C:/`, and no
- * dots after a folder's name. The comparison itself ignores case.
+ * Text with the paths in it written one way, as Windows reads them: `\`, `\\?\C:\` and Git Bash's `/c/` as `C:/`, one
+ * separator between names, and no dots after a folder's name. The comparison itself ignores case.
  */
 function asWindowsPathText(text: string): string {
   return text
-    .replace(/\\+/g, "/")
-    .replace(/\/[?.]\/(?=[a-z]:)/gi, "")
-    .replace(/(^|[\s"'=:;(])\/([a-z])(?=\/)/gi, "$1$2:")
-    .replace(/(?<=[^./\s])\.+(?=[/"'\s]|$)/g, "");
+    .replace(/(?<!\w\w:)[\\/]+/g, "/") // not the `//` of a URL
+    .replace(/\/[?.]\/(?=[a-z]:)|\/[?.]\/unc(?=\/)/gi, "")
+    .replace(/(^|[\s"'`=:;,(<>|&@])\/([a-z])(?=\/)/gi, "$1$2:")
+    .replace(/(?<=[^./\s])\.+(?=[/"'`\s<>|&;)]|$)/g, "");
+}
+
+/**
+ * Whether a full path in a command lies in `folder` once its `.` and `..` are read. Each path is taken up to the next
+ * quote, because a quoted one can hold spaces, and up to the first character that ends a word.
+ */
+function namesFullPathInside(read: string, folder: string): boolean {
+  const root = path.resolve(asWindowsPathText(folder));
+  const starts = [...read.matchAll(/(?<![a-z0-9])[a-z]:\/|(?<=^|[\s"'`=:;,(<>|&@])\//gi)].map((match) => match.index);
+  const named = new Set(starts.flatMap((start, index) => {
+    const text = read.slice(start, starts[index + 1]);
+    return [text.split(/["'`<>|]/u, 1)[0]!, text.split(/[\s"'`<>|&;()]/u, 1)[0]!];
+  }));
+  return [...named].some((name) => isPathInsideRoot(root, path.resolve(name)));
 }
