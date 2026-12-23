@@ -3287,11 +3287,14 @@ export function commandPaletteRecords(
   // `includeHidden` (/help all, --all) still leaves out the maintainer commands unless OMEGA_MAINTAINER=1 (TUI-B09);
   // `includeMaintainer` keeps them for code that reads a typed line (OT-FIX-TUI-1-d).
   const includeMaintainer = options.includeMaintainer === true;
+  // A person's own command that has the name of a newer built-in: the list names the built-in `/omega:<name>`.
+  const owned = new Set(palette.filter((entry) => entry.source === "extension" && SLASH_NAMES_AFTER_1_9_0.has(entry.name)).map((entry) => entry.name));
   const built = CHAT_COMMAND_PALETTE.filter(([name]) => (includeMaintainer && CHAT_MAINTAINER_COMMANDS.includes(name)) || (includeHidden
     ? !CHAT_MAINTAINER_COMMANDS.includes(name) || chatMaintainerCommandsListed()
     : isDiscoverableCommandToken(name))).map(([name, desc]) => {
-    const entry = paletteByName.get(name);
-    return commandRecord(
+    const listed = owned.has(name) ? `${BUILTIN_SLASH_PREFIX}${name.slice(1)}` : name;
+    const entry = paletteByName.get(listed);
+    const record = commandRecord(
       name,
       desc,
       "builtin",
@@ -3299,6 +3302,7 @@ export function commandPaletteRecords(
       entry?.acceptsArgs ?? CHAT_COMMAND_STATIC_ACCEPTS_ARGS_BY_NAME[name] ?? false,
       options
     );
+    return owned.size === 0 ? record : { ...record, name: listed, aliases: record.aliases.filter((alias) => !owned.has(alias)) };
   });
   const builtinNames = new Set(built.map((entry) => entry.name));
   const extensions = palette
@@ -4473,3 +4477,4 @@ function editDistance(a: string, b: string): number {
   }
   return rows[a.length]?.[b.length] ?? Math.max(a.length, b.length);
 }
+import { BUILTIN_SLASH_PREFIX, SLASH_NAMES_AFTER_1_9_0 } from "./tui/slash-newer-commands.js";

@@ -5,7 +5,7 @@
  * process can stay away in the real command.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -29,7 +29,7 @@ import type { ChatTuiController, TuiEventHandlers } from "./tui/types.js";
 const PART = "Part of an answer";
 const WHOLE = "All of it.";
 const MORE = " and more of it";
-type Point = "headers" | "start" | "text" | "more text";
+type Point = "headers" | "start" | "thinking" | "hidden thinking" | "text" | "more text";
 /**
  * One reply: a status; a connection reset before any; the whole answer; or a stream that ends cleanly (`end`), by a dropped connection (`drop`) or by
  * going silent (`stall`) after the named point.
@@ -43,6 +43,7 @@ type Reply =
   | 504
   | "reset"
   | "whole"
+  | "late whole"
   | `${"end" | "drop" | "stall"} after ${Point}`;
 type Refusal = {
   readonly status: number;
@@ -50,7 +51,11 @@ type Refusal = {
   readonly code?: string;
   readonly wait?: string;
 };
-type Frames = Record<"start" | "stop", readonly Uint8Array[]> & { text(text: string): Uint8Array };
+type Frames = Record<"start" | "stop", readonly Uint8Array[]> & {
+  text(text: string): Uint8Array;
+  /** The model thinks: in words, or only a sign that it does. */
+  thinking(hidden: boolean): readonly Uint8Array[];
+};
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 const aws = (type: string, payload: object): Uint8Array =>
@@ -85,6 +90,14 @@ const VENDORS: Record<"bedrock" | "openrouter" | "anthropic", Vendor> = {
     frames: {
       start: [aws("messageStart", { role: "assistant" })],
       text: (text) => aws("contentBlockDelta", { contentBlockIndex: 0, delta: { text } }),
+      thinking: (hidden) => [
+        aws("contentBlockDelta", {
+          contentBlockIndex: 0,
+          delta: {
+            reasoningContent: hidden ? { redactedContent: "AAAA" } : { text: "Let me see" },
+          },
+        }),
+      ],
       stop: [
         aws("messageStop", { stopReason: "end_turn" }),
         aws("metadata", { usage: { inputTokens: 5, outputTokens: 5, totalTokens: 10 } }),
@@ -99,6 +112,9 @@ const VENDORS: Record<"bedrock" | "openrouter" | "anthropic", Vendor> = {
     frames: {
       start: [chunk({ role: "assistant", content: "" })],
       text: (content) => chunk({ content }),
+      thinking: (hidden) => [
+        chunk(hidden ? { reasoning: "Let me see" } : { reasoning_content: "Let me see" }),
+      ],
       stop: [chunk({}, "stop"), utf8("data: [DONE]\n\n")],
     },
   },
@@ -124,6 +140,22 @@ const VENDORS: Record<"bedrock" | "openrouter" | "anthropic", Vendor> = {
       ],
       text: (text) =>
         sse({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text } }),
+      thinking: (hidden) => [
+        sse({
+          type: "content_block_start",
+          index: 1,
+          content_block: { type: "thinking", thinking: "", signature: "" },
+        }),
+        ...(hidden
+          ? []
+          : [
+              sse({
+                type: "content_block_delta",
+                index: 1,
+                delta: { type: "thinking_delta", thinking: "Let me see" },
+              }),
+            ]),
+      ],
       stop: [
         sse({ type: "content_block_stop", index: 0 }),
         sse({
@@ -153,17 +185,22 @@ function respond(vendor: Vendor, reply: Reply, signal: AbortSignal | null | unde
     const cause = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
     throw new TypeError("fetch failed", { cause });
   }
-  const { start, text, stop } = vendor.frames;
-  const pending =
-    reply === "whole"
-      ? [...start, text(WHOLE), ...stop]
-      : reply.endsWith("headers")
-        ? []
-        : reply.endsWith("start")
-          ? [...start]
+  const { start, text, thinking, stop } = vendor.frames;
+  const pending = reply.endsWith("whole")
+    ? [...start, text(WHOLE), ...stop]
+    : reply.endsWith("headers")
+      ? []
+      : reply.endsWith("start")
+        ? [...start]
+        : reply.endsWith("thinking")
+          ? [...start, ...thinking(reply.endsWith("hidden thinking"))]
           : [...start, text(PART), ...(reply.endsWith("more text") ? [text(MORE)] : [])];
+  let late = reply === "late whole";
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
+      // After the limit for the first byte (400 ms here), and before it has passed twice.
+      if (late) await new Promise((resolve) => setTimeout(resolve, 600));
+      late = false;
       const next = pending.shift();
       if (next !== undefined) return controller.enqueue(next);
       if (reply.startsWith("stall"))
@@ -193,7 +230,12 @@ afterEach(async () => {
 });
 
 /** A project and a home of its own, and a provider that gives `replies` in turn (the last one from then on). */
-function world(name: VendorName, replies: readonly Reply[], more: NodeJS.ProcessEnv = {}) {
+function world(
+  name: VendorName,
+  replies: readonly Reply[],
+  more: NodeJS.ProcessEnv = {},
+  saved?: object,
+) {
   const vendor = VENDORS[name];
   const root = mkdtempSync(path.join(os.tmpdir(), "omega-chat-resend-"));
   roots.push(root);
@@ -201,6 +243,7 @@ function world(name: VendorName, replies: readonly Reply[], more: NodeJS.Process
   const home = path.join(root, "home");
   mkdirSync(workspace);
   mkdirSync(home);
+  if (saved !== undefined) writeFileSync(path.join(home, "config.json"), JSON.stringify(saved));
   execFileSync("git", ["-C", workspace, "init", "--quiet"], { stdio: "ignore" });
   vi.stubEnv("OMEGA_HOME", home);
   vi.stubEnv("OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS", "400");
@@ -338,7 +381,8 @@ const LINE_SURFACES = {
 };
 const times = (text: string, part: string): number => text.split(part).length - 1;
 
-const CUT_AFTER_TEXT = ["end after text", "drop after text", "stall after text"] as const;
+// One that goes silent is asked for once more at most: see "a request that goes silent" below.
+const CUT_AFTER_TEXT = ["end after text", "drop after text"] as const;
 
 describe("a script asks again for an answer that broke off part-way", { timeout: 60_000 }, () => {
   // Bedrock is asked once after text, in a script too: "what a Bedrock chat sends again" (tui/bedrock-chat.test.ts).
@@ -425,6 +469,39 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
       expect(await asked("openrouter", {}, { idempotent: true })).toBe(4);
     });
   });
+  // Nothing of the answer was printed yet, so a line chat at a terminal asks again as often as a script does.
+  const NO_TEXT_SURFACES = {
+    ...LINE_SURFACES,
+    "typed line chat": (chat: ReturnType<typeof world>, args: readonly string[]) =>
+      chat.line(args, ["one\n"], true),
+  };
+  for (const vendor of VENDOR_NAMES.filter((name) => name !== "bedrock"))
+    for (const [surface, ask] of Object.entries(NO_TEXT_SURFACES))
+      it(`${vendor}, ${surface}: an answer cut while the model thinks is sent again up to --max-retries times`, async () => {
+        for (const cut of [
+          "drop after thinking",
+          "end after thinking",
+          "drop after hidden thinking",
+        ] as const) {
+          for (const [args, replies, sent] of [
+            [[], [cut], 4],
+            [[], [503, cut, cut, 503], 4],
+            [[], [cut, 503], 4],
+            [["--max-retries", "2"], [cut, 503], 3],
+            [["--max-retries", "1"], [cut], 2],
+            [["--max-retries", "0"], [cut], 1],
+          ] as const) {
+            const chat = world(vendor, replies);
+            const { out } = await ask(chat, args);
+            expect(chat.sent(), `${args.join(" ")} ${replies.join(", then ")}`).toBe(sent);
+            expect(out).not.toContain(WHOLE);
+          }
+          const chat = world(vendor, [cut, cut, cut, "whole"]);
+          const { out, err } = await ask(chat, []);
+          expect(times(out, WHOLE), cut).toBeGreaterThan(0);
+          expect(err).not.toContain("the answer was cut off");
+        }
+      });
   it("a line chat at a terminal keeps the part and does not ask again", async () => {
     const chat = world("openrouter", ["drop after text", "whole"]);
     const { out } = await chat.line([], ["one\n"], true);
@@ -854,14 +931,15 @@ describe("an answer cut after some text", { timeout: 60_000 }, () => {
     expect(chat.sent()).toBe(1);
     expect(out).toContain(`${CARD.split("\n")[0]}\nUse /retry to ask again.`);
   });
-  // The stall guard counts its own resend, so these say what stays, not how often the request was sent.
   for (const replies of [
     ["stall after more text", "stall after text"],
     ["stall after more text", "drop after text"],
     ["drop after more text", "stall after text"],
   ] as const)
-    it(`full screen: ${replies.join(", then ")} leaves the longer part, once`, async () => {
-      const { out } = await cut("openrouter", replies).fullScreen([]);
+    it(`full screen: ${replies.join(", then ")} is sent twice and leaves the longer part, once`, async () => {
+      const chat = cut("openrouter", replies);
+      const { out } = await chat.fullScreen([]);
+      expect(chat.sent()).toBe(2);
       expect(out).toContain(`${PART}${MORE}\nMessage failed: `);
       expect(times(out, PART)).toBe(1);
       expect(out).toContain("The part shown above is kept.");
@@ -872,4 +950,135 @@ describe("an answer cut after some text", { timeout: 60_000 }, () => {
     expect(chat.sent()).toBe(2);
     expect(chat.lastBody()).toContain(PART);
   });
+});
+
+const SURFACES = {
+  ...LINE_SURFACES,
+  "full screen": (chat: ReturnType<typeof world>, args: readonly string[]) => chat.fullScreen(args),
+};
+describe("a request that goes silent, with a number or without", { timeout: 60_000 }, () => {
+  // With its own web tools on, Anthropic could act twice, and the request is never sent again.
+  const silent = (vendor: VendorName, replies: readonly Reply[], saved?: object) => {
+    vi.stubEnv("OMEGA_ANTHROPIC_SERVER_TOOLS", "off");
+    return world(vendor, replies, { OMEGA_ANTHROPIC_SERVER_TOOLS: "off" }, saved);
+  };
+  for (const vendor of VENDOR_NAMES)
+    for (const [surface, ask] of Object.entries(SURFACES)) {
+      it(`${vendor}, ${surface}: --max-retries 0, given or saved, sends it once and says why the turn ended`, async () => {
+        for (const [args, saved] of [
+          [["--max-retries", "0"], undefined],
+          [[], { maxRetries: 0 }],
+        ] as const) {
+          const chat = silent(vendor, ["stall after headers", "whole"], saved);
+          const { out } = await ask(chat, args);
+          expect(chat.sent(), JSON.stringify(saved ?? args)).toBe(1);
+          expect(out).not.toContain(WHOLE);
+          expect(out).toMatch(
+            surface === "full screen"
+              ? /Message failed: the model stream stalled before finishing\./u
+              : /sent no first byte of its streamed answer/u,
+          );
+        }
+      });
+      it(`${vendor}, ${surface}: an answer that starts late still arrives when it is the last request`, async () => {
+        for (const [replies, retries, sent] of [
+          [["late whole"], "0", 1],
+          [[503, "late whole"], "1", 2],
+        ] as const) {
+          const chat = silent(vendor, replies);
+          const { out } = await ask(chat, ["--max-retries", retries]);
+          expect(chat.sent(), `--max-retries ${retries}`).toBe(sent);
+          expect(out).toContain(WHOLE);
+        }
+      });
+      it(`${vendor}, ${surface}: it is sent once more by default and with 1`, async () => {
+        for (const args of [[], ["--max-retries", "1"]]) {
+          const failing = silent(vendor, ["stall after headers"]);
+          await ask(failing, args);
+          expect(failing.sent(), args.join(" ")).toBe(2);
+        }
+        const chat = silent(vendor, ["stall after headers", "whole"]);
+        expect((await ask(chat, [])).out).toContain(WHOLE);
+      });
+      it(`${vendor}, ${surface}: without a number it does not use up a retry`, async () => {
+        for (const [replies, answered] of [
+          [["stall after headers", 503], false],
+          [[503, 503, 503, "stall after headers"], false],
+          [[503, "stall after headers", 503, 503, "whole"], true],
+          // The request after which the silent one is still sent again does not wait twice.
+          [[503, 503, 503, "late whole", "whole"], true],
+        ] as const) {
+          const chat = silent(vendor, replies);
+          const { out } = await ask(chat, []);
+          expect(chat.sent(), replies.join(", then ")).toBe(5);
+          expect(out.includes(WHOLE)).toBe(answered);
+        }
+      });
+      it(`${vendor}, ${surface}: with refused requests around it, --max-retries still holds`, async () => {
+        const replies = [503, "stall after headers", 503, "whole"] as const;
+        for (const [retries, sent] of [
+          [0, 1],
+          [1, 2],
+          [2, 3],
+          [3, 4],
+        ] as const) {
+          const chat = silent(vendor, replies);
+          const { out } = await ask(chat, ["--max-retries", String(retries)]);
+          expect(chat.sent(), `--max-retries ${retries}`).toBe(sent);
+          expect(out.includes(WHOLE)).toBe(retries === 3);
+        }
+      });
+    }
+  for (const [surface, ask] of Object.entries(LINE_SURFACES))
+    it(`a script, ${surface}: an answer that goes silent is asked for once more, a dropped one up to --max-retries`, async () => {
+      for (const vendor of ["openrouter", "anthropic"] as const)
+        for (const [replies, sent, answered] of [
+          [["stall after text"], 2, false],
+          [[503, "stall after text", 500], 5, false],
+          [["stall after headers", "stall after text", "whole"], 2, false],
+          [["stall after text", "stall after headers", "whole"], 2, false],
+          [["stall after text", "whole"], 2, true],
+          [["stall after text", "drop after text", 503, "whole"], 4, true],
+          [["drop after text", "drop after text", "drop after text", "whole"], 4, true],
+        ] as const) {
+          const chat = silent(vendor, replies);
+          const { out } = await ask(chat, []);
+          expect(chat.sent(), `${vendor}: ${replies.join(", then ")}`).toBe(sent);
+          expect(out.includes(WHOLE)).toBe(answered);
+        }
+    });
+  it("the last request of a script after an answer was cut may start late too", async () => {
+    const chat = silent("openrouter", ["drop after text", "late whole"]);
+    const { out } = await chat.line(["--max-retries", "1"]);
+    expect(chat.sent()).toBe(2);
+    expect(out).toContain(WHOLE);
+  });
+  for (const vendor of VENDOR_NAMES)
+    it(`${vendor}, a command with --backend: silence is sent once with 0`, async () => {
+      const chat = silent(vendor, ["stall after headers", "whole"]);
+      await expect(chat.command(["--max-retries", "0"])).rejects.toThrow(/sent no first byte/u);
+      expect(chat.sent()).toBe(1);
+    });
+  // A second answer is paid for again, so there is one at most once text was shown. A refused request costs nothing.
+  for (const [replies, retries, sent, answered] of [
+    [["stall after text", "drop after text", "whole"], undefined, 2, false],
+    [["drop after text", "stall after text", "whole"], undefined, 2, false],
+    [["drop after text", "stall after headers", "whole"], undefined, 2, false],
+    [["stall after text", 503, "whole"], undefined, 3, true],
+    [["drop after text", 503, "whole"], undefined, 3, true],
+    [["stall after headers", "drop after text", "whole"], undefined, 3, true],
+    [["stall after headers", "drop after text", "whole"], 1, 2, false],
+    [["stall after text", 503, "whole"], 1, 2, false],
+    [["stall after text", "whole"], 0, 1, false],
+  ] as const)
+    it(`full screen: ${replies.join(", then ")} with ${retries ?? "the default"} is sent ${sent} times`, async () => {
+      for (const vendor of VENDOR_NAMES) {
+        const chat = silent(vendor, replies);
+        const { out } = await chat.fullScreen(
+          retries === undefined ? [] : ["--max-retries", String(retries)],
+        );
+        expect(chat.sent(), vendor).toBe(sent);
+        expect(out.includes(WHOLE), vendor).toBe(answered);
+      }
+    });
 });

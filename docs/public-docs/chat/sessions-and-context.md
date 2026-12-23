@@ -31,7 +31,7 @@ Chat, quit, and pick the session up in a new process. Each command below is a se
 ```bash
 printf 'What changed in the last release?\nDraft the release notes\n/title release notes\n' | omega chat --backend echo --json
 printf '/history\n/rewind 1\n/compact --dry-run\n/sessions\n' | omega chat --backend echo --json --continue
-echo "/history" | omega chat --backend echo --json --continue="release notes"
+echo "/history" | omega chat --backend echo --json --continue "release notes"
 ```
 
 The script behind the test prints one digest line per record:
@@ -49,7 +49,7 @@ $ omega chat --backend echo --json --continue    # second process
   rewind: removed 1 turn (2 messages), 2 left, modelTurn=false
   compact --dry-run: noop, 0 to summarize, 2 kept, modelSummaryCall=false
   sessions: "release notes" (1 turn)
-$ omega chat --backend echo --json --continue="release notes"    # third process
+$ omega chat --backend echo --json --continue "release notes"    # third process
   resumed: 1 turn restored
   history: 1 turn: user "What changed in the last release?", assistant "Echo: What changed in the last release?"
 ```
@@ -102,7 +102,7 @@ In the local full-screen TUI, `/learn` and `/correct` submit text as a model mes
 
 <details><summary>Source</summary>
 
-The commands, aliases and usage lines are the chat's own registry, printed by `/commands --all --json` ([Slash commands](slash-commands.md)). `--continue` resolves before the surface starts, `packages/cli/src/chat-command.ts:653-677`. The pressure thresholds are in `packages/cli/src/chat/auto-compaction.ts`.
+The commands, aliases and usage lines are the chat's own registry, printed by `/commands --all --json` ([Slash commands](slash-commands.md)). `--continue` resolves before the surface starts, `packages/cli/src/chat-command.ts:664-690`. The pressure thresholds are in `packages/cli/src/chat/auto-compaction.ts`.
 
 </details>
 
@@ -116,7 +116,7 @@ For recall, the chat also copies each turn's question and answer, and a one-line
 
 A session record keeps your messages and replies, including personal data as typed. On save, the session store masks known credential patterns and credential values of at least eight characters from its environment and from every key saved on this machine. Unknown credentials can remain as typed, and an answer can show a short saved key: one of fewer than 12 characters in the full-screen chat, and one of fewer than 16 in line mode or `-p` output. A key is masked as it was saved, and as JSON text or a web address writes it. One written in base64 or in hex, or with its letters in another case, is not masked.
 
-The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Project memory keeps a message over 2,000 characters (a pasted log, say) as a note with its length, its start and its end; the session record keeps all of it. Records have no size or age limit and stay unless you delete them: `/delete confirm` empties the current session's stored transcript and erases the local records of its past turns (`/clear` and `/new` do neither), or delete the session's file under `.omega/chat-sessions.v2/records/`.
+The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Project memory and the session record keep a long message whole. When a message over 2,000 characters (a pasted log, say) is recalled, the model gets a note about it: its length, its start, its end and the part that matches the question. Records have no size or age limit and stay unless you delete them: `/delete confirm` empties the current session's stored transcript and erases the local records of its past turns (`/clear` and `/new` do neither), or delete the session's file under `.omega/chat-sessions.v2/records/`.
 
 If the workspace was upgraded from an earlier Omega, an older copy of its transcripts also stays in `.omega/chat-sessions.json`; delete that file too.
 
@@ -124,7 +124,7 @@ If you started chat with `--session-store <path>`, the records are beside that f
 
 <details><summary>Source</summary>
 
-The store layout, atomic 0600 writes, quarantine and lock: `packages/cli/src/chat/session-store-v2.ts:1-15`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:804-805`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and from every key saved on this machine (the connect store, saved providers, the sign-in file and key files), at `packages/cli/src/chat/session-store-v2.ts:700-771` and `packages/cli/src/connect/known-secret-values.ts:14-77`. `/delete confirm` empties the stored transcript at `packages/cli/src/chat/session-lifecycle-surface.ts:241-245`.
+The store layout, atomic 0600 writes, quarantine and lock: `packages/cli/src/chat/session-store-v2.ts:1-15`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:836-837`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and from every key saved on this machine (the connect store, saved providers, the sign-in file and key files), at `packages/cli/src/chat/session-store-v2.ts:700-771` and `packages/cli/src/connect/known-secret-values.ts:14-55`. `/delete confirm` empties the stored transcript at `packages/cli/src/chat/session-lifecycle-surface.ts:241-245`.
 
 </details>
 
@@ -142,7 +142,7 @@ There is no setting to turn it off in this release. Line mode writes no history 
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:197-202` and `packages/cli/src/connect/store.ts:223-227`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:905-921`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:922-927` (called at `packages/cli/src/chat/tui/App.tsx:3213-3221`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2589-2600`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:197-202` and `packages/cli/src/connect/store.ts:223-227`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:908-924`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:925-930` (called at `packages/cli/src/chat/tui/App.tsx:3227-3235`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2603-2614`.
 
 </details>
 
@@ -157,7 +157,7 @@ For project instructions, adding files to context, several chats in one project 
 
 ## How it behaves under failure
 
-- **A title that matches nothing, or several sessions,** makes `--continue=<title>` list the candidates and exit without starting a session. Use `--session <id>` from the list.
+- **`--continue=<title>`, in one word,** is read only when you start the full screen at a terminal without a prompt. A title or id that matches nothing, or a title that matches several sessions, then starts a new session, and one line says so. In a script, or beside a prompt, chat passes over this form, as 1.9.0 did, and says so on stderr. Use `--continue "<title>"` there.
 - **A word after a bare `--continue` that matches one session's title,** whole or in part, reopens that session, runs no turn and says so. If it matches several sessions, chat lists them and exits 1 without starting a turn. It does the same when no title matches but a saved session cannot be read.
 - **A word after a bare `--continue` that matches no title** is a prompt when you type the command at a terminal: it runs as one turn in the most recently active session. When standard input or standard output is not a terminal, as in a script, a pipe or a CI job, chat exits 1 and runs no turn. From there use `omega chat --continue -- "<prompt>"`. A session id is refused in both places: use `--session <id>`.
 - **`omega chat --continue "<title>" "<prompt>"`** sends the prompt to the session with that title. When no title or several titles match, it exits 1 and sends nothing, so a prompt never reaches another session. `omega chat --continue -- "<prompt>"` and `omega chat --continue -p "<prompt>"` always send the prompt to the most recently active session, also from a script. A repeated `--continue` counts as one, and a word after the second one is read the same way; 1.9.0 dropped that word.
@@ -171,7 +171,7 @@ For project instructions, adding files to context, several chats in one project 
 
 <details><summary>Source</summary>
 
-Title matching: `packages/cli/src/chat-command.ts:653-677`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1888-2128`.
+Title matching: `packages/cli/src/chat-command.ts:664-690`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1890-2152`.
 
 </details>
 

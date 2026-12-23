@@ -7,7 +7,7 @@
  */
 
 import { REDACTED_PLACEHOLDER, redactSecretsInText } from "@omega/core";
-import { regExpReplace, regExpTest, regExpTester, splitLiteral } from "./own-fields.js";
+import { regExpExec, regExpReplace, regExpTest, regExpTester, splitLiteral } from "./own-fields.js";
 
 /** Longer than any real variable name; also bounds the work below. */
 const MAX_NAME_LENGTH = 128;
@@ -1029,7 +1029,8 @@ export function maskExternalText(text: string, options: MaskExternalTextOptions 
     const found = maskedWithHidden(text, known.spellings);
     // Looked for again: a removed escape sequence can have stood inside a value.
     const masked = options.keepHidden === true ? found : maskedWithHidden(sanitizedTerminalText(found), known.spellings);
-    return shapesAcrossHidden(known.refused ? withLongRunsHidden(masked) : known.unreadable ? maskAsBoundary(masked, true, options.onScreen) : cut && options.isName !== true ? completeTextMasked((part) => maskAsBoundary(part, true, options.onScreen), knownStartsHidden(masked, known.spellings, true), ECHO_PREFIX_FLOOR) : options.isName === true ? masked : knownStartsHidden(masked, known.spellings, false), shapes);
+    const hidden = known.refused ? withLongRunsHidden(masked) : known.unreadable ? maskAsBoundary(masked, true, options.onScreen) : cut && options.isName !== true ? completeTextMasked((part) => maskAsBoundary(part, true, options.onScreen), knownStartsHidden(masked, known.spellings, true), ECHO_PREFIX_FLOOR) : options.isName === true ? masked : knownStartsHidden(masked, known.spellings, false);
+    return shapesAcrossHidden(options.isName === true ? hidden : restHidden(hidden), shapes);
   } catch {
     reportOutputMaskError();
     return REDACTED_PLACEHOLDER;
@@ -1162,6 +1163,14 @@ export function boundedErrorText(text: string): string {
   return text.length <= ERROR_TEXT_MAX ? text : `${text.slice(0, wordStart(text, ERROR_TEXT_MAX))}\u2026`;
 }
 
+/** What stands directly after a hidden value and goes on as the same word. */
+const REST_OF_WORD = /(\[redacted(?:-[a-z]+)?\])(?:\p{DI}*[\w-])+/gu;
+/** The same in a header value, where more characters belong to the credential. A period at the end is the sentence's. */
+const REST_OF_HEADER = /(\b(?:Bearer|Basic)[\s\p{DI}]+\[redacted(?:-[a-z]+)?\])[\w\-.+/=~\p{DI}]*[\w\-+/=~]/giu;
+/** `text` with the rest of a longer key hidden too, when that key starts with a known value. No other text changes. */
+function restHidden(text: string): string {
+  return text.includes("[redacted") ? regExpReplace(regExpReplace(text, REST_OF_HEADER, "$1"), REST_OF_WORD, "$1") : text;
+}
 function maskedWithHidden(text: string, spellings: readonly string[]): string {
   return maskedWhole(acrossHidden(text, spellings), spellings);
 }
@@ -1171,12 +1180,12 @@ function acrossHidden(text: string, spellings: readonly string[]): string {
   return maskedAcrossEscapes(isPrintableAsciiOnly(text) ? text : maskedAcrossIgnorable(text, spellings), spellings);
 }
 
-/** `text` with every known value hidden, also with hidden characters inside. No shape rule runs, and nothing else changes. */
+/** `text` with every known value hidden, also with hidden characters inside, and the rest of a longer key that starts with one. No shape rule runs, and nothing else changes. */
 export function maskKnownValues(text: string, options: Pick<MaskExternalTextOptions, "isName" | "isAnswer" | "onScreen"> = {}): string {
   if (text === "") return text;
   try {
     const { spellings } = knownSpellingsFor(text, false, options);
-    return options.isName === true ? maskedWithHidden(text, hiddenInNames(spellings)) : knownStartsHidden(maskedWithHidden(text, spellings), spellings, false);
+    return options.isName === true ? maskedWithHidden(text, hiddenInNames(spellings)) : restHidden(knownStartsHidden(maskedWithHidden(text, spellings), spellings, false));
   } catch {
     reportOutputMaskError();
     return REDACTED_PLACEHOLDER;
@@ -1200,16 +1209,38 @@ export function maskKnownValuesInJson(value: unknown): unknown {
 export interface KnownValueStream {
   /** What can be written now: the end of the text waits while it can be the start of a known value. */
   push(piece: string): string;
-  /** The end of the text that waits, when it has up to three characters: too little of a value to be of use. Else nothing. */
-  shortEnd(): string;
+  /** The end that waits now. It keeps waiting: `push` or `end` gives it, or what hides it. */
+  waiting(): string;
   /** The rest. Call it before anything else is written, and at the end. */
   end(): string;
 }
 
+/** How much of the shown text {@link knownValueStream} keeps, to see that a hidden value goes on in the next piece. */
+const REST_WINDOW = 64;
+/** Text after a hidden value that can still belong to it: it depends on what comes next. */
+const REST_OPEN = /\[redacted(?:-[a-z]+)?\]([.\p{DI}]+)$/u;
+/** `text` behind the start it shares with `before`. */
+function textAfter(before: string, text: string): string {
+  let same = 0;
+  while (same < before.length && before.charCodeAt(same) === text.charCodeAt(same)) same += 1;
+  return text.slice(same);
+}
 export function knownValueStream(options: ScreenOption = {}): KnownValueStream {
   let spellings: readonly string[] | undefined;
   let heldCount = 0;
   let held = "";
+  let before = "";
+  let open = "";
+  /** `out` without the rest of a longer key whose start was hidden, in this piece or in an earlier one. */
+  const shown = (out: string, last: boolean): string => {
+    const text = restHidden(before + open + out);
+    const waits = last ? undefined : regExpExec(REST_OPEN, text)?.[1];
+    open = waits !== undefined && waits.length <= REST_WINDOW ? waits : "";
+    const kept = open === "" ? text : text.slice(0, -open.length);
+    const added = textAfter(before, kept);
+    before = last ? "" : kept.slice(-REST_WINDOW);
+    return added;
+  };
   return {
     push(piece) {
       if (piece === "") return "";
@@ -1220,25 +1251,24 @@ export function knownValueStream(options: ScreenOption = {}): KnownValueStream {
         const text = maskedWithHidden(held + piece, spellings);
         const from = knownStart(text, spellings);
         held = text.slice(from);
-        return text.slice(0, from);
+        return shown(text.slice(0, from), false);
       } catch {
         held = "";
+        open = "";
+        before = REDACTED_PLACEHOLDER;
         reportOutputMaskError();
         return REDACTED_PLACEHOLDER;
       }
     },
-    shortEnd() {
-      return held.length > ECHO_PREFIX_FLOOR ? "" : held;
-    },
+    waiting: () => textAfter(before, restHidden(before + open + held)),
     end() {
       const rest = held;
       held = "";
       spellings = undefined; // the next text can come after a new sign-in
-      return withStartHidden(rest);
+      return shown(withStartHidden(rest), true);
     }
   };
 }
-
 /** The start of a known value a text ended in: hidden from 8 characters on, or from 4 with a hidden character inside. */
 function withStartHidden(start: string): string {
   return start.length >= 8 || (start.length > ECHO_PREFIX_FLOOR && hiddenInLine(start) !== undefined) ? REDACTED_PLACEHOLDER : start;
@@ -1250,7 +1280,7 @@ export function growingTextMasked(text: string, options: ScreenOption = {}): str
   try {
     const { spellings } = knownSpellingsFor("", true, { ...options, isAnswer: true });
     const masked = maskedWithHidden(text, spellings);
-    return masked.slice(0, knownStart(masked, spellings));
+    return restHidden(masked.slice(0, knownStart(masked, spellings)));
   } catch {
     reportOutputMaskError();
     return REDACTED_PLACEHOLDER;

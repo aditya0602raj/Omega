@@ -1319,7 +1319,7 @@ async function approveTerminalCommand(
     reason: unfinished !== undefined && cause === "no_interactive_channel" ? sandboxPolicyRefusalReason(unfinished) : approvalDeclineReason(
       `this ${level}-risk command${factor !== undefined ? ` (${factor})` : ""}`,
       cause,
-      `Declined: ${level}-risk command not confirmed${factor !== undefined ? ` (${factor})` : ""}.`, named.length > 0 && (inspection?.wayOut?.text ?? true)
+      `Declined: ${level}-risk command not confirmed${factor !== undefined ? ` (${factor})` : ""}.`, named.length > 0 && (inspection?.wayOut?.text ?? true), STARTS_POWERSHELL.test(command)
     ) + (advice === undefined ? "" : ` ${advice}`),
     reviewerId: CHAT_CONFIRM_REVIEWER,
     ...approvalDeclineMetadata(cause)
@@ -2787,7 +2787,7 @@ export function chatApprovalRequirement(
 /** The factor a command card names when the only reason it asks is a REDUCED directory. */
 const REDUCED_DIRECTORY_COMMAND_FACTOR = "reduced_directory";
 /** a low-risk command asked only because this host gives chat's shell no filesystem isolation. */
-const UNCONFINED_SHELL_COMMAND_FACTOR = "unconfined_shell";
+const UNCONFINED_SHELL_COMMAND_FACTOR = "unconfined_shell"; const STARTS_POWERSHELL = /(?:^|[\s;&|(/\\"'])(?:powershell|pwsh)(?:\.exe)?(?=["'\s;&|)]|$)/iu;
 
 
 /**

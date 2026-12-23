@@ -28,7 +28,7 @@ import { readFileSync, existsSync } from "node:fs";
 import {
   EchoModelProvider, NATIVE_PROTOCOL_VENDOR_INFO,
   createProviderFromModel, findModelsDevProvider, modelsDevApiKey, modelsDevBaseUrl, modelsDevRoute, registryVendorRoute,
-  createRetryingModelProvider, createVertexGeminiStreamingProvider, modelRetryEnabled, withRefusedRetry,
+  createRetryingModelProvider, markSendsOnce, createVertexGeminiStreamingProvider, modelRetryEnabled, withRefusedRetry,
   ChatCompletionsCompatibleProvider, createServiceAccountTokenSource, defaultModelFetch,
   type ModelProvider
 } from "@omega/core";
@@ -197,7 +197,7 @@ function createVertexProvider(spec: string, rawModel: string, options: ResolvePr
   // The default retry createProviderFromModel gives every vendor route: a refused request (a 429 that is not a spent
   // quota) is sent again with backoff. Without it a run on the default model ended at its first rate limit.
   // OMEGA_MODEL_RETRY=off turns it off, as it does for the vendor routes.
-  return modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? createRetryingModelProvider(provider, withRefusedRetry({ totalRetryBudgetMs: 600_000, jitter: "full", resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {} })) : provider;
+  return modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? createRetryingModelProvider(provider, withRefusedRetry({ totalRetryBudgetMs: 600_000, jitter: "full", resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {} })) : markSendsOnce(provider);
 }
 
 /**
@@ -253,7 +253,7 @@ function createVertexMaasProvider(spec: string, rawModel: string, options: Resol
     // reasoning back on the next request, as OpenCode sends it. Other publishers' models are left as they were.
     ...(modelName.startsWith("zai-org/") ? { replayReasoningContent: true } : {})
   });
-  return modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? createRetryingModelProvider(provider, withRefusedRetry({ totalRetryBudgetMs: 600_000, jitter: "full", resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {} })) : provider;
+  return modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? createRetryingModelProvider(provider, withRefusedRetry({ totalRetryBudgetMs: 600_000, jitter: "full", resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {} })) : markSendsOnce(provider);
 }
 
 /**

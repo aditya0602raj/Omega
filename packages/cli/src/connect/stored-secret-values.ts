@@ -5,7 +5,7 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readdirSync, statSync, type Stats } from "node:fs";
 import path from "node:path";
 import { ownField } from "../own-fields.js";
-import { connectStorePath } from "./store.js";
+import { connectStorePath, savedProfileHomeDir } from "./store.js";
 
 /** A stored value under 16 characters is not hidden in an answer or by the output boundary; errors and saved text hide one of 8 or more. */
 export const STORED_VALUE_FLOOR = 16;
@@ -116,19 +116,24 @@ interface SecretStoreFile {
   readonly file: string;
 }
 
-/** The files to read, the connect store first; none when there is no home to find them in. */
+/** The files to read, the connect store first; none when there is no home to find them in. A profile saved with `omega profiles use` has its own. */
 function secretStoreFiles(env: NodeJS.ProcessEnv): readonly SecretStoreFile[] {
   const omegaHome = env.OMEGA_HOME?.trim();
   const home = (process.platform === "win32" ? env.USERPROFILE : env.HOME)?.trim();
   if (!omegaHome && !home) return [];
   const providers = env.OMEGA_PROVIDERS_FILE?.trim();
-  let dir: string;
-  try { dir = path.dirname(connectStorePath(env)); } catch { return []; }
+  let dir: string, saved: string | undefined;
+  try { dir = path.dirname(connectStorePath(env)); saved = savedProfileHomeDir(env); } catch { return []; }
   return [
     { store: "connect.json", file: connectStorePath(env) },
     { store: "providers.json", file: providers ? path.resolve(providers) : path.join(dir, "providers.json") }, // as providerStorePath
     { store: "auth.json", file: path.join(omegaHome ? path.resolve(omegaHome) : path.join(path.resolve(home!), ".omega"), "auth.json") }, // as resolveGatewayAuthPath: not scoped by profile
-    ...keyFileNames(dir).map((name) => ({ store: "a saved key file" as const, file: path.join(dir, name) }))
+    ...keyFilesIn(dir),
+    ...(saved === undefined ? [] : [
+      { store: "connect.json" as const, file: path.join(saved, path.basename(connectStorePath(env))) },
+      { store: "providers.json" as const, file: path.join(saved, "providers.json") },
+      ...keyFilesIn(saved)
+    ])
   ];
 }
 
@@ -136,14 +141,20 @@ function secretStoreFiles(env: NodeJS.ProcessEnv): readonly SecretStoreFile[] {
 const KEY_FILES_MAX = 128;
 const KEY_FILE_MAX_BYTES = 16_384;
 
-let lastKeyFileNames: { readonly identity: string; readonly names: readonly string[] } | undefined;
+const keyFilesIn = (dir: string): SecretStoreFile[] => keyFileNames(dir).map((name) => ({ store: "a saved key file", file: path.join(dir, name) }));
+
+/** By directory: Omega's home and that of the saved profile. */
+const keyFileNamesByDirectory = new Map<string, { readonly identity: string; readonly names: readonly string[] }>();
 
 /** The `*.key` names in `dir` (connect/key-file.ts), listed again only when the directory changed. */
 function keyFileNames(dir: string): readonly string[] {
   try {
     const identity = storeIdentityOf(dir, lstatSync(dir));
+    let lastKeyFileNames = keyFileNamesByDirectory.get(dir);
     if (lastKeyFileNames?.identity !== identity) {
       lastKeyFileNames = { identity, names: readdirSync(dir).filter((name) => /^[a-z0-9][a-z0-9-]*\.key$/u.test(name)).sort().slice(0, KEY_FILES_MAX) };
+      if (keyFileNamesByDirectory.size >= 32) keyFileNamesByDirectory.clear();
+      keyFileNamesByDirectory.set(dir, lastKeyFileNames);
     }
     return lastKeyFileNames.names;
   } catch {

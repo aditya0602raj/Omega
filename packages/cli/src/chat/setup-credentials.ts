@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { API_KEY_ENV, CONNECT_VENDORS, vendorForBackend } from "../connect/backend.js";
-import { connectStorePath, isUnusedClaudeToken, type ConnectVendor } from "../connect/store.js";
+import { isUnusedClaudeToken, type ConnectVendor } from "../connect/store.js";
 import { jsonReadErrorText } from "../json-read-error.js";
 import { hasPrivateFilePermissions } from "../private-file-permissions.js";
 import type {
@@ -18,7 +18,7 @@ export interface ChatSetupStoredCredentialSnapshot {
 export async function inspectSetupStoredCredentials(
   env: NodeJS.ProcessEnv = process.env
 ): Promise<ChatSetupStoredCredentialSnapshot> {
-  const file = connectStorePath(env);
+  const file = savedKeyStore(env).file;
   let info;
   try {
     info = await stat(file);
@@ -134,3 +134,4 @@ function redactCredentialLikeText(value: string): string {
     .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer <redacted>")
     .replace(/(access[_-]?token|refresh[_-]?token|api[_-]?key|secret)(\s*[=:]\s*)\S+/gi, "$1$2<redacted>");
 }
+import { savedKeyStore } from "./key-stores.js"; // appended so no line above moves

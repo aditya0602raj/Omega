@@ -6,7 +6,7 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { forwardedCountTokens } from "./model-token-count.js";
+import { forwardedCountTokens } from "./model-token-count.js"; import { immutableTransportFinal, markTransportFinal, TRANSPORT_FINAL_KEY } from "./model-transport-final.js";
 import { types as utilTypes } from "node:util";
 import {
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
@@ -271,7 +271,7 @@ export function isRetryingModelProvider(provider: ModelProvider): boolean {
 }
 
 /** Key set (non-enumerable) on an error the retry wrapper has already ruled on. */
-export const MODEL_TRANSPORT_FINAL_KEY = "transportRetryFinal" as const;
+export const MODEL_TRANSPORT_FINAL_KEY = TRANSPORT_FINAL_KEY;
 const MODEL_TRANSPORT_RETRIES_EXHAUSTED_KEY = "transportRetriesExhausted" as const;
 
 /**
@@ -281,11 +281,11 @@ const MODEL_TRANSPORT_RETRIES_EXHAUSTED_KEY = "transportRetriesExhausted" as con
  */
 export function markModelTransportFinal<T>(error: T, retriesSpent = false): T {
   if (error !== null && typeof error === "object") {
-    try {
-      Object.defineProperty(error, MODEL_TRANSPORT_FINAL_KEY, { value: true, enumerable: false, configurable: true });
-    } catch {
-      immutableTransportFinal.add(error); // A frozen replacement error must not reopen an outer retry loop.
-    }
+    // The mark is set in a small module of its own, because `streamModelResponse` sets it too. streaming.ts must not
+    // import this file: tracing imports streaming.ts, and from here the imports lead on to the trace context, which
+    // the tracing layer must not reach (otel-trace-context-cycle.test.ts).
+    // A frozen error is noted there as well, so that a replacement error does not reopen an outer retry loop.
+    markTransportFinal(error);
     if (retriesSpent) {
       try {
         Object.defineProperty(error, MODEL_TRANSPORT_RETRIES_EXHAUSTED_KEY, { value: true, enumerable: false, configurable: true });
@@ -416,7 +416,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
   // Preserve the new budget even when it is non-enumerable, including physical-map reconstruction.
   options = { ...options, ...(budget === undefined ? {} : { totalRetryBudgetMs: budget }), isTransient: notRuledFinal(options.isTransient ?? isTransientModelError) };
   const maxRetryAfterMs = finiteNonNegativeNumber(options.maxRetryAfterMs, DEFAULT_MODEL_MAX_RETRY_AFTER_MS);
-  const policy = resolveModelTransportRetryPolicy(options);
+  const policy = resolveModelTransportRetryPolicy(options); const countsSilence = countsSilentRequest(options);
   const totalRetryBudgetMs = ownField(policy, "totalRetryBudgetMs");
   const { maxRetries, baseDelayMs, maxDelayMs } = policy;
   const baseTransient = options.isTransient ?? isTransientModelError;
@@ -495,13 +495,15 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
         let noSend: ReturnType<typeof createModelNoSendAttempt> | undefined;
         let proof: Error | undefined;
         const gatewayReplay = createOneKeyGatewayReplayScope();
+        const allowance = createResendAllowance(maxRetries - attempt);
         try {
           return await truncationScope.run(() => gatewayReplay.run(() => {
             const physicalRequest = projectModelRequestForProviderToolResultMedia(inner, request);
             noSend = createModelNoSendAttempt(inner, physicalRequest, generate);
-            return noSend.run(() => generate.call(inner, physicalRequest));
+            const sending = noSend; return withModelStallWait(() => !stallRetried && ((countsSilence && attempt + allowance.taken() >= maxRetries) || isModelResendVetoed(sending, callerRequest)), () => sending.run(() => allowance.run(() => generate.call(inner, physicalRequest))));
           }));
         } catch (caught) {
+          attempt += allowance.taken();
           // Decide inside the catch: the replay-gate census inspects this clause's order.
           proof = noSend?.finish(); const error = gatewayReplay.failure(caught);
           lastErr = error;
@@ -512,12 +514,12 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
             if (stallRetried) {
               throw markModelTransportFinal(new ModelStreamStalledError({ phase: stalled.phase, afterMs: stalled.afterMs, providerId: stalled.providerId ?? inner.id, attempts: 2 }));
             }
-            stallRetried = true;
+            if (countsSilence && attempt >= maxRetries) throw markModelTransportFinal(error); stallRetried = true;
             notifyModelStreamStallRetry({ providerId: stalled.providerId ?? inner.id, phase: stalled.phase, afterMs: stalled.afterMs });
             const stallWait = stallFloorWaitMs(connectionBackoff, maxDelayMs, remaining, random);
             await sleepWithSignal(sleep(stallWait, request.signal), request.signal);
             if (remaining !== undefined) remaining -= stallWait;
-            attempt -= 1;
+            if (!countsSilence) attempt -= 1; // on top of a default count; else one of the retries, and the loop counts it
             continue;
           }
           let granted: boolean | "cut" | "gateway" = false; if (isProviderMaskRefusal(error) || request.signal?.aborted === true || !(granted = replaySafe(error, proof, false, noSend)) || attempt >= maxRetries || !transient(error) || tooLong(error)) throw markModelTransportFinal(error, attempt > 0);
@@ -540,8 +542,8 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
       const cutCap = Math.min(STREAM_CUT_RESENDS_PER_CALL, maxRetries);
       let remaining = totalRetryBudgetMs;
       let replacingReasoning = false;
-      // The stream-idle guard (model-stream-stall.ts): a stalled stream is sent once more, apart from the transport retries.
-      let stallRetried = false;
+      // The stream-idle guard (model-stream-stall.ts): a stalled stream is sent once more, as one of the retries when someone chose their count, else on top of them.
+      let stallRetried = false; const paidResends = modelCallPaidResends(); let begun = paidResends.begun; let paid = 0;
       for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
         throwIfRequestAborted(request.signal); if (attempt > 0 || stallRetried) request = refreshProviderRequestMask(request);
         let output: "none" | "reasoning" | "committed" = "none";
@@ -553,12 +555,13 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
         let noSend: ReturnType<typeof createModelNoSendAttempt> | undefined;
         let proof: Error | undefined;
         const gatewayReplay = createOneKeyGatewayReplayScope();
+        const allowance = createResendAllowance(maxRetries - attempt);
         try {
           const physicalRequest = projectModelRequestForProviderToolResultMedia(inner, request);
           const attemptNoSend = noSend = createModelNoSendAttempt(inner, physicalRequest, innerStream);
           // Scope iterator construction, pulls and cleanup, not only the generator factory.
-          for await (const event of truncationScope.iterate(() => attemptNoSend.iterate(gatewayReplay.iterate(
-            attemptNoSend.run(() => gatewayReplay.run(() => innerStream.call(inner, physicalRequest))))))) {
+          for await (const event of truncationScope.iterate(() => iterateWithModelStallWait(() => !stallRetried && ((countsSilence && attempt + allowance.taken() >= maxRetries) || isModelResendVetoed(attemptNoSend, callerRequest) || (begun && paid >= paidResends.paidLeft)), () => attemptNoSend.iterate(gatewayReplay.iterate(
+            attemptNoSend.run(() => gatewayReplay.run(() => allowance.iterate(() => innerStream.call(inner, physicalRequest))))))))) {
             const kind = ownField(event, "kind");
             if (kind === "model.stream.reasoning") {
               if (suppressPrefix) continue;
@@ -584,9 +587,10 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
           }
           return;
         } catch (caught) {
+          attempt += allowance.taken();
           // Decide inside the catch: the replay-gate census inspects this clause's order.
           proof = noSend?.finish(); const error = gatewayReplay.failure(caught);
-          lastErr = error;
+          lastErr = error; if (output !== "none") begun = true;
           // A stall is resent once, and not past a replay veto (one-key evidence, `replaySafe: false`) or a ruling
           // already made by an inner layer (its own retry spent, `attempts` at 2).
           const stalled = yieldingToConsumer || isProviderMaskRefusal(error) || request.signal?.aborted === true || isOneKeyReplayForbidden(error) ||
@@ -595,7 +599,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
             if (stallRetried) {
               throw markModelTransportFinal(new ModelStreamStalledError({ phase: stalled.phase, afterMs: stalled.afterMs, providerId: stalled.providerId ?? inner.id, attempts: 2 }));
             }
-            stallRetried = true; if (cutChain !== undefined && (output !== "none" || cutOutput)) cutChain.output = true;
+            if ((countsSilence && attempt >= maxRetries) || (begun && paid >= paidResends.paidLeft)) throw markModelTransportFinal(error); stallRetried = true; if (begun) paid += 1; if (cutChain !== undefined && (output !== "none" || cutOutput)) cutChain.output = true;
             replacingReasoning = false;
             notifyModelStreamStallRetry({ providerId: stalled.providerId ?? inner.id, phase: stalled.phase, afterMs: stalled.afterMs });
             // Withdraw whatever the stalled attempt streamed, and carry the status line hosts show while it is sent again.
@@ -612,7 +616,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
                 maxRetries: 1
               }
             };
-            const stallWait = stallFloorWaitMs(connectionBackoff, maxDelayMs, remaining, random); await sleepWithSignal(sleep(stallWait, request.signal), request.signal); if (remaining !== undefined) remaining -= stallWait; attempt -= 1; // the stall retry spends no transport retry
+            const stallWait = stallFloorWaitMs(connectionBackoff, maxDelayMs, remaining, random); await sleepWithSignal(sleep(stallWait, request.signal), request.signal); if (remaining !== undefined) remaining -= stallWait; if (!countsSilence) attempt -= 1;
             continue;
           }
           // A primitive replacement failure has no identity to mark. Preserve it as the cause
@@ -637,8 +641,8 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
           if (yieldingToConsumer || isProviderMaskRefusal(error) || request.signal?.aborted === true || replacingReasoning ||
               (output === "committed" && !postOutputCutGrant) ||
               !(granted = postOutputCutGrant ? true : replaySafe(error, proof, output === "reasoning", noSend, cutGrant)) ||
-              attempt >= maxRetries || !transient(error) || tooLong(error) ||
-              (!postOutputCutGrant && granted === "gateway" && (output !== "none" || cutOutput))) throw markModelTransportFinal(error, attempt > 0);
+              attempt >= maxRetries || (begun && paid >= paidResends.paidLeft && !unpaid(error, proof)) || !transient(error) || tooLong(error) ||
+              (!postOutputCutGrant && granted === "gateway" && (output !== "none" || cutOutput))) { noteModelCallResends(error, { sent: attempt, left: maxRetries - attempt, paid }); throw markModelTransportFinal(error, attempt > 0); }
           const own = postOutputCutGrant ? undefined : connectionResendOf(connectionBackoff, connectionCall, granted, granted === true && connectRefusedOnly(error, proof), granted === true && connectionResetOnly(error, proof, noSend), error);
           const gatewayTicket = postOutputCutGrant ? undefined : yield* takeResend(granted, gatewayCall, gatewayGrant, connectCaps, connectionTicketKind(granted === true && connectRefusedOnly(error, proof), own), error, inner.id, true); const connection = own ?? (postOutputCutGrant ? undefined : callerRuleDropOf(connectionBackoff, connectionCall, granted, error, noSend, options.isAdditionalReplaySafe, server));
           if (granted === "cut" && cutRun !== undefined && cutRun.resends >= resendStreamCutRunBudget) {
@@ -670,7 +674,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
             }
             gatewayTicket?.refund(); throw refused;
           }
-          if (remaining !== undefined) remaining -= waited; if (connection !== undefined) connectionCall.resends += 1;
+          if (remaining !== undefined) remaining -= waited; if (connection !== undefined) connectionCall.resends += 1; if (begun && !unpaid(error, proof)) paid += 1;
           if (cutCause !== undefined) {
             // Visible on the run and its step: the runtime records every stream event with its turn.
             yield { kind: "model.stream.retracted", metadata: {
@@ -716,7 +720,7 @@ function isRetryableTransportCode(code: string): boolean {
     || /^(?:CERT_|DEPTH_|ERR_(?:TLS|SSL)_|SELF_SIGNED_CERT_|TLS_|SSL_|UNABLE_TO_)/.test(code);
 }
 
-const immutableTransportFinal = new WeakSet<object>();
+// The mark of a final error is in model-transport-final.ts, imported at the top: a constant above reads it.
 const immutableTransportRetriesExhausted = new WeakSet<object>();
 
 /** A transient status or an application error accepted by a caller's classifier is not a broken stream. */
@@ -1188,11 +1192,11 @@ async function refundIfRefused<T>(wait: Promise<T>, ticket: GatewayErrorTicket |
     throw refused;
   }
 }
-import { DEFAULT_GATEWAY_ERROR_RESEND_RUN_BUDGET, GATEWAY_ERROR_RESENDS_PER_CALL, gatewayErrorResendRun, isModelHttpAnswerBodyCut, namedModelRetriesOf, withInheritedNamedRetries, type GatewayErrorResendRun,
+import { DEFAULT_GATEWAY_ERROR_RESEND_RUN_BUDGET, GATEWAY_ERROR_RESENDS_PER_CALL, gatewayErrorResendRun, isModelHttpAnswerBodyCut, countsSilentRequest, namedModelRetriesOf, withInheritedNamedRetries, type GatewayErrorResendRun,
   type ModelGatewayErrorStatus } from "./model-gateway-error-resend.js";
 import { oneKeyGatewayEvidenceOf } from "./one-key-gateway-evidence.js";
 import { isModelRequestConnectRefused } from "./model-no-send.js";
-export { namedModelRetries, type ModelGatewayErrorStatus } from "./model-gateway-error-resend.js";
+export { defaultModelRetries, namedModelRetries, type ModelGatewayErrorStatus } from "./model-gateway-error-resend.js"; export { markSendsOnce } from "./model-call-resends.js";
 
 // The connection-class backoff (`connectionBackoff`). Declared after every line the docs cite, so their numbers stay put.
 /** The options of {@link createRetryingModelProvider} for the connection-class backoff. */
@@ -1377,6 +1381,7 @@ function additionalReplaySafety(
 }
 // Imported last so existing source line citations stay unchanged.
 import { carryModelProviderDefaults } from "./provider-defaults-report.js";
+import { createResendAllowance } from "./model-resend-allowance.js";
 
 // Declared last so the lines above keep their numbers (docs cite them).
 /**
@@ -1385,7 +1390,7 @@ import { carryModelProviderDefaults } from "./provider-defaults-report.js";
  * dead time; the jitter keeps concurrent runs that lost their sockets at once from resending in the same millisecond.
  */
 const RESET_FIRST_RESEND_JITTER_MS = 50;
-import { modelCallRetriesLeft } from "./model-call-resends.js";
+import { iterateWithModelStallWait, withModelStallWait } from "./model-stall-wait.js"; import { modelCallPaidResends, modelCallRetriesLeft, noteModelCallResends } from "./model-call-resends.js";
 
 /**
  * The connection-class wait of a drop that only the caller's rule lets through ({@link ModelConnectionBackoffOptions.includeCallerRule}),
@@ -1410,4 +1415,8 @@ interface KnownServer { reached: boolean }
  */
 function isRefusedConnection(error: unknown): boolean {
   return modelErrorHttpStatus(error) === undefined && errorChain(error).some((entry) => codeFrom(entry) === "ECONNREFUSED");
+}
+/** A request answered with an HTTP error, or one that never left: it produced nothing, so sending it again is not a second paid answer. */
+function unpaid(error: unknown, proof: Error | undefined): boolean {
+  return modelErrorHttpStatus(error) !== undefined || isReplaySafeError(error, proof);
 }

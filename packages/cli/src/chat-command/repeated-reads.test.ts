@@ -99,4 +99,12 @@ describe("a file that is read again until it changes", () => {
       expect(run.code).toBe(0);
     }
   });
+
+  it("is seen changed in a typed chat by the very next read, and an unchanged third read is refused", async () => {
+    for (const changesAfter of [2, 4, 5]) {
+      const run = await watch(changesAfter, [], true, "watch the state");
+      expect(run.reads).toBe(changesAfter + 1);
+      expect(run.refused).toBe(changesAfter > 2);
+    }
+  });
 });

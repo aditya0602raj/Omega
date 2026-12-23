@@ -40,7 +40,12 @@ export function createLiveIndependentReviewRunner(
     const parsed = parseReviewScope(request.scope);
     const scope: ReviewScope =
       parsed.mode === "freeform" ? { mode: "uncommitted", rest: parsed.rest } : parsed;
-    const diff = await computeReviewDiff(options.workspaceRoot, scope, undefined, chatDiffPathspecs);
+    const diff = await computeReviewDiff(
+      options.workspaceRoot,
+      scope,
+      undefined,
+      chatDiffPathspecs,
+    );
     if (!diff.ok || diff.diff === undefined || diff.diff.trim().length === 0) {
       return {
         ok: false,

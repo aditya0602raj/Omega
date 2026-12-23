@@ -6,7 +6,7 @@ import { formatSocietyBudgetStops, type ChatSessionUsageBreakdown } from "./turn
 import { renderRecallStrip } from "../chat-recall-strip.js";
 import { learnedConventionRecord, renderLearnedCard } from "./learning-workflow.js";
 import { formatMemoryMaskedNotice, withMaskedMemoryWrites } from "./memory-masked-notice.js"; import { formatRememberSecretsNotice, toolSecretNoticeLines, type ToolSecretTraceEvent } from "./tool-secret-notice.js";
-import { isAuthError } from "./auth-error-hint.js";
+import { isAuthError, isReplyFormatError } from "./auth-error-hint.js";
 import { buildOneShotTurnFailure, formatOneShotTurnFailure, type OneShotTurnFailureInput } from "./one-shot-turn-failure.js";
 export { oneShotFailureContext } from "./one-shot-turn-failure.js";
 import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
@@ -76,7 +76,7 @@ export interface RenderFailedTurnOutputInput {
   readonly json: boolean;
   readonly turn: number;
   readonly line: string; readonly sessionId?: string;
-  readonly message: string;
+  readonly message: string; /** What refused the call, when that is a model server of this computer: "nothing is listening at …". */ readonly notRunning?: string | undefined;
   readonly initiator?: ChatInitiator;
   readonly attempt?: number;
   readonly maxAttempts?: number;
@@ -228,13 +228,15 @@ function failureForRecord(input: RenderFailedTurnOutputInput): { readonly messag
   return { message: thrown === undefined ? input.message : failedTurnMessage(thrown), beside: { noAnswer: { ...noAnswer, detail: input.message } } };
 }
 
+const TURN_REPLY_FORMAT = "Claude's reply did not match the required format, so nothing in it was used.";
+
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
   const record = failureForRecord(input);
   if (input.oneShot !== undefined) {
     const failed: OneShotTurnFailureInput = { ...input.oneShot, message: input.message, ...(input.noAnswer !== undefined ? { noAnswer: input.noAnswer } : {}), ...(input.answerCut === true ? { answerCut: true } : {}) };
     if (input.json) writeOut(input.io, `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: record.message, stopReason: "failed", recovery: buildOneShotTurnFailure(input.noAnswer?.thrown === undefined ? failed : { ...input.oneShot, message: record.message }), ...record.beside })}\n`);
     else if (isInteractiveChatIo(input.io)) writeOut(input.io, formatOneShotTurnFailure(buildOneShotTurnFailure(failed)));
-    else writeOneShotFailureForScript(input.io, failed);
+    else writeOneShotFailureForScript(input.io, failed, input.notRunning);
     return;
   }
   const recovery = buildTurnFailureRecovery(input.json ? { ...input, message: record.message } : input);
@@ -254,7 +256,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   // stdout keeps the lines of 1.9.0, and stderr has the rest.
   const script = !isInteractiveChatIo(input.io), noAnswer = script ? undefined : input.noAnswer; const full = !script && noAnswer === undefined && isContextWindowFullError(input.message);
   const refused = !script && !full && noAnswer === undefined && isAuthError(input.message);
-  const headline = noAnswer === undefined ? [refused ? `  Turn failed. ${TURN_CREDENTIAL_REFUSED}` : "  Turn failed."] : [`  Turn failed: ${noAnswer.detail}.`, `  ${noAnswer.fix}`];
+  const headline = noAnswer === undefined ? [refused ? `  Turn failed. ${TURN_CREDENTIAL_REFUSED}` : isReplyFormatError(input.message) ? `  Turn failed. ${TURN_REPLY_FORMAT}` : "  Turn failed."] : [`  Turn failed: ${noAnswer.detail}.`, `  ${noAnswer.fix}`];
   const secondary = [
     ...(full || noAnswer !== undefined ? [] : ["  Details withheld."]),
     `  State: ${formatFailureState(recovery.failure)}`

@@ -44,7 +44,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import {
   AnthropicMessagesProvider,
   OpenAIResponsesAdaptiveProvider, OPENAI_DEFAULT_MODELS,
-  createRetryingModelProvider,
+  createRetryingModelProvider, defaultModelRetries, markSendsOnce,
   gatewayModel,
   globalModelFetch,
   modelRetryEnabled, namedModelRetries,
@@ -644,13 +644,13 @@ export function createGatewayChatProvider(
   }
   const explicitMaxRetries = options?.maxRetries;
   if (explicitMaxRetries === 0 || !modelRetryEnabled(env.OMEGA_MODEL_RETRY, true)) {
-    return provider;
+    return markSendsOnce(provider);
   }
   const retryBudget = explicitMaxRetries !== undefined ? Math.max(0, Math.floor(explicitMaxRetries)) : 6;
   return createRetryingModelProvider(
     provider,
     withRefusedRetry({
-      ...(explicitMaxRetries === undefined ? { maxRetries: retryBudget } : namedModelRetries(retryBudget)),
+      ...(explicitMaxRetries === undefined ? defaultModelRetries(retryBudget) : namedModelRetries(retryBudget)),
       jitter: "full",
       resendStreamCutBeforeOutput: true,
       resendGatewayErrorStatus: true,
@@ -660,7 +660,16 @@ export function createGatewayChatProvider(
   );
 }
 
+/** Where the key of a gateway provider was read: the saved gateway sign-in `stored`, or the environment. */
+export function gatewayCredential(stored: StoredGatewayAuth | undefined, env: NodeJS.ProcessEnv): ProviderCredential {
+  return stored === undefined
+    ? { vendor: "gateway", source: "env", place: "env", held: async () => true }
+    : { vendor: "gateway", source: "store", place: "gateway", held: async () => loadGatewayAuth(env)?.accessToken === stored.accessToken };
+}
+
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { modelRetryOption } from "./retry-policy.js";
 import { declareFutureAgiRoute } from "../society/tools-refused.js";
 import { silentAnswerAskedOnce } from "./gateway-silent-answer.js";
+import type { ProviderCredential } from "../connect/provider-credential.js";
+import { loadGatewayAuth, type StoredGatewayAuth } from "../gateway-auth-store.js";

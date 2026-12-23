@@ -186,6 +186,25 @@ describe("chat exploration budget", () => {
     }
   });
 
+  it.each(["file_read", "file_list", "file_search", "grep", "find_files"])(
+    "refuses the third identical %s only while its result is unchanged",
+    async (name) => {
+      let state = "pending";
+      const execute = vi.fn(() => ({ content: state }));
+      const tool = withChatExplorationBudget([{ name, execute } as unknown as ToolDefinition])[0]!;
+      const context = contextWithBudget(createChatExplorationBudget("watch a.txt"));
+      const call = async (): Promise<unknown> => await tool.execute({ path: "a.txt" }, context);
+      expect(await call()).toEqual({ content: "pending" });
+      expect(await call()).toEqual({ content: "pending" });
+      await expect(call()).rejects.toThrow("repeated unchanged reads");
+      expect(await call()).toEqual({ content: "pending" });
+      expect(await call()).toEqual({ content: "pending" });
+      state = "ready";
+      expect(await call()).toEqual({ content: "ready" });
+      expect(execute).toHaveBeenCalledTimes(6);
+    },
+  );
+
   it("does not cap tools when a host does not provide a task budget", async () => {
     const execute = vi.fn(() => ({ content: "ok" }));
     const tool = withChatExplorationBudget([readTool(execute)])[0]!;

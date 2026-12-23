@@ -114,7 +114,6 @@ omega doctor — checking your setup
 
   core
     ✓ Node.js · Node v22.23.5
-    ✓ Windows shell prerequisites · not applicable
     ✓ update cache · none yet
     ✓ browser tools · not ready: … Run npx -y playwright@1.65.1 install chromium
   model

@@ -47,6 +47,19 @@ describe("a local server that stops at start", () => {
     expect(chat.notes[0]).toContain("server said: Error: DATABASE_PATH is not set.");
   });
 
+  it("is named when a number or null stands among its arguments or variables", async () => {
+    const script = `console.error("Error: null is no port, code 40404, pin 50505"); process.exit(1);`;
+    const written = JSON.stringify(server(script)).replace(
+      '"--"]',
+      '"--",5,null,"--password",40404],"env":{"DB_PIN":50505,"DB_NONE":null}',
+    );
+    const target = JSON.parse(written) as ReturnType<typeof server>;
+    expect(await noteOf(target)).toContain(
+      "server said: Error: null is no port, code [redacted], pin [redacted]",
+    );
+    const chat = await loadChatMcpTools([target], { env: { OMEGA_HOME: home } });
+    expect(chat.notes[0]).toContain("server said: Error: null is no port, code [redacted]");
+  });
   it("never prints a value Omega gave the server, or a terminal code", async () => {
     const value = ["given", "plain", "value"].join("-");
     const target = server(

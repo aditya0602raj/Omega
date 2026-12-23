@@ -231,7 +231,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
 
   const tools: ToolDefinition[] = [
     defineTool({
-      name: "shell", mutating: true,
+      name: "shell", mutating: true, isConcurrencySafe: shellCallsRunAlone,
       // evidence.stdoutPreview is the head of `stdout`, already in the result; the saved-file paths are in its notice.
       projectResultForModel: withoutEvidenceFields(["stdoutPreview", "stdoutFile", "stderrFile"]),
       description:
@@ -910,3 +910,12 @@ function missingEditStringsMessage(missing: string): string {
 
 // Imported last so that no line above it moves (the docs cite this file by line number).
 import { rememberFileContent } from "./file-last-seen.js";
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * `shell`'s `isConcurrencySafe`: never. A command line can write files, start processes or read what a sibling call
+ * writes, so every `shell` call runs alone, in order, whatever its annotations say.
+ */
+function shellCallsRunAlone(): boolean {
+  return false;
+}

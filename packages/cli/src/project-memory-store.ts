@@ -25,6 +25,7 @@ import {
   dreamScheduleNotice,
   foreignMemoryHold,
   foreignMemoryNotice,
+  foreignMemoryRefusal,
   memoryEncryptionHold,
   memoryEncryptionHoldNotice,
   openMemoryKeyNotice,
@@ -106,6 +107,13 @@ export class ProjectMemoryFile extends FileMemoryStore {
   ) {
     super(filePath, options);
     this.held = { filePath, env, named };
+    // An import, a restore or an erase makes the key before its write starts: it is written down then too.
+    const { cipher } = this as unknown as {
+      readonly cipher: { readyKey(create: boolean): Promise<unknown> };
+    };
+    const readyKey = cipher.readyKey.bind(cipher);
+    cipher.readyKey = (create) =>
+      create ? this.whenAllowed("flush", () => readyKey(true)) : readyKey(false);
   }
   /** Why this file is not used now, or undefined when it is. */
   fileRefusal(): Error | undefined {
@@ -175,6 +183,23 @@ for (const name of ["load", "flush"] as const) {
     },
   });
 }
+/** What a chat has instead of a project's memory when its workspace could not be used as it started: nothing here ever reaches the file. */
+export class NoProjectMemory extends FileMemoryStore {
+  /** Why there is none. */
+  fileRefusal(): Error {
+    return new Error(
+      "This chat has no project memory, because the folder it is kept in could not be used when the chat started.",
+    );
+  }
+}
+// As above: `load` and `flush` are the store's only ways to its file.
+for (const name of ["load", "flush"])
+  Object.defineProperty(NoProjectMemory.prototype, name, {
+    configurable: true,
+    value: async function (this: NoProjectMemory): Promise<never> {
+      throw this.fileRefusal();
+    },
+  });
 /** May this project's memory be used now? Undefined when it is opened as any other, else why it is only read (a clear-text file) or not opened at all. */
 export function memoryFileHold(
   filePath: string,
@@ -213,7 +238,8 @@ export function openMemoryFile(
 ): FileMemoryStore {
   const hold = memoryFileHold(filePath);
   if (hold === "came-with-project") {
-    if (!asked) throw new MemoryFileHeldError("trusted-came-with-project");
+    if (!asked)
+      throw new MemoryFileHeldError("trusted-came-with-project", foreignMemoryRefusal(filePath));
     return openForeignMemory(filePath, options);
   }
   return hold === undefined

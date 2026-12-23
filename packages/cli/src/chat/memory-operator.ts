@@ -116,7 +116,7 @@ export async function rememberVerifiedUserFact(
    * case is the one a user most needs named: the product's own write path reported success and then
    * lost the fact.
    */
-  readonly failure?: "empty" | "rejected" | "not-durable" | "poison-blocked"; /** The memory file's own reason, when that is what refused the write. */ readonly reason?: string;
+  readonly failure?: "empty" | "rejected" | "not-durable" | "poison-blocked"; /** The memory file's own reason, when that is what refused the write. */ readonly reason?: string; /** What the store threw. */ readonly error?: unknown;
 }> {
   const content = fact.trim();
   if (content.length === 0) return { ok: false, content, failure: "empty" };
@@ -137,7 +137,7 @@ export async function rememberVerifiedUserFact(
       ? { ok: true, content: stored.content, id: stored.id, checkedAgainst: durability.checkedAgainst, ...(masked !== undefined ? { masked } : {}) }
       : { ok: false, content, failure: "not-durable" };
   } catch (error) {
-    const reason = memoryFileProblem(error)?.text; return { ok: false, content, failure: isPoisonMemoryWriteBlocked(error) ? "poison-blocked" : "rejected", ...(reason !== undefined ? { reason } : {}) };
+    const reason = memoryFileProblem(error)?.text; return { ok: false, content, failure: isPoisonMemoryWriteBlocked(error) ? "poison-blocked" : "rejected", error, ...(reason !== undefined ? { reason } : {}) };
   }
 }
 

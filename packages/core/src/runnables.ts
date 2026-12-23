@@ -1,7 +1,7 @@
 import { mapWithConcurrency } from "./elastic-society.js";
 import { withModelFallbacks } from "./model-fallbacks.js";
 import { modelRequestDispatchState } from "./model-provider-http-error.js";
-import { createRetryingModelProvider } from "./model-retry.js";
+import { createRetryingModelProvider, defaultModelRetries } from "./model-retry.js";
 import { carryOneKeyGatewayEvidence, isOneKeyResendForbidden } from "./one-key-gateway-evidence.js";
 import { isOneKeyFailoverForbidden } from "./one-key-gateway.js";
 import type { OutputParser } from "./output-parsers.js";
@@ -523,7 +523,7 @@ class ModelStep extends Base<ModelRunnableInput, ModelResponse> {
   override withRetry(options: RunnableRetryOptions = {}): Runnable<ModelRunnableInput, ModelResponse> {
     const { maxAttempts, delayMs, shouldRetry, sleep } = retrySettings(options);
     return new ModelStep(createRetryingModelProvider(this.provider, {
-      maxRetries: maxAttempts - 1,
+      ...(ownField(options, "maxAttempts") === undefined ? defaultModelRetries(maxAttempts - 1) : { maxRetries: maxAttempts - 1 }),
       ...(delayMs === undefined ? {} : { baseDelayMs: delayMs }),
       ...(shouldRetry === undefined ? {} : { isTransient: shouldRetry }),
       ...(sleep === undefined ? {} : { sleep })

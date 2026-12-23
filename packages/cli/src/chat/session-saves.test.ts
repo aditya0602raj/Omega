@@ -121,7 +121,14 @@ describe("the exit line", () => {
       stdout: "session saved — resume: omega chat --continue (or --session s1)\n",
       stderr: `with the same model — ${named}\n`,
     });
-    expect(sessionExitForScript({ recordId: "r3", resume: plainResume, plainResume }).stderr).toBe("");
+    expect(sessionExitForScript({ recordId: "r3", resume: plainResume, plainResume }).stderr).toBe(
+      "",
+    );
+    noteTranscriptNotSaved("r3", "disk full (ENOSPC)");
+    expect(sessionExitForScript({ recordId: "r3", resume: named, plainResume })).toEqual({
+      stdout: "session saved — resume: omega chat --continue (or --session s1)\n",
+      stderr: `session saved only up to an earlier message (disk full (ENOSPC)) — ${named}\n`,
+    });
     noteTranscriptNotSaved("r4", "disk full (ENOSPC)");
     expect(sessionExitForScript({ recordId: "r4", resume: named, plainResume })).toEqual({
       stdout: "",

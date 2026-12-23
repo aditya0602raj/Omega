@@ -21,7 +21,7 @@ export function preferGenerateForInternalCalls<T extends ModelProvider>(provider
  * ({@link keepInternalCallsOnGenerate}), so an internal call through them takes `generate` and is not streamed.
  */
 export function overridesOnlyGenerate(provider: ModelProvider): boolean {
-  return generatePreferred.has(provider) || (Object.hasOwn(provider, "generate") && !Object.hasOwn(provider, "stream"));
+  return generatePreferred.has(provider) || (Object.hasOwn(provider, "generate") && !replacesStream(provider));
 }
 
 /**
@@ -37,4 +37,21 @@ export function overridesOnlyGenerate(provider: ModelProvider): boolean {
  */
 export function keepInternalCallsOnGenerate<T extends ModelProvider>(inner: ModelProvider, wrapped: T): T {
   return overridesOnlyGenerate(inner) ? preferGenerateForInternalCalls(wrapped) : wrapped;
+}
+
+/** The `stream` functions that Omega itself put on a provider that inherits its own. */
+const addedStreams = new WeakSet<object>();
+
+/**
+ * @internal Notes that Omega put `stream` on a provider that had none of its own, only to say something about it. A program that replaces that provider's `generate` later has then still replaced `generate` only.
+ */
+export function noteAddedStream<T extends object>(stream: T): T {
+  addedStreams.add(stream);
+  return stream;
+}
+
+/** @internal Whether `provider` has a `stream` of its own that is not one of those. */
+export function replacesStream(provider: ModelProvider): boolean {
+  const own = Object.getOwnPropertyDescriptor(provider, "stream");
+  return own !== undefined && !(typeof own.value === "function" && addedStreams.has(own.value));
 }

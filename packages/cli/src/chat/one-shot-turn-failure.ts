@@ -48,21 +48,47 @@ export interface OneShotTurnFailure {
 
 const NOT_FOUND = /(^|[^0-9])404([^0-9]|$)|not[_ ]found|unknown model|no such model|does not exist|invalid model|decommissioned|reached its end of life/iu;
 
+/** The longest error text read with one pattern; a longer one is cut at its brackets. */
+const PATTERN_CHARS = 16_384;
+
+/** The status, the JSON body and the note after it in `Model provider x failed: 401 {"error":{...}} Note`. */
+function statusAndJson(flat: string): { readonly status: string; readonly json: string; readonly note: string } | undefined {
+  if (flat.length <= PATTERN_CHARS) {
+    const body = /(?:^|\s)(\d{3})\s*(\{.*\}|\[.*\])(\s+[A-Z].*)?\s*$/u.exec(flat);
+    return body === null ? undefined : { status: body[1]!, json: body[2]!, note: (body[3] ?? "").trim() };
+  }
+  const last = Math.max(flat.lastIndexOf("}"), flat.lastIndexOf("]"));
+  const start = (flat[last] === "}" ? /(?:^|\s)(\d{3})\s*(?=\{)/u : /(?:^|\s)(\d{3})\s*(?=\[)/u).exec(flat);
+  const note = flat.slice(last + 1);
+  if (start === null || !/^(?:\s+[A-Z]|\s*$)/u.test(note)) return undefined;
+  return { status: start[1]!, json: flat.slice(start.index + start[0].length, last + 1), note: note.trim() };
+}
+
+/** `text` on one line, without a known value. Hidden characters stay for safeTuiDetailText, which looks for keys across them. */
+function onOneLine(text: string): string {
+  return maskExternalText(boundedErrorText(text), { mayBeCut: true, shapes: (known) => known }).replace(/[\t-\r ]+/gu, " ").trim();
+}
+
+/** The status and the vendor's sentence out of the JSON body in `text`, or undefined when it holds none. */
+function vendorWords(text: string): string | undefined {
+  const body = statusAndJson(text);
+  if (body === undefined) return undefined;
+  try {
+    const parsed = JSON.parse(body.json) as { error?: { message?: unknown } | string; message?: unknown };
+    const words = typeof parsed.error === "string" ? parsed.error : parsed.error?.message ?? parsed.message ?? vendorReplyMessage(parsed);
+    if (typeof words === "string" && words.trim().length > 0) return `${body.status} ${words}${body.note === "" ? "" : ` (${body.note})`}`;
+  } catch {
+    // Not JSON after all: the whole line then.
+  }
+  return undefined;
+}
+
 /** The provider's own words: `401 Incorrect API key provided: ...` from `Model provider x failed: 401 {"error":{...}}`. */
 export function oneShotFailureDetail(message: string): string {
-  const flat = maskExternalText(boundedErrorText(message), { mayBeCut: true, shapes: (known) => known }).replace(/[\t-\r ]+/gu, " ").trim(); // hidden characters stay for safeTuiDetailText, which looks for keys across them
-  const body = /(?:^|\s)(\d{3})\s*(\{.*\}|\[.*\])(\s+[A-Z].*)?\s*$/u.exec(flat);
-  if (body !== null) {
-    try {
-      const parsed = JSON.parse(body[2]!) as { error?: { message?: unknown } | string; message?: unknown };
-      const text = typeof parsed.error === "string" ? parsed.error : parsed.error?.message ?? parsed.message ?? vendorReplyMessage(parsed);
-      if (typeof text === "string" && text.trim().length > 0) {
-        return truncateText(safeTuiDetailText(`${body[1]} ${text.replace(/[\t-\r ]+/gu, " ").trim()}${body[3] === undefined ? "" : ` (${body[3].trim()})`}`, Number.MAX_SAFE_INTEGER), 300);
-      }
-    } catch {
-      // Not JSON after all: the whole line below.
-    }
-  }
+  const flat = onOneLine(message);
+  // A text too long to mask whole is cut, and its body then no longer reads as JSON: the sentence is taken out of the whole text first and masked by itself.
+  const words = vendorWords(flat) ?? (boundedErrorText(message) === message ? undefined : vendorWords(message));
+  if (words !== undefined) return truncateText(safeTuiDetailText(onOneLine(words), Number.MAX_SAFE_INTEGER), 300);
   const stripped = errorPage(flat) ?? flat.replace(/^Model provider \S+ failed:\s*/u, "");
   return truncateText(safeTuiDetailText(stripped.length > 0 ? stripped : "the provider returned an empty error", Number.MAX_SAFE_INTEGER), 300);
 }

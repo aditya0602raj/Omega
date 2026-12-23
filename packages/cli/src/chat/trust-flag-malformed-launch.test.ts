@@ -72,14 +72,20 @@ describe("omega chat with a --trust-directory value it cannot read", () => {
   it.each([
     [["--trust-directory", "trust"], 'must be trusted or reduced, got "trust"'],
     [["--trust-directory=maybe"], 'must be trusted or reduced, got "maybe"'],
-    [["--trust-directory", "trusted", "--trust-directory=reduced"], "two different decisions"],
+    [
+      ["--trust-directory", "trusted", "--trust-directory=reduced"],
+      "two different decisions: trusted, reduced",
+    ],
   ])(
     "%j names the right values and runs with reduced trust in a new folder",
     async (flags, reason) => {
       const run = await launch(flags);
       expect(run).toMatchObject({ code: 0, calls: 1, saved: undefined, posture: "reduced" });
-      expect(run.stderr).toContain("omega chat: --trust-directory");
-      expect(run.stderr).toContain(reason);
+      expect(run.stderr).toContain("omega chat: --trust-directory ");
+      expect(run.stderr).toContain(
+        `${reason}. It was not used, so this directory keeps the trust it has\n`,
+      );
+      expect(run.stderr).toContain("running REDUCED");
     },
   );
 
@@ -107,7 +113,7 @@ describe("omega chat with a --trust-directory value it cannot read", () => {
     },
   );
 
-  it("runs with a value it can read", async () => {
+  it("takes a value it can read", async () => {
     const run = await launch(["--trust-directory", "trusted", "--json"]);
     expect(run).toMatchObject({ code: 0, calls: 1, saved: "trusted", posture: "full" });
   });

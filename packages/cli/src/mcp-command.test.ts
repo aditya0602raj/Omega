@@ -421,11 +421,14 @@ describe("omega mcp command", () => {
     { command: "sh", args: ["-c", "sqlcmd -Q 'select 1; go' -P p4ss\\ Fake\\ 17"], shown: ["-c", "sqlcmd -Q 'select 1; go' -P [redacted]"] },
     { command: "srv", args: ["-a", "all", "-P", "8080", 'X="a b"'], shown: ["-a", "all", "-P", "8080", 'X="a b"'] },
     { command: "redis-cli -a p4ss-Fake-15", args: ["ping"], shown: ["ping"], line: "redis-cli -a [redacted]" }
-  ])("`get` shows the password option of $command $args to a person as $shown", async ({ command, args, shown, line }) => {
+  ])("`get` shows the password option of $command $args as $shown", async ({ command, args, shown, line }) => {
     await mkdir(path.dirname(cfg()), { recursive: true });
     await writeFile(cfg(), JSON.stringify({ mcpServers: [{ name: "db", command, args }] }));
     expect(await mcpCommand(["get", "db", "--scope", "project"], io())).toBe(0);
     expect(JSON.parse(out.join(""))).toEqual({ name: "db", command: line ?? command, args: shown });
+    out.length = 0;
+    expect(await mcpCommand(["get", "db", "--json", "--scope", "project"], io())).toBe(0);
+    expect(JSON.parse(out.join("")).server).toEqual({ name: "db", command: line ?? command, args: shown });
   });
 
   it.each([{ args: "x" }, { args: null }, { args: [1, "--token", "t0k-Fake-05"] }, { env: null }, { url: 7 }])(

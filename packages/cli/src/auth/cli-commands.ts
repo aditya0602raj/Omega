@@ -3,7 +3,7 @@ import { defaultOpenBrowser } from "../open-browser.js";
 import { loadGatewayAuth } from "../gateway-auth-store.js";
 import { fetchGatewayCredits } from "../gateway-client.js";
 import { gatewayLoginCommand } from "../gateway-cli-commands.js";
-import { OmegaConnectStore } from "../connect/store.js";
+import { savedKeyStore } from "../chat/key-stores.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage } from "../connect/vendor-argument.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
@@ -382,7 +382,7 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
       const connectVendor = vendorForBackend(provider);
       if (connectVendor !== undefined) {
         try {
-          const connectStore = new OmegaConnectStore({ env });
+          const connectStore = savedKeyStore(env);
           await connectStore.setCredential({
             vendor: connectVendor,
             authMode: "apiKey",

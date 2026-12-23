@@ -408,7 +408,9 @@ export function createStreamTerminalSanitizer(safe: (text: string) => string = s
       return released.length > 0 ? afterPause.rest(safe(released)) : "";
     },
     pause(): string {
-      return afterPause.show(known.shortEnd());
+      // An escape sequence that has not arrived whole keeps waiting, and the text before it too.
+      const end = known.waiting();
+      return pending.length > 0 || end.length > 3 ? "" : afterPause.show(end);
     },
     flush(): string {
       const tail = known.push(sanitizeExternalTerminalText(pending)) + known.end();
@@ -421,6 +423,7 @@ export function createStreamTerminalSanitizer(safe: (text: string) => string = s
       pending = "";
       afterPause.forget();
       known = knownValueStream({ onScreen: true });
+      afterPause.forget();
     }
   };
 }
@@ -478,6 +481,7 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
     }
   };
 }
+
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { managedRefusalAdvice } from "../managed-settings.js";
 import { boundedErrorText, growingTextMasked, knownValueStream, maskExternalText, sanitizedTerminalText, shapesAcrossHidden } from "../../environment-variable-name.js";

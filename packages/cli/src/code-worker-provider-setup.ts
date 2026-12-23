@@ -14,7 +14,7 @@ import { createCodexHttpSessionFallbackFetch, defaultModelLimits } from "./conne
 import { refreshTokens, type OAuthTokenResult } from "./connect/oauth-flow.js";
 import { CONNECT_OAUTH_PROVIDERS } from "./connect/providers.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
-import { OmegaConnectStore } from "./connect/store.js";
+import type { OmegaConnectStore } from "./connect/store.js";
 import { resolveTerminalBenchReleasePolicy } from "./terminal-bench-release-policy.js";
 import { codeWorkerMissingKeyEnvMessage } from "./code-worker-refusal-names.js";
 import { codeWorkerKnownProvider } from "./code-worker-provider-names.js";
@@ -251,7 +251,7 @@ export async function codeWorkerProviderFromArgs(
     const oauthProvider = CONNECT_OAUTH_PROVIDERS.openai!;
     const oauthFetch = io.fetch ?? fetch;
     const forceCodexHttp1 = shouldForceCodexHttp1ForCodeWorker(env, releasePolicy.releaseGate);
-    const connectStore = io.connectStore ?? new OmegaConnectStore({ env });
+    const connectStore = io.connectStore ?? keyStoreFor("openai", env);
     let refreshInFlight: {
       readonly promise: Promise<boolean>;
       readonly controller: AbortController;
@@ -535,3 +535,4 @@ function awaitWithAbortSignal<T>(promise: Promise<T>, signal: AbortSignal | unde
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "./model-total-timeout.js";
 import { requirePermittedModel } from "./model-policy.js";
+import { keyStoreFor } from "./chat/key-stores.js"; // appended so no line above moves

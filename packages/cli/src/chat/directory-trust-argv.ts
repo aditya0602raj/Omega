@@ -82,7 +82,8 @@ export function argvAssertsReducedTrust(args: readonly string[]): boolean {
  *
  * Returns `{}` when the flag is absent — the ordinary case, which must run the ceremony. Returns
  * `{ error }` when the flag is present but unusable (missing value, unknown value, or two different
- * values); the caller reports it, and no caller may read it as consent.
+ * values). The caller reports it and goes on as if the flag were not there, so a malformed assertion is
+ * never read as consent.
  */
 export function readDirectoryTrustArgv(args: readonly string[]): DirectoryTrustArgvAssertion {
   const values: string[] = [];
@@ -104,11 +105,11 @@ export function readDirectoryTrustArgv(args: readonly string[]): DirectoryTrustA
   if (values.length === 0) return {};
   const unique = [...new Set(values.map((value) => value.trim().toLowerCase()))];
   if (unique.length > 1) {
-    return { error: `${DIRECTORY_TRUST_ARGV_FLAG} was given two different decisions: ${unique.join(", ")}` };
+    return { error: `${DIRECTORY_TRUST_ARGV_FLAG} was given two different decisions: ${unique.join(", ")}. It was not used, so this directory keeps the trust it has` };
   }
   const value = unique[0]!;
   if (!isDecision(value)) {
-    return { error: `${DIRECTORY_TRUST_ARGV_FLAG} must be ${DECISIONS.join(" or ")}, got "${value}"` };
+    return { error: `${DIRECTORY_TRUST_ARGV_FLAG} must be ${DECISIONS.join(" or ")}, got "${value}". It was not used, so this directory keeps the trust it has` };
   }
   return { decision: value };
 }

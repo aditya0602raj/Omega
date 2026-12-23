@@ -47,6 +47,8 @@ export interface ChatCommandIo {
   readonly oneShot?: boolean; /** A lane's own gate cannot ask, but a person is at the chat's terminal: not a headless run. */ readonly operatorOutOfReach?: boolean;
   /** A message typed before a model was connected: the restarted line-mode chat sends it first (chat-command.ts). */
   readonly firstMessage?: string;
+  /** `--resume <words>` was typed: the words name a saved chat, also at a terminal, and are never a prompt. */
+  readonly resumeNamed?: boolean;
   readonly isTty?: boolean;
   /**
    * Whether a person types stdin at a terminal. Unset: `process.stdin.isTTY` when `stdin` is not injected, else `isTty`.
@@ -54,6 +56,8 @@ export interface ChatCommandIo {
    * script on stdin under a terminal on stdout is such a run.
    */
   readonly stdinIsTty?: boolean;
+  /** The full-screen chat hands on a line its person typed: not a script, although the stdin of this run is one. */
+  readonly personTyped?: boolean;
   readonly color?: boolean;
   readonly env?: NodeJS.ProcessEnv;
   /** The profile snapshot selected for this chat; background lanes and relaunches reuse it. */
