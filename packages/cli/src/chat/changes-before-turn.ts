@@ -7,7 +7,9 @@
  */
 import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { execGit } from "./git-exec.js";
+import { countsAsReadOnlyTool } from "./approval-tool-source.js";
+import { execGit, GitExecError } from "./git-exec.js";
+import { checkoutRoot } from "./live-sessions.js";
 
 export interface GitChangedFile {
   /** Relative to the workspace; `../` when it is in another folder of the repository. */
@@ -19,18 +21,46 @@ export interface GitChangedFile {
 
 /** More files than this are not looked at one by one. */
 const MAX_FILES = 5_000;
+/** The first tool that can change files waits this long for Git, once in a turn. */
+const FIRST_WRITE_WAIT_MS = 1_000;
 
-/** The files that differ from the last commit. Rejects outside Git and before the first commit. */
+class NoRepositoryError extends Error {}
+
+type RunGit = (args: readonly string[]) => Promise<string>;
+
+/** Where the last workspace lies in its repository. Asked again when another `.git` is the nearest one. */
+let lastPrefix: { readonly of: string; readonly prefix: Promise<string> } | undefined;
+
+function prefixInRepository(root: string, run: RunGit): Promise<string> {
+  const ask = (): Promise<string> => run(["rev-parse", "--show-prefix"]);
+  if (process.env["GIT_DIR"] !== undefined) return ask(); // then Git looks for no `.git`
+  const checkout = checkoutRoot(root);
+  if (checkout === undefined) throw new NoRepositoryError(`not in a Git repository: ${root}`);
+  const of = `${root}\0${checkout}`;
+  if (lastPrefix?.of !== of) {
+    const prefix = ask();
+    lastPrefix = { of, prefix };
+    prefix.catch(() => {
+      if (lastPrefix?.prefix === prefix) lastPrefix = undefined;
+    });
+  }
+  return lastPrefix.prefix;
+}
+
+/**
+ * The files that differ from the last commit. Rejects outside Git and before the first commit. Starts no process
+ * outside a repository, and one inside it once its prefix is known.
+ */
 export async function gitChangedFiles(workspaceRoot: string): Promise<readonly GitChangedFile[]> {
-  const run = (args: readonly string[]): Promise<string> =>
+  const root = realpathSync(workspaceRoot); // `../` goes up from the folder itself, not from a link to it
+  const run: RunGit = (args) =>
     execGit(args, { cwd: workspaceRoot, timeoutMs: 4_000, env: { GIT_OPTIONAL_LOCKS: "0" } });
   // Plain names: `-z` quotes none, and without renames every name is a path.
-  const [numstat, shownPrefix] = await Promise.all([
+  const [shownPrefix, numstat] = await Promise.all([
+    prefixInRepository(root, run),
     run(["diff", "--numstat", "-z", "--no-renames", "HEAD"]),
-    run(["rev-parse", "--show-prefix"]),
   ]);
   const prefix = shownPrefix.replace(/\r?\n$/u, "");
-  const root = realpathSync(workspaceRoot); // `../` goes up from the folder itself, not from a link to it
   const count = (text: string): number => Math.max(0, Number.parseInt(text, 10) || 0);
   return numstat.split("\0").flatMap((entry) => {
     const [added, removed, ...rest] = entry.split("\t");
@@ -61,36 +91,65 @@ function stateOf(absolute: string): string | undefined {
 }
 
 export interface ChangesBeforeTurn {
-  /** Call before each tool runs. Files not read by the time of the first one are not known. */
-  toolStarts(): void;
+  /**
+   * Call before each tool runs, and wait for it. A tool that can change files is held until Git has answered, for
+   * {@link FIRST_WRITE_WAIT_MS} at most; one that only reads goes on at once.
+   */
+  toolStarts(tool: Parameters<typeof countsAsReadOnlyTool>[0] | undefined): Promise<void>;
   /** Whether the file was changed before the turn's first tool and is still the same. */
   stillAsBefore(absolute: string): boolean;
-  /** Settles once Git has answered. No turn waits for it. */
+  /** Git was asked and did not say in time which files were changed before the turn. */
+  isUnknown(): boolean;
+  /** Settles once Git has answered. */
   readonly read: Promise<void>;
 }
 
-/** Starts to read the changed files and returns at once: a turn does not wait for Git. */
+/** Starts to read the changed files and returns at once: the request to the model does not wait for Git. */
 export function readChangesBeforeTurn(workspaceRoot: string): ChangesBeforeTurn {
   let states: ReadonlyMap<string, string> | undefined;
-  let started = false;
+  let toolSeen = false;
+  let mayHaveWritten = false;
+  let unknown = false;
+  let firstWrite: Promise<void> | undefined;
   const read = gitChangedFiles(workspaceRoot).then(
     (files) => {
-      if (started || files.length > MAX_FILES) return;
+      if (mayHaveWritten) return;
+      if (files.length > MAX_FILES) {
+        unknown = true;
+        return;
+      }
       const found = files.map(({ absolute }) => [absolute, stateOf(absolute)] as const);
       states = new Map(
         found.filter((entry): entry is readonly [string, string] => entry[1] !== undefined),
       );
     },
-    () => {}, // no Git, or no commit yet: nothing is known
+    (error: unknown) => {
+      // No Git, or no commit yet: the check after the turn has no Git diff to compare either.
+      const hasNoDiff =
+        error instanceof NoRepositoryError ||
+        (error instanceof GitExecError && error.exitCode === 128);
+      unknown = !hasNoDiff;
+    },
   );
+  const waitForRead = async (): Promise<void> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<true>((resolve) => {
+      timer = setTimeout(() => resolve(true), FIRST_WRITE_WAIT_MS);
+    });
+    if ((await Promise.race([read, late])) === true) unknown = true;
+    clearTimeout(timer);
+    mayHaveWritten = true;
+  };
   return {
     read,
-    toolStarts: () => {
-      started = true;
+    toolStarts: async (tool) => {
+      toolSeen = true;
+      if (tool === undefined || !countsAsReadOnlyTool(tool)) await (firstWrite ??= waitForRead());
     },
     stillAsBefore: (absolute) => {
-      const before = started ? states?.get(absolute) : undefined;
+      const before = toolSeen ? states?.get(absolute) : undefined;
       return before !== undefined && before === stateOf(absolute);
     },
+    isUnknown: () => unknown,
   };
 }

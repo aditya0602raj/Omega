@@ -384,7 +384,7 @@ function realFolder(folder: string): string {
 }
 
 /** The git checkout that holds `folder`: the nearest folder with a `.git`, a file in a worktree or a submodule. */
-function checkoutRoot(folder: string): string | undefined {
+export function checkoutRoot(folder: string): string | undefined {
   for (let at = folder; ; at = path.dirname(at)) {
     if (existsSync(path.join(at, ".git"))) return at;
     if (path.dirname(at) === at) return undefined;
