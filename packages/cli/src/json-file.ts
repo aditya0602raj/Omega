@@ -144,3 +144,12 @@ function firstProblem(text: string): { readonly at: number; readonly wants: Want
   }
   return { at, wants };
 }
+
+/** The byte order mark at the start of a file, which `decodeTextFile` leaves out. */
+export function byteOrderMark(bytes: Buffer): "utf8" | "utf16" | undefined {
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return "utf8";
+  const [first, second] = bytes;
+  return (first === 0xff && second === 0xfe) || (first === 0xfe && second === 0xff)
+    ? "utf16"
+    : undefined;
+}

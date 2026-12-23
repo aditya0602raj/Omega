@@ -14,7 +14,6 @@ import fcntl, json, os, pty, re, select, struct, sys, termios, time
 
 cli, workspace, home, steps_json = sys.argv[1:5]
 steps = json.loads(steps_json)
-chat_args = json.loads(sys.argv[5]) if len(sys.argv) > 5 else ["--classic", "--no-onboarding", "--backend", "echo", "--model", "echo"]
 env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG")}
 env.update(HOME=home, TERM="xterm-256color", OMEGA_PRODUCT_ROOT="/nonexistent-noee", NO_COLOR="1")
 env.update(json.loads(os.environ.get("LINE_PTY_ENV", "{}")))

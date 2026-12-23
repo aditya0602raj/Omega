@@ -151,7 +151,7 @@ export function formatTuiTurnError(error: unknown): string {
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
-  return `${addDiagnostic(decorateTurnError(`${withoutQuotedText(cause)} ${providerReason(error)}`, providerUsageStatusFromError(error)))}\n[${TUI_TURN_CODE}]`; // the reason can stand late in a long reply
+  return `${addDiagnostic(decorateTurnError(`${withoutQuotedText(cause)} ${providerReason(error)}`, providerUsageStatusFromError(error), cause))}\n[${TUI_TURN_CODE}]`; // the reason can stand late in a long reply
 }
 
 const TUI_CRASH_CODE = "TUI-CRASH-001";

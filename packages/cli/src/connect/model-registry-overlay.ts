@@ -1633,15 +1633,15 @@ function editedOverlayText(
     const checked = validateModelRegistryOverlay(parsed.value);
     return checked.ok ? { doc: plain(checked.doc) } : { error: checked.errors[0] ?? "not valid" };
   };
-  let raw: string;
+  let bytes: Buffer;
   try {
-    raw = readTextFileSync(overlay.path);
+    bytes = readFileSync(overlay.path);
   } catch (error) {
     return { ok: false, errors: [`could not read ${overlay.path}: ${(error as NodeJS.ErrnoException).code ?? "read error"}`] };
   }
-  // Some editors start a file with a byte order mark. It is no indentation, and it stays.
-  const mark = raw.startsWith("\uFEFF") ? "\uFEFF" : "";
-  const text = raw.slice(mark.length);
+  // Some editors start a file with a byte order mark. It is no indentation, and it stays: UTF-16 becomes UTF-8 with it.
+  const mark = byteOrderMark(bytes) === undefined ? "" : "\uFEFF";
+  const text = decodeTextFile(bytes);
   if (text.trim() === "") return { ok: true, text: `${NEW_OVERLAY_YAML_HEADER}${toOverlayYaml(body)}` };
   const before = read(text).doc;
   if (before === undefined || (overlay.opened !== undefined && !isDeepStrictEqual(before, plain(overlay.opened))))
@@ -1743,4 +1743,5 @@ export function withoutTrailingSlashes(url: string): string {
 }
 
 // Imported last (hoisted) so the lines above keep their numbers.
-import { parseJsonText, readTextFileSync } from "../json-file.js";
+import { readFileSync } from "node:fs";
+import { byteOrderMark, decodeTextFile, parseJsonText, readTextFileSync } from "../json-file.js";
