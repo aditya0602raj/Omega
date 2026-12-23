@@ -18010,7 +18010,12 @@ describe("chatCommand (line-mode notification hooks)", () => {
   });
 
   it("keeps terminal notification escapes off piped stdout and --json output", async () => {
-    for (const json of [false, true]) {
+    const cases = [
+      { label: "piped, stderr is a terminal", json: false, stderrTty: true },
+      { label: "piped, stderr is no terminal", json: false, stderrTty: false },
+      { label: "--json, stderr is a terminal", json: true, stderrTty: true }
+    ];
+    for (const { label, json, stderrTty } of cases) {
       const workspace = mkdtempSync(path.join(tmpdir(), "omega-chat-notification-pipe-"));
       const restoreHome = trustedOmegaHomeFor(workspace);
       writeFileSync(path.join(workspace, "README.md"), "line-mode fixture\n", "utf8");
@@ -18019,9 +18024,11 @@ describe("chatCommand (line-mode notification hooks)", () => {
         stderr.push(String(chunk));
         return true;
       });
+      const stderrTtyBefore = Object.getOwnPropertyDescriptor(process.stderr, "isTTY");
+      Object.defineProperty(process.stderr, "isTTY", { value: stderrTty, configurable: true });
       try {
         const out = capture();
-        const code = await chatCommand([...(json ? ["--json"] : []), "--model", "fixture-tools", "--session", `line-notification-pipe-${json}`], {
+        const code = await chatCommand([...(json ? ["--json"] : []), "--model", "fixture-tools", "--session", `line-notification-pipe-${json}-${stderrTty}`], {
           stdout: out.stdout,
           isTty: false,
           provider: new ScriptedToolProvider([{ id: "read-notification-pipe", name: "file_read", arguments: { path: "README.md" } }], "done"),
@@ -18031,10 +18038,13 @@ describe("chatCommand (line-mode notification hooks)", () => {
           stdin: scriptedLines(["read the fixture", "/exit"])
         });
         expect(code).toBe(0);
-        expect(out.text(), json ? "--json" : "piped").not.toMatch(/\u001b\]|\u0007/u);
-        expect(stderr.join(""), json ? "--json" : "piped").toContain("\u001b]9;");
+        expect(out.text(), label).not.toMatch(/\u001b\]|\u0007/u);
+        if (!json && stderrTty) expect(stderr.join(""), label).toContain("\u001b]9;");
+        else expect(stderr.join(""), label).not.toMatch(/\u001b\]|\u0007/u);
       } finally {
         stderrSpy.mockRestore();
+        if (stderrTtyBefore === undefined) delete (process.stderr as { isTTY?: boolean }).isTTY;
+        else Object.defineProperty(process.stderr, "isTTY", stderrTtyBefore);
         restoreHome();
         rmSync(workspace, { recursive: true, force: true });
       }
