@@ -96,6 +96,10 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("update/start-notice.ts")]: { writes: ["update-check.json"], derived: ["update-check.json.corrupt-<time>"] },
   [cli("update/auto-update.ts")]: { writes: ["auto-update.lock", "owner.json"] },
   [cli("update/package-manager-update.ts")]: { writes: ["auto-update.log"] },
+  // Reads what a settings entry names under your home, and nothing else there.
+  [cli("chat/allowed-reads.ts")]: { writes: [] },
+  // Names the home folders that a team tool may not touch.
+  [cli("chat/team-tool-sandbox.ts")]: { writes: [] },
   // Names auto-update.log in a message to an open chat, and writes nothing.
   [cli("chat/update-watch.ts")]: { writes: [] },
   // One file per restart, named at run time; the chat that starts deletes it.
