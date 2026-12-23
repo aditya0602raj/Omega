@@ -29,6 +29,7 @@ import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";
 import { DockerSandbox, LocalSandbox, OMEGA_FAN_OUT_MAX_CONCURRENCY, resolveSocietyFanOutConcurrency, type ModelProvider, type Sandbox } from "@omega/core";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
+import { wrapEachDefault } from "./chat/previous-default-model.js";
 import type { SocietyEvent, SocietyTree } from "./society/contract.js";
 import type { ExecutionVerdict, RunnableLang } from "./society/execution-verifier.js";
 import { societyWorkingNotesFinalAnswer } from "./society/final-answer.js";
@@ -301,9 +302,9 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     ...(costBudgetUsd !== undefined ? { costBudgetUsd } : {}),
   });
   const budget = budgetLimits !== undefined ? createSocietyRunBudget(budgetLimits, modelId) : undefined;
-  const toolsFallback = copies.memberCopies === undefined ? withoutRefusedTools(model.provider, callsFutureAgiGateway(model.provider, io.env)) : undefined; const watched = watchSocietyModel(toolsFallback?.provider ?? model.provider); // members of a copies run need their tools: a refusal fails the run
-  const capped = cap.tokens !== undefined ? withMaxOutputTokens(watched.provider, cap.tokens) : watched.provider;
-  const provider = budget?.wrap(capped) ?? capped;
+  const capped = cap.tokens !== undefined ? wrapEachDefault(model.provider, (each) => withMaxOutputTokens(each, cap.tokens!)) : model.provider;
+  const toolsFallback = copies.memberCopies === undefined ? withoutRefusedTools(capped, callsFutureAgiGateway(model.provider, io.env)) : undefined; const watched = watchSocietyModel(toolsFallback?.provider ?? capped); // members of a copies run need their tools: a refusal fails the run
+  const provider = budget?.wrap(watched.provider) ?? watched.provider;
 
   let rootRollup: string | undefined;
   const onEvent = (event: SocietyEvent): void => {

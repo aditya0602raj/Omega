@@ -534,7 +534,7 @@ function setupReadyLine(
     || env[VENDOR_PROFILES[vendor].modelEnv]?.trim()
     || defaultModelForVendor(vendor, authMode);
   const next = configured ? "omega chat" : `omega chat --backend ${vendor}`;
-  const ended = savedOldDefaultNotice({ config, vendor, requested: undefined, used: model, standard: model, interactive: false, env });
+  const ended = defaultModelNotice({ config, vendor, requested: undefined, used: model, standard: model, interactive: false, env });
   return `${ended !== undefined ? `${ended}\n` : ""}Ready. Model: ${model} (change with /model). Next: ${next}\n`;
 }
 
@@ -1453,6 +1453,7 @@ import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan } from "./environm
 import { permittedBackend } from "./chat/managed-settings.js";
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";
+import { defaultModelNotice } from "./chat/default-model-notice.js";
 import { canonicalizeModelAlias } from "./connect/model-aliases.js";
 import { modelPolicyInForce } from "./model-policy.js";
 
@@ -1682,4 +1683,4 @@ function writeHeadlessModelPolicyBlock(
     : `omega setup: ${maskEchoedSpan(policy.reason)} Nothing written.\n`);
   return 1;
 }
-import { savedOldDefaultNotice } from "./chat/default-model-notice.js";
+import { defaultModelNotice } from "./chat/default-model-notice.js";

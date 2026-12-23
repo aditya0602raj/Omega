@@ -476,6 +476,16 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
         ids: anthropicIds("claude-mythos-5-2"),
         idSource: anthropicModelPage("mythos-5-2", "| Claude API | `claude-mythos-5-2` |"),
         inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheWritePerMillionUsd: 10, cacheReadPerMillionUsd: 0.2
+      },
+      {
+        row: `${ANTHROPIC_ROW}: Claude Opus 5.6`,
+        quote: ["Claude Opus 5.6 | $4 / MTok | $5 / MTok | $8 / MTok | $0.20 / MTok<sup>2</sup> | $20 / MTok"],
+        ids: anthropicIds("claude-opus-5-6"),
+        idSource: {
+          url: "https://platform.claude.com/docs/en/models/overview.md",
+          quote: "| Claude API ID | `claude-fable-5-2` | `claude-opus-5-6` | `claude-sonnet-5-6` | `claude-haiku-5-5` |"
+        },
+        inputPerMillionUsd: 4, outputPerMillionUsd: 20, cacheWritePerMillionUsd: 5, cacheReadPerMillionUsd: 0.2
       }
     ]
   },
@@ -510,6 +520,31 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
       { row: `${OPENAI_ROW}: o3`, quote: ["o3 | $2.00 | $8.00 | $0.50"], ids: ["openai:o3"], inputPerMillionUsd: 2, outputPerMillionUsd: 8, cacheReadPerMillionUsd: 0.5 },
       { row: `${OPENAI_ROW}: o3-mini`, quote: ["o3-mini | $1.10 | $4.40 | $0.55"], ids: ["openai:o3-mini"], inputPerMillionUsd: 1.1, outputPerMillionUsd: 4.4, cacheReadPerMillionUsd: 0.55 },
       { row: `${OPENAI_ROW}: o4-mini`, quote: ["o4-mini | $1.10 | $4.40 | $0.275"], ids: ["openai:o4-mini"], inputPerMillionUsd: 1.1, outputPerMillionUsd: 4.4, cacheReadPerMillionUsd: 0.275 }
+    ]
+  },
+  {
+    vendor: "OpenAI",
+    url: "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
+    accessedAt: "2026-12-23T06:43:40Z",
+    // The page's Markdown form, https://developers.openai.com/api/docs/models/gpt-6.2-sol.md. It names the API id
+    // ("Model ID: `gpt-6.2-sol`") and prints one price per line. Above 272,000 input tokens the whole request costs
+    // $4 input, $0.20 cached input and $15 output; the list carries the short-context rates only.
+    sha256: "ebd7db535c5f8c88a11a0dd4cf87f22ab4fa8527d5ce53b0c7c1d8ae33cc7a11",
+    header: "Text tokens | Metric | Price | Unit",
+    columns: ["Metric", "Price", "Unit"],
+    priceCells: {
+      inputPerMillionUsd: { line: 0, column: "Price" },
+      cacheReadPerMillionUsd: { line: 1, column: "Price" },
+      cacheWritePerMillionUsd: { line: 2, column: "Price" },
+      outputPerMillionUsd: { line: 3, column: "Price" }
+    },
+    rows: [
+      {
+        row: "Text tokens, up to 272,000 input tokens: Input, Cached input, Cache writes (30 minutes), Output",
+        quote: ["| Input | $2 | 1M tokens |", "| Cached input | $0.1 | 1M tokens |", "| Cache writes | $2.5 | 1M tokens |", "| Output | $10 | 1M tokens |"],
+        ids: ["openai:gpt-6.2-sol"],
+        inputPerMillionUsd: 2, outputPerMillionUsd: 10, cacheReadPerMillionUsd: 0.1, cacheWritePerMillionUsd: 2.5
+      }
     ]
   },
   {
@@ -850,6 +885,7 @@ export const OPENROUTER_GEMINI_CACHE_STORAGE = {
 export const OPENAI_CALL_RATE_ROWS: { readonly long: readonly string[]; readonly fast: readonly string[] } = {
   long: [
     "gpt-6.3-astra | $8.00 | $40.00 | $0.40 | $10.00 | $20.00 | $16.00 | $60.00 | $0.80 | $20.00 | $40.00",
+    "gpt-6.2-sol | $2.00 | $10.00 | $0.10 | $2.50 | $5.00 | $4.00 | $15.00 | $0.20 | $5.00 | $10.00",
     "gpt-6.1-terra | $1.00 | $5.00 | $0.05 | $1.25 | $2.50 | $2.00 | $7.50 | $0.10 | $2.50 | $5.00",
     "gpt-6-luna | $0.10 | $0.50 | $0.01 | $0.125 | $0.25 | $0.20 | $0.75 | $0.02 | $0.25 | $0.50",
     "gpt-6.2-astra | $8.00 | $40.00 | $0.40 | $10.00 | $20.00 | $16.00 | $60.00 | $0.80 | $20.00 | $40.00",
@@ -857,6 +893,7 @@ export const OPENAI_CALL_RATE_ROWS: { readonly long: readonly string[]; readonly
   ],
   fast: [
     "gpt-6.3-astra | $16.00 | $80.00 | $0.80 | $20.00 | $40.00 | $32.00 | $120.00 | $1.60 | $40.00 | $80.00",
+    "gpt-6.2-sol | $4.00 | $20.00 | $0.20 | $5.00 | $10.00 | $8.00 | $30.00 | $0.40 | $10.00 | $20.00",
     "gpt-6.1-terra | $2.00 | $10.00 | $0.10 | $2.50 | $5.00 | $4.00 | $15.00 | $0.20 | $5.00 | $10.00",
     "gpt-6-luna | $0.20 | $1.00 | $0.02 | $0.25 | $0.50 | $0.40 | $1.50 | $0.04 | $0.50 | $1.00",
     "gpt-6.2-astra | $16.00 | $80.00 | $0.80 | $20.00 | $40.00 | $32.00 | $120.00 | $1.60 | $40.00 | $80.00",

@@ -30,7 +30,7 @@ const VENDOR_MAP = {
   mistral: "mistral",
   qwen: "alibaba",
   moonshot: "moonshotai",
-  zai: "zhipuai",
+  zai: "zai",
   nvidia: "nvidia",
   together: "togetherai",
   fireworks: "fireworks-ai",

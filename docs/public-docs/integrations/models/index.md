@@ -202,13 +202,14 @@ The built-in model registry holds capability facts about a few models, read from
 <!-- table: matrix -->
 | Model | Provider | Temperature | Tool calls | Reasoning | Images | Files | Audio | Video | `detail: original` | Context tokens | Output tokens | Price in / out |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `gpt-5.6-terra` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
+| `gpt-6-luna` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-6-astra` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-6-sol` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
-| `gpt-6-luna` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
+| `gpt-5.6-terra` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-5.6-sol` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-5.6-luna` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-5.5` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
+| `gpt-6.2-sol` | openai | no | yes | yes | yes | yes | no | no | — | — | 128,000 | — |
 | `gpt-5.4` | openai | — | — | — | yes | — | — | — | yes | — | — | — |
 | `gpt-5.4-pro` | openai | — | — | — | yes | — | — | — | yes | — | — | — |
 | `gpt-5.5-pro` | openai | — | — | — | yes | — | — | — | yes | — | — | — |
@@ -251,21 +252,21 @@ The last column says whether `@omega/core` has a `vendor:` prefix under the same
 <!-- table: matrix -->
 | Route | Provider | Wire | Endpoint | Credential | Key variable | Default model | `vendor:` prefix in code |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `anthropic/api` | Anthropic (Claude) | anthropic-messages | `https://api.anthropic.com` | api-key, oauth | `ANTHROPIC_API_KEY` | `claude-opus-5-5` | yes |
-| `openai/api` | OpenAI | responses | `https://api.openai.com/v1` | api-key | `OPENAI_API_KEY` | `gpt-4o` | yes |
-| `openai/codex` | OpenAI | responses | `https://chatgpt.com/backend-api/codex` | oauth | — | `gpt-5.6-terra` | no |
+| `anthropic/api` | Anthropic (Claude) | anthropic-messages | `https://api.anthropic.com` | api-key, oauth | `ANTHROPIC_API_KEY` | `claude-opus-5-6` | yes |
+| `openai/api` | OpenAI | responses | `https://api.openai.com/v1` | api-key | `OPENAI_API_KEY` | `gpt-6.2-sol` | yes |
+| `openai/codex` | OpenAI | responses | `https://chatgpt.com/backend-api/codex` | oauth | — | `gpt-6-luna` | no |
 | `google/vertex` | Google (Gemini) | vertex-gemini-stream | `https://{region}-aiplatform.googleapis.com` | service-account | — | `gemini-3.5-flash` | no |
 | `google/api` | Google (Gemini) | chat-completions | `https://generativelanguage.googleapis.com/v1beta/openai` | api-key, oauth | `GEMINI_API_KEY` | `gemini-3.5-flash-lite` | yes |
 | `azure/api` | Azure OpenAI / AI Services | chat-completions | `https://{resource}.openai.azure.com` | api-key, oauth | `AZURE_OPENAI_API_KEY` | `azure-deployment` | yes |
 | `groq/api` | Groq | chat-completions | `https://api.groq.com/openai/v1` | api-key | `GROQ_API_KEY` | `openai/gpt-oss-120b` | yes |
-| `openrouter/api` | OpenRouter | chat-completions | `https://openrouter.ai/api/v1` | api-key, oauth | `OPENROUTER_API_KEY` | `openai/gpt-4o-mini` | yes |
-| `poe/api` | Poe | chat-completions | `https://api.poe.com/v1` | api-key, oauth | `POE_API_KEY` | `Claude-Sonnet-4.5` | yes |
+| `openrouter/api` | OpenRouter | chat-completions | `https://openrouter.ai/api/v1` | api-key, oauth | `OPENROUTER_API_KEY` | `openai/gpt-6-luna` | yes |
+| `poe/api` | Poe | chat-completions | `https://api.poe.com/v1` | api-key, oauth | `POE_API_KEY` | `claude-sonnet-5.5` | yes |
 | `xai/api` | xAI (Grok) | chat-completions | `https://api.x.ai/v1` | api-key, oauth | `XAI_API_KEY` | `grok-4.3` | yes |
 | `deepseek/api` | DeepSeek | chat-completions | `https://api.deepseek.com/v1` | api-key | `DEEPSEEK_API_KEY` | `deepseek-flash` | yes |
 | `mistral/api` | Mistral | chat-completions | `https://api.mistral.ai/v1` | api-key | `MISTRAL_API_KEY` | `mistral-large-latest` | yes |
-| `qwen/api` | Qwen (Alibaba) | chat-completions | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | api-key, oauth | `DASHSCOPE_API_KEY` | `qwen-max` | yes |
+| `qwen/api` | Qwen (Alibaba) | chat-completions | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | api-key, oauth | `DASHSCOPE_API_KEY` | `qwen4-max` | yes |
 | `moonshot/api` | Moonshot (Kimi) | chat-completions | `https://api.moonshot.ai/v1` | api-key, oauth | `MOONSHOT_API_KEY` | `kimi-k3.1-pro` | yes |
-| `zai/api` | Z.AI (GLM) | chat-completions | `https://api.z.ai/api/paas/v4` | api-key | `ZAI_API_KEY` | `glm-4.6` | yes |
+| `zai/api` | Z.AI (GLM) | chat-completions | `https://api.z.ai/api/paas/v4` | api-key | `ZAI_API_KEY` | `glm-5.3-flashx` | yes |
 | `nvidia/api` | NVIDIA NIM | chat-completions | `https://integrate.api.nvidia.com/v1` | api-key | `NVIDIA_API_KEY` | `thinkingmachines/inkling-2-small` | yes |
 | `together/api` | Together AI | chat-completions | `https://api.together.xyz/v1` | api-key | `TOGETHER_API_KEY` | `zai-org/GLM-5.3-Flash` | yes |
 | `fireworks/api` | Fireworks AI | chat-completions | `https://api.fireworks.ai/inference/v1` | api-key | `FIREWORKS_API_KEY` | `accounts/fireworks/models/glm-5p3-flash` | yes |
@@ -325,6 +326,8 @@ In its default `block` mode, a spend budget refuses a call to a paid model that 
 | `claude:claude-fable-5-1` | $10.00 | $50.00 |
 | `anthropic:claude-fable-5` | $10.00 | $50.00 |
 | `claude:claude-fable-5` | $10.00 | $50.00 |
+| `anthropic:claude-opus-5-6` | $4.00 | $20.00 |
+| `claude:claude-opus-5-6` | $4.00 | $20.00 |
 | `anthropic:claude-opus-5-5` | $4.00 | $20.00 |
 | `claude:claude-opus-5-5` | $4.00 | $20.00 |
 | `anthropic:claude-opus-5` | $5.00 | $25.00 |
@@ -355,6 +358,7 @@ In its default `block` mode, a spend budget refuses a call to a paid model that 
 | `claude:claude-haiku-4-5` | $1.00 | $5.00 |
 | `anthropic:claude-haiku-4-5-20251001` | $1.00 | $5.00 |
 | `claude:claude-haiku-4-5-20251001` | $1.00 | $5.00 |
+| `openai:gpt-6.2-sol` | $2.00 | $10.00 |
 | `openai:gpt-6.3-astra` | $8.00 | $40.00 |
 | `openai:gpt-6.2-astra` | $8.00 | $40.00 |
 | `openai:gpt-6.2` | $8.00 | $40.00 |
@@ -482,6 +486,7 @@ The rates in Omega's snapshot of the [models.dev](models-dev.md) catalog are not
 | `anthropic:claude-mythos-5-2`, `claude:claude-mythos-5-2` | $8.00 | $0.20 | $10.00 | $40.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing.md), read 2026-12-23 | yes |
 | `anthropic:claude-fable-5-1`, `claude:claude-fable-5-1` | $10.00 | $0.25 | $12.50 | $50.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
 | `anthropic:claude-fable-5`, `claude:claude-fable-5` | $10.00 | $1.00 | $12.50 | $50.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `anthropic:claude-opus-5-6`, `claude:claude-opus-5-6` | $4.00 | $0.20 | $5.00 | $20.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing.md), read 2026-12-23 | yes |
 | `anthropic:claude-opus-5-5`, `claude:claude-opus-5-5` | $4.00 | $0.20 | $5.00 | $20.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
 | `anthropic:claude-opus-5`, `claude:claude-opus-5` | $5.00 | $0.50 | $6.25 | $25.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
 | `anthropic:claude-opus-4-8`, `claude:claude-opus-4-8` | $5.00 | $0.50 | $6.25 | $25.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
@@ -493,6 +498,7 @@ The rates in Omega's snapshot of the [models.dev](models-dev.md) catalog are not
 | `anthropic:claude-sonnet-4-5`, `claude:claude-sonnet-4-5`, `anthropic:claude-sonnet-4-5-20250929`, `claude:claude-sonnet-4-5-20250929` | $3.00 | $0.30 | $3.75 | $15.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
 | `anthropic:claude-sonnet-4-0`, `claude:claude-sonnet-4-0`, `anthropic:claude-sonnet-4-20250514`, `claude:claude-sonnet-4-20250514` | $3.00 | $0.30 | $3.75 | $15.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
 | `anthropic:claude-haiku-4-5`, `claude:claude-haiku-4-5`, `anthropic:claude-haiku-4-5-20251001`, `claude:claude-haiku-4-5-20251001` | $1.00 | $0.10 | $1.25 | $5.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `openai:gpt-6.2-sol` | $2.00 | $0.10 | $2.50 | $10.00 | [OpenAI](https://developers.openai.com/api/docs/models/gpt-6.2-sol), read 2026-12-23 | yes |
 | `openai:gpt-6.3-astra` | $8.00 | $0.40 | $10.00 | $40.00 | [OpenAI](https://developers.openai.com/api/docs/models/gpt-6.3-astra), read 2026-12-15 | yes |
 | `openai:gpt-6.2-astra`, `openai:gpt-6.2` | $8.00 | $0.40 | $10.00 | $40.00 | [OpenAI](https://developers.openai.com/api/docs/pricing.md), read 2026-12-23 | yes |
 | `openai:gpt-6.1-terra` | $1.00 | $0.05 | $1.25 | $5.00 | [OpenAI](https://developers.openai.com/api/docs/pricing.md), read 2026-12-23 | yes |

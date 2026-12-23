@@ -24,6 +24,7 @@ import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkDefaultModels, releaseRefusals } from "../../release/default-models.mjs";
+import { checkNewerDefaults } from "../../release/newer-default-models.mjs";
 import { planRelease } from "../../version-policy/release-plan.mjs";
 import { loadPublishPolicy, parseFlags } from "./lib.mjs";
 
@@ -228,6 +229,9 @@ function main() {
     for (const reason of reasons) console.error(`publish guard: refused: ${reason}`);
     process.exit(1);
   }
+
+  // A warning only: a newer model never holds a release back.
+  for (const text of checkNewerDefaults(process.cwd())?.warnings ?? []) console.log(`::warning::${text}`);
 
   const chosen = REGISTRIES[registries];
   writeOutputs({

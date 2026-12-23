@@ -8,6 +8,6 @@
  */
 export const OPENAI_DEFAULT_MODELS: { readonly standard: string; readonly small: string } =
   Object.freeze({
-    standard: "gpt-4o",
+    standard: "gpt-6.2-sol",
     small: "gpt-4o-mini",
   });

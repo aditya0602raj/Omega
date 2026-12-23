@@ -260,12 +260,12 @@ describe("ModelPicker two-level (M1)", () => {
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
       expect(f).toContain("pick a model");
-      expect(f).toContain("claude-opus-5-5"); // vendor default model is listed
+      expect(f).toContain("claude-opus-5-6"); // vendor default model is listed
       expect(f).toContain("current");         // current model marked
     });
-    stdin.write("2"); // the 2nd model (vendor default: claude-opus-5-5); a digit only moves the highlight
+    stdin.write("2"); // the 2nd model (vendor default: claude-opus-5-6); a digit only moves the highlight
     stdin.write("\r");
-    await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("anthropic", "claude-opus-5-5"));
+    await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("anthropic", "claude-opus-5-6"));
   });
 
   it("Esc on the model list goes back to the vendor list", async () => {
