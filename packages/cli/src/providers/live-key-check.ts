@@ -266,6 +266,6 @@ export async function verifyVendorApiKey(
 }
 
 /** Vendors whose `/models` answers 200 to a request without any key: there a 2xx says nothing about the key. */
-const PUBLIC_MODEL_LIST_VENDORS: ReadonlySet<ConnectVendor> = new Set<ConnectVendor>([
+export const PUBLIC_MODEL_LIST_VENDORS: ReadonlySet<ConnectVendor> = new Set<ConnectVendor>([
   "ai21", "aimlapi", "deepinfra", "featherless", "huggingface", "nvidia", "opencode", "poe", "sambanova", "sarvam"
 ]);
