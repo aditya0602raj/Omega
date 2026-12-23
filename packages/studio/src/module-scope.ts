@@ -42,7 +42,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker, type WorkerOptions } from "node:worker_threads";
 import { refusePublicHelperInWorker, requireBootstrapCapability } from "./boundary/private-runtime-bridge.js";
 import type { BootstrapCapability } from "./boundary/contracts.js";
-import { admittedProjectCoreRoot } from "./worker/project-core-entry-scope.js";
+import { admittedProjectCoreRoot } from "./worker/project-core-admission.js";
 import type { StudioWorkerStartup } from "./worker/ipc.js";
 import type { RegisteredWorkerCore } from "./worker/core-origin.js";
 import { resolutionNeutralStartupToken } from "./worker/launch-policy.js";
