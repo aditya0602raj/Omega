@@ -6779,7 +6779,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // Deliberately NOT gated on modelTurnActive the way the signal is: there is no stale-identity
         // hazard in RECORDING a lane, and gating would silently drop every lane opened by a background
         // or idle delegate call — the exact lanes an operator most needs described.
-        delegateSocietyWiring.attachTaskTreeHooks(() => societyLaneTreeHooks);
+        delegateSocietyWiring.attachTaskTreeHooks(() => societyLaneTreeHooks); delegateSocietyWiring.attachSessionBudget(() => sessionSpendFn()?.society({ live: true }));
         const autonomyTools = createChatAutonomyTools({
           provider: startupProvider, workspaceRoot: options.workspaceRoot,
           getProvider: () => committedLiveProvider ?? startupProvider,
