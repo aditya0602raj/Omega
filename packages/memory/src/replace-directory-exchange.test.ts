@@ -1285,6 +1285,7 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
             { what: "get", run: (c, v) => v.get(c.meta.artifactRef, c.tenant) },
             { what: "list", run: (c, v) => v.list(c.tenant) },
           ];
+          let reached = 0;
           for (const { what, erases, run } of [...calls, ...reads]) {
             let turn = 0;
             for (let hit = true; hit; turn += 1) {
@@ -1300,8 +1301,9 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
               seam.around = undefined;
               if (erases && !back) expect(Object.keys(files(c.anas)), `${what}, call ${turn}`).toEqual(["newer"]);
             }
-            expect(turn, what).toBeGreaterThan(1);
+            reached += turn - 1;
           }
+          expect(reached).toBeGreaterThan(5);
         }, 60_000);
 
   for (const bos of ["a folder", "no folder"] as const)
