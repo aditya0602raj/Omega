@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import { memoryCommand } from "./memory-command.js";
 
@@ -15,6 +16,7 @@ async function run(store: string, isTTY: boolean, ...args: string[]) {
   const code = await memoryCommand([...args, "--store", store], {
     stdout: { write: (chunk) => (stdout += chunk), isTTY },
     stderr: { write: (chunk) => (stderr += chunk) },
+    stdin: Readable.from([]),
   });
   expect(code).toBe(0);
   return { stdout, stderr };

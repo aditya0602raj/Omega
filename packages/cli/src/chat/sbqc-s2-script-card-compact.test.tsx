@@ -97,8 +97,7 @@ describe("sbqc s2: the script card is compact", () => {
     const card = await mount(100, 40);
     try {
       expect(card.frame()).not.toContain(FOOTER);
-      await armed();
-      expect(card.frame()).toContain(FOOTER);
+      await vi.waitFor(() => expect(card.frame()).toContain(FOOTER), { timeout: 4_000 });
     } finally {
       card.unmount();
     }
