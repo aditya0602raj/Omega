@@ -1,5 +1,5 @@
-// where this host gives chat's shell no Linux mount namespace, nothing auto-runs. Windows has no such protection to miss:
-// there chat asks about a command for what it does.
+// where this host gives chat's shell no Linux mount namespace, nothing auto-runs. Every other host, Windows
+// too, asks about a command for what it does.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -125,7 +125,7 @@ describe("which hosts are asked about every command, and which count as confined
     ["any system with shell confinement switched off", reportOf("unenforced"), false, false],
     ["Linux with a mount namespace and Landlock", reportOf("enforced", true), false, true],
     ["Linux with Landlock only, as in most containers", reportOf("enforced", false), true, false],
-    ["Linux with a mount namespace only", reportOf("unenforced", true), true, false],
+    ["Linux with a mount namespace only", reportOf("unenforced", true), false, false],
     ["Linux with neither", reportOf("unenforced", false), true, false]
   ])("%s", (_name, report, asksEveryTime, confined) => {
     expect(confinementReportUnconfined(report)).toBe(asksEveryTime);
@@ -176,6 +176,14 @@ describe("chat's commands on a host with no kernel sandbox", () => {
       expect(outcome).toMatchObject({ approved: false, asked: 1 });
       expect(outcome.factor).not.toBe("unconfined_shell");
     });
+
+  it("treats Linux with a mount namespace but no Landlock the same way", async () => {
+    const sandbox = sandboxHere(reportOf("unenforced", true));
+    expect(await decide(shell("cat hello.txt"), { sandbox })).toMatchObject({ approved: true, asked: 0 });
+    for (const line of ["git push --force", "PATH=.:$PATH git status"]) expect(await decide(shell(line), { sandbox })).toMatchObject({ approved: false, asked: 1 });
+    expect(await decide(shell("cat .env"), { sandbox })).toMatchObject({ approved: false, asked: 0 });
+    expect(await decide(shell("cat hello.txt"), { sandbox, trust: false })).toMatchObject({ approved: false, asked: 1 });
+  });
 
   it("rates a line as on a host that confines nothing", async () => {
     const line = "PATH=.:$PATH git status";

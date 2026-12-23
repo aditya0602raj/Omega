@@ -275,6 +275,14 @@ describe("line mode: the launch's sandbox line, only when it matters", () => {
     expect(startLine.chatSandboxLineFor(undefined, undefined, undefined, undefined, true)).toBe("Sandbox: restricted on this host (no filesystem confinement): the shell tool runs without filesystem isolation, so a command can change files outside the workspace. Details: omega doctor sandbox");
   });
 
+  it("says nothing where the person switched confinement off", () => {
+    const shell = (requested: string) => ({ onHost: true, mountNamespace: () => undefined, confinement: () => ({ shell: { requested, writeConfinement: "unenforced" as const } }) });
+    const empty = path.join(tmpdir(), "omega-no-such-workspace");
+    const host = () => { throw new Error("no project asks for it"); };
+    expect(startLine.chatSandboxStartLine(empty, host, shell("off"))).toBeUndefined();
+    expect(startLine.chatSandboxStartLine(empty, host, shell("auto"))).toContain("a command can change files outside the workspace");
+  });
+
   it("restricted host, nothing in the session asks for a network-none sandbox: no sandbox line at all", async () => {
     const transcript = await lineModeLaunch("none", ubuntu(DOCKER_ABSENT));
     expect(sandboxHostLines(transcript)).toEqual([]);
@@ -593,7 +601,7 @@ describe("the launch line where only Landlock is missing", () => {
   const namespace = (enforced: boolean): SandboxMountNamespaceReport => ({ enforced, readOnlyPaths: [], hiddenPaths: [], skipped: [] });
   it("names Landlock and says that writes are not confined, not that nothing is isolated", () => {
     expect(startLine.chatSandboxLineFor(undefined, undefined, namespace(true), undefined, true)).toBe(
-      "Sandbox: restricted on this host (Landlock is off: it needs python3 and a kernel that has it): shell commands can change files outside the workspace, so every command asks first. Details: omega doctor sandbox"
+      "Sandbox: restricted on this host (Landlock is off: it needs python3 and a kernel that has it): shell commands can change files outside the workspace. Details: omega doctor sandbox"
     );
   });
   it("prints nothing where both work, and keeps its words where there is no mount namespace", () => {

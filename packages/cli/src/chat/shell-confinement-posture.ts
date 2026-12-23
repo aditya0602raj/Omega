@@ -9,21 +9,21 @@ export interface ShellMountNamespaceReport {
 }
 
 /**
- * Whether chat asks before every command, because a report says that chat's shell lacks a Linux protection it should have:
- * the mount namespace, or Landlock beside it. No mount namespace report (Windows, macOS, or confinement switched off) is
- * false: there a command is asked about for what it does. {@link chatShellConfined} is the other question, whether a kernel
+ * Whether chat asks before every command: a report says that chat's shell runs WITHOUT its Linux mount namespace. No mount
+ * namespace report (Windows, macOS, or confinement switched off) is false, and so is a namespace without Landlock beside
+ * it: there a command is asked about for what it does. {@link chatShellConfined} is the other question, whether a kernel
  * holds the shell, and the two can both be false.
  */
 export function confinementReportUnconfined(report: ShellMountNamespaceReport): boolean {
-  const { mountNamespace, writeConfinement } = report.shell;
-  return mountNamespace !== undefined && (!mountNamespace.enforced || writeConfinement === "unenforced");
+  const mount = report.shell.mountNamespace;
+  return mount !== undefined && !mount.enforced;
 }
 
 /**
- * Whether the sandbox reports that chat's shell runs WITHOUT a Linux protection it should have (user namespaces
- * unavailable, tools missing, the plan failed, or Landlock off), so chat asks before every command. Off Linux, or with
- * confinement switched off, there is no such report and this is false. A report that cannot be read counts as unconfined
- * (fail closed).
+ * Whether the sandbox reports that chat's shell runs WITHOUT its Linux mount namespace (user namespaces unavailable,
+ * tools missing, or the plan failed), so home credential stores stay readable to a command and chat asks before every
+ * one. Off Linux, or with confinement switched off, there is no report and this is false. A report that cannot be read
+ * counts as unconfined (fail closed).
  */
 export function chatShellUnconfined(sandbox: LocalSandbox): boolean {
   const describe = (sandbox as { describeConfinement?: unknown }).describeConfinement;
@@ -36,8 +36,8 @@ export function chatShellUnconfined(sandbox: LocalSandbox): boolean {
 }
 
 /**
- * Whether the sandbox reports that a kernel sandbox confines what chat's shell writes, and that no Linux protection is
- * missing. Windows never does. A sandbox without a report, or with one that cannot be read, does not say so.
+ * Whether the sandbox reports that a kernel sandbox confines what chat's shell writes, and that its mount
+ * namespace is not missing. Windows never does. A sandbox without a report, or with one that cannot be read, does not say so.
  */
 export function chatShellConfined(sandbox: LocalSandbox): boolean {
   const describe = (sandbox as { describeConfinement?: unknown }).describeConfinement;

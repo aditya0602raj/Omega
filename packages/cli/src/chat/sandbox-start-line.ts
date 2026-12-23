@@ -50,7 +50,7 @@ export interface ChatOwnShell {
   /** The report `omega doctor sandbox` prints as its `chat's shell` row; undefined off Linux or with confinement off. */
   readonly mountNamespace: () => SandboxMountNamespaceReport | undefined;
   /** The same live report used by the shell runtime, including non-Linux write confinement availability. */
-  readonly confinement?: () => { readonly shell: { readonly writeConfinement: "enforced" | "unenforced"; readonly mountNamespace?: SandboxMountNamespaceReport } };
+  readonly confinement?: () => { readonly shell: { readonly requested?: string; readonly writeConfinement: "enforced" | "unenforced"; readonly mountNamespace?: SandboxMountNamespaceReport } };
 }
 
 /**
@@ -61,7 +61,7 @@ export const CHAT_SHELL_UNCONFINED_CLAUSE = "the shell tool runs without filesys
 
 /** The cause and the clause where the mount namespace is there and only Landlock is missing: stores are hidden, writes are not confined. */
 export const CHAT_LANDLOCK_OFF_CAUSE = "Landlock is off: it needs python3 and a kernel that has it";
-export const CHAT_SHELL_WRITES_UNCONFINED_CLAUSE = "shell commands can change files outside the workspace, so every command asks first";
+export const CHAT_SHELL_WRITES_UNCONFINED_CLAUSE = "shell commands can change files outside the workspace";
 /** The clause where no kernel sandbox exists for chat's shell (Windows, macOS without its sandbox program): said, and commands are asked about for what they do. */
 export const CHAT_SHELL_NO_KERNEL_SANDBOX_CLAUSE = "the shell tool runs without filesystem isolation, so a command can change files outside the workspace";
 /** The clause for code scripts, said only where the host has no user namespaces (so no bubblewrap) and Docker answers. */
@@ -177,7 +177,7 @@ export function chatSandboxStartLine(workspaceRoot: string, host: ChatSandboxNet
   if (project === undefined && !shellOnHost) return undefined;
   const confinement = shellOnHost ? shell.confinement?.() : undefined;
   const mountNamespace = confinement?.shell.mountNamespace ?? (shellOnHost ? shell.mountNamespace() : undefined);
-  return chatSandboxLineFor(project, project === undefined ? undefined : host(project), mountNamespace, scriptsLauncher, confinement?.shell.writeConfinement === "unenforced");
+  return chatSandboxLineFor(project, project === undefined ? undefined : host(project), mountNamespace, scriptsLauncher, shellWritesUnconfinedByHost(confinement));
 }
 
 /**
@@ -243,7 +243,11 @@ export async function chatSessionSandboxStartLine(
   };
   const confinement = once?.onHost === true ? once.confinement?.() : undefined;
   const mountNamespace = confinement?.shell.mountNamespace ?? (once?.onHost === true ? once.mountNamespace() : undefined);
-  const shellUnconfined = confinement?.shell.writeConfinement === "unenforced" || (mountNamespace !== undefined && !mountNamespace.enforced);
+  const shellUnconfined = shellWritesUnconfinedByHost(confinement) || (mountNamespace !== undefined && !mountNamespace.enforced);
   return chatSandboxStartLine(workspaceRoot, host, once, shellUnconfined ? await chatCodeScriptsLauncher(scriptsOn, workspaceRoot) : undefined);
 }
 
+/** Whether this host leaves the shell's writes unconfined. A person who switched confinement off knows, so that says nothing. */
+function shellWritesUnconfinedByHost(confinement: ReturnType<NonNullable<ChatOwnShell["confinement"]>> | undefined): boolean {
+  return confinement?.shell.writeConfinement === "unenforced" && confinement.shell.requested !== "off";
+}
