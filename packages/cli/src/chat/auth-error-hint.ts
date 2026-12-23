@@ -22,7 +22,7 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   reasoningRepetition: "Message failed: the provider stopped reasoning after detecting repeated text.",
   safety: "Message failed: blocked by the AI provider's safety policy.",
   stalled: "Message failed: the model stream stalled before finishing.",
-  network: "Message failed: couldn't reach the AI provider."
+  network: "Message failed: couldn't reach the AI provider.", window: "Message failed: this chat is longer than the model can read at once."
 } as const);
 
 export type ClassifiedTurnFailureHeadline = (typeof CLASSIFIED_TURN_FAILURE_HEADLINES)[keyof typeof CLASSIFIED_TURN_FAILURE_HEADLINES];
@@ -633,7 +633,7 @@ function withDetails(lines: readonly string[], message?: string, status?: Provid
  * A rejected or revoked credential shows none of the provider's text.
  */
 export function decorateTurnError(message: string, metadata?: ProviderUsageStatus): string {
-  const status = mergeProviderUsage(metadata, providerUsageStatusFromError(message));
+  const status = mergeProviderUsage(metadata, providerUsageStatusFromError(message)); if (isContextWindowFullError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.window, `Fix: ${CONTEXT_WINDOW_FULL_FIX}`], undefined, status);
   const managedAdvice = managedRefusalAdvice(message);
   if (managedAdvice !== undefined) {
     return withDetails([
@@ -732,5 +732,5 @@ const TLS_CERTIFICATE_VERIFICATION_MESSAGES: readonly RegExp[] = [
   /unable to (?:get local issuer certificate|verify (?:the )?(?:first )?certificate)/iu,
   /hostname\/(?:ip )?does not match certificate/iu
 ];
-import { regExpTest } from "../own-fields.js";
+import { regExpTest } from "../own-fields.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
 import { maskEchoedValue } from "../environment-variable-name.js";

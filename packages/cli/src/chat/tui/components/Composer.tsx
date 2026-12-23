@@ -100,6 +100,8 @@ const INK_INVERSE_SUPPORTED = probeInkInverseSupport();
  * abandoned stops repainting the tree. Any keystroke re-arms the full window.
  */
 const COMPOSER_BLINK_REST_AFTER_MS = 30_000;
+/** An `@` list that took this long to load may land under keys typed without seeing it; for as long again, Enter and Tab are not a choice from it. */
+export const MENTION_LIST_TYPE_AHEAD_MS = 300;
 /** Continuation lines align under the first character after the prompt glyph + space. */
 const CONTINUATION_INDENT = "  ";
 
@@ -1120,6 +1122,7 @@ export const Composer = memo(function Composer({
   const [mentionSel, setMentionSel, liveMentionSel] = useLiveState(0);
   const [mentionDismissed, setMentionDismissed, liveMentionDismissed] = useLiveState(false);
   const [pathEntries, setPathEntries] = useState<readonly ChatCompletionPathEntry[]>([]);
+  const mentionListTypeAheadUntil = useRef(0);
   const [inputCostPreview, setInputCostPreview] = useState<ChatInputCostPreview | undefined>(undefined);
   // A one-line footer message about the LAST key (e.g. an empty ⌃V); cleared by the next key.
   const [footerNotice, setFooterNotice] = useState<string | undefined>(undefined);
@@ -1266,8 +1269,15 @@ export const Composer = memo(function Composer({
       return;
     }
     let cancelled = false;
+    const askedAt = Date.now();
+    mentionListTypeAheadUntil.current = 0;
     void listPathEntries(mentionDir)
-      .then((entries) => { if (!cancelled) { setPathEntries(entries); } })
+      .then((entries) => {
+        if (cancelled) return;
+        const now = Date.now();
+        if (now - askedAt >= MENTION_LIST_TYPE_AHEAD_MS) mentionListTypeAheadUntil.current = now + MENTION_LIST_TYPE_AHEAD_MS;
+        setPathEntries(entries);
+      })
       .catch(() => { if (!cancelled) { setPathEntries([]); } });
     return () => { cancelled = true; };
   }, [listPathEntries, mentionDir]);
@@ -1510,7 +1520,8 @@ export const Composer = memo(function Composer({
       slashOpen,
       slashArgOpen
     } = liveSlashMenus();
-    const mentionOpen = !slashOpen && !slashArgOpen && mentionMatches.length > 0;
+    const mentionOpen = !slashOpen && !slashArgOpen && mentionMatches.length > 0
+      && !((menuKey.return === true || key.tab === true) && Date.now() < mentionListTypeAheadUntil.current);
     const slashHintEntry = !liveMenuDismissed() && !liveSlashArgDismissed() && !slashOpen && !slashArgOpen && !mentionOpen
       ? activeSlashCommandHint(value, commandEntries)
       : undefined;
