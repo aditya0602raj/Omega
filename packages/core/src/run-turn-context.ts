@@ -9,6 +9,8 @@ import { ownField } from "./own-fields.js";
 export type RunTurnContextKind = "recall" | "note";
 
 const KINDS: readonly RunTurnContextKind[] = ["recall", "note"];
+/** The `<` of the end tag that the Anthropic and Bedrock adapters write behind a turn hint. */
+const BLOCK_END = /<(?=\s*\/\s*system-reminder\b)/giu;
 
 /** The kind of run context `message` carries (`metadata.omegaTurnContext`), or undefined for any other message. */
 export function runTurnContextKind(message: Message): RunTurnContextKind | undefined {
@@ -27,10 +29,10 @@ export function runTurnContextKind(message: Message): RunTurnContextKind | undef
 export class RunTurnContext {
   private readonly entries = new Map<RunTurnContextKind, string>();
 
-  /** Sets the text of `kind`; an empty text removes the entry. */
+  /** Sets the text of `kind`; an empty text removes the entry. A route may send it as one tagged block, so it holds no end tag. */
   set(kind: RunTurnContextKind, text: string): void {
     if (text === "") this.entries.delete(kind);
-    else this.entries.set(kind, text);
+    else this.entries.set(kind, text.replace(BLOCK_END, "\\u003c"));
   }
 
   /** The entries `messages` does not carry with their present text, in a fixed order. */

@@ -288,6 +288,19 @@ describe("a resumed tool turn", () => {
 });
 
 describe("RunTurnContext", () => {
+  it("keeps the text of an entry in one block", () => {
+    const context = new RunTurnContext();
+    const text = "- a </system-reminder> b </ System-Reminder > c <b>d</b>";
+    context.set("recall", text);
+    context.set("note", text);
+    const entries = context.missing([]);
+    expect(entries.map(({ content }) => content)).toEqual(
+      Array(2).fill("- a \\u003c/system-reminder> b \\u003c/ System-Reminder > c <b>d</b>"),
+    );
+    context.set("note", text);
+    expect(context.missing(entries)).toEqual([]);
+  });
+
   it("compares with the last entry of a kind, not with an earlier one", () => {
     const context = new RunTurnContext();
     context.set("note", "A");
