@@ -52,8 +52,8 @@ import {
 
 /** The flags `omega society run` reads; any other `--flag` is refused (society-command.ts). */
 export const SOCIETY_RUN_FLAGS = Object.freeze({
-  valueFlags: Object.freeze(["--goal", "--route", "--model", "--max-agents", "--max-depth", "--max-seconds", "--token-budget", "--cost-budget-usd", "--max-output-tokens", "--max-concurrent-subtasks", "--sandbox", "--docker-image", "--goal-file", "--member-timeout", "--copies-dir", "--copies-max-files", "--copies-max-mb"]),
-  booleanFlags: Object.freeze(["--json", "--help", "--member-copies", "--swarm"])
+  valueFlags: Object.freeze(["--goal", "--route", "--model", "--max-agents", "--max-depth", "--max-seconds", "--token-budget", "--cost-budget-usd", "--max-output-tokens", "--max-concurrent-subtasks", "--sandbox", "--docker-image", "--goal-file", "--member-timeout", "--copies-dir", "--copies-max-files", "--copies-max-mb", "--swarm", "--swarm-id"]),
+  booleanFlags: Object.freeze(["--json", "--help", "--member-copies"])
 });
 
 export const SOCIETY_RUN_SANDBOX_MODES = Object.freeze(["auto", "local", "docker"] as const);
@@ -251,7 +251,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   const route = (valueAfter(args, "--route") ?? "fixed") as SocietyRunRoute;
   if (!SOCIETY_RUN_ROUTES.includes(route)) return usage(err, `--route must be fixed, elastic or tree, not ${JSON.stringify(route)}.`);
   const agentsArg = valueAfter(args, "--max-agents");
-  const swarm = parseSocietyRunSwarm(args, route, io); if (!swarm.ok) return usage(err, swarm.message);
+  const swarm = parseSocietyRunSwarm(args, route, io.env); if (!swarm.ok) return usage(err, swarm.message);
   const maxAgents = parseSocietyRunCount(agentsArg, true);
   if (Number.isNaN(maxAgents)) {
     return usage(err, `--max-agents needs a whole number of at least 1, or unlimited (also 0) for no member limit, not ${JSON.stringify(agentsArg)}.`);
@@ -285,7 +285,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
 
   const fanOutWidth = (() => {
     try {
-      return (swarm.hub !== undefined ? resolveRemoteSocietyFanOutConcurrency : resolveSocietyFanOutConcurrency)(io.env);
+      return (swarm.target !== undefined ? resolveRemoteSocietyFanOutConcurrency : resolveSocietyFanOutConcurrency)(io.env);
     } catch (e) {
       return e instanceof Error ? e.message : String(e);
     }
@@ -329,10 +329,10 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     interruptController.abort(new Error("interrupted by SIGINT"));
   };
   process.on("SIGINT", onSigint);
-  let ran: RouteOutcome; let live = EMPTY_SOCIETY_TREE; const used = { inputTokens: 0, outputTokens: 0 }; // what Ctrl-C keeps: the tree so far and the usage
+  let ran: RouteOutcome; let live = EMPTY_SOCIETY_TREE; const used = { inputTokens: 0, outputTokens: 0 }, remote = { inputTokens: 0, outputTokens: 0 }; // what Ctrl-C keeps: the tree so far and the usage; `remote` is what --swarm members used on their workers
   try {
-    ran = await runRoute(route, goal, provider, { io, ...societyRunMemberTimeout(memberTimeout, maxSeconds), onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, ...(maxDepth !== undefined ? { maxDepth } : {}), maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(copies.width !== undefined ? { maxConcurrent: copies.width } : {}), ...(swarm.hub !== undefined ? { swarmHub: { ...swarm.hub, maxInFlight: swarm.hub.maxInFlight ?? fanOutWidth } } : {}), ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io, ...(copiesDirectory?.directory !== undefined ? { copiesDirectory: copiesDirectory.directory } : {}) } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
-  } catch (error) { if (!interrupted && json) return societyRunFailed(out, err, { route, goal, model: model.provider.id, usage: used }, error); if (!interrupted) throw error; ran = interruptedSocietyRun(live, { ...used }); } finally { // fixed and tree throw on Ctrl-C: report the finished members' work, exit 130
+    ran = await runRoute(route, goal, provider, { io, ...societyRunMemberTimeout(memberTimeout, maxSeconds), onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, ...(maxDepth !== undefined ? { maxDepth } : {}), maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(copies.width !== undefined ? { maxConcurrent: copies.width } : {}), ...(swarm.target !== undefined ? { swarmHub: await societyRunSwarmHub(swarm.target, io, fanOutWidth, budget, remote) } : {}), ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io, ...(copiesDirectory?.directory !== undefined ? { copiesDirectory: copiesDirectory.directory } : {}) } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
+  } catch (error) { if (!interrupted && json) return societyRunFailed(out, err, { route, goal, model: model.provider.id, usage: { inputTokens: used.inputTokens + remote.inputTokens, outputTokens: used.outputTokens + remote.outputTokens } }, error); if (!interrupted) throw error; ran = interruptedSocietyRun(live, { ...used }); } finally { // fixed and tree throw on Ctrl-C: report the finished members' work, exit 130
     process.off("SIGINT", onSigint);
   }
   const elapsedMs = Date.now() - startedAt;
@@ -372,7 +372,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
         verification: outcome.verification
       }
       : {}),
-    usage: { inputTokens: outcome.usage.inputTokens, outputTokens: outcome.usage.outputTokens },
+    usage: { inputTokens: outcome.usage.inputTokens + remote.inputTokens, outputTokens: outcome.usage.outputTokens + remote.outputTokens },
     terminatedBy: stoppedBy ?? null, ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {}), ...(outcome.plan !== undefined ? { plan: outcome.plan } : {})
   };
   out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report));
@@ -994,28 +994,51 @@ import { resolvedModelRefusal } from "./model-policy.js";
 
 // --swarm, at the end so the cited lines above do not move.
 export interface SocietyRunIo {
-  /** With `--swarm`: the hub whose workers run the members. Without one, `--swarm` is refused. */
-  readonly swarmHub?: {
-    readonly client: SwarmDispatchHubClient;
-    readonly swarmId: string;
-    readonly maxInFlight?: number;
-  };
+  /** With `--swarm`: opens the hub. Injected by tests; {@link connectSwarmHub} otherwise. */
+  readonly connectSwarm?: (target: SwarmPlannerTarget) => Promise<SwarmDispatchHubClient>;
 }
 
 interface RouteLimits {
   /** With `--swarm`: the hub whose workers run the members, at the remote width instead of in this process. */
-  readonly swarmHub?: SocietyRunIo["swarmHub"];
+  readonly swarmHub?: SocietyRunOptions["swarmHub"];
 }
 
-/** `--swarm`, checked before any model is resolved: a route whose members can leave this process, and a hub. */
-function parseSocietyRunSwarm(args: readonly string[], route: SocietyRunRoute, io: SocietyRunIo):
-  | { readonly ok: true; readonly hub?: NonNullable<SocietyRunIo["swarmHub"]> }
+/** `--swarm <hub-url>`, checked before any model is resolved: a route whose members can leave this process, and the hub's credentials. */
+function parseSocietyRunSwarm(args: readonly string[], route: SocietyRunRoute, env: NodeJS.ProcessEnv):
+  | { readonly ok: true; readonly target?: SwarmPlannerTarget }
   | { readonly ok: false; readonly message: string } {
-  if (!args.includes("--swarm")) return { ok: true };
+  const hubUrl = valueAfter(args, "--swarm");
+  if (hubUrl === undefined) return args.includes("--swarm-id") ? { ok: false, message: "--swarm-id needs --swarm <hub-url>." } : { ok: true };
   if (route === "elastic") return { ok: false, message: "--swarm needs --route fixed or --route tree; the elastic route runs its members in this process." };
   if (args.includes("--member-copies")) return { ok: false, message: "--swarm cannot be combined with --member-copies, whose members work in copies on this machine." };
-  if (io.swarmHub === undefined) return { ok: false, message: "--swarm needs a swarm hub to send the members to, and none is configured for this command." };
-  return { ok: true, hub: io.swarmHub };
+  if (args.includes("--cost-budget-usd")) return { ok: false, message: "--swarm cannot be combined with --cost-budget-usd: each worker runs its members on its own model, whose price this command does not know. --token-budget counts the members' tokens." };
+  const operatorToken = env.OMEGA_SERVER_API_KEY?.trim(), swarmToken = env.OMEGA_SWARM_TOKEN?.trim();
+  if (!operatorToken) return { ok: false, message: "--swarm needs OMEGA_SERVER_API_KEY, the token the hub's omega serve accepts." };
+  if (!swarmToken) return { ok: false, message: "--swarm needs OMEGA_SWARM_TOKEN, the swarm's own token. Choose a long random value and give its workers the same one." };
+  try {
+    return { ok: true, target: { ...swarmHubTarget("--swarm", hubUrl, valueAfter(args, "--swarm-id")), operatorToken, swarmToken } };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** The society's hub: every remote member's tokens count in `used` and in the run's budget, and a spent budget stops them all. */
+async function societyRunSwarmHub(target: SwarmPlannerTarget, io: SocietyRunIo, maxInFlight: number, budget: SocietyRunBudget | undefined, used: { inputTokens: number; outputTokens: number }): Promise<NonNullable<RouteLimits["swarmHub"]>> {
+  const client = await (io.connectSwarm ?? (await import("./society/swarm-hub.js")).connectSwarmHub)(target);
+  return {
+    client,
+    swarmId: target.swarmId,
+    maxInFlight,
+    onUsage: ({ inputTokens, outputTokens }) => {
+      used.inputTokens += inputTokens;
+      used.outputTokens += outputTokens;
+      budget?.charge(inputTokens + outputTokens);
+    },
+    ...(budget !== undefined ? { signal: budget.signal } : {}),
+  };
 }
 
 import type { SwarmDispatchHubClient } from "@omega/core";
+import { swarmHubTarget } from "./omega-server-client.js";
+import type { SocietyRunOptions } from "./society/run-society.js";
+import type { SwarmPlannerTarget } from "./society/swarm-hub.js";

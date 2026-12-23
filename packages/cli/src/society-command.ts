@@ -136,7 +136,7 @@ function closestFlag(flag: string, known: readonly string[]): string | undefined
 }
 
 export const SOCIETY_RUN_USAGE =
-  "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-depth <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--goal-file <path>] [--member-timeout <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--copies-dir <path>] [--copies-max-files <n>] [--copies-max-mb <n>] [--swarm]";
+  "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-depth <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--goal-file <path>] [--member-timeout <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--copies-dir <path>] [--copies-max-files <n>] [--copies-max-mb <n>] [--swarm <hub-url>] [--swarm-id <id>]";
 
 const RUN_SECTION = [
   SOCIETY_RUN_USAGE,
@@ -156,7 +156,11 @@ const RUN_SECTION = [
   "                            else the environment), refused when that is the offline echo fallback.",
   "  --max-agents <n>          The member limit: any whole number, or unlimited (also 0) for none (default 5 on fixed and tree, 8 on elastic).",
   "                            A team of the society tree seats up to that many; elastic runs one member per part of the goal.",
-  "  --swarm                   Runs the members on a swarm hub's workers (fixed and tree): 256 at once by default, the rest wait their turn.",
+  "  --swarm <hub-url>         Runs the members of a fixed or tree run on the workers of an omega serve hub (omega worker --swarm), not here.",
+  "                            Name the swarm with --swarm-id <id>, or end the URL in /swarm/v1/swarms/<id>. OMEGA_SERVER_API_KEY holds the",
+  "                            hub's serve token, and OMEGA_SWARM_TOKEN the swarm's own token, which its workers join with. 256 members work",
+  "                            at once unless --max-concurrent-subtasks says otherwise. A member's time limit includes its wait for a worker,",
+  "                            and its tokens count when its worker reports them, as it finishes. Not with --member-copies or --cost-budget-usd.",
   "  --max-depth <n>           How deep the society tree nests teams on fixed and tree: any whole number, or unlimited (default 2).",
   "  --max-seconds <n>         The whole run's time limit in seconds, 1 to 3600, on every route (default: 60 fixed, 120 elastic, 180 tree).", "  --member-timeout <n>      Fixed and tree: how long one member may work, in seconds, any whole number (default --max-seconds, else 60).",
   "  --token-budget <n>        Stops the run once its model calls have used n tokens (input, output and reasoning), on every route.",
@@ -581,7 +585,7 @@ async function dispatchSociety(
     }
     return runSocietyRunSubcommand(strictSocietyArgs("omega society run", args.slice(1), SOCIETY_RUN_FLAGS), {
       stdout: out, stderr: err, env: io.env ?? process.env, resolveModel: io.resolveModel ?? resolveSocietyModel,
-      ...(io.confirm !== undefined ? { confirm: io.confirm } : {}), ...(io.isTty !== undefined ? { isTty: io.isTty } : {}), ...(io.workspaceRoot !== undefined ? { workspaceRoot: io.workspaceRoot } : {}), ...(io.swarmHub !== undefined ? { swarmHub: io.swarmHub } : {})
+      ...(io.confirm !== undefined ? { confirm: io.confirm } : {}), ...(io.isTty !== undefined ? { isTty: io.isTty } : {}), ...(io.workspaceRoot !== undefined ? { workspaceRoot: io.workspaceRoot } : {}), ...(io.connectSwarm !== undefined ? { connectSwarm: io.connectSwarm } : {})
     });
   }
 
@@ -683,6 +687,6 @@ export interface SocietyCommandIo {
   readonly isTty?: boolean;
   /** With `--member-copies`: the directory the run's changes are applied to. Default: the working directory. */
   readonly workspaceRoot?: string;
-  /** With `omega society run --swarm`: the hub whose workers run the members. */
-  readonly swarmHub?: SocietyRunIo["swarmHub"];
+  /** With `omega society run --swarm`: opens the hub whose workers run the members. */
+  readonly connectSwarm?: SocietyRunIo["connectSwarm"];
 }

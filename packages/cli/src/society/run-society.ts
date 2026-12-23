@@ -18,6 +18,7 @@ import {
   type SocietyTreeResult,
   type SocietyTreeStreamEvent,
   type JsonObject,
+  type SwarmDispatchExecutorOptions,
   type SwarmDispatchHubClient,
 } from "@omega/core";
 import { createSocietyExecutionRecorder, type SocietyExecutionRecorder } from "./execution-diagnostics.js";
@@ -122,7 +123,7 @@ export interface SocietyRunOptions {
   /** Approval settings for members' tool calls (core `memberApproval`), forwarded to every node's runtime. */
   readonly memberApproval?: SocietyRuntimeOptions["memberApproval"];
   /** `--swarm`: members run on this hub's workers at the remote width (default 256, at most 10,000), not in this process. */
-  readonly swarmHub?: { readonly client: SwarmDispatchHubClient; readonly swarmId: string; readonly maxInFlight?: number };
+  readonly swarmHub?: { readonly client: SwarmDispatchHubClient } & Pick<SwarmDispatchExecutorOptions, "swarmId" | "maxInFlight" | "onUsage" | "signal">;
 }
 
 /** Default recursion ceiling + Darwinian carrying capacity when no cap-only budget is given (prior behavior). */
@@ -341,7 +342,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   const seededCandidates = deriveCandidates(roles);
   const candidates = opts.budget?.maxAgents !== undefined ? seededCandidates.slice(0, cap.maxAgents) : seededCandidates;
   const hub = opts.swarmHub; const width = opts.maxConcurrentSubtasks ?? (hub !== undefined ? hub.maxInFlight ?? resolveRemoteSocietyFanOutConcurrency(process.env) : undefined); // members at once: a caller's width, else a hub's own profile
-  const swarmExecutor = hub === undefined ? undefined : createSwarmDispatchExecutor(hub.client, { swarmId: hub.swarmId, maxInFlight: width! });
+  const swarmExecutor = hub === undefined ? undefined : createSwarmDispatchExecutor(hub.client, { ...hub, maxInFlight: width! });
   const runtimeOptions: RunSocietyTreeOptions["runtimeOptions"] = {
     workerProvider: opts.provider,
     // DETERMINISTIC emergence by default (Phase L1, the real "stuck on forming" cure): chat previously fell back

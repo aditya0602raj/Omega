@@ -15,11 +15,12 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { ModelProvider, ModelRequest, ModelResponse, SwarmDispatchHubClient, SwarmDispatchRequest } from "@omega/core";
+import type { ModelProvider, ModelRequest, ModelResponse, SwarmDispatchHubClient, SwarmDispatchRequest, SwarmMemberUsage } from "@omega/core";
 import { resolveChatBackend } from "./chat/backend-resolution.js";
 import { runSociety } from "./society/run-society.js";
 import { societyCommand, type SocietyCommandIo } from "./society-command.js";
 import { resolveSocietyModel, type SocietyModelResolution } from "./society-run-command.js";
+import type { SwarmPlannerTarget } from "./society/swarm-hub.js";
 import { SOCIETY_TREE_SEATS } from "./society/run-society.js";
 
 const GOAL = "Compare two rate limiters";
@@ -257,23 +258,27 @@ describe("LOW-4 an unformed form --model plan says what happened", () => {
   });
 });
 
-/** A hub that answers each member at once and records what it was sent. */
-function fakeSwarmHub() {
+/** A hub that answers each member at once and records what it was sent, and the flags and variables that reach it. */
+const SWARM = ["--swarm", "https://hub.example.com/swarm/v1/swarms/swarm-cli"] as const;
+const SWARM_ENV = { OMEGA_SERVER_API_KEY: "serve-token", OMEGA_SWARM_TOKEN: "swarm-token" };
+function fakeSwarmHub(usage?: SwarmMemberUsage) {
   const requests: SwarmDispatchRequest[] = [];
+  const targets: SwarmPlannerTarget[] = [];
   const client: SwarmDispatchHubClient = {
     enqueue: (request) => void requests.push(request),
-    waitForResult: async (request) => ({ artifact: `${ANSWER} (${request.subtaskId})` })
+    waitForResult: async (request) => ({ artifact: `${ANSWER} (${request.subtaskId})`, ...(usage !== undefined ? { usage } : {}) })
   };
-  return { requests, swarmHub: { client, swarmId: "swarm-cli" } };
+  return { requests, targets, connectSwarm: async (target: SwarmPlannerTarget) => (targets.push(target), client) };
 }
 
 describe("--swarm runs the members on a swarm hub's workers", () => {
-  it("a fixed society with --swarm and a fake hub dispatches each subtask exactly once per idempotency key, past the in-process cap", async () => {
+  it("sends each member to the hub once, under its own key, on the fixed and tree routes", async () => {
     for (const route of ["fixed", "tree"] as const) {
       const hub = fakeSwarmHub();
       const model = routeModel(route === "tree" ? TREE_ANSWER : ANSWER, 3);
-      const result = await run(["--goal", GOAL, "--route", route, "--swarm", "--max-agents", "64", "--json"], { resolveModel: model.resolveModel, swarmHub: hub.swarmHub });
+      const result = await run(["--goal", GOAL, "--route", route, ...SWARM, "--max-agents", "64", "--json"], { env: SWARM_ENV, resolveModel: model.resolveModel, connectSwarm: hub.connectSwarm });
       expect(result.code, `${route}: ${result.err}`).toBe(0);
+      expect(hub.targets).toEqual([{ serverUrl: "https://hub.example.com", swarmId: "swarm-cli", operatorToken: "serve-token", swarmToken: "swarm-token" }]);
       expect(hub.requests.length, route).toBeGreaterThan(0);
       const keys = hub.requests.map((request) => request.idempotencyKey);
       expect(new Set(keys).size, route).toBe(keys.length);
@@ -287,46 +292,64 @@ describe("--swarm runs the members on a swarm hub's workers", () => {
   it("puts no limit on the members: --max-agents past 10000 and unlimited run with --swarm", async () => {
     for (const agents of ["10001", "unlimited"]) {
       const hub = fakeSwarmHub();
-      const result = await run(["--goal", GOAL, "--swarm", "--max-agents", agents, "--json"], { resolveModel: routeModel(ANSWER, 3).resolveModel, swarmHub: hub.swarmHub });
+      const result = await run(["--goal", GOAL, ...SWARM, "--max-agents", agents, "--json"], { env: SWARM_ENV, resolveModel: routeModel(ANSWER, 3).resolveModel, connectSwarm: hub.connectSwarm });
       expect(result.code, `${agents}: ${result.err}`).toBe(0);
       expect(hub.requests.length, agents).toBeGreaterThan(0);
     }
-  });
+  }, 120_000); // seating 10001 members takes the runtime about 20 s, with or without --swarm
 
   it("uses the remote width knob only for --swarm", async () => {
     const hub = fakeSwarmHub();
-    const remote = await run(["--goal", GOAL, "--swarm", "--max-agents", "6", "--json"], {
-      env: { OMEGA_SOCIETY_FAN_OUT_CONCURRENCY: "33" },
+    const remote = await run(["--goal", GOAL, ...SWARM, "--max-agents", "6", "--json"], {
+      env: { ...SWARM_ENV, OMEGA_SOCIETY_FAN_OUT_CONCURRENCY: "33" },
       resolveModel: routeModel(ANSWER).resolveModel,
-      swarmHub: hub.swarmHub,
+      connectSwarm: hub.connectSwarm,
     });
     expect(remote.code, remote.err).toBe(0);
     expect(hub.requests.length).toBeGreaterThan(0);
 
-    const invalid = await run(["--goal", GOAL, "--swarm"], {
-      env: { OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY: "10001" },
+    const invalid = await run(["--goal", GOAL, ...SWARM], {
+      env: { ...SWARM_ENV, OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY: "10001" },
       resolveModel: routeModel(ANSWER).resolveModel,
-      swarmHub: hub.swarmHub,
+      connectSwarm: hub.connectSwarm,
     });
     expect(invalid.code).toBe(2);
     expect(invalid.err).toContain("OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY must be an integer between 1 and 10000");
   });
 
-  it("refuses --swarm with no hub, on elastic and with --member-copies, before any model resolves", async () => {
+  it("counts the members' tokens in the report and in --token-budget, which stops the run", async () => {
+    const usage = { inputTokens: 40_000, outputTokens: 2_000 };
+    const counted = fakeSwarmHub(usage);
+    const plain = await run(["--goal", GOAL, ...SWARM, "--json"], { env: SWARM_ENV, resolveModel: routeModel(ANSWER, 3).resolveModel, connectSwarm: counted.connectSwarm });
+    expect(plain.code, plain.err).toBe(0);
+    const { inputTokens } = (JSON.parse(plain.out) as { usage: { inputTokens: number } }).usage;
+    expect(inputTokens).toBeGreaterThanOrEqual(counted.requests.length * usage.inputTokens);
+
+    const spent = await run(["--goal", GOAL, ...SWARM, "--token-budget", "30000", "--json"], { env: SWARM_ENV, resolveModel: routeModel(ANSWER, 3).resolveModel, connectSwarm: fakeSwarmHub(usage).connectSwarm });
+    expect(spent.code, spent.err).toBe(3);
+    expect((JSON.parse(spent.out) as RunReport).terminatedBy).toMatch(/^stopped at the token budget: \d+ of 30000 tokens used/u);
+  });
+
+  it("refuses a run --swarm cannot serve, before any model resolves", async () => {
     const hub = fakeSwarmHub();
-    const cases: Array<[readonly string[], SocietyCommandIo["swarmHub"], string]> = [
-      [[], undefined, "society run: --swarm needs a swarm hub to send the members to, and none is configured for this command.\n"],
-      [["--route", "elastic"], hub.swarmHub, "society run: --swarm needs --route fixed or --route tree; the elastic route runs its members in this process.\n"],
-      [["--member-copies"], hub.swarmHub, "society run: --swarm cannot be combined with --member-copies, whose members work in copies on this machine.\n"]
+    const cases: Array<[readonly string[], NodeJS.ProcessEnv, string]> = [
+      [[...SWARM, "--route", "elastic"], SWARM_ENV, "--swarm needs --route fixed or --route tree"],
+      [[...SWARM, "--member-copies"], SWARM_ENV, "--swarm cannot be combined with --member-copies"],
+      [[...SWARM, "--cost-budget-usd", "1"], SWARM_ENV, "--swarm cannot be combined with --cost-budget-usd"],
+      [SWARM, { OMEGA_SWARM_TOKEN: "t" }, "--swarm needs OMEGA_SERVER_API_KEY"],
+      [SWARM, { OMEGA_SERVER_API_KEY: "t" }, "--swarm needs OMEGA_SWARM_TOKEN"],
+      [["--swarm", "https://hub.example.com"], SWARM_ENV, "--swarm needs the swarm: --swarm-id <id>"],
+      [["--swarm", "http://hub.example.com", "--swarm-id", "a"], SWARM_ENV, "--swarm needs an https:// hub URL"],
+      [["--swarm", "hub", "--swarm-id", "a"], SWARM_ENV, "--swarm needs the swarm hub's URL"],
+      [["--swarm-id", "a"], SWARM_ENV, "--swarm-id needs --swarm <hub-url>"]
     ];
-    for (const [extra, swarmHub, message] of cases) {
+    for (const [flags, env, message] of cases) {
       const model = routeModel(ANSWER);
-      const result = await run(["--goal", GOAL, "--swarm", ...extra], { resolveModel: model.resolveModel, ...(swarmHub !== undefined ? { swarmHub } : {}) });
-      expect(result.code, extra.join(" ")).toBe(2);
-      expect(result.err).toBe(message);
+      const result = await run(["--goal", GOAL, ...flags], { env, resolveModel: model.resolveModel, connectSwarm: hub.connectSwarm });
+      expect(result.code, flags.join(" ")).toBe(2);
+      expect(result.err).toContain(`society run: ${message}`);
       expect(model.specs).toEqual([]);
     }
-    expect(hub.requests).toEqual([]);
+    expect(hub.targets).toEqual([]);
   });
 });
-
