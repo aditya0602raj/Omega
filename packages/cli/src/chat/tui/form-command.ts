@@ -1,10 +1,9 @@
 /**
  * Commands that open a form, a card or a sign-in, and the text that comes together with them.
  *
- * A form is on screen once React has drawn it, and the keys pressed after that are for it. Text that comes in
- * the same read as the command is not for the message box: the box does not show, save or send it. So the box
- * takes nothing more after such a command until the App has seen what the command did
- * ({@link createFormInputHold}). In a terminal that is not known to mark pastes the lines wait in the box; there
+ * A form is on screen once React has drawn it, and the keys pressed after that are for it. What was typed before
+ * that is for nobody yet, so the box takes nothing more after such a command until the App has seen what the command
+ * did ({@link createFormInputHold}). Then it goes to the box, and no Enter that came with it sends it. In a terminal that is not known to mark pastes the lines wait in the box; there
  * the box ends with the command ({@link cutAfterFormCommand}).
  */
 
@@ -156,6 +155,10 @@ export function afterQuietInput(more: () => void, quiet: () => void): () => void
 export const FORM_TEXT_DROPPED =
   "Text that followed a command that can open a form was not used. Type it again.";
 
+/** What the chat says about text that was typed before a card came, and is in the message box now. */
+export const FORM_TEXT_KEPT =
+  "What you typed right after the command is in the message box. It was not sent.";
+
 /** What the chat says when Enter did not send the text that came right after a command. */
 export const EARLY_TEXT_KEPT =
   "Not sent: this was typed right after the command. Press Enter again to send it.";
@@ -169,6 +172,8 @@ export const EARLY_TEXT_KEPT =
 export interface EarlyText {
   /** The command has been drawn, and no form is open. `kept` puts what came since then into the box. */
   readonly start: (secondEnter: boolean, kept: readonly (() => void)[]) => void;
+  /** What was typed before a card came is in the box now. `secondEnter`: Enter does not send it the first time. */
+  readonly keptBefore: (secondEnter: boolean) => void;
   /** The person changed the draft from `before`. */
   readonly edited: (draft: string, before: string) => void;
   /** Does this Enter leave the draft in the box? Never for a command. */
@@ -195,6 +200,10 @@ export function createEarlyText(onKept: () => void): EarlyText {
       for (const again of kept) again();
       replaying = false;
       early &&= waits;
+    },
+    keptBefore(secondEnter) {
+      early = secondEnter;
+      refused = false;
     },
     edited(draft, before) {
       const now = counting();
@@ -239,74 +248,107 @@ export function cutAfterFormCommand(
 export interface InputHold {
   readonly active: () => boolean;
   /**
-   * Keep one piece of input out of the box; `again` gives it to the box later. Without `again` it is not for the box.
+   * Keep one piece of input out of the box. `again` gives it to the box later, as it was typed; input that a card got has
+   * none. `text` is what it adds to a draft: "\n" for Enter, {@link ERASED} for Backspace, "" for any other key.
    * Returns a line to show, if any.
    */
   readonly add: (again: (() => void) | undefined, text: string) => string | undefined;
 }
 
+/** Backspace, in the `text` of {@link InputHold.add}. */
+export const ERASED = "\b";
+
 export interface FormInputHold extends InputHold {
-  /** A command that can open a form was sent; the box takes nothing more until {@link end}. */
-  readonly start: (opening: FormOpening, secondEnter: boolean) => void;
+  /** `command`, which can open a form, was sent; the box takes nothing more until {@link end}. */
+  readonly start: (opening: FormOpening, command: string) => void;
   readonly opening: () => FormOpening | undefined;
-  /** What is on screen now. Once its form is there, what was kept so far came before it and is not used. */
+  /** What is on screen now. */
   readonly drawn: (formOpen: boolean) => void;
   readonly wasOpen: () => boolean;
   /**
-   * `kept` is for the box: all of it when no form came, and what came since the form opened when it has closed.
-   * `dropped`: there was text that is not in `kept`.
+   * Everything that was kept, for the box. `again` when no form was in between: the box takes it as it was typed. Else it
+   * is `text`. `dropped`: there was more, which came in one piece with a command that asks for a secret.
    */
   readonly end: () => {
-    readonly kept: readonly (() => void)[];
+    readonly again: readonly (() => void)[];
+    readonly text: string;
     readonly dropped: boolean;
-    /** As given to {@link start}. */
+    /** Does `text` wait for a second Enter? */
+    readonly textWaits: boolean;
+    /** {@link waitsForSecondEnter} */
     readonly secondEnter: boolean;
   };
 }
 
+interface KeptInput {
+  readonly again: (() => void) | undefined;
+  readonly text: string;
+}
+
+/** What the pieces make together. Empty when there is only white space. */
+function typedText(pieces: readonly KeptInput[]): string {
+  let text = "";
+  for (const piece of pieces)
+    text = piece.text === ERASED ? Array.from(text).slice(0, -1).join("") : text + piece.text;
+  return text.trim() === "" ? "" : text.replace(/^\n+/u, "");
+}
+
 export function createFormInputHold(): FormInputHold {
   let opening: FormOpening | undefined;
-  let again: (() => void)[] = [];
-  let hadText = false;
+  let kept: KeptInput[] = [];
   let secondEnter = false;
+  let secret = false;
   let opened = false;
   let open = false;
+  let aroundForm = false; // some of `kept` was typed before the form, or at it
   let dropped = false;
+  /** Several characters at once are a paste, which can be the secret that the form asks for. */
+  const isPaste = ({ text }: KeptInput): boolean => secret && Array.from(text.trim()).length > 1;
+  const dropPastes = (): void => {
+    if (!kept.some(isPaste)) return;
+    dropped = true;
+    kept = [];
+  };
   return {
     active: () => opening !== undefined,
-    add(run, text) {
-      const withText = text.trim().length > 0;
-      if (run === undefined) {
-        dropped ||= withText;
-        return undefined;
+    add(again, text) {
+      kept.push({ again, text });
+      if (again === undefined) {
+        aroundForm = true;
+        dropPastes();
       }
-      again.push(run);
-      hadText ||= withText;
       return undefined;
     },
-    start(next, second) {
+    start(next, command) {
       opening = next;
-      secondEnter = second;
-      opened = false;
-      open = false;
+      secondEnter = waitsForSecondEnter(command);
+      secret = asksForSecret(command);
     },
     opening: () => opening,
     drawn(formOpen) {
       open = formOpen;
       if (!formOpen || opened) return;
       opened = true;
-      dropped ||= hadText;
-      again = [];
-      hadText = false;
+      dropPastes();
+      if (typedText(kept) === "") kept = [];
+      else aroundForm = true;
     },
     wasOpen: () => opened,
     end() {
-      const held = { kept: open ? [] : again, dropped: dropped || (open && hadText), secondEnter };
+      if (open) dropPastes();
+      const asText = open || aroundForm;
+      const held = {
+        again: asText ? [] : kept.flatMap(({ again }) => again ?? []),
+        text: asText ? typedText(kept) : "",
+        dropped,
+        textWaits: secondEnter || secret,
+        secondEnter,
+      };
       opening = undefined;
-      again = [];
-      hadText = false;
+      kept = [];
       opened = false;
       open = false;
+      aroundForm = false;
       dropped = false;
       return held;
     },

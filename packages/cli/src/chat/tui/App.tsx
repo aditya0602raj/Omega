@@ -22,7 +22,7 @@ import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, i
 import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js"; import { modelArgSource } from "./slash-arg-sources.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
-import { createEarlyText, createFormInputHold, EARLY_TEXT_KEPT, FORM_TEXT_DROPPED, formOpening, waitsForSecondEnter } from "./form-command.js";
+import { createEarlyText, createFormInputHold, EARLY_TEXT_KEPT, ERASED, FORM_TEXT_DROPPED, FORM_TEXT_KEPT, formOpening } from "./form-command.js";
 import { joinedLines } from "./joined-lines.js";
 import { switchPasteMarkersOff, switchPasteMarkersOn } from "./paste-markers.js";
 import { QuickHelp } from "./components/QuickHelp.js";
@@ -3763,7 +3763,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   /** Text typed at a card goes to the message box. Its line breaks may be Enters typed before the card was seen. */
   const keepStrayText = (add: (text: string) => void, text: string): void => {
     if (formHold.active()) {
-      formHold.add(undefined, text); // it came with the command that opened the card, so it is no message
+      formHold.add(undefined, text); // it goes to the box together with what was typed before the card came
       return;
     }
     const before = liveInput().length;
@@ -3772,7 +3772,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     joinedLines.add(added, added);
   };
   const captureOverlayDraft = (text: string): void => keepStrayText(composerDraft.capture, text);
-  const appendStrayText = (text: string): void => keepStrayText(composerDraft.append, text);
+  const appendStrayText = (text: string): void => keepStrayText(composerDraft.append, text); const eraseStrayText = (): void => { if (formHold.active()) formHold.add(undefined, ERASED); else composerDraft.edit(Array.from(composerDraft.editable()).slice(0, -1).join("")); };
   const submitWizardCommand = (line: string): void => {
     if (liveSlashAnswer() !== undefined) return;
     composerDraft.stageCommand(line);
@@ -5592,16 +5592,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (formHold.opening() === undefined) return;
       formHold.drawn(formOpenNow);
       if (formHold.opening() === "may-open" && !formHold.wasOpen()) {
-        for (const again of formHold.end().kept) again();
+        for (const again of formHold.end().again) again();
         return;
       }
       return afterQuietInput(nextLaterLine, () => {
         formHold.drawn(formOpenRef.current());
         const held = formHold.end();
-        if (held.dropped) dispatch({ type: "system", text: FORM_TEXT_DROPPED });
-        // No form is there to take what was typed: it goes to the box, and stays there until the person
-        // presses Enter on it.
-        if (!formOpenRef.current()) earlyText.start(held.secondEnter, held.kept);
+        if (!formOpenRef.current()) earlyText.start(held.secondEnter, held.again);
+        const lost = held.dropped || (held.text !== "" && liveSlashAnswer() !== undefined); // the box is a question's now
+        if (held.text !== "" && !lost) { appendStrayText(held.text); earlyText.keptBefore(held.textWaits); }
+        if (lost || held.text !== "") dispatch({ type: "system", text: lost ? FORM_TEXT_DROPPED : FORM_TEXT_KEPT });
       });
     }
     if (pendingTurnSubmitRef.current) return;
@@ -5621,7 +5621,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   }, [laterLines, pendingTurnSubmit, formOpenNow]);
   const stableComposerSubmit = useCallback((text: string, options?: ComposerSubmitOptions) => {
     const command = joinedLines.split(text)?.command ?? text; const opening = options?.asMessage === true ? undefined : formOpening(command);
-    if (opening !== undefined) formHold.start(opening, waitsForSecondEnter(command));
+    if (opening !== undefined) formHold.start(opening, command);
     if (options?.later !== true && laterLinesRef.current.length === 0) {
       submitRef.current(text, options);
       if (opening !== undefined) nextLaterLine();
@@ -5927,7 +5927,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // The card replaces the composer, so text typed at it goes to the draft (shown under the card) and Backspace
           // edits that draft. `onKeyState` keeps the footer row below to the keys that work now.
           onStrayInput={appendStrayText} onKeyState={setTrustKeyState} draftKept={composerDraft.hasNonWhitespace}
-          onStrayErase={() => composerDraft.edit(Array.from(composerDraft.editable()).slice(0, -1).join(""))}
+          onStrayErase={eraseStrayText}
         />
       ) : state.onboarding && slashQuestion === undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined ? (
         <OnboardingWizard
@@ -5942,7 +5942,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(wizardStateRef.current !== undefined ? { initialState: wizardStateRef.current } : fromTerminal ? { openedItself: true } : {})}
           onStateChange={(next) => { wizardStateRef.current = next; }}
           onStrayInput={captureOverlayDraft}
-          onStrayErase={() => composerDraft.edit(Array.from(composerDraft.editable()).slice(0, -1).join(""))}
+          onStrayErase={eraseStrayText}
           onCommand={submitWizardCommand}
           onPickModel={(vendor) => {
             // TUI-B06 (FR-03): a provider with no key opens the key field for it; saving the key completes

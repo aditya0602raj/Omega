@@ -1,4 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 
 vi.hoisted(() => {
@@ -8,7 +11,12 @@ vi.hoisted(() => {
 
 import { ChatApp } from "./App.js";
 import { memoryComposerDraftStore } from "./composer-draft-store.js";
-import { EARLY_TEXT_KEPT, FORM_TEXT_DROPPED } from "./form-command.js";
+import {
+  asksForSecret,
+  EARLY_TEXT_KEPT,
+  FORM_TEXT_DROPPED,
+  FORM_TEXT_KEPT,
+} from "./form-command.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
 import { pasteMarkers } from "./paste-markers.js";
@@ -42,7 +50,17 @@ const MARKS_PASTES = "\x1b[?2004;1$y";
 const TYPED = "typed-too-early-5d1f";
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function open() {
+const folders: string[] = [];
+afterAll(() => folders.forEach((folder) => rmSync(folder, { recursive: true, force: true })));
+function untrustedFolder() {
+  const workspaceRoot = mkdtempSync(join(tmpdir(), "omega-form-command-"));
+  folders.push(workspaceRoot);
+  writeFileSync(join(workspaceRoot, "AGENTS.md"), "Answer briefly.\n");
+  return { workspaceRoot, env: { OMEGA_HOME: join(workspaceRoot, "omega-home") } };
+}
+
+/** `trust`: a folder nobody was asked about yet, so `/trust` has its card. */
+async function open({ trust = false } = {}) {
   await allSlashCommandEntries();
   const messages: string[] = [];
   const saved: string[] = [];
@@ -75,6 +93,7 @@ async function open() {
       initialStatus={STATUS}
       columns={110}
       composerDraftStore={composerDraftStore}
+      {...(trust ? untrustedFolder() : {})}
     />,
   );
   await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
@@ -128,6 +147,9 @@ const OPENS_LATER = "/migrate";
 const WITH_FORM = OPENING.filter(
   (command) => command !== OPENS_LATER && !OPENS_NOTHING.includes(command),
 );
+/** What comes in one piece with one of these can be the secret, so it is for no box once the form is there. */
+const SECRET_FORM = WITH_FORM.filter(asksForSecret);
+const CARD = WITH_FORM.filter((command) => !asksForSecret(command));
 const WAYS: readonly (readonly [string, (command: string) => readonly string[]])[] = [
   ["in one read", (command) => [`${command}\r1\r${TYPED}\r`]],
   ["with no Enter at its end", (command) => [`${command}\r1\r${TYPED}`]],
@@ -139,7 +161,21 @@ const WAYS: readonly (readonly [string, (command: string) => readonly string[]])
   ],
 ];
 
-describe.each(WITH_FORM)("%s and text that comes together with it", (command) => {
+describe.each(CARD)("%s opens a card: text that comes together with it", (command) => {
+  it.each(WAYS)("%s: is in the box, and not sent", async (_name, reads) => {
+    const { stdin, messages, saved, frames } = await open();
+    stdin.write(MARKS_PASTES);
+    for (const read of reads(command)) stdin.write(read);
+    await vi.waitFor(() =>
+      expect(frames.join("\n").replace(/\s+/gu, " ")).toContain(FORM_TEXT_KEPT),
+    );
+    await pause(100);
+    expect(saved.at(-1)).toMatch(new RegExp(`^(1\n)?${TYPED}\n?$`, "u"));
+    expect(messages).toEqual([]);
+  });
+});
+
+describe.each(SECRET_FORM)("%s and text that comes together with it", (command) => {
   it.each(WAYS)(
     "a terminal that marks pastes, %s: not sent, not shown, not saved",
     async (_name, reads) => {
@@ -206,8 +242,13 @@ describe.each(["/setup", "/tools", "/cd ..", "/connect github"])(
 );
 
 describe("text that comes together with a command", () => {
+  // The first load takes long in a test, and the terminal's answer about pastes counts for a short time.
+  beforeAll(async () => {
+    await import("../../migrate/index.js");
+    await import("./components/MigrateWizardOverlay.js");
+  });
+
   it.each(WAYS)(`${OPENS_LATER}, %s: not sent`, async (_name, reads) => {
-    await import("../../migrate/index.js"); // the first load takes long in a test
     const { stdin, messages, frames } = await open();
     stdin.write(MARKS_PASTES);
     for (const read of reads(OPENS_LATER)) stdin.write(read);
@@ -238,7 +279,7 @@ describe("text that comes together with a command", () => {
     ["known", MARKS_PASTES],
     ["other", ""],
   ])(
-    "%s terminal: a list that opens after a while gets none of the reads that follow at once",
+    "%s terminal: a list that opens after a while sends none of the reads that follow at once",
     async (_name, answer) => {
       const { stdin, messages, frames } = await open();
       if (answer.length > 0) stdin.write(answer);
@@ -248,7 +289,7 @@ describe("text that comes together with a command", () => {
       }
       await pause(180);
       expect(messages).toEqual([]);
-      expect(frames.join("\n")).not.toContain(TYPED.slice(9));
+      if (answer.length > 0) expect(frames.at(-1)).toContain("resume a session");
     },
   );
 
@@ -267,6 +308,38 @@ describe("text that comes together with a command", () => {
     stdin.write("a message\r");
     await vi.waitFor(() => expect(messages).toEqual(["a message"]));
   });
+
+  it.each([
+    ["/trust", 1],
+    ["/login", 2],
+  ])(
+    "%s: what is typed before its card and at it is one message, %d Enter sends it",
+    async (command, enters) => {
+      for (const gap of [60, 150]) {
+        const { stdin, messages, frames, unmount } = await open({ trust: command === "/trust" });
+        stdin.write(MARKS_PASTES);
+        stdin.write(`${command}\r`);
+        for (const key of "do not, wait") {
+          stdin.write(key);
+          await pause(gap);
+        }
+        await pause(300);
+        expect(frames.at(-1)).toContain("do not, wait");
+        expect(messages).toEqual([]);
+        stdin.write("\x1b");
+        await pause(300);
+        for (let i = 1; i < enters; i += 1) {
+          stdin.write("\r");
+          await pause(150);
+          expect(messages).toEqual([]);
+        }
+        stdin.write("\r");
+        await vi.waitFor(() => expect(messages).toEqual(["do not, wait"]));
+        unmount();
+      }
+    },
+    20_000,
+  );
 
   it("a command written right after the form was closed runs", async () => {
     const { stdin, messages, frames, lastFrame } = await open();
@@ -324,7 +397,7 @@ describe("text that comes together with a command", () => {
     stdin.write(`a message\r/theme\r${TYPED}\r`);
     await pause(250);
     expect(messages).toEqual(["a message"]);
-    expect(frames.join("\n")).not.toContain(TYPED);
+    expect(frames.at(-1)).toContain(TYPED);
   });
 
   it("goes to the model when the command opened nothing", async () => {
@@ -356,7 +429,7 @@ describe("text that comes together with a command", () => {
     await pause(20);
     await new Promise<void>((resolve) => {
       setImmediate(() => {
-        for (const until = Date.now() + 300; Date.now() < until; ); // every timer of the chat is due when this ends
+        for (const until = Date.now() + 300; Date.now() < until;); // every timer of the chat is due when this ends
         // The chat reads the terminal two turns of the event loop after it hears about input.
         setImmediate(() =>
           setImmediate(() => {

@@ -24,7 +24,7 @@ import { useLiveState } from "../live-state.js";
 import { splitPickerChunk, type ControlChunkStep, type PickerChunkStep } from "../picker-input.js";
 import { FRAME_DRAWN_MS } from "../use-shown-at.js";
 import { completeSlash } from "../complete.js";
-import { cutAfterFormCommand, FORM_TEXT_DROPPED, formOpening, type InputHold } from "../form-command.js";
+import { cutAfterFormCommand, ERASED, FORM_TEXT_DROPPED, formOpening, type InputHold } from "../form-command.js";
 import {
   describeSlashArgEnter,
   describeSlashMenuEnter,
@@ -1632,7 +1632,7 @@ export const Composer = memo(function Composer({
   const latestHandleChunk = useRef((_input: string, _key: InputKey, _forcePaste?: boolean, _collapse?: boolean, _asTyped?: boolean): void => undefined);
   /** `asTyped`: this Enter sends the draft as it stands, whatever the `@` list has for it. */
   const handleChunk = (input: string, key: InputKey, forcePaste = false, collapse = true, asTyped = false): void => {
-    if (isHeld(() => { if (!key.return || key.shift || !holdsEnter(draftRef.current.value)) { latestHandleChunk.current(input, key, forcePaste, collapse, asTyped); } }, input)) { return; }
+    if (isHeld(() => { if (!key.return || key.shift || !holdsEnter(draftRef.current.value)) { latestHandleChunk.current(input, key, forcePaste, collapse, asTyped); } }, key.return ? "\n" : key.backspace || key.delete ? ERASED : key.ctrl || key.meta || key.tab ? "" : input)) { return; }
     if (earlyEnter.current !== undefined) {
       const behind = keyBehindEnter(input, key, forcePaste || isPrintable(input));
       const enter = behind === "wait" ? undefined : takeEarlyEnter();

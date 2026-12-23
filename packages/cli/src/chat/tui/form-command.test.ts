@@ -6,6 +6,7 @@ import {
   asksForSecret,
   createEarlyText,
   createFormInputHold,
+  ERASED,
   waitsForSecondEnter,
   cutAfterFormCommand,
   formOpening,
@@ -89,53 +90,94 @@ describe("cutAfterFormCommand", () => {
 });
 
 describe("createFormInputHold", () => {
-  it("keeps the input in order when no form came", () => {
+  type Step = "form" | "closed" | readonly ["box" | "card", string];
+  /** What the box gets: `seen` as it was typed, `text` as text. */
+  const after = (command: string, ...steps: Step[]) => {
     const hold = createFormInputHold();
     expect(hold.active()).toBe(false);
-    hold.start("may-open", false);
+    hold.start("opens", command);
+    expect(hold.active()).toBe(true);
     const seen: string[] = [];
-    hold.add(() => seen.push("a"), "a");
-    hold.add(() => seen.push("Enter"), "");
-    expect([hold.active(), hold.opening()]).toEqual([true, "may-open"]);
-    const { kept, dropped } = hold.end();
-    for (const run of kept) run();
-    expect([seen, dropped, hold.active()]).toEqual([["a", "Enter"], false, false]);
-  });
-});
+    for (const step of steps) {
+      if (step === "form" || step === "closed") hold.drawn(step === "form");
+      else hold.add(step[0] === "box" ? () => seen.push(step[1]) : undefined, step[1]);
+    }
+    const { again, text, dropped } = hold.end();
+    for (const run of again) run();
+    expect([hold.active(), hold.wasOpen()]).toEqual([false, false]);
+    expect(hold.end()).toMatchObject({ again: [], text: "", dropped: false });
+    return { seen, text, dropped };
+  };
+  const keys = (at: "box" | "card", text: string): Step[] =>
+    Array.from(text, (key) => [at, key] as const);
 
-describe("a form that opened", () => {
+  it("gives everything back as it was typed when no form came", () => {
+    expect(after("/cd ..", ["box", "a"], ["box", ""], ["box", "\n"])).toEqual({
+      seen: ["a", "", "\n"],
+      text: "",
+      dropped: false,
+    });
+  });
+
+  it.each(["/cd ..", "/login"])("%s: one text from before a card and from the card", (command) => {
+    for (const end of [[], ["closed" as const]])
+      expect(
+        after(
+          command,
+          ...keys("box", "do\n"),
+          "form",
+          ...keys("card", " nor"),
+          ["card", ERASED],
+          ["card", "t"],
+          ...end,
+        ),
+      ).toEqual({ seen: [], text: "do\n not", dropped: false });
+  });
+
+  it("only text goes to the box when a card came: no arrow, and no Enter in front", () => {
+    expect(after("/theme", ["box", "\n"], ["box", ""], "form")).toEqual({
+      seen: [],
+      text: "",
+      dropped: false,
+    });
+    expect(after("/theme", ["box", "\n"], ["box", "a"], "form").text).toBe("a");
+  });
+
+  it("gives back what came after a card closed as it was typed, when nothing came before", () => {
+    expect(after("/trust", "form", "closed", ["box", "/theme"], ["box", "\n"])).toEqual({
+      seen: ["/theme", "\n"],
+      text: "",
+      dropped: false,
+    });
+  });
+
+  it("a paste that came with a command that asks for a secret is for no box once its card is there", () => {
+    expect(after("/login", ["box", "1"], ["box", "demo-key"], "form")).toEqual({
+      seen: [],
+      text: "",
+      dropped: true,
+    });
+    expect(after("/login", "form", ["card", "demo-key"], "closed").dropped).toBe(true);
+    expect(after("/theme", ["box", "a paste"], "form")).toMatchObject({
+      text: "a paste",
+      dropped: false,
+    });
+    expect(after("/login", ["box", "no card"]).seen).toEqual(["no card"]);
+  });
+
   it.each([
-    ["is open", true, "", "after", [], true],
-    ["is open", true, "", "", [], false],
-    ["has closed", false, "", "after", ["after"], false],
-    ["has closed", false, "before", "after", ["after"], true],
-    ["has closed", false, "before", "", [""], true],
+    ["/login", true, true],
+    ["/tools", true, true],
+    ["/mcp key DEMO", true, false],
+    ["/cd ..", false, false],
   ])(
-    "it %s (%s), %j came before it and %j behind it: %j is for the box",
-    (_name, isOpen, before, after, want, lost) => {
+    "%s: the text waits for a second Enter %s, and so does what is typed next %s",
+    (command, textWaits, secondEnter) => {
       const hold = createFormInputHold();
-      const seen: string[] = [];
-      hold.start("opens", false);
-      hold.add(() => seen.push(before), before);
-      hold.drawn(true);
-      hold.add(() => seen.push(after), after);
-      hold.drawn(isOpen);
-      expect(hold.wasOpen()).toBe(true);
-      const { kept, dropped } = hold.end();
-      for (const run of kept) run();
-      expect([seen, dropped, hold.wasOpen()]).toEqual([want, lost, false]);
+      hold.start("opens", command);
+      expect(hold.end()).toMatchObject({ textWaits, secondEnter });
     },
   );
-
-  it("says that text was lost which is not for the box", () => {
-    const hold = createFormInputHold();
-    hold.start("opens", false);
-    hold.drawn(true);
-    hold.add(undefined, "typed at the card");
-    hold.drawn(false);
-    expect(hold.end()).toEqual({ kept: [], dropped: true, secondEnter: false });
-    expect(hold.end().dropped).toBe(false);
-  });
 });
 
 describe("createEarlyText", () => {
@@ -165,6 +207,18 @@ describe("createEarlyText", () => {
     ]).toEqual([true, true, false, false]);
     vi.advanceTimersByTime(1_000);
     expect([text.holds("a message"), kept.mock.calls.length]).toEqual([false, 1]);
+  });
+
+  it.each([
+    [true, [true, true, false]],
+    [false, [false, false, false]],
+  ])("text from before a card waits for a second Enter: %s", (second, want) => {
+    const text = createEarlyText(() => undefined);
+    text.keptBefore(second);
+    text.edited("a message", "a");
+    const held = [text.holds("a message"), text.holds("a message")];
+    vi.runAllTimers();
+    expect([...held, text.holds("a message")]).toEqual(want);
   });
 
   it("holds the first Enter later for text that was begun in that moment", () => {
