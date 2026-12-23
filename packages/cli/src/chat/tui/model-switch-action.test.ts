@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { assessModelSwitchCost, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
+import { assessModelSwitchCost, modelSwitchedLine, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
 import type { UsageVolume } from "../model-cost.js";
 
 describe("startTuiModelSwitch", () => {
@@ -183,5 +183,22 @@ describe("assessModelSwitchCost — expensive-pick confirm (W3-10)", () => {
     const a = assessModelSwitchCost({ targetModelId: "claude-fable-5", volume, candidates });
     expect(a.expensive).toBe(true);
     expect(a.prompt).toBe("switch to claude-fable-5? ≈ $257.14/day at your last-7-day volume");
+  });
+});
+
+describe("modelSwitchedLine", () => {
+  const line = (vendor: string, model: string, from: string | undefined, savedForProject = false) =>
+    modelSwitchedLine({ ok: true, vendor, model, providerId: model, savedForProject }, from);
+
+  it("names the provider when the chat moved to another one", () => {
+    expect(line("openai", "gpt-4o", "openrouter", true)).toBe("✓ model → gpt-4o on OpenAI (saved for this project)");
+    expect(line("anthropic", "claude-opus-4-8", undefined)).toBe("✓ model → claude-opus-4-8 on Anthropic");
+    expect(line("my-server", "stub-large", "gateway")).toBe("✓ model → stub-large on my-server");
+  });
+
+  it("names it for a maker/model name too, and not for another model of the same provider", () => {
+    expect(line("openrouter", "openai/gpt-4o", "openrouter")).toBe("✓ model → openai/gpt-4o on OpenRouter");
+    expect(line("openai", "gpt-5.5", "openai", true)).toBe("✓ model → gpt-5.5 (saved for this project)");
+    expect(line("echo", "echo", "openai")).toBe("✓ model → echo");
   });
 });

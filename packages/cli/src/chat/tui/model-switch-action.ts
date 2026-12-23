@@ -200,3 +200,18 @@ function persistSwitchOutcome(
     return result;
   }
 }
+
+/**
+ * The line a finished switch prints. It names the provider when the chat moved to another one, and for a
+ * `maker/model` name, where the maker could be taken for the provider.
+ */
+export function modelSwitchedLine(
+  result: TuiModelSwitchOutcome & { readonly ok: true },
+  from: string | undefined,
+): string {
+  const named = result.vendor !== "echo" && (result.vendor !== from || result.model.includes("/"));
+  const provider = named ? ` on ${vendorLabel(result.vendor) ?? result.vendor}` : "";
+  return `✓ model → ${result.model}${provider}${result.savedForProject === true ? " (saved for this project)" : ""}`;
+}
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { vendorLabel } from "../../model-network-error.js";
