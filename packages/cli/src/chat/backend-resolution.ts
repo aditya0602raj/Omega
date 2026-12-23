@@ -289,7 +289,7 @@ export async function resolveChatBackend(
       const model = resolveGatewayModelId(effectiveEnv, requestedModel);
       const maxRetries = resolveExplicitMaxRetries(args);
       const gatewayContextWindow = options?.config?.gateway?.contextWindow;
-      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), model, resolvedCredentialVendor: "gateway" };
+      return { ok: true, provider: withProviderCredential(createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), gatewayCredential(storedGateway, env)), model, resolvedCredentialVendor: "gateway" };
     }
   }
 
@@ -444,12 +444,12 @@ export async function resolveChatBackend(
     const gatewayContextWindow = options?.config?.gateway?.contextWindow;
     return {
       ok: true,
-      provider: createGatewayChatProvider(effectiveEnv, model, {
+      provider: withProviderCredential(createGatewayChatProvider(effectiveEnv, model, {
         maxRetries,
         ...stallOptions,
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {})
-      }),
+      }), gatewayCredential(storedGateway, gatewayEnv)),
       model,
       resolvedCredentialVendor: "gateway"
     }; // priced at what the gateway billed, not by name
@@ -696,3 +696,5 @@ import { modelRetryOption, resolveExplicitMaxRetries, type ModelRetryOption } fr
 import { bedrockModelNamed, builtInBedrock } from "./bedrock-backend.js";
 import { dropRefusedEnvKeys } from "./unnamed-model.js";
 import { keyHomeOf, keyHomes } from "./key-homes.js";
+import { gatewayCredential } from "./gateway-billed-cost.js";
+import { withProviderCredential } from "../connect/provider-credential.js";
