@@ -190,7 +190,7 @@ import {
 import { slashCommandOpensArgumentComposer } from "./slash-command-preview.js";
 import { parseMcpAddArgs } from "../mcp-add.js";
 import { formatMcpBridgeOfferToolList, mcpBridgeOfferAnswer } from "../mcp-probe.js";
-import { parseScheduleCommand, nextFireOf, isActiveScheduledTask, scheduledLineRefusal, type ScheduledTask, type ScheduledWorkflowTarget } from "../scheduler.js"; import { droppedSchedulesNotice } from "../scheduler-store.js";
+import { parseScheduleCommand, isListedScheduledTask, nextFireOf, scheduledLineRefusal, scheduledTaskNotRunText, type ScheduledTask, type ScheduledWorkflowTarget } from "../scheduler.js"; import { droppedSchedulesNotice } from "../scheduler-store.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../../schedule-daemon.js";
 import { detectImportSources, describeImportSource } from "../import-config.js";
 import {
@@ -418,6 +418,11 @@ interface AppBridgeTicket {
 
 /** A one-line human summary of a scheduled task (Phase V) — trigger + next-fire/condition + the prompt. */
 function describeScheduledTask(task: ScheduledTask): string {
+  const notRun = scheduledTaskNotRunText(task.notRun);
+  return notRun === undefined ? describeScheduledFire(task) : `${describeScheduledFire(task)} · not run: ${notRun}`;
+}
+
+function describeScheduledFire(task: ScheduledTask): string {
   const prompt = task.workflow === undefined
     ? (task.prompt.length > 60 ? task.prompt.slice(0, 57) + "…" : task.prompt)
     : `workflow ${task.workflow.command}${task.workflow.args.length > 0 ? ` ${task.workflow.args}` : ""}`;
@@ -435,6 +440,7 @@ function describeScheduledTask(task: ScheduledTask): string {
   }
   const next = nextFireOf(task);
   const when = next !== undefined ? new Date(next).toLocaleString() : task.status;
+  if (task.status === "fired" && task.lastFiredAt !== undefined) return `was due ${new Date(task.lastFiredAt).toLocaleString()} · "${prompt}"`;
   const cadence = task.trigger.kind === "every" ? "every " + Math.round(task.trigger.intervalMs / 1000) + "s · " : "";
   return `${cadence}next ${when} · "${prompt}"`;
 }
@@ -1708,7 +1714,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   const openResourceManager = (): void => {
     const schedules = (controller.listScheduledTasks?.() ?? [])
-      .filter((task) => task.status === "pending" || task.status === "recurring" || task.status === "monitoring" || task.status === "waiting")
+      .filter(isListedScheduledTask)
       .map((task) => ({ id: task.id, label: task.id, detail: describeScheduledTask(task), status: task.status }));
     const forged = controller.listForgedSkills?.() ?? [];
     const learned = controller.listLearnedSkills?.() ?? [];
@@ -5400,7 +5406,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (cmd.kind === "list") {
-          const tasks = controller.listScheduledTasks().filter(isActiveScheduledTask);
+          const tasks = controller.listScheduledTasks().filter(isListedScheduledTask);
           dispatch({ type: "system", text: tasks.length === 0 ? "no scheduled tasks." : tasks.map((t) => `${t.id} · ${describeScheduledTask(t)}`).join("\n") });
           return;
         }

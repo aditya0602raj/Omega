@@ -363,6 +363,46 @@ describe("SchedulerService (fake clock + fake runner)", () => {
     expect(store.load().find((t) => t.prompt === "soon")?.status).toBe("fired");
   });
 
+  it("keeps why a task did not run until a run starts, in the store that every window reads", () => {
+    let now = T0;
+    let allowed = false;
+    let broken = false;
+    const seen: Array<string | undefined> = [];
+    const store = new InMemoryScheduledTaskStore();
+    const stored = () => store.load()[0]!;
+    const svc: SchedulerService = new SchedulerService({
+      now: () => now,
+      store,
+      admit: (t) => {
+        if (!allowed && t.notRun === undefined) svc.markNotRun(t.id, "other-tree");
+        return allowed;
+      },
+      run: () => {
+        seen.push(stored().notRun);
+        if (broken) throw new Error("no window");
+      }
+    });
+    svc.add({ prompt: "go on", trigger: { kind: "every", intervalMs: 1_000, nextAt: T0 + 1_000 } });
+
+    now = T0 + 1_000;
+    expect(svc.tick()).toEqual([]);
+    expect(stored()).toMatchObject({ status: "recurring", notRun: "other-tree", fireCount: 1 });
+    now = T0 + 2_000;
+    expect(svc.tick()).toEqual([]);
+    expect(stored()).toMatchObject({ notRun: "other-tree", fireCount: 2 });
+
+    allowed = broken = true;
+    now = T0 + 3_000;
+    expect(() => svc.tick()).toThrow("no window");
+    expect(stored()).toMatchObject({ notRun: "other-tree", fireCount: 2 }); // it did not run, so the reason stays
+
+    broken = false;
+    expect(svc.tick()).toHaveLength(1);
+    expect(stored().notRun).toBeUndefined();
+    expect(stored().fireCount).toBe(3);
+    expect(seen).toEqual([undefined, undefined]);
+  });
+
   it("a recurring task fires each interval", () => {
     let now = T0;
     const fired: string[] = [];

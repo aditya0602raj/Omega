@@ -84,6 +84,26 @@ export interface ScheduledTask {
   readonly window?: string;
   /** The `--user` whose chat created it: only that user's chats see it and run it. Absent: every chat of the folder. */
   readonly userId?: string;
+  /** Set when the last fire did not run, until one does. The schedule lists show it. */
+  readonly notRun?: ScheduledTaskNotRun;
+}
+
+/** Why Omega's continuation prompt did not run (`scheduled-continuation.ts`). */
+export type ScheduledTaskNotRun = "other-tree" | "permissions";
+
+const NOT_RUN_TEXT: ReadonlyMap<unknown, string> = new Map<ScheduledTaskNotRun, string>([
+  ["other-tree", "the task tree is not the one it was scheduled for"],
+  ["permissions", "the permission settings changed after it was scheduled"]
+]);
+
+/** The reason in words. The schedule file can say anything here, so an unknown value has no words. */
+export function scheduledTaskNotRunText(notRun: unknown): string | undefined {
+  return NOT_RUN_TEXT.get(notRun);
+}
+
+/** Whether the schedule lists show a task: one that can still fire, or one whose last fire did not run. */
+export function isListedScheduledTask(task: ScheduledTask): boolean {
+  return isActiveScheduledTask(task) || (task.status === "fired" && scheduledTaskNotRunText(task.notRun) !== undefined);
 }
 
 export type ScheduleCommand =
@@ -283,9 +303,17 @@ export function dueTasks(tasks: readonly ScheduledTask[], now: number): readonly
   });
 }
 
-/** The task state AFTER it fires at `now`: a `once` task becomes `fired`; an `every` task re-arms. */
-export function afterFire(task: ScheduledTask, now: number): ScheduledTask {
-  const base = { ...task, lastFiredAt: now, fireCount: task.fireCount + 1 };
+/** The task without the reason an earlier fire did not run. */
+function withoutNotRun({ notRun: _notRun, ...task }: ScheduledTask): ScheduledTask {
+  return task;
+}
+
+/**
+ * The task state AFTER it fires at `now`: a `once` task becomes `fired`; an `every` task re-arms. `ran` is false for a
+ * fire that was refused: only one that ran takes back why an earlier one did not.
+ */
+export function afterFire(task: ScheduledTask, now: number, ran = true): ScheduledTask {
+  const base = { ...(ran ? withoutNotRun(task) : task), lastFiredAt: now, fireCount: task.fireCount + 1 };
   if (task.trigger.kind === "every") {
     return { ...base, status: "recurring", trigger: { ...task.trigger, nextAt: Math.min(now + task.trigger.intervalMs, LAST_DATE_MS) } };
   }
@@ -391,7 +419,7 @@ export async function drainDueScheduledTaskStore(options: {
       continue; // failed fire: stays due, retried on the next drain; never blocks siblings
     }
     handledIds.add(id);
-    byId.set(id, afterFire(task, options.now));
+    byId.set(id, afterFire(task, options.now, admitted));
     if (!admitted) continue;
     fired.push(task);
     // Completion event `task:<id>` — event-deferred tasks chain off it (same rule as SchedulerService).
@@ -491,6 +519,11 @@ export class SchedulerService {
     return this.cancelWhere((task) => task.id === id && task.status !== "cancelled").length > 0;
   }
 
+  /** Say on a task that its last fire did not run, and why. */
+  markNotRun(id: string, notRun: ScheduledTaskNotRun): void {
+    this.change((tasks) => tasks.map((t) => (t.id === id ? { ...t, notRun } : t)));
+  }
+
   /** Fire every task due at `now` (+ any downstream event-chained tasks), advance/expire, persist. */
   tick(): readonly ScheduledTask[] {
     const now = this.deps.now();
@@ -526,16 +559,19 @@ export class SchedulerService {
     const ids = new Set(toFire.map((t) => t.id));
     const now = this.deps.now();
     // Advance first: a task another window advanced meanwhile is no longer ready, so it fires in one window only.
+    // Whether it runs is not known yet, so it keeps the reason an earlier fire did not.
     let claimed: readonly ScheduledTask[] = [];
     this.change((tasks) => {
       claimed = tasks.filter((t) => ids.has(t.id) && ready(t));
-      const advanced = new Map(claimed.map((t) => [t.id, { ...afterFire(t, now), window: this.window }] as const));
+      const advanced = new Map(claimed.map((t) => [t.id, { ...afterFire(t, now, false), window: this.window }] as const));
       return claimed.length === 0 ? tasks : tasks.map((t) => advanced.get(t.id) ?? t);
     });
     const ran: ScheduledTask[] = [];
     const failures: unknown[] = [];
     for (const task of claimed) {
       if (this.deps.admit?.(task) === false) continue;
+      // Before the run, which can start a turn that says again why it does not go on.
+      if (task.notRun !== undefined) this.change((tasks) => tasks.map((t) => (t.id === task.id ? withoutNotRun(t) : t)));
       try {
         this.deps.run(task);
         ran.push(task);
