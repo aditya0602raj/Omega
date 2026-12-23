@@ -766,7 +766,7 @@ export interface FileMemoryStore extends MemoryTombstoneStore {
 }
 
 // @public
-export interface FileMemoryStoreOptions extends MemoryStoreEmbeddingOptions {
+export interface FileMemoryStoreOptions extends MemoryStoreEmbeddingOptions, MemoryAutomaticRecordOptions {
     readonly encryption?: FileMemoryEncryption;
     readonly migratePlaintext?: boolean;
 }
@@ -995,7 +995,7 @@ export class InMemoryMemoryConsolidationRollbackApplyStore implements MemoryCons
     save(result: MemoryConsolidationRollbackApplyResult): Promise<MemoryConsolidationRollbackApplyResult>;
 }
 
-// @public (undocumented)
+// @public
 export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
     // (undocumented)
     [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
@@ -1254,6 +1254,11 @@ interface MemoryAsOf {
 
 // @public
 export function memoryAuditedDeleteCall(options: MemoryDeleteOptions | undefined, tenancy?: MemoryTenancy, id?: unknown): MemoryDeleteCall;
+
+// @public
+export interface MemoryAutomaticRecordOptions {
+    readonly automaticRecordLimit?: number;
+}
 
 // @public
 export interface MemoryBlock {

@@ -6110,7 +6110,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     save(receipt: DreamReceipt): Promise<void>;
 }
 
-// @public (undocumented)
+// @public
 export interface FileDreamReceiptStoreOptions {
     readonly key?: string | Uint8Array;
     readonly keyFile?: string;
@@ -6238,7 +6238,7 @@ export interface FileMemoryStore extends MemoryTombstoneStore {
 }
 
 // @public
-export interface FileMemoryStoreOptions extends MemoryStoreEmbeddingOptions {
+export interface FileMemoryStoreOptions extends MemoryStoreEmbeddingOptions, MemoryAutomaticRecordOptions {
     readonly encryption?: FileMemoryEncryption;
     readonly migratePlaintext?: boolean;
 }
@@ -7390,7 +7390,7 @@ export class InMemoryMemoryConsolidationRollbackApplyStore implements MemoryCons
     save(result: MemoryConsolidationRollbackApplyResult): Promise<MemoryConsolidationRollbackApplyResult>;
 }
 
-// @public (undocumented)
+// @public
 export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
     // (undocumented)
     [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
@@ -9500,6 +9500,11 @@ export interface MemoryAssociationExplanation {
 
 // @public
 export function memoryAuditedDeleteCall(options: MemoryDeleteOptions | undefined, tenancy?: MemoryTenancy, id?: unknown): MemoryDeleteCall;
+
+// @public
+export interface MemoryAutomaticRecordOptions {
+    readonly automaticRecordLimit?: number;
+}
 
 // @public
 export type MemoryBackendForTenant = (tenant: string) => OmegaMemoryBackend | Promise<OmegaMemoryBackend>;
