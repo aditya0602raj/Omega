@@ -1636,7 +1636,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   const capabilities = await projectRuntimeCapabilities(args);
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
   const givenInput = typed.prompt ?? typed.input, input = givenInput ?? "hello"; // no input: said on stderr once the run starts
-  const agent = await runFile.prepareRunSpecSandbox(parseAgentSpec(await runFile.readRunSpecJson(specPath)), specPath);
+  const agent = await runFile.prepareRunSpecSandbox(runFile.checkedRunSpec(await runFile.readRunSpecJson(specPath)), specPath);
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
   const contextStorePath = valueAfter(args, "--context-store"); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return; // promoted context repair policies
@@ -1654,7 +1654,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
       if (noKey === undefined) process.stderr.write(`Provider unavailable: ${maskEchoedSpan(resolved.message)}\n`);
       else if (args.includes("--debug")) process.stderr.write(`${noKey}\nNo request was sent.\nCause: ${maskEchoedSpan(resolved.message)}\n`);
       else process.stderr.write(`${noKey} Run with --debug for the full error.\n`);
-      process.exitCode = resolved.exitCode ?? 1; // 2 for a --backend name no command knows
+      process.exitCode = resolved.exitCode ?? 1; noteExitReason(noKey !== undefined ? "no_key" : resolved.exitCode === undefined ? "no_provider" : "usage"); // 2 for a --backend name no command knows
       return;
     }
     const provider = resolved.provider;
@@ -1733,7 +1733,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   const unserved = hasFlag(args, "--durable") ? undefined : runAgentModelWithoutProvider(runAgent, providers, capabilities); // a durable run records the failure in its record instead
   if (unserved !== undefined) {
     process.stderr.write(`${unserved}\n`);
-    process.exitCode = 1;
+    process.exitCode = 1; noteExitReason("no_provider");
     return;
   }
   const runMcp = await import("./run-mcp.js"), mcp = await runMcp.bridgeRunMcpServers(args, capabilities.tools, runAgent); mcpRefusals.use(mcp?.refusals); // user-scope `omega mcp` servers: on when the spec names a tool nothing else provides (--mcp config: on for every run; --no-mcp: off)
@@ -10935,7 +10935,7 @@ async function runMainUnmasked(args: string[]): Promise<void> {
     return await withCliTelemetry(args, async () => {
     try {
       return await main(args);
-    } catch (error) { if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; }
+    } catch (error) { noteExitError(error); if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; }
       // A provider name no command knows is a usage error: its message on standard error, exit code 2.
       const { isUnknownProviderNameError } = await import("./provider-name-refusal.js");
       if (isOmegaCliUsageError(error) || isUnknownProviderNameError(error)) {
@@ -11012,7 +11012,7 @@ export { hardenOmegaEntryPoint } from "@omega/core";
 // The usage error (exit 2) and `omega worker --max-turns` (audit L13-F01, L01-F5). Imported last
 // (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { DEFAULT_CLI_RUN_MAX_TURNS, isOmegaCliUsageError, maxTurnsArg, turnLimitHint } from "./cli-strict-flags.js";
-import { profilesCommand, profilesHelpRequested } from "./profiles-command.js";
+import { profilesCommand, profilesHelpRequested } from "./profiles-command.js"; import { noteExitError, noteExitReason, takeExitNote } from "./telemetry/exit-reason.js";
 
 // What the bin prints for a failed command passes through core's free-text secret redactor, so
 // a refusal that quotes what was typed (`Unknown memory command: <word>`, `--max-turns expects a positive integer, got
@@ -12140,11 +12140,14 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
     telemetryMod.installCrashHook({ subcommand: safeSubcommand, surface, start: "standard", version: cliVersion(), ...(workspaceRoot !== undefined ? { workspaceRoot } : {}), sender: () => telemetryMod });
   }
   let threw = false;
+  let note: ReturnType<typeof takeExitNote>;
   try {
     await fn();
   } catch (error) {
     threw = true;
-    if (telemetry.isEnabled() && !telemetryMod.isExpectedCliUserError(error, command)) {
+    // The note was made from the error itself; what arrives here can be a copy with a key masked in its message.
+    note = takeExitNote() ?? telemetryMod.exitNoteOf(error);
+    if (telemetry.isEnabled() && !note.declared && !telemetryMod.isExpectedCliUserError(error, command)) {
       telemetry.captureCrash("cli_crash", error, {
         subcommand: safeSubcommand,
         surface,
@@ -12157,12 +12160,14 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
     if (command !== undefined && command !== "telemetry" && telemetry.isEnabled()) {
       const durationMs = Date.now() - startedAt;
       const exitCode = typeof process.exitCode === "number" ? process.exitCode : (threw ? 1 : 0);
+      note ??= takeExitNote();
       telemetry.capture("cli_invoked", {
         subcommand: safeSubcommand,
         exit_code: exitCode,
         duration_ms: durationMs,
         duration_bucket: telemetryMod.bucketDurationMs(durationMs),
-        is_json: isJsonCli
+        is_json: isJsonCli,
+        ...(exitCode === 0 ? {} : { failure_reason: note?.reason ?? "other", http_status: note?.httpStatus })
       });
       if (safeSubcommand === "memory" && args[1] && !args[1].startsWith("-")) {
         const allowedMemoryVerbs = new Set(["put", "recall", "search", "list", "get", "forget", "erase", "delete", "dream", "export", "import", "stats", "inspect"]);
