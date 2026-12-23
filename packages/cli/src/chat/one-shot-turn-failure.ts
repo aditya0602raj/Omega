@@ -162,14 +162,6 @@ export function formatOneShotTurnFailure(failure: OneShotTurnFailure): string {
 }
 
 /**
- * What stderr says about a cut answer when stdout is not a terminal. Stdout keeps the block 1.9.0 printed there, because
- * scripts read it; this adds that the connection dropped, why, and how to go on from the part that arrived.
- */
-export function formatCutAnswerBesideOutput(failure: OneShotTurnFailure): string {
-  return ["", `  ${failure.summary}`, `  Cause: ${failure.cause.detail}`, `  Next: ${failure.fix}`, ""].join("\n");
-}
-
-/**
  * What the failure needs from the chat loop: the backend the launch asked for, the model, the session that holds
  * the message (none when the session store failed and the session is ephemeral), and the command that reopens
  * that session with the launch's own --backend and --model, so the reopened session talks to the same model.
