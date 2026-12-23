@@ -598,7 +598,7 @@ export function createChatSlashComposition(
           : undefined,
       );
       input.setAgent(nextAgent);
-      return { ok: true, model: input.getModel(), providerId: input.getActiveProviderId(), ...saveSwitchedModel(input.workspaceRoot, valueAfter(input.cfgArgs, "--backend"), input.getModel()) };
+      return { ok: true, model: input.getModel(), providerId: input.getActiveProviderId(), ...saveSwitchedModel(io, input.workspaceRoot, valueAfter(input.cfgArgs, "--backend"), input.getModel()) };
     }
   });
 
