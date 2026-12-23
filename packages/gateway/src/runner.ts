@@ -113,6 +113,8 @@ export interface GatewayHandleOptions {
    * false: it is recorded for good as its turn starts.
    */
   readonly confirms?: boolean;
+  /** Run the message also when it ran before, and leave the record of handled messages as it is. For a replay that somebody asked for. Default false. */
+  readonly again?: boolean;
 }
 
 /**
@@ -234,7 +236,7 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
       // by chat: provider message ids (Telegram, Slack) are only unique within one chat, and a denied
       // stranger's message must never suppress another chat's message that happens to share its id.
       let dedupeId: string | undefined;
-      if (event.messageId !== undefined) {
+      if (event.messageId !== undefined && opts?.again !== true) {
         // The thread joins the key when present: some platforms number messages per thread, so the same id
         // in two threads of one chat is two messages.
         const thread = event.source.threadId !== undefined ? `:t:${seg(event.source.threadId)}` : "";

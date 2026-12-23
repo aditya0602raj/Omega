@@ -190,7 +190,7 @@ flowchart LR
 
 <details><summary>Source</summary>
 
-`createGatewayRunner` is `packages/gateway/src/runner.ts:143-292`: the dedupe key and check (`packages/gateway/src/runner.ts:237-248`), the gate and `authorize` branches (`packages/gateway/src/runner.ts:254-271`), the per-session queue (`packages/gateway/src/runner.ts:282-289`) and the caught brain error (`packages/gateway/src/runner.ts:169-212`). `ERROR_REPLY` is `packages/gateway/src/runner.ts:18`.
+`createGatewayRunner` is `packages/gateway/src/runner.ts:145-294`: the dedupe key and check (`packages/gateway/src/runner.ts:239-250`), the gate and `authorize` branches (`packages/gateway/src/runner.ts:256-273`), the per-session queue (`packages/gateway/src/runner.ts:284-291`) and the caught brain error (`packages/gateway/src/runner.ts:171-214`). `ERROR_REPLY` is `packages/gateway/src/runner.ts:18`.
 
 </details>
 
@@ -605,7 +605,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The defaults are `packages/gateway/src/runner.ts:144-147` (deny everyone, `buildSessionKey`, at least 1, a swallowed `onEvent`) and `packages/gateway/src/runner.ts:21`. The brain's input is `packages/gateway/src/types.ts:158-188`, and the events are `packages/gateway/src/types.ts:231-236`. A challenge returns before any event after `received` (`packages/gateway/src/runner.ts:260-263`). The ring drops its oldest id at `packages/gateway/src/runner.ts:151-158`.
+The defaults are `packages/gateway/src/runner.ts:146-149` (deny everyone, `buildSessionKey`, at least 1, a swallowed `onEvent`) and `packages/gateway/src/runner.ts:21`. The brain's input is `packages/gateway/src/types.ts:158-188`, and the events are `packages/gateway/src/types.ts:231-236`. A challenge returns before any event after `received` (`packages/gateway/src/runner.ts:262-265`). The ring drops its oldest id at `packages/gateway/src/runner.ts:153-160`.
 
 </details>
 
@@ -690,7 +690,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The fields are `packages/gateway/src/types.ts:10-40`. The runner builds the brain's input without `replyToMessageId` at `packages/gateway/src/runner.ts:187-195`, and `deliverStreaming` replies to `messageId` at `packages/gateway/src/delivery.ts:71-73`. A pairing code keeps the name at `packages/gateway/src/pairing.ts:122`, and `approve` prints it at `packages/cli/src/gateway/gateway-manage.ts:174-175`.
+The fields are `packages/gateway/src/types.ts:10-40`. The runner builds the brain's input without `replyToMessageId` at `packages/gateway/src/runner.ts:189-197`, and `deliverStreaming` replies to `messageId` at `packages/gateway/src/delivery.ts:71-73`. A pairing code keeps the name at `packages/gateway/src/pairing.ts:122`, and `approve` prints it at `packages/cli/src/gateway/gateway-manage.ts:174-175`.
 
 </details>
 
@@ -1054,7 +1054,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/delivery.ts:62-153`: typing once the runner admits the sender (`packages/gateway/src/delivery.ts:76`, `packages/gateway/src/delivery.ts:112`), the coalescing pump (`packages/gateway/src/delivery.ts:85-106`), the final edit and its fallback (`packages/gateway/src/delivery.ts:137-151`), and the checked sends (`packages/gateway/src/delivery.ts:122-136`). The final reply is cut by `formatChunks` at `packages/gateway/src/delivery.ts:121`; `formatChunks` is `packages/gateway/src/format/markdown.ts:473-488` and calls `chunkMessage`, which is `packages/gateway/src/chunk.ts:7-33`. `PlatformAdapter` is `packages/gateway/src/types.ts:102-150`. `runner.handle` takes `onProgress` as a field of its second argument, the `GatewayHandleOptions` object, and hands it to the brain (`packages/gateway/src/runner.ts:229`, `packages/gateway/src/runner.ts:170`, `packages/gateway/src/runner.ts:187-195`).
+`packages/gateway/src/delivery.ts:62-153`: typing once the runner admits the sender (`packages/gateway/src/delivery.ts:76`, `packages/gateway/src/delivery.ts:112`), the coalescing pump (`packages/gateway/src/delivery.ts:85-106`), the final edit and its fallback (`packages/gateway/src/delivery.ts:137-151`), and the checked sends (`packages/gateway/src/delivery.ts:122-136`). The final reply is cut by `formatChunks` at `packages/gateway/src/delivery.ts:121`; `formatChunks` is `packages/gateway/src/format/markdown.ts:473-488` and calls `chunkMessage`, which is `packages/gateway/src/chunk.ts:7-33`. `PlatformAdapter` is `packages/gateway/src/types.ts:102-150`. `runner.handle` takes `onProgress` as a field of its second argument, the `GatewayHandleOptions` object, and hands it to the brain (`packages/gateway/src/runner.ts:231`, `packages/gateway/src/runner.ts:172`, `packages/gateway/src/runner.ts:189-197`).
 
 </details>
 
@@ -1170,7 +1170,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The dedupe ring and the per-session queue are in-memory, per runner (`packages/gateway/src/runner.ts:151-164`). A `dedupeStore` is claimed as the turn starts (`packages/gateway/src/runner.ts:175-185`); the record of a message being answered, and when another process may take it over, are `packages/gateway/src/fs-stores.ts:138-194`; `omega gateway` passes the file store (`packages/cli/src/gateway/gateway-command.ts:156`).
+The dedupe ring and the per-session queue are in-memory, per runner (`packages/gateway/src/runner.ts:153-166`). A `dedupeStore` is claimed as the turn starts (`packages/gateway/src/runner.ts:177-187`); the record of a message being answered, and when another process may take it over, are `packages/gateway/src/fs-stores.ts:138-194`; `omega gateway` passes the file store (`packages/cli/src/gateway/gateway-command.ts:156`).
 
 </details>
 

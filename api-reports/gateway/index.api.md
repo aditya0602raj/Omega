@@ -266,6 +266,7 @@ export interface GatewayDedupeStoreOptions {
 
 // @public
 export interface GatewayHandleOptions {
+    readonly again?: boolean;
     readonly confirms?: boolean;
     readonly onAdmitted?: () => void;
     readonly onProgress?: (partial: string) => void;

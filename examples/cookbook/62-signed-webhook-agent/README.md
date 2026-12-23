@@ -118,7 +118,7 @@ If `runTurn` throws, the caller gets the fixed text `⚠️ Something went wrong
 
 <details><summary>Source</summary>
 
-`GatewayBrain.runTurn` (`packages/gateway/src/types.ts:158-188`); the session key (`packages/gateway/src/session-key.ts:26-34`); a throwing brain becomes the fixed reply (`packages/gateway/src/runner.ts:196-199`). The workspace manifest is private (`packages/gateway/package.json:4`); the release library is `@future-agi/omega-gateway`.
+`GatewayBrain.runTurn` (`packages/gateway/src/types.ts:158-188`); the session key (`packages/gateway/src/session-key.ts:26-34`); a throwing brain becomes the fixed reply (`packages/gateway/src/runner.ts:198-201`). The workspace manifest is private (`packages/gateway/package.json:4`); the release library is `@future-agi/omega-gateway`.
 
 </details>
 
@@ -154,7 +154,7 @@ export function createGateway({ brain, secret = DEMO_SECRET, allowed = ALLOWED_U
 
 <details><summary>Source</summary>
 
-Deny by default (`packages/gateway/src/runner.ts:144`); dedupe, then `authorize`, then the turn (`packages/gateway/src/runner.ts:233-271`); one turn at a time per session (`packages/gateway/src/runner.ts:281-284`); `onEvent` errors swallowed (`packages/gateway/src/runner.ts:147`). The echo decoder (`packages/gateway/src/adapters/echo.ts:33-53`); the default verifier (`packages/gateway/src/webhook-registry.ts:290-293`, `packages/gateway/src/signature.ts:46-65`).
+Deny by default (`packages/gateway/src/runner.ts:146`); dedupe, then `authorize`, then the turn (`packages/gateway/src/runner.ts:235-273`); one turn at a time per session (`packages/gateway/src/runner.ts:283-286`); `onEvent` errors swallowed (`packages/gateway/src/runner.ts:149`). The echo decoder (`packages/gateway/src/adapters/echo.ts:33-53`); the default verifier (`packages/gateway/src/webhook-registry.ts:290-293`, `packages/gateway/src/signature.ts:46-65`).
 
 </details>
 
@@ -245,7 +245,7 @@ export async function post(url, rawBody, { sign = signTimestampedRequest(DEMO_SE
 
 <details><summary>Source</summary>
 
-The body-only scheme (`packages/gateway/src/signature.ts:43-44`); only a string `messageId` is kept (`packages/gateway/src/adapters/echo.ts:51`); the 4096-id ring (`packages/gateway/src/runner.ts:21`, `packages/gateway/src/runner.ts:151-158`) and its key (`packages/gateway/src/runner.ts:240-242`); `register` replaces an entry (`packages/gateway/src/webhook-registry.ts:250-252`).
+The body-only scheme (`packages/gateway/src/signature.ts:43-44`); only a string `messageId` is kept (`packages/gateway/src/adapters/echo.ts:51`); the 4096-id ring (`packages/gateway/src/runner.ts:21`, `packages/gateway/src/runner.ts:153-160`) and its key (`packages/gateway/src/runner.ts:242-244`); `register` replaces an entry (`packages/gateway/src/webhook-registry.ts:250-252`).
 
 </details>
 
