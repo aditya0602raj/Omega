@@ -210,7 +210,7 @@ to every text in an `embedMany` batch, because a provider request carries one
 
 - **You are never called for a record the query may not see.** The store passes
   the ADMITTED set, not the store (`packages/memory/src/stores/memory.ts`, and the reasoning at
-  `:414-417`). A vector index is another route to a record, so it gets the same
+  `:466-469`). A vector index is another route to a record, so it gets the same
   boundary.
 - **The ordinary embedding leg batches each SIDE separately.** The query is
   embedded as `"query"` and uncached records as `"document"`, concurrently
@@ -966,7 +966,7 @@ A record with no signal from any leg is filtered out before you see it:
 
 ```text
 const minScore = retrieval.minScore ?? 0;                                  // `:11885`
-if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :12196
+if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :11221
 ```
 
 Set `minScore` **negative** and the filter admits score-`0` records — which gives
@@ -1046,10 +1046,10 @@ need the entity term at 4.5", which is one field.
 
 ```text
 export interface MemoryStore {                                    // packages/memory/src/stores/memory.ts:310-336
-  put(record, opts?): Promise<MemoryRecord>;                      // :272-275
-  search(query: MemoryQuery, selection?): Promise<MemorySearchResult[]>; // :278
-  list(scope?: MemoryScope, options?): Promise<MemoryRecord[]>;   // :277
-  delete(id: string, opts?): Promise<boolean>;                    // :282
+  put(record, opts?): Promise<MemoryRecord>;                      // :326-329
+  search(query: MemoryQuery, selection?): Promise<MemorySearchResult[]>; // :332
+  list(scope?: MemoryScope, options?): Promise<MemoryRecord[]>;   // :341
+  delete(id: string, opts?): Promise<boolean>;                    // :346
 }
 
 export interface MemoryConnector extends MemoryStore { … }        // packages/memory/src/stores/memory.ts:2018-2063
@@ -1073,7 +1073,7 @@ file".
 
 Two optional capabilities are detected structurally rather than declared:
 `SupportsMemoryOperationRedaction` (`packages/memory/src/stores/memory.ts`), probed by
-`supportsMemoryOperationRedaction` (`:3096`) — verifiable deletion uses it when
+`supportsMemoryOperationRedaction` (`:2133`) — verifiable deletion uses it when
 present and **reports when it is not**.
 
 <details><summary>Source</summary>
@@ -2428,7 +2428,7 @@ real time, and two are one-line fixes.
 
 </details>
 
-**Finding 9's reachability caveat is now closed.** §3 says all six symbols are exported and links to the current anchor (`docs/memory/03-using-it.md:29-37`). Its remaining `MemoryStore` citation still names line 180 (`docs/memory/03-using-it.md:43-51`); the current declaration is `packages/memory/src/stores/memory.ts`. The old `:76` reference records a historical defect, not the declaration's current location.
+**Finding 9's reachability caveat is now closed.** §3 says all six symbols are exported and links to the current anchor (`docs/memory/03-using-it.md:29-37`). Its remaining `MemoryStore` citation still names line 180 (`docs/memory/03-using-it.md:43-51`); the current declaration is `packages/memory/src/stores/memory.ts`. The old `:128` reference records a historical defect, not the declaration's current location.
 
 <details><summary>Source</summary>
 
