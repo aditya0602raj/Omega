@@ -59,7 +59,7 @@ export const SECTIONS = [
         args: ["no-such-command"],
         expect: 1,
         says: "Unknown command: no-such-command",
-        note: "main() throws (`packages/cli/src/cli-main.ts:1599`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:217`). Every error a command throws ends the same way."
+        note: "main() throws (`packages/cli/src/cli-main.ts:1622`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:217`). Every error a command throws ends the same way."
       },
       {
         args: ["valdate"],
@@ -235,7 +235,7 @@ export const SECTIONS = [
         args: ["society", "run", "--goal", "x", "--model", "echo", "--token-budget", "0"],
         expect: 2,
         says: "society run: --token-budget needs a whole number of tokens of at least 1",
-        note: "`omega society run` refuses, before any model call, a `--token-budget` that is not a whole number of at least 1 and a `--cost-budget-usd` that is not a plain decimal amount above 0 (such as `1.5` tokens or `1e3` dollars). A run that its `--token-budget` or `--cost-budget-usd` stops exits 3, and `terminatedBy` names the budget, the amount used and the limit (`packages/cli/src/society-run-command.ts:88`)."
+        note: "`omega society run` refuses, before any model call, a `--token-budget` that is not a whole number of at least 1 and a `--cost-budget-usd` that is not a plain decimal amount above 0 (such as `1.5` tokens or `1e3` dollars). A run that its `--token-budget` or `--cost-budget-usd` stops exits 3, and `terminatedBy` names the budget, the amount used and the limit (`packages/cli/src/society-run-command.ts:89`)."
       },
       {
         args: ["society", "run", "--goal", "x", "--model", "echo", "--token-budget", "1.5"],
@@ -351,7 +351,7 @@ export const SECTIONS = [
         args: ["login", "opneai", "--api-key", "--key", "placeholder"],
         expect: 2,
         says: /^Unsupported vendor 'opneai'\. Nothing was written; your stored credentials are unchanged\.\nClosest: openai\.$/m,
-        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:601-605`, `packages/cli/src/auth-command.ts:1344-1345`, `packages/cli/src/auth-command.ts:1550-1554`)."
+        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:616-620`, `packages/cli/src/auth-command.ts:1364-1365`, `packages/cli/src/auth-command.ts:1570-1574`)."
       },
       {
         args: ["connect", "--provider", "opneai"],
@@ -381,7 +381,7 @@ export const SECTIONS = [
         args: ["web", "--prot", "0"],
         expect: 2,
         says: "omega web: an unrecognised option (argument 1).",
-        note: "A flag `omega web` does not take, named only by its position, so a value glued to it is not shown; nothing is served. The `=` form of a flag it takes also names its two-argument form (`--backend=` exits 1 with its own message), and a stray word is named as typed (`packages/cli/src/web-command.ts:1767-1768`, `packages/cli/src/unrecognised-option.ts:22-29`)."
+        note: "A flag `omega web` does not take, named only by its position, so a value glued to it is not shown; nothing is served. The `=` form of a flag it takes also names its two-argument form (`--backend=` exits 1 with its own message), and a stray word is named as typed (`packages/cli/src/web-command.ts:1768-1769`, `packages/cli/src/unrecognised-option.ts:22-29`)."
       },
       {
         args: ["run", "--spec", "agent/omega.agent.json", "--input", "hello", "--backend"],
@@ -465,13 +465,13 @@ export const SECTIONS = [
         args: ["memory", "erase", "--user", "dana", "--store", "erase-dana.json", "--receipt-dir", "erase-receipts"],
         expect: 0,
         says: "2 erased, 2 verified · 2 receipts in erase-receipts/",
-        note: "Both identical records are erased in one request, so both receipts read verified=true on the first pass; one receipt file per record in `--receipt-dir` (`packages/cli/src/memory-erase-command.ts:229`)."
+        note: "Both identical records are erased in one request, so both receipts read verified=true on the first pass; one receipt file per record in `--receipt-dir` (`packages/cli/src/memory-erase-command.ts:230`)."
       },
       {
         args: ["memory", "erase", "--user", "nobody", "--store", "erase-dana.json"],
         expect: 1,
         says: "0 records erased: no record in erase-dana.json matches (owner nobody).",
-        note: "Refusal `MEMORY_ERASE_NO_RECORDS`: the cause, then `Next:`, on stderr. The answer is the same whether the named user has records in another org or none (`packages/cli/src/memory-erase-command.ts:188`)."
+        note: "Refusal `MEMORY_ERASE_NO_RECORDS`: the cause, then `Next:`, on stderr. The answer is the same whether the named user has records in another org or none (`packages/cli/src/memory-erase-command.ts:189`)."
       },
       {
         args: ["memory", "erase", "--verify-receipts", "--store", "erase-dana.json", "--receipt-dir", "no-such-receipts"],
@@ -495,7 +495,7 @@ export const SECTIONS = [
         args: ["memory", "erase", "--user", "dana", "--store", "erase-copy.json", "--receipt-dir", "erase-receipts"],
         expect: 3,
         says: "1 receipt(s) read verified=false: another record outside this request holds the same text",
-        note: "Erased, with a receipt that reads verified=false: a record the erasure could own (here one with no owner in the same session) holds the same text outside the request. The command re-checks that receipt once after the set (`re-checked 1 receipt(s) after the set: 0 verified`) and names the record that holds the copy, by id. Erase it too, then re-check with `omega memory delete <id> --erase`. A record of another owner with the same text and no link to the erased record does not count. Exit 3 is a result, not a refusal (`packages/cli/src/memory-erase-command.ts:256`)."
+        note: "Erased, with a receipt that reads verified=false: a record the erasure could own (here one with no owner in the same session) holds the same text outside the request. The command re-checks that receipt once after the set (`re-checked 1 receipt(s) after the set: 0 verified`) and names the record that holds the copy, by id. Erase it too, then re-check with `omega memory delete <id> --erase`. A record of another owner with the same text and no link to the erased record does not count. Exit 3 is a result, not a refusal (`packages/cli/src/memory-erase-command.ts:257`)."
       },
       {
         args: ["memory", "delete", "{deleteVerifiedId}", "--erase", "--store", "delete-erase.json"],
