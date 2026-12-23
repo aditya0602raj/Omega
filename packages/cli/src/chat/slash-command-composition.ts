@@ -315,7 +315,7 @@ export interface ChatSlashCompositionInput {
   readonly taskSources?: readonly ChatTaskSource[];
   /** Local society lane counts for the `/framework` society line. Absent ⇒ that line is unchanged. */
   readonly getSocietyLanes?: () => SocietyLaneTreeSummary | undefined;
-  readonly taskTreeReceipts: readonly ChatTaskTreeReceiptRecord[];
+  readonly taskTreeReceipts: readonly ChatTaskTreeReceiptRecord[]; readonly onTaskTreeStarted?: (receiptIds: readonly string[]) => void; // of a tree `/task-tree run` just started
   readonly pinnedContexts: ChatPinnedContext[];
   readonly persistPinnedContexts?: () => Promise<void>;
   readonly healthRuntime: Pick<
@@ -577,6 +577,7 @@ export function createChatSlashComposition(
       if (input.chatVendor === undefined && !onBuiltInBedrock()) {
         return { ok: false, reason: "This chat process was not started with a Connect backend." };
       }
+      await dropRefusedEnvKeys(io.env ?? process.env);
       const switched = permittedBackend(input.chatVendor === undefined ? await resolveTypedBedrockModel({ model: target, io, config: input.config, args: input.cfgArgs }) : await resolveConnectBackend({
         vendor: input.chatVendor,
         model: target,
@@ -2478,7 +2479,7 @@ async function runTaskTreeFromSlash(
         turn: input.getTurn(),
         runId,
       })
-    : [];
+    : []; input.onTaskTreeStarted?.(persistedReceipts.map((receipt) => receipt.id));
   if (persistedReceipts.length > 0 && target !== undefined) {
     await persistTaskTreeReceipts(input.sessionStore, input.sessionRecord.id, target);
   }
@@ -2897,3 +2898,4 @@ function isCompactionStop(error: unknown, signal: AbortSignal | undefined): bool
 import { isBuiltInBedrockProvider } from "./bedrock-backend.js";
 import { resolveTypedBedrockModel } from "./bedrock-model-switch.js";
 import { saveSwitchedModel } from "./model-switch-save.js";
+import { dropRefusedEnvKeys } from "./unnamed-model.js";

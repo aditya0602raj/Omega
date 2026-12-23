@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:3354-3355`
-- `packages/memory/src/stores/memory.ts:3427-3437`
+- `packages/memory/src/stores/memory.ts:3383-3384`
+- `packages/memory/src/stores/memory.ts:3456-3466`
 
 </details>
 
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:7090-7164`
+- `packages/core/src/sandbox.ts:7098-7172`
 
 </details>
 

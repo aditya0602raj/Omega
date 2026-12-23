@@ -58,7 +58,7 @@ def deploy_folder(client, name, folder, save_access_token, poll_seconds=2.0):
     return view
 ```
 
-`create_from_directory` bundles the folder as the JavaScript bundler does, then sends one create. It leaves out local state (`.omega`), installed dependencies (`node_modules`, `.venv`), build output (`dist`), version control, files that commonly hold secrets (`.env`, keys, `secrets/`), the dotenv file `langgraph.json` names, and what `.dockerignore` and `.omegaignore` list. It logs those names as a warning; `bundle_project(folder).excluded` adds each reason.
+`create_from_directory` bundles the folder as the JavaScript bundler does, then sends one create. It leaves out local state (`.omega`), installed dependencies (`node_modules`, `.venv`), build output (`dist`), version control, files that commonly hold secrets (`.env`, keys, `secrets/`), the dotenv file `langgraph.json` names, and what `.dockerignore` and `.omegaignore` list. It logs those names; `bundle_project(folder).excluded` adds each reason.
 
 A file whose text looks like a private key, a provider key or a connection URI with a password raises `BundleError` before any request, as in `omega deploy`. A placeholder password, such as `{pw}` or `${PW}`, is no secret. `*.example`, `*.sample` and `*.template` files are not checked; `allow_secret_files=["tests/fixture.txt"]` skips the files it names.
 

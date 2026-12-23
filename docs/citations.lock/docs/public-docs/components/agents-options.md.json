@@ -269,7 +269,7 @@
       "packages/memory/src/memory-decay-eviction.ts:63-80": [{ "text": "/** Whether a record is eligible for an eviction verdict at all: the exemptions above. */", "sha": "bb264af8284a" }],
       "packages/memory/src/memory-maintenance.ts:22-34": [{ "text": "export async function runMemoryMaintenance(store: MemoryStore, options: MemoryMaintenanceOptions = {}): Promise<MemoryMaintenanceResult> {", "sha": "38501b853ca5" }],
       "packages/memory/src/memory-maintenance.ts:70-97": [{ "text": "export async function runMemoryMaintenanceIfDue(store: MemoryStore, options: MemoryMaintenanceScheduleOptions = {}): Promise<MemoryMaintenanceIfDueResult> {", "sha": "013a3d74b2d3" }],
-      "packages/memory/src/stores/memory.ts:13873-13899": [{ "text": "const maxOpenContradictions = Math.max(0, options.maxOpenContradictions ?? 0);", "sha": "8c89ed020834" }]
+      "packages/memory/src/stores/memory.ts:13902-13928": [{ "text": "const maxOpenContradictions = Math.max(0, options.maxOpenContradictions ?? 0);", "sha": "8c89ed020834" }]
     }
   }
 }

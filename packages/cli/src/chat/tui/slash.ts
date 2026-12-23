@@ -162,7 +162,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/society-config", summary: "set how many agents the team can use and how deeply it splits work", aliases: ["/societyconfig", "/society-settings"] },
   { name: "/overview", summary: "session at a glance — model · memory · skills · tasks (also /glance)", aliases: ["/glance"] },
   { name: "/schedule", summary: "run a prompt later or on a schedule — in 5m <p> | every 1h <p> | at <iso> <p> | list | cancel <id>", aliases: ["/schedules"] },
-  { name: "/import", summary: "bring another AI CLI in — /import agents scans Claude Code/Codex/Gemini/Cursor for MCP + instructions (apply is reversible); /import <tool> for chats/world import; /import <path> or status runs the line-mode /import" },
+  { name: "/import", summary: "bring another AI CLI in — /import agents scans Claude Code/Desktop, Codex, Gemini, Cursor, VS Code, Windsurf, OpenCode for MCP + instructions; /import <tool> for chats/world import; /import <path> or status runs the line-mode /import" },
   { name: "/diff", summary: "see what files were changed — /diff · /diff --staged · /diff --base [ref]" },
   { name: "/undo", summary: "undo the file changes from the last reply" },
   { name: "/redo", summary: "re-apply the last undone file changes" },
@@ -1349,6 +1349,12 @@ export async function maintainerSlashTokens(): Promise<readonly string[]> {
  * swapped for the listed `/profiles` it prefixes, and none of them shows "No command". Lazy + cached.
  */
 let cachedUnlistedTokens: readonly string[] | undefined;
+/** Built-in names the catalog does not carry. A test compares them with the names the chat registers. */
+const NAMES_OUTSIDE_THE_CATALOG: readonly string[] = [
+  "/add-repo", "/allowed-tools", "/bashes", "/checkpoint", "/continue-fresh", "/fresh-start", "/lang", "/locale",
+  "/project-instructions", "/remotes", "/repo-add", "/reset", "/restart-chat", "/retry-start", "/tree", "/webhooks",
+  "/whatsnew",
+];
 export async function unlistedSlashTokens(): Promise<readonly string[]> {
   if (cachedUnlistedTokens !== undefined) {
     return cachedUnlistedTokens;
@@ -1358,7 +1364,14 @@ export async function unlistedSlashTokens(): Promise<readonly string[]> {
   const hidden = createExternalPlatformSlashCommands({} as never)
     .filter((command) => command.hidden === true)
     .flatMap((command) => [command.name, ...(command.aliases ?? [])]);
-  cachedUnlistedTokens = [...new Set([...(await maintainerSlashTokens()), ...hidden.map((token) => token.toLowerCase())])].sort();
+  // The commands that need a hosted backend answer too, with the reason why they do not run here.
+  const { hostedBackendUnavailableTokens } = await import("../command-palette.js");
+  cachedUnlistedTokens = [...new Set([
+    ...(await maintainerSlashTokens()),
+    ...hidden.map((token) => token.toLowerCase()),
+    ...hostedBackendUnavailableTokens(),
+    ...NAMES_OUTSIDE_THE_CATALOG,
+  ])].sort();
   return cachedUnlistedTokens;
 }
 

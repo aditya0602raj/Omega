@@ -358,7 +358,7 @@
       ]
     },
     {
-      "id": "langgraph-config-with-byte-order-mark-refused",
+      "id": "langgraph-config-with-byte-order-mark",
       "files": [
         {"path": "main.py", "text": "fixture\n"},
         {"path": "langgraph.json", "text": "﻿{\"env\": \"prod.values\"}"},

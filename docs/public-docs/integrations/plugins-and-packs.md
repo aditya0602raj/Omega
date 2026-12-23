@@ -324,7 +324,7 @@ For capability pack structure and loading rules, see [Capability packs](plugins-
   - **`args`** and **`env`** may use `${pluginRoot}` and `${config:NAME}`; a `${config:NAME}` of an undeclared variable is refused. `env` names must be upper snake case.
   - **`url`** must be HTTPS, or HTTP on a loopback address; **`headers`** may use the same placeholders.
   - **`tools`** is an allowlist of the server's own tool names; without it, every tool is offered.
-- A plugin needs at least one MCP server or prompt command. **`contributes.commands`** entries each have a lowercase **`name`** and a **`prompt`**; a list with no `prompt`, such as names only, is recorded as not loaded. The prompt commands of a plugin approved by Omega 1.9.0 or earlier load once you run `omega plugins add <dir>` again.
+- A plugin needs at least one MCP server or prompt command. **`contributes.commands`** entries each have a lowercase **`name`** and a **`prompt`**; a list with no `prompt`, such as names only, is recorded as not loaded. The prompt commands of a plugin approved by a version before 1.10.0 load once you run `omega plugins add <dir>` again.
 - Any other key under `contributes`, such as `hooks`, is recorded as not loaded.
 
 <!-- include: examples/docs/integrations/ix2/plugins/manifest-rules.ts#L3-L42 -->
@@ -549,7 +549,7 @@ Plugin failures (`packages/cli/src/plugin-command.ts:492-640`, `packages/core/sr
 > - Only `omega chat` starts installed plugins by itself. `omega run` and the SDK start them only through your own code.
 > - A plugin's stdio server runs in the local sandbox: it writes only to its own state folder and has no network unless its manifest lists hosts in `network`. `"confine": false` in the manifest, or a computer where that sandbox does not start (Windows, Linux without unprivileged user namespaces, and others; a short trial start decides), makes chat ask you once. After a Yes it is an ordinary process with your user's permissions; Omega then limits its environment and gates its tool calls only. After a No, and where nobody can answer, it is not started, and one line names the command that changes that. A changed or moved plugin is asked about again. `omega plugins enable <id> --unconfined` answers in advance, and `--confined` takes that back. Each copy of a plugin has its own data folder, a run without limits another one, and `omega plugins remove` deletes them.
 > - In a script, `--yes` runs servers without limits ([Options](#options)).
-> - A plugin that Omega 1.9.0 or earlier approved runs as it did there while its files are unchanged: without the sandbox, in the folder where you start `omega`, also when its manifest already had `network` or `confine`. One line says so at its first start (on stderr in a script) and in `omega plugins list` and `inspect`; `omega plugins add <dir> --confine` puts it in the sandbox. Managed `sandbox.confineMcp` confines every plugin.
+> - A plugin that a version before 1.10.0 approved runs as it did there while its files are unchanged: without the sandbox, in the folder where you start `omega`, also when its manifest already had `network` or `confine`. One line says so at its first start (on stderr in a script) and in `omega plugins list` and `inspect`; `omega plugins add <dir> --confine` puts it in the sandbox. Managed `sandbox.confineMcp` confines every plugin.
 > - A capability pack's fingerprint depends on its path, so a fingerprint from another checkout does not match.
 
 ## Related

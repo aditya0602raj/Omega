@@ -195,5 +195,6 @@ export const CHAT_MODEL_CHOICE_HELP: readonly string[] = [
   "OMEGA_CHAT_LIVE selects the gateway, which needs OMEGA_MODEL_BASE_URL; then a provider you signed in to or whose key you",
   "saved, with several the one used last. Otherwise the offline echo model answers; each reply says so and names the",
   "provider you added, if any. A message given as an argument, and --json, are refused with the same names instead.",
-  "An API key in the environment never picks a backend: OPENAI_API_KEY alone leaves the chat on echo until --backend openai."
+  "An API key in the environment never picks a backend by itself: with only OPENAI_API_KEY set, the chat asks once at a",
+  "terminal and remembers a yes; a script stays on echo until --backend openai."
 ];

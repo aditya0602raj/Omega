@@ -184,7 +184,7 @@ Without `--backend`, only the built-in `echo` model is registered: a spec with a
 
 <details><summary>Source</summary>
 
-`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1524-1543`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1594`).
+`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1517-1536`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1587`).
 
 </details>
 

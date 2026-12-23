@@ -47,7 +47,7 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 | Check | Fails (`✗`) or warns (`▲`) when | Fix it names |
 | --- | --- | --- |
 | Node.js | ✗ the major version is below 22; ▲ the version cannot be read | `nvm install 22` |
-| Windows shell prerequisites | ✗ on Windows, Git is missing, or neither Git Bash nor WSL is installed; other systems read `not applicable` | [the installation guide](../../get-started/installation.md#before-you-start) |
+| Windows shell prerequisites | ▲ on Windows, `git` or `bash` is not on `PATH`: chat runs command lines with `bash`, or with the shell in `OMEGA_SHELL`; other systems read `not applicable` | [the installation guide](../../get-started/installation.md#before-you-start) |
 | update cache | ▲ `~/.omega/update-check.json` is unreadable, its last check is in the future, or its count of updates behind is not a number of 0 or more | `omega update --check` |
 | shell sandbox | ▲ this host cannot give chat's shell its Linux mount namespace, so the home folder's credential stores stay readable, or cannot hold a local sandbox with `network: "none"`; the row appears only then | the host-wide `sysctl` where a kernel setting is the cause; [`omega doctor sandbox`](../../reference/cli/doctor.md#this-hosts-sandbox) lists every fix |
 | update server | ▲ a release address or channel that `omega update` cannot use, or a `~/.omega/config.json` that is not valid JSON, stops the updates of an install that uses a release server; the row appears only then | correct it, then `omega update --check` |
@@ -113,7 +113,7 @@ $ omega doctor
 ```text
 $ omega doctor
   …
-    ▲ chat default model · chat pinned to the offline 'echo' model while anthropic is connected — replies are fake · backend from ./.omega/chat.config.json · model from ~/.omega/config.json · fix: omega doctor --fix
+    ▲ chat default model · chat pinned to the offline 'echo' model while anthropic is connected — replies are fake · backend from ./.omega/chat.config.json · fix: omega doctor --fix
   …
   1 fixable issue — re-run `omega doctor --fix` to repair:
     • point the chat default at anthropic (currently claude-opus-5-6) in project config ./.omega/chat.config.json
@@ -342,7 +342,7 @@ The last lines list the kinds of the events in the file. The variable works the 
 
 <details><summary>Source</summary>
 
-`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1577-1580`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2382-2384`).
+`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1570-1573`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2382-2384`).
 
 </details>
 

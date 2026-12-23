@@ -286,7 +286,7 @@ When a server that you added or accepted changes a tool later, that tool is left
 - In a shell, run `omega mcp trust <name>`.
 - Adding the server, or approving its plugin, again accepts its next offer.
 
-A server that was in your config before you updated from 1.9.0 or earlier, or whose plugin such a version approved, keeps a tool that it changes, and one line names each change. `omega mcp trust <name>` holds back the next one. Managed `mcp.pinSurface` holds back every server's.
+A server that was in your config before you updated to 1.10.0, or whose plugin an earlier version approved, keeps a tool that it changes, and one line names each change. `omega mcp trust <name>` holds back the next one. Managed `mcp.pinSurface` holds back every server's.
 
 `--reset` in place of the name starts over for every server. Agents cannot run these commands.
 
@@ -517,7 +517,7 @@ MCP probe "notes" (user scope)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:35-39`, `packages/cli/src/mcp-command.ts:170-173`, `packages/cli/src/doctor/checks.ts:280-282`.
+`packages/cli/src/mcp-command.ts:36-40`, `packages/cli/src/mcp-command.ts:189-192`, `packages/cli/src/doctor/checks.ts:280-282`.
 
 </details>
 

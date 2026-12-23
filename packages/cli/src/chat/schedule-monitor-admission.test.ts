@@ -110,6 +110,8 @@ describe("a monitor whose line sets PATH", () => {
     const { asked, confirm } = asker(true);
     await admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm }, "operator");
     expect(asked.map((card) => card.factor)).toEqual(["env_command_injection"]);
+    await admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm, isConfined: true }, "operator");
+    expect(asked).toHaveLength(1); // in a kernel sandbox it asks nothing
     const unasked = await admitScheduleTrigger(monitor(line), { inspect: inspect(), confirm: undefined }, "model");
     expect(confirmedOf(unasked)).toEqual([]);
   });

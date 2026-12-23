@@ -20,10 +20,13 @@ export function mcpUrlProblem(url: string, field = "--url"): string | undefined 
 
 /** Why the values of a repeated `KEY=VALUE` flag cannot be used, or undefined when they can. `KEY=` (an empty value) is fine. */
 export function mcpKeyValueProblem(args: readonly string[], flag: string): string | undefined {
-  const malformed = args.some((arg, at) => arg === flag && !/^[^=]+=/u.test(args[at + 1] ?? ""));
-  return malformed
-    ? `${flag} takes KEY=VALUE, and one ${flag} has no KEY= in front of its value`
-    : undefined;
+  const isHeader = flag === "--header"; // also written `Name: value`, as curl takes it
+  const pair = isHeader ? /^[^=:]+[=:]/u : /^[^=]+=/u;
+  const malformed = args.some((arg, at) => arg === flag && !pair.test(args[at + 1] ?? ""));
+  if (!malformed) return undefined;
+  return isHeader
+    ? 'write a header as --header "Name: value", and one --header has no name in front of its value'
+    : `${flag} takes KEY=VALUE, and one ${flag} has no KEY= in front of its value`;
 }
 
 const isText = (value: unknown): boolean =>

@@ -353,6 +353,7 @@ export function unlinkStoreFileSync(target: string): void {
 export class StoreDirectoryPin {
   private identities: ReadonlyArray<{ readonly dev: number; readonly ino: number }> | undefined;
   private readonly chain: readonly string[];
+  private readonly linked: boolean;
   private dirFd: number | undefined;
   private birth: bigint | undefined;
 
@@ -363,6 +364,7 @@ export class StoreDirectoryPin {
     const inside = top === chain[0] || chain[0]!.startsWith(`${top}${path.sep}`);
     while (inside && chain[chain.length - 1] !== top) chain.push(path.dirname(chain[chain.length - 1]!));
     this.chain = chain;
+    this.linked = isLink(chain[0]!);
     this.identities = this.read();
   }
 
@@ -422,6 +424,8 @@ export class StoreDirectoryPin {
     try { this.handle(pinned); } catch (error) { if (!cannotOpenDirectory(error)) throw error; }
     return pinned[0]!;
   }
+  /** The identity of the directory the path led to when it was pinned, when the path was a link then; undefined for any other directory. */
+  linkedIdentitySync(): StoreEntryIdentity | undefined { return this.linked ? this.identities?.[0] : undefined; }
   /** Hold the directory open from now on, when it is there and can be opened; the next use reports what is wrong otherwise. */
   holdSync(): void {
     try { this.identitySync(); } catch { /* the next use refuses it, or pins it once it exists */ }

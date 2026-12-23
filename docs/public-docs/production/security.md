@@ -903,7 +903,7 @@ Local file-tool confinement, host-user privileges and otherwise unconfined reads
 
 ## Secrets
 
-**Local MCP servers receive minimal environments.** The `McpStdioClient` supplies only `PATH`, `HOME`, temp-directory variables, `LANG`, the proxy variables, Windows system and profile variables and your `env`, not the rest of your process environment. A proxy variable whose URL carries a user name or password (an `@`) is left out unless your `env` grants it; `NO_PROXY` always passes:
+**Local MCP servers receive minimal environments.** The `McpStdioClient` supplies only `PATH`, `HOME`, temp-directory variables, `LANG`, the proxy variables, Windows system, profile and program-folder variables and your `env`, not the rest of your process environment. A proxy variable whose URL carries a user name or password (an `@`) is left out unless your `env` grants it; `NO_PROXY` always passes:
 
 <!-- include: examples/docs/production/security/mcp-env.ts#L4-L18 -->
 ```ts
@@ -1117,7 +1117,7 @@ The table maps mechanisms, not certifications, to common requirements: meeting o
 
 <details><summary>Source</summary>
 
-Poison blocking defaults off (`packages/memory/src/guards/gate.ts:245-267`); the gate returns findings under `memoryGuard` (`packages/memory/src/guards/gate.ts:324-344`), and default record-store writes merge those findings without adding quarantine (`packages/memory/src/stores/memory-store-write-gate.ts:67-133`). Quarantine requires the separate `omegaQuarantine` verdict (`packages/memory/src/memory-quarantine.ts:34-35`, `packages/memory/src/memory-quarantine.ts:79-83`); otherwise admissible records stay recallable, and quarantine excludes them unless `includeQuarantined: true` (`packages/memory/src/stores/memory.ts:12908-12926`). `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`); bundle export and verification (`packages/memory/src/memory-portability.ts:220-465`); the event log's chain check (`packages/memory/src/event-log/event-log.ts:376`); `explainMemoryRecall` (`packages/memory/src/memory-explain.ts:195`).
+Poison blocking defaults off (`packages/memory/src/guards/gate.ts:245-267`); the gate returns findings under `memoryGuard` (`packages/memory/src/guards/gate.ts:324-344`), and default record-store writes merge those findings without adding quarantine (`packages/memory/src/stores/memory-store-write-gate.ts:67-133`). Quarantine requires the separate `omegaQuarantine` verdict (`packages/memory/src/memory-quarantine.ts:34-35`, `packages/memory/src/memory-quarantine.ts:79-83`); otherwise admissible records stay recallable, and quarantine excludes them unless `includeQuarantined: true` (`packages/memory/src/stores/memory.ts:12937-12955`). `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`); bundle export and verification (`packages/memory/src/memory-portability.ts:220-465`); the event log's chain check (`packages/memory/src/event-log/event-log.ts:376`); `explainMemoryRecall` (`packages/memory/src/memory-explain.ts:195`).
 
 </details>
 

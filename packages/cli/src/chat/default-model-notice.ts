@@ -23,11 +23,11 @@ function rememberedDefaults(env: NodeJS.ProcessEnv): Record<string, unknown> {
 }
 
 /** False when `model` is already the one remembered for `key`. A home that cannot be written never stops the command. */
-function rememberDefaultModel(key: string, model: string, env: NodeJS.ProcessEnv): boolean {
+export function rememberDefaultModel(key: string, model: string, env: NodeJS.ProcessEnv): boolean {
   const known = rememberedDefaults(env);
   if (Object.hasOwn(known, key) && known[key] === model) return false;
   try {
-    writeChatConfigFileAtomically(noticeFile(env), { ...known, [key]: model });
+    writeChatConfigFileAtomically(noticeFile(env), { ...known, [key]: model }, false);
   } catch {
     // Shown again next time.
   }
@@ -50,10 +50,14 @@ export function rememberRefusedDefaultModel(
   env: NodeJS.ProcessEnv,
 ): void {
   try {
-    writeChatConfigFileAtomically(noticeFile(env), {
-      ...rememberedDefaults(env),
-      refused: { ...refusedDefaults(env), [vendor]: model },
-    });
+    writeChatConfigFileAtomically(
+      noticeFile(env),
+      {
+        ...rememberedDefaults(env),
+        refused: { ...refusedDefaults(env), [vendor]: model },
+      },
+      false,
+    );
   } catch {
     // The next start asks the provider again.
   }

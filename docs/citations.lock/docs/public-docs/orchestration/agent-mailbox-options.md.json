@@ -5,7 +5,7 @@
     "docs/public-docs/orchestration/agent-mailbox-options.md": {
       "packages/cli/src/agent-mailbox-command.ts:501-530": [{ "text": "export function agentMailboxPolicyFromArgs(args: string[]): AgentMailboxSession[\"policy\"] {", "sha": "02920cf62395" }],
       "packages/cli/src/agent-mailbox-command.ts:63-73": [{ "text": "async function agentMailboxOpen(args: string[]): Promise<number> {", "sha": "c5864a0eeb01" }],
-      "packages/cli/src/delegated-work-dispatch-command.ts:739-746": [{ "text": "function dispatchPlanWithPolicyFlags(plan: JsonObject, args: string[]): JsonObject {", "sha": "cab885de3473" }],
+      "packages/cli/src/delegated-work-dispatch-command.ts:742-749": [{ "text": "function dispatchPlanWithPolicyFlags(plan: JsonObject, args: string[]): JsonObject {", "sha": "cab885de3473" }],
       "packages/core/src/agent-communication.ts:19": [{ "text": "export type ContextLeasePermission = \"read\" | \"cite\" | \"write_back\" | \"delegate\" | \"retain\";", "sha": "42da11d2c7a5" }],
       "packages/core/src/agent-communication.ts:5-16": [{ "text": "export type AgentMessageIntent =", "sha": "bc7850df1e02" }],
       "packages/core/src/agent-communication.ts:580-587": [{ "text": "export function agentReference(input: AgentReference | AgentEndpoint): AgentReference {", "sha": "c283f8efe7d1" }],
@@ -49,10 +49,10 @@
       "packages/core/src/agent-mailbox.ts:942-956": [{ "text": "export function filterAgentMailboxSessions(", "sha": "3c1ba0a9dc2f" }],
       "packages/core/src/agent-mailbox.ts:976": [{ "text": "if (filter.includeExpired !== true && delivery.expiresAt !== undefined && isIsoAtOrBefore(delivery.expiresAt, now)) return false;", "sha": "9768d383b6c9" }],
       "packages/core/src/agent-mailbox.ts:982-1007": [{ "text": "/**", "sha": "0c5993318314" }],
-      "packages/core/src/file-store-lock.ts:21-167": [{ "text": "const FILE_STORE_LOCK_STALE_MS = 30_000;", "sha": "b6b260dcb5a4" }],
+      "packages/core/src/file-store-lock.ts:21-167": [{ "text": "const FILE_STORE_LOCK_STALE_MS = 30_000;", "sha": "ad1ba6cec568" }],
       "packages/core/src/file-store-lock.ts:32-79": [{ "text": "if (Number.isFinite(parsed) && parsed >= 100 && parsed <= 120_000) {", "sha": "dba3782329e9" }],
       "packages/core/src/verified-tree-society-adapter.ts:71-78": [{ "text": "/** Extract the agent's final answer text from a RunOutput (string content, or concatenated text parts). */", "sha": "22b68937d5fc" }],
-      "packages/memory/src/stores/memory.ts:11555-11599": [{ "text": "});", "sha": "240959e9b0ea" }]
+      "packages/memory/src/stores/memory.ts:11584-11628": [{ "text": "});", "sha": "240959e9b0ea" }]
     }
   }
 }

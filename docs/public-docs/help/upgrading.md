@@ -165,7 +165,7 @@ The background update never runs for Homebrew. A background `brew upgrade` could
 
 Turn the background npm update off with `OMEGA_NO_AUTO_UPDATE=1`, `OMEGA_AUTO_UPDATE=0`, or `"autoUpdate": false` in `~/.omega/config.json`; the notice stays. A value of `OMEGA_AUTO_UPDATE` or `"autoUpdate"` that Omega does not know, such as `disabled`, turns it off too, and `omega update --check` says so. `OMEGA_NO_UPDATE_CHECK=1` and `OMEGA_OFFLINE=1` turn off the daily check and the notice too, for every kind of install. `OMEGA_NO_UPDATE_CHECK=1` also hides the line in the open chat. A version that was made ready before you turned updates off stays ready. With `OMEGA_OFFLINE=1`, `omega update` itself also makes no request: it says that offline mode is on and exits 1. `omega update rollback` works offline for a copy installed by `install.sh`. After `omega update rollback --yes`, the background update does not reinstall the version you left, also when you went back more than once.
 
-omega 1.9.0 and older let npm replace the installed copy in place. An update from one of those versions on a nearly full disk can leave an omega that does not start, or no `omega` command. `npm i -g` can then fail with `ENOTEMPTY`. To repair it:
+omega versions before 1.10.0 let npm replace the installed copy in place. An update from one of those versions on a nearly full disk can leave an omega that does not start, or no `omega` command. `npm i -g` can then fail with `ENOTEMPTY`. To repair it:
 
 1. Free about 170 MB of disk space.
 2. Remove the folders npm left: `rm -rf "$(npm root -g)"/@future-agi/.omega-*`.
@@ -423,7 +423,7 @@ On macOS the old code's `mktemp` fails and it returns an empty string. Off macOS
 
 <details><summary>Source</summary>
 
-The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:244`, `packages/core/src/sandbox.ts:776-780`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:210-283`); the read-only restore (`packages/core/src/sandbox.ts:7437-7483`); the output cap (`packages/core/src/sandbox-output-capture.ts:167-171`).
+The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:244`, `packages/core/src/sandbox.ts:776-780`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:210-283`); the read-only restore (`packages/core/src/sandbox.ts:7445-7491`); the output cap (`packages/core/src/sandbox-output-capture.ts:167-171`).
 
 </details>
 
@@ -1392,7 +1392,8 @@ The check: `packages/core/src/tools.ts:523-545`. `createOmega` registers each to
 | `omega run` resolves a relative sandbox `root` against the spec file's folder, not the shell's | Give an absolute `root` to keep one outside the spec's folder |
 | `omega init --category` and the brief compiler's `category` option pick the template outright, and brief keywords match whole words | Pass `--category` for the template you want: a brief whose only keyword was inside another word ("locally", "report") compiles to another category |
 | `omega a2a` exits 2 before any request for a flag given with its alias, such as `--card` with `--agent-card`, `--endpoint` with `--url` or `--config-id` with `--push-config-id`, and for `--card` beside `--card-file`; one of the two values used to be dropped | Give each flag in one spelling, and either a card URL or a card file. [A2A options](../integrations/protocols/a2a-options.md#where-the-agent-is-agentcardurl-agentcard-and-endpointurl) lists every alias |
-| `omega logout <vendor>` (such as `omega logout openai`) now also removes that vendor's stored credential and exits 1 if `connect.json` is damaged, `omega auth logout` without a vendor in a terminal now lists what is stored and exits 2, `omega auth logout --all` now removes credentials across all local stores (`connect.json`, `providers.json`, `auth.json`, and gateway sessions), and stored-key messages now distinguish unverified keys and unreadable stores without printing key bytes | Use `omega logout gateway` (or bare `omega logout`) to sign out of only the gateway session, pass a vendor name on `omega auth logout <vendor>` (non-interactive bare `omega auth logout` still removes `anthropic` with a warning), repair any damaged `connect.json` before logging out a vendor, and update any scripts that matched the older stored-key text |
+| `omega logout --all` now deletes every stored vendor key and sign-in as well as the Future AGI Gateway login, and does not ask first. `omega logout <vendor>` (such as `omega logout openai`) now removes only that vendor's stored credential and leaves the gateway login in place. In 1.9.0 and older both signed out of the gateway only and kept the vendor keys in `connect.json` | To sign out of the gateway only, as before, run `omega logout` (or `omega logout gateway`). Change scripts that run `omega logout --all` for that |
+| `omega logout <vendor>` exits 1 if `connect.json` is damaged, `omega auth logout` without a vendor in a terminal now lists what is stored and exits 2, `omega auth logout --all` now removes credentials across all local stores (`connect.json`, `providers.json`, `auth.json`, and gateway sessions), and stored-key messages now distinguish unverified keys and unreadable stores without printing key bytes | Pass a vendor name on `omega auth logout <vendor>` (non-interactive bare `omega auth logout` still removes `anthropic` with a warning), repair any damaged `connect.json` before logging out a vendor, and update any scripts that matched the older stored-key text |
 
 Each refusal stops before it writes anything:
 
@@ -1408,7 +1409,7 @@ omega gateway --platform telegram --allow 111 --allow 222 --session mine
 
 <details><summary>Source</summary>
 
-The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:50-85`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:122-124` and `packages/cli/src/chat/backend-resolution.ts:389-398`. The gate's exit code: `packages/cli/src/cli-main.ts:7168-7209`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:992-1004`.
+The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:50-85`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:122-124` and `packages/cli/src/chat/backend-resolution.ts:389-398`. The gate's exit code: `packages/cli/src/cli-main.ts:7161-7202`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:992-1004`.
 
 </details>
 

@@ -487,6 +487,8 @@ export interface ComposerProps extends WithTheme {
    * Enter runs each exactly as typed — never the listed command it prefixes — and none shows "No command".
    */
   readonly unlistedCommandTokens?: readonly string[];
+  /** Does the session run this name? For the skills, plugin commands and workflows that none of the lists holds. */
+  readonly answersCommand?: (token: string) => boolean;
   /**
    * Lists a directory's entries (governed by the mention sandbox) for `@`-path completion (I4). When
    * absent, the `@`-mention dropdown is simply never shown — typed `@paths` still attach on submit.
@@ -1109,6 +1111,7 @@ export const Composer = memo(function Composer({
   commandEntries = [],
   argumentChoices,
   unlistedCommandTokens = NO_UNLISTED_COMMAND_TOKENS,
+  answersCommand,
   listPathEntries,
   skillMentionNames = [],
   columns,
@@ -1467,6 +1470,11 @@ export const Composer = memo(function Composer({
     for (const name of unlistedCommandTokens) { tokens.add(name.toLowerCase()); }
     return tokens;
   }, [commandEntries, commands, unlistedCommandTokens]);
+  // A name typed in full is never half of another one, also when only the session knows it.
+  const knownCommands = useMemo(
+    () => ({ has: (token: string) => knownCommandTokens.has(token) || answersCommand?.(token) === true }),
+    [knownCommandTokens, answersCommand]
+  );
 
   // Recent use of each command, read from the composer's own history: ties in the menu go to what the
   // user actually runs, and bare "/" lists those first. Empty history ⇒ the catalog's order.
@@ -1480,7 +1488,7 @@ export const Composer = memo(function Composer({
   const slashInputs = (draft: string, dismissed: boolean, category: string | undefined, argDismissed: boolean) => ({
     value: draft,
     commandEntries,
-    knownCommandTokens,
+    knownCommandTokens: knownCommands,
     recency,
     ...(argSources !== undefined ? { argumentChoices: argSources } : {}),
     menuDismissed: dismissed,
@@ -1489,12 +1497,12 @@ export const Composer = memo(function Composer({
   });
   const painted = useMemo(
     () => computeSlashMenus(slashInputs(value, menuDismissed, slashCategory, slashArgDismissed)),
-    [value, commandEntries, knownCommandTokens, recency, argSources, menuDismissed, slashCategory, slashArgDismissed]
+    [value, commandEntries, knownCommands, recency, argSources, menuDismissed, slashCategory, slashArgDismissed]
   );
   // The handler's copy: one recompute per keystroke at most, reused while the draft and flags are unchanged.
   const liveMenusCache = useRef<{ readonly key: readonly unknown[]; readonly menus: SlashMenus } | undefined>(undefined);
   const liveSlashMenus = (): SlashMenus => {
-    const key = [draftRef.current.value, liveMenuDismissed(), liveSlashCategory(), liveSlashArgDismissed(), commandEntries, knownCommandTokens, recency, argSources];
+    const key = [draftRef.current.value, liveMenuDismissed(), liveSlashCategory(), liveSlashArgDismissed(), commandEntries, knownCommands, recency, argSources];
     const cached = liveMenusCache.current;
     if (cached !== undefined && cached.key.length === key.length && cached.key.every((part, index) => part === key[index])) {
       return cached.menus;
@@ -1876,7 +1884,7 @@ export const Composer = memo(function Composer({
             picked,
             fromEnter: menuKey.return === true,
             navigated: liveMenuNavigated(),
-            knownTokens: knownCommandTokens,
+            knownTokens: knownCommands,
             wantsArgument: slashCommandWantsArgument(picked)
           });
           setMenuSel(0);
@@ -2566,7 +2574,7 @@ export const Composer = memo(function Composer({
         typed: value,
         picked: pickedCommand,
         navigated: liveMenuNavigated(),
-        knownTokens: knownCommandTokens,
+        knownTokens: knownCommands,
         wantsArgument: slashCommandWantsArgument(pickedCommand)
       })
     : pickedValue !== undefined && slashArg !== undefined
