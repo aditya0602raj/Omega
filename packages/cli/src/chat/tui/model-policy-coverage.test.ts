@@ -29,7 +29,7 @@ import type { ChatTuiController, TuiEventHandlers } from "./types.js";
  * the session came to use it: a flag, a saved config, `--model auto`, a second model, or provider setup. Every
  * request goes to a stub, so `sent` is the proof: `host|model` for each call that would have left the machine.
  */
-const SLASH_MODEL = "meta-llama/Llama-3.3-70B-Instruct-Turbo"; // a model Together serves
+const SLASH_MODEL = "zai-org/GLM-5.3-Flash"; // Together's default
 const TOGETHER_DEFAULT = VENDOR_PROFILES.together.defaultModel;
 const deny = (...denylist: string[]) => ({ models: { denylist } });
 const allow = (...allowlist: string[]) => ({ models: { allowlist } });
@@ -208,12 +208,12 @@ describe("provider-wide model rules", () => {
     expect(checkManagedModelPolicy(deny("together/*"), SLASH_MODEL, "together-eu").allowed).toBe(
       true,
     );
-    expect(checkManagedModelPolicy(deny("meta-llama"), SLASH_MODEL, "together").allowed).toBe(true);
+    expect(checkManagedModelPolicy(deny("zai-org"), SLASH_MODEL, "together").allowed).toBe(true);
   });
 
   it("drops only the provider's own name from an id", () => {
     expect(
-      checkManagedModelPolicy(deny("meta-llama/*"), `together/${SLASH_MODEL}`, "together").allowed,
+      checkManagedModelPolicy(deny("zai-org/*"), `together/${SLASH_MODEL}`, "together").allowed,
     ).toBe(false);
     expect(checkManagedModelPolicy(deny("gpt-5"), "together:gpt-5", "together").allowed).toBe(
       false,
@@ -306,7 +306,7 @@ describe("chat startup names the provider the session sends to", () => {
 
   it("a --model together/... route follows a rule for the bare model id", async () => {
     const args = ["--model", `together/${SLASH_MODEL}`];
-    for (const rule of ["meta-llama/*", SLASH_MODEL, "together:meta-llama/*"]) {
+    for (const rule of ["zai-org/*", SLASH_MODEL, "together:zai-org/*"]) {
       const denied = world(deny(rule));
       expect((await denied.line(args)).code, rule).toBe(2);
       expect((await denied.tui(args)).said(), rule).toContain("Blocked by managed settings");
@@ -318,7 +318,7 @@ describe("chat startup names the provider the session sends to", () => {
   }, 60_000);
 
   it("a provider nickname in --model is checked as the provider it means", async () => {
-    const chat = world(deny("together/meta-llama/*"));
+    const chat = world(deny("together/zai-org/*"));
     expect((await chat.line(["--model", `togetherai/${SLASH_MODEL}`])).code).toBe(2);
     expect(chat.sent).toEqual([]);
   }, 60_000);
@@ -514,7 +514,8 @@ describe("choosing a provider saves nothing the policy refuses", () => {
     const chat = world(allow("corp/*", "together/*"));
     const typed = await chat.line(["--backend", "corp"], ["/getstarted use together", "/exit"]);
     expect(typed.out).toContain("ready to use");
-    expect(chat.project()).toMatchObject({ backend: "together", model: TOGETHER_DEFAULT });
+    expect(chat.project()).toMatchObject({ backend: "together" });
+    expect(chat.project()).not.toHaveProperty("model"); // the default is not saved, so a newer one applies by itself
   }, 60_000);
 
   it("/getstarted use checks the model that was named, not the provider's default", async () => {
@@ -1099,7 +1100,7 @@ describe("provider-switch refusals name the managed policy", () => {
       readFileSync(path.join(wNoPolicy.env.OMEGA_HOME!, "config.json"), "utf8"),
     ) as { backend?: string; model?: string };
     expect(userCfg.backend).toBe("together");
-    expect(userCfg.model).toBe(TOGETHER_DEFAULT);
+    expect(userCfg.model).toBeUndefined(); // the default is not saved, so a newer one applies by itself
 
     // 3. With no managed policy, headless --answers preserves typed aliases/shorthands and OMEGA_ANTHROPIC_MODEL=opus prints Ready. Model: opus.
     const wAnswers = world(

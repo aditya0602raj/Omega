@@ -99,10 +99,10 @@ describe("a saved model stays with the backend it was saved for", () => {
     expect(launch(["--backend", "gpt"])).toEqual(["--backend", "gpt", "--model", "gpt-5-mini"]);
   });
 
-  it("a project file that names only another backend does not get the user's model", () => {
+  it("a project file a person wrote that names only a backend runs it with the user's model", () => {
     saveUser({ backend: "my-proxy", model: "my-model" });
     saveProject({ backend: "another" });
-    expect(launch([])).toEqual(["--backend", "another"]);
+    expect(launch([])).toEqual(["--backend", "another", "--model", "my-model"]);
     saveProject({ backend: "my-proxy" });
     expect(launch([])).toEqual(["--backend", "my-proxy", "--model", "my-model"]);
     saveProject({ model: "project-model" });

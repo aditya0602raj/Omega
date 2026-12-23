@@ -31,7 +31,7 @@ The live test checks two things with real services: `--backend gateway` answers 
 
 ## Smallest working example
 
-Store an Anthropic key, list stored vendors, run an offline turn, and check the saved default model.
+Store an Anthropic key, list stored vendors, run an offline turn, and check the next chat's model.
 
 <!-- verified-by: examples/docs/chat/ch1/login.test.ts -->
 ```bash
@@ -179,7 +179,7 @@ The settings that choose a backend and its model:
 | `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | string | the key's `project_id`, `global` | The project Vertex AI bills, and its location |
 | `OMEGA_AGENT_LOOP_MODEL` | model id | `gemini-3.5-flash` | The Vertex AI model |
 
-`--backend` and `--model` are per launch. `OMEGA_<VENDOR>_MODEL` changes one vendor's default everywhere, and `.omega/chat.config.json` changes the default for one project. A saved model only applies while you stay on the saved backend: `--backend` with another vendor uses that vendor's default model, or the model `~/.omega/config.json` saves with it.
+`--backend` and `--model` are per launch. `OMEGA_<VENDOR>_MODEL` changes one vendor's default everywhere, and `.omega/chat.config.json` changes the default for one project. A saved model only applies while you stay on the saved backend: `--backend` with another vendor uses that vendor's default model, or the model `~/.omega/config.json` saves with it. Signing in saves no model, so you get Omega's current default until you pick one. Earlier versions saved their default: once the provider ends it, the next chat uses and saves the current one; while it still works it stays, and an interactive chat offers a new default once if it costs no more.
 
 A key can come from four places, and the chat checks them in a fixed order (next section). Use the environment variable in CI, a key file for one machine, and `omega login` to store it once for every project.
 
@@ -491,7 +491,7 @@ omega setup --answers '{"backend":"ollama","model":"qwen3"}' --apply --check --y
 
 The dry run prints the proposed `.omega/chat.config.json` and its checks; `--apply` writes the file only after the required checks pass. From then on, `omega chat` in that project uses the saved backend. A `/model` switch typed at a terminal also writes it; one from a pipe or `-p` does not.
 
-First full-screen launch in an unconfigured project opens six steps: welcome, sign in, pick AI, connect tools, learn project, done. It stays closed with `--backend`, `--no-onboarding`, `--demo`, usable stored credentials or a prior dismissal. `/getstarted` or `--onboarding` reopens it. Quick setup names the model it uses: your connected choice, or the recommended one. `omega doctor` checks setup read-only.
+First full-screen launch in an unconfigured project opens six steps: welcome, sign in, pick AI, connect tools, learn project, done. Its first screen also lists sign-ins of Codex, Claude Code or a GitHub Copilot editor found on this machine; Omega reads one only when you choose its row and press Enter. While this screen is open, a sign-in finished in another window is added as a row. It stays closed with `--backend`, `--no-onboarding`, `--demo`, usable stored credentials or a prior dismissal. `/getstarted` or `--onboarding` reopens it. Quick setup names the model it uses: your connected choice, or the recommended one. `omega doctor` checks setup read-only and names a found sign-in that Omega has not used yet by its kind.
 
 <details><summary>Source</summary>
 

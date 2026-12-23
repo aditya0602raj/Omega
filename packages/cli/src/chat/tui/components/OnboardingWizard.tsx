@@ -1,6 +1,9 @@
 import { Box, Text, useInput, useStdout } from "ink";
 import { useRef, useState } from "react";
 import { useShownAt } from "../use-shown-at.js";
+import { regExpTest } from "../../../own-fields.js";
+import { foundLoginName, foundLoginRows } from "../found-login-rows.js";
+import type { ReusableLoginVendor } from "../../reusable-login.js";
 import type { TuiModelOption, TuiStatus, WithTheme } from "../types.js";
 import { ModelPickerRow } from "./ModelPicker.js";
 import { gettingStartedChecklist } from "../../getting-started-checklist.js";
@@ -11,6 +14,8 @@ import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.j
 import { terminalQuietBefore } from "../terminal-input-guard.js";
 import { TYPING_PAUSE_MS } from "../typing-pause.js";
 import { splitPickerChunk } from "../picker-input.js";
+import { terminalQuietBefore } from "../terminal-input-guard.js";
+import { TYPING_PAUSE_MS } from "../typing-pause.js";
 
 /** The guided-path onboarding steps, in order. */
 export const WIZARD_STEPS = ["welcome", "login", "model", "connectors", "index", "ready"] as const;
@@ -73,6 +78,10 @@ export interface WizardState {
    * and log in" — a decision they never made, from a keystroke that meant "send".
    */
   readonly typed?: boolean;
+  /** The last text may hold an API key, so it was not kept; the screen says so. */
+  readonly leftOut?: boolean;
+  /** Enter on a found sign-in was just refused because a message waits in the message box; the screen says why. */
+  readonly messageWaits?: boolean | undefined;
   /** Enter was just refused because of {@link WizardState.typed}; the screen says why. */
   readonly refusedEnter?: boolean;
   /**
@@ -89,7 +98,9 @@ export interface WizardState {
   readonly held?: string | undefined;
   /** Current path. `undefined` === `guided` for back-compat with the pure step tests. */
   readonly mode?: WizardMode;
-  /** Highlighted row on the choose screen: 0 = quick, 1 = guided. */
+  /** The digit that just highlighted a found sign-in. If text follows, it was the start of that text. */
+  readonly digit?: string | undefined;
+  /** Highlighted row on the choose screen: 0 = quick, 1 = guided, from 2 on a found sign-in. */
   readonly modeSel?: number;
   /** Index into WIZARD_STEPS (guided path only). */
   readonly step: number;
@@ -105,6 +116,7 @@ export type WizardEffect =
   | { readonly kind: "init" }
   | { readonly kind: "finish" }
   | { readonly kind: "quickStart" }
+  | { readonly kind: "startWithLogin"; readonly login: ReusableLoginVendor }
   | { readonly kind: "login" }
   /**
    * Printable text the user typed at the chooser, which this overlay does not own.
@@ -124,6 +136,26 @@ export interface WizardResult {
   readonly effect?: WizardEffect;
 }
 
+/** The choose screen's own rows; found sign-ins come below them. */
+const OWN_ROWS = 2;
+
+/** The highlighted row when the screen opens again or is left: never a found sign-in, which may not be there next time. */
+const ownRow = (state: WizardState): number => ((state.modeSel ?? 0) < OWN_ROWS ? state.modeSel ?? 0 : 0);
+
+/** A word of 16 or more characters. The message box shows its text, so such a word, which may be a key, does not go there. */
+const MAY_HOLD_A_KEY = /\S{16,}/u;
+
+/**
+ * Text that this screen does not own: kept for the message box, or left out when it may hold a key. The digit it may
+ * begin with was no choice, so no found sign-in stays highlighted for a later arrow and Enter.
+ */
+function heard(state: WizardState, text: string): WizardResult {
+  const next = { ...state, modeSel: ownRow(state), typed: true, refusedEnter: false, pending: undefined, digit: undefined, held: undefined };
+  return regExpTest(MAY_HOLD_A_KEY, text)
+    ? { state: { ...next, leftOut: true } }
+    : { state: { ...next, leftOut: false }, effect: { kind: "stray", text } };
+}
+
 /**
  * Pure state transition for the onboarding wizard — exported so the full machine
  * (choose path → guided steps, advance, back, model selection, /init, finish,
@@ -134,7 +166,8 @@ export interface WizardResult {
  *   decline, so a closed wizard never auto-opens on the next launch — W1-11).
  * - `s` → skip the CURRENT STEP only (advance); on the chooser/last step it exits/finishes.
  * - On the **choose** screen: `↑/↓` or `1`/`2` move the highlight; `Enter`/`→` confirms it
- *   (the first path quick-starts, or opens login when nothing is configured yet).
+ *   (the first path quick-starts, or opens login when nothing is configured yet). A found sign-in is a
+ *   row below these two, and only `Enter` on it starts with it.
  * - In the **guided** path: `← / →` move between steps (clamped); `←` on the
  *   welcome step returns to the chooser. On the model step, `↑/↓` move the
  *   selection and digits 1-9 jump the highlight. `Enter` advances; on the model step it
@@ -146,7 +179,7 @@ export interface WizardResult {
  *   out to start a sentence is handed back with it ({@link WizardState.held}).
  * - Ctrl-C leaves setup exactly like Esc; no other ctrl/meta chord is text.
  */
-export function wizardAction(ch: string, key: WizardKey, input: WizardState, modelCount: number, connectorCount = 0, providerConfigured = false): WizardResult {
+export function wizardAction(ch: string, key: WizardKey, input: WizardState, modelCount: number, connectorCount = 0, providerConfigured = false, foundLogins: readonly ReusableLoginVendor[] = []): WizardResult {
   const last = WIZARD_STEP_COUNT - 1;
   const mode: WizardMode = input.mode ?? "guided";
 
@@ -167,14 +200,20 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
   // decide something); otherwise it cancels a pending letter and does its normal job below.
   const navigating = key.upArrow === true || key.downArrow === true || key.leftArrow === true || key.rightArrow === true;
   if (navigating && (input.typed === true || input.refusedEnter === true)) {
-    return { state: { ...input, typed: false, refusedEnter: false, pending: undefined } };
+    return { state: { ...input, typed: false, leftOut: false, refusedEnter: false, pending: undefined } };
   }
-  const state: WizardState = navigating ? { ...input, pending: undefined, held: undefined } : key.return ? { ...input, held: undefined } : input;
+  const state: WizardState = { ...input, digit: undefined, messageWaits: undefined, ...(navigating ? { pending: undefined, held: undefined } : key.return ? { held: undefined } : {}) };
   const typed = state.typed === true;
+  // Backspace takes the digit back.
+  if (input.digit !== undefined && (key.backspace === true || key.delete === true)) {
+    return { state: { ...state, modeSel: ownRow(state), held: state.held?.slice(0, -1) } };
+  }
+  // What follows such a digit is text, also another digit.
+  const inText = typed || input.digit !== undefined;
   // Paste markers (Ink hands them over as `[200~`/`[201~`) and escape bytes are not the user talking.
   const spoken = sanitizeStrayPromptText(ch);
   const stray = (): WizardResult => spoken !== undefined
-    ? { state: { ...state, typed: true, refusedEnter: false, pending: undefined, held: undefined }, effect: { kind: "stray", text: (state.held ?? "") + spoken } }
+    ? heard(state, (input.held ?? "") + spoken)
     : { state };
   const held = (state.held ?? "") + ch;
   const skipCurrent = (next: WizardState): WizardResult => mode === "choose"
@@ -202,7 +241,7 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
   // `S` skips the CURRENT step (on the chooser it exits, on the last step it finishes); `L` opens the
   // login menu from anywhere. UPPERCASE ONLY, and each only ARMS: lowercase letters are text (a bare
   // `l` in "fi[l]es" used to open a browser), and a capital is the first letter of a sentence.
-  if (!typed && (ch === "S" || ch === "L")) {
+  if (!inText && (ch === "S" || ch === "L")) {
     return { state: { ...state, pending: ch === "S" ? "skip" : "login", held } };
   }
 
@@ -217,12 +256,19 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
     if (key.upArrow && modeSel > 0) {
       return { state: { ...state, modeSel: modeSel - 1 } };
     }
-    if (key.downArrow && modeSel < 1) {
+    if (key.downArrow && modeSel < OWN_ROWS - 1 + foundLogins.length) {
       return { state: { ...state, modeSel: modeSel + 1 } };
     }
-    // Both digits only highlight their row; Enter confirms. A digit also starts sentences.
-    if ((ch === "1" || ch === "2") && !typed) {
+    // Every digit only highlights its row; Enter confirms. A digit also starts sentences.
+    if (!inText && (ch === "1" || ch === "2")) {
       return { state: { ...state, modeSel: Number(ch) - 1, pending: undefined, held } };
+    }
+    if (!inText && regExpTest(/^[3-9]$/u, ch) && Number(ch) <= OWN_ROWS + foundLogins.length) {
+      return { state: { ...state, modeSel: Number(ch) - 1, digit: ch, pending: undefined, held } };
+    }
+    const login = foundLogins[modeSel - OWN_ROWS];
+    if (login !== undefined && (key.return || key.rightArrow)) {
+      return key.return ? { state, effect: { kind: "startWithLogin", login } } : { state };
     }
     if (key.return || key.rightArrow) {
       return modeSel === 0
@@ -309,6 +355,12 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
  */
 export function wizardBarrierLine(state: WizardState): string | undefined {
   const mode: WizardMode = state.mode ?? "guided";
+  if (state.leftOut === true) {
+    return "that text is not kept, because it may hold an API key · press an arrow key, then connect a model to enter a key";
+  }
+  if (state.messageWaits === true) {
+    return "your text waits in the message box, so Enter does not start with this sign-in · row 1 goes on, Esc shows your text";
+  }
   if (state.refusedEnter === true) {
     return "you were typing, so Enter did nothing — your text is kept for your message · press an arrow key to use this screen";
   }
@@ -360,6 +412,11 @@ export interface OnboardingWizardProps extends WithTheme {
   readonly onQuickStart: (pick: QuickStartPick) => void;
   /** The model and provider the session already names; quick setup keeps them when it can. */
   readonly session?: Partial<Pick<TuiStatus, "model" | "vendor" | "providerId">>;
+  /** Sign-ins of other tools found on this machine: rows below the two of the first screen. */
+  readonly foundLogins?: readonly ReusableLoginVendor[];
+  readonly onStartWithLogin?: (login: ReusableLoginVendor) => void;
+  /** Whether text waits in the message box. While it does, Enter never starts with a found sign-in: it may be the Enter of that text. */
+  readonly messageWaits?: () => boolean;
   readonly onSkip: () => void;
   /** Text typed at the chooser that this overlay does not own — handed to the composer draft. */
   readonly onStrayInput?: (text: string) => void;
@@ -418,8 +475,8 @@ export function onboardingModelStepWindow(
  * every screen; the model step reuses `ModelPickerRow` purely for display so no
  * second handler competes for keys.
  */
-export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, session, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onStrayErase, onCommand, initialState, onStateChange, openedItself = false}: OnboardingWizardProps) {
-  const [state, setRenderedState] = useState<WizardState>(initialState ?? { mode: "choose", modeSel: 0, step: 0, modelSel: 0, connectorSel: 0 });
+export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, session, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onStrayErase, onCommand, initialState, onStateChange, openedItself = false, foundLogins = [], onStartWithLogin, messageWaits }: OnboardingWizardProps) {
+  const [state, setRenderedState] = useState<WizardState>(initialState !== undefined ? { ...initialState, modeSel: ownRow(initialState) } : { mode: "choose", modeSel: 0, step: 0, modelSel: 0, connectorSel: 0 });
   // The key handler reads the LIVE state from a ref. `useInput` re-subscribes in a passive effect, so a
   // key arriving before that effect flushes (fast typing, a loaded machine) ran against the previous
   // screen's state — measured: `2` then `S` landed on the chooser and armed "close setup".
@@ -444,6 +501,16 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
   const asyncLocalDetected = quickPick === undefined
     ? options.find((o) => o.configured && o.via === "local")
     : undefined;
+  // The first row may change while it is read: a login finished in another window makes it "quick setup".
+  const firstRow = quickPick === undefined ? undefined : `${quickPick.option.vendor} ${quickPick.modelId}`;
+  const firstRowRef = useRef<{ readonly shows: string | undefined; readonly known: boolean; readonly at: number }>({ shows: undefined, known: false, at: 0 });
+  if (options.length > 0 && (!firstRowRef.current.known || firstRowRef.current.shows !== firstRow)) {
+    firstRowRef.current = { shows: firstRow, known: true, at: firstRowRef.current.known ? Date.now() : 0 };
+  }
+  const loginRowsRef = useRef<readonly ReusableLoginVendor[]>([]);
+  const loginRowsShownAtRef = useRef(new Map<ReusableLoginVendor, number>());
+  loginRowsRef.current = foundLoginRows(loginRowsRef.current, onStartWithLogin !== undefined ? foundLogins : [], options);
+  for (const login of loginRowsRef.current) if (!loginRowsShownAtRef.current.has(login)) loginRowsShownAtRef.current.set(login, Date.now());
 
   const onKey = (ch: string, key: WizardKey): void => {
     const marker = carriesPasteMarker(ch);
@@ -478,8 +545,16 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
     if (openedItself && key.return && current.typed !== true && !navigatedRef.current && terminalQuietBefore() < TYPING_PAUSE_MS) return;
     if (!early && (key.upArrow || key.downArrow || key.leftArrow || key.rightArrow)) navigatedRef.current = true;
     const result = pastePayload
-      ? { state: { ...current, typed: pastedText !== undefined || current.typed === true, refusedEnter: false, pending: undefined, ...(pastedText !== undefined ? { held: undefined } : {}) }, ...(pastedText !== undefined ? { effect: { kind: "stray" as const, text: (current.held ?? "") + pastedText } } : {}) }
-      : wizardAction(ch, key, early && pastedText !== undefined ? { ...current, typed: true } : current, options.length, connectors.length, providerConfigured);
+      ? pastedText !== undefined ? heard(current, (current.held ?? "") + pastedText) : { state: { ...current, refusedEnter: false, pending: undefined } }
+      : wizardAction(ch, key, early && pastedText !== undefined ? { ...current, typed: true } : current, options.length, connectors.length, providerConfigured, loginRowsRef.current);
+    // A found sign-in is used only by an Enter pressed after its row was on screen long enough to be read.
+    if (result.effect?.kind === "startWithLogin" && Date.now() - (loginRowsShownAtRef.current.get(result.effect.login) ?? Number.POSITIVE_INFINITY) < CONSENT_SHORTCUT_ARM_MS) return;
+    if (result.effect?.kind === "startWithLogin" && messageWaits?.() === true) {
+      setState({ ...result.state, messageWaits: true });
+      return;
+    }
+    // The first row became another one just now, so this Enter was meant for the row before it.
+    if ((result.effect?.kind === "quickStart" || (currentMode === "choose" && result.effect?.kind === "login")) && Date.now() - firstRowRef.current.at < CONSENT_SHORTCUT_ARM_MS) return;
     const typedEnter = key.return && current.typed === true && current.pending === undefined;
     const command = typedEnter && current.strayLine?.trimStart().startsWith("/") === true && onCommand !== undefined;
     const next = result.effect?.kind === "stray"
@@ -492,7 +567,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
       // Enter still never consents to setup. Keep prose boundaries, and dispatch only an
       // explicitly typed slash line through the host's normal command path.
       if (command) onCommand?.(current.strayLine!);
-      else onStrayInput?.("\n");
+      else if (current.leftOut !== true) onStrayInput?.("\n");
       return;
     }
     if (result.state.step !== current.step || result.state.mode !== current.mode) {
@@ -518,6 +593,8 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
       onFinish();
     } else if (effect.kind === "quickStart") {
       if (quickPick !== undefined) onQuickStart(quickPick);
+    } else if (effect.kind === "startWithLogin") {
+      onStartWithLogin?.(effect.login);
     } else if (effect.kind === "login") {
       onLogin?.();
     } else if (effect.kind === "skip") {
@@ -554,6 +631,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
         theme={theme}
         sel={state.modeSel ?? 0}
         pick={quickPick}
+        foundLogins={loginRowsRef.current}
         {...(asyncLocalDetected !== undefined ? { asyncLocalDetected } : {})}
         columns={cols}
         {...(barrier !== undefined ? { barrier } : {})}
@@ -632,9 +710,9 @@ const QUICK_ROW_CHROME = 26;
 /**
  * The entry screen: pick the quick (express) or guided (full tour) path. The quick option only
  * promises "use <provider> · <model>" when that pair is ready; otherwise the first option is
- * the one real action — connect a model (opens login).
+ * the one real action — connect a model (opens login). Sign-ins found on this machine stand below, one line each.
  */
-function ChooseModeScreen({ theme, sel, pick, asyncLocalDetected, columns = 80, barrier }: WithTheme & { readonly sel: number; readonly pick: QuickStartPick | undefined; readonly asyncLocalDetected?: TuiModelOption; readonly columns?: number; readonly barrier?: string }) {
+function ChooseModeScreen({ theme, sel, pick, foundLogins, asyncLocalDetected, columns = 80, barrier }: WithTheme & { readonly sel: number; readonly pick: QuickStartPick | undefined; readonly foundLogins: readonly ReusableLoginVendor[]; readonly asyncLocalDetected?: TuiModelOption; readonly columns?: number; readonly barrier?: string }) {
   // QA #19 / BUG-019 — Option 2 ("▸ 2. complete setup  — full tour: ... index your project") is 92
   // chars wide inside a 6-col padded border (98 cols total); below 98 cols (including 80x24), stack
   // the description cleanly on its own indented line so columns never wrap and collide.
@@ -667,6 +745,17 @@ function ChooseModeScreen({ theme, sel, pick, asyncLocalDetected, columns = 80, 
               : <Text color={theme.muted}>{`  — ${p.desc}`}</Text>}
           </Box>
         ))}
+        {foundLogins.length > 0 ? (
+          <Box marginTop={1} flexDirection="column">
+            <Text color={theme.muted} wrap="wrap">{"  found on this machine — used only if you pick it"}</Text>
+            {foundLogins.map((login, i) => (
+              <Box key={login}>
+                <Text color={i + OWN_ROWS === sel ? theme.accentBright : theme.dim}>{i + OWN_ROWS === sel ? "▸ " : "  "}</Text>
+                <Text bold color={i + OWN_ROWS === sel ? theme.accent : theme.text}>{`${i + OWN_ROWS + 1}. use your ${foundLoginName(login)}`}</Text>
+              </Box>
+            ))}
+          </Box>
+        ) : null}
         {asyncLocalDetected !== undefined ? (
           <Box marginTop={1}>
             <Text color={theme.dim}>{`ℹ ${asyncLocalDetected.label} (${asyncLocalDetected.defaultModel}) detected locally — pick it in option 2 or /model ${asyncLocalDetected.vendor}`}</Text>
@@ -680,8 +769,8 @@ function ChooseModeScreen({ theme, sel, pick, asyncLocalDetected, columns = 80, 
       ) : null}
       <Box marginTop={1}>
         <Text color={theme.dim}>{narrow
-          ? "↑/↓ or 1-2 select · enter choose · L log in · esc"
-          : "↑/↓ or 1-2 select · enter choose · L log in · esc close"}</Text>
+          ? `↑/↓ or 1-${OWN_ROWS + foundLogins.length} select · enter choose · L log in · esc`
+          : `↑/↓ or 1-${OWN_ROWS + foundLogins.length} select · enter choose · L log in · esc close`}</Text>
       </Box>
     </Box>
   );
