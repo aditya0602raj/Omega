@@ -2,7 +2,8 @@
 
 Zero third-party dependencies (Python 3.10+ stdlib only):
 - Respects OMEGA_TELEMETRY=0/false/off/no/disabled, DO_NOT_TRACK=1/true/yes/on,
-  CI, PYTEST_CURRENT_TEST, UNITTEST_RUNNING, and ~/.omega/telemetry.json (telemetry: false).
+  OMEGA_OFFLINE, CI, PYTEST_CURRENT_TEST, UNITTEST_RUNNING, and `telemetry: false` in ~/.omega/telemetry.json,
+  ~/.omega/config.json or .omega/chat.config.json of the current folder. A file that cannot be read counts as off.
 - Safe no-op (0 network requests, 0 disk writes) when opted out or no PostHog key is set
   (OMEGA_POSTHOG_KEY unset and none baked in by the release build).
 - Non-blocking background daemon worker thread with exit flush capped at <= 0.5s.
@@ -238,14 +239,41 @@ def normalize_posthog_host(raw: Optional[str]) -> str:
     return f"{parsed.scheme}://{parsed.netloc}{path}"
 
 
+class _Unreadable(dict[str, Any]):
+    """A settings file that is there but cannot be read: it may turn telemetry off, so it counts as off."""
+
+
 def _read_json_file(path: Path) -> Optional[dict[str, Any]]:
     try:
-        if not path.is_file():
-            return None
         parsed = json.loads(path.read_text(encoding="utf-8"))
-        return parsed if isinstance(parsed, dict) else None
+        return parsed if isinstance(parsed, dict) else _Unreadable()
     except Exception:
+        try:
+            os.lstat(path)
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        except OSError:
+            pass
+        return _Unreadable()
+
+
+def _is_off(record: Optional[dict[str, Any]], *keys: str) -> bool:
+    """A switch that is there and is not true counts as off, whatever the other files say."""
+    if record is None:
+        return False
+    chat = record.get("chat")
+    held = [record[key] for key in keys if key in record]
+    if isinstance(chat, dict) and "telemetry" in chat:
+        held.append(chat["telemetry"])
+    return isinstance(record, _Unreadable) or any(value is not True for value in held)
+
+
+def _read_project_config() -> Optional[dict[str, Any]]:
+    try:
+        folder = Path.cwd()
+    except OSError:
         return None
+    return _read_json_file(folder / ".omega" / "chat.config.json")
 
 
 def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
@@ -286,11 +314,13 @@ def read_telemetry_status(
     dir_path = resolve_config_dir(active_env, config_dir)
     primary = _read_json_file(dir_path / "telemetry.json")
     fallback = _read_json_file(dir_path / "config.json")
-    stored_flag = (
-        primary.get("telemetry")
-        if primary is not None and isinstance(primary.get("telemetry"), bool)
-        else (fallback.get("telemetry") if fallback is not None and isinstance(fallback.get("telemetry"), bool) else None)
+    off = (
+        _is_off(primary, "telemetry", "enabled")
+        or _is_off(fallback, "telemetry")
+        or _is_off(_read_project_config(), "telemetry")
     )
+    said_on = any((record or {}).get("telemetry") is True for record in (primary, fallback))
+    stored_flag = False if off else True if said_on else None
     user_enabled = stored_flag is not False
 
     resolved_key = api_key if api_key is not None else _env_or_build(active_env, OMEGA_POSTHOG_KEY_ENV, _BUILD_POSTHOG_KEY)
@@ -304,6 +334,9 @@ def read_telemetry_status(
     dnt = (active_env.get(DO_NOT_TRACK_ENV) or "").strip().lower()
     if dnt in _ENABLED_DNT_VALUES:
         return {"enabled": False, "user_enabled": user_enabled, "configured": key_ok, "source": "env:DO_NOT_TRACK", "host": resolved_host}
+
+    if _is_truthy_ci(active_env.get("OMEGA_OFFLINE")):
+        return {"enabled": False, "user_enabled": user_enabled, "configured": key_ok, "source": "env:OMEGA_OFFLINE", "host": resolved_host}
 
     if _is_truthy_ci(active_env.get("CI")):
         return {"enabled": False, "user_enabled": user_enabled, "configured": key_ok, "source": "env:CI", "host": resolved_host}
@@ -427,6 +460,8 @@ class PythonTelemetryClient:
             return candidate
         fresh = str(uuid.uuid4())
         self._install_id = fresh
+        if isinstance(primary, _Unreadable):
+            return fresh  # never replace a file that may say off
         try:
             next_data = {**(primary or {}), "installId": fresh, "updatedAt": datetime.now(timezone.utc).isoformat()}
             _write_json_atomic(tel_path, next_data)
