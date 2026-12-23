@@ -15,6 +15,7 @@ const KEY = ["sk", "ant", "api03", "FAKEfake1234FAKEfake5678"].join("-");
 const OPAQUE = ["Zm9vYmFy", "QmF6UXV4", "MTIzNDU2", "Nzg5MA"].join("");
 // Random characters with a few runs that read like words.
 const WORDY = ["Grape7Stone", "2Kv9River", "Qx4Maple"].join("");
+const TOKEN = ["ghp", "fake1234FAKEfake1234FAKEfake1234FAKE"].join("_");
 const COMMIT = "0123456789abcdef".repeat(3).slice(0, 40);
 
 describe("omega migrate keeps credentials out of what it prints and writes", () => {
@@ -192,6 +193,9 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
   it.each([
     ["https://user:pwFAKE@mcp.test/x", "https://user:${S_URL_PASSWORD}@mcp.test/x"],
     ["https://pwFAKE@mcp.test/x", "https://${S_URL_USER}@mcp.test/x"],
+    ["https://pwFAKE:@mcp.test/x", "https://${S_URL_USER}:@mcp.test/x"],
+    [`https://${TOKEN}:x@mcp.test/x`, "https://${S_URL_USER}:${S_URL_PASSWORD}@mcp.test/x"],
+    ["https://x-access-token:pwFAKE@a.test/x", "https://x-access-token:${S_URL_PASSWORD}@a.test/x"],
     ["pg://user:pw@FAKE/pwFAKE@db.test/app", "pg://user:${S_URL_PASSWORD}@db.test/app"],
     ["pg://user:pw/FAKE@pwFAKE@db.test/app", "pg://user:${S_URL_PASSWORD}@db.test/app"],
     ["pg://user:pw@F.x/pwFAKE@db.test/app", "pg://user:${S_URL_PASSWORD}@db.test/app"],
@@ -233,6 +237,9 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     ["curl", "-uname:PW", "-uname:${S_PASSWORD}"],
     ["curl", "-u name:123456", "-u name:${S_PASSWORD}"],
     ["curl", "-u PW:", "-u ${S_USER}:"],
+    ["curl", "-uPW: https://a.test", "-u${S_USER}: https://a.test"],
+    ["curl", `-u ${TOKEN}:PW`, "-u ${S_USER}:${S_PASSWORD}"],
+    ["curl", `-u${TOKEN}:PW`, "-u${S_USER}:${S_PASSWORD}"],
     ["mysql", "-u root -pPW app", "-u root -p${S_PASSWORD} app"],
     ["mysqldump", "-pPW --port 3306", "-p${S_PASSWORD} --port 3306"],
     ["node", "server.js -p PW", "server.js -p ${S_PASSWORD}"],
@@ -263,6 +270,7 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
         `true && ${command} ${expected.replaceAll("${S_", "${T_")}; date`,
       );
     expect(shown).not.toContain("pwFAKE");
+    expect(shown).not.toContain(TOKEN);
   });
 
   it.each([
