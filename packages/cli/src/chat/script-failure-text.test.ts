@@ -352,6 +352,37 @@ describe("a failed -p run on a script's stdout", () => {
     expect(stdout + stderr).not.toContain("Ab1Ab1");
   });
 
+  it("reads any long error text without a wait", () => {
+    const words = "500 { ".repeat(30_000);
+    for (const [end, shown] of [
+      ["", "500 { 500 {"],
+      ["}", "500 { 500 {"],
+      [' 400 {"error":{"message":"nope"}} \n', "500 { 500 {"],
+    ] as const) {
+      const row = {
+        name: "",
+        message: `Model provider m1 failed: ${words}${end}`,
+        detail: "",
+        fix: "",
+      };
+      const before = process.cpuUsage();
+      const { stdout } = fail(row, false);
+      const used = process.cpuUsage(before);
+      expect(stdout.startsWith(`\n  ✗ The message failed: ${shown}`)).toBe(true);
+      expect((used.user + used.system) / 1000).toBeLessThan(1_500);
+    }
+  });
+
+  it("reads a reply that ends with white space as 1.9.0 did", () => {
+    const row = {
+      name: "",
+      message: 'Model provider m1 failed: 400 {"error":{"message":"nope"}} \r\n\t\u00a0',
+      detail: "",
+      fix: "",
+    };
+    expect(fail(row, false).stdout).toContain("✗ The message failed: 400 nope\n");
+  });
+
   it.each([
     ["a refused key, with a stored sign-in", "Sign in again with `omega login openai --oauth`"],
     ["a web page as the reply", "502 with a web page in place of an answer"],

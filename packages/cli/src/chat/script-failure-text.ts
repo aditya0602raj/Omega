@@ -92,7 +92,8 @@ function detailIn190(message: string): string {
   const shown = (text: string) =>
     truncateText(safeTuiDetailText(text, Number.MAX_SAFE_INTEGER), 300);
   const flat = oneLine(message);
-  const body = /(?:^|\s)(\d{3})\s*(\{.*\})\s*$/u.exec(flat);
+  // Only a line that ends with `}` can match; asked first, a long text without one takes no time.
+  const body = flat.endsWith("}") ? /(?:^|\s)(\d{3})\s*(\{.*\})\s*$/u.exec(flat) : null;
   if (body?.[2] !== undefined) {
     try {
       const parsed = JSON.parse(body[2]) as {
