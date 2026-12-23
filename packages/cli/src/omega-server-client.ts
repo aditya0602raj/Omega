@@ -187,6 +187,8 @@ export interface SwarmHubClient {
   answers(workerId: string, lease: SwarmWorkLease, from: number, signal?: AbortSignal): Promise<readonly string[]>;
   complete(workerId: string, lease: SwarmWorkLease, result: JsonObject): Promise<void>;
   fail(workerId: string, lease: SwarmWorkLease, error: string, retryable: boolean): Promise<void>;
+  /** Give back a member this worker could not run: no run is counted, and it goes to another worker first. */
+  handBack(workerId: string, lease: SwarmWorkLease, error: string): Promise<void>;
 }
 
 /**
@@ -263,6 +265,9 @@ export function createSwarmHubClient(input: {
     },
     async fail(workerId, lease, error, retryable) {
       await post("/swarm/v1/fail", { ...held(workerId, lease), error, retryable });
+    },
+    async handBack(workerId, lease, error) {
+      await post("/swarm/v1/fail", { ...held(workerId, lease), error, notRun: true });
     }
   };
 }

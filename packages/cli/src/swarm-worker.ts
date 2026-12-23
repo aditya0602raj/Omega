@@ -3,7 +3,9 @@
 // admission, the queue and every retry; a worker that dies simply stops heartbeating, its leases expire and the
 // members are leased again by another worker.
 import {
+  modelErrorHttpStatus,
   societySteerMessage,
+  transientModelErrorClass,
   type AgentSpec,
   type JsonObject,
   type Message,
@@ -28,6 +30,10 @@ const LAST_LINE_CHARS = 200;
 /** The hub stores at most this much transcript per member; the head is kept and the cut is said. */
 const TRANSCRIPT_CHARS = 8 * 1024 * 1024;
 const ERROR_CHARS = 4_000;
+/** The first and the longest wait of a worker whose model does not answer; each try that fails doubles it. */
+const MODEL_AWAY_MS = { first: 1_000, longest: 60_000 };
+/** No key, no credit, no such model, too many calls, or a gateway that does not reach it: the member was not read. */
+const MODEL_AWAY_STATUS: ReadonlySet<number> = new Set([401, 402, 404, 429, 502, 503, 504, 529]);
 /** About the lease's length, a second apart: after that another worker has the member. */
 const HUB_TRIES = 30;
 
@@ -69,13 +75,16 @@ export interface SwarmWorkerOptions {
   readonly signal?: AbortSignal;
   /** False when `runMember` takes notes only as a member starts: the hub then refuses to steer its running members. */
   readonly steerable?: boolean;
+  /** Told once when the worker's model stops answering, and once when it answers again. */
+  readonly onModel?: (message: string) => void;
   readonly runMember: SwarmMemberRunner;
 }
 
 export interface SwarmWorkerRun {
   readonly workId: string;
   readonly taskId: string;
-  readonly status: "completed" | "failed" | "lease-lost" | "released";
+  /** `handed-back`: the worker's model did not answer, so the member waits for a worker whose model does. */
+  readonly status: "completed" | "failed" | "lease-lost" | "released" | "handed-back";
   readonly error?: string;
   readonly transcriptArtifactId?: string;
 }
@@ -123,8 +132,10 @@ export async function runSwarmWorker(options: SwarmWorkerOptions): Promise<Swarm
   const labels = options.labels ?? {};
   const worker = new AbortController();
   let stoppedReason: SwarmWorkerResult["stoppedReason"] | undefined;
+  const model = new WorkerModel(options.onModel ?? (() => undefined));
   const stop = (reason: NonNullable<typeof stoppedReason>): void => {
     stoppedReason ??= reason;
+    model.stop();
     if (reason === "stopped" || reason === "unauthorized")
       worker.abort(new Error(`The swarm worker ${reason}.`));
   };
@@ -134,10 +145,15 @@ export async function runSwarmWorker(options: SwarmWorkerOptions): Promise<Swarm
   const runs: SwarmWorkerRun[] = [];
   let claims = 0;
   let idlePolls = 0;
+  let busy = 0; // lanes that ask for a member or run one
 
   const lane = async (): Promise<void> => {
+    let trying = false; // this lane has the one member that a model that was away is tried with
     while (stoppedReason === undefined) {
+      trying ||= await model.turn();
+      if (stoppedReason !== undefined) return;
       if (options.maxRuns !== undefined && claims >= options.maxRuns) return stop("max-runs");
+      busy += 1;
       claims += 1; // reserved before the long poll, so lanes never claim past maxRuns together
       let lease: SwarmWorkLease | undefined;
       try {
@@ -151,6 +167,7 @@ export async function runSwarmWorker(options: SwarmWorkerOptions): Promise<Swarm
           worker.signal,
         );
       } catch (error) {
+        busy -= 1;
         claims -= 1;
         if (worker.signal.aborted) return;
         if (unauthorized(error)) return stop("unauthorized");
@@ -159,14 +176,24 @@ export async function runSwarmWorker(options: SwarmWorkerOptions): Promise<Swarm
         continue;
       }
       if (lease === undefined) {
+        busy -= 1;
         claims -= 1;
         idlePolls += 1;
-        if (options.watch !== true) return stop("idle");
+        if (options.watch !== true) {
+          if (busy === 0) return stop("idle");
+          if (trying) model.tried();
+          return; // the other lanes may hand a member back and take it again
+        }
         if (Date.now() - startedAtMs >= (options.idleTimeoutMs ?? Number.POSITIVE_INFINITY))
           return stop("idle-timeout");
         continue;
       }
-      runs.push(await runLease(options, lease, worker.signal, stop));
+      const run = await runLease(options, lease, worker.signal, stop, model, trying);
+      busy -= 1;
+      runs.push(run);
+      if (run.status === "handed-back") claims -= 1;
+      if (trying) model.tried();
+      trying = false;
     }
   };
 
@@ -197,6 +224,8 @@ async function runLease(
   lease: SwarmWorkLease,
   workerSignal: AbortSignal,
   stop: (reason: "unauthorized") => void,
+  model: WorkerModel,
+  trying: boolean,
 ): Promise<SwarmWorkerRun> {
   const { hub, workerId } = options;
   const base = { workId: lease.item.id, taskId: lease.item.idempotencyKey };
@@ -239,25 +268,36 @@ async function runLease(
   try {
     progress.report({ status: "running" });
     let output: SwarmMemberOutput;
+    let asked = false; // before that an error is the hub's, not the model's
     try {
       output = await abortable(
-        withAnswers(hub, workerId, lease, member.signal).then((whole) =>
-          options.runMember(
+        withAnswers(hub, workerId, lease, member.signal).then((whole) => {
+          asked = true;
+          return options.runMember(
             whole,
             member.signal,
-            (update) => progress.report({ ...update, status: "running" }),
+            (update) => {
+              if (update.tokens !== undefined) model.answered();
+              progress.report({ ...update, status: "running" });
+            },
             () => steers.take(),
-          ),
-        ),
+          );
+        }),
         member.signal,
       );
     } catch (error) {
       if (member.signal.aborted) throw member.signal.reason;
+      if (asked && modelAway(error) && model.away(base.taskId, messageOf(error), trying)) {
+        await hub.handBack(workerId, lease, messageOf(error));
+        return { ...base, status: "handed-back", error: messageOf(error) };
+      }
+      if (asked && modelErrorHttpStatus(error) !== undefined) model.answered();
       progress.report({ status: "failed", lastLine: messageOf(error) });
       await progress.close();
       await hub.fail(workerId, lease, messageOf(error), false);
       return { ...base, status: "failed", error: messageOf(error) };
     }
+    model.answered();
     progress.report({ status: "completed" });
     await progress.close();
     let transcriptArtifactId: string | undefined;
@@ -306,6 +346,99 @@ async function runLease(
     member.abort(new SwarmLeaseLost("The member settled."));
     progress.dispose(); // a heartbeat still in flight is left to settle on its own: it can no longer change this member
   }
+}
+
+/** Whether a member failed because this worker cannot use its model now: another worker, or this one later, may run it. */
+function modelAway(error: unknown): boolean {
+  const status = modelErrorHttpStatus(error);
+  if (status !== undefined) return MODEL_AWAY_STATUS.has(status);
+  const kind = transientModelErrorClass(error);
+  return kind === "connection_refused" || kind === "connection_reset" || kind === "socket_hang_up";
+}
+
+/**
+ * The worker's model, which may stop answering. While it is away the lanes take no work: after a growing wait one of them
+ * tries it with one member, and the first answer lets all of them go on.
+ */
+class WorkerModel {
+  private outage: { waitMs: number; trying: boolean } | undefined;
+  /** For each member handed back, how many answers this worker had by then. */
+  private readonly handedBack = new Map<string, number>();
+  private answers = 0;
+  private readonly stopped = new AbortController();
+  private changed = new AbortController();
+
+  constructor(private readonly say: (message: string) => void) {}
+
+  /** Waits while the model is away. True for the lane whose turn it is to try it. */
+  async turn(): Promise<boolean> {
+    while (this.outage !== undefined && !this.stopped.signal.aborted) {
+      if (this.outage.trying) {
+        await until(AbortSignal.any([this.changed.signal, this.stopped.signal]));
+        continue;
+      }
+      this.outage.trying = true;
+      await until(this.stopped.signal, this.outage.waitMs);
+      return true;
+    }
+    return false;
+  }
+
+  answered(): void {
+    this.answers += 1;
+    if (this.outage === undefined) return;
+    this.outage = undefined;
+    this.change();
+    this.say("The model answers again; this worker goes on.");
+  }
+
+  /**
+   * The model did not answer a member. False when the member may be the reason: it was handed back before, and the model
+   * answered others since. It then fails like any other.
+   */
+  away(taskId: string, error: string, trying: boolean): boolean {
+    const before = this.handedBack.get(taskId);
+    if (before !== undefined && before < this.answers) return false;
+    this.handedBack.set(taskId, this.answers);
+    if (this.outage === undefined) {
+      this.outage = { waitMs: MODEL_AWAY_MS.first, trying: false };
+      this.say(
+        `The model does not answer this worker (${error}). Its members go back to the hub, and it takes no more until the model answers. It keeps trying.`,
+      );
+    } else if (trying) {
+      this.outage.waitMs = Math.min(2 * this.outage.waitMs, MODEL_AWAY_MS.longest);
+    }
+    return true;
+  }
+
+  /** The try is over; the next one may start when the model is still away. */
+  tried(): void {
+    if (this.outage !== undefined) this.outage.trying = false;
+    this.change();
+  }
+
+  stop(): void {
+    this.stopped.abort();
+  }
+
+  private change(): void {
+    this.changed.abort();
+    this.changed = new AbortController();
+  }
+}
+
+/** Resolves when `signal` aborts, or after `ms`. */
+function until(signal: AbortSignal, ms?: number): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const done = (): void => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = ms === undefined ? undefined : setTimeout(done, ms);
+    signal.addEventListener("abort", done, { once: true });
+  });
 }
 
 /** Whether the hub gave a definite no, rather than being away, starting or busy. */

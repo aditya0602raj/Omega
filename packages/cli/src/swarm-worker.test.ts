@@ -227,6 +227,91 @@ describe("omega worker --swarm against a local hub", () => {
     ]);
   });
 
+  const refused = () =>
+    Object.assign(new TypeError("fetch failed"), {
+      cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
+    });
+
+  it("hands its members back uncounted while its model is away, and goes on by itself when it answers", async () => {
+    const local = await localHub();
+    enqueueMembers(local, 6);
+    const attempts: number[] = [];
+    const said: string[] = [];
+    let tries = 0;
+    const back = Date.now() + 2_500;
+    const result = await runSwarmWorker({
+      hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+      workerId: "worker-a",
+      slots: 3,
+      onModel: (message) => said.push(message),
+      runMember: async (lease) => {
+        tries += 1;
+        if (Date.now() < back) throw refused();
+        attempts.push(lease.item.attempts);
+        return { output: "done", transcript: "" };
+      },
+    });
+    expect(local.hub.results("alpha").map((one) => one.status)).toEqual(Array(6).fill("done"));
+    expect(attempts).toEqual(Array(6).fill(0)); // none of the member's own runs was used
+    expect(tries).toBeLessThanOrEqual(6 + 5); // three at first, then one after 1 s and one after 2 s more
+    expect(said).toEqual([
+      expect.stringContaining("The model does not answer this worker (fetch failed)"),
+      expect.stringContaining("The model answers again"),
+    ]);
+    expect(result.runs.filter((run) => run.status === "completed")).toHaveLength(6);
+  }, 20_000);
+
+  it("leaves the members of a worker without its model to another worker", async () => {
+    const local = await localHub();
+    enqueueMembers(local, 12);
+    const stop = new AbortController();
+    const worker = (
+      workerId: string,
+      runMember: () => Promise<{ output: string; transcript: string }>,
+    ) =>
+      runSwarmWorker({
+        hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+        workerId,
+        slots: 2,
+        watch: true,
+        signal: stop.signal,
+        runMember,
+      });
+    const without = worker("without", async () => {
+      throw refused();
+    });
+    const withModel = worker("with", async () => {
+      await sleep(100);
+      return { output: "done", transcript: "" };
+    });
+    await until(() => (local.hub.results("alpha").length === 12 ? true : undefined));
+    stop.abort();
+    expect(local.hub.results("alpha").map((one) => one.status)).toEqual(Array(12).fill("done"));
+    expect((await withModel).runs.filter((run) => run.status === "completed")).toHaveLength(12);
+    expect((await without).runs.length).toBeLessThanOrEqual(2 + 5);
+  }, 20_000);
+
+  it("fails a member that the model alone does not answer, and runs the others", async () => {
+    const local = await localHub();
+    enqueueMembers(local, 5);
+    const result = await runSwarmWorker({
+      hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+      workerId: "worker-a",
+      slots: 1,
+      runMember: async (lease) => {
+        if (lease.item.subtaskId === "member-1")
+          throw Object.assign(new Error("bad gateway"), { status: 502 });
+        return { output: "done", transcript: "" };
+      },
+    });
+    const settled = local.hub.results("alpha");
+    expect(settled.filter((one) => one.status === "done")).toHaveLength(4);
+    expect(settled.filter((one) => one.status === "failed")).toMatchObject([
+      { taskId: "alpha/node-1/member-1", error: "bad gateway" },
+    ]);
+    expect(result.runs.filter((run) => run.status === "handed-back")).toHaveLength(1);
+  }, 20_000);
+
   it("hands in a finished member again after a dropped connection, and fails one whose result the hub refuses", async () => {
     const local = await localHub();
     enqueueMembers(local, 2);
