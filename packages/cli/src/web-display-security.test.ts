@@ -1,5 +1,5 @@
 import { InMemoryMemoryStore } from "@omega/core";
-import { createWebChatServer, WEB_ECHO_CONNECT_HINT, WEB_ECHO_NOTICE } from "./web-command.js";
+import { createWebChatServer, WEB_BODY_LIMITS, WEB_ECHO_CONNECT_HINT, WEB_ECHO_NOTICE } from "./web-command.js";
 import { chmodSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -30,7 +30,7 @@ function servedPage(model = "echo"): string {
   const code = ts.transpileModule(functions.map((node) => node.getText(parsed)).join("\n"), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
   }).outputText;
-  const context = createContext({ model, regExpReplace, WEB_ECHO_CONNECT_HINT, WEB_ECHO_NOTICE });
+  const context = createContext({ model, regExpReplace, WEB_BODY_LIMITS, WEB_ECHO_CONNECT_HINT, WEB_ECHO_NOTICE });
   return runInContext(code + '\nrenderWebChatPage(model, "test-nonce");', context) as string;
 }
 
@@ -179,6 +179,55 @@ describe("WDS", () => {
     expect(said).not.toMatch(/TypeError|Failed to fetch|error:/);
     await page.run("renderTraces()");
     expect(page.element("trace").textContent).toContain("Omega web isn't running any more");
+  });
+
+  it.each([
+    ["a large picture", "what is on it?", "data:image/png;base64," + "A".repeat(400_000), /The picture is too large: a message can hold 200,000 characters with its picture, .* about 140 kB\. .* Your text is still in the box below\./],
+    ["a long text", "a".repeat(210_000), null, /The text is too long: a message can hold 200,000 characters\. .* Your text is still in the box below\./],
+    ["a long text with a picture", "a".repeat(210_000), "data:image/png;base64,AA", /The text is too long/]
+  ])("does not send %s: it names the limit and gives back the text, not the picture", async (_name, message, image, said) => {
+    const page = browser({});
+    await page.run(`var asked = 0; fetch = async () => { asked += 1; throw new TypeError("Failed to fetch"); }; pendingImage = ${JSON.stringify(image)};`);
+    page.element("m").value = message;
+    await page.element("f").fire("submit");
+    const shown = descendants(page.element("log")).filter((node) => node.className === "bubble").at(-1)!.textContent;
+    expect(shown).toMatch(said);
+    expect(shown).not.toContain("isn't running");
+    expect(page.element("m").value).toBe(message);
+    expect(page.element("send").disabled).toBe(false);
+    await page.run('if (asked !== 0) throw new Error("it was sent"); if (pendingImage !== null) throw new Error("the picture is still attached");');
+  });
+
+  it("sends what is just within the limit, and the server takes it", async () => {
+    const server = await createWebChatServer({ backend: "echo" });
+    try {
+      const page = browser({});
+      await page.run('var sent; fetch = async (_path, init) => { sent = init.body; throw new Error("seen"); };');
+      const room = WEB_BODY_LIMITS.chat - 1_000 - JSON.stringify({ message: "", sessionId: "web-" + "0".repeat(32), image: null }).length;
+      const sentWith = async (length: number): Promise<string | undefined> => {
+        page.element("m").value = "é".repeat(length);
+        await page.run("sent = undefined;");
+        await page.element("f").fire("submit");
+        await page.run("input.dataset.sent = sent === undefined ? '' : sent;");
+        return page.element("m").dataset.sent || undefined;
+      };
+      expect(await sentWith(room + 1)).toBeUndefined();
+      const body = await sentWith(room);
+      expect(body).toHaveLength(WEB_BODY_LIMITS.chat - 1_000);
+      const answer = await fetch(`${server.url}/api/chat`, { method: "POST", headers: { cookie: server.cookie, "content-type": "application/json" }, body: body! });
+      expect(answer.status).toBe(200);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("gives the text back when the server refuses the page, as after a restart", async () => {
+    const page = browser({});
+    await page.run('fetch = async () => ({ ok: false, status: 401, json: async () => ({ error: "unauthorized", reason: "open the address omega web printed" }) });');
+    page.element("m").value = "a question for the new server";
+    await page.element("f").fire("submit");
+    expect(page.element("log").textContent).toContain("error: open the address omega web printed");
+    expect(page.element("m").value).toBe("a question for the new server");
   });
 
   it("keeps the part of an answer that came before the connection was lost", async () => {

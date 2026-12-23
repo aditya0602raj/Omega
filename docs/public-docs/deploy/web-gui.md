@@ -202,7 +202,7 @@ The agent: `packages/cli/src/web-command.ts:138-150`; browser tools only with a 
 | `GET /api/memory` | `200 { memory, total }`: what the agent remembers, newest first. Each item has `id`, `scope`, `content` (cut to 280 characters), `tags`, `createdAt` and `provenance` (`null`, or `{ source, writerAgentId?, gateStatus? }`). A store failure gets `500 { error }` |
 | `/api/learning`, `/api/overview`, `/api/organs`, `/api/capabilities`, `/api/ship`, `/api/surface-parity`; `POST /api/eval` | The page's other views; `/api/eval` runs eval cases |
 
-`image` is a `data:` URL or an `http(s)` URL, sent to the model with the message.
+`image` is a `data:` URL or an `http(s)` URL, sent to the model with the message. The JSON body can have 200,000 characters, so a picture in a `data:` URL can be about 140 kB; the server closes the connection of a longer request without an answer.
 
 ### Eval
 
