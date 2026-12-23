@@ -11733,11 +11733,13 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(provider.lastUserInput).toContain("fix the failing test");
     expect(prompted.text()).toContain("cont-newest");
 
-    // An ambiguous title lists the candidates and exits WITHOUT starting a session.
+    // An ambiguous title lists the candidates on stderr. `--continue=` was ignored up to 1.9, so the chat still starts, as a new session.
     await seed("cont-titled-2", ["/title parser fix v2"]);
     const ambiguous = capture();
+    const ambiguousErr = capture();
     const ambiguousCode = await chatCommand(["--model", "fixture-capture", "--continue=parser"], {
       stdout: ambiguous.stdout,
+      stderr: ambiguousErr.stdout,
       isTty: false,
       provider,
       workspace,
@@ -11745,11 +11747,13 @@ describe("chatCommand (X7 /init + command palette)", () => {
       sessionStore: store,
       stdin: scriptedLines(["/exit"])
     });
-    expect(ambiguousCode).toBe(1);
-    expect(ambiguous.text()).toContain('--continue="parser" matches 2 sessions:');
-    expect(ambiguous.text()).toContain("cont-titled");
-    expect(ambiguous.text()).toContain("cont-titled-2");
-    expect(ambiguous.text()).toContain("pick one: omega chat --session <id>");
+    expect(ambiguousCode).toBe(0);
+    expect(ambiguous.text()).not.toContain("session cont-");
+    expect(ambiguousErr.text()).toContain("omega chat: --continue=<title> was left out, so this is a new session:");
+    expect(ambiguousErr.text()).toContain('--continue="parser" matches 2 sessions:');
+    expect(ambiguousErr.text()).toContain("cont-titled");
+    expect(ambiguousErr.text()).toContain("cont-titled-2");
+    expect(ambiguousErr.text()).toContain("pick one: omega chat --session <id>");
     provider.lastUserInput = "";
     const wordAmbiguous = await word(["--continue", "parser"]);
     expect(wordAmbiguous.code).toBe(1);
