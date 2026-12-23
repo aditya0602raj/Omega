@@ -167,6 +167,32 @@ describe("WDS", () => {
     expect(page.inert(page.element("log")) && page.inert(page.element("evalv")), "WDS-ERROR-INERT").toBe(true);
   });
 
+  it("says that the server no longer runs, and keeps the text and the image for the next page", async () => {
+    const page = browser({});
+    await page.run('fetch = async () => { input.value = "typed meanwhile"; throw new TypeError("Failed to fetch"); }; pendingImage = "data:image/png;base64,AA";');
+    page.element("m").value = "my long question";
+    await page.element("f").fire("submit");
+    expect(page.element("m").value).toBe("my long question typed meanwhile");
+    await page.run('if (pendingImage !== "data:image/png;base64,AA") throw new Error("the image is gone");');
+    const said = page.element("log").textContent;
+    expect(said).toContain("Omega web isn't running any more, or it can't be reached. Start omega web again and open the address it prints. Your text is still in the box below");
+    expect(said).not.toMatch(/TypeError|Failed to fetch|error:/);
+    await page.run("renderTraces()");
+    expect(page.element("trace").textContent).toContain("Omega web isn't running any more");
+  });
+
+  it("keeps the part of an answer that came before the connection was lost", async () => {
+    const page = browser({});
+    await page.run(`let reads = 0; fetch = async () => ({ ok: true, body: { getReader: () => ({ read: async () => {
+      if (reads++ > 0) throw new TypeError("network error");
+      return { done: false, value: bytes };
+    } }) } }); var bytes = new Uint8Array(${JSON.stringify([...Buffer.from('data: {"delta":"The first half"}\n\n')])});`);
+    page.element("m").value = "a question the server has taken";
+    await page.element("f").fire("submit");
+    expect(page.element("log").textContent).toContain("The first half\n\nerror: the connection to omega web was lost before the answer was complete");
+    expect(page.element("m").value).toBe("");
+  });
+
   it("WDS-005", () => {
     const violations = (script: string): number => {
       const parsed = ts.createSourceFile("served.js", script, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);

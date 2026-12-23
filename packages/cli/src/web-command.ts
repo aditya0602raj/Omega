@@ -1335,13 +1335,13 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
       try { if (window.history && window.history.replaceState) window.history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) {}
     }
   })();
+  const UNREACHABLE = "Omega web isn't running any more, or it can't be reached. Start omega web again and open the address it prints.";
   function apiFetch(path, init) {
     const opts = Object.assign({}, init || {});
     const hdrs = Object.assign({}, opts.headers || {});
     if (sessionToken) hdrs[SESSION_HEADER] = sessionToken;
-    opts.headers = hdrs;
-    opts.credentials = "omit";
-    return fetch(path, opts);
+    opts.headers = hdrs; opts.credentials = "omit";
+    return fetch(path, opts).catch((err) => { throw err instanceof TypeError ? UNREACHABLE : err; });
   }
   const log = document.getElementById("log");
   const form = document.getElementById("f");
@@ -1461,6 +1461,7 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
     if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
     try { new Notification(title, { body: String(body).slice(0, 160), tag: "omega-turn" }); } catch (e) {}
   }
+  function giveBack(message, image) { input.value = input.value ? message + " " + input.value : message; if (image && !pendingImage) { pendingImage = image; attach.textContent = "📎✓"; } }
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const message = input.value.trim();
@@ -1479,7 +1480,7 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
       } else {
         const reader = resp.body.getReader(); const dec = new TextDecoder(); let buf = ""; let acc = "";
         for (;;) {
-          const { value, done } = await reader.read(); if (done) break;
+          const { value, done } = await reader.read().catch(() => { throw "the connection to omega web was lost before the answer was complete"; }); if (done) break;
           buf += dec.decode(value, { stream: true });
           let nl;
           while ((nl = buf.indexOf("\\n\\n")) >= 0) {
@@ -1501,7 +1502,7 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
           }
         }
       }
-    } catch (err) { bubble.textContent = webDisplayText("error: " + err); }
+    } catch (err) { if (err === UNREACHABLE) giveBack(message, image); bubble.textContent = webDisplayText((bubble.textContent ? bubble.textContent + "\\n\\n" : "") + (err === UNREACHABLE ? err + " Your text is still in the box below, so you can copy it to the new page." : "error: " + err)); }
     finally { send.disabled = false; input.focus(); }
   });
 
