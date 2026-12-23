@@ -8,8 +8,6 @@
  * the box for its own Enter ({@link cutAfterFormCommand}), and the text goes below it in the same way.
  */
 
-import { redactSecretsInText } from "@omega/core";
-import { hasSecretShape } from "../../environment-variable-name.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 import { afterWaitingKeys, createReadingClock } from "./reading-clock.js";
 import { resolveTuiSlash, type TuiSlashAction } from "./slash.js";
@@ -181,16 +179,29 @@ function isRandomWord(word: string): boolean {
   return runs.some((run) => isRandom(run, KEY_START.test(word) ? 12 : 16));
 }
 
+/** The words that begin as a key does. That is all the first screen can see: it starts without @omega/core. */
+const maskKeyStarts = (text: string): string =>
+  text.replace(/\S{20,}/gu, (word) => (KEY_START.test(word) ? "" : word));
+let maskSecrets = maskKeyStarts;
+
+/** The App brings the rules of @omega/core for a secret in a text. All boxes use them from then on. */
+export function maskSecretsWith(mask: (text: string) => string): void {
+  maskSecrets = mask;
+}
+
+/** Are the rules of {@link maskSecretsWith} there? */
+export const seesAllKeys = (): boolean => maskSecrets !== maskKeyStarts;
+
 /** No rule for a secret goes on over this, so every word is looked at alone, and all of them in one pass. */
 const BETWEEN_WORDS = "\n;\n";
 
-/** Which of these words is a secret by itself ({@link hasSecretShape})? */
+/** Which of these words is a secret by itself? */
 function secretWords(words: readonly string[]): readonly boolean[] {
   const text = words.join(BETWEEN_WORDS);
-  const masked = redactSecretsInText(text);
+  const masked = maskSecrets(text);
   if (masked === text) return words.map(() => false);
   const shown = masked.split(BETWEEN_WORDS);
-  if (shown.length !== words.length) return words.map(hasSecretShape);
+  if (shown.length !== words.length) return words.map((word) => maskSecrets(word) !== word);
   return words.map((word, at) => word !== shown[at]);
 }
 
@@ -214,7 +225,7 @@ export function keysIn(text: string): readonly Part[] {
   const secret = secretWords(found);
   const keys = words.filter((_, at) => secret[at] === true || isRandomWord(found[at] ?? ""));
   if (keys.length > 0) return keys;
-  const masked = redactSecretsInText(text);
+  const masked = maskSecrets(text);
   if (masked === text) return keys;
   let from = 0;
   while (from < text.length && text[from] === masked[from]) from += 1;

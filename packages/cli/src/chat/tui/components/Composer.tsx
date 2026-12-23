@@ -24,7 +24,7 @@ import { useLiveState } from "../live-state.js";
 import { splitPickerChunk, type ControlChunkStep, type PickerChunkStep } from "../picker-input.js";
 import { FRAME_DRAWN_MS } from "../use-shown-at.js";
 import { completeSlash } from "../complete.js";
-import { afterQuietInput, asksForKeyAtOnce, asksForSecret, asksOnlyForSecret, createFormInputHold, cutAfterFormCommand, ERASED, FORM_TEXT_DROPPED, formOpening, type InputHold, SECRET_COMMAND_WAITS } from "../form-command.js";
+import { afterQuietInput, asksForKeyAtOnce, asksForSecret, asksOnlyForSecret, createFormInputHold, cutAfterFormCommand, ERASED, FORM_TEXT_DROPPED, formOpening, type InputHold, SECRET_COMMAND_WAITS, seesAllKeys } from "../form-command.js";
 import {
   describeSlashArgEnter,
   describeSlashMenuEnter,
@@ -2315,10 +2315,10 @@ export const Composer = memo(function Composer({
   };
   const typedIn = (events: readonly TerminalInputEvent[], input: string): string =>
     events.map((event) => event.kind === "text" || event.kind === "paste" ? event.text : event.kind === "raw" ? input.replace(/\r\n?/gu, "\n") : "\n").join("");
-  /** Put the text into the box. `now`: a key that is not text comes next. */
+  /** Put the text into the box, on the first screen when the App has come up. `now`: a key that is not text comes next. */
   const putAfterCut = (now: boolean): void => {
     if (!textAfterCut.active()) { return; }
-    if (!now && (textAfterCut.readsKey() || (decoder.current.isPasting() && Date.now() - cut.at < PASTE_FLUSH_MS))) { waitAfterCut(); return; }
+    if (!now && (!seesAllKeys() || textAfterCut.readsKey() || (decoder.current.isPasting() && Date.now() - cut.at < PASTE_FLUSH_MS))) { waitAfterCut(); return; }
     stopCutWait.current();
     if (decoder.current.isPasting()) {
       textAfterCut.add(undefined, typedIn(decoder.current.flush(), ""));
