@@ -1,9 +1,13 @@
 import { Box, Text, useInput, useStdout } from "ink";
 import { useRef, useState } from "react";
+import { useShownAt } from "../use-shown-at.js";
 import type { TuiModelOption, WithTheme } from "../types.js";
 import { ModelPickerRow } from "./ModelPicker.js";
 import { recommendedModelVendor } from "../../onboarding-model-picker.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
+import { terminalQuietBefore } from "../terminal-input-guard.js";
+import { TYPING_PAUSE_MS } from "../typing-pause.js";
 
 /** The guided-path onboarding steps, in order. */
 export const WIZARD_STEPS = ["welcome", "login", "model", "connectors", "index", "ready"] as const;
@@ -351,6 +355,8 @@ export interface OnboardingWizardProps extends WithTheme {
   readonly onStrayInput?: (text: string) => void;
   readonly onCommand?: (line: string) => void;
   readonly initialState?: WizardState;
+  /** The guide opened with the chat: a key in its first {@link CONSENT_SHORTCUT_ARM_MS} was pressed before it was on screen. */
+  readonly openedItself?: boolean;
   readonly onStateChange?: (state: WizardState) => void;
   /** Open the login / add-a-provider menu (Phase ONBOARD) — the key "do all setup" action. */
   readonly onLogin?: () => void;
@@ -400,13 +406,15 @@ export function onboardingModelStepWindow(
  * every screen; the model step reuses `ModelPickerRow` purely for display so no
  * second handler competes for keys.
  */
-export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onCommand, initialState, onStateChange}: OnboardingWizardProps) {
+export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onCommand, initialState, onStateChange, openedItself = false }: OnboardingWizardProps) {
   const [state, setRenderedState] = useState<WizardState>(initialState ?? { mode: "choose", modeSel: 0, step: 0, modelSel: 0, connectorSel: 0 });
   // The key handler reads the LIVE state from a ref. `useInput` re-subscribes in a passive effect, so a
   // key arriving before that effect flushes (fast typing, a loaded machine) ran against the previous
   // screen's state — measured: `2` then `S` landed on the chooser and armed "close setup".
   const stateRef = useRef(state);
   const pastingRef = useRef(false);
+  const appearedAtRef = useShownAt();
+  const navigatedRef = useRef(false);
   const setState = (next: WizardState): void => {
     stateRef.current = next;
     setRenderedState(next);
@@ -447,9 +455,15 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
       ? chooseConfiguredOption !== undefined
       : options.some((o) => o.configured && o.vendor !== "echo");
     const pastedText = sanitizeStrayPromptText(ch);
+    // A key read this soon was pressed before the guide was on screen: Enter and → decide nothing, the rest is text.
+    const early = openedItself && Date.now() - appearedAtRef.current < CONSENT_SHORTCUT_ARM_MS;
+    if (early && (key.return || key.rightArrow) && current.typed !== true) return;
+    // The Enter of a sentence that began on the screen before this one decides nothing either.
+    if (openedItself && key.return && current.typed !== true && !navigatedRef.current && terminalQuietBefore() < TYPING_PAUSE_MS) return;
+    if (!early && (key.upArrow || key.downArrow || key.leftArrow || key.rightArrow)) navigatedRef.current = true;
     const result = pastePayload
       ? { state: { ...current, typed: pastedText !== undefined || current.typed === true, refusedEnter: false, pending: undefined }, ...(pastedText !== undefined ? { effect: { kind: "stray" as const, text: pastedText } } : {}) }
-      : wizardAction(ch, key, current, options.length, connectors.length, providerConfigured);
+      : wizardAction(ch, key, early && pastedText !== undefined ? { ...current, typed: true } : current, options.length, connectors.length, providerConfigured);
     const typedEnter = key.return && current.typed === true && current.pending === undefined;
     const command = typedEnter && current.strayLine?.trimStart().startsWith("/") === true && onCommand !== undefined;
     const next = result.effect?.kind === "stray"

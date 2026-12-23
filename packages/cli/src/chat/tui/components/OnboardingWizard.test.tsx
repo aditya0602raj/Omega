@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { OnboardingWizard, onboardingModelStepWindow, wizardAction, wizardBarrierLine, WIZARD_STEPS, WIZARD_STEP_COUNT, type WizardConnectorOption } from "./OnboardingWizard.js";
 import { defaultTuiTheme } from "../theme.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import type { TuiModelOption } from "../types.js";
 
 const options: readonly TuiModelOption[] = [
@@ -641,5 +642,27 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     expect(titleLine).toBeDefined();
     expect(titleLine).not.toContain("jump straight into chat");
     expect(lines.some((line) => line.includes("use Anthropic and jump straight into chat"))).toBe(true);
+  });
+
+  it("opened with the chat, it lets an Enter pressed before it was on screen go and keeps early text", async () => {
+    const onQuickStart = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin, lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} onQuickStart={onQuickStart} onStrayInput={onStrayInput} openedItself />);
+    stdin.write("\r");
+    stdin.write("2");
+    await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("2"));
+    expect(stripAnsi(lastFrame() ?? "")).toContain("how do you want to start?");
+    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 50));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(stripAnsi(lastFrame() ?? "")).toContain("you were typing, so Enter did nothing"));
+    expect(onQuickStart).not.toHaveBeenCalled();
+  });
+
+  it("opened with the chat, it takes an Enter once it has been on screen for a moment", async () => {
+    const onQuickStart = vi.fn();
+    const { stdin } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} onQuickStart={onQuickStart} openedItself />);
+    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 50));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onQuickStart).toHaveBeenCalledTimes(1));
   });
 });
