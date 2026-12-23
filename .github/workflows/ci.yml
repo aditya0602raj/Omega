@@ -1145,7 +1145,8 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y python3.12-venv
-          bash scripts/python-fixtures/setup-venvs.sh "$RUNNER_TEMP/python-fixtures"
+          bash scripts/python-fixtures/setup-venvs.sh "$RUNNER_TEMP/python-fixtures" \
+            google-adk openai-agents autogen strands langgraph-python langgraph-python-postgres
 
       - name: Run the Python bridge tests
         env:

@@ -12,21 +12,6 @@
     "fixtures/strands/project/quickstart/test_model.py",
     "test_langgraph_child_breakpoints.py",
     "test_langgraph_context_passthrough.py",
-    "test_persistence_backend_adapter.py",
-    "test_persistence_backend_admin_search_path.py",
-    "test_persistence_backend_admission.py",
-    "test_persistence_backend_copy.py",
-    "test_persistence_backend_erase.py",
-    "test_persistence_backend_fork.py",
-    "test_persistence_backend_host_handoff.py",
-    "test_persistence_backend_isolation.py",
-    "test_persistence_backend_isolation_bar.py",
-    "test_persistence_backend_lock_release.py",
-    "test_persistence_backend_platform_cli.py",
-    "test_persistence_backend_postgres.py",
-    "test_persistence_backend_store_reads.py",
-    "test_persistence_backend_thread_scope.py",
-    "test_persistence_backend_vector.py",
     "test_provision_lock_install.py"
   ]
 }

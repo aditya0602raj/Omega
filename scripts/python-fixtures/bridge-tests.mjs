@@ -34,11 +34,16 @@ export function bridgeTestFiles() {
 
 export const knownFailures = () => JSON.parse(readFileSync(KNOWN, "utf8")).files;
 
-/** The venv a file runs in: its fixture's own one, else LangGraph's, which the bridge's own tests bind. */
+/**
+ * The venv a file runs in: its fixture's own one, else LangGraph's, which the bridge's own tests bind. The persistence tests
+ * need Postgres beside it.
+ */
 const venvOf = (file) =>
-  ["google-adk", "strands", "openai-agents", "autogen"].find((name) =>
-    file.startsWith(`fixtures/${name}/`),
-  ) ?? "langgraph-python";
+  file.startsWith("test_persistence_backend_")
+    ? "langgraph-python-postgres"
+    : (["google-adk", "strands", "openai-agents", "autogen"].find((name) =>
+        file.startsWith(`fixtures/${name}/`),
+      ) ?? "langgraph-python");
 
 /** The arguments a file asks for, bound to the built bridge: argparse names the required ones when it is started without them. */
 function boundArgs(usage, source, out) {
