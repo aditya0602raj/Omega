@@ -1104,7 +1104,35 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
   const tenantOf = (ownerId: string) => ({ scope: "user" as const, ownerId });
   /** A small PNG; `mark` makes another file. */
   const image = (mark = 0) =>
-    new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, ...Buffer.from("IHDR"), 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, mark]);
+    new Uint8Array([
+      0x89,
+      0x50,
+      0x4e,
+      0x47,
+      0x0d,
+      0x0a,
+      0x1a,
+      0x0a,
+      0,
+      0,
+      0,
+      13,
+      ...Buffer.from("IHDR"),
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      8,
+      6,
+      0,
+      0,
+      0,
+      mark,
+    ]);
   const open = async (root: string): Promise<Vault> =>
     new (await import("./multimodal/vault.js")).FileSystemMediaVault(root);
   const folderOf = (root: string, meta: Meta) =>
@@ -1148,7 +1176,11 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
     readonly erases?: true;
     readonly run: (c: Copies, vault: Vault) => Promise<unknown>;
   }> = [
-    { what: "eraseArtifact", erases: true, run: (c, v) => v.eraseArtifact(c.meta.artifactRef, c.tenant) },
+    {
+      what: "eraseArtifact",
+      erases: true,
+      run: (c, v) => v.eraseArtifact(c.meta.artifactRef, c.tenant),
+    },
     {
       what: "eraseForRecords",
       erases: true,
@@ -1162,7 +1194,10 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
     { what: "detachRecords", run: (c, v) => v.detachRecords(c.meta.artifactRef, c.tenant, ["r1"]) },
     { what: "attachRecords", run: (c, v) => v.attachRecords(c.meta.artifactRef, c.tenant, ["r3"]) },
     { what: "put, a new file", run: (c, v) => v.put({ tenant: c.tenant, bytes: image(1) }) },
-    { what: "put, the same file", run: (c, v) => v.put({ tenant: c.tenant, bytes: image(), recordIds: ["r3"] }) },
+    {
+      what: "put, the same file",
+      run: (c, v) => v.put({ tenant: c.tenant, bytes: image(), recordIds: ["r3"] }),
+    },
   ];
   const outcome = (run: Promise<unknown>) =>
     run.then(
@@ -1175,29 +1210,32 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
       for (const off of [false, true])
         it(`directories exchanged around any one call (${which}, ${back ? "put back" : "left exchanged"}${off ? ", without /proc/self/fd" : ""}): Bo's files keep their bytes, and no erase that missed is reported as done`, async () => {
           seam.procOff = off;
-          for (const used of [true, false]) for (const { what, erases, run } of calls) {
-            let turn = 0;
-            for (let hit = true; hit; turn += 1) {
-              const c = await twoCopies(which);
-              const before = files(c.bos);
-              const vault = used ? c.vault : await open(ana);
-              const about = `${what}, call ${turn}${used ? "" : " of a vault not used before"}`;
-              let seen = 0;
-              seam.hits = 0;
-              seam.around = { a: c.a, b: c.b, back, match: () => seen++ === turn };
-              const done = await outcome(run(c, vault));
-              hit = seam.hits === 1;
-              seam.around = undefined;
-              c.settle();
-              if (done !== "done" && !(off && done === "ENOENT")) expect(done, about).toBe("MEM_STORE_FILE_REFUSED");
-              if (done === "done" && erases) expect(files(c.anas), about).toEqual({});
-              const after = files(c.bos);
-              if (!off || done === "done") expect(after, about).toEqual(before);
-              // By path, a refused call can have left an empty file there or have removed one, but it wrote no byte.
-              for (const [name, text] of Object.entries(after)) expect(["", before[name]], `${about}, ${name}`).toContain(text);
+          for (const used of [true, false])
+            for (const { what, erases, run } of calls) {
+              let turn = 0;
+              for (let hit = true; hit; turn += 1) {
+                const c = await twoCopies(which);
+                const before = files(c.bos);
+                const vault = used ? c.vault : await open(ana);
+                const about = `${what}, call ${turn}${used ? "" : " of a vault not used before"}`;
+                let seen = 0;
+                seam.hits = 0;
+                seam.around = { a: c.a, b: c.b, back, match: () => seen++ === turn };
+                const done = await outcome(run(c, vault));
+                hit = seam.hits === 1;
+                seam.around = undefined;
+                c.settle();
+                if (done !== "done" && !(off && done === "ENOENT"))
+                  expect(done, about).toBe("MEM_STORE_FILE_REFUSED");
+                if (done === "done" && erases) expect(files(c.anas), about).toEqual({});
+                const after = files(c.bos);
+                if (!off || done === "done") expect(after, about).toEqual(before);
+                // By path, a refused call can have left an empty file there or have removed one, but it wrote no byte.
+                for (const [name, text] of Object.entries(after))
+                  expect(["", before[name]], `${about}, ${name}`).toContain(text);
+              }
+              expect(turn, what).toBeGreaterThan(3); // the exchange reached the calls inside
             }
-            expect(turn, what).toBeGreaterThan(3); // the exchange reached the calls inside
-          }
         }, 60_000);
 
   for (const which of ["roots", "tenant folders"] as const)
@@ -1235,7 +1273,11 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
       seam.exchange = undefined;
       c.settle();
       expect(files(c.bos)).toEqual(before);
-      expect((await c.vault.head(c.meta.artifactRef, c.tenant))?.recordIds).toEqual(["r1", "r2", "r3"]);
+      expect((await c.vault.head(c.meta.artifactRef, c.tenant))?.recordIds).toEqual([
+        "r1",
+        "r2",
+        "r3",
+      ]);
     });
 
   for (const back of [true, false])
@@ -1248,17 +1290,26 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
         for (let hit = true; hit; turn += 1) {
           rmSync(ana, { recursive: true });
           const vault = await open(ana);
-          const bos = folderOf(ana, await vault.put({ tenant: others, bytes: image(), recordIds: ["bo"] }));
+          const bos = folderOf(
+            ana,
+            await vault.put({ tenant: others, bytes: image(), recordIds: ["bo"] }),
+          );
           const before = files(bos);
           const about = `call ${turn} after the folder was made`;
           let seen = 0;
           seam.hits = 0;
-          seam.around = { a: elsewhere, b: bos, back, match: () => existsSync(elsewhere) && seen++ === turn };
+          seam.around = {
+            a: elsewhere,
+            b: bos,
+            back,
+            match: () => existsSync(elsewhere) && seen++ === turn,
+          };
           const done = await outcome(vault.put({ tenant, bytes: image(1), recordIds: ["ana"] }));
           hit = seam.hits === 1;
           seam.around = undefined;
           if (!off && turn === 0) expect(done, about).toBe("MEM_STORE_FILE_REFUSED");
-          if (done !== "done" && !(off && done === "ENOENT")) expect(done, about).toBe("MEM_STORE_FILE_REFUSED");
+          if (done !== "done" && !(off && done === "ENOENT"))
+            expect(done, about).toBe("MEM_STORE_FILE_REFUSED");
           if (hit && !back) {
             // Still exchanged: Ana's calls neither show nor erase what is Bo's.
             expect(await outcome(vault.list(tenant)), about).not.toBe("done");
@@ -1269,9 +1320,13 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
           }
           const after = files(bos);
           if (!off || done === "done") expect(after, about).toEqual(before);
-          for (const [name, text] of Object.entries(after)) expect(["", before[name]], `${about}, ${name}`).toContain(text);
+          for (const [name, text] of Object.entries(after))
+            expect(["", before[name]], `${about}, ${name}`).toContain(text);
           await vault.put({ tenant, bytes: image(1), recordIds: ["ana"] }); // back in its place: it works
-          expect((await vault.list(tenant)).map((meta) => meta.recordIds), about).toEqual([["ana"]]);
+          expect(
+            (await vault.list(tenant)).map((meta) => meta.recordIds),
+            about,
+          ).toEqual([["ana"]]);
         }
         expect(turn).toBeGreaterThan(5);
       }, 60_000);
@@ -1307,16 +1362,26 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
             let turn = 0;
             for (let hit = true; hit; turn += 1) {
               const c = await twoCopies("roots");
-              const file = path.join(c.anas, `${c.meta.sha256}${kind === "record" ? ".meta.json" : ".blob"}`);
+              const file = path.join(
+                c.anas,
+                `${c.meta.sha256}${kind === "record" ? ".meta.json" : ".blob"}`,
+              );
               const newer = path.join(c.anas, "newer");
               writeFileSync(newer, readFileSync(file));
               let seen = 0;
               seam.hits = 0;
-              seam.around = { a: file, b: newer, back, match: (call) => existsSync(file) && !(back && call === "unlink") && seen++ === turn };
+              seam.around = {
+                a: file,
+                b: newer,
+                back,
+                match: (call) =>
+                  existsSync(file) && !(back && call === "unlink") && seen++ === turn,
+              };
               expect(await outcome(run(c, c.vault)), `${what}, call ${turn}`).toBe("done");
               hit = seam.hits === 1;
               seam.around = undefined;
-              if (erases && !back) expect(Object.keys(files(c.anas)), `${what}, call ${turn}`).toEqual(["newer"]);
+              if (erases && !back)
+                expect(Object.keys(files(c.anas)), `${what}, call ${turn}`).toEqual(["newer"]);
             }
             reached += turn - 1;
           }
@@ -1333,7 +1398,8 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
       const erase = () => unused.eraseArtifact(c.meta.artifactRef, c.tenant);
       exchangeAround("open", ".", true);
       // Another folder was opened: refused. None was found: the vault looks again, because another process may just have made it.
-      if (bos === "a folder") await expect(erase()).rejects.toMatchObject({ code: "MEM_STORE_FILE_REFUSED" });
+      if (bos === "a folder")
+        await expect(erase()).rejects.toMatchObject({ code: "MEM_STORE_FILE_REFUSED" });
       expect(await erase()).toBe(true);
       expect(seam.hits).toBe(1);
       expect(files(c.anas)).toEqual({});
@@ -1365,8 +1431,12 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
         expect(ran).toBe(true);
       };
       for (let n = 0; n < 20; n += 1) {
-        await savedAgain(".meta.json", () => c.vault.attachRecords(c.meta.artifactRef, c.tenant, ["r3"]));
-        await savedAgain(".meta.json", () => c.vault.detachRecords(c.meta.artifactRef, c.tenant, ["r1"]));
+        await savedAgain(".meta.json", () =>
+          c.vault.attachRecords(c.meta.artifactRef, c.tenant, ["r3"]),
+        );
+        await savedAgain(".meta.json", () =>
+          c.vault.detachRecords(c.meta.artifactRef, c.tenant, ["r1"]),
+        );
         await savedAgain(".meta.json", () => c.vault.put({ ...png, recordIds: ["r1"] }));
         await savedAgain(".blob", () => c.vault.eraseArtifact(c.meta.artifactRef, c.tenant));
         await c.vault.put({ ...png, recordIds: ["r1", "r2"] });
@@ -1389,7 +1459,8 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
         }
       });
     const metas: Meta[] = [];
-    for (let n = 0; n < 70; n += 1) metas.push(await vault.put({ tenant: tenantOf(`u${n}`), bytes: image(), recordIds: ["r"] }));
+    for (let n = 0; n < 70; n += 1)
+      metas.push(await vault.put({ tenant: tenantOf(`u${n}`), bytes: image(), recordIds: ["r"] }));
     const folders = metas.map((meta) => folderOf(ana, meta));
     expect(held().sort()).toEqual(folders.slice(6).sort());
     /** The folder with another number, as after a network mount or an overlay dropped it from its cache. */
@@ -1402,8 +1473,11 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
     expect((await vault.get(metas[0]!.artifactRef, tenantOf("u0"))).bytes).toEqual(image());
     expect((await vault.eraseForRecords(["r"], tenantOf("u0"))).erasedArtifactRefs).toHaveLength(1);
     renumber(folders[69]!); // still held, so its number stands for it: another folder there is refused
-    expect(await outcome(vault.get(metas[69]!.artifactRef, tenantOf("u69")))).toBe("MEM_STORE_FILE_REFUSED");
-    for (let n = 0; n < 200; n += 1) await (await open(ana)).get(metas[n % 60 + 1]!.artifactRef, tenantOf(`u${n % 60 + 1}`));
+    expect(await outcome(vault.get(metas[69]!.artifactRef, tenantOf("u69")))).toBe(
+      "MEM_STORE_FILE_REFUSED",
+    );
+    for (let n = 0; n < 200; n += 1)
+      await (await open(ana)).get(metas[(n % 60) + 1]!.artifactRef, tenantOf(`u${(n % 60) + 1}`));
     expect(held()).toHaveLength(64); // a vault is never closed, so the bound is one for all of them
   });
 
@@ -1415,24 +1489,29 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
     rmSync(blob);
     symlinkSync(path.join(top, "gone"), blob);
     expect(await vault.head(meta.artifactRef, tenant)).toBeUndefined();
-    await expect(vault.attachRecords(meta.artifactRef, tenant, ["r2"])).rejects.toMatchObject({ code: "MM_ARTIFACT_NOT_FOUND" });
+    await expect(vault.attachRecords(meta.artifactRef, tenant, ["r2"])).rejects.toMatchObject({
+      code: "MM_ARTIFACT_NOT_FOUND",
+    });
     await vault.put({ tenant, bytes: image() });
     expect((await vault.get(meta.artifactRef, tenant)).bytes).toEqual(image());
   });
 
-  it.skipIf(process.getuid?.() === 0)("a tenant folder that may be written but not listed: a file is stored with its record", async () => {
-    const vault = await open(ana);
-    const tenant = tenantOf("ana");
-    const folder = folderOf(ana, await vault.put({ tenant, bytes: image() }));
-    chmodSync(folder, 0o300);
-    try {
-      const { artifactRef } = await vault.put({ tenant, bytes: image(1), recordIds: ["r1"] });
-      expect((await vault.get(artifactRef, tenant)).meta.recordIds).toEqual(["r1"]);
-      expect(await vault.eraseArtifact(artifactRef, tenant)).toBe(true);
-    } finally {
-      chmodSync(folder, 0o700);
-    }
-  });
+  it.skipIf(process.getuid?.() === 0)(
+    "a tenant folder that may be written but not listed: a file is stored with its record",
+    async () => {
+      const vault = await open(ana);
+      const tenant = tenantOf("ana");
+      const folder = folderOf(ana, await vault.put({ tenant, bytes: image() }));
+      chmodSync(folder, 0o300);
+      try {
+        const { artifactRef } = await vault.put({ tenant, bytes: image(1), recordIds: ["r1"] });
+        expect((await vault.get(artifactRef, tenant)).meta.recordIds).toEqual(["r1"]);
+        expect(await vault.eraseArtifact(artifactRef, tenant)).toBe(true);
+      } finally {
+        chmodSync(folder, 0o700);
+      }
+    },
+  );
 
   it("a root and a tenant folder that are links work as before, and a removed root is made again", async () => {
     const link = path.join(top, "vault");
@@ -1465,7 +1544,11 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
     rmSync(blob);
     mkdirSync(blob);
     await expect(vault.eraseArtifact(meta.artifactRef, tenant)).rejects.toThrow(
-      expect.objectContaining({ code: "EISDIR", path: blob, message: expect.not.stringContaining("/proc/self/fd") as never }) as never,
+      expect.objectContaining({
+        code: "EISDIR",
+        path: blob,
+        message: expect.not.stringContaining("/proc/self/fd") as never,
+      }) as never,
     );
   });
 });
