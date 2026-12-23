@@ -1,3 +1,4 @@
+import { PASSED_OVER_TOKEN } from "./joined-flags.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import { hasFlag, writeOut } from "../chat/utils.js";
 import { chatHelpText } from "../chat/help-text.js";
@@ -114,7 +115,7 @@ export function unknownChatTuiFlags(args: readonly string[], env?: NodeJS.Proces
   for (let i = 0; i < args.length; i += 1) {
     const token = args[i]!;
     if (token === "--") break;
-    if (!token.startsWith("--")) continue;
+    if (!token.startsWith("--") || token === PASSED_OVER_TOKEN) continue;
     if (valuedOrchestrationToggle(token) !== undefined) {
       if (!found.includes(token)) found.push(token);
       continue;
@@ -311,11 +312,14 @@ function otherChatLaunchRefusal(args: readonly string[], env?: NodeJS.ProcessEnv
 /**
  * The flags whose own reader takes a value that starts with `--` after the equals sign: a file name such as
  * `--image=--odd.png` (chatAttachmentArguments), and what a remote workspace is given as free text, such as
- * `--title=--incident-review` (launchFlagValue). For any other flag it is a missing value.
+ * `--title=--incident-review` (launchFlagValue). The readers of a limit or a protection refuse such a value themselves, with
+ * the exit status they always had. For any other flag it is a missing value.
  */
 const READS_INLINE_DASHES: ReadonlySet<string> = new Set([
   "--image", "--attach", "--workspace-title", "--title", "--workspace-agent", "--agent-id",
-  "--workspace-conversation", "--conversation-id", "--workspace-api-key", "--api-key",
+  "--workspace-conversation", "--conversation-id", "--workspace-api-key", "--api-key", ...CHAT_USER_FLAGS,
+  "--sandbox-network", "--sandbox-egress-allowlist", "--permission-profile", "--max-budget-usd", "--verify-gate",
+  "--worktree", "--trust-directory", "--organs", "--url", "--server", "--server-url", "--workspace-mode", "--workspace-transport",
 ]);
 
 /** Check every occurrence, not just the first. */
@@ -340,11 +344,20 @@ function missingChatLaunchValues(args: readonly string[]): string[] {
 
 /**
  * `--resume` is what other terminal agents call `--continue`: read it as that, with its optional title. A second
- * `--continue` or a `--session` already says which session to open, so the argv is then left as typed.
+ * `--continue` or a `--session` already says which session to open, so the argv is then left as typed. The words after
+ * `--resume` name one saved chat and are never a prompt for another one (`named`): where the full screen `opens` with the
+ * other arguments they become `--continue=<words>`, which it starts without when no chat has that title. Elsewhere the
+ * first is the title and an unknown one ends the run.
  */
-export function chatArgsWithResume(args: readonly string[]): readonly string[] {
+export function chatArgsWithResume(
+  args: readonly string[],
+  opens: (others: readonly string[]) => boolean,
+): { readonly args: readonly string[]; readonly named: boolean } {
   const end = args.indexOf("--"), index = args.findIndex((token) => token === "--resume" || token.startsWith("--resume="));
-  if (index < 0 || (end >= 0 && index > end) || args.includes("--continue") || args.includes("--session")) return args;
-  const value = args[index]!.slice("--resume=".length);
-  return [...args.slice(0, index), "--continue", ...(value === "" ? [] : [value]), ...args.slice(index + 1)];
+  if (index < 0 || (end >= 0 && index > end) || args.includes("--continue") || args.includes("--session")) return { args, named: false };
+  const next = args.findIndex((token, at) => at > index && token.startsWith("-"));
+  const before = args.slice(0, index), after = next < 0 ? [] : args.slice(next);
+  const words = [args[index]!.slice("--resume=".length), ...args.slice(index + 1, next < 0 ? undefined : next)].filter((word) => word.trim() !== "");
+  const title = words.length > 0 && opens([...before, ...after]) ? [`--continue=${words.join(" ")}`] : ["--continue", ...words];
+  return { args: [...before, ...title, ...after], named: words.length > 0 };
 }
