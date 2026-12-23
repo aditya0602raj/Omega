@@ -264,7 +264,7 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | `/agent` |  | choose which agent handles your prompts — `/agent [main\|researcher\|coder]` | instant |
 | `/build` |  | draft an agent from a brief, review the files and confirm before writing — `/build <what the agent should do>` | instant |
 | `/delegate` |  | hand a task to a focused sub-agent — `/delegate <researcher\|coder> <task>` | runs an AI workflow |
-| `/claims` |  | show active task-tree path and resource claims | instant |
+| `/claims` |  | show which files and resources the active tasks have claimed | instant |
 
 ### Memory and Attribution
 

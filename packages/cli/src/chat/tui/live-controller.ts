@@ -8997,7 +8997,22 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         isReservedWorkflowCommand = (command) => savedWorkflowTokenReserved(composition.registry, command);
         runsSavedWorkflowFn = (line, command) => resolvesToSavedWorkflow(composition.registry, line, command);
         resolveSlashResultChannel = (line: string) => composition.registry.resolve(line)?.command.resultChannel;
-        answersSlashImpl = (token) => composition.registry.resolve(token) !== undefined;
+        // The composer asks while it draws, and the answer reads the skills from the disk. So one name is looked up at
+        // most every half second, and files that cannot be read mean "no".
+        let answered: { readonly token: string; readonly yes: boolean; readonly at: number } | undefined;
+        answersSlashImpl = (token) => {
+          const now = performance.now();
+          if (answered?.token !== token || now - answered.at >= 500) {
+            let yes = false;
+            try {
+              yes = composition.registry.resolveRegistered(token) !== undefined;
+            } catch {
+              // Enter then does what the menu says, as for a name that no command has.
+            }
+            answered = { token, yes, at: now };
+          }
+          return answered.yes;
+        };
         liveRegisteredSlashCommandsFn = () => [
           ...new Set([
             ...TUI_NATIVE_COMMANDS.map((command) => command.name),

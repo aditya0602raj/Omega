@@ -149,6 +149,7 @@ describe("names only the session knows", () => {
     stdin.write("\u0015");
 
     setSkillActive({ workspaceRoot: root, sessionId: "fixture", name: "mod", active: false });
+    await new Promise((resolve) => setTimeout(resolve, 550)); // an answer holds for half a second
     await type("/mod", "⏎ run /mode"); // no longer a command: half a name again
   }, 90_000);
 });

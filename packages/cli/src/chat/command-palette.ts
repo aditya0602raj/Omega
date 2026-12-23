@@ -228,7 +228,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/models", "show model/provider and how to switch"],
   ["/compact", "fold older turns into a summary — /compact [instructions]"],
   ["/delegate", "hand a task to a focused sub-agent — /delegate <researcher|coder> <task>"],
-  ["/claims", "show active task-tree path and resource claims"],
+  ["/claims", "show which files and resources the active tasks have claimed"],
   ["/plan", "dependency-aware, reviewable plan — /plan <goal> [--draft]; runs independent waves with gates; /plan resume · /plan retry [step] · /plan show"],
   ["/memory", "what Omega remembers in this project — search and audit (scoped, fail-closed)"],
   ["/learned", "saved project conventions, with provenance"],
