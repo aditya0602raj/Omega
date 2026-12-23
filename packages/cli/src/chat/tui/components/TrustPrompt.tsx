@@ -15,9 +15,10 @@ import {
   consentEnterWait,
   consentGesture,
   consentShortcutsArmed,
+  printableRun,
   safeDefaultIndex
 } from "../consent-gesture.js";
-import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
+import { carriesPasteMarker, keptTextErase, sanitizeStrayPromptText } from "../terminal-input.js";
 import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";
 
 /**
@@ -342,9 +343,22 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     const previewKeys = previewKeysRef.current;
     previewKeysRef.current = undefined;
     const heldText = previewKeys !== undefined && now() - previewKeys.at < PREVIEW_KEY_PROSE_MS ? previewKeys.text : "";
+    const keep = (spoken: string): void => {
+      typedRef.current = true;
+      setTypedHint(true);
+      markStray();
+      setRefusal(TRUST_TYPING_PAUSED);
+      // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
+      selRef.current = trustSafeIndex();
+      setSel(trustSafeIndex());
+      onStrayInput?.(spoken);
+    };
     // Backspace and Delete edit the kept text. They decide nothing and never lift the pause, even once it is empty.
-    if ((inkKey.backspace || inkKey.delete) && key.meta !== true) {
-      onStrayErase?.();
+    const erase = pastingRef.current || carriesPasteMarker(input) ? undefined : keptTextErase(input, key);
+    if (erase !== undefined) {
+      for (let left = erase.erased; left > 0; left -= 1) onStrayErase?.();
+      const spoken = sanitizeStrayPromptText(printableRun(erase.text) ?? "");
+      if (spoken !== undefined) keep(spoken);
       return;
     }
     // A paste is never a keystroke: its marker alone locks the remember toggle (a pasted space must not save).
@@ -416,15 +430,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         if (heldText !== "") previewKeysRef.current = { text: heldText, at: now() };
         return;
       }
-      typedRef.current = true;
-      setTypedHint(true);
-      markStray();
-      setRefusal(TRUST_TYPING_PAUSED);
-      // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
-      selRef.current = trustSafeIndex();
-      setSel(trustSafeIndex());
       if (heldText !== "") setPreview(undefined); // that `p` began this sentence, so it never asked for the preview
-      onStrayInput?.(heldText + spoken);
+      keep(heldText + spoken);
     } else if (action.kind === "refuse") {
       setRefusal(typedRef.current ? TRUST_TYPING_PAUSED : action.reason);
       if (key.return === true && !typedRef.current) clock.choose(answer(), true);

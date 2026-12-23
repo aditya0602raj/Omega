@@ -11,6 +11,7 @@ import {
   placeholderSpanAfter,
   placeholderSpanBefore,
   splitPastePlaceholders,
+  withoutLastCharacter,
   type CollapsedPaste,
 } from "./paste-collapse.js";
 import { applyComposerKey, type ComposerKey } from "./components/Composer.js";
@@ -231,5 +232,20 @@ describe("applyComposerKey — W1-13 atomic paste tokens in the reducer", () => 
     expect(left.cursor).toBe(3);
     const right = applyComposerKey({ value, historyIndex: 0, cursor: 3 }, "", { ...noKeys, rightArrow: true }, []);
     expect(right.cursor).toBe(3 + token.length);
+  });
+});
+
+describe("withoutLastCharacter", () => {
+  const token = "[pasted 40 lines — sent in full]";
+  it.each([
+    ["", ""],
+    ["abc", "ab"],
+    ["a\u{1f600}", "a"],
+    [`see ${token}x`, `see ${token}`],
+    [`see ${token}`, "see "],
+    [`${token}${token}`, token],
+    ["see [pasted 40 lines — sent in full", "see [pasted 40 lines — sent in ful"],
+  ])("%j becomes %j", (text, left) => {
+    expect(withoutLastCharacter(text)).toBe(left);
   });
 });
