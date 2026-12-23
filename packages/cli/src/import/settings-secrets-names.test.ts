@@ -19,6 +19,9 @@ describe("carriesKey", () => {
     expect(carriesKey("", "--token=${config:ACME_TOKEN}tiger7")).toBe(true);
     expect(carriesKey("", "--token=${config:ACME_TOKEN:-tiger7}")).toBe(true);
     expect(carriesKey("", "--token=tiger7${config:ACME_TOKEN}")).toBe(true);
+    expect(carriesKey("", "--x=${config:ACME_TOKEN}sk-abcdefghij")).toBe(true);
+    expect(carriesKey("", "--x=${env:OTHER_NAME}sk-abcdefghij")).toBe(true);
+    expect(carriesKey("", "https://h.example/${config:ACME_TOKEN}ghp_abcdefghijkl")).toBe(true);
     expect(carriesKey("", "--token=${env:OTHER_NAME}tiger7")).toBe(true);
     expect(carriesKey("", "https://user:${OTHER_NAME}tiger7@mcp.example.com/mcp")).toBe(true);
     expect(carriesKey("", "https://user:tiger7@mcp.example.com/${config:ACME_TOKEN}")).toBe(true);
