@@ -87,6 +87,8 @@ export function describeApprovalFactor(factor: string): string | undefined {
       return "the tool approval lacks enough safety metadata, so it is gated conservatively";
     case "unconfined_shell":
       return "this host gives the shell no filesystem isolation, so no command runs unasked (see omega doctor sandbox)";
+    case "omega_folder":
+      return "the workspace is Omega's own folder, so every command asks";
     default:
       return undefined;
   }

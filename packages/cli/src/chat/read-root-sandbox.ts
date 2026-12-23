@@ -9,6 +9,7 @@ import {
   type SandboxSearchProtection
 } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
+import { reportingOmegaSettings } from "./omega-folder.js";
 import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 
 export interface ReadRootSandboxOptions {
@@ -59,6 +60,10 @@ export class ReadRootSandbox extends LocalSandbox {
   // Every way output leaves `run` is masked: the result and the streamed chunks (background shell jobs
   // keep those and hand them to the model through shell_output).
   override async run(command: Parameters<LocalSandbox["run"]>[0]): ReturnType<LocalSandbox["run"]> {
+    return reportingOmegaSettings(this.primaryRoot, this.policyOptions.env ?? process.env, () => this.runMasked(command));
+  }
+
+  private async runMasked(command: Parameters<LocalSandbox["run"]>[0]): ReturnType<LocalSandbox["run"]> {
     const selected = Object.fromEntries(this.chatSecretEnv);
     const values = [...this.chatSecretEnv.values()];
     const stdout = command.onStdoutChunk === undefined ? undefined : createSecretChunkMasker(values, command.onStdoutChunk);

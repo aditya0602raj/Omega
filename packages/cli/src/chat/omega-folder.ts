@@ -1,0 +1,138 @@
+import { lstat, readdir, stat } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import path from "node:path";
+import { LocalSandbox, SandboxProtectedPathMutationError, type SandboxCommandResult } from "@omega/core";
+import { omegaHomeDirectory } from "../telemetry/config.js";
+import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
+
+// Omega's own folder (`~/.omega`, or `$OMEGA_HOME`) when chat's workspace is that folder or holds it.
+
+/** The line a command's approval card shows where the command can change Omega's own folder. */
+export const OMEGA_FOLDER_LINE = "This workspace holds Omega's own settings, and this command can change them.";
+
+/** The settings in Omega's own folder that Omega does not write while a command runs. */
+const SETTINGS = [
+  "config.json", "chat.config.json", "managed-settings.json", "permission-profiles.json", "approval-rules.key",
+  "directory-trust", "directory-trust.key", "tui-keymap.json", "plugins.json", "skills", "workflows"
+];
+
+function realPath(target: string): string {
+  const missing: string[] = [];
+  for (let existing = path.resolve(target); ; existing = path.dirname(existing)) {
+    try {
+      return path.join(realpathSync.native(existing), ...missing);
+    } catch {
+      if (path.dirname(existing) === existing) return path.resolve(target);
+      missing.unshift(path.basename(existing));
+    }
+  }
+}
+
+function inside(folder: string, target: string): boolean {
+  const relative = path.relative(folder, target);
+  return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+}
+
+/** A folder of Omega's: its place in the folder above it, and the folder that place leads to. */
+function places(folder: string): readonly string[] {
+  return [...new Set([path.join(realPath(path.dirname(folder)), path.basename(folder)), realPath(folder)])];
+}
+
+/** Whether the workspace is the folder Omega uses in this environment. */
+function isOmegaFolder(root: string, env: NodeJS.ProcessEnv): boolean {
+  return places(omegaHomeDirectory(env)).includes(realPath(root));
+}
+
+/**
+ * Whether a command run by this sandbox can write to one of these folders. `true` where nothing confines the command's
+ * writes (confinement off, full access in a container, no mechanism on this host), and where the sandbox's report does
+ * not say that the folder is protected.
+ */
+export function sandboxCanWrite(sandbox: LocalSandbox, folders: readonly string[]): boolean {
+  try {
+    const { shell } = sandbox.describeConfinement();
+    if (shell.writeConfinement !== "enforced") return true;
+    const mount = shell.mountNamespace;
+    const rules = shell.mechanism === "macos-seatbelt" ? shell.kernelRules : undefined;
+    const isProtected = (root: string, folder: string): boolean => rules !== undefined
+      ? [...rules.secretPaths, ...rules.toolchainConfigPaths, ...rules.statePaths, ...rules.readOnlyPaths].includes(folder)
+      : mount?.enforced === true && path.dirname(folder) === root && [...mount.readOnlyPaths, ...mount.hiddenPaths].includes(folder);
+    const roots = shell.writableRoots.map(realPath);
+    return folders.flatMap(places).some((folder) =>
+      roots.some((root) => inside(folder, root) || (inside(root, folder) && !isProtected(root, folder))));
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Whether a command chat runs in this workspace with these options can write to Omega's own folder: `~/.omega`, or the
+ * folder `$OMEGA_HOME` names. `true` where that cannot be told. The first call in a process asks the host what it can confine.
+ */
+export function chatCanWriteOmegaFolder(workspaceRoot: string, options: ChatSandboxPolicyOptions = {}): boolean {
+  try {
+    const env = options.env ?? process.env;
+    const folders = [omegaHomeDirectory(env), omegaHomeDirectory({ ...env, OMEGA_HOME: "" })];
+    return sandboxCanWrite(new LocalSandbox(chatSandboxPolicy(workspaceRoot, options)), folders);
+  } catch {
+    return true;
+  }
+}
+
+/** What a command's approval card says about Omega's own folder in this workspace, and whether every command asks there. */
+export function omegaFolderQuestion(
+  sandbox: LocalSandbox,
+  workspaceRoot: string | undefined,
+  env: NodeJS.ProcessEnv = process.env
+): { readonly lines: readonly string[]; readonly everyTime: boolean } {
+  const folder = omegaHomeDirectory(env);
+  const root = workspaceRoot === undefined ? undefined : realPath(workspaceRoot);
+  if (root === undefined || !places(folder).some((place) => inside(root, place))) return { lines: [], everyTime: false };
+  return { lines: sandboxCanWrite(sandbox, [folder]) ? [OMEGA_FOLDER_LINE] : [], everyTime: isOmegaFolder(root, env) };
+}
+
+async function fingerprint(target: string): Promise<string> {
+  try {
+    const info = await lstat(target, { bigint: true });
+    if (info.isDirectory()) {
+      const entries = await Promise.all((await readdir(target)).sort().map(async (name) => [name, await fingerprint(path.join(target, name))]));
+      return JSON.stringify([String(info.mode), entries]);
+    }
+    const file = info.isSymbolicLink() ? await stat(target, { bigint: true }).catch(() => info) : info;
+    return [info.ino, file.ino, file.mode, file.size, file.mtimeNs, file.ctimeNs].join(":");
+  } catch {
+    return "absent";
+  }
+}
+
+/**
+ * Runs `run`, and where the workspace is Omega's own folder reports a changed setting as the sandbox reports a changed
+ * protected path: the command has run, and its change stays.
+ */
+export async function reportingOmegaSettings(
+  root: string,
+  env: NodeJS.ProcessEnv,
+  run: () => Promise<SandboxCommandResult>
+): Promise<SandboxCommandResult> {
+  if (!isOmegaFolder(root, env)) return run();
+  const fingerprints = (): Promise<string[]> => Promise.all(SETTINGS.map((name) => fingerprint(path.join(root, name))));
+  const before = await fingerprints();
+  const report = async (result: SandboxCommandResult | undefined): Promise<void> => {
+    const after = await fingerprints();
+    const changed = SETTINGS.filter((_name, index) => before[index] !== after[index]);
+    if (changed.length === 0) return;
+    const ran = result === undefined ? "the command ran" : `the command ran and exited ${result.exitCode}`;
+    throw new SandboxProtectedPathMutationError(
+      `Sandbox anti-leak policy detected command mutation of protected path: ${changed.join(", ")} (${ran}; its changes stay)`, changed[0]!, result
+    );
+  };
+  let result: SandboxCommandResult;
+  try {
+    result = await run();
+  } catch (error) {
+    if (!(error instanceof SandboxProtectedPathMutationError)) await report(undefined);
+    throw error;
+  }
+  await report(result);
+  return result;
+}
