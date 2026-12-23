@@ -7,13 +7,9 @@
  * highest score, and the first member in roster order among equals.
  */
 
+import { capabilityPoints, oneLine } from "./society-bid-scoring.js";
 import { contentStems, scoreCapabilityFit } from "./society-default-bidder.js";
-import {
-  type EmergenceBidRecord,
-  oneLine,
-  type SocietyCandidate,
-  type SocietyRole,
-} from "./society-emergence.js";
+import type { EmergenceBidRecord, SocietyCandidate, SocietyRole } from "./society-emergence.js";
 
 /** The key `runSociety` asks `formSociety` for these seats under. Such a plan holds no bids: none is collected. */
 export const LOCAL_SEATS: unique symbol = Symbol("omega.localSeats");
@@ -26,14 +22,6 @@ export interface LocalSeats {
   readonly pick: (role: SocietyRole, taken?: ReadonlySet<string>) => EmergenceBidRecord | undefined;
   /** How often a role was compared with a group of members so far. */
   readonly comparisons: () => number;
-}
-
-/** The points of a bid: 60 when the member is named like the role, and up to 40 for the share of the role's words it has. */
-export function capabilityPoints(named: boolean, shared: number, roleWords: number): number {
-  return Math.min(
-    100,
-    Math.round((named ? 60 : 0) + 40 * (roleWords === 0 ? 0 : shared / roleWords)),
-  );
 }
 
 /** Members that every role scores alike: they have the same of the words that any role uses. */

@@ -463,10 +463,7 @@ export async function formSociety(input: FormSocietyInput): Promise<FormedSociet
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** One line of text: a line break in a goal, name or capability list must not start a fake `ROLE:` line. */
-export function oneLine(text: string): string {
-  return String(text ?? "").replace(/\s+/g, (space) => (/[\r\n]/.test(space) ? " " : space)).trim();
-}
+export { oneLine };
 
 function buildBidPrompt(goal: string, role: SocietyRole, candidate: SocietyCandidate): string {
   return [
@@ -511,3 +508,4 @@ import { generateViaStream } from "./streaming.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { runSocietyBid } from "./society-run-limiter.js";
 import { createLocalSeats, LOCAL_SEATS } from "./society-local-seats.js";
+import { oneLine } from "./society-bid-scoring.js";
