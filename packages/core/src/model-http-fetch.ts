@@ -3,7 +3,7 @@ import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { OMEGA_PUBLISHED_DOCS_URL } from "./published-names.js";
 import { isOfflineTestFetch, isTestFetch } from "./test-fetch-mark.js";
 
-type DirectPost = (input: Parameters<typeof fetch>[0], init: RequestInit | undefined, refused: PreconnectReport) => Promise<Response>;
+type DirectPost = (input: Parameters<typeof fetch>[0], init: RequestInit | undefined, refused: (error: Error) => void) => Promise<Response>;
 const directFetches = new WeakMap<typeof fetch, DirectPost>();
 /** @internal Lookup only: callers cannot register a foreign fetch as a source of retry evidence. */
 export function directPostTransport(fetchImpl: typeof fetch): DirectPost | undefined { return directFetches.get(fetchImpl); }
@@ -417,7 +417,7 @@ export function defaultModelFetch(): typeof fetch {
  */
 export function createModelHttpFetch(options: ModelHttpFetchOptions = {}): typeof fetch {
   const timeout = idleLimit(options);
-  const modelFetch = async (input: string | URL | Request, init: RequestInit = {}, reportPreconnect?: PreconnectReport): Promise<Response> => {
+  const modelFetch = async (input: string | URL | Request, init: RequestInit = {}, reportPreconnect?: (error: Error) => void): Promise<Response> => {
     if (typeof input !== "string" && !(input instanceof URL)) {
       throw new TypeError("createModelHttpFetch takes a URL string or a URL, not a Request.");
     }
@@ -441,7 +441,7 @@ export function createModelHttpFetch(options: ModelHttpFetchOptions = {}): typeo
       let stream: PassThrough | undefined;
       let completed = false;
       let closeDelimited = false;
-      let canProveNoSend: false | "private" | "process" = false;
+      let canProveNoSend = false;
       const abortReason = (): unknown =>
         signal?.reason instanceof Error ? signal.reason : new DOMException("This operation was aborted", "AbortError");
       const release = (): void => signal?.removeEventListener("abort", onAbort);
@@ -512,7 +512,7 @@ export function createModelHttpFetch(options: ModelHttpFetchOptions = {}): typeo
           }
           if (signal?.aborted === true) { reject(reason); return; }
           const failure = new TypeError("fetch failed", { cause: error });
-          if (canProveNoSend) reportPreconnect?.(failure, canProveNoSend);
+          if (canProveNoSend) reportPreconnect?.(failure);
           reject(failure);
         }
       };
@@ -526,10 +526,9 @@ export function createModelHttpFetch(options: ModelHttpFetchOptions = {}): typeo
           try { ownedDispatch = stockDispatch?.(dispatcher); } catch { /* preserve the process transport without proof */ }
         }
         if (ownedDispatch) {
-          canProveNoSend = "private";
+          canProveNoSend = true;
           ownedDispatch(dispatchOptions, handler);
         } else {
-          if (method === "POST" && isPlainAgent(dispatcher)) canProveNoSend = "process";
           dispatcher.dispatch(dispatchOptions, handler);
         }
       } catch (error) {
@@ -559,16 +558,4 @@ function decode(received: PassThrough, contentEncoding: string | null): Readable
   received.on("error", (error) => decoder.destroy(error));
   decoder.on("close", () => received.destroy());
   return received.pipe(decoder);
-}
-
-/**
- * Reports a request that failed before a connection was made for it. `private`: on the private stock Agent, which is
- * proof that nothing was sent. `process`: on the process's own plain Agent, which the ordinary rules then judge.
- */
-type PreconnectReport = (error: Error, agent: "private" | "process") => void;
-
-/** undici's own `Agent`, `dispatch` not replaced: it calls `onConnect` before it writes a byte. Undici 8's wrapper is looked through. */
-function isPlainAgent(dispatcher: UndiciDispatcher): boolean {
-  const backing = slot[GLOBAL_DISPATCHER_2_KEY];
-  return dispatcherClassName(dispatcher) === "Agent" && !Object.hasOwn(dispatcher, "dispatch") && (backing === undefined || !Object.hasOwn(backing, "dispatch"));
 }

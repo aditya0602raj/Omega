@@ -203,7 +203,7 @@ describe("createModelHttpFetch", () => {
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
-  it("retries a refused connection within budget on Omega's own fetch and the native one, but not after another request or an unknown dispatcher", async () => {
+  it("retries a refused direct dispatch within budget but not the same errno from a foreign fetch", async () => {
     // Start with an empty dispatcher slot; Vitest may have installed its own before importing Omega.
     const child = fileURLToPath(new URL("../test/model-no-send.fixture.mjs", import.meta.url));
     let accepted = 0;
@@ -211,10 +211,10 @@ describe("createModelHttpFetch", () => {
     const { stdout } = await promisify(execFile)(process.execPath, ["--import", "tsx", child, await closedOrigin(), `${base}/already-sent`]);
     expect(accepted).toBe(1);
     expect(JSON.parse(stdout)).toEqual([
-      // Neither Omega's own fetch nor the native one connected, so the reviewed re-send applies: half to all of the
-      // 500 ms backoff. The error's code and system call decide, not its message (the third case changes it).
-      ...["direct", "native", "hang-up"].map(() => (
-        { code: "ECONNREFUSED", calls: 2, waits: [expect.toSatisfy((ms: number) => Number.isInteger(ms) && ms >= 250 && ms <= 500)] })),
+      { code: "ECONNREFUSED", calls: 2, waits: [500] }, // stock Agent, never connected
+      // The native fetch did not connect, so the reviewed re-send applies: half to all of the 500 ms backoff.
+      { code: "ECONNREFUSED", calls: 2, waits: [expect.toSatisfy((ms: number) => Number.isInteger(ms) && ms >= 250 && ms <= 500)] },
+      { code: "ECONNREFUSED", calls: 1, waits: [] },    // conflicting reset message
       { code: "ECONNREFUSED", calls: 1, waits: [] },    // contradictory headers
       { code: "ECONNREFUSED", calls: 1, waits: [] },    // composite sent another POST first
       { code: "ECONNREFUSED", calls: 1, waits: [] },    // opaque global dispatcher
