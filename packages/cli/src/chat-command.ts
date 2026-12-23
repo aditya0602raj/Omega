@@ -274,7 +274,7 @@ import {
 import { failedTurnMessage, oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput, turnSaveWarnings } from "./chat/turn-output.js";
 import { savedSessionRoute, sessionRouteChangeNote, trackSessionRoute } from "./chat/session-route.js";
 import { withCaveatsForModel } from "./chat/answer-caveat.js";
-import { canSaveSubmittedMessage, resumeHint, sessionExitLine, takeSharedSessionNotice, unansweredMessageNote } from "./chat/session-saves.js";
+import { canSaveSubmittedMessage, resumeHint, sessionExitForScript, sessionExitLine, takeSharedSessionNotice, unansweredMessageNote } from "./chat/session-saves.js";
 import { saveFailureReason, sessionNotSavedNotice, sessionStoreUnavailableReason } from "./chat/save-failure.js";
 import { resolveChatInitiator } from "./chat/run-initiator.js";
 import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
@@ -1006,7 +1006,7 @@ async function runChatCommand(
   });
   const turnResends = createTurnResends((request) => request.agent.id === agent.spec.id); const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
     lineInnerProvider = nextProvider; const metered = wrapEachDefault(nextProvider, (each) => modelCalls.wrapProvider(each)); // a society's retry goes around the meter: each attempt is counted
-    return withChatTextToolCalling(createChatReasoningEffortProvider(wrapEachDefault(metered, (each) => withLineModelRetry(each, resolveChatMaxRetries(cfgArgs, io.env ?? process.env) ?? (valueAfter(cfgArgs, "--backend") === "bedrock" ? DEFAULT_CHAT_MAX_RETRIES : undefined), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}), script: json || io.oneShot === true || !(io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true)) })), { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveChatMaxRetries(cfgArgs, io.env ?? process.env)),
+    return withChatTextToolCalling(createChatReasoningEffortProvider(wrapEachDefault(metered, (each) => withLineModelRetry(each, resolveChatMaxRetries(cfgArgs, io.env ?? process.env) ?? (valueAfter(cfgArgs, "--backend") === "bedrock" ? DEFAULT_CHAT_MAX_RETRIES : undefined), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}), script: json || !isTypedAtTerminal(io) })), { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveChatMaxRetries(cfgArgs, io.env ?? process.env)),
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,
@@ -3823,10 +3823,10 @@ async function runChatCommand(
     if (turn > 0) {
       // A one-shot names its own --backend and --model: a bare --continue reopens on the configured default backend.
       const oneShotResume = io.oneShot === true ? oneShotFailureContext(cfgArgs, model, finalSessionId, sessionRecord.id).resume : undefined;
-      writeOut(io, sessionExitLine({
-        recordId: liveChatSessionRef(sessionStore)?.recordId ?? sessionRecord.id,
-        resume: oneShotResume !== undefined ? `continue it: ${oneShotResume}` : resumeHint({ launchArgs: args, launchModel, model, sessionId: finalSessionId, recordId: sessionRecord.id })
-      }));
+      const recordId = liveChatSessionRef(sessionStore)?.recordId ?? sessionRecord.id;
+      const resume = oneShotResume !== undefined ? `continue it: ${oneShotResume}` : resumeHint({ launchArgs: args, launchModel, model, sessionId: finalSessionId, recordId: sessionRecord.id });
+      if (isInteractiveChatIo(io)) writeOut(io, sessionExitLine({ recordId, resume }));
+      else { const exit = sessionExitForScript({ recordId, resume, plainResume: oneShotResume !== undefined ? resume : `resume: omega chat --continue (or --session ${finalSessionId})` }); writeOut(io, exit.stdout); (io.stderr ?? process.stderr).write(exit.stderr); }
     }
   }
   } catch (error) {

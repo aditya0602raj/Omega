@@ -232,8 +232,13 @@ function world(name: VendorName, replies: readonly Reply[], more: NodeJS.Process
     return respond(vendor, replies[Math.min(sent, replies.length) - 1]!, init.signal);
   }) as typeof fetch;
   vi.stubGlobal("fetch", fetchStub);
-  /** Line mode: a one-shot run, or a session that reads `typed`. */
-  const line = async (args: readonly string[], typed?: readonly string[], isTty = false) => {
+  /** Line mode: a one-shot run, or a session that reads `typed`. `isTty` is about its output. */
+  const line = async (
+    args: readonly string[],
+    typed?: readonly string[],
+    isTty = false,
+    stdinIsTty?: boolean,
+  ) => {
     let out = "";
     let err = "";
     async function* stdin() {
@@ -253,6 +258,7 @@ function world(name: VendorName, replies: readonly Reply[], more: NodeJS.Process
         stderr: { write: (text: string) => ((err += text), true) },
         ...(typed !== undefined ? { stdin: stdin() } : {}),
         isTty,
+        ...(stdinIsTty !== undefined ? { stdinIsTty } : {}),
         workspace,
         fetch: fetchStub,
         sleep: async (ms) => void waits.push(ms),
@@ -425,6 +431,21 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
     expect(chat.sent()).toBe(1);
     expect(out).toContain("The connection dropped before the answer was complete.");
   });
+
+  for (const [ends, stdoutIsTty, stdinIsTty, sent] of [
+    ["typed at a terminal, its output in a pipe or a file", false, true, 2],
+    ["piped input, shown at a terminal", true, false, 2],
+    ["typed and shown at a terminal", true, true, 1],
+  ] as const)
+    it(`a line chat ${ends}: a cut answer is ${sent === 2 ? "asked for again" : "kept as it is"}`, async () => {
+      for (const vendor of ["openrouter", "anthropic"] as const) {
+        const chat = world(vendor, ["drop after text", "whole"]);
+        const typed = ["one\n"];
+        const { out } = await chat.line(["--max-retries", "1"], typed, stdoutIsTty, stdinIsTty);
+        expect(chat.sent(), vendor).toBe(sent);
+        expect(out.includes(WHOLE), vendor).toBe(sent === 2);
+      }
+    });
 
   it("the --json record holds only the whole answer, and --events withdraws the part", async () => {
     const replies = ["drop after more text", "whole"] as const;
