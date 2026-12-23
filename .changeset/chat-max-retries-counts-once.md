@@ -6,4 +6,4 @@ Fixed: `--max-retries` is now the most one model request is sent again in `omega
 
 Fixed: the chat help and docs say that `--max-retries` defaults to 6 through the gateway, and to 3 elsewhere.
 
-Fixed: when the request after a tool fails, the full-screen chat sends it again up to `--max-retries` times, like any other request, and then ends the turn with the error. Before, after an HTTP 500 or an early cut, it sent one more request that went on from the tool results, also with `--max-retries 0`.
+Fixed: when the request after a tool fails, the full-screen chat on Bedrock and the API-key routes sends it again up to `--max-retries` times, like any other request, and then ends the turn with the error. Before, after an HTTP 500 or an early cut, it sent one more request that went on from the tool results. With `--max-retries 0` no provider gets that extra request any more.
