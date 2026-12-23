@@ -1975,7 +1975,7 @@ export function createChatSlashComposition(
           // The helper call is session spend: /cost and the session token and cost budgets count it.
           const response = await runAsSessionSpend(input.getSessionSpend?.(), "compaction", { id: "compaction", model }, () => generateViaStream(route, {
             agent: { id: "chat-compaction", name: "Chat compaction", model, instructions },
-            messages, tools: [], toolChoice: "none", modalities: ["text"], maxOutputTokens,
+            messages, tools: [], toolChoice: "none", modalities: ["text"], ...summaryOutputCap(route, maxOutputTokens),
             ...(signal !== undefined ? { signal } : {})
           }, { stream: spendBudgetLedgerForProvider(route) === undefined }), reportedUsageForSpendResponse);
           summaryUsage = usageTotal(summaryUsage, reportedUsageForSpendResponse(response));
@@ -1997,7 +1997,7 @@ export function createChatSlashComposition(
             input: prompt, sessionId: liveSessionId(), workspaceId: input.projectId, history: [request.transcript],
             ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
             ...(signal !== undefined ? { signal } : {})
-          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: { maxOutputTokens: room.maxOutputTokens }, failOnOutputTruncation: true }), (run) => run.usage);
+          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: summaryOutputCap(provider, room.maxOutputTokens), failOnOutputTruncation: true }), (run) => run.usage);
           summaryUsage = usageTotal(summaryUsage, run.usage);
           return run;
         };
@@ -2860,7 +2860,7 @@ function foldedTurnsLine(toSummarize: readonly Message[]): string {
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { compactionStrategyInstruction, effectiveCompactionSettings, overlaySessionContextWindow, overlaySessionVendor } from "../connect/model-registry-overlay.js";
-import { modelRegistryConfigView } from "./model-registry-config.js";
+import { modelRegistryConfigView } from "./model-registry-config.js"; import { summaryOutputCap } from "./summary-output-cap.js";
 import { OmegaSpendBudgetExceededError } from "@omega/core";
 import { isHeldSecretAdmissionRefused } from "../connect/known-secret-values.js";
 import { findChatHardBudgetExceededError } from "./hard-budget.js";
