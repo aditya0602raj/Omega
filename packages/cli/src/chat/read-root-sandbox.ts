@@ -71,14 +71,14 @@ export class ReadRootSandbox extends LocalSandbox {
       env: { ...selected, ...(command.env ?? {}) },
       ...(stdout !== undefined ? { onStdoutChunk: stdout.push } : {}),
       ...(stderr !== undefined ? { onStderrChunk: stderr.push } : {})
-    })).catch(throwWithWayToReadGit);
+    })).catch(throwWithWayToRead);
     await Promise.all([stdout?.flush(), stderr?.flush()]);
     return { ...result, stdout: maskSecretValues(result.stdout, values), stderr: maskSecretValues(result.stderr, values) };
   }
 
   override async inspectCommand(command: Parameters<LocalSandbox["inspectCommand"]>[0]): ReturnType<LocalSandbox["inspectCommand"]> {
     const inspection = await super.inspectCommand(command);
-    return inspection.refusal === undefined ? inspection : { ...inspection, refusal: withWayToReadGit(inspection.refusal) };
+    return inspection.refusal === undefined ? inspection : { ...inspection, refusal: withWayToRead(inspection.refusal) };
   }
 
   /** The chat can ask a person about a line that was not checked to its end; it starts only with the yes to it. */
@@ -288,6 +288,7 @@ export class ReadRootSandbox extends LocalSandbox {
     return {
       // An entry that holds an allowed dir is walked; the check of each result decides what is shown from it.
       ...(primary.excludedNames !== undefined ? { excludedNames: primary.excludedNames.filter((name) => !onTheWay.has(name.toLowerCase())) } : {}),
+      ...(primary.readAllowed === true ? { readAllowed: true } : {}),
       excluded: primary.excluded.filter((entry) => !allowed.some(({ root }) => isPathInsideRoot(path.join(this.primaryRoot, entry.fromRoot), root))),
       protectedPathOf: async (filePath) => {
         const refused = await rule(filePath);
@@ -330,7 +331,7 @@ export class ReadRootSandbox extends LocalSandbox {
         lastExtraError = error;
       }
     }
-    return throwWithWayToReadGit(lastExtraError ?? primaryError);
+    return throwWithWayToRead(lastExtraError ?? primaryError);
   }
 
   protected extraReadRoots(): readonly string[] {
@@ -355,14 +356,14 @@ export class ReadRootSandbox extends LocalSandbox {
   }
 }
 
-/** The refusal of a nested repository's `.git`, with the way to read it. A person has to type it, so nothing is opened by saying so. */
-function withWayToReadGit(refusal: string): string {
-  const folder = /^Sandbox anti-leak policy forbids (?:command referencing|(?:read|list|stat) of) protected path: (.+?[\\/]\.git)(?=$| \(|\. )/u.exec(refusal)?.[1];
+/** The refusal of an `.ssh` folder below the root, with the way to read it. A person has to type it, so nothing is opened by saying so. */
+function withWayToRead(refusal: string): string {
+  const folder = /^Sandbox anti-leak policy forbids (?:command referencing|(?:read|list|stat) of) protected path: (.+?[\\/]\.ssh)(?=$| \(|\. )/u.exec(refusal)?.[1];
   return folder === undefined ? refusal : `${refusal.replace(/\.$/u, "")}. To let the file tools read it, add the folder: \`/sandbox-add-read-dir ${folder}\`.`;
 }
 
-function throwWithWayToReadGit(error: unknown): never {
-  if (error instanceof Error) error.message = withWayToReadGit(error.message);
+function throwWithWayToRead(error: unknown): never {
+  if (error instanceof Error) error.message = withWayToRead(error.message);
   throw error;
 }
 

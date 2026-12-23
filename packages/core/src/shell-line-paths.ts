@@ -58,6 +58,8 @@ export interface ShellPathPolicy {
   /** The workspace: git reads `REV:FILE` from the top of a repository, a folder between the command's and this one. */
   readonly root?: string;
   readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
+  /** See `ShellLineGuardPolicy.mayRead`. */
+  readonly mayRead?: (absolutePath: string) => Promise<boolean>;
   readonly protectedTargets?: readonly { readonly path: string; readonly matched: string }[];
   readonly protectedNames?: readonly string[];
   readonly protectedPaths?: readonly string[];
@@ -100,7 +102,7 @@ export class ShellPathTracker {
   /** The literal words already checked from the directories the line may be in: a loop's repeated words cost one check. */
   private readonly checked = new Set<string>();
   /** The first protected path found, or {@link UNCHECKED} once the guard gave up on a line that has paths to protect. `inWord`: read out of a longer word ({@link namedPlaces}). */
-  hit: { readonly matched: string; readonly inWord?: boolean; /** Read out of a quoted pattern that also matches it. */ readonly byPattern?: boolean } | undefined;
+  hit: { readonly matched: string; readonly inWord?: boolean; /** Read out of a quoted pattern that also matches it. */ readonly byPattern?: boolean; /** It may be read, by a command that only reads. */ readonly readable?: boolean } | undefined;
   /**
    * The line's ONE budget of filesystem work: directory entries a glob lists, and every path resolved or checked. Past
    * it nothing more is looked at, and the guard gives up on the line ({@link giveUp}).
@@ -166,16 +168,17 @@ export class ShellPathTracker {
    * Check one expanded field, the way the file it names would be opened. `opened`: a redirect target,
    * which bash opens exactly as written. `excluded`: an exclusion operand ({@link exclusionOperands}). `git`: a word of a command
    * that {@link readsGitObjects}. `mention`: a word that names no file the command reads ({@link mentionedWords}); it counts only
-   * when it is itself one of the policy's `protectedPaths`. `patterns`: whether the program expands it ({@link patternUse}). `inText`: a
+   * when it is itself one of the policy's `protectedPaths`. `patterns`: whether the program expands it ({@link patternUse}).
+   * `reads`: the command only reads what the word names ({@link readWords}). `inText`: a
    * word out of a message or a here-document, which counts only for a name protected in every folder. The file of a build secret is judged so too: a build can copy
    * it from its folder anyway.
    */
-  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean; readonly reopens?: boolean } = {}): Promise<void> {
+  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean; readonly reopens?: boolean; readonly reads?: boolean } = {}): Promise<void> {
     const protectedPathOf = this.policy.protectedPathOf;
     if (protectedPathOf === undefined || this.hit !== undefined) return;
     if (field.unknown) { this.report("unresolvable_path_shape", "a word whose value is known only when the line runs"); return; }
     if (field.literal !== undefined) {
-      const seen = `${options.mention}:${options.git === true}:${options.opened === true}:${options.excluded === true}:${options.patterns}:${options.inText === true}:${field.literal}`;
+      const seen = `${options.mention}:${options.git === true}:${options.opened === true}:${options.excluded === true}:${options.patterns}:${options.inText === true}:${options.reads === true}:${field.literal}`;
       if (this.commandCwds.length === 0 && this.checked.has(seen)) return;
       const equals = field.literal.indexOf("=");
       const glued = /^-[^-]/.test(field.literal) ? field.literal.slice(2) : "";
@@ -192,7 +195,7 @@ export class ShellPathTracker {
         for (const absolute of await this.resolve(candidate, inGit.has(candidate) || (options.git === true && named.includes(candidate)))) {
           if (!this.spend(1)) return;
           const matched = await protectedPathOf(absolute);
-          if (matched === undefined) continue;
+          if (matched === undefined || (options.reads === true && (await this.policy.mayRead?.(absolute)) === true)) continue;
           if (named.includes(candidate) && !path.basename(candidate).startsWith(".") && (await this.realPath(absolute)) === undefined) continue; // a pattern finds only what is there
           if ((options.inText === true || candidate === secret) && (this.policy.protectedPaths?.includes(matched) ?? true)) continue;
           if (options.mention !== undefined && !(candidates.includes(candidate) && (this.policy.protectedPaths?.includes(matched) ?? true))) {
@@ -209,7 +212,8 @@ export class ShellPathTracker {
             this.report("unresolvable_path_shape", "a quoted pattern that matches this protected file, which the program it is given may expand", matched);
             continue;
           }
-          this.hit = candidates.includes(candidate) ? { matched } : { matched, inWord: true, ...(pattern && named.includes(candidate) ? { byPattern: true } : {}) };
+          const readable = (await this.policy.mayRead?.(absolute)) === true ? { readable: true } : {};
+          this.hit = candidates.includes(candidate) ? { matched, ...readable } : { matched, inWord: true, ...(pattern && named.includes(candidate) ? { byPattern: true } : {}), ...readable };
           return;
         }
       }
@@ -222,9 +226,9 @@ export class ShellPathTracker {
     if (!glob.absolute && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
     const cwds = [...this.cwds, ...this.commandCwds];
     for (const base of glob.absolute ? ["/"] : cwds) {
-      if (await this.checkGlob(base, glob.segments, protectedPathOf)) return;
+      if (await this.checkGlob(base, glob.segments, protectedPathOf, options.reads === true)) return;
       const absolute = glob.absolute ? glob.segments : [...literalSegments(base), ...glob.segments];
-      for (const spelling of this.linked(procLinkPatterns(absolute, cwds))) if (await this.checkGlob("/", spelling, protectedPathOf)) return;
+      for (const spelling of this.linked(procLinkPatterns(absolute, cwds))) if (await this.checkGlob("/", spelling, protectedPathOf, options.reads === true)) return;
       if (this.hit !== undefined) return;
     }
   }
@@ -233,12 +237,12 @@ export class ShellPathTracker {
    * Check the glob, expanded from `base` and read as a pattern, for a protected path (recorded as the hit). True when
    * nothing more of the word needs checking: it names one, or it is too large to expand.
    */
-  private async checkGlob(base: string, segments: readonly GlobSegment[], protectedPathOf: (absolutePath: string) => Promise<string | undefined>): Promise<boolean> {
+  private async checkGlob(base: string, segments: readonly GlobSegment[], protectedPathOf: (absolutePath: string) => Promise<string | undefined>, reads: boolean): Promise<boolean> {
     const matches = await this.expand(base, segments); // a match costs no more than the entry it was read from
     if (matches !== "overflow") for (const match of matches) {
       for (const absolute of await this.physical(match)) {
         const matched = await protectedPathOf(absolute);
-        if (matched !== undefined) { this.hit = { matched }; return true; }
+        if (matched !== undefined && !(reads && (await this.policy.mayRead?.(absolute)) === true)) { this.hit = { matched }; return true; }
       }
       if (this.hit !== undefined) return true;
     }

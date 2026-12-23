@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13941
+    "fields": 13943
   },
   "types": [
     {
@@ -11671,6 +11671,11 @@
         },
         {
           "name": "automaticRecordLimit",
+          "from": "MemoryAutomaticRecordOptions",
+          "in": "packages/memory/src/stores/automatic-records.ts"
+        },
+        {
+          "name": "automaticRecordLogText",
           "from": "MemoryAutomaticRecordOptions",
           "in": "packages/memory/src/stores/automatic-records.ts"
         }
@@ -36799,6 +36804,7 @@
       "fields": [
         "forbiddenPaths",
         "forbiddenNames",
+        "readOnlyNames",
         "readOnlyPaths",
         "protectIgnoredPaths",
         "forbiddenCommandTokens",
