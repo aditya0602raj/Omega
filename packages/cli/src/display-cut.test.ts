@@ -2397,21 +2397,19 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["memory-erase-command.ts", "const words = stays.length === 1 ? stays[0] : `${stays.slice(0, -1).join(\", \")} and ${stays.at(-1)}`;", "not-display", 1, ["BC-455"]],
 // migrate/mcp-secrets.ts:114: keeps the quotes around a value and replaces the credential between them.
 ["migrate/mcp-secrets.ts", "return value.slice(0, edge) + credential(name, value.slice(edge, -edge)) + value.slice(-edge);", "not-display", 1, ["BC-456"]],
-// migrate/mcp-secrets.ts:126: reads the name in `name=value`; the name is whole.
+// migrate/mcp-secrets.ts:130: reads the name in `name=value`; the name is whole.
 ["migrate/mcp-secrets.ts", "const name = pair.slice(0, eq);", "not-display", 1, ["BC-457"]],
-// migrate/mcp-secrets.ts:142: reads the host of a URL to find its login; never printed.
+// migrate/mcp-secrets.ts:146: reads the host of a URL to find its login; never printed.
 ["migrate/mcp-secrets.ts", "const host = slash < 0 ? rest : rest.slice(0, slash);", "not-display", 1, ["BC-458"]],
-// migrate/mcp-secrets.ts:155: keeps the user name of a URL whole and replaces the password.
-["migrate/mcp-secrets.ts", "? `${rest.slice(0, colon)}:${placeholder(\"url_password\", rest.slice(colon + 1, at))}@`", "not-display", 1, ["BC-459"]],
-// migrate/mcp-secrets.ts:156: replaces the whole login of a URL.
-["migrate/mcp-secrets.ts", ": `${placeholder(\"url_user\", rest.slice(0, at))}@`;", "not-display", 1, ["BC-460"]],
-// migrate/mcp-secrets.ts:258: keeps the names in front of a value and replaces the credential after them.
+// migrate/mcp-secrets.ts:158: reads the user name of a URL; a key in its place, or a name with no password, is replaced.
+["migrate/mcp-secrets.ts", "const name = rest.slice(0, hasPassword ? colon : at);", "not-display", 1, ["BC-459"]],
+// migrate/mcp-secrets.ts:262: keeps the names in front of a value and replaces the credential after them.
 ["migrate/mcp-secrets.ts", "if (isSecretName(label)) return value.slice(0, from) + credential(label, value.slice(from));", "not-display", 1, ["BC-461"]],
-// migrate/mcp-secrets.ts:260: keeps the names in front of a value; the value has its credential replaced.
+// migrate/mcp-secrets.ts:264: keeps the names in front of a value; the value has its credential replaced.
 ["migrate/mcp-secrets.ts", "if (kept !== undefined) return value.slice(0, from) + kept;", "not-display", 1, ["BC-462"]],
-// migrate/mcp-secrets.ts:262: keeps the names in front of a value, which is read for credentials next.
+// migrate/mcp-secrets.ts:266: keeps the names in front of a value, which is read for credentials next.
 ["migrate/mcp-secrets.ts", "if (from > 0) return value.slice(0, from) + text(value.slice(from), label);", "not-display", 1, ["BC-463"]],
-// migrate/mcp-secrets.ts:336: splits `-uname:password` after the option; the value has its credential replaced.
+// migrate/mcp-secrets.ts:339: splits `-uname:password` after the option; the value has its credential replaced.
 ["migrate/mcp-secrets.ts", "return arg.slice(0, 2) + (shortOption(arg.slice(0, 2), \"\", arg, 2) ?? arg.slice(2));", "not-display", 1, ["BC-464"]],
 // chat-command/piped-turn-status.ts:13: names the first twenty turn numbers and counts them all; slices an array to whole items; no text is cut.
 ["chat-command/piped-turn-status.ts", "return `omega chat: ${failed.length} of ${turns} turns failed, the first ones are ${failed.slice(0, NAMED).join(\", \")}.\\n`;", "not-display", 1, ["BC-465"]],
