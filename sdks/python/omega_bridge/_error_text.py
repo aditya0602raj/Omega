@@ -17,7 +17,8 @@ _REDACTED_PATTERNS = (
 )
 # How much of a text is searched and kept. An answer shows at most 500 characters; only a thread's stored error keeps more.
 _TEXT_MAX = 5_000
-_CUT_EDGE = 40  # Dropped before a cut, so that no key-shaped text ends there too short to be known as one.
+_MORE_TEXT, _MORE_TIMES = 500, 8  # Kept after a long value that uses that limit up: the reason often stands behind it.
+_CUT_EDGE = 40  # Dropped before a cut, after the masking, so that no key-shaped text ends there too short to be known as one.
 _URL_VALUE_MAX = 4_096
 _INPUT_VALUE, _INPUT_TYPE = "input_value=", ", input_type="
 # pydantic's own messages that are made from the schema alone (the limit, the pattern, the allowed values). Any other
@@ -76,8 +77,9 @@ def _escaped(text):
     return {in_both_quotes, repr(text)[1:-1], json.dumps(text)[1:-1], json.dumps(text, ensure_ascii=False)[1:-1]}
 
 
-def _hidden_values(caller_values):
+def _hidden_values(caller_values, longest):
     """The caller's strings and this process's environment values, also as an error prints them (stripped, escaped or in a URL).
+    None of these forms is shorter than its value, so a value longer than the text (`longest`) is left out.
 
     Every environment value of 8 or more characters counts, not only those with a credential's name: the declared-variable
     list (OMEGA_BRIDGE_DEPLOY_DECLARED_ENV) never reaches this process, so a deployed variable cannot be told by its name.
@@ -88,6 +90,8 @@ def _hidden_values(caller_values):
     forms = set()
     for value in values:
         for form in (value, value.strip()):
+            if len(form) > longest:
+                continue
             once = _escaped(form)
             forms.update((form, *once))
             for text in once - {form}:  # Quoted in a message that is quoted again, as an exception with several arguments does.
@@ -97,23 +101,30 @@ def _hidden_values(caller_values):
     return [form for form in forms if len(form) >= 4]
 
 
-def _hide(text, values, limit):
-    """The first `limit` characters of `text` with every occurrence of the values replaced; values that overlap in it are
-    hidden together. A caller can send thousands of strings and a long text, so each string is searched only up to the
-    limit, and only the longest hit of a place is kept. A value that crosses the limit is still found whole."""
+def _hide(text, values):
+    """The start of `text` with every occurrence of the values replaced; values that overlap in it are hidden together.
+    A caller can send thousands of strings and a long text, so each string is searched only up to a limit, and only the
+    longest hit of a place is kept. A value that crosses the limit is found whole, and some text after the last one is kept.
+    The second result says whether the text is cut."""
     reach = {}
-    for value in values:
-        size = len(value)
-        start = text.find(value, 0, limit + size)
-        while start != -1:
-            reach[start] = max(reach.get(start, 0), start + size)
-            start = text.find(value, start + size, limit + size)
+    searched, limit, last = 0, _TEXT_MAX, 0  # `last` is where the last hidden value ends.
+    for _ in range(1 + _MORE_TIMES):
+        for value in values:
+            size = len(value)
+            start = text.find(value, max(searched, last - size + 1), limit + size)
+            while start != -1:
+                reach[start] = max(reach.get(start, 0), start + size)
+                start = text.find(value, start + size, limit + size)
+        searched, last = limit, max(reach.values(), default=0)
+        if searched >= len(text) or last == 0 or last + _MORE_TEXT <= searched:
+            break
+        limit = last + _MORE_TEXT
     out, end = [], 0
     for start in sorted(reach):
         if start >= end:
             out.extend((text[end:start], HIDDEN))
         end = max(end, reach[start])
-    return "".join(out) + text[end:limit]
+    return "".join(out) + text[end:searched], max(end, searched) < len(text)
 
 
 def _hide_shapes(text):
@@ -122,9 +133,13 @@ def _hide_shapes(text):
     return text
 
 
-def _masked(text, values):
-    masked = _hide_shapes(_hide(text, values, _TEXT_MAX))
-    return masked if len(text) <= _TEXT_MAX else masked[:-_CUT_EDGE] + "..."
+def _masked(text, caller_values):
+    masked, cut = _hide(text, _hidden_values(caller_values, len(text)))
+    masked = _hide_shapes(masked)
+    if not cut:
+        return masked
+    hidden = masked.rfind(HIDDEN)  # What stands before a hidden value is whole, so the edge ends there at the latest.
+    return masked[:max(len(masked) - _CUT_EDGE, hidden + len(HIDDEN) if hidden != -1 else 0)] + "..."
 
 
 def _hide_input_values(text):
@@ -141,7 +156,7 @@ def _hide_input_values(text):
     return "\n".join(lines)
 
 
-def _validation_text(error, values):
+def _validation_text(error, caller_values):
     """A pydantic ValidationError's own text, built from its parts: the field and the expectation are the schema's, so they
     stay readable when a value the caller sent (`user`, for example) is also a part of a field's name. None for any other."""
     if type(error).__module__.partition(".")[0] != "pydantic_core":
@@ -149,12 +164,12 @@ def _validation_text(error, values):
     try:
         problems, title = error.errors(), error.title
         # The project's own messages, masked together: one search for each value, however many problems there are.
-        own = {index: str(problem["msg"]) for index, problem in enumerate(problems[:20])
+        own = {index: _hide_input_values(str(problem["msg"])) for index, problem in enumerate(problems[:20])
                if "url" not in problem or problem["type"] in ("value_error", "assertion_error")}
         between = "\n\0\n"
         if any("\0" in message for message in own.values()):
             own = {}
-        own = dict(zip(own, _masked(between.join(own.values()), values).split(between)))
+        own = dict(zip(own, _masked(between.join(own.values()), caller_values).split(between)))
         rows = []
         for index, problem in enumerate(problems[:20]):
             place, kind, message = [str(part) for part in problem["loc"]], problem["type"], problem["msg"]
@@ -171,14 +186,13 @@ def _validation_text(error, values):
 
 def error_text(error, caller_values=()):
     """The masked text of an exception (or of an error's text) without its class name; it can have more than one line."""
-    values = _hidden_values(caller_values)
-    text = _validation_text(error, values)
+    text = _validation_text(error, caller_values)
     if text is None:
         try:
             text = str(error).strip()
         except Exception:
             return ""
-        text = _masked(_hide_input_values(text), values)
+        text = _masked(_hide_input_values(text), caller_values)
     return text
 
 

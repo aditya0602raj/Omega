@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tracemalloc
 from typing import Annotated, Literal, Union
 import unittest
 from unittest import mock
@@ -143,8 +144,55 @@ class ErrorText(unittest.TestCase):
             self.assertNotIn("planted", masked)
             self.assertNotIn("0123", masked)
             self.assertTrue(masked.endswith("..."))
+        for gap in range(400, 520):
+            masked = self.text(ValueError(value * 20 + "." * gap + key + " " + "." * 5_000), input=[value * 20])
+            self.assertNotIn("AKIA", masked)
         for place in range(4_940, 5_010):
             self.assertNotIn("AKIA", self.text(ValueError("." * place + key + " " + "." * 5_000)))
+
+    def test_the_message_around_a_long_value_stays(self):
+        for size in (4_900, 4_960, 4_990, 5_000, 6_000, 400_000):
+            value = ("planted 'long' \n" * (size // 16 + 1))[:size]
+            for printed, shown in ((value, HIDDEN), (repr(value), f'"{HIDDEN}"')):
+                for before, after in (("cannot use ", " here"), ("", ": too long for this model"), ("a " * 2_400, " here")):
+                    error = ValueError(before + printed + after)
+                    text = (before + shown + after).strip()
+                    self.assertEqual(self.text(error, input=value), text)
+                    self.assertEqual(error_repr(error, caller_strings(value)), f"ValueError({text!r})")
+
+        def refuse(value):
+            raise ValueError(f"no {value} here")
+        schema = TypedDict("Two", {name: Annotated[str, AfterValidator(refuse)] for name in ("a", "b")})
+        fields = {"a": "planted " * 750, "b": "planted-b"}
+        text = self.text(refusal(schema, fields), input=fields)
+        for name in fields:
+            self.assertIn(f" {name} Value error, no {HIDDEN} here [type=value_error,", text)
+
+    def test_a_validator_that_repeats_another_refusal_shows_no_value(self):
+        value = {"limit": "planted-" + "0123456789" * 9}
+
+        def refuse(item):
+            raise ValueError(str(refusal(Settings, item)))
+        text = self.text(refusal(Annotated[dict, AfterValidator(refuse)], value), input=value)
+        self.assertNotIn("planted", text)
+        self.assertNotIn("6789", text)
+        self.assertIn("Input should be a valid integer [type=int_type, input_value=[REDACTED], input_type=str]", text)
+
+    def test_text_kept_after_a_long_value_is_searched_too(self):
+        long, second = "planted-long " * 500, "g planted-second " + "x" * 700
+        values = [long, second, "planted-third", "planted-fourth"]
+        text = "cannot use " + long[:-2] + second + " or planted-third" + "." * 440 + "planted-fourth" + "." * 900 + "planted-third"
+        masked = self.text(ValueError(text), input=[*values, long[:-1]])
+        self.assertNotIn("planted", masked)
+        self.assertTrue(masked.startswith("cannot use [REDACTED] or [REDACTED]..."), masked[:200])
+        self.assertTrue(masked.endswith("..."))
+
+    def test_a_long_value_is_not_copied_for_a_short_text(self):
+        value = "it's \"long\"\n\u96ea " * 500_000
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
+        self.assertEqual(self.text(ValueError("boom"), input=value), "boom")
+        self.assertLess(tracemalloc.get_traced_memory()[1], 60_000_000)  # The stripped copy; its escaped forms take ten times as much.
 
     def test_a_value_in_a_url_is_hidden(self):
         value = "planted street 5/7, planted-\u96ea"
