@@ -17,7 +17,7 @@
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import type { BranchStore, BranchVariant } from "./evolutionary-branch-population.js";
 import { isSafeRelativePath } from "./code-merge-back.js";
 
@@ -27,7 +27,7 @@ function resolveUnderWorktree(worktree: string, rel: string): string {
   }
   const root = resolve(worktree);
   const full = resolve(root, rel);
-  if (full !== root && !full.startsWith(root + "/")) {
+  if (full !== root && !full.startsWith(root + sep)) {
     throw new Error(`capability path escapes worktree: ${rel}`);
   }
   return full;

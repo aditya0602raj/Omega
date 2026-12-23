@@ -68,6 +68,19 @@ describe("createGitBranchStore (real git branch per variant, verified-merge repr
     store.cleanup();
   });
 
+  it("writes a capability inside the worktree and drops one with a path that leaves it", async () => {
+    const paths: Record<string, string> = { "cap-inside": "forged/deep/inside.txt", "cap-up": "../escaped.txt", "cap-nested-up": "forged/../../escaped.txt", "cap-backslash-up": "..\\escaped.txt" };
+    const store = createGitBranchStore({
+      repoDir, worktreeRoot, requireVerify: false,
+      resolveCapability: { resolve: (id) => ({ files: [{ path: paths[id]!, content: "x\n" }] }) }
+    });
+    const childRef = await store.fork(seed, "alpha-child-paths", Object.keys(paths));
+    expect(store.dropped.get(childRef)).toEqual(["cap-up", "cap-nested-up", "cap-backslash-up"]);
+    expect(git(store.pathFor(childRef)!, "ls-files").trim().split("\n")).toEqual(["README.md", "forged/deep/inside.txt"]);
+    expect(existsSync(join(worktreeRoot, "escaped.txt"))).toBe(false);
+    store.cleanup();
+  });
+
   it("a child inherits the parent branch's committed history (real lineage)", async () => {
     const store = createGitBranchStore({ repoDir, worktreeRoot, resolveCapability: resolver });
     // first child off base gets cap-good...
