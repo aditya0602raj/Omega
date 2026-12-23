@@ -164,6 +164,23 @@ describe("chat's search tools and protected paths", () => {
     );
   });
 
+  it("say how to read the .git of a nested repository, and that way works", async () => {
+    const root = workspace({ ...FILES, "sub/.git/HEAD": "ref: MARK\n", "sub/a.txt": "text\n" });
+    const added: string[] = [];
+    const sandbox = createReadRootSandbox({ primaryRoot: root, getExtraReadDirs: () => added });
+    const way = "protected path: sub/.git. To let the file tools read it, add the folder: `/sandbox-add-read-dir sub/.git`.";
+    const cat = { command: "bash", args: ["-c", "cat sub/.git/HEAD"] };
+    await expect(sandbox.readFile("sub/.git/HEAD")).rejects.toThrow(way);
+    await expect(sandbox.run(cat)).rejects.toThrow(way);
+    expect((await sandbox.inspectCommand(cat)).refusal).toContain(way);
+    // Nothing is said where that would not help: the workspace's own `.git`, and a write.
+    await expect(sandbox.readFile(".git/config")).rejects.not.toThrow("add-read-dir");
+    await expect(sandbox.writeFile("sub/.git/HEAD", "x")).rejects.not.toThrow("add-read-dir");
+    added.push("sub/.git");
+    expect(await sandbox.readFile("sub/.git/HEAD")).toBe("ref: MARK\n");
+    await expect(sandbox.writeFile("sub/.git/HEAD", "x")).rejects.toThrow("protected path: sub/.git");
+  });
+
   it("follow the wider reads of an isolated container session", async () => {
     const root = workspace({
       ...FILES,

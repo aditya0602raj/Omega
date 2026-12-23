@@ -394,14 +394,14 @@ describe("the refusal of a pattern that also matches a protected file", () => {
   it.each(["rg KEY -g '.env*'", "grep -rn KEY --include='.env*' .", "git grep KEY -- '.env*'"])(
     "says to name the files: %s",
     async (text) => {
-      expect((await refusal(text))?.message).toContain(
+      expect(await refusal(text)).toContain(
         "The pattern matches this path too. Put the names of the files you want in its place, such as `.env.example`.",
       );
     },
   );
 
   it("names no example for another protected name", async () => {
-    const message = (await refusal("rg --hidden KEY -g 'secrets*' ."))?.message;
+    const message = await refusal("rg --hidden KEY -g 'secrets*' .");
     expect(message).toContain("Put the names of the files you want in its place.");
   });
 
@@ -418,7 +418,7 @@ describe("the refusal of a pattern that also matches a protected file", () => {
         expect(answer.refusal, text).toBe(undefined);
         expect(answer.unresolved ?? [], text).toEqual([]);
       }
-      const { stdout } = await sandbox.runCommand({
+      const { stdout } = await sandbox.run({
         command: "bash",
         args: ["-c", "grep -rn KEY --include='.env.example' ."],
       });
