@@ -67,19 +67,22 @@ async function buildDiffScopedReview(
   const workspaceRoot = io.workspace ?? process.cwd();
   const result: ReviewDiffResult = await computeReviewDiff(workspaceRoot, scope, undefined, chatDiffPathspecs);
   const scopeLabel = scope.ref !== undefined ? `${scope.mode} ${scope.ref}` : scope.mode;
+  const leftOut = result.leftOut;
   if (!result.ok || result.diff === undefined || result.diff.trim().length === 0) {
     if (!json) {
       const why = result.ok ? "the diff is empty" : (result.reason ?? "git diff unavailable");
       writeOut(io, `\n  /review ${scopeLabel}: ${why}; reviewing the freeform scope instead.\n`);
+      if (leftOut !== undefined) writeOut(io, `  ${leftOut}\n`);
     }
     const fallbackScope = scope.rest.length > 0 ? scope.rest : `the ${scopeLabel} changes`;
-    return { prompt: builder(fallbackScope), args: scopeLabel };
+    return { prompt: `${builder(fallbackScope)}${leftOut !== undefined ? `\n\n${leftOut}` : ""}`, args: json && leftOut !== undefined ? `${scopeLabel} (${leftOut})` : scopeLabel };
   }
   const stat = result.stat ?? { files: 0, insertions: 0, deletions: 0 };
   const statLabel = `${stat.files} file${stat.files === 1 ? "" : "s"}, +${stat.insertions}/-${stat.deletions}`;
   if (!json) {
     const color = io.isTty === true && io.color !== false;
     writeOut(io, `\n  review scope: ${scopeLabel} (${statLabel})\n`);
+    if (leftOut !== undefined) writeOut(io, `  ${leftOut}\n`);
     // Cap the on-screen diff so a large working tree doesn't flood the terminal; the full diff still
     // rides into the model prompt (capped separately) and `/diff` / git tools can show the rest.
     const renderLines = result.diff.split("\n");
@@ -93,8 +96,9 @@ async function buildDiffScopedReview(
   const cappedDiff = result.diff.length > REVIEW_DIFF_PROMPT_CHAR_CAP
     ? `${result.diff.slice(0, REVIEW_DIFF_PROMPT_CHAR_CAP)}\n… (diff truncated; use governed git tools to read the rest)`
     : result.diff;
-  const prompt = `${builder(focus)}\n\nThe diff under review (${statLabel}; changes under protected paths are left out: ${CHAT_DIFF_LEFT_OUT}):\n\`\`\`diff\n${cappedDiff}\n\`\`\``;
-  return { prompt, args: `${scopeLabel} (${statLabel})` };
+  const prompt = `${builder(focus)}\n\nThe diff under review (${statLabel}; changes under protected paths are left out: ${CHAT_DIFF_LEFT_OUT}):${leftOut !== undefined ? `\n${leftOut}` : ""}\n\`\`\`diff\n${cappedDiff}\n\`\`\``;
+  // With --json nothing is printed above, so the receipt says it.
+  return { prompt, args: `${scopeLabel} (${statLabel}${json && leftOut !== undefined ? `; ${leftOut}` : ""})` };
 }
 
 const COMMAND_ERROR_PROTOCOL = "omega-chat-command-error/v0";

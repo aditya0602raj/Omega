@@ -3,7 +3,7 @@ import { constants, existsSync, realpathSync } from "node:fs";
 import { copyFile, lstat, mkdir, readdir, readFile, readlink, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { execGit } from "./git-exec.js";
+import { eachWithGit, execGit } from "./git-exec.js";
 import { resolveGitStartPoint } from "./chat-worktree.js";
 import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js"; import { CHANGED_NAMES_OPTIONS, chatDiffPathspecs } from "./diff-exclusions.js"; import { ownField } from "../own-fields.js"; import { recordedDiffParts } from "./background-worktree-base.js"; import type { ChatBackgroundMergeReceipt } from "./background-tasks.js";
 import { containedWorkspaceDir } from "./contained-workspace-dir.js";
@@ -71,9 +71,9 @@ export async function exportBackgroundWorktreePatch(input: {
       return undefined;
     }
     const untracked = untrackedList.split("\0").filter((file) => file.length > 0);
-    const untrackedPatches = await Promise.all(untracked.map((file) =>
-      gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "--no-index", "--", "/dev/null", file], GIT_DIFF_TIMEOUT_MS, [1], false)
-    ));
+    const untrackedPatches = await eachWithGit(untracked, (file) =>
+      gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "--no-index", "--", "/dev/null", file], GIT_DIFF_TIMEOUT_MS, [1], false),
+    (patch) => patch === undefined); // one that fails is enough to keep the checkout
     if (untrackedPatches.some((patch) => patch === undefined)) {
       return undefined;
     }
