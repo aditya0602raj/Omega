@@ -4297,6 +4297,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let liveLivingMemory: LivingMemoryCoordinator | undefined;
   let liveMcpSmartRoutingFn: () => McpSmartRoutingPlan | undefined = () => undefined;
   let refreshLiveSelfAwareness: (() => void) | undefined;
+  let adoptLateLiveMcpTools: (() => void) | undefined;
   let lastLiveSelfAwarenessKey = "";
   const liveSelfAwarenessSnapshot = (modelId = model || activeProviderId): OmegaTuiSelfAwarenessInput => {
     const mcp = liveSelfAwarenessMcpFn();
@@ -7609,6 +7610,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           return { servers: [...rows.values()], toolCount: toolRuntime.mcpToolNames.size };
         };
+        // A server that filled an empty resource or prompt list since the last turn gets its context tools now.
+        adoptLateLiveMcpTools = () => {
+          if (!toolRuntime.adoptLateMcpTools(tools)) return;
+          rebuildToolSearchIndex(tools);
+          agent = buildComposedLiveAgent();
+          omega.app.registerAgent(agent);
+        };
         applyMcpReauth = async (target) => {
           const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
           const server = configuredServers("user", cmdIo).find((entry) => entry.name.toLowerCase() === target.trim().toLowerCase());
@@ -7685,7 +7693,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           // W3-03 — a reconnect is a supervised (re)spawn: the bridge records ready/failure and REFUSES
           // any server whose breaker is still open, so the verdict the model reads is enforced here too.
-          const bridged = await loadChatMcpTools(wanted, options.io, { supervisor: mcpSupervisor, elicitation: mcpElicitation });
+          const bridged = await loadChatMcpTools(wanted, options.io, { supervisor: mcpSupervisor, elicitation: mcpElicitation, onLateTools: toolRuntime.onLateMcpTools });
           for (const d of bridged.diagnostics) mcpDiagnosticsByName.set(d.name, d);
           const fresh: ToolDefinition[] = bridged.tools.filter((t) => !existingNames.has(t.name));
           for (const t of fresh) {
@@ -8710,6 +8718,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             });
           }
           const runtimeRunIndex = releaseRuntimeObservation?.beginRuntimeRun();
+          adoptLateLiveMcpTools?.();
           refreshLiveSelfAwareness?.();
           // Capture this turn's ledger object. Nested plans consume the same object, while a later
           // user turn replaces only the controller's active pointer.

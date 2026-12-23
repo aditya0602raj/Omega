@@ -329,8 +329,8 @@ export interface McpProgress {
 export interface McpClient {
   /** Every tool the server offers, following pagination. */
   listTools(): Promise<McpTool[]>;
-  /** The capabilities declared by the current server handshake, if the client has connected. */
-  getServerCapabilities?(): JsonObject | undefined;
+  /** The capabilities the server declared in its handshake. Connects first when needed. */
+  getServerCapabilities?(): Promise<JsonObject | undefined>;
   /** Discard this client's discovered tools so the next list request fetches them again. */
   invalidateToolsList?(): void;
   /**
@@ -1418,7 +1418,9 @@ export class McpStdioClient implements McpClient {
     return this.toolsListCache.read(() => this.discoverTools());
   }
 
-  getServerCapabilities(): JsonObject | undefined {
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> {
+    await this.connect();
     return this.serverCapabilities;
   }
 
@@ -2538,7 +2540,9 @@ export class McpHttpClient implements McpClient {
     return this.toolsListCache.read(() => this.discoverTools());
   }
 
-  getServerCapabilities(): JsonObject | undefined {
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> {
+    await this.connect();
     return this.serverCapabilities;
   }
 
@@ -5570,8 +5574,9 @@ export class McpSseClient implements McpClient {
     return this.toolsListCache.read(() => this.discoverTools());
   }
 
-  getServerCapabilities(): JsonObject | undefined {
-    return this.connection?.capabilities;
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> {
+    return (await this.connect()).capabilities;
   }
 
   /** Discard the tool list without starting a request. */
@@ -6285,8 +6290,9 @@ export class McpWebSocketClient implements McpClient {
 
   listTools(): Promise<McpTool[]> { return this.toolsListCache.read(() => this.discoverTools()); }
 
-  getServerCapabilities(): JsonObject | undefined {
-    return this.connection?.capabilities;
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> {
+    return (await this.connect()).capabilities;
   }
 
   invalidateToolsList(): void { this.toolsListCache.invalidate(); }
@@ -6723,10 +6729,8 @@ export class McpAutoClient implements McpClient {
   /** See {@link McpStdioClient.listTools}. */
   async listTools(): Promise<McpTool[]> { return await (await this.pick()).listTools(); }
 
-  /** The capabilities declared by the selected remote transport, when it has connected. */
-  getServerCapabilities(): JsonObject | undefined {
-    return this.chosen?.client.getServerCapabilities?.();
-  }
+  /** See {@link McpClient.getServerCapabilities}. */
+  async getServerCapabilities(): Promise<JsonObject | undefined> { return await (await this.pick()).getServerCapabilities(); }
 
   /** Discard the tool list without starting a request. */
   invalidateToolsList(): void { this.chosen?.client.invalidateToolsList(); }

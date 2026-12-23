@@ -33,6 +33,7 @@ import {
   estimateMcpToolSchemaTokens,
   formatMcpTokenCount,
   isMcpToolSelected,
+  MCP_CONTEXT_TOOL_METADATA_KEY,
   type McpSmartRoutingPlan
 } from "./mcp-tool-selection.js";
 import { canonicalMcpResource, getMcpBearerToken, getMcpToken, mcpTokenStorePath, type McpTokenBinding } from "./mcp-token-store.js";
@@ -61,6 +62,8 @@ export function mcpServerToolPrefix(serverName: string): string {
 const disabledMcpServersLive = new Set<string>();
 const liveMcpExecutors = new Map<string, ToolDefinition["execute"]>();
 const liveMcpAvailability = new Map<string, NonNullable<ToolDefinition["isAvailable"]>>();
+// the client behind each server's current bridge, so a late list change of a replaced client changes nothing.
+const liveMcpClients = new Map<string, McpClient>();
 const liveMcpStdioTools = new Map<string, { client: McpStdioClient; bridgedNames: readonly (readonly [string, string])[] }>();
 // the per-TOOL sibling of the server gate above, keyed by the bridged (prefixed) tool
 // name: when a re-bridge runs with a tool newly deselected, the tool's schema is dropped but the
@@ -193,6 +196,7 @@ export function resetMcpLiveGateForTests(): void {
   disabledMcpServersLive.clear();
   liveMcpExecutors.clear();
   liveMcpAvailability.clear();
+  liveMcpClients.clear();
   liveMcpStdioTools.clear();
   deselectedMcpToolsLive.clear();
   mcpRuntimeFailureSink = undefined;
@@ -293,6 +297,42 @@ function wrapMcpReauth(serverName: string, tool: ToolDefinition): ToolDefinition
 const MCP_CONTEXT_RESOURCE_TOOL_SUFFIX = "mcp_resources";
 const MCP_CONTEXT_PROMPT_TOOL_SUFFIX = "mcp_prompts";
 
+/** The context tools a server has something for, by raw name. `lost` when asking it ended a stdio server. */
+interface McpContextLists {
+  readonly offered: ReadonlySet<string>;
+  readonly lost: boolean;
+}
+
+const NO_MCP_CONTEXT_LISTS: McpContextLists = { offered: new Set(), lost: false };
+
+/**
+ * Ask which of a server's resources (or resource templates) and prompts are not empty. Many servers declare both
+ * capabilities with nothing behind them, and a tool for an empty list only costs tokens. Only a declared list is
+ * asked for, and a refusal counts as empty: this never rejects.
+ */
+async function askMcpContextLists(client: McpClient): Promise<McpContextLists> {
+  const offered = new Set<string>();
+  let lost = false;
+  const some = async (list: (() => Promise<readonly unknown[]>) | undefined): Promise<boolean> => {
+    try {
+      return list !== undefined && (await list.call(client)).length > 0;
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("MCP stdio ") && isMcpTransportError(error.message)) lost = true;
+      return false;
+    }
+  };
+  const capabilities = await client.getServerCapabilities?.().catch(() => undefined);
+  const declares = (name: string): boolean => capabilities !== undefined && Object.hasOwn(capabilities, name);
+  const [resources, templates, prompts] = await Promise.all([
+    declares("resources") && some(client.listResources),
+    declares("resources") && some(client.listResourceTemplates),
+    declares("prompts") && some(client.listPrompts)
+  ]);
+  if (resources || templates) offered.add(MCP_CONTEXT_RESOURCE_TOOL_SUFFIX);
+  if (prompts) offered.add(MCP_CONTEXT_PROMPT_TOOL_SUFFIX);
+  return { offered, lost };
+}
+
 function uniqueMcpContextToolName(base: string, usedNames: ReadonlySet<string>): string {
   if (!usedNames.has(base)) return base;
   for (let suffix = 2; ; suffix += 1) {
@@ -314,11 +354,6 @@ function mcpContextStringArg(input: JsonObject, key: string): string {
   const value = input[key];
   if (typeof value !== "string" || value.length === 0) throw new TypeError(`MCP ${key} must be a non-empty string.`);
   return value;
-}
-
-function mcpServerHasCapability(client: McpClient, capability: "resources" | "prompts"): boolean {
-  const capabilities = client.getServerCapabilities?.();
-  return capabilities !== undefined && Object.hasOwn(capabilities, capability);
 }
 
 /**
@@ -345,10 +380,11 @@ function createMcpContextTools(
       ? { readOnly: true, destructive: false, idempotent: true, openWorld: true, risk: "low" as const,
         approval: { mode: "never" as const, reason: "MCP context reads do not mutate server state." } }
       : { readOnly: false, destructive: true, idempotent: false, openWorld: true, risk: "high" as const }),
-    provenance: { kind: "mcp" as const, source: serverName, operationId }
+    provenance: { kind: "mcp" as const, source: serverName, operationId },
+    metadata: { [MCP_CONTEXT_TOOL_METADATA_KEY]: true }
   });
 
-  if (mcpServerHasCapability(client, "resources") && selected(MCP_CONTEXT_RESOURCE_TOOL_SUFFIX) && (typeof client.listResources === "function" || typeof client.readResource === "function")) {
+  if (selected(MCP_CONTEXT_RESOURCE_TOOL_SUFFIX) && (typeof client.listResources === "function" || typeof client.readResource === "function")) {
     const name = uniqueMcpContextToolName(`${prefix}${MCP_CONTEXT_RESOURCE_TOOL_SUFFIX}`, usedNames);
     tools.push(defineTool({
       name,
@@ -394,7 +430,7 @@ function createMcpContextTools(
     }));
   }
 
-  if (mcpServerHasCapability(client, "prompts") && selected(MCP_CONTEXT_PROMPT_TOOL_SUFFIX) && (typeof client.listPrompts === "function" || typeof client.getPrompt === "function")) {
+  if (selected(MCP_CONTEXT_PROMPT_TOOL_SUFFIX) && (typeof client.listPrompts === "function" || typeof client.getPrompt === "function")) {
     const name = uniqueMcpContextToolName(`${prefix}${MCP_CONTEXT_PROMPT_TOOL_SUFFIX}`, new Set([...usedNames, ...tools.map((tool) => tool.name)]));
     tools.push(defineTool({
       name,
@@ -453,6 +489,8 @@ export interface ChatMcpBridgeOptions {
    * the child's pipes holding the event loop open.
    */
   readonly onClient?: (client: McpClient) => void;
+  /** Receives the context tools of a server whose resources or prompts were empty when it connected and are not any more. */
+  readonly onLateTools?: (late: ChatMcpLateTools) => void;
   /** Receives MCP list/resource notifications; context tools fetch fresh data on their next call. */
   readonly onListChanged?: (serverName: string, kind: "tools" | "resources" | "prompts") => void;
   readonly onResourceUpdated?: (serverName: string, uri: string) => void;
@@ -462,6 +500,13 @@ export interface ChatMcpBridgeOptions {
   readonly startupTimeoutMs?: number;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
   readonly deferLoading?: boolean;
+}
+
+/** Context tools that became available after their server connected. */
+export interface ChatMcpLateTools {
+  readonly tools: readonly ToolDefinition[];
+  /** False once the server was disabled or connected again: its tools are then no longer the ones to add. */
+  readonly isCurrent: () => boolean;
 }
 
 export interface ChatMcpBridgeResult {
@@ -504,14 +549,25 @@ function rawMcpToolName(tool: ToolDefinition, serverName: string): string {
 
 // Keep startup aligned with the MCP clients' default request timeout.
 const MCP_BRIDGE_STARTUP_BUDGET_MS = 30_000;
+/** How long a connected server's resource and prompt lists may still take once its tools are there. */
+const MCP_CONTEXT_LISTS_GRACE_MS = 1_000;
 
 interface ChatMcpServerBridgeImported {
   readonly kind: "imported";
   readonly serverName: string;
   readonly client: McpClient;
   readonly tools: readonly ToolDefinition[];
+  /** Raw names of the context tools whose list was not empty at connection. */
+  readonly contextToolNames: ReadonlySet<string>;
+  readonly listWatch: McpListWatch;
   readonly note: string;
   readonly diagnostic: ChatMcpBridgeDiagnostic;
+}
+
+/** Keeps a resource or prompt list change that arrives before the bridge is ready to act on it. */
+interface McpListWatch {
+  changed: boolean;
+  onChange?: () => void;
 }
 
 interface ChatMcpServerBridgeUnavailable {
@@ -555,13 +611,27 @@ async function importMcpToolsWithStartupBudget(
   }
 }
 
+/** The lists' answer, or nothing offered when it is not there within the grace period. */
+async function mcpContextListsWithinGrace(lists: Promise<McpContextLists>): Promise<McpContextLists> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<McpContextLists>((resolve) => {
+    timer = setTimeout(() => resolve(NO_MCP_CONTEXT_LISTS), MCP_CONTEXT_LISTS_GRACE_MS);
+  });
+  try {
+    return await Promise.race([lists, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function bridgeChatMcpServer(
   server: ChatMcpServerConfig,
   io: Pick<ChatCommandIo, "env" | "mcpClientFactory">,
   options: ChatMcpBridgeOptions,
   env: NodeJS.ProcessEnv,
   openedClients: McpClient[],
-  storedSecretNamesCache: { value?: ReadonlySet<string> }
+  storedSecretNamesCache: { value?: ReadonlySet<string> },
+  askContextLists = true
 ): Promise<ChatMcpServerBridgeOutcome> {
   const serverUrl = ownField(server, "url");
   const transport = serverUrl ? "http" as const : "stdio" as const;
@@ -591,9 +661,18 @@ async function bridgeChatMcpServer(
   }
   try {
     options.supervisor?.observeAttempt(server.name);
+    const listWatch: McpListWatch = { changed: false };
     const clientCallbacks: ChatMcpClientCallbacks = {
-      ...(options.onListChanged !== undefined
-        ? { onListChanged: (kind) => options.onListChanged!(server.name, kind) }
+      ...(options.onListChanged !== undefined || options.onLateTools !== undefined
+        ? {
+            onListChanged: (kind) => {
+              if (kind !== "tools") {
+                listWatch.changed = true;
+                listWatch.onChange?.();
+              }
+              options.onListChanged?.(server.name, kind);
+            }
+          }
         : {}),
       ...(options.onResourceUpdated !== undefined
         ? { onResourceUpdated: (uri) => options.onResourceUpdated!(server.name, uri) }
@@ -604,12 +683,24 @@ async function bridgeChatMcpServer(
       ?? createChatMcpClient(server, io.env ?? process.env, clientCallbacks);
     openedClients.push(client);
     options.onClient?.(client);
-    const imported = await importMcpToolsWithStartupBudget(
+    const importing = importMcpToolsWithStartupBudget(
       client,
       server.name,
       trusted,
       options.startupTimeoutMs ?? MCP_BRIDGE_STARTUP_BUDGET_MS
     );
+    // Asked beside the tool list, so a server's distance is paid once.
+    const asking = askContextLists ? askMcpContextLists(client) : Promise.resolve(NO_MCP_CONTEXT_LISTS);
+    const imported = await importing.catch(async (error: unknown) => {
+      if ((await mcpContextListsWithinGrace(asking)).lost) return [];
+      throw error;
+    });
+    const contextLists = await mcpContextListsWithinGrace(asking);
+    if (contextLists.lost) {
+      // The question ended the server: connect again without it, so its own tools work as if nobody had asked.
+      await client.close?.();
+      return await bridgeChatMcpServer(server, io, options, env, openedClients, storedSecretNamesCache, false);
+    }
     // selection keeps deselected schemas and executors out of this bridge. Stale closures
     // from an earlier bridge are handled by the live gate synchronized below.
     const selected = imported.filter((tool) => isMcpToolSelected(server, rawMcpToolName(tool, server.name)));
@@ -620,6 +711,7 @@ async function bridgeChatMcpServer(
     } else {
       liveMcpStdioTools.delete(key);
     }
+    liveMcpClients.set(key, client);
     // a successful re-bridge lifts the live-disable and installs fresh executors.
     disabledMcpServersLive.delete(key);
     clearMcpReauthNoticeFor(server.name);
@@ -636,6 +728,8 @@ async function bridgeChatMcpServer(
       serverName: server.name,
       client,
       tools: bridgedTools,
+      contextToolNames: contextLists.offered,
+      listWatch,
       note,
       diagnostic: {
         name: server.name,
@@ -759,15 +853,41 @@ export async function loadChatMcpTools(
     if (outcome.kind === "imported") {
       tools.push(...outcome.tools);
       // Context tools are named after the bridge finishes so their names avoid every tool bridged so far.
-      const contextTools = createMcpContextTools(
-        outcome.serverName,
-        outcome.client,
-        new Set(tools.map((tool) => tool.name)),
+      const { client, contextToolNames, listWatch, serverName } = outcome;
+      const usedNames = new Set(tools.map((tool) => tool.name));
+      const createOffered = (offered: ReadonlySet<string>): ToolDefinition[] => createMcpContextTools(
+        serverName,
+        client,
+        usedNames,
         outcome.diagnostic.trusted,
         // enabledTools and disabledTools choose them by these names, as they choose the server's own tools.
-        (rawToolName) => isMcpToolSelected(serverByName.get(outcome.serverName) ?? {}, rawToolName)
-      ).map((tool) => guardBridgedMcpTool(outcome.serverName, wrapMcpReauth(outcome.serverName, tool)));
-      tools.push(...contextTools);
+        (rawToolName) => offered.has(rawToolName) && isMcpToolSelected(serverByName.get(serverName) ?? {}, rawToolName)
+      ).map((tool) => guardBridgedMcpTool(serverName, wrapMcpReauth(serverName, tool)));
+      tools.push(...createOffered(contextToolNames));
+      const onLateTools = options.onLateTools;
+      if (onLateTools !== undefined) {
+        const offered = new Set(contextToolNames);
+        const isCurrent = (): boolean => liveMcpClients.get(mcpServerLiveKey(serverName)) === client && !isMcpServerDisabledLive(serverName);
+        let asking = false;
+        const adoptChange = async (): Promise<void> => {
+          if (asking) return;
+          asking = true;
+          let added: ReadonlySet<string>;
+          do {
+            listWatch.changed = false;
+            const { offered: now } = await askMcpContextLists(client);
+            added = new Set([...now].filter((name) => !offered.has(name)));
+            if (added.size === 0 || !isCurrent()) break;
+            for (const name of added) offered.add(name);
+            const late = createOffered(added);
+            if (late.length > 0) onLateTools({ tools: late, isCurrent });
+            // Again only after a change that brought something: a server that announces a change on every list call must not loop.
+          } while (listWatch.changed);
+          asking = false;
+        };
+        listWatch.onChange = () => { void adoptChange(); };
+        if (listWatch.changed) listWatch.onChange();
+      }
     }
     if (outcome.kind !== "disabled") diagnostics.push(outcome.diagnostic);
   }

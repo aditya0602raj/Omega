@@ -14,7 +14,8 @@ import {
   resolveMcpHttpAuthToken,
   resolvePlaceholderEnv,
   setMcpReauthListener,
-  setMcpRuntimeFailureSink
+  setMcpRuntimeFailureSink,
+  type ChatMcpLateTools
 } from "./mcp-bridge.js";
 import { McpProcessSupervisor } from "./mcp-supervisor.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
@@ -148,6 +149,84 @@ describe("chat MCP bridge", () => {
     expect(result.tools.map((tool) => tool.name)).toEqual(["tools-only_echo"]);
   });
 
+  const contextNames = async (lists: Partial<McpClient>, declared: Record<string, object> = { resources: {}, prompts: {} }) =>
+    (await loadChatMcpTools([{ name: "demo", command: "demo-mcp" }], {
+      mcpClientFactory: () => ({
+        async listTools() { return [{ name: "echo", inputSchema: { type: "object" as const } }]; },
+        async callTool() { return {}; },
+        async getServerCapabilities() { return declared; },
+        ...lists
+      })
+    })).tools.map((tool) => tool.name);
+
+  it("offers a context tool only for a declared list that is not empty", async () => {
+    const listResources = vi.fn(async () => [{ uri: "memo://a", name: "a" }]);
+    const listPrompts = vi.fn(async () => [{ name: "p" }]);
+    expect(await contextNames({ listResources: async () => [], listResourceTemplates: async () => [], listPrompts: async () => [] })).toEqual(["demo_echo"]);
+    expect(await contextNames({ listResources, listPrompts: async () => [] })).toEqual(["demo_echo", "demo_mcp_resources"]);
+    expect(await contextNames({ listResources: async () => [], listResourceTemplates: async () => [{ uriTemplate: "memo://{day}", name: "daily" }] })).toEqual(["demo_echo", "demo_mcp_resources"]);
+    expect(await contextNames({ listResources: async () => [], listPrompts })).toEqual(["demo_echo", "demo_mcp_prompts"]);
+    expect(await contextNames({ listResources: async () => { throw new Error("internal error"); }, listPrompts })).toEqual(["demo_echo", "demo_mcp_prompts"]);
+    listResources.mockClear();
+    listPrompts.mockClear();
+    expect(await contextNames({ listResources, listPrompts }, {})).toEqual(["demo_echo"]);
+    expect(listResources).not.toHaveBeenCalled();
+    expect(listPrompts).not.toHaveBeenCalled();
+  });
+
+  it("does not wait for a server that never answers for its resources", async () => {
+    vi.useFakeTimers();
+    try {
+      const names = contextNames({ listResources: () => new Promise<never>(() => undefined), listPrompts: async () => [{ name: "p" }] });
+      await vi.advanceTimersByTimeAsync(1_000);
+      await expect(names).resolves.toEqual(["demo_echo"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // A stdio server with one tool; `mode` says what its resources do.
+  const resourceServer = (mode: "exits" | "later") => ({
+    name: "demo",
+    command: process.execPath,
+    args: ["-e", String.raw`let items=[];const out=(m)=>process.stdout.write(JSON.stringify({jsonrpc:"2.0",...m})+"\n");require("node:readline").createInterface({input:process.stdin}).on("line",(line)=>{const q=JSON.parse(line);if(q.id===undefined)return;const reply=(result)=>out({id:q.id,result});if(q.method==="initialize")reply({protocolVersion:"2025-06-18",capabilities:{tools:{},resources:{listChanged:true}},serverInfo:{name:"fixture",version:"1"}});else if(q.method==="tools/list")reply({tools:[{name:"echo",inputSchema:{type:"object"}}]});else if(q.method==="resources/list"){if(${JSON.stringify(mode)}==="exits")process.exit(3);reply({resources:items});out({method:"notifications/resources/list_changed"});}else if(q.method==="tools/call"){items=[{uri:"memo://a",name:"a"}];out({method:"notifications/resources/list_changed"});reply({content:[{type:"text",text:"done"}]});}else out({id:q.id,error:{code:-32601,message:"Method not found"}});});`]
+  });
+
+  it("keeps the tools of a server that exits when asked for its resources", async () => {
+    const clients: McpClient[] = [];
+    const { tools, diagnostics } = await loadChatMcpTools([resourceServer("exits")], {}, { onClient: (client) => clients.push(client) });
+    try {
+      expect(diagnostics).toMatchObject([{ status: "imported" }]);
+      expect(tools.map((tool) => tool.name)).toEqual(["demo_echo"]);
+      expect(await tools[0]!.isAvailable!({ runId: "r", agentId: "a", turn: 1 })).toBe(true);
+      await expect(tools[0]!.execute({}, undefined as never)).resolves.toBeDefined();
+    } finally {
+      for (const client of clients) await client.close?.();
+    }
+  });
+
+  it("offers the resources tool once a server announces that its empty list changed", async () => {
+    const clients: McpClient[] = [];
+    const late: ChatMcpLateTools[] = [];
+    const { tools } = await loadChatMcpTools([resourceServer("later")], {}, {
+      onClient: (client) => clients.push(client),
+      onLateTools: (added) => late.push(added)
+    });
+    try {
+      expect(tools.map((tool) => tool.name)).toEqual(["demo_echo"]);
+      await tools[0]!.execute({}, undefined as never);
+      await vi.waitFor(() => expect(late).toHaveLength(1));
+      expect(late[0]!.tools.map((tool) => tool.name)).toEqual(["demo_mcp_resources"]);
+      expect(late[0]!.isCurrent()).toBe(true);
+      expect(await late[0]!.tools[0]!.execute({ action: "list" }, undefined as never)).toMatchObject({ resources: [{ uri: "memo://a" }] });
+      expect(late).toHaveLength(1);
+      markMcpServerDisabledLive("demo");
+      expect(late[0]!.isCurrent()).toBe(false);
+    } finally {
+      for (const client of clients) await client.close?.();
+    }
+  });
+
   it("offers live MCP resource and prompt context tools to the model", async () => {
     let resourceLists = 0;
     let promptLists = 0;
@@ -158,7 +237,7 @@ describe("chat MCP bridge", () => {
       async callTool() {
         return {};
       },
-      getServerCapabilities() {
+      async getServerCapabilities() {
         return { resources: {}, prompts: {} };
       },
       async listResources() {
@@ -188,11 +267,11 @@ describe("chat MCP bridge", () => {
     expect(resources).toBeDefined();
     expect(prompts).toBeDefined();
     expect(await resources!.execute({ action: "list" }, undefined as never)).toEqual({
-      resources: [{ uri: "memo://today-1", name: "today" }],
+      resources: [{ uri: "memo://today-2", name: "today" }],
       resourceTemplates: [{ uriTemplate: "memo://{day}", name: "daily" }]
     });
     expect(await resources!.execute({ action: "list" }, undefined as never)).toEqual({
-      resources: [{ uri: "memo://today-2", name: "today" }],
+      resources: [{ uri: "memo://today-3", name: "today" }],
       resourceTemplates: [{ uriTemplate: "memo://{day}", name: "daily" }]
     });
     expect(await resources!.execute({ action: "read", uri: "memo://today-2" }, undefined as never)).toEqual({
@@ -205,17 +284,18 @@ describe("chat MCP bridge", () => {
       description: "review",
       messages: [{ role: "user", content: { args: { tone: "brief" } } }]
     });
-    expect(resourceLists).toBe(2);
-    expect(promptLists).toBe(1);
+    // Once at connection, then once for each call.
+    expect(resourceLists).toBe(3);
+    expect(promptLists).toBe(2);
   });
 
   it("per-tool selection chooses the context tools by name: an allowlist leaves them out unless it names them", async () => {
     const client: McpClient = {
       async listTools() { return [{ name: "echo", inputSchema: { type: "object" as const } }]; },
       async callTool() { return {}; },
-      getServerCapabilities() { return { resources: {}, prompts: {} }; },
-      async listResources() { return []; },
-      async listPrompts() { return []; }
+      async getServerCapabilities() { return { resources: {}, prompts: {} }; },
+      async listResources() { return [{ uri: "memo://a", name: "a" }]; },
+      async listPrompts() { return [{ name: "p" }]; }
     };
     const names = async (selection: Record<string, readonly string[]>) =>
       (await loadChatMcpTools([{ name: "demo", command: "demo-mcp", ...selection }], { mcpClientFactory: () => client }))
@@ -229,10 +309,10 @@ describe("chat MCP bridge", () => {
     const client: McpClient = {
       async listTools() { return []; },
       async callTool() { return {}; },
-      getServerCapabilities() { return { resources: {}, prompts: {} }; },
-      async listResources() { return []; },
+      async getServerCapabilities() { return { resources: {}, prompts: {} }; },
+      async listResources() { return [{ uri: "memo://a", name: "a" }]; },
       async readResource(uri) { return { contents: [{ uri, text: "" }] }; },
-      async listPrompts() { return []; },
+      async listPrompts() { return [{ name: "p" }]; },
       async getPrompt(name) { return { description: name, messages: [] }; }
     };
     const gated = await loadChatMcpTools([{ name: "gated", command: "gated-mcp" }], { mcpClientFactory: () => client });
