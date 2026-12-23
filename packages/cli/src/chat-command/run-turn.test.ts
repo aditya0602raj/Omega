@@ -1,4 +1,4 @@
-import { createRetryingModelProvider, type ModelProvider, type RunOutput } from "@omega/core";
+import { createRetryingModelProvider, modelStreamEventToJson, type ModelProvider, type RunOutput, type TraceEvent } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import type { ChatActiveTurnActivity, ChatActiveTurnActivityUpdate } from "../chat/active-turn-activity.js";
 import type { ChatCommandIo } from "../chat/types.js";
@@ -518,4 +518,43 @@ describe("chat command turn runtime", () => {
     expect(calls).toBe(3);
     expect(text()).toContain("retrying 2 (1.2s left)");
   });
+
+  it.each(["stream_cut_after_output", "schema_enforcement_failed"])(
+    "the record keeps what came before the call and the call's started event, not the withdrawn part (%s)",
+    async (reason) => {
+      const started = { kind: "model.stream.started", metadata: { providerId: "p" } } as const;
+      const call = {
+        kind: "model.stream.tool_call",
+        toolCall: { id: "call-1", name: "file_read", arguments: { path: "README.md" } },
+      } as const;
+      const retracted = { kind: "model.stream.retracted", metadata: { reason, retry: 1 } } as const;
+      const said = (content: string) => ({ kind: "model.stream.delta", content }) as const;
+      const result = await runChatCommandTurnRuntime({
+        io: makeIo().io,
+        activity: makeActivity().activity,
+        controller: new AbortController(),
+        json: true,
+        turnRich: false,
+        turnLiveStream: false,
+        verboseTools: false,
+        maxRetries: 1,
+        sleep: async () => undefined,
+        run: async (hooks: ChatCommandTurnRuntimeHooks) => {
+          const requests = [
+            [started, said("Reading. "), call],
+            [started, said("Cut"), retracted, said("Cut again"), retracted, said("All of it.")],
+          ];
+          for (const events of requests) {
+            hooks.onTraceEvent({ kind: "model.requested", data: {} } as unknown as TraceEvent);
+            for (const event of events) hooks.onModelStreamEvent(event);
+          }
+          return makeRunOutput();
+        },
+      });
+      const kept = [started, said("Reading. "), call, started, retracted, said("All of it.")];
+      expect(result.events).toEqual(kept.map((event) => modelStreamEventToJson(event)));
+      expect(result.toolCalls.map(({ id }) => id)).toEqual(["call-1"]);
+      expect(result.streamed).toBe("Reading. All of it.");
+    },
+  );
 });

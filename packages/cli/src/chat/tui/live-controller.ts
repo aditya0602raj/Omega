@@ -11958,7 +11958,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   candidateResolutionRequired,
                   initialReasoningEffort,
                 ); },
-                maxRetries: turnMaxRetries,
+                maxRetries: turnMaxRetries, isFree: typedRetryCount.isGivenBack,
                 retryWindowMs: turnRetryWindowMs,
                 signal,
                 attemptLeftNoTrace: () => turnAcc.length === baselineAcc && turnToolCalls === baselineTools,
@@ -11987,7 +11987,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     toolsStarted: Math.max(0, turnToolCalls - baselineTools),
                     checkpointCount: 0,
                     resumeReplaySafe: false,
-                    ...(failoverProvider !== undefined && typedRetryCount.left() > 0 ? { failoverProvider } : {}),
+                    ...(failoverProvider !== undefined && typedRetryCount.leftForOther() > 0 ? { failoverProvider } : {}),
                   });
                   if (
                     decision.kind === "failover"

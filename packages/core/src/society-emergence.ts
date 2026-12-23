@@ -308,8 +308,12 @@ export async function formSociety(input: FormSocietyInput): Promise<FormedSociet
   // (bounded) instead of sequentially — the old nested `await` loop cost candidates×roles sequential model
   // calls (e.g. 7×3 = 21) just to form one society, i.e. minutes of latency before any work on a real model
   // ("stuck on forming"). Each bid also races a timeout so one stalled call can't hang the whole formation.
+  // The built-in scorer needs no bids to find each role's best member: runSociety asks for its seats directly.
+  const localSeats = (input as { readonly [LOCAL_SEATS]?: boolean })[LOCAL_SEATS] === true && new Set(input.roles.map((role) => role.name)).size === input.roles.length
+    ? createLocalSeats(input.roles, input.candidates)
+    : undefined;
   const pairs: Array<{ readonly role: (typeof input.roles)[number]; readonly candidate: (typeof input.candidates)[number] }> = [];
-  for (const role of input.roles) {
+  for (const role of localSeats === undefined ? input.roles : []) {
     for (const candidate of input.candidates) {
       pairs.push({ role, candidate });
     }
@@ -357,35 +361,36 @@ export async function formSociety(input: FormSocietyInput): Promise<FormedSociet
   const spreadOut = input.distinctMembers === true && input.candidates.length >= input.roles.length;
   const bestOf = (bids: readonly EmergenceBidRecord[]): EmergenceBidRecord =>
     bids.reduce((champion, challenger) => (challenger.fitScore > champion.fitScore ? challenger : champion), bids[0]!);
-  const bestValidScore = (role: (typeof input.roles)[number]): number => {
-    const valid = allBids.filter((b) => b.roleName === role.name && b.providerOk);
-    return valid.length === 0 ? -1 : bestOf(valid).fitScore;
-  };
+  const validBidsByRole = new Map<string, EmergenceBidRecord[]>(input.roles.map((role) => [role.name, []]));
+  for (const bid of allBids) if (bid.providerOk) validBidsByRole.get(bid.roleName)!.push(bid);
+  // The role's best valid bid, of the candidates not in `without`. Highest fitScore; ties broken by roster order.
+  const pickBid = localSeats?.pick ?? ((role: (typeof input.roles)[number], without?: ReadonlySet<string>): EmergenceBidRecord | undefined => {
+    const valid = validBidsByRole.get(role.name)!;
+    const open = without === undefined ? valid : valid.filter((b) => !without.has(b.candidateId));
+    return open.length === 0 ? undefined : bestOf(open);
+  });
   // Spreading: the role with the strongest fit chooses first (a stable sort keeps roster order among ties).
   const order = spreadOut
-    ? [...input.roles].sort((a, b) => bestValidScore(b) - bestValidScore(a))
+    ? input.roles.map((role) => ({ role, score: pickBid(role)?.fitScore ?? -1 })).sort((a, b) => b.score - a.score).map(({ role }) => role)
     : input.roles;
   const taken = new Set<string>();
   const byRole = new Map<string, EmergenceRoleAssignment>();
 
   for (const role of order) {
-    const roleBids = allBids.filter((b) => b.roleName === role.name);
-    const validBids = roleBids.filter((b) => b.providerOk);
+    // Spreading prefers a free candidate.
+    const best = (spreadOut ? pickBid(role, taken) : undefined) ?? pickBid(role);
 
-    if (validBids.length === 0 && role.required !== false) {
+    if (best === undefined && role.required !== false) {
       // All bids failed for this role.
       blockedReasons.push(`provider_failure_for_required_role:${role.name}`);
       continue;
     }
 
-    if (validBids.length === 0) {
+    if (best === undefined) {
       // Optional role, no valid bids — skip.
       continue;
     }
 
-    // Best = highest fitScore; ties broken by roster insertion order (already stable). Spreading prefers a free candidate.
-    const free = spreadOut ? validBids.filter((b) => !taken.has(b.candidateId)) : validBids;
-    const best = bestOf(free.length > 0 ? free : validBids);
     if (!notAsked && minimumFitScore !== undefined && best.fitScore < minimumFitScore) {
       // No candidate fits well enough: an optional role stays empty, a required one blocks formation (never when bids went unasked: the members then say why none started).
       if (role.required !== false) blockedReasons.push(`no_fit_for_required_role:${role.name}`);
@@ -505,3 +510,4 @@ import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { runSocietyBid } from "./society-run-limiter.js";
+import { createLocalSeats, LOCAL_SEATS } from "./society-local-seats.js";
