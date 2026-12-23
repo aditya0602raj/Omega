@@ -191,6 +191,11 @@ export interface RunOAuthLoginOptions {
     expiresIn?: number;
   };
   /**
+   * Optional immediate paste fallback: while waiting for the browser callback, lets the user paste
+   * the final redirect URL right away instead of waiting for the timeout.
+   */
+  readonly promptCallbackPaste?: (promptText: string) => Promise<string | undefined>;
+  /**
    * Stops a waiting login: the loopback callback listener closes, nothing is exchanged, and the login
    * rejects with {@link OAuthLoginCancelledError}. The chat TUI's Esc and `/login cancel` use this.
    */
@@ -658,9 +663,47 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
         options.provider.resultAuthMode
       );
     }
+    const raceWithPaste = async (
+      promise: Promise<
+        | { accessToken: string; state: string; expiresIn?: number }
+        | { code: string; state: string; clientId?: string }
+      >
+    ): Promise<{ code: string; state: string; clientId?: string }> => {
+      if (options.promptCallbackPaste === undefined) {
+        return (await awaitCallback(promise)) as { code: string; state: string; clientId?: string };
+      }
+      const pastePromise = options
+        .promptCallbackPaste("If the browser didn't return to Omega, paste the final redirect URL here (or wait for the browser): ")
+        .then((raw): { code: string; state: string; clientId?: string } | undefined => {
+          const trimmed = raw?.trim();
+          if (!trimmed) return undefined;
+          const parsed = parseOAuthCallbackRedirect(trimmed);
+          if (parsed === undefined) return undefined;
+          if (parsed.error !== undefined) {
+            throw new OAuthError(
+              `authorization refused: ${parsed.errorDescription ?? parsed.error}`,
+              403,
+              "refused_by_vendor"
+            );
+          }
+          if (!parsed.code) return undefined;
+          return {
+            code: parsed.code,
+            state: parsed.state ?? "",
+            ...(parsed.clientId !== undefined ? { clientId: parsed.clientId } : {})
+          };
+        });
+      const guardedPaste = pastePromise.then((res) => (res !== undefined ? res : new Promise<never>(() => undefined)));
+      guardedPaste.catch(() => undefined);
+      return await Promise.race([
+        awaitCallback(promise) as Promise<{ code: string; state: string; clientId?: string }>,
+        guardedPaste
+      ]);
+    };
+
     const callback = options.autoCallback
       ? options.autoCallback(authorizeUrl, redirectUri)
-      : await awaitCallback(callbackPromise!);
+      : await raceWithPaste(callbackPromise!);
     const code = "code" in callback ? callback.code : undefined;
     const state = callback.state;
     const callbackClientId = "clientId" in callback ? callback.clientId : undefined;
@@ -990,6 +1033,73 @@ export type OAuthErrorCode =
   | "code_expired"
   | "refused_by_vendor"
   | "network";
+
+/**
+ * Parse a browser redirect URL pasted by the user when the local loopback callback did not return.
+ */
+export function parseOAuthCallbackRedirect(
+  pasted: string
+): {
+  readonly code?: string;
+  readonly state?: string;
+  readonly clientId?: string;
+  readonly error?: string;
+  readonly errorDescription?: string;
+} | undefined {
+  const trimmed = pasted.trim();
+  if (trimmed.length === 0) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    const error = parsed.searchParams.get("error")?.trim() || undefined;
+    const errorDescription = parsed.searchParams.get("error_description")?.trim() || undefined;
+    const code = parsed.searchParams.get("code")?.trim() || undefined;
+    const state = parsed.searchParams.get("state")?.trim() || undefined;
+    const clientId = parsed.searchParams.get("client_id")?.trim() || undefined;
+    if (error === undefined && code === undefined) return undefined;
+    return {
+      ...(code !== undefined ? { code } : {}),
+      ...(state !== undefined ? { state } : {}),
+      ...(clientId !== undefined ? { clientId } : {}),
+      ...(error !== undefined ? { error } : {}),
+      ...(errorDescription !== undefined ? { errorDescription } : {})
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Tell apart the three operator-actionable browser sign-in failure kinds:
+ * `"refused"`, `"expired"`, and `"not_reachable"`.
+ */
+export function classifyBrowserSignInFailureKind(
+  error: unknown
+): "refused" | "expired" | "not_reachable" | "other" {
+  if (error instanceof OAuthError) {
+    if (error.code === "refused_by_vendor" || error.status === 401 || error.status === 403) return "refused";
+    if (error.code === "code_expired" || error.status === 408 || /\b(expired|timed out)\b/iu.test(error.message)) {
+      return "expired";
+    }
+    if (error.status !== undefined && error.status >= 500) return "not_reachable";
+    if (/\b(access_denied|denied|refused)\b/iu.test(error.message)) return "refused";
+  }
+  const code =
+    typeof error === "object" && error !== null && "code" in error && typeof (error as { code?: unknown }).code === "string"
+      ? (error as { code: string }).code
+      : undefined;
+  if (
+    error instanceof TypeError ||
+    code === "ENOTFOUND" ||
+    code === "ECONNREFUSED" ||
+    code === "ECONNRESET" ||
+    code === "ETIMEDOUT" ||
+    code === "EAI_AGAIN" ||
+    code === "UND_ERR_CONNECT_TIMEOUT"
+  ) {
+    return "not_reachable";
+  }
+  return "other";
+}
 
 export class OAuthError extends Error {
   constructor(

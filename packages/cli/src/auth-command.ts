@@ -33,6 +33,7 @@ import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod }
 import { getTelemetryClient } from "./telemetry/index.js";
 import {
   OAuthError,
+  classifyBrowserSignInFailureKind,
   resolveOAuthFlowVariant,
   runCodePasteLogin,
   runDeviceCodeLogin,
@@ -1488,11 +1489,20 @@ async function oauthLogin(
     }
     const status = error instanceof OAuthError ? error.status : undefined;
     reportFailure(oauthLoginFailureOf(error, status));
+    const failureKind = classifyBrowserSignInFailureKind(error);
+    const kindNote =
+      failureKind === "refused"
+        ? " (refused by provider)"
+        : failureKind === "expired"
+          ? " (expired)"
+          : failureKind === "not_reachable"
+            ? " (provider not reachable)"
+            : "";
     const hint =
       status === 403
         ? " — subscription login appears unavailable for this client/region; use `--api-key` instead."
         : "";
-    writeErr(io, `OAuth login failed: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}${maskCaughtErrorText(error, hint)}\n`);
+    writeErr(io, `OAuth login failed${kindNote}: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}${maskCaughtErrorText(error, hint)}\n`);
     return 1;
   }
 }
