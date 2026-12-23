@@ -1304,17 +1304,20 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
         }, 60_000);
 
   for (const bos of ["a folder", "no folder"] as const)
-    it(`directories exchanged around the open of a tenant's folder, without /proc/self/fd (Bo has ${bos}): the call stays in Ana's folder`, async () => {
+    it(`directories exchanged around the open of a tenant's folder, without /proc/self/fd (Bo has ${bos}): only Ana's folder is used`, async () => {
       seam.procOff = true;
       const c = await twoCopies("roots");
       if (bos === "no folder") rmSync(c.bos, { recursive: true });
-      const before = bos === "a folder" ? files(c.bos) : undefined;
+      const before = bos === "a folder" && files(c.bos);
       const unused = await open(ana);
+      const erase = () => unused.eraseArtifact(c.meta.artifactRef, c.tenant);
       exchangeAround("open", ".", true);
-      expect(await unused.eraseArtifact(c.meta.artifactRef, c.tenant)).toBe(true);
+      // Another folder was opened: refused. None was found: the vault looks again, because another process may just have made it.
+      if (bos === "a folder") await expect(erase()).rejects.toMatchObject({ code: "MEM_STORE_FILE_REFUSED" });
+      expect(await erase()).toBe(true);
       expect(seam.hits).toBe(1);
       expect(files(c.anas)).toEqual({});
-      if (before !== undefined) expect(files(c.bos)).toEqual(before);
+      if (bos === "a folder") expect(files(c.bos)).toEqual(before);
     });
 
   it("a root and a tenant folder that are links work as before, and a removed root is made again", async () => {

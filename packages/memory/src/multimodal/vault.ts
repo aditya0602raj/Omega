@@ -417,7 +417,7 @@ export class InMemoryMediaVault implements MediaVault {
  * that saves or erases the same file in between changes that. A refusal that comes after an unlink is never tried again.
  */
 function whileInPlace<T>(held: HeldStoreDirectory, attempt: () => T): T {
-  for (let left = 20; ; left -= 1) {
+  for (let left = 5; ; left -= 1) {
     try { return attempt(); } catch (error) {
       if (left === 0 || !(error instanceof StoreFileRefusedError) || error.operation === "erase") throw error;
       held.refuseMovedReadSync();
@@ -487,13 +487,12 @@ function overwriteAndUnlinkOnce(held: HeldStoreDirectory, name: string): boolean
   return true;
 }
 
-/** The tenant folder `folder` of `root`, held; undefined when it is not there, unless it has to be. */
+/** The tenant folder `folder` of `root`, held; undefined when it is not there, unless it has to be. Tried again only when it was missing: another process may just have made it. */
 function openFolder(root: HeldStoreDirectory, folder: string, required: boolean): HeldStoreDirectory | undefined {
   return whileInPlace(root, () => {
-    let held: HeldStoreDirectory | undefined;
-    try { held = HeldStoreDirectory.openSync(`${root.entry(folder)}${path.sep}.`, null); } catch (error) { if (required || !isMissing(error)) throw error; } // `/.`: it may be a link to another volume
-    try { root.refuseOpenedElsewhereSync(folder, held?.identity); } catch (error) { held?.closeSync(); throw error; }
-    return held;
+    try { return HeldStoreDirectory.openSync(`${root.entry(folder)}${path.sep}.`, null); } catch (error) { if (required || !isMissing(error)) throw error; } // `/.`: it may be a link to another volume
+    root.refuseOpenedElsewhereSync(folder, undefined);
+    return undefined;
   });
 }
 
@@ -560,6 +559,7 @@ export class FileSystemMediaVault implements MediaVault {
       const created = create && mkdirSync(dir, { recursive: true, mode: 0o700 }) !== undefined;
       held = openFolder(root, folder, create);
       if (held === undefined) return undefined;
+      root.refuseOpenedElsewhereSync(folder, held.identity);
       const known = created ? undefined : this.folders.get(tenant.tenantHash);
       held.refuseOtherThan(known);
       if (known === undefined && belongsToOtherTenant(held, tenant.tenantKey)) throw new StoreFileRefusedError("outside_store_root"); // also when it was just made
