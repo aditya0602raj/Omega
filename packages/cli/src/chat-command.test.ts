@@ -16282,7 +16282,7 @@ describe("chatCommand (Phase 2C transparency + rollback)", () => {
     } finally {
       rmSync(storeDir, { recursive: true, force: true });
     }
-  });
+  }, 30_000); // its eight chats take about 6 s on any version
 
   it("(c) cross-project isolation in inspect: /memory and /learned in project B do NOT show project A's records (scope-bound recall, not list())", async () => {
     const storeDir = mkdtempSync(path.join(tmpdir(), "omega-chat-2c-c-"));
@@ -16912,7 +16912,7 @@ describe("chatCommand (Phase 3C protection — risk-tier confirmation)", () => {
     expect(result.ok).toBe(true);
     const mode = statSync(target).mode & 0o777;
     expect(mode & 0o007).toBe(0o007);
-  });
+  }, 30_000); // its chats take up to 5 s on a quiet machine
 
   it("a durable 'always' rule saved in the TUI auto-runs the EXACT command in line mode too (W1-05)", async () => {
     // Finding 24: `/permissions rules` registers on both surfaces, so the store must BITE on both.
