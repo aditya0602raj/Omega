@@ -142,7 +142,6 @@ describe.runIf(LINUX)("what a link may not hide for good", () => {
     ..."/run/user /run/dbus /usr/lib /dev".split(" "),
     `/run/user/${process.getuid?.()}`,
     `/run/user/${process.getuid?.()}/gnupg`,
-    path.dirname(process.execPath),
   ])("%s, neither when a link leads there nor by a line in the list", async (target) => {
     unlink();
     symlinkSync(target, path.join(home, ".aws"));
@@ -164,26 +163,28 @@ describe.runIf(LINUX)("what a link may not hide for good", () => {
     await session({ homeDirectories: undefined });
     expect(existsSync(path.join(base, "omega/own/linked-credential-stores.jsonl"))).toBe(false);
   });
-  it("the program that Omega runs in", async () => {
+  it("a folder that holds a program folder on PATH, also when PATH names it through a link", async () => {
     unlink();
-    const before = process.execPath;
+    mkdirSync(path.join(home, "tools/bin"), { recursive: true });
+    symlinkSync("tools/bin", path.join(home, "bin"));
+    symlinkSync("tools", path.join(home, ".aws"));
+    vi.stubEnv("PATH", `${path.join(home, "bin")}:relative::${path.join(home, "gone")}`);
     try {
-      process.execPath = path.join(home, "tools/node");
-      mkdirSync(path.join(home, "tools"));
-      symlinkSync("tools", path.join(home, ".aws"));
       await session();
       expect(existsSync(list)).toBe(false);
+      mkdirSync(path.dirname(list));
+      writeFileSync(list, `${JSON.stringify(path.join(home, "tools"))}\n`);
+      rmSync(path.join(home, ".aws"));
+      expect((await session()).hidden).toEqual([path.join(home, ".omega")]);
     } finally {
-      process.execPath = before;
+      vi.unstubAllEnvs();
     }
   });
   it("nor does a line in the list", async () => {
     mkdirSync(path.dirname(list));
     writeFileSync(
       list,
-      [work, home, base, "/", "/usr/bin", process.execPath]
-        .map((entry) => `${JSON.stringify(entry)}\n`)
-        .join(""),
+      [work, home, base, "/", "/usr/bin"].map((entry) => `${JSON.stringify(entry)}\n`).join(""),
     );
     unlink();
     const plan = await session();

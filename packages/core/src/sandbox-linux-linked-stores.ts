@@ -11,6 +11,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  realpathSync,
   statSync,
   writeSync,
 } from "node:fs";
@@ -55,14 +56,24 @@ function contains(outer: string, inner: string): boolean {
     inner === outer || inner.startsWith(outer.endsWith(path.sep) ? outer : `${outer}${path.sep}`)
   );
 }
+/** The folders on `PATH`, as real paths: a place that holds one would take programs away from every command. */
+function programFolders(): string[] {
+  const listed = Object.hasOwn(process.env, "PATH") ? (process.env.PATH ?? "") : "";
+  return listed.split(path.delimiter).flatMap((folder) => {
+    if (!path.isAbsolute(folder)) return [];
+    try {
+      return [realpathSync(folder)];
+    } catch {
+      return [];
+    }
+  });
+}
 /** Whether hiding `place` in every later session takes nothing from them but a store: `keep` are paths no such place may hold. */
 function mayBeRemembered(place: string, keep: readonly string[]): boolean {
   return (
     path.isAbsolute(place) &&
     !USER_RUNTIME_FOLDER.test(place) &&
-    ![path.parse(place).root, process.execPath, ...SHARED_FOLDERS, ...keep].some((entry) =>
-      contains(place, entry),
-    ) &&
+    ![path.parse(place).root, ...SHARED_FOLDERS, ...keep].some((entry) => contains(place, entry)) &&
     !SYSTEM_FOLDERS.some((folder) => contains(folder, place))
   );
 }
@@ -204,7 +215,7 @@ export function linuxLinkedStores(input: {
 } {
   const file = path.join(input.folder, LINUX_LINKED_STORES_FILE);
   const realHomes = input.homes.map((home) => lookUpLinuxPath(home).real ?? home);
-  const keep = [input.root, input.folder, ...input.homes, ...realHomes];
+  const keep = [input.root, input.folder, ...input.homes, ...realHomes, ...programFolders()];
   const behindLinks = new Set<string>();
   input.homes.forEach((home, index) => {
     for (const store of input.stores)
