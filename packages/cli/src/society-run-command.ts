@@ -117,10 +117,11 @@ export async function resolveSocietyModel(
     import("./chat/config.js")
   ]);
   // Read only: unlike the chat's startup load, this never migrates the project config file.
-  const config = withoutSavedRetryOff(loadChatConfig(workspace, env)); // its maxRetries applies with and without --model
+  const saved = loadChatConfig(workspace, env);
+  const config = withoutSavedRetryOff(saved); // its maxRetries applies with and without --model
   if (spec === undefined) {
     // As omega chat with no flags (chat/startup-runtime.ts): the saved config becomes its --backend/--model.
-    const chat = await resolveChatBackend({ env }, augmentArgsWithConfig([], config), { config });
+    const chat = await resolveChatBackend({ env }, augmentArgsWithConfig([], config), { config: saved }); // as loaded: a note about its model belongs to it
     if (!chat.ok) return { ok: false, message: chat.message };
     if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL }; const refusal = resolvedModelRefusal(env, chat, config); if (refusal !== undefined) return { ok: false, message: refusal };
     const { wrapCliModelRetry } = await import("./backend-provider.js");

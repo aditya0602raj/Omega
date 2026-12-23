@@ -4,6 +4,7 @@ import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, renameSync
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { isOmegaDefaultModel, oldDefaultModel } from "./old-default-models.js";
+import { onlyAnotherVendorServes, recordLeftOutModel } from "./saved-model-other-vendor.js";
 import { applyConfigMigrations } from "./config-migrations.js"; import { projectConfigHold } from "../project-data-gate.js";
 import { appendConfigHistory, loadConfigHistory, recordConfigWrite } from "./config-forensics.js";
 import { ensurePrivateOmegaDir } from "./omega-dir.js";
@@ -750,15 +751,17 @@ function hasSetupStamp(config: ChatConfig, raw: Record<string, unknown> | undefi
 
 /**
  * The user's settings as they apply beside this project. First-run setup saves its provider without a model when that is
- * the default, so the user's model for another provider does not go there; a project file a person wrote still gets it.
+ * the default, so the user's model for another provider does not go there; a project file a person wrote still gets it,
+ * unless `cannotServe` says that the project's provider can only refuse it.
  * A project that names its own model has no use for a note about the user's.
  */
-function userConfigBeside(user: ChatConfig, project: ChatConfig, projectRaw: Record<string, unknown> | undefined): ChatConfig {
+function userConfigBeside(user: ChatConfig, project: ChatConfig, projectRaw: Record<string, unknown> | undefined, cannotServe?: (model: string, backend: string) => boolean): ChatConfig {
   const { model, savedOldDefault, ...rest } = user;
   if (project.model !== undefined) return { ...rest, ...(model !== undefined ? { model } : {}) };
   const otherProvider = project.backend !== undefined &&
     (user.backend === undefined || chatProviderBackendId(project.backend) !== chatProviderBackendId(user.backend));
-  return otherProvider && hasSetupStamp(project, projectRaw) ? { ...rest, ...(savedOldDefault !== undefined ? { savedOldDefault } : {}) } : user;
+  const leaveOut = otherProvider && (hasSetupStamp(project, projectRaw) || (model !== undefined && cannotServe?.(model, project.backend!) === true));
+  return leaveOut ? { ...rest, ...(savedOldDefault !== undefined ? { savedOldDefault } : {}) } : user;
 }
 
 function setupPendingProvider(raw: Record<string, unknown> | undefined): unknown {
@@ -850,7 +853,15 @@ export function readChatConfigScopes(
     ? { project: projectAsRead, diagnostics: [] as ChatConfigDiagnostic[] }
     : withholdTrustGatedProjectSetup(projectAsRead, projectFile, user);
   const project = trustWithheld.project;
-  const merged = mergeChatConfigs(userConfigBeside(user, projectAsRead, projectRead.raw), project); recordUserModelChoice(merged.config, user, project.backend !== undefined ? projectFile : user.backend !== undefined ? userFile : undefined);
+  let leftOut: string | undefined;
+  const beside = userConfigBeside(user, projectAsRead, projectRead.raw, (model, backend) => {
+    if (!onlyAnotherVendorServes(model, backend, { workspaceRoot, env })) return false;
+    leftOut = model;
+    return true;
+  });
+  const merged = mergeChatConfigs(beside, project);
+  if (leftOut !== undefined && project.backend !== undefined) recordLeftOutModel(merged.config, leftOut, project.backend);
+  recordUserModelChoice(merged.config, user, project.backend !== undefined ? projectFile : user.backend !== undefined ? userFile : undefined);
   // A project note the load left out is recorded as the project's, so `/instructions` still lists it as withheld.
   const withheldNote = projectAsRead.setup?.projectInstructions;
   if (project !== projectAsRead && withheldNote !== undefined) recordWithheldProjectSetupInstructions(merged.config, user.setup?.projectInstructions, withheldNote);
