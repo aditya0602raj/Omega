@@ -97,11 +97,13 @@ export function defaultModelNotice(input: {
   // A ChatGPT sign-in has a default of its own, and OpenAI no longer lists the old one for it.
   const chatGpt = vendor === "openai-chatgpt" || standard !== VENDOR_PROFILES[vendor].defaultModel;
   const key = chatGpt ? "openai-chatgpt" : vendor;
+  const account = chatGpt && key.startsWith(vendor); // not the sign-in of another vendor
+  const place = account ? "for ChatGPT accounts" : `at ${label}`;
   if (requested === undefined) {
     if (saved?.ended === true) {
       removeSavedOldDefault(saved);
       rememberDefaultModel(key, standard, input.env); // the line below names it
-      return `${saved.model} has ended at ${label}; using ${input.used}. To choose another: /model`;
+      return `${saved.model} has ended ${place}; using ${input.used}. To choose another: /model`;
     }
     if (input.used !== standard) return undefined;
     const last = lastDefaultModel(key, input.env) ?? standard;
@@ -112,8 +114,8 @@ export function defaultModelNotice(input: {
     return `Omega's default for ${label} is now ${standard}; ${keep ? `keep the old one with /model ${last}` : "/model changes it"}`;
   }
   if (requested !== config?.model) return undefined;
-  if (oldDefaultModel(vendor, requested)?.ended === true)
-    return `${requested} has ended at ${label}. To choose another: /model ${standard}`;
+  if (oldDefaultModel(account ? key : vendor, requested)?.ended === true)
+    return `${requested} has ended ${place}. To choose another: /model ${standard}`;
   if (
     !input.interactive ||
     saved?.model !== requested ||

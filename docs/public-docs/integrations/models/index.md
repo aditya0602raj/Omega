@@ -203,11 +203,15 @@ The built-in model registry holds capability facts about a few models, read from
 | Model | Provider | Temperature | Tool calls | Reasoning | Images | Files | Audio | Video | `detail: original` | Context tokens | Output tokens | Price in / out |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `gpt-6-luna` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
+| `gpt-6.3-astra` | openai | no | yes | yes | yes | yes | — | no | — | 1,050,000 | 128,000 | — |
+| `gpt-6.1-terra` | openai | — | yes | yes | yes | yes | no | no | — | 1,050,000 | 128,000 | — |
+| `gpt-6.2-astra` | openai | no | yes | yes | yes | yes | no | no | — | 1,050,000 | 128,000 | — |
+| `gpt-6.1-sol` | openai | no | yes | yes | yes | yes | no | no | — | 1,050,000 | 128,000 | — |
 | `gpt-6-astra` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-6-sol` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
+| `gpt-5.6-luna` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-5.6-terra` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-5.6-sol` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
-| `gpt-5.6-luna` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-5.5` | openai | no | yes | yes | yes | yes | no | no | yes | 1,050,000 | 128,000 | — |
 | `gpt-6.2-sol` | openai | no | yes | yes | yes | yes | no | no | — | — | 128,000 | — |
 | `gpt-5.4` | openai | — | — | — | yes | — | — | — | yes | — | — | — |

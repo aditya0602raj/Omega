@@ -104,7 +104,8 @@ const PLACES: Readonly<Record<string, Place>> = {
   // What those resolvers are made of.
   "chat/backend-resolution.ts > resolveChatBackend": [12, "passes"],
   // It checks the default before this one itself; its callers check the default.
-  "chat/previous-default-model.ts > resolveDefaultConnectBackend": [2, "passes"],
+  "chat/previous-default-model.ts > resolveDefaultConnectBackend": [3, "passes"],
+  "chat/previous-default-model.ts > withNextChatGptModels": [1, "passes"], // and the models after a ChatGPT default
   "chat/bedrock-backend.ts > builtInBedrock": [1, "passes"],
   "chat/bedrock-model-switch.ts > resolveBedrockModel": [1, "checked"],
   "chat/backend-resolution.ts > resolveCanonicalModelSelection": [2, "passes"],

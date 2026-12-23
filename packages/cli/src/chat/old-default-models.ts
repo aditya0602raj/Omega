@@ -13,7 +13,7 @@ const OLD_DEFAULT_MODELS: readonly (readonly [backend: string, model: string, en
     ["anthropic", "claude-opus-5-5"],
     ["openai", "gpt-5.6-terra"],
     ["openai", "gpt-4o", "2027-01-14"],
-    ["openai-chatgpt", "gpt-5.6-terra"],
+    ["openai-chatgpt", "gpt-5.6-terra", "2026-12-23"], // OpenAI's API keeps it
     ["google", "gemini-2.5-flash"],
     ["google", "gemini-3.5-flash-lite"],
     ["openrouter", "openai/gpt-4o-mini"],

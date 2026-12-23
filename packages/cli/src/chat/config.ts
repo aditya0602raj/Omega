@@ -726,9 +726,9 @@ export function setModelUnlessDefault(target: Record<string, unknown>, backend: 
 }
 
 /** Note an earlier Omega default in a loaded config; drop it from `model` once its provider has ended it. */
-function noteSavedOldDefault(config: ChatConfig, file: string, omegaWroteIt: () => boolean = () => true): ChatConfig {
+function noteSavedOldDefault(config: ChatConfig, file: string, env: NodeJS.ProcessEnv, omegaWroteIt: () => boolean = () => true): ChatConfig {
   const { model, ...rest } = config;
-  const old = model === undefined || config.backend === undefined ? undefined : oldDefaultModel(config.backend, model);
+  const old = model === undefined || config.backend === undefined ? undefined : (usesChatGptSignIn(config.backend, env) ? oldDefaultModel("openai-chatgpt", model) : undefined) ?? oldDefaultModel(config.backend, model);
   if (model === undefined || config.backend === undefined || old === undefined || !omegaWroteIt()) return config;
   const savedOldDefault = { backend: chatProviderBackendId(config.backend), model: model.trim(), file, ended: old.ended };
   return old.ended ? { ...rest, savedOldDefault } : { ...config, savedOldDefault };
@@ -838,9 +838,9 @@ export function readChatConfigScopes(
   const userRead = readJsonFileWithDiagnostics(userFile, "user");
   const projectRead = readJsonFileWithDiagnostics(projectFile, "project");
   const { config: userPicked, diagnostics: userModel } = withoutOverlongModel(pickChatConfig(userRead.raw), userRead.raw, "user", userFile);
-  const user = noteSavedOldDefault(userPicked, userFile);
+  const user = noteSavedOldDefault(userPicked, userFile, env);
   const { config: projectPicked, diagnostics: projectModel } = withoutOverlongModel(pickChatConfig(projectRead.raw), projectRead.raw, "project", projectFile);
-  const projectAsRead = noteSavedOldDefault(projectPicked, projectFile, () => firstRunSetupWroteModel(workspaceRoot, projectPicked, projectRead.raw));
+  const projectAsRead = noteSavedOldDefault(projectPicked, projectFile, env, () => firstRunSetupWroteModel(workspaceRoot, projectPicked, projectRead.raw));
   // The repo's own config text reaches the prompt, and its run settings apply, only in a trusted directory: outside one they
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
   const dirTrusted =
@@ -1828,3 +1828,18 @@ export function withProjectFileMaxRetries(workspaceRoot: string, config: ChatCon
   const { maxRetries } = pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspaceRoot)));
   return maxRetries === undefined ? config : { ...config, maxRetries };
 }
+
+/**
+ * Whether `backend` is OpenAI with a ChatGPT sign-in, which has models of its own: `omega login openai` saved both under
+ * `openai`. An address and a key of the person's own go before the sign-in, as in `resolveConnectBackend`.
+ */
+function usesChatGptSignIn(backend: string, env: NodeJS.ProcessEnv): boolean {
+  if (chatProviderBackendId(backend) !== "openai" || (env.OPENAI_BASE_URL?.trim() && env.OPENAI_API_KEY?.trim())) return false;
+  let found: unknown = readJsonFileSafely(path.join(activeProfileConnectHomeDir(env), "connect.json"));
+  for (const key of ["credentials", "openai", "authMode"]) {
+    if (found === null || typeof found !== "object") return false;
+    found = ownField(found, key);
+  }
+  return found === "oauth";
+}
+import { ownField } from "../own-fields.js";
