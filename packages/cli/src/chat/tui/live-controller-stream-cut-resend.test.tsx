@@ -12,6 +12,7 @@ import {
   InMemoryDurableRunStore,
   InMemoryMemoryStore,
   ModelStreamInterruptedError,
+  ModelStreamStalledError,
   trackModelFetch,
   type ModelProvider,
   type ModelRequest,
@@ -80,6 +81,7 @@ class CuttingProvider implements ModelProvider {
   readonly chatRequests: ModelRequest[] = [];
   cuts = 1;
   toolCallBeforeCut = false;
+  goesSilent = false;
   /** The replacement shows this much, then stays on its way until the turn is stopped. */
   replacementStops: string | undefined;
 
@@ -111,6 +113,12 @@ class CuttingProvider implements ModelProvider {
         };
       }
       await this.painted.wait;
+      if (this.goesSilent)
+        throw new ModelStreamStalledError({
+          phase: "idle",
+          afterMs: 180_000,
+          providerId: this.id,
+        });
       throw new ModelStreamInterruptedError(this.id, "chat.completions", "[DONE]", undefined, {
         eventsReceived: 1,
         bytesReceived: PARTIAL.length,
@@ -290,6 +298,28 @@ describe("a reply cut mid-stream after it was painted", () => {
   }, 60_000);
 });
 
+describe("a reply that went silent after it was painted", () => {
+  it.each([1, 2])(
+    "%i time(s): never two answers joined, and never none",
+    async (times) => {
+      const f = await fixture();
+      f.provider.goesSilent = true;
+      f.provider.cuts = times;
+      f.controller.submit("explain the fixture");
+      await vi.waitFor(() => expect(f.lastFrame()).toContain(PARTIAL), { timeout: 15_000 });
+      f.provider.painted.open();
+      await vi.waitFor(() => expect(f.c.status.some((s) => s.settledTurn)).toBe(true), {
+        timeout: 20_000,
+      });
+      expect(f.provider.chatRequests).toHaveLength(2);
+      const [kept, gone] = times === 1 ? [FULL, PARTIAL] : [PARTIAL, FULL];
+      await vi.waitFor(() => expect(occurrences(f.lastFrame() ?? "", kept)).toBe(1));
+      expect(f.lastFrame()).not.toContain(gone);
+    },
+    60_000,
+  );
+});
+
 describe("the turn is stopped while the answer that replaces a cut one is on its way", () => {
   const ESC = "\u001b";
   const CTRL_C = "\u0003";
@@ -321,12 +351,15 @@ describe("the turn is stopped while the answer that replaces a cut one is on its
   };
 
   it.each([
-    ["Esc", ESC],
-    ["Ctrl-C", CTRL_C],
+    ["dropped, then Esc", false, ESC],
+    ["dropped, then Ctrl-C", false, CTRL_C],
+    ["silent, then Esc", true, ESC],
+    ["silent, then Ctrl-C", true, CTRL_C],
   ] as const)(
     "%s: the half answer stays on screen and in the session",
-    async (_, key) => {
+    async (_, silent, key) => {
       const f = await fixture();
+      f.provider.goesSilent = silent;
       f.provider.replacementStops = "";
       f.controller.submit("explain the fixture");
       await vi.waitFor(() => expect(f.lastFrame()).toContain(PARTIAL), { timeout: 15_000 });
