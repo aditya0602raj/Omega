@@ -1723,7 +1723,7 @@ export class DreamingEngine {
 
       // Capture pre-dream full snapshot for exact metrics & 1-click rollback.
       const wholeStoreRecords = await this.listAllRecords(undefined);
-      const beforeAllRecords = options.scope === undefined ? wholeStoreRecords : await this.listAllRecords(options.scope);
+      const ownScope = ownField(options, "scope"), beforeAllRecords = ownScope === undefined ? wholeStoreRecords : await this.listAllRecords(options.scope);
       const beforeRecordCount = beforeAllRecords.length;
       const beforeTokenEstimate = beforeAllRecords.reduce((sum, r) => sum + recordTokenEstimate(r), 0);
       const priorStateSha256 = computeRecordsStateSha256(wholeStoreRecords);
@@ -1761,7 +1761,7 @@ export class DreamingEngine {
       const beforeErasedIds = dryRun ? new Set<string>() : await storeErasedIds(this.store);
       const changes = dryRun ? undefined : await beginDreamChanges(this, [...beforeById.values()], {
         dreamId, startedAt, trigger: options.trigger ?? "manual", maxCostUsd, maxTokens, recordCount: beforeRecordCount, tokenEstimate: beforeTokenEstimate, priorStateSha256,
-        priorErasedRecordIds: [...beforeErasedIds], ...(options.actorId !== undefined ? { actorId: options.actorId } : {}), ...(options.scope !== undefined ? { scope: options.scope } : {}),
+        priorErasedRecordIds: [...beforeErasedIds], ...(options.actorId !== undefined ? { actorId: options.actorId } : {}), ...(ownScope !== undefined ? { scope: ownScope } : {}),
         ...(storeFilePath !== undefined ? { storeFilePath: await resolveStorePath(storeFilePath) } : {})
       }, ownField(options, "requireUndo") === true ? MAX_DREAM_UNDO_BYTES : undefined);
       const addedRecordIds: string[] = [];
@@ -3922,7 +3922,7 @@ function interruptedReceipt(header: DreamChangesHeader, undo?: DreamUndoSnapshot
     reversible: true,
     trigger: header.trigger ?? "manual",
     ...(header.actorId !== undefined ? { actorId: header.actorId } : {}),
-    ...(header.scope !== undefined ? { scope: header.scope } : {}),
+    ...(ownField(header, "scope") !== undefined ? { scope: ownField(header, "scope")! } : {}),
     startedAt: header.startedAt,
     finishedAt: header.startedAt,
     durationMs: 0,
