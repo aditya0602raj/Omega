@@ -369,7 +369,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     }
     setTakenBack(undefined);
     // An editing key over a kept draft is aimed at that draft, so it is typing too. Backspace goes on to edit it, below.
-    if (isDraftEditKey(input, key) && draftKept?.() === true) {
+    if (isDraftEditKey(input, inkKey) && draftKept?.() === true) {
       noteTyping();
       if (!inkKey.backspace && !inkKey.delete) return;
     }

@@ -785,8 +785,9 @@ export function ApprovalOverlay({
         return;
       }
     }
-    // Backspace (or another editing key) over a kept draft is aimed at that draft, so it is typing too.
-    if (isDraftEditKey(ch, key) && !pagerUnderRef.current && draftKept?.() === true) {
+    // Backspace (or another editing key) over a kept draft is aimed at that draft, so it is typing too. Alt+Enter is one of
+    // them only here: it is that draft's new line. With no draft kept it is the Esc that `asAnswerKey` reads in it.
+    if (isDraftEditKey(ch, inkKey) && !pagerUnderRef.current && draftKept?.() === true) {
       awaitingConfirmRef.current = undefined;
       setConfirmHint(undefined);
       noteTyping();
