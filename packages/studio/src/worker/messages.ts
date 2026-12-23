@@ -223,8 +223,8 @@ export interface StudioWorkerCalls {
   toolApproval: [StudioWorkerToolAsk, StudioToolAnswer];
   /** The attempt's ownership check before a tool call is dispatched in the worker; an error means the attempt no longer owns its run. */
   attemptFence: [{ readonly attempt: string }, null];
-  /** Which of these models the host refuses: its words for each, or null (worker/model-policy.ts). */
-  modelRefusals: [{ readonly models: readonly StudioServedModel[] }, readonly (string | null)[]];
+  /** Which of these models the host refuses: its words for each, or null; null for all when it has no policy (worker/model-policy.ts). */
+  modelRefusals: [{ readonly models: readonly StudioServedModel[] }, readonly (string | null)[] | null];
 }
 
 /** One-way notices the parent sends. */

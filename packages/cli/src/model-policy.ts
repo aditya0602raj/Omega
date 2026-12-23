@@ -69,24 +69,30 @@ export function resolvedModelRefusal(
 /**
  * The check a server is given for the models it serves (`omega serve`, `omega dev`, `omega acp`): it reads the policy
  * at each call, so a rule that changes applies while the server runs. An id that names its vendor (`openai:gpt-5`) is
- * judged as `omega run` judges it, and a provider that requests another model than its id is judged by that one too.
+ * judged as `omega run` judges it, and also by the model and vendor its provider says it requests.
  */
-export function servedModelRefusal(
-  env: PolicyEnv,
-): (served: Pick<ModelProvider, "id" | "requestModel" | "route">) => string | undefined {
-  return ({ id, requestModel, route }) => {
+export function servedModelRefusal(env: PolicyEnv): ((
+  served: Pick<ModelProvider, "id" | "requestModel" | "route">,
+) => string | undefined) & {
+  readonly inForce: () => boolean;
+} {
+  const judge = (model: string, provider = /^\s*([^/:\s]+):/u.exec(model)?.[1]) =>
+    managedModelRefusal(env as NodeJS.ProcessEnv, model, provider);
+  const refusal = ({
+    id,
+    requestModel,
+    route,
+  }: Pick<ModelProvider, "id" | "requestModel" | "route">) => {
     const sent = route?.modelId ?? requestModel;
     const vendor = /^\s*([^/:\s]+):/u.exec(id)?.[1];
     // `omega acp` gives the endpoint in OMEGA_MODEL_BASE_URL this name; a rule calls it the gateway.
-    if (vendor === "omega-acp") return modelRefusal(env, sent ?? id, "gateway");
-    if (sent === undefined) return modelRefusal(env, id);
-    if (vendor === undefined) return modelRefusal(env, sent, route?.providerId);
-    const refusal = modelRefusal(env, id);
-    return (
-      refusal ??
-      (id.endsWith(sent) ? undefined : modelRefusal(env, sent, route?.providerId ?? vendor))
-    );
+    if (vendor === "omega-acp") return judge(sent ?? id, "gateway");
+    // Omega's own echo model sends nothing. A project's `echo:x`, or its `echo` that names a model, can.
+    if (sent === undefined) return id === "echo" ? undefined : judge(id);
+    if (vendor === undefined) return judge(sent, route?.providerId);
+    return judge(id) ?? judge(sent, route?.providerId ?? vendor);
   };
+  return Object.assign(refusal, { inForce: () => modelPolicyInForce(env) });
 }
 
 /** Whether a managed model policy is in force. Then a run that would leave its model unnamed has to name one. */

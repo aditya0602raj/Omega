@@ -1120,7 +1120,7 @@ function modelRuleForms(id: string): readonly string[] {
   return id.includes("/") ? [id, id.replace("/", ":")] : [id];
 }
 
-/** Names @omega/core takes for a vendor of the catalogue below that are not among its aliases: other endpoints, the same models. */
+/** Names @omega/core takes for a vendor of the catalogue below that are not among its aliases: mostly other endpoints with the same models. */
 const OTHER_PROVIDER_NAMES: ReadonlyMap<string, string> = new Map([
   ["moonshotai", "moonshot"], ["moonshotai-cn", "moonshot"],
   ["zhipuai", "zai"], ["zhipuai-coding-plan", "zai"], ["zai-coding-plan", "zai"],
@@ -1175,10 +1175,15 @@ function ruleNamesModel(rule: string, modelId: string, providerId: string | unde
  */
 function modelNames(modelId: string, providerId: string | undefined): readonly (readonly [id: string, providerId: string | undefined])[] {
   if (providerId === undefined || !["vertex", "vertex-maas"].some((name) => sameProvider(providerId, name))) return [[modelId, providerId]];
-  const id = withoutProviderName(modelId, providerId).replace(/@[a-z]+(?:-[a-z]+\d+)?$/u, "");
+  const id = withoutProviderName(modelId, providerId).replace(/\s*@\s*[a-z][^@]*$/iu, "");
   const googles = withoutProviderName(id, "google");
   if (googles.includes("/") || /^claude/iu.test(googles)) return [[modelId, providerId], [id, providerId]];
   return [[modelId, providerId], [googles, providerId], [googles, "google"]];
+}
+/** An allowlist rule permits the endpoint it names, not the vendor's others: `moonshot:*` is not `moonshotai-cn`, which is another host. */
+function permitsEndpoint(rule: string, providerId: string | undefined): boolean {
+  const [named, asked] = [/^\s*([^*/:]+)[/:]/u.exec(rule)?.[1] ?? "", providerId ?? ""].map((name) => name.trim().toLowerCase().replace(/^moonshotai$/u, "moonshot"));
+  return named === asked || !(OTHER_PROVIDER_NAMES.has(named!) || OTHER_PROVIDER_NAMES.has(asked!)) || !sameProvider(named!, asked!);
 }
 function checkModelRules(
   models: NonNullable<ManagedSettings["models"]>,
@@ -1193,7 +1198,7 @@ function checkModelRules(
       reason: `Model "${modelId}" is blocked by managed policy (models.denylist).`,
     };
   }
-  if (models.allowlist !== undefined && !models.allowlist.some(matches)) {
+  if (models.allowlist !== undefined && !models.allowlist.some((rule) => matches(rule) && permitsEndpoint(rule, providerId))) {
     return {
       allowed: false,
       reason: `Model "${modelId}" is not permitted by managed policy (allowed models: ${models.allowlist.join(", ")}).`,

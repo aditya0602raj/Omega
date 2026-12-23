@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { startAgentServer } from "@omega/agent-server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { signInGuardNodeOption } from "../../../scripts/lib/no-sign-in-guard.mjs";
 import {
   managedRefusalAdvice,
   setManagedSettingsSystemPathForTests,
@@ -48,6 +49,19 @@ const stub = http.createServer((request, response) => {
         : JSON.stringify(answer),
     );
   });
+});
+
+// The CLI's test setup preloads its sign-in guard through NODE_OPTIONS, and a worker refuses any preload.
+let guardedNodeOptions: string | undefined;
+beforeAll(() => {
+  guardedNodeOptions = process.env.NODE_OPTIONS;
+  const rest = guardedNodeOptions?.replace(signInGuardNodeOption(), "").trim();
+  if (rest === undefined || rest === "") delete process.env.NODE_OPTIONS;
+  else process.env.NODE_OPTIONS = rest;
+});
+afterAll(() => {
+  if (guardedNodeOptions === undefined) delete process.env.NODE_OPTIONS;
+  else process.env.NODE_OPTIONS = guardedNodeOptions;
 });
 
 const TOKEN = "synthetic-serve-token-for-model-policy-0000";
@@ -252,6 +266,27 @@ describe("the check a server is given", () => {
     expect(refuses({ allowlist: ["house"] }, { id: "house" })).toBe(false);
   });
 
+  it("judges the model a provider requests also when the provider's id ends in its name", () => {
+    for (const id of ["acme:eu-gpt-5", "acme:azure/gpt-5", "acme:gpt-5", "echo:gpt-5", "echo"])
+      expect(refuses({ denylist: ["gpt-5"] }, { id, requestModel: "gpt-5" }), id).toBe(true);
+    const route = { providerId: "openai", modelId: "gpt-5", endpointId: "e" };
+    expect(refuses({ denylist: ["openai:*"] }, { id: "acme:gpt-5", route })).toBe(true);
+    expect(refuses({ allowlist: ["acme:*"] }, { id: "acme:gpt-5", requestModel: "gpt-5" })).toBe(
+      false,
+    );
+  });
+
+  it("says whether there is a policy: a file that cannot be read is one", () => {
+    const { inForce } = servedModelRefusal({});
+    expect(inForce()).toBe(false);
+    policy({ tools: { deny: ["shell"] } });
+    expect(inForce()).toBe(false);
+    policy(DENY);
+    expect(inForce()).toBe(true);
+    policy("{ not json");
+    expect(inForce()).toBe(true);
+  });
+
   it("calls the endpoint `omega acp` takes from OMEGA_MODEL_BASE_URL the gateway", () => {
     const served = { id: "omega-acp:corp-blocked", requestModel: "corp-blocked" };
     expect(refuses({ denylist: ["gateway:*"] }, served)).toBe(true);
@@ -275,14 +310,23 @@ describe("the names a rule can use", () => {
   it.each([
     ["moonshot", ["moonshotai", "moonshotai-cn"]],
     ["zai", ["zhipuai", "zhipuai-coding-plan", "zai-coding-plan"]],
-  ])("takes %s and its other names for one provider", (name, others) => {
-    for (const other of others) {
-      expect(refuses(`${name}:*`, "some-model", other), other).toEqual([true, true]);
-      expect(refuses(`${other}:*`, "some-model", name), other).toEqual([true, true]);
-      expect(refuses(`${name}/some-model`, `${other}:some-model`), other).toEqual([true, true]);
-    }
-    expect(refuses(`${name}:*`, "some-model", "openai")).toEqual([false, false]);
-  });
+  ])(
+    "denies %s by its other names too, and permits another endpoint by its own name only",
+    (name, others) => {
+      for (const other of others) {
+        const permits = other === "moonshotai"; // the same endpoint under another name
+        expect(refuses(`${name}:*`, "some-model", other), other).toEqual([true, permits]);
+        expect(refuses(`${other}:*`, "some-model", name), other).toEqual([true, permits]);
+        expect(refuses(`${name}/some-model`, `${other}:some-model`), other).toEqual([
+          true,
+          permits,
+        ]);
+        expect(refuses(`${other}:*`, "some-model", other), other).toEqual([true, true]);
+        expect(refuses("some-*", "some-model", other), other).toEqual([true, true]);
+      }
+      expect(refuses(`${name}:*`, "some-model", "openai")).toEqual([false, false]);
+    },
+  );
 
   it("knows every provider of the CLI by its models.dev name too", () => {
     for (const [vendor, name] of Object.entries(MODELS_DEV_VENDOR_MAP))
@@ -298,6 +342,10 @@ describe("the names a rule can use", () => {
       "gemini-3.5-flash@global",
       "google/gemini-3.5-flash",
       "gemini-3.5-flash@us-central1",
+      "gemini-3.5-flash@Global",
+      "gemini-3.5-flash@US-CENTRAL1",
+      "gemini-3.5-flash@us-central1-a",
+      "gemini-3.5-flash@ global",
     ]) {
       for (const rule of [
         "gemini-3.5-flash",
