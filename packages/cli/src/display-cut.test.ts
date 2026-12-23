@@ -1207,15 +1207,6 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ]
 ],
 [
-"mcp-command.ts",
-"if (eq > 0) out[args[i + 1]!.slice(0, eq)] = args[i + 1]!.slice(eq + 1);",
-"not-display",
-1,
-[
-"BC-153"
-]
-],
-[
 "memory-repair-tenant-ids-command.ts",
 "const left = eq === -1 ? \"\" : value.slice(0, eq);",
 "not-display",
