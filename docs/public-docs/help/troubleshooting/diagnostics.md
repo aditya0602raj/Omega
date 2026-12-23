@@ -47,7 +47,7 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 | Check | Fails (`✗`) or warns (`▲`) when | Fix it names |
 | --- | --- | --- |
 | Node.js | ✗ the major version is below 22; ▲ the version cannot be read | `nvm install 22` |
-| Windows shell prerequisites | ✗ on Windows, Git is missing, or neither Git Bash nor WSL is installed; other systems read `not applicable` | [the installation guide](../../get-started/installation.md#before-you-start) |
+| Windows shell prerequisites | ▲ on Windows, `git` or `bash` is not on `PATH`: chat runs command lines with `bash`, or with the shell in `OMEGA_SHELL`; other systems read `not applicable` | [the installation guide](../../get-started/installation.md#before-you-start) |
 | update cache | ▲ `~/.omega/update-check.json` is unreadable, its last check is in the future, or its count of updates behind is not a number of 0 or more | `omega update --check` |
 | shell sandbox | ▲ this host cannot give chat's shell its Linux mount namespace, so the home folder's credential stores stay readable, or cannot hold a local sandbox with `network: "none"`; the row appears only then | the host-wide `sysctl` where a kernel setting is the cause; [`omega doctor sandbox`](../../reference/cli/doctor.md#this-hosts-sandbox) lists every fix |
 | AI connection | ▲ no stored vendor or recognized non-empty API-key environment variable is found; an environment-only key counts and is shown as not stored | `omega login` |
@@ -113,21 +113,21 @@ $ omega doctor
     ▲ chat default model · chat pinned to the offline 'echo' model while anthropic is connected — replies are fake · backend from ./.omega/chat.config.json · fix: omega doctor --fix
   …
   1 fixable issue — re-run `omega doctor --fix` to repair:
-    • point the chat default at anthropic (currently claude-opus-5-5) in project config ./.omega/chat.config.json
+    • point the chat default at anthropic (currently claude-opus-5-6) in project config ./.omega/chat.config.json
   …
   ▲ 1 warning: chat default model. Next: omega doctor --fix
 
 $ omega doctor --fix
   …
-    ✓ chat default model · backend=anthropic · model=claude-opus-5-5 · backend from ./.omega/chat.config.json · model from ./.omega/chat.config.json
+    ✓ chat default model · backend=anthropic · model=claude-opus-5-6 · backend from ./.omega/chat.config.json · model from ./.omega/chat.config.json
   …
-  ✓ fixed: point the chat default at anthropic (currently claude-opus-5-5) in project config ./.omega/chat.config.json → wrote anthropic/claude-opus-5-5 (backed up to ./.omega/chat.config.json.bak)
+  ✓ fixed: point the chat default at anthropic (currently claude-opus-5-6) in project config ./.omega/chat.config.json → wrote anthropic/claude-opus-5-6 (backed up to ./.omega/chat.config.json.bak)
   …
 
 $ cat .omega/chat.config.json
 {
   "backend": "anthropic",
-  "model": "claude-opus-5-5"
+  "model": "claude-opus-5-6"
 }
 ```
 

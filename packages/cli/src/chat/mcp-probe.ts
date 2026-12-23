@@ -21,7 +21,7 @@ import {
   type McpFailureHintSurface,
   type McpFailureKind
 } from "./mcp-failure-hints.js";
-import { storedMcpSecret, storedMcpSecretNames } from "./mcp-stored-secrets.js";
+import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js"; import { mcpServerSaid } from "./mcp-server-words.js"; import { shownServer } from "../import/settings-secrets.js";
 
 /** The slice of a configured server the probe needs — structurally `McpServerEntry`/`ChatMcpServerConfig`. */
 export interface McpProbeTarget {
@@ -87,7 +87,7 @@ export interface McpAddProbeOutcome {
 }
 
 /** A hung server must not hang `/mcp add` or `omega mcp test` forever. */
-const DEFAULT_PROBE_TIMEOUT_MS = 10_000;
+const DEFAULT_PROBE_TIMEOUT_MS = 10_000, COMMAND_PROBE_TIMEOUT_MS = 60_000; // a first npx, uvx or docker start downloads the server
 
 /** Max tool names spelled out in a list line before collapsing to `+N more`. */
 const TOOL_LIST_CAP = 8;
@@ -100,8 +100,8 @@ const TOOL_LIST_CAP = 8;
 export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}): Promise<McpProbeResult> {
   const env = io.env ?? process.env;
   const now = io.now ?? Date.now;
-  const timeoutMs = io.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
   const transport: "stdio" | "http" = server.url !== undefined ? "http" : "stdio";
+  const timeoutMs = io.timeoutMs ?? (transport === "http" ? DEFAULT_PROBE_TIMEOUT_MS : COMMAND_PROBE_TIMEOUT_MS);
   const started = now();
   let client: McpClient | undefined;
   let timer: NodeJS.Timeout | undefined;
@@ -139,7 +139,7 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
       raw,
       env,
       mcpFailureCatalogHintFor(server.name),
-      new Set(storedMcpSecretNames(env)),
+      new Set(mcpSecretNames(env)),
       io.surface ?? "interactive",
       describeMcpError(error)
     );
@@ -149,7 +149,7 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
       latencyMs: Math.max(0, now() - started),
       failure: hint.kind,
       headline: hint.headline,
-      note: hint.note,
+      note: hint.note + await mcpServerSaid(client),
       error: cutForDisplay(raw, 120)
     };
   } finally {
@@ -168,12 +168,12 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
  */
 export function describeMcpProbeAuth(server: McpProbeTarget, env: NodeJS.ProcessEnv = process.env, probe?: McpProbeResult): string {
   const state = (key: string): string => {
-    const fromEnv = env[key];
+    const fromEnv = toolServerVariable(env, key);
     if (fromEnv !== undefined && fromEnv !== "") {
       return "set in env";
     }
-    const fromStore = storedMcpSecret(key, env);
-    return fromStore !== undefined && fromStore !== "" ? "set in secret store" : "missing";
+    try { return getMcpSecret(key, env) !== undefined ? "set in secret store" : "missing"; }
+    catch (error) { return error instanceof PrivateFileWriteError ? `saved keys cannot be read: ${error.message.replace(/\.$/u, "")}` : "missing"; }
   };
   const parts: string[] = [];
   if (server.url !== undefined) {
@@ -262,9 +262,10 @@ export function formatMcpTestReport(
   scope: string,
   env: NodeJS.ProcessEnv = process.env
 ): string {
-  const target = server.url !== undefined
-    ? server.url
-    : consentCommandLine(server.command ?? "?", server.args ?? []);
+  const shown = shownServer(server);
+  const target = shown.url !== undefined
+    ? shown.url
+    : consentCommandLine(shown.command ?? "?", shown.args ?? []);
   const enabled = server.enabled !== false;
   const lines = [
     `MCP probe "${server.name}" (${scope} scope)`,
@@ -313,8 +314,13 @@ export function mcpTestJsonReceipt(
 import { CONSENT_NAME_MAX, consentCommandLine, consentText, laidOutLine } from "../consent-text.js";
 import { cutForDisplay } from "../display-cut.js";
 
-/** A probe note is a headline and one details line: a line break inside the server's own error text stays in that line. */
+/** A probe note is a headline, one details line and what the server wrote last: a line break inside its error text stays in that line. */
 function probeNoteLines(note: string): string[] {
-  const details = note.indexOf("\n    details: ");
-  return details === -1 ? [note] : [note.slice(0, details), note.slice(details + 1)];
+  const said = note.search(/\n {4}server said: [^\n]*$/u);
+  const before = said === -1 ? note : note.slice(0, said);
+  const details = before.indexOf("\n    details: ");
+  const lines = details === -1 ? [before] : [before.slice(0, details), before.slice(details + 1)];
+  return said === -1 ? lines : [...lines, note.slice(said + 1)];
 }
+import { PrivateFileWriteError } from "./private-file-write.js"; // last, so the documented line numbers above stay
+import { toolServerVariable } from "./taken-env-keys.js"; // last, so the documented line numbers above stay

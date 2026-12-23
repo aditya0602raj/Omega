@@ -903,7 +903,7 @@ Local file-tool confinement, host-user privileges and otherwise unconfined reads
 
 ## Secrets
 
-**Local MCP servers receive minimal environments.** The `McpStdioClient` supplies only `PATH`, `HOME`, temp-directory variables, `LANG`, the proxy variables, Windows system and profile variables and your `env`, not the rest of your process environment. A proxy variable whose URL carries a user name or password (an `@`) is left out unless your `env` grants it; `NO_PROXY` always passes:
+**Local MCP servers receive minimal environments.** The `McpStdioClient` supplies only `PATH`, `HOME`, temp-directory variables, `LANG`, the proxy variables, Windows system, profile and program-folder variables and your `env`, not the rest of your process environment. A proxy variable whose URL carries a user name or password (an `@`) is left out unless your `env` grants it; `NO_PROXY` always passes:
 
 <!-- include: examples/docs/production/security/mcp-env.ts#L4-L18 -->
 ```ts

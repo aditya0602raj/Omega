@@ -120,7 +120,7 @@ export function fileExclusion(name: string): BundleExclusionReason | undefined {
 
 function bundledFileSecretProblem(rel: string, content: Buffer): string | undefined {
   const lower = path.basename(rel).toLowerCase();
-  if (lower === ".env.example" || lower.endsWith(".sample") || lower.endsWith(".template")) return undefined;
+  if ([".example", ".sample", ".template"].some((end) => lower.endsWith(end))) return undefined;
   const label = contentSecretShape(content);
   return label === undefined ? undefined :
     `Refusing to bundle ${rel}: it appears to contain ${label}. Remove the secret from project files and pass it with --secret NAME or --env-file instead.`;

@@ -44,12 +44,29 @@ describe("checkWindowsPrerequisites", () => {
   it("is not applicable away from Windows", () => {
     expect(checkWindowsPrerequisites("linux", () => false).status).toBe("ok");
   });
-  it("requires Git and a Bash-capable shell on Windows", () => {
-    const missing = checkWindowsPrerequisites("win32", () => false);
-    expect(missing.status).toBe("fail");
-    expect(missing.measured).toContain("Git Bash or WSL");
-    expect(checkWindowsPrerequisites("win32", (command) => command === "git").status).toBe("fail");
-    expect(checkWindowsPrerequisites("win32", (command) => command === "git" || command === "bash").status).toBe("ok");
+  it("passes on Windows with git and bash on PATH", () => {
+    const row = checkWindowsPrerequisites("win32", (command) => command === "git" || command === "bash");
+    expect(row).toMatchObject({ status: "ok", measured: "Git and bash found" });
+  });
+  it("warns, and does not fail, when only git is on PATH, as Git for Windows installs it", () => {
+    const row = checkWindowsPrerequisites("win32", (command) => command === "git" || command === "wsl");
+    expect(row.status).toBe("warn");
+    expect(row.measured).toBe("bash is not on PATH, so chat cannot run command lines");
+    expect(row.fixHint).toContain("C:\\Program Files\\Git\\bin");
+  });
+  it("warns when git, or both, are missing", () => {
+    expect(checkWindowsPrerequisites("win32", (command) => command === "bash")).toMatchObject({ status: "warn", measured: "Git is not on PATH" });
+    const none = checkWindowsPrerequisites("win32", () => false);
+    expect(none.status).toBe("warn");
+    expect(none.measured).toContain("Git is not on PATH either");
+  });
+  it("reports the shell that OMEGA_SHELL names instead of bash", () => {
+    const executable = "D:\\tools\\bash.exe";
+    expect(checkWindowsPrerequisites("win32", (command) => command === "git", { executable })).toMatchObject({ status: "ok", measured: `Git and ${executable} found` });
+    expect(checkWindowsPrerequisites("win32", () => false, { executable })).toMatchObject({ status: "warn", measured: "Git is not on PATH" });
+    const refused = checkWindowsPrerequisites("win32", () => true, { error: "OMEGA_SHELL is pwsh, which is not bash or zsh" });
+    expect(refused).toMatchObject({ status: "warn", measured: "OMEGA_SHELL is pwsh, which is not bash or zsh, so chat cannot run command lines" });
+    expect(refused.fixHint).toContain("OMEGA_SHELL");
   });
 });
 
@@ -89,12 +106,12 @@ describe("checkCredentials", () => {
   it("ok when a vendor's key is found, saying the key is not checked with the vendor and how to check it", () => {
     const r = checkCredentials(["anthropic"]);
     expect(r.status).toBe("ok");
-    expect(r.measured).toBe("key found: anthropic, not checked with anthropic. Check it: omega provider check anthropic/claude-opus-5-5 --live");
+    expect(r.measured).toBe("key found: anthropic, not checked with anthropic. Check it: omega provider check anthropic/claude-opus-5-6 --live");
     expect(r.measured).not.toContain("connected");
   });
   it("an env-var key reads as found, not connected", () => {
     expect(checkCredentials([], ["openai"]).measured).toBe(
-      "key found: openai (API-key env var, not stored), not checked with openai. Check it: omega provider check openai/gpt-4o --live"
+      "key found: openai (API-key env var, not stored), not checked with openai. Check it: omega provider check openai/gpt-6.2-sol --live"
     );
   });
   it("fails when a secondary credential store cannot be read", () => {
@@ -108,7 +125,7 @@ describe("checkCredentials", () => {
   });
   it("two vendors: not checked with either, and the check names the first one --live checks", () => {
     expect(checkCredentials(["google", "anthropic"]).measured).toBe(
-      "key found: google, anthropic, not checked with the vendors. Check one: omega provider check anthropic/claude-opus-5-5 --live"
+      "key found: google, anthropic, not checked with the vendors. Check one: omega provider check anthropic/claude-opus-5-6 --live"
     );
   });
   it("a vendor --live does not check: not checked, and no --live command", () => {

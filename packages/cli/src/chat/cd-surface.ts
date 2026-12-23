@@ -10,7 +10,8 @@
  *    of that folder (its `movedFrom` says where it came from).
  * 4. The chat relaunches in the target on the carried session (chat-relaunch.ts): `--workspace` and
  *    `--worktree` from the original launch are replaced, and `--backend` and `--model` when `/model` changed the
- *    backend since; every other launch flag is kept.
+ *    backend since; every other launch flag is kept. The profile of a project does not go along (cd-profile.ts), and the
+ *    provider goes along into another profile only when it starts there; otherwise that profile's own one is used.
  */
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -18,6 +19,7 @@ import path from "node:path";
 import type { AgentSpec, JsonValue, Message } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { resolveChatUserId, resolveProjectId } from "./agent-runtime.js";
+import { cdProfile, startsThere } from "./cd-profile.js";
 import { checkCdProvider, routeToCarry, type CdRoute } from "./cd-provider.js";
 import { requestChatRelaunch } from "./chat-relaunch.js";
 import { confirmProjectProviders, projectProviderEntries, projectProviderLine, type ProjectProviderEntry } from "../connect/project-provider-boundary.js"; import { printableText } from "./directory-trust-inventory.js";
@@ -56,9 +58,10 @@ export interface CdSlashCommandInput {
 
 /**
  * The `omega chat` arguments for the relaunch in `target` on `sessionId`. `route` takes the place of the launch's
- * `--backend` and `--model`, which the person has left with `/model`. Exported for tests.
+ * `--backend` and `--model`, which the person has left with `/model`; `"none"` leaves the choice to the start there.
+ * Exported for tests.
  */
-export function cdRelaunchArgs(launchArgs: readonly string[], target: string, sessionId: string, route?: CdRoute): string[] {
+export function cdRelaunchArgs(launchArgs: readonly string[], target: string, sessionId: string, route?: CdRoute | "none"): string[] {
   const replaced: readonly string[] = route === undefined ? CD_REPLACED_VALUE_FLAGS : [...CD_REPLACED_VALUE_FLAGS, "--backend", "--model"];
   const out: string[] = [];
   for (let index = 0; index < launchArgs.length; index += 1) {
@@ -71,7 +74,7 @@ export function cdRelaunchArgs(launchArgs: readonly string[], target: string, se
     if (flag === "--continue") continue; // a switch: its title is only ever `--continue=<title>`
     out.push(arg);
   }
-  return [...out, ...(route === undefined ? [] : ["--backend", route.backend, "--model", route.model]), "--workspace", target, "--session", sessionId];
+  return [...out, ...(route === undefined || route === "none" ? [] : ["--backend", route.backend, "--model", route.model]), "--workspace", target, "--session", sessionId];
 }
 
 /** Resolve the `/cd` argument against the current folder (`~` is the home folder). */
@@ -122,9 +125,19 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   // The provider this chat runs on, by the rules of a start in the target.
   const route = input.getRoute?.();
   const carriedRoute = routeToCarry(input.launchArgs, route, current, env);
-  const trusted = directoryTrustAllowsRelaxations({ workspaceRoot: target, env });
-  const checked = { args: cdRelaunchArgs(input.launchArgs, target, input.getSessionId(), carriedRoute), route, current, target, env };
-  const provider = checkCdProvider(checked);
+  // The trust answer and the restart belong to the person's own profile, not to the one of the project this chat leaves.
+  const { own } = cdProfile(input.io, env, target);
+  const trusted = directoryTrustAllowsRelaxations({ workspaceRoot: target, env: own });
+  /** The profile, the provider and what there is to say about it in the new folder, as its trust and files are now. */
+  const lookThere = async () => {
+    const profile = cdProfile(input.io, env, target);
+    const kept = cdRelaunchArgs(input.launchArgs, target, input.getSessionId(), carriedRoute);
+    const carries = !profile.changed || (await startsThere(input.io, kept, target, profile.there));
+    const carried = carries ? carriedRoute : ("none" as const);
+    const args = cdRelaunchArgs(input.launchArgs, target, input.getSessionId(), carried);
+    return { profile, carried, provider: checkCdProvider({ args, route: carries ? route : undefined, current, target, env: profile.there, envHere: env }) };
+  };
+  const { provider, profile: { there } } = await lookThere();
   const stay = ({ reason, why }: { readonly reason: string; readonly why: string }): void =>
     say({ moved: false, reason, detail: why, target, current }, `  Not moved: ${why} This chat stays in ${current}.`);
   if (provider.refusal !== undefined) return stay(provider.refusal);
@@ -132,7 +145,7 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
 
   // Directory trust for the target, as a launch there would ask.
   if (!trusted) {
-    const providers = projectProviderEntries(target, env); // read before the question: the answer covers what it shows
+    const providers = projectProviderEntries(target, own); // read before the question: the answer covers what it shows
     const answer = await askTrust(input, target, json, providers, provider.ask?.text);
     if (answer !== "yes") {
       say(
@@ -145,8 +158,8 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
     }
     try {
       const gitRoot = resolveGitRoot(target);
-      recordDirectoryTrustDecision({ workspaceRoot: target, decision: "trusted", sessionId: input.getSessionId(), ...(gitRoot !== undefined ? { gitRoot } : {}), env });
-      saved = confirmProjectProviders({ workspaceRoot: target, entries: providers, save: true, env });
+      recordDirectoryTrustDecision({ workspaceRoot: target, decision: "trusted", sessionId: input.getSessionId(), ...(gitRoot !== undefined ? { gitRoot } : {}), env: own });
+      saved = confirmProjectProviders({ workspaceRoot: target, entries: providers, save: true, env: own });
     } catch (error) {
       say({ moved: false, reason: "trust-not-saved", detail: describeTrustPersistFailure(error), target, current }, `  Not moved: the trust decision for ${target} could not be saved (${describeTrustPersistFailure(error)}). This chat stays in ${current}.`);
       return;
@@ -158,18 +171,18 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
       const how = answer === "no" ? "you did not agree to where its provider connects there." : `nobody could answer this here: ${text} Start omega chat in ${target}, or switch to another provider with /model, then /cd again.`;
       return stay({ reason: answer === "no" ? "provider-declined" : "no-answer", why: how });
     }
-    if (entry !== undefined) saved = confirmProjectProviders({ workspaceRoot: target, entries: [entry], save: true, env });
+    if (entry !== undefined) saved = confirmProjectProviders({ workspaceRoot: target, entries: [entry], save: true, env: there });
   }
   if (!saved && provider.ask !== undefined) return stay({ reason: "answer-not-saved", why: "your answer about its provider could not be saved, so the chat could not start there." });
   // The file may have changed while the question was open: the answer covers what the question showed.
-  const after = checkCdProvider(checked);
+  const { profile, carried: routeThere, provider: after } = await lookThere();
   if (after.refusal !== undefined) return stay(after.refusal);
   if (after.waits === true || after.seen !== provider.seen) return stay({ reason: "provider-changed", why: `what ${target} says about the provider of this chat changed while the question was open; /cd again to see it.` });
 
   // Carry the conversation into the target folder's store.
   await input.persistCurrent().catch(() => undefined);
   const fromSession = input.getSessionId();
-  const provisional = cdRelaunchArgs(input.launchArgs, target, fromSession, carriedRoute);
+  const provisional = cdRelaunchArgs(input.launchArgs, target, fromSession, routeThere);
   const store = openChatSessionStore(provisional, target);
   const projectId = resolveProjectId(provisional, target);
   const userId = resolveChatUserId(provisional);
@@ -187,10 +200,11 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
       movedFrom: { workspace: current, sessionId: fromSession } as unknown as JsonValue
     }).catch(() => undefined);
   }
-  const args = cdRelaunchArgs(input.launchArgs, target, carried.sessionId, carriedRoute);
-  requestChatRelaunch({ args, cwd: target });
+  const args = cdRelaunchArgs(input.launchArgs, target, carried.sessionId, routeThere);
+  const profileLine = profile.changed ? `This chat runs in the ${profile.name} profile now.` : undefined;
+  requestChatRelaunch({ args, cwd: target, ...(own !== env ? { env: own } : {}), ...(profileLine !== undefined ? { note: profileLine } : {}) });
   say(
-    { moved: true, from: current, target, sessionId: carried.sessionId, turns: carried.turns, relaunch: ["omega", "chat", ...args] },
+    { moved: true, from: current, target, sessionId: carried.sessionId, turns: carried.turns, relaunch: ["omega", "chat", ...args], ...(profile.changed ? { profile: profile.name } : {}) },
     `  Moving this chat to ${target} (session ${carried.sessionId}, ${carried.turns} turn${carried.turns === 1 ? "" : "s"} kept). Restarting there…`
   );
 }

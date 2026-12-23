@@ -52,7 +52,7 @@ export interface SlashMenuEnterInput {
    * menu never lists. A token the user typed in full is a command in its own right even when the menu
    * highlights a longer one it happens to prefix.
    */
-  readonly knownTokens?: ReadonlySet<string>;
+  readonly knownTokens?: Pick<ReadonlySet<string>, "has">;
   /**
    * The picked command needs something after it before it can do its job: a required argument
    * (`/background <agent> <task>`), or a value list the composer offers next (`/effort`). Enter then
@@ -63,14 +63,14 @@ export interface SlashMenuEnterInput {
 
 /**
  * Instant commands Enter never runs from a PARTIAL query: they end the session, throw away or rewrite work,
- * memory or the session, stop or restart a turn, or run a shell command. `/e` must not quit, `/t` must not
+ * memory or the session, stop or restart a turn, run a shell command, or push a branch. `/e` must not quit, `/t` must not
  * run the tests, `/co` must not re-run a cancelled turn (`/continue`). Typed in full, or reached with the
  * arrows, they run; from a partial query Enter fills the name. (AI and workflow commands: by `turnEffect`.)
  */
 export const SLASH_ENTER_GUARDED: ReadonlySet<string> = new Set([
   "/exit", "/quit", "/q", "/logout", "/signout", "/stop", "/cancel", "/cancel-task", "/continue",
   "/clear", "/cls", "/new", "/reset", "/delete", "/forget", "/archive",
-  "/rewind", "/checkpoint", "/undo", "/redo", "/rollback", "/test", "/lint", "/dream", "/init", "/fork",
+  "/rewind", "/checkpoint", "/undo", "/redo", "/rollback", "/test", "/lint", "/dream", "/init", "/fork", "/pr",
 ]);
 
 /**

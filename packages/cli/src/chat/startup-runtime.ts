@@ -537,7 +537,7 @@ export async function resolveChatStartupRuntime(
   const effectiveTypedModel = autoModel ? undefined : typedModel;
   const requested = backend.model !== undefined ? chatRequestedModel(effectiveTypedModel, backend.model) : undefined;
   const model = requested?.model ?? effectiveTypedModel ?? backend.model ?? provider.id;
-  const activeProviderId = provider.id;
+  const activeProviderId = provider.id; const choiceLine = storedChoice !== undefined ? storedChatChoiceLine(storedChoice, model) : io.provider === undefined ? refusedKeyInUseLine(requestedChatBackend(cfgArgs), model, io.env ?? process.env) : undefined;
   const requestedBackend = valueAfter(cfgArgs, "--backend")?.trim() || undefined;
   const backendId = chatProviderBackendId(valueAfter(cfgArgs, "--backend"));
   const chatVendor = chatProviderVendor(valueAfter(cfgArgs, "--backend"));
@@ -568,7 +568,7 @@ export async function resolveChatStartupRuntime(
       chatVendor,
       ...(backend.resolvedCredentialVendor !== undefined ? { resolvedCredentialVendor: backend.resolvedCredentialVendor } : {}),
       liveTerminalUx,
-      requestedBackend, ...(backend.impliedBackend !== undefined ? { impliedBackend: backend.impliedBackend } : {}), ...(storedChoice !== undefined ? { storedChoiceLine: storedChatChoiceLine(storedChoice, model) } : {}),
+      requestedBackend, ...(backend.impliedBackend !== undefined ? { impliedBackend: backend.impliedBackend } : {}), ...(choiceLine !== undefined ? { storedChoiceLine: choiceLine } : {}),
       keylessFallback: backend.keylessFallback === true
     }
   };
@@ -786,7 +786,7 @@ import { projectModelLine } from "./project-model-notice.js";
 import { bedrockModelNamed, builtInBedrockModel } from "./bedrock-backend.js"; // appended so no line above moves
 import { withProjectProfile } from "./project-profile.js"; // appended so no line above moves
 export { withProjectProfile };
-import { personAtTerminal, personChatChoice, storedChatChoice, storedChatChoiceLine } from "./unnamed-model.js";
+import { personAtTerminal, personChatChoice, refusedKeyInUseLine, storedChatChoice, storedChatChoiceLine } from "./unnamed-model.js";
 
 /**
  * The launch chose the profile of this chat (`io.profile`), and its provider and home with it. A trust answer given

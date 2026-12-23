@@ -33,7 +33,7 @@ import {
   type McpFailureHintSurface,
   type McpFailureKind
 } from "./mcp-failure-hints.js";
-import { storedMcpSecret, storedMcpSecretNames } from "./mcp-stored-secrets.js";
+import { getMcpSecret, makeMcpHomePrivate, mcpSecretNames } from "./mcp-secrets.js";
 import { PrivateFileWriteError } from "./private-file-write.js";
 import {
   computeMcpSmartRoutingPlan,
@@ -353,19 +353,27 @@ interface McpContextLists {
 
 const NO_MCP_CONTEXT_LISTS: McpContextLists = { offered: new Set(), lost: false };
 
+// Writing to a server that has ended fails before its exit is reported. The code is the pipe's own: an error the server answers with has none.
+const MCP_STDIO_WRITE_ENDED = new Set<unknown>(["EPIPE", "ECONNRESET", "EOF", "ERR_STREAM_DESTROYED", "ERR_STREAM_WRITE_AFTER_END"]);
+
+function endedStdioServer(error: unknown): boolean {
+  return error instanceof Error
+    && ((error.message.startsWith("MCP stdio ") && isMcpTransportError(error.message)) || MCP_STDIO_WRITE_ENDED.has((error as NodeJS.ErrnoException).code));
+}
+
 /**
  * Ask which of a server's resources (or resource templates) and prompts are not empty. Many servers declare both
  * capabilities with nothing behind them, and a tool for an empty list only costs tokens. Only a declared list is
  * asked for, and a refusal counts as empty: this never rejects.
  */
-async function askMcpContextLists(client: McpClient): Promise<McpContextLists> {
+async function askMcpContextLists(client: McpClient, stdio = false): Promise<McpContextLists> {
   const offered = new Set<string>();
   let lost = false;
   const some = async (list: (() => Promise<readonly unknown[]>) | undefined): Promise<boolean> => {
     try {
       return list !== undefined && (await list.call(client)).length > 0;
     } catch (error) {
-      if (error instanceof Error && error.message.startsWith("MCP stdio ") && isMcpTransportError(error.message)) lost = true;
+      if (stdio && endedStdioServer(error)) lost = true;
       return false;
     }
   };
@@ -753,6 +761,7 @@ async function bridgeChatMcpServer(
       diagnostic: { name: server.name, transport, trusted, status: "unavailable", toolCount: 0, toolNames: [], note, error: `${NOT_STARTED} ${withoutLimits !== undefined ? "it would run without limits" : "its folder cannot be used"}`, failure: "unavailable" }
     };
   }
+  let opened: McpClient | undefined;
   try {
     options.supervisor?.observeAttempt(server.name);
     const listWatch: McpListWatch = { changed: false };
@@ -775,7 +784,7 @@ async function bridgeChatMcpServer(
         : {}),
       ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {})
     };
-    const rawClient: McpClient = io.mcpClientFactory?.(server)
+    const rawClient: McpClient = opened = io.mcpClientFactory?.(server)
       ?? createChatMcpClient(server, io.env ?? process.env, clientCallbacks);
     const client = createMcpSurfaceClient(
       server.name,
@@ -808,7 +817,7 @@ async function bridgeChatMcpServer(
       options.startupTimeoutMs ?? MCP_BRIDGE_STARTUP_BUDGET_MS
     );
     // Asked beside the tool list, so a server's distance is paid once.
-    const asking = askContextLists ? askMcpContextLists(client) : Promise.resolve(NO_MCP_CONTEXT_LISTS);
+    const asking = askContextLists ? askMcpContextLists(client, transport === "stdio") : Promise.resolve(NO_MCP_CONTEXT_LISTS);
     const imported = await importing.catch(async (error: unknown) => {
       if ((await mcpContextListsWithinGrace(asking)).lost && !wait.abandoned) return [];
       throw error;
@@ -894,7 +903,7 @@ async function bridgeChatMcpServer(
     const shown = describeMcpError(error);
     const detail = shown.slice(0, 120);
     options.supervisor?.observeFailure(server.name, detail);
-    storedSecretNamesCache.value ??= new Set(storedMcpSecretNames(env));
+    storedSecretNamesCache.value ??= new Set(mcpSecretNames(env));
     const hint = classifyMcpFailure(
       {
         name: server.name,
@@ -911,7 +920,7 @@ async function bridgeChatMcpServer(
       shown
     );
     const sandboxHint = pluginMcpSandboxHint(server, env);
-    const note = sandboxHint === undefined ? hint.note : `${hint.note}\n    ${sandboxHint}`;
+    const note = hint.note + await mcpServerSaid(opened) + (sandboxHint === undefined ? "" : `\n    ${sandboxHint}`);
     return {
       kind: "unavailable",
       note,
@@ -1246,6 +1255,8 @@ function pluginMcpSandboxClient(
     readonly cwd?: string;
     readonly env?: Record<string, string>;
     readonly onWarning?: (message: string) => void;
+    readonly stderr?: NonNullable<ConstructorParameters<typeof McpStdioClient>[0]["stderr"]>;
+    readonly requestTimeoutMs?: number;
   }
 ): McpStdioClient {
   const config = server.pluginSandbox;
@@ -1304,7 +1315,7 @@ export function createChatMcpClient(
   registerMcpEnvironmentValues(server.env ?? {});
   // Phase MCP 3b — a credential the user stored in-chat (mcp-secrets.json) fills a referenced env var that the
   // shell didn't set. Checked AFTER process.env (the shell still wins), so nothing changes for env-set users.
-  const secretLookup = (name: string): string | undefined => storedMcpSecret(name, env);
+  const secretLookup = (name: string): string | undefined => getMcpSecret(name, env);
   if (server.url) {
     if ((server.authHeader !== undefined && !isValidMcpAuthHeader(server.authHeader))
       || (server.authPrefix !== undefined && !isValidMcpAuthPrefix(server.authPrefix))) {
@@ -1341,13 +1352,14 @@ export function createChatMcpClient(
   // shell-set `NOTION_TOKEN` reaches it only when named here. An empty placeholder (`{NOTION_TOKEN: ""}`) is filled
   // from the shell, then the in-chat secret store; one still unset is left out rather than sent as an empty value.
   const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;
-  return pluginMcpSandboxClient(server, env, {
-    command: server.command ?? "",
+  const words = mcpServerWords(resolvedEnv, server.args);
+  return words.attach(pluginMcpSandboxClient(server, env, {
+    command: server.command ?? "", stderr: words.stderr, requestTimeoutMs: CHAT_MCP_STDIO_REQUEST_TIMEOUT_MS,
     ...(server.args ? { args: server.args } : {}),
     ...(server.cwd !== undefined ? { cwd: server.cwd } : {}),
     ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {}),
     ...callbacks, ...(mcpWarningSink !== undefined ? { onWarning: mcpWarningSink } : {})
-  });
+  }));
 }
 
 /**
@@ -1390,6 +1402,7 @@ export function resolveMcpHttpAuthToken(
 ): string | undefined {
   const entry = currentMcpOAuthEntry(server, env);
   const binding = resolveMcpServerBinding(entry);
+  makeMcpHomePrivate(env);
   const oauthToken = getMcpBearerToken(server.name, env, binding);
   if (oauthToken !== undefined && oauthToken.length > 0) return oauthToken;
   let storedTokenPresent = false;
@@ -1414,7 +1427,7 @@ export function resolveMcpHttpAuthToken(
     throw new McpOAuthError("Unauthorized", 401);
   }
   if (!server.authTokenEnv) return undefined;
-  const fromEnv = env[server.authTokenEnv];
+  const fromEnv = toolServerVariable(env, server.authTokenEnv);
   if (fromEnv !== undefined) registerMcpEnvironmentValues({ [server.authTokenEnv]: fromEnv });
   if (fromEnv) return fromEnv;
   const fromStore = secretLookup(server.authTokenEnv);
@@ -1441,7 +1454,7 @@ export function resolvePlaceholderEnv(
       out[key] = value; // explicit config value wins
       continue;
     }
-    const fromEnv = env[source];
+    const fromEnv = toolServerVariable(env, source);
     if (fromEnv !== undefined) registerMcpEnvironmentValues({ [key]: fromEnv, [source]: fromEnv });
     if (fromEnv !== undefined && fromEnv !== "") {
       out[key] = fromEnv; // placeholder satisfied by the environment (the shell wins) → pass it through
@@ -1614,5 +1627,13 @@ export function setMcpWarningSink(sink: ((message: string) => void) | undefined)
   mcpWarningSink = sink;
 }
 
-// Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
+// Imports are hoisted; these sit last so the lines above keep the numbers the docs cite.
 import { ownField, regExpTest } from "../own-fields.js";
+import { mcpServerSaid, mcpServerWords } from "./mcp-server-words.js";
+
+/**
+ * How long one request to a local server may take. Real tools (a browser step, a test run, a build) pass the client's
+ * 30-second default. Chat start still gives up after MCP_BRIDGE_STARTUP_BUDGET_MS and a test after its own wait.
+ */
+const CHAT_MCP_STDIO_REQUEST_TIMEOUT_MS = 120_000;
+import { toolServerVariable } from "./taken-env-keys.js"; // last, so the documented line numbers above stay

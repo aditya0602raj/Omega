@@ -114,7 +114,7 @@ import {
   isHomeControlCenterCommand
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
-import { chatLaunchError, maybeRunChatTui, shouldRouteToChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
+import { chatArgsWithResume, chatLaunchError, maybeRunChatTui, shouldRouteToChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
 import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText } from "./chat-command/launch-args.js";
 import { buildChatAttachmentInput, type ChatAttachmentRef } from "./chat/attachment-input.js";
 import { CHAT_TIMEOUT_EXIT_CODE, formatChatTimeout, parseChatTimeout } from "./chat/chat-timeout.js";
@@ -300,6 +300,7 @@ import { catalogModelsForVendor } from "./chat/tui/model-catalog.js";
 import { resolveConnectBackend, VENDOR_PROFILES } from "./connect/backend.js";
 import { clientModelTotalTimeoutMs } from "./model-total-timeout.js";
 import { registerChatWorkflowRuntimeProvider } from "./chat/workflow-runtime-provider.js";
+import { onPreviousDefault } from "./chat/previous-default-model.js";
 import { isUnusedClaudeToken, type ConnectVendor } from "./connect/store.js";
 import { profileConnectStore } from "./chat/profiles.js";
 import { createChatToolRuntime } from "./chat/tool-runtime.js";
@@ -516,7 +517,7 @@ export async function chatCommand(
     // `--worktree <name>` makes or reopens the worktree and moves the launch into it. Another chat in the
     // same folder never stops a launch: a person's chat says so once it is registered (anotherChatNotice in
     // chat/live-sessions.ts), and a script's prints nothing more.
-    const launch = await applyChatWorktreeLaunch(args, io);
+    const launch = await applyChatWorktreeLaunch(chatArgsWithResume(args), io);
     if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
     sessionIo = launch.io;
     if (!chatHelpRequested(launch.args)) {
@@ -1871,6 +1872,24 @@ async function runChatCommand(
       ...(userId !== undefined ? { userId } : {}), ...(resolveSocietyMemberCopiesFromArgs(cfgArgs) ? { memberCopies: chatSocietyMemberCopyTools({ workspaceRoot, tools }) } : {}),
     });
   };
+  const goOnWith = (nextProvider: ModelProvider, nextModel: string | undefined): void => {
+    const nextProv = decorateReasoningProvider(nextProvider);
+    registerChatWorkflowRuntimeProvider(app.runtime.providers, nextProv);
+    activeProvider = nextProv; sayLeftOutLimit();
+    model = nextModel ?? nextProv.id;
+    activeProviderId = nextProv.id;
+    const nextAgent = chatAgent(
+      activeProviderId,
+      tools,
+      projectInstructionText,
+      { ...(toolSurface !== undefined ? { toolSurface } : {}), ...(userId !== undefined ? { userId } : {}) },
+    );
+    memberBaseAgentSpec = nextAgent.spec;
+    agent = composeChatAgent(nextAgent);
+    app.registerAgent(agent);
+    refreshMemberToolBridge();
+  };
+  onPreviousDefault(startupProvider, (next) => goOnWith(next.provider, next.model));
   refreshMemberToolBridge(); const memoryBlockSend = resolveChatMemoryBlockSend(cfgArgs); const readChatMemoryBlocks = chatScopeMemoryBlockReader(memory, () => ({ projectId, agentId: CHAT_AGENT_ID })); const refreshChatMemoryBlockSection = async (): Promise<void> => { const blocksPart = memoryBlockSend.enabled ? renderChatMemoryBlockSection(planChatMemoryBlockSend((await readChatMemoryBlocks().catch(() => undefined)) ?? [], memoryBlockSend.capTokens)) : ""; let livingPart = ""; if (resolveLearningEnabled(cfgArgs)) { try { const { hydrateAgentWithLivingBrief } = await import("./living-memory-hook.js"); const hydrated = await hydrateAgentWithLivingBrief({ agent: { ...agent.spec, instructions: "" }, memory, tenant: { scope: "workspace", workspaceId: projectId, agentId: CHAT_AGENT_ID, ...(userId !== undefined ? { ownerId: userId } : {}), strict: false }, enabled: true, maxTokens: 600 }); if (hydrated.injected && typeof hydrated.agent.instructions === "string") livingPart = hydrated.agent.instructions.trim(); } catch { /* fail-safe */ } } const next = [blocksPart, livingPart].filter((s) => s.length > 0).join("\n\n"); if (next === memoryBlockSection) return; memoryBlockSection = next; agent = composeChatAgent({ ...agent, spec: memberBaseAgentSpec }); app.registerAgent(agent); }; // + Wave-12 Living Wake-Up Brief: read each turn, so a block or distilled skill made mid-session reaches the next turn
   // Phase 2B control switch: lifelong-learning capture/promotion is ON by default and disabled by
   // `--no-learning` (alias `--learning off`). With it OFF, a correction is NOT captured/promoted, so
@@ -2785,21 +2804,7 @@ async function runChatCommand(
           totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env),
         }), env, autoPick.vendor);
         if (switched.ok) {
-          const nextProv = decorateReasoningProvider(switched.provider);
-          registerChatWorkflowRuntimeProvider(app.runtime.providers, nextProv);
-          activeProvider = nextProv; sayLeftOutLimit();
-          model = switched.model ?? nextProv.id;
-          activeProviderId = nextProv.id;
-          const nextAgent = chatAgent(
-            activeProviderId,
-            tools,
-            projectInstructionText,
-            { ...(toolSurface !== undefined ? { toolSurface } : {}), ...(userId !== undefined ? { userId } : {}) },
-          );
-          memberBaseAgentSpec = nextAgent.spec;
-          agent = composeChatAgent(nextAgent);
-          app.registerAgent(agent);
-          refreshMemberToolBridge();
+          goOnWith(switched.provider, switched.model);
         } else {
           finalLinePick = {
             ...autoPick,
@@ -3982,7 +3987,7 @@ function createCapturingTraceSink(
 import { recordEarlierMcpServersAtStart } from "./chat/mcp-earlier-servers.js";
 import { anotherChatNotice, liveSessionMessagingEnabled, registerLiveSession } from "./chat/live-sessions.js";
 import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, personAtTerminal, rememberChatVendor } from "./chat/unnamed-model.js";
-import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
+import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js"; import { envBeforeTaking } from "./chat/taken-env-keys.js";
 import { chatWorktreeOptions, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
 import { browserProfileClearedNotice, chatBrowserControls } from "./chat/browser-surface.js";
 
@@ -4004,7 +4009,7 @@ function finishChatRelaunch(io: ChatCommandIo, exitCode: number): number {
     writeOut(io, `Continue in ${relaunch.cwd} with: omega chat ${relaunch.args.map((arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : JSON.stringify(arg))).join(" ")}\n`);
     return exitCode;
   }
-  return runChatRelaunchSync(relaunch, { env: io.env ?? process.env });
+  return runChatRelaunchSync(relaunch, { env: envBeforeTaking(io.env ?? process.env) });
 }
 
 /** `--worktree <name>`: make or reopen the worktree, then launch as `--workspace <worktree>`. Help passes through untouched. */

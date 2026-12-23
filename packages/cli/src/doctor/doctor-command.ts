@@ -5,7 +5,7 @@
  * construction. `--json` emits an `omega-doctor-report/v1` document for support bundles.
  */
 import { existsSync } from "node:fs";
-import path from "node:path";
+import path from "node:path"; import { ShellResolutionError, resolveShell } from "@omega/core";
 import { CONNECT_VENDORS, vendorEnvApiKey } from "../connect/vendor-metadata.js";
 import { connectStorePath } from "../connect/store.js";
 import { resolveGatewayAuthPath } from "../gateway-auth-store.js";
@@ -24,7 +24,7 @@ import {
   type DoctorChatConfig,
   type DoctorChatConfigSources,
   type DoctorJsonFile,
-  type DoctorMcpEntry,
+  type DoctorMcpEntry, type DoctorShell,
   type DoctorStatus
 } from "./checks.js";
 import { applyChatBackendFix } from "./fixes.js";
@@ -68,16 +68,16 @@ function rawMcpServers(parsed: Record<string, unknown> | undefined): readonly Do
 }
 
 /** Is `command` resolvable — an existing path, or a bare name found on PATH? */
-function commandOnPath(command: string, env: NodeJS.ProcessEnv): boolean {
+export function commandOnPath(command: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform, exists: (file: string) => boolean = existsSync): boolean {
   const trimmed = command.trim();
-  if (trimmed.length === 0) {
-    return false;
-  }
+  if (trimmed.length === 0) return false;
+  // Windows programs have an extension that people leave out: `node` is node.exe, `npx` is npx.cmd.
+  if (platform === "win32") return onWindowsPath(trimmed, env, exists);
   if (trimmed.includes("/") || trimmed.includes(path.sep)) {
-    return existsSync(trimmed);
+    return exists(trimmed);
   }
   const dirs = (env.PATH ?? "").split(path.delimiter).filter((dir) => dir.length > 0);
-  return dirs.some((dir) => existsSync(path.join(dir, trimmed)));
+  return dirs.some((dir) => exists(path.join(dir, trimmed)));
 }
 
 export interface CollectedDoctorChecks {
@@ -142,7 +142,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
       ...(userMcpEntries !== undefined ? { entries: userMcpEntries } : {}),
       projectDeclared: rawMcpServers(chatConfigFile.parsed)?.length ?? 0
     },
-    commandOnPath: (command) => commandOnPath(command, env),
+    commandOnPath: (command) => commandOnPath(command, env), ...(env.OMEGA_SHELL?.trim() ? { shell: chosenShell(env) } : {}),
     now: Date.now(), ...(browser !== undefined ? { browser } : {})
   }).map((result): DoctorCheckResult => {
     if (result.id !== "chat-backend" && result.id !== "backend-vendor") {
@@ -550,3 +550,27 @@ import { collectGatewayAccessDoctorCheck } from "./access-control.js";
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonFileSync } from "../json-file.js";
 import { applyDoctorMcpRemoteState, applyDoctorOnlineMcpChecks } from "./mcp-sign-in.js";
+
+/**
+ * Whether Windows finds `command`: the name with each PATHEXT extension, and as it is when it already has one, in the
+ * PATH folders. Only full folder paths count, so a file in the current folder is never taken for an installed program.
+ */
+function onWindowsPath(command: string, env: NodeJS.ProcessEnv, exists: (file: string) => boolean): boolean {
+  // Windows writes it `Path`, and a copied environment object no longer ignores the case.
+  const read = (name: string): string => Object.entries(env).find(([key]) => key.toUpperCase() === name)?.[1] ?? "";
+  const extensions = (read("PATHEXT") || ".COM;.EXE;.BAT;.CMD").split(";").filter((extension) => extension.length > 0);
+  const extended = extensions.map((extension) => `${command}${extension}`);
+  if (/[\\/:]/.test(command)) return [command, ...extended].some(exists);
+  const names = path.win32.extname(command).length > 0 ? [command, ...extended] : extended;
+  return read("PATH").split(";").filter((dir) => path.win32.isAbsolute(dir)).some((dir) => names.some((name) => exists(path.win32.join(dir, name))));
+}
+
+/** The shell that OMEGA_SHELL names, by the rules chat itself uses. */
+export function chosenShell(env: NodeJS.ProcessEnv): DoctorShell {
+  try {
+    return { executable: resolveShell({ env }).executable };
+  } catch (error) {
+    if (!(error instanceof ShellResolutionError)) throw error;
+    return { error: `OMEGA_SHELL is ${error.candidate}, which ${error.code === "unsupported" ? "is not bash or zsh" : "was not found"}` };
+  }
+}

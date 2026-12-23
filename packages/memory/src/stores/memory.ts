@@ -1,4 +1,4 @@
-import { mkdir, readFile, readlink, rename, rmdir, stat, unlink, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, readlink, rename, rmdir, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { memoryCallerQueryCopy, memoryCallerQueryTenancy, memoryRecapTenancyOf, predicatePairCaller } from "./memory-tenant-gate.js";
@@ -772,17 +772,46 @@ async function memoryDispatchDomain(): Promise<string | undefined> {
   return createHash("sha256").update(domain).digest("hex").slice(0, 16);
 }
 
+/** Codes a hard link fails with where the file system has none, or while Windows still removes the lease just released. */
+const LEASE_LINK_REFUSED: ReadonlySet<string> = new Set(["EPERM", "EACCES", "EBUSY", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EISDIR", "EMLINK"]);
+
+/**
+ * Takes the lease, or throws `EEXIST` when it is held. The lease is a symbolic link whose text names its owner. Windows
+ * lets an ordinary account make none (`EPERM`), and FAT has none: there it is a file with the same text, put at the
+ * lease's name by a hard link, so a reader sees no file or the whole text.
+ */
+async function takeMemoryDispatchLease(owner: string, lock: string): Promise<void> {
+  try { await symlink(owner, lock); return; }
+  catch (cause) { if ((cause as NodeJS.ErrnoException).code !== "EPERM") throw cause; }
+  const written = `${lock}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(written, owner, { flag: "wx", mode: 0o600 });
+    try { await link(written, lock); return; }
+    catch (cause) { if (!LEASE_LINK_REFUSED.has((cause as NodeJS.ErrnoException).code ?? "")) throw cause; }
+    try { await writeFile(lock, owner, { flag: "wx", mode: 0o600 }); }
+    catch (cause) {
+      // This directory just took a file, so a refused name is a lease on its way out: wait for it as for a held one.
+      if (["EPERM", "EACCES", "EBUSY"].includes((cause as NodeJS.ErrnoException).code ?? "")) throw Object.assign(new Error("The memory dispatch lease is held.", { cause }), { code: "EEXIST" });
+      throw cause;
+    }
+  } finally { await unlink(written).catch(() => undefined); }
+}
+
+/** The text that names the lease's owner, `""` when it cannot be told; throws `ENOENT` when nobody holds the lease. */
+async function readMemoryDispatchOwner(lock: string): Promise<string> {
+  try { return await readlink(lock); }
+  catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOENT") throw cause; }
+  try { return await readFile(lock, MEMORY_FILE_READ_OPTIONS); }
+  catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOENT") throw cause; return ""; }
+}
+
 /** Only proven local process death releases a lease, never age or a failed lookup.
  * `held`: the lease, or the claim of a process that was stopped while it released one, which names its maker too. */
 async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefined, held = lock): Promise<boolean> {
   let owner: string;
   try { owner = await readMemoryDispatchOwner(held); }
-  catch (cause) {
-    const code = (cause as NodeJS.ErrnoException).code;
-    if (code === "ENOENT") return true;
-    if (code === "EINVAL" || code === "EISDIR") return held !== lock && removeUnnamedReapClaim(held);
-    throw cause;
-  }
+  catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOENT") return true; throw cause; }
+  if (owner === "") return held !== lock && removeUnnamedReapClaim(held);
   const match = /^omega-memory-dispatch-v1-([a-f0-9]{16})-(\d+)-[a-f0-9-]{36}$/.exec(owner);
   if (match === null || domain === undefined || match[1] !== domain) return false;
   const pid = Number(match[2]);
@@ -790,13 +819,13 @@ async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefi
   try { process.kill(pid, 0); return false; }
   catch (cause) { if ((cause as NodeJS.ErrnoException).code !== "ESRCH") return false; }
   const claim = `${lock}.reap-${owner}`;
-  try { await takeMemoryDispatchLock(memoryDispatchOwner(domain), claim); }
+  try { await takeMemoryDispatchLease(memoryDispatchOwner(domain), claim); }
   catch (cause) { if ((cause as NodeJS.ErrnoException).code === "EEXIST") return reapDeadMemoryDispatchOwner(lock, domain, claim); throw cause; }
   try {
-    if (await readMemoryDispatchOwner(held) === owner) await onceFileIsFree(() => unlink(held));
-    return true;
-  } catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOENT") return true; throw cause; }
-  finally { await onceFileIsFree(() => unlink(claim)); }
+    // Windows may refuse the removal for a moment: the caller waits and asks again.
+    return await removeMemoryDispatchLease(held, owner);
+  }
+  finally { for (let tries = 200; !(await removedUnlessRefused(() => unlink(claim))) && tries > 0; tries -= 1) await waitForMemoryDispatchTurn(10); }
 }
 /**
  * Canonical-path outer dispatch -> publication lease. Never age-steal a paused live owner.
@@ -815,13 +844,13 @@ async function withMemoryFileDispatchTurn<T>(filePath: string, call: (remainingM
   const deadline = performance.now() + timeoutMs;
   const target = await resolveStoreTarget(filePath), held = HeldStoreDirectory.openSync(path.dirname(target)), lock = held.entry(`${path.basename(target)}.selection-dispatch.lock`); try { // the lease is taken, reaped and released in the directory held here, whatever its path names later
   const domain = await memoryDispatchDomain();
-  const owner = memoryDispatchOwner(domain);
+  const named = path.join(path.dirname(target), path.basename(lock)); let owner = memoryDispatchOwner(domain), takenBack: string | undefined;
   let delayMs = 1;
   for (;;) {
     if (signal?.aborted) throw aborted();
-    try { await takeMemoryDispatchLock(owner, lock); break; }
+    try { await takeMemoryDispatchLease(owner, lock); break; }
     catch (cause) {
-      if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
+      if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause; takenBack = await takeBackMemoryDispatchLease(lock, named); if (takenBack !== undefined) { owner = takenBack; break; }
       const released = await reapDeadMemoryDispatchOwner(lock, domain);
       const remaining = deadline - performance.now();
       if (remaining <= 0) throw new MemoryFileLockError(
@@ -834,7 +863,7 @@ async function withMemoryFileDispatchTurn<T>(filePath: string, call: (remainingM
     }
   }
   try { if (signal?.aborted) throw aborted(); return await call(Math.max(0, deadline - performance.now())); }
-  finally { await releaseMemoryDispatchTurn(lock, owner); } } catch (error) { throw held.namedByPath(error); } finally { held.closeSync(); } // only this call's own lease is released
+  finally { await releaseMemoryDispatchTurn(lock, owner, takenBack === undefined ? 2_000 : 0, named); } } catch (error) { throw held.namedByPath(error); } finally { held.closeSync(); } // only this call's own lease is released
 }
 
 function memorySelectionLiveCheck(
@@ -16924,7 +16953,7 @@ function newestMemoryStampFirst(a: MemoryRecord, b: MemoryRecord): number {
 const NO_WRITE_GATE = Object.freeze({ writeGate: false as const });
 
 // Encryption at rest (known issue "The file store keeps clear text"); at the end so no line above moves.
-import { readMemoryDispatchOwner, takeMemoryDispatchLock } from "../memory-dispatch-lock.js"; import { onceFileIsFree } from "../windows-open-file.js"; import { MemoryFileCipher, memoryFileEncryptionOption, memoryFilePlaintextMigrationOption, type FileMemoryEncryption } from "./memory-file-encryption.js";
+import { MemoryFileCipher, memoryFileEncryptionOption, memoryFilePlaintextMigrationOption, type FileMemoryEncryption } from "./memory-file-encryption.js";
 import { dreamMayChange, dreamOfThisWrite } from "../dreaming/dream-write.js"; import { automaticRecordLogImage, forgetSurplusCopies, isAutomaticMemoryRecord, logWithoutRecords, resolveAutomaticRecordLimit, resolveAutomaticRecordLogText, surplusAutomaticRecords, type MemoryAutomaticRecordOptions } from "./automatic-records.js"; export type { MemoryAutomaticRecordOptions } from "./automatic-records.js"; export { MEMORY_FILE_KEY_ENV, MemoryFileCipher, MemoryFileKeyError, isSealedMemoryFile, type FileMemoryEncryption, type FileMemoryEncryptionKeySource } from "./memory-file-encryption.js";
 
 /** Options for {@link FileMemoryStore}: the shared store options plus how the file is protected at rest. */
@@ -19466,12 +19495,6 @@ async function applySingleRecordConsolidationCandidateIfCurrent(
   return await target.hook.applyRecordCas(expectedRecord, nextRecord, options);
 }
 import { PinnedStoreFile } from "../pinned-store-file.js"; import { HeldStoreDirectory } from "../store-file-write.js";
-/** Release the dispatch lease `owner` took. One that is gone, or that another process holds now, is left as it is: a finished save is not reported as failed for it. */
-async function releaseMemoryDispatchTurn(lock: string, owner: string): Promise<void> {
-  try { if (await readMemoryDispatchOwner(lock) === owner) await onceFileIsFree(() => unlink(lock)); }
-  catch (error) { const code = (error as NodeJS.ErrnoException).code; if (code !== "ENOENT" && code !== "EINVAL") throw error; }
-}
-
 /** Whether the text holds a model control marker: `<|`, then any characters but `>`, then `|>`. */
 function holdsControlMarker(content: string): boolean {
   return content.split(">").slice(0, -1).some((part) => part.endsWith("|") && part.slice(0, -1).includes("<|"));
@@ -19486,12 +19509,70 @@ async function removeUnnamedReapClaim(claim: string): Promise<boolean> {
   if (first === undefined) unnamedReapClaims.set(name, now);
   if (first === undefined || now - first < UNNAMED_REAP_CLAIM_MS) return false;
   unnamedReapClaims.delete(name);
-  try { await rmdir(claim); return true; }
-  catch (cause) { const code = (cause as NodeJS.ErrnoException).code; if (code === "ENOENT" || code === "ENOTDIR") return true; throw cause; }
+  try { return await removedUnlessRefused(() => rmdir(claim)); }
+  catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOTDIR") return true; throw cause; }
 }
 /** Whether somebody other than the dream that is undone has erased `id`, before or after it. Asked under the store's lock: an erase counts up to the write. */
 function erasedByOthers(patch: DreamRollbackStorePatch, id: string, erased: { has(id: string): boolean }, counts: ReadonlyMap<string, number> | undefined): boolean {
   if (!erased.has(id)) return false;
   const ofDream = patch.erasuresOfDream === undefined ? undefined : ownField(patch.erasuresOfDream, id);
   return ofDream === undefined || ofDream !== (counts?.get(id) ?? 0);
+}
+
+/** Runs a removal once: `false` when it was refused, which Windows does while another program (a scanner, a backup) has the file open. */
+async function removedUnlessRefused(remove: () => Promise<void>): Promise<boolean> {
+  try { await remove(); return true; }
+  catch (cause) {
+    const code = (cause as NodeJS.ErrnoException).code ?? "";
+    if (code === "ENOENT") return true;
+    if (["EPERM", "EACCES", "EBUSY"].includes(code)) return false;
+    throw cause;
+  }
+}
+
+/** Removes `owner`'s lease, never another's. `false` when it may still be there because it could not be read or removed. */
+async function removeMemoryDispatchLease(lock: string, owner: string): Promise<boolean> {
+  let holder: string;
+  try { holder = await readMemoryDispatchOwner(lock); }
+  catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOENT") return true; throw cause; }
+  if (holder !== owner) return holder !== "";
+  return await removedUnlessRefused(() => unlink(lock));
+}
+
+/** Leases whose turn is over but whose removal was refused, by the path that names the lock, not by a held directory's. Whoever deletes the entry here holds that lease. */
+const LEFT_MEMORY_DISPATCH_LEASES = new Map<string, { readonly owner: string }>();
+
+/** Takes a lease that this process has finished with but could not remove; the text of its owner, or `undefined`. */
+async function takeBackMemoryDispatchLease(lock: string, named: string): Promise<string | undefined> {
+  const left = LEFT_MEMORY_DISPATCH_LEASES.get(named);
+  if (left === undefined) return undefined;
+  const holder = await readMemoryDispatchOwner(lock).catch(() => "");
+  // Checked and taken in one step after the read: the entry is gone when the background removal has the lease.
+  return holder === left.owner && LEFT_MEMORY_DISPATCH_LEASES.get(named) === left && LEFT_MEMORY_DISPATCH_LEASES.delete(named) ? holder : undefined;
+}
+
+/**
+ * Ends a turn. A refused removal never fails or holds up the finished save for long: after `patienceMs` the lease is left to
+ * the next turn of this process, and removed in the background as soon as that is allowed, so other processes get theirs.
+ */
+async function releaseMemoryDispatchTurn(lock: string, owner: string, patienceMs: number, named: string): Promise<void> {
+  const deadline = performance.now() + patienceMs;
+  while (!(await removeMemoryDispatchLease(lock, owner))) {
+    if (performance.now() < deadline) { await waitForMemoryDispatchTurn(10); continue; }
+    const left = { owner };
+    LEFT_MEMORY_DISPATCH_LEASES.set(named, left);
+    void removeLeftMemoryDispatchLease(named, left).catch(() => undefined);
+    return;
+  }
+}
+
+/** Ends when the lease is gone or a later turn took it back. Never keeps the process alive. */
+async function removeLeftMemoryDispatchLease(lock: string, left: { readonly owner: string }): Promise<void> {
+  for (;;) {
+    await waitForMemoryDispatchTurn(250, undefined, ownCopy({ ref: false }));
+    if (LEFT_MEMORY_DISPATCH_LEASES.get(lock) !== left) return;
+    LEFT_MEMORY_DISPATCH_LEASES.delete(lock);
+    if (await removeMemoryDispatchLease(lock, left.owner)) return;
+    LEFT_MEMORY_DISPATCH_LEASES.set(lock, left);
+  }
 }

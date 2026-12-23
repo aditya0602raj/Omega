@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, splitBackendAndModelFlags } from "./launch-args.js";
-import { CHAT_TUI_BOOL_FLAGS, CHAT_TUI_VALUE_FLAGS, chatLaunchError, unknownChatTuiFlags } from "./tui-routing.js";
+import { chatArgsWithResume, CHAT_TUI_BOOL_FLAGS, CHAT_TUI_VALUE_FLAGS, chatLaunchError, unknownChatTuiFlags } from "./tui-routing.js";
 
 describe("expandBackendModelArgument: the glued form and the echo model", () => {
   it("reads --backend=x and --model=x as --backend x and --model x, and leaves prompt text after -- alone", () => {
@@ -358,5 +358,19 @@ describe("splitBackendAndModelFlags", () => {
   it("leaves other flags, an empty value and everything after -- alone", () => {
     const args = ["--max-turns=3", "--backend=", "--", "--model=x"];
     expect(splitBackendAndModelFlags(args)).toEqual(args);
+  });
+});
+
+describe("chatArgsWithResume", () => {
+  it("reads --resume, with or without a title, as --continue", () => {
+    expect(chatArgsWithResume(["--resume"])).toEqual(["--continue"]);
+    expect(chatArgsWithResume(["--model", "m", "--resume", "release notes"])).toEqual(["--model", "m", "--continue", "release notes"]);
+    expect(chatArgsWithResume(["--resume=release notes", "--json"])).toEqual(["--continue", "release notes", "--json"]);
+  });
+
+  it("leaves argv alone without the flag, after --, or when another flag already picks the session", () => {
+    for (const args of [["-p", "hi"], ["--json", "--", "--resume"], ["--continue", "--resume"], ["--session", "s", "--resume"]]) {
+      expect(chatArgsWithResume(args)).toEqual(args);
+    }
   });
 });

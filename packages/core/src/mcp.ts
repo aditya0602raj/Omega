@@ -1068,6 +1068,8 @@ const MCP_STDIO_MINIMAL_ENV_KEYS = [
   "USERPROFILE",
   "APPDATA",
   "LOCALAPPDATA",
+  "ProgramFiles",
+  "ProgramFiles(x86)",
   // No NVM_* name: PATH already holds the node that nvm selected, so a server command resolves
   // without them, and NVM_DIR, NVM_BIN, NVM_HOME or NVM_SYMLINK would show a third-party server
   // where the user's toolchain lives. A server that needs one is granted it in its `env`.

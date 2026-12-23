@@ -408,7 +408,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
           ? `Paste your ${vendor} API key (input hidden), or press Enter for OAuth sign-in: `
           : `Paste your ${vendor} API key (input hidden): `;
       if (!keyless) writeOut(io, setupKeyNote(vendor));
-      const key = (await prompt(keyPrompt, { masked: true })).trim();
+      const key = pastedApiKey(await prompt(keyPrompt, { masked: true })), incomplete = key.length === 0 ? undefined : incompleteApiKeyReason(vendor, key); if (incomplete !== undefined) { (io.stderr ?? io.stdout).write(`${incomplete} Nothing stored.\n`); if (askAgain(1, vendor)) continue; return 1; }
       if (key.length === 0) {
         if (keyless && isLocalServerVendor(vendor)) {
           const code = await saveLocalServerChoice(io, vendor, env, workspaceRoot, makeDefault);
@@ -585,7 +585,7 @@ function setupReadyLine(
     || env[VENDOR_PROFILES[vendor].modelEnv]?.trim()
     || defaultModelForVendor(vendor, authMode);
   const next = configured ? "omega chat" : `omega chat --backend ${vendor}`;
-  const ended = savedOldDefaultNotice({ config, vendor, requested: undefined, used: model, standard: model, interactive: false, env });
+  const ended = defaultModelNotice({ config, vendor, requested: undefined, used: model, standard: model, interactive: false, env });
   return `${ended !== undefined ? `${ended}\n` : ""}Ready. Model: ${model} (change with /model). Next: ${next}\n`;
 }
 
@@ -1734,4 +1734,5 @@ function writeHeadlessModelPolicyBlock(
     : `omega setup: ${maskEchoedSpan(policy.reason)} Nothing written.\n`);
   return 1;
 }
-import { savedOldDefaultNotice } from "./chat/default-model-notice.js";
+import { defaultModelNotice } from "./chat/default-model-notice.js";
+import { incompleteApiKeyReason, pastedApiKey } from "./auth/pasted-api-key.js";
