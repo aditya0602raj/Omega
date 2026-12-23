@@ -25,6 +25,10 @@ const ARGUMENT_VALUE = /[^\s]+/y;
 const EMPTY_ASSIGNMENT = /^=[^\S\r\n]/u;
 /** `--password-command '...'`, `TOKEN_CMD="..."`: what is between the quotes is itself run. */
 const NAMES_A_COMMAND = /(?:command|cmd|helper|script|program|exec)s?$/i;
+/** `--password-stdin` and `--no-token` take no value. */
+const TAKES_NO_VALUE = /^--?no-|-stdin$/i;
+/** `-c` or `--quiet` after a flag is the next flag, not its value. */
+const NEXT_FLAG = /^(?:-[a-z]|--[a-z][\w-]*(?:=.*)?)$/iu;
 /** `\?"?  :` and the opening quote of a value, for the value alone. */
 const SEPARATOR = /^\\*["']?[^\S\r\n]*[:=][^\S\r\n]*\$?\\*["']?/u;
 const UNSURE_VALUE = /(?:[^\s;&|()<>`,{}$]|\$(?!\())+/y;
@@ -276,6 +280,16 @@ function namedValues(text: string, posix: boolean, isArgument: boolean): Span[] 
     if (
       whole !== undefined &&
       regExpTest(NAMES_A_COMMAND, found[1] ?? found[0].trimEnd()) &&
+      !looksLikeSecretValue(whole)
+    ) {
+      next = start;
+      continue;
+    }
+    if (
+      isArgument &&
+      whole !== undefined &&
+      (regExpTest(TAKES_NO_VALUE, found[0].trimEnd()) ||
+        regExpTest(NEXT_FLAG, text.slice(start, to))) &&
       !looksLikeSecretValue(whole)
     ) {
       next = start;
