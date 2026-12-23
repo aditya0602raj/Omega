@@ -10,6 +10,7 @@ import { chatCommandPaletteTokens } from "../chat/command-palette.js";
 import { chatProviderCatalog } from "../chat/provider-catalog-data.js";
 import { CHAT_CORE_TOOL_NAMES, CHAT_ORGANISM_FAMILY_TOOL_NAMES } from "../chat/tool-surface.js";
 import { TUI_NATIVE_COMMANDS } from "../chat/tui/slash.js";
+import { MODELS_DEV_SNAPSHOT } from "../connect/models-dev-snapshot.js";
 import {
   appendToTelemetryQueue,
   COMMON_TELEMETRY_PROPERTIES,
@@ -212,6 +213,9 @@ describe("the lists of Omega's own names", () => {
       .map((entry) => entry.defaultModel)
       .filter((model) => !isPublicModelId(model));
     expect(refused).toEqual([]);
+    const catalog = Object.values(MODELS_DEV_SNAPSHOT).flatMap((vendor) => vendor.models);
+    expect(catalog.length).toBeGreaterThan(100);
+    expect(catalog.filter((model) => model.length <= 100 && !isPublicModelId(model))).toEqual([]);
     for (const model of [
       "claude-opus-4-5-20251101",
       "anthropic/claude-sonnet-4.5",
@@ -222,6 +226,8 @@ describe("the lists of Omega's own names", () => {
       "qwen3-coder-480b-a35b",
       "accounts/fireworks/models/glm-5p3-flash",
       "llama3.1:8b-instruct-q4_K_M",
+      "gpt-4o-2024-07-18",
+      "gpt-4-1106-preview",
     ]) {
       expect(isPublicModelId(model), model).toBe(true);
     }
@@ -235,6 +241,9 @@ describe("the lists of Omega's own names", () => {
       "2024-07-18",
       "",
       `gpt-${"4-".repeat(60)}`,
+      "gpt-4111-1111-1111-1111",
+      "gpt-555-123-4567",
+      "gpt-90210543",
     ]) {
       expect(isPublicModelId(model), model).toBe(false);
     }

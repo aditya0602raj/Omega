@@ -82,12 +82,12 @@ describe("a crash report holds no text of the error", () => {
     const named = buildScrubbedCrashReport(crash("x", { name: `${MARKER}Error`, code: MARKER }));
     expect(named).toMatchObject({ errorName: "Error", errorMessage: "message not sent" });
     expect(JSON.stringify(named)).not.toContain(MARKER);
-    for (const code of ["OMEGA_MEMORY_KIND_UNSUPPORTED", "ENOENT", "ERR_INVALID_ARG_TYPE"]) {
+    for (const code of ["OMEGA_MODEL_CALL_LIMIT", "ENOENT", "ERR_INVALID_ARG_TYPE"]) {
       const report = buildScrubbedCrashReport(crash("x", { name: "MemoryMgmtError", code }));
       expect(report.errorMessage).toBe(`message not sent (${code})`);
       expect(report.stackTrace.split("\n")[0]).toBe(`MemoryMgmtError [${code}]`);
     }
-    for (const code of ["OMEGA_with words", "ERR_ZEBRAFINCH", 42, { MARKER }])
+    for (const code of ["OMEGA_ZEBRAFINCH", "OMEGA_with words", "ERR_ZEBRAFINCH", 42, { MARKER }])
       expect(buildScrubbedCrashReport(crash("x", { code })).errorMessage).toBe("message not sent");
   });
 

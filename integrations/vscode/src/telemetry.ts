@@ -61,26 +61,26 @@ const ALLOWED_COMMANDS = new Set([
   "omega.applyDiff"
 ]);
 
-const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "<redacted-auth>"],
-  [/\beyJ[A-Za-z0-9_-]{6,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, "<redacted-jwt>"],
-  [/\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{10,}\b/g, "<redacted-token>"],
-  [/\b(?:phc|phx)_[A-Za-z0-9_-]{10,}\b/g, "<redacted-token>"],
-  [/\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{12,}\b/g, "<redacted-token>"],
-  [/\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g, "<redacted-token>"],
-  [/\bAKIA[0-9A-Z]{16}\b/g, "<redacted-token>"],
-  [/\bAIza[0-9A-Za-z_-]{20,}\b/g, "<redacted-token>"],
-  [/\b(?:api[_-]?key|access[_-]?token|secret|password|token|authorization)\s*[:=]\s*["']?[^\s"',;})]{4,}["']?/gi, "<redacted-secret>"]
-];
+/** The properties that hold a word, with the words they may hold. The others are yes or no. */
+const PROPERTY_WORDS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["acp_mode", new Set(["default", "auto-edit", "plan", "read-only"])],
+  ["command", ALLOWED_COMMANDS],
+  ["outcome", new Set(["ok", "error"])]
+]);
 
-const URL_RE = /\b(?:https?|wss?|postgres(?:ql)?|rediss?|file):\/\/[^\s)'"<>]+/gi;
-const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
-const IPV4_RE = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
-const UNIX_HOME_RE = /(?:\/Users|\/home)\/[^/\s:)'"]+/g;
-const WIN_HOME_RE = /[A-Za-z]:\\Users\\[^\\\s:)'"]+/gi;
-const WIN_ABS_RE = /[A-Za-z]:\\[^\s)'"<>]+/g;
-const UNIX_ABS_RE = /(?:^|(?<=[\s(\["':,=]))\/(?:var|tmp|private|opt|srv|etc|Volumes|mnt|usr|lib|home|Users|root)(?:\/[^\s)'"<>]+)*/g;
-const PKG_ANCHOR_RE = /(?:^|[\\/])((?:integrations|packages|sdks)[\\/][^\s):"'?#]+)/;
+/** The error classes a report may name; any other is sent as "Error". */
+const KNOWN_ERROR_NAMES = new Set([
+  "Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "EvalError", "AggregateError",
+  "AbortError", "TimeoutError", "SystemError", "PayloadTooLargeError"
+]);
+/** The error codes a report may name, besides those of the operating system. */
+const KNOWN_ERROR_CODES = new Set([
+  ...Object.keys(os.constants.errno), "ENOTFOUND", "EAI_AGAIN", "ABORT_ERR", "ERR_STREAM_DESTROYED",
+  "ERR_STREAM_WRITE_AFTER_END", "ERR_STREAM_PREMATURE_CLOSE", "ERR_INVALID_ARG_TYPE", "ERR_INVALID_ARG_VALUE",
+  "ERR_IPC_CHANNEL_CLOSED", "ERR_USE_AFTER_CLOSE"
+]);
+const KNOWN_COMPONENTS = new Set(["extension", "command.newSession", "acp.bridge"]);
+const MESSAGE_NOT_SENT = "message not sent";
 
 function own(obj: unknown, key: string): unknown {
   if (obj === null || obj === undefined || typeof obj !== "object") return undefined;
@@ -92,58 +92,45 @@ function ownStr(obj: unknown, key: string): string | undefined {
   return typeof val === "string" ? val : undefined;
 }
 
-function collapsePath(raw: string): string {
-  const norm = raw.replace(/\\/g, "/");
-  const pkg = PKG_ANCHOR_RE.exec(norm);
-  if (pkg !== null) return pkg[1]!;
-  const clean = norm.replace(/[?#].*$/, "");
-  const parts = clean.split("/").filter(Boolean);
-  return parts.length > 0 ? `<path>/${parts[parts.length - 1]}` : "<path>";
-}
-
-export function scrubVsCodeString(input: string, maxLength = 240): string {
-  let out = String(input);
-  if (out.length === 0) return out;
-  out = out.replace(URL_RE, "<url>");
-  for (const [pattern, replacement] of SECRET_PATTERNS) {
-    out = out.replace(pattern, replacement);
+/**
+ * What a crash report says of the stack: the lines and columns in this extension's own file, and the number of other
+ * frames. The message is cut off first, because a line of it can look like a frame.
+ */
+function ownFrames(error: Error): { readonly frames: string[]; readonly others: number } {
+  const raw = typeof error.stack === "string" ? error.stack : "";
+  const start = error.message.length > 0 ? raw.indexOf(error.message) : -1;
+  const stack = start === -1 ? raw : raw.slice(start + error.message.length);
+  const self = typeof __filename === "string" ? __filename : "";
+  const frames: string[] = [];
+  let others = 0;
+  for (const line of stack.slice(-65_536).split("\n")) {
+    if (!/^\s*at\s/.test(line)) continue;
+    const place = /:(\d{1,7}):(\d{1,7})\)?$/.exec(line.trimEnd());
+    const file = place === null ? "" : line.slice(0, place.index);
+    if (place !== null && self.length > 0 && (file.endsWith(`(${self}`) || file.endsWith(` ${self}`)) && frames.length < 20) {
+      frames.push(`    at omega-vscode/extension.js:${place[1]}:${place[2]}`);
+    } else {
+      others += 1;
+    }
   }
-  out = out.replace(EMAIL_RE, "<email>");
-  out = out.replace(IPV4_RE, "<ip>");
-  out = out.replace(UNIX_HOME_RE, "<home>");
-  out = out.replace(WIN_HOME_RE, "<home>");
-  out = out.replace(WIN_ABS_RE, (m) => collapsePath(m));
-  out = out.replace(UNIX_ABS_RE, (m) => collapsePath(m));
-  out = out.replace(/<home>[\\/][^\s)'"<>]+/g, (m) => {
-    const rest = m.slice("<home>".length + 1).replace(/\\/g, "/");
-    const pkg = PKG_ANCHOR_RE.exec(`/${rest}`);
-    if (pkg !== null) return pkg[1]!;
-    const idx = rest.lastIndexOf("/");
-    return idx >= 0 ? `<home>/${rest.slice(idx + 1)}` : "<home>";
-  });
-  if (out.length > maxLength) out = `${out.slice(0, Math.max(0, maxLength - 3))}...`;
-  return out;
+  return { frames, others };
 }
 
-function scrubStack(stack: string | undefined): string {
-  if (typeof stack !== "string" || stack.trim().length === 0) return "";
-  const joined = stack
-    .replace(/\r\n/g, "\n")
-    .split("\n")
-    .slice(0, 25)
-    .map((line) => scrubVsCodeString(line, 240))
-    .join("\n");
-  return joined.length > 2000 ? `${joined.slice(0, 1997)}...` : joined;
-}
-
-function fingerprintOf(type: string, stack: string): string {
-  const frames = stack
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith("at "))
-    .slice(0, 3)
-    .map((line) => line.replace(/:\d+(?::\d+)?/g, ":<n>"));
-  return createHash("sha256").update(`vscode|${type}|${frames.join("|")}`).digest("hex").slice(0, 16);
+function crashProperties(error: Error, component: string, handled: boolean): Record<string, VsCodeTelemetryPrimitive> {
+  const name = KNOWN_ERROR_NAMES.has(error.name) ? error.name : "Error";
+  const rawCode = ownStr(error, "code");
+  const code = rawCode !== undefined && KNOWN_ERROR_CODES.has(rawCode) ? rawCode : undefined;
+  const { frames, others } = ownFrames(error);
+  const label = code === undefined ? name : `${name} [${code}]`;
+  const count = others === 0 ? [] : [`    (${others} other frame${others === 1 ? "" : "s"})`];
+  return {
+    $exception_type: name,
+    $exception_message: code === undefined ? MESSAGE_NOT_SENT : `${MESSAGE_NOT_SENT} (${code})`,
+    $exception_stack_trace_raw: [label, ...frames, ...count].join("\n"),
+    $exception_fingerprint: createHash("sha256").update(["vscode", label, ...frames.slice(0, 3)].join("|")).digest("hex").slice(0, 16),
+    $exception_handled: handled,
+    component: KNOWN_COMPONENTS.has(component) ? component : "extension"
+  };
 }
 
 function resolveConfigDir(options: VsCodeTelemetryOptions): string {
@@ -276,43 +263,40 @@ export function createVsCodeTelemetryClient(options: VsCodeTelemetryOptions = {}
     return fresh;
   };
 
-  const capture = (event: VsCodeTelemetryEventName | string, properties?: Readonly<Record<string, unknown>>): boolean => {
-    try {
-      if (!isEnabled()) return false;
-      if (resolveApiKey() === undefined) return false;
-      const allowed = VSCODE_TELEMETRY_ALLOWLIST.get(event as VsCodeTelemetryEventName);
-      if (allowed === undefined) return false;
-
-      const props: Record<string, VsCodeTelemetryPrimitive> = {
+  const enqueue = (event: VsCodeTelemetryEventName, clean: Readonly<Record<string, VsCodeTelemetryPrimitive>>): boolean => {
+    if (!isEnabled() || resolveApiKey() === undefined) return false;
+    if (queue.length >= 100) queue.shift();
+    queue.push({
+      event,
+      distinct_id: getOrCreateInstallId(),
+      timestamp: new Date().toISOString(),
+      properties: {
         surface: "vscode",
         omega_version: version,
         runtime: "node",
         os_platform: process.platform,
         os_arch: process.arch,
-        sdk_language: "typescript"
-      };
-      if (properties !== undefined && properties !== null && typeof properties === "object") {
-        for (const key of allowed) {
-          if (!Object.hasOwn(properties, key)) continue;
-          const value = properties[key];
-          if (typeof value === "boolean") props[key] = value;
-          else if (typeof value === "number" && Number.isFinite(value)) props[key] = value;
-          else if (typeof value === "string") {
-            props[key] = key === "$exception_stack_trace_raw"
-              ? scrubStack(value)
-              : scrubVsCodeString(value, key === "$exception_message" ? 240 : 120);
-          }
+        sdk_language: "typescript",
+        ...clean
+      }
+    });
+    return true;
+  };
+
+  /** Only a property of the event, and only a value of its kind, is sent. A crash goes through captureException. */
+  const capture = (event: VsCodeTelemetryEventName | string, properties?: Readonly<Record<string, unknown>>): boolean => {
+    try {
+      const allowed = VSCODE_TELEMETRY_ALLOWLIST.get(event as VsCodeTelemetryEventName);
+      if (allowed === undefined || event === "$exception") return false;
+      const clean: Record<string, VsCodeTelemetryPrimitive> = {};
+      for (const key of allowed) {
+        const value = own(properties, key);
+        const words = PROPERTY_WORDS.get(key);
+        if (words === undefined ? typeof value === "boolean" : typeof value === "string" && words.has(value)) {
+          clean[key] = value as VsCodeTelemetryPrimitive;
         }
       }
-
-      if (queue.length >= 100) queue.shift();
-      queue.push({
-        event: event as VsCodeTelemetryEventName,
-        distinct_id: getOrCreateInstallId(),
-        timestamp: new Date().toISOString(),
-        properties: props
-      });
-      return true;
+      return enqueue(event as VsCodeTelemetryEventName, clean);
     } catch {
       return false;
     }
@@ -324,17 +308,11 @@ export function createVsCodeTelemetryClient(options: VsCodeTelemetryOptions = {}
   };
 
   const captureException = (error: unknown, component = "extension", handled = true): boolean => {
-    const err = error instanceof Error ? error : new Error(typeof error === "string" ? error : "Unknown error");
-    const safeType = (err.name || "Error").replace(/[^A-Za-z0-9_.$:-]/g, "").slice(0, 64) || "Error";
-    const stack = scrubStack(err.stack);
-    return capture("$exception", {
-      $exception_type: safeType,
-      $exception_message: scrubVsCodeString(err.message ?? "", 240),
-      $exception_stack_trace_raw: stack,
-      $exception_fingerprint: fingerprintOf(safeType, stack),
-      $exception_handled: handled,
-      component: scrubVsCodeString(component, 64) || "extension"
-    });
+    try {
+      return enqueue("$exception", crashProperties(error instanceof Error ? error : new Error("none"), component, handled));
+    } catch {
+      return false;
+    }
   };
 
   const flush = async (timeoutMs = MAX_EXIT_FLUSH_MS): Promise<boolean> => {
