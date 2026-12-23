@@ -6,7 +6,7 @@ import { parseMouseEvent } from "../mouse.js";
 import { asAnswerKey, PASTE_STALE_MS } from "../terminal-input-guard.js";
 import { carriesPasteMarker } from "../terminal-input.js";
 import { consentShortcutsArmed } from "../consent-gesture.js";
-import { filterChunkText, splitPickerChunk } from "./SessionPicker.js";
+import { filterChunkText, splitPickerChunk } from "../picker-input.js";
 import { assessModelSwitchCost, type ModelSwitchCostAssessment } from "../model-switch-action.js";
 import type { ModelRateTable, UsageVolume } from "../../model-cost.js";
 
