@@ -1443,7 +1443,7 @@ export class LocalSandbox implements Sandbox {
       cwd,
       env,
       denylist,
-      deniedProgram: (program) => denylist.some((rule) => commandRuleMatches(rule, program)),
+      deniedProgram: (program) => programDenied(denylist, program),
       askProgram: (program) => {
         const asks = this.asksInsteadOfRefusing(program);
         if (asks) onAsked(program);
@@ -6904,7 +6904,7 @@ async function assertDockerCommandLineNotDenied(
     cwd: path.resolve(root, command.cwd ?? "."),
     env: Object.assign(childEnvironment(), command.env, containerHome !== undefined ? { HOME: containerHome } : {}),
     denylist,
-    deniedProgram: (program) => denylist.some((rule) => commandRuleMatches(rule, program)),
+    deniedProgram: (program) => programDenied(denylist, program),
     onProgram: (words, wrapped) => programs.push({ words, wrapped }),
     onUnresolvableConstruct: (detail) => constructs.push(detail),
     ...(forbidden.length > 0 || names.length > 0 ? { protectedTargets: await dockerProtectedTargets(root, forbidden, containerRoot), protectedPaths: listedPaths(root, forbidden), protectedNames: [...forbiddenNamesInCommands(names), ...forbidden] } : {}),
@@ -7009,7 +7009,7 @@ function assertSandboxCommandAllowed(
   const denylist = ownField(policy, "commandDenylist") ?? [];
   // A program the policy asks about (a confined delete) is not refused here: the shell-line guard
   // reports it as `confined_file_delete`, and the gates ask before it runs.
-  if (asks?.(command) !== true && denylist.some((rule) => commandRuleMatches(rule, command))) {
+  if (asks?.(command) !== true && programDenied(denylist, command)) {
     throw new Error(`Sandbox command is denied by policy: ${command}`);
   }
 
@@ -8547,4 +8547,16 @@ function refuseReplacedReadableDirectories(checked: Readonly<Record<string, stri
     } catch { /* gone: refused below */ }
     if (found !== identity) throw new Error(`Sandbox command is refused: the directory it may read is not the one that was checked: ${JSON.stringify(directory)}.`);
   }
+}
+
+/**
+ * Whether a deny rule names the program. On Windows `rm.exe`, `RM.CMD` and `C:\tools\rm.exe` start the program a rule for
+ * `rm` names, and a rule for `rm.exe` names `rm`. A rule with a folder names the program at that path only. Allow rules
+ * do not read a name this way: a wider reading there would let more programs start.
+ */
+function programDenied(denylist: readonly string[], program: string): boolean {
+  if (denylist.some((rule) => commandRuleMatches(rule, program))) return true;
+  if (process.platform !== "win32") return false;
+  const name = shellProgramName(program);
+  return denylist.some((rule) => commandRuleMatches(rule, name) || (/^[^\\/]+$/u.test(rule.trim()) && shellProgramName(rule.trim()) === name));
 }

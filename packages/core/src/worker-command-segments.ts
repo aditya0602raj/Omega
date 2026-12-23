@@ -14,7 +14,7 @@
  */
 import { parseShellEvents } from "./shell-line-commands.js";
 import { lexShellLine, type ShellPart, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
-import { COMMAND_WRAPPERS, isShellProgram, readsLinesLikeBash, scanShellInvocation, scanWrapper } from "./shell-line-wrappers.js";
+import { COMMAND_WRAPPERS, isShellProgram, readsLinesLikeBash, scanShellInvocation, scanWrapper, shellProgramName } from "./shell-line-wrappers.js";
 
 /** The simple commands of a line, split two ways. */
 export interface OmegaShellCommandSegments {
@@ -243,7 +243,7 @@ function scriptStandsForLine(shell: string): boolean {
  * (`env env … true` reads each word once); only the texts it hands the rules cost more, and each is spent from the
  * judgement's reading budget.
  */
-function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShellCommandWords, depth: number, into: Into): boolean {
+function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShellCommandWords, depth: number, into: Into, started = new Set<ShellWord>()): boolean {
   const literals = shellWords.map(literalText);
   const splits: (readonly [string, OmegaShellCommandWords[]])[] = [];
   const followed = new Set<string>();
@@ -259,10 +259,14 @@ function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShell
       const scan = scanShellInvocation(literals, start + 1);
       const script = scan.inlineCommand ?? (scan.command !== undefined ? literals[scan.command] : undefined);
       if (script !== undefined) {
-        replaced = start === 0 && scriptStandsForLine(program);
+        replaced = start === 0 && scriptStandsForLine(literals[start]!.slice(literals[start]!.lastIndexOf("/") + 1)); // as written: `BASH.EXE` needs its own rule
         const inner = replaced ? into : { ...into, leaves: [] };
         collect(tokensOf(script, inner), depth + 1, inner);
       }
+      break;
+    }
+    if (process.platform === "win32" && WINDOWS_STARTERS.has(program)) {
+      collectStarted(startedPrograms(program, shellWords, literals, start + 1), shellWords, command, depth, into, started);
       break;
     }
     const wrapper = COMMAND_WRAPPERS[program];
@@ -286,6 +290,55 @@ function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShell
   // Each wrapper's `-S` string, innermost first, as the wrappers were read before.
   for (const [split, leaves] of splits.reverse()) collect(tokensOf(split, { ...into, leaves }), depth + 1, { ...into, leaves: [] });
   return replaced;
+}
+
+/** The programs that run another one on Windows. `start` is one of `cmd`, and a script of that name in Git Bash. */
+const WINDOWS_STARTERS: ReadonlySet<string> = new Set(["start", "winpty"]);
+const START_OPTION = /^\/?(?:\/(?:d|node|affinity|machine|i|w|wait|b|min|max|separate|shared|low|belownormal|normal|abovenormal|high|realtime|\?))+$/iu;
+/** The options of `start` whose value is the next word: `start /d C:\x git push`. */
+const START_VALUE_OPTION = /^\/(?:[^]*\/)?(?:d|node|affinity|machine)$/iu;
+
+/**
+ * The places where the program behind `start` or `winpty` can stand. `cmd` takes the first word in quotes for the title
+ * of the window, Git Bash passes some of them on without their quotes, and `/d/x` is a folder option or a path on
+ * drive D: where a word can be either, both readings count.
+ */
+function startedPrograms(program: string, words: readonly ShellWord[], literals: readonly (string | undefined)[], from: number): number[] {
+  const found: number[] = [];
+  let titled = program !== "start";
+  for (let at = from; at < words.length; at += 1) {
+    const word = literals[at] ?? "";
+    if (program === "winpty" && word.startsWith("-")) continue;
+    const option = program === "start" && /^[-/]/u.test(word);
+    if (!option || !START_OPTION.test(word)) found.push(at);
+    if (option) {
+      if (START_VALUE_OPTION.test(word)) at += 1;
+      continue;
+    }
+    const first = words[at]!.parts[0]; // none in `""`
+    if (titled || (first !== undefined && !("quoted" in first && first.quoted))) break;
+    titled = true;
+  }
+  return found;
+}
+
+/**
+ * Read what `start` or `winpty` runs as commands of the line, with whatever those run in turn. `read` holds the first
+ * word of each one: two readings that meet at a word go on alike, so the rest is read once.
+ */
+function collectStarted(programs: readonly number[], shellWords: readonly ShellWord[], command: OmegaShellCommandWords, depth: number, into: Into, read: Set<ShellWord>): void {
+  if (depth >= MAX_DEPTH || programs.length > MAX_DEPTH) tooDeep(into);
+  if (depth >= MAX_DEPTH) return;
+  for (const at of new Set([...programs.slice(0, MAX_DEPTH), ...programs.slice(-1)])) {
+    if (read.has(shellWords[at]!)) continue;
+    read.add(shellWords[at]!);
+    const started = { words: command.words.slice(at), exact: command.exact.slice(at) };
+    spendShellReading(started.words.reduce((sum, word) => sum + word.length + 1, 0));
+    into.reading?.commands.push(started.words);
+    into.all?.push(started);
+    into.details?.push(commandWords(shellWords.slice(at)));
+    collectInvocation(shellWords.slice(at), started, depth + 1, { ...into, leaves: [] }, read);
+  }
 }
 
 function collectSubstitutions(words: readonly ShellWord[], depth: number, into: Into): void {
@@ -431,7 +484,7 @@ function isExactWord(word: ShellWord): boolean {
 }
 
 function baseName(program: string | undefined): string | undefined {
-  if (program === undefined) return undefined;
+  if (program === undefined || process.platform === "win32") return program && shellProgramName(program);
   const slash = program.lastIndexOf("/");
   return slash >= 0 ? program.slice(slash + 1) : program;
 }

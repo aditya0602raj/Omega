@@ -1656,7 +1656,7 @@ const UNCLASSIFIED_DESTRUCTIVE_PATTERNS: readonly RegExp[] = [
 
 /** True when a (classifier-underrated) command matches a conservative destructive shape — gate it. */
 export function looksUnclassifiedDestructive(command: string): boolean {
-  return UNCLASSIFIED_DESTRUCTIVE_PATTERNS.some((pattern) => pattern.test(command));
+  return spellings(command).some((line) => UNCLASSIFIED_DESTRUCTIVE_PATTERNS.some((pattern) => pattern.test(line)));
 }
 
 // Pre-release hardening (B1 follow-through): shapes the classifier rates LOW but that can silently
@@ -1718,11 +1718,11 @@ const HARDENED_APPROVAL_GATE_FACTORS: ReadonlySet<string> = new Set([
 
 /** True when a classifier-LOW command can opaquely execute payloads or egress data — gate it. */
 export function looksOpaqueOrEgressCapable(command: string): boolean {
-  if (OPAQUE_OR_EGRESS_PATTERNS.some((pattern) => pattern.test(command)) || hasPipedCodeReadingInterpreter(command)) {
+  if (spellings(command).some((line) => OPAQUE_OR_EGRESS_PATTERNS.some((pattern) => pattern.test(line))) || hasPipedCodeReadingInterpreter(command)) {
     return true;
   }
   const hardened = classifyHardenedCommandRisk({ command });
-  if (hardened.factors.some((factor) => HARDENED_APPROVAL_GATE_FACTORS.has(factor))) {
+  if (hardened.factors.some((factor) => HARDENED_APPROVAL_GATE_FACTORS.has(factor) || (process.platform === "win32" && factor === "opaque_or_egress_shape"))) {
     return true;
   }
   return PACKAGE_RUNNER_CANDIDATES.some((pattern) => pattern.test(command))
@@ -1834,7 +1834,7 @@ function extractShellPathCandidates(commandLine: string): string[] {
       escape = false;
       continue;
     }
-    if (ch === "\\" && quote !== "'") {
+    if (ch === "\\" && quote !== "'" && !(quote === '"' && isWindowsSeparator(commandLine[i + 1]))) {
       escape = true;
       hasToken = true;
       tokenBare = false;
@@ -2058,7 +2058,7 @@ function filterCommandArgPathCandidates(commandName: string, args: readonly stri
 }
 
 function looksLikeNonPathSlashExpression(token: string): boolean {
-  if (!token.startsWith("/")) return false;
+  if (!token.startsWith("/") || isWindowsRootedPath(token)) return false;
   // Regex/sed/awk expressions contain `,/` address ranges, whitespace, braces, parens,
   // or regex metacharacters with a closing `/` delimiter — never plain nested paths like `/opt/a/b/c`.
   const hasAddressOrSyntax = /,\/|[(){}\s]/u.test(token);
@@ -2104,7 +2104,13 @@ function checkTokenOutsideWorkspace(
   canonicalRoot: string | undefined,
   effectiveCwd: string | undefined
 ): string | undefined {
-  if (token.length === 0 || token === "." || URL_SCHEME_PREFIX.test(token) || isSafeVirtualDevice(token)) {
+  const slashed = windowsSlashes(token);
+  if (slashed !== token) {
+    const outside = checkTokenOutsideWorkspace(slashed, resolvedRoot, canonicalRoot, effectiveCwd);
+    if (outside !== undefined) return token + outside.slice(slashed.length); // named as written
+  }
+  const onDrive = process.platform === "win32" && /^[a-z]:/i.test(token); // `C:..\x` and `D:x` too: from that drive's own folder
+  if (token.length === 0 || token === "." || (!onDrive && URL_SCHEME_PREFIX.test(token)) || isSafeVirtualDevice(token)) {
     return undefined;
   }
   // 1. Explicit home / Omega vault references (~, $HOME, $OMEGA_HOME).
@@ -2117,7 +2123,7 @@ function checkTokenOutsideWorkspace(
     return token;
   }
   // 2. Parent traversal (`..`, `../foo`, `a/../../outside`).
-  if (token === ".." || token.startsWith("../") || token.includes("/../") || token.endsWith("/..")) {
+  if (token === ".." || token.startsWith("../") || token.includes("/../") || token.endsWith("/..") || (onDrive && !path.isAbsolute(token))) {
     if (effectiveCwd === undefined || resolvedRoot === undefined || canonicalRoot === undefined) {
       return token;
     }
@@ -3530,4 +3536,24 @@ async function startsUnasked(request: ToolApprovalRequest, io: ChatCommandIo, is
   if (note === undefined) return undefined;
   (io.stderr ?? process.stderr).write(`omega chat: warning: ${note}. It runs, because full access is on and nobody can be asked.\n`);
   return { approved: true, reason: `full-access mode: action auto-approved; ${note}.`, reviewerId: CHAT_CONFIRM_REVIEWER };
+}
+
+/** The line, and on Windows also as it reads without the `.exe` a program may be named with (`bash.exe -c`). */
+function spellings(command: string): readonly string[] {
+  return process.platform === "win32" ? [command, command.replace(/\.(?:exe|cmd|bat|com)\.*["']?(?=\s|$)/gi, "")] : [command];
+}
+
+/** On Windows a `\` in double quotes is a folder separator, unless it stands before a character it escapes there. */
+function isWindowsSeparator(next: string | undefined): boolean {
+  return process.platform === "win32" && !/[$`"\\\n]/u.test(next ?? "");
+}
+
+/** A path as Windows reads it: `\` separates folders like `/`, and `..` keeps its meaning before trailing dots and spaces. */
+function windowsSlashes(token: string): string {
+  return process.platform === "win32" ? token.replaceAll("\\", "/").replace(/(^|\/)\.\.[. ]+$/u, "$1..") : token;
+}
+
+/** `//server/share`, and the folders Git Bash shows at its root (`/c/Users`, `/tmp`), which Windows itself does not have. */
+function isWindowsRootedPath(token: string): boolean {
+  return process.platform === "win32" && /^\/(?:\/[^/]|(?:[a-z]|bin|cygdrive|dev|etc|home|lib|mingw\d*|mnt|proc|sys|tmp|usr|var)(?:\/|$))/iu.test(token);
 }

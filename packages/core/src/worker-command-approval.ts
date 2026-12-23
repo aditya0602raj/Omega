@@ -226,11 +226,14 @@ function withoutExtglobs(command: string): string {
  * (the exact word `--help` or `-h`, as the CLI checks, and not `deploy import`) changes nothing, but
  * that exemption holds only for a plain line: no expansion (`$`), process substitution, backtick or
  * here-document, nothing the lexer could not read, and no quoted word that itself spells a deploy.
- * A line with an extglob group is read twice: as the lexer sees it, and with each group as `*`.
+ * A line with an extglob group is read twice: as the lexer sees it, and with each group as `*`. On Windows a line is
+ * also read with its programs and folders named plainly ({@link withPlainPrograms}).
  */
 function isDeploymentChange(command: string, depth = 0, found?: LineFindings): boolean {
   const globbed = withoutExtglobs(command);
-  return readsAsDeployment(command, depth, found) || (globbed !== command && readsAsDeployment(globbed, depth, found));
+  const plain = process.platform === "win32" ? withPlainPrograms(globbed) : globbed;
+  return readsAsDeployment(command, depth, found) || (globbed !== command && readsAsDeployment(globbed, depth, found))
+    || (plain !== globbed && readsAsDeployment(plain, depth, found));
 }
 
 function readsAsDeployment(command: string, depth: number, found?: LineFindings): boolean {
@@ -508,11 +511,17 @@ export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAs
     factors.push(...(deployment !== undefined ? [deployment] : []), ...(found.programSearch ? ["env_command_injection"] : []));
     level = "high"; // a line not read to its end, or one that decides where programs are found, is asked about, never rated low
   }
+  const windows = process.platform === "win32";
+  const plain = windows ? withoutProgramEndings(command) : command;
   for (const rule of BUILTIN_RISK_RULES) {
-    if (rule.pattern.test(command) || removeShapeMatches(rule.factor, command)) {
+    if (rule.pattern.test(command) || (plain !== command && regExpTest(rule.pattern, plain)) || removeShapeMatches(rule.factor, command)) {
       factors.push(rule.factor);
       if (RISK_ORDER[rule.level] > RISK_ORDER[level]) level = rule.level;
     }
+  }
+  for (const hit of windows ? windowsCommandRisks(command) : []) {
+    if (!factors.includes(hit.factor)) factors.push(hit.factor);
+    if (RISK_ORDER[hit.level] > RISK_ORDER[level]) level = hit.level;
   }
   return { level, factors };
 }
@@ -793,19 +802,19 @@ export function parseOmegaWorkerCommandApproval(value: unknown): OmegaWorkerComm
 }
 
 /** Match a command against a rule list. Supports exact, `*` glob, and `re:<regex>` rules. */
-function firstMatchingRule(rules: readonly string[] | undefined, command: string): string | undefined {
+function firstMatchingRule(rules: readonly string[] | undefined, command: string, wholeProgram = false): string | undefined {
   if (!rules) return undefined;
   for (const rule of rules) {
-    if (matchesCommandRule(rule, command)) return rule;
+    if (matchesCommandRule(rule, command, wholeProgram && !/\s/u.test(rule.trim())) || (process.platform === "win32" && matchesPlainRule(rule, command))) return rule;
   }
   return undefined;
 }
 
 /** The first rule matching the whole line or any of its simple commands. */
-function firstRuleMatchingAny(rules: readonly string[] | undefined, candidates: readonly string[]): string | undefined {
+function firstRuleMatchingAny(rules: readonly string[] | undefined, candidates: readonly string[], wholeProgram = false): string | undefined {
   if (!rules) return undefined;
   for (const candidate of candidates) {
-    const rule = firstMatchingRule(rules, candidate);
+    const rule = firstMatchingRule(rules, candidate, wholeProgram);
     if (rule !== undefined) return rule;
   }
   return undefined;
@@ -938,7 +947,7 @@ function noAllowRuleReason(policy: OmegaWorkerCommandApprovalPolicy, decision: O
 }
 
 // Command-approval hardening, kept at the end of the file so the lines above, which the docs cite, do not move.
-import { ShellReadBudget, ShellReadingTooLarge, TOO_LARGE_TO_GRADE, readShellLineAtAnyDepth, spendShellReading, withinOwnShellReadBudget, withinShellReadBudget } from "./worker-command-segments.js";
+import { ShellReadBudget, ShellReadingTooLarge, TOO_LARGE_TO_GRADE, omegaShellCommandWords, readShellLineAtAnyDepth, spendShellReading, withinOwnShellReadBudget, withinShellReadBudget } from "./worker-command-segments.js";
 
 /** What one judgement read of a line: every part of it was read within one {@link ShellReadBudget}. */
 interface LineRules {
@@ -971,10 +980,14 @@ function gradeLineRules(command: string, policy: OmegaWorkerCommandApprovalPolic
       const candidates = [...new Set([command, ...segments.all])];
       // Each pass below is linear in the text it reads; the candidates can hold far more text than the line.
       spendShellReading(candidates.reduce((sum, candidate) => sum + candidate.length, 0));
+      // A rule for `git push` also names `git.exe push` on Windows. Allow rules below read the line only as written.
+      const { named, moved } = process.platform === "win32" ? withPlainNames(command, candidates) : { named: candidates, moved: [] };
+      const firstRule = (rules: readonly string[] | undefined): string | undefined =>
+        firstRuleMatchingAny(rules, named) ?? firstRuleMatchingAny(rules, moved, true);
       return {
         risk: classifyCandidates(candidates),
-        denyRule: firstRuleMatchingAny(deny, candidates),
-        approvalRule: firstRuleMatchingAny(ownField(policy, "requireApprovalFor"), candidates),
+        denyRule: firstRule(deny),
+        approvalRule: firstRule(ownField(policy, "requireApprovalFor")),
         allowRule: allowRuleCoveringLine(ownField(policy, "allow"), command, segments.leaves),
         tooLarge: false,
         denies
@@ -1028,7 +1041,7 @@ let lastRemoval: { command: string; factors: ReadonlySet<string> } | undefined;
  */
 function removalFactors(command: string): ReadonlySet<string> {
   const factors = new Set<string>();
-  const program = (word: string | undefined): string => (word ?? "").slice((word ?? "").lastIndexOf("/") + 1);
+  const program = (word = ""): string => process.platform === "win32" ? shellProgramName(word) : word.slice(word.lastIndexOf("/") + 1);
   for (const words of [...readShellLineAtAnyDepth(command).commands, ...whitespaceCommands(command)]) {
     let recursive = false, force = false, root = false;
     for (let at = words.length - 1; at >= 0; at -= 1) {
@@ -1150,4 +1163,88 @@ function movesProgramSearch({ texts, literals }: OmegaShellCommandWordDetails, c
     for (const value of values ?? []) known.add(value);
   }
   return false;
+}
+
+// The commands Windows has under names of its own, read only on Windows: other systems have no such programs, and grade
+// every line as before.
+import { shellProgramName } from "./shell-line-wrappers.js";
+
+/** Windows runs `git.exe` for `git`. The line with those endings dropped, so the rules above read both spellings alike. */
+function withoutProgramEndings(command: string): string {
+  return command.replace(/\.(?:exe|cmd|bat|com)\.*["']?(?=\s|$)/gi, "");
+}
+
+/** What `cmd` and PowerShell are given is a line of their own, like `sh -c`. */
+const WINDOWS_SHELLS: ReadonlySet<string> = new Set(["cmd", "powershell", "pwsh"]);
+const CMD_DELETE = /(?<![\w-])(?:del|erase|remove-item)(?![\w-])/i;
+const POWERSHELL_DELETE = /(?<![\w-])(?:remove-item|ri|rm|rd|rmdir|del|erase)(?![\w-])/i;
+const REMOVE_FOLDER = /(?<![\w-])(?:rd|rmdir)(?![\w-])/i;
+/** `rd` removes only an empty folder without its `/s`. */
+const WHOLE_TREE = /(?:\s|rd|rmdir)["']?(?:\/q)*\/{1,2}s(?![\w.-])/i;
+const FORMAT_DISK = /(?<![\w-])(?:format["']?\s+(?:\/\S+\s+)*["']?[a-z]:|(?:format-volume|clear-disk)(?![\w-]))/i;
+
+/** PowerShell's `-EncodedCommand`, or any start of that name, after `-`, `/` or a longer dash. */
+function isEncodedCommandFlag(word: string): boolean {
+  const name = /^[-/\u2013-\u2015]([a-z]+)(?::|$)/iu.exec(word)?.[1]?.toLowerCase();
+  return name !== undefined && (name === "ec" || "encodedcommand".startsWith(name));
+}
+
+/** The risks of a line that runs a Windows command: a delete, a disk format, or a line given to `cmd` or PowerShell. */
+function windowsCommandRisks(command: string): Omit<RiskRule, "pattern">[] {
+  const risks: Omit<RiskRule, "pattern">[] = [];
+  const lines = [...new Set([command, withPlainPrograms(command)])];
+  for (const words of [...lines.flatMap((line) => omegaShellCommandWords(line).map(({ words }) => words)), ...whitespaceCommands(command)]) {
+    const name = shellProgramName(words[0] ?? "");
+    const shell = WINDOWS_SHELLS.has(name);
+    const written = withoutProgramEndings([name, ...words.slice(1)].join(" "));
+    const line = name === "cmd" ? written.replace(/(\s\/{1,2}(?:[^\s/]+\/)*[ckr])(?=\S)/iu, "$1 ") : written; // `cmd /cdel` runs `del`
+    const read = shell ? line : name; // an argument of `rd` or `format` is a folder or a disk, not a command
+    if ((shell || name === "format") && FORMAT_DISK.test(line)) risks.push({ level: "critical", factor: "format_filesystem" });
+    if ((name === "powershell" || name === "pwsh" ? POWERSHELL_DELETE : CMD_DELETE).test(read) || (REMOVE_FOLDER.test(read) && WHOLE_TREE.test(line))) {
+      risks.push({ level: "high", factor: "file_delete" });
+    }
+    if (!shell) continue;
+    // `^`, `%NAME%` and `!NAME!` hide words from a reader of a `cmd` line; an encoded line shows none at all.
+    const parts = line.split(/[\s"'&|]+/u);
+    const hidden = /^cmd [^]*[\^%!]/u.test(line)
+      || (parts.some((part) => /^(?:powershell|pwsh)$/u.test(shellProgramName(part))) && parts.some(isEncodedCommandFlag));
+    risks.push({ level: hidden ? "high" : "moderate", factor: "opaque_or_egress_shape" });
+  }
+  return risks;
+}
+
+/** `C:\npm\omega.cmd` as `C:/npm/omega`: npm starts `omega` on Windows through `omega.cmd` or `omega.ps1`. */
+function withPlainPrograms(command: string): string {
+  return command.replace(/(?<=[\w.:~%-])\\+(?=[\w.@-])/g, "/").replace(/\.(?:exe|cmd|bat|com|ps1)\.*(?=["'\s]|$)/gi, "");
+}
+
+/**
+ * The texts a deny or ask rule is matched against on Windows: the line's commands as written, and each with its program
+ * named plainly, so `GIT.EXE push` and `"C:\Program Files\Git\bin\git.exe" push` read as `git push`. In `moved` the
+ * program lost its folder, and a rule has to name all of it: `docker` is not `./docker-build.sh`.
+ */
+function withPlainNames(command: string, candidates: readonly string[]): { named: string[]; moved: string[] } {
+  const named = new Set([...candidates, ...candidates.map(withoutProgramEndings)]);
+  const moved = new Set<string>();
+  for (const line of new Set([command, withPlainPrograms(command)])) {
+    spendShellReading(line.length);
+    for (const { words } of omegaShellCommandWords(line)) {
+      if (words[0] === undefined) continue;
+      (/[\\/]/u.test(words[0]) ? moved : named).add([shellProgramName(words[0]), ...words.slice(1)].join(" "));
+    }
+  }
+  spendShellReading([...named, ...moved].reduce((sum, text) => sum + text.length, 0));
+  return { named: [...named], moved: [...moved] };
+}
+
+/**
+ * Whether a deny or ask rule matches on Windows when its own program is named plainly too: `rm.exe` and `RM` name `rm`,
+ * and not `rmdir`. A `re:` rule, and a program named with a `*` or a folder, are read only as written.
+ */
+function matchesPlainRule(rule: string, command: string): boolean {
+  const trimmed = rule.trim();
+  const program = /^[^\s*"'\\/]+(?=\s|$)/u.exec(trimmed)?.[0];
+  if (program === undefined || trimmed.startsWith("re:")) return false;
+  const name = shellProgramName(program);
+  return name !== program && matchesCommandRule(name + trimmed.slice(program.length), command, trimmed === program);
 }

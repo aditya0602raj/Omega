@@ -53,21 +53,26 @@ function maxCommandRisk(a: OmegaCommandRiskLevel, b: OmegaCommandRiskLevel): Ome
 /** The command risk levels `omega web` runs without asking. It cannot ask, so it refuses every other level. */
 const WEB_AUTO_APPROVED_RISKS: readonly OmegaCommandRiskLevel[] = ["low"];
 
-/** What the Safety tab and `GET /api/posture` say about approvals, read from the rules {@link createWebApprovalHandler} applies. */
-export function webApprovalPosture(trustAllowsAutoApprovals: () => boolean): {
+/**
+ * What the Safety tab and `GET /api/posture` say about approvals, read from the rules {@link createWebApprovalHandler} applies.
+ * `shellUnconfined`: this host gives the shell no isolation, so every command is refused.
+ */
+export function webApprovalPosture(trustAllowsAutoApprovals: () => boolean, shellUnconfined = false): {
   readonly policy: "fail-closed";
   readonly autoApprove: readonly OmegaCommandRiskLevel[];
   readonly denied: readonly OmegaCommandRiskLevel[];
   readonly note: string;
 } {
   const trusted = trustAllowsAutoApprovals();
-  const autoApprove = trusted ? WEB_AUTO_APPROVED_RISKS : [];
+  const autoApprove = trusted && !shellUnconfined ? WEB_AUTO_APPROVED_RISKS : [];
   return {
     policy: "fail-closed",
     autoApprove,
     denied: (Object.keys(RISK_RANK) as OmegaCommandRiskLevel[]).filter((level) => !autoApprove.includes(level)),
     note: trusted
-      ? "Nobody can approve a command here, so every command above low risk is refused, and so is a low-risk one that omega chat would ask about."
+      ? shellUnconfined
+        ? WEB_UNCONFINED_SHELL_REFUSAL
+        : "Nobody can approve a command here, so every command above low risk is refused, and so is a low-risk one that omega chat would ask about."
       : "This directory has reduced trust: only tools that read inside the workspace run, and commands, writes and network tools are refused."
   };
 }
@@ -92,7 +97,17 @@ export interface WebApprovalGateOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Workspace root served by this web instance, for outside-workspace path/symlink escalation parity with chat. */
   readonly workspaceRoot?: string;
+  /**
+   * Whether this host gives the shell no isolation although the operator left confinement on. `omega chat` then asks
+   * before every command; this surface cannot ask, so it refuses. Read on each command that would otherwise run.
+   */
+  readonly shellUnconfined?: () => boolean;
 }
+
+/** Why a command is refused where the shell runs without isolation, and what to do instead. */
+export const WEB_UNCONFINED_SHELL_REFUSAL =
+  "Denied: this host gives the shell no filesystem isolation (`omega doctor sandbox` says why), so every command needs a yes, and omega web " +
+  "cannot ask: run it from `omega chat`, or restart omega web with `--confine-shell off` to run low-risk commands without isolation.";
 
 /** What a reduced directory refuses, and where the action can still run. */
 export function webReducedTrustRefusal(toolName: string): string {
@@ -204,6 +219,9 @@ export function createWebApprovalHandler(
       };
     }
     if (WEB_AUTO_APPROVED_RISKS.includes(level)) {
+      if (!notOmegas && options.shellUnconfined?.() === true) {
+        return { approved: false, reason: WEB_UNCONFINED_SHELL_REFUSAL };
+      }
       return notOmegas ? webToolNotOmegasDecision(request) : { approved: true, reason: `Risk ${level}; auto-approved.` };
     }
     // Moderate/high/critical in a non-interactive web session → fail-closed deny.
@@ -252,4 +270,15 @@ export function webReducedTrustNotice(trustAllowsAutoApprovals: () => boolean, w
   return trustAllowsAutoApprovals()
     ? ""
     : reducedTrustSessionNotice({ surface: "omega web", directory: workspaceRoot, outcome: "refuse" });
+}
+
+/**
+ * The one line `omega web` prints when its server starts where the shell runs without isolation; "" elsewhere, and in a
+ * reduced directory, where {@link webReducedTrustNotice} already says that commands are refused.
+ */
+export function webUnconfinedShellNotice(trustAllowsAutoApprovals: () => boolean, shellUnconfined: () => boolean): string {
+  return trustAllowsAutoApprovals() && shellUnconfined()
+    ? "omega web: this host gives the shell no filesystem isolation (`omega doctor sandbox` says why), so commands are refused here. " +
+      "Run them from `omega chat`, which asks first, or restart with `--confine-shell off` to run low-risk commands without isolation.\n"
+    : "";
 }
