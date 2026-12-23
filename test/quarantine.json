@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 23,
+  "maxEntries": 21,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -11,36 +11,6 @@
       "reason": "Fails on main (1 of 16 tests fail). First failure: the recorded LangGraph frames are LangGraph's today langgraph-wire-messages-oracle.py reproduces the fixture: AssertionError: NOT_RUN: OMEGA_CLOUD_PROCESS_TESTS=1 and LANGGRAPH_STATELESS_VENV (a venv with langgraph) are required; absence...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/maintainer-gate-named-views.test.ts",
-      "tests": [
-        "(a) line mode: without OMEGA_MAINTAINER a view names no maintainer command; with it the view is unchanged /workflows help (fresh)",
-        "(a) line mode: without OMEGA_MAINTAINER a view names no maintainer command; with it the view is unchanged /verify target (fresh)",
-        "(a) the views a session reaches after an edit, through the setup wizard, and once it is ready the /setup wizard result names only offered acceptance steps and drops its release-seq line; with the variable it is TUI-B09's",
-        "(a) the startup screen: its command list names no maintainer command without the variable /home",
-        "(a) full screen: the same views through the live controller /workflows help",
-        "NOT CHANGED: each view's --json record is byte-identical with and without the variable /help release --json (fresh)",
-        "NOT CHANGED: each view's --json record is byte-identical with and without the variable /help --release --json (fresh)",
-        "NOT CHANGED: each view's --json record is byte-identical with and without the variable /help runbook --json (fresh)"
-      ],
-      "reason": "Fails on main (8 of 111 tests fail). First failure: (a) line mode: without OMEGA_MAINTAINER a view names no maintainer command; with it the view is unchanged /workflows help (fresh): AssertionError: line fresh /workflows help: expected 'bd89bde7a308543ce9cb829e209da930e3fca…' to be '65f8f...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/maintainer-gate-views.test.ts",
-      "tests": [
-        "NOT CHANGED: the release --json contract records OMEGA_MAINTAINER=unset: the home records, commandCenter, quickstart, /home --json priority, /quickstart --json and /help guide --json are byte-identical to TUI-B09's",
-        "NOT CHANGED: the release --json contract records OMEGA_MAINTAINER=1: the home records, commandCenter, quickstart, /home --json priority, /quickstart --json and /help guide --json are byte-identical to TUI-B09's"
-      ],
-      "reason": "Fails on main (2 of 24 tests fail). First failure: NOT CHANGED: the release --json contract records OMEGA_MAINTAINER=unset: the home records, commandCenter, quickstart, /home --json priority, /quickstart --json and /help guide --json are byte-identical to TUI-B09's: AssertionError: /help...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
     },
     {
