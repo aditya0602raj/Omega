@@ -426,7 +426,7 @@ A model id the catalog does not know for the chosen vendor is refused at launch,
 
 <details><summary>Source</summary>
 
-The refusal: `packages/cli/src/chat/backend-resolution.ts:294-326`; for a shorthand, the card keeps its clause (`packages/cli/src/chat/startup-runtime.ts:305-316`, `packages/cli/src/chat/startup-runtime.ts:361-365`).
+The refusal: `packages/cli/src/chat/backend-resolution.ts:294-326`; for a shorthand, the card keeps its clause (`packages/cli/src/chat/startup-runtime.ts:274-285`, `packages/cli/src/chat/startup-runtime.ts:334-338`).
 
 </details>
 
@@ -442,7 +442,7 @@ A model the server does not have, a server with no models and a server that does
 
 Closing the setup chooser with Esc says what the chat runs. With no model in use and a key in your environment, its last sentence is `OpenAI key found (OPENAI_API_KEY), not in use — /model openai to use it.` A key saved by `omega login` reads `credential found (saved in Omega)` instead, and a running local server `is running`. With a model in use, it is `<provider> is ready.`
 
-With no model in use, each reply starts with a line that names the key it found, such as `` Using offline echo (no --backend given). Found OPENAI_API_KEY in the environment: run `omega chat --backend openai` to use it. `` The key itself is not printed.
+With no model in use, each reply starts with a line that names the key it found, or the provider you added, such as `` Using offline echo (no --backend given). Found OPENAI_API_KEY in the environment: run `omega chat --backend openai` to use it. `` The key itself is not printed.
 
 ### `omega setup` with a local server
 
