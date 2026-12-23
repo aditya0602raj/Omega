@@ -148,6 +148,11 @@ test("a source folder is checked in files that are UTF-16, and an entry in its i
       "config.toml": little,
       "run.sh": Buffer.from(little).swap16(),
       "odd.ini": Buffer.concat([little, Buffer.from("x")]),
+      "goes-on-in-utf8.ps1": Buffer.concat([
+        Buffer.from([0xff, 0xfe]),
+        Buffer.from("build log started\r\n", "utf16le"),
+        Buffer.from(value),
+      ]),
     };
     for (const [rel, data] of Object.entries(holding)) {
       writeFileSync(path.join(repo.root, "kit", rel), data);
@@ -158,7 +163,9 @@ test("a source folder is checked in files that are UTF-16, and an entry in its i
     );
     assert.deepEqual(
       found.map((item) => [item.rule, item.file]).sort(),
-      Object.keys(holding).map((rel) => ["R11", `kit/${rel}`]).sort(),
+      Object.keys(holding)
+        .map((rel) => ["R11", `kit/${rel}`])
+        .sort(),
     );
   } finally {
     repo.cleanup();
