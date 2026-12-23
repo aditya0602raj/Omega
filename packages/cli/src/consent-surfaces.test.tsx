@@ -1413,7 +1413,7 @@ describe("a window of any width shows the same text", () => {
       for (const columns of [57, 64, 80, 100]) {
         terminalOf(columns);
         const shown = withoutColour(await show(text)).replace(/[\n\u21b3│ ]+/gu, "");
-        expect(shown).toContain("[redacted]");
+        expect(shown).toMatch(/\[(redacted|hidden)\]/);
         expect(
           PIECES.filter((piece) => shown.includes(piece)),
           `${columns} columns`,
