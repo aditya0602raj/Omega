@@ -10,13 +10,13 @@
  * (`--session-messaging`) also keeps a bounded, secret-redacted copy of its latest prompt and reply, and only
  * `omega sessions inspect` from the same workspace shows it; the listings leave it out.
  */
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { redactSecretsInText } from "@omega/core";
 import { environmentSecretValues } from "../connect/known-secret-values.js";
 import { connectHomeDir } from "../connect/store.js";
-import { resolveGitRoot } from "./directory-trust.js";
 import { ownField } from "../own-fields.js";
 
 export const LIVE_SESSION_PROTOCOL = "omega-live-session/v1";
@@ -328,33 +328,89 @@ export function listLiveSessions(options: {
 }
 
 /**
- * Find live chats in the same checkout, excluding the process asking the question. Worktrees have
- * different absolute workspace paths, so they do not trigger the shared-checkout warning.
+ * What a chat that starts in `workspace` says when another running chat can change the same files, or undefined when
+ * none can. That is a chat in this folder, in one inside it or in one that holds it, within one git checkout: a git
+ * worktree is a checkout of its own. Call it after this chat has registered itself, so of two chats that start at the
+ * same moment at least one sees the other.
+ *
+ * Only this Omega home's chats are known. No git process is started: with many chats open, or many worktrees, a start
+ * costs one small file read per running chat.
  */
-export function listConcurrentLiveSessions(
+export function anotherChatNotice(
   workspace: string,
   options: {
     readonly env?: NodeJS.ProcessEnv;
     readonly pid?: number;
     readonly isAlive?: (pid: number) => boolean;
-    readonly prune?: boolean;
+    readonly processStartedAt?: (pid: number) => number | undefined;
   } = {}
-): LiveSessionEntry[] {
-  const { pid = process.pid, ...listOptions } = options;
-  const resolvedWorkspace = path.resolve(workspace);
-  if (isNamedOmegaWorktree(resolvedWorkspace)) return [];
-  const workspaceKey = checkoutKey(resolvedWorkspace);
-  return listLiveSessions(listOptions).filter((entry) =>
-    entry.pid !== pid && entry.worktree === undefined && checkoutKey(entry.workspace) === workspaceKey
-  );
+): string | undefined {
+  const { pid = process.pid, processStartedAt = processStartTime, ...listOptions } = options;
+  const folder = realFolder(workspace);
+  const checkout = checkoutRoot(folder);
+  let above = false;
+  const other = listLiveSessions(listOptions).find((entry) => {
+    if (entry.pid === pid) return false;
+    const theirs = realFolder(entry.workspace);
+    above = !isWithin(folder, theirs);
+    return (!above || isWithin(theirs, folder)) && checkoutRoot(theirs) === checkout && !pidWasReused(entry, processStartedAt);
+  });
+  if (other === undefined) return undefined;
+  return `Another chat is open in ${above ? "a folder above this one" : "this folder"}. Both can change the same files.` +
+    (checkout === undefined ? "" : " To give a chat its own copy, start it with omega chat --worktree <name>.");
 }
 
-function isNamedOmegaWorktree(workspace: string): boolean {
-  return /[\\/]\.omega[\\/]worktrees[\\/][^\\/]+$/u.test(workspace);
+function isWithin(root: string, candidate: string): boolean {
+  const relative = path.relative(root, candidate);
+  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
-function checkoutKey(workspace: string): string {
-  return path.resolve(resolveGitRoot(workspace) ?? workspace);
+function realFolder(folder: string): string {
+  try {
+    return realpathSync.native(folder);
+  } catch {
+    return path.resolve(folder);
+  }
+}
+
+/** The git checkout that holds `folder`: the nearest folder with a `.git`, a file in a worktree or a submodule. */
+function checkoutRoot(folder: string): string | undefined {
+  for (let at = folder; ; at = path.dirname(at)) {
+    if (existsSync(path.join(at, ".git"))) return at;
+    if (path.dirname(at) === at) return undefined;
+  }
+}
+
+/** A chat registers itself after its process starts, so a process that started later only has the pid of a chat that is gone. */
+function pidWasReused(entry: LiveSessionEntry, processStartedAt: (pid: number) => number | undefined): boolean {
+  const registeredAt = Date.parse(entry.startedAt);
+  const startedAt = processStartedAt(entry.pid);
+  return startedAt !== undefined && startedAt > registeredAt + PROCESS_START_SLACK_MS;
+}
+
+/** Both sources give whole seconds, and Linux adds one to the other. */
+const PROCESS_START_SLACK_MS = 2_000;
+
+/** When the process with this pid started, in epoch milliseconds; Infinity once it has exited, undefined when unknown. */
+function processStartTime(pid: number): number | undefined {
+  try {
+    if (process.platform === "linux") {
+      // Fields 3 (state) and 22 (start, in 1/100 s since boot). Field 2, the name, may hold spaces and parentheses.
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+      if (fields[0] === "Z" || fields[0] === "X") return Infinity;
+      const boot = /^btime (\d+)$/mu.exec(readFileSync("/proc/stat", "utf8"))?.[1];
+      const started = (Number(boot) + Number(fields[19]) / 100) * 1000;
+      return Number.isFinite(started) ? started : undefined;
+    }
+    if (process.platform === "darwin") {
+      const started = Date.parse(`${execFileSync("/bin/ps", ["-o", "lstart=", "-p", String(pid)], {
+        encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 1_000, env: { LC_ALL: "C", TZ: "UTC" }
+      }).trim()} UTC`);
+      return Number.isFinite(started) ? started : undefined;
+    }
+  } catch { /* the process has just gone, or its details cannot be read */ }
+  return undefined;
 }
 
 function readEntry(file: string): LiveSessionEntry | undefined {

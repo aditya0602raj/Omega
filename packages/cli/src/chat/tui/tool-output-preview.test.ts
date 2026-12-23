@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ToolResult } from "@omega/core";
-import { previewToolResult } from "./tool-output-preview.js";
+import { previewToolResult, replacedChangeNotice } from "./tool-output-preview.js";
 import { approvalDeclineReason, sandboxPolicyRefusalReason } from "../approval-decline-copy.js";
 import { toolCardBody } from "./tool-card-body.js";
 import { safeTuiText } from "./error-safety.js";
@@ -704,4 +704,15 @@ it("renders the released-worktree refusal in the expanded continuation card", ()
   const preview = previewToolResult(result, "failed");
   expect(preview.output).toBe("not delivered: bg-1 worktree was released (worktree_released). Next: /background coder <task>");
   expect(JSON.parse(preview.raw ?? "")).toEqual(result.content);
+});
+
+describe("replacedChangeNotice", () => {
+  it("speaks of removed lines only when there are some to see", () => {
+    const said = "logo.bin had changed since this chat last read it, for example in another chat. This write replaced that version.";
+    const content = { path: "logo.bin", changedSinceRead: true };
+    expect(replacedChangeNotice(content)).toBe(said);
+    expect(replacedChangeNotice(content, "line")).toBe(said);
+    expect(replacedChangeNotice({ ...content, replacedDiff: "--- a/logo.bin\n+++ b/logo.bin\n@@ -1,2 +1 @@\n-one\n+two" }))
+      .toBe(`${said} The lines it removed are on its card, only the first ones when there are many.`);
+  });
 });

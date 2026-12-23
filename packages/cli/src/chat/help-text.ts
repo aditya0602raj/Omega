@@ -52,7 +52,7 @@ export function chatHelpText(): string {
     ...helpOption("--worktree <name>", "Start in the git worktree <repo>/.omega/worktrees/<name> (made on first use)."),
     ...helpOption("--from <ref>", "With --worktree, start from a local or remote git ref; missing remote branches are fetched."),
     ...helpOption("--branch <name>", "With --worktree, use this branch instead of omega/worktree/<name>."),
-    ...helpOption("--shared", "Allow another chat session to use the same checkout; otherwise a fresh worktree is suggested."),
+    ...helpOption("--shared", "Hide the notice at the start that another chat is open in the same folder and that both can change its files."),
     ...helpOption("--session-messaging", "Opt in to messages from other chats; use omega sessions message to send."),
     ...helpOption("--project <id>", "Project id for memory (default: the folder's name). Alias: --workspace-id."),
     ...helpOption("--user <id>", "User for memory and saved sessions in this project. Alias: --user-id."),

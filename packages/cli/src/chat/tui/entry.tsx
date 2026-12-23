@@ -829,7 +829,7 @@ export async function prepareChatTuiLaunch(
               for (const observer of lifecycleObservers) observer(event);
             } }
           : {}),
-      }); if (!demo && remoteWorkspace === undefined && !managedDaemonConfigured && commandOwnsProcess()) trackTuiLiveSession(controller, path.resolve(workspaceRoot), io.env ?? process.env); // the live view
+      }); if (!demo && remoteWorkspace === undefined && !managedDaemonConfigured && commandOwnsProcess()) trackTuiLiveSession(controller, path.resolve(workspaceRoot), io.env ?? process.env, !args.includes("--shared") && io.oneShot !== true && process.stdin.isTTY === true && process.stdout.isTTY === true); // the live view
 
   // W2-11 / X02 — resolve the terminal background BEFORE Ink attaches to stdin, so an OSC-11 answer
   // that arrives in time is read here and never reaches the composer as keystrokes (a late one is
@@ -987,7 +987,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
 }
 
 // (appended so no line above moves): the live session view and the `/cd` relaunch.
-import { liveSessionMessagingEnabled, registerLiveSession } from "../live-sessions.js";
+import { anotherChatNotice, liveSessionMessagingEnabled, registerLiveSession } from "../live-sessions.js";
 import { createOperatorChannel, operatorSocketPath, type OperatorChannel } from "./operator-channel.js";
 import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
 import { commandOwnsProcess } from "../../bin-process.js";
@@ -1005,9 +1005,10 @@ function relaunchChatAfterTuiExit(): number | undefined {
 
 /**
  * Keep this chat's live entry (`omega sessions --live`, `/sessions live`) current from what the controller already
- * reports: busy/idle and cost from status updates, and the approval cards it raises until each is answered.
+ * reports: busy/idle and cost from status updates, and the approval cards it raises until each is answered. With
+ * `sayOtherChat`, the chat opens with one line when another chat can change the same files.
  */
-export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot: string, env: NodeJS.ProcessEnv): void {
+export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot: string, env: NodeJS.ProcessEnv, sayOtherChat = false): void {
   const controlSocket = operatorSocketPath(env);
   const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env, controlSocket, messaging: liveSessionMessagingEnabled(env) });
   live.onMessage((message) => {
@@ -1016,6 +1017,7 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
     if (controller.submitExternal?.(text).accepted !== true) controller.submit(text);
   });
   tuiLiveSession = live;
+  const otherChat = sayOtherChat ? anotherChatNotice(workspaceRoot, { env }) : undefined;
   const operatorChannel: OperatorChannel | undefined = controller.submitExternal === undefined
     ? undefined
     : createOperatorChannel({
@@ -1060,6 +1062,15 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
       }
     } : {})
   });
+  if (otherChat !== undefined) {
+    const startChat = controller.start;
+    controller.start = (handlers) => {
+      const started = startChat(handlers);
+      const say = (): void => handlers.onMessage({ id: "another-chat", role: "system", text: otherChat });
+      void Promise.resolve(started).then(say, say); // below a resumed conversation, not above it
+      return started;
+    };
+  }
   if (typeof controller.resolveApproval === "function") {
     const resolveApproval = controller.resolveApproval.bind(controller);
     controller.resolveApproval = (id, decision, cause) => {
