@@ -11685,9 +11685,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
 
     // --continue "<title or part of one>" → that session, as before, and the output says so. No turn runs.
     const word = async (args: readonly string[], sessionStore: unknown = store) => {
-      const out = capture();
+      const out = capture(); const beside = capture();
       const code = await chatCommand(["--model", "fixture-capture", ...args], {
-        stdout: out.stdout,
+        stdout: out.stdout, stderr: beside.stdout,
         isTty: false,
         provider,
         workspace,
@@ -11695,16 +11695,16 @@ describe("chatCommand (X7 /init + command palette)", () => {
         sessionStore: sessionStore as InMemoryDurableRunStore,
         stdin: scriptedLines(["/exit"])
       });
-      return { code, text: out.text() };
+      return { code, text: out.text(), beside: beside.text() };
     };
     provider.lastUserInput = "";
     const byWord = await word(["--continue", "Parser Fix"]);
     expect(byWord.code).toBe(0);
-    expect(byWord.text).toContain('Reopening session cont-titled: "Parser Fix" matches its title "parser fix".');
+    expect(byWord.beside).toContain('Reopening session cont-titled: "Parser Fix" matches its title "parser fix".');
     expect(byWord.text).toContain("session cont-titled");
     const byPart = await word(["--continue", "parser"]);
     expect(byPart.code).toBe(0);
-    expect(byPart.text).toContain('Reopening session cont-titled: "parser" matches its title "parser fix".');
+    expect(byPart.beside).toContain('Reopening session cont-titled: "parser" matches its title "parser fix".');
     expect(provider.lastUserInput).toBe("");
     // Sessions that cannot be read are refused before a turn runs.
     const unreadable = await word(["--continue", "add a test"], new Proxy(store, {

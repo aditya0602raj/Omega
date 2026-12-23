@@ -2892,6 +2892,9 @@ async function runChatCommand(
       : undefined;
     const phase1StartedAtMs = Date.now();
     let structuredOutputRepairs = 0;
+    // The answer waits for the --output-schema check; a stop or the end of the process prints the first one at once.
+    const held = outputSchemaFlag.schema === undefined ? undefined : holdAnswer(io); const settleHeld = (): void => held?.settle();
+    if (held !== undefined) { controller.signal.addEventListener("abort", settleHeld, { once: true }); process.once("exit", settleHeld); }
     try {
       // Phase 3B recovery plus stream/tool rendering lives in chat-command/run-turn.ts so the
       // command loop only owns session policy, checkpoints, and post-run receipts.
@@ -2946,8 +2949,9 @@ async function runChatCommand(
       turnRuntime = await runChatCommandTurnRuntime({
         run: async (hooks) => {
           let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
+          const keepFirst = (first: RunOutput, later: readonly RunOutput[]): RunOutput => { hooks.keepFirst(); held?.settle(); return withEarlierAttemptUsage(first, later); };
           for (;;) {
-            const output = await turnCalls.run(() => turnActivityTrace.run((event) => {
+            const rejected = earlierAttempts[0]; let output: RunOutput; try { output = await turnCalls.run(() => turnActivityTrace.run((event) => {
               atifRecorder?.observeTrace(event);
               hooks.onTraceEvent(event);
             }, () => app.runtime.run(turnAgentSpec, currentRunInput, {
@@ -2983,11 +2987,19 @@ async function runChatCommand(
               runId: `${result.name}:${result.id}`,
             });
           },
-            })));
+            }))); } catch (error) {
+              if (rejected === undefined) throw error;
+              const first = keepFirst(rejected, []); // the second request failed or was stopped: the first answer is the turn's
+              if (controller.signal.aborted) throw error;
+              const cause = turnFailureHeadline(decorateTurnError(error instanceof Error ? error.message : String(error)));
+              process.stderr.write(`omega chat: the second request, for an answer that fits --output-schema, failed${cause.length > 0 ? `: ${cause}` : "."}\n`);
+              return first;
+            }
             if (outputSchemaFlag.schema === undefined) return output;
             const check = validateJsonAgainstOutputSchema(contentToText(output.content), outputSchemaFlag.schema);
-            if (check.ok || structuredOutputRepairs >= 1) return withEarlierAttemptUsage(output, earlierAttempts);
-            earlierAttempts.push(output); structuredOutputRepairs += 1;
+            if (check.ok) { held?.accept(); return withEarlierAttemptUsage(output, earlierAttempts); }
+            if (rejected !== undefined) return keepFirst(rejected, [output]);
+            earlierAttempts.push(output); structuredOutputRepairs += 1; held?.askAgain(); hooks.askAgain();
             const priorOmega = currentRunInput.metadata?.omega;
             const omega = priorOmega !== null && typeof priorOmega === "object" && !Array.isArray(priorOmega)
               ? priorOmega as JsonObject
@@ -3008,7 +3020,7 @@ async function runChatCommand(
         },
         controller,
         activity,
-        io,
+        io: held?.io ?? io, ...(held !== undefined ? { held } : {}),
         json,
         recordToolArguments,
         ...(eventStream !== undefined ? { eventStream } : {}),
@@ -3020,6 +3032,7 @@ async function runChatCommand(
         sleep,
       });
     } finally {
+      if (held !== undefined) { settleHeld(); controller.signal.removeEventListener("abort", settleHeld); process.removeListener("exit", settleHeld); }
       if (refreshActiveTurnActivity === refreshThisTurnActivity) {
         refreshActiveTurnActivity = undefined;
       }
@@ -3518,7 +3531,8 @@ async function runChatCommand(
             }
           })}\n`);
         } else {
-          writeOut(io, `\n  ${schemaMsg}\n`);
+          writeOut(io, `\n  ${schemaMsg}\n`); // where 1.9.0 prints it; a script also gets it on stderr
+          if (oneShot || !isInteractiveChatIo(io)) (io.stderr ?? process.stderr).write(`omega chat: ${schemaMsg}\n`);
         }
         legacyTurnAwaitingRecord = undefined;
       }
@@ -3903,7 +3917,7 @@ async function resolveContinueWord(
   try {
     summaries = await continueSessionSummaries(args, io, () => { unreadable += 1; });
   } catch { /* reported below: whether the word is a title is not known */ }
-  const atTerminal = io.stdinIsTty ?? (io.stdin !== undefined ? io.isTty === true : process.stdin.isTTY === true);
+  const atTerminal = isTypedAtTerminal(io);
   const choice = resolveContinueWordAsTitle(summaries, word, { words, unreadable, atTerminal });
   if (choice.kind === "prompt") return { args };
   const json = hasFlag(args, "--json");
@@ -4052,7 +4066,7 @@ async function applyChatWorktreeLaunch(
 
 /** A turn's spend is every attempt's usage: a schema-repair re-run adds to the first run, never replaces it. */
 function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[]): RunOutput {
-  if (earlier.length === 0) return output;
+  if (earlier.length === 0 || [output, ...earlier].every((attempt) => attempt.usage === undefined)) return output;
   const usage: Record<string, unknown> = { ...output.usage };
   for (const attempt of earlier) {
     for (const [key, value] of Object.entries(attempt.usage ?? {})) {
@@ -4077,3 +4091,4 @@ async function tellClearedBrowserProfile(
   if (notice !== undefined) (toStderr ? io.stderr ?? process.stderr : io.stdout ?? process.stdout).write(`\n  ${notice}\n\n`);
 }
 import { failedTurnMessage } from "./model-network-error.js";
+import { holdAnswer } from "./chat/held-answer.js";
