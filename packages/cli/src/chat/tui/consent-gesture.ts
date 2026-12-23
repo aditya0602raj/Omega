@@ -98,7 +98,8 @@
  *      for every key that grants, Enter included, also when an arrow was pressed first. The wait counts only the
  *      time in which the app was reading keys, and an Enter that was already held down when the prompt could not
  *      be answered yet does not count until it is let go. An option chosen before then, or before the card or the
- *      window changed, is only named by the first Enter; the next one grants it. The safe outcome never waits.
+ *      window changed, is only named by the first Enter; the next one grants it. The safe outcome never waits, but an Enter pressed before the prompt was drawn
+ *      answers nothing at all: nobody saw the question.
  *
  * Every rule here is a PURE function so the keystroke contract is testable without driving Ink stdin.
  */
@@ -190,6 +191,8 @@ export interface ConsentShortcutArm {
   readonly keyHeld?: boolean;
   /** Rule 10 — the highlight was put where it is before the prompt could be answered. */
   readonly choseEarly?: boolean;
+  /** Rule 10 — this key was pressed before the prompt was drawn. */
+  readonly undrawn?: boolean;
 }
 
 /** Rule 9 — are the digit shortcuts live for this keystroke? Pure. */
@@ -204,8 +207,9 @@ export function consentShortcutsArmed(arm: ConsentShortcutArm): boolean {
 /** Rule 10 — why an Enter may not grant yet: the prompt just opened, the key was already held down, or the choice was made before the prompt could be read. */
 export type ConsentEnterWait = "opened" | "held" | "early";
 
-/** Rule 10 — undefined when an Enter may grant now. Every prompt asks this before it takes a grant. Pure. */
-export function consentEnterWait(arm: Pick<ConsentShortcutArm, "shownMs" | "keyHeld" | "choseEarly">): ConsentEnterWait | undefined {
+/** Rule 10 — undefined when an Enter may answer now. Every prompt asks this first. `safe`: the answer grants nothing. Pure. */
+export function consentEnterWait(arm: Pick<ConsentShortcutArm, "shownMs" | "keyHeld" | "choseEarly" | "undrawn">, safe = false): ConsentEnterWait | undefined {
+  if (safe) return arm.undrawn === true ? "opened" : undefined;
   if (!Number.isFinite(arm.shownMs) || arm.shownMs < CONSENT_SHORTCUT_ARM_MS) {
     return "opened";
   }

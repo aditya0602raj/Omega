@@ -172,6 +172,31 @@ it("schedules controller submit after Ink's pending ESC flush", async () => {
   expect(events).toEqual(["esc flushed", "submit"]);
 });
 
+describe("Ctrl-C and other keys in one read", () => {
+  async function open(typed: string) {
+    const controller = createController(createTuiTurnQueue());
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    burst(stdin, typed);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(typed));
+    return { controller, stdin, draft: () => composerDraft(lastFrame() ?? "") };
+  }
+
+  it.each([
+    ["\u0003zebra", "zebra"],
+    ["\u0003zebra\r", "zebra"],
+    ["\u0003\u001b[Dzebra", "zebra"],
+    ["\u0003\r", ""],
+    ["\r\u0003", ""],
+  ])("clears the draft for good and sends nothing (%j)", async (read, left) => {
+    const { controller, stdin, draft } = await open("quokka");
+    stdin.write(read);
+    await settle();
+    expect(draft()).toBe(left);
+    expect(controller.submitted).toEqual([]);
+  });
+});
+
 describe("busy Esc — the Composer's Esc never also stops the turn", () => {
   it("closing a `/` menu while a turn runs leaves the turn running", async () => {
     const controller = createController(createTuiTurnQueue());
