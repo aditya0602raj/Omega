@@ -46,6 +46,17 @@ describe("encryption by Windows", () => {
     expect(Object.keys(start!.options.env)).toEqual(["SystemRoot"]);
   });
 
+  it("uses no cmdlet, so PowerShell never searches the installed modules for one", () => {
+    sealOnWindows(Buffer.from("x"));
+    openSealedOnWindows(blob(0));
+    const scripts = probe.starts.map((start) => start.args.at(-1)!);
+    expect(scripts).toHaveLength(2);
+    for (const script of scripts) {
+      expect(script.split("try {")[0]).toContain("$PSModuleAutoLoadingPreference = 'None'");
+      expect(script).not.toMatch(/[a-z]-[a-z]/iu); // every cmdlet is named Verb-Noun
+    }
+  });
+
   it("reports nothing encrypted when the program fails or answers with something else", () => {
     probe.answer = { status: 3, stdout: blob(0) };
     expect(sealOnWindows(Buffer.from("x"))).toBeUndefined();
