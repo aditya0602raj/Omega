@@ -26,6 +26,8 @@ const savedEnv = vi.hoisted(() => {
 
 import { render, useInput } from "ink";
 import { createElement } from "react";
+import { ESC_WAIT_MS, joinSplitAnswers } from "./split-answer.js";
+import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
 import { ATTRIBUTES_QUERY, terminalOnResize } from "./terminal-rewrap.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 
@@ -169,5 +171,29 @@ describe("an answer of the terminal that arrives in pieces", () => {
     stdin.receive(ESC); // the answer is here: Esc is Esc at once
     await sleep(10);
     expect(typed.slice(6)).toEqual(["<esc>"]);
+  });
+
+  it("delivers Esc soon enough that Enter after it still sends the message", () => {
+    vi.useFakeTimers();
+    try {
+      const emitter = new EventEmitter();
+      const seen: [string, number][] = [];
+      emitter.on("input", (event: string) => seen.push([event, Date.now()]));
+      const uninstall = joinSplitAnswers(emitter, true);
+      const pressed = Date.now();
+      emitter.emit("input", ESC);
+      vi.advanceTimersByTime(COMPOSER_ALT_ENTER_MS + ESC_WAIT_MS + 1);
+      emitter.emit("input", "\r");
+      expect(seen.map(([event]) => event)).toEqual([ESC, "\r"]);
+      // An Enter within COMPOSER_ALT_ENTER_MS of Esc is Alt+Enter, a new line in the message.
+      expect(seen[1]![1] - seen[0]![1]).toBeGreaterThanOrEqual(COMPOSER_ALT_ENTER_MS);
+      expect(seen[0]![1] - pressed).toBeLessThanOrEqual(COMPOSER_ALT_ENTER_MS / 2);
+
+      emitter.emit("input", ESC); // the chat ends while an Esc waits
+      uninstall();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

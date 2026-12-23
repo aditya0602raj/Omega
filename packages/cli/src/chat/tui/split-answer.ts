@@ -1,5 +1,5 @@
 import type { GuardableEmitter } from "./terminal-input-guard.js";
-import { COMPOSER_ALT_ENTER_MS, TERMINAL_REPLY_WINDOW_MS } from "./terminal-input.js";
+import { TERMINAL_REPLY_WINDOW_MS } from "./terminal-input.js";
 
 /**
  * Puts the terminal's answer to `ATTRIBUTES_QUERY` back together when a link delivers it in more than one read.
@@ -20,12 +20,17 @@ const isNoKey = (firstPart: string): boolean => firstPart.length > 2;
 const ANSWER_MAX = 64;
 /** How long the rest of an answer may take. It has left the terminal already: only the link is between the two. */
 const REST_WAIT_MS = 1_000;
+/**
+ * How long a lone `ESC` may be the start of an answer before it is the Esc key. Far below COMPOSER_ALT_ENTER_MS: the
+ * message box reads Enter that soon after Esc as Alt+Enter, so an Esc held for longer would turn a send into a new line.
+ */
+export const ESC_WAIT_MS = 10;
 
 /**
  * Put this in front of the input guard on Ink's stdin emitter: the guard and the key handlers get each answer whole.
  *
- * With `asked`, `ESC` and `ESC [` wait for the rest too, until the answer has come or its time is over: a lone `ESC`
- * for as long as the chat waits after Esc anyway, before it is the Esc key. Returns the uninstaller.
+ * With `asked`, `ESC` and `ESC [` wait for the rest too, until the answer has come or its time is over. Returns the
+ * uninstaller.
  */
 export function joinSplitAnswers(emitter: GuardableEmitter, asked: boolean): () => void {
   const emit = emitter.emit;
@@ -33,21 +38,31 @@ export function joinSplitAnswers(emitter: GuardableEmitter, asked: boolean): () 
   /** The part that waits, and how many of its characters were delivered already: the `ESC` taken for the Esc key. */
   let part = "";
   let delivered = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopWaiting = (): void => undefined;
 
   const deliver = (event: string): void => {
     if (event.startsWith(`${ESC}[>`) && ANSWER.test(event)) expectedUntil = 0; // the second and last answer
     emit.call(emitter, "input", event);
   };
   const wait = (next: string, sent: number): void => {
-    clearTimeout(timer);
+    stopWaiting();
     part = next;
     delivered = sent;
-    timer = setTimeout(giveUp, next === ESC && sent === 0 ? COMPOSER_ALT_ENTER_MS : REST_WAIT_MS);
+    const lone = next === ESC && sent === 0;
+    const timer = setTimeout(
+      () => {
+        if (!lone) return giveUp();
+        // The chat may have been busy for the whole wait: first read what has come in the meantime.
+        const afterRead = setImmediate(giveUp);
+        stopWaiting = () => clearImmediate(afterRead);
+      },
+      lone ? ESC_WAIT_MS : REST_WAIT_MS,
+    );
+    stopWaiting = () => clearTimeout(timer);
   };
   /** Nothing more belongs to the waiting part: keys are delivered, the first part of an answer is dropped. */
   const release = (): void => {
-    clearTimeout(timer);
+    stopWaiting();
     const keys = delivered === 0 && isNoKey(part) ? "" : part.slice(delivered);
     part = "";
     if (keys.length > 0) deliver(keys);
@@ -68,7 +83,7 @@ export function joinSplitAnswers(emitter: GuardableEmitter, asked: boolean): () 
       const text = part + raw;
       const answer = ANSWER.exec(text)?.[0];
       if (answer !== undefined) {
-        clearTimeout(timer);
+        stopWaiting();
         part = "";
         deliver(answer);
         if (text.length > answer.length) deliver(text.slice(answer.length));
@@ -89,7 +104,7 @@ export function joinSplitAnswers(emitter: GuardableEmitter, asked: boolean): () 
   };
   emitter.emit = joined;
   return () => {
-    clearTimeout(timer);
+    stopWaiting();
     part = "";
     if (emitter.emit === joined) emitter.emit = emit;
   };
