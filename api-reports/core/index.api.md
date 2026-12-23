@@ -93079,9 +93079,7 @@ export interface SocietyWorkDirectoryMerge {
 
 // @public
 export interface SocietyWorkDirectoryMergeFailure {
-    // (undocumented)
     readonly changedLater?: true;
-    // (undocumented)
     readonly neverMerged?: true;
     readonly path: string;
     readonly reason: string;

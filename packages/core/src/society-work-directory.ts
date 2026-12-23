@@ -117,10 +117,10 @@ export interface SocietyWorkDirectoryChange {
 
 /** A path a member changed that could not be brought into the work directory. */
 export interface SocietyWorkDirectoryMergeFailure {
-  /** The path, relative to the work directory. */
-  readonly path: string;
-  /** Why it could not be brought in. */
-  readonly reason: string; /** Set for an entry of a name that is never merged (`skipNames`), such as `node_modules`; it does not keep the run from `completed`. */ readonly neverMerged?: true; /** Set on the run's result when the path holds something else at the end of the run than right after this merge: a later step changed it, so it does not keep the run from `completed`. */ readonly changedLater?: true;
+  /** The path, relative to the work directory. */ readonly path: string;
+  /** Why it could not be brought in. */ readonly reason: string;
+  /** Set for an entry of a name that is never merged (`skipNames`), such as `node_modules`; it does not keep the run from `completed`. */ readonly neverMerged?: true;
+  /** Set on the run's result when the path holds something else at the end of the run than right after this merge: a later step changed it, so it does not keep the run from `completed`. */ readonly changedLater?: true;
 }
 
 /** What one member's copy brought into the work directory after its wave. */
