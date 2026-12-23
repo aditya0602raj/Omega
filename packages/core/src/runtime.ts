@@ -9115,12 +9115,12 @@ export class OmegaRuntime {
           };
         };
 
-        // Fan-out is SAFE only for calls that observably commute: a tool must be explicitly read-only,
-        // not approval-required, AND not carry the serial execution-order marker. The marker is
-        // independent of readOnly because a semantic read can still mutate shared session state (a
-        // browser snapshot reads the page, while open/scroll/hover/wait change what that read observes).
-        // Everything else is serial (a barrier) and runs in input order. This is conservative by
-        // construction: a tool that forgets the readOnly annotation simply serializes.
+        // Fan-out is SAFE only for calls that observably commute: a tool must be explicitly read-only (or its
+        // isConcurrencySafe must answer exactly true for the call's arguments; while results are screened, a tool that
+        // is not read-only stays serial), not approval-required, AND not carry the serial execution-order marker. The
+        // marker is independent of readOnly because a semantic read can still mutate shared session state (a browser
+        // snapshot reads the page, while open/scroll/hover/wait change what that read observes). Everything else is
+        // serial (a barrier) and runs in input order: a tool that forgets readOnly and isConcurrencySafe serializes.
         // Host hooks edit arguments only after this, so an argument-dependent `approvalRequired` cannot
         // say here whether approval will be asked: a call is serial then, unless every such hook declares
         // it leaves the call alone (`editsArguments`). A call that fans out on that word is refused if one edits it.
