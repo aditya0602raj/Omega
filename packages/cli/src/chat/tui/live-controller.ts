@@ -5291,7 +5291,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // declined writes of earlier turns (a model can schedule a prompt). Consumed when the turn starts.
   // Each prompt carries the origin "scheduled" (to the fire handler, and to `submit` through this count by text): it
   // is not the operator's turn, and nothing that marks an operator's turn holds it.
-  const scheduledTurnInputs = new Map<string, number>();
+  const scheduledTurnInputs = new Map<string, readonly string[]>(); // the ids of the tasks handed over
   let schedulerTimer: ReturnType<typeof setInterval> | undefined;
   // The TUI approval card, once the runtime has built it: a command monitor that needs a person is
   // confirmed here at creation (undefined before start → such a monitor is refused, never unasked).
@@ -5382,7 +5382,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           notifyRouter({ kind: "schedule-fired", taskId: task.id, prompt: task.prompt });
           if (scheduledFireHandler !== undefined) {
             const key = task.prompt.trim();
-            scheduledTurnInputs.set(key, (scheduledTurnInputs.get(key) ?? 0) + 1);
+            scheduledTurnInputs.set(key, [...(scheduledTurnInputs.get(key) ?? []), task.id]);
             scheduledFireHandler(task.prompt, "scheduled", task.workflow);
           }
         },
@@ -5423,15 +5423,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     }
     return schedulerService;
   };
-  // A run this window took goes on while its prompt is the running turn or still waits in the queue.
-  const settleScheduledRuns = (): void => schedulerService?.settle(({ prompt }) => (activeTurnOrigin === "scheduled" && activeTurnInput?.trim() === prompt.trim()) || turnQueue.snapshot().items.some((item) => item.input === prompt.trim()));
+  // A run this window took goes on while it is the running turn or its prompt still waits in the queue. Two tasks can
+  // have the same prompt, so the running turn is known by the id of its task (of several, when they shared one queued copy).
+  let scheduledRunIds: readonly string[] = [];
+  const queuedCopies = (prompt: string): number => turnQueue.snapshot().items.filter((item) => item.input === prompt).length;
+  const isScheduledTurn = ({ id }: ScheduledTask): boolean => activeTurnOrigin === "scheduled" && scheduledRunIds.includes(id);
+  const settleScheduledRuns = (): void => schedulerService?.settle((task) => isScheduledTurn(task) || (queuedCopies(task.prompt.trim()) > 0 && scheduledTurnInputs.get(task.prompt.trim())?.includes(task.id) === true));
   // What the scheduled turn has done: nothing yet, its first card is open ("asking"), or something ("begun").
   let scheduledRun: "idle" | "asking" | "begun" = "idle";
   const markScheduledRun = (next: "asking" | "begun"): string | undefined => {
     if (activeTurnOrigin !== "scheduled" || scheduledRun === "begun" || scheduledRun === next) return undefined;
     const saved = scheduledRun === "idle" && next === "begun" // the task is saved as taken already
-      ? undefined : schedulerService?.setAsking(({ prompt }) => activeTurnInput?.trim() === prompt.trim(), next === "asking");
-    if (next === "begun" || saved === undefined) scheduledRun = next;
+      ? undefined : schedulerService?.setAsking(isScheduledTurn, next === "asking");
+    if (saved === undefined) scheduledRun = next;
     return saved;
   };
   // Every schedule is created through here: a command monitor is inspected by the sandbox and, when
@@ -10300,11 +10304,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // refused ("you already declined…" while the card said "ask again"). A `/goal` iteration is the
       // loop talking, not the operator, so it re-opens nothing — and neither does a scheduled task's
       // prompt (the host started it; the model may have written it).
-      const scheduledPending = scheduledTurnInputs.get(text.trim()) ?? 0;
-      const turnOrigin: "scheduled" | "operator" = scheduledPending > 0 ? "scheduled" : "operator";
+      const handedOver = scheduledTurnInputs.get(text.trim()) ?? [];
+      const turnOrigin: "scheduled" | "operator" = handedOver.length > 0 ? "scheduled" : "operator";
       activeTurnOrigin = turnOrigin; scheduledRun = "idle";
       scheduledTurnCycleNoticeShown = false;
-      if (scheduledPending > 1) scheduledTurnInputs.set(text.trim(), scheduledPending - 1);
+      const ownRuns = Math.max(1, handedOver.length - queuedCopies(text.trim())); // the rest still waits as its own turn
+      scheduledRunIds = handedOver.slice(0, ownRuns);
+      if (handedOver.length > ownRuns) scheduledTurnInputs.set(text.trim(), handedOver.slice(ownRuns));
       else scheduledTurnInputs.delete(text.trim());
       // The operator typed this turn (not a scheduled task, a `/goal` iteration or a workflow route).
       const operatorTurn = turnOrigin === "operator" && goalLoop.workflowRouteTextFor(text) === undefined;

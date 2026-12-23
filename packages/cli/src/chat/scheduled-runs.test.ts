@@ -188,6 +188,19 @@ it("line chat runs the due tasks and then the one chained to the first", async (
   ]);
 }, 60_000);
 
+it("a line chat takes the mark off the first of two equal prompts once its own turn has ended", async () => {
+  const prompt = "Describe both fixtures.";
+  const { root, saved } = workspaceWith([once("one", { prompt }), once("two", { prompt })]);
+  const marks: unknown[] = [];
+  await lineChat(root, ["/exit"], {
+    onCall: () => marks.push(["one", "two"].map((id) => saved(id)?.takenBy?.length)),
+  });
+  expect(marks).toEqual([
+    [1, 1],
+    [undefined, 1],
+  ]);
+}, 60_000);
+
 it("a line chat does not run a task that another window takes while it looks at the schedule", async () => {
   const { root, file, saved } = workspaceWith([once("one"), once("two")]);
   const load = FileScheduledTaskStore.prototype.load;

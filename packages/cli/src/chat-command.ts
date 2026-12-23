@@ -2279,7 +2279,7 @@ async function runChatCommand(
   // scheduled prompts fire as real turns. Keep them separate from operator input so they cannot
   // enter the multiline assembler, active-turn command queue, or physical approval reader.
   // A surface beacon tells the schedule daemon to defer while this terminal owns firing.
-  const scheduledPrompts: string[] = []; const scheduleStore = () => workspaceScheduledTaskStore(workspaceRoot, io.env ?? process.env); const personAtTerminal = !json && isTty && stdinIsTerminal && io.oneShot !== true; const scheduledRuns = new ScheduledRuns((reason) => { const notice = scheduleNotSavedNotice(reason); if (json) (io.stderr ?? process.stderr).write(`${notice}\n`); else writeOut(io, `\n  ${notice}\n`); });
+  const scheduledPrompts: { readonly id: string; readonly prompt: string }[] = []; const scheduleStore = () => workspaceScheduledTaskStore(workspaceRoot, io.env ?? process.env); const personAtTerminal = !json && isTty && stdinIsTerminal && io.oneShot !== true; const scheduledRuns = new ScheduledRuns((reason) => { const notice = scheduleNotSavedNotice(reason); if (json) (io.stderr ?? process.stderr).write(`${notice}\n`); else writeOut(io, `\n  ${notice}\n`); });
   const markScheduleSurfaceAlive = createScheduleSurfaceBeaconWriter({ workspaceRoot, surface: "chat-line", env: io.env ?? process.env });
   const reportedScheduleRefusals = new Map<string, string>();
   let lastScheduleTickAt = 0;
@@ -2332,7 +2332,7 @@ async function runChatCommand(
           if (!json) {
             writeOut(io, `\n  ⏰ scheduled task firing: ${sanitizeExternalTerminalText(task.prompt)}\n`);
           }
-          scheduledPrompts.push(task.prompt); notifyLine({ kind: "schedule-fired", taskId: task.id, prompt: task.prompt }); return "queued";
+          scheduledPrompts.push(task); notifyLine({ kind: "schedule-fired", taskId: task.id, prompt: task.prompt }); return "queued";
         }
       });
     } catch {
@@ -2398,7 +2398,7 @@ async function runChatCommand(
         const scheduled = lastWasScheduled && bufferedLineQueue.size() > 0 ? undefined : scheduledPrompts.shift();
         if (scheduled !== undefined) {
           lastWasScheduled = true;
-          yield { rawLine: scheduled, origin: "schedule" }; if (!stopping) scheduledRuns.settle(scheduleStore(), Date.now(), (task) => scheduledPrompts.includes(task.prompt));
+          yield { rawLine: scheduled.prompt, origin: "schedule" }; if (!stopping) scheduledRuns.settle(scheduleStore(), Date.now(), ({ id }) => scheduledPrompts.some((waiting) => waiting.id === id));
         } else {
           lastWasScheduled = false;
           const next = await operatorLines.next();

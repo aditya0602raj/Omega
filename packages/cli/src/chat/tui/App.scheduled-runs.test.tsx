@@ -181,10 +181,13 @@ it("starts nothing it cannot save, says so once, answers the person, and runs th
 }, 60_000);
 
 it("runs a task that cannot be saved in its own window, and says that it lives only there", async () => {
-  const { root, file } = await workspaceWith([]);
-  mkdirSync(`${file}.lock`);
+  const { root, file, saved } = await workspaceWith([once("first")]);
   const window = await openWindow(root);
-  await vi.waitFor(() => expect(window.screen()).toContain("Sandbox"), WAIT);
+  await vi.waitFor(
+    () => expect([saved("first")?.fireCount, saved("first")?.takenBy]).toEqual([1, undefined]),
+    WAIT,
+  );
+  mkdirSync(`${file}.lock`);
   const { id } = await window.controller.scheduleTask!({
     prompt: "Kept here.",
     trigger: { kind: "once", at: 1 },
@@ -196,9 +199,9 @@ it("runs a task that cannot be saved in its own window, and says that it lives o
   expect(window.controller.cancelScheduledTask!(gone.id)).toBe(true);
   const notice = `scheduled task ${id} lives only until this window closes: Omega cannot save .omega/scheduled-tasks.json`;
   await vi.waitFor(() => expect(window.screen()).toContain(notice), WAIT);
-  await vi.waitFor(() => expect(window.sent()).toEqual(["Kept here."]), WAIT);
+  await vi.waitFor(() => expect(window.sent()).toEqual(["Describe fixture first.", "Kept here."]), WAIT);
   await sleep(4_500); // two more ticks
-  expect(window.sent()).toEqual(["Kept here."]);
+  expect(window.sent()).toEqual(["Describe fixture first.", "Kept here."]);
   expect(window.screen()).not.toContain("scheduled tasks not started");
 }, 60_000);
 
@@ -271,16 +274,20 @@ it.each([
   60_000,
 );
 
-/** The model of this window first writes a file, which opens a card. */
-function writesFirst(provider: ContextPressureProvider): void {
+/** The model of this window first writes a file, which opens a card, for the first prompt or for `prompts` of them. */
+function writesFirst(provider: ContextPressureProvider, prompts = 1): void {
   const stream = provider.stream.bind(provider);
-  let called = false;
+  let writes = 0;
+  let answered = 0;
   vi.spyOn(provider, "stream").mockImplementation(async function* (request) {
-    if (called) return yield* stream(request);
-    called = true;
+    const asked = request.messages.filter((message) => message.role === "user").length;
+    if (writes === prompts || asked <= answered) return yield* stream(request);
+    answered = asked;
+    writes += 1;
     provider.requests.push(request);
-    const args = { path: "out.txt", content: "written\n" };
-    const toolCalls = [{ id: "call-1", name: "file_write", arguments: args }];
+    const content = writes === 1 ? "written\n" : `written ${writes}\n`;
+    const args = { path: "out.txt", content };
+    const toolCalls = [{ id: `call-${writes}`, name: "file_write", arguments: args }];
     yield { kind: "model.stream.completed", response: { content: "", toolCalls } };
   });
 }
@@ -346,6 +353,30 @@ it("does not ask again once the card was answered", async () => {
   expect(next.sent()).toEqual([]);
   expect(saved("one")).toMatchObject({ status: "fired", fireCount: 1 });
 }, 60_000);
+
+it("asks again only about the one of two equal prompts that had no answer", async () => {
+  const prompt = "Describe both fixtures.";
+  const { root, file, saved } = await workspaceWith([
+    once("one", { prompt }),
+    once("two", { prompt }),
+  ]);
+  const window = await openWindow(root, (provider) => writesFirst(provider, 2));
+  await vi.waitFor(() => expect(cardOpen(window)).toBe(true), WAIT);
+  expect(saved("one")?.takenBy).toMatchObject([{ asking: true }]);
+  expect(saved("two")?.takenBy).toEqual([expect.not.objectContaining({ asking: true })]);
+  await sayYes(window);
+  await vi.waitFor(() => expect(saved("two")?.takenBy).toMatchObject([{ asking: true }]), WAIT);
+  expect(readFileSync(path.join(root, "out.txt"), "utf8")).toBe("written\n");
+  window.controller.stop();
+  killedAtTheCard(file);
+  const next = await openWindow(root);
+  await vi.waitFor(() => expect(next.sent()).toEqual([prompt]), WAIT);
+  await sleep(4_500); // two more ticks
+  expect(next.sent()).toEqual([prompt]);
+  expect(next.screen()).toContain("scheduled task two did not run");
+  expect(next.screen()).not.toContain("scheduled task one");
+  expect(saved("one")).toMatchObject({ status: "fired", fireCount: 1 });
+}, 90_000);
 
 it("leaves the task to the next window when the chat ends at the open card", async () => {
   const { root, saved } = await workspaceWith([once("one")]);
