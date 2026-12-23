@@ -70,26 +70,45 @@ Every supported top-level key in `managed-settings.json`:
 
 In a trusted directory, a matching `tools.allow` rule runs a call without a card in two cases. Every other call asks as it would without the rule.
 
-- **A command of moderate risk**, such as a package install. Every command in the line must be covered: with `"shell:npm install*"`, `npm install lodash` runs, and `npm install lodash && npm publish` asks. A rule that names only the tool (`"shell"`) covers all its commands. `shell` and `terminal_exec` are separate tools, so name the one your sessions use, and the command is matched with its case.
+- **A command of moderate risk**, such as a package install. Every command in the line must be covered: with `"shell:npm install*"`, `npm install lodash` runs, and `npm install lodash && npm publish` asks. A rule that names only the tool (`"shell"`) covers every command on the [list below](#commands-a-rule-can-cover). `shell` and `terminal_exec` are separate tools, so name the one your sessions use, and the command is matched with its case.
 - **A read-only tool defined in code** whose only reason to ask is its declared `high` risk. The rule must name the tool, not its arguments. A tool whose own policy is to ask on every call still asks, and so does an operation imported from OpenAPI, because it reaches the network.
 
 A command still asks when it is rated high or critical risk, is given standard input by the call or by `<`, runs inline code, or writes a file through a redirect or a program such as `cp` or `tee`. A download is different: a rule that covers `curl` or `wget` also covers the file it saves in the workspace.
 
-A command also asks when:
+A line also asks when:
 
+- A command, an option or an address in it is not on the [list below](#commands-a-rule-can-cover).
 - A word in it leads outside the workspace, or could: `..`, a home folder, an absolute path or a link to another folder, on its own or inside a word such as `file:../lib`. This includes the program itself, so write `npm`, not `/usr/bin/npm`.
 - A word in it names a [protected path](sandbox-and-safety.md) (`.git`, `.env`, `.ssh`, `secrets` or `.omega`, in any folder), also inside a longer word, through a link, or in the address of a download.
 - It changes the folder without naming one: `cd` alone, `cd -` or `popd`. `cd packages/web && npm install` is followed, when a rule covers `cd` too.
-- It takes file names or arguments from somewhere the line does not show: `xargs`, `find -exec`, a `curl` config file (`-K`), a `wget` list (`-i`) or recursive download, or a name the server sends (`curl -J`).
-- A `tools.ask` or `tools.deny` rule matches a command anywhere in the line, including one that another program starts, as in `timeout 5 curl`. Rules compare text, so a rule for `npm install` does not match `npm i`.
-- The line uses variables, substitutions, escapes, assignments or a word that reads like one (`'pkg[extra]'`, `foo==1.0`, `curl -d a=b`), a `%` outside an `https://` address, unquoted `*`, `?`, `[ ]` or `{ }`, or a quoted word with a space in it, or is longer than 2,000 characters.
-- It is a `git` command that uses the network, such as `git clone`, or a `curl` call with an upload option such as `-d`, `-F` or `-T`.
+- A `tools.ask` or `tools.deny` rule matches a command anywhere in the line, including one that another program starts, as in `./run.sh docker push`. A rule for a whole line, such as `npm ci && npm publish*`, matches when each of its commands is in the line. Rules compare text, so a rule for `npm install` does not match `npm i`.
+- The line uses variables, substitutions, escapes, assignments or a word that reads like one (`'pkg[extra]'`, `foo==1.0`, `'https://host/?a=1&b=2'`), a `%` outside an `https://` address, unquoted `*`, `?`, `( )`, `[ ]` or `{ }`, or a quoted word with a space in it, or is longer than 2,000 characters.
+- It holds a `git` command that uses the network, such as `git clone`.
 - The shell is not confined, because the host cannot do it or `sandbox.confineShell` is `off`.
 
-A rule covers more than the line shows:
+`*` in a rule stands for any text, spaces included. `shell:npm install lodash*` also covers a second package after the first, and `shell:curl https://ok.example/*` also covers a second address and any listed option.
 
-- The files a command names are not opened, and what a program does on its own is not checked: a package's install script, the project's `package.json` or requirements file, or the program's own settings such as `.npmrc`.
-- `npm install *` also covers `npm install -g` and options such as `--script-shell=./x`. `curl *` also covers saving over a workspace file such as `package.json` or `AGENTS.md`. Put what you do not want in `tools.ask` or `tools.deny`.
+### Commands a rule can cover
+
+The line shows everything these commands and options use. Anything else asks: a different option, a shortened one (`--sil` for `--silent`), and `curl` or `npm` started by another program (`timeout 5 curl`, `xargs`).
+
+| Command | Options that do not ask |
+| --- | --- |
+| `curl` | `-s -S -f -L -i -I -O -R -N -q -v -# -0 -4 -6`, `-o -m -r -A` with a value, and their long names; `--compressed`, `--create-dirs`, `--output-dir`, `--connect-timeout`, `--limit-rate`, `--max-filesize`, `--max-redirs`, `--http2`, `--tlsv1.2`, `--tlsv1.3`, `--fail-early`, `--fail-with-body`, `--no-progress-meter`, `--remote-name-all`, and the `--retry` options |
+| `wget` | `-q -v -nv -nc -nd -nH -c -x -N -S -4 -6`, `-O -P -T -t -U` with a value, and their long names; `--https-only`, `--max-redirect`, `--progress`, `--show-progress`, `--spider`, `--wait`, `--waitretry`, `--retry-connrefused`, `--connect-timeout`, `--read-timeout` |
+| `npm`, `pnpm`, `yarn` with `install`, `add` or `i` | What to save and which packages to take (`--save-dev`, `-D`, `--save-exact`, `--omit`, `--workspace`, `--filter`, `--legacy-peer-deps`), the lock file (`--frozen-lockfile`, `--no-package-lock`), the folder (`--prefix`, `--dir`, `--cwd`, `-C`), the output (`--silent`, `--json`, `--loglevel`, `--no-audit`, `--no-fund`), `--ignore-scripts`, `--dry-run` and `--offline`. Not `-g`, `--registry` or `--script-shell` |
+| `pip`, `pip3`, `python -m pip` with `install` | `-r -c -e -t -U -q -v` and their long names, `--no-cache-dir`, `--no-deps`, `--pre`, `--no-input`, `--only-binary`, `--no-binary`, `--force-reinstall`, `--require-hashes` and `--timeout`. Not `--index-url` or `--user` |
+| `apt`, `apt-get`, `apk`, `brew`, `yum` with `install` or `add` | `-y`, `-q`, `--no-install-recommends` and `--no-cache` |
+
+- An address for `curl` or `wget` starts with `http://` or `https://` and has no user name in it.
+- In the same line, `cd` or `pushd` to one named folder can run, and so can `cat`, `cut`, `grep`, `head`, `jq`, `nl`, `sort`, `tail`, `tr` and `wc`. Only these ten can stand after a pipe, so `curl URL | jq .` runs and `curl URL | tsx` asks.
+- So can `cargo`, `echo`, `git`, `go`, `ls`, `make`, `mkdir`, `node`, `npm`, `pip`, `pnpm`, `pwd`, `pytest`, `python`, `true`, `tsc`, `yarn` and a program in the workspace written with its folder (`./build.sh`), when they are of low risk on their own.
+
+### What a covered line can still do
+
+- **Send:** no listed option of `curl` or `wget` sends a file, so a covered download sends its request and no workspace file. An installed package is different: its install script can read and send any file the shell can read, and so can a script of yours in the same line.
+- **Read:** the files a command names are not opened to check them. This holds for a requirements file, the project's `package.json`, and a program's own settings such as `.npmrc` or `~/.curlrc`.
+- **Write:** a download can replace any workspace file that is not a protected path, such as `package.json` or `AGENTS.md`, and a later command can run what it saved (`curl -o a.js URL && node a.js`). Put what you do not want in `tools.ask` or `tools.deny`.
 
 File writes and deletes, web fetches and MCP tools keep their own cards. Once a run has read a tool result flagged for prompt injection, no `tools.allow` rule applies for the rest of that run.
 
