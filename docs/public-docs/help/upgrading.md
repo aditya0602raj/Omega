@@ -422,7 +422,7 @@ The override changes only the tools you hold, such as those `importMcpTools` and
 
 <details><summary>Source</summary>
 
-The defaults and how each hint is read: `packages/core/src/mcp.ts:5273-5303`. The annotations made from them: `packages/core/src/mcp.ts:4519-4562`. The bridge plan's review reasons: `packages/core/src/mcp.ts:4564-4593`.
+The defaults and how each hint is read: `packages/core/src/mcp.ts:5287-5317`. The annotations made from them: `packages/core/src/mcp.ts:4533-4576`. The bridge plan's review reasons: `packages/core/src/mcp.ts:4578-4607`.
 
 </details>
 
@@ -448,7 +448,7 @@ Case does not matter. The check reads the name the tool would get, with the serv
 
 <details><summary>Source</summary>
 
-The check: `packages/core/src/mcp.ts:5305-5328`; the names: `packages/core/src/built-in-tool-identity.ts:56-76`. The chat note: `packages/cli/src/chat/mcp-failure-hints.ts:111-165`. The tests: `packages/core/src/mcp-reserved-tool-names.test.ts` and `packages/cli/src/chat/mcp-reserved-tool-names.test.ts`.
+The check: `packages/core/src/mcp.ts:5319-5342`; the names: `packages/core/src/built-in-tool-identity.ts:56-76`. The chat note: `packages/cli/src/chat/mcp-failure-hints.ts:111-165`. The tests: `packages/core/src/mcp-reserved-tool-names.test.ts` and `packages/cli/src/chat/mcp-reserved-tool-names.test.ts`.
 
 </details>
 
@@ -566,7 +566,7 @@ The digest detects edits and drift; it is not tamper-proof, since anyone who can
 
 <details><summary>Source</summary>
 
-The format the members are asked for: `packages/cli/src/society/society-turn.ts:310-319`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-55`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:10606-10627`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:6402-6405`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
+The format the members are asked for: `packages/cli/src/society/society-turn.ts:310-319`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-55`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:10618-10639`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:6406-6409`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
 
 </details>
 

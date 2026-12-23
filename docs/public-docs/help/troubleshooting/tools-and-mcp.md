@@ -216,7 +216,7 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:153-155`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:205-223` and `packages/cli/src/chat/tui/tool-output-preview.ts:436-438`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7531-7536`, `packages/cli/src/chat/tui/live-controller.ts:7544-7552`, `packages/cli/src/chat/tui/live-controller.ts:7568-7576`, and `packages/cli/src/chat/tui/error-safety.ts:76-79`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7116`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:153-155`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:205-223` and `packages/cli/src/chat/tui/tool-output-preview.ts:436-438`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7535-7540`, `packages/cli/src/chat/tui/live-controller.ts:7548-7556`, `packages/cli/src/chat/tui/live-controller.ts:7572-7580`, and `packages/cli/src/chat/tui/error-safety.ts:76-79`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7120`.
 
 </details>
 
@@ -226,7 +226,7 @@ For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name
 
 <details><summary>Source</summary>
 
-Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7477-7484`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:7599-7628`.
+Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7481-7488`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:7603-7639`.
 
 </details>
 
@@ -238,7 +238,7 @@ A strike is a failed connection attempt or a thrown call error whose message sta
 
 <details><summary>Source</summary>
 
-Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:99-116`, `packages/cli/src/chat/mcp-bridge.ts:215-222`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:120-151`, `packages/cli/src/chat/mcp-bridge.ts:236-253`, `packages/cli/src/chat/mcp-bridge.ts:648-656`.
+Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:102-119`, `packages/cli/src/chat/mcp-bridge.ts:219-226`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:123-154`, `packages/cli/src/chat/mcp-bridge.ts:240-257`, `packages/cli/src/chat/mcp-bridge.ts:747-755`.
 
 </details>
 
@@ -262,7 +262,7 @@ After a successful user-scope probe, exit and restart `omega chat --no-tui`. Che
 
 <details><summary>Source</summary>
 
-Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1130-1141`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:953-975`, `packages/cli/src/chat/mcp-bridge.ts:99-116`.
+Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1130-1141`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:953-975`, `packages/cli/src/chat/mcp-bridge.ts:102-119`.
 
 </details>
 
@@ -274,7 +274,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:540-547`, `packages/cli/src/chat/tui/live-controller.ts:7461-7464`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:540-547`, `packages/cli/src/chat/tui/live-controller.ts:7465-7468`.
 
 </details>
 
@@ -425,7 +425,7 @@ Error: MCP stdio server exited with code 1 signal null.
 
 <details><summary>Source</summary>
 
-`packages/core/src/mcp.ts:1719-1724`.
+`packages/core/src/mcp.ts:1727-1732`.
 
 </details>
 
@@ -446,7 +446,7 @@ Error: MCP request timed out: initialize
 
 <details><summary>Source</summary>
 
-The default is `packages/core/src/mcp.ts:1411`, and the timer `packages/core/src/mcp.ts:1777-1806`.
+The default is `packages/core/src/mcp.ts:1413`, and the timer `packages/core/src/mcp.ts:1785-1814`.
 
 </details>
 

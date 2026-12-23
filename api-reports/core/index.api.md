@@ -48550,6 +48550,7 @@ export class McpAutoClient implements McpClient {
     close(): Promise<void>;
     complete(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult>;
     getPrompt(name: string, args?: JsonObject): Promise<McpGetPromptResult>;
+    getServerCapabilities(): Promise<JsonObject | undefined>;
     invalidateToolsList(): void;
     listPrompts(): Promise<McpPrompt[]>;
     listResources(): Promise<McpResource[]>;
@@ -48616,6 +48617,7 @@ export interface McpClient {
     close?(): Promise<void>;
     complete?(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult>;
     getPrompt?(name: string, args?: JsonObject): Promise<McpGetPromptResult>;
+    getServerCapabilities?(): Promise<JsonObject | undefined>;
     invalidateToolsList?(): void;
     listPrompts?(): Promise<McpPrompt[]>;
     listResources?(): Promise<McpResource[]>;
@@ -48702,6 +48704,7 @@ export class McpHttpClient implements McpClient {
     close(): Promise<void>;
     complete(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult>;
     getPrompt(name: string, args?: JsonObject): Promise<McpGetPromptResult>;
+    getServerCapabilities(): Promise<JsonObject | undefined>;
     invalidateToolsList(): void;
     listPrompts(): Promise<McpPrompt[]>;
     listResources(): Promise<McpResource[]>;
@@ -49019,6 +49022,7 @@ export class McpSseClient implements McpClient {
     close(): Promise<void>;
     complete(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult>;
     getPrompt(name: string, args?: JsonObject): Promise<McpGetPromptResult>;
+    getServerCapabilities(): Promise<JsonObject | undefined>;
     invalidateToolsList(): void;
     listPrompts(): Promise<McpPrompt[]>;
     listResources(): Promise<McpResource[]>;
@@ -49044,6 +49048,7 @@ export class McpStdioClient implements McpClient {
     close(): Promise<void>;
     complete(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult>;
     getPrompt(name: string, args?: JsonObject): Promise<McpGetPromptResult>;
+    getServerCapabilities(): Promise<JsonObject | undefined>;
     getWithheldToolNames(): readonly string[];
     invalidateToolsList(): void;
     listPrompts(): Promise<McpPrompt[]>;
@@ -49655,6 +49660,7 @@ export class McpWebSocketClient implements McpClient {
     complete(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult>;
     // (undocumented)
     getPrompt(name: string, args?: JsonObject): Promise<McpGetPromptResult>;
+    getServerCapabilities(): Promise<JsonObject | undefined>;
     // (undocumented)
     invalidateToolsList(): void;
     // (undocumented)
@@ -87081,7 +87087,7 @@ export interface SealSelfImproveReceiptInput {
 }
 
 // @public
-export const SEARCH_PROVIDER_AUTO_ORDER: readonly ["parallel", "brave", "tavily", "exa", "firecrawl", "you", "context", "perplexity", "serper", "serpapi"];
+export const SEARCH_PROVIDER_AUTO_ORDER: readonly ["parallel", "brave", "tavily", "exa", "firecrawl", "you", "perplexity", "serper", "serpapi", "context"];
 
 // @public
 export const SEARCH_PROVIDERS: readonly SearchProviderEntry[];
