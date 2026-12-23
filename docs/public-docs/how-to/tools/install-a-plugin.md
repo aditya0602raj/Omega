@@ -1,7 +1,7 @@
 # Install a plugin
 <!-- page: type=how-to status=ready backed-by=examples/docs/how-to/tools/ht1/install-a-plugin.ts applies-to=cli -->
 
-Add a plugin someone else wrote with `omega plugins`: read what it will run, install it switched off, check its files, then turn it on.
+Add someone else's plugin with `omega plugins`: read what it runs, install it switched off, check its files, then turn it on.
 
 ## When to use
 
@@ -17,7 +17,7 @@ Add a plugin someone else wrote with `omega plugins`: read what it will run, ins
 ## Before you start
 
 - A built checkout (`pnpm install && pnpm build`); here `omega` is `node packages/cli/dist/index.js`.
-- A plugin directory containing `omega.plugin.json`: `mkdir notes-plugin && cp examples/docs/how-to/tools/ht1/notes-plugin/omega.plugin.json examples/cookbook/16-mcp-notes-agent/notes-server.mjs notes-plugin/`.
+- A plugin directory with `omega.plugin.json`: `mkdir notes-plugin && cp examples/docs/how-to/tools/ht1/notes-plugin/omega.plugin.json examples/cookbook/16-mcp-notes-agent/notes-server.mjs notes-plugin/`.
 - Familiarity with [Plugins and capability packs](../../integrations/plugins-and-packs.md).
 
 ## Steps
@@ -25,7 +25,7 @@ Add a plugin someone else wrote with `omega plugins`: read what it will run, ins
 <!-- steps -->
 ### Read the manifest
 
-A plugin's only runnable part is an MCP server, which runs as its own process. The manifest says how to start it and which variables it reads:
+A plugin's only runnable part is an MCP server in its own process. The manifest says how to start it and which variables it reads:
 
 <!-- include: examples/docs/how-to/tools/ht1/notes-plugin/omega.plugin.json#L1-L29 -->
 ```json
@@ -60,7 +60,7 @@ A plugin's only runnable part is an MCP server, which runs as its own process. T
 }
 ```
 
-`${pluginRoot}` is the plugin's directory, and `${config:NOTES_FILE}` the variable's value when the server starts. `tools` lists the server's tools that `omega chat` offers, and leaves the rest out. `"confine": false` asks to run outside chat's sandbox, where a server writes only its own folder and reaches only its `network` hosts. Read the program it runs, `notes-server.mjs`, first.
+`${pluginRoot}` is the plugin's directory, and `${config:NOTES_FILE}` the variable's value when the server starts. `omega chat` offers only the server's tools that `tools` lists. `"confine": false` asks to run outside chat's sandbox, where a server writes only its own folder and reaches only its `network` hosts. Read the program it runs, `notes-server.mjs`, first.
 
 ### Install it switched off
 
@@ -69,7 +69,7 @@ A plugin's only runnable part is an MCP server, which runs as its own process. T
 omega plugins add ./notes-plugin --disabled
 ```
 
-`add` prints what the plugin will run and the variables it reads, then asks. If a plugin with the same id is installed, it names the version and the folder that it replaces. Off a terminal it installs nothing without `--yes`. `--disabled` records the plugin without letting it start. The install records a sha256 fingerprint of the plugin's files, `dist/` and `build/` included, and of every installed package under `node_modules` (see Limits).
+`add` prints what the plugin will run and the variables it reads, then asks. It names the version and folder of an installed plugin with the same id, which it replaces. Off a terminal it installs nothing without `--yes`. `--disabled` records the plugin without letting it start. The install records a sha256 fingerprint of the plugin's files, `dist/` and `build/` included, and of every installed package under `node_modules` (see Limits).
 
 ### Check the files are the ones you read
 
@@ -78,7 +78,7 @@ omega plugins add ./notes-plugin --disabled
 omega plugins verify acme.notes
 ```
 
-`verify` hashes the files again and compares them with the fingerprint. It prints `ok` and exits 0, or `drifted` and exits 1.
+`verify` compares the files with the fingerprint. It prints `ok` and exits 0, or `drifted` and exits 1.
 
 ### Turn it on
 
@@ -99,7 +99,7 @@ NOTES_FILE=$PWD/notes.json omega plugins list
 
 ## Check that it works
 
-The check runs these commands in a temporary directory with its own `HOME` and `OMEGA_HOME`. The directory prints as `<dir>`:
+The check runs these commands in a temporary directory, printed as `<dir>`, with its own `HOME` and `OMEGA_HOME`:
 
 <!-- verified-by: examples/docs/how-to/tools/ht1/install-a-plugin.test.ts -->
 ```bash
@@ -162,13 +162,13 @@ Installed plugins (1) — <dir>/home/.omega/plugins.json
 (exit 0)
 ```
 
-The registry, `plugins.json` in Omega home, is owner-readable only. After editing `notes-server.mjs`, the test checks that `verify` exits 1, marks the plugin `drifted` and prevents startup; `add` re-records it. For fresh installs, editing `dist/` fails `verify`, and so does editing any installed dependency.
+The registry, `plugins.json` in Omega home, is owner-readable only. After editing `notes-server.mjs`, the test checks that `verify` exits 1, marks the plugin `drifted` and prevents startup; `add` re-records it. For fresh installs, editing `dist/` fails `verify`, as does editing an installed dependency.
 
 ## Variations
 
 <!-- tabs -->
 <!-- tab: Use it from your own code -->
-`omega chat` starts every available plugin's servers by itself. An agent you run from code does not: read the registry, resolve the servers that may start, and connect to each. See [Use a plugin's tools in your own agent](../../integrations/plugins-and-packs.md#use-a-plugins-tools-in-your-own-agent).
+`omega chat` starts every available plugin's servers. An agent you run from code does not: read the registry, resolve the servers that may start, and connect to each ([Use a plugin's tools in your own agent](../../integrations/plugins-and-packs.md#use-a-plugins-tools-in-your-own-agent)).
 <!-- tab: Switch it off or remove it -->
 `omega plugins disable acme.notes` keeps it installed but stopped; `remove` takes it out of the registry and deletes its stored settings and the data its servers kept.
 <!-- /tabs -->
@@ -184,7 +184,7 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 > [!WARNING]
 > **Limits.**
 > - Plugins install from a local directory or an approved Hub entry (`omega plugins add hub:<publisher>/<name>`), not from other URLs.
-> - The fingerprint shows that files changed after you approved them. It says nothing about files you approved without reading.
+> - The fingerprint shows that files changed after you approved them. It says nothing about files you never read.
 > - `.omega`, `.git`, `.hg` and `.svn` are left out. In `node_modules`, links are recorded by their target and not followed. Over 2,000 packages, 20,000 files, 256 MiB or 12 levels is refused.
 > - A record made before dependencies were covered is checked without them unless you run `omega plugins verify --repin`, which trusts what `node_modules` holds then.
 > - A sandboxed server keeps its data in `~/.omega-mcp-state` and cannot read your private folders.
@@ -199,11 +199,11 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 
 ## If something goes wrong
 
-- **`drifted — NOT started: the files changed since you approved them`.** Read what changed in the plugin's directory, then run `omega plugins add <dir>` again to re-record it, or `omega plugins remove <id>`.
+- **`drifted — NOT started: the files changed since you approved them`.** Read what changed, then re-record it with `omega plugins add <dir>`, or run `omega plugins remove <id>`.
 - **`needs-config (set the environment variable NOTES_FILE in the shell that starts omega, e.g. NOTES_FILE=<value> omega chat, or run omega plugins enable <id> to save them)`.**
-- **`Nothing was installed — omega.plugin.json is not valid:`** Each line after it names the problem: a manifest rule it breaks, a command file missing from the plugin, or a directory over 512 files or 16 MiB. The rules are in [The plugin manifest](../../integrations/plugins-and-packs.md#the-plugin-manifest-omegapluginjson).
+- **`Nothing was installed — omega.plugin.json is not valid:`** Each line after it names a problem: a broken manifest rule, a missing command file, or a directory over 512 files or 16 MiB. The rules are in [The plugin manifest](../../integrations/plugins-and-packs.md#the-plugin-manifest-omegapluginjson).
 - **`Did you mean: omega plugins add <dir>/plugin`.** A Hub plugin's manifest sits one level down: run the suggested command, or `omega hub add <name> --install`.
-- **`No plugin named '<id>' is installed.`** Use the `id` from the manifest, as `omega plugins list` prints it.
+- **`No plugin named '<id>' is installed.`** Use the manifest's `id`, as `omega plugins list` prints it.
 
 <details><summary>Source</summary>
 
