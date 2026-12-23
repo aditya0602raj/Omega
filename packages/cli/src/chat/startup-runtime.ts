@@ -10,7 +10,7 @@ import {
   extractUnknownModelLine,
   isGatewayEndpointMissing,
   isUnknownModelResolutionMessage,
-  UNKNOWN_MODEL_FIX
+  UNKNOWN_MODEL_FIX, writeStderrNotice
 } from "./backend-resolution.js";
 import {
   augmentArgsWithConfig,
@@ -789,18 +789,20 @@ export { withProjectProfile };
 import { rememberChatVendor, storedChatChoice, storedChatChoiceLine } from "./unnamed-model.js";
 
 /**
- * The launch chose the profile of this chat (`io.profile`), and its provider and home with it. A person who trusts the
- * folder on the launch card makes the project's own profile valid only then: it counts from the next chat on, and this
- * one says so, because a provider of one profile and the keys of another do not start.
+ * The launch chose the profile of this chat (`io.profile`), and its provider and home with it. A trust answer given
+ * after that makes the project's own profile valid, and this chat still keeps the one of its launch: a provider of one
+ * profile and the keys of another do not start. The line says so, on stderr when no screen shows it, and says nothing
+ * sure about the next chat, because an answer for this session only is not saved.
  */
 function launchProfileEnvironment(
   workspaceRoot: string,
   io: ChatCommandIo,
-  onNotice: ((line: string) => void) | undefined
+  onNotice: (line: string) => void = writeStderrNotice
 ): ReturnType<typeof resolveChatProfileEnvironment> {
   const env = io.env ?? process.env;
   const now = resolveChatProfileEnvironment(workspaceRoot, env);
   if (io.profile === undefined || now.profile.source !== "project") return now;
-  onNotice?.(`This chat runs in your ${io.profile.name} profile. The next chat in this folder runs in the project's profile, ${now.profile.name}.`);
+  const own = io.profile.name, project = now.profile.name;
+  onNotice(`This chat runs in the ${own} profile, because the folder was not trusted when it started. To use the project's profile, ${project}, start again once the trust answer is saved, or start with OMEGA_PROFILE=${project}.`);
   return { env, profile: io.profile, diagnostics: [] };
 }

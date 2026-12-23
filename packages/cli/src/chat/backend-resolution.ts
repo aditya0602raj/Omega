@@ -184,7 +184,7 @@ function vertexHouseDefaultNotice(env: NodeJS.ProcessEnv, model: string): string
 }
 
 /** Write a one-line notice to stderr (keeps `--json` stdout clean). Never throws into resolution. */
-function writeStderrNotice(line: string): void {
+export function writeStderrNotice(line: string): void {
   try {
     process.stderr.write(`${line}\n`);
   } catch {
