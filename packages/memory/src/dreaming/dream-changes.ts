@@ -302,12 +302,19 @@ export function askingStore(store: MemoryStore, dream: DreamChanges): MemoryStor
     tombstone: changing("tombstone", undefined),
     delete: changing("delete", false),
   };
-  return new Proxy(store, {
-    get(target, name) {
-      const own: unknown = Reflect.get(target, name, target);
+  // Not over the store itself: a Proxy has to answer with the very value of a member that can never change, and a program's own store may have such members.
+  return new Proxy(Object.create(Object.getPrototypeOf(store) as object | null) as MemoryStore, {
+    get(_target, name) {
+      const own: unknown = Reflect.get(store, name, store);
       if (typeof own !== "function") return own;
-      return (typeof name === "string" ? ownField(writes, name) : undefined) ?? own.bind(target);
+      return (typeof name === "string" ? ownField(writes, name) : undefined) ?? own.bind(store);
     },
+    has: (_target, name) => Reflect.has(store, name),
+    getOwnPropertyDescriptor(_target, name) {
+      const own = Reflect.getOwnPropertyDescriptor(store, name);
+      return own === undefined ? undefined : { ...own, configurable: true };
+    },
+    ownKeys: () => Reflect.ownKeys(store),
   });
 }
 

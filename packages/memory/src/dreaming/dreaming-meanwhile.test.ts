@@ -314,28 +314,31 @@ it.each(["fails", "is stopped"])(
   },
 );
 
-it.each(["monday", "friday"] as const)("a memory made from others is not saved once one of them (%s) is erased", async (name) => {
-  const madeFrom = async (file: string, id: string) =>
-    (await open(file).list(undefined, { allTenants: true })).filter((record) =>
-      ((record.metadata?.["consolidatedFrom"] ?? []) as readonly string[]).includes(id),
-    );
-  // Without the erase, the first write of the dream saves a memory made from both.
-  const untouched = await memoryFile();
-  const same = open(untouched);
-  const { [name]: id } = await seed(same);
-  await new DreamingEngine({ store: same }).runDreamCycle(dream);
-  expect(await madeFrom(untouched, id!)).not.toEqual([]);
-  const file = await memoryFile();
-  const store = open(file);
-  const ids = await seed(store);
-  const erase = outside(file, (other) => other.delete(ids[name]!, { redactContent: true }));
-  onWrite(store, 1, async (write) => {
-    await erase();
-    return write();
-  });
-  await new DreamingEngine({ store }).runDreamCycle(dream);
-  expect(await madeFrom(file, ids[name]!)).toEqual([]);
-});
+it.each(["monday", "friday"] as const)(
+  "a memory made from others is not saved once one of them (%s) is erased",
+  async (name) => {
+    const madeFrom = async (file: string, id: string) =>
+      (await open(file).list(undefined, { allTenants: true })).filter((record) =>
+        ((record.metadata?.["consolidatedFrom"] ?? []) as readonly string[]).includes(id),
+      );
+    // Without the erase, the first write of the dream saves a memory made from both.
+    const untouched = await memoryFile();
+    const same = open(untouched);
+    const { [name]: id } = await seed(same);
+    await new DreamingEngine({ store: same }).runDreamCycle(dream);
+    expect(await madeFrom(untouched, id!)).not.toEqual([]);
+    const file = await memoryFile();
+    const store = open(file);
+    const ids = await seed(store);
+    const erase = outside(file, (other) => other.delete(ids[name]!, { redactContent: true }));
+    onWrite(store, 1, async (write) => {
+      await erase();
+      return write();
+    });
+    await new DreamingEngine({ store }).runDreamCycle(dream);
+    expect(await madeFrom(file, ids[name]!)).toEqual([]);
+  },
+);
 it("a store in memory keeps what somebody changed or erased, too", async () => {
   for (const act of ["change", "erase"] as const) {
     const store = new InMemoryMemoryStore();
@@ -609,4 +612,30 @@ it.each([
   const [listed] = await new DreamingEngine({ store: open(file) }).history();
   expect(failed).toContain("the time is up");
   expect(failed).toContain(`"${listed!.dreamId}"`);
+});
+it("runs over a store of one's own whose members cannot be replaced", async () => {
+  const inner = new InMemoryMemoryStore();
+  const members = [
+    "put",
+    "get",
+    "list",
+    "search",
+    "update",
+    "delete",
+    "applyTemporalEnvelope",
+  ] as const;
+  const store = {} as InMemoryMemoryStore;
+  for (const name of members)
+    Object.defineProperty(store, name, {
+      value: (...given: never[]) =>
+        (inner[name] as (...all: never[]) => unknown).apply(inner, given),
+    }); // neither writable nor configurable
+  await seed(store as unknown as FileMemoryStore);
+  const receipt = await new DreamingEngine({ store }).runDreamCycle(dream);
+  expect(receipt.metrics).toMatchObject({
+    episodesMerged: 2,
+    duplicatesPruned: 1,
+    expiredPurged: 1,
+  });
+  expect(receipt.metrics.conflictsResolved + receipt.metrics.conflictsFlagged).toBeGreaterThan(0);
 });
