@@ -57,10 +57,14 @@ export function density(page: Page): Promise<Density> {
         // The theme choice stays directly in the header inside an agent (a workspace test forbids resting it): a global
         // preference of the page's chrome, not a control of the work, so it is named here instead of hidden.
         '[data-testid="theme-toggle"], ' +
+        // Help stands beside the theme on every screen from 600 px (a persistent Help button in the header, decided in 14e689c58c; on a
+        // phone it is an item of the menu): the page's chrome too, not a control of the work.
+        '[data-testid="header-help"], ' +
         // The crumb naming the agent you are in is the header's navigation too, like Projects, Runs and Review.
         '[data-testid="header-entry"], ' +
-        // The chat bar names the tracing project the next run goes to (owner requirement).
-        '[data-testid="project-choice"]'
+        // The chat bar names the tracing project the next run goes to (owner requirement). With no project yet the same control
+        // (ProjectChoice.tsx) ends in its link to create one.
+        '[data-testid="project-choice"], [data-testid="project-choice-create"]'
     ].join(", ");
     const name = (element: Element) => `${element.getAttribute("data-testid") ?? element.tagName.toLowerCase()}:` +
       (element.getAttribute("aria-label") ?? element.textContent ?? element.getAttribute("placeholder") ?? "").trim().replace(/\s+/g, " ").slice(0, 28);

@@ -26,6 +26,7 @@ vi.mock("../threads/ThreadsRail.js", () => ({
   ThreadsRail: ({ navigate }: { readonly navigate: Navigate }) => (
     <aside data-testid="threads-rail">
       <button type="button" data-testid="pick" onClick={() => navigate({ kind: "thread", threadId: "thread_2", runId: undefined, xray: 0 })}>pick</button>
+      <button type="button" data-testid="pick-shown" onClick={() => navigate({ kind: "thread", threadId: "thread_1", runId: undefined, xray: 0 })}>shown</button>
     </aside>
   )
 }));
@@ -74,5 +75,27 @@ describe("a conversation picked on a phone", () => {
     const transcript = host.querySelector<HTMLElement>('[data-testid="chat-transcript"]');
     expect(transcript).not.toBeNull();
     expect(document.activeElement === transcript, "focus is in the transcript").toBe(true);
+  });
+
+  it("puts it there too when the conversation picked is the one already shown", async () => {
+    const { ChatView } = await import("./ChatView.js");
+    const { ConnectionProvider } = await import("../connection/ConnectionProvider.js");
+    const { StudioConnection } = await import("../connection/connection.js");
+    const connection = new StudioConnection("http://127.0.0.1:4190", undefined);
+    const route = { kind: "thread", threadId: "thread_1", runId: undefined, xray: 0 } as const;
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(
+        <ConnectionProvider connection={connection}>
+          <ChatView route={route} entryId="support" navigate={() => undefined} theme="light" onThreadChange={() => undefined} title="Support" runnable onGraph={() => undefined} />
+        </ConnectionProvider>
+      );
+    });
+    const pick = host.querySelector<HTMLButtonElement>('[data-testid="pick-shown"]')!;
+    pick.focus();
+    await act(async () => { pick.click(); });
+    expect(document.activeElement === host.querySelector('[data-testid="chat-transcript"]'), "focus is in the transcript").toBe(true);
   });
 });

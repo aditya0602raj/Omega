@@ -541,7 +541,8 @@ own.
 - Keyboard paths (`?` lists them), a screen-reader outline of the graph with polite status announcements, system,
   light and dark themes, and three quiet animations that stop under `prefers-reduced-motion`.
 - The header on a phone (below 600 px): Projects, Runs and Review are one menu button whose list opens under the header
-  (inside an agent it starts with Home, and the Studio mark gives its place to the theme, in view on every page). Deploy and
+  (inside an agent it starts with Home, and the Studio mark gives its place to the theme, in view on every page), with Help
+  after them: the header's own Help button is there from 600 px, so a phone's breadcrumb has the room to name the agent. Deploy and
   Schedules are Home's. On a phone behind `omega serve`, and inside an agent, they leave the header row and the menu's list
   ends with them under a "Deployment" heading: Deploy, Schedules (where the server lists schedules) and, behind `omega serve`,
   "Stop or resume the deployment". Each opens the same panel as the header's button and closes the list; one the caller's list

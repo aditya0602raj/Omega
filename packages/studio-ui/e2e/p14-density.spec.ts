@@ -229,7 +229,8 @@ describe.each(e2eEngines())("P14 the density budget in %s (built omega dev; func
     await page.mouse.move(2, 2);
     await measure(page, "run-again", AT_REST_BUDGET);
     // Timing swaps the map pane (§6.14): the canvas out of sight, nothing over it, steps by their names, no id or path.
-    await page.waitForSelector('[data-edge-id][data-taken="true"]');
+    // Attached, not visible: a straight edge's box has no width, and Playwright calls such an element hidden.
+    await page.waitForSelector('[data-edge-id][data-taken="true"]', { state: "attached" });
     const edgesBefore = await takenEdgeIds(page);
     expect(edgesBefore.length, "the map draws the turn's path").toBeGreaterThan(0);
     await turnAction(page, "timing");

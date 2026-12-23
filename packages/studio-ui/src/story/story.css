@@ -221,7 +221,7 @@ form.map-run { display: block; padding: 6px 16px; border-bottom: 1px solid var(-
 .turn[data-at-rest="false"]:hover .turn-actions > *, .turn[data-at-rest="false"]:focus-within .turn-actions > * { opacity: 1; pointer-events: auto; }
 /* A phone or a touch screen has no hover before a tap: the row is seen at rest. */
 @media (max-width: 599px), (pointer: coarse) {
-  .turn[data-at-rest="false"] .turn-actions > * { opacity: 1; pointer-events: auto; }
+  .turn[data-at-rest="false"] .turn-actions > :not(.turn-menu) { opacity: 1; pointer-events: auto; }
 }
 .turn-menu { position: relative; display: inline-flex; align-items: center; gap: 8px; }
 .turn-more { font-size: 16px !important; line-height: 1; letter-spacing: 1px; min-width: 24px; min-height: 24px; position: relative; }
