@@ -2364,8 +2364,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["connect/stored-secret-values.ts", "lastKeyFileNames = { identity, names: readdirSync(dir).filter((name) => /^[a-z0-9][a-z0-9-]*\\.key$/u.test(name)).sort().slice(0, KEY_FILES_MAX) };", "not-display", 1, ["BC-445"]],
 // environment-variable-name.ts:1154: takes off the end mark that the line before put on; the text is whole.
 ["environment-variable-name.ts", "return open.endsWith(COMPLETE_TEXT_END) ? open.slice(0, -COMPLETE_TEXT_END.length) : open;", "not-display", 1, ["BC-446"]],
-// environment-variable-name.ts:1162: bounds a provider's error at 65,536 characters before it is read; the three callers mask it after that with `mayBeCut`, which hides the start of a known value at the mark.
-["environment-variable-name.ts", "return text.length <= ERROR_TEXT_MAX ? text : `${text.slice(0, isHighSurrogate(text.charCodeAt(ERROR_TEXT_MAX - 1)) ? ERROR_TEXT_MAX - 1 : ERROR_TEXT_MAX)}\\u2026`;", "cut-before-mask", 1, ["BC-447"]],
+// environment-variable-name.ts:1162: bounds a provider's error at 65,536 characters before it is read, without the word at the mark; the three callers mask it after that with `mayBeCut`, which hides the start of a known value at the mark.
+["environment-variable-name.ts", "return text.length <= ERROR_TEXT_MAX ? text : `${text.slice(0, wordStart(text, ERROR_TEXT_MAX))}\\u2026`;", "cut-before-mask", 1, ["BC-447"]],
 // environment-variable-name.ts:1221: a piece of a masked answer; the end that can be the start of a known value waits for the next piece.
 ["environment-variable-name.ts", "return text.slice(0, from);", "masked-before-cut", 1, ["BC-448"]],
 // environment-variable-name.ts:1248: a growing answer, masked whole; leaves out the end that can be the start of a known value.
