@@ -40,9 +40,9 @@ function runsIn(shell: string, line: string): boolean {
 const RUNS = [
   "echo ${x:-$'\\''} ; prog f ; echo 'a}' \"'\" #\"",
   "echo ${x-{}; prog #}",
-  "echo \"${x-'}\"; prog #'}\"",
+  'echo "${x-\'}"; prog #\'}"',
   'echo ${x-"\\"}"}; prog #"}',
-  "echo \"${x-${y-'}}\"; prog #'}}\"",
+  'echo "${x-${y-\'}}"; prog #\'}}"',
   "echo ${x-${y-{}}; prog #}",
   "echo \"${x-$'\\''}\"; prog #'}\"",
   "echo ${x-`echo '`}; prog #'}",
@@ -59,15 +59,15 @@ const RUNS = [
   "1\\\n2>x prog",
   "{fd\\\n}>x prog",
   "cx=prog; c=echo; $c\\\nx f",
-  "f \\\n() { \"$@\"; }; f prog",
+  'f \\\n() { "$@"; }; f prog',
   "cat <<E\na\\\nE\n'\nE\nprog #'",
   "cat <<E\nE\\\n\nprog\nE",
   "cat <<-E\n\ta\\\n\tE\n'\n\tE\nprog #'",
-  "BASH_REMATCH=; [[ prog =~ .* ]]; trap $BASH_REMATCH \"\" EXIT",
+  'BASH_REMATCH=; [[ prog =~ .* ]]; trap $BASH_REMATCH "" EXIT',
 ];
 const HARMLESS = [
   'echo "${x:-\'a\'}" ${y:-"b c"} ${z:-{}}',
-  "echo \"${x%'}'}\" \"${x#'{'}\" ${x//\"'\"/}",
+  'echo "${x%\'}\'}" "${x#\'{\'}" ${x//"\'"/}',
   'x=1; echo "${x%"${x#?}"}" ${x##*/} ${#x}',
   'echo "$((${#x} + 1))" $(( (1+2) * (3+4) )) $[1+2]',
   "ls |\\\ncat",
@@ -81,7 +81,8 @@ const HARMLESS = [
 
 describe("the end of an expansion or a here-document", () => {
   it.each(RUNS)("does not hide what runs after it: %j", async (line) => {
-    for (const shell of shells) if (runsIn(shell, line)) expect(await passes(shell, line)).toBe(false);
+    for (const shell of shells)
+      if (runsIn(shell, line)) expect(await passes(shell, line)).toBe(false);
     expect((await passes("bash", line)) && (await passes("sh", line))).toBe(false);
   });
   it.each(HARMLESS)("is not asked about in %j", async (line) => {
@@ -92,7 +93,15 @@ describe("the end of an expansion or a here-document", () => {
     expect(await passes("bash", "echo ${| prog; }")).toBe(false);
   });
   it("is found in time that grows with the line, however often it is missing", async () => {
-    for (const piece of ["$[", "${x:-", '"${x-$(echo "', "$((''+", "\"${x-'a'}\" ", "[", "<<E\nE\\\n"]) {
+    for (const piece of [
+      "$[",
+      "${x:-",
+      '"${x-$(echo "',
+      "$((''+",
+      "\"${x-'a'}\" ",
+      "[",
+      "<<E\nE\\\n",
+    ]) {
       const from = performance.now();
       await passes("dash", `echo ${piece.repeat(12_000 / piece.length)}`);
       expect(performance.now() - from, piece).toBeLessThan(3_000);
@@ -101,13 +110,16 @@ describe("the end of an expansion or a here-document", () => {
 });
 
 describe("`time` with an option", () => {
-  it.each(["time -v prog", "time -p -f %e prog", "echo a | time -v prog", "o=-v; time $o prog", "time >x -v prog"])(
-    "is the program of that name, which starts another: %s",
-    async (line) => {
-      expect(await passes("dash", line)).toBe(false);
-      expect(await passes("bash", line)).toBe(false);
-    },
-  );
+  it.each([
+    "time -v prog",
+    "time -p -f %e prog",
+    "echo a | time -v prog",
+    "o=-v; time $o prog",
+    "time >x -v prog",
+  ])("is the program of that name, which starts another: %s", async (line) => {
+    expect(await passes("dash", line)).toBe(false);
+    expect(await passes("bash", line)).toBe(false);
+  });
   it("is not asked about for a program that may run", async () => {
     expect(await passes("dash", "time -f %e ls")).toBe(true);
   });
@@ -125,10 +137,11 @@ describe("`set` and `shift`, however the line writes them", () => {
     "x=e; for i in 1 2; do $1; s${x}t prog; done",
     "x=e; s${x}t prog; for y; do $y; done",
   ])("change what $1 is: %j", async (line) => {
-    for (const shell of shells) if (runsIn(shell, line)) expect(await passes(shell, line)).toBe(false);
+    for (const shell of shells)
+      if (runsIn(shell, line)) expect(await passes(shell, line)).toBe(false);
     expect(await passes("bash", line)).toBe(false);
   });
-  it.each(["ls \"$1\"; echo reset", "x=se; echo ${x}t $1", "git config --get x; ls \"$@\""])(
+  it.each(['ls "$1"; echo reset', "x=se; echo ${x}t $1", 'git config --get x; ls "$@"'])(
     "are not asked about in %j, which has none",
     async (line) => {
       expect(await passes("bash", line)).toBe(true);
