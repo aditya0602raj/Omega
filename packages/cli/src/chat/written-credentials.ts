@@ -1,5 +1,5 @@
 import { regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
-import { hideCredentialValues, type NamedValue } from "./credential-spans.js";
+import { hideCredentialValues, MORE_NAMES, type NamedValue } from "./credential-spans.js";
 import { looksLikeSecretValue } from "./credential-value.js";
 
 /**
@@ -9,8 +9,7 @@ import { looksLikeSecretValue } from "./credential-value.js";
  * (sensitive-text-redaction.ts redactApprovalVisibleText).
  */
 
-const WORD =
-  "(?:api[_-]?keys?|secret[_-]?key(?:s|[_-]?base)?|secrets?|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?key(?:s|[_-]?id)?|private[_-]?keys?|credentials?)";
+const WORD = `(?:${MORE_NAMES}|api[_-]?keys?|secret[_-]?key(?:s|[_-]?base)?|secrets?|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?key(?:s|[_-]?id)?|private[_-]?keys?|credentials?)`;
 /** The name itself says what the value is: `dbPassword`, `token_2`, `secretValue`, and not `tokenizer` or `passwordField`. */
 const NAMES_THE_VALUE = new RegExp(
   `${WORD}(?:[_-]?(?:value|string|confirm(?:ation)?|old|new|current|previous|raw|plain(?:text)?|prod(?:uction)?|staging|dev|live))?(?:[_-]?v?\\d+)?$`,
@@ -32,8 +31,8 @@ const FILLED_IN = /^(?:\$|%[sdv({]|#\{|\{\{)|\$\{|\{\{/u;
 const HOLDS_A_KEY = /(?:^|\s)(?=\S*\d)\S{8,}/u;
 const LETTERS = /^[A-Za-z_$-]+$/u;
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/u;
-/** `config.password`, `this.token`, `req.headers`. */
-const MEMBER = /^[A-Za-z_$][\w$]*[?!]?(?:\.[A-Za-z_$][\w$]*[?!]?)+$/u;
+/** `config.password`, `this.token`, `found[1]!.trim`. */
+const MEMBER = /^[A-Za-z_$][\w$]*(?:\[\w+\])*[?!]?(?:\.[A-Za-z_$][\w$]*(?:\[\w+\])*[?!]?)+$/u;
 const STARTS_LIKE_A_VALUE = /^[A-Za-z0-9+/_~!@#%^&*-]/u;
 /** After a value in code: a call, an index, a member, a type argument, or the end of a statement or an entry. */
 const GOES_ON_AS_CODE = /^(?:[([<.!?]|\s*(?:[;,)\]}|]|\|\||&&|\?|=>))/u;
