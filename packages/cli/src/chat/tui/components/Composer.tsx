@@ -1,4 +1,5 @@
 import { Box, Text, cellsAtMost, renderToString, useInput, useStdout, type DOMElement, type Key } from "ink";
+import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import stringWidth from "string-width";
 import { HardwareCursor } from "./HardwareCursor.js";
 import { busyComposerHint } from "../busy-input-policy.js";
@@ -18,6 +19,7 @@ import {
 } from "../terminal-input.js";
 import { useLiveState } from "../live-state.js";
 import { splitPickerChunk, type PickerChunkStep } from "../picker-input.js";
+import { FRAME_DRAWN_MS } from "../use-shown-at.js";
 import { completeSlash } from "../complete.js";
 import {
   describeSlashArgEnter,
@@ -371,7 +373,15 @@ export interface ComposerSubmitOptions {
 export interface ComposerDraftStore {
   readonly subscribe: (listener: () => void) => () => void;
   readonly getPaintedText: () => string;
+  /** The box holds the draft of an earlier run that it has not shown for {@link CONSENT_SHORTCUT_ARM_MS} yet. */
+  readonly unseen?: () => boolean;
+  readonly seen?: () => void;
+  readonly beforeEarlyText?: () => string;
+  readonly firstTouch?: () => boolean;
 }
+
+/** Keys closer together than this came in one read or one burst: nobody types a key and Enter this fast. */
+const SAME_READ_MS = 50;
 
 const NOOP_SUBSCRIBE = (): (() => void) => () => {};
 const EMPTY_STRING_SNAPSHOT = (): string => "";
@@ -1140,6 +1150,22 @@ export const Composer = memo(function Composer({
   const [historySearch, setHistorySearch, liveHistorySearch] = useLiveState<HistorySearchState | undefined>(undefined);
   const searchActive = historySearch !== undefined;
   useEffect(() => { onHistorySearchActive?.(searchActive); }, [searchActive, onHistorySearchActive]);
+  // A saved draft that came back must have been on screen before Enter can send it. The first timer runs once the
+  // frame is drawn (use-shown-at.ts). Keys typed before that wait in the terminal, and after a busy moment a timer
+  // runs before they are read: hence the setImmediate.
+  const savedDraftTouchedAt = useRef(0);
+  const unsentEnterAt = useRef(0);
+  const seenTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    if (!useExternalDraft || seenTimer.current !== undefined || draftStore.unseen?.() !== true) { return; }
+    seenTimer.current = setTimeout(() => {
+      seenTimer.current = setTimeout(() => setImmediate(() => {
+        if (seenTimer.current !== undefined) { draftStore.seen?.(); }
+        seenTimer.current = undefined;
+      }), CONSENT_SHORTCUT_ARM_MS);
+    }, FRAME_DRAWN_MS);
+  });
+  useEffect(() => () => { clearTimeout(seenTimer.current); seenTimer.current = undefined; }, []);
   // K2 — vim modal state (INSERT behaves exactly like the non-vim composer).
   const [vim, setVim, liveVim] = useLiveState<VimState>(VIM_INSERT);
   // Clamp the cursor to the current value (it may have changed via the controlled `value` prop).
@@ -1515,12 +1541,26 @@ export const Composer = memo(function Composer({
 
   const handleChunk = (input: string, key: InputKey, forcePaste = false): void => {
     if (footerNotice !== undefined) { setFooterNotice(undefined); }
+    const unseenDraft = useExternalDraft && draftStore.unseen?.() === true;
+    if (useExternalDraft && !key.ctrl && !key.meta && (forcePaste || isPrintable(input))) {
+      if (draftStore.firstTouch?.() === true) { savedDraftTouchedAt.current = Date.now(); }
+      let lineBreak = draftStore.beforeEarlyText?.() ?? "";
+      // An Enter that did not send ends its line all the same, for text typed before that could be seen.
+      if (lineBreak.length === 0 && unsentEnterAt.current > 0 && (unseenDraft || Date.now() - unsentEnterAt.current < SAME_READ_MS)) { lineBreak = "\n"; }
+      unsentEnterAt.current = 0;
+      if (lineBreak.length > 0) { handleChunk(lineBreak, PLAIN_KEY, true); }
+    }
     const value = draftRef.current.value;
     const curCursor = Math.min(draftRef.current.cursor, value.length);
     const historyIndex = draftRef.current.historyIndex;
     const slashEnter = slashEnterOverridesNewline(newlineBinding, input, key, value);
     const newlinePressed = !slashEnter && bindingMatches(newlineBinding, input, key);
     const submitPressed = slashEnter || bindingMatches(submitBinding, input, key);
+    // An Enter that came together with the first text at a saved draft was pressed before both were on screen.
+    if (submitPressed && (unseenDraft || Date.now() - savedDraftTouchedAt.current < SAME_READ_MS)) {
+      unsentEnterAt.current = Date.now();
+      return;
+    }
     // Menu helpers historically key off Ink's `return` flag. Translate only that flag so custom
     // submit/newline chords get the same command-menu behavior without changing the reducer's key.
     const menuKey: InputKey = newlinePressed

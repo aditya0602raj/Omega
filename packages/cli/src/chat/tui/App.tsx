@@ -787,9 +787,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   }
   const composerDraft = useComposerDraft({
     subscribeToPaint: false,
-    ...(persistedDraftRef.current !== undefined
-      ? { initialDraft: persistedDraftRef.current }
-      : initialDraft !== undefined ? { initialText: initialDraft } : {}),
+    ...(persistedDraftRef.current !== undefined ? { initialDraft: persistedDraftRef.current } : {}),
+    ...(initialDraft !== undefined ? { initialText: initialDraft } : {}),
     onDraftChange: (draft) => draftStore.save(draftSessionIdRef.current, draft),
   });
   const syncDraftSession = (sessionId: string): void => {
@@ -802,7 +801,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       draftStore.clear(previous);
     } else {
       const restored = draftStore.load(sessionId);
-      if (restored !== undefined) composerDraft.restore(restored);
+      if (restored !== undefined) composerDraft.restoreUnseen(restored);
     }
     draftSessionIdRef.current = sessionId;
   };
@@ -5309,7 +5308,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(trustCommand !== undefined ? { current: trustCommand.current, opensOn: trustCommand.opensOn, saved: trustCommand.saved } : { opensOn: launchTrustOpensOn, keysWereTaken })}
           // The card replaces the composer, so text typed at it goes to the draft (shown under the card) and Backspace
           // edits that draft. `onKeyState` keeps the footer row below to the keys that work now.
-          onStrayInput={(text) => setInput((draft) => draft + text)} onKeyState={setTrustKeyState}
+          onStrayInput={composerDraft.append} onKeyState={setTrustKeyState}
           onStrayErase={() => composerDraft.edit(Array.from(composerDraft.editable()).slice(0, -1).join(""))}
         />
       ) : state.onboarding && slashQuestion === undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined ? (
@@ -5764,7 +5763,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             setAuthOverlayOpen(false);
             setApiKeyPick(undefined);
           }}
-          onStrayInput={(text) => setInput((draft) => draft + text)}
+          onStrayInput={composerDraft.append}
           onKeyText={(text) => { keyFieldTextRef.current += text; }}
           onChoose={(method: AuthMethod) => {
             keyFieldUnaskedRef.current = loginMenuUnaskedRef.current;
@@ -6197,7 +6196,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onDecline={() => finishElicitation(elicitation.id, declineElicitation())}
           onCancel={() => finishElicitation(elicitation.id, cancelElicitation())}
           // The form replaces the composer mid-sentence; what the user was typing stays theirs.
-          onStrayInput={(text) => setInput((draft) => draft + text)}
+          onStrayInput={composerDraft.append}
         />
       ) : pagerSource !== undefined ? (
         <TranscriptPager

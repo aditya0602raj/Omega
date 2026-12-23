@@ -584,6 +584,16 @@ describe("text typed while the terminal is asked for its background", () => {
     expect(typedDuringQuery(Buffer.from(bytes, "utf8").toString("latin1"))).toBe(typed);
   });
 
+  it.each([
+    ["\x1b[200~!one\r\x1b[201~", "\x1b[200~!one\r\x1b[201~"],
+    ["\x1b[200~!one\rtwo", "\x1b[200~!one\rtwo"],
+    ["one\r\x1b[201~\x7f", "one\r\x1b[201~"],
+    ["one\x1b[A\x1b[20", "one\x1b[20"],
+    ["\x1b[200~\r\x1b[201~", ""],
+  ])("keeps the marks of a paste, so its line breaks are not read as Enter: %j", (bytes, kept) => {
+    expect(typedDuringQuery(bytes)).toBe(kept);
+  });
+
   it.each(["\r", "\n\n", "y", "1\r", " \r", "\x1b[A\r", "\x1b[A \r", reply])("a lone key is not a message, so nothing answers the first card unseen: %j", async (bytes) => {
     expect((await askWhileTyping([bytes])).read).toBe("later\r");
   });
