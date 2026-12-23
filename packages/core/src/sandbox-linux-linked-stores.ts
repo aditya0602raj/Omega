@@ -11,6 +11,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  realpathSync,
   statSync,
   writeSync,
 } from "node:fs";
@@ -55,14 +56,24 @@ function contains(outer: string, inner: string): boolean {
     inner === outer || inner.startsWith(outer.endsWith(path.sep) ? outer : `${outer}${path.sep}`)
   );
 }
+/** The folders on `PATH`, as real paths: a place that holds one would take programs away from every command. */
+function programFolders(): string[] {
+  const listed = Object.hasOwn(process.env, "PATH") ? (process.env.PATH ?? "") : "";
+  return listed.split(path.delimiter).flatMap((folder) => {
+    if (!path.isAbsolute(folder)) return [];
+    try {
+      return [realpathSync(folder)];
+    } catch {
+      return [];
+    }
+  });
+}
 /** Whether hiding `place` in every later session takes nothing from them but a store: `keep` are paths no such place may hold. */
 function mayBeRemembered(place: string, keep: readonly string[]): boolean {
   return (
     path.isAbsolute(place) &&
     !USER_RUNTIME_FOLDER.test(place) &&
-    ![path.parse(place).root, process.execPath, ...SHARED_FOLDERS, ...keep].some((entry) =>
-      contains(place, entry),
-    ) &&
+    ![path.parse(place).root, ...SHARED_FOLDERS, ...keep].some((entry) => contains(place, entry)) &&
     !SYSTEM_FOLDERS.some((folder) => contains(folder, place))
   );
 }
@@ -177,10 +188,10 @@ export interface LinuxLinkedStoresReport {
   readonly problem?: string;
 }
 /** Whether something is at a place of the list, and may be hidden: where it leads now counts, not only how it is written. */
-function mustBeHidden(place: string, keep: readonly string[]): boolean {
+function mustBeHidden(place: string, mayBeHidden: (real: string) => boolean): boolean {
   try {
     const at = lookUpLinuxPath(place);
-    return at.real !== undefined ? mayBeRemembered(at.real, keep) : at.closed?.own === true;
+    return at.real !== undefined ? mayBeHidden(at.real) : at.closed?.own === true;
   } catch (error) {
     // A file system that does not answer, such as a network folder that is gone: the command cannot read it either.
     if (error instanceof LinuxPathUnsettledError && !error.permissions) return false;
@@ -195,6 +206,8 @@ export function linuxLinkedStores(input: {
   readonly homes: readonly string[];
   readonly stores: readonly string[];
   readonly folder: string;
+  /** Where the program lies that sets up every command: no place in it, or above it, is hidden for the list's sake. */
+  readonly nodeFolder: string | undefined;
   readonly root: string;
   readonly remember: boolean;
 }): {
@@ -205,15 +218,22 @@ export function linuxLinkedStores(input: {
   const file = path.join(input.folder, LINUX_LINKED_STORES_FILE);
   const realHomes = input.homes.map((home) => lookUpLinuxPath(home).real ?? home);
   const keep = [input.root, input.folder, ...input.homes, ...realHomes];
+  const { nodeFolder } = input;
+  const mayBeHidden = (place: string): boolean =>
+    mayBeRemembered(place, keep) &&
+    (nodeFolder === undefined || (!contains(place, nodeFolder) && !contains(nodeFolder, place)));
   const behindLinks = new Set<string>();
   input.homes.forEach((home, index) => {
     for (const store of input.stores)
       for (const place of linuxStorePlaces(path.join(home, store)))
-        if (place !== path.join(realHomes[index]!, store) && mayBeRemembered(place, keep))
+        if (place !== path.join(realHomes[index]!, store) && mayBeHidden(place))
           behindLinks.add(place);
   });
   const list = readList(file, keep);
-  const missing = [...behindLinks].filter((place) => !list.places.includes(place));
+  const unlisted = [...behindLinks].filter((place) => !list.places.includes(place));
+  // PATH counts only for what is new: a project may put folders on it, and must not uncover a place on the list with one.
+  const programs = unlisted.length > 0 ? programFolders() : [];
+  const missing = unlisted.filter((place) => !programs.some((folder) => contains(place, folder)));
   const added = missing.slice(0, MAX_PLACES - list.places.length);
   let problem = list.problem;
   if (missing.length > 0 && list.unread !== true) {
@@ -226,7 +246,7 @@ export function linuxLinkedStores(input: {
     if (added.length > 0 && !input.remember && list.exists)
       problem ??= `lacks ${added.length} ${added.length === 1 ? "place" : "places"} that a link leads to now`;
   }
-  const there = list.places.filter((place) => mustBeHidden(place, keep));
+  const there = list.places.filter((place) => mustBeHidden(place, mayBeHidden));
   const linked = new Set<string | undefined>();
   if (there.length > 0)
     for (const home of input.homes)
