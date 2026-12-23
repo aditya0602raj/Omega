@@ -1,6 +1,7 @@
 import { Box, Text, useInput, useStdout } from "ink";
 import { useRef, useState } from "react";
 import { useShownAt } from "../use-shown-at.js";
+import { regExpTest } from "../../../own-fields.js";
 import { foundLoginName, foundLoginRows } from "../found-login-rows.js";
 import type { ReusableLoginVendor } from "../../reusable-login.js";
 import type { TuiModelOption, WithTheme } from "../types.js";
@@ -53,6 +54,8 @@ interface WizardKey {
   readonly downArrow?: boolean;
   readonly return?: boolean;
   readonly escape?: boolean;
+  readonly backspace?: boolean;
+  readonly delete?: boolean;
   /** Ink reports Ctrl-C as `c` with `ctrl`; a chord is never text and never a step key. */
   readonly ctrl?: boolean;
   readonly meta?: boolean;
@@ -72,6 +75,8 @@ export interface WizardState {
   readonly typed?: boolean;
   /** The last text may hold an API key, so it was not kept; the screen says so. */
   readonly leftOut?: boolean;
+  /** Enter on a found sign-in was just refused because a message waits in the message box; the screen says why. */
+  readonly messageWaits?: boolean | undefined;
   /** Enter was just refused because of {@link WizardState.typed}; the screen says why. */
   readonly refusedEnter?: boolean;
   /**
@@ -121,22 +126,25 @@ export interface WizardResult {
   readonly effect?: WizardEffect;
 }
 
-/** A word of 16 or more characters. The message box shows its text, so such a word, which may be a key, does not go there. */
-const MAY_HOLD_A_KEY = /\S{16,}/u;
-
-/** Text that this screen does not own: kept for the message box, or left out when it may hold a key. */
-function heard(state: WizardState, text: string): WizardResult {
-  const next = { ...state, typed: true, refusedEnter: false, pending: undefined, digit: undefined };
-  return MAY_HOLD_A_KEY.test(text)
-    ? { state: { ...next, leftOut: true } }
-    : { state: { ...next, leftOut: false }, effect: { kind: "stray", text } };
-}
-
 /** The choose screen's own rows; found sign-ins come below them. */
 const OWN_ROWS = 2;
 
 /** The highlighted row when the screen opens again or is left: never a found sign-in, which may not be there next time. */
 const ownRow = (state: WizardState): number => ((state.modeSel ?? 0) < OWN_ROWS ? state.modeSel ?? 0 : 0);
+
+/** A word of 16 or more characters. The message box shows its text, so such a word, which may be a key, does not go there. */
+const MAY_HOLD_A_KEY = /\S{16,}/u;
+
+/**
+ * Text that this screen does not own: kept for the message box, or left out when it may hold a key. The digit it may
+ * begin with was no choice, so no found sign-in stays highlighted for a later arrow and Enter.
+ */
+function heard(state: WizardState, text: string): WizardResult {
+  const next = { ...state, modeSel: ownRow(state), typed: true, refusedEnter: false, pending: undefined, digit: undefined };
+  return regExpTest(MAY_HOLD_A_KEY, text)
+    ? { state: { ...next, leftOut: true } }
+    : { state: { ...next, leftOut: false }, effect: { kind: "stray", text } };
+}
 
 /**
  * Pure state transition for the onboarding wizard — exported so the full machine
@@ -184,8 +192,14 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
   if (navigating && (input.typed === true || input.refusedEnter === true)) {
     return { state: { ...input, typed: false, leftOut: false, refusedEnter: false, pending: undefined } };
   }
-  const state: WizardState = { ...input, digit: undefined, ...(navigating ? { pending: undefined } : {}) };
+  const state: WizardState = { ...input, digit: undefined, messageWaits: undefined, ...(navigating ? { pending: undefined } : {}) };
   const typed = state.typed === true;
+  // Backspace takes the digit back.
+  if (input.digit !== undefined && (key.backspace === true || key.delete === true)) {
+    return { state: { ...state, modeSel: ownRow(state) } };
+  }
+  // What follows such a digit is text, also another digit.
+  const inText = typed || input.digit !== undefined;
   // Paste markers (Ink hands them over as `[200~`/`[201~`) and escape bytes are not the user talking.
   const spoken = sanitizeStrayPromptText(ch);
   const stray = (): WizardResult => spoken !== undefined
@@ -216,7 +230,7 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
   // `S` skips the CURRENT step (on the chooser it exits, on the last step it finishes); `L` opens the
   // login menu from anywhere. UPPERCASE ONLY, and each only ARMS: lowercase letters are text (a bare
   // `l` in "fi[l]es" used to open a browser), and a capital is the first letter of a sentence.
-  if (!typed && (ch === "S" || ch === "L")) {
+  if (!inText && (ch === "S" || ch === "L")) {
     return { state: { ...state, pending: ch === "S" ? "skip" : "login" } };
   }
 
@@ -236,13 +250,13 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
     }
     // `1` highlights the first row (its action — a login or a model switch — waits for Enter); `2`
     // only navigates, so it still enters the guided path at once.
-    if (ch === "1" && !typed) {
+    if (ch === "1" && !inText) {
       return { state: { ...state, modeSel: 0 } };
     }
-    if (ch === "2" && !typed) {
+    if (ch === "2" && !inText) {
       return { state: { ...state, modeSel: ownRow(state), mode: "guided", step: 0 } };
     }
-    if (!typed && /^[3-9]$/.test(ch) && Number(ch) <= OWN_ROWS + foundLogins.length) {
+    if (!inText && regExpTest(/^[3-9]$/u, ch) && Number(ch) <= OWN_ROWS + foundLogins.length) {
       return { state: { ...state, modeSel: Number(ch) - 1, digit: ch } };
     }
     const login = foundLogins[modeSel - OWN_ROWS];
@@ -337,6 +351,9 @@ export function wizardBarrierLine(state: WizardState): string | undefined {
   if (state.leftOut === true) {
     return "that text is not kept, because it may hold an API key · press an arrow key, then connect a model to enter a key";
   }
+  if (state.messageWaits === true) {
+    return "your text waits in the message box, so Enter does not start with this sign-in · row 1 goes on, Esc shows your text";
+  }
   if (state.refusedEnter === true) {
     return "you were typing, so Enter did nothing — your text is kept for your message · press an arrow key to use this screen";
   }
@@ -388,6 +405,8 @@ export interface OnboardingWizardProps extends WithTheme {
   /** Sign-ins of other tools found on this machine: rows below the two of the first screen. */
   readonly foundLogins?: readonly ReusableLoginVendor[];
   readonly onStartWithLogin?: (login: ReusableLoginVendor) => void;
+  /** Whether text waits in the message box. While it does, Enter never starts with a found sign-in: it may be the Enter of that text. */
+  readonly messageWaits?: () => boolean;
   readonly onSkip: () => void;
   /** Text typed at the chooser that this overlay does not own — handed to the composer draft. */
   readonly onStrayInput?: (text: string) => void;
@@ -444,7 +463,7 @@ export function onboardingModelStepWindow(
  * every screen; the model step reuses `ModelPickerRow` purely for display so no
  * second handler competes for keys.
  */
-export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onCommand, initialState, onStateChange, openedItself = false, foundLogins = [], onStartWithLogin }: OnboardingWizardProps) {
+export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onCommand, initialState, onStateChange, openedItself = false, foundLogins = [], onStartWithLogin, messageWaits }: OnboardingWizardProps) {
   const [state, setRenderedState] = useState<WizardState>(initialState !== undefined ? { ...initialState, modeSel: ownRow(initialState) } : { mode: "choose", modeSel: 0, step: 0, modelSel: 0, connectorSel: 0 });
   // The key handler reads the LIVE state from a ref. `useInput` re-subscribes in a passive effect, so a
   // key arriving before that effect flushes (fast typing, a loaded machine) ran against the previous
@@ -513,6 +532,10 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
       : wizardAction(ch, key, early && pastedText !== undefined ? { ...current, typed: true } : current, options.length, connectors.length, providerConfigured, loginRowsRef.current);
     // A found sign-in is used only by an Enter pressed after its row was on screen long enough to be read.
     if (result.effect?.kind === "startWithLogin" && Date.now() - (loginRowsShownAtRef.current.get(result.effect.login) ?? Number.POSITIVE_INFINITY) < CONSENT_SHORTCUT_ARM_MS) return;
+    if (result.effect?.kind === "startWithLogin" && messageWaits?.() === true) {
+      setState({ ...result.state, messageWaits: true });
+      return;
+    }
     // The first row became another one just now, so this Enter was meant for the row before it.
     if ((result.effect?.kind === "quickStart" || (currentMode === "choose" && result.effect?.kind === "login")) && Date.now() - firstRowRef.current.at < CONSENT_SHORTCUT_ARM_MS) return;
     const typedEnter = key.return && current.typed === true && current.pending === undefined;

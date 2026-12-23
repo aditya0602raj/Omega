@@ -675,6 +675,34 @@ describe("ChatApp (Ink integration)", () => {
     second.unmount();
   });
 
+  it("starts with no found sign-in while a message typed on the start screen waits in the message box", async () => {
+    const base = createMockTuiController({ schedule: () => {} });
+    const loginReuse = vi.fn(async () => ({ ok: true as const, vendor: "openai" }));
+    const controller = {
+      ...base,
+      start(h: TuiEventHandlers) {
+        h.onModelOptions([{ vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.6-terra", configured: false, via: "none" }]);
+        h.onStatus({ statusLabel: "ready", busy: false });
+      },
+      loginReuse,
+    };
+    const { lastFrame, stdin, unmount } = render(<ChatApp controller={controller} initialStatus={STATUS} onboarding columns={100} detectReusableLogins={() => ["codex"] as const} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("3. use your ChatGPT sign-in from Codex"));
+    await rowsReadable();
+    for (const key of [..."3 bugs to fix", "\r", "\u001b[A", "\u001b[B", "\u001b[B"]) {
+      stdin.write(key);
+      await settleInkInput();
+    }
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ 3. use your ChatGPT sign-in from Codex"));
+    await rowsReadable();
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("your text waits in the message box"));
+    stdin.write("\u001b");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("3 bugs to fix"));
+    expect(loginReuse).not.toHaveBeenCalled();
+    unmount();
+  });
+
   it("onboarding can choose the visible Copilot reuse method", async () => {
     const base = createMockTuiController({ schedule: () => {} });
     const loginReuse = vi.fn(async () => ({ ok: true as const, vendor: "openai" })); // a Codex login; a Claude Code login is never reused

@@ -761,17 +761,85 @@ describe("sign-ins of other tools on the start screen", () => {
     expect(wizardAction("", { leftArrow: true }, guide, 1, 0, false, logins).state).toMatchObject({ mode: "choose", modeSel: 0 });
   });
 
-  it("leave a message whole that begins with a row's digit, and start nothing with it", () => {
-    let state: Parameters<typeof wizardAction>[2] = { ...chooser };
-    let message = "";
-    for (const ch of "3 bugs to fix") {
-      const result = wizardAction(ch, {}, state, 1, 0, false, logins);
-      state = result.state;
-      if (result.effect?.kind === "stray") message += result.effect.text;
+  it("leave a message whole that begins with a row's digit, and start nothing with it, also after an arrow", () => {
+    for (const typed of ["3 bugs to fix", "4 y", "33", "34", "32", "3L", "3S"]) {
+      let state: Parameters<typeof wizardAction>[2] = { ...chooser };
+      let message = "";
+      for (const ch of typed) {
+        const result = wizardAction(ch, {}, state, 1, 0, false, logins);
+        state = result.state;
+        if (result.effect?.kind === "stray") message += result.effect.text;
+      }
+      expect(message).toBe(typed);
+      const enter = wizardAction("", { return: true }, state, 1, 0, false, logins);
+      expect(enter).toMatchObject({ state: { mode: "choose", modeSel: 0, refusedEnter: true } });
+      expect(enter.effect).toBeUndefined();
+      // The first arrow only gives the keys back; the Enter after it does what the first row says.
+      const arrow = wizardAction("", { upArrow: true }, enter.state, 1, 0, false, logins);
+      expect(wizardAction("", { return: true }, arrow.state, 1, 0, false, logins).effect).toEqual({ kind: "login" });
     }
-    expect(message).toBe("3 bugs to fix");
-    expect(wizardAction("", { return: true }, state, 1, 0, false, logins)).toMatchObject({ state: { refusedEnter: true } });
-    expect(wizardAction("", { return: true }, state, 1, 0, false, logins).effect).toBeUndefined();
+  });
+
+  it("lose the highlight when Backspace takes the digit back, and are not started by Escape", () => {
+    const digit = wizardAction("4", {}, { ...chooser }, 1, 0, false, logins);
+    expect(digit.state.modeSel).toBe(3);
+    for (const key of [{ backspace: true }, { delete: true }]) {
+      const back = wizardAction("", key, digit.state, 1, 0, false, logins).state;
+      expect(back.modeSel).toBe(0);
+      expect(wizardAction("", { return: true }, back, 1, 0, false, logins).effect).toEqual({ kind: "login" });
+    }
+    expect(wizardAction("", { escape: true }, digit.state, 1, 0, false, logins).effect).toEqual({ kind: "skip" });
+  });
+
+  it("start nothing with a digit in the middle of a paste, and none is highlighted after it", async () => {
+    const on = handlers();
+    const { stdin, lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={cold} {...on} foundLogins={logins} columns={100} />);
+    await readable();
+    stdin.write("3"); // typed first: it belongs to the text that is pasted behind it
+    await vi.waitFor(() => expect(text(lastFrame())).toContain("▸ 3."));
+    for (const chunk of ["\u001b[200~fix ", "4", " bugs", "\u001b[201~"]) {
+      stdin.write(chunk);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+    expect(on.onStrayInput.mock.calls.map(([part]) => part as string).join("")).toBe("3fix 4 bugs");
+    expect(text(lastFrame())).toContain("▸ 1. connect a model");
+    stdin.write("\r");
+    await readable();
+    expect(on.onStartWithLogin).not.toHaveBeenCalled();
+    expect(on.onLogin).not.toHaveBeenCalled();
+  });
+
+  it("stay the same row between its digit and Enter when another one is found", async () => {
+    const on = handlers();
+    const screen = (found: readonly ("codex" | "claude-code")[]) => <OnboardingWizard theme={defaultTuiTheme} options={cold} {...on} foundLogins={found} columns={100} />;
+    const { stdin, lastFrame, rerender } = render(screen(["claude-code"]));
+    await readable();
+    stdin.write("3");
+    await vi.waitFor(() => expect(text(lastFrame())).toContain("▸ 3. use your Claude sign-in"));
+    rerender(screen(["codex", "claude-code"]));
+    expect(text(lastFrame())).toMatch(/▸ 3\. use your Claude sign-in[^]*4\. use your ChatGPT sign-in/);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(on.onStartWithLogin).toHaveBeenCalledWith("claude-code"));
+  });
+
+  it("are not started while text waits in the message box, whatever arrows were pressed", async () => {
+    const on = handlers();
+    let message = "";
+    on.onStrayInput.mockImplementation((part: string) => { message += part; });
+    const { stdin, lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={cold} {...on} foundLogins={logins} messageWaits={() => message.trim().length > 0} columns={100} />);
+    await readable();
+    for (const key of [..."3 bugs", "\r", "\u001b[A", "\u001b[B", "\u001b[B"]) {
+      stdin.write(key);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+    await vi.waitFor(() => expect(text(lastFrame())).toContain("▸ 3. use your ChatGPT sign-in from Codex"));
+    await readable();
+    stdin.write("\r");
+    await vi.waitFor(() => expect(text(lastFrame())).toContain("your text waits in the message box"));
+    expect(on.onStartWithLogin).not.toHaveBeenCalled();
+    message = "";
+    stdin.write("\r");
+    await vi.waitFor(() => expect(on.onStartWithLogin).toHaveBeenCalledWith("codex"));
   });
 
   it("a text that may hold a key is left out, the screen says so, and an arrow leads back to the rows", () => {
