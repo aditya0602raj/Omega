@@ -2803,6 +2803,7 @@ export interface StudioModelRefusal {
     // (undocumented)
     (model: StudioServedModel): string | undefined;
     readonly inForce?: () => boolean;
+    readonly onLoaded?: (reasons: readonly string[]) => void;
 }
 
 // @public (undocumented)

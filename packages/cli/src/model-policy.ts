@@ -81,15 +81,18 @@ export function resolvedModelRefusal(
  * at each call, so a rule that changes applies while the server runs. An id that names its vendor (`openai:gpt-5`) is
  * judged as `omega run` judges it, and also by the model and vendor its provider says it requests. The words go to the
  * caller of the server, so they never say which settings file cannot be read or what is in it: that goes to the
- * server's own `log`, once until the settings change.
+ * server's own `log`, once until the settings change. `print` gets a line for each refused model of the project, when it
+ * starts and after each reload.
  */
 export function servedModelRefusal(
   env: PolicyEnv,
   log: (line: string) => void = (line) => {
     process.stderr.write(`omega: ${line}\n`);
   },
+  print?: (line: string) => void,
 ): ((served: Pick<ModelProvider, "id" | "requestModel" | "route">) => string | undefined) & {
   readonly inForce: () => boolean;
+  readonly onLoaded?: (reasons: readonly string[]) => void;
 } {
   let logged: string | undefined;
   const judge = (model: string, provider = /^\s*([^/:\s]+):/u.exec(model)?.[1]) => {
@@ -116,7 +119,23 @@ export function servedModelRefusal(
     if (vendor === undefined) return judge(sent, route?.providerId);
     return judge(id) ?? judge(sent, route?.providerId ?? vendor);
   };
-  return Object.assign(refusal, { inForce: () => modelPolicyInForce(env) });
+  const inForce = () => modelPolicyInForce(env);
+  if (print === undefined) return Object.assign(refusal, { inForce });
+  const onLoaded = (reasons: readonly string[]) =>
+    refusedModelLines(reasons).forEach((line) => print(line));
+  return Object.assign(refusal, { inForce, onLoaded });
+}
+
+const REFUSED_MODELS_SHOWN = 5;
+/** What a server says at its start about models it will refuse: the policy's words, and what follows from them. */
+function refusedModelLines(reasons: readonly string[]): readonly string[] {
+  const more = reasons.length - REFUSED_MODELS_SHOWN;
+  return [
+    ...reasons
+      .slice(0, REFUSED_MODELS_SHOWN)
+      .map((why) => `${why} Runs that use it fail and send nothing.`),
+    ...(more > 0 ? [`${more} more model${more === 1 ? " is" : "s are"} refused as well.`] : []),
+  ];
 }
 
 /** Whether a managed model policy is in force. Then a run that would leave its model unnamed has to name one. */
