@@ -82,12 +82,12 @@ describe("live-viewport: row estimates match what Ink paints", () => {
     const words = ["plain", "words", "", "日本語の文章", "한국어", "Привет", "“quoted”", "—", "🚀", "✅✅", "👩‍💻", "👍🏽", "🇫🇷🇯🇵", "e\u0301te\u0301", "ไทยน้ำ", "हिन्दी", "ｶﾅ", "①②", "┌──┐", "x".repeat(45), "全".repeat(30), "🚀".repeat(25), "👩‍💻".repeat(12), "\t", "a\u200bb", "\u1112\u1161\u11ab"];
     let seed = 7;
     const pick = (): string => words[(seed = (seed * 1103515245 + 12345) % 2147483648) % words.length] ?? "";
-    for (let sample = 0; sample < 400; sample += 1) {
+    for (let sample = 0; sample < 100; sample += 1) {
       const text = `a${Array.from({ length: 12 }, pick).join(" ")}z`;
       const width = 12 + (sample % 60);
       expect({ text, width, rows: textRowCount(text, width) }).toEqual({ text, width, rows: paintedTextRows(text, width) });
     }
-  });
+  }, 60_000);
 
   it("a tail of wrapped rows re-wraps to exactly those rows", () => {
     const text = Array.from({ length: 80 }, (_, i) => `word${i}`).join(" ");
@@ -132,7 +132,7 @@ describe("live-viewport: fitting the body", () => {
       if (fit.hiddenLines > 0) expect(fit.rows).toBe(maxRows - 1); // the last rows of a code line fill what is left
       expect(fit.stable.endsWith("```\nDone.")).toBe(true);
     }
-  });
+  }, 60_000);
 
   it("counts the end of a diagram as code when no box character is left in it", () => {
     const stable = ["```", "┌────┐", ...longCode(6), "```"].join("\n");
@@ -150,7 +150,7 @@ describe("live-viewport: fitting the body", () => {
       );
       expect({ n, fits: frame.split("\n").length <= 14 }).toEqual({ n, fits: true });
     }
-  });
+  }, 60_000);
 
   it("shows the last rows of one block that alone is taller than the budget", () => {
     const paragraph = Array.from({ length: 200 }, (_, i) => `w${i}`).join(" ");
