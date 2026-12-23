@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { ToolResult } from "@omega/core";
@@ -56,7 +56,11 @@ const shell = (command: string): ToolResult => ({
 async function judge(
   goal: string,
   toolResults: ToolResult[],
-  extra: { baselines?: Map<string, string | null>; mode?: "fast" | "deep"; changesBefore?: ChangesBeforeTurn } = {},
+  extra: {
+    baselines?: Map<string, string | null>;
+    mode?: "fast" | "deep";
+    changesBefore?: ChangesBeforeTurn;
+  } = {},
 ): Promise<VerifyTreeReceipt> {
   return createVerifyTreeController({ initialMode: extra.mode ?? "fast" }).evaluateTurn({
     workspaceRoot: workspace,
@@ -331,6 +335,34 @@ describe("files the user changed before the turn", () => {
       expect(listed(below)).toEqual(["été.js", "README.md"]);
     } finally {
       workspace = top;
+    }
+  });
+
+  it("are named from the workspace, also when it is a folder below the top or a link to one", async () => {
+    const top = workspace;
+    put("packages/api/src/cart.js", "export const a = 1;\n");
+    git("add", "-A");
+    git("commit", "--quiet", "-m", "api");
+    const links = mkdtempSync(path.join(tmpdir(), "omega-test-link-"));
+    symlinkSync(path.join(top, "packages/api"), path.join(links, "api"));
+    try {
+      for (const folder of [path.join(top, "packages/api"), path.join(links, "api")]) {
+        workspace = top;
+        put("src/cart.js", "// changed by the user\n");
+        workspace = folder;
+        const changesBefore = await nextTurn();
+        writeFileSync(path.join(top, "src/cart.js"), "// changed\n// by the turn\n");
+        put("src/cart.js", "export const a = 2;\nexport const b = 3;\nexport const c = 4;\n");
+        const receipt = await judge(FIX, [README()], { changesBefore });
+        expect(receipt.diff?.files.filter((file) => file.path !== "README.md")).toEqual([
+          { path: "../../src/cart.js", added: 2, removed: 1, deleted: false },
+          { path: "src/cart.js", added: 3, removed: 1, deleted: false },
+        ]);
+        expect(codes(receipt)).not.toContain("missing-changed-file");
+      }
+    } finally {
+      workspace = top;
+      rmSync(links, { recursive: true, force: true });
     }
   });
 

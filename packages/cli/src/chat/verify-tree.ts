@@ -703,7 +703,7 @@ export async function collectWorkspaceDiffStats(
     const named = new Set(hintFiles.map(baselineKey));
     for (const file of await gitChangedFiles(workspaceRoot)) {
       if (!named.has(file.path) && changesBefore?.stillAsBefore(file.absolute) === true) continue;
-      const deleted = !existsSync(path.resolve(workspaceRoot, file.path));
+      const deleted = !existsSync(file.absolute);
       byPath.set(file.path, { path: file.path, added: file.added, removed: file.removed, deleted });
     }
     const countFileLines = (absPath: string): number => {
@@ -887,7 +887,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
   // Check 1: Changed files exist on disk (for non-deleted paths).
   const missingFiles: string[] = [];
   for (const entry of diff.files) {
-    if (entry.deleted === true) continue;
+    if (entry.deleted === true || entry.path.startsWith("../")) continue; // Git found the ones outside
     const abs = path.resolve(input.workspaceRoot, entry.path);
     if (!isConfinedWithin(input.workspaceRoot, abs) || !existsSync(abs)) {
       missingFiles.push(entry.path);
