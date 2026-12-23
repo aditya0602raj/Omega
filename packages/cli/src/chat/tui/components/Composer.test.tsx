@@ -6,6 +6,7 @@ import { MENTION_LIST_TYPE_AHEAD_MS, Composer, applyComposerKey, composerLineRun
 import type { SlashMenuEntry } from "./SlashMenu.js";
 import { defaultTuiTheme, plainTuiTheme, type TuiTheme } from "../theme.js";
 import type { ChatCompletionListPathEntries, ChatCompletionPathEntry } from "../../input-completion.js";
+import { MENTION_LIST_PAGE } from "../../mention-folder.js";
 
 /** Build a fully-populated ComposerKey with everything off, then override the pressed flags. */
 function k(partial: Partial<ComposerKey> = {}): ComposerKey {
@@ -934,6 +935,62 @@ describe("Composer @-mention completion (rendered — I4)", () => {
       expect(f).toContain("@agent.ts");
       expect(f).not.toContain("@app.ts");
     });
+  });
+
+  it("finds a file by its name in a folder with more files than one answer holds", async () => {
+    const names = Array.from({ length: 3_000 }, (_, i) => `file-${String(i).padStart(4, "0")}.txt`);
+    const asked: (string | undefined)[] = [];
+    const long: ChatCompletionListPathEntries = async (_dir, prefix) => {
+      asked.push(prefix);
+      return names.filter((name) => name.startsWith(prefix ?? "")).slice(0, MENTION_LIST_PAGE).map((name) => ({ name, kind: "file" as const }));
+    };
+    const { stdin, lastFrame } = render(<MentionHarness listPathEntries={long} />);
+    stdin.write("@");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("@file-0000.txt"));
+    expect(asked).toEqual([undefined]);
+    for (const key of "file-9") stdin.write(key);
+    await flush();
+    expect(lastFrame() ?? "").not.toContain(".txt"); // no name starts with that
+    for (const key of ["\u007f", ..."2777"]) stdin.write(key);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("@file-2777.txt"));
+    expect(lastFrame() ?? "").not.toContain("@file-0000.txt");
+    stdin.write("\t");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("@file-2777.txt "));
+  });
+
+  it("Enter typed before a slow answer for the name chooses nothing from it", async () => {
+    const page = Array.from({ length: MENTION_LIST_PAGE }, (_, i) => ({ name: `a${i}.txt`, kind: "file" as const }));
+    const slow: ChatCompletionListPathEntries = async (_dir, prefix) => {
+      if (prefix === undefined) return page;
+      await new Promise((resolve) => setTimeout(resolve, MENTION_LIST_TYPE_AHEAD_MS + 20));
+      return [{ name: "zebra.txt", kind: "file" }];
+    };
+    const drafts: string[] = [];
+    function SlowHarness() {
+      const [value, setValue] = useState("");
+      return <Composer theme={defaultTuiTheme} value={value} onChange={(next) => { drafts.push(next); setValue(next); }} onSubmit={() => {}} listPathEntries={slow} placeholder="type here" />;
+    }
+    const { stdin, lastFrame } = render(<SlowHarness />);
+    stdin.write("@");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("@a0.txt"));
+    stdin.write("z");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("@zebra.txt"), { timeout: 3_000 });
+    stdin.write("\t");
+    await flush();
+    expect(drafts.at(-1)).toBe("@z");
+    await new Promise((resolve) => setTimeout(resolve, MENTION_LIST_TYPE_AHEAD_MS + 20));
+    stdin.write("\t");
+    await vi.waitFor(() => expect(drafts.at(-1)).toBe("@zebra.txt "));
+  });
+
+  it("asks a folder that fits in one answer only once", async () => {
+    let asked = 0;
+    const counted: ChatCompletionListPathEntries = (dir) => { asked += 1; return list(dir); };
+    const { stdin, lastFrame } = render(<MentionHarness listPathEntries={counted} />);
+    for (const key of "@ag") stdin.write(key);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("@agent.ts"));
+    await flush();
+    expect(asked).toBe(1);
   });
 
   it("Tab inserts the highlighted candidate (file → trailing space, menu closes)", async () => {

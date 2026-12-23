@@ -8313,9 +8313,9 @@ async function searchProtectionOf(root: string, searchRoot: string, forbiddenPat
   if (names.length > 0) {
     // What is directly in the folder searched is named, so the result can say it was left out.
     const forbidden = createForbiddenNameTest(names);
-    for (const name of await readdir(searchRoot).catch((): string[] => [])) {
+    for (const name of (await readdir(searchRoot).catch((): string[] => [])).filter(forbidden)) {
       const fromRoot = path.relative(root, path.join(searchRoot, name)).split(path.sep).join("/");
-      if (forbidden(name) && !excluded.has(name)) excluded.set(name, { name: fromRoot, fromSearch: name, fromRoot });
+      if (!excluded.has(name)) excluded.set(name, { name: fromRoot, fromSearch: name, fromRoot });
     }
   }
   return { excluded: [...excluded.values()], ...(names.length > 0 ? { excludedNames: names } : {}), protectedPathOf: (found) => matches(path.resolve(root, found)) };

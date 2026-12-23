@@ -244,10 +244,9 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   writeOut(input.io, [
     "",
     "  Turn failed.",
-    ...(full
-      ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`]
-      : [input.answerCut === true ? `  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}` : `  Use ${recovery.commands.previewRetry} to preview the last request.`]
-    ).flatMap((line) => wrapReceiptLine(line, columns))
+    ...(full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`]
+      : [input.answerCut === true ? `  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}` : `  Use ${recovery.commands.previewRetry} to preview the last request.`])
+      .flatMap((line) => wrapReceiptLine(line, columns))
       .map((line) => style.bold(line)),
     ...secondary,
     ""

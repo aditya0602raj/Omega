@@ -1168,6 +1168,8 @@ export const Composer = memo(function Composer({
   // The entries of ONE directory. They answer for that directory only: the draft may already name another.
   // A directory that cannot be read, or not in time, has none. Another `dir`, or `undefined`: not read yet.
   const [pathListing, setPathListing, livePathListing] = useLiveState<{ readonly dir: string; readonly entries: readonly ChatCompletionPathEntry[] } | undefined>(undefined);
+  // The names of a long folder that start with the typed text, asked for on their own ({@link askForNamed}).
+  const [namedListing, setNamedListing, liveNamedListing] = useLiveState<typeof pathListing>(undefined);
   const mentionListTypeAheadUntil = useRef(0);
   const [inputCostPreview, setInputCostPreview] = useState<ChatInputCostPreview | undefined>(undefined);
   // A one-line footer message about the LAST key (e.g. an empty ⌃V); cleared by the next key.
@@ -1362,15 +1364,16 @@ export const Composer = memo(function Composer({
       ? activeMentionToken(text.slice(0, cursor))
       : undefined;
   const mention = mentionAt(value, curCursor);
-  const mentionDir = mention !== undefined && mention.completable
-    ? splitMentionPath(mention.path).dir
-    : undefined;
+  const mentionPath = mention !== undefined && mention.completable ? splitMentionPath(mention.path) : undefined;
+  const mentionDir = mentionPath?.dir;
+  const mentionBase = mentionPath?.base ?? "";
 
-  // Fetch the directory listing ONCE per directory (keyed on `mentionDir`); typing within the same dir keeps
-  // the key stable, so we filter the cached entries in-memory rather than re-listing on every keystroke.
+  // Fetch the directory listing ONCE per directory; typing within it filters the cached entries in-memory. A folder with
+  // more entries than one answer holds (`mentionFolderIsLong`) is also asked for the names that start with the typed text.
   useEffect(() => {
     if (listPathEntries === undefined || mentionDir === undefined) {
       setPathListing(undefined);
+      setNamedListing(undefined);
       return;
     }
     let cancelled = false;
@@ -1387,6 +1390,9 @@ export const Composer = memo(function Composer({
     void listPathEntries(mentionDir).then(listed, () => { listed([]); });
     return () => { cancelled = true; clearTimeout(giveUp); };
   }, [listPathEntries, mentionDir]);
+  const mentionFolderIsLong = pathListing?.dir === mentionDir && (pathListing?.entries.length ?? 0) >= MENTION_LIST_PAGE;
+  useEffect(() => (mentionFolderIsLong && mentionBase !== "" ? askForNamed(listPathEntries, mentionDir, mentionBase, setNamedListing, mentionListTypeAheadUntil) : undefined),
+    [listPathEntries, mentionDir, mentionBase, mentionFolderIsLong]);
 
   useEffect(() => {
     if (previewInputCost === undefined || value.trim().length === 0 || (!value.includes("@") && !/^\/load(?:\s|$)/u.test(value.trim()))) {
@@ -1511,10 +1517,10 @@ export const Composer = memo(function Composer({
 
   // Mention dropdown: file paths from the cached directory listing plus active learned skills.
   // The key handler asks again for the live draft: Enter can come before the list for it is drawn.
-  const mentionMatchesFor = (active: typeof mention, dismissed: boolean, text: string, cursor: number, listing: typeof pathListing): readonly string[] => {
+  const mentionMatchesFor = (active: typeof mention, dismissed: boolean, text: string, cursor: number, listing: typeof pathListing, named: typeof namedListing): readonly string[] => {
     if (active === undefined || dismissed) { return []; }
     const listed = listing !== undefined && active.completable && splitMentionPath(active.path).dir === listing.dir
-      ? listing.entries
+      ? (named?.dir === listing.dir ? mergePathEntries(listing.entries, named.entries) : listing.entries)
       : [];
     return [...new Set([
       ...completeMentionPathEntries(active, listed)[0],
@@ -1524,7 +1530,7 @@ export const Composer = memo(function Composer({
   /** Is the folder of this `@path` still to be read? */
   const mentionUnreadIn = (active: typeof mention): boolean =>
     listPathEntries !== undefined && active?.completable === true && splitMentionPath(active.path).dir !== livePathListing()?.dir;
-  const mentionMatches = mentionMatchesFor(mention, mentionDismissed, value, curCursor, pathListing);
+  const mentionMatches = mentionMatchesFor(mention, mentionDismissed, value, curCursor, pathListing, namedListing);
   const mentionIndex = Math.min(mentionSel, Math.max(0, mentionMatches.length - 1));
 
   // A single discriminated menu mode keeps the one `useInput` owner from double-handling keys. Precedence:
@@ -1607,7 +1613,7 @@ export const Composer = memo(function Composer({
     if (mentionUnreadIn(mention)) { return; }
     const enter = takeEarlyEnter();
     if (enter === undefined || mention === undefined) { return; }
-    const matches = mentionMatchesFor(mention, false, value, cursor, livePathListing());
+    const matches = mentionMatchesFor(mention, false, value, cursor, livePathListing(), liveNamedListing());
     if (mentionEnterWaits(mention.token, matches, earlyWalk.current)) {
       setFooterNotice(`${mention.token}: enter picks from the list, esc then enter sends it as typed`);
       return;
@@ -1700,7 +1706,7 @@ export const Composer = memo(function Composer({
       slashArgOpen
     } = liveSlashMenus();
     const mention = mentionAt(value, curCursor);
-    const mentionMatches = mentionMatchesFor(mention, liveMentionDismissed(), value, curCursor, livePathListing());
+    const mentionMatches = mentionMatchesFor(mention, liveMentionDismissed(), value, curCursor, livePathListing(), liveNamedListing());
     const mentionUnread = !liveMentionDismissed() && mentionUnreadIn(mention);
     const mentionOpen = !asTyped && !slashOpen && !slashArgOpen && (mentionUnread || (mentionMatches.length > 0
       && !((menuKey.return === true || key.tab === true) && Date.now() < mentionListTypeAheadUntil.current)));
@@ -2690,3 +2696,35 @@ export const Composer = memo(function Composer({
     </Box>
   );
 });
+
+/**
+ * Asks a long folder for the names that start with `base`. What is on screen stays until the answer is in; after a slow
+ * answer Enter and Tab wait a moment, as after a slow first list.
+ */
+function askForNamed(
+  list: ChatCompletionListPathEntries | undefined,
+  dir: string | undefined,
+  base: string,
+  show: (found: { readonly dir: string; readonly entries: readonly ChatCompletionPathEntry[] }) => void,
+  typeAheadUntil: { current: number }
+): (() => void) | undefined {
+  if (list === undefined || dir === undefined) return undefined;
+  let cancelled = false;
+  const askedAt = Date.now();
+  void list(dir, base).then((entries) => {
+    if (cancelled) return;
+    const now = Date.now();
+    if (now - askedAt >= MENTION_LIST_TYPE_AHEAD_MS) typeAheadUntil.current = now + MENTION_LIST_TYPE_AHEAD_MS;
+    show({ dir, entries });
+  }, () => undefined);
+  return () => { cancelled = true; };
+}
+
+function mergePathEntries(
+  first: readonly ChatCompletionPathEntry[],
+  found: readonly ChatCompletionPathEntry[]
+): readonly ChatCompletionPathEntry[] {
+  const known = new Set(first.map((entry) => entry.name));
+  return [...first, ...found.filter((entry) => !known.has(entry.name))];
+}
+import { MENTION_LIST_PAGE } from "../../mention-folder.js";
