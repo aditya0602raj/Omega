@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13912
+    "fields": 13914
   },
   "types": [
     {
@@ -9111,6 +9111,16 @@
         },
         {
           "name": "maxRoles",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "getWorkBlockReason",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "onNodeDiagnostic",
           "from": "DelegateSocietyOptions",
           "in": "packages/core/src/delegate-society-tool.ts"
         }

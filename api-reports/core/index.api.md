@@ -28733,6 +28733,12 @@ export interface DelegateSocietyOptions {
 }
 
 // @public
+export interface DelegateSocietyOptions {
+    readonly getWorkBlockReason?: RunSocietyTreeOptions["getWorkBlockReason"];
+    readonly onNodeDiagnostic?: RunSocietyTreeOptions["onNodeDiagnostic"];
+}
+
+// @public
 export type DelegateSocietySpecialistRole = typeof DELEGATE_SOCIETY_SPECIALIST_ROLES[number];
 
 // @public

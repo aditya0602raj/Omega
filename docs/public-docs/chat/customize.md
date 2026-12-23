@@ -339,7 +339,7 @@ The keys of `~/.omega/config.json` and `.omega/chat.config.json`. Either file ma
 | `learning` | boolean | `true` | `false` turns off capturing lessons, as `--no-learning`; a project cannot turn it back on |
 | `memoryBlocks` | boolean | `true` | `false` sends no project memory block to the model, as `--no-memory-blocks` |
 | `preactionDeny` | boolean | `false` | Refuse every tool call not marked read-only, by a claim that counts, before it runs, as `--preaction-deny`; a project cannot turn it off |
-| `tokenBudget`, `costBudgetUsd` | number | none | Budgets that warn and, past them, start no further member of a society route or task-tree team, without stopping the lead's turn (`delegate_to_society`, `plan_task_tree` and `wide_research` are counted but not stopped); a project cannot raise yours |
+| `tokenBudget`, `costBudgetUsd` | number | none | Budgets that warn and, past them, start no further member of a society route, task-tree team or `delegate_to_society` call, without stopping the lead's turn (`plan_task_tree` and `wide_research` are counted but not stopped); a project cannot raise yours |
 | `terminalPreferences.theme` | `auto`, `plain`, `color` | `auto` | Line-mode colour |
 | `terminalPreferences.statusline` | boolean | `true` | The status line after each reply |
 | `terminalPreferences.keymap`, `terminalPreferences.vimMode` | `default` or `vim`; boolean | `default`; `false` | `vim` or `true` starts the full-screen composer with vim keys while no `/vim` choice is saved in `tui-preferences.json`; a saved choice wins, and `vimMode` wins over `keymap`. `/status`, `/vim` and `/keymap` show it. Line mode has no vim editing |

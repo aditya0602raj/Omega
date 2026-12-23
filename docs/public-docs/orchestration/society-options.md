@@ -2427,6 +2427,8 @@ export function lanes(result: DelegationResult): string[] {
 | `admissionMaxChildren` | `number` | No | `DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN` | The most children one admitted fan-out accepts: any whole number of at least 2, or Infinity (default `DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN`, 8). |
 | `maxAgents` | `number` | No | `12` | The largest `maxAgents` a call may ask for: any whole number of at least 2, or Infinity (default `DELEGATE_SOCIETY_MAX_AGENTS`, 12). Set, it is also how many members a team may seat and how many child teams it may run (never fewer than 5), so a call's `maxAgents` seats that many members, with no limit for Infinity; how many work at once and the run's budgets bound it. Unset, a team seats at most 5 members (or as many as it has roles) and runs at most 5 child teams, as before. |
 | `maxRoles` | `number` | No | `8` | The most roles a society may be given, through `defaultRoles` or a call's `roles`: any whole number of at least 1, or Infinity (default `DELEGATE_SOCIETY_MAX_ROLES`, 8). |
+| `getWorkBlockReason` | `RunSocietyTreeOptions["getWorkBlockReason"]` | No | — | Asked before each piece of work: a reason, such as a spent budget, starts no further member, call or team (`RunSocietyTreeOptions.getWorkBlockReason`). Work that is running already is not cut off, and what the members made is in the result. A society that a member's own delegation starts asks it too. |
+| `onNodeDiagnostic` | `RunSocietyTreeOptions["onNodeDiagnostic"]` | No | — | Each society's own result as it settles (`RunSocietyTreeOptions.onNodeDiagnostic`), with the state of every lane. |
 
 <!-- /fields -->
 

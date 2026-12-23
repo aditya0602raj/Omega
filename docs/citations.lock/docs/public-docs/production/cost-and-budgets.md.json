@@ -13,7 +13,7 @@
       "packages/cli/src/chat/gateway-billed-cost.ts:117-197": [{ "text": "sessionSpendUsd: latestGatewayBilling.sessionSpendUsd + (addedCost ?? 0),", "sha": "4525019ec562" }],
       "packages/cli/src/chat/gateway-billed-cost.ts:203-217": [{ "text": "const usd = Number(text);", "sha": "dcb1c29f5a4c" }],
       "packages/cli/src/chat/gateway-billed-cost.ts:61-89": [{ "text": "/** Future AGI AI Gateway per-turn exact cost header (US dollars, e.g. `0.001250`). */", "sha": "77d445de3746" }],
-      "packages/cli/src/chat/help-text.ts:72-73": [{ "text": "...helpOption(\"--token-budget <n>\", \"Warn past this many tokens, every model call counted; stop new team-route/task-tree members, not the lead.\"),", "sha": "bd9dd9064f6b" }],
+      "packages/cli/src/chat/help-text.ts:72-73": [{ "text": "...helpOption(\"--token-budget <n>\", \"Warn past this many tokens, every model call counted; stop new team members, not the lead.\"),", "sha": "764e8ac10221" }],
       "packages/cli/src/chat/omega-runtime.ts:775": [{ "text": "() => activeRunIdentity.run(", "sha": "83bad9199de0" }],
       "packages/cli/src/chat/reasoning-effort-provider.ts:88-99": [{ "text": "get toolResultMedia() { return inner.toolResultMedia; },", "sha": "fe79ac04ec22" }],
       "packages/cli/src/chat/tui/live-controller.ts:10507-10517": [{ "text": "const plannedElasticMembers = strictTaskToolCap ? Math.min(fanOutPlan.members, memberLimit) : memberLimit;", "sha": "b9535213ad44" }],
