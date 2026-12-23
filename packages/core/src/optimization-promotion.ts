@@ -89,7 +89,7 @@ export interface OptimizerPromotionResult {
    * candidate beat baseline under constraints AND passed the release readiness gate.
    */
   readonly promotedRelease?: AgentReleaseRecord;
-  /** Decision id minted by `promotionGate`, when promoted through a promotion kernel gate. */
+  /** Decision id minted by the supplied `promotionGate`; absent when the legacy no-gate path is used. */
   readonly promotionDecisionId?: string;
   /** Why a candidate was not promoted (no proven winner, or the gate refused). */
   readonly reason?: string;
