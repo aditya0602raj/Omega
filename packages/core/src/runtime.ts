@@ -9138,8 +9138,8 @@ export class OmegaRuntime {
             isOrUndetermined(toolMetadataField(tool, OMEGA_TOOL_EXECUTION_ORDER_METADATA_KEY),
               OMEGA_TOOL_EXECUTION_ORDER_SERIAL) ||
             toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) !== undefined ||
-            this.approvalRequired?.(tool, call) !== undefined ||
-            (this.screenUntrustedToolResults && runInjectionEscalationOrdersSerially(tool)) // a read-only call a flagged result would escalate by its declared risk, flags or URL-fetcher identity is serial, tainted or not, so it is checked after every earlier call of its turn
+            (this.screenUntrustedToolResults && runInjectionEscalationOrdersSerially(tool)) || // a read-only call a flagged result would escalate by its declared risk, flags or URL-fetcher identity is serial, tainted or not, so it is checked after every earlier call of its turn
+            approvalRequiredOnce(this.approvalRequired, tool, call) !== undefined // last, so it is read only for a call that would otherwise fan out; the call's approval check reuses this answer
           );
         };
 
@@ -10915,7 +10915,7 @@ export class OmegaRuntime {
     /** A policy reason already read for this call (a resume), used instead of reading the policy again. */
     policy?: { readonly reason: ReturnType<OmegaRuntime["toolApprovalPolicy"]> }
   ): Promise<ToolApprovalDecision> {
-    const policyReason = policy === undefined ? this.toolApprovalPolicy(tool, call) : policy.reason;
+    const read = policy ?? takeScheduledApprovalPolicy(this.approvalRequired, tool, call, () => toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools)); const policyReason = read === undefined ? this.toolApprovalPolicy(tool, call) : read.reason; // the scheduler's reading of approvalRequired for this call, if it took one (approvalRequiredOnce)
     // after a flagged result, the escalation asks even where the policy would not ("never" included). With a
     // policy reason it is added to that reason, so the approver sees both.
     const escalation = this.runInjectionEscalation(context, tool);
@@ -14278,4 +14278,78 @@ function runtimeToolRetryUnderLimits(
     return retryOn === undefined ? true : (retryOn as (error: unknown, call: ToolCall) => boolean).call(this, error, call);
   };
   return copy as unknown as ToolRetryOptions;
+}
+
+/** The scheduler's reading of a host `approvalRequired` callback for one call, and what it was read for. */
+type ScheduledApprovalAnswer = {
+  readonly approvalRequired: NonNullable<OmegaRuntimeOptions["approvalRequired"]>;
+  readonly tool: ToolDefinition | undefined;
+  readonly arguments: string;
+  readonly answer: string | undefined;
+};
+
+/**
+ * The scheduler's readings of `approvalRequired` ({@link approvalRequiredOnce}), keyed by the arguments object of the
+ * call it placed, then by the call's id and name. The runtime copies a call before its approval check (`beforeTool`
+ * middleware) but keeps that object unless a hook edits the arguments, so the check finds the reading. Edited
+ * arguments are a new object, so the check reads the policy itself for them. The check takes the reading out.
+ */
+const scheduledApprovalAnswers = new WeakMap<object, Map<string, ScheduledApprovalAnswer>>();
+
+/** The scheduler's reading for `call`, when it took one for this tool, callback and these arguments. */
+function scheduledApprovalAnswer(
+  approvalRequired: NonNullable<OmegaRuntimeOptions["approvalRequired"]>,
+  tool: ToolDefinition | undefined,
+  call: ToolCall
+): ScheduledApprovalAnswer | undefined {
+  const args: unknown = call.arguments;
+  if (typeof args !== "object" || args === null) return undefined;
+  const kept = scheduledApprovalAnswers.get(args)?.get(`${call.id}\u0000${call.name}`);
+  return kept !== undefined && kept.approvalRequired === approvalRequired && kept.tool === tool && kept.arguments === canonicalJson(args)
+    ? kept
+    : undefined;
+}
+
+/**
+ * Reads `approvalRequired` for a call the scheduler is placing (above `toolConcurrency` 1), once while it places it,
+ * and keeps the answer for that call's approval check ({@link takeScheduledApprovalPolicy}). A reason is used by the
+ * check as given: a call the scheduler ran alone because the callback gave a reason is asked about with that reason,
+ * so a callback that keeps state (one that asks only the first time it sees a tool or a call) cannot give the
+ * scheduler a reason and the check nothing. A "no reason" answer is read again by the check, as at 1, so a posture the
+ * host switched after the call was placed (plan mode, a REDUCED directory) still asks, while its siblings may run.
+ */
+function approvalRequiredOnce(
+  approvalRequired: OmegaRuntimeOptions["approvalRequired"],
+  tool: ToolDefinition | undefined,
+  call: ToolCall
+): string | undefined {
+  if (approvalRequired === undefined) return undefined;
+  const kept = scheduledApprovalAnswer(approvalRequired, tool, call);
+  if (kept !== undefined) return kept.answer;
+  const answer = approvalRequired(tool, call);
+  const args: unknown = call.arguments;
+  if (typeof args === "object" && args !== null) {
+    const byCall = scheduledApprovalAnswers.get(args) ?? new Map<string, ScheduledApprovalAnswer>();
+    byCall.set(`${call.id}\u0000${call.name}`, { approvalRequired, tool, arguments: canonicalJson(args), answer });
+    scheduledApprovalAnswers.set(args, byCall);
+  }
+  return answer;
+}
+
+/**
+ * The approval policy of a call the scheduler already read `approvalRequired` for ({@link approvalRequiredOnce}),
+ * taken out so it is used once: the tool's own reason, else the scheduler's reason. Undefined when it took no reading
+ * for this call, tool, callback and arguments, or the reading gave no reason: the check then reads the policy itself.
+ */
+function takeScheduledApprovalPolicy(
+  approvalRequired: OmegaRuntimeOptions["approvalRequired"],
+  tool: ToolDefinition | undefined,
+  call: ToolCall,
+  toolReason: () => string | undefined
+): { readonly reason: string | undefined } | undefined {
+  if (approvalRequired === undefined) return undefined;
+  const kept = scheduledApprovalAnswer(approvalRequired, tool, call);
+  if (kept === undefined) return undefined;
+  scheduledApprovalAnswers.get(call.arguments)?.delete(`${call.id}\u0000${call.name}`);
+  return kept.answer === undefined ? undefined : { reason: toolReason() ?? kept.answer }; // "no reason" is read again, so a posture switched since placing (plan mode, REDUCED) asks, as at 1
 }
