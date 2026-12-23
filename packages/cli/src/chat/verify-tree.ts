@@ -83,7 +83,7 @@ const SECURITY_REFUSAL_PATTERNS: readonly RegExp[] = [
 const VERIFICATION_COMMAND_RE =
   /\b(?:vitest|jest|pytest|unittest|cargo\s+(?:test|check|clippy)|go\s+test|go\s+vet|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|run\s+(?:test|lint|typecheck|check|build)|exec\s+(?:vitest|tsc|eslint))|yarn\s+(?:test|lint|typecheck|build)|tsc\b|eslint\b|ruff\b|mypy\b|flake8\b|make\s+(?:test|check)|ctest\b|rspec\b|phpunit\b|dotnet\s+test|mvn\s+test|gradle\s+test)\b/iu;
 
-const MUTATING_TOOL_NAMES = new Set([
+export const MUTATING_TOOL_NAMES: ReadonlySet<string> = new Set([
   "file_write",
   "edit_file",
   "file_delete",
@@ -355,7 +355,7 @@ function isDependencyManifest(filePath: string): boolean {
   return DEPENDENCY_MANIFEST_BASENAMES.has(path.basename(filePath).toLowerCase());
 }
 
-const SHELL_WRITING_TOOL_NAMES: ReadonlySet<string> = new Set([
+export const SHELL_WRITING_TOOL_NAMES: ReadonlySet<string> = new Set([
   "shell", "terminal_exec", "bash", "run_command", "exec"
 ]);
 

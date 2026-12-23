@@ -433,6 +433,7 @@ import { terminalClipboardCopyText } from "../clipboard-delivery.js";
 import { formatTuiStartupException } from "./turn-error-copy.js";
 import { chatSkepticJudgedRun, foregroundTurnReview, formatVerificationCaveat, reconcileTurnVerdict } from "../interactive-verification.js";
 import { chatCompletionFileCheck } from "../completion-contract-surface.js";
+import { changedNothing, writtenFilesFromToolResults } from "../written-files.js";
 import { readWorkspaceBaseRevision, readWorkspaceDiff, workspaceDiffReviewable } from "./workspace-diff.js";
 import {
   exactAnswerWithheldError, formatTuiTurnFailure,
@@ -10493,7 +10494,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const turnBackgroundMerge = pendingBackgroundMerge;
       pendingBackgroundMerge = undefined;
       const showEvidence = (answer: string, results: ToolResult[]) => {
-        const text = answerEvidence(persistedTurnText, answer, results, extractChangedFilesFromToolResults(results, options.workspaceRoot));
+        const text = answerEvidence(persistedTurnText, answer, results, extractChangedFilesFromToolResults(results.filter((result) => !changedNothing(result)), options.workspaceRoot));
         if (text) h.onMessage({ id: `evidence-${epoch}`, role: "system", text });
       };
       let turnCompleted = false;
@@ -13419,7 +13420,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const completionFileReceipt = chatCompletionFileCheck(
                 out,
                 options.workspaceRoot,
-                extractChangedFilesFromToolResults(out.toolResults, options.workspaceRoot),
+                writtenFilesFromToolResults(out.toolResults, options.workspaceRoot, turnStartedAtMs),
               );
               if (completionFileReceipt?.notice !== undefined) {
                 for (const line of completionFileReceipt.notice.split("\n")) {
