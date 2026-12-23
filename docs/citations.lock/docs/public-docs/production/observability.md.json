@@ -73,7 +73,7 @@
       "packages/core/src/otel-genai-spans.ts:436": [{ "text": "name: `chat ${stringAttr(request.data.requestModel) ?? stringAttr(request.data.model) ?? \"model\"}`,", "sha": "126abed94f06" }],
       "packages/core/src/otel-genai-spans.ts:46": [{ "text": "const keep = eventDataFilter(options.eventDataAllowlist ?? \"all\");", "sha": "835c87fc713b" }],
       "packages/core/src/otel-genai-spans.ts:636-647": [{ "text": "function finiteNumberAttr(value: JsonValue | undefined): number | undefined {", "sha": "914d673a63d7" }],
-      "packages/core/src/runtime-model-response-telemetry.ts:119-147": [{ "text": "/** The vendor, model and usage fields of one `model.responded` event. */", "sha": "1cf064841c93" }],
+      "packages/core/src/runtime-model-response-telemetry.ts:119-147": [{ "text": "/** The vendor, model and usage fields of one `model.responded` event. */", "sha": "64b0c02b7543" }],
       "packages/core/src/runtime-model-response-telemetry.ts:53-75": [{ "text": "!SECRET_VALUE_PATTERNS.some((pattern) => pattern.test(value));", "sha": "067a303e5660" }],
       "packages/core/src/runtime-model-response-telemetry.ts:56-57": [{ "text": "/** Internal: these semantic-convention attributes are doubles even when their value is integral. */", "sha": "99195460c036" }],
       "packages/core/src/runtime.ts:10564-10685": [{ "text": "// Only newly received output counts, never lifecycle, usage or terminal summaries.", "sha": "306f79ccbe84" }],

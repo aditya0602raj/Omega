@@ -17,7 +17,7 @@
  * Left out on purpose:
  * - models whose rate depends on the prompt's length (GPT-5.5 above 272,000 input tokens, Claude Haiku 5.5 above
  *   100,000). The Gemini API's Pro models, GPT-5.4 and the GPT-6 models below are listed at their short-prompt rate;
- *   {@link modelCallPrice} gives one OpenAI call its long-prompt or Fast rate. A budget of `spend-budget.ts` does not use it;
+ *   {@link modelCallPrice} gives one call its long-prompt or Fast rate, and a Claude call its fast mode rate. A budget of `spend-budget.ts` does not use it;
  * - models no price page lists: `gemini-3.5-flash` on the Gemini API (`google:`), whose price page
  *   does not list it, and Gemini 3.5 Pro, which no Google price page lists.
  *
@@ -68,7 +68,7 @@ const VERTEX_AI = Object.freeze({
 });
 const OPENROUTER = Object.freeze({ vendor: "OpenRouter", url: "https://openrouter.ai/google/gemini-3.5-flash", accessed: ACCESSED });
 const OPENROUTER_CATALOG = Object.freeze({ vendor: "OpenRouter", url: "https://openrouter.ai/models", accessed: ACCESSED });
-const ANTHROPIC = Object.freeze({ vendor: "Anthropic", url: "https://platform.claude.com/docs/en/about-claude/pricing", accessed: ACCESSED });
+const ANTHROPIC = Object.freeze({ vendor: "Anthropic", url: "https://platform.claude.com/docs/en/about-claude/pricing", accessed: ACCESSED }); const ANTHROPIC_5_2 = Object.freeze({ vendor: "Anthropic", url: "https://platform.claude.com/docs/en/about-claude/pricing.md", accessed: "2026-12-23" });
 const OPENAI = Object.freeze({ vendor: "OpenAI", url: "https://developers.openai.com/api/docs/pricing", accessed: ACCESSED });
 const OPENAI_GPT6 = Object.freeze({ vendor: "OpenAI", url: "https://developers.openai.com/api/docs/pricing.md", accessed: "2026-12-23" });
 const GEMINI_API = Object.freeze({ vendor: "Google AI for Developers", url: "https://ai.google.dev/gemini-api/docs/pricing", accessed: ACCESSED });
@@ -110,7 +110,7 @@ const DEEPSEEK_ROW = "Standard: Input (Cache Miss), Output, Input (Cache Hit)";
 const OPENROUTER_ROW = "OpenRouter Models: Input, Output, Cached input";
 
 /**
- * Every list price Omega carries, read from the vendors' public price pages on 2026-10-24 (UTC; GPT-6.3 Astra: 2026-12-15; the other GPT-6 models: 2026-12-23; Gemini 3.5 Flash-Lite: 2026-12-18).
+ * Every list price Omega carries, read from the vendors' public price pages on 2026-10-24 (UTC; GPT-6.3 Astra: 2026-12-15; the other GPT-6 models, Claude Fable 5.2 and Claude Mythos 5.2: 2026-12-23; Gemini 3.5 Flash-Lite: 2026-12-18).
  * All mainstream entries are marked `builtIn: true` so both `OMEGA_KNOWN_MODEL_PRICES` / `knownModelPrice`
  * (SDK spend budgets) and `modelListPrice` (`omega chat` `/cost`, `omega society run --cost-budget-usd`,
  * and OTel run cost readouts) work out of the box across Vertex, OpenAI, Anthropic, Google Gemini,
@@ -135,6 +135,8 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
     openRouterGeminiPrice(1.5, 9, 0.15, 0.08333),
     OPENROUTER, "How much does Gemini 3.5 Flash cost? (input, output, Cache Read, Cache Write)"),
   // Anthropic
+  entry(claude("claude-fable-5-2"), anthropicPrice(8, 40, 10, 0.2), ANTHROPIC_5_2, `${ANTHROPIC_ROW}: Claude Fable 5.2`),
+  entry(claude("claude-mythos-5-2"), anthropicPrice(8, 40, 10, 0.2), ANTHROPIC_5_2, `${ANTHROPIC_ROW}: Claude Mythos 5.2`),
   entry(claude("claude-fable-5-1"), anthropicPrice(10, 50, 12.5, 0.25), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Fable 5.1`),
   entry(claude("claude-fable-5"), anthropicPrice(10, 50, 12.5, 1), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Fable 5`),
   entry(claude("claude-opus-5-5"), anthropicPrice(4, 20, 5, 0.2), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Opus 5.5`),
@@ -328,7 +330,10 @@ function openRouterGeminiPrice(input: number, output: number, cachedInput: numbe
 
 /** What decides the rate of one call, beside its model. */
 export interface OmegaModelPricedCall {
-  /** The service tier that served the call, else the one it asked for. Only OpenAI's own models (`openai:`) are priced by it. */
+  /**
+   * The service tier that served the call, else the one it asked for. Only OpenAI's own models (`openai:`) are priced by it,
+   * and Anthropic's (`anthropic:`), where `fast` is its fast mode and any other tier has the standard rate.
+   */
   readonly serviceTier?: string | undefined;
   /** The input tokens of this one call, cached ones included. Never the sum of several calls. */
   readonly inputTokens?: number | undefined;
@@ -347,7 +352,8 @@ const LONG_PROMPT_TOKENS = 272_000;
 /**
  * Read on 2026-12-23 (UTC) from OpenAI's "Standard pricing data" (long context) and "Fast pricing data" tables, and from
  * the price OpenRouter's model pages print from 272,000 prompt tokens. OpenAI calls the `priority` tier Fast since
- * 2026-07-30. `model-list-prices.test.ts` compares every rate with the tables quoted in `model-list-prices.fixture.ts`.
+ * 2026-07-30. The `anthropic:` rows are Anthropic's "Fast mode pricing" table, read the same day; its cache multipliers "apply
+ * on top of fast mode prices", for a prompt of any length. `model-list-prices.test.ts` compares every rate with the tables quoted in `model-list-prices.fixture.ts`.
  */
 export const OMEGA_MODEL_CALL_RATES: Readonly<Record<string, CallRates>> = Object.freeze({
   "openai:gpt-6.3-astra": { long: gpt6Price(16, 60, 0.8, 20), fast: gpt6Price(16, 80, 0.8, 20), fastLong: gpt6Price(32, 120, 1.6, 40) },
@@ -362,6 +368,10 @@ export const OMEGA_MODEL_CALL_RATES: Readonly<Record<string, CallRates>> = Objec
   "openai:gpt-4.1-mini": { fast: openaiPrice(0.7, 2.8, 0.175) },
   "openai:gpt-4o": { fast: openaiPrice(4.25, 17, 2.125) },
   "openai:gpt-4o-mini": { fast: openaiPrice(0.25, 1, 0.125) },
+  "anthropic:claude-fable-5-2": { fast: anthropicPrice(16, 80, 20, 0.4) },
+  "anthropic:claude-mythos-5-2": { fast: anthropicPrice(16, 80, 20, 0.4) },
+  "anthropic:claude-opus-5-5": { fast: anthropicPrice(8, 40, 10, 0.4) },
+  "anthropic:claude-opus-5": { fast: anthropicPrice(10, 50, 12.5, 1) },
   "openrouter:openai/gpt-6.3-astra": { long: gpt6Price(16, 60, 0.8, 20) },
   "openrouter:openai/gpt-6.2-astra": { long: gpt6Price(16, 60, 0.8, 20) },
   "openrouter:openai/gpt-6.1-terra": { long: gpt6Price(2, 7.5, 0.1, 2.5) },
@@ -374,9 +384,9 @@ function twice(price: OmegaModelPrice): OmegaModelPrice {
   return Object.freeze(Object.fromEntries(Object.entries(price).map(([field, rate]) => [field, 2 * (rate as number)]))) as unknown as OmegaModelPrice;
 }
 
-/** Every rate of a listed OpenAI model, by its list price. Where the page prints no Fast rate, it is twice the standard one, as it is for the GPT-6 models. */
+/** Every rate of a listed OpenAI or Claude model, by its list price. Where the page prints no Fast rate, it is twice the standard one, as it is for the GPT-6 and Claude models. */
 const callRatesByPrice: ReadonlyMap<OmegaModelPrice, Required<CallRates>> = new Map(
-  OMEGA_MODEL_LIST_PRICES.filter((listed) => /^(?:openai:|openrouter:openai\/)/.test(listed.ids[0]!)).map((listed) => {
+  OMEGA_MODEL_LIST_PRICES.filter((listed) => /^(?:openai:|anthropic:|openrouter:openai\/)/.test(listed.ids[0]!)).map((listed) => {
     const rates: CallRates = OMEGA_MODEL_CALL_RATES[listed.ids[0]!] ?? {};
     const long = rates.long ?? listed.price;
     // OpenRouter's pages print no Fast rate.
@@ -386,19 +396,23 @@ const callRatesByPrice: ReadonlyMap<OmegaModelPrice, Required<CallRates>> = new 
   })
 );
 
+/** The prices of Anthropic's own models. Its Priority Tier is capacity paid for in advance: only fast mode costs more. */
+const claudePrices: ReadonlySet<OmegaModelPrice> = new Set(OMEGA_MODEL_LIST_PRICES.filter((listed) => listed.ids[0]!.startsWith("anthropic:")).map((listed) => listed.price));
+
 /** Tiers billed at the standard rate or below it. `scale` is capacity paid for in advance; `auto` leaves the choice to the server. */
 const STANDARD_TIERS: ReadonlySet<string | undefined> = new Set([undefined, "auto", "default", "standard", "flex", "batch", "scale"]);
 
 /**
  * The price of ONE call of the model whose list price is `price` (the object {@link modelListPrice} gives): the Fast rate
  * when its service tier is `priority` or `fast`, the long-prompt rate above 272,000 input tokens, or both. A tier with an
- * unknown name counts as Fast. A model with no published Fast rate counts twice its standard one. Any other vendor's price,
- * and a price that is not from the list, comes back unchanged.
+ * unknown name counts as Fast. A model with no published Fast rate counts twice its standard one. A Claude model (`anthropic:`)
+ * has the fast mode rate for the tier `fast` alone. Any other vendor's price, and a price that is not from the list, comes back
+ * unchanged.
  */
 export function modelCallPrice(price: OmegaModelPrice, call: OmegaModelPricedCall): OmegaModelPrice {
   const rates = callRatesByPrice.get(price);
   if (rates === undefined) return price;
   const long = (call.inputTokens ?? 0) > LONG_PROMPT_TOKENS;
-  if (STANDARD_TIERS.has(call.serviceTier)) return long ? rates.long : price;
+  if (STANDARD_TIERS.has(call.serviceTier) || (claudePrices.has(price) && call.serviceTier !== "fast")) return long ? rates.long : price;
   return long ? rates.fastLong : rates.fast;
 }

@@ -899,7 +899,7 @@ The chat prices a turn by how its route is billed:
   - A route that names no vendor takes the one row whose model its provider id, or else `--model`, names, whichever vendor that row is for. Such routes are a custom endpoint from your config and a provider an embedding program passes in.
   - A turn whose model has no row has no USD figure, labelled `price unknown for this model`.
 
-OpenAI calls are priced by [tier and prompt length](../integrations/models/index.md#how-omega-chat-prices-an-openai-call).
+OpenAI and Claude calls are priced [one by one](../integrations/models/index.md#how-omega-chat-prices-one-call).
 
 Gateway stream headers precede cost calculation. Chat requests `x-agentcc-include-metadata: 1` on every gateway call, receiving cost in the final chunk. That cost wins over any `x-agentcc-cost` header, counted once. Gateway-cached replies report no cost.
 

@@ -3,6 +3,7 @@ import {
   keepInternalCallsOnGenerate,
   modelProviderDeclaration,
   modelRequestServiceTier,
+  modelResponseServiceTier,
   normalizeModelUsage,
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
   OMEGA_MODEL_PROVIDER_SPEND_BINDING,
@@ -237,10 +238,10 @@ function servedModel(response: unknown): { readonly servedModel?: string } {
     : {};
 }
 
-/** The service tier the vendor says served the call (OpenAI's `service_tier`), whether or not the request named one. */
+/** The service tier the vendor says served the call, whether or not the request named one. */
 function servedTier(response: unknown): ModelCallTerms {
-  const serviceTier = field(field(response, "raw"), "service_tier");
-  return typeof serviceTier === "string" ? { serviceTier } : {};
+  const serviceTier = modelResponseServiceTier({ raw: field(response, "raw") });
+  return serviceTier === undefined ? {} : { serviceTier };
 }
 
 /** `value`'s usage when it counts tokens. A reading with a price or a total alone cannot be metered. */
