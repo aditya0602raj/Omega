@@ -40,7 +40,7 @@ Any of the following immediately disables telemetry with zero outbound network r
 | `CI=true` (any truthy `CI` value) | Disabled automatically in CI |
 | `NODE_ENV=test`, `VITEST`, `JEST_WORKER_ID`, `PYTEST_CURRENT_TEST` | Disabled automatically in tests |
 | `~/.omega/telemetry.json` (`{"telemetry": false}`) | Persistent opt-out across local Omega surfaces (respects `OMEGA_HOME`) |
-| `"telemetry": false` in `~/.omega/config.json`, or in the `.omega/chat.config.json` of the folder the process runs in or that `omega serve` or `omega dev` names with `--project` (read once, at the start) | All Omega surfaces in that project; the VS Code extension reads the file of every open folder. A settings file that is there but cannot be read counts as off. A deployed container holds no `.omega` folder: set `OMEGA_TELEMETRY=0` in its environment |
+| `"telemetry": false` in `~/.omega/config.json`, or in the `.omega/chat.config.json` of the folder the process runs in or that `omega serve` or `omega dev` names with `--project` (read once, at the start) | All Omega surfaces in that project; the VS Code extension reads the file of every open folder. A settings file that is there but cannot be read counts as off. A deployed container holds no `.omega` folder, so `omega deploy` sends `OMEGA_TELEMETRY=0` with such a project. `--env OMEGA_TELEMETRY=1`, given with the deploy, turns telemetry on there. In a container you start yourself, or deploy with `--image-uri`, set it by hand |
 | Omega Studio UI (`?` -> **Help** -> **Privacy & telemetry**) | Reads and updates `~/.omega/telemetry.json` via `/api/telemetry/toggle` |
 | VS Code global telemetry (`telemetry.telemetryLevel: off`) or `omega.telemetry.enabled: false` | Omega VS Code extension |
 
