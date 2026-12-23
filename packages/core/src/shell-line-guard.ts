@@ -277,7 +277,8 @@ async function walkShellCommand(argv: readonly string[], policy: ShellLineReadin
   const inPlainSh = await walkAs(true, argv, once, reads);
   if (!onlyInPlainSh(text)) return either(inBash, inPlainSh, argv);
   onUnresolvableConstruct(READ_IN_TWO_WAYS);
-  return either({ ...inBash, unresolved: [{ factor: "unresolvable_shell_construct", detail: READ_IN_TWO_WAYS }, ...inBash.unresolved] }, inPlainSh, argv);
+  const found = either(inBash, inPlainSh, argv);
+  return { ...found, unresolved: [{ factor: "unresolvable_shell_construct", detail: READ_IN_TWO_WAYS }, ...found.unresolved] };
 }
 
 /** The line of `sh -c LINE`, when that shell is not known to be Bash and `LINE` holds something only Bash knows. */
@@ -293,15 +294,27 @@ async function runsBash(program: string, policy: ShellLineReadingPolicy): Promis
   return shellProgramName(program) === "sh" && policy.elsewhere !== true && shIsBash(program, policy.env["PATH"]);
 }
 
-/** What two readings of one line found together. A word stays blank only where both leave it out. */
+/** Parts that are left while the rest of the line is read as before. Any other part that is left counts for more. */
+const LEFT_AND_READ_ON: ReadonlySet<string> = new Set([
+  "command lines nested too deeply",
+  "brace expansion too large to enumerate",
+  "more values of a loop or a variable than are checked"
+]);
+/**
+ * What two readings of one line found together. A word stays blank only where both leave it out. A reading that left more than
+ * a part ({@link LEFT_AND_READ_ON}) tells where the check stopped, whichever of the two it is.
+ */
 function either(one: ShellLineVerdict, other: ShellLineVerdict, argv: readonly string[]): ShellLineVerdict {
   const details = new Set(one.unresolved.map(({ detail }) => detail));
   const unresolved = [...one.unresolved, ...other.unresolved.filter(({ detail }) => !details.has(detail))];
   const same = (own: readonly string[], others: readonly string[]): string[] => own.map((word, index) => (word === others[index] ? word : argv[index]!));
+  const left = [one, other].find(({ unfinished, unresolved: [first] }) => unfinished !== undefined && first !== undefined && !LEFT_AND_READ_ON.has(first.detail));
+  const stop = left?.unresolved[0];
   return {
     ...other,
     ...one,
-    unresolved: one.unfinished === undefined ? unresolved.sort((a, b) => Number(a.factor !== "unresolvable_shell_construct") - Number(b.factor !== "unresolvable_shell_construct")) : unresolved,
+    ...(left?.unfinished !== undefined ? { unfinished: left.unfinished } : {}),
+    unresolved: stop !== undefined ? [stop, ...unresolved.filter(({ detail }) => detail !== stop.detail)] : one.unfinished === undefined ? unresolved.sort((a, b) => Number(a.factor !== "unresolvable_shell_construct") - Number(b.factor !== "unresolvable_shell_construct")) : unresolved,
     unmentioned: same(one.unmentioned, other.unmentioned),
     unread: same(one.unread, other.unread)
   };

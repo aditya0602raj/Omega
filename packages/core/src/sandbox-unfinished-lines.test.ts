@@ -204,3 +204,32 @@ describe("a line with very many values or words", () => {
     }
   });
 });
+describe("a line that shells may read in two ways", () => {
+  class AskingSandbox extends LocalSandbox {
+    protected override mayStartUncheckedLine(): boolean {
+      return true;
+    }
+  }
+  const whereItStopped = async (words: string): Promise<string | undefined> => {
+    const line = `value=${"a".repeat(5_000)}; for x in {1..60}{1..60}{1..60}; do break; done; : $'\\'' #'${words}`;
+    const sandbox = new AskingSandbox({
+      mode: "local",
+      root,
+      antiLeak: { forbiddenPaths: ["keys"] },
+    });
+    return (await sandbox.inspectCommand({ command: "dash", args: ["-c", line] })).unresolved[1]
+      ?.detail;
+  };
+
+  it("is told of the reading that stopped before the end", async () => {
+    expect(await whereItStopped("$value ".repeat(4_000))).toBe(
+      "the line could not be checked to its end",
+    );
+  });
+
+  it("is told of the part both leave out when both read the rest", async () => {
+    expect(await whereItStopped("$value")).toBe(
+      "more values of a loop or a variable than are checked",
+    );
+  });
+});
