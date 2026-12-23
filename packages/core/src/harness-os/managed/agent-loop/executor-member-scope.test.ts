@@ -23,24 +23,34 @@ afterEach(async () => {
 
 const usage = { inputTokens: 4, outputTokens: 2, totalTokens: 6 };
 
-/** One task whose own model calls `research` once; the tool asks a member that runs on another model. */
-async function task(id: string, inMember: () => Promise<void> = async () => {}) {
+/**
+ * One task whose own model calls `research` once; the tool asks a member that runs on another model.
+ * With `oneModel`, the member shares the task's model. With "alone", the task answers without a member.
+ */
+async function task(
+  id: string,
+  inMember: () => Promise<void> = async () => {},
+  oneModel?: "with member" | "alone",
+) {
   const baseDir = await mkdtemp(path.join(tmpdir(), "omega-member-scope-"));
   scratch.push(baseDir);
+  const ask = { toolCalls: [{ id: "call-1", name: "research", arguments: {} }], usage };
+  const memberTurns = [
+    { toolCalls: [{ id: "call-2", name: "look", arguments: {} }], usage },
+    { content: `member ${id}`, usage },
+  ];
+  const answer = { content: `own ${id}`, usage };
   const own = scriptedModel({
     id: `own-${id}`,
-    turns: [
-      { toolCalls: [{ id: "call-1", name: "research", arguments: {} }], usage },
-      { content: `own ${id}`, usage },
-    ],
+    turns:
+      oneModel === "alone"
+        ? [answer]
+        : oneModel === undefined
+          ? [ask, answer]
+          : [ask, ...memberTurns, answer],
   });
-  const member = scriptedModel({
-    id: `member-${id}`,
-    turns: [
-      { toolCalls: [{ id: "call-2", name: "look", arguments: {} }], usage },
-      { content: `member ${id}`, usage },
-    ],
-  });
+  const member = scriptedModel({ id: `member-${id}`, turns: memberTurns });
+  const servedMembers: unknown[] = [];
   const spec = createManagedAgentSpec({
     id: `agent-${id}`,
     name: id,
@@ -69,8 +79,12 @@ async function task(id: string, inMember: () => Promise<void> = async () => {}) 
       input: {
         kind: "agent-goal",
         goal: "Ask.",
-        subagentModelPolicy: { mode: "allowed-list", modelIds: ["scripted/helper"] },
-        subagentModelId: "scripted/helper",
+        ...(oneModel === undefined
+          ? {
+              subagentModelPolicy: { mode: "allowed-list", modelIds: ["scripted/helper"] },
+              subagentModelId: "scripted/helper",
+            }
+          : { subagentModelPolicy: { mode: "inherit" } }),
       },
       lineage: {
         protocol: OMEGA_MANAGED_TASK_LINEAGE_PROTOCOL,
@@ -117,6 +131,11 @@ async function task(id: string, inMember: () => Promise<void> = async () => {}) 
   const executor = createAgentLoopExecutor({
     provider: own,
     resolveModelProvider: () => member,
+    trace: {
+      record: (event) => {
+        if (event.kind === "model.subagent.served") servedMembers.push(event);
+      },
+    },
     buildTools: (_provider, _spec, _context, members) => [
       {
         name: "look",
@@ -147,7 +166,7 @@ async function task(id: string, inMember: () => Promise<void> = async () => {}) 
       },
     ],
   });
-  return { own, member, run: () => executor.executeTask(context) };
+  return { own, member, servedMembers, run: () => executor.executeTask(context) };
 }
 
 /** Every task got both its own turns from its own model and both member turns from its member's model. */
@@ -191,6 +210,24 @@ describe("managed executor: the member scope of a task", () => {
     const outcome = await outer.run();
     await expectOwnRoutes(inner, innerOutcome!, "inner");
     await expectOwnRoutes(outer, outcome, "outer");
+  });
+
+  it("does not count the calls of a task as calls of the member that started it", async () => {
+    const inner = await task("inner", undefined, "alone");
+    let innerOutcome: Awaited<ReturnType<typeof inner.run>> | undefined;
+    const outer = await task(
+      "outer",
+      async () => {
+        innerOutcome = await inner.run();
+      },
+      "with member",
+    );
+    expect((await outer.run()).kind).toBe("completed");
+    expect(innerOutcome?.kind).toBe("completed");
+    expect([inner.own.requests.length, outer.own.requests.length]).toEqual([1, 4]);
+    expect(inner.servedMembers).toEqual([]);
+    // One call of the member before the inner task, and one after it.
+    expect(outer.servedMembers).toHaveLength(2);
   });
 
   it("switches on no further AsyncLocalStorage for a further task", async () => {
