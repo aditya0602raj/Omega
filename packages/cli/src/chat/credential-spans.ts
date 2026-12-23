@@ -260,7 +260,36 @@ function wordEnd(text: string, from: number, quotes: OpenQuotes, isArgument: boo
   return at;
 }
 
-function namedValues(text: string, posix: boolean, isArgument: boolean): Span[] {
+/** A named value as it stands in the text, for a caller that lets some of them stay. */
+export interface NamedValue {
+  readonly name: string;
+  readonly value: string;
+  readonly isQuoted: boolean;
+  readonly isArgument: boolean;
+  /** The line before the name, between the name and the value, and after the value. */
+  readonly before: string;
+  readonly between: string;
+  readonly after: string;
+}
+
+function lineAround(
+  text: string,
+  from: number,
+  to: number,
+): { readonly before: string; readonly after: string } {
+  const end = text.indexOf("\n", to);
+  return {
+    before: text.slice(text.lastIndexOf("\n", from - 1) + 1, from),
+    after: text.slice(to, end === -1 ? text.length : end),
+  };
+}
+
+function namedValues(
+  text: string,
+  posix: boolean,
+  isArgument: boolean,
+  stays: (found: NamedValue) => boolean,
+): Span[] {
   const spans: Span[] = [];
   const quotes = new OpenQuotes(text, posix);
   const head = isArgument ? ARGUMENT : ASSIGNMENT;
@@ -320,6 +349,18 @@ function namedValues(text: string, posix: boolean, isArgument: boolean): Span[] 
     const escape = value.indexOf("\\", 1); // a sentence has no escapes
     const prose = !isArgument && reads(to) && (escape === -1 || reads(to - value.length + escape));
     if (prose && !looksLikeSecretValue(value)) continue;
+    const between = text.slice(nameEnd, from);
+    if (
+      stays({
+        name: isArgument ? found[0].trim() : (found[1] ?? ""),
+        value: text.slice(from, to),
+        isQuoted: /["'`]/u.test(between.replace(/^\\*["']/u, "")),
+        isArgument,
+        between,
+        ...lineAround(text, found.index, to),
+      })
+    )
+      continue;
     if (unsure) spans.push({ from, to, shown: HIDDEN });
     else
       spans.push({
@@ -355,11 +396,12 @@ function userinfo(text: string, posix: boolean): Span[] {
 export function hideCredentialValues(
   text: string,
   platform: NodeJS.Platform = process.platform,
+  stays: (found: NamedValue) => boolean = () => false,
 ): string {
   const posix = platform !== "win32";
   const spans = [
-    ...namedValues(text, posix, false),
-    ...namedValues(text, posix, true),
+    ...namedValues(text, posix, false, stays),
+    ...namedValues(text, posix, true, stays),
     ...userinfo(text, posix),
   ].sort((a, b) => a.from - b.from || b.to - a.to);
   let out = "";

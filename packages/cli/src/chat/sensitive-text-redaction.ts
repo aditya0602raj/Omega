@@ -1,6 +1,7 @@
 import { regExpReplace } from "../own-fields.js";
 import { credentialAssignmentIsProse } from "./credential-assignment-context.js";
 import { hideCredentialValues } from "./credential-spans.js";
+import { hideWrittenCredentials } from "./written-credentials.js";
 import { credentialValueMustBeHidden, looksLikeSecretValue } from "./credential-value.js";
 import { countAddedRedactionSpans } from "./terminal-text-sanitizer.js";
 
@@ -154,6 +155,32 @@ function hideBearerValues(text: string): string {
  */
 export function redactApprovalVisibleText(value: string): string {
   return hideCredentialValues(applyRedactionRules(hideBearerValues(value), TOKEN_SHAPE_RULES));
+}
+
+/** The path rules of the screen, where a path ends at the latest where the shell ends the word. */
+const COMMAND_PATH_RULES: readonly RedactionRule[] = [
+  { name: "home-path-unix", pattern: /(?:\/Users\/|\/home\/)[^/\s:"';&|()<>`$]+/g, replace: "~" },
+  {
+    name: "home-path-windows",
+    pattern: /[A-Za-z]:\\Users\\[^\\/\s:"';&|()<>`$]+/g,
+    replace: "~",
+  },
+  {
+    name: "sensitive-local-path",
+    pattern:
+      /~\/(?:\.?(?:aws|config|credentials)|(?:\.omega|\.config|\.ssh)\/[^\s:"';&|()<>`$]+)/g,
+    replace: "[redacted-local-path]",
+  },
+];
+
+/** Tool lines: what the approval card hides, and home and sensitive local paths. Every command stays readable. */
+export function redactToolLineText(value: string): string {
+  return applyRedactionRules(redactApprovalVisibleText(value), COMMAND_PATH_RULES);
+}
+
+/** What a tool printed: key shapes, URL passwords and written-out credential values. Code that only names one stays. */
+export function redactToolOutputText(value: string): string {
+  return hideWrittenCredentials(applyRedactionRules(value, TOKEN_SHAPE_RULES));
 }
 
 /** Redact `value` for approval-card display and return how many spans were newly masked. */
