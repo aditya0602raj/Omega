@@ -45,7 +45,7 @@ test("check that it works: refused without --yes, installed disabled, verified, 
     "  Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:",
     "    acme.notes.notes:  node ${pluginRoot}/notes-server.mjs",
     "      sets NOTES_FILE: ${config:NOTES_FILE}",
-    "      sandbox: asks to run without limits (confine: false), with your full access - Omega asks you before it first starts",
+    "      sandbox: none: it runs without limits, with your full access, because a script added it with --yes",
     "      tools bridge as acme.notes.notes_<tool>",
     "",
     "Installed acme.notes@1.0.0 → <dir>/home/.omega/plugins.json",
@@ -59,7 +59,7 @@ test("check that it works: refused without --yes, installed disabled, verified, 
     "    acme.notes.notes:  node ${pluginRoot}/notes-server.mjs",
     "      sets NOTES_FILE: ${config:NOTES_FILE}",
     "Enabled acme.notes.",
-    "Its servers run without limits from the next start, with your full access. A changed or moved plugin is asked about again.",
+    "This changes nothing for now: a script added it, so its servers run without limits already.",
     "(exit 0)",
     "$ omega plugins list",
     "Installed plugins (1) — <dir>/home/.omega/plugins.json",
@@ -67,6 +67,7 @@ test("check that it works: refused without --yes, installed disabled, verified, 
     "  acme.notes@1.0.0  needs-config (set the environment variable NOTES_FILE in the shell that starts omega, e.g. NOTES_FILE=<value> omega chat, or run omega plugins enable <id> to save them)",
     "    Notes — <dir>/notes-plugin",
     "    servers: acme.notes.notes",
+    "    acme.notes.notes runs without limits, because a script added the plugin with --yes. To turn the limits on: omega plugins add <dir>/notes-plugin --confine",
     "(exit 0)",
     "$ NOTES_FILE=$PWD/notes.json omega plugins list",
     "Installed plugins (1) — <dir>/home/.omega/plugins.json",
@@ -74,6 +75,7 @@ test("check that it works: refused without --yes, installed disabled, verified, 
     "  acme.notes@1.0.0  available",
     "    Notes — <dir>/notes-plugin",
     "    servers: acme.notes.notes",
+    "    acme.notes.notes runs without limits, because a script added the plugin with --yes. To turn the limits on: omega plugins add <dir>/notes-plugin --confine",
     "(exit 0)"
   ].join("\n"));
 });
@@ -139,7 +141,7 @@ test("inspect, drift after an edit, re-approval, and the registry's file mode", 
       envKeys: ["NOTES_FILE"],
       trusted: false,
       enabledTools: ["add_note", "list_notes"],
-      sandbox: { requested: "opt-out", network: [], unconfined: "not-asked", runs: "not-started", reason: "manifest", managed: false }
+      sandbox: { requested: "opt-out", network: [], unconfined: "not-asked", runs: "without-limits", reason: "script", managed: false }
     });
 
     appendFileSync(join(plugin, "notes-server.mjs"), "\n// changed after it was approved\n");
