@@ -93,7 +93,8 @@ describe("the Studio page with this start's key (real Chromium, built CLI, funct
       expect(paths.some((item) => /^\/studio\/v1\/runs\/[^/]+\/stream$/.test(item))).toBe(true);
       expect(api.every((item) => item.authorization === `Bearer ${token}`)).toBe(true);
       expect(requests.some((item) => item.url.includes(token))).toBe(false);
-      expect(requests.some((item) => new URL(item.url).pathname.startsWith("/api/"))).toBe(false);
+      // The page asks its own server whether telemetry is on, and nothing else outside /studio/v1.
+      expect([...new Set(requests.map((item) => new URL(item.url).pathname).filter((item) => item.startsWith("/api/")))]).toEqual(["/api/telemetry/status"]);
       expect(elsewhere).toEqual([]);
       // Opened without the link's key (a new tab: nothing kept), the page asks for it after the server refused, and runs nothing.
       const bare = await (await browser.newContext()).newPage();

@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 35,
+  "maxEntries": 30,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -105,25 +105,11 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/chat/route-society-user-plan.test.ts",
-      "tests": [
-        "SURF-01: /route society answers the user's question with the user's plan runs exactly the planner's 3 nodes for a non-Omega question, and no Omega workstream reaches any request"
-      ],
-      "reason": "Fails on main (1 of 69 tests fail). First failure: SURF-01: /route society answers the user's question with the user's plan runs exactly the planner's 3 nodes for a non-Omega question, and no Omega workstream reaches any request: AssertionError: requests whose messages carry organism_sta...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/chat/selector-chat-capability.test.ts",
       "tests": [
-        "answer-time selection through Connect and line-mode Chat does not promote a negative resolved effort claim",
-        "answer-time selection through Connect and line-mode Chat does not invoke a capabilities accessor to discover effort support",
-        "answer-time selection through Connect and line-mode Chat does not invoke a reasoningEffort accessor to discover effort support",
-        "answer-time selection through Connect and line-mode Chat does not invoke a value accessor to discover effort support"
+        "answer-time selection through Connect and line-mode Chat does not invoke a capabilities accessor to discover effort support"
       ],
-      "reason": "Fails on main (4 of 9 tests fail). First failure: answer-time selection through Connect and line-mode Chat does not promote a negative resolved effort claim: AssertionError: expected 2048 to be 256 // Object.is equality",
+      "reason": "Fails on main: the chat's effort wrapper reads a provider's capabilities once to pass them on, also when they are an accessor; whether that is wanted is not decided.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -158,17 +144,6 @@
         "G3 real Ink input journeys CT-26: /exit after denied-card typing does not submit the retained draft"
       ],
       "reason": "Fails on main (1 of 13 tests fails): CT-26 /exit after denied-card typing fails its retained-draft assertion.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/tui/live-activity.pty.test.ts",
-      "tests": [
-        "live activity in a real terminal slow, quiet, stalled, held, unreachable and rate-limited turns each say what is happening"
-      ],
-      "reason": "Inherited from main: fails on main at 9526fd88 as well (1 test fails); the workspace-tests job that runs it is new in this batch. First failure: the slow, quiet, stalled, held, unreachable and rate-limited turns case at live-activity.pty.test.ts:311.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -215,17 +190,6 @@
       "package": "packages/cli",
       "file": "src/chat/tui/login-first-screen.pty.test.ts",
       "reason": "Fails on main (4 of 4 tests fail). First failure: the first screen's login menu in a real terminal (X03, s11-tour-80) 80x24: 'Use an API key' is row 1 and highlighted; Enter opens the key entry and no browser: AssertionError: expected false to be true // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/tui/model-binds.pty.test.ts",
-      "tests": [
-        "the model you pick binds, in a real terminal (TUI-B06) s47: with OPENAI_API_KEY set and no model bound, closing setup says the key is found and not in use, and the reply names it"
-      ],
-      "reason": "Fails on main (1 of 9 tests fails). First failure: the model you pick binds, in a real terminal (TUI-B06) s47: with OPENAI_API_KEY set and no model bound, closing setup says the key is found and not in use, and the reply names it",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -335,17 +299,6 @@
       "reviewBy": "2027-03-16"
     },
     {
-      "package": "packages/cli",
-      "file": "src/serve-after-init.e2e.test.ts",
-      "tests": [
-        "omega serve after omega init's printed steps, on the packed and installed CLI (i) installed omega init, its printed steps, then its printed omega serve: Ready block, and /health answers 200"
-      ],
-      "reason": "Fails on main (1 of 2 tests fail). First failure: omega serve after omega init's printed steps, on the packed and installed CLI (i) installed omega init, its printed steps, then its printed omega serve: Ready block, and /health answers 200: AssertionError: init printed no omega serve step:",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
       "package": "packages/core",
       "file": "src/memory-product-parity.test.ts",
       "reason": "Depends on unshipped files absent from the public checkout (0/0 fail). Keep quarantined until decoupled: Cannot find module '../../../docs/programs/memory-eval/parity/check-vendor-parity.mjs' imported from '<repo>/packages/core/src/memory-produ...",
@@ -389,14 +342,6 @@
       "reason": "Depends on unshipped files absent from the public checkout (1/1 fail). Keep quarantined until decoupled: documents the conditions for a rewind to cause repeat summarization: Error: ENOENT: no such file or directory, open '<repo>/docs/programs/memory-eval/levers/LEVER-ctx6-AUDIT.md'",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "e2e/page-token.test.ts",
-      "reason": "Fails on main (1 of 1 tests fail). First failure: the Studio page with this start's key (real Chromium, built CLI, function model (deterministic)) strips the key from the address bar, sends it only as a header, and streams a live run: AssertionError: expected true to be false // Object....",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
       "reviewBy": "2027-03-16"
     },
     {
