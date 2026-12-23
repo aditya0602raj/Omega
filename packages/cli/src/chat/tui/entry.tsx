@@ -461,7 +461,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     for (const [signal, listener] of Object.entries(listeners) as Array<[TuiTerminationSignal, () => void]>) {
       processRef.removeListener(signal, listener);
     }
-    processRef.removeListener("exit", cleanup); stopWatchingInput();
+    processRef.removeListener("exit", cleanup); stopWatchingInput(); endOnClosedTerminal(undefined);
   };
   const terminate = (code: number): void => {
     if (terminating) return;
@@ -469,7 +469,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
   }; const leave = (code: number): void => { cleanup();
     const requestedTimeout = options.shutdownTimeoutMs ?? TUI_SHUTDOWN_TIMEOUT_MS;
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
-    void awaitBounded(shutdown(), timeoutMs).then(() => {
+    void awaitBounded(shutdown(), pendingChatRelaunch() === undefined ? timeoutMs : Math.max(timeoutMs, RELAUNCH_SHUTDOWN_TIMEOUT_MS)).then(() => {
       dispose(); if (options.output.writableLength && !options.alternateScreen) writeTerminalRestore(options.output, "\r\n\x1b[J"); // the rest is dropped, so the shell's prompt would stand behind half a line
       (options.terminate ?? ((exitCode: number) => process.exit(exitCode === 0 ? relaunchChatAfterTuiExit() ?? exitCode : exitCode)))(code); // /cd restarts the chat in its new folder
     });
@@ -484,7 +484,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
   }
   // An uncaught exception skips every signal path but still emits `exit`; only synchronous work
   // runs there, which is exactly what the terminal restore is.
-  processRef.once("exit", cleanup); const stopWatchingInput = whenTerminalIsGone(options.input, listeners.SIGHUP);
+  processRef.once("exit", cleanup); const stopWatchingInput = whenTerminalIsGone(options.input, listeners.SIGHUP); endOnClosedTerminal(listeners.SIGHUP); // a failed write can come before the signal, and more follow it
   return {
     cleanup,
     shutdown,
@@ -982,14 +982,14 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   } finally {
     prepared.disposeRejectionHandler();
     prepared.lifecycle.exitProcess(exitCode);
-  }
+  } if (pendingChatRelaunch() !== undefined) await awaitBounded(prepared.lifecycle.shutdown(), RELAUNCH_SHUTDOWN_TIMEOUT_MS); // the caller starts the next chat as soon as this returns
   return exitCode;
 }
 
 // (appended so no line above moves): the live session view and the `/cd` relaunch.
 import { anotherChatNotice, liveSessionMessagingEnabled, registerLiveSession } from "../live-sessions.js";
 import { createOperatorChannel, operatorSocketPath, type OperatorChannel } from "./operator-channel.js";
-import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
+import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
 import { commandOwnsProcess } from "../../bin-process.js";
 
 /** The live entry of this full-screen chat, closed before a `/cd` relaunch so the old folder's row is gone first. */
@@ -1129,7 +1129,7 @@ function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { read
 import { detectReusableLogins } from "../reusable-login.js";
 import { authMenuOffers } from "./auth-menu-offers.js";
 import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
-import { launchMotionOverride, type MotionLevel } from "./motion.js";
+import { launchMotionOverride, type MotionLevel } from "./motion.js"; import { endOnClosedTerminal } from "../../closed-terminal.js";
 import { attachTerminalTitle, createTerminalTitle, silenceTerminalTitle, terminalTitleEnabled } from "./terminal-title.js";
 
 /**
@@ -1159,3 +1159,9 @@ function lastFrameWritten(output: TuiLifecycleOutput): Promise<void> {
     (output.write as (value: string, written: () => void) => unknown).call(output, "", resolve);
   });
 }
+
+/**
+ * How long a `/cd` waits for the old chat's commands to end; the wait is over as soon as they have. This process then
+ * stands still for as long as the next chat runs, so a command that ignores SIGTERM has to be gone before.
+ */
+const RELAUNCH_SHUTDOWN_TIMEOUT_MS = 6_000;

@@ -428,7 +428,7 @@ export function ApprovalOverlay({
   const executionTargetLine = request.executionTarget === undefined
     ? undefined
     : `on remote workspace ${drawnApprovalText(sanitizeApprovalText(request.executionTarget))}`;
-  const queueBits = [originLine, executionTargetLine, kindBit, queueLabel, transactionLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
+  const queueBits = [originLine, executionTargetLine, request.background, kindBit, queueLabel, transactionLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
   let truncation: ReturnType<typeof omegaCommandTruncation>;
   const labelOf = (option: TuiApprovalDecision): string => browserLoginTakeover && option === "once"
     ? "resume"
@@ -1060,12 +1060,13 @@ export function ApprovalOverlay({
           : theme.muted;
   // X06 — `v` shows everything the request carries, scrolled inside the card's own rows.
   const requestViewRows = useMemo((): ReadonlyArray<ApprovalDetailRow & { readonly main?: true }> => [
+    ...(request.background !== undefined ? wrapWords(request.background, plan.bodyWidth).map((text) => ({ text, tone: "hunk" as const })) : []),
     { text: approvalBodyLabel(cardKind), tone: "hunk" },
     ...commandRedacted.text.split("\n").flatMap((l) => wrapWords(l, plan.bodyWidth)).map((text) => ({ text, tone: "plain" as const, main: true as const })),
     ...(detailRedacted !== undefined
       ? [{ text: approvalDetailLabel(cardKind), tone: "hunk" as const }, ...layoutDetailRows(detailRedacted.text, plan.bodyWidth, isEdit, cardKind === "orchestration-script")]
       : [])
-  ], [cardKind, commandRedacted, detailRedacted, isEdit, plan.bodyWidth]);
+  ], [cardKind, commandRedacted, detailRedacted, isEdit, plan.bodyWidth, request.background]);
   const pendingRows = otherPendingFileEdits.flatMap((pending) => {
     const pendingCommand = sanitizeApprovalText(pending.command);
     const pendingDetail = pending.detail === undefined ? undefined : sanitizeApprovalText(pending.detail);
@@ -1105,8 +1106,8 @@ export function ApprovalOverlay({
   // Row identities are positional. Same-looking additions and revisits never
   // stand in for an unseen continuation. Authority and width changes reset them.
   const reviewKey = useMemo(
-    () => JSON.stringify([request.id, request.command, request.origin, request.detail, request.takeover, plan.bodyWidth]),
-    [request.id, request.command, request.origin, request.detail, request.takeover, plan.bodyWidth]
+    () => JSON.stringify([request.id, request.command, request.origin, request.background, request.detail, request.takeover, plan.bodyWidth]),
+    [request.id, request.command, request.origin, request.background, request.detail, request.takeover, plan.bodyWidth]
   );
   if (editReviewRef.current.key !== reviewKey) {
     editReviewRef.current = { key: reviewKey, seen: new Set<number>(), allowed: false };

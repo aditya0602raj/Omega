@@ -4,17 +4,19 @@ import path from "node:path";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadChatConfigWithDiagnostics } from "../config.js";
+import { requestChatRelaunch, takeChatRelaunch } from "../chat-relaunch.js";
 import { recordDirectoryTrustDecision } from "../directory-trust.js";
 import { persistOnboardingProviderChoice } from "../onboarding-persistence.js";
 
 const painted = vi.hoisted(() => [] as ReactElement[]);
+const closing = vi.hoisted(() => ({ shutdown: async (): Promise<void> => {} }));
 vi.mock("ink", async (importOriginal) => ({
   ...(await importOriginal<typeof import("ink")>()),
   render: (element: ReactElement) => { painted.push(element); return { waitUntilExit: async () => {}, unmount() {}, rerender() {}, cleanup() {}, clear() {} }; },
 }));
 vi.mock("./live-controller.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./live-controller.js")>()),
-  createLiveTuiController: () => ({ start() {}, submit() {}, interrupt() {}, stop() {} }),
+  createLiveTuiController: () => ({ start() {}, submit() {}, interrupt() {}, stop() {}, shutdown: () => closing.shutdown() }),
 }));
 const { runChatTui } = await import("./entry.js");
 const roots: string[] = [];
@@ -53,5 +55,28 @@ describe("G3 CT-03 saved setup launch wiring", () => {
     expect(onboarding()).toBe(true);
     const withheld = loadChatConfigWithDiagnostics(root, io.env, { migrate: false }).diagnostics.filter((d) => d.code === "trust-withheld");
     expect(withheld.map((d) => d.message)).toEqual([expect.stringContaining("setup.completedAt not used: this directory is not trusted")]);
+  });
+
+  it("after /cd the next chat starts only when the old one has stopped what it still ran", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-g3-relaunch-cd-")); roots.push(root);
+    const io = { workspace: root, env: { HOME: path.join(root, "home"), OMEGA_HOME: path.join(root, "omega"), OMEGA_BRAIN_DIR: path.join(root, "brain") } };
+    const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+    let stopped = (): void => {};
+    closing.shutdown = () => new Promise<void>((resolve) => { stopped = resolve; });
+    requestChatRelaunch({ args: [], cwd: root });
+    try {
+      let returned = false;
+      const chat = runChatTui([], io).then(() => { returned = true; });
+      await vi.waitFor(() => expect(painted).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(returned).toBe(false);
+      expect(exit).not.toHaveBeenCalled();
+      stopped();
+      await chat;
+      expect(exit).toHaveBeenCalledWith(0);
+    } finally {
+      closing.shutdown = async () => {};
+      takeChatRelaunch();
+    }
   });
 });

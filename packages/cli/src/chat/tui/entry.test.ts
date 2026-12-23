@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -30,6 +31,7 @@ import {
   persistOnboardingProviderChoice,
   readOnboardingDismissal,
 } from "../onboarding-persistence.js";
+import { requestChatRelaunch, takeChatRelaunch } from "../chat-relaunch.js";
 import { projectChatConfigPath, readJsonFileSafely } from "../config.js";
 import {
   consumeKeyboardEnhanceRestore,
@@ -423,6 +425,7 @@ describe("TUI terminal lifecycle cleanup", () => {
     readonly alternateScreen?: boolean;
     readonly restoreInputModes?: boolean;
     readonly restoreKeyboardEnhance?: () => boolean;
+    readonly process?: EventEmitter;
   } = {}) {
     const listeners = new Map<string, () => void>();
     const removed: string[] = [];
@@ -447,7 +450,7 @@ describe("TUI terminal lifecycle cleanup", () => {
         pause: () => { pauses += 1; }
       },
       alternateScreen: options.alternateScreen ?? true,
-      process: {
+      process: options.process ?? {
         on: (signal, listener) => { listeners.set(signal, listener); },
         once: (signal, listener) => { listeners.set(signal, listener); },
         removeListener: (signal) => { removed.push(signal); }
@@ -663,6 +666,20 @@ describe("TUI terminal lifecycle cleanup", () => {
     await vi.waitFor(() => expect(fixture.exits).toEqual([code]));
   });
 
+  it.each([["SIGTERM", 143], ["SIGHUP", 129]] as const)("finishes the shutdown after %s although the renderer's signal hook ends a process nobody else holds", async (signal, code) => {
+    const host = new EventEmitter();
+    let endedByHook = false;
+    // What signal-exit does: when no other listener is left, it ends the process itself.
+    host.on(signal, () => { endedByHook ||= host.listenerCount(signal) === 1; });
+    const fixture = lifecycleFixture({ process: host });
+    host.emit(signal);
+    host.emit(signal);
+    expect(endedByHook).toBe(false);
+    await vi.waitFor(() => expect(fixture.exits).toEqual([code]));
+    expect(host.listenerCount(signal)).toBe(1);
+    expect(fixture.counts().shutdowns).toBe(1);
+  });
+
   it("waits for feasible teardown after terminal restoration, then terminates", async () => {
     let releaseShutdown: () => void = () => {};
     const fixture = lifecycleFixture({
@@ -686,6 +703,22 @@ describe("TUI terminal lifecycle cleanup", () => {
     fixture.listeners.get("SIGHUP")!();
     expect(fixture.writes).toEqual(["\x1b[?1049l"]);
     await vi.waitFor(() => expect(fixture.exits).toEqual([129]));
+  });
+
+  it("/cd waits for what the old chat still runs, longer than /exit does", async () => {
+    let releaseShutdown: () => void = () => {};
+    const shutdown = () => new Promise<void>((resolve) => { releaseShutdown = resolve; });
+    requestChatRelaunch({ args: [], cwd: "/" });
+    try {
+      const fixture = lifecycleFixture({ shutdown, shutdownTimeoutMs: 0 });
+      fixture.cleanup.exitProcess(0);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(fixture.exits).toEqual([]);
+      releaseShutdown();
+      await vi.waitFor(() => expect(fixture.exits).toEqual([0]));
+    } finally {
+      takeChatRelaunch();
+    }
   });
 
   it("/exit reuses the bounded teardown then terminates 0 (busy-turn sockets must not pin the process)", async () => {

@@ -81,9 +81,26 @@ The two sub-agents and their instructions are `CHAT_SUBAGENTS` (`packages/cli/sr
 | `/workflows` | List saved workflows and their last run, or print the guide with `/workflows help`. See [Find and run a saved workflow](#find-and-run-a-saved-workflow). |
 | `/<name> [input]` | Start a saved workflow in the background. Input is text or a JSON object or array. |
 | `/workflow-approve <task-id>` | [Decide a waiting approval](#decide-a-saved-workflow-approval-from-tasks). |
-| `/ps` | Show the foreground turn and every lane. |
+| `/ps` | Show the foreground turn, every lane and, in the full-screen chat, its [background shells](#background-shells). |
 
 In full-screen chat, running lanes also show in a tray above the status line, oldest first, with run times: `◦ task  research the auth flow · 1m 04s`. The tray also lists the chat's shell commands, connecting MCP servers and, when slow, session loading. A lane that stops stays a few seconds as `✓ done after 1m 12s`, `✗ failed after 8s` or `↻ stopped, resumable`. The footer counts them; `/ps` opens the process panel, where ↑ ↓ pick a row and `k` stops it.
+
+### Background shells
+
+In the full-screen chat, a background command outlives its turn.
+
+| When | A background shell |
+| --- | --- |
+| a later turn needs it | can be read or stopped by the agent. |
+| you run `/ps` | is listed with its newest output line; `k` stops it, except for `setsid` processes. |
+| it ends | shows in the tray as `done`, or for example `exit 1`. |
+| 30 minutes pass, or up to 4 hours if the agent asked | is stopped. The approval card states the limit. |
+| four run in one conversation | cannot be started until one ends. |
+| you press Esc | keeps running. |
+| you close the chat or use `/cd`, or it crashes or is killed | is stopped with everything it started. On macOS and Linux this also covers a forced kill, except for containers and `setsid` processes. |
+| you use `/new`, `/clear context` or `/resume` | keeps running, but only `/ps` can stop it, not the new conversation. |
+| you use `/fork`, `/rewind` or edit an earlier message | keeps running. After `/rewind`, `/fork <turn>` or an edit, the next read starts from the oldest output kept. |
+| the chat runs in line mode, or the agent in `/delegate`, `omega run` or a messaging channel | ends with its turn. |
 
 ### Find and run a saved workflow
 
