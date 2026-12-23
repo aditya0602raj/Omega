@@ -140,7 +140,13 @@ it("waits for an abandoned lock once, however many messages a stop releases", ()
 
 describe("a message whose process ended while answering it", () => {
   const id = "telegram:42:10";
-  type Row = { key: string; claimedAt: number; owner?: Record<string, unknown> };
+  type Row = {
+    key: string;
+    claimedAt: number;
+    owner?: Record<string, unknown>;
+    starts?: number;
+    gaveUp?: true;
+  };
   const ledger = () => path.join(home, "gateway-dedupe.json");
   const rows = () => (JSON.parse(readFileSync(ledger(), "utf8")) as { rows: Row[] }).rows;
   /** Begins the message here, then rewrites whose it is, as another process would have written it. */
@@ -185,6 +191,40 @@ describe("a message whose process ended while answering it", () => {
   it("is begun again after 30 seconds of silence when its process cannot be looked up", () => {
     expect(begunBy({ place: "another container" }, 20_000).begin!(id)).toBe("running");
     expect(begunBy({ place: "another container" }, 31_000).begin!(id)).toBe("started");
+  });
+
+  it("is given up when that happened three times, and never begun again", () => {
+    const { pid } = spawnSync(process.execPath, ["-e", ""]);
+    const start = () => createFsGatewayDedupeStore({ OMEGA_HOME: home });
+    /** Begins the message in a process that then ends. */
+    const beginAndEnd = () => {
+      const state = start().begin!(id);
+      const ended = rows().map((row) => ({ ...row, owner: { ...row.owner, id: "x", pid } }));
+      writeFileSync(ledger(), JSON.stringify({ version: 1, rows: ended }));
+      return state;
+    };
+    expect([1, 2].map(beginAndEnd)).toEqual(["started", "started"]);
+    const stopped = start();
+    expect(stopped.begin!(id)).toBe("started");
+    stopped.release!(id); // a clean stop: the count starts again
+    expect([1, 2, 3].map(beginAndEnd)).toEqual(["started", "started", "started"]);
+    expect([4, 5].map(beginAndEnd)).toEqual(["given-up", "given-up"]);
+
+    const cut = start();
+    expect(cut.begin!(id)).toBe("given-up");
+    expect(start().begin!(id)).toBe("running"); // one process says so
+    cut.release!(id); // its notice was not sent
+    writeFileSync(
+      ledger(),
+      readFileSync(ledger(), "utf8")
+        .replace(/"pid": \d+/, `"pid": ${pid}`)
+        .replace(/"id": "[^"]+"/, '"id": "x"'),
+    );
+    const last = start();
+    expect(last.begin!(id)).toBe("given-up");
+    last.finish!(id);
+    expect(rows()).toEqual([{ key: id, claimedAt: expect.any(Number), gaveUp: true }]);
+    expect(start().begin!(id)).toBe("answered");
   });
 
   it("is answered for good once finished, and stays its process's own until then", () => {

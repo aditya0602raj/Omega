@@ -779,6 +779,33 @@ describe("omega gateway on SIGTERM, SIGINT and SIGHUP", () => {
   );
 
   it.skipIf(process.platform === "win32")(
+    "gives a message up when the bot was killed three times while answering it, and goes on with the next one",
+    { timeout: 240_000 },
+    async () => {
+      const w = (world = await startWorld());
+      w.message(1, "one");
+      w.message(2, "two");
+      for (const start of [1, 2, 3]) {
+        const bot = await w.start();
+        await w.until(`model call ${start}`, () => w.asked.length === start);
+        bot.kill("SIGKILL");
+        await bot.exit();
+      }
+      expect(w.sent).toEqual([]);
+
+      w.model.answers = true;
+      const next = await w.start();
+      await w.until("both messages settled", () => w.pending.length === 0);
+      expect(w.sent).toEqual([expect.stringContaining("will not try again"), "re:two"]);
+      expect(w.asked).toHaveLength(4); // the fourth is for the second message
+      expect(next.output().match(/gave up on message telegram:42:10/g)).toHaveLength(1);
+      expect(next.output()).not.toContain("already handled");
+      next.kill("SIGTERM");
+      expect(await next.exit()).toEqual({ code: 0, signal: null });
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
     "answers a message once with two copies of the bot running, also when the one answering it is killed",
     { timeout: 180_000 },
     async () => {

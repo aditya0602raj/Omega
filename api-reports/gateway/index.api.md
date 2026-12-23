@@ -247,7 +247,7 @@ export interface GatewayConfig {
 }
 
 // @public
-export type GatewayDedupeState = "started" | "running" | "answered";
+export type GatewayDedupeState = "started" | "running" | "answered" | "given-up";
 
 // @public
 export interface GatewayDedupeStore {
