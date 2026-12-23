@@ -177,7 +177,8 @@ export function oneShotFailureContext(
 function modelOnBackend(args: readonly string[], model: string): string {
   const slash = model.indexOf("/");
   if (valueAfter(args, "--backend") !== undefined || slash <= 0) return model;
-  return chatProviderCatalogEntryForBackend(model.slice(0, slash)) !== undefined ? model.slice(slash + 1) : model;
+  const entry = chatProviderCatalogEntryForBackend(model.slice(0, slash));
+  return entry === undefined ? model : wholeModelId(entry.vendor ?? entry.backend, model.slice(slash + 1)) ?? model.slice(slash + 1);
 }
 
 /** A flag value as a shell word: bare when it is plain, single-quoted otherwise. */
@@ -188,3 +189,4 @@ import { CUT_ANSWER_HEADLINE } from "./cut-answer.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { boundedErrorText, maskExternalText } from "../environment-variable-name.js";
+import { wholeModelId } from "../providers/typed-model-id.js";

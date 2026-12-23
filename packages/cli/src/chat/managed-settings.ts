@@ -1206,7 +1206,12 @@ function ruleNamesModel(rule: string, modelId: string, providerId: string | unde
   const ids = [...forms(modelId), ...forms(bareId)];
   if (ids.some((id) => matchesPolicyPattern(rule, id))) return true;
   if (permits && namesOtherEndpoint(rule, providerId)) return false;
-  return [...ids, ...forms(`${providerId}/${bareId}`)].some((candidate) => matchesPolicyPattern(ruleForProvider(rule, providerId), candidate));
+  const named = ruleForProvider(rule, providerId);
+  if ([...ids, ...forms(`${providerId}/${bareId}`)].some((candidate) => matchesPolicyPattern(named, candidate))) return true;
+  // An id can start with the provider's own name (`openrouter/free`): `free` and `openrouter:openrouter/free` name it too.
+  const shortId = withoutProviderName(bareId, providerId);
+  const own = idUnderOwnName(providerId, shortId, !permits);
+  return own !== undefined && [...forms(shortId), ...forms(`${providerId}/${own}`)].some((candidate) => matchesPolicyPattern(named, candidate));
 }
 /**
  * The names a rule can give a model: as it was asked for and, on Vertex, without the region at the end of its id
@@ -1433,6 +1438,7 @@ export function checkManagedProviderHasPermittedModel(
 }
 
 import { LOCAL_SERVER_VENDORS } from "../connect/vendor-argument.js";
+import { idUnderOwnName } from "../providers/typed-model-id.js";
 
 /**
  * What a folder, a pipe or anything else that is no file means in place of the settings file. Put there by an
