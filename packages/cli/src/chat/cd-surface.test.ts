@@ -486,7 +486,7 @@ describe("/cd and the profile of a project", () => {
     const settings = path.join(at.to, ".omega", "chat.config.json");
     const { request, output } = await move(at, ["--backend", "groq"], at.env, () => writeFileSync(settings, JSON.stringify({ profile: "work" })));
     expect(request.cwd).toBeUndefined();
-    expect(JSON.parse(output).cd).toMatchObject({ moved: false, reason: "profile-changed" });
+    expect(JSON.parse(output).cd).toMatchObject({ moved: false, reason: "profile-changed", detail: expect.stringContaining("/cd again to go there; the chat there asks for trust") });
     expect([trustOf(at, "client"), trustOf(at, "work")]).toEqual([undefined, undefined]);
   });
 

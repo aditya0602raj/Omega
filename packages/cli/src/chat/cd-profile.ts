@@ -156,7 +156,10 @@ function asShown(entry: ProjectProviderEntry): string {
 /** The settings of a folder that its trust puts in use. The question names what is in them, not every value. */
 const TRUSTED_SETTINGS = ["chat.config.json", "config.json", "models.json", "hooks.json"] as const;
 
-/** What the trust question about `target` covers: the list a trust card shows, and the text of the settings in it. */
+/**
+ * What the trust question about `target` covers: the list a trust card shows, and the text of the settings in it. As on
+ * that card, workspace agents and saved workflows are not listed before the folder is trusted.
+ */
 async function folderContent(target: string, env: NodeJS.ProcessEnv): Promise<string> {
   const inventory = await buildDirectoryTrustInventory({ workspaceRoot: target, env });
   const hash = createHash("sha256");

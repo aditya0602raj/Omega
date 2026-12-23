@@ -181,7 +181,7 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   if (!saved && provider.ask !== undefined) return stay({ reason: "answer-not-saved", why: "your answer about its provider could not be saved, so the chat could not start there." });
   // The file may have changed while the question was open: the answer covers what the question showed.
   const { profile, carries, carried: routeThere, provider: after } = await lookThere(false, first);
-  if (profile.name !== first.profile.name) return stay({ reason: "profile-changed", why: `the profile that ${target} names changed while the question was open; /cd again to see it.` });
+  if (profile.name !== first.profile.name) return stay({ reason: "profile-changed", why: `the profile that ${target} names changed while the question was open. /cd again to go there; the chat there asks for trust if that profile does not trust the folder yet.` });
   if (after.refusal !== undefined) return stay(after.refusal);
   if (first.carries && !carries) return stay({ reason: "provider-not-started", why: `the provider of this chat does not start in the ${profile.name} profile there. /cd again to go there on that profile's own provider.` });
   if (after.waits === true || after.seen !== provider.seen) return stay({ reason: "provider-changed", why: `what ${target} says about the provider of this chat changed while the question was open; /cd again to see it.` });
