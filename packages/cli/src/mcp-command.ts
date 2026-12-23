@@ -6,6 +6,7 @@ import type { McpProbeTarget } from "./chat/mcp-probe.js";
 import { connectHomeDir } from "./connect/store.js";
 import { defaultOpenBrowser } from "./auth-command.js";
 import { mergePluginMcpServers } from "./chat/plugin-mcp-servers.js";
+import { readChatConfigFileForWrite, UnreadableConfigError } from "./chat/config.js";
 import { applyMcpToolToggle, buildMcpToolChecklist, type McpToolSelectionConfig } from "./chat/mcp-tool-selection.js";
 import { ownField } from "./own-fields.js";
 import {
@@ -84,6 +85,17 @@ export interface McpCommandIo {
 export type Scope = "user" | "project";
 
 export async function mcpCommand(args: readonly string[], io: McpCommandIo = {}): Promise<number> {
+  try {
+    return await runMcpCommand(args, io);
+  } catch (error) {
+    if (!(error instanceof UnreadableConfigError)) throw error;
+    // Printed here, not thrown on: the message names the file.
+    (io.stdout ?? ((text: string) => process.stdout.write(text)))(`omega mcp: ${error.message}\n`);
+    return 1;
+  }
+}
+
+async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise<number> {
   const out = io.stdout ?? ((t: string) => process.stdout.write(t));
   const sub = args[0];
   const rest = args.slice(1);
@@ -138,8 +150,8 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     out(`MCP servers (${scope} scope):\n`);
     for (const s of mergedServers) {
       const target = s.url
-        ? `${shownMcpServer(s)} (${s.transport ?? "http"})`
-        : shownMcpServer({ command: s.command, args: s.args });
+        ? `${printableName(shownMcpServer(s))} (${s.transport ?? "http"})`
+        : printableName(shownMcpServer({ command: s.command, args: s.args }));
       const flags = [
         ...(s.enabled === false ? ["disabled"] : []),
         s.trusted ? "trusted" : "gated",
@@ -149,7 +161,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
         ...(s.enabledTools !== undefined ? [`${s.enabledTools.length} allowed`] : []),
         ...(s.disabledTools !== undefined ? [`${s.disabledTools.length} blocked`] : [])
       ].join(", ");
-      out(`  • ${s.name}  →  ${target}${s.cwd ? ` (cwd: ${s.cwd})` : ""}   [${flags}]\n`);
+      out(`${outsideLines([`  • ${s.name}  →  ${target}${s.cwd ? ` (cwd: ${s.cwd})` : ""}   [${flags}]`])}\n`);
     }
     out(scope === "project"
       ? `\nnote: project-scope servers never auto-load (safety floor) — copy to user scope to run them. ` +
@@ -594,7 +606,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     if (json) {
       out(`${JSON.stringify(mcpTestJsonReceipt(scope, entry, result, probeEnv))}\n`); writeShortMcpCredentialWarnings("omega mcp test", entry, probeEnv, true);
     } else {
-      out(formatMcpTestReport(entry, result, scope, probeEnv)); writeShortMcpCredentialWarnings("omega mcp test", entry, probeEnv, false);
+      out(wrapOutside(formatMcpTestReport(entry, result, scope, probeEnv), terminalColumns())); writeShortMcpCredentialWarnings("omega mcp test", entry, probeEnv, false);
     }
     return result.connected ? 0 : 1;
   }
@@ -905,7 +917,7 @@ export function readServers(file: string): McpServerEntry[] {
 }
 
 function writeServers(file: string, servers: McpServerEntry[]): void {
-  const raw = readRaw(file);
+  const raw = readChatConfigFileForWrite(file, false);
   // Preserve whichever shape the file already uses (nested `chat` object or flat), so we don't
   // strand the value where pickChatConfig won't read it.
   if (raw.chat !== undefined && typeof raw.chat === "object") {
@@ -1376,3 +1388,4 @@ import { shownMcpCommand, shownMcpServer, shownMcpUrl } from "./mcp-shown-server
 import { replacedMcpEntry, replacedMcpEntryNote, type ReplacedMcpEntry } from "./mcp-replaced-entry.js";
 import { mcpJsonEntryProblem, mcpKeyValueProblem, mcpUrlProblem } from "./mcp-entry-check.js";
 import { clashingMcpServerName, findMcpServerByName, mcpNameClashReason } from "./chat/mcp-server-names.js";
+import { outsideLines, printableName, terminalColumns, wrapOutside } from "./consent-text.js";

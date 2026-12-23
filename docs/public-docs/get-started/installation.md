@@ -42,6 +42,7 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 | You need | Why |
 | --- | --- |
 | Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | SQLite stores use `node:sqlite` (unflagged from 22.13), and Omega loads TypeScript through type stripping (on by default from 22.18). CI tests this major; packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check `node -v`; if missing or old, [install Node 22.18+ locally](#if-node-is-missing-or-old) |
+| Windows shell prerequisites | Windows is supported through the npm route, but the agent shell currently runs Bash. Install [Git for Windows](https://git-scm.com/download/win) and use its Git Bash, or install [WSL](https://learn.microsoft.com/windows/wsl/install). MCP OAuth tokens and saved MCP secrets use Windows' current-user protection and persist normally. |
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json` |
 | Git | To clone the repository |
 | Network access | Cloning the repository and downloading its dependencies need the network |
@@ -108,11 +109,12 @@ omega doctor
 
 `omega doctor` checks Node, model credentials, MCP servers and project configuration without writing. New setups warn once about no connected model; keyless examples need none. Some Linux hosts also warn about the [shell sandbox](#before-you-start):
 
-```text title="Excerpt of the output, about 19 lines in full (your Node version and paths differ)"
+```text title="Excerpt of the output, about 20 lines in full (your Node version and paths differ)"
 omega doctor — checking your setup
 
   core
     ✓ Node.js · Node v22.23.5
+    ✓ Windows shell prerequisites · not applicable
     ✓ update cache · none yet
     ✓ browser tools · not ready: … Run npx -y playwright@1.65.1 install chromium
   model
@@ -232,6 +234,7 @@ State writes, paid-cloud triggers and automatic contacts; the [environment varia
 | `~/.omega/models.json` | `omega models` overlay edits (and user-edited `models.yaml` / `models.yml`) | Global model-registry overlay merged underneath `<workspace>/.omega/models.json`, which cannot change its providers (0600) |
 | `~/.omega/chat-input-history.jsonl` | full-screen `omega chat` | Lines you submit, trimmed, and drafts as typed; some lines are not saved. Secrets are included, without masking. When a chat trims the file, it keeps at most 1,000 entries and 4 MiB. Delete it with every chat closed to clear it. See [Input history](../chat/sessions-and-context.md#input-history) |
 | `~/.omega/composer-drafts/<digest>.json` | full-screen `omega chat`, as you type | The message you have not sent yet, one file per chat session, so a crash does not lose it. Pastes and secrets are included, without masking; a draft over 1 MiB is not saved. Readable only by you. Sending or clearing the message deletes the file |
+| `~/.omega/browser-profiles/<profile>.json` | `omega chat` with `browser.profile` set, when the session ends, and `/browser profile save` | The saved browser login: cookies and local storage, readable only by you. Treat it as a secret. `/browser profile clear` deletes it. See [`browser.profile`](../chat/customize.md) |
 | `~/.omega/tui-preferences.json`, `~/.omega/tui-keymap.json`, `~/.omega/chat-first-touch-hints.json`, `~/.omega/notify-settings.json` | full-screen `omega chat` | Display settings and the saved chat auto-compaction preference, key bindings, which first-use hints were shown, and notification settings. A notification-settings file that does not parse is moved to `notify-settings.json.corrupt-<time>` |
 | `~/.omega/live-sessions/<pid>.json` | `omega chat`, while it runs | One small file per running chat on this machine: its folder, session id, state, cost so far and pending approvals, which `omega sessions --live` and `/sessions live` list. It holds no prompt or reply text. The chat deletes its file when it exits, and a listing deletes the file of a chat that is no longer running |
 | `~/.omega/directory-trust/decisions.json`, `~/.omega/directory-trust.key` | `omega chat`, when you save a decision (remember on the trust card, or `--trust-directory`); `omega permissions trust-directory` | The workspaces you trusted or ran reduced, and the key that signs that list. They stay out of the workspace, so a cloned repository cannot approve itself. `decisions.json.lock` is there while a write runs; a list that does not verify is moved to `decisions.json.corrupt-<time>` |
@@ -281,7 +284,7 @@ Chat, shared-store recall and code-worker forge embeddings have different consen
 
 <details><summary>Source</summary>
 
-The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:449-493`, `packages/cli/src/chat/backend-resolution.ts:170-177`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:37`, `packages/cli/src/chat/vertex-backend.ts:107`, `packages/cli/src/chat/vertex-backend.ts:116`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:936`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
+The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:449-493`, `packages/cli/src/chat/backend-resolution.ts:170-177`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:37`, `packages/cli/src/chat/vertex-backend.ts:107`, `packages/cli/src/chat/vertex-backend.ts:116`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:931`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
 
 </details>
 
@@ -299,7 +302,7 @@ Neither of the first two runs for `omega run`, `omega eval`, `omega workflow` or
 
 <details><summary>Source</summary>
 
-Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2385`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:829-880`, and the Homebrew and npm check and update: `packages/cli/src/update/package-manager-update.ts`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:25-31`, `packages/cli/src/connect/models-dev.ts:183`; the 6-hour model-list refresh: `packages/cli/src/connect/model-list-refresh.ts:62`. Telemetry posture and opt-in: `packages/cli/src/chat/privacy-surface.ts:132-141`.
+Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2385`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:777-825`, and the Homebrew and npm check and update: `packages/cli/src/update/package-manager-update.ts`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:25-31`, `packages/cli/src/connect/models-dev.ts:183`; the 6-hour model-list refresh: `packages/cli/src/connect/model-list-refresh.ts:62`. Telemetry posture and opt-in: `packages/cli/src/chat/privacy-surface.ts:132-141`.
 
 </details>
 

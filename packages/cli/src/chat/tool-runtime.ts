@@ -1415,7 +1415,6 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     {
       hintSurface: options.mcpHintSurface ?? "interactive",
       onClient: (client, server) => { openMcpClients.set(client, server); },
-      ...(options.mcpHttpStartupTimeoutMs !== undefined ? { httpStartupTimeoutMs: options.mcpHttpStartupTimeoutMs } : {}),
       ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {}),
       ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
     }
@@ -1675,7 +1674,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       return undefined;
     }
     const hint = /socket census/iu.test(message)
-      ? "Clean stale files under /tmp, /run, or /var/run (inspect with `omega doctor sandbox`), then retry a shell command."
+      ? (/directory cannot be listed by this user, and a command could still reach a socket in it\.$/u.test(message) ? "Remove the directory it names or make it readable to your user, then retry a shell command." : "Clean stale files under /tmp, /run, or /var/run (inspect with `omega doctor sandbox`), then retry a shell command.")
       : "Inspect host sandbox posture with `omega doctor sandbox` and retry once confinement is available.";
     return { reason: message, recordedAt: new Date().toISOString(), hint };
   };
@@ -1807,8 +1806,6 @@ import { browserCdpEndpointFromConfig, browserOriginPolicyFromConfig, browserPol
 import { isIsolatedLinuxContainer } from "./sandbox-policy.js";
 
 export interface CreateChatToolRuntimeOptions {
-  /** The startup wait for remote MCP servers, for a surface that loads a late one again; see `ChatMcpBridgeOptions`. */
-  readonly mcpHttpStartupTimeoutMs?: number;
   /** True only when the operator explicitly requested full-access (`--dangerously-allow-all-tools`). */
   readonly fullAccess?: boolean;
   /** Optional sandbox policy overrides (network policy, egress allowlist, shell confinement). */

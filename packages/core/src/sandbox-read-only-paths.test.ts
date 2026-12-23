@@ -323,6 +323,8 @@ describe("DockerSandbox readOnlyPaths", () => {
       await sandbox.run(bash("ls settings"));
       expect(mounted(docker.createArgs())).toEqual([".env", "modules", "settings"]);
       expect((await failureOf(sandbox.run(bash("echo x > settings/new.json")))).message).toMatch(/read-only path: settings\/new\.json$/u);
+      // In code that quotes it the name is not a word of the command, as in a LocalSandbox.
+      expect((await sandbox.run(bash(`node -e "save({out:'settings/new.json','b'})"`))).exitCode).toBe(0);
     });
 
     it("lets a command use Git's words for leaving a file out, and holds a file that is really named so", async () => {
@@ -693,6 +695,7 @@ describe.runIf(process.platform === "linux" && probeLinuxLandlock().ok)("LocalSa
       const { result, error } = await outcome(sandbox, "echo ran > ran.txt");
       expect(result).toBeUndefined();
       expect((error as Error).message).toContain("Linux mount namespace it needs is unavailable (test: no user namespace here)");
+      expect((error as Error).message).toContain('A program that set confineShell: "required" itself can set confineShell: "auto" instead');
       expect(existsSync(path.join(root, "ran.txt"))).toBe(false);
       expect((await sandbox.inspectCommand(bash("true"))).refusal).toContain("Sandbox shell confinement is required but unavailable");
     } finally {

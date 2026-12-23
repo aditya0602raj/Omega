@@ -33,14 +33,13 @@ import {
 } from "./operator-state.js";
 import { CHAT_CONFINED_DELETE_PROGRAMS, CHAT_HOME_SECRET_DIRS, CHAT_SHELL_KERNEL_READABLE_ENV_VAR, chatConfinedDeletePosture, chatSandboxReceipt, ignoredChatKernelReadablePaths } from "./sandbox-policy.js";
 import { normalizeChatEffortMode } from "./operator-effort.js";
-import { applyFastModePosture, readEffortPosture, writeEffortPosture } from "./operator-effort-posture.js";
+import { applyExplicitEffortPosture, applyFastModePosture, readEffortPosture, writeEffortPosture } from "./operator-effort-posture.js";
 import { applyChatEffortSelection, applyChatFastSelection } from "./operator-effort-selection.js";
 import type { ChatEffortRoute } from "./model-effort-profile.js";
 import {
-  mergeChatConfigs,
-  pickChatConfig,
   projectChatConfigPath,
-  readJsonFileSafely,
+  readChatConfigScopes,
+  readJsonFileSafely, resolveChatProfileEnvironment,
   userChatConfigPath
 } from "./config.js";
 import { CURRENT_CONFIG_VERSION, readConfigVersion } from "./config-migrations.js";
@@ -246,7 +245,7 @@ function collectConfigEnv(env: NodeJS.ProcessEnv): Record<string, string> {
 
 /**
  * W3-09 — build the `/debug-config` provenance view from the same files/merge the loader uses.
- * Read-only: re-reads user + project config, replays `mergeChatConfigs` to recover safety-floor
+ * Read-only: re-reads user + project config, merges them as the chat does to recover safety-floor
  * clamps, treats the running effective values (which already reflect launch flags/env) as the top
  * layer, and joins the recorded change history. No model turn, no writes, no secret reads.
  */
@@ -260,9 +259,7 @@ function renderDebugConfigForensics(
   const userConfigPath = userChatConfigPath(env);
   const projectConfigPath = projectChatConfigPath(workspaceRoot);
   const projectRaw = readJsonFileSafely(projectConfigPath);
-  const user = pickChatConfig(readJsonFileSafely(userConfigPath));
-  const project = pickChatConfig(projectRaw);
-  const merged = mergeChatConfigs(user, project);
+  const { user, project, ...merged } = readChatConfigScopes(workspaceRoot, env);
   const floorKeys = new Set(
     merged.diagnostics
       .filter((diagnostic) => diagnostic.code === "safety-floor" && diagnostic.path !== undefined)
@@ -297,7 +294,8 @@ function renderDebugConfigForensics(
     configVersion: readConfigVersion(projectTarget),
     currentVersion: CURRENT_CONFIG_VERSION,
     historyChainOk: historySnapshot.chainOk,
-    envLayer: collectConfigEnv(env)
+    envLayer: collectConfigEnv(env),
+    warnings: [...resolveChatProfileEnvironment(workspaceRoot, env).diagnostics, ...merged.diagnostics].map((diagnostic) => diagnostic.message)
   }, json);
 }
 
@@ -572,12 +570,19 @@ function applyConfigAssignment(
       };
     }
     case "thinking": {
-      const parsed = parseBooleanToggle(lower, state.effort !== "fast");
+      const parsed = parseBooleanToggle(lower, state.effort !== "off");
       if (parsed === undefined) return { ok: false, assignment, reason: "invalid-value" };
-      // `thinking=off` IS fast mode by another name, so it goes through the same hold/restore.
-      writeEffortPosture(state, applyFastModePosture(readEffortPosture(state), !parsed));
-      if (parsed) delete state.fastSteering;
-      else state.fastSteering = true;
+      // `thinking=false` is an explicit no-reasoning posture, not low effort. Turning it back on
+      // returns to the normal medium posture; `/effort` remains available for an exact level.
+      if (!parsed) {
+        writeEffortPosture(state, applyExplicitEffortPosture("off"));
+        delete state.fastSteering;
+      } else if (state.effort === "off") {
+        writeEffortPosture(state, applyExplicitEffortPosture("medium"));
+      } else {
+        writeEffortPosture(state, applyFastModePosture(readEffortPosture(state), false));
+        delete state.fastSteering;
+      }
       return { ok: true, applied: { thinking: parsed, fastMode: state.fastMode, effort: state.effort } };
     }
     case "personality":

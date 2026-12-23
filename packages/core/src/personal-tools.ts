@@ -12,6 +12,7 @@ import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { createPermissionGuardedTools, type PermissionController, type ToolPermissionEnforcementOptions } from "./permissions.js";
 import { COMPOUND_FILE_FORMAT, detectBinaryBytes, findNulCharacter, type BinaryFileVerdict } from "./file-text-shape.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js";
+import { readFileBytesWithCancellation } from "./wsl-mounts.js";
 import { FILE_READ_DEFAULT_LINE_LIMIT, FILE_READ_HARD_CHAR_CAP, windowFileContent } from "./file-read-window.js";
 import { documentSourceMaxBytes, isDocumentTextSource } from "./document-text.js";
 import { documentFileReadResult } from "./file-read-document.js";
@@ -20,7 +21,7 @@ import { appendRefusal, readBeforeWrite, replacedFields } from "./file-write-rep
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { decodeBase64FileContent, resolveBinaryWriteMaxBytes } from "./file-write-binary.js";
 import { planTerminalExecCommand, terminalExecShellLineRefusal, terminalExecSpawnArgv } from "./terminal-exec-command.js";
-import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
+import { describedShellName } from "./shell-line-wrappers.js"; import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
 import {
   extractXlsxSpreadsheet,
   XLSX_DEFAULT_ROW_LIMIT,
@@ -462,7 +463,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
   const maxContentChars = options.maxContentChars ?? DEFAULT_CONTENT_CHARS;
   const maxListEntries = boundedMaxEntries(options.maxListEntries, 200);
   const defaultTimeoutMs = options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const configuredShell = options.shell;
+  const configuredShell = options.shell; const shellName = describedShellName(configuredShell?.executable ?? process.env.OMEGA_SHELL);
   const resolveConfiguredShell = (target: "local" | "sandbox"): ResolvedShell => configuredShell ?? resolveShellForTarget({}, target);
   const terminalExecShellLines = options.terminalExecShellLines ?? "refuse";
   const readToolName = options.fileReadToolName ?? "file_read";
@@ -615,7 +616,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         const documentMaxBytes = Math.max(documentSourceMaxBytes(filePath) ?? 0, FILE_READ_MAX_BYTES);
         let bytes: Uint8Array;
         try {
-          bytes = await context.sandbox.readFileBytes(filePath, documentMaxBytes + 1);
+          bytes = await readFileBytesWithCancellation(context.sandbox, filePath, documentMaxBytes + 1, context.signal);
         } catch (error) {
           // OMEGA-QA-047 — a directory answers with a typed, actionable result, never the raw errno.
           if (isDirectoryReadError(error)) { return directoryReadResult("file_read", filePath); }
@@ -639,7 +640,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           // The ordinary text read may contain only a prefix. Re-read at the image bound before
           // emitting anything; non-image files retain their existing read bounds and behavior.
           if (bytes.byteLength > documentMaxBytes && documentMaxBytes < VIEW_IMAGE_MAX_BYTES) {
-            bytes = await context.sandbox.readFileBytes(filePath, VIEW_IMAGE_MAX_BYTES + 1);
+            bytes = await readFileBytesWithCancellation(context.sandbox, filePath, VIEW_IMAGE_MAX_BYTES + 1, context.signal);
           }
           if (bytes.byteLength > VIEW_IMAGE_MAX_BYTES) {
             return oversizedLocalReadResult("file_read", filePath, VIEW_IMAGE_MAX_BYTES, detectBinaryBytes(bytes));
@@ -1307,7 +1308,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       // saved-file paths are in their notices.
       projectResultForModel: withoutEvidenceFields(["stdoutPreview", "stderrPreview", "stdoutFile", "stderrFile"]),
       description: terminalExecShellLines === "shell"
-        ? "Run a program with an argument list (command + args) inside the active sandbox. A whole command line in `command` with no `args` also works: plain words are split into argv, and a line with shell syntax (pipes, &&, redirects) runs through the selected shell like the shell tool."
+        ? `Run a program with an argument list (command + args) inside the active sandbox. A whole command line in \`command\` with no \`args\` also works: plain words are split into argv, and a line with shell syntax (pipes, &&, redirects) runs through ${shellName} like the shell tool.`
         : "Run a structured command (program in `command`, arguments in `args`) inside the active sandbox without shell string evaluation.",
       inputSchema: {
         type: "object",

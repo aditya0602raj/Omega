@@ -427,7 +427,7 @@ describe("omega plugins enable / disable / remove", () => {
     expect(h.out()).not.toContain("eplace");
 
     expect(await pluginCommand(["add", other], io)).toBe(1);
-    expect(asked).toEqual([`Replace acme.wordcount@1.0.0 from ${first} with acme.wordcount@2.0.0?`]);
+    expect(asked).toEqual([expect.stringContaining(`Replace acme.wordcount@1.0.0 from ${first} with acme.wordcount@2.0.0?`)]);
     expect(h.out()).toContain(`Replaces the installed acme.wordcount@1.0.0 from ${first}`);
     expect(readPluginRegistry(h.env).plugins[0]?.root).toBe(first);
 

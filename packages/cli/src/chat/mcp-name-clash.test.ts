@@ -148,7 +148,7 @@ describe("MCP servers whose tools would share names", () => {
   it("does not take over a tool that is already loaded when a server is added to a running chat", async () => {
     const first = await loadChatMcpTools([{ name: "a", command: "x" }], io({ a: ["b_c"] }));
     const later = await loadChatMcpTools([{ name: "a_b", command: "x" }], io({ a_b: ["c"] }), {
-      takenToolNames: new Set(["a_b_c"]),
+      takenToolNames: () => new Set(["a_b_c"]),
     });
     expect(later.tools).toEqual([]);
     expect(await run(first.tools, "a_b_c")).toContain("a ran b_c");
@@ -160,7 +160,7 @@ describe("MCP servers whose tools would share names", () => {
     // "a" is taken out of the chat, "a_b" is loaded, then "a" is loaded again.
     const second = await loadChatMcpTools([{ name: "a_b", command: "x" }], io(toolsOf));
     const back = await loadChatMcpTools([{ name: "a", command: "x" }], io(toolsOf), {
-      takenToolNames: new Set(["a_b_c"]),
+      takenToolNames: () => new Set(["a_b_c"]),
     });
     expect(back.tools.map((tool) => tool.name)).toEqual(["a_d"]);
     expect(await second.tools[0]!.isAvailable!({} as never)).toBe(true);

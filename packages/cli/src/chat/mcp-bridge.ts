@@ -466,13 +466,13 @@ export interface ChatMcpBridgeOptions {
   readonly elicitation?: McpElicitationOptions;
   /** Per-server startup wait; production defaults to the MCP clients' 30-second request timeout. */
   readonly startupTimeoutMs?: number;
+  /** The tool names a running chat has, read when a server's tools are taken in: it does not take one of them over. */
+  readonly takenToolNames?: () => ReadonlySet<string>;
   /**
-   * A shorter wait for remote (`url`) servers, for a caller that loads a late one again in the background. A local
-   * command keeps the full wait, since its first start may download a package, and so does a plugin's server.
+   * How long the caller waits for slow servers. When it passes, the result comes back without them: each is named in
+   * `notes`, marked `connecting` in `diagnostics`, and settles later through `connecting`. Absent: wait for every server.
    */
-  readonly httpStartupTimeoutMs?: number;
-  /** Tool names a running chat already has: a server added to it does not take one over. */
-  readonly takenToolNames?: ReadonlySet<string>;
+  readonly waitMs?: number;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
   readonly deferLoading?: boolean;
 }
@@ -483,6 +483,19 @@ export interface ChatMcpBridgeResult {
   readonly diagnostics: ChatMcpBridgeDiagnostic[];
   /** Omega MCP v3.1 progressive deferLoading / tool_search routing plan & token-savings receipt. */
   readonly smartRouting?: McpSmartRoutingPlan;
+  /** The servers `waitMs` did not wait for, each with its own outcome once it answers, fails or uses up its budget. */
+  readonly connecting?: readonly ChatMcpConnectingServer[];
+}
+
+export interface ChatMcpConnectingServer {
+  readonly server: ChatMcpServerConfig;
+  /** Give up on it: closes its client, so `answered` ends early. */
+  readonly cancel: () => void;
+  /**
+   * Resolves once the server answers, fails or uses up its budget. The function takes the answer into the running chat,
+   * given the tool names the chat has at that moment. Rejects only with a credential-admission refusal, like the bridge.
+   */
+  readonly answered: Promise<(taken: ReadonlySet<string>) => Pick<ChatMcpBridgeResult, "tools" | "notes" | "diagnostics">>;
 }
 
 export interface ChatMcpBridgeDiagnostic {
@@ -494,6 +507,8 @@ export interface ChatMcpBridgeDiagnostic {
   readonly toolNames: readonly string[];
   readonly note: string;
   readonly error?: string;
+  /** Not a failure (yet): the server had not answered when the caller stopped waiting (`waitMs`). */
+  readonly connecting?: true;
   /** why the bridge failed, in the auth-state taxonomy (only set when status is "unavailable"). */
   readonly failure?: McpFailureKind;
   /** raw tool names the per-tool selection kept OUT of this session (only set when non-empty). */
@@ -622,7 +637,7 @@ async function bridgeChatMcpServer(
       client,
       server.name,
       trusted,
-      options.startupTimeoutMs ?? (serverUrl && server.pluginId === undefined ? options.httpStartupTimeoutMs : undefined) ?? MCP_BRIDGE_STARTUP_BUDGET_MS
+      options.startupTimeoutMs ?? MCP_BRIDGE_STARTUP_BUDGET_MS
     );
     // selection keeps deselected schemas and executors out of this bridge. Stale closures
     // from an earlier bridge are handled by the live gate synchronized below.
@@ -726,7 +741,6 @@ export async function loadChatMcpTools(
   const tools: ToolDefinition[] = [];
   const notes: string[] = [];
   const diagnostics: ChatMcpBridgeDiagnostic[] = [];
-  const openedClients: McpClient[] = [];
   const env = io.env ?? process.env;
   const managed = loadManagedSettings(env);
   const managedFiltered = filterMcpServersByManagedPolicy(managed.settings, servers);
@@ -754,58 +768,78 @@ export async function loadChatMcpTools(
   const storedSecretNamesCache: { value?: ReadonlySet<string> } = {};
   // Decided from the config, before anything starts: a tool name always reaches the same server, also when it is down.
   const nameClashes = mcpServerNameClashes(activeServers.filter((server) => server.enabled !== false));
-  const settled = await Promise.allSettled(activeServers.map((server) => {
+  const openedClients = activeServers.map((): McpClient[] => []);
+  const bridges = activeServers.map((server, index) => {
     const kept = nameClashes.get(server);
     return kept !== undefined ? clashingServerOutcome(server, kept) : bridgeChatMcpServer(
       server,
       io,
       options,
       env,
-      openedClients,
+      openedClients[index]!,
       storedSecretNamesCache
     );
-  }));
+  });
+  const settled = await settleBridgesWithin(bridges, options.waitMs);
   for (const result of settled) {
-    if (result.status === "rejected") {
-      for (const opened of openedClients) {
-        try { await opened.close?.(); } catch { /* Preserve the admission refusal. */ }
-      }
+    if (result?.status === "rejected") {
+      // Preserve the admission refusal: a client that fails to close, or never finishes closing, must not hold it back.
+      const closing = closeMcpClients(openedClients.flat());
+      await Promise.race([closing, new Promise<void>((resolve) => { setTimeout(resolve, 3_000).unref(); })]);
       throw result.reason;
     }
   }
-  // allSettled preserved the configured server order while allowing every import to start together.
+  const connecting: ChatMcpConnectingServer[] = [];
+  // The server of each tool name this bridge gave out, late servers included.
   const toolOwners = new Map<string, string>();
-  for (const result of settled) {
-    if (result.status !== "fulfilled") continue;
-    const outcome = result.value;
-    notes.push(outcome.note);
+  /** Takes a server's answer in. A name in `taken` stays with the tool that has it, and a note says so. */
+  const collect = (
+    outcome: ChatMcpServerBridgeOutcome,
+    into: Pick<ChatMcpBridgeResult, "tools" | "notes" | "diagnostics">,
+    taken: ReadonlySet<string>
+  ): typeof into => {
+    into.notes.push(outcome.note);
     if (outcome.kind === "imported") {
       const { serverName, client, diagnostic } = outcome;
-      const isTaken = (tool: ToolDefinition): boolean => toolOwners.has(tool.name) || options.takenToolNames?.has(tool.name) === true;
-      const own = outcome.tools.filter((tool) => !isTaken(tool));
-      const taken = outcome.tools.filter(isTaken);
-      notes.push(...taken.map((tool) => takenToolNote(serverName, tool.name, toolOwners.get(tool.name))));
+      const own = outcome.tools.filter((tool) => !taken.has(tool.name));
+      const refused = outcome.tools.filter((tool) => taken.has(tool.name));
+      into.notes.push(...refused.map((tool) => takenToolNote(serverName, tool.name, toolOwners.get(tool.name))));
       for (const tool of own) toolOwners.set(tool.name, serverName);
-      // Context tools are named after the bridge finishes so their names avoid every tool loaded so far.
       const contextTools = createMcpContextTools(
         serverName,
         client,
-        new Set([...(options.takenToolNames ?? []), ...toolOwners.keys()]),
+        new Set([...taken, ...own.map((tool) => tool.name)]),
         diagnostic.trusted,
         // enabledTools and disabledTools choose them by these names, as they choose the server's own tools.
         (rawToolName) => isMcpToolSelected(serverByName.get(serverName) ?? {}, rawToolName)
       ).map((tool) => wrapMcpReauth(serverName, tool));
       for (const tool of contextTools) toolOwners.set(tool.name, serverName);
       const offered = [...own, ...contextTools];
-      tools.push(...offered.map((tool) => guardBridgedMcpTool(serverName, tool)));
+      into.tools.push(...offered.map((tool) => guardBridgedMcpTool(serverName, tool)));
       withdrawToolsNoLongerOffered(serverName, offered.map((tool) => tool.name));
-      diagnostics.push(taken.length === 0
+      into.diagnostics.push(refused.length === 0
         ? diagnostic
         : { ...diagnostic, toolCount: own.length, toolNames: own.map((tool) => tool.name).sort() });
     } else if (outcome.kind !== "disabled") {
-      diagnostics.push(outcome.diagnostic);
+      into.diagnostics.push(outcome.diagnostic);
     }
-  }
+    return into;
+  };
+  // The servers that answered in time, in the configured order: that order, not their speed, decides who gets a name.
+  settled.forEach((result, index) => {
+    if (result?.status === "fulfilled") {
+      collect(result.value, { tools, notes, diagnostics }, new Set([...(options.takenToolNames?.() ?? []), ...toolOwners.keys()]));
+    } else if (result === undefined) {
+      const server = activeServers[index]!;
+      const pending = connectingMcpDiagnostic(server);
+      notes.push(pending.note);
+      diagnostics.push(pending);
+      const answered = bridges[index]!.then((outcome) =>
+        (taken: ReadonlySet<string>) => collect(outcome, { tools: [], notes: [], diagnostics: [] }, taken));
+      answered.catch(() => undefined); // a caller that never reads it (a start that failed) must not leave an unhandled rejection
+      connecting.push({ server, cancel: () => { void closeMcpClients(openedClients[index]!); }, answered });
+    }
+  });
   const smartRouting = computeMcpSmartRoutingPlan({
     mcpTools: tools,
     servers,
@@ -814,7 +848,41 @@ export async function loadChatMcpTools(
   if (smartRouting.active) {
     notes.push(`  · ${smartRouting.receipt}`);
   }
-  return { tools, notes, diagnostics, smartRouting };
+  return { tools, notes, diagnostics, smartRouting, ...(connecting.length > 0 ? { connecting } : {}) };
+}
+
+async function closeMcpClients(clients: readonly McpClient[]): Promise<void> {
+  await Promise.allSettled(clients.map(async (client) => client.close?.()));
+}
+
+/** Every bridge's result, or `undefined` for one still running after `waitMs` (absent: wait for all of them). */
+async function settleBridgesWithin(
+  bridges: readonly Promise<ChatMcpServerBridgeOutcome>[],
+  waitMs: number | undefined
+): Promise<readonly (PromiseSettledResult<ChatMcpServerBridgeOutcome> | undefined)[]> {
+  if (waitMs === undefined) return Promise.allSettled(bridges);
+  const settled = bridges.map((): PromiseSettledResult<ChatMcpServerBridgeOutcome> | undefined => undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.all(bridges.map(async (bridge, index) => { [settled[index]] = await Promise.allSettled([bridge]); })),
+    new Promise<void>((resolve) => { timer = setTimeout(resolve, waitMs); })
+  ]);
+  clearTimeout(timer);
+  return [...settled];
+}
+
+function connectingMcpDiagnostic(server: ChatMcpServerConfig): ChatMcpBridgeDiagnostic {
+  return {
+    name: server.name,
+    transport: ownField(server, "url") ? "http" : "stdio",
+    trusted: server.trusted === true,
+    status: "unavailable",
+    toolCount: 0,
+    toolNames: [],
+    note: `  … MCP server '${server.name}' is still connecting — its tools are added when it answers`,
+    error: "still connecting",
+    connecting: true
+  };
 }
 
 function registerMcpHeldValues(values: Iterable<string>): void {

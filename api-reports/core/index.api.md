@@ -19229,7 +19229,13 @@ export function consultMetacognition(port: MetacognitionPort, goal: string, cont
 }): Promise<MetacognitionConsultResult>;
 
 // @public
+export const CONTAINER_RUNTIME_ENV: "OMEGA_CONTAINER_RUNTIME";
+
+// @public
 export const CONTAINER_WORKSPACE_MOUNT = "/workspace";
+
+// @public
+export function containerBindRelabelOption(runtime: ContainerRuntime): string | undefined;
 
 // @public
 export interface ContainerExecOverrides {
@@ -19269,6 +19275,18 @@ export interface ContainerIsolationSummary {
 
 // @public
 export type ContainerNetworkMode = "none" | "bridge" | "host";
+
+// @public
+export type ContainerRuntime = "docker" | "podman";
+
+// @public
+export function containerRuntimeFromExecutable(executable: string): ContainerRuntime;
+
+// @public
+export type ContainerRuntimePreference = ContainerRuntime | "auto";
+
+// @public
+export function containerRuntimePreference(env?: Readonly<Record<string, string | undefined>>): ContainerRuntimePreference;
 
 // @public
 export interface ContainerRuntimeProbe {
@@ -19381,6 +19399,7 @@ export interface ContainerSandboxProviderConfig {
     readonly baseDir?: string;
     readonly binaryPath?: string;
     readonly capDropAll?: boolean;
+    readonly containerRuntime?: "docker" | "podman" | "auto";
     readonly cpus?: string;
     readonly defaultTimeoutMs?: number;
     readonly image?: string;
@@ -19431,6 +19450,9 @@ export class ContainerServiceManager {
     stopAll(workspace: SandboxWorkspace): Promise<void>;
     stopService(workspace: SandboxWorkspace, serviceId: string): Promise<ServiceRecord>;
 }
+
+// @public
+export function containerVolumeMount(source: string, target: string, runtime: ContainerRuntime): string;
 
 // @public
 export function containerWorkdir(root: string, cwd: string): string;
@@ -22678,6 +22700,9 @@ export function createFirecrawlSearchPort(options: {
     readonly timeoutMs?: number;
     readonly endpoint?: string;
 }): WebSearchPort;
+
+// @public
+export function createForbiddenNameTest(entries: readonly string[], ignoreCase?: boolean): (name: string) => boolean;
 
 // @public
 export function createForestRouter(options: ForestRouterOptions): ForestRouter;
@@ -29473,6 +29498,9 @@ export function detectShellNetworkIsolation(result: {
 export function detectStall(signals: readonly EmbodiedProgressSignal[], config?: StallDetectorConfig): boolean;
 
 // @public
+export function detectWindowsSandboxOutputEncoding(): LegacySandboxOutputEncoding | undefined;
+
+// @public
 export const DETERMINISTIC_CONTENT_SCREEN: BrowserContentScreen;
 
 // @public
@@ -30288,6 +30316,8 @@ interface DockerCli {
     readonly executable: string;
     // (undocumented)
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
+    // (undocumented)
+    readonly runtime: ContainerRuntime;
 }
 
 // @public (undocumented)
@@ -30365,6 +30395,7 @@ interface DockerSandboxExecution {
 export type DockerSandboxPolicy = Required<Pick<SandboxPolicy, "image" | "root">> & LocalSandboxPolicy & {
     readonly containerWorkspaceRoot?: string;
     readonly dockerExecutable?: string | DockerExecutableTrust;
+    readonly containerRuntime?: ContainerRuntimePreference;
     readonly memory?: string;
     readonly cpus?: number;
     readonly userNamespace?: "host";
@@ -31400,6 +31431,9 @@ export interface EffectivePromotionStatus {
 
 // @public
 export function effectiveSandboxMaxOutputBytes(commandValue: number | undefined, policyValue: number | undefined): number;
+
+// @public
+export function effectiveSandboxOutputEncoding(commandValue: SandboxOutputEncoding | undefined, policyValue: SandboxOutputEncoding | undefined): SandboxOutputDecoding;
 
 // @public
 export type EffectReceipt = ConsolidateReceipt | ForgettingReceipt | FreshStartReceipt | NoOpReceipt;
@@ -38674,6 +38708,7 @@ export type GrepOutputMode = "content" | "files" | "count";
 
 // @public
 export interface GrepProtection {
+    readonly grepOptions: readonly string[];
     readonly ripgrepGlobs: readonly string[];
 }
 
@@ -42520,6 +42555,9 @@ export function isExplicitDetachedServiceCommand(command: string): boolean;
 export function isFailureDistillResult(value: unknown): value is FailureDistillResult;
 
 // @public
+export function isForbiddenNameFamily(entry: string): boolean;
+
+// @public
 export function isForgeDecision(value: BuildDecision): value is ForgeBuildDecision;
 
 // @public
@@ -45193,6 +45231,9 @@ export function legacyNormalizedOmegaPluginManifestJson(manifest: OmegaPluginMan
 type LegacyPiiKind = Exclude<PiiKind, "ip" | "iban" | "url" | "mac_address">;
 
 // @public
+export type LegacySandboxOutputEncoding = Exclude<SandboxOutputEncoding, "utf8">;
+
+// @public
 export interface LengthBasedExampleSelectorOptions {
     readonly examplePrompt: PromptTemplate;
     // (undocumented)
@@ -46135,6 +46176,7 @@ export class LocalSandbox implements Sandbox {
     readFile(filePath: string): Promise<string>;
     readFileBytes(filePath: string, maxBytes?: number): Promise<Uint8Array>;
     realPath(filePath: string): Promise<string>;
+    readonly root: string;
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
     searchProtection(searchPath: string): Promise<SandboxSearchProtection | undefined>;
     // (undocumented)
@@ -46144,7 +46186,7 @@ export class LocalSandbox implements Sandbox {
 }
 
 // @public
-export type LocalSandboxPolicy = SandboxPolicy & {
+export type LocalSandboxPolicy = SandboxPolicy & SandboxAttendancePolicy & {
     readonly antiLeak?: SandboxAntiLeakPolicy;
     readonly egressAllowedPorts?: readonly number[];
     readonly commandApproval?: OmegaWorkerCommandApprovalPolicy;
@@ -73428,6 +73470,24 @@ export interface PersistedSpecialist {
     readonly retirement?: SpecialistRetirement;
 }
 
+// @public
+interface PersistenceSyncIoForTesting {
+    // (undocumented)
+    readonly closeSync: (fd: number) => void;
+    // (undocumented)
+    readonly fsyncSync: (fd: number) => void;
+    // (undocumented)
+    readonly ftruncateSync: (fd: number, length: number) => void;
+    // (undocumented)
+    readonly openSync: (filePath: string, flags: number, mode?: number) => number;
+    // (undocumented)
+    readonly renameSync: (oldPath: string, newPath: string) => void;
+    // (undocumented)
+    readonly unlinkSync: (filePath: string) => void;
+    // (undocumented)
+    readonly writeSync: (fd: number, data: Buffer, offset: number, length: number) => number;
+}
+
 // @public (undocumented)
 export interface PersistenceWriteOptions {
     readonly durable?: boolean;
@@ -77183,12 +77243,21 @@ export interface ReadinessProbe {
     readonly healthPath?: string;
     // (undocumented)
     readonly host: string;
+    readonly onProgress?: (progress: ReadinessProgress) => void;
     // (undocumented)
     readonly port: number;
     // (undocumented)
     readonly protocol: "tcp" | "http";
     // (undocumented)
     readonly timeoutMs: number;
+}
+
+// @public
+export interface ReadinessProgress {
+    // (undocumented)
+    readonly elapsedMs: number;
+    // (undocumented)
+    readonly remainingMs: number;
 }
 
 // @public
@@ -80666,6 +80735,7 @@ export interface RememberReceipt {
 // @public
 export const REMOTE_ANTI_LEAK_FIELDS: {
     readonly forbiddenPaths: "enforced";
+    readonly forbiddenNames: "refuse";
     readonly readOnlyPaths: "refuse";
     readonly forbiddenCommandTokens: "enforced";
     readonly commandMutationExemptPaths: "refuse";
@@ -80710,12 +80780,14 @@ export const REMOTE_LOCAL_ONLY_POLICY_FIELDS: {
     readonly commandApproval: "enforced";
     readonly commandApprover: "enforced";
     readonly confineShell: "refuse";
+    readonly unattended: "ignore";
     readonly extraWritablePaths: "refuse";
     readonly extraReadOnlyPaths: "refuse";
     readonly kernelReadableProtectedPaths: "refuse";
     readonly confinedDeletePrograms: "refuse";
     readonly tempDirectory: "ignore";
     readonly dockerExecutable: "ignore";
+    readonly containerRuntime: "ignore";
     readonly memory: "ignore";
     readonly cpus: "ignore";
     readonly userNamespace: "ignore";
@@ -81103,6 +81175,20 @@ export function removeSocietyWorkDirectoryCopy(copy: SocietyWorkDirectoryCopy): 
 
 // @public
 export function removeWorkspaceContainers(binaryPath: string, cliEnv: NodeJS.ProcessEnv, ownership: WorkspaceContainerOwnership): Promise<void>;
+
+// @public
+export interface RenameRetryOptions {
+    // (undocumented)
+    readonly delayMs?: number;
+    readonly platform?: NodeJS.Platform;
+    readonly totalMs?: number;
+}
+
+// @public
+export function renameSyncWithRetry(oldPath: string, newPath: string, options?: RenameRetryOptions, io?: PersistenceSyncIoForTesting): void;
+
+// @public
+export function renameWithRetry(oldPath: string, newPath: string, options?: RenameRetryOptions): Promise<void>;
 
 // @public
 export function renderAgentDefinition(def: AgentDefinition): string;
@@ -81550,6 +81636,7 @@ export interface ResolvedContainerPolicy {
     readonly noNewPrivileges: boolean;
     readonly pidsLimit: number;
     readonly readOnlyRootfs: boolean;
+    readonly runtime?: "docker" | "podman";
     readonly seccompProfile?: string;
     readonly tmpfsSize: string;
     readonly user?: string;
@@ -81557,10 +81644,27 @@ export interface ResolvedContainerPolicy {
 }
 
 // @public
+export interface ResolvedContainerRuntimeExecutable {
+    // (undocumented)
+    readonly device: string;
+    // (undocumented)
+    readonly inode: string;
+    readonly path: string;
+    readonly resolvedPath: string;
+    // (undocumented)
+    readonly runtime: ContainerRuntime;
+}
+
+// @public
 export function resolveDeckTheme(preset: DeckPalettePreset, mode?: DeckThemeMode): DeckTheme;
 
 // @public
 export function resolveDefaultBuilderModel(env?: Readonly<Record<string, string | undefined>>): string;
+
+// @public
+export function resolveDefaultContainerRuntimeExecutable(env?: Readonly<Record<string, string | undefined>>, options?: {
+    readonly root?: string;
+}): ResolvedContainerRuntimeExecutable;
 
 // @public
 export function resolveDefaultTraceSink(env?: Readonly<Record<string, string | undefined>>): TraceSink;
@@ -85512,6 +85616,7 @@ export interface Sandbox {
     readFile(path: string): Promise<string>;
     readFileBytes?(path: string, maxBytes?: number): Promise<Uint8Array>;
     realPath?(path: string): Promise<string>;
+    readonly root?: string;
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
     searchProtection?(path: string): Promise<SandboxSearchProtection | undefined>;
     suggestReadPaths?(path: string): Promise<readonly string[]>;
@@ -85586,6 +85691,9 @@ export const SANDBOX_TEMP_RUNTIME_DIRECTORY_WARNING: string;
 // @public
 export const SANDBOX_TEMP_SHARED_WARNING: string;
 
+// @public
+export const SANDBOX_UNIX_SOCKETS_OPEN_WARNING = "The host's Unix sockets (docker's, the ssh agent's, the user service manager's) are open to a command, and work it hands them runs outside the sandbox.";
+
 // @public (undocumented)
 export type SandboxAntiLeakOperation = "read" | "write" | "exec" | "list";
 
@@ -85594,6 +85702,7 @@ export interface SandboxAntiLeakPolicy {
     readonly commandMutationExemptPaths?: readonly string[];
     readonly commandMutationMetadataOnlyPaths?: readonly string[];
     readonly forbiddenCommandTokens?: readonly string[];
+    readonly forbiddenNames?: readonly string[];
     readonly forbiddenPaths?: readonly string[];
     readonly onViolation?: (violation: SandboxAntiLeakViolation) => void;
     readonly protectIgnoredPaths?: boolean;
@@ -85609,6 +85718,11 @@ export interface SandboxAntiLeakViolation {
     readonly operation: SandboxAntiLeakOperation;
     readonly requested: string;
     readonly rule: "forbidden-path" | "read-only-write" | "forbidden-command-token";
+}
+
+// @public
+export interface SandboxAttendancePolicy {
+    readonly unattended?: boolean;
 }
 
 // @public (undocumented)
@@ -85666,6 +85780,7 @@ export interface SandboxCommandUnresolved {
     readonly detail: string;
     // (undocumented)
     readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete";
+    readonly path?: string;
 }
 
 // @public
@@ -85691,7 +85806,8 @@ export interface SandboxConfinementReport {
         readonly policyEnforcement: "kernel-and-text-guard" | "text-guard-only";
         readonly kernelRules?: SandboxKernelRules;
         readonly unconfinedHomeStores?: readonly SandboxUnconfinedHomeStore[];
-        readonly mountNamespace?: SandboxMountNamespaceReport;
+        readonly mountNamespace?: SandboxMountNamespaceReport; /** Present beside a `mountNamespace` that is not enforced: whether a command can open a Unix socket, the host's included. */
+        readonly unixSockets?: "open" | "blocked";
         readonly reason?: string;
         readonly warnings: readonly string[];
     };
@@ -85710,6 +85826,8 @@ export interface SandboxConfinementReportInput {
     readonly sandboxMode: "none" | "local" | "docker";
     // (undocumented)
     readonly shell: SandboxShellConfinement;
+    // (undocumented)
+    readonly unixSockets?: "open" | "blocked";
 }
 
 // @public
@@ -86150,7 +86268,7 @@ export type SandboxOciExecLifecycleEvidence = SandboxObservedOciExecLifecycleEvi
 
 // @public
 export class SandboxOutputCapture {
-    constructor(stream: "stdout" | "stderr", maxBytes: number);
+    constructor(stream: "stdout" | "stderr", maxBytes: number, encoding?: SandboxOutputDecoding);
     endLive(): string;
     finish(): SandboxCapturedOutput;
     push(chunk: Buffer): string;
@@ -86163,6 +86281,12 @@ export interface SandboxOutputChunk {
     // (undocumented)
     readonly stream: "stdout" | "stderr";
 }
+
+// @public
+export type SandboxOutputDecoding = SandboxOutputEncoding | "auto";
+
+// @public
+export type SandboxOutputEncoding = "utf8" | "cp437" | "cp850" | "windows-1252";
 
 // @public
 export type SandboxOutputObserver = (chunk: SandboxOutputChunk) => void;
@@ -86181,6 +86305,7 @@ export interface SandboxPolicy {
     readonly maxOutputBytes?: number;
     readonly mode: "none" | "local" | "docker" | "remote";
     readonly network?: "none" | "egress" | "full";
+    readonly outputEncoding?: SandboxOutputEncoding;
     readonly provider?: string;
     readonly root?: string;
     readonly secretEnv?: string[];
@@ -86273,6 +86398,7 @@ export interface SandboxRunCommand {
     readonly maxOutputBytes?: number;
     readonly onStderrChunk?: (chunk: string) => void | Promise<void>;
     readonly onStdoutChunk?: (chunk: string) => void | Promise<void>;
+    readonly outputEncoding?: SandboxOutputEncoding;
     readonly signal?: AbortSignal;
     readonly stdin?: string;
     readonly timeoutMs?: number;
@@ -86281,6 +86407,7 @@ export interface SandboxRunCommand {
 // @public
 export interface SandboxSearchProtection {
     readonly excluded: readonly SandboxProtectedSearchPath[];
+    readonly excludedNames?: readonly string[];
     readonly protectedPathOf: (path: string) => Promise<string | undefined>;
     readonly readAllowed?: boolean;
 }
@@ -87795,6 +87922,9 @@ export interface SelfQueryRetrieverOptions {
 }
 
 // @public
+export function selinuxIsEnforcing(): boolean;
+
+// @public
 export type SemanticBreakpointType = "percentile" | "standard_deviation" | "interquartile" | "gradient";
 
 // @public
@@ -88414,6 +88544,26 @@ export interface ServiceRunArgsParams {
 }
 
 // @public
+export interface ServiceStartupProgress {
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly elapsedMs: number;
+    // (undocumented)
+    readonly port?: number;
+    readonly remainingMs: number;
+    // (undocumented)
+    readonly serviceId: string;
+    // (undocumented)
+    readonly stage: ServiceStartupStage;
+    // (undocumented)
+    readonly timeoutMs: number;
+}
+
+// @public
+export type ServiceStartupStage = "pulling_image" | "starting" | "waiting_for_port" | "waiting_for_health" | "ready" | "timed_out";
+
+// @public
 export type ServiceStatus = "starting" | "running" | "exited" | "killed";
 
 // @public
@@ -88951,7 +89101,9 @@ export interface ShellLineGuardPolicy {
     readonly onProgram?: (words: readonly (string | undefined)[], wrapped: boolean) => void;
     readonly onUnresolvableConstruct?: (detail: string) => void;
     readonly protectedGitDirectory?: string;
+    readonly protectedNames?: readonly string[];
     readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
+    readonly protectedPaths?: readonly string[];
     readonly protectedTargets?: readonly {
         readonly path: string;
         readonly matched: string;
@@ -88975,11 +89127,14 @@ export interface ShellLineVerdict {
         readonly program: string;
         readonly via?: string;
     };
+    readonly instead?: string;
     // (undocumented)
     readonly protectedPath?: {
         readonly matched: string;
+        readonly inWord?: boolean;
     };
     readonly shellLine: boolean;
+    readonly unmentioned: readonly string[];
     // (undocumented)
     readonly unresolved: readonly ShellLineUnresolved[];
 }
@@ -89002,13 +89157,13 @@ export function shellResolutionDescription(shell: ResolvedShell): string;
 
 // @public
 export class ShellResolutionError extends Error {
-    constructor(code: "unsupported" | "missing", source: Exclude<ShellResolutionSource, "default"> | "default", candidate: string, message: string);
+    constructor(code: "unsupported" | "missing", source: ShellResolutionSource, candidate: string, message: string);
     // (undocumented)
     readonly candidate: string;
     // (undocumented)
     readonly code: "unsupported" | "missing";
     // (undocumented)
-    readonly source: Exclude<ShellResolutionSource, "default"> | "default";
+    readonly source: ShellResolutionSource;
 }
 
 // @public
@@ -89022,7 +89177,7 @@ export interface ShellResolutionOptions {
 }
 
 // @public
-export type ShellResolutionSource = "OMEGA_SHELL" | "SHELL" | "default";
+export type ShellResolutionSource = "OMEGA_SHELL" | "default";
 
 // @public
 export function shellResolutionTarget(sandbox: {
@@ -92268,6 +92423,11 @@ export interface SocietyRunResult {
 }
 
 // @public
+export interface SocietyRunResult {
+    readonly planningFailure?: string;
+}
+
+// @public
 export interface SocietyRunTelemetry {
     readonly coordination: SocietyTelemetrySpend;
     readonly integrator?: SocietyIntegratorTelemetry;
@@ -95042,6 +95202,7 @@ export interface StartServiceInput {
     readonly healthPath?: string;
     readonly id: string;
     readonly maxLogBytes?: number;
+    readonly onProgress?: (progress: ServiceStartupProgress) => void;
     readonly ports: readonly ServicePortSpec[];
     readonly readinessTimeoutMs?: number;
 }
@@ -102287,6 +102448,11 @@ export function urlLooksLikeLogin(url: string): boolean;
 export function urlPlaceholders(url: string): string[];
 
 // @public
+export function usableContainerRuntime(executable: string, options?: {
+    readonly root?: string;
+}): ContainerRuntime;
+
+// @public
 export interface UseBuildDecision {
     // (undocumented)
     readonly action: "use";
@@ -102337,6 +102503,9 @@ export function validateCron(expression: string): string;
 
 // @public
 export function validatedMaxOutputBytes(value: number | undefined, label: string): number | undefined;
+
+// @public
+export function validatedSandboxOutputEncoding(value: SandboxOutputEncoding | undefined, label: string): SandboxOutputEncoding | undefined;
 
 // @public
 export interface ValidatedSensitiveEnvironment {
