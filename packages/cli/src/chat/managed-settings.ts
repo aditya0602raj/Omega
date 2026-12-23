@@ -1170,6 +1170,22 @@ function ruleForProvider(rule: string, providerId: string): string {
 }
 
 /**
+ * Whether an allowlist rule permits the model on this provider. A rule is about the model's id as it is written, wherever
+ * the model runs (`gpt-*`, `openai/*`), or it names this provider in front: `openrouter:openai/*`, `together/*`. So
+ * `openai:*` permits the models of OpenAI's own service and not `openai/gpt-5` on OpenRouter.
+ */
+function allowRulePermits(rule: string, modelId: string, providerId: string | undefined): boolean {
+  if (providerId === undefined || providerId.length === 0) {
+    return matchesPolicyPattern(rule, modelId);
+  }
+  const bareId = withoutProviderName(modelId, providerId);
+  const named = ruleForProvider(rule, providerId);
+  return [modelId, bareId, `${providerId}/${bareId}`, `${providerId}:${bareId}`].some((id) =>
+    matchesPolicyPattern(named, id),
+  );
+}
+
+/**
  * Enforce managed model allowlist and denylist. With `providerId`, a rule can also name the model as
  * `provider/model` or `provider:model`, whatever the model id holds: `together/*` covers `meta-llama/Llama-3.3-70B`.
  */
@@ -1198,17 +1214,17 @@ function checkModelRules(
     candidates.push(...modelRuleForms(bareId), ...modelRuleForms(`${providerId}/${bareId}`));
   }
   const denyCandidates = isLocalServerProvider(providerId) ? candidates : denyColonForms(candidates);
-  const matchesIn = (list: readonly string[], rule: string): boolean => {
+  const denies = (rule: string): boolean => {
     const named = providerId !== undefined && providerId.length > 0 ? ruleForProvider(rule, providerId) : rule;
-    return list.some((candidate) => matchesPolicyPattern(named, candidate));
+    return denyCandidates.some((candidate) => matchesPolicyPattern(named, candidate));
   };
-  if (models.denylist?.some((rule) => matchesIn(denyCandidates, rule)) === true) {
+  if (models.denylist?.some(denies) === true) {
     return {
       allowed: false,
       reason: `Model "${modelId}" is blocked by managed policy (models.denylist).`,
     };
   }
-  if (models.allowlist !== undefined && !models.allowlist.some((rule) => matchesIn(candidates, rule))) {
+  if (models.allowlist !== undefined && !models.allowlist.some((rule) => allowRulePermits(rule, modelId, providerId))) {
     return {
       allowed: false,
       reason: `Model "${modelId}" is not permitted by managed policy (allowed models: ${models.allowlist.join(", ")}).`,
