@@ -40,7 +40,7 @@ Every supported top-level key in `managed-settings.json`:
 | `hooks` | `object` | Declarative lifecycle hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `FileChanged`, `Stop`, `Notification`) merged ahead of workspace hooks with highest precedence. |
 | `tools.deny` | `string[]` | Glob patterns (`toolName` or `toolName:commandPrefix`) unconditionally denied before any mode or approval rule, including `full-access`. |
 | `tools.ask` | `string[]` | Glob patterns that always require interactive approval (never auto-approved by `full-access`, `auto-edit`, or saved rules). |
-| `tools.allow` | `string[]` | Glob patterns explicitly allowed within sandbox boundaries (never bypasses sandbox denylists or `tools.deny`). |
+| `tools.allow` | `string[]` | Glob patterns (`toolName` or `toolName:command`) that skip the approval card for ordinary calls in a trusted directory. See [What `tools.allow` covers](#what-toolsallow-covers). It never bypasses `tools.deny`, `tools.ask`, plan mode or the sandbox denylist, and an overlay cannot add one to a system file. |
 | `mcp.allowlist` | `string[]` | Glob patterns of permitted MCP server names. When set, any non-matching server is blocked before spawning or connecting. |
 | `mcp.denylist` | `string[]` | Glob patterns of forbidden MCP server names (takes precedence over `mcp.allowlist`). |
 | `mcp.allowedTransports` | `("stdio" \| "http" \| "sse")[]` | Restricts permitted MCP transport types (for example, `["http"]` blocks local `stdio` MCP servers). |
@@ -65,6 +65,35 @@ Every supported top-level key in `managed-settings.json`:
 | `permissionProfiles` | `Record<string, object>` | Named reusable permission profiles (`mode`, `description`, `sandboxNetwork`, `egressAllowlist`, `tools`) that override user/project profiles of the same name. |
 | `telemetry.enabled` | `boolean` | When `false`, disables CLI/TUI product analytics and crash reporting across the host, even for users who ran `omega telemetry on`. `true` changes nothing: telemetry is on by default, and a user's own off control still wins. |
 | `telemetry.posthogHost` | `string` | Self-hosted PostHog ingestion host override. |
+
+## What `tools.allow` covers
+
+In a trusted directory, a matching `tools.allow` rule runs a call without a card in two cases. Every other call asks as it would without the rule.
+
+- **A command of moderate risk**, such as a package install. Every command in the line must be covered: with `"shell:npm install*"`, `npm install lodash` runs, and `npm install lodash && npm publish` asks. A rule that names only the tool (`"shell"`) covers all its commands. `shell` and `terminal_exec` are separate tools, so name the one your sessions use, and the command is matched with its case.
+- **A read-only tool defined in code** whose only reason to ask is its declared `high` risk. The rule must name the tool, not its arguments. A tool whose own policy is to ask on every call still asks, and so does an operation imported from OpenAPI, because it reaches the network.
+
+A command still asks when it is rated high or critical risk, is given standard input by the call or by `<`, runs inline code, or writes a file through a redirect or a program such as `cp` or `tee`. A download is different: a rule that covers `curl` or `wget` also covers the file it saves in the workspace.
+
+A command also asks when:
+
+- A word in it leads outside the workspace, or could: `..`, a home folder, an absolute path or a link to another folder, on its own or inside a word such as `file:../lib`. This includes the program itself, so write `npm`, not `/usr/bin/npm`.
+- A word in it names a [protected path](sandbox-and-safety.md) (`.git`, `.env`, `.ssh`, `secrets` or `.omega`, in any folder), also inside a longer word, through a link, or in the address of a download.
+- It changes the folder without naming one: `cd` alone, `cd -` or `popd`. `cd packages/web && npm install` is followed, when a rule covers `cd` too.
+- It takes file names or arguments from somewhere the line does not show: `xargs`, `find -exec`, a `curl` config file (`-K`), a `wget` list (`-i`) or recursive download, or a name the server sends (`curl -J`).
+- A `tools.ask` or `tools.deny` rule matches a command anywhere in the line, including one that another program starts, as in `timeout 5 curl`. Rules compare text, so a rule for `npm install` does not match `npm i`.
+- The line uses variables, substitutions, escapes, assignments or a word that reads like one (`'pkg[extra]'`, `foo==1.0`, `curl -d a=b`), a `%` outside an `https://` address, unquoted `*`, `?`, `[ ]` or `{ }`, or a quoted word with a space in it, or is longer than 2,000 characters.
+- It is a `git` command that uses the network, such as `git clone`, or a `curl` call with an upload option such as `-d`, `-F` or `-T`.
+- The shell is not confined, because the host cannot do it or `sandbox.confineShell` is `off`.
+
+A rule covers more than the line shows:
+
+- The files a command names are not opened, and what a program does on its own is not checked: a package's install script, the project's `package.json` or requirements file, or the program's own settings such as `.npmrc`.
+- `npm install *` also covers `npm install -g` and options such as `--script-shell=./x`. `curl *` also covers saving over a workspace file such as `package.json` or `AGENTS.md`. Put what you do not want in `tools.ask` or `tools.deny`.
+
+File writes and deletes, web fetches and MCP tools keep their own cards. Once a run has read a tool result flagged for prompt injection, no `tools.allow` rule applies for the rest of that run.
+
+A permission profile's `tools.allow` never skips a card. Its `tools.ask` and `tools.deny` still apply.
 
 ## Example `managed-settings.json`
 
