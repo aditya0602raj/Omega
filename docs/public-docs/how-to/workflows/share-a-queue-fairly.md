@@ -109,7 +109,7 @@ export async function work(
 
 <details><summary>Source</summary>
 
-The log and replay: `packages/core/src/harness-os/process-queue/types.ts:227-294`, `packages/core/src/harness-os/process-queue/queue.ts:107-259`. The scheduling rule, weights and ties: `packages/core/src/harness-os/process-queue/scheduler.ts:1-23`, `packages/core/src/harness-os/process-queue/scheduler.ts:38-63`, `packages/core/src/harness-os/process-queue/scheduler.ts:79-139`. Per-tenant dedup: `packages/core/src/harness-os/process-queue/queue.ts:930-969`. Leases, expiry and settling: `packages/core/src/harness-os/process-queue/queue.ts:373-427`, `packages/core/src/harness-os/process-queue/queue.ts:449-662`. The defaults: `packages/core/src/harness-os/process-queue/queue.ts:56-58`.
+The log and replay: `packages/core/src/harness-os/process-queue/types.ts:227-294`, `packages/core/src/harness-os/process-queue/queue.ts:106-259`. The scheduling rule, weights and ties: `packages/core/src/harness-os/process-queue/scheduler.ts:1-23`, `packages/core/src/harness-os/process-queue/scheduler.ts:38-63`, `packages/core/src/harness-os/process-queue/scheduler.ts:79-139`. Per-tenant dedup: `packages/core/src/harness-os/process-queue/queue.ts:930-969`. Leases, expiry and settling: `packages/core/src/harness-os/process-queue/queue.ts:373-427`, `packages/core/src/harness-os/process-queue/queue.ts:449-662`. The defaults: `packages/core/src/harness-os/process-queue/queue.ts:56-58`.
 
 </details>
 

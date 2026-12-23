@@ -21,7 +21,7 @@
       "packages/core/src/harness-os/process-queue/queue.ts:197-227": [{ "text": "}", "sha": "caa8527a6764" }, { "text": "}", "sha": "caa8527a6764" }],
       "packages/core/src/harness-os/process-queue/queue.ts:431-553": [{ "text": "};", "sha": "037b246d3856" }],
       "packages/core/src/harness-os/process-queue/queue.ts:486-555": [{ "text": "/** Resolve the operation instant: explicit `now` (validated) or the injected clock. */", "sha": "13f43452b9a6" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:56-104": [{ "text": "/** Default visibility timeout: a worker has 30s to settle or renew before the sweep may reclaim. */", "sha": "1a6c6d31f17d" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:56-103": [{ "text": "/** Default visibility timeout: a worker has 30s to settle or renew before the sweep may reclaim. */", "sha": "9965661f35bc" }],
       "packages/core/src/harness-os/process-queue/queue.ts:629-662": [{ "text": "return { item: existing, deduped: true }; // a read: no event, no second effect", "sha": "48a28b0b582f" }],
       "packages/core/src/harness-os/process-queue/queue.ts:654-721": [{ "text": "lease(workerId: string, leaseOptions?: WorkQueueLeaseOptions): LeasedWork | undefined {", "sha": "7f2c32021fd9" }],
       "packages/core/src/harness-os/process-queue/queue.ts:840-872": [{ "text": "getLiveByIdempotencyKey(idempotencyKey: string, tenantId?: string): WorkQueueItem | undefined {", "sha": "ea074310c8a4" }],

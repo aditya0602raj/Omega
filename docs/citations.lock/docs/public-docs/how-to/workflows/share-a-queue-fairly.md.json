@@ -5,7 +5,7 @@
     "docs/public-docs/how-to/workflows/share-a-queue-fairly.md": {
       "packages/core/src/harness-os/process-queue/errors.ts:41-89": [{ "text": "/** Thrown when a lease id was never issued by this queue (`code: \"unknown_lease\"`). */", "sha": "62c31ce76cb0" }],
       "packages/core/src/harness-os/process-queue/postgres-store.ts:21-105": [{ "text": "export interface WorkQueuePostgresEventStoreOptions {", "sha": "0f99b505af98" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:107-259": [{ "text": "/** Item table, keyed by id; insertion order = first `enqueued` order (stable under replay). */", "sha": "947e12faef01" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:106-259": [{ "text": "", "sha": "e334ad2fd80f" }],
       "packages/core/src/harness-os/process-queue/queue.ts:238-243": [{ "text": "if (event.type === \"leased\" && event.leaseId !== undefined) {", "sha": "50bc27868214" }],
       "packages/core/src/harness-os/process-queue/queue.ts:373-427": [{ "text": "return windowed;", "sha": "23eacccc0c00" }],
       "packages/core/src/harness-os/process-queue/queue.ts:449-493": [{ "text": "}", "sha": "a55b637b56fc" }],
