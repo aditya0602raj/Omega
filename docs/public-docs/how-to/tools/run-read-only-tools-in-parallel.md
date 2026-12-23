@@ -151,10 +151,11 @@ All three fetches start before the first one ends. The save starts only after th
 - **From the CLI.** `omega run` runs up to four read-only calls of one turn at once, and so does the app `omega init` writes. Set `toolConcurrency: 1` in the agent spec, or on the runtime in the generated `src/index.ts`, to run every call in turn.
 - **Cap the calls a run may make.** `maxToolCalls` refuses calls past a limit ([limits on a run](../../components/runtime-and-context.md#limits-on-a-run)).
 - **Keep big results small.** Show the model a summary with `projectResultForModel` ([cookbook 21](../../../../examples/cookbook/21-parallel-readonly-research/README.md)).
+- **Put a batch back in order from its trace.** Calls dispatched as one batch carry `batchId` and `lane`, even a call refused without running. Both are on the `tool.started` and `tool.finished` events and in the result's `metadata`. Every call of a batch has the same `batchId`, built from the turn and the plan. Its `lane` is its position in the model's order. Tool spans export them as `omega.tool.batch_id` and `omega.tool.lane`. A call that runs alone has neither. Scheduling does not change.
 
 <details><summary>Source</summary>
 
-An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:9146-9152`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`). `omega run` builds its runtime with `toolConcurrency: 4` (`packages/cli/src/cli-main.ts:1701`), and so does the `src/index.ts` that `omega init` writes (`packages/cli/src/init-command.ts:600`).
+An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:9146-9152`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`). `omega run` builds its runtime with `toolConcurrency: 4` (`packages/cli/src/cli-main.ts:1701`), and so does the `src/index.ts` that `omega init` writes (`packages/cli/src/init-command.ts:600`). The batch fields and their rules (`packages/core/src/tool-batch-trace.ts:1-18`); a call of a batch runs in its lane (`packages/core/src/tool-batch-trace.ts:64-82`), and the fields are added to its events there (`packages/core/src/tool-batch-trace.ts:88-97`).
 
 </details>
 

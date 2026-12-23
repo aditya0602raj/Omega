@@ -9168,7 +9168,7 @@ export class OmegaRuntime {
             }
           }
         }
-        const outcomes = await dispatchToolCalls(pendingDispatchCalls, {
+        const outcomes = await inToolBatchScope({ runId, turn, stamp: stampToolBatchReceipt }, dispatchToolCalls)(pendingDispatchCalls, { // a parallel batch's traces and results carry batchId and lane
           execute: !canHaltForReliability ? processCall : async (call, callIndex): Promise<ToolCallOutcome> => {
             if (failedReliabilityCall !== undefined) {
               // Pair every unstarted sibling with a not-run result, without entering its middleware,
@@ -14353,3 +14353,5 @@ function takeScheduledApprovalPolicy(
   scheduledApprovalAnswers.get(call.arguments)?.delete(`${call.id}\u0000${call.name}`);
   return kept.answer === undefined ? undefined : { reason: toolReason() ?? kept.answer }; // "no reason" is read again, so a posture switched since placing (plan mode, REDUCED) asks, as at 1
 }
+
+import { inToolBatchScope, stampToolBatchReceipt } from "./tool-batch-trace.js";

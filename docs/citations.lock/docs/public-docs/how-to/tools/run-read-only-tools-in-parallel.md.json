@@ -13,7 +13,10 @@
       "packages/core/src/runtime.ts:9142": [{ "text": "approvalRequiredOnce(this.approvalRequired, tool, call) !== undefined // last, so it is read only for a call that would otherwise fan out; the call's approval check reuses this answer", "sha": "1068c187ea42" }],
       "packages/core/src/runtime.ts:9146-9152": [{ "text": "// A per-agent override (agent.toolConcurrency) takes precedence over the runtime default,", "sha": "ec51bca5b352" }],
       "packages/core/src/runtime.ts:9171-9208": [{ "text": "const outcomes = await dispatchToolCalls(pendingDispatchCalls, {", "sha": "dc6925df6e28" }],
-      "packages/core/src/tool-dispatch.ts:34-57": [{ "text": "export async function dispatchToolCalls<C, R>(", "sha": "d1ad7d34b204" }]
+      "packages/core/src/tool-batch-trace.ts:1-18": [{ "text": "/**", "sha": "e3d9f6a65b6f" }],
+      "packages/core/src/tool-batch-trace.ts:64-82": [{ "text": "export function inToolBatchLane<R>(", "sha": "3bd8640c9fe4" }],
+      "packages/core/src/tool-batch-trace.ts:88-97": [{ "text": "export function withToolBatchFields(", "sha": "4064c9736cde" }],
+      "packages/core/src/tool-dispatch.ts:34-57": [{ "text": "export async function dispatchToolCalls<C, R>(", "sha": "131f1a5cfe61" }]
     }
   }
 }
