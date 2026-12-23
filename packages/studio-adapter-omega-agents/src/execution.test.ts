@@ -70,6 +70,23 @@ describe("public Omega Agents handle bridge", () => {
     expect(asked).toEqual([provider.id]);
   });
 
+  it("asks the host again before it resumes an approved call", async () => {
+    const root = await workspace();
+    const provider = scriptedModel({ turns: [{ toolCalls: [call("w", "file_write", { path: "z.txt", content: "z" })] }, "Done."] });
+    const { workflow, fixture } = omegaAgentEntryKind.load(omegaAgentEntry({ id: "helper", name: "Helper", create: async () => createOmegaAgent({ workspaceRoot: root, durableApprovals: true, provider }) }));
+    const run = await fixture.app.runWorkflow(workflow, "Write z", { sessionId: "one" });
+    expect(run.status).toBe("waiting");
+    const checkpoint = run.checkpoints.at(-1)!;
+    const [gate] = checkpointApprovalBindings(run.id, checkpoint);
+    const app = fixture.app as unknown as { modelRefusal?: (modelId: string) => Promise<string | undefined> };
+    app.modelRefusal = async (modelId) => `${modelId} is refused`;
+    const refused = await fixture.app.resumeWorkflow(workflow, "Write z", { checkpoint, runId: run.id, previousSteps: run.steps, previousCheckpoints: run.checkpoints,
+      metadata: { workflowApprovals: { [gate!.id]: true } } });
+    expect(refused).toMatchObject({ status: "failed", output: { error: `${provider.id} is refused` } });
+    expect(provider.requests).toHaveLength(1); // the turn before the approval
+    expect(await readFile(path.join(root, "z.txt"), "utf8").catch(() => undefined)).toBeUndefined();
+  });
+
   it("purgeOmegaAgentSessions erases the named threads' harness transcripts and leaves other threads", async () => {
     const root = await workspace();
     const entry = omegaAgentEntry({ id: "helper", name: "Helper", create: async () => createOmegaAgent({ workspaceRoot: root, provider: scriptedModel({ turns: ["Remembered."] }) }) });

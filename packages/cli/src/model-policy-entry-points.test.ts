@@ -24,7 +24,7 @@ const GATES =
 
 /** Names from `@omega/*` that look like provider factories (`create…FromProvider` takes one instead). */
 const FACTORY =
-  /^(?!\w+FromProvider$)(?:create\w*(?:Provider|ProviderFromModel|MultimodalAdapters)|[A-Z]\w*Provider|gatewayModel|runClaudeCodeWorker|runOmegaAgentsCli|resolveModelProvider|createHarnessAgent|createOmegaAgent|createOmegaAcpBackend|startAgentServer|prepareManagedRevisionServer|StudioWorkerHost)$/u;
+  /^(?!\w+FromProvider$)(?:create\w*(?:Provider|ProviderFromModel(?:Spec)?|MultimodalAdapters)|[A-Z]\w*Provider|gatewayModel|chatCompletionsModel|structuredResponsesModel|runClaudeCodeWorker|runOmegaAgentsCli|resolveModelProvider|createHarnessAgent|createOmegaAgent|createOmegaAcpBackend|startAgentServer|prepareManagedRevisionServer|StudioWorkerHost)$/u;
 
 /** The CLI's own factory: its provider starts the Claude Code binary. */
 const LOCAL_FACTORIES = ["createClaudeCodeChatProvider"];
@@ -199,12 +199,11 @@ interface SourceFacts {
 const OMEGA_IMPORT = /\bimport\(\s*"@omega\//u;
 
 function readSource(file: string, folder: string = SRC): SourceFacts {
-  const source = ts.createSourceFile(
-    file,
-    readFileSync(path.join(folder, file), "utf8"),
-    ts.ScriptTarget.Latest,
-    true,
-  );
+  return factsOf(file, readFileSync(path.join(folder, file), "utf8"));
+}
+
+function factsOf(file: string, text: string): SourceFacts {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const imported = new Map<string, string>();
   const modules = new Set<string>();
   const visit = (node: ts.Node): void => {
@@ -233,8 +232,21 @@ function readSource(file: string, folder: string = SRC): SourceFacts {
       OMEGA_IMPORT.test(value.getText(source))
     )
       modules.add(name.text);
-    // const { a, b: c } = await import("@omega/…")
-    if (ts.isObjectBindingPattern(node) && OMEGA_IMPORT.test(node.parent.getText(source))) {
+    // import("@omega/…").then((core) => …)
+    const then = ts.isParameter(node) ? node.parent.parent : undefined;
+    const thenOfImport =
+      then !== undefined &&
+      ts.isCallExpression(then) &&
+      OMEGA_IMPORT.test(then.expression.getText(source));
+    if (thenOfImport && ts.isParameter(node) && ts.isIdentifier(node.name))
+      modules.add(node.name.text);
+    // const { a, b: c } = await import("@omega/…"), or the parameter of such a `then`
+    if (
+      ts.isObjectBindingPattern(node) &&
+      OMEGA_IMPORT.test(
+        (ts.isParameter(node.parent) ? node.parent.parent.parent : node.parent).getText(source),
+      )
+    ) {
       for (const item of node.elements)
         imported.set(item.name.getText(source), (item.propertyName ?? item.name).getText(source));
     }
@@ -358,6 +370,19 @@ describe("every place that turns a model choice into a provider", () => {
       if (typeof check !== "string")
         expect(readFileSync(path.join(PACKAGES, check[0]), "utf8"), key).toContain(check[1]);
   }, 60_000);
+
+  it.each([
+    `import { createProviderFromModel as make } from "@omega/core"; const x = make("a:b");`,
+    `import { chatCompletionsModel } from "@omega/core"; const x = chatCompletionsModel({});`,
+    `import { structuredResponsesModel } from "@omega/core"; const x = structuredResponsesModel({});`,
+    `import * as core from "@omega/core"; const x = new core.AnthropicMessagesProvider({});`,
+    `async function x() { const core = await import("@omega/core"); return core.gatewayModel("b"); }`,
+    `async function x() { return new (await import("@omega/core")).AnthropicMessagesProvider({}); }`,
+    `const x = () => import("@omega/core").then((c) => new c.AnthropicMessagesProvider({}));`,
+    `const x = () => import("@omega/core").then(({ gatewayModel: g }) => g("b"));`,
+  ])("is found when it is written as %s", (text) => {
+    expect([...builderUses(new Set(), [factsOf("new.ts", text)]).keys()]).toEqual(["new.ts > x"]);
+  });
 
   it("lists as `passes` only a function whose callers are scanned in turn", () => {
     // A resolver nobody calls would leave its own provider unaccounted for.
