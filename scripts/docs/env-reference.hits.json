@@ -5249,12 +5249,12 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/project-data-gate.ts:134",
+        "packages/cli/src/project-data-gate.ts:139",
         "packages/cli/src/user-data-migration.ts:236",
         "packages/cli/src/user-data-migration.ts:468"
       ],
       "named": [
-        "packages/cli/src/project-data-gate.ts:133",
+        "packages/cli/src/project-data-gate.ts:138",
         "packages/cli/src/user-data-migration-probe.ts:54"
       ],
       "literals": []
@@ -5273,8 +5273,8 @@
         "packages/memory/src/stores/memory-file-encryption.ts:298"
       ],
       "named": [
-        "packages/cli/src/project-data-gate.ts:201",
-        "packages/cli/src/project-data-gate.ts:224",
+        "packages/cli/src/project-data-gate.ts:206",
+        "packages/cli/src/project-data-gate.ts:229",
         "packages/memory/src/stores/memory-file-encryption.ts:38"
       ],
       "literals": []
