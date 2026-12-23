@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { ownField } from "../own-fields.js";
 import { taskSnapshot, truncateOneLine } from "./status-formatters.js";
@@ -1023,10 +1023,17 @@ export interface ChatWorktreeSweepReceipt {
   readonly saved?: readonly string[];
 }
 
-/** Works from any folder: the sweep keeps checkouts of other repositories too. */
+/** Git runs from the project the checkout belongs to (the sweep keeps those of other projects too): Windows does not let it remove the folder it stands in. */
 function removeCheckoutCommand(checkout: string): string {
-  const quoted = /^[\w@%+=:,.\/<>-]+$/u.test(checkout) ? checkout : process.platform === "win32" ? `"${checkout}"` : `'${checkout.replaceAll("'", "'\\''")}'`;
-  return `git -C ${quoted} worktree remove --force ${quoted}`;
+  let link = "";
+  try {
+    link = readFileSync(path.join(checkout, ".git"), "utf8");
+  } catch {
+    // A removal that Windows stopped halfway leaves a folder that git no longer knows.
+  }
+  const project = /^gitdir: (.+)[\\/]worktrees[\\/][^\\/]+$/u.exec(link.trim())?.[1];
+  const quoted = (folder: string): string => /^[\w@%+=:,.\/-]+$/u.test(folder) ? folder : process.platform === "win32" ? `"${folder}"` : `'${folder.replaceAll("'", "'\\''")}'`;
+  return project === undefined ? "delete that folder" : `git -C ${quoted(path.resolve(checkout, project).replace(/[\\/]\.git$/u, ""))} worktree remove --force ${quoted(checkout)}`;
 }
 
 /**
@@ -1049,7 +1056,7 @@ export function formatWorktreeSweepReceipt(receipt: ChatWorktreeSweepReceipt, js
   if (kept.length === 0) return swept;
   return kept.length === 1
     ? `${swept}  kept 1 old lane checkout with work that is saved nowhere else. To remove it: ${removeCheckoutCommand(kept[0]!)}\n`
-    : `${swept}  kept ${kept.length} old lane checkouts with work that is saved nowhere else, in ${commonFolder(kept)}. To remove one: ${removeCheckoutCommand("<path>")}\n`;
+    : `${swept}  kept ${kept.length} old lane checkouts with work that is saved nowhere else, in ${commonFolder(kept)}. To remove one: git -C <project> worktree remove --force <path>\n`;
 }
 
 /** The one line an exit writes on stderr when lanes leave work behind. Empty when none does. */
@@ -1174,7 +1181,7 @@ export function formatBackgroundCancelled(
     `  ${headline}${worktreeNote}`,
     `    previous : ${previousStatus}`,
     `    reason   : ${receipt.reason}`,
-    ...(outcome.worktreeReleased && task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? [`    saved    : ${task.recoveryPatch.path} (to take it: git apply <patch>)`] : []),
+    ...((outcome.worktreeReleased || outcome.worktreeKept === undefined) && task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? [`    saved    : ${task.recoveryPatch.path} (to take it: git apply <patch>)`] : []),
     ...(outcome.ignored !== undefined ? [`    not saved: ${outcome.ignored} (ignored by git, removed with the worktree)`] : []),
     ...(task.worktree !== undefined && outcome.worktreeKept !== undefined
       ? [`    kept     : ${task.worktree.path}: ${outcome.worktreeKept}`, `    remove   : ${removeCheckoutCommand(task.worktree.path)}`] : []),

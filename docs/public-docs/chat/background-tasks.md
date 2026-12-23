@@ -221,7 +221,7 @@ Chat removes a coder lane's worktree when nothing in it is unsaved. Cancel and e
 
 | Command | What you see and what to do |
 | --- | --- |
-| `/task <id>` | `worktree: released` confirms the checkout is gone. Otherwise the task shows its path; `git -C <path> worktree remove --force <path>` removes it. The start-up sweep removes saved worktrees older than 24 hours (`OMEGA_WORKTREE_SWEEP_MAX_AGE_H`). |
+| `/task <id>` | `worktree: released` confirms the checkout is gone. Otherwise the task shows its path; `git -C <project> worktree remove --force <path>` removes it. The start-up sweep removes saved worktrees older than 24 hours (`OMEGA_WORKTREE_SWEEP_MAX_AGE_H`). |
 | `/continue-task <id> <message>` | If chat reports `worktree_released`, start a fresh lane with `/background coder <task>`. From a follow-up sent by the chat agent, the tool result reads `not delivered: bg-1 worktree was released (worktree_released). Next: /background coder <task>` (with your lane ID). |
 
 <details><summary>Source</summary>

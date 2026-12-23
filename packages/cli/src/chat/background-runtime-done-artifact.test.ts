@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -312,6 +312,18 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     }
   };
 
+  /** What a person can copy to remove a kept checkout. Windows paths are always quoted. */
+  const removal = (checkout: string): string => {
+    const quote = process.platform === "win32" ? '"' : "";
+    return `git -C ${quote}${realpathSync(workspaces[0]!)}${quote} worktree remove --force ${quote}${checkout}${quote}`;
+  };
+
+  it("names no git command for a checkout that git no longer knows", async () => {
+    const { runtime, checkout } = await finished(commitNew);
+    rmSync(path.join(checkout, ".git"));
+    expect(formatBackgroundTasks(runtime.tasks, false)).toContain(`checkout: ${checkout} (remove it: delete that folder)`);
+  });
+
   it.each(work)("a cancel keeps a checkout with %s, and says why, where and how to remove it", async (_what, why, change, prepare) => {
     const { runtime, release, lane } = await coderLaneSummarizing(prepare);
     const checkout = lane.worktree!.path;
@@ -321,9 +333,12 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     await Promise.allSettled(runtime.tasks.map((task) => task.promise));
     expect(existsSync(checkout)).toBe(true);
     expect(said).toContain(`kept     : ${checkout}: ${why}`);
-    expect(said).toContain(`remove   : git -C ${checkout} worktree remove --force ${checkout}`);
+    const remove = removal(checkout);
+    expect(said).toContain(`remove   : ${remove}\n`);
     expect(formatBackgroundArtifact(lane, false)).toContain(`its checkout is still there: ${checkout}`);
-    expect(formatBackgroundTasks(runtime.tasks, false)).toContain(`checkout: ${checkout} (remove it: git -C ${checkout} worktree remove --force ${checkout})`);
+    expect(formatBackgroundTasks(runtime.tasks, false)).toContain(`checkout: ${checkout} (remove it: ${remove})`);
+    execSync(remove, { cwd: tmpdir(), stdio: "ignore" });
+    expect(existsSync(checkout)).toBe(false);
   });
 
   it.each(work)("leaving the chat keeps a finished lane's checkout with %s, and one line says where it is", async (_what, _why, change, prepare) => {
@@ -383,7 +398,7 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     makeOld(checkout);
     await startAgain();
     expect(existsSync(checkout)).toBe(true);
-    expect(printed).toContain(`kept 1 old lane checkout with work that is saved nowhere else. To remove it: git -C ${checkout} worktree remove --force ${checkout}`);
+    expect(printed).toContain(`kept 1 old lane checkout with work that is saved nowhere else. To remove it: ${removal(checkout)}`);
   });
 
   const ignoring = (workspace: string): void => { writeFileSync(path.join(workspace, ".gitignore"), "*.log\n"); git(workspace, "add", "-A"); git(workspace, "commit", "-qm", "ignore"); };
@@ -401,7 +416,7 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     expect(said).toContain("not saved: run.log (ignored by git, removed with the worktree)");
     expect(readFileSync(lane.recoveryPatch!.path, "utf8")).toMatch(/^Ignored by git, so not in this patch: run\.log\n\ndiff --git /u);
     git(workspaces[0]!, "apply", lane.recoveryPatch!.path);
-    expect(readFileSync(path.join(workspaces[0]!, "new.txt"), "utf8")).toBe("work\n");
+    expect(readFileSync(path.join(workspaces[0]!, "new.txt"), "utf8")).toMatch(/^work\r?\n$/u);
   });
 
   it("leaving the chat names the patch that holds a finished lane's files, with what changed after an earlier patch", async () => {
