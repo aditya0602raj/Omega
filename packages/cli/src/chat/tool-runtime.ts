@@ -57,7 +57,7 @@ import { mergePluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.
 import { maskForDisplay } from "../environment-variable-name.js";
 import { listMissedSandboxApprovals, untoldWithoutSandboxLines } from "../plugin-earlier-approval.js"; import { sandboxAdviser } from "../plugin-outlook.js"; import { readPluginRegistry } from "../plugin-store.js";
 import { withProjectProfile } from "./project-profile.js";
-import { createReadRootSandbox } from "./read-root-sandbox.js";
+import { guardCompileCache } from "./compile-cache-guard.js"; import { sandboxCanWrite } from "./omega-folder.js"; import { createReadRootSandbox } from "./read-root-sandbox.js";
 import { chatSandboxPolicy, resolveChatSecretEnvNames } from "./sandbox-policy.js";
 import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visibility.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
@@ -1733,11 +1733,14 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
           lastShellReadinessFailure = refusal;
         }
         throw error;
+      } finally {
+        checkCompileCache();
       }
     }) as T["run"];
     return sandbox;
   };
   const mentionSandbox = instrumentSandbox(createSandbox());
+  const checkCompileCache = guardCompileCache((omegaHome) => sandboxCanWrite(mentionSandbox, [omegaHome]));
   const sandboxFactory: SandboxFactory = () => benchmarkIsolation === undefined ? mentionSandbox : instrumentSandbox(createSandbox());
   const executedVerifierSandboxFactory: ChatExecutedVerifierSandboxFactory | undefined = benchmarkIsolation === undefined
     ? undefined

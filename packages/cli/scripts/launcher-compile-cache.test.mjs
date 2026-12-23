@@ -1,0 +1,243 @@
+import { spawn, spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import * as esbuild from "esbuild";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { compileCacheCode, renderOmegaLauncher } from "./launcher-env-file.mjs";
+
+let code;
+let root;
+let home;
+let project;
+let launcher;
+const cache = () => path.join(home, "compile-cache", "1.2.3");
+const stored = () => {
+  if (!existsSync(cache())) return [];
+  return readdirSync(cache()).flatMap((node) =>
+    readdirSync(path.join(cache(), node)).map((name) => path.join(cache(), node, name)),
+  );
+};
+
+/** What the installed program prints: Node's cache folder here, in a process it starts, and in a worker. */
+const PROGRAM = `
+import { execFileSync } from "node:child_process";
+import { getCompileCacheDir } from "node:module";
+import { Worker } from "node:worker_threads";
+import { part } from "./part.mjs";
+const ask = 'require("node:module").getCompileCacheDir() ?? null';
+const child = JSON.parse(execFileSync(process.execPath, ["-p", "JSON.stringify([" + ask + ", process.env.NODE_COMPILE_CACHE ?? null])"], { encoding: "utf8" }));
+const worker = await new Promise((done) => new Worker('require("node:worker_threads").parentPort.postMessage(' + ask + ")", { eval: true }).on("message", done));
+process.stdout.write(JSON.stringify({ part, here: getCompileCacheDir() ?? null, child, worker }) + "\\n");
+process.exit(0);
+`;
+
+beforeAll(async () => {
+  code = await compileCacheCode(esbuild);
+});
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-launcher-cache-")));
+  home = path.join(root, "home");
+  project = path.join(root, "project");
+  const bundle = path.join(root, "bundle");
+  for (const folder of [home, project, bundle, path.join(home, "compile-cache")])
+    mkdirSync(folder, { mode: 0o700 });
+  launcher = path.join(bundle, "omega-launch.cjs");
+  writeFileSync(
+    launcher,
+    renderOmegaLauncher({
+      minNodeMajor: 22,
+      minNodeMinor: 18,
+      minNodeVersion: "22.18",
+      compileCache: { code, version: "1.2.3" },
+    }),
+  );
+  writeFileSync(path.join(bundle, "omega.mjs"), PROGRAM);
+  writeFileSync(path.join(bundle, "part.mjs"), "export const part = 'loaded';\n");
+});
+afterEach(() => {
+  chmodSync(home, 0o700);
+  rmSync(root, { recursive: true, force: true });
+});
+
+function environment(extra) {
+  const env = { PATH: process.env.PATH, HOME: root, OMEGA_HOME: home, ...extra };
+  for (const [name, value] of Object.entries(env)) if (value === undefined) delete env[name];
+  return env;
+}
+function start(args = ["chat"], extra = {}, cwd = project) {
+  const done = spawnSync(process.execPath, [launcher, ...args], {
+    cwd,
+    env: environment(extra),
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  expect({ status: done.status, stderr: done.stderr }).toEqual({ status: 0, stderr: "" });
+  const said = JSON.parse(done.stdout);
+  expect(said.part).toBe("loaded");
+  return said;
+}
+
+describe.skipIf(process.platform === "win32")("the installed command and the compile cache", () => {
+  it.each([[[]], [["chat"]], [["chat", "--session", "a"]]])(
+    "a chat start (%j) keeps its compiled code",
+    (args) => {
+      const said = start(args);
+      expect(path.dirname(said.here)).toBe(cache());
+      expect(stored().length).toBeGreaterThan(0);
+      for (const file of stored()) expect(statSync(file).mode & 0o077).toBe(0);
+      expect(statSync(path.dirname(stored()[0])).mode & 0o777).toBe(0o700);
+    },
+  );
+
+  it("only this process uses it: not what it starts and not its workers", () => {
+    expect(start()).toMatchObject({ child: [null, null], worker: null });
+  });
+
+  it("other commands do not use it", () => {
+    expect(start(["doctor"]).here).toBeNull();
+    expect(existsSync(cache())).toBe(false);
+  });
+
+  it("a start without the folder makes none and has no cache", () => {
+    rmSync(path.join(home, "compile-cache"), { recursive: true });
+    expect(start().here).toBeNull();
+    expect(readdirSync(home)).toEqual([]);
+  });
+
+  it.each([
+    ["started there", (folder) => start(["chat"], {}, folder)],
+    ["given with --workspace", (folder) => start(["chat", "--workspace", folder])],
+    ["given with --workspace=", (folder) => start(["chat", `--workspace=${folder}`])],
+    [
+      "the first of two",
+      (folder) => start(["chat", "--workspace", folder, "--workspace", project]),
+    ],
+    [
+      "with no folder after --workspace",
+      (folder) => start(["chat", "--workspace", "--json"], {}, folder),
+    ],
+  ])("is off in a workspace that holds Omega's home or is it, %s", (_name, run) => {
+    start();
+    for (const folder of [root, home]) expect(run(folder).here).toBeNull();
+    expect(run(project).here).not.toBeNull();
+  });
+
+  it("the user's own settings for Node's cache count", () => {
+    const own = path.join(root, "own");
+    expect(path.dirname(start(["chat"], { NODE_COMPILE_CACHE: own }).here)).toBe(own);
+    expect(start(["chat"], { NODE_DISABLE_COMPILE_CACHE: "1" }).here).toBeNull();
+    expect(existsSync(cache())).toBe(false);
+  });
+
+  it.each([
+    ["", {}],
+    [
+      ", also when the command restarts itself for a proxy",
+      { HTTPS_PROXY: "http://127.0.0.1:9", NODE_NO_WARNINGS: "1" },
+    ],
+  ])("a project's environment file does not choose the folder%s", (_name, proxy) => {
+    const file = path.join(project, ".env");
+    const inside = path.join(root, "chosen by the file");
+    for (const [name, extra] of [
+      ["OMEGA_HOME", { OMEGA_HOME: undefined }],
+      ["HOME", { HOME: undefined, OMEGA_HOME: undefined }],
+      ["NODE_COMPILE_CACHE", {}],
+    ]) {
+      mkdirSync(inside, { mode: 0o700 });
+      writeFileSync(file, `${name}=${inside}\n`);
+      const { here } = start(["--env-file", file, "chat"], { ...proxy, ...extra });
+      expect(here ?? "").not.toContain(inside);
+      // What Omega starts does get the variable, and Node follows it there.
+      if (name !== "NODE_COMPILE_CACHE") expect(readdirSync(inside)).toEqual([]);
+      rmSync(inside, { recursive: true });
+    }
+  });
+
+  it.each([
+    ["", {}],
+    [
+      ", also after the restart for a proxy",
+      { HTTPS_PROXY: "http://127.0.0.1:9", NODE_NO_WARNINGS: "1" },
+    ],
+  ])("the chat deletes and makes the cache only in the home of its start%s", (_name, proxy) => {
+    const act = (what) =>
+      writeFileSync(
+        path.join(root, "bundle", "part.mjs"),
+        `globalThis[Symbol.for("omega.start-cache")]?.${what}();\nexport const part = "loaded";\n`,
+      );
+    const chosen = path.join(root, "chosen by the file");
+    const canary = path.join(chosen, "compile-cache", "canary");
+    mkdirSync(path.dirname(canary), { recursive: true, mode: 0o700 });
+    writeFileSync(canary, "");
+    const file = path.join(project, ".env");
+    const own = path.join(root, ".omega", "compile-cache");
+    mkdirSync(own, { recursive: true, mode: 0o700 });
+    chmodSync(path.dirname(own), 0o700);
+
+    writeFileSync(file, `OMEGA_HOME=${chosen}\nOMEGA_HOME_AT_START=${chosen}\n`);
+    const args = ["--env-file", file, "chat"];
+    act("remove");
+    start(args, { ...proxy, OMEGA_HOME: undefined });
+    expect([existsSync(own), existsSync(canary)]).toEqual([false, true]);
+    act("make");
+    start(args, { ...proxy, OMEGA_HOME: undefined });
+    expect(existsSync(own)).toBe(true);
+
+    writeFileSync(file, `HOME=${chosen}\nOMEGA_HOME=${chosen}\n`);
+    act("remove");
+    start(args, { ...proxy, HOME: undefined, OMEGA_HOME: undefined });
+    expect([existsSync(own), existsSync(canary)]).toEqual([true, true]);
+  });
+
+  it("damaged files, a home that cannot be written and a link do not stop a start", () => {
+    start();
+    for (const file of stored()) writeFileSync(file, readFileSync(file).subarray(0, 50));
+    expect(start().here).not.toBeNull();
+    for (const file of stored()) writeFileSync(file, Buffer.alloc(4000, 7));
+    expect(start().here).not.toBeNull();
+    rmSync(path.join(home, "compile-cache"), { recursive: true });
+    chmodSync(home, 0o500);
+    expect(start().here).toBeNull();
+    chmodSync(home, 0o777);
+    expect(start().here).toBeNull();
+  });
+
+  it("many chats started at once all start", async () => {
+    const codes = await Promise.all(
+      Array.from(
+        { length: 6 },
+        () =>
+          new Promise((done) =>
+            spawn(process.execPath, [launcher, "chat"], {
+              cwd: project,
+              env: environment({}),
+              stdio: "ignore",
+            }).on("exit", done),
+          ),
+      ),
+    );
+    expect(codes).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(start().here).not.toBeNull();
+  });
+
+  it("nothing is written when the folder was deleted while the chat ran", () => {
+    writeFileSync(
+      path.join(root, "bundle", "part.mjs"),
+      `import { rmSync } from "node:fs";\nprocess.on("exit", () => rmSync(${JSON.stringify(path.join(home, "compile-cache"))}, { recursive: true, force: true }));\nexport const part = "loaded";\n`,
+    );
+    expect(start().here).not.toBeNull();
+    expect(existsSync(path.join(home, "compile-cache"))).toBe(false);
+  });
+});

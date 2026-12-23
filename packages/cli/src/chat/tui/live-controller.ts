@@ -158,7 +158,7 @@ import {
   CHAT_FORBIDDEN_PATHS,
   chatOwnShell, chatSandboxNetworkHost, chatSessionSandboxStartLine,
   resolveChatShellConfinement,
-} from "../sandbox-policy.js";
+} from "../sandbox-policy.js"; import { guardCompileCacheFrom } from "../compile-cache-guard.js";
 import { assembleTuiTurnSurface } from "./tui-surface-binding.js";
 import {
   computeCoverageAdvisoryPolicy,
@@ -5371,7 +5371,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Forged code is scrubbed-env, but it is still a process admission and must carry the same
   // provenance token and shutdown ownership as every normal chat sandbox command.
   const forgeSandbox = wrapGovernedSandbox(
-    new LocalSandbox({ mode: "local", root: options.workspaceRoot, inheritEnv: false })
+    guardCompileCacheFrom(new LocalSandbox({ mode: "local", root: options.workspaceRoot, inheritEnv: false }))
   );
   // The repo's `.omega` stores are read only in a trusted folder (`workspaceOmegaStoresTrusted`, read fresh). In any
   // other folder the scheduler holds this session's own schedules only, and it is rebuilt when the answer changes.

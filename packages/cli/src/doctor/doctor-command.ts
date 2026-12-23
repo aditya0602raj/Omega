@@ -535,7 +535,7 @@ function collectMachineDoctorChecks(
       fixHint: "omega doctor sandbox"
     };
   }
-  const extraRows = [row, collectGatewayAccessDoctorCheck(env)].filter((r): r is DoctorCheckResult => r !== undefined); return extraRows.length === 0 ? collected : { ...collected, results: [...collected.results, ...extraRows] };
+  const extraRows = [row, collectGatewayAccessDoctorCheck(env), checkStartCache(env)].filter((r): r is DoctorCheckResult => r !== undefined); return extraRows.length === 0 ? collected : { ...collected, results: [...collected.results, ...extraRows] };
 }
 
 /**
@@ -556,3 +556,27 @@ export async function doctorBrowserProbe(env: NodeJS.ProcessEnv): Promise<Doctor
 // Imported last (imports are hoisted) so the line numbers the docs cite above are unchanged.
 import type { DoctorBrowserProbe } from "./checks.js";
 import { collectGatewayAccessDoctorCheck } from "./access-control.js";
+
+// The compile cache of the chat start comes last for the same reason: the lines the docs cite stay where they are.
+import { cliVersion } from "../cli-version.js";
+import { compileCacheFolder, HOME_BEHIND_LINK } from "../compile-cache-folder.js";
+import { omegaHomeDirectory } from "../telemetry/config.js";
+
+/** The compile cache of the chat start: a row only where a start does not use the folder (compile-cache-folder.ts). */
+function checkStartCache(env: NodeJS.ProcessEnv): DoctorCheckResult | undefined {
+  const found = compileCacheFolder(env, cliVersion());
+  if (found.state !== "refused") return undefined;
+  const below = path.relative(omegaHomeDirectory(env), found.path);
+  const inHome = below === "" || !(below.startsWith("..") || path.isAbsolute(below));
+  const shown = inHome ? path.join(env["OMEGA_HOME"]?.trim() ? "$OMEGA_HOME" : "~/.omega", below) : "Omega's home folder";
+  return {
+    id: "start-cache",
+    group: "core",
+    label: "start cache",
+    // A home folder behind a link is no fault: the chat only opens slower.
+    status: below === "" && found.reason === HOME_BEHIND_LINK ? "ok" : "warn",
+    measured: `not used, so a chat opens slower: ${shown}: ${found.reason}`,
+    expected: "a folder in Omega's home that belongs to you, that nobody else can open, with no link in its path",
+    ...(inHome && below !== "" ? { fixHint: `delete ${path.join(shown.slice(0, shown.length - below.length), "compile-cache")}; the next chat makes it again` } : {})
+  };
+}

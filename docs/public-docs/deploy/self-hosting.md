@@ -155,7 +155,7 @@ The SQLite stores load `node:sqlite` and refuse to open without it, as the core 
 | `~/.omega/connect.json` | `omega login`, `omega setup`, `omega auth` | A secret: stored model credentials, mode `0600` in a `0700` directory |
 | `~/.omega/store.key` | the first save of a run, session or approval file store when `OMEGA_STORE_KEY` is unset | A secret: the key that encrypts those stores, mode `0600`. Back it up with the stores; hosts or containers that share a store set the same `OMEGA_STORE_KEY` instead. It does not separate processes of one user ([Encryption at rest](../orchestration/durable-runs.md#encryption-at-rest)) |
 | `~/.omega/config.json`, `~/.omega/providers.json` | `omega mcp`, you | Configuration; custom providers can hold keys |
-| `~/.omega/update-check.json`, `~/.omega/models-dev.json` | the update check, full-screen `omega chat` | Caches |
+| `~/.omega/update-check.json`, `~/.omega/models-dev.json`, `~/.omega/compile-cache/` | the update check, full-screen `omega chat` | Caches |
 | `~/.omega/gateway.json`, `gateway-pairing.json`, `gateway-identity.json`, `gateway-salt` | `omega gateway connect \| approve`, the pairing gate | Secrets for the gateway server: bot tokens, webhook secrets, pairing records. Each is mode `0600`. The local Telegram bot does not read them |
 | `~/.omega/gateway-dedupe.json` | `omega gateway` (the local Telegram bot) | State: the ids of the last 4096 messages the bot answered or is answering, so one Telegram sends again after a restart is not answered twice, and one without a reply is run again; a message the bot gave up is marked `gaveUp`. Mode `0600` |
 
