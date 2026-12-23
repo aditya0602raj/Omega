@@ -1133,7 +1133,7 @@ export function executeBoundedVerifyCommand(
       detached: ownGroup,
       stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, CI: "1", GIT_TERMINAL_PROMPT: "0" }
-    });
+    }); const ended = startCache()?.started(); // a check runs without a sandbox
     let output = "";
     const append = (chunk: Buffer): void => {
       if (output.length < 4_096) {
@@ -1151,7 +1151,7 @@ export function executeBoundedVerifyCommand(
     let settled = false;
     const finish = (res: VerifyTreeCheckExecutionResult): void => {
       if (settled) return;
-      settled = true; startCache()?.remove(); // a check runs without a sandbox
+      settled = true; ended?.(true);
       clearTimeout(timer);
       process.removeListener("exit", killTree);
       resolve(res);

@@ -398,7 +398,7 @@ function runSetupCommand(
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
       detached: process.platform !== "win32",
-    });
+    }); const ended = startCache()?.started(); // the project's setup runs without a sandbox
     const output: Buffer[] = [];
     let bytes = 0;
     const capture = (chunk: Buffer): void => {
@@ -423,7 +423,7 @@ function runSetupCommand(
     }, SETUP_TIMEOUT_MS);
     const finish = (error?: Error): void => {
       if (settled) return;
-      settled = true; startCache()?.remove(); // the project's setup runs without a sandbox
+      settled = true; ended?.(true);
       clearTimeout(timer);
       if (error !== undefined) reject(error);
       else resolve();

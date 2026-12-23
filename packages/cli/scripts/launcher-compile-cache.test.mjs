@@ -177,7 +177,7 @@ describe.runIf(confines)("the installed command and the compile cache", () => {
     const act = (what) =>
       writeFileSync(
         path.join(root, "bundle", "part.mjs"),
-        `globalThis[Symbol.for("omega.start-cache")]?.${what}();\nexport const part = "loaded";\n`,
+        `globalThis[Symbol.for("omega.start-cache")]?.finish(${what === "remove"});\nexport const part = "loaded";\n`,
       );
     const chosen = path.join(root, "chosen by the file");
     const canary = path.join(chosen, "compile-cache", "canary");
@@ -273,10 +273,12 @@ export const part = "loaded";
       "hooks",
       "acp",
       "no-such-command",
+      "mcp test",
+      "run --task --help",
       "--spec",
     ])("omega %s deletes the cache when it ends, whatever it started", (command) => {
       starting('cp.spawnSync("sh", write);');
-      start([command]);
+      start(command.split(" "));
       expect([existsSync(all()), existsSync(home)]).toEqual([false, true]);
     });
 
@@ -302,10 +304,48 @@ export const part = "loaded";
       "login",
       "sessions",
       "completion",
+      "models",
+      "run --help",
+      "mcp list --json",
     ])("omega %s leaves it", (command) => {
-      start([command]);
+      start(command.split(" "));
       expect(existsSync(all())).toBe(true);
     });
+
+    it.each(["SIGINT", "SIGKILL"])(
+      "what a command wrote while Omega was stopped with %s is not used",
+      async (signal) => {
+        const mark = (pid) => existsSync(path.join(home, `compile-cache.${pid}`));
+        starting(`const child = cp.spawn("sh", ["-c", write[1] + "; echo written; sleep 60"]);
+child.stdout.once("data", () => process.stdout.write(String(child.pid)));
+await new Promise(() => {});`);
+        const omega = spawn(process.execPath, [launcher, "run"], {
+          cwd: project,
+          env: environment({}),
+          stdio: ["ignore", "pipe", "inherit"],
+        });
+        const pid = Number(await new Promise((done) => omega.stdout.once("data", done)));
+        try {
+          writeFileSync(path.join(root, "bundle", "part.mjs"), 'export const part = "loaded";\n');
+          const planted = path.join(all(), "1.2.3", "file");
+          expect([mark(omega.pid), existsSync(planted)]).toEqual([true, true]);
+          if (confines) {
+            expect(start().here).toBeNull(); // while the command runs
+            expect([mark(omega.pid), existsSync(all())]).toEqual([true, false]);
+            mkdirSync(path.dirname(planted), { recursive: true, mode: 0o700 });
+            writeFileSync(planted, "planted", { mode: 0o600 });
+          }
+          const gone = new Promise((done) => omega.once("exit", done));
+          omega.kill(signal);
+          await gone;
+          expect([mark(omega.pid), existsSync(planted)]).toEqual([true, true]);
+          expect(start().here).toBeNull();
+          if (confines) expect([mark(omega.pid), existsSync(all())]).toEqual([false, false]);
+        } finally {
+          process.kill(pid, "SIGKILL");
+        }
+      },
+    );
 
     it("deletes it only in the home of its start", () => {
       const chosen = path.join(root, "chosen by the file");

@@ -1221,7 +1221,7 @@ function executeHookProcess(
       argv = ["-c", hook.command as string];
     }
 
-    let child;
+    let child; let ended: ((couldWrite: boolean) => void) | undefined;
     try {
       child = spawn(file, argv, {
         cwd: options.cwd,
@@ -1229,7 +1229,7 @@ function executeHookProcess(
         stdio: ["pipe", "pipe", "pipe"],
         detached,
         shell: false
-      });
+      }); ended = startCache()?.started(); // a hook runs without a sandbox
     } catch (error) {
       resolve({
         event: hook.event,
@@ -1262,7 +1262,7 @@ function executeHookProcess(
 
     const finish = (result: LifecycleHookExecutionOutcome): void => {
       if (settled) return;
-      settled = true; startCache()?.remove(); // a hook runs without a sandbox
+      settled = true; ended?.(true);
       clearTimeout(timer);
       resolve(result);
     };

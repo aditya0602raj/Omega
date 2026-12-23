@@ -57,7 +57,7 @@ import { mergePluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.
 import { maskForDisplay } from "../environment-variable-name.js";
 import { listMissedSandboxApprovals, untoldWithoutSandboxLines } from "../plugin-earlier-approval.js"; import { sandboxAdviser } from "../plugin-outlook.js"; import { readPluginRegistry } from "../plugin-store.js";
 import { withProjectProfile } from "./project-profile.js";
-import { guardCompileCache } from "./compile-cache-guard.js"; import { sandboxCanWrite } from "./omega-folder.js"; import { createReadRootSandbox } from "./read-root-sandbox.js";
+import { guardCompileCache, guardCompileCacheFolders } from "./compile-cache-guard.js"; import { sandboxCanWrite } from "./omega-folder.js"; import { createReadRootSandbox } from "./read-root-sandbox.js";
 import { chatSandboxPolicy, resolveChatSecretEnvNames } from "./sandbox-policy.js";
 import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visibility.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
@@ -1696,7 +1696,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     ...(benchmarkIsolation === undefined ? (options.getExtraReadDirs?.() ?? []) : [])
   ];
   const getExtraWritableDirs = (): readonly string[] => benchmarkIsolation === undefined
-    ? (options.getExtraWritableDirs?.() ?? [])
+    ? guardCompileCacheFolders(options.getExtraWritableDirs?.() ?? [])
     : [];
   const createSandbox = (): LocalSandbox => benchmarkIsolation === undefined
     ? createReadRootSandbox({ primaryRoot: options.workspaceRoot, getExtraReadDirs, getExtraWritableDirs, policyOptions: { env: runtimeEnv, secretEnv: chatSecretEnvNames, ...(options.sandboxPolicyOptions ?? {}) }, chatSecretEnv, ...(options.fullAccess === true && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: runtimeEnv }) && isIsolatedLinuxContainer() ? { containerFullAccess: true } : {}) })
@@ -1723,7 +1723,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const instrumentSandbox = <T extends LocalSandbox>(sandbox: T): T => {
     const baseRun = sandbox.run.bind(sandbox);
     sandbox.run = (async (commandInput) => {
-      try {
+      const ended = commandStarts(); try {
         const result = await baseRun(commandInput);
         lastShellReadinessFailure = undefined;
         return result;
@@ -1734,13 +1734,13 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
         }
         throw error;
       } finally {
-        checkCompileCache();
+        ended();
       }
     }) as T["run"];
     return sandbox;
   };
   const mentionSandbox = instrumentSandbox(createSandbox());
-  const checkCompileCache = guardCompileCache((omegaHome) => sandboxCanWrite(mentionSandbox, [omegaHome]));
+  const commandStarts = guardCompileCache((omegaHome) => sandboxCanWrite(mentionSandbox, [omegaHome]));
   const sandboxFactory: SandboxFactory = () => benchmarkIsolation === undefined ? mentionSandbox : instrumentSandbox(createSandbox());
   const executedVerifierSandboxFactory: ChatExecutedVerifierSandboxFactory | undefined = benchmarkIsolation === undefined
     ? undefined

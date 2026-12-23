@@ -21,6 +21,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  writeFileSync,
   type Stats,
 } from "node:fs";
 import { enableCompileCache } from "node:module";
@@ -234,6 +235,17 @@ const holds = (folder: string, inside: string): boolean => {
   return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 };
 
+/** Whether who may write this folder may write the cache. Yes where that cannot be told. */
+export function reachesCompileCache(folder: string, home: string): boolean {
+  try {
+    const real = realpathSync(folder);
+    const cache = path.join(realpathSync(home), "compile-cache");
+    return holds(real, cache) || holds(cache, real);
+  } catch {
+    return true;
+  }
+}
+
 /** The user's own switch and folder for Node's cache. */
 const userDecides = (env: Env): boolean =>
   env["NODE_DISABLE_COMPILE_CACHE"] !== undefined || env["NODE_COMPILE_CACHE"] !== undefined;
@@ -241,14 +253,76 @@ const userDecides = (env: Env): boolean =>
 /** What the launcher leaves for the chat, tied to the home Omega was started with: a project's file cannot move it. */
 export interface StartCache {
   readonly home: string;
-  readonly make: () => void;
-  readonly remove: () => void;
+  /** Belongs before a program that may write the cache. The answer belongs after it, and says whether it could. */
+  readonly started: () => (couldWrite: boolean) => void;
+  /** Belongs at the end of this process: keeps the cache for the next start, or deletes it. */
+  readonly finish: (couldWrite: boolean) => void;
 }
 const START_CACHE = Symbol.for("omega.start-cache");
 type WithStartCache = { [START_CACHE]?: StartCache };
 
 /** Undefined when Omega was not started by its launcher. */
 export const startCache = (): StartCache | undefined => (globalThis as WithStartCache)[START_CACHE];
+
+/** A file with this name and the process id lies in Omega's home while a program runs that may write the cache. */
+const MARK = "compile-cache.";
+
+/**
+ * Deletes the cache after a program that could write it. Omega can also be stopped while the program runs, by Ctrl+C for
+ * example, and then does nothing more. So a mark lies in the home meanwhile, and a start that finds one deletes the cache.
+ */
+export function trackPrograms(env: Env, home: string): StartCache {
+  const mark = path.join(home, `${MARK}${process.pid}`);
+  let running = 0;
+  let written = false;
+  const setMark = (there: boolean): void => {
+    try {
+      if (!path.isAbsolute(home)) return;
+      if (there) writeFileSync(mark, "", { flag: "wx", mode: 0o600 });
+      else rmSync(mark, { force: true });
+    } catch {
+      // It is there already, or nobody can write the home.
+    }
+  };
+  const remove = (): void => {
+    written = true; // a chat that deletes it would only make the next one fill it for nothing
+    deleteCompileCache(env);
+  };
+  return {
+    home,
+    started: () => {
+      if (running === 0) setMark(true);
+      running += 1;
+      let over = false;
+      return (couldWrite) => {
+        if (over) return;
+        over = true;
+        running -= 1;
+        if (couldWrite) remove();
+        if (running === 0) setMark(false);
+      };
+    },
+    finish: (couldWrite) => {
+      if (couldWrite || written) remove();
+      else if (!userDecides(env) && hostConfinesWrites()) makeCompileCache(env);
+      if (running === 0) setMark(false);
+    },
+  };
+}
+
+/** Whether a program that may write the cache still runs or was left by an Omega that was stopped. */
+function marked(home: string): boolean {
+  const marks = readdirSync(home).filter((name) => /^compile-cache\.\d+$/u.test(name));
+  for (const name of marks) {
+    try {
+      process.kill(Number(name.slice(MARK.length)), 0);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ESRCH")
+        rmSync(path.join(home, name), { force: true });
+    }
+  }
+  return marks.length > 0;
+}
 
 /**
  * Turns the cache on for this process only: what it starts does not inherit it. Stays off in a chat whose workspace
@@ -262,20 +336,11 @@ export function useCompileCache(
 ): void {
   const home = omegaHomeOf(env);
   if (home === undefined) return;
-  let removed = false;
-  (globalThis as WithStartCache)[START_CACHE] = {
-    home,
-    make: () => {
-      if (!removed && !userDecides(env) && hostConfinesWrites()) makeCompileCache(env);
-    },
-    remove: () => {
-      removed = true; // a chat that deletes it would only make the next one fill it for nothing
-      deleteCompileCache(env);
-    },
-  };
+  (globalThis as WithStartCache)[START_CACHE] = trackPrograms(env, home);
   if (userDecides(env)) return; // Node has read them already
   try {
     if (!hostConfinesWrites()) return;
+    if (path.isAbsolute(home) && marked(home)) return deleteCompileCache(env);
     if (chatWorkspaces(args, cwd).some((workspace) => holds(workspace, home))) return;
     const found = compileCacheFolder(env, version, true);
     if (found.state !== "ready") return;
@@ -292,7 +357,7 @@ export function useCompileCache(
 
 /** Commands that start nothing a model or a project wrote. A shell runs `completion` at each of its starts. */
 const KEEPS_CACHE = new Set(
-  "--version -v version --help -h help status config doctor update upgrade login logout whoami auth account sessions theme telemetry completion completions".split(
+  "--version -v version --help -h help status config doctor update upgrade login logout whoami auth account sessions theme telemetry completion completions model models".split(
     " ",
   ),
 );
@@ -301,13 +366,21 @@ const KEEPS_CACHE = new Set(
  * For every command of Omega but the chat: deletes the cache after each program that this process started, and when it ends,
  * because the program may have been a model's or a project's and have written there. It asks about none of them: they start
  * in many places and packages, and several run without a sandbox. A command that is not known here deletes it too.
+ * Node reports each program it starts, except those it waits for (spawnSync): these count when Omega ends.
  */
-export function clearCompileCacheAfterCommands(env: Env, command: string): void {
-  if (KEEPS_CACHE.has(command)) return;
-  const remove = (): void => deleteCompileCache(env);
-  // Node reports each program it starts here, except those it waits for (spawnSync): these count when Omega ends.
+export function clearCompileCacheAfterCommands(env: Env, args: readonly string[]): void {
+  const home = omegaHomeOf(env);
+  const [command = "", second = "", ...more] = args;
+  if (home === undefined || KEEPS_CACHE.has(command)) return;
+  if (command === "mcp" && second === "list") return; // it reads the settings only
+  if (more.length === 0 && ["--help", "-h"].includes(second)) return;
+  const programs = trackPrograms(env, home);
   subscribe("child_process", (message) => {
-    (message as { readonly process: NodeJS.EventEmitter }).process.once("exit", remove);
+    const { process: program } = message as { readonly process: NodeJS.EventEmitter };
+    program.once("spawn", () => {
+      const ended = programs.started();
+      program.once("exit", () => ended(true));
+    });
   });
-  process.once("exit", remove);
+  process.once("exit", () => programs.finish(true));
 }
