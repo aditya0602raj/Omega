@@ -12,6 +12,7 @@ import { detectAllProviderOptions } from "../chat/custom-providers.js";
 import { pickFailoverProvider, usableUnasked } from "../chat/durable-turn.js";
 import { detectProviders, setupRecapModelLine } from "../chat/onboarding-wizard.js";
 import { chatProviderCredentialCheck } from "../chat/provider-catalog.js";
+import { resolveLiveCredentialSnapshot } from "../chat/tui/live-credential-guard.js";
 import { storedChatChoice } from "../chat/unnamed-model.js";
 import { foundLoginWelcome } from "../found-logins.js";
 import { setupCommand } from "../setup-command.js";
@@ -117,6 +118,27 @@ describe("GOOGLE_API_KEY for the google provider", () => {
       await savedKeyNotInUseLine("google", "saved-key", saved.env, saved.home),
     ).toBeUndefined();
   }, 60_000);
+
+  it("is what a running chat watches only while no Google key is saved", async () => {
+    const at = place({ GOOGLE_API_KEY: "shared-key" });
+    const shared = await resolveLiveCredentialSnapshot("google", at.env);
+    expect(shared).toMatchObject({ present: true, source: "env" });
+
+    writeFileSync(path.join(at.home, "google.key"), "file-key\n", { mode: 0o600 });
+    expect((await resolveLiveCredentialSnapshot("google", at.env)).source).toBe("key-file");
+    rmSync(path.join(at.home, "google.key"));
+
+    await save(at.home, "google");
+    const saved = await resolveLiveCredentialSnapshot("google", at.env);
+    expect(saved.source).toBe("store");
+    expect(
+      (await resolveLiveCredentialSnapshot("google", { ...at.env, GEMINI_API_KEY: "gemini-key" }))
+        .source,
+    ).toBe("env");
+
+    await new OmegaConnectStore({ dir: at.home }).clearCredential("google");
+    expect(await resolveLiveCredentialSnapshot("google", at.env)).toEqual(shared);
+  });
 
   it("comes after every other provider's key where the chat picks one itself", async () => {
     const at = place({ GOOGLE_API_KEY: "shared-key", ZAI_API_KEY: "zai-key" });
