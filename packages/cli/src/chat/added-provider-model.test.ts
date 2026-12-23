@@ -168,10 +168,14 @@ describe("--model names a provider the user added", () => {
 
   it("--backend=<name> names a provider too: the launch never goes to the one in --model", async () => {
     const args = (name: string) => [`--backend=${name}`, "--model", "alpha/small"];
-    for (const name of ["beta", "openai", "nobody"]) {
-      expect((await launch(args(name))).refused, name).toBe(
-        "--model alpha/small names no backend, and none is selected",
-      );
+    expect((await launch(args("beta"))).sent).toBe("beta.test alpha/small");
+    for (const [name, why] of [
+      ["openai", "openai could not start — No openai credential found."],
+      ["nobody", "no backend: the backend name given (not shown)"],
+    ] as const) {
+      const started = await launch(args(name));
+      expect(started.sent, name).toBeUndefined();
+      expect(started.refused, name).toBe(why);
     }
     save({ backend: "beta" });
     expect((await launch(args("beta"))).sent).toBe("beta.test alpha/small");
