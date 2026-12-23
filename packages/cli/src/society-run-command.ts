@@ -255,7 +255,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   if (maxSeconds !== undefined && !(maxSeconds >= 1 && maxSeconds <= SOCIETY_RUN_MAX_SECONDS)) {
     return usage(err, `--max-seconds needs a whole number of seconds from 1 to ${SOCIETY_RUN_MAX_SECONDS}, not ${JSON.stringify(secondsArg)}.`);
   }
-  const limitSeconds = maxSeconds ?? SOCIETY_RUN_DEFAULT_SECONDS[route]; const memberTimeout = parseSocietyRunCount(valueAfter(args, "--member-timeout"), false); if (Number.isNaN(memberTimeout)) return usage(err, `--member-timeout needs a whole number of seconds of at least 1, not ${JSON.stringify(valueAfter(args, "--member-timeout"))}.`);
+  const limitSeconds = maxSeconds ?? (args.includes("--member-copies") ? SOCIETY_RUN_MEMBER_COPIES_DEFAULT_SECONDS : SOCIETY_RUN_DEFAULT_SECONDS[route]); const memberTimeout = parseSocietyRunCount(valueAfter(args, "--member-timeout"), false); if (Number.isNaN(memberTimeout)) return usage(err, `--member-timeout needs a whole number of seconds of at least 1, not ${JSON.stringify(valueAfter(args, "--member-timeout"))}.`);
   const tokenArg = valueAfter(args, "--token-budget");
   const tokenBudget = tokenArg === undefined ? undefined
     : /^[1-9][0-9]*$/u.test(tokenArg) && Number(tokenArg) <= Number.MAX_SAFE_INTEGER ? Number(tokenArg) : Number.NaN;
@@ -266,7 +266,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   if (Number.isNaN(costBudgetUsd)) return usage(err, `--cost-budget-usd needs an amount in US dollars above 0, such as 0.50, not ${JSON.stringify(costArg)}.`);
   const cap = parseMaxOutputTokens(valueAfter(args, "--max-output-tokens"));
   if (!cap.ok) return usage(err, cap.message);
-  const json = args.includes("--json"); const copies = parseSocietyRunMemberCopies(args, route); if (!copies.ok) return usage(err, copies.message); const copiesDirectory = copies.memberCopies !== undefined ? await societyRunCopiesDirectory(path.resolve(io.workspaceRoot ?? process.cwd()), valueAfter(args, "--copies-dir"), io.env) : undefined; if (copiesDirectory?.ok === false) return usage(err, copiesDirectory.message);
+  const json = args.includes("--json"); const copies = parseSocietyRunMemberCopies(args, route); if (!copies.ok) return usage(err, copies.message); if (copies.memberCopies !== undefined && !canAnswerCards(io)) return usage(err, NO_TERMINAL_FOR_CARDS); const copiesDirectory = copies.memberCopies !== undefined ? await societyRunCopiesDirectory(path.resolve(io.workspaceRoot ?? process.cwd()), valueAfter(args, "--copies-dir"), io.env) : undefined; if (copiesDirectory?.ok === false) return usage(err, copiesDirectory.message);
   const sandboxArg = (valueAfter(args, "--sandbox") ?? "auto") as SocietyRunSandboxMode;
   if (!SOCIETY_RUN_SANDBOX_MODES.includes(sandboxArg)) {
     return usage(err, `--sandbox must be auto, local or docker, not ${JSON.stringify(sandboxArg)}.`);
@@ -317,12 +317,12 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     interruptController.abort(new Error("interrupted by SIGINT"));
   };
   process.on("SIGINT", onSigint);
-  let ran: RouteOutcome; let live = EMPTY_SOCIETY_TREE; const used = { inputTokens: 0, outputTokens: 0 }; // what Ctrl-C keeps: the tree so far and the usage
+  let ran: RouteOutcome; let live = EMPTY_SOCIETY_TREE; const used = { inputTokens: 0, outputTokens: 0 }; const cards: MemberCopiesWatch = {}; // what Ctrl-C keeps: the tree so far and the usage
   try {
-    ran = await runRoute(route, goal, provider, { io, ...societyRunMemberTimeout(memberTimeout, maxSeconds), onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, ...(maxDepth !== undefined ? { maxDepth } : {}), maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(copies.width !== undefined ? { maxConcurrent: copies.width } : {}), ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io, ...(copiesDirectory?.directory !== undefined ? { copiesDirectory: copiesDirectory.directory } : {}) } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
+    ran = await runRoute(route, goal, provider, { io, ...societyRunMemberTimeout(memberTimeout, maxSeconds), onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, ...(maxDepth !== undefined ? { maxDepth } : {}), maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(copies.width !== undefined ? { maxConcurrent: copies.width } : {}), ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io, signal: interruptController.signal, watch: cards, ...(copiesDirectory?.directory !== undefined ? { copiesDirectory: copiesDirectory.directory } : {}) } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
   } catch (error) { if (!interrupted && json) return societyRunFailed(out, err, { route, goal, model: model.provider.id, usage: used }, error); if (!interrupted) throw error; ran = interruptedSocietyRun(live, { ...used }); } finally { // fixed and tree throw on Ctrl-C: report the finished members' work, exit 130
-    process.off("SIGINT", onSigint);
-  }
+    process.off("SIGINT", onSigint); cards.close?.();
+  } ran = withMemberCopiesOutcome(ran, cards, interrupted);
   const elapsedMs = Date.now() - startedAt;
   // A spent budget stopped the run, whatever the runner made of the calls it refused.
   const budgetStop = budget?.stopped();
@@ -338,7 +338,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     ?? reasonInText(outcome.text);
   // A run that did not deliver stopped at its time limit when its runner says the wall clock ended it, or when it used
   // its whole time (the runner's own bound and the tree's deadline both fire at the limit).
-  const atTimeLimit = !outcome.deliverable
+  const atTimeLimit = !outcome.deliverable && outcome.copiesStopReason !== true
     && (outcome.timeLimit === true || WALL_CLOCK_REASON.test(runnerReason ?? "") || elapsedMs >= limitSeconds * 1000);
   const stoppedBy = budgetStop !== undefined ? societyRunBudgetStopText(budgetStop)
     : outcome.deliverable ? undefined
@@ -489,7 +489,7 @@ async function runRoute(
   { maxAgents, maxDepth, maxConcurrent, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies, signal, onUsage, io, perSubtaskMs }: RouteLimits,
   onEvent: (event: SocietyEvent) => void
 ): Promise<RouteOutcome> {
-  const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const treeAgents = maxAgents !== undefined || maxDepth !== undefined ? { budget: { ...(maxAgents !== undefined ? { maxAgents } : {}), ...(maxDepth !== undefined ? { maxDepth } : {}) } } : {}; const width = { ...(maxConcurrent !== undefined ? { maxConcurrentSubtasks: maxConcurrent } : {}), ...(perSubtaskMs !== undefined ? { perSubtaskMs } : {}) }; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider) : {}; // --member-copies: tool-capable members in their own copies, one card at the end
+  const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const treeAgents = maxAgents !== undefined || maxDepth !== undefined ? { budget: { ...(maxAgents !== undefined ? { maxAgents } : {}), ...(maxDepth !== undefined ? { maxDepth } : {}) } } : {}; const width = { ...(maxConcurrent !== undefined ? { maxConcurrentSubtasks: maxConcurrent } : {}), ...(perSubtaskMs !== undefined ? { perSubtaskMs } : {}) }; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider, maxWallClockMs) : {}; // --member-copies: tool-capable members in their own copies, one card at the end
   if (route === "fixed") {
     const { runSocietyChatTurn } = await import("./society/society-turn.js");
     const result = await runSocietyChatTurn({ text: goal, provider, onEvent, maxWallClockMs, ...blocked, ...(onUsage !== undefined ? { spend: { add: onUsage, blockReason: () => undefined } } : {}),
@@ -632,6 +632,8 @@ export interface SocietyRunIo {
   readonly confirm?: ChatCommandIo["confirm"];
   /** With `--member-copies`: whether a person can answer a card at this terminal. Default: stdin and stderr are terminals. */
   readonly isTty?: boolean;
+  /** With `--member-copies`: where the cards are shown and answered. Default: standard input and standard error. */
+  readonly terminal?: CodeWorkerApprovalTerminal;
   /** With `--member-copies`: the directory the run's changes are applied to. Default the working directory. */
   readonly workspaceRoot?: string;
 }
@@ -643,7 +645,9 @@ export interface SocietyRunReport {
     readonly runId: string;
     readonly approved: boolean;
     readonly applied: readonly string[];
-    readonly conflicts: readonly string[];
+    readonly conflicts: readonly string[]; /** For each conflict, the path and the members that changed it. */ readonly conflictNotes: readonly string[];
+    /** Changes that were not applied (a file changed here meanwhile included) or not merged into the staged copy, with why. */
+    readonly notApplied: readonly { readonly path: string; readonly reason: string }[];
     readonly kept: string | null;
     readonly status: string;
   };
@@ -652,11 +656,89 @@ export interface SocietyRunReport {
 interface RouteOutcome {
   /** With `--member-copies`: the run's member-copies outcome. */
   readonly memberCopies?: SocietyMemberCopiesOutcome;
+  /** With `--member-copies`: `stopReason` says how the copies ended, so the time the run took does not replace it. */
+  readonly copiesStopReason?: true;
+}
+
+/** What a `--member-copies` run leaves for its report, whichever way the runner ends. */
+interface MemberCopiesWatch {
+  settled?: SocietyMemberCopiesOutcome;
+  refused?: () => number;
+  failedWrites?: () => number;
+  close?: () => void;
+  /** Whether the run's time limit has passed: it closes the end-of-run card. */
+  timeUp?: () => boolean;
+}
+
+/** The whole-run limit with `--member-copies`, on `fixed` and `tree`: the time spent waiting for the user's answers counts. */
+export const SOCIETY_RUN_MEMBER_COPIES_DEFAULT_SECONDS = 1_800;
+
+const NO_TERMINAL_FOR_CARDS =
+  "--member-copies asks you to approve each write and command, and there is no terminal to ask at, so nothing was run. " +
+  "Run it with standard input and standard error on a terminal (standard output can go to a file), or drop --member-copies.";
+
+/** Whether anyone can answer a card: a host's `confirm`, or a person at the terminal. */
+function canAnswerCards(io: SocietyRunIo): boolean {
+  return io.confirm !== undefined || cardsAtTerminal(io);
+}
+
+function cardsAtTerminal(io: SocietyRunIo): boolean {
+  const { stdin, stdout } = io.terminal ?? { stdin: process.stdin, stdout: process.stderr };
+  return io.isTty ?? (stdin.isTTY === true && stdout.isTTY === true);
+}
+
+/**
+ * The run with its copies' outcome, also when a time limit or Ctrl-C stopped the runner after the copies settled. A run
+ * whose members proposed changes did not deliver when none, or only part of what was approved, reached the directory: it says why, and exits 1. A refused
+ * write or command counts as proposed (a command can write files), and so does a write that failed. A run that proposed no change keeps its runner's
+ * verdict, as a run without `--member-copies` does.
+ */
+function withMemberCopiesOutcome(ran: RouteOutcome, watch: MemberCopiesWatch, interrupted: boolean): RouteOutcome {
+  const settled = ran.memberCopies ?? watch.settled;
+  if (settled === undefined) return ran;
+  const refused = watch.refused?.() ?? 0;
+  const memberCopies = settled.applied.length > 0 && refused > 0
+    ? { ...settled, status: `${settled.status} ${refusedText(refused)}.` } : settled;
+  const text = ran.text.includes(settled.status) ? ran.text.replace(settled.status, () => memberCopies.status) : withSocietyMemberCopiesStatus(ran.text, memberCopies);
+  const conflicts = new Set(memberCopies.conflicts.map((conflict) => conflict.path)).size;
+  const vague = /^(?:the team stopped early \()?(?:failed|partial)?\)?$/u.test(ran.stopReason ?? reasonInText(ran.text) ?? "");
+  // Work that is not in the directory: a run that applied the rest did not deliver all of it. A staged copy that was
+  // kept whole (a deny, the limit) has its own reason.
+  const missed = memberCopies.applied.length > 0 || memberCopies.kept === undefined
+    ? new Set(societyMemberCopiesNotApplied(memberCopies).map((failure) => failure.path)).size : 0;
+  if (!interrupted && ran.timeLimit !== true && (ran.deliverable ? missed > 0 : conflicts + missed > 0 && vague)) {
+    const left = [...(conflicts > 0 ? [`${files(conflicts)} had conflicts${memberCopies.conflicts.some((conflict) => memberCopies.applied.includes(conflict.path)) ? "" : ` and ${conflicts === 1 ? "was" : "were"} left as in your tree`}`] : []), ...(missed > 0 ? [`${files(missed)} could not be applied`] : [])].join(", and ");
+    return { ...ran, text, memberCopies, deliverable: false, copiesStopReason: true, stopReason: memberCopies.applied.length > 0
+      ? `applied ${files(memberCopies.applied.length)}, but ${left}` : `nothing was applied to this directory: ${left}` };
+  }
+  // The limit cannot end a run after its changes were applied, so the time it took is not why it did not deliver.
+  if (memberCopies.applied.length > 0) return { ...ran, text, memberCopies, ...(ran.timeLimit !== true ? { copiesStopReason: true as const } : {}) };
+  if (!ran.deliverable) return { ...ran, text, memberCopies };
+  if (memberCopies.kept !== undefined && !interrupted && watch.timeUp?.() === true) return { ...ran, text, memberCopies, deliverable: false, timeLimit: true };
+  const failed = watch.failedWrites?.() ?? 0;
+  const lost = [
+    ...(refused > 0 ? [refusedText(refused)] : []),
+    ...(failed > 0 ? [`${failed} member ${failed === 1 ? "write" : "writes"} failed`] : []),
+  ];
+  const why = memberCopies.kept !== undefined ? "the staged changes were not applied"
+    : lost.length > 0 ? `${lost.join(", ")} and no file changed`
+    : undefined;
+  if (why === undefined) return { ...ran, text, memberCopies };
+  return { ...ran, text, memberCopies, deliverable: false, copiesStopReason: true,
+    stopReason: interrupted ? SOCIETY_RUN_INTERRUPTED : `nothing was applied to this directory: ${why}` };
+}
+
+function refusedText(count: number): string {
+  return `${count} member ${count === 1 ? "write or command was" : "writes or commands were"} refused`;
+}
+
+function files(count: number): string {
+  return `${count} ${count === 1 ? "file" : "files"}`;
 }
 
 interface RouteLimits {
-  /** With `--member-copies`: the width, the run's io (its cards), the folder the copies go under and the size limits. */
-  readonly memberCopies?: { readonly width: number | undefined; readonly io: SocietyRunIo; readonly copiesDirectory?: string; readonly limits?: SocietyMemberCopiesLimits };
+  /** With `--member-copies`: the width, the run's io (its cards), its signal, what the report reads, the folder the copies go under and the size limits. */
+  readonly memberCopies?: { readonly width: number | undefined; readonly io: SocietyRunIo; readonly signal: AbortSignal; readonly watch: MemberCopiesWatch; readonly copiesDirectory?: string; readonly limits?: SocietyMemberCopiesLimits };
 }
 
 /** `--max-concurrent-subtasks <n>` (any width; 2 to 32 with `--member-copies`), checked before any model is resolved. */
@@ -679,28 +761,34 @@ function parseSocietyRunMemberCopies(args: readonly string[], route: SocietyRunR
 }
 
 /** The society options of a `--member-copies` run: the flag, the width, this directory, the members and the card. */
-async function societyRunMemberCopiesOptions(copies: NonNullable<RouteLimits["memberCopies"]>, provider: ModelProvider): Promise<{
+async function societyRunMemberCopiesOptions(copies: NonNullable<RouteLimits["memberCopies"]>, provider: ModelProvider, maxWallClockMs: number): Promise<{
   readonly memberCopies: true;
   readonly maxConcurrentSubtasks?: number;
   readonly workspaceRoot: string;
   readonly workerExecutor: FixedSocietyMemberRunner;
   readonly confirmMemberCopies: (request: ChatConfirmRequest) => Promise<boolean>; readonly memberCopiesDirectory?: string; readonly memberCopiesLimits?: SocietyMemberCopiesLimits;
+  readonly onMemberCopiesSettled: (outcome: SocietyMemberCopiesOutcome) => void;
 }> {
   const { createSocietyRunMemberCopies } = await import("./society/member-copies-runtime.js");
   const workspaceRoot = path.resolve(copies.io.workspaceRoot ?? process.cwd());
-  const isTty = copies.io.isTty ?? (process.stdin.isTTY === true && process.stderr.isTTY === true);
+  const isTty = cardsAtTerminal(copies.io);
+  const limit = AbortSignal.timeout(maxWallClockMs);
   const members = createSocietyRunMemberCopies({
     provider,
     workspaceRoot,
     io: { stdout: copies.io.stderr as NonNullable<ChatCommandIo["stdout"]>, env: copies.io.env, isTty, ...(copies.io.confirm !== undefined ? { confirm: copies.io.confirm } : {}) },
     isTty, ...(copies.copiesDirectory !== undefined ? { copiesDirectory: copies.copiesDirectory } : {}),
+    signal: AbortSignal.any([copies.signal, limit]),
+    ...(copies.io.terminal !== undefined ? { terminal: copies.io.terminal } : {}),
   });
+  Object.assign(copies.watch, { refused: members.refused, failedWrites: members.failedWrites, close: members.close, timeUp: () => limit.aborted });
   return {
     memberCopies: true, ...(copies.copiesDirectory !== undefined ? { memberCopiesDirectory: copies.copiesDirectory } : {}), ...(copies.limits !== undefined ? { memberCopiesLimits: copies.limits } : {}),
     ...(copies.width !== undefined ? { maxConcurrentSubtasks: copies.width } : {}),
     workspaceRoot,
     workerExecutor: members.workerExecutor,
     confirmMemberCopies: members.confirm,
+    onMemberCopiesSettled: (outcome) => { copies.watch.settled = outcome; },
   };
 }
 
@@ -709,7 +797,8 @@ function societyRunMemberCopiesReport(outcome: SocietyMemberCopiesOutcome): NonN
     runId: outcome.runId,
     approved: outcome.approved,
     applied: outcome.applied,
-    conflicts: [...new Set(outcome.conflicts.map((conflict) => conflict.path))],
+    conflicts: [...new Set(outcome.conflicts.map((conflict) => conflict.path))], conflictNotes: outcome.conflicts.map((conflict) => conflict.note),
+    notApplied: societyMemberCopiesNotApplied(outcome),
     kept: outcome.kept ?? null,
     status: outcome.status,
   };
@@ -753,12 +842,13 @@ import { foldSocietyEvent } from "./society/fold-tree.js";
 
 // Imports for --member-copies, at the end so the cited lines above do not move.
 import type { ChatCommandIo, ChatConfirmRequest } from "./chat/types.js";
+import type { CodeWorkerApprovalTerminal } from "./code-worker-forged-tool-approval.js";
 import type { FixedSocietyMemberRunner } from "./society/tool-member-runner.js";
 import {
   parseSocietyMemberCopiesWidth,
   SOCIETY_MEMBER_COPIES_MAX_WIDTH,
   SOCIETY_MEMBER_COPIES_MIN_WIDTH,
-  withSocietyMemberCopiesStatus,
+  societyMemberCopiesNotApplied, withSocietyMemberCopiesStatus,
   type SocietyMemberCopiesOutcome,
 } from "./society/member-copies.js";
 

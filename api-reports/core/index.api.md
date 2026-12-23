@@ -50429,6 +50429,7 @@ export function mergeSocietyWorkDirectoryCopies(input: {
     readonly options: ResolvedSocietyMemberWorkDirectoryOptions;
     readonly conflictsDirectory?: string;
     readonly now?: () => number;
+    readonly dryRun?: boolean;
 }): Promise<{
     readonly merges: SocietyWorkDirectoryMerge[];
     readonly conflicts: SocietyWorkDirectoryConflict[];
@@ -93215,6 +93216,7 @@ export interface SocietyWorkDirectoryCopy {
 // @public
 export interface SocietyWorkDirectoryCopyToMerge {
     readonly copy: SocietyWorkDirectoryCopy;
+    readonly expected?: SocietyWorkDirectorySnapshot;
     readonly memberId: string;
     readonly notMerged?: string;
     readonly subtaskId: string;
@@ -93238,6 +93240,8 @@ export interface SocietyWorkDirectoryMerge {
 
 // @public
 export interface SocietyWorkDirectoryMergeFailure {
+    readonly arrivedLater?: true;
+    readonly neverMerged?: true;
     readonly path: string;
     readonly reason: string;
 }

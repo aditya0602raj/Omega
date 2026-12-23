@@ -169,8 +169,8 @@ const RUN_SECTION = [
   "  --docker-image <image>    Container image used with --sandbox docker (default: python:3.12-slim for python/bash, node:22-slim for js/ts).",
   "  --member-copies           Opt-in, off by default, on fixed and tree: members change files and run commands, each in its own copy",
   "                            under .omega/society-copies/<run>; each write and command asks for approval as omega chat asks.",
-  "                            At the end one card shows the diff against this directory and any conflicts: approve applies the",
-  "                            files here; deny changes nothing here and keeps the staged copy, which the status line names.", "                            Copies are reflinked (copy-on-write) where the file system can, else copied.", "  --copies-dir <path>       With --member-copies: where the copies go (default .omega/society-copies here, or Omega's home", "                            when this directory cannot be written). Outside this directory, or in its .omega folder.", "  --copies-max-files <n>    With --member-copies: the most files this directory may hold to be copied, or unlimited (default 20000).", "  --copies-max-mb <n>       With --member-copies: the most megabytes it may hold to be copied, or unlimited (default 256).",
+  "                            At the end one card lists the changes against this directory and any conflicts: approve applies the",
+  "                            files here; deny changes nothing here and keeps the staged copy, which the status line names. Needs a terminal, else exit 2. Time limit: 1800 s by default.", "                            Copies are reflinked (copy-on-write) where the file system can, else copied.", "  --copies-dir <path>       With --member-copies: where the copies go (default .omega/society-copies here, or Omega's home", "                            when this directory cannot be written). Outside this directory, or in its .omega folder.", "  --copies-max-files <n>    With --member-copies: the most files this directory may hold to be copied, or unlimited (default 20000).", "  --copies-max-mb <n>       With --member-copies: the most megabytes it may hold to be copied, or unlimited (default 256).",
   "  --max-concurrent-subtasks <n>  Members working at once across the whole run, every team and nested society included: any",
   "                            whole number of at least 1; the others wait their turn, in order (default 4; on elastic with",
   "                            --max-agents, that many up to 32, then min(32, 2 x CPU cores)). With --member-copies, 2 to 32.",
@@ -179,7 +179,7 @@ const RUN_SECTION = [
 
 const RUN_EXIT_CODES = [
   "  0  — the run delivered its result",
-  "  1  — the run stopped without its result, or on elastic left a part of the goal uncovered (the partial result and terminatedBy, such as \"stopped at the <n> s time limit (--max-seconds)\", are printed)",
+  "  1  — the run stopped without its result, or on elastic left a part of the goal uncovered (the partial result and terminatedBy, such as \"stopped at the <n> s time limit (--max-seconds)\", are printed), or a --member-copies run applied none of the changes its members proposed, or only part of the approved ones",
   "  2  — usage error: an unknown flag, a bad value, no model to run on, or a budget the model cannot measure",
   "  3  — the run stopped at its --token-budget or --cost-budget-usd (the partial result and terminatedBy, which names the budget, are printed)",
 ].join("\n");

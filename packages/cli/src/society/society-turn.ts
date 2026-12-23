@@ -505,7 +505,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
   if (spendStop !== undefined) input.spend?.stopped?.(spendStop);
   let finalText = result.text; // SYNTHESIZE one answer: the engine joins parts with "\n---\n"; chat wants one coherent reply.
   if (partCount >= 2 && result.stoppedEarly === undefined && input.signal?.aborted !== true) {
-    const synthesized = await bound.run((signal) => synthesizeAnswer(provider, input.text, result.text, signal));
+    const synthesized = await afterCopies(bound, result, (signal) => synthesizeAnswer(provider, input.text, result.text, signal));
     if (synthesized !== undefined) {
       finalText = synthesized;
     }
@@ -574,7 +574,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
       const evolvedRoster = evolveRosterFromOutcomes(seedRoster, succeededRoles, failedRoles);
       const rosterStr = evolvedRoster.length >= MIN_ROSTER ? formatRoster(evolvedRoster) : undefined;
       const baseInsight = distillInsight(input.text, finalText);
-      const written = await bound.run(() => input.brain!
+      const written = await afterCopies(bound, result, () => input.brain!
         .contribute({
           goal: input.text,
           artifact: finalText,
@@ -596,7 +596,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
   }
   const settledTree: SocietyTree = finalText === finalTree.final ? finalTree : { ...finalTree, final: finalText };
 
-  bound.check();
+  if (!copiesApplied(result) || (bound.reason() ?? "deadline") !== "deadline") bound.check();
   const recapMesh = extractRecapMesh(result.mesh);
   const workerCandidates = result.text
     .split("\n---\n")
@@ -650,6 +650,8 @@ export interface SocietyChatTurnInput {
   readonly workspaceRoot?: string;
   /** With `memberCopies`: the one approval card before anything reaches the user's tree. */
   readonly confirmMemberCopies?: (request: ChatConfirmRequest) => Promise<boolean>;
+  /** With `memberCopies`: told how the copies ended as soon as that is settled (`SocietyRunOptions.onMemberCopiesSettled`). */
+  readonly onMemberCopiesSettled?: (outcome: SocietyMemberCopiesOutcome) => void;
 }
 
 /** `memberCopies`, merged into the `SocietyChatTurnResult` declared above (declared here so the cited lines keep their numbers). */
@@ -668,6 +670,7 @@ function societyTurnMemberCopiesOptions(input: SocietyChatTurnInput): Partial<So
     ...(input.integratorMode !== undefined ? { integratorMode: input.integratorMode } : {}),
     ...(input.workspaceRoot !== undefined ? { workspaceRoot: input.workspaceRoot } : {}),
     ...(input.confirmMemberCopies !== undefined ? { confirmMemberCopies: input.confirmMemberCopies } : {}),
+    ...(input.onMemberCopiesSettled !== undefined ? { onMemberCopiesSettled: input.onMemberCopiesSettled } : {}),
     ...(input.memberCopiesDirectory !== undefined ? { memberCopiesDirectory: input.memberCopiesDirectory } : {}),
     ...(input.memberCopiesLimits !== undefined ? { memberCopiesLimits: input.memberCopiesLimits } : {}),
   };
@@ -691,6 +694,24 @@ export function withSocietyPartialResult(stopText: string, tree: SocietyTree, ou
     return `### ${agent.label} (${agent.id})\n\n${work.trim()}`;
   });
   return `${stopText}\n\nPartial result: the work ${finished.length} of ${agents.length} members finished before the limit.\n\n${parts.join("\n\n")}`;
+}
+
+/** Whether the user approved the members' changes and they are in the user's files. */
+function copiesApplied(result: { readonly memberCopies?: SocietyMemberCopiesOutcome }): boolean {
+  return (result.memberCopies?.applied.length ?? 0) > 0;
+}
+
+/**
+ * A step after the members' work. Once the members' changes are in the user's files, the time limit ends only the step
+ * (undefined: the turn goes on without it): it never turns the turn into one that stopped before its answer.
+ */
+async function afterCopies<T>(bound: ElasticExecutionBound, result: { readonly memberCopies?: SocietyMemberCopiesOutcome }, step: (signal: AbortSignal) => Promise<T>): Promise<T | undefined> {
+  try {
+    return await bound.run(step);
+  } catch (error) {
+    if (copiesApplied(result) && bound.reason() === "deadline") return undefined;
+    throw error;
+  }
 }
 
 /** Seeded teams, merged into the `SocietyChatTurnInput` declared above (declared here so the cited lines keep their numbers). */

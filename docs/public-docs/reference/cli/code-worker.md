@@ -210,7 +210,7 @@ The features take these settings:
 
 Run `omega code-worker repl --forge-governed --forged-tool-store .omega/forged-tools.json` with stdin and stdout at a terminal. When the worker requests `forge_tool` or a tool the forge attached, review the tool and arguments, and the code SHA-256 for an attached tool. At `Choice: [o] once / [d] deny (default: deny) >`, type `o` or `once` and press Enter only if you approve that call.
 
-Type your answer after the full card is displayed. Earlier input is discarded. A timeout prints `Denied: no valid choice entered. The action did not run.` Ask the worker to retry if you still want to approve the action.
+Type your answer after the full card is displayed. A card takes an answer once the terminal has been quiet for a tenth of a second. Earlier input is discarded: if it was a whole line, the card says so and waits for you to type it again. A script that types into a terminal must wait for that too: no flag approves the card. A timeout prints `Denied: no valid choice entered. The action did not run.` Ask the worker to retry if you still want to approve the action.
 
 In the REPL, `--json` and `--jsonl` disable approval cards even on a terminal. If the refusal starts with `Refused: no terminal is attached to ask`, retry the command above in text mode with both stdin and stdout on a terminal.
 

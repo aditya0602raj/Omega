@@ -351,7 +351,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
       survivalPressure: { enabled: true, ...(Number.isFinite(seats) ? { carryingCapacity: seats } : {}), selection: { atRiskBelow: 0.4, cullAtRisk: true } },
     },
     // Chat-appropriate backstop: a stalled subtask fails in 60s, not the 180s global default.
-    termination: { perSubtaskMs: opts.perSubtaskMs ?? 60_000, ...societyNodeTermination(seats), ...societyNodeClock(opts) },
+    termination: { perSubtaskMs: opts.perSubtaskMs ?? memberCopiesSubtaskMs(opts) ?? 60_000, ...societyNodeTermination(seats), ...societyNodeClock(opts) },
     // Nothing in the CLI resumes a society run, so each node keeps its work queue in memory: no file under
     // .omega/societies to write, lock or prune per subtask, and none left behind when a run fails.
     durableDispatch: { inMemory: true },
@@ -611,6 +611,11 @@ export interface SocietyRunOptions {
    * nobody can approve, so nothing is applied and the staging copy is kept.
    */
   readonly confirmMemberCopies?: (request: ChatConfirmRequest) => Promise<boolean>;
+  /**
+   * With `memberCopies`: told how the copies ended as soon as that is settled, so a run that a time limit or Ctrl-C then
+   * stops still reports what it applied.
+   */
+  readonly onMemberCopiesSettled?: (outcome: SocietyMemberCopiesOutcome) => void;
 }
 
 /** `memberCopies`, merged into the `SocietyResult` declared above (declared here so the cited lines keep their numbers). */
@@ -630,6 +635,12 @@ function memberCopiesRuntimeOptionsOf(opts: SocietyRunOptions): Partial<SocietyR
     maxConcurrentSubtasks: opts.maxConcurrentSubtasks ?? resolveSocietyFanOutConcurrency(process.env),
     ...(opts.integratorMode !== undefined ? { integratorMode: opts.integratorMode } : {}),
   });
+}
+
+/** With member copies, a member waits for the user at each card, so without a `perSubtaskMs` only the run's own limit ends it. */
+function memberCopiesSubtaskMs(opts: SocietyRunOptions): number | undefined {
+  const own = memberCopiesBindings.has(opts) ? opts.maxWallClockMs : undefined;
+  return own !== undefined && own >= 60_000 ? own : undefined;
 }
 
 /** With member copies: each child team in its own folder, and the caller's node boundaries kept. */
@@ -665,6 +676,7 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
     result = await runSociety(task, inner, emit);
   } catch (error) {
     const outcome = await copies.abandon(error);
+    opts.onMemberCopiesSettled?.(outcome);
     if (error instanceof Error) {
       Object.assign(error, { memberCopies: outcome });
       error.message = `${error.message} ${outcome.status}`;
@@ -682,6 +694,7 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
     // the status line says what stayed.
     outcome = await copies.abandon(error);
   }
+  opts.onMemberCopiesSettled?.(outcome);
   return { ...result, memberCopies: outcome };
 }
 

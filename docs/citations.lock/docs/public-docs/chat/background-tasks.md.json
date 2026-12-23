@@ -135,7 +135,7 @@
       "packages/cli/src/society/share-tools-sandbox.ts:51-64": [{ "text": "export const SOCIETY_SHARE_TOOLS_PROTECTED_HOME_PATHS: readonly string[] = [", "sha": "05954245ff9b" }],
       "packages/cli/src/society/society-turn.ts:135-139": [{ "text": "export function societyChatCapabilityPlane(share: SocietyChatShareTools): NonNullable<SocietyRunOptions[\"capabilityPlane\"]> {", "sha": "c1696016e901" }],
       "packages/cli/src/society/society-turn.ts:310-319": [{ "text": "/**", "sha": "02f76a9bfc16" }],
-      "packages/cli/src/society/society-turn.ts:536-590": [{ "text": "let brainContribution: BrainWriteResult | undefined;", "sha": "9f1a7cac10d6" }],
+      "packages/cli/src/society/society-turn.ts:536-590": [{ "text": "let brainContribution: BrainWriteResult | undefined;", "sha": "1e16d85b6861" }],
       "packages/cli/src/society/society-turn.ts:592-596": [{ "text": "// The note on a substituted turn's answer. Such a turn wrote nothing to the brain (above): the lanes that ran", "sha": "47d2d26d87c7" }],
       "packages/core/src/fan-out-limits.ts:46-55": [{ "text": "export const OMEGA_FAN_OUT_DEFAULT_CONCURRENCY = 4;", "sha": "60279004a95d" }],
       "packages/core/src/fan-out-limits.ts:69-78": [{ "text": "export function resolveFanOutConcurrency(value: string | number | undefined, source: string): number {", "sha": "f687e856b0b9" }]

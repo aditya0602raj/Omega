@@ -25,7 +25,7 @@
       "packages/cli/src/code-worker-chat-runtime.ts:295-316": [{ "text": "const organOn = (name: string): boolean => !minimal && !input.args.includes(`--no-${name}`);", "sha": "8f0a948417af" }],
       "packages/cli/src/code-worker-chat-runtime.ts:461-465": [{ "text": "// FORGE ENGINE (on unless --no-forge-tools or --minimal): the runtime registers `forge_tool` and `improve_tool`, which", "sha": "8b54512c1ea8" }],
       "packages/cli/src/code-worker-chat-runtime.ts:541-564": [{ "text": "// pinned to the unbounded value: the property is inert whenever `unboundedTurns` is set", "sha": "a199163bb024" }],
-      "packages/cli/src/code-worker-forged-tool-approval.ts:62-212": [{ "text": "/** The worker profile's `commandApprovalPolicy.forgedToolCalls`; unset (or no profile) is `ask`, never allow. */", "sha": "19f83b5d3071" }],
+      "packages/cli/src/code-worker-forged-tool-approval.ts:62-212": [{ "text": "/** The worker profile's `commandApprovalPolicy.forgedToolCalls`; unset (or no profile) is `ask`, never allow. */", "sha": "4d1d2ea2e8e9" }],
       "packages/cli/src/code-worker-tool-forge.ts:79-130": [{ "text": "export function createCodeWorkerToolForge(input: CodeWorkerToolForgeInput): RuntimeToolForge {", "sha": "278645eb60c8" }],
       "packages/cli/src/forge-embedder-consent.ts:53-66": [{ "text": "export function resolveForgeEmbedder(input: ForgeEmbedderInput): BatchMemoryEmbedder | undefined {", "sha": "642f545a229d" }],
       "packages/core/src/agent-toolkit.ts:168-169": [{ "text": "const code = typeof declaredField(input, \"code\") === \"string\" ? declaredField(input, \"code\") as string : \"\"; // never Object.prototype.code", "sha": "b728e920f18f" }],
