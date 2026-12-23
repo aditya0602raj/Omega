@@ -233,6 +233,13 @@ export const PROVIDER_LIST_PRICES: readonly OmegaModelListPrice[] = Object.freez
     [["zai:glm-4.5"], usd(0.6, 2.2, 0.11), "Models: Input, Cached Input, Output: GLM-4.5"],
     [["zai:glm-4.5-air"], usd(0.2, 1.1, 0.03), "Models: Input, Cached Input, Output: GLM-4.5-Air"],
   ]),
+  ...listed("Doubleword", "https://docs.doubleword.ai/inference-api/models.md", "2026-12-23", [
+    [
+      ["doubleword:deepseek-ai/DeepSeek-V4-Flash-0731"],
+      usd(0.09, 0.18, 0.02),
+      "Model Catalog: Realtime: DeepSeek V4 Flash 0731",
+    ],
+  ]),
   ...listed("Together AI", "https://docs.together.ai/docs/serverless/models.md", "2026-12-23", [
     [
       ["together:zai-org/GLM-5.3-Flash"],

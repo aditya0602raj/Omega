@@ -18,7 +18,6 @@ const NO_LIST_PRICE: Readonly<Record<string, string>> = {
   "apertis:gpt-4o-mini": "the pages list plans, no price per token",
   "azure:azure-deployment": "the name of the person's own deployment",
   "clova:HCX-005": "priced in won",
-  "doubleword:openai/gpt-oss-20b": "not on the price page",
   "featherless:meta-llama/Meta-Llama-3.1-8B-Instruct": "billed by plan",
   "github-copilot:gpt-4o": "billed by plan",
   "gitlab:duo-chat": "billed by plan",

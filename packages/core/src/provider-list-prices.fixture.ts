@@ -635,6 +635,34 @@ export const PROVIDER_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
     ],
   },
   {
+    vendor: "Doubleword",
+    url: "https://docs.doubleword.ai/inference-api/models.md",
+    accessedAt: "2026-12-23T19:26:25Z",
+    sha256: "7175ce182a6c403fb454de24816afce98f0ac242dca960de7e3711d139eedf76",
+    header: "Model Catalog | Model | Realtime | Async | Batch (24h)",
+    columns: ["Model", "Realtime", "Async", "Batch (24h)"],
+    priceCells: {
+      inputPerMillionUsd: { line: 0, pattern: "^\\| [^|]+\\| \\$([0-9.]+) /" },
+      cacheReadPerMillionUsd: { line: 0, pattern: "^\\| [^|]+\\| \\$[0-9.]+ / \\$([0-9.]+) /" },
+      outputPerMillionUsd: {
+        line: 0,
+        pattern: "^\\| [^|]+\\| \\$[0-9.]+ / \\$[0-9.]+ / \\$([0-9.]+)",
+      },
+    },
+    rows: [
+      {
+        row: "Model Catalog: Realtime: DeepSeek V4 Flash 0731",
+        quote: [
+          "| [DeepSeek V4 Flash 0731](/inference-api/models/deepseek-ai-deepseek-v4-flash-0731) | $0.09 / $0.02 / $0.18 | $0.07 / $0.01 / $0.14 | $0.05 / $0.01 / $0.09 |",
+        ],
+        ids: ["doubleword:deepseek-ai/DeepSeek-V4-Flash-0731"],
+        inputPerMillionUsd: 0.09,
+        outputPerMillionUsd: 0.18,
+        cacheReadPerMillionUsd: 0.02,
+      },
+    ],
+  },
+  {
     vendor: "Together AI",
     url: "https://docs.together.ai/docs/serverless/models.md",
     accessedAt: "2026-12-23T16:09:27Z",
