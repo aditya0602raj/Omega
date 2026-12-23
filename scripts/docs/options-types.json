@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1726,
-    "fields": 13962
+    "fields": 13964
   },
   "types": [
     {
@@ -30522,6 +30522,11 @@
           "name": "isAvailable",
           "from": "ToolDefinition",
           "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "isConcurrencySafe",
+          "from": "ToolDefinition",
+          "in": "packages/core/src/types.ts"
         }
       ]
     },
@@ -40241,7 +40246,12 @@
         "projectResultForModel",
         "describeInputError",
         "isAvailable",
-        "execute"
+        "execute",
+        {
+          "name": "isConcurrencySafe",
+          "from": "ToolDefinition",
+          "in": "packages/core/src/types.ts"
+        }
       ]
     },
     {
