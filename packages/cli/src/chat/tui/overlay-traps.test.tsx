@@ -212,7 +212,7 @@ describe("typed /model and the model switch", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/model anthropic claude-next-preview");
     await vi.waitFor(() => expect(switchModel).toHaveBeenCalledWith("anthropic", "claude-next-preview"));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ model → claude-next-preview"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ model → anthropic/claude-next-preview"));
     expect(lastFrame() ?? "").not.toContain("pick a model"); // no picker round-trip
   });
 
