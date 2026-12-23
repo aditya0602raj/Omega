@@ -10097,7 +10097,7 @@ export class OmegaRuntime {
         );
       }
 
-      const acceptedConversationSources: MemoryRecord[] = [];
+      const acceptedConversationSources: MemoryRecord[] = []; let userTurn: TurnRecordToWrite | undefined; // the screened question, while it waits to be written together with the answer
       const gatedPut = async (candidate: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, role: "user" | "assistant"): Promise<void> => {
         // Only the host-enabled fact branch (a fact writer, or `conversationProvenance`) adds source-order metadata. An inability to read
         // source order disables enrichment, not raw capture. No unaccepted history is copied into this window.
@@ -10137,7 +10137,7 @@ export class OmegaRuntime {
         } catch {
           return;
         }
-        // A store that throws is not the run's failure: the answer already exists. Retry transient lock timeouts before tracing failure.
+        const write = async (): Promise<MemoryRecord | undefined> => { // A store that throws is not the run's failure: the answer already exists. Retry transient lock timeouts before tracing failure.
         let lastWriteError: unknown;
         let saved: MemoryRecord | undefined;
         let writeSucceeded = false;
@@ -10163,22 +10163,22 @@ export class OmegaRuntime {
             await new Promise((resolve) => setTimeout(resolve, backoffMs));
           }
         }
-        if (writeSucceeded) {
-          if (saved !== undefined) {
-            memoriesWritten.push(saved);
-            if (conversationSource(saved) !== undefined) acceptedConversationSources.push(saved);
-          }
-        } else {
-          await this.trace.record(traceEvent(traceId, runId, "memory.write.failed", {
+        if (!writeSucceeded) await this.trace.record(traceEvent(traceId, runId, "memory.write.failed", {
             scope: record.scope,
             error: lastWriteError instanceof Error ? lastWriteError.message : String(lastWriteError)
           }));
-        }
+        return saved; };
+        if (role === "user" && writesTurnTogether) { userTurn = { record, write }; return; }
+        if (userTurn !== undefined && isSameTurnRecord(userTurn.record, record)) return; // as `automaticConversationWriteHeld` answers once the question is stored
+        await writeTurnRecords(write);
+      };
+      const writeTurnRecords = async (...answer: ReadonlyArray<() => Promise<MemoryRecord | undefined>>): Promise<void> => {
+        const question = userTurn; userTurn = undefined; for (const saved of await Promise.all([...(question === undefined ? [] : [question.write]), ...answer].map((write) => write()))) if (saved !== undefined) { memoriesWritten.push(saved); if (conversationSource(saved) !== undefined) acceptedConversationSources.push(saved); }
       };
 
       // `enabled` gates the automatic writes as well as recall: a policy that says memory is off
       // stores nothing, whatever its write flags say.
-      const automaticMemoryWrites = agent.memory?.enabled === true;
+      const automaticMemoryWrites = agent.memory?.enabled === true; const writesTurnTogether = automaticMemoryWrites && agent.memory?.writeAssistantMessages === true && finalResponse !== undefined && agent.memoryConflictPolicy === undefined && this.conversationFactWriter === undefined && !this.conversationProvenance && sharesMemoryWrites(this.memory);
       const automaticWriteScope = automaticMemoryWrites ? automaticConversationWriteScope(agent.memory, runScope) : "session"; const automaticSessionBound = automaticWriteScope === "session" || !automaticWriteNamesUser(ownField(runScope, "userId")); const ownDataField = (holder: unknown, key: string): unknown => { if (holder === null || typeof holder !== "object") return undefined; const desc = Object.getOwnPropertyDescriptor(holder, key); return desc !== undefined && Object.hasOwn(desc, "value") ? desc.value : undefined; }; const automaticTurnRole = (role: "user" | "assistant"): { readonly turnRole?: "user" | "assistant" } => ownDataField(ownDataField(agent.memory, "retrieval"), "echoDemotion") === false ? {} : { turnRole: role }; // a record at a scope other than `session` that names its owner keeps the run's session in `metadata.sessionId`, not on the record, so the owner's later conversations recall it; a run that names no user, or names the empty string, writes as at BASE (round 2: it carries `metadata.omegaAutomaticWrite: true`, and the admission law admits it only to a query naming the same owner; round 3: "" names no user); echo demotion reads it (own data echoDemotion: false writes none)
       if (automaticMemoryWrites && agent.memory?.writeUserMessages) {
         await gatedPut({
@@ -10211,7 +10211,7 @@ export class OmegaRuntime {
       // Publish only the same sanitized/projected content returned below. A thrown
       // output check never reaches this boundary; tool-call publication stays in-loop.
       if (finalResponse !== undefined && terminalStream !== undefined) {
-        await terminalStream.release({ ...finalResponse, content: qualifiedContent });
+        try { await terminalStream.release({ ...finalResponse, content: qualifiedContent }); } catch (error) { await writeTurnRecords(); throw error; } // the question is kept, an answer that was not shown is not
       }
 
       if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {
@@ -10230,7 +10230,7 @@ export class OmegaRuntime {
           metadata: { runId, ...(automaticSessionBound ? {} : { sessionId, omegaAutomaticWrite: true }), ...automaticTurnRole("assistant"), ...(sourceTimestamps && finalResponseProducedAtMs !== undefined ? { source: { timestamp: new Date(finalResponseProducedAtMs).toISOString() } } : {}) }
         }, "assistant");
       }
-      if (this.conversationFactWriter !== undefined) useConversationFactWriteGate(acceptedConversationSources, this.memoryWriteGate ?? false); // derived facts are screened with this runtime's own write gate before put (the call below passes writeGate: false; screenMemoryWrite still masks content)
+      await writeTurnRecords(); /* the question alone, when no answer was stored with it */ if (this.conversationFactWriter !== undefined) useConversationFactWriteGate(acceptedConversationSources, this.memoryWriteGate ?? false); // derived facts are screened with this runtime's own write gate before put (the call below passes writeGate: false; screenMemoryWrite still masks content)
       if (this.conversationFactWriter !== undefined && acceptedConversationSources.some((r) => conversationSource(r)?.role === "user")) {
         const factStore: MemoryConversationStore = this.memory;
         const derived = await writeAcceptedConversationFacts(acceptedConversationSources, {
@@ -14207,6 +14207,18 @@ function withTurnRecallBlock(messages: readonly Message[], kept: Message[]): Mes
   const last = kept.at(-1);
   if (last === undefined) return [{ role: "user", content: block }];
   return [...kept.slice(0, -1), { ...last, content: `${block}\n\n${conversationTurnText(last.content)}` }];
+}
+/** One screened record of a turn and how it is written. */
+interface TurnRecordToWrite {
+  readonly record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">;
+  readonly write: () => Promise<MemoryRecord | undefined>;
+}
+/** Whether records put in `memory` at the same time go to disk in one write, in the order of the calls (a `FileMemoryStore`, also through a wrapper). */
+function sharesMemoryWrites(memory: MemoryStore): boolean {
+  return (memory as unknown as { readonly [name: symbol]: unknown })[Symbol.for("omega.memory.sharedPuts")] === true;
+}
+function isSameTurnRecord(question: TurnRecordToWrite["record"], answer: TurnRecordToWrite["record"]): boolean {
+  return question.scope === answer.scope && question.content === answer.content;
 }
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.

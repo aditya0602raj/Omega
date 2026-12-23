@@ -15,7 +15,7 @@
       "packages/core/src/runtime-procedural-instructions.ts:10-10": [{ "text": "const HEADER = \"Learned procedures:\", MAX_PROCEDURES = 8, MAX_CHARACTERS = 4000;", "sha": "6c2c1388e340" }],
       "packages/core/src/runtime-procedural-instructions.ts:100-142": [{ "text": "if (!ID_FIELDS.every((key) => {", "sha": "d0e1ecd5ae87" }],
       "packages/core/src/runtime-procedural-instructions.ts:45-70": [{ "text": "/** The host supplies authority, never a record, tool argument or serialized AgentSpec. */", "sha": "b32a12ea900c" }],
-      "packages/core/src/runtime.ts:10133-10176": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "fc8ef0763514" }],
+      "packages/core/src/runtime.ts:10133-10176": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "b4ee2ff0051f" }],
       "packages/core/src/runtime.ts:10217-10231": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {", "sha": "6e5d90efcbdd" }],
       "packages/core/src/runtime.ts:12147-12157": [{ "text": "if (gateResult.rejected) {", "sha": "306823ad0f2c" }],
       "packages/core/src/runtime.ts:12297-12307": [{ "text": "/**", "sha": "64740fb43d51" }],

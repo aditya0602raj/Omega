@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/memory/answer-questions-over-documents.md": {
       "packages/core/src/contexts.ts:250": [{ "text": "...(ownField(request.input, \"orgId\") !== undefined ? { orgId: ownField(request.input, \"orgId\")! } : {}),", "sha": "b5362be5fd8c" }],
-      "packages/core/src/runtime.ts:10181-10183": [{ "text": "const automaticMemoryWrites = agent.memory?.enabled === true;", "sha": "950bc0d164cf" }],
+      "packages/core/src/runtime.ts:10181-10183": [{ "text": "const automaticMemoryWrites = agent.memory?.enabled === true;", "sha": "66aa3c358325" }],
       "packages/core/src/runtime.ts:10217": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {", "sha": "cc989aaf587c" }],
       "packages/core/src/runtime.ts:10302-10304": [{ "text": "...(initial.contextPack.entries.length > 0", "sha": "6d04bcf6e147" }],
       "packages/core/src/runtime.ts:11163": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }],
