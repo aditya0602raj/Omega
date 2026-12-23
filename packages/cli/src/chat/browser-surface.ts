@@ -225,7 +225,7 @@ export function createBrowserSlashCommands<Ctx>(input: {
             writeOut(input.io, saved
               ? `\n  Saved browser profile ${profile.name}.\n\n`
               : profile.clearedSinceOpen?.() === true
-                ? `\n  Not saved: browser profile ${profile.name} was cleared after this browser opened. Run /browser close, then sign in again.\n\n`
+                ? `\n  Not saved: browser profile ${profile.name} was cleared after this browser opened. If it is still open, run /browser close. Then sign in again.\n\n`
                 : `\n  Could not save browser profile ${profile.name}.\n\n`);
           });
         }

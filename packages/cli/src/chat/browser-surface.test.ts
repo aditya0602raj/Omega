@@ -76,7 +76,7 @@ describe("/browser status", () => {
     expect(await run(save, {})).toBe("Saved browser profile work.");
     expect(await run(save, { save: async () => false })).toBe("Could not save browser profile work.");
     expect(await run(save, { save: async () => false, clearedSinceOpen: () => true }))
-      .toBe("Not saved: browser profile work was cleared after this browser opened. Run /browser close, then sign in again.");
+      .toBe("Not saved: browser profile work was cleared after this browser opened. If it is still open, run /browser close. Then sign in again.");
   });
 
   it("shows the persistent profile and attached Chrome warning", () => {

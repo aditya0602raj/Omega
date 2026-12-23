@@ -3,6 +3,7 @@ import "@omega/core";
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -91,6 +92,26 @@ describe("chat browser profiles", () => {
     expect(await second.save(old, second.openedAfter())).toBe(false);
     expect(second.load()).toEqual(fresh);
     expect(second.clearedSinceLoad()).toBe(false);
+  });
+
+  it("a clear that cannot be recorded or finished says so, and never lets the old login be saved again", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-browser-home-"));
+    roots.push(home);
+    const profile = createChatBrowserProfile("work", { OMEGA_HOME: home }, home)!;
+    profile.load();
+    expect(await profile.save({ cookies: [] }, profile.openedAfter())).toBe(true);
+    const mark = path.join(path.dirname(profile.path), "work.cleared");
+    mkdirSync(path.join(mark, "in-the-way"), { recursive: true });
+    await expect(profile.clear()).rejects.toThrow("work.cleared");
+    expect(existsSync(profile.path)).toBe(true); // the file the message tells the user to delete
+
+    rmSync(mark, { recursive: true });
+    rmSync(profile.path);
+    mkdirSync(path.join(profile.path, "in-the-way"), { recursive: true });
+    const openedAfter = profile.openedAfter();
+    await expect(profile.clear()).rejects.toThrow();
+    rmSync(profile.path, { recursive: true });
+    expect(await profile.save({ cookies: [] }, openedAfter)).toBe(false);
   });
 
   it("does not save the state of a browser that never opened with the profile", async () => {
