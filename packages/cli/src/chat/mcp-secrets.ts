@@ -17,7 +17,7 @@ import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 
 import {
-  PrivateFileUnsafePathError,
+  keepUnreadableOnWindows, PrivateFileUnsafePathError,
   readPrivateFile, takeTurnsOnWindows, writePrivateFileAtomic
 } from "./private-file-write.js";
 
@@ -80,13 +80,15 @@ function readAll(file: string): Record<string, string> {
       const out: Record<string, string> = {};
       for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
         if (typeof v === "string") out[k] = v;
+        else keepUnreadableOnWindows();
       }
       return out;
     }
-    return {};
   } catch {
-    return {};
+    // Not JSON: below, like anything else that is not a list of secrets.
   }
+  keepUnreadableOnWindows();
+  return {};
 }
 
 function writeAll(file: string, secrets: Record<string, string>): void {

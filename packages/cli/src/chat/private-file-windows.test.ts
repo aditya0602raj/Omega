@@ -9,6 +9,7 @@ import {
   assertMcpTokensCanBeSaved,
   getMcpToken,
   loadMcpOAuthReceipts,
+  mcpOAuthReceiptsPath,
   mcpTokenStorePath,
   removeMcpToken,
   setMcpToken,
@@ -219,6 +220,44 @@ describe.skipIf(process.platform === "win32")("private files on Windows", () => 
     expect(message(() => writePrivateFileAtomic(file, "newer"))).toMatch(/disk is not full/u);
     expect(readPrivateFile(file)).toBe("new");
     expect(fs.readdirSync(home)).toEqual(["case.json"]);
+  });
+
+  it("keeps a file it cannot read, saves nothing and says why", () => {
+    const sealed = Buffer.from("01000000d08c9ddf0115d1118c7a00c04fc297eb0100000000ff", "hex"); // Windows' own encryption
+    const contents = [sealed, "", "\0\0\0", "{ cut of", "null", "[]", '{"future":1}'];
+    fs.mkdirSync(home, { recursive: true });
+    const refused = (file: string, content: string | Buffer, operations: (() => unknown)[]) => {
+      fs.writeFileSync(file, content);
+      for (const operation of operations)
+        expect(message(operation)).toMatch(
+          /^Omega cannot read the file .*damaged, or another version .*delete the mcp-\*\.json files .*sign in again\.$/u,
+        );
+      expect(fs.readFileSync(file)).toEqual(Buffer.from(content));
+      fs.unlinkSync(file);
+    };
+    const entry = { ...token("a"), accessToken: "fixture" };
+    for (const content of [
+      ...contents,
+      JSON.stringify({ servers: [entry, { ...entry, clientId: 1 }] }),
+    ])
+      refused(mcpTokenStorePath(env), content, [
+        () => assertMcpTokensCanBeSaved(env),
+        () => setMcpToken(token("b"), env),
+        () => removeMcpToken("a", env),
+        () => getMcpToken("a", env),
+      ]);
+    for (const content of [...contents, '{"entries":[{}]}'])
+      refused(mcpOAuthReceiptsPath(env), content, [
+        () => assertMcpTokensCanBeSaved(env),
+        () => appendMcpOAuthReceipt({ event: "grant", server: "a", env }),
+      ]);
+    for (const content of [...contents.slice(0, -1), '{"FIXTURE":{"future":1}}'])
+      refused(mcpSecretsPath(env), content, [
+        () => setMcpSecret("OTHER", "one", env),
+        () => deleteMcpSecret("FIXTURE", env),
+        () => getMcpSecret("FIXTURE", env),
+      ]);
+    expect(fs.readdirSync(home).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 
   it("keeps the content check of the caller", () => {

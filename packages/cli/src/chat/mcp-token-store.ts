@@ -4,7 +4,7 @@ import { lstatSync, mkdirSync, rmdirSync } from "node:fs";
 import { connectHomeDir } from "../connect/store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import {
-  assertPrivateDirectory,
+  assertPrivateDirectory, keepUnreadableOnWindows,
   PrivateFileWriteError, readPrivateFile, takeTurnsOnWindows, writePrivateFileAtomic
 } from "./private-file-write.js";
 
@@ -218,14 +218,14 @@ function loadTokenState(env: NodeJS.ProcessEnv): McpTokenState {
   const raw = readPrivateFile(mcpTokenStorePath(env));
   if (raw === undefined) return empty();
   let parsed: { servers?: unknown; generation?: unknown } | null;
-  try { parsed = JSON.parse(raw); } catch { return empty(); }
+  try { parsed = JSON.parse(raw); } catch { keepUnreadableOnWindows(); return empty(); }
   const records = new Map<string, McpTokenRecord>();
   let generation = isGeneration(parsed?.generation) ? parsed.generation : 0;
   const duplicateNames = new Set<string>();
   if (Array.isArray(parsed?.servers)) {
     for (const entry of parsed.servers) {
       const record = parseTokenRecord((entry ?? {}) as RawTokenRecord);
-      if (record === undefined) continue;
+      if (record === undefined) { keepUnreadableOnWindows(); continue; }
       generation = Math.max(generation, record.generation ?? 0);
       if (records.has(record.server) || duplicateNames.has(record.server)) {
         duplicateNames.add(record.server);
@@ -234,11 +234,11 @@ function loadTokenState(env: NodeJS.ProcessEnv): McpTokenState {
         records.set(record.server, record);
       }
     }
-  }
+  } else keepUnreadableOnWindows();
   return { records, generation };
 }
 
-/** Missing/corrupt is empty; unsafe permissions still throw. Names are exact, including Unicode. */
+/** Missing/corrupt is empty (on Windows corrupt throws); unsafe permissions still throw. Names are exact, including Unicode. */
 export function loadMcpTokens(env: NodeJS.ProcessEnv = process.env): Map<string, McpTokenRecord> {
   return loadTokenState(env).records;
 }
@@ -410,7 +410,7 @@ function isReceiptShape(value: unknown): value is McpOAuthReceipt {
   );
 }
 
-/** Load the append-only receipt ledger (oldest first). Missing/corrupt ⇒ empty. */
+/** Load the append-only receipt ledger (oldest first). Missing/corrupt ⇒ empty (on Windows corrupt throws). */
 export function loadMcpOAuthReceipts(env: NodeJS.ProcessEnv = process.env): McpOAuthReceipt[] {
   const file = mcpOAuthReceiptsPath(env);
   const raw = readPrivateFile(file);
@@ -419,9 +419,11 @@ export function loadMcpOAuthReceipts(env: NodeJS.ProcessEnv = process.env): McpO
   try {
     parsed = JSON.parse(raw);
   } catch {
+    keepUnreadableOnWindows();
     return [];
   }
   const list = (parsed as { entries?: unknown })?.entries;
+  if (!Array.isArray(list) || !list.every(isReceiptShape)) keepUnreadableOnWindows();
   return Array.isArray(list) ? list.filter(isReceiptShape) : [];
 }
 

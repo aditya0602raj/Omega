@@ -308,7 +308,16 @@ export function takeTurnsOnWindows<T>(file: string, operation: () => T): T {
   return process.platform === "win32" ? onWindows(() => withWindowsFileLock(file, operation)) : operation();
 }
 
+/**
+ * A credential store calls this for content that is not what it writes. On Windows that ends the read with a sentence
+ * for the person, so no save replaces the file. Elsewhere such content counts as empty, as it always did.
+ */
+export function keepUnreadableOnWindows(): void {
+  if (process.platform === "win32") onWindows(refuseNotUnderstood);
+}
+
 // Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
 import {
-  asWindowsPrivateFileError, prepareWindowsPrivateFolder, readWindowsPrivateFile, withWindowsFileLock, writeWindowsPrivateFile
+  asWindowsPrivateFileError, prepareWindowsPrivateFolder, readWindowsPrivateFile, refuseNotUnderstood, withWindowsFileLock,
+  writeWindowsPrivateFile
 } from "./private-file-windows.js";
