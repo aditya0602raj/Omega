@@ -10,6 +10,7 @@ import {
   oneShotFailureDetail
 } from "./one-shot-turn-failure.js";
 import { requestedChatBackend } from "./requested-backend.js";
+import { withoutQuotedText } from "./auth-error-hint.js";
 
 const OLLAMA_404 =
   'Model provider nosuchmodel failed: 404 {"error":{"message":"model \'nosuchmodel\' not found","type":"not_found_error","param":null,"code":null}}\n';
@@ -37,6 +38,20 @@ describe("one-shot turn failure", () => {
     const used = process.cpuUsage(before);
     expect(detail.startsWith("500 { 500 {")).toBe(true);
     expect((used.user + used.system) / 1000).toBeLessThan(1_500);
+  });
+
+  it("names the cause of a failed turn without a wait, whatever the text holds", () => {
+    const text = `Model provider m failed: 401 ${"\\".repeat(100_000)} Incorrect API key provided`;
+    const before = process.cpuUsage();
+    const cause = classifyOneShotTurnFailure(text);
+    const used = process.cpuUsage(before);
+    expect(cause).toBe("credential");
+    expect((used.user + used.system) / 1000).toBeLessThan(1_500);
+  });
+
+  it("leaves out what an error text only quotes, however it is escaped", () => {
+    for (const quote of ['"', '\\"', '\\\\\\"'])
+      expect(withoutQuotedText(`400 {${quote}input${quote}: "billing", ${quote}code${quote}: 1}`)).toBe(`400 {, ${quote}code${quote}: 1}`);
   });
 
   it("reads the words of the vendors that put them elsewhere, never raw JSON", () => {
