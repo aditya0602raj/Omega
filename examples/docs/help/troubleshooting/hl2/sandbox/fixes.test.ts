@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createFullAccessAgentToolkit, createSandbox, defineHarness, LocalSandbox, resolveShell, runAgent, tool, type SandboxError } from "@omega/core";
+import { createFullAccessAgentToolkit, createSandbox, defineHarness, LocalSandbox, runAgent, tool, type SandboxError } from "@omega/core";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { MODELS } from "../../../../_shared/models.ts";
 import { main as agentSandbox } from "./fix-agent-sandbox.ts";
@@ -86,8 +86,7 @@ test("fix-shell-line: the model's shell line runs through terminal_exec with bas
   assert.equal(call?.name, "terminal_exec");
   assert.equal(call?.ok, true, call?.error);
   const content = call?.content as { stdout: string; evidence: { commandLine: string[] } };
-  // The resolved shell, spelled as it is spawned (`/bin/bash` where SHELL says so; `bash` with no SHELL).
-  assert.deepEqual(content.evidence.commandLine, [resolveShell().executable, "-lc", "ls | wc -l"]);
+  assert.deepEqual(content.evidence.commandLine, ["bash", "-lc", "ls | wc -l"]);
   assert.equal(content.stdout.trim(), "2", "the shell ran the pipe");
 
   // Without an approval handler, the same call is refused before it runs.
@@ -154,7 +153,7 @@ test("fix-confinement: auto confines where the host can, runs everywhere, and re
     await assert.rejects(required.run({ command: "node", args: ["--version"] }), (error: Error) => {
       assert.match(
         error.message,
-        /^Sandbox shell confinement is required but unavailable, so the command was refused: Landlock is active, but the Linux mount namespace it needs is unavailable \(.+\)\. Recovery: enable unprivileged user namespaces /
+        /^Sandbox shell confinement is required but unavailable, so the command was refused: Landlock is active, but the Linux mount namespace it needs is unavailable \(.+\)\. A program that set confineShell: "required" itself can set confineShell: "auto" instead; .+ Recovery: enable unprivileged user namespaces /
       );
       return true;
     });

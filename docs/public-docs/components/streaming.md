@@ -105,7 +105,7 @@ The first model call streams only a tool call: its arguments as `tool_call_delta
 
 <details><summary>Source</summary>
 
-With a stream callback, an output-stage check holds provider events; an active final-answer verifier also holds them unless provisional verifier streaming is enabled for a run with no recorded mutating tool evidence (`packages/core/src/runtime.ts:5636-5642`, `packages/core/src/runtime.ts:12588-12595`). Without an output hold, that verifier opt-in captures a provisional draft rather than keeping every event private (`packages/core/src/runtime.ts:5643-5644`). Selected held terminal text is released after output checks and answer qualification (`packages/core/src/runtime.ts:9664-9702`, `packages/core/src/runtime.ts:9789-9806`).
+With a stream callback, an output-stage check holds provider events; an active final-answer verifier also holds them unless provisional verifier streaming is enabled for a run with no recorded mutating tool evidence (`packages/core/src/runtime.ts:5819-5824`, `packages/core/src/runtime.ts:12588-12595`). Without an output hold, that verifier opt-in captures a provisional draft rather than keeping every event private (`packages/core/src/runtime.ts:5825-5826`). Selected held terminal text is released after output checks and answer qualification (`packages/core/src/runtime.ts:10039-10072`, `packages/core/src/runtime.ts:10179-10196`).
 
 </details>
 
@@ -271,7 +271,7 @@ export async function main(events: AsyncIterable<ModelStreamEvent>, maxDeltas: n
 
 <details><summary>Source</summary>
 
-Hold selection, provisional context, retraction and resume: `packages/core/src/runtime.ts:5636-5668`. Middleware and terminal selection: `packages/core/src/runtime.ts:6000-6019`, `packages/core/src/runtime.ts:6040-6041`. Output checks, qualification and release: `packages/core/src/runtime.ts:9664-9702`, `packages/core/src/runtime.ts:9789-9806`. Projection and output-stage selection: `packages/core/src/runtime-stream-hold.ts:14-98`. Transport modes: `packages/core/src/runtime.ts:1820-1827`. Verifier opt-out: `packages/core/src/runtime.ts:1505-1515`, `packages/core/src/runtime.ts:4174-4181`. The callback type and its context: `packages/core/src/runtime.ts:1085-1110`, `packages/core/src/types.ts:1701-1744`. Handoff hops: `packages/core/src/framework.ts:658-664`, `packages/core/src/framework.ts:1928-1932`. The event type: `packages/core/src/types.ts:772-810`. `collectModelStream`: `packages/core/src/streaming.ts:26-38`, `packages/core/src/streaming.ts:243-357`.
+Hold selection, provisional context, retraction and resume: `packages/core/src/runtime.ts:5636-5668`. Middleware and terminal selection: `packages/core/src/runtime.ts:6000-6019`, `packages/core/src/runtime.ts:6040-6041`. Output checks, qualification and release: `packages/core/src/runtime.ts:9664-9702`, `packages/core/src/runtime.ts:9789-9806`. Projection and output-stage selection: `packages/core/src/runtime-stream-hold.ts:14-98`. Transport modes: `packages/core/src/runtime.ts:1820-1827`. Verifier opt-out: `packages/core/src/runtime.ts:1505-1515`, `packages/core/src/runtime.ts:4174-4181`. The callback type and its context: `packages/core/src/runtime.ts:1085-1110`, `packages/core/src/types.ts:1703-1746`. Handoff hops: `packages/core/src/framework.ts:658-664`, `packages/core/src/framework.ts:1928-1932`. The event type: `packages/core/src/types.ts:772-810`. `collectModelStream`: `packages/core/src/streaming.ts:26-38`, `packages/core/src/streaming.ts:243-357`.
 
 </details>
 

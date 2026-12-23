@@ -42,27 +42,27 @@ export const LINE_MODE_TRUST_SHORT_T_NOTE = "Type trust to trust this folder; t 
 
 /** Printed when the card is left unanswered. */
 export const LINE_MODE_TRUST_LATER_NOTE =
-  "Not decided: this folder stays undecided, so this session runs reduced (nothing saved). The next launch here asks again.";
+  "Not decided: this folder stays undecided, so this session runs reduced (answer not saved). The next launch here asks again.";
 
 /** Ask, apply and report. Resolves with the decision made, or `undefined` when the card was left unanswered. */
 export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promise<DirectoryTrustDecision | undefined> {
   const ceremony = buildTrustCeremony({ workspaceRoot: input.workspaceRoot, ...(input.gitRoot !== undefined ? { gitRoot: input.gitRoot } : {}) });
   const providers = projectProviderEntries(input.workspaceRoot, input.env); // read before the question: the answer covers what it shows
-  input.write([
-    `Trust this folder? ${ceremony.directory}`,
-    `  ${ceremony.escalation.scopeNote}`,
-    ...(ceremony.escalation.escalated && ceremony.escalation.reason !== undefined ? [`  ${ceremony.escalation.reason}`] : []),
+  input.write(wrapOutside([
+    `Trust this folder? ${printableName(ceremony.directory)}`,
+    `  ${printableName(ceremony.escalation.scopeNote)}`,
+    ...(ceremony.escalation.escalated && ceremony.escalation.reason !== undefined ? [`  ${printableName(ceremony.escalation.reason)}`] : []),
     "  Chat uses this folder's instruction files, agents, skills, project settings and saved approvals only if you trust it.",
     ...ceremony.threatModel.map((line) => `  - ${line}`),
     ...(providers.length > 0 ? ["  Its .omega/models.json connects to:", ...providers.map((entry) => `    ${printableName(projectProviderLine(entry))}`)] : []),
-    "  Enter: run reduced — this session only, nothing saved; asks next launch.",
+    "  Enter: run reduced — this session only, answer not saved; asks next launch.",
     ""
-  ].join("\n"));
+  ].join("\n"), terminalColumns()));
   let reaskedShortTrust = false;
   for (;;) {
     const answer = (await input.readAnswer(LINE_MODE_TRUST_QUESTION))?.trim().toLowerCase();
     if (answer === "p" || answer === "preview") {
-      input.write(["Would load if trusted (names only; nothing runs):", ...directoryTrustPreview(input.workspaceRoot, input.env).map((line) => `  ${line}`), ""].join("\n"));
+      input.write(wrapOutside(["Would load if trusted (names only; nothing runs):", ...directoryTrustPreview(input.workspaceRoot, input.env).map((line) => `  ${line}`), ""].join("\n"), terminalColumns()));
       continue;
     }
     if (answer === "t" && !reaskedShortTrust) {
@@ -144,3 +144,4 @@ export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: strin
     rl.question(question, (answer) => settle(answer));
   });
 }
+import { terminalColumns, wrapOutside } from "../consent-text.js";

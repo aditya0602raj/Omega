@@ -3774,6 +3774,11 @@ interface OmegaRuntimeOptions {
     readonly memoryModel?: string;
 }
 
+// @public (undocumented)
+interface OmegaRuntimeOptions {
+    readonly toolRateLimits?: ToolRateLimitsOptions | ToolRateLimiter;
+}
+
 // @public
 interface OmegaRuntimeRunOptions {
     readonly actionFollowThrough?: ActionFollowThroughPolicy | false;
@@ -5015,6 +5020,7 @@ interface Sandbox {
     readFile(path: string): Promise<string>;
     readFileBytes?(path: string, maxBytes?: number): Promise<Uint8Array>;
     realPath?(path: string): Promise<string>;
+    readonly root?: string;
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
     searchProtection?(path: string): Promise<SandboxSearchProtection | undefined>;
     suggestReadPaths?(path: string): Promise<readonly string[]>;
@@ -5071,6 +5077,7 @@ interface SandboxCommandUnresolved {
     readonly detail: string;
     // (undocumented)
     readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete";
+    readonly path?: string;
 }
 
 // @public (undocumented)
@@ -5119,6 +5126,9 @@ interface SandboxMoveOptions {
 }
 
 // @public
+type SandboxOutputEncoding = "utf8" | "cp437" | "cp850" | "windows-1252";
+
+// @public
 interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];
@@ -5132,6 +5142,7 @@ interface SandboxPolicy {
     readonly maxOutputBytes?: number;
     readonly mode: "none" | "local" | "docker" | "remote";
     readonly network?: "none" | "egress" | "full";
+    readonly outputEncoding?: SandboxOutputEncoding;
     readonly provider?: string;
     readonly root?: string;
     readonly secretEnv?: string[];
@@ -5155,6 +5166,7 @@ interface SandboxRunCommand {
     readonly maxOutputBytes?: number;
     readonly onStderrChunk?: (chunk: string) => void | Promise<void>;
     readonly onStdoutChunk?: (chunk: string) => void | Promise<void>;
+    readonly outputEncoding?: SandboxOutputEncoding;
     readonly signal?: AbortSignal;
     readonly stdin?: string;
     readonly timeoutMs?: number;
@@ -5163,6 +5175,7 @@ interface SandboxRunCommand {
 // @public
 interface SandboxSearchProtection {
     readonly excluded: readonly SandboxProtectedSearchPath[];
+    readonly excludedNames?: readonly string[];
     readonly protectedPathOf: (path: string) => Promise<string | undefined>;
     readonly readAllowed?: boolean;
 }
@@ -5709,6 +5722,15 @@ interface ToolCallDelta {
 }
 
 // @public
+type ToolCallSettlement<T> = {
+    readonly ok: true;
+    readonly value: T;
+} | {
+    readonly ok: false;
+    readonly error: unknown;
+};
+
+// @public
 interface ToolCapabilityGap {
     readonly capability: string;
     readonly reason: string;
@@ -5910,6 +5932,11 @@ interface ToolMediaAdmissionLimits {
 }
 
 // @public (undocumented)
+interface ToolMediaAdmissionLimits {
+    readonly evictToParts?: number;
+}
+
+// @public (undocumented)
 type ToolMediaAdmissionReservation = {
     readonly accepted: true;
     readonly parts: number;
@@ -5995,6 +6022,46 @@ interface ToolProvenance {
     readonly path?: string;
     readonly source?: string;
     readonly version?: string;
+}
+
+// @public
+interface ToolRateLimiter {
+    keysFor(tool: ToolDefinition | undefined): readonly string[];
+    run<T>(keys: readonly string[], task: () => Promise<T>, options?: ToolRateLimiterRunOptions<T>): Promise<T>;
+    stats(): Readonly<Record<string, ToolRateLimitKeyStats>>;
+}
+
+// @public
+interface ToolRateLimiterRunOptions<T> {
+    readonly rateLimit?: (settled: ToolCallSettlement<T>) => ToolRateLimitReading;
+    readonly signal?: AbortSignal;
+}
+
+// @public
+interface ToolRateLimitKeyStats {
+    readonly inFlight: number;
+    readonly limit: number;
+    readonly peakInFlight: number;
+    readonly queued: number;
+    readonly rateLimited: number;
+    readonly retries: number;
+    readonly waiting: number;
+}
+
+// @public
+type ToolRateLimitReading = number | null | undefined;
+
+// @public
+interface ToolRateLimitsOptions {
+    readonly baseRetryDelayMs?: number;
+    readonly maxRetryDelayMs?: number;
+    readonly now?: () => number;
+    readonly perApiKey?: Readonly<Record<string, number>>;
+    readonly perServer?: Readonly<Record<string, number>>;
+    readonly random?: () => number;
+    readonly rateLimitRetries?: number;
+    readonly serverApiKeys?: Readonly<Record<string, string>>;
+    readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
 // @public

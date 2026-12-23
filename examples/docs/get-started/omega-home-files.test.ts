@@ -87,6 +87,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   // Reads the size of npm's cache disk (~/.npm); it writes beside the installed package, not in the home.
   [cli("update/staged-install.ts")]: { writes: [], other: ["package.json"] },
   [cli("gateway-auth-store.ts")]: { writes: ["auth.json"] },
+  // omega doctor reads who may reach the gateway from these files and writes nothing.
+  [cli("doctor/access-control.ts")]: { writes: [], other: ["gateway.json", "gateway-pairing.json", "gateway-identity.json"] },
   [cli("chat/project-instructions.ts")]: { writes: [], other: ["config.json"] },
   [cli("chat/saved-workflows.ts")]: { writes: [] },
   [cli("chat/skill-files.ts")]: { writes: [] },
@@ -111,6 +113,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/tui/input-history-store.ts")]: { writes: ["chat-input-history.jsonl"] },
   // The unsent message of each chat session, named by a digest of the session id.
   [cli("chat/tui/composer-draft-store.ts")]: { writes: ["composer-drafts"], derived: ["<digest>.json"] },
+  // Cookies and local storage of the browser tools, one file per profile name (browser.profile).
+  [cli("chat/browser-profile.ts")]: { writes: ["browser-profiles"], derived: ["<profile>.json"] },
   // One file per running chat, named by its process id; the chat removes it on exit (omega sessions --live).
   [cli("chat/live-sessions.ts")]: { writes: ["live-sessions"], derived: ["<pid>.json"] },
   [cli("chat/directory-trust.ts")]: {
@@ -139,6 +143,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     writes: ["state-version.json", "backups"],
     other: ["config.json", "connect.json", "chat.config.json", "memory.json", "chat-memory.json", "profiles", "brain"]
   },
+  // Asks whether a project's file lies in the home, and writes nothing there.
+  [cli("project-data-gate.ts")]: { writes: [] },
   [cli("user-data-migration-probe.ts")]: {
     writes: [],
     other: ["state-version.json", "memory.json", "chat-memory.json", "chat.config.json", "config.json", "connect.json"]
@@ -165,6 +171,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("skill-inventory.ts")]: { writes: [] },
   "packages/core/src/sandbox-linux-mount-confinement.ts": { writes: [] },
   "packages/core/src/sandbox-shell-confinement.ts": { writes: [] },
+  // Only checks where the folders Podman reads in the home folder are.
+  "packages/core/src/container-runtime-trust.ts": { writes: [] },
   [cli("society/brain-store.ts")]: {
     writes: ["insights-brain.json", "verified-tree.json", "decompositions-tree.json"],
     // Only read: the chat recalls forged tools from it and writes none.

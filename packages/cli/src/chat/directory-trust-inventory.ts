@@ -152,6 +152,8 @@ function relaxingChatConfigKeys(config: ChatConfig): string[] {
 export async function buildDirectoryTrustInventory(input: {
   readonly workspaceRoot: string;
   readonly env?: NodeJS.ProcessEnv;
+  /** The providers to list, when the caller has read the ones an answer covers. */
+  readonly providers?: readonly ProjectProviderEntry[];
 }): Promise<DirectoryTrustInventory> {
   const env = input.env ?? process.env;
   const workspaceRoot = path.resolve(input.workspaceRoot);
@@ -195,7 +197,7 @@ export async function buildDirectoryTrustInventory(input: {
 
   const hooksInventory = inspectProjectHooksForTrustInventory(workspaceRoot);
 
-  const providers = safely(() => projectProviderEntries(workspaceRoot, env), [] as readonly ProjectProviderEntry[]);
+  const providers = input.providers ?? safely(() => projectProviderEntries(workspaceRoot, env), [] as readonly ProjectProviderEntry[]);
   const groups: DirectoryTrustInventoryGroup[] = [
     ...safely(() => projectModelsGroup(workspaceRoot, env, agentsRead, providers), []),
     group("instructions", "instruction files", instructions),
@@ -262,7 +264,7 @@ export function sanitizeInventoryName(name: string): string {
  * line: what {@link sanitizeInventoryName} does without the length cap, for paths the status command prints.
  */
 export function printableText(text: string): string {
-  return text.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/gu, " ").replace(/\s+/gu, " ").trim();
+  return maskForDisplay(text).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/gu, " ").replace(/\s+/gu, " ").trim();
 }
 
 /** The heading line, with the total. */
@@ -277,7 +279,7 @@ export function trustInventoryGroupLine(entry: DirectoryTrustInventoryGroup): st
   const shown = entry.full === true ? entry.items : entry.items.slice(0, TRUST_INVENTORY_ITEMS_SHOWN);
   const more = entry.items.length - shown.length;
   const names = shown.length === 0 ? "none" : `${shown.join(", ")}${more > 0 ? `, +${more} more` : ""}`;
-  return `${entry.label} (${entry.items.length}): ${names}${entry.note !== undefined ? ` · ${entry.note}` : ""}`;
+  return `${entry.label} (${entry.items.length}): ${names}${entry.note !== undefined ? ` · ${printableText(entry.note)}` : ""}`;
 }
 
 /**
@@ -343,3 +345,4 @@ export function directoryTrustInventoryJson(inventory: DirectoryTrustInventory):
     }))
   };
 }
+import { maskForDisplay } from "../display-cut.js";
