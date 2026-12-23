@@ -171,7 +171,7 @@ The settings that choose a backend and its model:
 | `OMEGA_<VENDOR>_MODEL` | model id | the backend's default | The default model for one vendor, for example `OMEGA_ANTHROPIC_MODEL` or `OMEGA_OPENROUTER_MODEL` |
 | `<VENDOR>_API_KEY` | secret | none | The vendor's key, read from the chat's environment (the Credential column above) |
 | `~/.omega/<vendor>.key` | file | none | A key in a file, for example `~/.omega/mistral.key` |
-| `.omega/chat.config.json` | file | none | The project's saved `backend` and `model`. `omega setup` and the `/model` picker write it |
+| `.omega/chat.config.json` | file | none | The project's saved `backend` and `model`. `omega setup` and a `/model` switch write it |
 | `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL`, `OMEGA_MODEL_API_KEY` | URL, model id, secret | none, `omega-default`, none | The endpoint, model and key for `--backend gateway` |
 | `OMEGA_PROVIDERS_FILE` | path | `~/.omega/providers.json` | The file of custom providers; entries may declare an `oauth` block with explicit endpoints or an `issuer` for RFC 8414 discovery |
 | `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA`, `GOOGLE_APPLICATION_CREDENTIALS` | path | none | The service-account key file for `--backend vertex`; the first non-blank value in this order wins |
@@ -490,7 +490,7 @@ omega setup --answers '{"backend":"ollama","model":"qwen3"}' --dry-run --check
 omega setup --answers '{"backend":"ollama","model":"qwen3"}' --apply --check --yes
 ```
 
-The dry run prints the proposed `.omega/chat.config.json` and its checks; `--apply` writes the file only after the required checks pass. From then on, `omega chat` in that project uses the saved backend. In the full-screen interface, the `/model` picker writes the same file.
+The dry run prints the proposed `.omega/chat.config.json` and its checks; `--apply` writes the file only after the required checks pass. From then on, `omega chat` in that project uses the saved backend. A `/model` switch writes the same file, in the full-screen interface and in line mode.
 
 First full-screen launch in an unconfigured project opens six steps: welcome, sign in, pick AI, connect tools, learn project, done. It stays closed with `--backend`, `--no-onboarding`, `--demo`, usable stored credentials or a prior dismissal. `/getstarted` or `--onboarding` reopens it. `omega doctor` checks setup read-only.
 

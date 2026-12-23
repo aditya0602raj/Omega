@@ -13,6 +13,7 @@ import { resolveBackendProvider } from "../../backend-provider.js";
 import { chatCommand } from "../../chat-command.js";
 import { coreRouteModelId } from "../../run-spec-file.js";
 import { resolveChatBackend } from "../backend-resolution.js";
+import { resolveBedrockModel } from "../bedrock-model-switch.js";
 import { setProjectChatModelChoice } from "../config.js";
 import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
 import { createLiveTuiController } from "./live-controller.js";
@@ -333,6 +334,31 @@ describe("/model in a Bedrock chat", { timeout: 60_000 }, () => {
       expect(chat.sent).toEqual([`${OWN}/chat/completions`, `${OWN}/chat/completions`]);
       expect(out).toContain("not-switchable");
     });
+  it("line mode keeps the model for the project, and the next chat starts on it", async () => {
+    const chat = world("whole");
+    const { out } = await chat.line(bedrock(MODEL), [`/model bedrock:${PRO}\n`, "/exit\n"]);
+    expect(out).toContain("(saved for this project)");
+    await chat.line([]);
+    expect(chat.sent).toEqual([PRO]);
+  });
+  it("line mode keeps nothing for a word that is no Bedrock id, and sends it when bedrock: is in front", async () => {
+    const chat = world("whole");
+    const typed = ["/model nonsense\n", "/model openai:gpt-4o\n", "hello\n"];
+    const { out } = await chat.line(bedrock(MODEL), [...typed, "/exit\n"]);
+    expect(out).toContain('"nonsense" is not a Bedrock model id or ARN');
+    expect(out).not.toContain("saved for this project");
+    await chat.line(bedrock(MODEL), ["/model bedrock:my-profile\n", "hello\n", "/exit\n"]);
+    expect(chat.sent).toEqual([MODEL, "my-profile"]);
+  });
+  it("the switch itself refuses a model the managed settings deny", async () => {
+    const chat = world("whole");
+    const managed = path.join(chat.env.HOME!, "managed.json");
+    writeFileSync(managed, JSON.stringify({ models: { denylist: ["amazon.nova-pro*"] } }));
+    setManagedSettingsSystemPathForTests(managed);
+    const io = { env: chat.env };
+    expect(await resolveBedrockModel({ model: PRO, io })).toMatchObject({ ok: false });
+    expect(await resolveBedrockModel({ model: MODEL, io })).toMatchObject({ ok: true });
+  });
   it("starts the next chat on a model saved for the project", async () => {
     const chat = world("whole");
     setProjectChatModelChoice(chat.workspace, "bedrock", PRO);

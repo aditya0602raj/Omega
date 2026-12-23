@@ -1,6 +1,6 @@
 import type { ModelProvider } from "@omega/core";
 import { resolveChatBackend } from "./backend-resolution.js";
-import { builtInBedrockModel } from "./bedrock-backend.js";
+import { bedrockModelNamed, builtInBedrockModel, isBedrockModelId } from "./bedrock-backend.js";
 import type { ChatConfig } from "./config.js";
 import { managedModelRefusal } from "./managed-settings.js";
 import type { ChatCommandIo } from "./types.js";
@@ -33,4 +33,18 @@ export async function resolveBedrockModel(options: {
   const model = resolved.model ?? builtInBedrockModel(provider) ?? provider.id;
   const reason = managedModelRefusal(env ?? process.env, model, "bedrock");
   return reason !== undefined ? { ok: false, reason } : { ok: true, provider, model };
+}
+/**
+ * {@link resolveBedrockModel} for the word typed after `/model` in line mode. A word that is no Bedrock id is refused, as
+ * the full screen opens its list for one: the switch is kept for the project, so a typing mistake would end the next chat
+ * too. `bedrock:<name>` takes any name.
+ */
+export async function resolveTypedBedrockModel(
+  options: Parameters<typeof resolveBedrockModel>[0],
+): ReturnType<typeof resolveBedrockModel> {
+  const { model } = options;
+  if (isBedrockModelId(model) || bedrockModelNamed(model) !== undefined)
+    return await resolveBedrockModel(options);
+  const reason = `"${model}" is not a Bedrock model id or ARN. To send it all the same, type /model bedrock:${model}`;
+  return { ok: false, reason };
 }

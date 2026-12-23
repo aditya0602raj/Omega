@@ -572,7 +572,7 @@ export function createChatSlashComposition(
       if (input.chatVendor === undefined && !onBuiltInBedrock()) {
         return { ok: false, reason: "This chat process was not started with a Connect backend." };
       }
-      const switched = input.chatVendor === undefined ? await resolveBedrockModel({ model: target, io, config: input.config, args: input.cfgArgs }) : await resolveConnectBackend({
+      const switched = input.chatVendor === undefined ? await resolveTypedBedrockModel({ model: target, io, config: input.config, args: input.cfgArgs }) : await resolveConnectBackend({
         vendor: input.chatVendor,
         model: target,
         ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
@@ -595,7 +595,7 @@ export function createChatSlashComposition(
           : undefined,
       );
       input.setAgent(nextAgent);
-      return { ok: true, model: input.getModel(), providerId: input.getActiveProviderId() };
+      return { ok: true, model: input.getModel(), providerId: input.getActiveProviderId(), ...saveSwitchedModel(input.workspaceRoot, valueAfter(input.cfgArgs, "--backend"), input.getModel()) };
     }
   });
 
@@ -2862,4 +2862,5 @@ function isCompactionStop(error: unknown, signal: AbortSignal | undefined): bool
 }
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { isBuiltInBedrockProvider } from "./bedrock-backend.js";
-import { resolveBedrockModel } from "./bedrock-model-switch.js";
+import { resolveTypedBedrockModel } from "./bedrock-model-switch.js";
+import { saveSwitchedModel } from "./model-switch-save.js";
