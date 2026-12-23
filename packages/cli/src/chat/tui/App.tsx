@@ -261,7 +261,7 @@ import {
   tuiSteerOf,
   type TuiSteerController,
 } from "../steer-delivery.js";
-import { collapsePaste, expandPastePlaceholders, pastesIn, renumberPastes, samePastes, type CollapsedPaste } from "./paste-collapse.js";
+import { collapsePaste, expandPastePlaceholders, pastesIn, renumberPastes, samePastes, withoutLastCharacter, type CollapsedPaste } from "./paste-collapse.js";
 import { deliverClipboardText } from "../clipboard-delivery.js";
 import { useLiveState } from "./live-state.js";
 import {
@@ -3794,6 +3794,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   const captureOverlayDraft = (text: string): void => keepStrayText(composerDraft.capture, text);
   const appendStrayText = (text: string): void => keepStrayText(composerDraft.append, text);
+  const eraseOverlayDraft = (): void => composerDraft.edit(withoutLastCharacter(composerDraft.editable()));
   const submitWizardCommand = (line: string): void => {
     if (liveSlashAnswer() !== undefined) return;
     composerDraft.stageCommand(line);
@@ -5912,6 +5913,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // used to be destroyed by it (and its letters used to make the security decision). Stray
           // typing now accumulates into the draft, which is waiting once the approval clears.
           onStrayInput={captureOverlayDraft}
+          onStrayErase={eraseOverlayDraft}
         />
       ) : termsCard !== undefined ? (
         // X03 — asked here, over the wizard and every menu, before anything says a browser is opening.
@@ -5951,7 +5953,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // The card replaces the composer, so text typed at it goes to the draft (shown under the card) and Backspace
           // edits that draft. `onKeyState` keeps the footer row below to the keys that work now.
           onStrayInput={appendStrayText} onKeyState={setTrustKeyState} draftKept={composerDraft.hasNonWhitespace}
-          onStrayErase={() => composerDraft.edit(Array.from(composerDraft.editable()).slice(0, -1).join(""))}
+          onStrayErase={eraseOverlayDraft}
         />
       ) : state.onboarding && slashQuestion === undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined ? (
         <OnboardingWizard
@@ -5966,7 +5968,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(wizardStateRef.current !== undefined ? { initialState: wizardStateRef.current } : fromTerminal ? { openedItself: true } : {})}
           onStateChange={(next) => { wizardStateRef.current = next; }}
           onStrayInput={captureOverlayDraft}
-          onStrayErase={() => composerDraft.edit(Array.from(composerDraft.editable()).slice(0, -1).join(""))}
+          onStrayErase={eraseOverlayDraft}
           onCommand={submitWizardCommand}
           onPickModel={(vendor) => {
             // TUI-B06 (FR-03): a provider with no key opens the key field for it; saving the key completes

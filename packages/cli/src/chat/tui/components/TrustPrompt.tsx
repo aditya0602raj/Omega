@@ -15,10 +15,11 @@ import {
   consentEnterWait,
   consentGesture,
   consentShortcutsArmed,
+  printableRun,
   safeDefaultIndex,
   isNavigationKey
 } from "../consent-gesture.js";
-import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
+import { carriesPasteMarker, keptTextErase, sanitizeStrayPromptText } from "../terminal-input.js";
 import { afterWaitingKeys } from "../reading-clock.js";
 import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";
 
@@ -384,9 +385,16 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     const previewKeys = previewKeysRef.current;
     previewKeysRef.current = undefined;
     const heldText = previewKeys !== undefined && now() - previewKeys.at < PREVIEW_KEY_PROSE_MS ? previewKeys.text : "";
+    const keep = (spoken: string): void => {
+      noteTyping();
+      onStrayInput?.(spoken);
+    };
     // Backspace and Delete edit the kept text. They decide nothing and never lift the pause, even once it is empty.
-    if ((inkKey.backspace || inkKey.delete) && key.meta !== true) {
-      onStrayErase?.();
+    const erase = pastingRef.current || carriesPasteMarker(input) ? undefined : keptTextErase(input, inkKey);
+    if (erase !== undefined) {
+      for (let left = erase.erased; left > 0; left -= 1) onStrayErase?.();
+      const spoken = sanitizeStrayPromptText(printableRun(erase.text) ?? "");
+      if (spoken !== undefined) keep(spoken);
       return;
     }
     // A paste is never a keystroke: its marker alone locks the remember toggle (a pasted space must not save).
@@ -462,9 +470,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         if (heldText !== "") previewKeysRef.current = { text: heldText, at: now() };
         return;
       }
-      noteTyping();
       if (heldText !== "") setPreview(undefined); // that `p` began this sentence, so it never asked for the preview
-      onStrayInput?.(heldText + spoken);
+      keep(heldText + spoken);
     } else if (action.kind === "refuse") {
       setRefusal(typedRef.current ? TRUST_TYPING_PAUSED : action.reason);
       if (key.return === true && !typedRef.current) clock.choose(answer(), true);

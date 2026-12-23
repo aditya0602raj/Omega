@@ -129,6 +129,12 @@ export function placeholderSpanAfter(value: string, cursor: number): PastePlaceh
   return pastePlaceholderSpans(value).find((s) => s.start <= cursor && cursor < s.end);
 }
 
+/** Text without its last character. A paste token at its end goes as a whole, as Backspace takes it in the message box. */
+export function withoutLastCharacter(text: string): string {
+  const token = placeholderSpanBefore(text, text.length);
+  return token !== undefined ? text.slice(0, token.start) : Array.from(text).slice(0, -1).join("");
+}
+
 /** One render run of composer text: either plain text or a whole paste token (tinted as one object). */
 export interface PasteRenderSegment {
   readonly text: string;
