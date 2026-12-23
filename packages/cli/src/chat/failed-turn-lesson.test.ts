@@ -9,7 +9,6 @@ import {
 } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
-import { defaultTrajectDbStorePath } from "./trajectdb-bridge.js";
 
 const KEY = ["sk", "proj", "lessonkey0123456789abcdefghijklmnop"].join("-");
 // The key stands where the message used to be cut: its first characters were the last ones kept.
@@ -43,7 +42,9 @@ describe("the stored lesson of a failed turn", () => {
       memory: new InMemoryMemoryStore(),
       sessionStore: new InMemoryDurableRunStore(),
     }).catch(() => undefined);
-    const rows = readFileSync(defaultTrajectDbStorePath(process.env), "utf8").trim().split("\n");
+    const rows = readFileSync(path.join(root, ".omega", "trajectories.jsonl"), "utf8")
+      .trim()
+      .split("\n");
     const lessons = rows.flatMap((row) => (JSON.parse(row) as { lessons: string[] }).lessons);
     expect(lessons.join("\n")).toContain("the provider said no;");
     expect(lessons.join("\n")).not.toContain("sk-");
