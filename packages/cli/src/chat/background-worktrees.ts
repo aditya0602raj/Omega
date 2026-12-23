@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { constants, existsSync } from "node:fs";
-import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
@@ -50,62 +50,108 @@ export interface ChatBackgroundRecoveryPatch {
   readonly bytes: number;
 }
 
-/** Save a lane's complete tracked and untracked diff before its checkout is reclaimed. */
+/**
+ * Save all that a lane's checkout holds as one patch, before the checkout is reclaimed. The patch is returned only when it is
+ * proven: applied to the commit it was made from, it gives the same files as the checkout. Undefined means the checkout has to stay.
+ */
 export async function exportBackgroundWorktreePatch(input: {
   readonly workspaceRoot: string;
   readonly taskId: string;
   readonly worktree: Pick<ChatBackgroundWorktree, "path">;
-  /** The patch taken of this checkout before: it is returned again when it still holds everything. */
+  /** The patch taken of this checkout before. It is returned again, and stays the one that is named, while it still holds everything. */
   readonly previous?: ChatBackgroundRecoveryPatch;
 }): Promise<ChatBackgroundRecoveryPatch | undefined> {
+  const { worktree: { path: checkout }, previous } = input;
+  // A path read back from a session record may name any folder: no git runs in one this module did not make.
+  if (!isBackgroundWorktreePath(checkout) || !existsSync(checkout)) {
+    return undefined;
+  }
+  let scratch: string | undefined;
   try {
-    // A path read back from a session record may name any folder: no git runs in one this module did not make.
-    if (!isBackgroundWorktreePath(input.worktree.path) || !existsSync(input.worktree.path)) {
-      return undefined;
+    const git = (args: readonly string[], env: Readonly<Record<string, string>> = {}) => execGit(
+      ["-C", checkout, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args],
+      { cwd: checkout, timeoutMs: GIT_DIFF_TIMEOUT_MS, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES, env }
+    );
+    const [above, base = "", ...places] = (await git(["rev-parse", "--show-prefix", "HEAD^{tree}", "--git-path", "index", "--git-path", "objects"])).split("\n");
+    if (above !== "") return undefined; // git answers for a folder above
+    const [index, objects] = places.map((place) => path.resolve(checkout, place)) as [string, string];
+
+    // The files of the checkout as a tree. The index and the objects of the project stay as they are.
+    scratch = await mkdtemp(path.join(tmpdir(), "omega-lane-patch-"));
+    await mkdir(path.join(scratch, "objects"));
+    const store = { GIT_OBJECT_DIRECTORY: path.join(scratch, "objects"), GIT_ALTERNATE_OBJECT_DIRECTORIES: objects };
+    const mine = { ...store, GIT_INDEX_FILE: path.join(scratch, "index") };
+    await copyFile(index, mine.GIT_INDEX_FILE);
+    const writtenAt = Math.floor((await stat(index)).mtimeMs / 1000);
+    await utimes(mine.GIT_INDEX_FILE, writtenAt, writtenAt); // by this time git knows which files it has to read again
+    await git(["add", "--all"], mine);
+    const held = (await git(["write-tree"], mine)).trim();
+    if (held === base) {
+      return previous ?? { path: path.join(path.resolve(input.workspaceRoot), ".omega", "background-recovery"), createdAt: new Date().toISOString(), files: 0, bytes: 0 };
     }
-    // Patch text is kept byte for byte (a trimmed trailing blank context line corrupts the hunk), and any
-    // git read that fails means no patch at all: the caller then keeps the checkout instead of deleting it.
-    const tracked = await gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "--submodule=short", "--ignore-submodules=none", "HEAD", "--"], GIT_DIFF_TIMEOUT_MS, [], false);
-    const untrackedList = await gitOutput(input.worktree.path, ["ls-files", "--others", "--exclude-standard", "-z"], GIT_METADATA_TIMEOUT_MS, [], false);
-    if (tracked === undefined || untrackedList === undefined || /^[-+]Subproject commit /mu.test(tracked)) { // not what is inside it
-      return undefined;
+    const entries = (await git(["diff-tree", "-r", "-z", "--raw", base, held], store)).split("\0"); // `:<mode> <new mode> <id> <new id> <status>`, then the path
+    const changed = entries.filter((_, at) => at % 2 === 1);
+    if (process.platform === "win32") {
+      // There git gives a link back as a text file, and takes a junction for a folder with files of its own.
+      const real = await realpath(checkout);
+      for (const [at, file] of changed.entries()) {
+        const [, mode] = entries[at * 2]!.split(" ");
+        if (mode === "120000") return undefined;
+        const folder = path.dirname(file);
+        if (mode !== "000000" && await realpath(path.join(real, folder)) !== path.join(real, folder)) return undefined;
+      }
     }
-    const untracked = untrackedList.split("\0").filter((file) => file.length > 0);
-    const untrackedPatches = await Promise.all(untracked.map((file) =>
-      gitOutput(input.worktree.path, ["diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "--no-index", "--", "/dev/null", file], GIT_DIFF_TIMEOUT_MS, [1], false)
-    ));
-    if (untrackedPatches.some((patch) => patch === undefined)) {
-      return undefined;
-    }
-    const parts = [tracked, ...(untrackedPatches as string[])].filter((patch) => patch.length > 0);
-    if (parts.some((patch) => patch.includes("\uFFFD"))) return undefined; // text that is not UTF-8 (Latin-1, Shift-JIS) lost its bytes when it was read
-    if (parts.length === 0) {
-      return input.previous ?? { path: path.join(path.resolve(input.workspaceRoot), ".omega", "background-recovery"), createdAt: new Date().toISOString(), files: 0, bytes: 0 };
-    }
+    // A filter (Git LFS, nbstripout) stores something else than the file has.
+    const filters = (await git(["check-attr", "-z", "filter", "--", ...changed])).split("\0").filter((_, at) => at % 3 === 2);
+    if (filters.some((filter) => filter !== "unspecified" && filter !== "unset")) return undefined;
+
+    // Git writes the file itself: read as text here, a Latin-1 file would lose its bytes.
+    const draft = path.join(scratch, "patch");
+    await git(["diff-tree", "-p", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U3",
+      "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--ignore-submodules=none", `--output=${draft}`, base, held], store);
+    if ((await stat(draft)).size > GIT_DIFF_MAX_BUFFER_BYTES) return undefined;
+    const patch = await readFile(draft);
+    if (/^[-+]Subproject commit /mu.test(patch.toString("latin1"))) return undefined; // not what is inside it
+    const ignored = await ignoredInWorktree(checkout);
     // git apply skips the lines before the first file.
-    const ignored = await ignoredInWorktree(input.worktree.path);
-    const content = (ignored === "" ? "" : `Ignored by git, so not in this patch: ${ignored}\n\n`) + parts.join("");
+    const content = Buffer.concat([Buffer.from(ignored === "" ? "" : `Ignored by git, so not in this patch: ${ignored}\n\n`), patch]);
+    await writeFile(draft, content);
+
+    const clean = { ...store, GIT_INDEX_FILE: path.join(scratch, "clean") };
+    const applied = async (file: string): Promise<string> => {
+      await git(["read-tree", base], clean);
+      await git(["apply", "--cached", "--whitespace=nowarn", "--no-ignore-whitespace", file], clean);
+      return (await git(["write-tree"], clean)).trim();
+    };
+    if (await applied(draft) !== held) return undefined;
+
     // The patch holds the lane's file contents: a repository that commits either folder as a link elsewhere gets
     // no patch, and the caller keeps the checkout.
     const recoveryDir = containedWorkspaceDir(input.workspaceRoot, [".omega", "background-recovery"]);
     if (recoveryDir === undefined) {
       return undefined;
     }
-    if (input.previous !== undefined && path.dirname(input.previous.path) === recoveryDir &&
-      await readFile(input.previous.path, "utf8").catch(() => undefined) === content) {
-      return input.previous;
+    if (previous !== undefined && path.dirname(previous.path) === recoveryDir && existsSync(previous.path)) {
+      if ((await readFile(previous.path)).equals(content)) return previous;
+      const before = await applied(previous.path);
+      const since = (await git(["diff-tree", "-r", "-z", "--name-status", before, held], store)).split("\0").filter((_, at) => at % 2 === 0).join("");
+      // Files are gone since that patch, such as to a cleaner of old temporary files: it stays the one to take.
+      if (/^D*$/u.test(since)) return previous;
+      if (since.includes("D")) return undefined; // neither patch holds everything
     }
-    const filename = `${sanitizeRefPart(input.taskId)}-${createIdentifierSuffix()}-${hashPath(input.worktree.path).slice(0, 8)}.patch`;
+    const filename = `${sanitizeRefPart(input.taskId)}-${createIdentifierSuffix()}-${hashPath(checkout).slice(0, 8)}.patch`;
     const patchPath = path.join(recoveryDir, filename);
-    await writeFile(patchPath, content, { encoding: "utf8", mode: 0o600, flag: constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW });
+    await writeFile(patchPath, content, { mode: 0o600, flag: constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW });
     return {
       path: patchPath,
       createdAt: new Date().toISOString(),
-      files: parts.length,
-      bytes: Buffer.byteLength(content)
+      files: changed.length,
+      bytes: content.length
     };
   } catch {
     return undefined;
+  } finally {
+    if (scratch !== undefined) await rm(scratch, { recursive: true, force: true }).catch(() => undefined);
   }
 }
 

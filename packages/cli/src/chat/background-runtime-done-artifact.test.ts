@@ -1,5 +1,5 @@
 import { execFileSync, execSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -280,8 +280,8 @@ describe("chat background runtime: a lane's checkout is removed only when the la
   const work: [string, string, (checkout: string) => void, ((workspace: string) => void)?][] = [
     ["a commit", "it holds commits that are in no other branch", commitNew],
     ["a commit made off its branch", "it holds commits that are in no other branch", commitOffTheBranch],
-    ["a changed submodule", "its changes could not be saved as a patch", changeSubmodule, withQuietSubmodule],
-    ["a repository of its own", "it holds a changed submodule or a repository of its own", (checkout) => { git(checkout, "init", "-q", "inner"); writeNew(path.join(checkout, "inner")); }],
+    ["a changed submodule", "it holds a changed submodule or a repository of its own", changeSubmodule, withQuietSubmodule],
+    ["a repository of its own", "its changes could not be saved as a patch", (checkout) => { git(checkout, "init", "-q", "inner"); writeNew(path.join(checkout, "inner")); }],
     ["a change git was told not to look at", "it holds files that git was told not to look at", (checkout) => { git(checkout, "update-index", "--skip-worktree", "README.md"); writeFileSync(path.join(checkout, "README.md"), "work"); }],
     ["files that a stopped rebase has put aside", "a rebase or merge in it has not ended", (checkout) => {
       writeFileSync(path.join(checkout, "README.md"), "work");
@@ -289,8 +289,7 @@ describe("chat background runtime: a lane's checkout is removed only when the la
       expect(git(checkout, "status", "--porcelain")).toBe("");
     }],
     ["a broken index", "its changes could not be saved as a patch", (checkout) => { writeNew(checkout); writeFileSync(path.join(git(checkout, "rev-parse", "--absolute-git-dir"), "index"), "broken"); }],
-    ["a changed file that is not UTF-8", "its changes could not be saved as a patch", (checkout) => writeFileSync(path.join(checkout, "README.md"), Buffer.from("caf\xe9\n", "latin1"))],
-    ["a new file that is not UTF-8", "its changes could not be saved as a patch", (checkout) => writeFileSync(path.join(checkout, "new.txt"), Buffer.from("caf\xe9\n", "latin1"))],
+    ["a file that a filter changes", "its changes could not be saved as a patch", (checkout) => { writeFileSync(path.join(checkout, ".gitattributes"), "*.txt filter=short\n"); git(checkout, "config", "filter.short.clean", "head -c 1"); writeNew(checkout); }],
     ["a staged file that was deleted", "it holds a staged file that is no longer in the folder", (checkout) => { writeNew(checkout); git(checkout, "add", "-A"); rmSync(path.join(checkout, "new.txt")); }],
   ];
   /** The lane has finished: its checkout holds the work and is on the record. */
@@ -430,6 +429,52 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     expect(existsSync(checkout)).toBe(false);
     expect(readFileSync(patch, "utf8")).toContain("+later\n");
     expect(said).toBe(`omega chat: work that is not merged is saved in ${patch} (bg-1). To take it: git apply <patch>.\n`);
+  });
+
+  it.each([
+    ["", []],
+    [" with diff.noprefix on", ["diff.noprefix", "true"]],
+    [" with no lines of context", ["diff.context", "0"]],
+  ] as const)("the patch gives back every kind of file exactly%s", async (_with, setting) => {
+    const latin1 = Buffer.from("caf\xe9\nna\xefve\n", "latin1");
+    const { runtime, lane, checkout } = await finished((folder) => {
+      writeFileSync(path.join(folder, "README.md"), latin1);
+      writeFileSync(path.join(folder, "new.txt"), latin1);
+      writeFileSync(path.join(folder, "crlf.txt"), "a\r\nb");
+      writeFileSync(path.join(folder, "data.bin"), Buffer.from([0, 1, 255, 10, 13]));
+      writeFileSync(path.join(folder, "empty.txt"), "");
+      mkdirSync(path.join(folder, "folder"));
+      if (process.platform !== "win32") symlinkSync("folder", path.join(folder, "link"));
+    }, (workspace) => { git(workspace, "config", "core.autocrlf", "false"); if (setting.length > 0) git(workspace, "config", ...setting); });
+    const objects = git(workspaces[0]!, "count-objects");
+    await stderrOf(() => runtime.shutdown());
+    expect(existsSync(checkout)).toBe(false);
+    expect(git(workspaces[0]!, "count-objects")).toBe(objects);
+    git(workspaces[0]!, "apply", lane.recoveryPatch!.path);
+    const file = (name: string): Buffer => readFileSync(path.join(workspaces[0]!, name));
+    expect([file("README.md"), file("new.txt")]).toEqual([latin1, latin1]);
+    expect([file("crlf.txt").toString(), file("empty.txt").toString(), [...file("data.bin")]]).toEqual(["a\r\nb", "", [0, 1, 255, 10, 13]]);
+    if (process.platform !== "win32") expect(readlinkSync(path.join(workspaces[0]!, "link"))).toBe("folder");
+  });
+
+  it("a checkout that lost files since its patch was taken goes, and the patch that has them is still the one named", async () => {
+    const { checkout, startAgain } = await finished((folder) => { writeNew(folder); writeFileSync(path.join(folder, "other.txt"), "other\n"); });
+    const next = await startAgain();
+    const whole = next.tasks[0]!.recoveryPatch!.path;
+    for (const name of ["README.md", "other.txt"]) rmSync(path.join(checkout, name));
+    expect(await stderrOf(() => next.shutdown())).toContain(`is saved in ${whole} (bg-1)`);
+    expect(existsSync(checkout)).toBe(false);
+  });
+
+  it("a checkout that lost files and has new ones stays, and the patch that has the lost ones is still named", async () => {
+    const { checkout, startAgain } = await finished(writeNew);
+    const next = await startAgain();
+    const whole = next.tasks[0]!.recoveryPatch!.path;
+    rmSync(path.join(checkout, "new.txt"));
+    writeFileSync(path.join(checkout, "later.txt"), "later\n");
+    expect(await stderrOf(() => next.shutdown())).toContain(`stays in ${checkout}`);
+    expect(existsSync(checkout)).toBe(true);
+    expect(next.tasks[0]!.recoveryPatch!.path).toBe(whole);
   });
 
   it("the start-up sweep takes a new patch of an old checkout that changed since the last one", async () => {
