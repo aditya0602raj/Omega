@@ -131,6 +131,18 @@ describe("a memory that a link leads out of a folder nobody has trusted", () => 
     await expectHeld();
   });
 
+  it.skipIf(process.platform === "win32")(
+    "is not used when the link only looks as if it stayed in the folder",
+    async () => {
+      mkdirSync(path.join(mine, "docs"));
+      mkdirSync(path.join(other, "links"));
+      symlinkSync(path.join(mine, "docs"), path.join(other, "links", "docs"));
+      share("links/docs/../.omega");
+      expect(placeOf(other, ".omega")?.place).toBe(path.join(mine, ".omega"));
+      await expectHeld();
+    },
+  );
+
   it("is not used when the link leads to the Omega home", async () => {
     share(home);
     expect(memoryFileHold(memoryOf(other))).toBe("came-with-project");

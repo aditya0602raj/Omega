@@ -42,7 +42,9 @@ export function placeOf(from: string, rest: string): PlaceOfFile | undefined {
       const changed =
         process.platform === "win32" ? Math.max(info.ctimeMs, info.birthtimeMs) : info.ctimeMs;
       linkedAt = Math.max(linkedAt ?? 0, changed);
-      const target = path.normalize(readlinkSync(next));
+      const written = readlinkSync(next);
+      // Windows shortens `x\..` by name; elsewhere it is the folder above the one that `x` really leads to.
+      const target = process.platform === "win32" ? path.normalize(written) : written;
       const { root } = path.parse(target);
       if (path.isAbsolute(target)) at = root;
       names.unshift(...target.slice(path.isAbsolute(target) ? root.length : 0).split(path.sep));
