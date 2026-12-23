@@ -15,11 +15,11 @@ import { lstat, open, readdir, rename, rmdir, unlink } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import path from "node:path";
 
-/** Thrown when a write (or, with `operation: "read"`, a read) is refused because the target or its parent directory is a symlink (or the target is not a regular file). The message holds no file name. */
+/** Thrown when a write (or, with `operation: "read"`, a read) is refused because the target or its parent directory is a symlink (or the target is not a regular file). The message holds no file name; `directory` is set when a directory was moved away and nothing is in its place. */
 export class StoreFileRefusedError extends Error {
   readonly code = "MEM_STORE_FILE_REFUSED";
-  constructor(readonly reason: "target_is_symlink" | "parent_is_symlink" | "target_is_not_a_file" | "target_is_hardlinked" | "outside_store_root", readonly operation: "write" | "read" | "replace" | "confirm" | "erase" = "write") {
-    super(reason === "outside_store_root" && (operation === "write" || operation === "read") ? DIRECTORY_REPLACED : operation === "replace" ? REPLACE_ELSEWHERE : operation === "confirm" ? REPLACE_NOT_CONFIRMED : operation === "erase" ? ERASE_ELSEWHERE : operation === "read" ? `A read in the memory store directory was refused: ${reason.replaceAll("_", " ")}. Nothing was read.` : `A write into the memory store directory was refused: ${reason.replaceAll("_", " ")}. Nothing was written.`);
+  constructor(readonly reason: "target_is_symlink" | "parent_is_symlink" | "target_is_not_a_file" | "target_is_hardlinked" | "outside_store_root", readonly operation: "write" | "read" | "replace" | "confirm" | "erase" = "write", readonly directory?: string) {
+    super(directory !== undefined ? DIRECTORY_MOVED_AWAY : reason === "outside_store_root" && (operation === "write" || operation === "read") ? DIRECTORY_REPLACED : operation === "replace" ? REPLACE_ELSEWHERE : operation === "confirm" ? REPLACE_NOT_CONFIRMED : operation === "erase" ? ERASE_ELSEWHERE : operation === "read" ? `A read in the memory store directory was refused: ${reason.replaceAll("_", " ")}. Nothing was read.` : `A write into the memory store directory was refused: ${reason.replaceAll("_", " ")}. Nothing was written.`);
     this.name = "StoreFileRefusedError";
   }
 }
@@ -593,6 +593,8 @@ const DIRECTORY_REPLACED = "The memory store directory was moved or replaced aft
 const REPLACE_ELSEWHERE = "The memory store directory moved while a file in it was replaced, and the new file did not land in it, so the write is not reported as saved. Check the directory that took its place: a file with the same name there may have been replaced.";
 /** A replace that landed in the store directory, whose path names another directory now. */
 const REPLACE_NOT_CONFIRMED = "The memory store directory moved while a file in it was replaced. The new file stayed in the store's own directory, but the store's path names another directory now, so the write is not reported as saved.";
+/** A write or an erase that finds nothing at the path of a directory that still exists elsewhere. */
+const DIRECTORY_MOVED_AWAY = "The directory this store used was moved away, not removed, so this call was refused: its files still exist where the directory is now. Move it back to the path in this error's `directory`. When it is to stay away, open the store again: the new one starts without it.";
 /** An unlink that may have run in another directory (possible only where it has to go by path). */
 const ERASE_ELSEWHERE = "The memory store directory moved while a file in it was erased, so the erase is not reported as done. Erase again once the directory is back at its path, and check the directory that took its place: a file with the same name there may have been removed.";
 
@@ -810,11 +812,11 @@ function directoryBirth(fd: number): bigint | undefined {
   } catch { return undefined; }
 }
 import { statfsSync as pinStatfsSync } from "node:fs";
-/** `statfs` types that may give a directory another number once nothing holds it: FUSE (sshfs and others) and overlay. */
-const PASSING_NUMBER_FILE_SYSTEMS: ReadonlySet<number> = new Set([0x65735546, 0x794c7630]);
+/** The `statfs` type of FUSE. Such a mount (sshfs and others) may give a directory another number once nothing holds it. */
+const FUSE_FILE_SYSTEM = 0x65735546;
 function numberIsPassing(fd: number, directory: string): boolean {
   const route = procDirectory(fd);
-  try { return PASSING_NUMBER_FILE_SYSTEMS.has(pinStatfsSync(route === undefined ? directory : `${route}/.`).type); } catch { return false; }
+  try { return pinStatfsSync(route === undefined ? directory : `${route}/.`).type === FUSE_FILE_SYSTEM; } catch { return false; }
 }
 function isLink(entry: string): boolean {
   try { return lstatSync(entry).isSymbolicLink(); } catch { return false; }

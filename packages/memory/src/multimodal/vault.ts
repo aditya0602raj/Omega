@@ -441,7 +441,8 @@ function whileInPlace<T>(held: HeldStoreDirectory, attempt: () => T): T {
 }
 
 function isMissing(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException).code === "ENOENT";
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === "ENOENT" || code === "ENOTDIR";
 }
 
 /** Open `name` in the partition `held`, checked before a byte of it is read or changed; undefined when there is no such file. */
@@ -595,8 +596,8 @@ export class FileSystemMediaVault implements MediaVault {
     use: (held: HeldStoreDirectory) => T
   ): T {
     const put = operation === "put";
-    const nothingHere = (elsewhere: boolean): T => {
-      if (elsewhere && operation === "write") throw new StoreFileRefusedError("outside_store_root"); // moved, not removed: an erase must not say that nothing is left
+    const nothingHere = (directory: string, elsewhere: boolean): T => {
+      if (elsewhere && operation === "write") throw new StoreFileRefusedError("outside_store_root", "write", directory); // moved, not removed: an erase must not say that nothing is left
       return absent();
     };
     if (put && mkdirSync(this.root.directory, { recursive: true, mode: 0o700 }) !== undefined) this.root.renewSync();
@@ -604,7 +605,7 @@ export class FileSystemMediaVault implements MediaVault {
     try {
       root = this.root.hold(operation === "read" ? "read" : "write");
     } catch (error) {
-      if (!put && isMissing(error)) return nothingHere(this.root.existsSync());
+      if (!put && isMissing(error)) return nothingHere(this.root.directory, this.root.existsSync());
       throw error;
     }
     let held: HeldStoreDirectory | undefined;
@@ -612,7 +613,7 @@ export class FileSystemMediaVault implements MediaVault {
       const folder = path.join(tenant.orgPartition, tenant.workspacePartition, tenant.tenantHash);
       if (put && mkdirSync(root.entry(folder), { recursive: true, mode: 0o700 }) !== undefined) this.partitions.forget(tenant.tenantHash);
       held = openPartition(root, folder, put);
-      if (held === undefined) return nothingHere(this.partitions.existsSync(tenant.tenantHash));
+      if (held === undefined) return nothingHere(path.join(this.root.directory, folder), this.partitions.existsSync(tenant.tenantHash));
       root.refuseOpenedElsewhereSync(folder, held.identity);
       if (!this.partitions.knows(tenant.tenantHash, held)) {
         if (belongsToOthers(held, tenant.tenantKey)) throw new StoreFileRefusedError("outside_store_root", operation === "read" ? "read" : "write"); // also when it was just made

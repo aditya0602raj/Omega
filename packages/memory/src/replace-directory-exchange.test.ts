@@ -1688,11 +1688,17 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
       const [vault, tenant] = [await open(ana), tenantOf("ana")];
       const meta = await vault.put({ tenant, bytes: image(), recordIds: ["r1"] });
       const at = which === "a tenant's folder" ? folderOf(ana, meta) : ana;
-      const refused = { code: "MEM_STORE_FILE_REFUSED" };
+      const refused = {
+        code: "MEM_STORE_FILE_REFUSED",
+        directory: at,
+        message: expect.stringMatching(/Move it back.*open the store again/) as string,
+      };
       renameSync(at, path.join(top, "aside"));
       await expect(vault.eraseForRecords(["r1"], tenant)).rejects.toMatchObject(refused);
       await expect(vault.eraseArtifact(meta.artifactRef, tenant)).rejects.toMatchObject(refused);
       expect(await vault.list(tenant)).toEqual([]);
+      expect(await (await open(ana)).eraseArtifact(meta.artifactRef, tenant)).toBe(false); // opened again: it starts without that folder
+      if (at === ana) rmSync(ana, { recursive: true });
       renameSync(path.join(top, "aside"), at);
       expect((await vault.eraseForRecords(["r1"], tenant)).erasedArtifactRefs).toHaveLength(1);
       rmSync(at, { recursive: true });
@@ -1712,6 +1718,20 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
     expect(Object.keys(files(folderOf(ana, meta)))).toHaveLength(2);
     for (const other of await Promise.all(others))
       expect(Object.keys(files(folderOf(ana, other)))).toHaveLength(2);
+  });
+
+  it("a file in place of a tenant's folder holds nothing: reads and erases find no files", async () => {
+    const [vault, tenant] = [await open(ana), tenantOf("ana")];
+    const meta = await vault.put({ tenant, bytes: image(), recordIds: ["r1"] });
+    for (const at of [folderOf(ana, meta), path.dirname(folderOf(ana, meta))]) {
+      rmSync(at, { recursive: true });
+      writeFileSync(at, "");
+      await expect(vault.get(meta.artifactRef, tenant)).rejects.toMatchObject({
+        code: "MM_ARTIFACT_NOT_FOUND",
+      });
+      expect(await vault.list(tenant)).toEqual([]);
+      expect(await vault.eraseArtifact(meta.artifactRef, tenant)).toBe(false);
+    }
   });
 
   it("a root closed for 64 others is used again where numbers do not last, and refused where they do", async () => {
