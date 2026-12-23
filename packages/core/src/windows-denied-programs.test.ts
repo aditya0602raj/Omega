@@ -165,6 +165,9 @@ describe("a denied program under its Windows names", () => {
     ["npm *", "C:\\t\\npm.cmd i"],
     ["docker", "Docker.exe run x"],
     ["re:^git push", "C:\\Git\\bin\\GIT.exe push"],
+    ["git push", "GI\\T.EXE push"],
+    ["docker", "./docker.exe run x"],
+    ["npm run build", "C:\\n\\npm.cmd run build:prod"],
   ] as const;
 
   it.each(COVERED)("applies the deny or ask rule %s to %s on Windows", (rule, command) => {
@@ -184,6 +187,11 @@ describe("a denied program under its Windows names", () => {
     ["rm", "winpty cat rm"],
     ["C:\\Python27\\python.exe", "python a.py"],
     ["re:\\.exe\\b", "git status"],
+    ["re:^GIT push", "git push"],
+    ["docker", "./docker-build.sh"],
+    ["git", "C:/t/github-sync.sh"],
+    ["rm", "C:\\t\\rmdir-old.cmd x"],
+    ["rm", 'start "t" ./rmdir-old.sh'],
   ])("does not apply the rule %s to %s", (rule, command) => {
     on("win32");
     expect(decision(command, { deny: [rule], requireApprovalFor: [rule] })).toBe("allowed");

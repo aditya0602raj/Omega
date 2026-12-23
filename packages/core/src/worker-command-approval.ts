@@ -788,19 +788,19 @@ export function parseOmegaWorkerCommandApproval(value: unknown): OmegaWorkerComm
 }
 
 /** Match a command against a rule list. Supports exact, `*` glob, and `re:<regex>` rules. */
-function firstMatchingRule(rules: readonly string[] | undefined, command: string): string | undefined {
+function firstMatchingRule(rules: readonly string[] | undefined, command: string, wholeProgram = false): string | undefined {
   if (!rules) return undefined;
   for (const rule of rules) {
-    if (matchesCommandRule(rule, command) || (process.platform === "win32" && matchesPlainRule(rule, command))) return rule;
+    if (matchesCommandRule(rule, command, wholeProgram && !/\s/u.test(rule.trim())) || (process.platform === "win32" && matchesPlainRule(rule, command))) return rule;
   }
   return undefined;
 }
 
 /** The first rule matching the whole line or any of its simple commands. */
-function firstRuleMatchingAny(rules: readonly string[] | undefined, candidates: readonly string[]): string | undefined {
+function firstRuleMatchingAny(rules: readonly string[] | undefined, candidates: readonly string[], wholeProgram = false): string | undefined {
   if (!rules) return undefined;
   for (const candidate of candidates) {
-    const rule = firstMatchingRule(rules, candidate);
+    const rule = firstMatchingRule(rules, candidate, wholeProgram);
     if (rule !== undefined) return rule;
   }
   return undefined;
@@ -967,11 +967,13 @@ function gradeLineRules(command: string, policy: OmegaWorkerCommandApprovalPolic
       // Each pass below is linear in the text it reads; the candidates can hold far more text than the line.
       spendShellReading(candidates.reduce((sum, candidate) => sum + candidate.length, 0));
       // A rule for `git push` also names `git.exe push` on Windows. Allow rules below read the line only as written.
-      const named = process.platform === "win32" ? withPlainNames(command, candidates) : candidates;
+      const { named, moved } = process.platform === "win32" ? withPlainNames(command, candidates) : { named: candidates, moved: [] };
+      const firstRule = (rules: readonly string[] | undefined): string | undefined =>
+        firstRuleMatchingAny(rules, named) ?? firstRuleMatchingAny(rules, moved, true);
       return {
         risk: classifyCandidates(candidates),
-        denyRule: firstRuleMatchingAny(deny, named),
-        approvalRule: firstRuleMatchingAny(ownField(policy, "requireApprovalFor"), named),
+        denyRule: firstRule(deny),
+        approvalRule: firstRule(ownField(policy, "requireApprovalFor")),
         allowRule: allowRuleCoveringLine(ownField(policy, "allow"), command, segments.leaves),
         tooLarge: false,
         denies
@@ -1158,18 +1160,21 @@ function withPlainPrograms(command: string): string {
 
 /**
  * The texts a deny or ask rule is matched against on Windows: the line's commands as written, and each with its program
- * named plainly, so `GIT.EXE push` and `"C:\Program Files\Git\bin\git.exe" push` read as `git push`.
+ * named plainly, so `GIT.EXE push` and `"C:\Program Files\Git\bin\git.exe" push` read as `git push`. In `moved` the
+ * program lost its folder, and a rule has to name all of it: `docker` is not `./docker-build.sh`.
  */
-function withPlainNames(command: string, candidates: readonly string[]): string[] {
-  const texts = new Set([...candidates, ...candidates.map(withoutProgramEndings)]);
+function withPlainNames(command: string, candidates: readonly string[]): { named: string[]; moved: string[] } {
+  const named = new Set([...candidates, ...candidates.map(withoutProgramEndings)]);
+  const moved = new Set<string>();
   for (const line of new Set([command, withPlainPrograms(command)])) {
     spendShellReading(line.length);
     for (const { words } of omegaShellCommandWords(line)) {
-      if (words[0] !== undefined) texts.add([shellProgramName(words[0]), ...words.slice(1)].join(" "));
+      if (words[0] === undefined) continue;
+      (/[\\/]/u.test(words[0]) ? moved : named).add([shellProgramName(words[0]), ...words.slice(1)].join(" "));
     }
   }
-  spendShellReading([...texts].reduce((sum, text) => sum + text.length, 0));
-  return [...texts];
+  spendShellReading([...named, ...moved].reduce((sum, text) => sum + text.length, 0));
+  return { named: [...named], moved: [...moved] };
 }
 
 /**
