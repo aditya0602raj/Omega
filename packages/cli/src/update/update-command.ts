@@ -748,8 +748,11 @@ async function runRollbackCommand(input: {
       const owned = { ...method, prefix };
       const pmSeams = seams.packageManager ?? {};
       const before = readUpdateCheckState(env);
-      // Written first: a background update that starts in this moment must not bring the version back.
-      if (yes && method.version !== undefined) persistUpdateCheckState({ ...(before ?? {}), skippedVersion: method.version }, env);
+      // A second rollback leaves an older version than the one skipped already: the newer one is what must stay away.
+      const skipped = before?.skippedVersion;
+      const left = skipped !== undefined && method.version !== undefined && isNewerVersion(method.version, skipped) ? skipped : method.version;
+      // Written first, so a background update in this moment, or a stop half way, does not bring the version back.
+      if (yes && left !== undefined) persistUpdateCheckState({ ...(before ?? {}), skippedVersion: left }, env);
       const outcome = await rollbackRegistryInstall({
         env, packageName: method.packageName, runningVersion: method.version, prefix, yes, seams: pmSeams,
         place: (copyDir) => placeBesideOthers(owned, pmSeams, copyDir),
@@ -759,9 +762,9 @@ async function runRollbackCommand(input: {
       if (outcome.kind !== "nothing-recorded" || plan.kind !== "npm-command") {
         const [text, code] = renderRegistryRollback(outcome, method.packageName);
         writeOut(io, text);
-        if (outcome.kind === "rolled-back" && method.version !== undefined) {
+        if (outcome.kind === "rolled-back" && left !== undefined) {
           // skippedVersion: the background npm update must not reinstall the version the user just left.
-          persistUpdateCheckState({ lastCheck: Date.now(), latestVersion: method.version, updateAvailable: true, skippedVersion: method.version, installedBy: "npm" }, env);
+          persistUpdateCheckState({ lastCheck: Date.now(), latestVersion: left, updateAvailable: true, skippedVersion: left, installedBy: "npm" }, env);
         }
         return code;
       }

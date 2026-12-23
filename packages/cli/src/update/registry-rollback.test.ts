@@ -187,6 +187,30 @@ describe("registry install: omega update rollback", () => {
     expect(during).toMatchObject({ skippedVersion: "2.0.0" });
   });
 
+  it("a second rollback keeps the newer version away: while it runs, when it is stopped, and after it", async () => {
+    const f = await updated();
+    const state = path.join(f.home, "update-check.json");
+    const skipped = (): unknown => (JSON.parse(readFileSync(state, "utf8")) as { skippedVersion?: unknown }).skippedVersion;
+    // 3.0.0 was rolled back to 2.0.0 before; now 2.0.0 is rolled back too.
+    writeFileSync(state, JSON.stringify({ lastCheck: 1, latestVersion: "3.0.0", updateAvailable: true, skippedVersion: "3.0.0", installedBy: "npm" }));
+    let during: unknown;
+    const publishedSize = async (): Promise<undefined> => { during = skipped(); return undefined; }; // a stop here leaves the file as it is
+    expect((await run(["rollback", "--yes"], f, "2.0.0", { FAKE_OMEGA_VERSION: "0.9.0" }, { publishedSize })).code).toBe(1);
+    expect(during).toBe("3.0.0");
+    expect(skipped()).toBe("3.0.0");
+    expect((await run(["rollback", "--yes"], f, "2.0.0")).code).toBe(0);
+    expect(JSON.parse(readFileSync(state, "utf8"))).toMatchObject({ skippedVersion: "3.0.0", latestVersion: "3.0.0" });
+  });
+
+  it("an older skipped version does not stop a rollback from skipping the version it leaves, at once", async () => {
+    const f = await updated();
+    writeFileSync(path.join(f.home, "update-check.json"), JSON.stringify({ lastCheck: 1, skippedVersion: "1.5.0", installedBy: "npm" }));
+    let during: unknown;
+    const publishedSize = async (): Promise<undefined> => { during = JSON.parse(readFileSync(path.join(f.home, "update-check.json"), "utf8")); return undefined; };
+    expect((await run(["rollback", "--yes"], f, "2.0.0", {}, { publishedSize })).code).toBe(0);
+    expect(during).toMatchObject({ skippedVersion: "2.0.0" });
+  });
+
   it("a rollback that did not happen does not skip the version", async () => {
     const f = await updated();
     await run(["rollback", "--yes"], f, "2.0.0", { FAKE_NPM_FAIL: "1" });
