@@ -11,6 +11,7 @@ import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { withFileLock } from "@omega/core";
 import {
   LIFECYCLE_HOOK_EVENTS,
   MAX_HOOK_TIMEOUT_MS,
@@ -68,6 +69,12 @@ function writeHooksFile(file: string, content: string): void {
   const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
   writeFileSync(temporary, content, { encoding: "utf8", flag: "wx" });
   renameSync(temporary, file);
+}
+
+/** One at a time, so a hook that another command adds at the same moment stays. */
+function changingHooks<T>(file: string, change: () => Promise<T>): Promise<T> {
+  mkdirSync(path.dirname(file), { recursive: true });
+  return withFileLock(`${file}.lock`, change);
 }
 
 function valueAfter(args: readonly string[], flag: string): string | undefined {
@@ -214,7 +221,6 @@ async function addCommand(
   }
   const configPath = path.join(io.workspace, ".omega", "hooks.json");
   try {
-    const config = await readConfig(configPath);
     const hook = {
       ...(valueAfter(args, "--name") !== undefined ? { name: valueAfter(args, "--name") } : {}),
       ...(valueAfter(args, "--matcher") !== undefined
@@ -223,9 +229,12 @@ async function addCommand(
       command,
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     };
-    addHook(config, event, hook);
-    assertHooksLoad(config);
-    writeHooksFile(configPath, `${JSON.stringify(config, null, 2)}\n`);
+    await changingHooks(configPath, async () => {
+      const config = await readConfig(configPath);
+      addHook(config, event, hook);
+      assertHooksLoad(config);
+      writeHooksFile(configPath, `${JSON.stringify(config, null, 2)}\n`);
+    });
     const result = { ok: true, event, configPath, hook };
     if (hasFlag(args, "--json")) io.stdout.write(`${JSON.stringify(result)}\n`);
     else
@@ -569,10 +578,12 @@ async function importHooks(
   }
 
   // The file may have changed while the question was open: another hook added there must stay.
-  let config: Record<string, unknown>;
   try {
-    ({ config, added, kept } = await mergeHooks(targetPath, cwd, preview.config.hooks));
-    if (added > 0) writeHooksFile(targetPath, `${JSON.stringify(config, null, 2)}\n`);
+    await changingHooks(targetPath, async () => {
+      const merged = await mergeHooks(targetPath, cwd, preview.config.hooks);
+      ({ added, kept } = merged);
+      if (added > 0) writeHooksFile(targetPath, `${JSON.stringify(merged.config, null, 2)}\n`);
+    });
   } catch (error) {
     return cannotAdd(error);
   }

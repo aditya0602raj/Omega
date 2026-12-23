@@ -8,7 +8,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -44,6 +44,28 @@ afterEach(async () => {
 });
 
 describe("omega hooks CLI", () => {
+  it("keeps every hook of commands that run at the same moment, and leaves no lock", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "omega-hooks-cli-"));
+    dirs.push(workspace);
+    const names = Array.from({ length: 12 }, (_, index) => `guard-${index}`);
+    const codes = await Promise.all(
+      names.map((name) =>
+        hooksCommand(["add", "PreToolUse", "--name", name, "--command", "true"], {
+          ...capture().io,
+          workspace,
+        }),
+      ),
+    );
+    expect(codes).toEqual(names.map(() => 0));
+    const { hooks } = JSON.parse(
+      await readFile(path.join(workspace, ".omega", "hooks.json"), "utf8"),
+    );
+    expect(hooks.PreToolUse.map((hook: { name: string }) => hook.name).sort()).toEqual(
+      [...names].sort(),
+    );
+    expect(await readdir(path.join(workspace, ".omega"))).toEqual(["hooks.json"]);
+  });
+
   it("adds a named hook and tests its block decision with latency", async () => {
     const workspace = await mkdtemp(path.join(tmpdir(), "omega-hooks-cli-"));
     dirs.push(workspace);
