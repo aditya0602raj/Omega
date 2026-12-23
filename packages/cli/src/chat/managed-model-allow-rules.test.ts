@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalizeModelAlias } from "../connect/model-aliases.js";
+import { canonicalizeModelAlias, modelAliasNames } from "../connect/model-aliases.js";
 import { checkManagedModelPolicy } from "./managed-settings.js";
 
 const RULES =
@@ -92,5 +92,26 @@ describe("which models a rule of the admin's model policy is about", () => {
     expect(permits(full, ["sonnet"])).toBe(false);
     expect(permits("sonnet", [full])).toBe(false);
     expect(permits(full, [full])).toBe(true);
+  });
+
+  it("denies a Claude Code model by its full name when a short name was picked", () => {
+    const names = modelAliasNames("anthropic");
+    expect(names).toContain("sonnet");
+    for (const short of names) {
+      const full = canonicalizeModelAlias("anthropic", short);
+      for (const picked of [short, `claude-code/${short}`, full]) {
+        for (const rule of [
+          `claude-code/${full}`,
+          `claude-code:${full}`,
+          `claude-code:${full.slice(0, -1)}*`,
+        ]) {
+          expect(allowed("denylist", rule, picked, "claude-code"), `${rule}, ${picked}`).toBe(
+            false,
+          );
+        }
+        expect(allowed("denylist", "claude-code:claude-other", picked, "claude-code")).toBe(true);
+        expect(allowed("denylist", `claude-code/${full}`, full, "anthropic")).toBe(true);
+      }
+    }
   });
 });

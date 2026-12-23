@@ -1204,7 +1204,11 @@ export function checkManagedModelPolicy(
     const asClaudeCode = checkModelRules(models, modelId, providerId);
     if (!asClaudeCode.allowed) return asClaudeCode;
     const asAnthropic = checkModelRules(meant === modelId ? models : denies, modelId, "anthropic");
-    return asAnthropic.allowed ? checkModelRules(denies, meant, "anthropic") : asAnthropic;
+    if (!asAnthropic.allowed) return asAnthropic;
+    // The rule can also name the model meant under Claude Code: `claude-code/claude-sonnet-5-5` for `sonnet`.
+    const id = canonicalizeModelAlias("anthropic", withoutProviderName(modelId, providerId));
+    const denied = checkModelRules(denies, id, providerId);
+    return denied.allowed ? checkModelRules(denies, meant, "anthropic") : denied;
   }
   return checkModelRules(models, modelId, providerId);
 }
