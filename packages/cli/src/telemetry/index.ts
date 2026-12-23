@@ -40,6 +40,7 @@ export {
   COMMON_TELEMETRY_PROPERTIES,
   EVENT_PROPERTY_ALLOWLIST,
   KNOWN_CLI_SUBCOMMANDS,
+  LOGIN_FAILURE_REASONS,
   bucketDurationMs,
   classifyEndpointKind,
   classifyTelemetryErrorClass,
@@ -47,6 +48,7 @@ export {
   sanitizeCliSubcommand,
   sanitizeTelemetryProperties,
   telemetryHttpStatus,
+  type LoginFailureReason,
   type TelemetryEventName,
   type TelemetryPrimitive,
 } from "./schema.js";

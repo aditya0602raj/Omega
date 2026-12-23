@@ -85,7 +85,7 @@ export const EVENT_PROPERTY_ALLOWLIST: Readonly<Record<TelemetryEventName, reado
       "duration_bucket",
       "time_to_first_turn_ms",
     ],
-    tui_login_completed: ["provider", "auth_method", "success", "surface"],
+    tui_login_completed: ["provider", "auth_method", "success", "surface", "reason"],
     tui_turn_completed: [
       "provider",
       "model",
@@ -445,6 +445,18 @@ const ERROR_CLASSES = ["auth", "rate_limit", "timeout", "cancelled", "5xx", "net
 const PERMISSION_MODES = ["default", "auto-edit", "plan", "full-access"];
 const NOTHING_SENDS_IT: readonly string[] = [];
 
+export const LOGIN_FAILURE_REASONS = [
+  "cancelled",
+  "port_in_use",
+  "browser_not_opened",
+  "code_expired",
+  "refused_by_vendor",
+  "network",
+  "store_not_writable",
+] as const;
+
+export type LoginFailureReason = (typeof LOGIN_FAILURE_REASONS)[number];
+
 /**
  * What each property may hold (value-kinds.ts). A property without a kind here is never sent, and a value of another
  * kind is dropped. Declare text as a fixed list or a fixed shape that no person's words fit.
@@ -528,6 +540,7 @@ export const TELEMETRY_PROPERTY_KINDS: ReadonlyMap<string, TelemetryValueKind> =
   ["skipped", YES_NO],
   ["time_to_first_turn_ms", NUMBER],
   ["auth_method", oneOf(["oauth-device", "oauth-browser", "api-key"])],
+  ["reason", oneOf(LOGIN_FAILURE_REASONS)],
   // Turns.
   ["ttft_ms", NUMBER],
   ["ttft_bucket", oneOf(DURATION_BUCKETS)],
