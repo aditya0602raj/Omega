@@ -8,7 +8,6 @@ import { CHAT_INITIATOR_FLAGS, chatInitiatorLaunchRefusal } from "../chat/run-in
 import { CHAT_TUI_HARNESS_VALUE_FLAGS, chatHarnessFlagsAllowed, chatLaunchFlagRedirect, chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
 import { hasEmptyChatPromptArgument, splitAtPromptText } from "./launch-args.js";
 import { loadWithProductionReact } from "../chat/tui/react-production-load.js";
-import { workspaceRootLaunchError } from "../chat/workspace-root.js";
 
 export function shouldRouteToChatTui(
   args: readonly string[],
@@ -203,7 +202,7 @@ export async function maybeRunChatTui(
     return undefined;
   }
   // Validate BEFORE mounting Ink: the failure must read as a plain CLI error, not a flashing UI.
-  const refusal = chatLaunchError(args, io.env ?? process.env, io.workspace);
+  const refusal = chatLaunchError(args, io.env ?? process.env);
   if (refusal !== undefined) {
     // The exit-2 usage error goes to stderr and leaves stdout empty; the exit-1 refusals print to stdout.
     if (refusal.exitCode === 2 && refusal.stdout !== true) process.stderr.write(refusal.message);
@@ -227,8 +226,7 @@ export function chatLaunchRefusal(args: readonly string[], env?: NodeJS.ProcessE
 
 export function chatLaunchError(
   launchArgs: readonly string[],
-  env?: NodeJS.ProcessEnv,
-  workspace?: string,
+  env?: NodeJS.ProcessEnv
 ): { message: string; exitCode: 1 | 2; refusal?: ChatRefusal; stdout?: true } | undefined {
   const args = splitAtPromptText(launchArgs).flags;
   const json = hasFlag(args, "--json");
@@ -262,17 +260,6 @@ export function chatLaunchError(
     return json
       ? { message: `${JSON.stringify({ ok: false, error: unread.trim() })}\n`, exitCode: 2, stdout: true }
       : { message: unread, exitCode: 2 };
-  }
-  const workspaceError = workspaceRootLaunchError(args, workspace);
-  if (workspaceError !== undefined) {
-    if (json) {
-      return {
-        message: `${JSON.stringify({ ok: false, error: workspaceError.trim() })}\n`,
-        exitCode: 2,
-        stdout: true
-      };
-    }
-    return { message: workspaceError, exitCode: 2 };
   }
   if (hasEmptyChatPromptArgument(launchArgs)) {
     const msg = "omega chat did not start: prompt must not be empty.";

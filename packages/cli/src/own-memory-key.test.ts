@@ -516,6 +516,54 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     );
   },
 );
+describe("a workspace that cannot be opened", () => {
+  it("has no project memory when it is a file, and a chat goes on", async () => {
+    const notes = path.join(top, "notes.txt");
+    writeFileSync(notes, "text");
+    for (const workspace of [notes, path.join(notes, "below")]) {
+      const none = path.join(workspace, ".omega", "chat-memory.json");
+      expect(memoryFileHold(none)).toBeUndefined();
+      await upgradeChatMemoryFile(none, process.env, () => undefined);
+      await expect(createChatMemoryStore(none).put(note("one"))).rejects.toThrow();
+    }
+    expect(ownKeys()).toEqual([]);
+    expect(readFileSync(notes, "utf8")).toBe("text");
+  });
+
+  describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "for its rights",
+    () => {
+      afterEach(() => {
+        chmodSync(folder, 0o755);
+        chmodSync(path.dirname(file), 0o755);
+      });
+
+      it("has none, and one that shows up when the folder opens still waits for trust", async () => {
+        await memoryFromElsewhere();
+        const before = state();
+        process.chdir(top);
+        chmodSync(folder, 0o000);
+        expect(memoryFileHold(file)).toBeUndefined();
+        const chat = createChatMemoryStore(file);
+        await expect(chat.list()).rejects.toThrow();
+        await expect(chat.put(note("one"))).rejects.toThrow();
+        chmodSync(folder, 0o755);
+        expect(memoryFileHold(file)).toBe("came-with-project");
+        await expect(chat.list()).rejects.toThrow(MemoryFileHeldError);
+        await expect(chat.put(note("two"))).rejects.toThrow(MemoryFileHeldError);
+        expect(state()).toEqual(before);
+        expect(ownKeys()).toEqual([]);
+      });
+
+      it("is not the case when only .omega/ in it is closed: that stays an error", async () => {
+        await memoryFromElsewhere();
+        chmodSync(path.dirname(file), 0o000);
+        expect(() => memoryFileHold(file)).toThrow(/EACCES/u);
+      });
+    },
+  );
+});
+
 describe.skipIf(process.platform === "win32")("a key from before this release", () => {
   const updated = async (): Promise<void> => {
     await wait(30);

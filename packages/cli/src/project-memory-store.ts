@@ -19,7 +19,7 @@ import {
   memoryFileRefusal,
   type MemoryFileHeldUntil,
 } from "./memory-file-problem.js";
-import { memoryKeyFile, noteOwnMemoryKey } from "./own-memory-keys.js";
+import { memoryKeyFile, noteOwnMemoryKey, projectCannotBeOpened } from "./own-memory-keys.js";
 import {
   dreamScheduleHeld,
   dreamScheduleNotice,
@@ -93,7 +93,7 @@ export class ProjectMemoryFile extends FileMemoryStore {
     readonly filePath: string;
     readonly env: NodeJS.ProcessEnv;
     readonly named: boolean;
-    until?: MemoryFileHeldUntil | "open" | "no-key-yet";
+    until?: MemoryFileHeldUntil | "open" | "no-key-yet" | "no-project";
     hadNoKey?: true;
     makingKey?: true;
   };
@@ -121,7 +121,7 @@ export class ProjectMemoryFile extends FileMemoryStore {
     if (held.until === undefined || ASKED_AGAIN.has(held.until))
       held.until = heldUntil(held.filePath, held.env);
     if (held.named && held.until === "trusted-came-with-project") held.until = "open";
-    if (held.until === "open") return undefined;
+    if (held.until === "open" || held.until === "no-project") return undefined;
     if (held.until !== "no-key-yet") return new MemoryFileHeldError(held.until);
     held.hadNoKey = true;
     return undefined;
@@ -151,16 +151,15 @@ export class ProjectMemoryFile extends FileMemoryStore {
   }
 }
 /** Not among them: a tracked clear-text file, which keeps its answer for the rest of the chat, so git is asked once. */
-const ASKED_AGAIN: ReadonlySet<string> = new Set<MemoryFileHeldUntil | "no-key-yet">([
-  "trusted",
-  "trusted-came-with-project",
-  "chat-restart",
-  "no-key-yet",
-]);
+const ASKED_AGAIN: ReadonlySet<string> = new Set<MemoryFileHeldUntil | "no-key-yet" | "no-project">(
+  ["trusted", "trusted-came-with-project", "chat-restart", "no-key-yet", "no-project"],
+);
 function heldUntil(
   filePath: string,
   env: NodeJS.ProcessEnv,
-): MemoryFileHeldUntil | "open" | "no-key-yet" {
+): MemoryFileHeldUntil | "open" | "no-key-yet" | "no-project" {
+  // Reading and writing fail there by themselves. Asked again each time: a folder that opens later may have brought a memory.
+  if (projectCannotBeOpened(filePath)) return "no-project";
   if (!needsPlaintextMemoryMigration(filePath, env)) {
     if (foreignMemoryHold(filePath, env) !== undefined) return "trusted-came-with-project";
     return memoryHasNoKeyYet(filePath, env) ? "no-key-yet" : "open";
