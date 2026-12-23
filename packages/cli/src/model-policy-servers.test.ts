@@ -226,19 +226,30 @@ describe("a server whose project names a model the managed policy refuses", () =
   );
 });
 
-it("a server started without the check runs every model: @omega/agent-server has no policy of its own", async () => {
-  policy(DENY);
-  const server = await startAgentServer({
-    projectPath: project(),
-    port: 0,
-    token: TOKEN,
-    storePath: path.join(root, "runs.sqlite"),
-  });
-  closing.push(() => server.close());
-  const run = await api({ url: server.url, token: TOKEN }, "", RUN);
-  expect(run.json.status, run.text).toBe("succeeded");
-  expect(requested).toEqual(["gpt-blocked"]);
-}, 120_000);
+it.each([
+  ["has no check: @omega/agent-server has no policy of its own", undefined],
+  [
+    "has one whose policy is not in force",
+    Object.assign(() => "refused", { inForce: () => false }),
+  ],
+])(
+  "a server runs every model when it %s",
+  async (_name, modelRefusal) => {
+    policy(DENY);
+    const server = await startAgentServer({
+      projectPath: project(),
+      port: 0,
+      token: TOKEN,
+      storePath: path.join(root, "runs.sqlite"),
+      ...(modelRefusal === undefined ? {} : { modelRefusal }),
+    });
+    closing.push(() => server.close());
+    const run = await api({ url: server.url, token: TOKEN }, "", RUN);
+    expect(run.json.status, run.text).toBe("succeeded");
+    expect(requested).toEqual(["gpt-blocked"]);
+  },
+  120_000,
+);
 
 describe("the check a server is given", () => {
   const refuses = (
@@ -323,8 +334,12 @@ describe("the names a rule can use", () => {
         ]);
         expect(refuses(`${other}:*`, "some-model", other), other).toEqual([true, true]);
         expect(refuses("some-*", "some-model", other), other).toEqual([true, true]);
+        expect(refuses(`${name}:*`, `${name}:some-model`, other), other).toEqual([true, true]);
       }
       expect(refuses(`${name}:*`, "some-model", "openai")).toEqual([false, false]);
+      // A rule that matches the id as it is written holds whatever the provider, as before.
+      for (const id of ["moonshot:moonshotai/kimi-k2", "moonshotai-cn:moonshotai/kimi-k2"])
+        expect(refuses("moonshotai/kimi-k2", id), id).toEqual([true, true]);
     },
   );
 

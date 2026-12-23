@@ -1162,11 +1162,19 @@ export function checkManagedModelPolicy(
   }
   return checkModelRules(models, modelId, providerId);
 }
-function ruleNamesModel(rule: string, modelId: string, providerId: string | undefined): boolean {
+/** Whether `rule` names another endpoint of the vendor: `moonshot:*` for `moonshotai-cn`, which is another host. */
+function namesOtherEndpoint(rule: string, providerId: string): boolean {
+  const [named, asked] = [/^\s*([^*/:]+)[/:]/u.exec(rule)?.[1] ?? "", providerId].map((name) => name.trim().toLowerCase().replace(/^moonshotai$/u, "moonshot"));
+  return named !== asked && (OTHER_PROVIDER_NAMES.has(named!) || OTHER_PROVIDER_NAMES.has(asked!)) && sameProvider(named!, asked!);
+}
+/** `permits` for an allowlist rule: by its provider's name it permits only the endpoint it names, a denylist rule blocks them all. */
+function ruleNamesModel(rule: string, modelId: string, providerId: string | undefined, permits: boolean): boolean {
   if (providerId === undefined || providerId.length === 0) return modelRuleForms(modelId).some((candidate) => matchesPolicyPattern(rule, candidate));
   const bareId = withoutProviderName(modelId, providerId);
-  const candidates = [...modelRuleForms(modelId), ...modelRuleForms(bareId), ...modelRuleForms(`${providerId}/${bareId}`)];
-  return candidates.some((candidate) => matchesPolicyPattern(ruleForProvider(rule, providerId), candidate));
+  const ids = [...modelRuleForms(modelId), ...modelRuleForms(bareId)];
+  if (ids.some((id) => matchesPolicyPattern(rule, id))) return true;
+  if (permits && namesOtherEndpoint(rule, providerId)) return false;
+  return [...ids, ...modelRuleForms(`${providerId}/${bareId}`)].some((candidate) => matchesPolicyPattern(ruleForProvider(rule, providerId), candidate));
 }
 /**
  * The names a rule can give a model: as it was asked for and, on Vertex, without the region at the end of its id
@@ -1180,25 +1188,20 @@ function modelNames(modelId: string, providerId: string | undefined): readonly (
   if (googles.includes("/") || /^claude/iu.test(googles)) return [[modelId, providerId], [id, providerId]];
   return [[modelId, providerId], [googles, providerId], [googles, "google"]];
 }
-/** An allowlist rule permits the endpoint it names, not the vendor's others: `moonshot:*` is not `moonshotai-cn`, which is another host. */
-function permitsEndpoint(rule: string, providerId: string | undefined): boolean {
-  const [named, asked] = [/^\s*([^*/:]+)[/:]/u.exec(rule)?.[1] ?? "", providerId ?? ""].map((name) => name.trim().toLowerCase().replace(/^moonshotai$/u, "moonshot"));
-  return named === asked || !(OTHER_PROVIDER_NAMES.has(named!) || OTHER_PROVIDER_NAMES.has(asked!)) || !sameProvider(named!, asked!);
-}
 function checkModelRules(
   models: NonNullable<ManagedSettings["models"]>,
   modelId: string,
   providerId: string | undefined,
 ): ManagedCheckResult {
   const names = modelNames(modelId, providerId);
-  const matches = (rule: string): boolean => names.some(([id, provider]) => ruleNamesModel(rule, id, provider));
-  if (models.denylist?.some(matches) === true) {
+  const matches = (rule: string, permits: boolean): boolean => names.some(([id, provider]) => ruleNamesModel(rule, id, provider, permits));
+  if (models.denylist?.some((rule) => matches(rule, false)) === true) {
     return {
       allowed: false,
       reason: `Model "${modelId}" is blocked by managed policy (models.denylist).`,
     };
   }
-  if (models.allowlist !== undefined && !models.allowlist.some((rule) => matches(rule) && permitsEndpoint(rule, providerId))) {
+  if (models.allowlist !== undefined && !models.allowlist.some((rule) => matches(rule, true))) {
     return {
       allowed: false,
       reason: `Model "${modelId}" is not permitted by managed policy (allowed models: ${models.allowlist.join(", ")}).`,
