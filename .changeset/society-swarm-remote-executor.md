@@ -9,4 +9,6 @@ Added: a society's members can be sent to a swarm hub instead of running in the 
 
 `createSocietyTreeControl({ remote })` sends pause, resume, stop, hold and release to the hub too, and gives the control a `remote` with `steer` and `retry` for members on workers. `createWorkQueue` returns a `ShardWorkQueue`: a `WorkQueue` that can also heartbeat and cancel items, put one back in the queue, and `compact` its settled items into one checkpoint event.
 
+`durableDispatch.replan` holds a resumed society to its plan: with `false` the plan is recorded in the queue file and a resume that changed it is refused, with `true` the new plan takes its place. Without it a resume works as before.
+
 Upgrade: nothing to change for most callers. A TypeScript class that implements `WorkQueueEventStore` must accept and return `WorkQueueLogEvent`, which is `WorkQueueEvent` or a checkpoint; checkpoints are written only by code that calls `checkpoint` or `compact`. Code that switches over `WorkQueueErrorCode` should handle `"not_live"`.

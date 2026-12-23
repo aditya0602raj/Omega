@@ -1601,7 +1601,11 @@ export interface SocietyDurableDispatchRuntimeOptions {
    * default id is random, so it can never name an earlier run).
    */
   readonly resume?: boolean;
-  /** Allow a resumed swarm to replace its cached decomposition when the plan hash changed. Default false. */
+  /**
+   * Hold a resume to the plan of the run it continues. `false`: the plan is recorded in the queue file, and a resume
+   * whose plan differs from the recorded one throws before any member runs. `true`: the new plan is recorded in its
+   * place. Unset (the default): no plan is recorded or compared, and a changed plan runs as `resume` describes.
+   */
   readonly replan?: boolean;
   /** Worker id that holds the lease while a subtask executes. Defaults to `sr-worker:{societyId}`. */
   readonly workerId?: string;
@@ -1619,7 +1623,7 @@ export interface SocietyDurableDispatchRuntimeOptions {
 export interface SocietyDurableDispatchReceipt {
   /** The society whose work went through the queue. */
   readonly societyId: string;
-  /** SHA-256 of the cached decomposition and dependency waves. */
+  /** SHA-256 of the recorded plan: its subtasks and dependency waves. Present when `replan` is set. */
   readonly planHash?: string;
   /**
    * The queue's log file: `queueFilePath`, or the run's default file under `.omega/societies/<societyId>/`, which the
@@ -6079,11 +6083,11 @@ export async function runSociety(
     }
   }
 
-  // A plan is a first-class durable item. It is written only after the optional human review, so a resume
+  // With `replan` set, the plan is a durable item of its own. It is written only after the optional human review, so a resume
   // compares the exact plan that would be dispatched rather than a planner's transient response.
-  const durablePlanHash = societyPlanHash({ goal, subtasks, waves });
-  const durablePlanItemKey = `society:${societyId}:plan:${durablePlanHash}`;
-  if (durablePlane !== undefined) {
+  const durablePlanHash = durableOptions?.replan === undefined ? undefined : societyPlanHash({ goal, subtasks, waves });
+  if (durablePlane !== undefined && durablePlanHash !== undefined) {
+    const durablePlanItemKey = `society:${societyId}:plan:${durablePlanHash}`;
     const cachedPlans = durablePlane.queue.list({ kind: SOCIETY_PLAN_KIND, tenantId: societyId, state: "done" })
       .filter((item) => ownField(item.payload, "societyId") === societyId);
     const latestPlan = cachedPlans.at(-1);
@@ -7490,7 +7494,7 @@ export async function runSociety(
     const ledgerEvents = durablePlane?.scheduler.getLedger().length ?? 0;
     durableDispatchReceipt = {
       societyId,
-      planHash: durablePlanHash,
+      ...(durablePlanHash !== undefined ? { planHash: durablePlanHash } : {}),
       ...(durableQueueFilePath !== undefined ? { queueFilePath: durableQueueFilePath } : {}),
       submitted: durableSubmitted,
       deduped: durableDeduped,

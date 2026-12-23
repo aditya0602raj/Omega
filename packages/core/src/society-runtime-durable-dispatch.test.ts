@@ -124,7 +124,7 @@ describe("durable society dispatch: runSociety is the plane's production produce
     // REHYDRATE the durable queue file (a fresh process would boot from exactly this) and confirm the
     // real society-work items are there as completed — the direct refutation of "empty queue".
     const rehydrated = createWorkQueue({ filePath });
-    const done = rehydrated.list({ state: "done", kind: SOCIETY_WORK_KIND });
+    const done = rehydrated.list({ state: "done" });
     expect(done.length).toBe(2);
     for (const item of done) {
       expect(item.kind).toBe(SOCIETY_WORK_KIND);
@@ -142,78 +142,46 @@ describe("durable society dispatch: runSociety is the plane's production produce
     expect(receipt.ledgerEvents).toBeGreaterThan(receipt.completed);
   }, 15000);
 
-  it("caches the decomposition as a done society.plan item", async () => {
-    const filePath = tempQueueFile();
-    const result = await runDurable(filePath);
-    const queue = createWorkQueue({ filePath });
-    const plans = queue.list({ kind: "society.plan", tenantId: "durable-society", state: "done" });
-    expect(plans).toHaveLength(1);
-    expect(plans[0]!.result?.["planHash"]).toBe(result.durableDispatch?.planHash);
-    expect(plans[0]!.payload["subtasks"]).toBeDefined();
-  }, 15000);
-
-  it("refuses a changed plan on resume unless replan is explicit", async () => {
-    const filePath = tempQueueFile();
-    const first = await runSociety(
-      "Explore and then implement a solution",
-      THREE_CANDIDATES,
-      { societyId: "plan-lock" },
-      {
-        roles: [
-          { name: "researcher", description: "research planning", required: true },
-          { name: "implementer", description: "implement write code", required: true },
-        ],
-        emergenceProvider: createMockEmergenceProvider(),
-        decompositionProvider: TWO_WAVE_DECOMPOSITION,
-        workerProvider: RECORDED_WORKER,
-        termination: BASE_TERMINATION,
-        maxPeerRounds: 0,
-        durableDispatch: { enabled: true, queueFilePath: filePath },
-        completionCheck: () => ({ passed: false, reason: "keep the run resumable" }),
-      }
-    );
-    expect(first.status).not.toBe("completed");
+  describe("replan", () => {
     const changedPlan = createMockDecompositionProvider([
       { id: "subtask-1", objective: "Explore a different source", role: "explore", dependsOn: [], successCriterion: "information gathered" },
       { id: "subtask-2", objective: "Implement based on research", role: "implement", dependsOn: ["subtask-1"], successCriterion: "implementation complete" },
     ]);
-    await expect(runSociety(
-      "Explore and then implement a solution",
-      THREE_CANDIDATES,
-      { societyId: "plan-lock" },
-      {
+    const run = (queueFilePath: string, durable: { resume?: boolean; replan?: boolean }, decompositionProvider = TWO_WAVE_DECOMPOSITION) =>
+      runSociety("Explore and then implement a solution", THREE_CANDIDATES, { societyId: "plan-lock" }, {
         roles: [
           { name: "researcher", description: "research planning", required: true },
           { name: "implementer", description: "implement write code", required: true },
         ],
         emergenceProvider: createMockEmergenceProvider(),
-        decompositionProvider: changedPlan,
+        decompositionProvider,
         workerProvider: RECORDED_WORKER,
         termination: BASE_TERMINATION,
         maxPeerRounds: 0,
-        durableDispatch: { enabled: true, queueFilePath: filePath, resume: true },
-      }
-    )).rejects.toThrow(/society resume refused:.*plan hash.*replan/i);
+        durableDispatch: { enabled: true, queueFilePath, ...durable },
+        completionCheck: () => ({ passed: false, reason: "keep the run resumable" }),
+      });
+    const plans = (filePath: string) => createWorkQueue({ filePath }).list({ kind: "society.plan", state: "done" });
 
-    const replanned = await runSociety(
-      "Explore and then implement a solution",
-      THREE_CANDIDATES,
-      { societyId: "plan-lock" },
-      {
-        roles: [
-          { name: "researcher", description: "research planning", required: true },
-          { name: "implementer", description: "implement write code", required: true },
-        ],
-        emergenceProvider: createMockEmergenceProvider(),
-        decompositionProvider: changedPlan,
-        workerProvider: RECORDED_WORKER,
-        termination: BASE_TERMINATION,
-        maxPeerRounds: 0,
-        durableDispatch: { enabled: true, queueFilePath: filePath, resume: true, replan: true },
-      }
-    );
-    expect(replanned.durableDispatch?.planHash).toBeDefined();
-  }, 15000);
+    it("unset: records no plan, and a resume runs a changed plan as it always did", async () => {
+      const filePath = tempQueueFile();
+      expect((await run(filePath, {})).durableDispatch).not.toHaveProperty("planHash");
+      const resumed = await run(filePath, { resume: true }, changedPlan);
+      expect(resumed.durableDispatch?.rerunSubtasks?.length).toBeGreaterThan(0);
+      expect(plans(filePath)).toEqual([]);
+    }, 15000);
+
+    it("false: records the plan and refuses a resume that changed it; true: replaces it", async () => {
+      const filePath = tempQueueFile();
+      const first = await run(filePath, { replan: false });
+      expect(plans(filePath).map((item) => item.result?.["planHash"])).toEqual([first.durableDispatch?.planHash]);
+      await expect(run(filePath, { resume: true, replan: false }, changedPlan)).rejects.toThrow(/society resume refused:.*plan hash.*replan/i);
+      expect((await run(filePath, { resume: true, replan: false })).durableDispatch?.planHash).toBe(first.durableDispatch?.planHash);
+      const replanned = await run(filePath, { resume: true, replan: true }, changedPlan);
+      expect(replanned.durableDispatch?.planHash).not.toBe(first.durableDispatch?.planHash);
+      expect(plans(filePath)).toHaveLength(2);
+    }, 15000);
+  });
 });
 
 // --- 2. opt-out byte-identical ----------------------------------------------
