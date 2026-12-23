@@ -4,8 +4,8 @@
  * A form is on screen once React has drawn it, and the keys pressed after that are for it. What was typed before
  * that is for nobody yet, so the box takes nothing more after such a command until the App has seen what the command
  * did ({@link createFormInputHold}). Then it goes to the box, and no Enter that came with it sends it. Text with the
- * shape of a key goes to no box ({@link keysIn}). In a terminal that is not known to mark pastes the lines wait in
- * the box; there the box ends with the command ({@link cutAfterFormCommand}).
+ * shape of a key goes to no box ({@link keysIn}). In a terminal that is not known to mark pastes the command waits in
+ * the box for its own Enter ({@link cutAfterFormCommand}), and the text goes below it in the same way.
  */
 
 import { redactSecretsInText } from "@omega/core";
@@ -326,7 +326,7 @@ export function createEarlyText(onKept: () => void): EarlyText {
 }
 
 /**
- * The part of `text` the box may take when it is put behind `before`: up to and with the first line that
+ * The part of `text` the box may take at once when it is put behind `before`: up to and with the first line that
  * can open a form. `undefined` when no line with a line break after it can, and the box takes all of it.
  */
 export function cutAfterFormCommand(
