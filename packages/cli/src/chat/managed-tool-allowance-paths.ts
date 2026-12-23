@@ -1,6 +1,7 @@
 /**
- * Whether the words of a command call show every file and folder it uses, and whether all of them are ordinary workspace
- * paths. A `tools.allow` rule (managed-tool-allowance.ts) covers a call only when both are true.
+ * Whether every file and folder in the words of a command call is an ordinary workspace path. A `tools.allow` rule
+ * (managed-tool-allowance.ts) covers a call only when it is. That the words show every path the call uses is for the
+ * lists of known commands and options to say (managed-tool-allowance-programs.ts).
  *
  * It reads widely, because the worst outcome is a card: any part of a word that could be a path is read as one, from every
  * folder the call could be in. The protected paths are the ones chat's sandbox refuses (sandbox-policy.ts), which reads a
@@ -19,7 +20,7 @@ const MAX_PATHS_IN_CALL = 200;
 const OUTPUT_DEVICES: ReadonlySet<string> = new Set(["/dev/null", "/dev/stdout", "/dev/stderr"]);
 
 /**
- * Whether a call may use a path that is outside the workspace, protected, or not shown in its words.
+ * Whether a word of a call may name a path that is outside the workspace or protected.
  *
  * @param commands - The text of every command in the call, words joined by single spaces.
  * @param workspace - The workspace folder; with none, no path can be placed.
@@ -37,11 +38,8 @@ export function usesPathNoRuleCovers(
   } catch {
     return true;
   }
-  const lines = commands.map((command) => command.split(" "));
-  if (lines.some((words) => leavesFolderUnseen(words) || takesNamesFromElsewhere(words)))
-    return true;
   const paths = new Set<string>();
-  for (const word of new Set(lines.flat())) {
+  for (const word of new Set(commands.flatMap((command) => command.split(" ")))) {
     if (/(?:^|[^.])\.\.(?:[^.]|$)/u.test(word) || /(?:^|[=:])~/u.test(word)) return true;
     const parts = pathsInWord(word);
     if (parts === undefined) return true;
@@ -63,84 +61,6 @@ export function usesPathNoRuleCovers(
     }
   }
   return false;
-}
-
-/**
- * Whether a command changes the folder to one its words do not show. `cd` alone is the home folder, `cd -` and `popd` the
- * previous one, and two operands are a replacement in zsh, so only one plain folder name is followed.
- */
-function leavesFolderUnseen(words: readonly string[]): boolean {
-  return words.some((word, at) => {
-    if (!/^(?:cd|chdir|pushd|popd)$/u.test(word)) return false;
-    const operands = words.slice(at + 1);
-    return operands.length !== 1 || !/^[^-+]/u.test(operands[0]!);
-  });
-}
-
-/** Programs that start another one with arguments read from a pipe or found on the disk. */
-const ARGUMENT_SOURCES: ReadonlySet<string> = new Set([
-  "xargs",
-  "gxargs",
-  "parallel",
-  "fd",
-  "fdfind",
-  "entr",
-]);
-
-// The options of `curl` and `wget`, the programs a rule often names, that take file names from a file, a list or the server.
-// A short one counts alone or after others that take no value. Both programs accept a shortened long name.
-
-/** A config file, a name the server sends, and the login file in the home folder. */
-const CURL_SHORT = /^-[^-\sAbcCdDeEFhHmoPQrtTuUwxXyYz]*[KJn]/u;
-/** An entry that ends in `-` stands for every option that begins with it. */
-const CURL_LONG = ["config", "remote-header-name", "netrc-optional", "variable", "expand-"];
-/** An output format or a list of addresses read from a file, and a name `curl` itself builds from a list or a range. */
-const CURL_WORDS =
-  /\s(?:-[^-\sAbcCdDeEFhHKmoPQrtTuUxXyYz]*w|--w\S*|--url)\s*@|[{]|\[(?![\da-fA-F:.]*:[\da-fA-F:.]*\])/u;
-/** A list of addresses, a setting, and downloads that follow what the server links to. */
-const WGET_SHORT = /^-(?:n[A-Za-z]|[^-\snaABDeGhilOoPQrRtTUwX])*[iermp]/u;
-const WGET_LONG = [
-  "input-file",
-  "input-metalink",
-  "execute",
-  "config",
-  "recursive",
-  "mirror",
-  "page-requisites",
-  "content-disposition",
-  "trust-server-names",
-  "metalink-over-http",
-  "use-askpass",
-];
-
-/** Whether a command takes the names of files it reads or writes from somewhere its words do not show. */
-function takesNamesFromElsewhere(words: readonly string[]): boolean {
-  return words.some((word, at) => {
-    if (/^-(?:exec|ok)(?:dir)?$/u.test(word)) return true;
-    if (word.includes("://")) return false;
-    const program = path.posix
-      .basename(word)
-      .replace(/\.exe$/iu, "")
-      .toLowerCase();
-    if (ARGUMENT_SOURCES.has(program)) return true;
-    const options = words.slice(at + 1);
-    if (program === "curl")
-      return (
-        options.some((option) => CURL_SHORT.test(option) || isLongOption(option, CURL_LONG)) ||
-        CURL_WORDS.test(` ${options.join(" ")}`)
-      );
-    if (program === "wget" || program === "wget2")
-      return options.some((option) => WGET_SHORT.test(option) || isLongOption(option, WGET_LONG));
-    return false;
-  });
-}
-
-function isLongOption(option: string, names: readonly string[]): boolean {
-  const written = /^--([^=]+)/u.exec(option)?.[1];
-  if (written === undefined) return false;
-  return names.some(
-    (name) => name.startsWith(written) || (name.endsWith("-") && written.startsWith(name)),
-  );
 }
 
 /**

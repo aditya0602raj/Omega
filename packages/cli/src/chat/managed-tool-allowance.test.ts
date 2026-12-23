@@ -248,31 +248,26 @@ describe("managed tools.allow in the chat approval gate", () => {
 });
 
 describe("a tools.ask or tools.deny rule for a command another program starts", () => {
-  const URL_ARGUMENT = "http://127.0.0.1:9/a";
-
   it.each([
-    ["as an argument", `./run wget ${URL_ARGUMENT}`, "terminal_exec:wget *"],
-    ["with its folder", `./run ./tools/wget ${URL_ARGUMENT}`, "terminal_exec:wget *"],
-    ["as the value of an option", `./run --with=wget ${URL_ARGUMENT}`, "terminal_exec:wget *"],
-    [
-      "joined to a short option",
-      `npm install lodash && ./run -xwget ${URL_ARGUMENT}`,
-      "terminal_exec:wget *",
-    ],
-    ["in a quoted list", `./run '{wget,${URL_ARGUMENT}}'`, "terminal_exec:wget http*"],
-    ["with a program suffix", `./run wget.exe ${URL_ARGUMENT}`, "terminal_exec:wget"],
-    ["with options between its words", "npm install --no-save lodash", "npm install lodash*"],
-    ["by a rule with no star", `./run wget ${URL_ARGUMENT}`, "terminal_exec:wget"],
-  ])("asks when it is written %s", async (_name, line, rule) => {
-    const alone = await ask({ allow: ["terminal_exec"] }, command(line));
+    ["as an argument", "./run docker push a", "terminal_exec:docker *"],
+    ["with its folder", "./run ./tools/docker push a", "terminal_exec:docker *"],
+    ["as the value of an option", "./run --with=docker push a", "terminal_exec:docker *"],
+    ["joined to a short option", "./run -xdocker push a", "terminal_exec:docker *"],
+    ["in a quoted list", "./run '{docker,push}'", "terminal_exec:docker push*"],
+    ["with a program suffix", "./run docker.exe push a", "terminal_exec:docker"],
+    ["with options between its words", "npm install --no-save react", "npm install react*"],
+    ["by a rule with no star", "./run docker push a", "terminal_exec:docker"],
+    ["by a rule for a whole line", "npm run a&&npm publish", "terminal_exec:* && npm publish*"],
+    ["by a rule for a line joined otherwise", "npm publish", "terminal_exec:npm ci && npm publish"],
+  ])("asks when it is written %s", async (_name, started, rule) => {
+    const line = command(`npm ci && npm install lodash; ${started}`);
+    const alone = await ask({ allow: ["terminal_exec"] }, line);
     expect(alone.decision.approved).toBe(true);
     for (const stricter of [{ ask: [rule] }, { deny: [rule] }]) {
-      const managed = await ask({ allow: ["terminal_exec"], ...stricter }, command(line));
+      const managed = await ask({ allow: ["terminal_exec"], ...stricter }, line);
       expect(managed.decision.approved).toBe(false);
       expect(managed.cards.length).toBe(1);
-      const profile = await ask({ allow: ["terminal_exec"] }, command(line), {
-        profileTools: stricter,
-      });
+      const profile = await ask({ allow: ["terminal_exec"] }, line, { profileTools: stricter });
       expect(profile.decision.approved).toBe(false);
     }
   });
@@ -282,7 +277,7 @@ describe("a tools.ask or tools.deny rule for a command another program starts", 
       {
         allow: ["terminal_exec:npm install *"],
         deny: ["terminal_exec:wget*", "terminal_exec:npm publish*"],
-        ask: ["terminal_exec:npm install -g*", "web_fetch"],
+        ask: ["terminal_exec:npm install -g*", "terminal_exec:* && npm publish*", "web_fetch"],
       },
       command("npm install --save-dev @scope/some-good lodash.wgetter"),
     );
@@ -467,21 +462,22 @@ describe("protected paths in a command a tools.allow rule covers", () => {
 
   it.each([
     ["a config file", `curl -s -K inside/list ${HOST}/a`],
-    ["a config file in grouped options", `curl -ksK inside/list ${HOST}/a`],
-    ["a config file by a shortened option", `curl -s --conf inside/list ${HOST}/a`],
+    ["a config file in grouped options", `curl -sK inside/list ${HOST}/a`],
     ["an output format file", `curl -s -w @inside/list ${HOST}/a`],
-    ["an output format file in grouped options", `curl -ksw@inside/list ${HOST}/a`],
+    ["an output format file in grouped options", `curl -sw@inside/list ${HOST}/a`],
     ["a list of addresses", "curl -s --url @inside/list"],
     ["a list of addresses for another program", "wget -qi inside/list"],
     ["the server", `curl -sOJ ${HOST}/a`],
     ["an address that cannot be decoded", `wget -q ${HOST}/%ff`],
     ["the links on a page", `wget -q --mirror ${HOST}/a`],
-    ["a range the program expands", `curl -s -O '127.0.0.1:9/a[b-c]'`],
-    ["a list the program expands", `curl -s -O '127.0.0.1:9/a{b,c}'`],
-    ["a variable of the program", `curl -s --variable x@inside/list ${HOST}/a`],
+    ["a range the program expands", `curl -s -O '${HOST}/a[b-c]'`],
+    ["a list the program expands", `curl -s -O '${HOST}/a{b,c}'`],
     ["the login file in the home folder", `curl -sn ${HOST}/a`],
     ["a pipe", "cat inside/list | xargs npm install"],
-    ["a search", `find inside -name x -exec curl -s -T x ${HOST}/a ';'`],
+    ["a file read by another program", "xargs -a inside/list npm install"],
+    ["a list a filter reads", `curl -s ${HOST}/a | wc --files0-from=-`],
+    ["a filter's program", `curl -s ${HOST}/a | jq -f inside/list`],
+    ["a search", `find inside -name x -exec curl -s ${HOST}/a ';'`],
   ])("asks about a line that takes names from %s", async (_name, line) => {
     const { decision, cards } = await ask({ allow: ["shell"] }, command(line, {}, "shell"), {
       setup: folders,
@@ -490,10 +486,109 @@ describe("protected paths in a command a tools.allow rule covers", () => {
     expect(cards.length).toBe(1);
   });
 
+  // Every option `curl` 8.5 and `wget` 1.21 have that no list names, and any they add later, takes the same way out.
+  it.each([
+    ["an option that is not on the list", `curl -s --proto-default https ${HOST}/a`],
+    ["one that is not on the list, shortened", `curl -s --proto-def https ${HOST}/a`],
+    ["one that says what a redirect may use", `curl -sL --proto-redir https ${HOST}/a`],
+    ["one that says what an address may use", `curl -s --proto https ${HOST}/a`],
+    ["one that does not exist", `curl -s --no-such-option ${HOST}/a`],
+    ["a listed one, shortened", `curl --sil ${HOST}/a`],
+    ["a listed one in another case", `curl --Silent ${HOST}/a`],
+    ["a short one after listed ones", `curl -sSk ${HOST}/a`],
+    ["the end of options", `curl -s -- ${HOST}/a`],
+    ["an option where a value belongs", `curl -s -o --config inside/list ${HOST}/a`],
+    ["an option with no value", `curl -s ${HOST}/a -o`],
+    ["an upload", `curl -s --upload-file inside/list ${HOST}/a`],
+    ["an upload, shortened", `curl -s --upload inside/list ${HOST}/a`],
+    ["an upload in grouped options", `curl -sT inside/list ${HOST}/a`],
+    ["an upload by another program, shortened", `wget -q --post-f inside/list ${HOST}/a`],
+    ["a file sent in the address", `curl -s --url-query @inside/list ${HOST}/a`],
+    ["a file sent in a header", `curl -s -H @inside/list ${HOST}/a`],
+    ["a file sent as cookies", `curl -s -b inside/list ${HOST}/a`],
+    ["another method", `curl -s -X POST ${HOST}/a`],
+    ["a setting of another program", `wget -q -e robots=off ${HOST}/a`],
+    ["an address with no scheme", "curl -s 127.0.0.1:9/a"],
+    ["an address with no scheme after an empty value", "wget -q --user-agent= 127.0.0.1:9/a"],
+    ["another scheme", "curl -s ftp://127.0.0.1/a"],
+    ["a scheme in capitals", "curl -s HTTP://127.0.0.1:9/a"],
+    ["an address with a user name", "curl -s http://name@127.0.0.1:9/a"],
+    ["a package installed for the whole machine", "npm install -g lodash"],
+    ["another shell for package scripts", "npm install --script-shell=./inside/list lodash"],
+    ["another settings file", "npm install --userconfig inside/list lodash"],
+    ["another package index", `pip install --index-url ${HOST}/a lodash`],
+    ["another interpreter", "pip install --python inside/list lodash"],
+    ["a settings file of the system", "apt-get install -c inside/list lodash"],
+  ])("asks about %s", async (_name, line) => {
+    const { decision, cards } = await ask({ allow: ["shell"] }, command(line, {}, "shell"), {
+      setup: folders,
+    });
+    expect(decision.approved).toBe(false);
+    expect(cards.length).toBe(1);
+  });
+
+  it.each([
+    ["a download piped into a program", `curl -s ${HOST}/a | deno run -`],
+    ["a download piped into a program without arguments", `curl -s ${HOST}/a | tsx`],
+    ["a download piped into one after a filter", `curl -s ${HOST}/a | cat |\ntsx`],
+    ["a download piped into a quoted name", `curl -s ${HOST}/a | 'tsx'`],
+    ["a download handed to a program", `curl -s ${HOST}/a > >(tsx)`],
+    ["a variable set by a print", "printf -v PATH inside; npm install lodash"],
+    ["a variable set by a print, joined", "printf -vPATH inside; npm install lodash"],
+    ["a variable read from input", "read PATH; npm install lodash"],
+    ["variables read from input", "mapfile PATH; npm install lodash"],
+    ["a variable that is removed", "unset PATH; npm install lodash"],
+    ["a function of the same name", "npm() (node x.js); npm install lodash"],
+    ["a program that starts another", "timeout 5 npm install lodash"],
+    ["a filter that writes a file", `curl -s ${HOST}/a | sort -o inside/list`],
+    ["a program by its folder", "./npm install lodash"],
+    ["a program no list names", "sometool x && npm install lodash"],
+    ["a name every object has", "constructor && npm install lodash"],
+  ])("asks about %s", async (_name, line) => {
+    const { decision, cards } = await ask({ allow: ["shell"] }, command(line, {}, "shell"), {
+      setup: folders,
+    });
+    expect(decision.approved).toBe(false);
+    expect(cards.length).toBe(1);
+  });
+
+  it("asks about an unlisted option in the words of a structured call and under a rule for one address", async () => {
+    const args = ["-s", "--proto-redir", "https", `${HOST}/a`];
+    const structured = await ask({ allow: ["terminal_exec:curl *"] }, command("curl", { args }));
+    expect(structured.decision.approved).toBe(false);
+    const narrow = await ask(
+      { allow: [`shell:curl ${HOST}/*`] },
+      command(`curl ${HOST}/a --proto-redir https`, {}, "shell"),
+    );
+    expect(narrow.decision.approved).toBe(false);
+  });
+
+  it.each([
+    "npm install lodash",
+    "npm i -D lodash 2>&1 | tail -5",
+    "npm install --no-audit --omit=dev && npm run build && node x.js && ./build.sh",
+    "yarn add lodash",
+    "pnpm add --filter web lodash",
+    "pip install -r requirements.txt",
+    "python3 -m pip install -q -U lodash && pytest",
+    `curl -fsSL ${HOST}/a | jq .`,
+    `curl ${HOST}/a | jq -r '.b' | sort -u | head -n 5`,
+    `mkdir -p inside/new && curl --fail --location -o inside/new/a ${HOST}/a && ls inside`,
+    `wget ${HOST}/a`,
+    `wget -qO- ${HOST}/a | grep -i x`,
+  ])("runs %s without a card", async (line) => {
+    const { decision, cards } = await ask({ allow: ["shell"] }, command(line, {}, "shell"), {
+      setup: folders,
+    });
+    expect(cards).toEqual([]);
+    expect(decision.approved).toBe(true);
+  });
+
   it.each([
     `curl -sSfL -o inside/file ${HOST}/team/repo.git`,
     `curl -s 'http://[::1]:9/environment/a.git?x'`,
-    `curl -s --url-query @inside/file ${HOST}/a%20b`,
+    `curl -s -o - ${HOST}/a%20b`,
+    `curl -s --max-time 5 --output inside/file ${HOST}/a`,
     `curl -s ${HOST}/parallel ${HOST}//b`,
     `wget -q -nv -c -P inside ${HOST}/a`,
     "cd inside && npm install ./deeper",

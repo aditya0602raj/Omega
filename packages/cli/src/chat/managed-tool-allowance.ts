@@ -7,8 +7,8 @@
  * A command line is covered only when EVERY command in it is: the line is split by core's shell reader
  * (`splitOmegaShellCommandSegments`), so a rule for one command says nothing about the command after `&&` or inside
  * `$( )`. It is not covered when an `ask` or `deny` rule names a command anywhere in it, also as an argument of another
- * program, or when it may use a path that is outside the workspace, protected, or not shown in its words
- * (managed-tool-allowance-paths.ts). Managed settings are the only source: a permission profile can come from the project
+ * program, when a command or an option in it is not a known one (managed-tool-allowance-programs.ts), or when it may use
+ * a path that is outside the workspace or protected (managed-tool-allowance-paths.ts). Managed settings are the only source: a permission profile can come from the project
  * itself, so its own `allow` list is never read here, while its `ask` and `deny` lists still withhold the allowance.
  */
 import {
@@ -21,6 +21,7 @@ import {
 import { ownField } from "../own-fields.js";
 import { matchesPolicyPattern, type ManagedToolPolicy } from "./managed-settings.js";
 import { usesPathNoRuleCovers } from "./managed-tool-allowance-paths.js";
+import { isKnownCommand, pipesOnlyIntoFilters } from "./managed-tool-allowance-programs.js";
 import type { ChatPermissionMode } from "./operator-state.js";
 
 /** The managed rules, and the active permission profile's, which can only withhold. */
@@ -102,17 +103,23 @@ export function managedAllowRulesForCommand(
     ...(policy?.deny ?? []),
     ...(policy?.ask ?? []),
   ]);
-  if (
-    withheld.length > 0 &&
-    all.some((command) => {
-      const starts = commandStarts(command);
-      return withheld.some((rule) => ruleNamesCommand(rule, call.toolName, command, starts));
-    })
-  )
-    return undefined;
+  if (withheld.length > 0) {
+    const commands = all.map((written) => {
+      const command = written.toLowerCase();
+      return { command, starts: commandStarts(command) };
+    });
+    const named = (rule: string): boolean =>
+      commands.some(({ command, starts }) =>
+        ruleNamesCommand(rule.toLowerCase(), call.toolName.toLowerCase(), command, starts),
+      );
+    // A rule for a whole line (`npm ci && npm publish*`) also counts by the commands in it, however the call joins them.
+    if (withheld.some((rule) => named(rule) || rule.split(/[;|&\n]+/u).every(named)))
+      return undefined;
+  }
   // The shell Omega itself starts is no word of the call, so a shell line is read on its own.
   const written = call.shellLine ? splitOmegaShellCommandSegments(call.argv.at(-1) ?? "").all : all;
-  if (usesPathNoRuleCovers(written, call.workspace, call.cwd)) return undefined;
+  if (!written.every(isKnownCommand) || usesPathNoRuleCovers(written, call.workspace, call.cwd))
+    return undefined;
   const covering = leaves.map((command) =>
     allow.find((rule) => allowRuleCoversCommand(rule, call.toolName, command)),
   );
@@ -131,10 +138,10 @@ function allowRuleCoversCommand(rule: string, toolName: string, command: string)
 }
 
 /**
- * Whether an ask or deny rule names a command anywhere in this one, in any case. Many programs start another from their
- * arguments and no list of them is complete, so the rule is compared with the text from every place a program could begin.
- * It is read widely, because the worst outcome is a card: the rule's words may have options between them, and a rule
- * without `*` also names the command with arguments after it.
+ * Whether an ask or deny rule names a command anywhere in this one. All texts are in lower case. Many programs start
+ * another from their arguments and no list of them is complete, so the rule is compared with the text from every place a
+ * program could begin. It is read widely, because the worst outcome is a card: the rule's words may have options between
+ * them, and a rule without `*` also names the command with arguments after it.
  */
 function ruleNamesCommand(
   rule: string,
@@ -143,19 +150,14 @@ function ruleNamesCommand(
   starts: readonly string[],
 ): boolean {
   // A rule whose own text is nowhere in the call matches at no start, and most rules stop here.
-  const shown = `${toolName}:${command}`.toLowerCase();
-  if (
-    !rule
-      .toLowerCase()
-      .split(/[*:\s]+/u)
-      .every((text) => shown.includes(text))
-  )
-    return false;
+  const shown = `${toolName}:${command}`;
+  if (!rule.split(/[*:\s]+/u).every((text) => shown.includes(text))) return false;
   const wide = rule.trim().replace(/\s+/gu, "* ");
   return starts.some((text) =>
     [rule, wide, `${wide} *`].some(
       (pattern) =>
-        matchesPolicyPattern(pattern, `${toolName}:${text}`) || matchesPolicyPattern(pattern, text),
+        matchesPolicyPattern(pattern, `${toolName}:${text}`, { matchCase: true }) ||
+        matchesPolicyPattern(pattern, text, { matchCase: true }),
     ),
   );
 }
@@ -186,8 +188,8 @@ function commandStarts(command: string): string[] {
 
 /** A variable or substitution, an escape, an assignment, or a loop that sets a variable: the words shown are not all that runs. */
 const NOT_AS_WRITTEN = /[$`\\]|(?:^|[\s'";&|(){}])(?:[A-Za-z_]\w*(?:\[|\+?=)|(?:for|select)\s)/u;
-/** What a shell rewrites when it is not quoted: a glob, a brace list, a home folder, and zsh's `=name`; `<` reads input. */
-const REWRITTEN_UNQUOTED = /[<*?[\]{}]|(?:^|\s)[=~]|[=:]~/u;
+/** What is more than words when it is not quoted: a glob, a brace list, a function, a home folder, zsh's `=name`; `<` reads input. */
+const REWRITTEN_UNQUOTED = /[<*?[\]{}()]|(?:^|\s)[=~]|[=:]~/u;
 const QUOTED = /'[^']*'|"[^"]*"/gu;
 
 /**
@@ -198,8 +200,10 @@ function readsAsWritten(call: ManagedAllowCommand): boolean {
   if (call.argv.some((word) => NOT_AS_WRITTEN.test(word))) return false;
   const shellLine = call.shellLine ? call.argv.at(-1) : undefined;
   if (shellLine === undefined) return !call.argv.some((word) => /\s/u.test(word));
+  const unquoted = shellLine.replace(QUOTED, "_");
   return (
-    !REWRITTEN_UNQUOTED.test(shellLine.replace(QUOTED, "_")) &&
+    !REWRITTEN_UNQUOTED.test(unquoted) &&
+    pipesOnlyIntoFilters(unquoted) &&
     !(shellLine.match(QUOTED) ?? []).some((quoted) => /\s/u.test(quoted))
   );
 }
