@@ -1,8 +1,10 @@
-import { Box, Text, useInput, useStdout, type Key } from "ink";
+import { Box, Text, useStdout, type Key } from "ink";
 import { useMemo, useRef, useState } from "react";
 import type { TuiModelOption, WithTheme } from "../types.js";
-import { modelRowsForVendor, isCustomModelEntry } from "../model-catalog.js";
+import { modelRowsForVendor, isCustomModelEntry, type ModelCatalogRow } from "../model-catalog.js";
 import { parseMouseEvent } from "../mouse.js";
+import { useLiveState } from "../live-state.js";
+import { isListKey, usePickerInput, type PickerKeyOutcome } from "../picker-input.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
 import { consentShortcutsArmed } from "../consent-gesture.js";
 import { asConsentKey } from "../terminal-input-guard.js";
@@ -43,8 +45,9 @@ export function modelPickerAction(ch: string, key: PickerKey, sel: number, count
     return { kind: "noop" };
   }
 
-  const digit = Number.parseInt(ch, 10);
-  if (Number.isInteger(digit) && digit >= 1 && digit <= Math.min(count, 9)) {
+  // One digit is a quick-pick; `2.5-pro` in one read is text.
+  const digit = /^\d$/u.test(ch) ? Number(ch) : 0;
+  if (digit >= 1 && digit <= Math.min(count, 9)) {
     return { kind: "select", index: digit - 1 };
   }
 
@@ -215,20 +218,21 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
   const currentVendorKnown = currentVendor !== undefined && options.some((o) => o.vendor === currentVendor);
   const isCurrentModel = (vendor: string, modelId: string): boolean =>
     currentModel !== undefined && modelId === currentModel && (!currentVendorKnown || vendor === currentVendor);
-  const [sel, setSel] = useState(initial);
+  // What a key changes has a live copy: Enter can come before the screen shows what was typed.
+  const [sel, setSel, liveSel] = useLiveState(initial);
   // The refresh row (when present) sits right AFTER the provider list, then the login row.
   const refreshIndexFor = (count: number): number => onRefresh !== undefined ? count : -1;
   const loginIndexFor = (count: number): number => onLogin !== undefined ? count + (onRefresh !== undefined ? 1 : 0) : -1;
   // The refresh row's state: undefined until used, then "refreshing…" and the outcome's first line.
   const [refreshNote, setRefreshNote] = useState<string | undefined>(undefined);
-  const [refreshing, setRefreshing] = useState(false);
-  const [vendorForModels, setVendorForModels] = useState<TuiModelOption | undefined>(undefined);
-  const [modelSel, setModelSel] = useState(0);
-  const [confirm, setConfirm] = useState<ExpensiveConfirm | undefined>(undefined);
+  const [refreshing, setRefreshing, liveRefreshing] = useLiveState(false);
+  const [vendorForModels, setVendorForModels, liveVendorForModels] = useLiveState<TuiModelOption | undefined>(undefined);
+  const [modelSel, setModelSel, liveModelSel] = useLiveState(0);
+  const [confirm, setConfirm, liveConfirm] = useLiveState<ExpensiveConfirm | undefined>(undefined);
   const confirmShownAtRef = useRef(Date.now());
   // `/` opens a type-to-filter over the active list (undefined = not filtering), so a large catalog stays
   // reachable without scrolling through all of it. The same state is reused at both picker levels.
-  const [modelFilter, setModelFilter] = useState<string | undefined>(undefined);
+  const [modelFilter, setModelFilter, liveModelFilter] = useLiveState<string | undefined>(undefined);
   const providerFilter = vendorForModels === undefined ? modelFilter : undefined;
   const providerRows = filterProviderRows(options, providerFilter);
   // Derive trailing-row indices from the same filtered rows so numbering and selection never leave a hole.
@@ -264,17 +268,18 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
    * Open `picked`'s model list with the highlight on the current model (F31), so Enter-on-open keeps it.
    * Another vendor's list, or a current model the list does not carry, opens on row 1 as before.
    */
-  function openVendor(picked: TuiModelOption): void {
+  function openVendor(picked: TuiModelOption): "drop" {
     const rows = modelRowsForVendor(picked.vendor, picked.defaultModel, usageVolume, modelRates, picked.authMode, env);
     setVendorForModels(picked);
     setModelFilter(undefined);
     setModelSel(Math.max(0, rows.findIndex((row) => isCurrentModel(picked.vendor, row.id))));
     setConfirm(undefined);
+    return "drop"; // an Enter in the same read came before the model list was on screen
   }
 
   /** Run the refresh row: one refresh at a time, the picker stays open and shows the outcome's first line. */
   function runRefresh(): void {
-    if (onRefresh === undefined || refreshing) { return; }
+    if (onRefresh === undefined || liveRefreshing()) { return; }
     setRefreshing(true);
     setRefreshNote("refreshing the model list…");
     void onRefresh()
@@ -287,14 +292,14 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
    * Route a level-2 pick: the CURRENT model is a keep (F31 — never a switch, never a cost confirm); an
    * expensive model opens the confirm; everything else switches immediately.
    */
-  function pickModel(vendor: string, modelId: string): void {
+  function pickModel(vendor: string, modelId: string, allModelRows: readonly ModelCatalogRow[]): PickerKeyOutcome {
     const policyBlocked = allModelRows.find((row) => row.id === modelId)?.managedPolicyReason;
-    if (policyBlocked !== undefined) return;
+    if (policyBlocked !== undefined) return "drop";
     if (isCurrentModel(vendor, modelId)) {
       if (onKeep !== undefined) { onKeep(vendor, modelId); } else { onCancel?.(); }
-      return;
+      return "closed";
     }
-    if (isCustomModelEntry(modelId)) { onSelectModel?.(vendor, modelId); return; }
+    if (isCustomModelEntry(modelId)) { onSelectModel?.(vendor, modelId); return "closed"; }
     const assessment = assessModelSwitchCost({
       targetModelId: modelId,
       currentModelId: currentModel,
@@ -307,20 +312,41 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     if (assessment.expensive) {
       confirmShownAtRef.current = Date.now();
       setConfirm({ modelId, assessment });
-      return;
+      return "drop";
     }
     onSelectModel?.(vendor, modelId);
+    return "closed";
   }
 
-  // Ink re-subscribes useInput in a passive effect, so a key that lands right after a render (text typed just
-  // after `/` opened the filter, on a loaded machine) reached the previous render's handler: `2.5-pro` typed
-  // into a filter that had just opened quick-picked row 2. The subscribed handler calls this render's.
-  const handleKey = useRef<(ch: string, key: Key) => void>(() => undefined);
-  useInput((ch, key) => { handleKey.current(ch, key); });
-  handleKey.current = (ch, key) => {
+  const paintedModels = { vendor: vendorForModels, rows: allModelRows };
+
+  usePickerInput((ch, key, pasted) => {
+    const confirm = liveConfirm();
+    const vendorForModels = liveVendorForModels();
+    const modelFilter = liveModelFilter();
+    const sel = liveSel();
+    const modelSel = liveModelSel();
+    // The rows these make: what the screen shows once it has caught up with the keys.
+    const providerFilter = vendorForModels === undefined ? modelFilter : undefined;
+    const providerRows = filterProviderRows(options, providerFilter);
+    const refreshIndex = refreshIndexFor(providerRows.length);
+    const loginIndex = loginIndexFor(providerRows.length);
+    const level1Count = providerRows.length + (onRefresh !== undefined ? 1 : 0) + (onLogin !== undefined ? 1 : 0);
+    const allModelRows = vendorForModels === undefined
+      ? []
+      : vendorForModels === paintedModels.vendor
+        ? paintedModels.rows
+        : modelRowsForVendor(vendorForModels.vendor, vendorForModels.defaultModel, usageVolume, modelRates, vendorForModels.authMode, env);
+    const models = filterModelRows(allModelRows, modelFilter).map((row) => row.id);
+    if (pasted) {
+      if (confirm !== undefined || modelFilter === undefined) { return; }
+      setModelFilter(modelFilter + filterInputText(ch));
+      if (vendorForModels !== undefined) { setModelSel(0); } else { setSel(0); }
+      return;
+    }
     // Ctrl-C leaves the picker from ANY level — including the expensive-pick confirm, where a bare
     // `c` means "take the cheaper model" and Ctrl-C (Ink: `c` + ctrl) used to do exactly that.
-    if (key.ctrl && ch === "c") { onCancel?.(); return; }
+    if (key.ctrl && ch === "c") { onCancel?.(); return "closed"; }
     // W4-03 — mouse: the wheel moves the highlight at the ACTIVE level (vendor list or model list),
     // a left-click opens the highlighted row exactly as Enter would. Handled FIRST so the raw SGR
     // sequence never leaks into the key machine below. The expensive-pick confirm stays keyboard-only.
@@ -337,16 +363,18 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       } else if (mouse.kind === "click" && mouse.button === "left") {
         if (vendorForModels !== undefined) {
           const picked = models[modelSel];
-          if (picked !== undefined) { pickModel(vendorForModels.vendor, picked); }
+          if (picked !== undefined) { return pickModel(vendorForModels.vendor, picked, allModelRows); }
         } else if (sel === loginIndex) {
           onLogin?.();
+          return "closed";
         } else if (sel === refreshIndex) {
           runRefresh();
         } else {
           const picked = providerRows[sel];
           if (picked) {
-            if (onSelectModel !== undefined && picked.waiting !== true) { openVendor(picked); }
-            else { onSelect(picked.vendor); }
+            if (onSelectModel !== undefined && picked.waiting !== true) { return openVendor(picked); }
+            onSelect(picked.vendor);
+            return "closed";
           }
         }
       }
@@ -365,11 +393,12 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       if (action === "accept") {
         onSelectModel?.(vendorForModels.vendor, confirm.modelId);
         setConfirm(undefined);
-        return;
+        return "closed";
       }
       if (action === "cheaper" && confirm.assessment.cheaper !== undefined) {
         onSelectModel?.(vendorForModels.vendor, confirm.assessment.cheaper.modelId);
         setConfirm(undefined);
+        return "closed";
       }
       return;
     }
@@ -382,13 +411,13 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
         if (key.ctrl && ch.toLowerCase() === "u") { setModelFilter(""); setModelSel(0); return; }
         if (key.backspace || key.delete) { setModelFilter(modelFilter.slice(0, -1)); setModelSel(0); return; }
         if (!key.return && !key.upArrow && !key.downArrow && !key.ctrl && !key.meta && !key.tab && ch.length > 0) {
-          setModelFilter(modelFilter + ch);
+          setModelFilter(modelFilter + filterInputText(ch));
           setModelSel(0);
           return;
         }
         if (key.return) {
           const picked = models[modelSel];
-          if (picked !== undefined) { pickModel(vendorForModels.vendor, picked); }
+          if (picked !== undefined) { return pickModel(vendorForModels.vendor, picked, allModelRows); }
           return;
         }
         if (key.upArrow) { setModelSel((s) => Math.max(0, s - 1)); return; }
@@ -399,11 +428,13 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       const action = modelPickerAction(ch, key, modelSel, models.length);
       if (action.kind === "select") {
         const picked = models[action.index];
-        if (picked !== undefined) { pickModel(vendorForModels.vendor, picked); }
+        if (picked !== undefined) { return pickModel(vendorForModels.vendor, picked, allModelRows); }
       } else if (action.kind === "move") {
         setModelSel((s) => Math.min(Math.max(0, s + action.delta), models.length - 1));
       } else if (action.kind === "cancel") {
         setVendorForModels(undefined); // back to the vendor list
+      } else if (!isListKey(ch)) {
+        return "drop"; // typed text is not for this list, and neither is the Enter that ends it
       }
       return;
     }
@@ -415,12 +446,13 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       if (key.ctrl && ch.toLowerCase() === "u") { setModelFilter(""); setSel(0); return; }
       if (key.backspace || key.delete) { setModelFilter(providerFilter.slice(0, -1)); setSel(0); return; }
       if (key.return) {
-        if (sel === loginIndex) { onLogin?.(); return; }
+        if (sel === loginIndex) { onLogin?.(); return "closed"; }
         if (sel === refreshIndex) { runRefresh(); return; }
         const picked = providerRows[sel];
         if (picked) {
-          if (onSelectModel !== undefined) { openVendor(picked); }
-          else { onSelect(picked.vendor); }
+          if (onSelectModel !== undefined) { return openVendor(picked); }
+          onSelect(picked.vendor);
+          return "closed";
         }
         return;
       }
@@ -435,23 +467,27 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     if (ch === "/" && !key.ctrl && !key.meta) { setModelFilter(""); setSel(0); return; }
     if (onSelectAuto !== undefined && !key.ctrl && !key.meta && ch.toLowerCase() === "a") {
       onSelectAuto();
-      return;
+      return "closed";
     }
     const action = modelPickerAction(ch, key, sel, level1Count);
     if (action.kind === "select") {
-      if (action.index === loginIndex) { onLogin?.(); return; }
+      if (action.index === loginIndex) { onLogin?.(); return "closed"; }
       if (action.index === refreshIndex) { runRefresh(); return; }
       const picked = providerRows[action.index];
       if (picked) {
-        if (onSelectModel !== undefined && picked.waiting !== true) { openVendor(picked); }
-        else { onSelect(picked.vendor); }
+        if (onSelectModel !== undefined && picked.waiting !== true) { return openVendor(picked); }
+        onSelect(picked.vendor);
+        return "closed";
       }
     } else if (action.kind === "move") {
       setSel((s) => Math.min(Math.max(0, s + action.delta), level1Count - 1));
     } else if (action.kind === "cancel") {
       onCancel?.();
+      return "closed";
+    } else if (!isListKey(ch)) {
+      return "drop"; // typed text is not for this list, and neither is the Enter that ends it
     }
-  };
+  });
 
   if (vendorForModels !== undefined && confirm !== undefined) {
     // W3-10 — expensive-pick confirm: quote the operator's own projected $/day + a cheaper option.

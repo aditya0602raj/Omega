@@ -1,7 +1,8 @@
-import { Box, Text, useInput, useStdout } from "ink";
+import { Box, Text, useStdout } from "ink";
 import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { truncateText } from "../../utils.js";
+import { filterChunkText, usePickerInput } from "../picker-input.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 import { ownField } from "../../../own-fields.js";
 
@@ -166,13 +167,20 @@ export function ResourceManager({
   const above = start;
   const below = Math.max(0, filtered.length - start - visible.length);
 
-  useInput((input, key) => {
+  usePickerInput((input, key, pasted) => {
     const currentTabIndex = live.current.tabIndex;
     const currentTab = tabs[currentTabIndex];
     if (currentTab === undefined) {
       onClose();
-      return;
+      return "closed";
     }
+    const rows = filterResourceManagerItems(currentTab.items, live.current.query);
+    const at = Math.min(Math.max(0, live.current.selection), Math.max(0, rows.length - 1));
+    const move = (delta: number): void =>
+      sync({
+        selection: Math.min(Math.max(0, at + delta), Math.max(0, rows.length - 1)),
+        confirmId: undefined,
+      });
     if (live.current.filtering) {
       if (key.escape) {
         sync({ filtering: false, query: "", selection: 0, confirmId: undefined });
@@ -183,25 +191,38 @@ export function ResourceManager({
         sync({ query: next, selection: 0, confirmId: undefined });
         return;
       }
-      if (!key.ctrl && !key.meta && !key.return && input.length > 0 && !/[\r\n\t]/u.test(input)) {
-        sync({ query: live.current.query + input, selection: 0, confirmId: undefined });
+      // The list below follows the text, so ↑/↓ and Enter act on it without leaving the filter first.
+      if (!pasted && (key.upArrow || key.downArrow)) {
+        move(key.upArrow ? -1 : 1);
+        return;
       }
+      if (!pasted && key.return) {
+        const item = rows[at];
+        if (item === undefined) return;
+        onAction(currentTab.id, item, "open");
+        return "closed";
+      }
+      const text = !key.ctrl && !key.meta && !key.tab ? filterChunkText(input) : undefined;
+      if (text !== undefined)
+        sync({ query: live.current.query + text, selection: 0, confirmId: undefined });
       return;
     }
+    if (pasted) return;
     // A held key repeats, so the confirming step is Enter and never `d` again: `d` arms the row and
     // any other key disarms it without acting.
     const armed = live.current.confirmId;
     if (armed !== undefined) {
       sync({ confirmId: undefined });
       const item = currentTab.items.find((candidate) => candidate.id === armed);
-      if (key.return && item !== undefined) onAction(currentTab.id, item, "delete");
-      return;
+      if (!key.return || item === undefined) return;
+      onAction(currentTab.id, item, "delete");
+      return "closed";
     }
 
     const action = resourceManagerKeyAction(input, key);
     if (action.kind === "cancel") {
       onClose();
-      return;
+      return "closed";
     }
     if (action.kind === "tab") {
       if (tabs.length === 0) return;
@@ -210,36 +231,25 @@ export function ResourceManager({
       return;
     }
     if (action.kind === "move") {
-      sync({
-        selection: Math.min(
-          Math.max(0, live.current.selection + action.delta),
-          Math.max(0, filtered.length - 1),
-        ),
-        confirmId: undefined,
-      });
+      move(action.delta);
       return;
     }
     if (input === "/") {
       sync({ filtering: true, query: "", selection: 0, confirmId: undefined });
       return;
     }
-    const currentFiltered = filterResourceManagerItems(currentTab.items, live.current.query);
-    const currentSelection = Math.min(
-      Math.max(0, live.current.selection),
-      Math.max(0, currentFiltered.length - 1),
-    );
-    const currentSelected = currentFiltered[currentSelection];
+    const currentSelected = rows[at];
     if (action.kind === "create") {
       onAction(currentTab.id, currentSelected ?? { id: "new", label: "new" }, "create");
-      return;
+      return "closed";
     }
     if (action.kind === "edit" && currentSelected !== undefined) {
       onAction(currentTab.id, currentSelected, "edit");
-      return;
+      return "closed";
     }
     if (action.kind === "open" && currentSelected !== undefined) {
       onAction(currentTab.id, currentSelected, "open");
-      return;
+      return "closed";
     }
     if (
       action.kind === "delete" &&
@@ -247,7 +257,9 @@ export function ResourceManager({
       canDeleteRow(currentTab, currentSelected)
     ) {
       sync({ confirmId: currentSelected.id });
+      return "drop"; // an Enter in the same read came before the question was on screen
     }
+    if (action.kind === "noop" && input.length > 0) return "drop"; // typed text, and the Enter that ends it, is not for this list
   });
 
   return (
