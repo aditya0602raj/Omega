@@ -77,7 +77,7 @@ it.each(["cat '//?/C:/other/x'", "cat '//./C:/other/a b(1)'", "cat //?/C:/other/
     expect(outside("shell", { command })).toContain("C:/other");
     expect(outside("shell", { command: "ls", cwd: "//?/C:/other" })).toContain("C:/other");
     expect(asked).toEqual([]);
-  }
+  },
 );
 
 it("a web address, an expression and a file of the workspace do not", () => {
