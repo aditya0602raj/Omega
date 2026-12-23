@@ -488,7 +488,7 @@ export function logoutMcpServer(server: string, env: NodeJS.ProcessEnv = process
 export function mcpLoginReceiptLine(result: McpLoginResult): string {
   const scopes = result.scopes.length > 0 ? ` (scopes: ${result.scopes.join(", ")})` : "";
   return (
-    `✓ logged in to MCP "${result.server}"${scopes} — token stored 0600, grant receipt ${result.receipt.entryId}. ` +
+    `✓ logged in to MCP "${result.server}"${scopes} — token stored ${process.platform === "win32" ? "so that only you and the administrators can read it" : "0600"}, grant receipt ${result.receipt.entryId}. ` +
     `It loads on the next 'omega chat', or run /mcp reconnect ${result.server} now.`
   );
 }
