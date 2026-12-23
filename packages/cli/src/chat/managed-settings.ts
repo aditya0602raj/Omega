@@ -16,10 +16,10 @@
  *
  * Fail-closed guarantee:
  *   If a system managed settings file exists but is unreadable, oversized, malformed JSON,
- *   or not a JSON object, Omega sets `failClosed: true` with restrictive lockdown defaults
+ *   not a JSON object, or an administrator put a folder or a pipe in its place, Omega sets `failClosed: true` with restrictive lockdown defaults
  *   so an admin policy file cannot silently fail open.
  */
-import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, statSync, type Stats } from "node:fs";
 import path from "node:path";
 import type { SandboxNetworkPolicy, SandboxShellConfinementMode } from "@omega/core";
 import { canonicalizeModelAlias } from "../connect/model-aliases.js";
@@ -34,11 +34,11 @@ const MAX_MANAGED_SETTINGS_BYTES = 512 * 1024;
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 /** In-process test seam for simulating the OS system managed-settings path without root. Never env-driven. */
-let managedSettingsSystemPathTestOverride: string | undefined;
+let managedSettingsSystemPathTestOverride: string | undefined, administratorUid = 0;
 
-export function setManagedSettingsSystemPathForTests(filePath: string | undefined): void {
-  managedSettingsSystemPathTestOverride =
-    filePath !== undefined ? path.resolve(filePath) : undefined;
+export function setManagedSettingsSystemPathForTests(filePath: string | undefined, uid = 0): void {
+  administratorUid = uid;
+  managedSettingsSystemPathTestOverride = filePath !== undefined ? path.resolve(filePath) : undefined;
 }
 
 export type ManagedLoginMethod =
@@ -697,7 +697,7 @@ function loadManagedSettingsFile(
     } {
   try {
     const st = statSync(filePath);
-    if (!st.isFile()) return { kind: "absent" };
+    if (!st.isFile()) return inPlaceOfTheFile(filePath, st, options);
     if (options.requireRootOwnedOnPosix && options.platform === "win32") {
       return { kind: "ignored_unprivileged" };
     }
@@ -720,7 +720,7 @@ function loadManagedSettingsFile(
         error: `Managed settings file "${filePath}" exceeds ${MAX_MANAGED_SETTINGS_BYTES} bytes.`,
       };
     }
-    const raw = readFileSync(filePath, "utf8");
+    const raw = readRegularFile(filePath, options.requireRootOwnedOnPosix);
     const parsed = stripForbiddenKeys(raw);
     if (!isPlainObject(parsed)) {
       return {
@@ -1405,3 +1405,46 @@ export function checkManagedProviderHasPermittedModel(
 }
 
 import { LOCAL_SERVER_VENDORS } from "../connect/vendor-argument.js";
+
+/**
+ * What a folder, a pipe or anything else that is no file means in place of the settings file. Put there by an
+ * administrator (root, on POSIX) it locks down like a file that cannot be read: the settings were meant to be there.
+ * Anyone else's is no managed settings, so that nobody can lock another person out with it.
+ */
+function inPlaceOfTheFile(
+  filePath: string,
+  st: Stats,
+  options: { readonly requireRootOwnedOnPosix: boolean; readonly platform: NodeJS.Platform },
+): { readonly kind: "absent" } | { readonly kind: "fail_closed"; readonly error: string } {
+  const named = options.requireRootOwnedOnPosix;
+  const owner = named ? 0 : administratorUid;
+  if (
+    options.platform === "win32" ||
+    st.uid !== owner ||
+    lstatSync(filePath).uid !== owner ||
+    (named && (st.mode & 0o022) !== 0)
+  ) {
+    return { kind: "absent" };
+  }
+  const what = st.isDirectory() ? "it is a folder" : st.isFIFO() ? "it is a pipe" : "it is no file";
+  return {
+    kind: "fail_closed",
+    error: `Failed to load managed settings at "${filePath}": ${what}, where the settings file belongs; an administrator must put the file in its place, or remove it if no managed settings are wanted`,
+  };
+}
+
+/** Opens without waiting, so a pipe in place of the file cannot hold the command, and checks what it opened. */
+function readRegularFile(filePath: string, mustBeRootOwned: boolean): string {
+  const fd = openSync(filePath, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  try {
+    const opened = fstatSync(fd);
+    if (!opened.isFile()) throw new Error("it is not a regular file");
+    if (opened.size > MAX_MANAGED_SETTINGS_BYTES) throw new Error("it is too large");
+    if (mustBeRootOwned && (opened.uid !== 0 || (opened.mode & 0o022) !== 0)) {
+      throw new Error("its owner or its mode changed while it was read");
+    }
+    return readFileSync(fd, "utf8");
+  } finally {
+    closeSync(fd);
+  }
+}

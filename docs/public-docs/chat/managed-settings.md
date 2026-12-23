@@ -18,7 +18,7 @@ Enterprise administrators can enforce organization-wide security boundaries acro
 
 ## Managed settings file locations
 
-Omega always loads the OS system managed settings file first; user environment variables cannot disable or weaken it. If a present system managed settings file is unreadable or malformed, Omega fails closed and refuses launch.
+Omega always loads the OS system managed settings file first; user environment variables cannot disable or weaken it. If a present system managed settings file is unreadable or malformed, Omega fails closed and refuses launch. On Linux and macOS the same holds when a folder or a pipe that root owns stands in its place. The message names the path. An administrator then puts the settings file there, or removes the folder or the pipe if no managed settings are wanted. Container tools often make an empty folder when the file to mount is missing: check the mount first. A folder or a pipe that another user owns locks nothing; telemetry stays off while it is there.
 
 | Platform / overlay | Path |
 | --- | --- |
