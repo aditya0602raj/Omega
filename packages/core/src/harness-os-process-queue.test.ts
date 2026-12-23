@@ -596,3 +596,13 @@ function capture(fn: () => unknown): unknown {
 // Type-only sanity: list results are readonly views of plain JSON items.
 const _typeCheck = (items: readonly WorkQueueItem[]): number => items.length;
 void _typeCheck;
+
+it("grants the lease id that mintLeaseId returned, and marks it with the epoch only when one is named", () => {
+  const grant = (options: WorkQueueOptions): string | undefined => {
+    const queue = createWorkQueue({ ...mints(), ...options });
+    queue.enqueue({ idempotencyKey: "a", kind: "k", payload: {} });
+    return queue.lease("w")?.leaseId;
+  };
+  expect(grant({})).toBe("lease-1");
+  expect(grant({ shardEpoch: "owner-2" })).toBe("omega-lease:owner-2:lease-1");
+});

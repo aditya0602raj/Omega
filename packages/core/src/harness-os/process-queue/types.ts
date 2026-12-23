@@ -230,7 +230,7 @@ export interface WorkQueueOptions {
   readonly filePath?: string;
   /** Logical shard stream. Stores sharing a table filter by this value. */
   readonly streamId?: string;
-  /** Epoch encoded into generated lease ids. A takeover should use a new epoch. */
+  /** Epoch put in front of every generated lease id. A takeover should use a new epoch. Without it a lease id is what `mintLeaseId` returns. */
   readonly shardEpoch?: string;
   /** Maximum number of recently issued lease ids retained for stale/unknown diagnostics. */
   readonly leaseHistorySize?: number;

@@ -88,7 +88,6 @@ export function createWorkQueue(options: WorkQueueOptions = {}): ShardWorkQueue 
   const ageUpMs = positiveMs(options.ageUpMs ?? DEFAULT_AGE_UP_MS, "ageUpMs", true);
   const streamId = nonEmptyText(options.streamId ?? "default", "streamId");
   const takeoverEpoch = options.shardEpoch !== undefined;
-  const shardEpoch = nonEmptyText(options.shardEpoch ?? randomUUID(), "shardEpoch");
   const leaseHistorySize = positiveInteger(options.leaseHistorySize ?? 10_000, "leaseHistorySize");
   const groupCommitSize = positiveInteger(options.groupCommitSize ?? 100, "groupCommitSize");
   const defaultSettledRetentionMs = nonNegativeMs(options.settledEventRetentionMs ?? 0, "settledEventRetentionMs");
@@ -127,7 +126,8 @@ export function createWorkQueue(options: WorkQueueOptions = {}): ShardWorkQueue 
   /** A bounded recent lease window; lease epochs keep old tokens distinguishable without an unbounded Set. */
   const issuedLeases = new Set<string>();
   const issuedLeaseOrder: string[] = [];
-  const leasePrefix = `omega-lease:${shardEpoch}:`;
+  /** Only a queue that names its epoch marks its lease ids with it; any other lease id is what `mintLeaseId` returned. */
+  const leasePrefix = options.shardEpoch === undefined ? "" : `omega-lease:${nonEmptyText(options.shardEpoch, "shardEpoch")}:`;
 
   function rememberIssuedLease(leaseId: string): void {
     if (issuedLeases.has(leaseId)) return;
