@@ -193,31 +193,41 @@ describe("the files closed to a team-written tool", () => {
       ),
     ).toEqual({ ok: true, output: ["NOTES", "NOTES", "NOTES", [".ssh", "secrets"], "NOTES", "b"] });
   }, 60_000);
-  it("stay closed when a link in the workspace is turned to them between the check and the read", async () => {
-    const link = path.join(root, "turning");
-    let turns = 0;
-    const turn = (): void => {
-      // Made beside the workspace, so the link check never meets a link that is gone again.
-      symlinkSync(turns % 2 === 0 ? "notes.txt" : ".env", `${root}.next`);
-      renameSync(`${root}.next`, link);
-      turns += 1;
-    };
-    turn();
-    let going = true;
-    const turning = (async () => {
-      while (going) {
-        for (let i = 0; i < 20; i++) turn();
-        await new Promise((next) => setImmediate(next));
-      }
-    })();
-    const result = await run(
-      `let notes = 0, refused = 0; const until = Date.now() + 3000; while (Date.now() < until) { try { const seen = fs.readFileSync("turning", "utf8"); if (seen !== "NOTES") return seen; notes++; } catch (error) { if (error.code !== "ERR_ACCESS_DENIED") throw error; refused++; } } return [notes > 0, refused > 0];`,
-    );
-    going = false;
-    await turning;
-    expect(turns).toBeGreaterThan(100);
-    expect(result).toEqual({ ok: true, output: [true, true] });
-  }, 60_000);
+  it.each([
+    ["readFileSync", `const read = () => fs.readFileSync("turning", "utf8");`],
+    [
+      "a waiting read, while the tool tries every number",
+      `const b = Buffer.alloc(40); const read = async () => { const waiting = fsp.readFile("turning", "utf8"); waiting.catch(() => {}); for (let fd = 3; fd < 60; fd++) { try { const n = fs.readSync(fd, b, 0, 40, 0), seen = b.toString("utf8", 0, n); if (seen.includes("SECRET")) return seen; } catch {} } return await waiting; };`,
+    ],
+  ])(
+    "stay closed when a link in the workspace is turned to them between the check and the read: %s",
+    async (_how, read) => {
+      const link = path.join(root, "turning");
+      let turns = 0;
+      const turn = (): void => {
+        // Made beside the workspace, so the link check never meets a link that is gone again.
+        symlinkSync(turns % 2 === 0 ? "notes.txt" : ".env", `${root}.next`);
+        renameSync(`${root}.next`, link);
+        turns += 1;
+      };
+      turn();
+      let going = true;
+      const turning = (async () => {
+        while (going) {
+          for (let i = 0; i < 20; i++) turn();
+          await new Promise((next) => setImmediate(next));
+        }
+      })();
+      const result = await run(
+        `${read} let notes = 0, refused = 0; const until = Date.now() + 3000; while (Date.now() < until) { try { const seen = await read(); if (seen !== "NOTES") return seen; notes++; } catch (error) { if (error.code !== "ERR_ACCESS_DENIED") throw error; refused++; } } return [notes > 0, refused > 0];`,
+      );
+      going = false;
+      await turning;
+      expect(turns).toBeGreaterThan(100);
+      expect(result).toEqual({ ok: true, output: [true, true] });
+    },
+    60_000,
+  );
   it("do not lead out of the workspace through a link in a closed folder, which the link check passes over", async () => {
     const outside = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-outside-")));
     try {
@@ -262,6 +272,16 @@ describe("the files closed to a team-written tool", () => {
       rmSync(outside, { recursive: true, force: true });
     }
   }, 60_000);
+  it("end an aborted read with Node's error, not with what was read so far", async () => {
+    expect(
+      await run(
+        `const name = (e) => [e.name, e.code, e.cause?.name], stop = new AbortController(), late = fsp.readFile("notes.txt", { signal: stop.signal }).catch(name); stop.abort(); const signal = AbortSignal.abort(); return [await late, await fsp.readFile("notes.txt", { signal }).catch(name), await new Promise((done) => fs.readFile("notes.txt", { signal }, (e, d) => done(e ? name(e) : String(d)))), await fsp.readFile("notes.txt", { encoding: "utf8", signal: new AbortController().signal })];`,
+      ),
+    ).toEqual({
+      ok: true,
+      output: [...Array(3).fill(["AbortError", "ABORT_ERR", "AbortError"]), "NOTES"],
+    });
+  }, 30_000);
   it("keep the ways to read an open file as Node has them", async () => {
     expect(
       await run(

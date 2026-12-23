@@ -87,7 +87,7 @@ const PRELOAD = `
 import fs from "node:fs"; import path from "node:path"; import url from "node:url"; import { parseEnv } from "node:util"; import module, { syncBuiltinESMExports } from "node:module";
 const { closed, names, roots, allowed, variable } = __FACTS__;
 const { apply, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, ownKeys } = Reflect, { isView } = ArrayBuffer, { cwd, env, loadEnvFile, nextTick } = process, { isAbsolute, resolve, sep } = path, { fileURLToPath } = url;
-const { closeSync, fstatSync, lstatSync, open, openSync, readFile, readFileSync, statSync } = fs, { open: openHandle, readFile: readByHandle } = fs.promises, real = fs.realpathSync.native;
+const { closeSync, fstatSync, lstatSync, openSync, readFile, readFileSync, statSync } = fs, { open: openHandle, readFile: readByHandle } = fs.promises, real = fs.realpathSync.native;
 const Failure = Error, Later = Promise, FileBlob = Blob, words = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }), { decode } = words;
 // The tool cannot put a setter in the way of the two numbers that tell files apart.
 const numbers = getPrototypeOf(lstatSync(".", { bigint: true }));
@@ -159,13 +159,28 @@ const readNow = (whole, options) => {
   const fd = proven(openSync(whole, flagOf(options)), whole);
   try { return readFileSync(fd, options); } finally { closeSync(fd); }
 };
-const openLater = (whole, flags, mode, done) => open(whole, flags, mode, (error, fd) => {
-  if (!error) try { proven(fd, whole); } catch (refused) { error = refused; }
-  if (error) done(error); else done(null, fd);
-});
-const readLater = (whole, options, done) => openLater(whole, flagOf(options), undefined, (error, fd) => {
-  if (error) done(error); else readFile(fd, options, (failed, data) => { closeSync(fd); if (failed) done(failed); else done(null, data); });
-});
+// Opened and proven in one step, so the tool never runs while a file it may not have is open: it could read it by number.
+const openLater = (whole, flags, mode, done) => {
+  let fd;
+  try { fd = proven(openSync(whole, flags, mode), whole); } catch (error) { nextTick(done, error); return; }
+  nextTick(done, null, fd);
+};
+// Node drops the error of an aborted read when it reads from a number, and hands on what it has so far.
+const abortedBy = (signal) => {
+  const error = new Failure("The operation was aborted", { cause: signal.reason });
+  defineProperty(error, "name", { value: "AbortError" });
+  return defineProperty(error, "code", { value: "ABORT_ERR", enumerable: true }), error;
+};
+const readLater = (whole, options, done) => {
+  const signal = options !== null && typeof options === "object" ? options.signal : undefined;
+  openLater(whole, flagOf(options), undefined, (error, fd) => {
+    if (error) done(error); else readFile(fd, options, (failed, data) => {
+      closeSync(fd);
+      if (!failed && signal && signal.aborted) failed = abortedBy(signal);
+      if (failed) done(failed); else done(null, data);
+    });
+  });
+};
 const last = (args) => args[args.length - 1];
 // How the calls that give out content are made; every other call keeps its own way, on the checked path.
 const content = {
