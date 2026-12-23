@@ -47,7 +47,9 @@ export function approvalDeclineReason(subject: string, cause: ChatConfirmDecline
       const recovery = /^the orchestration script(?: \(sha256 [a-f0-9]{12}\))?$/u.test(subject)
         ? "Rerun the same omega chat command (for example, `omega chat --orchestration-scripts`)"
         : "Rerun `omega chat`";
-      return `${NO_INTERACTIVE_CHANNEL_REFUSAL}no interactive channel was available to approve ${subject}.\n${recovery} in an interactive terminal (TTY) and ask again to see the approval card.${namesProtected ? " In a script, the command names a protected path and runs only with `--dangerously-allow-all-tools`, which approves every tool call." : startsPowerShell ? " In a script, a command that starts PowerShell runs only with `--dangerously-allow-all-tools`, which approves every tool call." : ""}`;
+      // First on its line: the chat shows about 100 characters of it.
+      const script = startsPowerShell ? "In a script, PowerShell runs only with `--dangerously-allow-all-tools`, which approves every tool call. " : "";
+      return `${NO_INTERACTIVE_CHANNEL_REFUSAL}no interactive channel was available to approve ${subject}.\n${script}${recovery} in an interactive terminal (TTY) and ask again to see the approval card.${namesProtected ? " In a script, the command names a protected path and runs only with `--dangerously-allow-all-tools`, which approves every tool call." : ""}`;
     }
     default:
       return legacy;

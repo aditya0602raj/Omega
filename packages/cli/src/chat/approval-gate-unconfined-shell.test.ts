@@ -195,8 +195,8 @@ describe("chat's commands on a host with no kernel sandbox", () => {
   it("tells a script how a command that starts PowerShell can run", async () => {
     const unattended = makeChatApproveTool({ env: {}, stdout: { write: () => true } }, false, sandboxHere(), true, () => [],
       undefined, undefined, () => "default", undefined, trusted);
-    const flag = "In a script, a command that starts PowerShell runs only with `--dangerously-allow-all-tools`, which approves every tool call.";
-    for (const line of ["powershell -Command Get-Date", "pwsh -c Get-Date", "echo a && powershell.exe -File x.ps1"]) {
+    const flag = "\nIn a script, PowerShell runs only with `--dangerously-allow-all-tools`, which approves every tool call.";
+    for (const line of ["powershell -Command Get-Date", "pwsh -c Get-Date", "echo a && powershell.exe -c Get-Date"]) {
       const decision = await unattended(shell(line));
       expect(decision.approved).toBe(false);
       expect(decision.reason).toContain("no interactive channel was available");
