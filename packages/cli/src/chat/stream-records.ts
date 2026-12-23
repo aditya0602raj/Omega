@@ -127,7 +127,7 @@ export function renderToolResultCard(result: ToolResult, options: ToolResultRend
   if (continuationRefusal !== undefined) return `${renderBoundedLine("\n  ↳ ", continuationRefusal)}\n`;
   const forgeCard = forgeToolCardSummary(result.name, content); if (forgeCard !== undefined) return `${renderBoundedLine("\n  ↳ ", `${result.name} ${forgeCard}`)}\n`; // forge-surface.ts: "not adopted: <reason>", never "ok"
   if (result.name === "file_write") {
-    if (content.ok === false) return renderBoxedResult(`refused, nothing written: ${(stringField(content, "error") ?? "no reason given").replace(/^Not written: /u, "")}`); const bytes = numberField(content, "bytes");
+    if (content.ok === false) { const reason = stringField(content, "error") ?? "no reason given"; return renderBoxedResult(reason.startsWith("Not written: ") ? `refused, nothing written: ${reason.slice(13)}` : `failed: ${reason}`); } const bytes = numberField(content, "bytes");
     return renderBoxedResult(`applied${bytes !== undefined ? ` · ${bytes} bytes` : ""}`);
   }
   if (result.name === "file_delete") {
