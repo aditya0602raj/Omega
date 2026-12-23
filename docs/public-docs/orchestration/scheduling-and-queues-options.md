@@ -381,7 +381,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process-queue/types.ts:84-217`, `packages/core/src/harness-os/process-queue/queue.ts:446-499`, `packages/core/src/harness-os/process-queue/queue.ts:622-653`.
+`packages/core/src/harness-os/process-queue/types.ts:84-217`, `packages/core/src/harness-os/process-queue/queue.ts:629-683`, `packages/core/src/harness-os/process-queue/queue.ts:841-872`.
 
 </details>
 
@@ -462,7 +462,7 @@ CI's `postgres` job runs this store through `psql` against PostgreSQL 16 (`packa
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process-queue/sqlite-store.ts:16-60`, `packages/core/src/harness-os/process-queue/postgres-store.ts:21-98`, `packages/core/src/harness-os/process-queue/postgres-store.ts:357-363`.
+`packages/core/src/harness-os/process-queue/sqlite-store.ts:16-64`, `packages/core/src/harness-os/process-queue/postgres-store.ts:21-105`, `packages/core/src/harness-os/process-queue/postgres-store.ts:420-426`.
 
 </details>
 

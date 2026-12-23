@@ -5,7 +5,7 @@ Use `POST /mcp` on the **deployment runtime URL** to call project entries as too
 
 <details><summary>Source</summary>
 
-Mount registration: `packages/agent-server/src/serve/mounts/index.ts:15-17`. Protocol versions, route and POST requirement: `packages/agent-server/src/serve/mounts/mcp.ts:17-19`, `packages/agent-server/src/serve/mounts/mcp.ts:36-40`, `packages/agent-server/src/serve/mounts/mcp.ts:55-57`; the self-contained `2026-07-28` list and the separate approval-flow metadata checks: `packages/agent-server/src/serve/mounts/mcp.ts:86-142`; the modern list result: `packages/agent-server/src/serve/mounts/mcp.ts:242-243`. Tools-only capabilities: `packages/agent-server/src/serve/mounts/mcp.ts:192-198`; unknown legacy methods are refused by the method-not-found default: `packages/agent-server/src/serve/mounts/mcp.ts:287`.
+Mount registration: `packages/agent-server/src/serve/mounts/index.ts:16-18`. Protocol versions, route and POST requirement: `packages/agent-server/src/serve/mounts/mcp.ts:17-19`, `packages/agent-server/src/serve/mounts/mcp.ts:36-40`, `packages/agent-server/src/serve/mounts/mcp.ts:55-57`; the self-contained `2026-07-28` list and the separate approval-flow metadata checks: `packages/agent-server/src/serve/mounts/mcp.ts:86-142`; the modern list result: `packages/agent-server/src/serve/mounts/mcp.ts:242-243`. Tools-only capabilities: `packages/agent-server/src/serve/mounts/mcp.ts:192-198`; unknown legacy methods are refused by the method-not-found default: `packages/agent-server/src/serve/mounts/mcp.ts:287`.
 
 </details>
 
