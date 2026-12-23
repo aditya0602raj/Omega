@@ -76,8 +76,8 @@ export function chatHeadlessContractVerifierOption(input: {
   readonly env?: NodeJS.ProcessEnv;
   readonly provider: ModelProvider;
   readonly workspaceRoot: string;
-  /** One more check, of the last repair. */
-  readonly checkLastRepair: boolean;
+  /** One more check, of the last repair. Left out: yes. */
+  readonly checkLastRepair?: boolean;
 }): {
   readonly contractVerifier?: {
     readonly provider: ModelProvider;
@@ -102,7 +102,7 @@ export function chatHeadlessContractVerifierOption(input: {
       workspaceRoot: input.workspaceRoot,
       allowShellProbes,
       maxRepairCycles: deepMode ? 2 : 1,
-      checkLastRepair: input.checkLastRepair,
+      checkLastRepair: input.checkLastRepair !== false,
       maxTurns: deepMode ? 8 : 6,
       timeoutMs: deepMode ? 240_000 : 90_000
     }
