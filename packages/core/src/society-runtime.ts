@@ -2520,6 +2520,12 @@ export interface SocietyRunResult {
   readonly redelegatedSubtaskIds: readonly string[];
 
   /**
+   * Present when this run went on from another one that ended with parts open: that run's society id, and the parts it had
+   * finished. They were not run again, are not in `dispatchedSubtasks`, and their answers are in `mergedArtifact`.
+   */
+  readonly continues?: { readonly societyId: string; readonly subtaskIds: readonly string[] };
+
+  /**
    * The lanes this run DISPATCHED, with the objective each one carried — the plan the runtime
    * actually worked, after parsing, de-duplication and any fallback substitution. Never the plan it
    * was handed: when a decomposition collapses, this records the substituted lanes, which is exactly
@@ -3408,8 +3414,10 @@ export async function runSociety(
   const minimumSubtasks = typeof options.minimumSubtasks === "number" && Number.isFinite(options.minimumSubtasks)
     ? Math.max(1, Math.floor(options.minimumSubtasks))
     : 1;
-  const rawDecomposition = await onRunTurn(decompositionModel !== undefined, (blocked) => abortableSocietyOperation(societySpendIn(spendRun, { kind: "planner" }, () => decomposeSocietyGoal({
-    taskInstruction,
+  // A run that goes on from another one keeps its plan; only the parts nobody could do as written are planned again.
+  const from = (options as { readonly [SOCIETY_CONTINUATION]?: SocietyContinuation })[SOCIETY_CONTINUATION];
+  const planned = from !== undefined && from.replan.size === 0 ? undefined : await onRunTurn(decompositionModel !== undefined, (blocked) => abortableSocietyOperation(societySpendIn(spendRun, { kind: "planner" }, () => decomposeSocietyGoal({
+    taskInstruction: from === undefined ? taskInstruction : replanGoal(from),
     preferDecomposition: true,
     minimumSubtasks,
     onDiagnostic: recordDecompositionDiagnostic,
@@ -3427,6 +3435,10 @@ export async function runSociety(
     ...(decompositionIsFixed ? { fixedPlan: true } : {}), requireChainReason: options.requireChainReason ?? maxConcurrentSubtasks > 1,
   })), signal));
   throwIfSocietyAborted(signal);
+  const continued = from === undefined ? undefined
+    : continuedParts(from, planned?.mode === "society" ? planned.subtasks : undefined, plannedOwners);
+  const rawDecomposition: NonNullable<typeof planned> = from === undefined || continued === undefined ? planned!
+    : { mode: "society", subtasks: withoutFinishedDependencies(from, continued.subtasks), rationale: continuationGoal(from) };
 
   let subtasks: readonly OrderedSubtask[];
   let waves: readonly (readonly string[])[];
@@ -3440,7 +3452,7 @@ export async function runSociety(
   if (rawDecomposition.mode === "society") {
     const marked = new Set(decompositionDiagnostics
       .filter((diagnostic) => diagnostic.code === "execution-dependent-subtask" && diagnostic.subtaskId !== undefined)
-      .map((diagnostic) => diagnostic.subtaskId!));
+      .map((diagnostic) => continued?.renamed.get(diagnostic.subtaskId!) ?? diagnostic.subtaskId!));
     for (const subtask of rawDecomposition.subtasks) {
       if (marked.has(subtask.id)) executionDependentLanes.set(subtask.id, subtask.objective);
     }
@@ -3583,7 +3595,7 @@ export async function runSociety(
 
   // Human/host review between planning and dispatch. Reject dispatches nothing; edit re-plans the waves.
   let planReview: SocietyPlanReviewRecord | undefined;
-  if (options.reviewPlan !== undefined) {
+  if (options.reviewPlan !== undefined && (from === undefined || from.replan.size > 0)) {
     const proposedSubtaskIds = subtasks.map((subtask) => subtask.id);
     const review = await abortableSocietyOperation(Promise.resolve(options.reviewPlan({
       goal,
@@ -3627,6 +3639,7 @@ export async function runSociety(
       dispatchedSubtaskIds: subtasks.map((subtask) => subtask.id),
     };
   }
+  if (from !== undefined && continued !== undefined) subtasks = withFinishedDependencies(from, subtasks, continued.subtasks);
   // The lanes that run are the runtime's own fallback, unless a reviewer replaced them with edited lanes.
   const planSubstituted = planReview?.decision !== "edit" &&
     decompositionDiagnostics.some((diagnostic) => diagnostic.code === "decomposition-substituted");
@@ -5886,6 +5899,9 @@ export async function runSociety(
   // ==========================================================================
 
   const taskLedger: TaskLedger = { facts: [goal], plan: subtasks };
+  // What an earlier run finished stands as done, with its answer: the parts below build on it and nobody runs it again.
+  for (const [id, { assignee, artifact }] of from?.finished ?? [])
+    progressLedger.perSubtask.set(id, { assignee, state: "done", attempts: 0, artifact });
   // Populate the pre-declared progressLedger (declared before createAgentRoom for closure safety).
   for (const s of subtasks) {
     progressLedger.perSubtask.set(s.id, {
@@ -7543,6 +7559,7 @@ export async function runSociety(
     // post-dedupe, post-fallback list this loop dispatched, so a collapsed decomposition reports the
     // substituted lanes rather than the lanes someone proposed.
     dispatchedSubtasks: subtasks.map((subtask) => ({ id: subtask.id, objective: subtask.objective })),
+    ...(from !== undefined ? { continues: { societyId: from.societyId, subtaskIds: [...from.finished.keys()] } } : {}),
     waves: waves.map((subtaskIds, index) => ({ index, subtaskIds: [...subtaskIds] })),
     ...(planShape !== undefined ? { planShape: { ...planShape } } : {}),
     ...(planReview !== undefined ? { planReview } : {}),
@@ -7624,6 +7641,10 @@ export async function runSociety(
     throw abortFailure.error;
   }
   endExecution(result.status === "completed" ? "success" : "failure");
+  if (result.status === "partial" && !planSubstituted) {
+    keepSocietyContinuation(result, { societyId, goal, roles: formation.roles, subtasks, parts: progressLedger.perSubtask, from,
+      ...(options.childHandoffs !== undefined ? { childHandoffs: options.childHandoffs } : {}) });
+  }
   return result;
   } catch (error) {
     if (!planningDeadline.isTimeout(error)) throw error;
@@ -8904,6 +8925,17 @@ export interface SocietyRunResult {
    */
   readonly planningFailure?: string;
 }
+// Imports for going on with a run's plan, at the end so the lines above do not move.
+import {
+  continuationGoal,
+  continuedParts,
+  keepSocietyContinuation,
+  replanGoal,
+  SOCIETY_CONTINUATION,
+  withFinishedDependencies,
+  withoutFinishedDependencies,
+  type SocietyContinuation,
+} from "./society-continuation.js";
 // Imports for the run-wide member limit, at the end so the lines above do not move.
 import { planningFailureOf } from "./planner-call-failure.js";
 import {

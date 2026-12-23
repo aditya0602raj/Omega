@@ -100,6 +100,62 @@ describe("remote society members on the swarm hub", () => {
     ).toBeUndefined();
   });
 
+  it("runs parts whose ids are too long for the hub, each as its own member", async () => {
+    const hub = createSwarmHub();
+    hubs.push(hub);
+    const execute = createSwarmDispatchExecutor(createSwarmHubDispatchClient(hub, { pollMs: 5 }), {
+      swarmId: "swarm-long",
+    });
+    const long = "compare-the-limiters-".repeat(20);
+    const ids = [`${long}1`, `${long}2`, "two\nlines"];
+    const runs = ids.map((id) =>
+      execute({
+        societyId: "society",
+        subtaskId: id,
+        objective: `objective ${ids.indexOf(id)}`,
+        assignee: "member",
+        meshInbox: "",
+        context: context(id, "implement"),
+      }),
+    );
+    for (const _ of ids) {
+      const { leaseId, fence, item } = await leaseNext(hub, "swarm-long");
+      const artifact = String(item.payload.objective);
+      hub.complete({ swarmId: "swarm-long", leaseId, fence, result: { artifact } });
+    }
+    expect(await Promise.all(runs)).toEqual(["objective 0", "objective 1", "objective 2"]);
+  });
+
+  it("keeps a finished answer for the member that waits to join it, whatever the operator retries", async () => {
+    const hub = createSwarmHub();
+    hubs.push(hub);
+    const swarmId = "swarm-join";
+    const add = (subtaskId: string, payload: Parameters<SwarmHub["enqueue"]>[0]["payload"]) =>
+      hub.enqueue({ swarmId, nodeId: "root", subtaskId, kind: "society.subtask", payload });
+    add("a", { objective: "a" });
+    const { leaseId, fence } = await leaseNext(hub, swarmId);
+    hub.complete({ swarmId, leaseId, fence, result: { artifact: "answer a" } });
+    const [{ sequence }] = hub.results(swarmId) as [{ sequence: number }];
+    add("join", { objective: "join", meshInbox: [{ answer: sequence, from: 0, to: 8 }] });
+
+    const retry = {
+      swarmId,
+      scope: "member",
+      targetId: "a",
+      action: "retry",
+      actor: "op",
+    } as const;
+    expect(hub.control({ ...retry, reason: "look again" })).toMatchObject({
+      status: "not_running",
+    });
+    add("a", { objective: "a" }); // the planner names it again: the same key never runs twice
+    const join = await leaseNext(hub, swarmId);
+    expect(join.item.subtaskId).toBe("join");
+    expect(
+      hub.answers({ swarmId, workerId: "worker-1", leaseId: join.leaseId, fence: join.fence }),
+    ).toEqual(["answer a"]);
+  });
+
   it("retries a lost worker's subtask and still settles the member once", async () => {
     const hub = createSwarmHub();
     hubs.push(hub);

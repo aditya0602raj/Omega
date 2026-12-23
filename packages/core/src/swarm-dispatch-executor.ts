@@ -8,6 +8,7 @@
  * `ask_member` / `delegate_to_member` calls with the planner's own runtime functions.
  */
 
+import { createHash } from "node:crypto";
 import {
   OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY,
   resolveRemoteFanOutConcurrency,
@@ -191,6 +192,13 @@ function effectIdOf(input: SwarmDispatchExecutorInput): string {
   return input.subtaskId;
 }
 
+/** The id as a hub takes it: one line of at most 256 characters. Another one keeps its start and gets a hash of the whole. */
+function hubIdOf(id: string): string {
+  const line = id.replace(/[\s\u0000-\u001f\u007f]+/gu, " ").trim();
+  if (line === id && id.length <= 256) return id;
+  return `${line.slice(0, 200)}~${createHash("sha256").update(id).digest("hex").slice(0, 16)}`;
+}
+
 /** A JSON copy: closures and the abort signal never reach the hub. */
 function json(value: unknown): JsonObject[string] | undefined {
   return value === undefined
@@ -305,7 +313,7 @@ export function createSwarmDispatchExecutor(
   return (input) => {
     const swarmId = options.swarmId ?? input.societyId;
     const nodeId = input.nodeId ?? input.societyId;
-    const subtaskId = effectIdOf(input);
+    const subtaskId = hubIdOf(effectIdOf(input));
     const idempotencyKey = `${swarmId}/${nodeId}/${subtaskId}`;
     const existing = calls.get(idempotencyKey);
     const abandoned = (): void => void calls.delete(idempotencyKey);

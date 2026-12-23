@@ -384,6 +384,8 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     terminatedBy: (error !== undefined && !atTimeLimit ? `the run failed: ${error}` : stoppedBy) ?? null, ...(error !== undefined ? { error } : {}), ...(toolsFallback?.refused() === true ? { note: SOCIETY_RUN_NO_TOOLS_NOTE } : {}), ...(outcome.unfinished !== undefined ? { unfinished: outcome.unfinished } : {}), ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {}), ...(outcome.plan !== undefined ? { plan: outcome.plan } : {})
   };
   out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report));
+  const undone = societyUnfinishedLine(outcome.unfinished ?? []);
+  if (undone !== undefined) err.write(`${undone}\n`);
   return interrupted ? 130 : budgetStop !== undefined ? SOCIETY_RUN_BUDGET_EXIT : outcome.deliverable ? 0 : 1;
 }
 
@@ -1099,7 +1101,7 @@ function withSocietyRunUnfinished(text: string, unfinished: readonly SocietyUnfi
   return note === undefined ? text : `${text}\n\n${note}`;
 }
 // Imported last (imports are hoisted) so the lines above do not move.
-import { societyUnfinishedNote, type SocietyUnfinishedPart } from "./society/unfinished-parts.js";
+import { societyUnfinishedLine, societyUnfinishedNote, type SocietyUnfinishedPart } from "./society/unfinished-parts.js";
 import { resolvedModelRefusal } from "./model-policy.js";
 import type { ChatConfig } from "./chat/config.js";
 
