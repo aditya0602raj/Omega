@@ -1471,7 +1471,7 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
     const metas: Meta[] = [];
     for (let n = 0; n < 70; n += 1) {
       metas.push(await vault.put({ tenant: tenantOf(`u${n}`), bytes: image(), recordIds: ["r"] }));
-      await vault.list(tenantOf("u0")); // in use all along, so it is not the one to be forgotten
+      if (n === 60) await vault.list(tenantOf("u0")); // used again, so it is not the first to be forgotten
     }
     const folders = metas.map((meta) => folderOf(ana, meta));
     expect(held().sort()).toEqual([folders[0], ...folders.slice(7)].sort());
