@@ -110,7 +110,7 @@ import {
   type OmegaTuiSelfAwarenessMcpServer,
 } from "../tui-self-awareness.js";
 import { TUI_NATIVE_COMMANDS, tuiNativeHelpCommands } from "./slash.js";
-import { chatApprovalPosture, chatReducedTrustNotice, makeChatApproveTool, looksUnclassifiedDestructive, looksOpaqueOrEgressCapable, quickShellEscalation, withOrchestrationScriptGateRecording } from "../approval-gate.js";
+import { chatApprovalPosture, chatReducedTrustNotice, makeChatApproveTool, looksUnclassifiedDestructive, looksOpaqueOrEgressCapable, quickShellEscalation, withOrchestrationScriptGateRecording } from "../approval-gate.js"; import { createLeftOutOutputLimitNote } from "../left-out-output-limit.js";
 import { taskTreeOrchestrationRequested } from "../approval-orchestration.js";
 import { enforceDeclinedWrites, liftDeclinedWritesForNewUserTurn } from "../declined-write-gate.js";
 import { loadApprovalRules, matchApprovalRule, saveApprovalRule } from "../approval-rules.js";
@@ -3426,7 +3426,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // witness's provider/providerId/providerSource/authMode fields. Falls back to the resolved
   // `activeBackend` when no backend was explicitly named (keyless fallback, injected provider).
   let routeWitnessBackend = "echo";
-  let activeProvider = "echo";
+  let activeProvider = "echo"; const leftOutLimitNote = createLeftOutOutputLimitNote(options.args, options.io.env ?? process.env, { oneShot: false, fullScreen: true });
   let activeCredentialVendor = "echo";
   let activeProviderSource: TuiParityProviderSource = "other";
   let activeOpenAiAuthRoute: TuiOpenAiAuthRoute = { authMode: "unknown" };
@@ -10862,7 +10862,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // memory store — so remembered facts (the `remember` tool, prior sessions) would never resurface without
           // this. Prepend relevant workspace facts and this agent's own failed-tool cautions to THIS turn's model input only (transient; the stored
           // user message stays clean). Applies to normal AND society turns. Best-effort — never breaks a turn.
-          turnRecalledFactCount = 0;
+          const leftOutLimit = leftOutLimitNote(liveProvider); if (leftOutLimit !== undefined) h.onMessage({ id: `output-limit-${createIdentifierSuffix()}`, role: "system", text: leftOutLimit }); turnRecalledFactCount = 0;
           turnRecalledPlaybooks = [];
           if (memoryStore !== undefined && !isTrivialChatPrompt(modelInput, { hasPriorAssistantTurn: turn > 0 })) {
             try {

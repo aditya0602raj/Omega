@@ -98077,6 +98077,9 @@ export interface TableQuestionAnswererOptions extends QuestionAnswererBase {
 export type TaintLevel = "CLEAN" | "TASK_SCOPED" | "GROUP_INTERNAL" | "NEVER_SHARE";
 
 // @public
+export function takesNoOutputCap(provider: ModelProvider): boolean;
+
+// @public
 export function task<Args extends unknown[], Result>(name: string, fn: (...args: Args) => Result | Promise<Result>, options?: FunctionalTaskOptions): (...args: Args) => Promise<Result>;
 
 // @public (undocumented)

@@ -119,20 +119,29 @@ describe("the budget controller's output cap", () => {
     expect(bodies).toHaveLength(0);
   });
 
-  it("does not drop a cap chosen with OMEGA_MAX_OUTPUT_TOKENS: the refusing route still refuses it", async () => {
-    const { bodies, runtime } = setup(false);
-    const pidBudgetController = new PidBudgetController(
-      resolvePidBudgetControllerOptionsFromEnv(
-        { OMEGA_MAX_OUTPUT_TOKENS: "4000" },
-        { headlessAutonomous: true },
-      ),
-    );
+  it.each([
+    [
+      "OMEGA_MAX_OUTPUT_TOKENS",
+      resolvePidBudgetControllerOptionsFromEnv({ OMEGA_MAX_OUTPUT_TOKENS: "4000" }),
+    ],
+    ["baseMaxOutputTokens", { baseMaxOutputTokens: 4000 }],
+  ])(
+    "leaves a cap chosen with %s out on a route that takes none, and sends it elsewhere",
+    async (_name, options) => {
+      for (const takesCap of [false, true]) {
+        const { bodies, runtime } = setup(takesCap);
+        const pidBudgetController = new PidBudgetController({
+          ...options,
+          headlessAutonomous: true,
+        });
 
-    await expect(
-      runtime.run(agent, { input: "Say hello." }, { pidBudgetController }),
-    ).rejects.toThrow("does not support provider-side maxOutputTokens");
-    expect(bodies).toHaveLength(0);
-  });
+        const result = await runtime.run(agent, { input: "Say hello." }, { pidBudgetController });
+
+        expect(result.content).toBe("Hello.");
+        expect(bodies.map((body) => body.max_output_tokens)).toEqual([takesCap ? 4000 : undefined]);
+      }
+    },
+  );
 
   const backup = (declared: Pick<ModelProvider, "honorsMaxOutputTokens">): ModelProvider => ({
     id: "backup",
@@ -196,6 +205,36 @@ describe("the budget controller's output cap", () => {
 
     expect(bodies[0]?.max_output_tokens).toBe(321);
   });
+
+  it.each([
+    ...chains,
+    [
+      "withModelFallbacks",
+      ([first, ...rest]: readonly ModelProvider[]) => withModelFallbacks(first!, rest),
+    ],
+    ["modelRouter", (members: readonly ModelProvider[]) => modelRouter({ providers: members })],
+  ])(
+    "a cap chosen for the run still reaches the member of %s that takes it",
+    async (_name, chain) => {
+      for (const options of [
+        { baseMaxOutputTokens: 4000 },
+        resolvePidBudgetControllerOptionsFromEnv({ OMEGA_MAX_OUTPUT_TOKENS: "4000" }),
+      ]) {
+        const { bodies, runtime } = setup(true, (route) => ({
+          ...chain([route, backup({ honorsMaxOutputTokens: false })]),
+          id: "login-route",
+        }));
+        const pidBudgetController = new PidBudgetController({
+          ...options,
+          headlessAutonomous: true,
+        });
+
+        await runtime.run(agent, { input: "Say hello." }, { pidBudgetController });
+
+        expect(bodies.map((body) => body.max_output_tokens)).toEqual([4000]);
+      }
+    },
+  );
 
   it.each(chains)("%s sees a refusing route inside another chain", (_name, chain) => {
     const yes = backup({ honorsMaxOutputTokens: true });

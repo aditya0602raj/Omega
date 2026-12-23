@@ -150,7 +150,7 @@ import { estimateContextTokens, estimatePromptOverheadTokens } from "./context-b
 import { ContextOverflowGuard, markStableMessage, resolveDefaultUndeclaredWindowBytes, restoredRunStart } from "./context-overflow-guard.js";
 import { createOneKeyGatewayAttemptRecord, createOneKeyGatewayReplayScope, isOneKeyReplayForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, withToolRetryOneKeyRecord } from "./one-key-gateway-evidence.js";
 import { isToolResultMediaRefusalStatus, stripToolResultMedia } from "./model-provider-media.js";
-import { hasUnresolvedPhysicalRoute } from "./model-provider-physical-map.js"; import { mayRefuseOutputCap } from "./model-chain-output-cap.js";
+import { hasUnresolvedPhysicalRoute } from "./model-provider-physical-map.js"; import { mayRefuseOutputCap, takesNoOutputCap } from "./model-chain-output-cap.js";
 import { modelErrorHttpStatus, withModelTransportRetryObserver } from "./model-retry.js";
 import {
   ZERO_SPEND,
@@ -5125,7 +5125,7 @@ export class OmegaRuntime {
           pidBudgetController !== undefined &&
           resumedToolTurn === undefined &&
           !finalizationOnly
-            ? { ...pidBudgetController.planTurn(turn), ...(pidBudgetController["outputCapChosen"] === false && mayRefuseOutputCap(registeredProvider) ? { maxOutputTokens: undefined } : {}) } // a route here refuses capped requests: leave out the built-in cap
+            ? { ...pidBudgetController.planTurn(turn), ...((pidBudgetController["outputCapChosen"] ? takesNoOutputCap(registeredProvider) : mayRefuseOutputCap(registeredProvider)) ? { maxOutputTokens: undefined } : {}) } // leave the built-in cap out when a route here refuses capped requests, a chosen one when all do
             : undefined;
         const clthSuffixChars = (epistemicAdvisory?.message.length ?? 0) + (pidDecision?.advisory?.length ?? 0);
         // The provider prompt the model reads is instructions + tool schemas + messages +
