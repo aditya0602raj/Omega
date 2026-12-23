@@ -77,4 +77,21 @@ describe("a 404 for a model that exists", () => {
       modelRequestRefusal(`404 {"error":{"message":"bad","input":"${POLICY}"}}`),
     ).toBeUndefined();
   });
+
+  it("reads a reply with a long run of backslashes in linear time", () => {
+    const run = "\\".repeat(1_000_000);
+    const started = performance.now();
+    expect(modelRequestRefusal(failed(run))).toBeUndefined();
+    expect(performance.now() - started).toBeLessThan(1_000); // a new start at each backslash took minutes
+  });
+
+  it("leaves out what a reply quotes, however often it is escaped", () => {
+    for (const quote of ['"', "'", '\\"', '\\\\\\"']) {
+      const quoted = `${quote}failed_generation${quote}: "${POLICY}"`;
+      expect(modelRequestRefusal(`404 {${quoted}}`), quoted).toBeUndefined();
+      expect(modelRequestRefusal(`404 {${quoted}, "message": "${POLICY}"}`), quoted).toBe(
+        "privacy",
+      );
+    }
+  });
 });

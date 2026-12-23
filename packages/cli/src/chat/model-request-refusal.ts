@@ -11,7 +11,7 @@ const OPENROUTER_PRIVACY_URL = "https://openrouter.ai/settings/privacy";
 
 /** What a failed reply only quotes: the model's attempt, or what the person sent. It says nothing about the account. */
 const QUOTED =
-  /\\*["'](?:failed_generation|input)\\*["']\s*:\s*(?:"[^"\\]*(?:\\.[^"\\]*)*(?:"|$)|.*$)|\binput_value=.*$/gsu;
+  /(?<!\\)\\*["'](?:failed_generation|input)\\*["']\s*:\s*(?:"[^"\\]*(?:\\.[^"\\]*)*(?:"|$)|.*$)|\binput_value=.*$/gsu;
 
 /** Which of the two refusals a failed reply is; `undefined` for any other failure, an unknown model included. */
 export function modelRequestRefusal(reply: string): ModelRequestRefusal | undefined {
