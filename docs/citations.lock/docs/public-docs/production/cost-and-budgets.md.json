@@ -5,7 +5,7 @@
     "docs/public-docs/production/cost-and-budgets.md": {
       "packages/cli/src/chat-sentinel.ts:156-166": [{ "text": "export function sentinelBudgetExceeded(", "sha": "5aeb0705dad0" }],
       "packages/cli/src/chat-sentinel.ts:77-85": [{ "text": "/**", "sha": "4f0643b9750b" }],
-      "packages/cli/src/chat/background-runtime.ts:1069-1081": [{ "text": "const { onLaneUsage } = input;", "sha": "fca485f92eef" }],
+      "packages/cli/src/chat/background-runtime.ts:1149-1161": [{ "text": "const { onLaneUsage } = input;", "sha": "fca485f92eef" }],
       "packages/cli/src/chat/chat-autonomy-tools.ts:162-164": [{ "text": "const provider = createDynamicChatModelProvider(resolveChatProviderGetter(options));", "sha": "2ff811bc1257" }],
       "packages/cli/src/chat/cost-surface.ts:59-125": [{ "text": "}", "sha": "49b6603e5694" }],
       "packages/cli/src/chat/gateway-billed-cost.ts:1-42": [{ "text": "/**", "sha": "df453ce730ac" }],
