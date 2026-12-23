@@ -53,9 +53,11 @@ ToS acknowledged for subscription/OAuth paths: no
 
   anthropic: apiKey (manual) secret(anthropic-apiKey:…<last 4>)
   openai: not configured
+  openai-chatgpt: not configured
   google: not configured
   groq: not configured
   openrouter: not configured
+  poe: not configured
   xai: not configured
   deepseek: not configured
   mistral: not configured
@@ -85,7 +87,12 @@ ToS acknowledged for subscription/OAuth paths: no
   apertis: not configured
   doubleword: not configured
   github-copilot: not configured
+  snowflake-cortex: not configured
   opencode: not configured
+  azure: not configured
+  gitlab: not configured
+  digitalocean: not configured
+  vertex: not configured (run `omega auth login --vertex --adc`)
   claude-code: not found on PATH (install Claude Code to use a Claude subscription through it)
 
 $ echo "hello" | omega chat --backend echo --json    # explicit offline turn
@@ -317,7 +324,7 @@ In line mode, `/login` prints the commands to run in a shell (and `/login --json
 
 ## Subscriptions and OAuth
 
-Anthropic Claude Pro/Max subscriptions sign in directly through the native OAuth PKCE flow (`omega login anthropic --oauth` or `omega login claude --oauth`) and can also import an existing Claude Code login read-only (`omega auth login --anthropic --reuse`) from the Claude Code credential file or the macOS `Claude Code-credentials` Keychain item; Omega copies the OAuth tokens into its own store and never modifies the source. 16 vendors sign in directly with OAuth through `CONNECT_OAUTH_PROVIDERS`, including **Google Gemini / AI Ultra subscription (Sign in with Google)**, alongside BYOK API keys (39 cloud vendors and local `ollama`/`lmstudio`, 41 Connect vendors total) and Future AGI AI Gateway. Direct OAuth credentials are saved mode `0600` in `~/.omega/connect.json`, refresh before expiry and on HTTP `401`, and `omega auth status` never prints them raw. The local Claude Code bridge remains available as `omega login claude-code`.
+Anthropic Claude Pro/Max subscriptions sign in through native OAuth, or import an existing Claude Code login read-only; Omega copies the tokens into its own store and never modifies the source. 16 vendors sign in directly with OAuth through `CONNECT_OAUTH_PROVIDERS`, including **Google Gemini / AI Ultra subscription (Sign in with Google)**, alongside BYOK API keys (39 cloud vendors and local `ollama`/`lmstudio`, 41 Connect vendors total) and Future AGI AI Gateway. Direct OAuth credentials are saved mode `0600` in `~/.omega/connect.json`, refresh before expiry and on HTTP `401`, and `omega auth status` never prints them raw. The local Claude Code bridge remains available as `omega login claude-code`.
 
 | Vendor | Method & command | Plan / program | Data & terms notes | Headless / SSH / CI | Alternatives |
 | --- | --- | --- | --- | --- | --- |
@@ -350,11 +357,10 @@ omega auth login --openai --oauth --device --accept-subscription-terms
 
 `--oauth` for an unsupported vendor (such as `omega auth login --groq --oauth`) exits `2` before any terms prompt with `OAuth sign-in isn't available for <vendor>; use \`omega login <vendor> --api-key\`.`. `omega auth status` shows redacted state and `omega auth logout <vendor>` removes a stored credential; see [`omega login`](../reference/cli/login.md) and [`omega auth`](../reference/cli/auth.md).
 
-In full-screen chat, `/getstarted` opens the setup wizard with the same sign-in menu. `/model <name>` switches model on the current backend. A failed sign-in or setup step shows its reason; `--demo` refuses every menu choice before any sign-in.
+In full-screen chat, `/getstarted` opens the setup wizard with the same sign-in menu; a failed step shows its reason, and `--demo` refuses every menu choice.
 
 A turn on a ChatGPT account login (Codex) has no dollar figure in `/cost`, whatever the model: it is `billed by your plan, not per token`, so a USD budget cannot count it, as the chat says ([Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat); [additional interactive check calls and the `--lean` alternative](index.md#answer-display-and-check-calls)).
 
-A Claude subscription can use native Anthropic OAuth or the local Claude Code bridge described below.
 
 <details><summary>Source</summary>
 
@@ -390,7 +396,7 @@ Claude Code asks before using some tools, and in this run nobody answers. `--per
 | `acceptEdits` | auto-accept file edit operations | `--allow-accept-edits` |
 | `bypassPermissions` | bypass all permission checks | `--allow-bypass-permissions` |
 
-Mode and opt-in come only from this command line, never the environment, config or profile. Omega always passes `--permission-mode`, never `--dangerously-skip-permissions`. `plan` and `dontAsk` need no opt-in; `dontAsk` denies tools not pre-approved. Missing or mismatched mode/opt-in and unknown modes are usage errors. `auto` is refused because its classifier approves calls outside Omega's gate.
+Mode and opt-in come only from this command line, never the environment, config or profile. Omega always passes `--permission-mode`, never `--dangerously-skip-permissions`. Missing or mismatched mode/opt-in and unknown modes are usage errors. `auto` is refused because its classifier approves calls outside Omega's gate.
 
 When Claude Code refuses a tool call, the run is `refused`, not `success`. The command exits 1 and lists each call in the `permission_denials` of Claude Code's result, with the flags of the wider mode it names:
 
@@ -400,16 +406,13 @@ When Claude Code refuses a tool call, the run is `refused`, not `success`. The c
 | `acceptEdits` | `--permission-mode bypassPermissions --allow-bypass-permissions` | `--permission-mode bypassPermissions --allow-bypass-permissions` |
 | `bypassPermissions` | none | none |
 
-Both given and real paths can establish sandbox-root membership; pathless edits count too. Claude Code can still refuse through deny rules, hooks or protected paths. Other refused-call input, such as `Write` text, stays hidden.
+Claude Code can still refuse through deny rules, hooks or protected paths. Other refused-call input, such as `Write` text, stays hidden.
 
 Claude Code runs its own agent loop and tools, so the route refuses the Omega runtime's other code-worker flags. A value flag with no value or given twice, and both `--sandbox-root` and `--cwd`, are usage errors.
 
 Every `omega code-worker` subcommand but `help`, and every `repl` slash command but `/help` and `/fresh <task>`, refuses the `--flag=value` form. Only `chat`, `continue`, a `repl` task and each delivery `mailbox-run` or `daemon` runs read a `--spend-*` flag, in either form, refusing any other shape. Other subcommands, except help, refuse it. With an argument, `/exit` and `/quit` end the REPL and refuse it.
 
 A refused flag shows only its declared name or position; an unknown `--provider` exits 2 naming the closest names, or listing every name when none is close; an unclosed quote fails the slash command's turn with exit code 2.
-
-> [!NOTE]
-> The `claude-code` route runs your local `claude` binary without reading or storing credentials. Native Anthropic OAuth is available with `omega login anthropic --oauth`; `omega auth login --anthropic --reuse` imports an existing Claude Code login read-only into Omega's own Connect store. Use `omega login claude` for an Anthropic Console API key.
 
 <details><summary>Source</summary>
 
@@ -547,7 +550,7 @@ $ echo "hello" | omega chat --backend openai --no-tui    # after the banner
 
 $ omega login nosuch --api-key --key placeholder
 Unsupported vendor: the vendor name given (not shown). Nothing was written; your stored credentials are unchanged.
-Supported vendors: anthropic (claude) · openai (codex, gpt) · google (gemini) · groq · openrouter · xai (grok) · deepseek · mistral · qwen (dashscope, alibaba, tongyi) · moonshot (kimi) · zai (glm, zhipu) · nvidia (nim, nemotron) · together (togetherai) · fireworks (fireworksai) · cerebras · perplexity (pplx, sonar) · ollama · lmstudio (lm-studio, lms) · huggingface (hf) · baseten · nebius · upstage (solar) · ai21 (jamba) · siliconflow · sarvam · deepinfra (deep-infra) · sambanova (sambanova-cloud) · aimlapi (aiml) · clova (naver, clovastudio, hyperclova) · featherless · telnyx · apertis · doubleword · github-copilot (copilot, github) · opencode
+Supported vendors: anthropic (claude) · openai (codex, gpt) · openai-chatgpt (chatgpt-subscription) · google (gemini) · groq · openrouter · poe · xai (grok) · deepseek · mistral · qwen (dashscope, alibaba, tongyi) · moonshot (kimi) · zai (glm, zhipu) · nvidia (nim, nemotron) · together (togetherai) · fireworks (fireworksai) · cerebras · perplexity (pplx, sonar) · ollama · lmstudio (lm-studio, lms) · huggingface (hf) · baseten · nebius · upstage (solar) · ai21 (jamba) · siliconflow · sarvam · deepinfra (deep-infra) · sambanova (sambanova-cloud) · aimlapi (aiml) · clova (naver, clovastudio, hyperclova) · featherless · telnyx · apertis · doubleword · github-copilot (copilot, github) · snowflake-cortex · opencode · azure (azure-openai, azure-ai) · gitlab · digitalocean (do-genai, do-ai) · vertex (vertex-ai, gcp-vertex)
 Example: omega login anthropic --api-key --key <value>
 (exit 2)
 

@@ -506,6 +506,8 @@ Participants are kept in id order, and the first entry for an id wins. Being a p
 
 <!-- /fields -->
 
+`allowedPeerEdges` (unset by default, so every route is admitted) lists the directed `fromId` to `toId` routes a session admits; a delivery on any other route is refused with `agent_mailbox_peer_not_allowed`, and an empty list admits no route. A session that sets it also requires an authenticated caller on send, claim and acknowledgement, because a message's `from` and an acknowledgement's `by` are claims, not authentication. An edge with an empty `fromId` or `toId`, or a value that is not an array, is refused with a `RangeError`.
+
 <!-- include: examples/docs/options-rem/ot2/AgentMailboxSessionPolicy/policy.ts#L3-L61 -->
 ```ts
 import {
@@ -1416,6 +1418,8 @@ The third argument of `acknowledgeDelivery`. It lets an agent that does not hold
 | `requireRecipientMatch` | `boolean` | No | — | A peer-policy acknowledgement must be written by the delivery recipient. |
 
 <!-- /fields -->
+
+`requireCaller` (unset by default, so a missing caller is allowed) makes the guard refuse an acknowledgement that carries no authenticated `caller`, with `agent_mailbox_caller_required`; a caller that is present must always equal the acknowledgement's `by` identity, or the guard throws `agent_mailbox_caller_mismatch`. `requireRecipientMatch` (unset by default) makes it refuse an acknowledgement written by anyone but the delivery's recipient, with `agent_mailbox_peer_not_allowed`. Turn both on when a session sets `allowedPeerEdges`; the built-in stores do so themselves for such a session.
 
 <!-- include: examples/docs/options-rem/ot2/AgentMailboxAcknowledgementGuardOptions/takeover.ts#L3-L46 -->
 ```ts

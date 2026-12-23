@@ -689,6 +689,8 @@ Attaching over `cdpEndpoint` adopts the first context, then installs the origin 
 
 <!-- /fields -->
 
+`threadHistoryMode` (default `"summary"`) sets what each completed run appends to the `threadStore` of a session. `"summary"` appends only the user request and the final assistant reply; `"full"` appends the whole turn (the request, the assistant's tool calls, the tool results and the final reply), so a multi-turn session keeps the tool observations the model grounded its answers on and keeps its prompt-cache prefix across turns. Change it to `"full"` for an event-driven agent that reads its own earlier tool results. It only matters when a `threadStore` is set and a run has a `sessionId`; a value other than `"full"` behaves as `"summary"`, and a run that was aborted, handed off or blocked by a guardrail appends nothing.
+
 - `modelRetry`: configures bounded runtime transient model-call retries (default off unless enabled; `false` disables per-run retry; invalid options fail closed).
 - `preFinishCheck`: enables a one-shot pre-finish verification prompt before concluding (default off; `false` disables; non-matching values are ignored).
 

@@ -204,6 +204,34 @@ describe("typed ModelStreamInterruptedError on mid-stream transport cuts", () =>
     expect(vErr).toMatchObject({ eventsReceived: 1, transportCut: true, cause: err });
   });
 
+  it("keeps a mid-stream transport error that carries its own code and replay verdict as is", async () => {
+    const socket = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
+    const typed = Object.assign(new Error("stream disconnected"), { code: "X_TRANSPORT_STREAM_DISCONNECTED", replaySafe: false, cause: socket });
+    const first = `data: ${JSON.stringify({ type: "response.output_text.delta", delta: "hi" })}\n\n`;
+    const responses = structuredResponsesModel({
+      id: "resp-typed",
+      baseUrl: "http://127.0.0.1:9/v1",
+      model: "m",
+      apiKey: "k",
+      fetch: (async () => cutStream(first, () => typed)) as unknown as typeof fetch,
+    });
+    const caught = await collectModelStream(responses.stream!(request)).then(() => undefined, (e: unknown) => e);
+    expect(caught).toBe(typed);
+    expect(isModelStreamInterruptedError(caught)).toBe(false);
+    // Without its own verdict, the same cut is still wrapped.
+    const untyped = Object.assign(new Error("stream disconnected"), { code: "X_TRANSPORT_STREAM_DISCONNECTED", cause: socket });
+    const plain = structuredResponsesModel({
+      id: "resp-untyped",
+      baseUrl: "http://127.0.0.1:9/v1",
+      model: "m",
+      apiKey: "k",
+      fetch: (async () => cutStream(first, () => untyped)) as unknown as typeof fetch,
+    });
+    const wrapped = await collectModelStream(plain.stream!(request)).then(() => undefined, (e: unknown) => e);
+    expect(wrapped).toBeInstanceOf(ModelStreamInterruptedError);
+    expect(wrapped).toMatchObject({ transportCut: true, cause: untyped });
+  });
+
   it("does not misclassify AbortError or TimeoutError as stream transport cuts", () => {
     expect(
       isStreamTransportCutError(Object.assign(new Error("aborted"), { name: "AbortError" })),

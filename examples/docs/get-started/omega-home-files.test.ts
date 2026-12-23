@@ -61,7 +61,11 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   },
   [cli("connect/model-registry-overlay.ts")]: { writes: ["models.json"] },
   // Read-only readers of foreign CLI credential files (~/.codex/auth.json, ~/.local/share/opencode/auth.json).
-  [cli("connect/foreign-readers.ts")]: { writes: [], other: ["auth.json"] },
+  [cli("connect/foreign-readers.ts")]: { writes: [], other: ["auth.json", "oauth_creds.json", "apps.json"] },
+  // Reads the same foreign logins (Codex, Claude Code, GitHub Copilot) to offer them in /login; writes nothing.
+  [cli("chat/reusable-login.ts")]: { writes: [], other: ["auth.json", "apps.json"] },
+  // Reads providers.json (connectHomeDir) to list config-declared OAuth providers; provider-store.ts writes it.
+  [cli("connect/providers.ts")]: { writes: [], other: ["providers.json"] },
   [cli("chat/config.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
   [cli("mcp-command.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
   // Reads connect.json (connectStorePath in connect/store.ts) to mask saved keys, and writes nothing.

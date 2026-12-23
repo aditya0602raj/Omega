@@ -105,7 +105,7 @@ The prefix selects endpoint, wire format and key header; the suffix is the vendo
 
 ## Options
 
-These three factories build, wrap or pick providers. See [Model provider options](models-and-providers-options.md) for vendor settings, [Model providers](../integrations/models/index.md) and the [support matrix](../reference/support-matrix.md) for capabilities, and [`@omega/core` exports](../reference/sdk-api.md) for the full reference.
+See [Model provider options](models-and-providers-options.md) for vendor settings, [Model providers](../integrations/models/index.md) and the [support matrix](../reference/support-matrix.md) for capabilities, and [`@omega/core` exports](../reference/sdk-api.md) for the full reference.
 
 ### `createProviderFromModel`
 
@@ -136,6 +136,8 @@ These three factories build, wrap or pick providers. See [Model provider options
 | `oneKey` | `boolean` | No | — | The one-key gateway route: a Future AGI Gateway API key (`sk-agentcc-...`) in `AGENTCC_API_KEY`, read from `env`. When absent: a call with no `apiKey`, whose vendor has no key of its own set, goes through the gateway's OpenAI-compatible endpoint when that key is set, and only when the gateway catalogue (`GET /v1/models`) lists the model as `<vendor>/<model>` exactly (`claude:` -> `anthropic/`, `gemini:` -> `google/`, `grok:` -> `xai/`); a vendor's own key always wins, `azure:` never goes through the gateway, `bedrock:` only with `true` (its AWS keys can sit in shared profile files no variable names), and with no key nothing changes. `false` never goes through the gateway. `true` always does for a vendor the gateway serves (`bedrock:` included, its own key set or not; never `azure:`), and throws when the key is not set, when `apiKey` is passed, or for a vendor the gateway does not serve (a local endpoint such as `ollama:`). A `futureagi:<catalogue-id>` spec always goes through the gateway with that id as written. |
 
 <!-- /fields -->
+
+`firstByteTimeoutMs` and `streamIdleTimeoutMs` bound a stream; `0` turns either off.
 
 `reasoningEffort` and `reasoningModel` are unset by default. `reasoningEffort` sets the effort of every request the provider sends: `reasoning: { effort }` on `openai:`, `reasoning_effort` on `google:`, `gemini:`, `groq:`, `openrouter:`, `xai:`, `grok:`, `deepseek:` and `mistral:`. An agent's `reasoningEffort` and a run's `modelSettings.reasoningEffort` win over it. `reasoningModel: true` marks an `openai:` model that reasons with no effort set, so the request asks for the reasoning summary on OpenAI's own API. Every other prefix ignores both. A `reasoningEffort` that is not a non-empty string, or a `reasoningModel` that is not `true` or `false`, throws a `TypeError`. See [Reasoning summaries](../integrations/models/openai.md#reasoning-summaries).
 

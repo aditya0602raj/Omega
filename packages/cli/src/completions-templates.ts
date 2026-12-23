@@ -176,6 +176,10 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "import", summary: "verify and import a portable bundle" },
       { name: "consolidation", summary: "consolidation rollback tools" }
     ] },
+    { name: "project", summary: "export or import a portable project snapshot", subcommands: [
+      { name: "export", summary: "write a project snapshot archive" },
+      { name: "import", summary: "restore a project snapshot archive" }
+    ] },
     { name: "model", summary: "model catalog, smoke tests, routing", aliases: ["models"], subcommands: [
       { name: "list", summary: "list known models" },
       { name: "get", summary: "show one model" },
