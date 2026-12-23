@@ -24,7 +24,7 @@
       "packages/gateway/src/types.ts:158-188": [{ "text": "export interface GatewayBrain {", "sha": "f0e122c0fc62" }],
       "packages/gateway/src/webhook-registry.ts:11-16": [{ "text": "* once and the reply is chunked and pushed through `adapter.send` in the background (`ackFirst: false` holds the", "sha": "6b85cf6d789c" }],
       "packages/gateway/src/webhook-registry.ts:251-253": [{ "text": "})().finally(() => { inFlight.delete(job); });", "sha": "e1f9e0d25998" }],
-      "packages/gateway/src/webhook-registry.ts:286-342": [{ "text": "if (result.delivered === false) {", "sha": "caaeac0da1bd" }],
+      "packages/gateway/src/webhook-registry.ts:286-375": [{ "text": "if (result.delivered === false) {", "sha": "9e0382998c0e" }],
       "packages/gateway/src/webhook-registry.ts:291-295": [{ "text": "}", "sha": "eb4e9ddff6c0" }],
       "packages/gateway/src/webhook-registry.ts:297-300": [{ "text": "}", "sha": "e773e7a1127e" }]
     }

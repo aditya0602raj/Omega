@@ -302,6 +302,39 @@ export function createGatewayWebhookRegistry(options: GatewayWebhookRegistryOpti
     return { status: 200, body: { ok: result.status !== "denied", status: result.status, sessionKey: result.sessionKey, reply: result.reply ?? "" } };
   };
 
+  /** Decodes a verified delivery and runs, or starts, its messages. */
+  const accept = async (entry: PlatformWebhookEntry, rawBody: string): Promise<GatewayWebhookResult> => {
+    let decoded: MessageEvent | readonly MessageEvent[] | undefined;
+    try {
+      decoded = entry.decode(rawBody);
+    } catch {
+      return { status: 400, body: { ok: false, reason: "invalid_body" } };
+    }
+    const events: readonly MessageEvent[] = decoded === undefined ? [] : isEventList(decoded) ? decoded : [decoded];
+    if (events.length === 0) {
+      return { status: 200, body: { ok: true, ignored: true } };
+    }
+    if (events.length === 1) {
+      return handleEvent(entry, events[0]!);
+    }
+    // A batch (WhatsApp): one turn per message, in order. Acknowledged early, the whole batch runs in one background job.
+    if (entry.adapter !== undefined && entry.ackFirst !== false) {
+      if (inFlight.size >= maxInFlight) { return overloaded(); }
+      background(entry, entry.adapter, events);
+      return { status: 202, body: { ok: true, messages: events.map(() => ({ ok: true, status: "accepted" })) } };
+    }
+    // Held open: the body lists each message's outcome.
+    const results: GatewayWebhookResult[] = [];
+    for (const event of events) {
+      results.push(await handleEvent(entry, event));
+    }
+    const bodies = results.map((result) => result.body as { readonly ok?: boolean });
+    return {
+      status: results.find((result) => result.status === 503)?.status ?? (entry.adapter !== undefined ? 202 : 200),
+      body: { ok: bodies.every((body) => body.ok !== false), messages: bodies }
+    };
+  };
+
   return {
     register(entry: PlatformWebhookEntry): void {
       const window = entry.replayWindowSec;
@@ -356,37 +389,16 @@ export function createGatewayWebhookRegistry(options: GatewayWebhookRegistryOpti
         if (!options.replayGuard.checkAndRecord(replayKey, ttlMs)) {
           return { status: 200, body: { ok: true, status: "duplicate", replayed: true } };
         }
+        let accepted = false;
+        try {
+          const result = await accept(entry, request.rawBody);
+          accepted = result.status < 400;
+          return result;
+        } finally {
+          if (!accepted) { options.replayGuard.forget?.(replayKey); } // the platform tries again
+        }
       }
-
-      let decoded: MessageEvent | readonly MessageEvent[] | undefined;
-      try {
-        decoded = entry.decode(request.rawBody);
-      } catch {
-        return { status: 400, body: { ok: false, reason: "invalid_body" } };
-      }
-      const events: readonly MessageEvent[] = decoded === undefined ? [] : isEventList(decoded) ? decoded : [decoded];
-      if (events.length === 0) {
-        return { status: 200, body: { ok: true, ignored: true } };
-      }
-      if (events.length === 1) {
-        return handleEvent(entry, events[0]!);
-      }
-      // A batch (WhatsApp): one turn per message, in order. Acknowledged early, the whole batch runs in one background job.
-      if (entry.adapter !== undefined && entry.ackFirst !== false) {
-        if (inFlight.size >= maxInFlight) { return overloaded(); }
-        background(entry, entry.adapter, events);
-        return { status: 202, body: { ok: true, messages: events.map(() => ({ ok: true, status: "accepted" })) } };
-      }
-      // Held open: the body lists each message's outcome.
-      const results: GatewayWebhookResult[] = [];
-      for (const event of events) {
-        results.push(await handleEvent(entry, event));
-      }
-      const bodies = results.map((result) => result.body as { readonly ok?: boolean });
-      return {
-        status: results.find((result) => result.status === 503)?.status ?? (entry.adapter !== undefined ? 202 : 200),
-        body: { ok: bodies.every((body) => body.ok !== false), messages: bodies }
-      };
+      return accept(entry, request.rawBody);
     },
     handleChallenge(request: { platform: string; query: HeaderAccessor }): GatewayWebhookResult {
       const entry = entries.get(request.platform);

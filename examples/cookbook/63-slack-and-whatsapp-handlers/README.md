@@ -182,7 +182,7 @@ Ignoring `bot_id` matters: the bot's own posts come back as events, and answerin
 
 <details><summary>Source</summary>
 
-Slack: the signature and its 300-second window (`packages/gateway/src/adapters/slack.ts:24`, `packages/gateway/src/adapters/slack.ts:31-46`), the handshake (`packages/gateway/src/adapters/slack.ts:49-59`), the decoder (`packages/gateway/src/adapters/slack.ts:96-125`), the reply limit (`packages/gateway/src/adapters/slack.ts:25`). WhatsApp: the signature (`packages/gateway/src/adapters/whatsapp.ts:26-28`), the handshake (`packages/gateway/src/adapters/whatsapp.ts:35-45`), the decoder (`packages/gateway/src/adapters/whatsapp.ts:103-105`), the reply limit (`packages/gateway/src/adapters/whatsapp.ts:20`). `intercept` runs after the signature check (`packages/gateway/src/webhook-registry.ts:297-311`).
+Slack: the signature and its 300-second window (`packages/gateway/src/adapters/slack.ts:24`, `packages/gateway/src/adapters/slack.ts:31-46`), the handshake (`packages/gateway/src/adapters/slack.ts:49-59`), the decoder (`packages/gateway/src/adapters/slack.ts:96-125`), the reply limit (`packages/gateway/src/adapters/slack.ts:25`). WhatsApp: the signature (`packages/gateway/src/adapters/whatsapp.ts:26-28`), the handshake (`packages/gateway/src/adapters/whatsapp.ts:35-45`), the decoder (`packages/gateway/src/adapters/whatsapp.ts:103-105`), the reply limit (`packages/gateway/src/adapters/whatsapp.ts:20`). `intercept` runs after the signature check (`packages/gateway/src/webhook-registry.ts:297-344`).
 
 </details>
 
@@ -215,7 +215,7 @@ export function createWebhookServer(registry) {
 
 <details><summary>Source</summary>
 
-`handleChallenge` (`packages/gateway/src/webhook-registry.ts:344-358`); the adapter branch of `handle` (`packages/gateway/src/webhook-registry.ts:234-252`).
+`handleChallenge` (`packages/gateway/src/webhook-registry.ts:377-391`); the adapter branch of `handle` (`packages/gateway/src/webhook-registry.ts:234-252`).
 
 </details>
 

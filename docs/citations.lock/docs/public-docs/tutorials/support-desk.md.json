@@ -24,7 +24,7 @@
       "packages/gateway/src/runner.ts:155": [{ "text": "const authorize = options.authorize ?? (() => false);", "sha": "5d0b717f13b3" }],
       "packages/gateway/src/runner.ts:264-316": [{ "text": "if (event.messageId !== undefined && opts?.again !== true) {", "sha": "7adb35545ef0" }],
       "packages/gateway/src/webhook-registry.ts:234-237": [{ "text": "platform: entry.platform,", "sha": "fd89df5fe4f5" }],
-      "packages/gateway/src/webhook-registry.ts:286-343": [{ "text": "if (result.delivered === false) {", "sha": "ff837aaf64bd" }]
+      "packages/gateway/src/webhook-registry.ts:286-376": [{ "text": "if (result.delivered === false) {", "sha": "fb0f0721d8af" }]
     }
   }
 }

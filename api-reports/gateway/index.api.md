@@ -1021,6 +1021,7 @@ export interface WebhookReplayGuard {
     checkAndRecord(key: string, ttlMs?: number): boolean;
     // (undocumented)
     clear(): void;
+    forget?(key: string): void;
     size(): number;
 }
 

@@ -13,7 +13,7 @@
       "packages/gateway/src/webhook-registry.ts:14-16": [{ "text": "* becomes the runner's error reply. It does NOT catch everything: errors thrown by the platform's `verify` or", "sha": "2eb2dca44d98" }],
       "packages/gateway/src/webhook-registry.ts:254-262": [{ "text": "", "sha": "dc0181a79b55" }],
       "packages/gateway/src/webhook-registry.ts:266-271": [{ "text": "if (adapter !== undefined && entry.ackFirst !== false) {", "sha": "676258b884ff" }],
-      "packages/gateway/src/webhook-registry.ts:286-342": [{ "text": "if (result.delivered === false) {", "sha": "caaeac0da1bd" }],
+      "packages/gateway/src/webhook-registry.ts:286-375": [{ "text": "if (result.delivered === false) {", "sha": "9e0382998c0e" }],
       "packages/gateway/src/webhook-registry.ts:296-303": [{ "text": "return { status: 200, body: { ok: true, status: \"duplicate\", sessionKey: result.sessionKey } };", "sha": "fb37bb9b9473" }],
       "packages/gateway/src/webhook-registry.ts:70": [{ "text": "* supplies its own — it receives the secret, the raw body, and a header accessor.", "sha": "800fa3d6c427" }]
     }

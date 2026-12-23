@@ -149,7 +149,7 @@ export async function sendSigned(url: string, secret: string, message: object) {
 
 <details><summary>Source</summary>
 
-The brain is called once per accepted message, and a brain that throws becomes a fixed error reply: `packages/gateway/src/runner.ts:183-214`. Without `authorize` every sender is denied: `packages/gateway/src/runner.ts:155`. The registry's checks and answers: `packages/gateway/src/webhook-registry.ts:286-342`; the callbacks that reject `handle`: `packages/gateway/src/webhook-registry.ts:14-16`. The signature helpers: `packages/gateway/src/signature.ts:46-76`. The `echo` body: `packages/gateway/src/adapters/echo.ts:33-53`.
+The brain is called once per accepted message, and a brain that throws becomes a fixed error reply: `packages/gateway/src/runner.ts:183-214`. Without `authorize` every sender is denied: `packages/gateway/src/runner.ts:155`. The registry's checks and answers: `packages/gateway/src/webhook-registry.ts:286-375`; the callbacks that reject `handle`: `packages/gateway/src/webhook-registry.ts:14-16`. The signature helpers: `packages/gateway/src/signature.ts:46-76`. The `echo` body: `packages/gateway/src/adapters/echo.ts:33-53`.
 
 </details>
 

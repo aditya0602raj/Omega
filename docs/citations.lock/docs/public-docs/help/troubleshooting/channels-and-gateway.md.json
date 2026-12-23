@@ -29,7 +29,7 @@
       "packages/gateway/src/webhook-registry.ts:244-262": [{ "text": "event,", "sha": "ffabfc5301c3" }],
       "packages/gateway/src/webhook-registry.ts:287-295": [{ "text": "return { status: 202, body: { ok: false, status: \"send_failed\", sessionKey: result.sessionKey, ...(result.deliveryError !== undefined ? { error: result.deliveryError } : {}) } };", "sha": "87e83a47fed1" }],
       "packages/gateway/src/webhook-registry.ts:296-303": [{ "text": "return { status: 200, body: { ok: true, status: \"duplicate\", sessionKey: result.sessionKey } };", "sha": "fb37bb9b9473" }],
-      "packages/gateway/src/webhook-registry.ts:314-319": [{ "text": "return [...entries.keys()];", "sha": "5103665b09df" }]
+      "packages/gateway/src/webhook-registry.ts:347-352": [{ "text": "return [...entries.keys()];", "sha": "5103665b09df" }]
     }
   }
 }

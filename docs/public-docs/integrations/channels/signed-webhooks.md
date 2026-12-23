@@ -209,7 +209,7 @@ A refusal is a status, not an exception. What does reject `handle` is an excepti
 
 <details><summary>Source</summary>
 
-`handle` is `packages/gateway/src/webhook-registry.ts:286-342` and `handleChallenge` is `packages/gateway/src/webhook-registry.ts:344-358`. The errors that reject `handle` are listed at `packages/gateway/src/webhook-registry.ts:14-16`.
+`handle` is `packages/gateway/src/webhook-registry.ts:286-375` and `handleChallenge` is `packages/gateway/src/webhook-registry.ts:377-391`. The errors that reject `handle` are listed at `packages/gateway/src/webhook-registry.ts:14-16`.
 
 </details>
 
@@ -312,7 +312,7 @@ A body that is not JSON, or has no `chatId` or `text`, throws, and the registry 
 
 <!-- /fields -->
 
-`runner` is the one required option: every registered platform's messages go through it. `onDeliveryError` receives what an `ackFirst` delivery cannot report after sending its response: a throw, or a reply the platform refused. Without it the registry logs one `console.error` line with the platform and the error message, not the message text. `maxInFlight` caps the background turns (default 256); at the cap a new background (`ackFirst`) adapter delivery gets 503 `overloaded` and the platform retries it. `now` is the clock `replayWindowSec` checks timestamps against. Optional `dlq` records background deliveries that still fail after retries, `replayGuard` rejects duplicate signed deliveries before decode, and `deliveryIdHeader` names the header holding the provider delivery id (default `x-omega-delivery-id`). `registry.settled()` resolves once every background delivery started so far has ended, which is what a test or a graceful shutdown awaits. One registry can serve several platforms with one runner, as the adapter example below does, so access, sessions and dedupe apply across them.
+`runner` is the one required option: every registered platform's messages go through it. `onDeliveryError` receives what an `ackFirst` delivery cannot report after sending its response: a throw, or a reply the platform refused. Without it the registry logs one `console.error` line with the platform and the error message, not the message text. `maxInFlight` caps the background turns (default 256); at the cap a new background (`ackFirst`) adapter delivery gets 503 `overloaded` and the platform retries it. `now` is the clock `replayWindowSec` checks timestamps against. Optional `dlq` records background deliveries that still fail after retries, `replayGuard` rejects duplicate signed deliveries before decode (one that was not accepted, such as a 503, runs when the platform sends it again), and `deliveryIdHeader` names the header holding the provider delivery id (default `x-omega-delivery-id`). `registry.settled()` resolves once every background delivery started so far has ended, which is what a test or a graceful shutdown awaits. One registry can serve several platforms with one runner, as the adapter example below does, so access, sessions and dedupe apply across them.
 
 ### `PlatformWebhookEntry`
 

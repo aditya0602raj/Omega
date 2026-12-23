@@ -354,7 +354,7 @@ export function webhooksFor(runner: GatewayRunner) {
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/webhook-registry.ts:314-319` and the echo decoder (`packages/gateway/src/adapters/echo.ts:33-53`).
+`packages/gateway/src/webhook-registry.ts:347-352` and the echo decoder (`packages/gateway/src/adapters/echo.ts:33-53`).
 
 </details>
 

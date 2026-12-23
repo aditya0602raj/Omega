@@ -206,7 +206,7 @@ No command in the open-source CLI serves this endpoint: you host it, as here. Th
 
 <details><summary>Source</summary>
 
-Every outcome of `handle` (`packages/gateway/src/webhook-registry.ts:286-342`); the 503 for an empty secret (`packages/gateway/src/webhook-registry.ts:291-295`); the callbacks that reject `handle` (`packages/gateway/src/webhook-registry.ts:11-16`, `packages/gateway/src/runner.ts:87-93`). `omega gateway` accepts only `--platform telegram` (`packages/cli/src/gateway/gateway-config.ts:41-43`), and the hosted gateway needs a hosted Omega server (`packages/gateway/package.json:7`).
+Every outcome of `handle` (`packages/gateway/src/webhook-registry.ts:286-375`); the 503 for an empty secret (`packages/gateway/src/webhook-registry.ts:291-295`); the callbacks that reject `handle` (`packages/gateway/src/webhook-registry.ts:11-16`, `packages/gateway/src/runner.ts:87-93`). `omega gateway` accepts only `--platform telegram` (`packages/cli/src/gateway/gateway-config.ts:41-43`), and the hosted gateway needs a hosted Omega server (`packages/gateway/package.json:7`).
 
 </details>
 
