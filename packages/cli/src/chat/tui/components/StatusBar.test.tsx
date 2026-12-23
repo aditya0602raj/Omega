@@ -285,6 +285,7 @@ describe("StatusBar — workspace identity", () => {
     expect(workspaceStatusLabel({ workspacePath: `${home}/.omega/worktrees/fix-auth`, branch: "omega/worktree/fix-auth" }))
       .toBe("⌂ ~/.omega/worktrees/fix-auth ⑂ omega/worktree/fix-auth wt:fix-auth");
     expect(shortWorkspacePath("/Users/alice/a-very-long-project-name-that-needs-clipping", "/Users/alice")).toBe("…ct-name-that-needs-clipping");
+    expect(shortWorkspacePath("C:\\Users\\alice\\projects\\omega", "C:\\Users\\alice")).toBe("~/projects/omega");
   });
 });
 

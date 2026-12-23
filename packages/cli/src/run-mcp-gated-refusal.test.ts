@@ -196,5 +196,6 @@ describe("the trust command a refusal line names", () => {
     expect(typeof mcpTrustCommand).toBe("function");
     expect(mcpTrustCommand!({ name: "fs", command: "npx", args: ["-y", "/srv/my dir"] }, "/h/u")).toBe("omega mcp add fs --trusted -- npx -y '/srv/my dir'");
     expect(mcpTrustCommand!({ name: "fs", command: "/srv/bin/fs-server", args: ["/h/u/data"] }, "/h/u")).toBe("omega mcp add fs /srv/bin/fs-server ~/data --trusted");
+    expect(mcpTrustCommand!({ name: "fs", command: "node", args: ["C:\\Users\\alice\\data"] }, "C:\\Users\\alice")).toBe("omega mcp add fs node ~/data --trusted");
   });
 });

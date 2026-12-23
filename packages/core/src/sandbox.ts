@@ -7567,7 +7567,7 @@ async function canonicalizeFromNearestExistingAncestor(resolved: string, mustExi
 
 function relativeToRoot(root: string, resolved: string): string {
   const relative = path.relative(root, resolved);
-  return relative === "" ? "." : relative;
+  return relative === "" ? "." : relative.split(path.sep).join("/");
 }
 
 /**

@@ -4,7 +4,7 @@ on:
   pull_request:
   merge_group:
   push:
-    branches: [main]
+    branches: [develop, main]
   workflow_dispatch:
 
 concurrency:
@@ -489,6 +489,79 @@ jobs:
         # Runs even when the core step failed, so one run reports both suites.
         if: ${{ always() }}
         run: pnpm --filter @omega/cli exec vitest run src/subagent-command.test.ts --reporter=default --reporter=json "--outputFile.json=${{ runner.temp }}/subagents-windows-cli.json"
+
+      - name: Run the Windows path, files and CLI smoke
+        # This is evidence for native Windows behavior, not a required merge check yet.
+        if: ${{ always() && (github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') }}
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: pwsh
+        env:
+          OMEGA_TELEMETRY: "0"
+          DO_NOT_TRACK: "1"
+          OMEGA_OFFLINE: "1"
+          OMEGA_MODEL_API_KEY: windows-read-only-token
+        run: |
+          $ErrorActionPreference = "Stop"
+          $env:CI = "1"
+          $home = Join-Path $env:RUNNER_TEMP "omega-windows-path-home"
+          $workspace = Join-Path $env:RUNNER_TEMP "omega-windows-path-workspace"
+          Remove-Item -LiteralPath $home, $workspace -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $home, $workspace | Out-Null
+          $env:OMEGA_HOME = $home
+          $omega = Join-Path $env:GITHUB_WORKSPACE "packages/cli/bin/omega.mjs"
+          $version = node $omega --version
+          if ($LASTEXITCODE -ne 0 -or $version.Trim() -notmatch '^\d+\.\d+\.\d+') { throw "omega --version failed: $version" }
+          $help = node $omega --help
+          if ($LASTEXITCODE -ne 0 -or $help -notmatch "Usage") { throw "omega --help failed" }
+          Push-Location $workspace
+          try {
+            $doctor = node $omega doctor 2>&1
+            if ($LASTEXITCODE -ne 0) { throw "omega doctor failed: $doctor" }
+            $stub = Join-Path $env:RUNNER_TEMP "omega-windows-stub.mjs"
+            @'
+          import { createServer } from "node:http";
+          const server = createServer((req, res) => {
+            let raw = "";
+            req.setEncoding("utf8");
+            req.on("data", (chunk) => { raw += chunk; });
+            req.on("end", () => {
+              if (req.method !== "POST" || !(req.url ?? "").endsWith("/chat/completions")) {
+                res.writeHead(404).end();
+                return;
+              }
+              const body = JSON.parse(raw || "{}");
+              const text = "Windows stub answer";
+              if (body.stream === true) {
+                res.writeHead(200, { "content-type": "text/event-stream" });
+                res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { role: "assistant", content: text } }] })}\n\n`);
+                res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })}\n\n`);
+                res.end("data: [DONE]\n\n");
+              } else {
+                res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id: "windows-stub", object: "chat.completion", model: body.model, choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }));
+              }
+            });
+          });
+          server.listen(18765, "127.0.0.1");
+          '@ | Set-Content -LiteralPath $stub -Encoding utf8
+            $stubProcess = Start-Process -FilePath node -ArgumentList $stub -PassThru -WindowStyle Hidden
+            try {
+              $env:OMEGA_MODEL_BASE_URL = "http://127.0.0.1:18765/v1"
+              $env:OMEGA_MODEL = "windows-local-stub"
+              $answer = "one Windows smoke question" | node $omega chat --backend gateway --no-tui --json --trust-directory trusted
+              if ($LASTEXITCODE -ne 0 -or $answer -notmatch "Windows stub answer") { throw "local stub chat failed: $answer" }
+            } finally {
+              Stop-Process -Id $stubProcess.Id -Force -ErrorAction SilentlyContinue
+              Remove-Item -LiteralPath $stub -Force -ErrorAction SilentlyContinue
+            }
+          } finally {
+            Pop-Location
+          }
+          pnpm --filter @omega/core exec vitest run src/file-lock.test.ts src/file-store-lock.test.ts src/plugin-registry.test.ts
+          pnpm --filter @omega/cli exec vitest run src/chat/session-store-v2.test.ts src/chat/config.test.ts src/chat/tui/components/Branding.test.tsx src/chat/tui/components/StatusBar.test.tsx src/chat/tui/red-green-evidence.test.ts src/run-mcp-gated-refusal.test.ts
+          pnpm --filter @omega/studio exec vitest run src/worker/typescript.test.ts
+          pnpm --filter @omega/agent-server exec vitest run src/deploy/project-check.test.ts
+          pnpm --filter @omega/bench exec vitest run src/memory-eval-embedder.test.ts
 
       - name: Build the workspace
         continue-on-error: true

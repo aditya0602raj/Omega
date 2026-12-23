@@ -12,6 +12,7 @@
  * Pure module: no filesystem, no process. The CLI owns IO.
  */
 
+import path from "node:path";
 import { restoreRecordedOmegaPluginManifest } from "./plugin-manifest-record.js";
 import {
   resolveOmegaPluginPlaceholders,
@@ -207,7 +208,8 @@ export interface OmegaPluginResolveOptions extends OmegaPluginAvailabilityOption
   readonly joinPath: (root: string, relative: string) => string;
 }
 
-const isRelativePath = (value: string): boolean => value.startsWith("./") || value.startsWith("../") || value.includes("/");
+const isRelativePath = (value: string): boolean =>
+  !path.posix.isAbsolute(value) && !path.win32.isAbsolute(value) && (value.includes("/") || value.includes("\\"));
 
 /**
  * Turn installed plugins into startable MCP servers. Everything skipped is REPORTED — the caller can
@@ -260,7 +262,7 @@ export function resolveOmegaPluginMcpServers(
           : contribution.command;
       const args = contribution.args.map((arg) => {
         const resolved = resolve(arg);
-        return resolved.startsWith("./") || resolved.startsWith("../")
+        return isRelativePath(resolved)
           ? options.joinPath(plugin.root, resolved)
           : resolved;
       });

@@ -85,8 +85,10 @@ function modelLabel(model: string): string {
 /** Keep workspace identity readable without letting an absolute home path consume the HUD. */
 export function shortWorkspacePath(workspacePath: string, home = process.env.HOME): string {
   const normalized = workspacePath.replaceAll("\\", "/").replace(/\/+$/, "") || "/";
-  const shortened = home !== undefined && home.length > 0 && (normalized === home || normalized.startsWith(`${home}/`))
-    ? `~${normalized.slice(home.length)}`
+  const normalizedHome = home?.replaceAll("\\", "/").replace(/\/+$/, "");
+  const shortened = normalizedHome !== undefined && normalizedHome.length > 0
+    && (normalized === normalizedHome || normalized.startsWith(`${normalizedHome}/`))
+    ? `~${normalized.slice(normalizedHome.length)}`
     : normalized;
   return shortened.length <= 28 ? shortened : `…${shortened.slice(-27)}`;
 }

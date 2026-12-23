@@ -315,8 +315,11 @@ async function gatedServerRefusals(connection: OmegaMcpTools, env: NodeJS.Proces
 function shellWord(value: string, home: string | undefined): string {
   const plain = (text: string) => /^[A-Za-z0-9_@%+=:,./-]+$/.test(text);
   const quote = (text: string) => (plain(text) ? text : `'${text.replaceAll("'", "'\\''")}'`);
-  if (home !== undefined && home !== "" && home !== "/" && (value === home || value.startsWith(`${home}/`))) {
-    const rest = value.slice(home.length + 1);
+  const normalizedValue = value.replaceAll("\\", "/");
+  const normalizedHome = home?.replaceAll("\\", "/");
+  if (normalizedHome !== undefined && normalizedHome !== "" && normalizedHome !== "/"
+    && (normalizedValue === normalizedHome || normalizedValue.startsWith(`${normalizedHome}/`))) {
+    const rest = value.slice(home!.length + 1);
     return rest === "" ? "~" : `~/${quote(rest)}`;
   }
   return quote(value);

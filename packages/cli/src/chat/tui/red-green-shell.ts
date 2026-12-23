@@ -230,6 +230,18 @@ export function venvActivation(text: string): string | undefined {
 export function resolveWorkspacePath(base: string, target: string, workspaceRoot?: string): string {
   if (base.startsWith("?")) return `${base}/${target}`;
   if (/^(?:~|-$)|\$/u.test(target)) return `?${target}`;
+  const windows = path.win32.isAbsolute(workspaceRoot ?? "") || path.win32.isAbsolute(base) || path.win32.isAbsolute(target);
+  if (windows) {
+    const root = workspaceRoot !== undefined && path.win32.isAbsolute(workspaceRoot)
+      ? path.win32.resolve(workspaceRoot)
+      : "C:\\u0000workspace";
+    const absolute = path.win32.resolve(root, base, target);
+    if (absolute.toLowerCase() === root.toLowerCase()) return "";
+    const prefix = root.endsWith("\\") ? root : `${root}\\`;
+    return absolute.toLowerCase().startsWith(prefix.toLowerCase())
+      ? absolute.slice(prefix.length).replaceAll("\\", "/")
+      : absolute.replaceAll("\\", "/");
+  }
   const root = workspaceRoot !== undefined && path.posix.isAbsolute(workspaceRoot)
     ? path.posix.resolve(workspaceRoot)
     : "/\u0000workspace";
