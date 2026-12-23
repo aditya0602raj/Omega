@@ -2,7 +2,7 @@
  * A card offers only the choices the gate will honor: a call that is asked about again must not offer `session`, and
  * `always` only where the saved command covers all of what the card showed.
  */
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -89,6 +89,29 @@ describe("what an approval card offers", () => {
       ["world_writable_chmod", ["always"], undefined],
       ["world_writable_chmod", ["always"], undefined],
     ]);
+  });
+
+  it("a path outside the workspace keeps `always` only while no link leads to it", async () => {
+    const { workspace, cards, approve } = sessionAnswers();
+    const outside = tempDir("omega-offer-out-");
+    writeFileSync(path.join(outside, "file"), "one");
+    writeFileSync(path.join(outside, "other"), "two");
+    mkdirSync(path.join(outside, "dir"));
+    symlinkSync(outside, path.join(workspace, "link"));
+    const offers = async (...args: string[]) => {
+      await approve(exec({ command: "chmod", args: ["777", ...args] }));
+      return cards.at(-1)!.grants;
+    };
+    const file = path.join(outside, "file");
+    expect(await offers(file)).toEqual(["always"]);
+    expect(await offers(path.join(outside, "dir", "new"))).toEqual(["always"]);
+    expect(await offers(file, "link/other")).toEqual([]); // every path counts, not only the first
+    rmSync(file);
+    symlinkSync(path.join(outside, "other"), file);
+    expect(await offers(file)).toEqual([]);
+    rmSync(path.join(outside, "dir"), { recursive: true });
+    symlinkSync(tempDir("omega-offer-else-"), path.join(outside, "dir"));
+    expect(await offers(path.join(outside, "dir", "new"))).toEqual([]);
   });
 
   it("once or deny only where the saved command would leave out something the card shows", async () => {

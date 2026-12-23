@@ -1240,8 +1240,8 @@ async function approveTerminalCommand(
       : {}),
     // The card offers only what will be honored (SC-003): a call no remembered approval covers is once-or-deny. A path outside the
     // workspace is asked about again in the same session, so never `session`; `always` (the full-screen card matches the exact command)
-    // stays when the command spells the path out, not with a cwd, stdin or a link whose target (`a -> b`) can change: a rule names none of them.
-    ...(remembersNothing ? { grants: [] } : outsidePath === undefined ? {} : { grants: cwd === undefined && stdin === undefined && !outsidePath.includes(" -> ") ? ["always"] as const : [] })
+    // stays when the command spells every such path out, not with a cwd, stdin or a link on the way, which can lead elsewhere next time.
+    ...(remembersNothing ? { grants: [] } : outsidePath === undefined ? {} : { grants: cwd === undefined && stdin === undefined && outsideWorkspacePathForCommand(request, sandbox, io, true) === undefined ? ["always"] as const : [] })
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
   if (approved) {
@@ -2083,14 +2083,14 @@ function checkTokenOutsideWorkspace(
 export function outsideWorkspacePathForCommand(
   request: ToolApprovalRequest,
   sandbox: LocalSandbox,
-  io: ChatCommandIo
+  io: ChatCommandIo, throughLinkOnly = false
 ): string | undefined {
-  return outsideWorkspacePathForWorkspace(request, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io));
+  return outsideWorkspacePathForWorkspace(request, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io), throughLinkOnly);
 }
 
 export function outsideWorkspacePathForWorkspace(
   request: ToolApprovalRequest,
-  workspaceRoot: string | undefined
+  workspaceRoot: string | undefined, /** Only a path that a link leads to. */ throughLinkOnly = false
 ): string | undefined {
   const resolvedRoot = workspaceRoot !== undefined ? path.resolve(workspaceRoot) : undefined;
   const canonicalRoot = resolvedRoot !== undefined ? (tryRealpath(resolvedRoot) ?? resolvedRoot) : undefined;
@@ -2120,7 +2120,7 @@ export function outsideWorkspacePathForWorkspace(
   for (const raw of rawCandidates) {
     for (const token of normalizeCandidatePathValues(raw)) {
       const outside = checkTokenOutsideWorkspace(token, resolvedRoot, canonicalRoot, effectiveCwd);
-      if (outside !== undefined) return outside;
+      if (outside !== undefined && (!throughLinkOnly || outsidePathThroughLink(outside, path.resolve(effectiveCwd ?? path.sep, expandKnownHomeToken(outside) ?? outside)))) return outside;
     }
   }
   return undefined;
@@ -3084,4 +3084,18 @@ import { ShellResolutionError } from "@omega/core";
 export function refuseWithoutShell(error: unknown): ToolApprovalDecision {
   if (!(error instanceof ShellResolutionError)) throw error;
   return { approved: false, reason: error.message, reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
+}
+
+/** Does a link stand on the way to an outside path, so that the same text can lead elsewhere next time? What cannot be looked at counts as one. */
+function outsidePathThroughLink(shown: string, resolved: string): boolean {
+  if (shown.includes(" -> ")) return true;
+  try {
+    for (let at = resolved; at !== path.dirname(at); at = path.dirname(at)) {
+      // macOS keeps /tmp, /var and /etc as links into /private.
+      if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink() === true && tryRealpath(at) !== `/private${at}`) return true;
+    }
+    return false;
+  } catch {
+    return true;
+  }
 }
