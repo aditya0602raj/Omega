@@ -8,6 +8,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { OmegaConnectStore, type ConnectAuthMode, type ConnectVendor } from "../connect/store.js";
+import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { createProfile, profileHome } from "./profiles.js";
 import { resolveChatStartupRuntime } from "./startup-runtime.js";
 import {
   chatRouteNamed,
@@ -176,6 +178,35 @@ describe("which saved provider a plain chat uses", () => {
     expect(storedChatChoiceLine(last, "llama")).toContain(
       "the provider you used last. To change it: /model in the chat, or start with --backend openai.",
     );
+  });
+
+  it("a chat in a folder bound to a profile remembers the provider in that profile, not in the default one", async () => {
+    const at = await setup({ groq: "apiKey", openai: "apiKey" });
+    const work = { ...at.env, OMEGA_PROFILE: "work" };
+    createProfile({ name: "work", env: at.env });
+    await new OmegaConnectStore({ dir: profileHome(work) }).setCredential({
+      vendor: "groq",
+      authMode: "apiKey",
+      secret: new RedactedSecret("fake-groq-work", "groq-test"),
+      source: "manual",
+    });
+    mkdirSync(path.join(at.workspace, ".omega"), { recursive: true });
+    writeFileSync(path.join(at.workspace, ".omega", "chat.config.json"), '{"profile":"work"}');
+    recordDirectoryTrustDecision({
+      workspaceRoot: at.workspace,
+      decision: "trusted",
+      sessionId: "fixture-trusted",
+      env: at.env,
+    });
+    // As the full screen starts: the environment names no profile yet.
+    const started = await resolveChatStartupRuntime(["--backend", "groq"], {
+      env: at.env,
+      workspace: at.workspace,
+      isTty: true,
+    });
+    expect(started.ok).toBe(true);
+    expect(readChatModelMemory(work).lastVendor).toBe("groq");
+    expect(readChatModelMemory(at.env).lastVendor).toBeUndefined();
   });
 
   it("the memory holds names only, and only of a provider that is saved", async () => {
