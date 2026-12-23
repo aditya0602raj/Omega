@@ -433,6 +433,35 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     );
   },
 );
+describe("whether the Omega home can be written", () => {
+  /** A process of its own, with the write tried as on Windows. */
+  const tried = async (): Promise<() => boolean> => {
+    vi.resetModules();
+    vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+    const { ownMemoryKeysCanBeNoted } = await import("./own-memory-keys.js");
+    return () => ownMemoryKeysCanBeNoted(process.env);
+  };
+  it("is tried once, and nothing of the trial stays", async () => {
+    expect((await tried())()).toBe(true);
+    expect(readdirSync(home)).toEqual([]);
+    writeFileSync(path.join(home, "memory-keys"), "one\n");
+    expect((await tried())()).toBe(true);
+    expect(ownKeys()).toEqual(["one"]);
+    vi.stubEnv("OMEGA_HOME", path.join(home, "not", "there"));
+    expect((await tried())()).toBe(true);
+    expect(readdirSync(home)).toEqual(["memory-keys"]);
+  });
+  it("is no when the list is a folder, or a file is in the way of the home", async () => {
+    mkdirSync(path.join(home, "memory-keys"));
+    const can = await tried();
+    expect(can()).toBe(false);
+    rmSync(path.join(home, "memory-keys"), { recursive: true });
+    expect(can()).toBe(false); // not tried again
+    writeFileSync(path.join(home, "file"), "");
+    vi.stubEnv("OMEGA_HOME", path.join(home, "file"));
+    expect((await tried())()).toBe(false);
+  });
+});
 describe.skipIf(process.platform === "win32")("a key from before this release", () => {
   const updated = async (): Promise<void> => {
     await wait(30);
