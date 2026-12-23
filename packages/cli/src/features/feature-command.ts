@@ -204,7 +204,10 @@ export function runFeatures(
         output: parsed.json ? `${JSON.stringify({ ok: false, error: msg })}\n` : `${msg}\n`,
       };
     }
-    const res = resets!.resetFeatures(key === "--all" ? "all" : key, { ...cmdOpts, scope: parsed.scope });
+    const res = resets!.resetFeatures(key === "--all" ? "all" : key, {
+      ...cmdOpts,
+      scope: parsed.scope,
+    });
     if (!res.ok)
       return {
         ok: false,

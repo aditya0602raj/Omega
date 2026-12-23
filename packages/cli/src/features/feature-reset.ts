@@ -49,7 +49,11 @@ function featureHistorySnapshot(
 ): ConfigHistoryFileSnapshot {
   if (!existsSync(file)) return { path: file, exists: false, values: [] };
   const raw = readJsonStrictForWrite(file);
-  const hasChatWrapper = raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat);
+  const hasChatWrapper =
+    raw.chat !== undefined &&
+    raw.chat !== null &&
+    typeof raw.chat === "object" &&
+    !Array.isArray(raw.chat);
   const values: ConfigHistoryValueSnapshot[] = [];
   for (const def of defs) {
     if (prefsFile && def.storage === "tui-prefs") {
@@ -69,10 +73,12 @@ export function resetFeatures(
   options: FeatureIoOptions & { readonly scope?: FeatureScope } = {},
 ): FeatureResetResult | FeatureErrorResult {
   const all = keyOrAll.trim().toLowerCase() === "all";
-  let defs: readonly FeatureDefinition[] | undefined = all ? OMEGA_FEATURES : (() => {
-    const def = resolveFeatureDefinition(keyOrAll);
-    return def === undefined ? undefined : [def];
-  })();
+  let defs: readonly FeatureDefinition[] | undefined = all
+    ? OMEGA_FEATURES
+    : (() => {
+        const def = resolveFeatureDefinition(keyOrAll);
+        return def === undefined ? undefined : [def];
+      })();
   if (defs === undefined) {
     return {
       ok: false,
@@ -84,26 +90,35 @@ export function resetFeatures(
   const workspaceRoot = options.workspaceRoot ?? process.cwd();
   const requestedScope = ownField(options, "scope");
   const files = new Set<string>();
-  const untouched = all && requestedScope === "project" ? defs.filter((def) => def.storage === "tui-prefs") : [];
+  const untouched =
+    all && requestedScope === "project" ? defs.filter((def) => def.storage === "tui-prefs") : [];
   defs = defs.filter((def) => !untouched.includes(def));
   for (const def of defs) {
     if (def.storage === "tui-prefs") {
       files.add(prefsFilePath(env));
       continue;
     }
-    if (requestedScope === undefined || requestedScope === "project") files.add(projectConfigPath(workspaceRoot));
+    if (requestedScope === undefined || requestedScope === "project")
+      files.add(projectConfigPath(workspaceRoot));
     if (requestedScope === undefined || requestedScope === "global") files.add(userConfigPath(env));
   }
 
   const prefsPath = prefsFilePath(env);
-  const snapshots: ConfigHistoryFileSnapshot[] = [...files].map((file) => featureHistorySnapshot(file, defs, file === prefsPath));
+  const snapshots: ConfigHistoryFileSnapshot[] = [...files].map((file) =>
+    featureHistorySnapshot(file, defs, file === prefsPath),
+  );
   const recorded = appendConfigHistory(workspaceRoot, {
     actor: "feature-reset",
     summary: `reset ${all ? "all features" : defs.map((def) => def.key).join(", ")}`,
     keys: defs.map((def) => def.key),
     before: snapshots,
   });
-  if (recorded !== undefined && snapshots.some((snapshot) => snapshot.exists && snapshot.path !== projectConfigPath(workspaceRoot))) {
+  if (
+    recorded !== undefined &&
+    snapshots.some(
+      (snapshot) => snapshot.exists && snapshot.path !== projectConfigPath(workspaceRoot),
+    )
+  ) {
     recordResetReceipt(env, recorded.hash);
   }
 
@@ -113,24 +128,28 @@ export function resetFeatures(
       .map((snapshot) => [snapshot.path, readJsonStrictForWrite(snapshot.path)]),
   );
   for (const def of defs) {
-    const targets = def.storage === "tui-prefs"
-      ? [prefsFilePath(env)]
-      : requestedScope === undefined
-        ? [projectConfigPath(workspaceRoot), userConfigPath(env)]
-        : [requestedScope === "project" ? projectConfigPath(workspaceRoot) : userConfigPath(env)];
+    const targets =
+      def.storage === "tui-prefs"
+        ? [prefsFilePath(env)]
+        : requestedScope === undefined
+          ? [projectConfigPath(workspaceRoot), userConfigPath(env)]
+          : [requestedScope === "project" ? projectConfigPath(workspaceRoot) : userConfigPath(env)];
     for (const file of targets) {
       const raw = rawByFile.get(file);
       if (raw === undefined) continue;
       const target = def.storage === "tui-prefs" ? raw : unwrapChatSection(raw);
       writeNestedKey(target, def.configPath, undefined);
-      if (def.key === "memory" && def.storage === "chat-config") writeNestedKey(target, "learning", undefined);
+      if (def.key === "memory" && def.storage === "chat-config")
+        writeNestedKey(target, "learning", undefined);
     }
   }
   for (const [file, raw] of rawByFile) writeJsonAtomically(file, raw);
 
   return {
     ok: true,
-    features: defs.map((def) => getFeature(def.key, options)!).filter((feature): feature is FeatureSnapshot => feature !== undefined),
+    features: defs
+      .map((def) => getFeature(def.key, options)!)
+      .filter((feature): feature is FeatureSnapshot => feature !== undefined),
     files: [...files],
     ...(untouched.length > 0 ? { perUser: untouched.map((def) => def.key) } : {}),
   };
@@ -154,12 +173,16 @@ function resetReceiptsPath(env: Readonly<Record<string, string | undefined>>): s
 
 function readResetReceipts(env: Readonly<Record<string, string | undefined>>): readonly string[] {
   const hashes = ownField(readJsonObject(resetReceiptsPath(env)), "hashes");
-  return Array.isArray(hashes) ? hashes.filter((hash): hash is string => typeof hash === "string") : [];
+  return Array.isArray(hashes)
+    ? hashes.filter((hash): hash is string => typeof hash === "string")
+    : [];
 }
 
 function recordResetReceipt(env: Readonly<Record<string, string | undefined>>, hash: string): void {
   try {
-    writeJsonAtomically(resetReceiptsPath(env), { hashes: [...readResetReceipts(env).filter((known) => known !== hash), hash].slice(-100) });
+    writeJsonAtomically(resetReceiptsPath(env), {
+      hashes: [...readResetReceipts(env).filter((known) => known !== hash), hash].slice(-100),
+    });
   } catch {
     // Without the receipt the reset still happened; only its undo of user settings is refused.
   }
@@ -191,7 +214,10 @@ export function undoFeatureReset(
   const workspaceRoot = options.workspaceRoot ?? process.cwd();
   const loaded = loadConfigHistory(workspaceRoot);
   if (!loaded.chainOk) {
-    return { ok: false, reason: "Nothing was undone: the config history in this workspace does not verify." };
+    return {
+      ok: false,
+      reason: "Nothing was undone: the config history in this workspace does not verify.",
+    };
   }
   const history = loaded.entries;
   let resetIndex = -1;
@@ -201,7 +227,8 @@ export function undoFeatureReset(
       break;
     }
   }
-  if (resetIndex < 0) return { ok: false, reason: "Nothing to undo: no reversible feature reset was recorded." };
+  if (resetIndex < 0)
+    return { ok: false, reason: "Nothing to undo: no reversible feature reset was recorded." };
   const entry = history[resetIndex]!;
   if (history.slice(resetIndex + 1).some((candidate) => candidate.actor === "feature-undo")) {
     return { ok: false, reason: "Nothing to undo: the latest feature reset is already undone." };
@@ -215,31 +242,50 @@ export function undoFeatureReset(
   for (const snapshot of entry.before!) {
     const keys = resetKeysFor(entry.keys, snapshot.path === prefsPath);
     if (keys === undefined || snapshot.values.some((value) => !keys.has(value.key))) {
-      return { ok: false, reason: "Nothing was undone: the recorded reset names settings a feature reset never changes." };
+      return {
+        ok: false,
+        reason:
+          "Nothing was undone: the recorded reset names settings a feature reset never changes.",
+      };
     }
   }
-  const outsideWorkspace = entry.before!.some((snapshot) => snapshot.exists && snapshot.path !== projectPath);
+  const outsideWorkspace = entry.before!.some(
+    (snapshot) => snapshot.exists && snapshot.path !== projectPath,
+  );
   // The history's own hash chain is unkeyed, so a planted entry verifies too. Values go back into user
   // settings only for a reset this machine recorded in the Omega home.
   if (outsideWorkspace && !readResetReceipts(env).includes(entry.hash)) {
     return {
       ok: false,
-      reason: "Nothing was undone: this reset was not made on this machine, so it may not write your user settings.",
+      reason:
+        "Nothing was undone: this reset was not made on this machine, so it may not write your user settings.",
     };
   }
-  if (outsideWorkspace && !directoryTrustAllowsRelaxations({ workspaceRoot, env: env as NodeJS.ProcessEnv })) {
+  if (
+    outsideWorkspace &&
+    !directoryTrustAllowsRelaxations({ workspaceRoot, env: env as NodeJS.ProcessEnv })
+  ) {
     return {
       ok: false,
-      reason: "Nothing was undone: this reset restores user settings from this workspace's history; trust the directory first.",
+      reason:
+        "Nothing was undone: this reset restores user settings from this workspace's history; trust the directory first.",
     };
   }
   if (!restoreConfigHistoryFiles(entry.before!, allowed)) {
-    return { ok: false, reason: "Could not restore the files captured by the latest feature reset." };
+    return {
+      ok: false,
+      reason: "Could not restore the files captured by the latest feature reset.",
+    };
   }
   appendConfigHistory(workspaceRoot, {
     actor: "feature-undo",
     summary: `undo reset #${entry.id}`,
     keys: entry.keys,
   });
-  return { ok: true, keys: entry.keys, files: entry.before!.map((snapshot) => snapshot.path), entryId: entry.id };
+  return {
+    ok: true,
+    keys: entry.keys,
+    files: entry.before!.map((snapshot) => snapshot.path),
+    entryId: entry.id,
+  };
 }

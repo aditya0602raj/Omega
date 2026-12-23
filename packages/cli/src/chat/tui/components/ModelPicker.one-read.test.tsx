@@ -74,8 +74,16 @@ describe("the provider list acts on the row that the keys before Enter selected"
     async (_keys, _how, { sequence, writes }) => {
       const pick = vi.fn<(name: string) => void>();
       const other = vi.fn<() => void>();
-      const options = NAMES.map((vendor) => ({ vendor, label: vendor, defaultModel: "m", configured: true, via: "connect" as const }));
-      const { stdin, lastFrame } = render(<ModelPicker theme={defaultTuiTheme} options={options} onSelect={pick} onCancel={other} />);
+      const options = NAMES.map((vendor) => ({
+        vendor,
+        label: vendor,
+        defaultModel: "m",
+        configured: true,
+        via: "connect" as const,
+      }));
+      const { stdin, lastFrame } = render(
+        <ModelPicker theme={defaultTuiTheme} options={options} onSelect={pick} onCancel={other} />,
+      );
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("beta-three"));
       await new Promise((resolve) => setTimeout(resolve, 30));
       for (const write of writes) stdin.write(write);
@@ -86,8 +94,12 @@ describe("the provider list acts on the row that the keys before Enter selected"
   );
 
   it("Backspace inside typed text corrects the filter", async () => {
-    const options = [{ vendor: "openai", label: "ABCDE", defaultModel: "gpt-5.5", configured: true }];
-    const view = render(<ModelPicker theme={defaultTuiTheme} options={options} onSelect={() => {}} />);
+    const options = [
+      { vendor: "openai", label: "ABCDE", defaultModel: "gpt-5.5", configured: true },
+    ];
+    const view = render(
+      <ModelPicker theme={defaultTuiTheme} options={options} onSelect={() => {}} />,
+    );
     await new Promise((resolve) => setTimeout(resolve, 30));
     view.stdin.write("/");
     view.stdin.write("abxy\x7f\x08cdz\x7fe");
@@ -100,7 +112,13 @@ describe("the provider list acts on the row that the keys before Enter selected"
 
 describe("ModelPicker model list: keys that arrive in one read", () => {
   const google: readonly TuiModelOption[] = [
-    { vendor: "google", label: "Google", defaultModel: "gemini-2.5-flash", configured: true, via: "connect" }
+    {
+      vendor: "google",
+      label: "Google",
+      defaultModel: "gemini-2.5-flash",
+      configured: true,
+      via: "connect",
+    },
   ];
   const models = modelRowsForVendor("google", "gemini-2.5-flash").map((row) => row.id);
   const DOWN = "\u001b[B";
@@ -108,7 +126,13 @@ describe("ModelPicker model list: keys that arrive in one read", () => {
     const onSelectModel = vi.fn();
     const onCancel = vi.fn();
     const view = render(
-      <ModelPicker theme={defaultTuiTheme} options={google} onSelect={() => {}} onSelectModel={onSelectModel} onCancel={onCancel} />
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={google}
+        onSelect={() => {}}
+        onSelectModel={onSelectModel}
+        onCancel={onCancel}
+      />,
     );
     view.stdin.write("\r");
     await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Google — pick a model"));
@@ -136,7 +160,8 @@ describe("ModelPicker model list: keys that arrive in one read", () => {
     const view = await openList();
     view.stdin.write(keys);
     await vi.waitFor(() => expect(view.onSelectModel).toHaveBeenCalled());
-    const picked = filterModelRows(modelRowsForVendor("google", "gemini-2.5-flash"), "2.5-pro")[0]!.id;
+    const picked = filterModelRows(modelRowsForVendor("google", "gemini-2.5-flash"), "2.5-pro")[0]!
+      .id;
     expect(view.onSelectModel.mock.calls).toEqual([["google", picked]]);
   });
 
@@ -150,7 +175,14 @@ describe("ModelPicker model list: keys that arrive in one read", () => {
 
   it("Enter twice on a vendor opens its models and picks none of them", async () => {
     const onSelectModel = vi.fn();
-    const view = render(<ModelPicker theme={defaultTuiTheme} options={google} onSelect={() => {}} onSelectModel={onSelectModel} />);
+    const view = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={google}
+        onSelect={() => {}}
+        onSelectModel={onSelectModel}
+      />,
+    );
     view.stdin.write("\r\r");
     await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Google — pick a model"));
     await settle();
