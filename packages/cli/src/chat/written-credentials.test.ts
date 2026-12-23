@@ -82,6 +82,21 @@ const written: readonly (readonly [text: string, hidden: string])[] = [
   ["password: p@ss.word!", "p@ss"],
 ];
 
+/** Names of a credential, each in the ways that settings files and code write it. */
+const names: readonly string[] = [
+  "api_key", "apiKey", "api-key", "apikey", "secret_key", "secretKey", "secret-key", "secretkey",
+  "secret_keys", "aws_secret_access_key", "secretAccessKey", "secret_key_base", "stripeSecretKey",
+  "access_key", "accessKey", "access_key_id", "accessKeyId", "private_key", "privateKey",
+  "client_secret", "clientSecret", "auth_token", "authToken", "access-token", "refreshToken",
+  "secret_value", "secretValue", "secretString", "tokenValue", "token_v2", "password_confirmation",
+  "passwordConfirm", "db_password", "dbPwd", "pass_phrase", "passPhrase", "password_prod", "tokenLive", "password_old", "newPasswordRaw", "secretPlaintext",
+];
+/** Names that only say something about a credential. */
+const about: readonly string[] = [
+  "tokenId", "token_type", "secretName", "secretKeyRef", "secret_key_file", "access_key_age",
+  "passwordField", "password_policy", "tokenLimit",
+];
+
 function card(text: string): string {
   const result = {
     id: "c1",
@@ -111,5 +126,28 @@ describe("what a tool printed", () => {
     expect(redactToolOutputText(among)).not.toContain(hidden);
     const once = redactToolOutputText(line);
     expect(redactToolOutputText(once)).toBe(once);
+  });
+
+  it.each(names)("hides the value named %s in a settings file and in code", (name) => {
+    for (const value of ["tr0ub4dor", VALUE]) {
+      for (const line of [
+        `${name}: ${value}`,
+        `  ${name}: "${value}"`,
+        `  "${name}": "${value}",`,
+        `${name}=${value}`,
+        `export ${name}='${value}'`,
+        `const ${name} = "${value}";`,
+      ]) {
+        expect(redactToolOutputText(line), line).not.toContain(value);
+        expect(card(line), line).not.toContain(value);
+      }
+    }
+    for (const line of [`${name}: string;`, `${name} = settings.${name}`, `${name}: null,`])
+      expect(redactToolOutputText(line)).toBe(line);
+  });
+
+  it.each(about)("leaves what is named %s as it is", (name) => {
+    for (const line of [`${name}: tr0ub4dor`, `  "${name}": "tr0ub4dor",`])
+      expect(redactToolOutputText(line)).toBe(line);
   });
 });

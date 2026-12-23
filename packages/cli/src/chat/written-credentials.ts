@@ -10,9 +10,12 @@ import { looksLikeSecretValue } from "./credential-value.js";
  */
 
 const WORD =
-  "(?:api[_-]?keys?|secrets?|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|credentials?)";
-/** The name itself says what the value is: `dbPassword`, `token_2`, and not `tokenizer` or `passwordField`. */
-const NAMES_THE_VALUE = new RegExp(`${WORD}(?:[_-]?\\d+)?$`, "iu");
+  "(?:api[_-]?keys?|secret[_-]?key(?:s|[_-]?base)?|secrets?|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?key(?:s|[_-]?id)?|private[_-]?keys?|credentials?)";
+/** The name itself says what the value is: `dbPassword`, `token_2`, `secretValue`, and not `tokenizer` or `passwordField`. */
+const NAMES_THE_VALUE = new RegExp(
+  `${WORD}(?:[_-]?(?:value|string|confirm(?:ation)?|old|new|current|previous|raw|plain(?:text)?|prod(?:uction)?|staging|dev|live))?(?:[_-]?v?\\d+)?$`,
+  "iu",
+);
 /** `DB_PASSWORD_PROD`: a variable of the environment, unless the name goes on to say something about the credential. */
 const ENVIRONMENT_NAME = /^[A-Z][A-Z0-9_]*$/u;
 const ABOUT_A_CREDENTIAL =
