@@ -87,7 +87,7 @@ import {
   type TaskTreeNodeArtifactInput,
   type TaskTreeNodeArtifactResult
 } from "./task-tree-node-artifacts.js";
-import { loadChatConfig } from "./config.js";
+import { loadChatConfig } from "./config.js"; import { guardCompileCacheFrom } from "./compile-cache-guard.js";
 import { createLaneEnvironment } from "./lane-environment.js";
 import {
   persistBackgroundArtifacts,
@@ -2302,7 +2302,7 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
   const trifectaEgress = trifectaEgressGate(permissionMode ?? (() => "default"), untrustedTurnRead, laneNobodyCanAnswer === undefined ? undefined : input.io);
   const backgroundApp = createOmega({
     providers: [input.provider],
-    sandboxFactory: () => new LaneSandbox(input.sandboxRoot, { laneEnvironment: input.laneEnvironment }, asked),
+    sandboxFactory: () => guardCompileCacheFrom(new LaneSandbox(input.sandboxRoot, { laneEnvironment: input.laneEnvironment }, asked)),
     // A sandbox per run (each retry is a run), disposed when the run ends, so its private temp directory goes when the task settles.
     disposeSandboxAfterRun: true,
     middleware: [untrustedTurnRead.middleware],

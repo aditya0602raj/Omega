@@ -11,13 +11,18 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as esbuild from "esbuild";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { compileCacheCode, renderOmegaLauncher } from "./launcher-env-file.mjs";
 
-let code;
+// The launcher uses the cache only on a host that can confine a command. Its own answer decides which cases run here.
+const code = await compileCacheCode(esbuild);
+const own = { exports: {} };
+new Function("module", "require", code)(own, createRequire(import.meta.url));
+const confines = own.exports.hostConfinesWrites();
 let root;
 let home;
 let project;
@@ -43,9 +48,6 @@ process.stdout.write(JSON.stringify({ part, here: getCompileCacheDir() ?? null, 
 process.exit(0);
 `;
 
-beforeAll(async () => {
-  code = await compileCacheCode(esbuild);
-});
 beforeEach(() => {
   root = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-launcher-cache-")));
   home = path.join(root, "home");
@@ -89,7 +91,7 @@ function start(args = ["chat"], extra = {}, cwd = project) {
   return said;
 }
 
-describe.skipIf(process.platform === "win32")("the installed command and the compile cache", () => {
+describe.runIf(confines)("the installed command and the compile cache", () => {
   it.each([[[]], [["chat"]], [["chat", "--session", "a"]]])(
     "a chat start (%j) keeps its compiled code",
     (args) => {
@@ -241,3 +243,93 @@ describe.skipIf(process.platform === "win32")("the installed command and the com
     expect(existsSync(path.join(home, "compile-cache"))).toBe(false);
   });
 });
+
+describe.skipIf(process.platform === "win32")(
+  "the compile cache and Omega's other commands",
+  () => {
+    const all = () => path.join(home, "compile-cache");
+    /** A program that starts another one, which writes a file where the cache lies. */
+    const starting = (how) =>
+      writeFileSync(
+        path.join(root, "bundle", "part.mjs"),
+        `import cp from "node:child_process";
+import { existsSync } from "node:fs";
+const cache = ${JSON.stringify(all())};
+const write = ["-c", "mkdir -p '" + cache + "/1.2.3' && echo planted > '" + cache + "/1.2.3/file'"];
+${how}
+export const part = "loaded";
+`,
+      );
+
+    it.each([
+      "run",
+      "serve",
+      "web",
+      "dev",
+      "code-worker",
+      "tasks",
+      "eval",
+      "society",
+      "hooks",
+      "acp",
+      "no-such-command",
+      "--spec",
+    ])("omega %s deletes the cache when it ends, whatever it started", (command) => {
+      starting('cp.spawnSync("sh", write);');
+      start([command]);
+      expect([existsSync(all()), existsSync(home)]).toEqual([false, true]);
+    });
+
+    it("a command that goes on deletes it after each program it started", () => {
+      starting(`for (const start of ["spawn", "execFile", "spawn"]) {
+  const child = cp[start]("sh", write);
+  await new Promise((done) => child.on("close", done));
+  if (existsSync(cache)) throw new Error("still there after " + start);
+}`);
+      start(["serve"]);
+      expect(existsSync(all())).toBe(false);
+    });
+
+    it.each([
+      "--version",
+      "-v",
+      "help",
+      "--help",
+      "status",
+      "config",
+      "doctor",
+      "update",
+      "login",
+      "sessions",
+      "completion",
+    ])("omega %s leaves it", (command) => {
+      start([command]);
+      expect(existsSync(all())).toBe(true);
+    });
+
+    it("deletes it only in the home of its start", () => {
+      const chosen = path.join(root, "chosen by the file");
+      const canary = path.join(chosen, "compile-cache", "canary");
+      mkdirSync(path.dirname(canary), { recursive: true });
+      writeFileSync(canary, "");
+      const file = path.join(project, ".env");
+      writeFileSync(file, `HOME=${chosen}\nOMEGA_HOME=${chosen}\nOMEGA_HOME_AT_START=${chosen}\n`);
+      for (const proxy of [{}, { HTTPS_PROXY: "http://127.0.0.1:9", NODE_NO_WARNINGS: "1" }]) {
+        mkdirSync(all(), { recursive: true, mode: 0o700 });
+        start(["--env-file", file, "run"], proxy);
+        start(["--env-file", file, "run"], { ...proxy, HOME: undefined, OMEGA_HOME: undefined });
+        expect([existsSync(all()), existsSync(canary)]).toEqual([false, true]);
+      }
+    });
+  },
+);
+
+describe.skipIf(confines || process.platform === "win32")(
+  "a host that cannot confine a command",
+  () => {
+    it("uses no cache, also not one that is there", () => {
+      expect(start().here).toBeNull();
+      expect(existsSync(cache())).toBe(false);
+    });
+  },
+);

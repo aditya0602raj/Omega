@@ -239,6 +239,8 @@ ${compileCache === undefined ? '' : `  restartEnv.OMEGA_HOME_AT_START = compileC
 process.argv[1] = path.join(__dirname, 'omega.mjs');
 ${compileCache === undefined ? '' : `if (process.argv[2] === undefined || process.argv[2] === 'chat') {
   compileCache.exports.useCompileCache(startEnv, ${JSON.stringify(compileCache.version)}, process.argv.slice(2));
+} else {
+  compileCache.exports.clearCompileCacheAfterCommands(startEnv, process.argv[2]);
 }
 `}import('./omega.mjs').catch((error) => {
   process.stderr.write((error && error.stack ? error.stack : String(error)) + '\\n');

@@ -14,10 +14,12 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { LocalSandbox } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   COMPILE_CACHE_MAX_BYTES,
   compileCacheFolder,
+  hostConfinesWrites,
   makeCompileCache,
 } from "./compile-cache-folder.js";
 
@@ -154,5 +156,58 @@ describe.skipIf(process.platform === "win32")("the compile cache folder", () => 
       state: "refused",
       reason: "it is not a full path",
     });
+  });
+});
+
+describe.skipIf(process.platform === "win32")("whether the host can confine a command", () => {
+  const put = (file: string, text: string, mode = 0o644) => {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(path.join(root, file), text, { mode });
+  };
+  const linux = () => {
+    put("sys/kernel/security/lsm", "lockdown,capability,landlock,yama");
+    put("proc/self/status", "Name:\tomega\nSeccomp:\t0\nSeccomp_filters:\t0\n");
+    put("usr/bin/python3.12", "", 0o755);
+    symlinkSync("python3.12", path.join(root, "usr/bin/python3"));
+    put("usr/lib/python3.12/ctypes/__init__.py", "");
+  };
+
+  it("Linux with Landlock, no filter on this process and a complete Python can", () => {
+    linux();
+    expect(hostConfinesWrites("linux", root)).toBe(true);
+    renameSync(path.join(root, "usr/lib"), path.join(root, "usr/lib64"));
+    expect(hostConfinesWrites("linux", root)).toBe(true);
+  });
+
+  it.each<[string, () => void]>([
+    ["a kernel without Landlock", () => put("sys/kernel/security/lsm", "capability,yama")],
+    ["a kernel that does not say", () => rmSync(path.join(root, "sys"), { recursive: true })],
+    ["a container that filters calls", () => put("proc/self/status", "Seccomp:\t2\n")],
+    ["a system without Python", () => rmSync(path.join(root, "usr/bin/python3"))],
+    [
+      "a Python without ctypes",
+      () => rmSync(path.join(root, "usr/lib/python3.12/ctypes"), { recursive: true }),
+    ],
+  ])("%s cannot", (_name, change) => {
+    linux();
+    change();
+    expect(hostConfinesWrites("linux", root)).toBe(false);
+  });
+
+  it("macOS with its sandbox can, other systems cannot", () => {
+    expect(hostConfinesWrites("darwin", root)).toBe(false);
+    put("usr/bin/sandbox-exec", "", 0o755);
+    linux();
+    expect(hostConfinesWrites("darwin", root)).toBe(true);
+    expect(hostConfinesWrites("freebsd", root)).toBe(false);
+  });
+
+  it("says yes here only if a command's sandbox does", () => {
+    const { shell } = new LocalSandbox({
+      mode: "local",
+      root,
+      confineShell: "auto",
+    }).describeConfinement();
+    if (hostConfinesWrites()) expect(shell.writeConfinement).toBe("enforced");
   });
 });

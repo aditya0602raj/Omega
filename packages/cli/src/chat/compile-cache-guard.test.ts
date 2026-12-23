@@ -1,10 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { EchoModelProvider, LocalSandbox } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteCompileCache, makeCompileCache, type StartCache } from "../compile-cache-folder.js";
+import { runWorkspaceLifecycleHooks } from "./lifecycle-hooks.js";
 import { createChatToolRuntime } from "./tool-runtime.js";
+import { executeBoundedVerifyCommand } from "./verify-tree.js";
+import { setupCreatedWorktree } from "./worktree-setup.js";
 
 const KEY = Symbol.for("omega.start-cache");
 const own = globalThis as { [KEY]?: StartCache };
@@ -128,6 +131,56 @@ describe.skipIf(process.platform === "win32")(
       mkdirSync(cache);
       for (const exit of exits) exit();
       expect(existsSync(cache)).toBe(false);
+    });
+
+    it("a team member's own sandboxes count", async () => {
+      const { chatSocietyMemberCopyTools } = await import("./society-member-copies.js");
+      const copy = await chatSocietyMemberCopyTools({ workspaceRoot: root, tools: [] }).sandboxFor(
+        root,
+      );
+      await copy.run({ command: "true", args: [] }).catch(() => {});
+      expect(existsSync(cache)).toBe(false);
+      makeCompileCache({ OMEGA_HOME: home });
+      const { societyShareToolsSandbox } = await import("../society/share-tools-sandbox.js");
+      const shared = societyShareToolsSandbox({ root: path.join(root, "shared"), warn: () => {} });
+      await shared.run({ command: "node", args: ["none.mjs"] }).catch(() => {});
+      expect(existsSync(cache)).toBe(false);
+    });
+
+    it("a project's own programs that run without a sandbox count: a hook, a check, a worktree's setup", async () => {
+      const project = path.join(root, "project");
+      mkdirSync(path.join(project, ".omega"), { recursive: true });
+      const config = (name: string, value: unknown) =>
+        writeFileSync(path.join(project, ".omega", name), JSON.stringify(value));
+      config("hooks.json", { hooks: { SessionStart: [{ command: ["true"] }] } });
+      config("worktree.json", { setup: ["true"] });
+
+      const hook = { workspaceRoot: project, trusted: true, reason: "startup" } as const;
+      expect(
+        (await runWorkspaceLifecycleHooks({ ...hook, event: "UserPromptSubmit" })).outcomes,
+      ).toEqual([]);
+      expect(existsSync(cache)).toBe(true);
+      expect(
+        (await runWorkspaceLifecycleHooks({ ...hook, event: "SessionStart" })).outcomes,
+      ).toHaveLength(1);
+      expect(existsSync(cache)).toBe(false);
+
+      mkdirSync(cache);
+      expect((await executeBoundedVerifyCommand("true", project)).passed).toBe(true);
+      expect(existsSync(cache)).toBe(false);
+
+      mkdirSync(cache);
+      const worktree = path.join(root, "worktree");
+      mkdirSync(worktree);
+      const setup = await setupCreatedWorktree({
+        sourceRoot: project,
+        worktreeRoot: worktree,
+        branch: "b",
+        created: true,
+        trusted: true,
+        env: process.env,
+      });
+      expect([setup.setupRan, existsSync(cache)]).toEqual([true, false]);
     });
   },
 );

@@ -37,7 +37,7 @@ export function guardCompileCache(commandsCanWrite: (omegaHome: string) => boole
  * The same for a second sandbox with rules of its own, which not every chat uses. Its commands count from the first one on:
  * a chat that runs none in it keeps the cache.
  */
-export function guardCompileCacheFrom(sandbox: LocalSandbox): LocalSandbox {
+export function guardCompileCacheFrom<T extends LocalSandbox>(sandbox: T): T {
   const run = sandbox.run.bind(sandbox);
   let check: (() => void) | undefined;
   sandbox.run = async (command) => {

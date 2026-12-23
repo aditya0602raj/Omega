@@ -19,7 +19,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { ToolResult } from "@omega/core";
-import { ownField } from "../own-fields.js";
+import { startCache } from "../compile-cache-folder.js"; import { ownField } from "../own-fields.js";
 import {
   persistUserChatVerifyMode,
   type ChatConfig,
@@ -1151,7 +1151,7 @@ export function executeBoundedVerifyCommand(
     let settled = false;
     const finish = (res: VerifyTreeCheckExecutionResult): void => {
       if (settled) return;
-      settled = true;
+      settled = true; startCache()?.remove(); // a check runs without a sandbox
       clearTimeout(timer);
       process.removeListener("exit", killTree);
       resolve(res);

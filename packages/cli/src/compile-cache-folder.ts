@@ -6,11 +6,23 @@
  * and no part is a link. On any doubt the start goes on without it, and only `omega doctor` says why.
  *
  * A start does not make `compile-cache` itself. A chat makes it when it ends, if none of its commands could write Omega's
- * home (chat/compile-cache-guard.ts); a chat whose commands could deletes it.
+ * home (chat/compile-cache-guard.ts); a chat whose commands could deletes it. So does every other command of Omega that may
+ * start one. On a host that cannot keep a command from writing the home, nothing makes or uses it.
  *
  * The launcher contains this file (scripts/bundle.mjs), so it may import only what Node ships.
  */
-import { lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, type Stats } from "node:fs";
+import { subscribe } from "node:diagnostics_channel";
+import {
+  accessSync,
+  constants,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  type Stats,
+} from "node:fs";
 import { enableCompileCache } from "node:module";
 import path from "node:path";
 
@@ -162,6 +174,48 @@ export function deleteCompileCache(env: Env): void {
   }
 }
 
+/** Where core looks for the program that puts a command under Linux's file rules (sandbox-linux-landlock.ts). */
+const PYTHONS = ["/usr/bin/python3", "/bin/python3", "/usr/local/bin/python3"];
+
+/**
+ * Whether this host can keep a command from writing Omega's home. Where it cannot, no check of the cache helps: a command
+ * runs as this user and can make files that pass each one. So this asks only for what a command cannot change, and starts
+ * nothing, because it runs before the first screen: macOS has its sandbox, and Linux has Landlock in its kernel, no filter
+ * on this process that could refuse it, and a complete Python to turn it on. Unclear means no.
+ */
+export function hostConfinesWrites(platform: string = process.platform, root = "/"): boolean {
+  const at = (file: string): string => path.join(root, file);
+  const executable = (file: string): boolean => {
+    try {
+      accessSync(at(file), constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  try {
+    if (platform === "darwin") return executable("/usr/bin/sandbox-exec");
+    if (platform !== "linux") return false;
+    const kernel = readFileSync(at("/sys/kernel/security/lsm"), "utf8").trim().split(",");
+    if (!kernel.includes("landlock")) return false;
+    if (!/^Seccomp:\s*0$/mu.test(readFileSync(at("/proc/self/status"), "utf8"))) return false;
+    const found = PYTHONS.find(executable);
+    if (found === undefined) return false;
+    const python = realpathSync(at(found)); // .../bin/python3.12, with its library in .../lib/python3.12
+    return ["lib", "lib64"].some((library) => {
+      try {
+        const name = path.basename(python);
+        const ctypes = path.join(python, "..", "..", library, name, "ctypes", "__init__.py");
+        return /^python3\.\d+$/u.test(name) && lstatSync(ctypes).isFile();
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+
 /** The folder a chat with these arguments works in; every one that is named, should there be more. */
 function chatWorkspaces(args: readonly string[], cwd: string): string[] {
   const named = args.flatMap((arg, index) => {
@@ -208,15 +262,20 @@ export function useCompileCache(
 ): void {
   const home = omegaHomeOf(env);
   if (home === undefined) return;
+  let removed = false;
   (globalThis as WithStartCache)[START_CACHE] = {
     home,
     make: () => {
-      if (!userDecides(env)) makeCompileCache(env);
+      if (!removed && !userDecides(env) && hostConfinesWrites()) makeCompileCache(env);
     },
-    remove: () => deleteCompileCache(env),
+    remove: () => {
+      removed = true; // a chat that deletes it would only make the next one fill it for nothing
+      deleteCompileCache(env);
+    },
   };
   if (userDecides(env)) return; // Node has read them already
   try {
+    if (!hostConfinesWrites()) return;
     if (chatWorkspaces(args, cwd).some((workspace) => holds(workspace, home))) return;
     const found = compileCacheFolder(env, version, true);
     if (found.state !== "ready") return;
@@ -229,4 +288,26 @@ export function useCompileCache(
   } catch {
     // The chat starts without it.
   }
+}
+
+/** Commands that start nothing a model or a project wrote. A shell runs `completion` at each of its starts. */
+const KEEPS_CACHE = new Set(
+  "--version -v version --help -h help status config doctor update upgrade login logout whoami auth account sessions theme telemetry completion completions".split(
+    " ",
+  ),
+);
+
+/**
+ * For every command of Omega but the chat: deletes the cache after each program that this process started, and when it ends,
+ * because the program may have been a model's or a project's and have written there. It asks about none of them: they start
+ * in many places and packages, and several run without a sandbox. A command that is not known here deletes it too.
+ */
+export function clearCompileCacheAfterCommands(env: Env, command: string): void {
+  if (KEEPS_CACHE.has(command)) return;
+  const remove = (): void => deleteCompileCache(env);
+  // Node reports each program it starts here, except those it waits for (spawnSync): these count when Omega ends.
+  subscribe("child_process", (message) => {
+    (message as { readonly process: NodeJS.EventEmitter }).process.once("exit", remove);
+  });
+  process.once("exit", remove);
 }
