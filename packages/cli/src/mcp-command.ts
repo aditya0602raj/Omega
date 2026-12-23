@@ -171,7 +171,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     }
     out(`MCP servers (${scope} scope):\n`);
     for (const s of mergedServers) {
-      const target = s.url
+      const target = ownField(s, "url")
         ? `${printableName(shownMcpServer(s))} (${s.transport ?? "http"})`
         : printableName(shownMcpServer({ command: s.command, args: s.args }));
       const flags = [
@@ -1528,7 +1528,7 @@ function shownEntry(entry: McpServerEntry): McpServerEntry {
 
 /** The command, arguments and address of a saved server for `list --json`, with every credential in them masked. */
 function shownTarget(entry: McpServerEntry): Pick<McpServerEntry, "command" | "args" | "url"> {
-  const { command, args, url } = withoutProgramPasswords(withoutCredentials(entry));
+  const shown = withoutProgramPasswords(withoutCredentials(entry)), { command, args } = shown, url = ownField(shown, "url");
   return {
     ...(command !== undefined ? { command } : {}),
     ...(args !== undefined && args.length > 0 ? { args } : {}),
