@@ -9,6 +9,7 @@ import {
   carryModelProviderDefaults,
   keepInternalCallsOnGenerate,
   ModelFallbackError,
+  ModelProviderHttpError,
   modelProviderDeclaration,
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
   withModelFallbacks,
@@ -27,10 +28,13 @@ export const RATE_LIMIT_COOLDOWN_MS = 60 * 1000;
 // Explicit account-credit signals only. A bare "quota" or "usage limit" is also how per-minute rate limits read
 // (Gemini's "Quota exceeded for metric ... per minute"), and those must not cool an account down for an hour.
 const QUOTA_TEXT =
-  /insufficient[_ ]quota|exceeded your current quota|out of credits?|insufficient (?:credits?|balance|funds)|credit balance is too low|plan[_ -]?limit/iu;
+  /insufficient[_ ]quota|exceeded your current quota|out of credits?|insufficient (?:credits?|balance|funds)|credit balance is too low|billing[_ ](?:hard[_ ]limit|not[_ ]active)|exceeded[_ ]current[_ ]quota|used all available credits|monthly spending limit|plan[_ -]?limit/iu;
 // Gemini words its per-minute limit as a spent quota too; the metric it names, or the wait it asks for, tells them apart.
 const PER_MINUTE_TEXT = /per[ _-]?(?:second|minute)/iu;
 const PER_DAY_TEXT = /per[ _-]?(?:day|week|month)/iu;
+// A wait of seconds or minutes, or Qwen's name for its limit of tokens per minute.
+const PASSES_TEXT =
+  /(?:retry|try again) (?:in|after) \d|"retryDelay"|#token-limit|AllocationQuota|allocated quota/iu;
 const RETRY_IN_TEXT = /retry in (\d{1,6}(?:\.\d{1,9})?) ?s/iu;
 
 export interface QuotaAccountProvider {
@@ -66,6 +70,21 @@ export function isCredentialQuotaExhaustion(error: unknown): boolean {
       QUOTA_TEXT.test(messageOf(entry)) ||
       ownField(entry as { status?: unknown }, "status") === 402,
   );
+}
+
+/**
+ * True when the provider says that the account has no credit or quota left, so sending the request again cannot help.
+ * Gemini and Qwen give a limit per minute the words of a spent quota, so one that names a minute or a wait passes, unless
+ * it names a day too.
+ */
+export function isSpentAccount(error: unknown): boolean {
+  if (error === null || typeof error !== "object") return false;
+  const text = messageOf(error);
+  if (PER_DAY_TEXT.test(text) && /quota/iu.test(text)) return true;
+  if (PER_MINUTE_TEXT.test(text) || PASSES_TEXT.test(text)) return false;
+  const refusedForGood =
+    error instanceof ModelProviderHttpError && error.status === 429 && !error.refused;
+  return refusedForGood || QUOTA_TEXT.test(text);
 }
 
 /** The persisted cooldown's end: the provider's own wait, else a minute for a per-minute limit and an hour otherwise. */

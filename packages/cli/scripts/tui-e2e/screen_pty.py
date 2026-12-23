@@ -16,8 +16,10 @@ The spec is one JSON object:
              ["quiet", seconds, max]   read until the output has been quiet that long (at most max)
              ["resize", cols, rows]    change the terminal's size (the program gets SIGWINCH)
              ["mark"]                  record the current byte offset
-             ["read", more, last, max] a text shown a screen at a time: each time the output ends in a question that
-                                       holds more, press Enter; stop at one that holds last. Every question is a mark.
+             ["read", more, last, max] a text shown a screen at a time, from the end of the previous wait's match: each
+                                       time a question that holds more is shown, press Enter; stop at one that holds
+                                       last. Every question is a mark. After a resize, wait for the new question
+                                       first: a program can also draw its old one again.
 
 Prints {"ok", "failedWait", "marks", "raw"}: marks holds one byte offset of the raw output per wait
 (the moment it matched) and per mark step, in step order (as many as there were questions for a read step), and raw is every byte the program wrote,
@@ -107,11 +109,11 @@ for step in spec["steps"]:
     elif kind == "read":
         more, last = step[1].encode(), step[2].encode()
         end = time.time() + step[3]
-        begun = len(buf)
+        begun = search_from
         asked = None
         while alive and time.time() < end:
-            alive = pump(0.05)
-            if time.time() - last_output < 0.4 or len(buf) == begun:
+            alive = pump(0.02)
+            if time.time() - last_output < 0.02 or len(buf) == begun:
                 continue
             plain = ANSI.sub(b"", bytes(buf[begun:])).replace(b"\r", b"").replace(b"\n", b"")
             asked = max((plain.rfind(needle), needle) for needle in (more, last))

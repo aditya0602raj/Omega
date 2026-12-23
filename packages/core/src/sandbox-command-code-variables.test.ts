@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LocalSandbox } from "./sandbox.js";
-import { classifyHardenedCommandRisk, rateConfinedLine } from "./sandbox-command-risk.js";
+import { classifyHardenedCommandRisk, rateAskedLine, rateConfinedLine } from "./sandbox-command-risk.js";
 
-const risk = (command: string) => classifyHardenedCommandRisk({ command });
+const unasked = (command: string) => classifyHardenedCommandRisk({ command });
+const risk = (command: string) => rateAskedLine(() => unasked(command));
 const isRaised = (command: string) => {
   expect(risk(command).level).toBe("high");
   expect(risk(command).factors).toContain("env_command_injection");
@@ -198,29 +199,42 @@ describe("a sandbox that asks about risky commands", () => {
   it.each([
     "HOME=x git --version",
     "cd . && HOME=. git --version",
-    "PATH=. ls",
+    "PATH=.:$PATH ls",
     "PATH=.:$PATH node app.js",
-  ])("does not start %s", (line) => expect(run(line)).rejects.toThrow("requires_approval"));
-  it("runs a line whose variables change nothing, and one whose program runs the folder's code", async () => {
-    expect((await run("HOME=x NO_COLOR=1 ls")).stdout).toContain("x");
-    expect((await run("HOME=. node app.js")).stdout).toContain("2");
-  });
-
-  const confine = (shell: object) =>
-    Object.defineProperty(sandbox, "describeConfinement", {
-      value: () => ({ shell }),
-      configurable: true,
-    });
-  const asked = ["HOME=x git --version", "PATH=.:$PATH ls", "export PATH=.:$PATH && ls"];
-  it.each(asked)("starts %s in a shell the kernel confines", async (line) => {
-    confine({ writeConfinement: "enforced", mountNamespace: { enforced: true } });
+    "export PATH=./bin:$PATH && ls",
+    "env PATH=./bin:$PATH ls",
+    'export PATH="$PWD/node_modules/.bin:$PATH" && ls',
+  ])("starts %s, for nobody can be asked", async (line) => {
     expect((await run(line)).exitCode).toBe(0);
     const inspected = await sandbox.inspectCommand({ command: "bash", args: ["-c", line] });
     expect(inspected.refusal).toBeUndefined();
   });
-  it.each(asked)("does not start %s where the kernel confines only a part", async (line) => {
-    confine({ writeConfinement: "enforced", mountNamespace: { enforced: false } });
-    await expect(run(line)).rejects.toThrow("requires_approval");
+  it("does not start a line that is refused for another reason", () =>
+    expect(run("export LD_PRELOAD=./x.so; ls")).rejects.toThrow("requires_approval"));
+  it("runs a line whose variables change nothing, and one whose program runs the folder's code", async () => {
+    expect((await run("HOME=x NO_COLOR=1 ls")).stdout).toContain("x");
+    expect((await run("HOME=. node app.js")).stdout).toContain("2");
+  });
+});
+
+describe("a line nobody can be asked about", () => {
+  it("is not raised by a variable that decides what starts", () => {
+    for (const line of [
+      "PATH=.:$PATH ls",
+      "export PATH=./bin:$PATH && ls",
+      "env PATH=./bin:$PATH make",
+      "HOME=x git log",
+    ])
+      expect(unasked(line), line).toEqual({ level: "low", factors: [] });
+  });
+  it("is raised by everything else, also after a line somebody can be asked about", () => {
+    expect(() =>
+      rateAskedLine(() => {
+        throw new Error("x");
+      }),
+    ).toThrow("x");
+    expect(unasked("PATH=.:$PATH ls").level).toBe("low");
+    expect(unasked("LD_PRELOAD=./x.so ls").factors).toContain("env_command_injection");
   });
 });
 

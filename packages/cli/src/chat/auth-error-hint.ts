@@ -105,6 +105,9 @@ export function isQuotaError(message: string): boolean {
     m.includes("out of credit") ||
     m.includes("credit balance") ||
     m.includes("billing") ||
+    m.includes("exceeded_current_quota") ||
+    m.includes("insufficient balance") ||
+    m.includes("used all available credits") ||
     m.includes("payment required") ||
     hasStatusCode(m, "402")
   );

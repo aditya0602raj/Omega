@@ -5,6 +5,8 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -94,7 +96,7 @@ describe.skipIf(process.platform === "win32")(
       const [first, second] = [check(), check()];
       expect(there()).toEqual(["compile-cache", mark]);
       first();
-      expect(there()).toEqual([mark]);
+      expect(there()).toEqual(["compile-cache", mark]); // deleted now, it would be reported as the second one's change
       second();
       expect(there()).toEqual([]);
 
@@ -111,6 +113,60 @@ describe.skipIf(process.platform === "win32")(
       for (const exit of exits) exit();
       expect(there()).toEqual([mark]); // the command goes on
     });
+
+    it("a start and an end of a command renew a mark that is old or gone, and change nothing else in the home", async () => {
+      const mark = path.join(home, `compile-cache.${process.pid}`);
+      const check = await guard(() => true);
+      const seconds = Math.round(Date.now() / 1000);
+      const age = (minutes: number) => utimesSync(mark, seconds, seconds - minutes * 60);
+      const minutes = () => Math.round((seconds - statSync(mark).mtimeMs / 1000) / 60);
+      check();
+      for (const step of [() => check(), () => check()()]) {
+        age(50);
+        const before = statSync(home).mtimeMs;
+        step();
+        expect([minutes(), statSync(home).mtimeMs]).toEqual([50, before]);
+        age(70);
+        step();
+        expect(minutes()).toBeLessThan(1);
+        const ended = check();
+        rmSync(mark);
+        ended();
+        expect(minutes()).toBeLessThan(1);
+      }
+    });
+
+    it.each([[["1", "2"]], [["2", "1"]]])(
+      "commands that run at the same time in the home folder are not reported (sleep %j)",
+      async (sleeps) => {
+        vi.doUnmock("./omega-folder.js");
+        const person = path.join(root, "person");
+        const { createChatToolRuntime: create } = await import("./tool-runtime.js");
+        const chat = await create({
+          provider: new EchoModelProvider(),
+          config: {},
+          workspaceRoot: person,
+          io: { env: { ...process.env, HOME: person, OMEGA_HOME: home } },
+          json: true,
+          isTty: false,
+          buildBaseTools: () => [],
+          loadMcpTools: async () => ({ tools: [], notes: [], diagnostics: [] }),
+          discoverPlatformTools: async () => ({ tools: [], notes: [] }),
+        });
+        try {
+          const run = async (seconds: string, after: number) => {
+            await new Promise((done) => setTimeout(done, after));
+            return (await chat.mentionSandbox.run({ command: "sleep", args: [seconds] })).exitCode;
+          };
+          const [first, second] = sleeps as [string, string];
+          expect(await Promise.all([run(first, 0), run(second, 0)])).toEqual([0, 0]);
+          expect(await Promise.all([run(first, 0), run(second, 500)])).toEqual([0, 0]);
+        } finally {
+          await chat.dispose();
+        }
+      },
+      60_000,
+    );
 
     it("counts no answer as yes", async () => {
       const check = await guard(() => {

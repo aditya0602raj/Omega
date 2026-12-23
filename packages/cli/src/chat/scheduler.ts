@@ -303,6 +303,8 @@ export interface ScheduledTaskStore {
    * argument to write nothing. Returns the stored list, or undefined when it could not be written.
    */
   update(change: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): readonly ScheduledTask[] | undefined;
+  /** Entries the last `load()` left out because they are not usable tasks. */
+  readonly skipped?: number;
 }
 
 export class InMemoryScheduledTaskStore implements ScheduledTaskStore {
