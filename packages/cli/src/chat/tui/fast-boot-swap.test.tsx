@@ -15,7 +15,7 @@ interface AppProps {
 const seen = vi.hoisted(() => ({
   screen: undefined as unknown,
   app: undefined as unknown,
-  load: () => {},
+  load: undefined as (() => void) | undefined,
   atSessionReady: () => {},
   aboveScreen: [] as string[],
   writeAboveScreen: (text: string) => void seen.aboveScreen.push(text),
@@ -69,13 +69,14 @@ vi.mock("./load-app.js", async (original) => ({
 
 const { tryRunFastChatTui } = await import("./fast-boot.js");
 
-const settle = (ms = 50) => new Promise((resolve) => setTimeout(resolve, ms));
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const home = mkdtempSync(path.join(os.tmpdir(), "omega-fb-swap-"));
 const exitCode = process.exitCode;
 
 afterEach(() => {
   process.exitCode = exitCode;
   seen.app = undefined;
+  seen.load = undefined;
   seen.atSessionReady = () => {};
   seen.aboveScreen.length = 0;
 });
@@ -95,7 +96,7 @@ async function firstScreen() {
     markOwnsProcess: () => {},
   });
   const screen = renderToTest(seen.screen as ReactElement);
-  await settle();
+  await vi.waitFor(() => expect(seen.load).toBeDefined()); // the screen is up and loads the app
   return screen;
 }
 
@@ -104,11 +105,11 @@ describe("what was typed at the first chat screen when the app replaces it", () 
     const { stdin, unmount } = await firstScreen();
     for (const keys of ["first", "\r", "second", "\r", "not sent yet"]) {
       stdin.write(keys);
-      await settle(300); // a key right behind an Enter would make it a line break of a paste
+      await pause(300); // a key right behind an Enter would make it a line break of a paste
     }
     expect(seen.app).toBeUndefined();
-    seen.load();
-    await settle();
+    seen.load?.();
+    await vi.waitFor(() => expect(seen.app).toBeDefined());
     const app = seen.app as AppProps;
     expect(app.initialSubmits?.map(({ text }) => text)).toEqual(["first", "second"]);
     expect(app.initialDraft).toBe("not sent yet");
@@ -121,8 +122,8 @@ describe("what was typed at the first chat screen when the app replaces it", () 
     stdin.write("hell");
     // Two rounds of the event loop later, as a key press that waited behind the start is.
     seen.atSessionReady = () => void setImmediate(() => setImmediate(() => stdin.write("o")));
-    seen.load();
-    await settle();
+    seen.load?.();
+    await vi.waitFor(() => expect(seen.app).toBeDefined());
     expect((seen.app as AppProps).initialDraft).toBe("hello");
     unmount();
   });
@@ -131,8 +132,8 @@ describe("what was typed at the first chat screen when the app replaces it", () 
 describe("the update notice at the first chat screen", () => {
   it("is written by the screen itself, above what it shows", async () => {
     const { unmount } = await firstScreen();
-    seen.load();
-    await settle();
+    seen.load?.();
+    await vi.waitFor(() => expect(seen.app).toBeDefined());
     expect(seen.aboveScreen).toEqual(["A new version is out.\n"]);
     unmount();
   });
