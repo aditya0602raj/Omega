@@ -268,15 +268,15 @@ Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1159-1170`. Inv
 
 ## An MCP tool is held back after a server update
 
-Chat records each tool's name, title, description, schemas and annotations the first time it sees them. When a server that you added or accepted offers something else later, that tool is left out, and the start-up note says `1 changed tool held back`, with the change. A script gets that line on stderr. Read it, then accept it:
+Chat records what each tool offers when it first sees it. When a server that you added or accepted changes a tool later, that tool is left out, and a line says `1 changed tool held back`, with the change (on stderr in a script). Read it, then accept it:
 
-- In chat, run `/mcp trust <name>`. Full-screen chat loads the tool again at once; line mode has it from the next start.
+- In chat, run `/mcp trust <name>`. Full-screen chat loads the tool at once, line mode at the next start.
 - In a shell or before a scripted run, run `omega mcp trust <name>`.
-- Adding the server again with `omega mcp add`, or approving a plugin again with `omega plugins add`, accepts what the server offers at its next start.
+- Adding the server, or approving its plugin, again accepts its next offer.
 
-A server that was in your config before you updated from 1.9.0 or earlier keeps its tools, changed ones too, and so does the server of a plugin that such a version approved. One line names each change. `omega mcp trust <name>` holds back the server's next change until you accept it, and managed `mcp.pinSurface` holds back the changes of every server.
+A server that was in your config before you updated from 1.9.0 or earlier, or whose plugin such a version approved, keeps a tool that it changes, and one line names each change. `omega mcp trust <name>` holds back its next change. Managed `mcp.pinSurface` holds back every server's.
 
-`--reset` in place of the name starts a new record for every server. None of these commands works from inside a tool call of an Omega agent.
+`--reset` in place of the name starts over for every server. None of these commands works from inside an agent's tool call.
 
 <details><summary>Source</summary>
 

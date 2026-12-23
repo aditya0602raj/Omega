@@ -336,10 +336,10 @@ async function hostProblems(
   env: NodeJS.ProcessEnv,
 ): Promise<(server: ChatMcpServerConfig) => string | undefined> {
   const keyOf = (server: ChatMcpServerConfig): string =>
-    JSON.stringify([
+    [
       server.pluginSandbox?.pluginFolder?.folder ?? server.name,
       (server.pluginSandbox?.network.length ?? 0) > 0,
-    ]);
+    ].join("\0");
   const first = new Map<string, PluginSandboxConfig>();
   for (const server of servers)
     if (server.pluginSandbox !== undefined && !first.has(keyOf(server)))

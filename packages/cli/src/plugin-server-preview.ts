@@ -76,7 +76,7 @@ export function pluginServerLines(pluginId: string, server: PluginServer): reado
     lines.push(...labelled(`header ${exactText(key)}`, value));
   const given = [
     ...words,
-    server.url ?? "",
+    ownField(server, "url") ?? "",
     ...Object.values(server.env),
     ...Object.values(server.headers),
   ];
