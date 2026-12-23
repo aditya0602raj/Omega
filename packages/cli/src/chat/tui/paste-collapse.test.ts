@@ -12,6 +12,7 @@ import {
   placeholderSpanAfter,
   placeholderSpanBefore,
   splitPastePlaceholders,
+  withoutLastCharacter,
   type CollapsedPaste,
 } from "./paste-collapse.js";
 import { applyComposerKey, type ComposerKey } from "./components/Composer.js";
@@ -258,5 +259,20 @@ describe("typedTextOf", () => {
 
   it("leaves a message without pastes alone", () => {
     expect(typedTextOf("see @a.txt", [first, "  "]).typed).toBe("see @a.txt");
+  });
+});
+
+describe("withoutLastCharacter", () => {
+  const token = "[pasted 40 lines — sent in full]";
+  it.each([
+    ["", ""],
+    ["abc", "ab"],
+    ["a\u{1f600}", "a"],
+    [`see ${token}x`, `see ${token}`],
+    [`see ${token}`, "see "],
+    [`${token}${token}`, token],
+    ["see [pasted 40 lines — sent in full", "see [pasted 40 lines — sent in ful"],
+  ])("%j becomes %j", (text, left) => {
+    expect(withoutLastCharacter(text)).toBe(left);
   });
 });

@@ -176,6 +176,62 @@ describe("ChatApp approval interaction", () => {
   // ── P0 · A DECISION THE CONTROLLER NEVER ACKNOWLEDGES MUST NOT TRAP THE KEYBOARD ─────────────────
   // Measured: a remote workspace whose POST stalled left the card reading "Submitting once..." with
   // EVERY key dead — Esc and Ctrl-C included — and resolveApproval had no timeout at all.
+  it("Backspaces in one read edit the text kept at the card, and the message box gets the result", async () => {
+    const harness = approvalHarness(() => Promise.resolve());
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    harness.emit(REMOTE_REQUEST);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
+    await settleInkInput();
+    stdin.write("fix the testsXYZ");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("fix the testsXYZ"));
+    stdin.write("\u007f\u007f\u007f");
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("testsX"));
+    expect(lastFrame() ?? "").toContain("fix the tests");
+    expect(harness.resolveApproval).not.toHaveBeenCalled();
+    stdin.write(ESC);
+    await vi.waitFor(() => expect(harness.resolveApproval).toHaveBeenCalledWith("ap-1", "deny"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("rm -rf tmp"));
+    expect(lastFrame() ?? "").toContain("› fix the tests");
+    expect(lastFrame() ?? "").not.toContain("testsX");
+  });
+
+  it.each([
+    ["the character typed after it", 1, (payload: string) => `see ${payload}`],
+    ["the whole paste", 2, () => "see"],
+  ])("Backspace behind a collapsed paste takes %s, and the message says so when it is sent", async (_what, presses, sent) => {
+    const payload = Array.from({ length: 40 }, (_, line) => `line ${line}`).join("\n");
+    const token = "[pasted 40 lines — sent in full]";
+    const harness = approvalHarness(() => Promise.resolve());
+    const submit = vi.fn();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={{ ...harness.controller, submit }} initialStatus={STATUS} columns={110} rows={30} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write("see ");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("› see"));
+    stdin.write(`${ESC}[200~${payload}${ESC}[201~`);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(token));
+    harness.emit(REMOTE_REQUEST);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
+    await settleInkInput();
+    stdin.write("x");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`${token}x`));
+    stdin.write("\u007f".repeat(presses));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain(`${token}x`));
+    if (presses === 2) expect(lastFrame() ?? "").not.toContain("[pasted");
+    else expect(lastFrame() ?? "").toContain(token);
+    stdin.write(ESC);
+    await vi.waitFor(() => expect(harness.resolveApproval).toHaveBeenCalledWith("ap-1", "deny"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("rm -rf tmp"));
+    await settleInkInput();
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(String(submit.mock.calls[0]?.[0]).trimEnd()).toBe(sent(payload));
+  });
+
   it("Esc while a decision is stuck submitting hands the card back, and a second Esc denies", async () => {
     const harness = approvalHarness(() => new Promise<void>(() => {})); // never settles
     const { lastFrame, stdin } = render(

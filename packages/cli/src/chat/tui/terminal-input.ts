@@ -174,6 +174,29 @@ export function sanitizeStrayPromptText(text: string): string | undefined {
 }
 
 /**
+ * What a read with a Backspace in it does to the text a prompt keeps: how many characters it takes from the end of
+ * that text, and the text it adds after that. Undefined for a read without one. A terminal joins presses that come
+ * close together, and Ink names Backspace (and Delete) as a key only when it is alone in its read.
+ *
+ * What is left as `text` was typed together with a Backspace: it is text, never an answer to the prompt.
+ */
+export function keptTextErase(
+  input: string,
+  key: { readonly backspace?: boolean; readonly delete?: boolean; readonly ctrl?: boolean; readonly meta?: boolean }
+): { readonly erased: number; readonly text: string } | undefined {
+  if (key.ctrl === true || key.meta === true) return undefined;
+  if (key.backspace === true || key.delete === true) return { erased: 1, text: "" };
+  if (input.includes("\u001b") || !(input.includes("\u007f") || input.includes("\b"))) return undefined;
+  const text: string[] = [];
+  let erased = 0;
+  for (const char of input) {
+    if (char !== "\u007f" && char !== "\b") text.push(char);
+    else if (text.pop() === undefined) erased += 1;
+  }
+  return { erased, text: text.join("") };
+}
+
+/**
  * Does this chunk carry a bracketed-paste marker (start or end, with or without the ESC Ink strips)?
  *
  * {@link sanitizeStrayPromptText} erases the markers, which is right for the draft but hides the one

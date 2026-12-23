@@ -6,7 +6,7 @@ import { useApprovalAutoDeny } from "./useApprovalAutoDeny.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TuiApprovalDecision, TuiApprovalDenyCause, TuiApprovalRequest, WithTheme } from "../types.js";
 import { approvalFactorSuffix } from "../../approval-risk-gloss.js";
-import { CONSENT_DISARM_NOTICE, CONSENT_SHORTCUT_ARM_MS, consentConfirmMiniNotice, consentConfirmNotice, consentShortcutsArmed } from "../consent-gesture.js";
+import { CONSENT_DISARM_NOTICE, CONSENT_SHORTCUT_ARM_MS, consentConfirmMiniNotice, consentConfirmNotice, consentShortcutsArmed, printableRun } from "../consent-gesture.js";
 import {
   APPROVAL_SAFE_DECISION as SAFE_DECISION,
   approvalAction,
@@ -17,7 +17,7 @@ import {
   approvalOptionsForRequest
 } from "./approval-keys.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
-import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
+import { carriesPasteMarker, keptTextErase, sanitizeStrayPromptText } from "../terminal-input.js";
 import { coveredPagerKey } from "./approval-covered-pager.js";
 import {
   approvalBodyLabel, approvalDetailLabel, approvalCardKind,
@@ -267,6 +267,8 @@ export interface ApprovalOverlayProps extends WithTheme {
    * safe: it can no longer make the security decision).
    */
   readonly onStrayInput?: (text: string) => void;
+  /** Backspace or Delete: drop the last character of that same text. */
+  readonly onStrayErase?: () => void;
   /** W2-12 — motion level; `off` freezes the wait clock. Default: full. */
   readonly motion?: MotionLevel;
   /**
@@ -352,6 +354,7 @@ export function ApprovalOverlay({
   submitting = false,
   error,
   onStrayInput,
+  onStrayErase,
   motion = DEFAULT_MOTION_LEVEL,
   timeoutMs,
   onAutoDeny,
@@ -555,6 +558,8 @@ export function ApprovalOverlay({
    * once the person has typed or pasted here, digits stay text for this card.
    */
   const strayTextRef = useRef(false);
+  /** Between a paste's start and end markers, where a Backspace is not a key. */
+  const pastingRef = useRef(false);
   /** The card could be answered before: `v` stays a key while an Esc out of the full view makes the grants wait again. */
   const armedOnceRef = useRef(false);
   /** Display mirror of {@link typedRef} — never read for the security decision. */
@@ -726,7 +731,9 @@ export function ApprovalOverlay({
     // here, before anything can return early: from the first marker on, digits are text for this card's
     // life, exactly as after typing. (It does NOT arm the Enter barrier: a marker is not a sentence.)
     // Measured on a real PTY before this: pasting `1` at an armed card ran the command once.
+    const pastePayload = pastingRef.current || carriesPasteMarker(ch);
     if (carriesPasteMarker(ch)) {
+      pastingRef.current = ch.lastIndexOf("[200~") > ch.lastIndexOf("[201~");
       strayTextRef.current = true;
       setStrayHint(true);
       demoteUntouchedDefault();
@@ -785,14 +792,6 @@ export function ApprovalOverlay({
         return;
       }
     }
-    // Backspace (or another editing key) over a kept draft is aimed at that draft, so it is typing too. Alt+Enter is one of
-    // them only here: it is that draft's new line. With no draft kept it is the Esc that `asAnswerKey` reads in it.
-    if (isDraftEditKey(ch, inkKey) && !pagerUnderRef.current && draftKept?.() === true) {
-      awaitingConfirmRef.current = undefined;
-      setConfirmHint(undefined);
-      noteTyping();
-      return;
-    }
     const afterRefusedMove = refusedMoveRef.current;
     refusedMoveRef.current = false;
     // Rule 9's arming state is read HERE, at the keypress: refs, and the clock — never the `now` render
@@ -807,6 +806,28 @@ export function ApprovalOverlay({
     };
     // A first Enter from before the card changed does not hold for what it says now.
     if (awaitingConfirmRef.current !== undefined && !clock.chose(awaitingConfirmRef.current)) awaitingConfirmRef.current = undefined;
+    // Backspace edits the text kept for the next message, so it is typing too. While the keys still belong to what is
+    // under the card, it was aimed at that and changes nothing here.
+    const erase = pastePayload || pagerUnderRef.current ? undefined : keptTextErase(ch, inkKey);
+    if (erase !== undefined && (erase.text !== "" || typedRef.current || !arm.arrivalBarrier)) {
+      awaitingConfirmRef.current = undefined;
+      setConfirmHint(undefined);
+      if (typedRef.current || !arm.arrivalBarrier) {
+        for (let left = erase.erased; left > 0; left -= 1) onStrayErase?.();
+      }
+      noteTyping();
+      const spoken = sanitizeStrayPromptText(printableRun(erase.text) ?? "");
+      if (spoken !== undefined) onStrayInput?.(spoken);
+      return;
+    }
+    // Backspace (or another editing key) over a kept draft is aimed at that draft, so it is typing too. Alt+Enter is one of
+    // them only here: it is that draft's new line. With no draft kept it is the Esc that `asAnswerKey` reads in it.
+    if (isDraftEditKey(ch, inkKey) && !pagerUnderRef.current && draftKept?.() === true) {
+      awaitingConfirmRef.current = undefined;
+      setConfirmHint(undefined);
+      noteTyping();
+      return;
+    }
     // X06 — `v` opens the command and the previewed diff, under the digits' arming (rule 9): before the card is
     // armed, after typing, or over the pager, `v` is text (or a pager key) exactly as before.
     if (consentShortcutsArmed(arm)) armedOnceRef.current = true;
