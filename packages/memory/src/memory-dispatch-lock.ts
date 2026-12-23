@@ -33,6 +33,11 @@ export async function releaseLockDirectory(lock: string, owner: string): Promise
   await unlink(path.join(lock, owner)).catch(unlessGone);
   await removeEmpty(lock);
 }
+/** The owner that a lock directory names, or `""`. */
+export async function lockDirectoryOwner(lock: string): Promise<string> {
+  const names = await readdir(lock).catch(() => []);
+  return names.length === 1 ? names[0]! : "";
+}
 /** Remove a lock directory whose owner is dead, or that a process stopped while it gave it back. Whether the lock is free now. */
 export async function reapLockDirectory(
   lock: string,

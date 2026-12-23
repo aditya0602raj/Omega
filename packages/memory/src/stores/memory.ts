@@ -814,7 +814,8 @@ async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefi
   catch (cause) { if ((cause as NodeJS.ErrnoException).code === "ENOENT") return true; throw cause; }
   if (owner === "") {
     if (held !== lock) return removeUnnamedReapClaim(held);
-    return process.platform !== "win32" && reapLockDirectory(lock, (name) => isDeadMemoryDispatchOwner(name, domain));
+    let free = false; // stays so when the removal is refused: the caller waits and asks again
+    return process.platform !== "win32" && (await removedUnlessRefused(async () => { free = await reapLockDirectory(lock, (name) => isDeadMemoryDispatchOwner(name, domain)); })) && free;
   }
   if (!isDeadMemoryDispatchOwner(owner, domain)) return false;
   // Several processes can find the same dead owner. Only the one that makes this claim removes its lease, so that none of them removes the lease
@@ -19495,7 +19496,7 @@ async function applySingleRecordConsolidationCandidateIfCurrent(
   }
   return await target.hook.applyRecordCas(expectedRecord, nextRecord, options);
 }
-import { PinnedStoreFile } from "../pinned-store-file.js"; import { isDeadMemoryDispatchOwner, reapLockDirectory, releaseLockDirectory, takeMemoryDispatchLock } from "../memory-dispatch-lock.js"; import { HeldStoreDirectory } from "../store-file-write.js";
+import { PinnedStoreFile } from "../pinned-store-file.js"; import { isDeadMemoryDispatchOwner, lockDirectoryOwner, reapLockDirectory, releaseLockDirectory, takeMemoryDispatchLock } from "../memory-dispatch-lock.js"; import { HeldStoreDirectory } from "../store-file-write.js";
 /** Whether the text holds a model control marker: `<|`, then any characters but `>`, then `|>`. */
 function holdsControlMarker(content: string): boolean {
   return content.split(">").slice(0, -1).some((part) => part.endsWith("|") && part.slice(0, -1).includes("<|"));
@@ -19550,7 +19551,7 @@ const LEFT_MEMORY_DISPATCH_LEASES = new Map<string, { readonly owner: string }>(
 async function takeBackMemoryDispatchLease(lock: string, named: string): Promise<string | undefined> {
   const left = LEFT_MEMORY_DISPATCH_LEASES.get(named);
   if (left === undefined) return undefined;
-  const holder = await readMemoryDispatchOwner(lock).catch(() => "");
+  const holder = await readMemoryDispatchOwner(lock).catch(() => "") || await lockDirectoryOwner(lock);
   // Checked and taken in one step after the read: the entry is gone when the background removal has the lease.
   return holder === left.owner && LEFT_MEMORY_DISPATCH_LEASES.get(named) === left && LEFT_MEMORY_DISPATCH_LEASES.delete(named) ? holder : undefined;
 }
