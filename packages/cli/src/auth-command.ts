@@ -30,7 +30,7 @@ import {
 } from "./connect/providers.js";
 import { localServerLine, resolveVendorArgument, UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage, vendorListText, vendorNameFlag } from "./connect/vendor-argument.js";
 import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "./chat/managed-settings.js";
-import { getTelemetryClient, type LoginFailureReason } from "./telemetry/index.js";
+import { getTelemetryClient, type LoginFailureReason } from "./telemetry/index.js"; import { ownField } from "./own-fields.js";
 import {
   OAuthError,
   resolveOAuthFlowVariant,
@@ -276,9 +276,10 @@ export function classifyLoginFailureReason(error: unknown): LoginFailureReason |
     ) {
       return oauthCode;
     }
-    if (error.status === 408) return "code_expired";
-    if (error.status === 400 || error.status === 401 || error.status === 403) return "refused_by_vendor";
-    if (error.status !== undefined && error.status >= 500) return "network";
+    const status = ownField(error, "status");
+    if (status === 408) return "code_expired";
+    if (status === 400 || status === 401 || status === 403) return "refused_by_vendor";
+    if (status !== undefined && status >= 500) return "network";
     const msg = error.message.toLowerCase();
     if (msg.includes("eaddrinuse") || msg.includes("already in use")) return "port_in_use";
     if (msg.includes("timed out") || msg.includes("expired")) return "code_expired";
@@ -1424,7 +1425,7 @@ async function oauthLogin(
       );
       return 2;
     }
-    const attemptOrg = options.orgId?.trim() || env["OMEGA_ORG_ID"]?.trim();
+    const attemptOrg = ownField(options, "orgId")?.trim() || env["OMEGA_ORG_ID"]?.trim();
     const devicePolicyCheck = checkManagedLoginPolicy(loadedManaged.settings, {
       method: "oauth-device",
       provider: vendor,

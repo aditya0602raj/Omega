@@ -49,4 +49,15 @@ describe("tui_login_completed closed-enum reason telemetry", () => {
       classifyLoginFailureReason(Object.assign(new Error("permission denied"), { code: "EACCES" })),
     ).toBe("store_not_writable");
   });
+
+  it("does not take a missing status from Object.prototype", () => {
+    const error = new OAuthError("something else happened");
+    Reflect.deleteProperty(error, "status");
+    Object.defineProperty(Object.prototype, "status", { value: 403, configurable: true });
+    try {
+      expect(classifyLoginFailureReason(error)).toBeUndefined();
+    } finally {
+      Reflect.deleteProperty(Object.prototype, "status");
+    }
+  });
 });
