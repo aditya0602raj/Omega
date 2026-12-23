@@ -265,6 +265,9 @@ export function completeRevisionBarrier(db: SqliteConnection, given: {
 }): RevisionBarrierCompletion;
 
 // @public
+export function confinedSourceNodeCommand(args: readonly string[]): ProcessCommand;
+
+// @public
 interface CoreRecordFacts {
     // (undocumented)
     readonly id: string;

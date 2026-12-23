@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  checkoutCommand, checkoutNodeCommand, hubNodeCommand, currentProcessCommand, execOwnShellScript, firstOwnFile, keptPackageCommand, keptPackageDir, ModuleScopeError, omegaCheckoutRoot,
+  checkoutCommand, checkoutNodeCommand, confinedSourceNodeCommand, hubNodeCommand, currentProcessCommand, execOwnShellScript, firstOwnFile, keptPackageCommand, keptPackageDir, ModuleScopeError, omegaCheckoutRoot,
   ownCliCommand, ownFile, ownNodeCommand, ownPackage, ownPackageFile, refuseHeldPath, resolveProjectDependency, runKeptPackageSync, spawnUserShellCommand, userModuleUrl,
   userNodeCommand
 } from "./module-scope.js";
@@ -226,6 +226,16 @@ describe("shell scripts and shell commands", () => {
     expect(code).toBe(0);
     expect(realpathSync(stdout)).toBe(realpathSync(project));
     expect(() => spawnUserShellCommand("   ", project)).toThrow(ModuleScopeError);
+  });
+});
+
+describe("confinedSourceNodeCommand", () => {
+  it("gives this Node for source held in a string, and refuses a script or any other option", () => {
+    const args = ["--permission", "--allow-fs-read=/work", "--import", "data:text/javascript,0", "--disallow-code-generation-from-strings", "-e", "1", "{}"];
+    expect(confinedSourceNodeCommand(args)).toEqual({ command: process.execPath, args });
+    for (const refused of [[], ["-e"], ["main.mjs"], ["main.mjs", "-e", "1"], ["--import", "./preload.mjs", "-e", "1"], ["--require", "x", "-e", "1"], ["--allow-child-process", "-e", "1"], ["--env-file=.env", "-e", "1"]]) {
+      expect(() => confinedSourceNodeCommand(refused), refused.join(" ")).toThrow(ModuleScopeError);
+    }
   });
 });
 

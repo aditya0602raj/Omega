@@ -22,6 +22,8 @@ import {
   type Sandbox,
 } from "@omega/core";
 import os from "node:os";
+import { confinedSourceNodeCommand } from "@omega/studio";
+import { ownField } from "../own-fields.js";
 import type { ForgeSandbox } from "./forged-tools.js";
 import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 import { teamToolClosedFiles } from "./team-tool-closed-files.js";
@@ -55,22 +57,28 @@ function hiddenStores(env: NodeJS.ProcessEnv): string[] {
 export function teamToolSandboxPolicy(
   root: string,
   options: ChatSandboxPolicyOptions = {},
-  node: string = process.execPath,
+  node: string = confinedSourceNodeCommand(["-e", ""]).command,
 ): LocalSandboxPolicy {
   const chat = chatSandboxPolicy(root, options);
+  const network = ownField(chat, "network");
   const nodeFolder = teamToolNodeFolder(node, hiddenStores(options.env ?? process.env));
   return {
     mode: "local",
     root,
     inheritEnv: false,
     ...(chat.confineShell !== undefined ? { confineShell: chat.confineShell } : {}),
-    ...(chat.network !== undefined ? { network: chat.network } : {}),
+    ...(network !== undefined ? { network } : {}),
     ...(chat.egressAllowlist !== undefined ? { egressAllowlist: chat.egressAllowlist } : {}),
     kernelReadableProtectedPaths: [
       ...(chat.kernelReadableProtectedPaths ?? []),
       ...(nodeFolder !== undefined ? [nodeFolder] : []),
     ],
   };
+}
+/** Omega's own Node on the source the runner passes with `-e` (packages/studio/src/module-scope.ts: it takes no script). */
+function ownNode(args: readonly string[] = []): { command: string; args: string[] } {
+  const own = confinedSourceNodeCommand(args);
+  return { command: own.command, args: [...own.args] };
 }
 /**
  * The sandbox itself, made at the first run, so a policy it cannot take refuses the tool and not the session. `wrap`
@@ -87,7 +95,7 @@ export function teamToolSandbox(
     run: async (command) =>
       (sandbox ??= wrap(new LocalSandbox(teamToolSandboxPolicy(root, options)))).run({
         ...command,
-        command: command.command === "node" ? process.execPath : command.command,
+        ...ownNode(command.args),
       }),
   };
 }

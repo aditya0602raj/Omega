@@ -4,7 +4,7 @@
 // module, so a new caller cannot bypass it; the bundle's guard (packages/cli/scripts/held-name-guard.cjs)
 // refuses, at run time, any bare name a file of omega's package would resolve outside that package.
 //
-// Seven sources, each its own function (omega files, rollback previous bin, user paths/modules, project deps, workspace checkout, published core bridge, hubNodeCommand), and nothing else:
+// Eight sources, each its own function (omega files, rollback previous bin, user paths/modules, project deps, workspace checkout, published core bridge, hubNodeCommand, confinedSourceNodeCommand), and nothing else:
 //   - omega's own files: inside the installed package that holds the calling module, found from the
 //     caller's import.meta.url by its nearest package.json (MAX_HOPS levels at most), never by walking the
 //     user's directories; symlinks are resolved and a path that leaves the package is refused (a script of
@@ -411,6 +411,25 @@ export function hubNodeCommand(hubRoot: string, args: readonly string[]): Proces
     throw new ModuleScopeError("hubNodeCommand requires a non-empty Hub root directory.");
   }
   refuseHeldPath(path.resolve(hubRoot));
+  return { command: process.execPath, args: [...args] };
+}
+/** What may stand before the source in {@link confinedSourceNodeCommand}: limits, and preloads held in the option itself. */
+const confinedSourceOption = (option: string): boolean =>
+  option === "--permission" || option === "--disallow-code-generation-from-strings" || option.startsWith("--allow-fs-read=");
+/**
+ * The command that runs source held in a string (`-e`) with this Node, for a sandbox to run. It names no file: before
+ * `-e` stand only the options that limit the program and `--import` with a `data:` URL; anything else is refused.
+ */
+export function confinedSourceNodeCommand(args: readonly string[]): ProcessCommand {
+  refusePublicHelperInWorker("confinedSourceNodeCommand");
+  let at = 0;
+  while (args[at] !== "-e") {
+    const option = args[at];
+    const preload = option === "--import" && args[at + 1]?.startsWith("data:text/javascript,") === true;
+    if (option === undefined || (!preload && !confinedSourceOption(option))) throw new ModuleScopeError("confinedSourceNodeCommand runs source given with -e, and takes no script and no other option.");
+    at += preload ? 2 : 1;
+  }
+  if (typeof args[at + 1] !== "string") throw new ModuleScopeError("confinedSourceNodeCommand needs the source after -e.");
   return { command: process.execPath, args: [...args] };
 }
 
