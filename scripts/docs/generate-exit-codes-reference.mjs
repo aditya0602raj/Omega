@@ -427,13 +427,13 @@ export const SECTIONS = [
         note: "Prompts piped to `omega chat --json` run one turn per line. A turn that fails (here no model server answers; a rejected key or a provider outage ends the same way) writes its JSON record with `error` and `recovery.status: \"failed\"`, the later lines still run, and the command exits 1 once input ends. A piped run whose every turn answers exits 0."
       },
       {
-        args: ["chat", "--json", "--model", "openai:gpt-4o-mini", "hello"],
+        args: ["chat", "--json", "--model", "openai:gpt-6-luna", "hello"],
         expect: 1,
         says: "OPENAI_API_KEY",
         note: "`--model <vendor>:<model>` names the backend. With no key for it, chat prints a `setupRequired` JSON record that names the key, and exits 1 without answering."
       },
       {
-        args: ["chat", "--json", "--model", "gpt-4o-mini", "hello"],
+        args: ["chat", "--json", "--model", "gpt-6-luna", "hello"],
         expect: 1,
         says: "names no backend",
         note: "A model with no backend to run on is refused the same way; it is never answered by the echo model."

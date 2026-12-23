@@ -119,7 +119,7 @@ export async function main(env: Record<string, string | undefined> = process.env
       id: "order-desk",
       name: "Order desk",
       instructions: "Call lookup_order, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order A-1042?",
@@ -206,9 +206,9 @@ trace: 6 spans, one 32-hex-digit trace id
 invoke_agent order-desk  (span.kind=internal)
   └─ agent.contract.evaluated  (span.kind=internal)
   └─ run.checkpointed  (span.kind=internal)
-  └─ chat gpt-4o-mini  (span.kind=client, gen_ai.response.model=gpt-4o-mini, gen_ai.usage.input_tokens=50, gen_ai.usage.output_tokens=10)
+  └─ chat gpt-6-luna  (span.kind=client, gen_ai.response.model=gpt-6-luna, gen_ai.usage.input_tokens=50, gen_ai.usage.output_tokens=10)
   └─ execute_tool lookup_order  (span.kind=internal, gen_ai.tool.name=lookup_order)
-  └─ chat gpt-4o-mini  (span.kind=client, gen_ai.response.model=gpt-4o-mini, gen_ai.usage.input_tokens=50, gen_ai.usage.output_tokens=10)
+  └─ chat gpt-6-luna  (span.kind=client, gen_ai.response.model=gpt-6-luna, gen_ai.usage.input_tokens=50, gen_ai.usage.output_tokens=10)
 ```
 
 What to look at:

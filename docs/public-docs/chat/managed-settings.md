@@ -141,7 +141,7 @@ A permission profile's `tools.allow` never skips a card. Its `tools.ask` and `to
   },
   "models": {
     "allowlist": ["anthropic:claude-sonnet-4-6"],
-    "denylist": ["openai:gpt-4o-mini"]
+    "denylist": ["openai:gpt-6-luna"]
   },
   "modes": {
     "disableBypassMode": true,

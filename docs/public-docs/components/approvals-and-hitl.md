@@ -69,7 +69,7 @@ export async function main() {
     {
       name: "Release bot",
       instructions: "Deploy what you are asked to, then report what happened.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [deploy]
     },
     "Deploy 2.4.0 to staging and to prod.",
@@ -212,7 +212,7 @@ export async function main(queue: ReturnType<typeof createReviewQueue>, signal?:
     {
       name: "Payables agent",
       instructions: "Pay suppliers when asked.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [wireMoney]
     },
     "Pay Acme $1,200.",
@@ -284,7 +284,7 @@ export async function main(approveTool: ToolApprovalHandler = freezeProd) {
     {
       name: "Release bot",
       instructions: "Deploy what you are asked to, then report what happened.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [deploy]
     },
     "Deploy 2.4.0 to prod.",

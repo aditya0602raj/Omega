@@ -129,7 +129,7 @@ export async function main() {
       {
         name: "Note taker",
         instructions: "Save the note where the user asks. If that fails, save it under notes/.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [saveNote]
       },
       "Save 'buy milk' to ../shopping.txt.",
@@ -213,7 +213,7 @@ export async function main() {
       {
         name: "Notes",
         instructions: "Read the notes, then add eggs to them.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [readNote, saveNote]
       },
       "Add eggs to my notes.",

@@ -196,17 +196,17 @@ trace: 6 spans, one 32-hex-digit trace id
 invoke_agent order-desk  (kind=Internal)
   └─ agent.contract.evaluated  (kind=Internal)
   └─ run.checkpointed  (kind=Internal)
-  └─ chat openai:gpt-4o-mini  (kind=Client)
+  └─ chat openai:gpt-6-luna  (kind=Client)
   └─ execute_tool lookup_order  (kind=Internal)
-  └─ chat openai:gpt-4o-mini  (kind=Client)
+  └─ chat openai:gpt-6-luna  (kind=Client)
 phoenix: GET /v1/projects/order-desk/spans found the run
 trace: 6 spans, one 32-hex-digit trace id
 invoke_agent order-desk  (span_kind=AGENT)
   └─ agent.contract.evaluated  (span_kind=UNKNOWN)
   └─ run.checkpointed  (span_kind=UNKNOWN)
-  └─ chat openai:gpt-4o-mini  (span_kind=LLM, llm.model_name=openai:gpt-4o-mini, llm.token_count.total=60)
+  └─ chat openai:gpt-6-luna  (span_kind=LLM, llm.model_name=openai:gpt-6-luna, llm.token_count.total=60)
   └─ execute_tool lookup_order  (span_kind=TOOL, tool.name=lookup_order)
-  └─ chat openai:gpt-4o-mini  (span_kind=LLM, llm.model_name=openai:gpt-4o-mini, llm.token_count.total=60)
+  └─ chat openai:gpt-6-luna  (span_kind=LLM, llm.model_name=openai:gpt-6-luna, llm.token_count.total=60)
 ```
 
 What to look at:

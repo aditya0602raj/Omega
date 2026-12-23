@@ -123,7 +123,7 @@ export async function main(maxTurns = 8) {
       {
         name: "Docs helper",
         instructions: "Search the docs, then answer in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [searchDocs]
       },
       "How do I install Omega?",
@@ -195,12 +195,12 @@ import { agent, createOmega, createProviderFromModel, jsonObjectOutput } from "@
 
 export function atlasApp() {
   return createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Atlas",
         instructions: "Name the capital of the country the user asks about.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         output: jsonObjectOutput({ country: "string", capital: "string" }) // (1)
       })
     ]
@@ -225,13 +225,13 @@ The checks and their messages: `packages/core/src/framework.ts:5272-5306`, `pack
 
 </details>
 
-## OmegaSpendBudgetExceededError: Paid model provider openai:gpt-4o-mini has no valid positive price-table entry
+## OmegaSpendBudgetExceededError: Paid model provider openai:gpt-6-luna has no valid positive price-table entry
 
 **What you see**
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/running-agents/what-you-see.ts unpriced-budget -->
 ```text
-OmegaSpendBudgetExceededError: Paid model provider openai:gpt-4o-mini has no valid positive price-table entry: no price for openai:gpt-4o-mini; add priceTable["openai:gpt-4o-mini"] with positive input/output rates. Only a provider object you implement can declare billing: "free"; the built-in chat-completions, Responses, Anthropic and Vertex Gemini providers are always billed as paid. Physical attempt refused before dispatch.
+OmegaSpendBudgetExceededError: Paid model provider openai:gpt-6-luna has no valid positive price-table entry: no price for openai:gpt-6-luna; add priceTable["openai:gpt-6-luna"] with positive input/output rates. Only a provider object you implement can declare billing: "free"; the built-in chat-completions, Responses, Anthropic and Vertex Gemini providers are always billed as paid. Physical attempt refused before dispatch.
 dimension: usd
 ```
 
@@ -246,9 +246,9 @@ import { runAgent } from "@omega/core";
 export async function main() {
   const price = { inputPerMillionUsd: 5, outputPerMillionUsd: 20 }; // your vendor's rates
   const result = await runAgent(
-    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
     "What is the capital of Portugal?",
-    { spendBudget: { maxRunUsd: 0.05, priceTable: { "openai:gpt-4o-mini": price } } } // (1)
+    { spendBudget: { maxRunUsd: 0.05, priceTable: { "openai:gpt-6-luna": price } } } // (1)
   );
   return result.content;
 }
@@ -287,7 +287,7 @@ import { runAgent } from "@omega/core";
 export async function main(signal: AbortSignal = AbortSignal.timeout(60_000)) {
   try {
     const result = await runAgent(
-      { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+      { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
       "What is the capital of Portugal?",
       { run: { signal } } // (1)
     );

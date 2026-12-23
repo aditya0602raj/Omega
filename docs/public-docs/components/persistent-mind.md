@@ -393,7 +393,7 @@ const lookupOrder = tool({
   execute: ({ orderId }: { orderId: string }) => ({ orderId, status: "shipped" })
 });
 
-export async function main(phase: "teach" | "recall", dir: string, model = "openai:gpt-4o-mini") {
+export async function main(phase: "teach" | "recall", dir: string, model = "openai:gpt-6-luna") {
   const mind = createLocalUnifiedMind(dir, { writerAgentId: "support-bot" }); // (1)
   const spec: AgentSpec = {
     id: "support-bot",

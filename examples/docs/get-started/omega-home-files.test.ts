@@ -55,6 +55,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   // Names a store file by a path that can be typed into a shell, and writes nothing.
   [cli("connect/store-path-hint.ts")]: { writes: [] },
   [cli("account/session-store.ts")]: { writes: ["account.json"] },
+  [cli("chat/default-model-notice.ts")]: { writes: ["default-model-notices.json"], other: ["trajectories.jsonl"] },
   [cli("providers/provider-store.ts")]: { writes: ["providers.json", "providers.lock"] },
   [cli("chat/custom-providers/path.ts")]: { writes: ["providers.json"] },
   [cli("providers/catalog-registry.ts")]: { writes: [], other: ["models-dev.json"] },

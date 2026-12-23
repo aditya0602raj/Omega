@@ -206,7 +206,7 @@ The step's `main` asks which region grew the most:
 <!-- include: examples/docs/tutorials/data-analyst/02-ask-questions.ts#L79-L95 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   sales = loadSales()
 ) {
   const result = await runAgent(
@@ -474,7 +474,7 @@ export async function main(
 ```
 
 <!-- annotations -->
-1. `model.ts` picks the provider: the `vendor:model` argument, else the one `OMEGA_LIVE_MODEL` names, else Gemini on Vertex AI when `OMEGA_LIVE_VERTEX=1`, else OpenAI's `gpt-4o-mini`.
+1. `model.ts` picks the provider: the `vendor:model` argument, else the one `OMEGA_LIVE_MODEL` names, else Gemini on Vertex AI when `OMEGA_LIVE_VERTEX=1`, else OpenAI's `gpt-6-luna`.
 2. The `viz` engine exports `svg` (one standalone file), `html` and `json` (the spec itself). Through the store, `html` comes from the engine's `render`: one page with no other files. `png` throws `unsupported_format`: a browser draws the PNG from the SVG.
 
 **Checkpoint.** One run answered the question from a query, drew a checked chart and wrote it twice:
@@ -587,7 +587,7 @@ export function specFromRows({ title, type }: ChartRequest, rows: readonly Row[]
 }
 
 export async function main(sales = loadSales(), charts = ".omega/data-analyst/charts") {
-  const store = chartStore(createProviderFromModel("openai:gpt-4o-mini"), charts); // (1)
+  const store = chartStore(createProviderFromModel("openai:gpt-6-luna"), charts); // (1)
   const request: ChartRequest = {
     title: "Monthly revenue by region",
     type: "line",

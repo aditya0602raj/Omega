@@ -140,7 +140,7 @@ export function codingApp(root: string, model: string, approveTool?: ToolApprova
   });
 }
 
-export async function main(model = "openai:gpt-4o-mini", root?: string) {
+export async function main(model = "openai:gpt-6-luna", root?: string) {
   const project = root ?? (await createProject());
   const result = await codingApp(project, model).run(TASK);
   for (const call of result.toolResults) console.log(describeCall(call));
@@ -258,7 +258,7 @@ export function projectPolicy(onDecision: (decision: Decision) => void): ToolApp
   };
 }
 
-export async function main(model = "openai:gpt-4o-mini", root?: string) {
+export async function main(model = "openai:gpt-6-luna", root?: string) {
   const project = root ?? (await createProject());
   const decisions: Decision[] = [];
   const policy = projectPolicy((decision) => decisions.push(decision));
@@ -359,7 +359,7 @@ export function defineCoder(harness: HarnessHandle, project: string, model: stri
   });
 }
 
-export async function main(model = "openai:gpt-4o-mini", home = tempDir("omega-coder-")) {
+export async function main(model = "openai:gpt-6-luna", home = tempDir("omega-coder-")) {
   const project = await createProject(join(home, "project"));
   const harness = await startHarness(home);
   try {
@@ -414,7 +414,7 @@ Each decision from step 3 is an event on the governed memory log, under the harn
 
 <!-- include: examples/docs/tutorials/coding-agent/04-audit-trail.ts#L8-L30 -->
 ```ts
-export async function main(model = "openai:gpt-4o-mini", home = tempDir("omega-coder-")) {
+export async function main(model = "openai:gpt-6-luna", home = tempDir("omega-coder-")) {
   const project = await createProject(join(home, "project"));
   const harness = await startHarness(home);
   const run = await defineCoder(harness, project, model).start();
@@ -524,7 +524,7 @@ export async function fixWithLessons(home: string, project: string, model: strin
   }
 }
 
-export async function main(model = "openai:gpt-4o-mini", home = tempDir("omega-coder-")) {
+export async function main(model = "openai:gpt-6-luna", home = tempDir("omega-coder-")) {
   const runs = [];
   for (const name of ["first", "second"]) {
     const project = await createProject(join(home, `${name}-project`)); // (5)

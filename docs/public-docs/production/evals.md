@@ -51,12 +51,12 @@ export async function main() {
     })
   });
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Order desk",
         instructions: "Look the order up with lookup_order before you answer.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [lookupOrder]
       })
     ]
@@ -117,7 +117,7 @@ export async function main() {
     execute: ({ orderId }: { orderId: string }) => ({ orderId, status: orderId === "A-100" ? "shipped" : "processing" })
   });
   const model = scriptedModel({
-    id: "openai:gpt-4o-mini", // the id the agent's `model` names
+    id: "openai:gpt-6-luna", // the id the agent's `model` names
     turns: [
       { toolCalls: [{ id: "c1", name: "lookup_order", arguments: { orderId: "A-100" } }] },
       (request) => `Order A-100 is ${lastToolOutputs(request)[0]!.output.status}.`,
@@ -1111,7 +1111,7 @@ An eval registry keeps versions of your suites and the runs recorded against the
 <!-- include: examples/docs/production/evals/keep-runs.ts#L22-L59 -->
 ```ts
 const desk = (id: string, instructions: string) =>
-  agent({ id, name: "Desk", instructions, model: "openai:gpt-4o-mini", tools: [lookupOrder] });
+  agent({ id, name: "Desk", instructions, model: "openai:gpt-6-luna", tools: [lookupOrder] });
 const baselineDesk = desk("desk-v1", "Answer questions about orders.");
 const candidateDesk = desk("desk-v2", "Look the order up with lookup_order before you answer.");
 
@@ -1128,7 +1128,7 @@ export async function main(storePath: string) {
   const suiteRecord = await registry.saveSuite({ suite, authorId: "qa", tags: ["orders"] }); // (3)
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [baselineDesk, candidateDesk]
   });
   const arms = { baseline: baselineDesk, candidate: candidateDesk };

@@ -570,7 +570,7 @@ No API key provided. Pass --key-stdin or --key <value>, or run interactively.
 (exit 1)
 ```
 
-- **A prompt given as an argument**, as in `omega chat --model openai:gpt-4o-mini "hello"`, gets no setup mode: it is one turn, which prints what failed and the fix, says the message was not sent, and exits 1 (2 for an unknown backend).
+- **A prompt given as an argument**, as in `omega chat --model openai:gpt-6-luna "hello"`, gets no setup mode: it is one turn, which prints what failed and the fix, says the message was not sent, and exits 1 (2 for an unknown backend).
 - **A wrong key** is not checked at launch: the first message gets the vendor's own error, such as a 401, and `/retry` resends it once the key is fixed.
 - **A prompt given as an argument that fails after the launch**, from a wrong key, a model the server does not have or a server that is down, prints the vendor's error and the fix once and exits 1, keeping the message in the session and naming the command that reopens it with the same `--backend` and `--model`.
 - **A model id the catalog does not know** is refused at launch ([message and fix](slash-commands.md#a-model-id-the-catalog-does-not-know)).

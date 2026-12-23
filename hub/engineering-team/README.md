@@ -40,7 +40,7 @@ Two live runs each on 9 October 2026 (the feature verified):
 | Model | Verified |
 | --- | --- |
 | `openai:gpt-5.4` | 2 of 2 (recommended) |
-| `openai:gpt-4o-mini` | 0 of 2 |
+| `openai:gpt-6-luna` | 0 of 2 |
 
 A small model can fail a helper's check three times and end with a feature that is not verified; the cap of thirty model calls still holds.
 
