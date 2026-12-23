@@ -10,8 +10,6 @@ import {
   type ModelStreamEvent,
   withRefusedRetry,
 } from "@omega/core";
-import { ownField } from "../own-fields.js";
-import { isAnswerCutError } from "./cut-answer.js";
 import { readWithin } from "./model-call-account.js";
 import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError, retryDelayMs } from "./retry-policy.js";
 import { contentToText } from "./utils.js";
@@ -71,7 +69,7 @@ export function sendOnceAfterText(leaf: ModelProvider): void {
     } catch (error) {
       const spent = call !== undefined && call.sends > call.most;
       if (call !== undefined && begun && !whole && !spent)
-        call.cut = isTransientChatError(error) || isAnswerCutError(error) ? { error } : undefined;
+        call.cut = isTransientChatError(error) ? { error } : undefined;
       throw begun || spent ? markModelTransportFinal(error, (call?.sends ?? 1) > 1) : error;
     }
   };
@@ -120,9 +118,12 @@ function resendCutAnswers(
         );
         return;
       } catch (error) {
-        const mayAskAgain =
-          request.signal?.aborted !== true && ownField(request.metadata ?? {}, "idempotent") !== false;
-        if (call.cut === undefined || !mayAskAgain) throw error;
+        const { metadata } = request;
+        const onlyOnce =
+          metadata !== undefined &&
+          Object.hasOwn(metadata, "idempotent") &&
+          metadata.idempotent === false;
+        if (call.cut === undefined || onlyOnce || request.signal?.aborted === true) throw error;
         const retry = call.sends;
         const delayMs = retryDelayMs(retry);
         options.onRetry?.({ attempt: retry, delayMs, error: call.cut.error, request });
