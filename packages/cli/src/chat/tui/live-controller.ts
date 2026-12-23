@@ -512,7 +512,7 @@ import { beginTaskPermissionMode, endTaskPermissionMode, type TaskPermissionMode
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import { pluginDirectoriesFromChatArgs } from "../../chat-command/launch-args.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
-import { checkManagedLoginPolicy, checkManagedModePolicy, checkManagedModelPolicy, failedClosedRefusal, inferActiveManagedLoginMethod, loadManagedSettings, managedModelRefusal, matchesPolicyPattern } from "../managed-settings.js";
+import { checkManagedLoginPolicy, checkManagedModePolicy, checkManagedModelPolicy, failedClosedRefusal, inferActiveManagedLoginMethod, loadManagedSettings, managedModelRefusal, matchesPolicyPattern } from "../managed-settings.js"; import { fullAccessApprovesPageSave } from "../fetched-page-save-consent.js";
 import { modeRefusal, nextPermittedMode } from "../managed-mode.js"; import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js"; import { createRewindRedoHandler } from "../rewind-surface.js";
@@ -5336,7 +5336,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let schedulerTimer: ReturnType<typeof setInterval> | undefined;
   // The TUI approval card, once the runtime has built it: a command monitor that needs a person is
   // confirmed here at creation (undefined before start → such a monitor is refused, never unasked).
-  let scheduleMonitorConfirm: ((request: ChatConfirmRequest) => Promise<boolean>) | undefined;
+  let scheduleMonitorConfirm: ((request: ChatConfirmRequest) => Promise<boolean>) | undefined, pageSavePreapproved: ((path: string) => boolean) | undefined;
   // W3-02 — the elicitation controller: MCP `elicitation/create` → durable permission queue + native
   // form, with an out-of-band poll draining `omega permissions approve|reject` back into a still-open
   // form. Built up-front (the App narrows `elicitation` out via `tuiElicitationOf`); the poll ticks
@@ -6805,7 +6805,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         recordEarlierMcpServersAtStart(options.io.env ?? process.env);
         if (options.headless !== true) setMcpWarningSink((text) => { if (!shownMcpWarnings.has(text)) { shownMcpWarnings.add(text); h.onMessage({ id: `mcp-warning-${createIdentifierSuffix()}`, role: "system", text }); } });
         const toolRuntime = await startupStep("loading chat tools and MCP servers", createChatToolRuntime({
-          provider: startupProvider, browserConfirm: () => scheduleMonitorConfirm, // the overlay's confirmation, once the first turn has one
+          provider: startupProvider, browserConfirm: () => scheduleMonitorConfirm, pageSavePreapproved: (path) => pageSavePreapproved?.(path) === true, // the overlay's confirmation, once the first turn has one
           getSessionSpend: () => sessionSpendFn(),
           elicitation: mcpElicitation,
           ...(options.headless === true ? {} : { askPluginUnconfined }),
@@ -7500,7 +7500,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
         };
         confirmMeteredFailover = captureIo.confirm;
-        scheduleMonitorConfirm = captureIo.confirm;
+        scheduleMonitorConfirm = captureIo.confirm; pageSavePreapproved = (path) => fullAccessApprovesPageSave({ path, mode: operatorState.permissionMode, profile: captureIo.getPermissionProfile?.(), env: options.io.env ?? process.env });
         // The 7th arg (addApprovedCommandPrefix) was missing — so even a "session"-approved terminal command
         // never got registered. Wire it: a session/always approval pushes the exact command as an approved
         // prefix (deduped) → the gate's prefix check auto-approves an identical re-issue (no re-prompt loop).
