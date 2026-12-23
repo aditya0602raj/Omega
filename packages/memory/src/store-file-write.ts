@@ -301,9 +301,18 @@ function wantedByWatch(target: string): boolean {
   return false;
 }
 
+/** The old inode of a change: a descriptor on it, or on Windows whether it had a second name. Windows refuses a rename over an open file, so the link count is read right before the change there. */
+export type ReplacedStoreFile = number | { readonly linked: boolean };
+
+/** Whether `file` has more than one name. A link count that cannot be read counts as one; a file that is not there has none. */
+export function hasSecondName(file: string): boolean {
+  try { return lstatSync(file).nlink > 1; } catch (error) { return (error as NodeJS.ErrnoException).code !== "ENOENT"; }
+}
+
 /** Before a rename over `target` or an unlink of it: a read-only, no-follow, non-blocking descriptor on the inode it names, when a follower wants `target` (none otherwise). */
-export function holdReplacedStoreFile(target: string): number | undefined {
+export function holdReplacedStoreFile(target: string): ReplacedStoreFile | undefined {
   if (replacedStoreFileWatches.size === 0 || !wantedByWatch(target)) return undefined;
+  if (process.platform === "win32") { return { linked: hasSecondName(target) }; }
   try { return openSync(target, constants.O_RDONLY | constants.O_NOFOLLOW | (constants.O_NONBLOCK ?? 0)); } catch { return undefined; } // no file yet: nothing to take away
 }
 
@@ -311,11 +320,14 @@ export function holdReplacedStoreFile(target: string): number | undefined {
  * After the rename or unlink: close the held descriptor. When the change `landed`, the held descriptor names the old inode only, so a link count above
  * zero means another name still holds the old bytes, and the followers of `target` are told (a descriptor that cannot be read counts as linked).
  */
-export function settleReplacedStoreFile(target: string, fd: number | undefined, landed: boolean): void {
-  if (fd === undefined) return;
+export function settleReplacedStoreFile(target: string, held: ReplacedStoreFile | undefined, landed: boolean): void {
+  if (held === undefined) return;
   let linked: boolean;
-  try { linked = fstatSync(fd).nlink > 0; } catch { linked = true; }
-  try { closeSync(fd); } catch { /* closed already */ }
+  if (typeof held === "object") linked = held.linked;
+  else {
+    try { linked = fstatSync(held).nlink > 0; } catch { linked = true; }
+    try { closeSync(held); } catch { /* closed already */ }
+  }
   if (!landed || !linked) return;
   for (const watch of replacedStoreFileWatches) { try { if (watch.wants(target)) watch.linked(target); } catch { /* the change landed */ } }
 }
