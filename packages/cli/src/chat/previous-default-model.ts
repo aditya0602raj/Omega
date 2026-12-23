@@ -218,7 +218,7 @@ function pairDefaults(primary: ModelProvider, previous: ModelProvider, pair: Pai
     });
   }
   pairs.set(both, { primary, previous, pair });
-  return both;
+  return withProviderCredential(both, providerCredential(primary));
 }
 
 /** The vendor's own words: when both models are refused, those about the default. */
@@ -505,7 +505,7 @@ function withSavedSignIn(
     return built ?? provider;
   };
   const { [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: _whole, ...own } = provider;
-  return {
+  const whole: ModelProvider = {
     ...own,
     generate: async (request) => await (await current()).generate(request),
     ...(provider.stream !== undefined
@@ -517,4 +517,7 @@ function withSavedSignIn(
         }
       : {}),
   };
+  // A chat that goes on with this model stops as well when the sign-in is removed.
+  return withProviderCredential(whole, providerCredential(provider));
 }
+import { providerCredential, withProviderCredential } from "../connect/provider-credential.js";
