@@ -299,6 +299,28 @@ describe("whose a task is", () => {
     expect(chat("dana").list()).toEqual([]);
   });
 
+  it("stays the user's after the task has run, so an erase finds it", async () => {
+    let now = NOW;
+    const ran: string[] = [];
+    const open = new SchedulerService({
+      now: () => now,
+      run: (task) => void ran.push(task.prompt),
+      store: userScheduledTaskStore(new FileScheduledTaskStore(file), "dana"),
+    });
+    open.add({
+      prompt: "feed Biscuit",
+      trigger: { kind: "every", intervalMs: 3_000, nextAt: NOW + 3_000 },
+    });
+    now += 3_000;
+    open.tick();
+    expect(ran).toEqual(["feed Biscuit"]);
+    expect(owners()).toEqual([["feed Biscuit", "dana"]]);
+    expect(chat("lee").list()).toEqual([]);
+    const { lines } = await erase("--user", "dana", "--transcripts");
+    expect(lines).toContain("  1 scheduled task erased");
+    expect(chat("dana").list()).toEqual([]);
+  });
+
   it("stays nobody's when a user's chat saves it, also after the file is gone", () => {
     chat(undefined).add(later("calibrate the Compass"));
     const open = chat("dana");
