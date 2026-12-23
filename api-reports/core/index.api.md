@@ -71245,6 +71245,12 @@ export class OnTaskFocusGuard {
 export const OPENAI_API_MODE_ENV = "OMEGA_OPENAI_API_MODE";
 
 // @public
+export const OPENAI_DEFAULT_MODELS: {
+    readonly standard: string;
+    readonly small: string;
+};
+
+// @public
 export const OPENAI_EMBEDDING_DEFAULT_BASE_URL: "https://api.openai.com/v1";
 
 // @public

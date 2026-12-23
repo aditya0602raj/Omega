@@ -5491,7 +5491,7 @@ export class OmegaRuntime {
           };
           const allowedRequest: ModelRequest = runOutputAllowance === undefined
             ? modelRequestFields
-            : withDefaultModelOutputAllowance(modelRequestFields, runOutputAllowance);
+            : withDefaultModelOutputAllowance(markCallerOutputLimit(modelRequestFields, modelSettings?.maxOutputTokens, pidBudgetController), runOutputAllowance);
           // Only the controller's own cap may be left out at a chain member that takes none; one in `modelSettings` never is.
           const modelRequest = runOutputAllowance !== undefined && modelSettings?.maxOutputTokens === undefined
             ? markRunOutputCap(allowedRequest)
@@ -14208,3 +14208,4 @@ function withTurnRecallBlock(messages: readonly Message[], kept: Message[]): Mes
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { pairToolMessages } from "./tool-message-pairs.js";
+import { markCallerOutputLimit } from "./default-output-allowance.js";
