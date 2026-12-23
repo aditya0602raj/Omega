@@ -3,6 +3,9 @@
 // admission, the queue and every retry; a worker that dies simply stops heartbeating, its leases expire and the
 // members are leased again by another worker.
 import {
+  knownSecretValuesNow,
+  maskKnownCredentialValues,
+  secretValueSpellings,
   societySteerMessage,
   type AgentSpec,
   type JsonObject,
@@ -108,12 +111,29 @@ const unauthorized = (error: unknown): boolean =>
 const leaseGone = (error: unknown): boolean =>
   error instanceof SwarmLeaseLost ||
   (error instanceof OmegaServerHttpError && (error.status === 404 || error.status === 409));
+/** `text` without the credential values this process knows; withheld whole when they cannot be masked. */
+function withoutKnownValues(text: string): string {
+  try {
+    return maskKnownCredentialValues(text);
+  } catch {
+    return "Text withheld.";
+  }
+}
+/**
+ * The first `chars` characters of `text`, on one line. Known values go first: the post masks them too, but it no longer
+ * recognises one that was cut or whose line breaks were folded. Folding can also complete one, so they are looked for
+ * again before the cut.
+ */
+const shortLine = (text: string, chars: number): string =>
+  withoutKnownValues(
+    withoutKnownValues(text)
+      .replace(/[\s\u0000-\u001f\u007f]+/gu, " ")
+      .trim(),
+  ).slice(0, chars);
 // One line, as the hub stores a failure: a multi-line error would be refused and leave the member unsettled.
 const messageOf = (error: unknown): string =>
-  (error instanceof Error ? error.message : String(error))
-    .replace(/[\s\u0000-\u001f\u007f]+/gu, " ")
-    .trim()
-    .slice(0, ERROR_CHARS) || "The member failed without a message.";
+  shortLine(error instanceof Error ? error.message : String(error), ERROR_CHARS) ||
+  "The member failed without a message.";
 
 /** Lease, run and settle members on `slots` concurrent lanes until the hub runs dry, `maxRuns` is reached or the worker stops. */
 export async function runSwarmWorker(options: SwarmWorkerOptions): Promise<SwarmWorkerResult> {
@@ -253,10 +273,11 @@ async function runLease(
       );
     } catch (error) {
       if (member.signal.aborted) throw member.signal.reason;
-      progress.report({ status: "failed", lastLine: messageOf(error) });
+      const reason = messageOf(error);
+      progress.report({ status: "failed", lastLine: reason });
       await progress.close();
-      await hub.fail(workerId, lease, messageOf(error), false);
-      return { ...base, status: "failed", error: messageOf(error) };
+      await hub.fail(workerId, lease, reason, false);
+      return { ...base, status: "failed", error: reason };
     }
     progress.report({ status: "completed" });
     await progress.close();
@@ -463,10 +484,24 @@ function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
+/**
+ * The head of a long transcript, known values masked before the cut; the post masks one that fits. Only the head and an
+ * edge after it are read. A value the edge's end cuts is not recognised, but it starts in the last characters read, no
+ * further back than the longest value is long. That much is never kept: twice as much, as a mask can lengthen a text.
+ */
 function clipTranscript(transcript: string): string {
-  return transcript.length <= TRANSCRIPT_CHARS
-    ? transcript
-    : `${transcript.slice(0, TRANSCRIPT_CHARS)}\n[transcript cut at ${TRANSCRIPT_CHARS} characters]`;
+  if (transcript.length <= TRANSCRIPT_CHARS) return transcript;
+  let edge: number;
+  try {
+    edge = 2 * (secretValueSpellings(knownSecretValuesNow())[0]?.length ?? 0); // longest first
+  } catch {
+    return "Text withheld.";
+  }
+  const readWhole = transcript.length <= TRANSCRIPT_CHARS + edge;
+  const masked = withoutKnownValues(transcript.slice(0, TRANSCRIPT_CHARS + edge));
+  if (readWhole && masked.length <= TRANSCRIPT_CHARS) return masked;
+  const end = readWhole ? TRANSCRIPT_CHARS : Math.min(TRANSCRIPT_CHARS, masked.length - edge);
+  return `${masked.slice(0, Math.max(0, end))}\n[transcript cut at ${TRANSCRIPT_CHARS} characters]`;
 }
 
 /**
@@ -486,8 +521,7 @@ export class SwarmProgressCoalescer {
   ) {}
 
   report(update: SwarmProgressUpdate): void {
-    const lastLine = update.lastLine?.replace(/\s+/gu, " ").trim().slice(0, LAST_LINE_CHARS);
-    this.state = { ...this.state, ...update, ...(lastLine !== undefined ? { lastLine } : {}) };
+    this.state = { ...this.state, ...update };
     this.dirty = true;
     if (this.timer === undefined) {
       this.timer = setTimeout(
@@ -520,6 +554,10 @@ export class SwarmProgressCoalescer {
     if (!this.dirty) return;
     this.dirty = false;
     this.lastSentAt = Date.now();
+    // Shortened here, once per interval at most: a line can be a member's whole answer.
+    const { lastLine } = this.state;
+    if (lastLine !== undefined)
+      this.state = { ...this.state, lastLine: shortLine(lastLine, LAST_LINE_CHARS) };
     const update = this.state;
     this.sending = this.sending
       .then(() => this.send(update))
