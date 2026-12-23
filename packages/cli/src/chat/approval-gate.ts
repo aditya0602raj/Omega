@@ -1700,28 +1700,28 @@ function isInsideDirectory(root: string, candidate: string): boolean {
 }
 
 function isSafeVirtualDevice(token: string): boolean {
-  return SAFE_VIRTUAL_DEVICE_PATHS.has(token) || token.startsWith("/dev/fd/");
+  return SAFE_VIRTUAL_DEVICE_PATHS.has(token) || (token.startsWith("/dev/fd/") && !token.includes("/.."));
 }
 
 function expandKnownHomeToken(token: string): string | undefined {
   const home = os.homedir();
   const omegaHome = process.env["OMEGA_HOME"]?.trim();
   if (token === "~" || token.startsWith("~/")) {
-    return home ? path.resolve(home, token.slice(2)) : undefined;
+    return home ? `${home}/${token.slice(2)}` : undefined;
   }
   if (token === "$HOME" || token.startsWith("$HOME/")) {
-    return home ? path.resolve(home, token.slice(6)) : undefined;
+    return home ? `${home}/${token.slice(6)}` : undefined;
   }
   if (token === "${HOME}" || token.startsWith("${HOME}/")) {
-    return home ? path.resolve(home, token.slice(8)) : undefined;
+    return home ? `${home}/${token.slice(8)}` : undefined;
   }
   if (token === "$OMEGA_HOME" || token.startsWith("$OMEGA_HOME/")) {
     const base = omegaHome && omegaHome.length > 0 ? omegaHome : (home ? path.join(home, ".omega") : undefined);
-    return base ? path.resolve(base, token.slice(12)) : undefined;
+    return base ? `${base}/${token.slice(12)}` : undefined;
   }
   if (token === "${OMEGA_HOME}" || token.startsWith("${OMEGA_HOME}/")) {
     const base = omegaHome && omegaHome.length > 0 ? omegaHome : (home ? path.join(home, ".omega") : undefined);
-    return base ? path.resolve(base, token.slice(14)) : undefined;
+    return base ? `${base}/${token.slice(14)}` : undefined;
   }
   return undefined;
 }
@@ -2014,8 +2014,8 @@ function checkTokenOutsideWorkspace(
   if (EXTERNAL_HOME_OR_VAULT_PREFIX.test(token)) {
     const expanded = expandKnownHomeToken(token);
     if (expanded !== undefined && canonicalRoot !== undefined) {
-      const real = tryRealpath(expanded) ?? expanded;
-      if (isInsideDirectory(canonicalRoot, real)) return undefined;
+      const real = tryRealpath(expanded) ?? path.resolve(expanded);
+      if (isInsideDirectory(canonicalRoot, real) && isInsideDirectory(canonicalRoot, pathAsWritten(process.cwd(), expanded).target)) return undefined;
     }
     return token;
   }
@@ -2026,8 +2026,8 @@ function checkTokenOutsideWorkspace(
     }
     const resolved = path.resolve(effectiveCwd, token);
     if (!isInsideDirectory(resolvedRoot, resolved)) return token;
-    const real = tryRealpath(resolved);
-    if (real !== undefined && !isInsideDirectory(canonicalRoot, real)) return `${token} -> ${real}`;
+    const real = pathAsWritten(effectiveCwd, token).target; // `link/..` is beside the link's target, not beside the link
+    if (!isInsideDirectory(canonicalRoot, real)) return `${token} -> ${real}`;
     return undefined;
   }
   // 3. Absolute paths outside the workspace root (ignoring safe /dev/* virtual devices and non-path regex expressions).
@@ -2043,7 +2043,7 @@ function checkTokenOutsideWorkspace(
     }
     const resolved = path.resolve(token);
     const real = tryRealpath(resolved) ?? resolved;
-    if (!isInsideDirectory(canonicalRoot, real)) {
+    if (!isInsideDirectory(canonicalRoot, real) || !isInsideDirectory(canonicalRoot, pathAsWritten(resolved, token).target)) {
       return token;
     }
     return undefined;
@@ -2058,17 +2058,17 @@ function checkTokenOutsideWorkspace(
       }
       return undefined;
     }
-    // Handle dangling symlinks pointing outside the workspace.
-    try {
-      const stat = lstatSync(candidatePath);
-      if (stat.isSymbolicLink()) {
-        const linkTarget = path.resolve(path.dirname(candidatePath), readlinkSync(candidatePath));
-        if (!isInsideDirectory(canonicalRoot, linkTarget)) {
-          return `${token} -> ${linkTarget}`;
-        }
-      }
-    } catch {
-      // Path does not exist on disk (e.g. regex pattern or grep literal) — not a symlink escape.
+    // Nothing is there yet, but the name can still lead out of the workspace:
+    //  - a dangling link leads where it points;
+    //  - a new name under a link (`link/new`) is made in the folder the link points to.
+    // Following the names one by one finds both. A link that stays inside the workspace is no escape, and
+    // neither is a word that is no path at all (a regex, a grep literal): with no link on the way it stays
+    // under the working folder. A command that would make the file asks before it runs, not after, so what
+    // is not there now has to count, too. A name nobody can look at is taken as it is written.
+    // (`..` never reaches this step: step 2 above answers for every path that holds one.)
+    const { target } = pathAsWritten(effectiveCwd, token);
+    if (!isInsideDirectory(canonicalRoot, target)) {
+      return `${token} -> ${target}`;
     }
   }
   return undefined;
@@ -2120,7 +2120,7 @@ export function outsideWorkspacePathForWorkspace(
   for (const raw of rawCandidates) {
     for (const token of normalizeCandidatePathValues(raw)) {
       const outside = checkTokenOutsideWorkspace(token, resolvedRoot, canonicalRoot, effectiveCwd);
-      if (outside !== undefined && (!throughLinkOnly || outsidePathThroughLink(outside, path.resolve(effectiveCwd ?? path.sep, expandKnownHomeToken(outside) ?? outside)))) return outside;
+      if (outside !== undefined && (!throughLinkOnly || outside.includes(" -> ") || pathAsWritten(effectiveCwd ?? path.sep, expandKnownHomeToken(token) ?? token).throughLink)) return outside;
     }
   }
   return undefined;
@@ -3086,16 +3086,36 @@ export function refuseWithoutShell(error: unknown): ToolApprovalDecision {
   return { approved: false, reason: error.message, reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
 }
 
-/** Does a link stand on the way to an outside path, so that the same text can lead elsewhere next time? What cannot be looked at counts as one. */
-function outsidePathThroughLink(shown: string, resolved: string): boolean {
-  if (shown.includes(" -> ")) return true;
-  try {
-    for (let at = resolved; at !== path.dirname(at); at = path.dirname(at)) {
-      // macOS keeps /tmp, /var and /etc as links into /private.
-      if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink() === true && tryRealpath(at) !== `/private${at}`) return true;
+/**
+ * Where a path leads when it is read name by name, the way the system reads it: a link is followed before the `..` that
+ * comes after it (`link/../x` lies beside the link's target), while `path.resolve` takes `link/..` away as text.
+ * `throughLink`: a link stands on the way, so the same text can lead elsewhere next time. A name that cannot be looked at
+ * counts as one.
+ */
+function pathAsWritten(from: string, written: string): { readonly target: string; readonly throughLink: boolean } {
+  const names = (text: string): string[] => text.split(process.platform === "win32" ? /[\\/]/u : "/").reverse();
+  const whole = path.isAbsolute(written) ? written : `${from}/${written}`;
+  let at = path.parse(whole).root;
+  const left = names(whole.slice(at.length));
+  let throughLink = false;
+  for (let links = 0, name = left.pop(); name !== undefined; name = left.pop()) {
+    if (name === "" || name === ".") continue;
+    if (name === "..") {
+      at = path.dirname(at);
+      continue;
     }
-    return false;
-  } catch {
-    return true;
+    at = path.join(at, name);
+    try {
+      if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink() !== true) continue;
+      const to = readlinkSync(at);
+      // macOS keeps /tmp, /var and /etc as links into /private.
+      if (tryRealpath(at) !== `/private${at}`) throughLink = true;
+      if (++links > 40) continue; // links that lead to each other
+      at = path.isAbsolute(to) ? path.parse(to).root : path.dirname(at);
+      left.push(...names(path.isAbsolute(to) ? to.slice(at.length) : to));
+    } catch {
+      throughLink = true;
+    }
   }
+  return { target: at, throughLink };
 }

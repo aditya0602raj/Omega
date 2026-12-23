@@ -114,6 +114,72 @@ describe("what an approval card offers", () => {
     expect(await offers(path.join(outside, "dir", "new"))).toEqual([]);
   });
 
+  it("a link counts however the path is written, also when `..` stands after it", async () => {
+    const { cards, approve } = sessionAnswers();
+    const outside = tempDir("omega-offer-out-");
+    const elsewhere = path.join(tempDir("omega-offer-else-"), "sub");
+    mkdirSync(elsewhere);
+    writeFileSync(path.join(outside, "file"), "one");
+    const near = `../${path.basename(outside)}`; // beside the workspace
+    const home = process.env["HOME"];
+    process.env["HOME"] = outside;
+    try {
+      const written = [
+        `${outside}/dir/../file`,
+        `${outside}//dir/./../file`,
+        `${outside}/dir/..`,
+        `${near}/dir/../file`,
+        `--reference=${outside}/dir/../file`,
+        "~/dir/../file",
+        "$HOME/dir/../file",
+      ];
+      const offers = async () => {
+        const all: (readonly [string, ChatConfirmRequest["grants"]])[] = [];
+        for (const text of written) {
+          await approve(exec({ command: "chmod", args: ["777", text] }));
+          all.push([text, cards.at(-1)!.grants]);
+        }
+        return all;
+      };
+      mkdirSync(path.join(outside, "dir"));
+      expect(await offers()).toEqual(written.map((text) => [text, ["always"]]));
+      rmSync(path.join(outside, "dir"), { recursive: true });
+      symlinkSync(elsewhere, path.join(outside, "dir"));
+      expect(await offers()).toEqual(written.map((text) => [text, []]));
+    } finally {
+      if (home === undefined) delete process.env["HOME"];
+      else process.env["HOME"] = home;
+    }
+  });
+
+  it("a path that leaves the workspace through a link is outside, also with `..` after the link or a new name under it", async () => {
+    const { workspace, cards, approve } = sessionAnswers();
+    const outside = path.join(tempDir("omega-offer-out-"), "sub");
+    mkdirSync(outside);
+    mkdirSync(path.join(workspace, "real", "deep"), { recursive: true });
+    symlinkSync(outside, path.join(workspace, "link"));
+    symlinkSync(path.join("real", "deep"), path.join(workspace, "near"));
+    const leaves = async (text: string) => {
+      const before = cards.length;
+      await approve(exec({ command: "chmod", args: ["777", text] }));
+      const card = cards[before]; // none: a `session` answer above still covers this command
+      return card?.detail?.includes("outside workspace: ") === true && card.grants?.length === 0;
+    };
+    for (const text of [
+      "link/../file",
+      `${workspace}/link/../file`,
+      "link/new",
+      `${workspace}/link/new`,
+      "near/../../link/new",
+      "/dev/fd/../../etc",
+    ]) {
+      expect([text, await leaves(text)]).toEqual([text, true]);
+    }
+    for (const text of ["real/../file", "near/../file", "near/new", `${workspace}/near/../file`]) {
+      expect([text, await leaves(text), cards.at(-1)!.grants]).toEqual([text, false, undefined]);
+    }
+  });
+
   it("once or deny only where the saved command would leave out something the card shows", async () => {
     const { workspace, cards, approve } = sessionAnswers();
     const outside = tempDir("omega-offer-out-");

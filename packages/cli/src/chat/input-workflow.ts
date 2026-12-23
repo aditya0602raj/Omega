@@ -314,7 +314,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
         command: cmd,
         risk: level,
         ...(factor !== undefined ? { factor } : {}),
-        ...(confinedDelete !== undefined ? { grants: [] } : {})
+        grants: confinedDelete !== undefined ? [] : ["always"] // a `!` line keeps no session grant, so none is offered
       }, input.command, spawn.argv);
       // Physical review/legend receipts belong to the confirmation consumer. A failed producer
       // can never turn an injected positive answer into execution; no raw-display fallback.
