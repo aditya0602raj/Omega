@@ -112,7 +112,7 @@ Each session is a file under `.omega/chat-sessions.v2/records/`, with a derived 
 
 Sessions belong to the workspace: two directories keep two separate histories, and `/sessions` lists only this project's.
 
-For recall, the chat also copies each turn's question and answer, and a one-line note of each task, into `.omega/chat-memory.json`. It keeps all of them until you delete them, for example with `/forget` or [`omega memory erase`](../how-to/memory/erase-a-users-data.md). The file is rewritten on every write, so writes take longer as it grows. A prompt given on the command line (`omega chat "..."`) also saves a project copy of the question and a record of its actions.
+For recall, the chat also copies each turn's question and answer, and a one-line note of each task, into `.omega/chat-memory.json`. It keeps all of them until you delete them with `omega memory delete <id> --erase` or [`omega memory erase`](../how-to/memory/erase-a-users-data.md); `/forget` looks only at remembered facts. The file is rewritten on every write, so writes take longer as it grows. A prompt given on the command line (`omega chat "..."`) also saves a project copy of the question and a record of its actions.
 
 A session record keeps your messages and replies, including personal data as typed. On save, the session store masks known credential patterns and selected credential values of at least eight characters from its environment and connect store. Unknown credentials can remain as typed.
 
