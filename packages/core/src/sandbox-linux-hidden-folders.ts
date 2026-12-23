@@ -85,11 +85,14 @@ function quoted(target: string): string {
 
 /** The refusal when it cannot be found out what is at a path that may have to be hidden. */
 export class LinuxPathUnsettledError extends Error {
+  /** Whether permissions were the reason, which may be another command's doing; else the file system did not answer. */
+  readonly permissions: boolean;
   constructor(target: string, code: unknown) {
     super(
       `Sandbox command is refused: Omega could not find out what is at a path that it may have to hide. If another command is changing the permissions on the way there, try again when it has ended. Cause: ${String(code)} for ${quoted(target)}.`,
     );
     this.name = "LinuxPathUnsettledError";
+    this.permissions = isPermissionError({ code });
   }
 }
 
@@ -166,6 +169,10 @@ function identityOf(target: string): string | undefined {
 /** Where this process found each store it was asked to hide: every real path, with the inode of the folder that held it. */
 const seenStores = new Map<string, Map<string, string | undefined>>();
 
+/** Every real path this process found the credential store at. */
+export function linuxStorePlaces(store: string): Iterable<string> {
+  return seenStores.get(store)?.keys() ?? [];
+}
 /**
  * The paths to hide for a credential store: the store itself, and every place an earlier command found it at while something is
  * still there. None when it is not there, or a folder of another user keeps it from this one. `refusal` when it is nowhere and the folder an earlier command found it in is gone or is another one now;
