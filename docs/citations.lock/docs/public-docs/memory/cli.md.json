@@ -11,7 +11,7 @@
       "packages/cli/src/memory-command.ts:148-150": [{ "text": "/**", "sha": "c35fd13a1e40" }],
       "packages/cli/src/memory-command.ts:1551-1594": [{ "text": "if (code !== 0) return code;", "sha": "36bd4f5436e3" }],
       "packages/cli/src/memory-command.ts:1617-1625": [{ "text": "if (", "sha": "a451ea115fc6" }],
-      "packages/cli/src/memory-command.ts:162-253": [{ "text": "// `MEMORY_OPERATION_KINDS` is imported from @omega/core, not restated here: this parser is what an", "sha": "3eb3274041f3" }],
+      "packages/cli/src/memory-command.ts:162-253": [{ "text": "// `MEMORY_OPERATION_KINDS` is imported from @omega/core, not restated here: this parser is what an", "sha": "ff102a99dca1" }],
       "packages/cli/src/memory-command.ts:2168-2170": [{ "text": "async function memoryConsolidationRollbackGet(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "9f0c0c025f4e" }],
       "packages/cli/src/memory-command.ts:2168-2174": [{ "text": "async function memoryConsolidationRollbackGet(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "f216716aa386" }],
       "packages/cli/src/memory-command.ts:2915-2920": [{ "text": "}", "sha": "b5cc339476fe" }],

@@ -5,7 +5,7 @@
     "docs/public-docs/memory/cli-options.md": {
       "packages/cli/src/memory-command.ts:1405-1430": [{ "text": "options: {", "sha": "f8f7390ad29d" }],
       "packages/cli/src/memory-command.ts:1727-1788": [{ "text": "", "sha": "985f5f790851" }],
-      "packages/cli/src/memory-command.ts:175-210": [{ "text": "return 0;", "sha": "a8e9ea44ee38" }],
+      "packages/cli/src/memory-command.ts:175-210": [{ "text": "return 0;", "sha": "9003662e7dc8" }],
       "packages/cli/src/memory-command.ts:2059-2064": [{ "text": "]);", "sha": "2069e3de9707" }],
       "packages/cli/src/memory-command.ts:2092-2129": [{ "text": "if (proofOut !== undefined) {", "sha": "6e8e9e9211cb" }],
       "packages/cli/src/memory-command.ts:2151-2166": [{ "text": "result.mode,", "sha": "8f57c4d7eb47" }],

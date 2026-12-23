@@ -10,11 +10,11 @@ import {
   createCoreAgentToolkit,
   createId,
   createOmega,
-  createLocalUnifiedMind,
   readMemoryProvenance,
   gatewayModel,
   type AgentSpec,
-  type BaselineBashToolOptions, type ContentPart,
+  type BaselineBashToolOptions,
+  type ContentPart,
   type MemoryRecord,
   type MemoryStore,
   type Message,
@@ -29,7 +29,7 @@ import {
   type ToolDefinition,
   type OmegaSpeechProvider
 } from "@omega/core";
-import { vendorForBackend } from "./connect/backend.js";
+import { openMind } from "./project-memory-store.js"; import { vendorForBackend } from "./connect/backend.js";
 import { localServerNote } from "./connect/vendor-argument.js";
 import { backendRefusalExitCode, resolveBackendProvider, unknownBackendError } from "./backend-provider.js";
 import { valueAfter } from "./chat/utils.js";
@@ -1899,7 +1899,7 @@ export async function webCommand(args: readonly string[]): Promise<number> {
     process.stderr.write("\n  --tls-cert and --tls-key must be provided together.\n");
     return 1;
   }
-  const mind = mindDir !== undefined && mindDir.length > 0 ? createLocalUnifiedMind(mindDir) : undefined;
+  const mind = mindDir !== undefined && mindDir.length > 0 ? openMind(mindDir, mindIndex >= 0) : undefined;
   let handle: WebChatServerHandle;
   const second = createSecondSignal();
   try {

@@ -96,4 +96,16 @@ describe("the limit on automatic records and a memory file of an earlier release
     expect(await heads(chat)).toHaveLength(TURNS + 1);
     expect(readFileSync(file, "utf8")).toBe(plain);
   }, 60_000);
+
+  it("removes nothing from a named file that came with a folder nobody has trusted", async () => {
+    rmSync(file);
+    const elsewhere = new FileMemoryStore(file);
+    for (let n = 1; n <= TURNS; n += 1) await elsewhere.put(turn(n));
+    const chat = createChatMemoryStore(file, env, false, true);
+    await chat.put(turn(9));
+    expect(await heads(chat)).toHaveLength(TURNS + 1);
+    trust();
+    await createChatMemoryStore(file, env, false, true).put(turn(10));
+    expect(await heads(new FileMemoryStore(file))).not.toContain("question 1");
+  }, 60_000);
 });

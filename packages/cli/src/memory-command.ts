@@ -1,4 +1,4 @@
-import { parseStrictFlags, refuseStrictFlags } from "./strict-flags.js";
+import { terminalSafeStdout } from "./chat/terminal-text-sanitizer.js"; import { parseStrictFlags, refuseStrictFlags } from "./strict-flags.js";
 import * as strictFlagTables from "./strict-flag-tables.js";
 import {
   memoryScopeBindingRefusal,
@@ -174,7 +174,7 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
     printMemoryHelp(io);
     return 0;
   }
-
+  if (!["key", "keys", "mcp", "proxy"].includes(command)) io = { ...io, stdout: terminalSafeStdout(io.stdout, commandArgs.includes("--json")) }; // a memory's text may come from someone else's project
   if (command !== "key" && command !== "keys" && !commandArgs.includes("--help") && !commandArgs.includes("-h")) {
     const targetStore = storePathFromArgs(commandArgs);
     if (needsPlaintextMemoryMigration(targetStore, process.env)) {
