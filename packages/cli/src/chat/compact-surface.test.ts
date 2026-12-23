@@ -560,6 +560,12 @@ describe("W2-01 folded turn range in the compact receipt", () => {
     expect(formatCompactReceipt(receipt, false)).toContain("Summary model: gpt-4o-mini · $0.0012");
   });
 
+  it("names the summary model without a price when none is known", () => {
+    const base = receiptFor("compacted");
+    const text = formatCompactReceipt({ ...base, summaryUsage: { inputTokens: 10, outputTokens: 5 }, runtime: { ...base.runtime, summaryModel: "my-model" } }, false);
+    expect(text.split("\n")).toContain("  Summary model: my-model");
+  });
+
   it("renders the range: forecast wording on a dry-run, anti-stale framing on a real fold", () => {
     const planned = formatCompactReceipt(receiptFor("planned"), false);
     expect(planned).toContain("would fold");

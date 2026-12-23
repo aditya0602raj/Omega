@@ -546,6 +546,19 @@ export async function runAsSessionSpend<T>(
   return result;
 }
 
+/** The price of the calls made under one child from now on, on demand: undefined when one of them has no known price or none is billed. */
+export function childCostFromNow(cost: ChatSessionCost, id: string): () => number | undefined {
+  const paid = () => {
+    const rows = (cost.children ?? []).filter((row) => row.id === id);
+    return { usd: rows.reduce((sum, row) => sum + row.usd, 0), unpriced: rows.reduce((sum, row) => sum + (row.unpricedTurns ?? 0), 0) };
+  };
+  const before = paid();
+  return () => {
+    const now = paid();
+    return now.unpriced > before.unpriced || now.usd <= before.usd ? undefined : now.usd - before.usd;
+  };
+}
+
 /** The model and route that produced one side call's usage. */
 export interface ChatSpendAttribution {
   readonly providerId: string;
@@ -705,7 +718,8 @@ export function createChatSessionSpend(input: {
       ...(billed?.cacheSavingsUsd !== undefined ? { estimatedSavingsUsd: billed.cacheSavingsUsd } : {})
     });
     if (child !== undefined) {
-      const row = cost.children?.find((entry) => entry.id === child.id)
+      // A child that ran on two models (a summary on the fast model, then on the active one) has a row for each.
+      const row = cost.children?.find((entry) => entry.id === child.id && entry.model === child.model)
         ?? (() => {
           const created: ChatCostChild = { id: child.id, model: child.model, inputTokens: 0, outputTokens: 0, usd: 0, priced: false };
           (cost.children ??= []).push(created);

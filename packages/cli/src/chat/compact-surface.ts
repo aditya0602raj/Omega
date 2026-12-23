@@ -797,7 +797,7 @@ export function formatCompactReceipt(receipt: ChatCompactReceipt, json: boolean)
     `  /compact: folded ${foldedTurnsPhrase(receipt)} into a summary; ${keptText} ${receipt.plan.keepTurns === 1 ? "stays" : "stay"} as written.`,
     ...(receipt.boundary !== undefined ? [`  The conversation went from about ${receipt.boundary.estTokensBefore} to about ${receipt.boundary.estTokensAfter} tokens. (Transcript messages only; status bar ctx% also counts system prompt & tools.)`] : []),
     ...(receipt.runtime.summaryModel !== undefined
-      ? [`  Summary model: ${receipt.runtime.summaryModel} · $${typeof receipt.summaryUsage?.costUsd === "number" && Number.isFinite(receipt.summaryUsage.costUsd) ? receipt.summaryUsage.costUsd.toFixed(4) : "?"}`]
+      ? [`  Summary model: ${receipt.runtime.summaryModel}${typeof receipt.summaryUsage?.costUsd === "number" && Number.isFinite(receipt.summaryUsage.costUsd) ? ` · $${receipt.summaryUsage.costUsd.toFixed(4)}` : ""}`]
       : []),
     ...fastModel,
     ...focus,
