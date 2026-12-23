@@ -79,13 +79,15 @@ export function parsePsProcessTable(text: string): PsProcessRow[] {
   return rows;
 }
 
+/** The second form is for the BusyBox ps of Alpine, which has no -ax and no `command` column; the parser skips its header. */
+const PS_ARGUMENT_FORMS = [["-axo", "pid=,pgid=,ppid=,command="], ["-o", "pid,pgid,ppid,args"]];
+
 /** Read the real process table. Returns [] on win32 (no detached spawns there) or any ps failure. */
 export function readProcessTable(): PsProcessRow[] {
   if (process.platform === "win32") {
     return [];
   }
-  // The second form is for the BusyBox ps of Alpine, which has no -ax and no `command` column; the parser skips its header.
-  for (const args of [["-axo", "pid=,pgid=,ppid=,command="], ["-o", "pid,pgid,ppid,args"]]) {
+  for (const args of PS_ARGUMENT_FORMS) {
     try {
       const out = execFileSync("ps", args, {
         encoding: "utf8",
@@ -106,15 +108,21 @@ export async function readProcessTableAsync(): Promise<PsProcessRow[]> {
   if (process.platform === "win32") {
     return [];
   }
-  return new Promise((resolve) => {
-    execFile("ps", ["-axo", "pid=,pgid=,ppid=,command="], {
-      encoding: "utf8",
-      timeout: 2_000,
-      maxBuffer: 4 * 1024 * 1024
-    }, (error, stdout) => {
-      resolve(error === null ? parsePsProcessTable(stdout) : []);
+  for (const args of PS_ARGUMENT_FORMS) {
+    const rows = await new Promise<PsProcessRow[] | undefined>((resolve) => {
+      execFile("ps", args, {
+        encoding: "utf8",
+        timeout: 2_000,
+        maxBuffer: 4 * 1024 * 1024
+      }, (error, stdout) => {
+        resolve(error === null ? parsePsProcessTable(stdout) : undefined);
+      });
     });
-  });
+    if (rows !== undefined) {
+      return rows;
+    }
+  }
+  return [];
 }
 
 /**

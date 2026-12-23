@@ -18,8 +18,8 @@ echo "Usage: ps [-o COL1,COL2=HEADER] [-T]" >&2
 exit 1
 `;
 
-describe.skipIf(process.platform === "win32")("readProcessTable with the ps of Alpine", () => {
-  it("reads the process table and prints none of ps's usage text", () => {
+describe.skipIf(process.platform === "win32")("the process table with the ps of Alpine", () => {
+  it.each(["readProcessTable", "readProcessTableAsync"])("%s reads the process table and prints none of ps's usage text", (reader) => {
     const bin = mkdtempSync(path.join(tmpdir(), "omega-busybox-ps-"));
     try {
       writeFileSync(path.join(bin, "ps"), BUSYBOX_PS);
@@ -32,7 +32,7 @@ describe.skipIf(process.platform === "win32")("readProcessTable with the ps of A
           "tsx",
           "--input-type=module",
           "-e",
-          `const { readProcessTable } = await import(${module}); console.log(JSON.stringify(readProcessTable()));`,
+          `const table = await import(${module}); console.log(JSON.stringify(await table.${reader}()));`,
         ],
         {
           encoding: "utf8",
