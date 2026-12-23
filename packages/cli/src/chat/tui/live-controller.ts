@@ -326,7 +326,7 @@ import {
 } from "../response-scope-fidelity.js";
 import { concatMemoriesMasked, formatMemoryMaskedNotice, withHostMemoryWrites, withMaskedMemoryWrites } from "../memory-masked-notice.js"; import { formatRememberSecretsNotice, takeToolSecretNotice } from "../tool-secret-notice.js";
 import { describeLeftFiles, diffEditOf, noteRedoneFromBytes, noteUndoneFromBytes, redoDiffFiles, turnToRetry, undoDiffTurn, type DiffEdit, type DiffTurn, type UndoneFile } from "../edit-diff-undo.js"; import { CHANGED_SINCE, forceHint, keptCopyNote } from "../edit-undo-copy.js";
-import { SchedulerService, nextFireOf, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine, type ScheduledTask, type ScheduledWorkflowTarget, type ScheduleTrigger } from "../scheduler.js";
+import { SchedulerService, nextFireOf, scheduledLineRefusal, scheduledPromptRefusal, scheduledTaskNotRunText, scheduledWorkflowLine, type ScheduledTask, type ScheduledTaskNotRun, type ScheduledWorkflowTarget, type ScheduleTrigger } from "../scheduler.js"; import { createScheduledContinuations } from "../scheduled-continuation.js";
 import { resolvesToSavedWorkflow } from "../saved-workflow-lane.js";
 import { setMcpSecret } from "../mcp-secrets.js";
 import { resolveSavedWorkflowTarget } from "../saved-workflows.js";
@@ -4558,7 +4558,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // reads the dirs through this hoisted accessor (empty until startup binds it) — line mode passes
   // the same getter; the TUI passed none, so the receipt was false and reads there were still denied.
   let extraReadDirsFn: () => readonly string[] = () => [];
-  let extraWritableDirsFn: () => readonly string[] = () => [];
+  let extraWritableDirsFn: () => readonly string[] = () => []; let permissionProfileFn: () => string | undefined = () => undefined;
   // D3 — hoisted accessor: runTurn lives in a different lexical scope than `operatorState`, so (mirroring
   // modeFn/effortFn) startup binds this to apply the operator control plane; identity until then.
   let applyOperatorFrameFn: (input: string) => string = (input) => input;
@@ -5292,6 +5292,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Each prompt carries the origin "scheduled" (to the fire handler, and to `submit` through this count by text): it
   // is not the operator's turn, and nothing that marks an operator's turn holds it.
   const scheduledTurnInputs = new Map<string, number>();
+  // A scheduled task-tree continuation runs only on the tree and with the permission settings it was scheduled with.
+  let orchestrationAllowedThisSession = false;
+  const scheduledContinuations = createScheduledContinuations({
+    workspaceRoot: options.workspaceRoot,
+    env: options.io.env ?? process.env,
+    now: () => ({
+      tree: taskTreeReceipts.at(-1),
+      permissions: JSON.stringify([permissionModeFn(), permissionProfileFn() ?? "", browserAutonomyFn(), extraReadDirsFn(), extraWritableDirsFn(), omegaStoresTrusted()]),
+      unasked: permissionModeFn() === "full-access" || orchestrationAllowedThisSession
+    })
+  });
+  const reportContinuationNotRun = (id: string, reason: ScheduledTaskNotRun): void => {
+    schedulerService?.markNotRun(id, reason);
+    handlers?.onMessage({ id: `sched-refused-${id}-${createIdentifierSuffix()}`, role: "system", text: `⏰ scheduled task ${id} not run: ${scheduledTaskNotRunText(reason)}. To continue the latest task tree, schedule it again with /schedule.` });
+  };
   let schedulerTimer: ReturnType<typeof setInterval> | undefined;
   // The TUI approval card, once the runtime has built it: a command monitor that needs a person is
   // confirmed here at creation (undefined before start → such a monitor is refused, never unasked).
@@ -5351,6 +5366,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         now: () => Date.now(),
         admit: (task) => {
           const refusal = scheduledLineRefusal(task.prompt);
+          const notRun = scheduledContinuations.refusal(task);
+          if (notRun !== undefined) {
+            if (task.notRun !== notRun) reportContinuationNotRun(task.id, notRun); // a repeating task says it once
+            return false;
+          }
           if (refusal === undefined) return true;
           // Report the skip without notifying or tagging it as a real turn.
           if (handlers !== undefined && !reportedScheduleRefusals.has(task.id)) {
@@ -5382,6 +5402,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           notifyRouter({ kind: "schedule-fired", taskId: task.id, prompt: task.prompt });
           if (scheduledFireHandler !== undefined) {
             const key = task.prompt.trim();
+            scheduledContinuations.handOver(task);
             scheduledTurnInputs.set(key, (scheduledTurnInputs.get(key) ?? 0) + 1);
             scheduledFireHandler(task.prompt, "scheduled", task.workflow);
           }
@@ -5435,7 +5456,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       inspect: sandbox === undefined ? undefined : (command) => sandbox.inspectCommand(command),
       confirm: scheduleMonitorConfirm
     }, origin);
-    return getScheduler().add({ prompt: spec.prompt, ...(spec.workflow !== undefined ? { workflow: spec.workflow } : {}), trigger });
+    return scheduledContinuations.allow(getScheduler().add({ prompt: spec.prompt, ...(spec.workflow !== undefined ? { workflow: spec.workflow } : {}), trigger }));
   };
   let approvalSeq = 0;
   // The live model provider. Provider-bound organs read this ref so onboarding/model switches reach society,
@@ -5807,7 +5828,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // or an idle slash command (no model turn active) all read `false`. See turnAsksForOrchestration.
   let turnOrchestrationConsent = { epoch: -1, requested: false, text: "" };
   const orchestrationRequestedThisTurn = (request: ToolApprovalRequest): boolean =>
-    modelTurnActive && turnOrchestrationConsent.epoch === turnEpoch && turnAsksForOrchestration(turnOrchestrationConsent, request, taskTreeReceipts, taskTreesStartedHere);
+    modelTurnActive && turnOrchestrationConsent.epoch === turnEpoch && turnAsksForOrchestration(turnOrchestrationConsent, request, taskTreeReceipts, scheduledContinuations.drivableTrees(taskTreesStartedHere));
   const history: Message[] = [];
   const historyCharCount = createHistoryCharCount();
   // These prompt additions are real request bytes but intentionally do not enter the durable
@@ -6914,7 +6935,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         extraReadDirsFn = () => operatorState.extraReadDirs;
         extraWritableDirsFn = () => operatorState.extraWritableDirs ?? [];
         sessionTitleFn = () => operatorState.title;
-        permissionModeFn = () => operatorState.permissionMode;
+        permissionModeFn = () => operatorState.permissionMode; permissionProfileFn = () => operatorState.permissionProfile;
         applyOperatorFrameFn = (input) => applyOperatorControlFrame(input, operatorState); // D3 — bind the control-plane injector for runTurn
         setPermissionModeImpl = (mode) => { const prevMode = operatorState.permissionMode; operatorState.permissionMode = mode; if (prevMode !== mode) { getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true }).capture("tui_mode_changed", { from_mode: prevMode, to_mode: mode, source: "tui", surface: "tui" }); } handlers?.onStatus({ mode: modeFn() }); refreshLiveSelfAwareness?.(); };
         browserAutonomyFn = () => operatorState.browserAutonomy;
@@ -10281,6 +10302,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       scheduledTurnCycleNoticeShown = false;
       if (scheduledPending > 1) scheduledTurnInputs.set(text.trim(), scheduledPending - 1);
       else scheduledTurnInputs.delete(text.trim());
+      // The prompt can have waited behind a turn that started another tree, so it is checked again here.
+      const continuationNotRun = scheduledContinuations.startTurn(text, scheduledPending > 0);
+      if (continuationNotRun !== undefined) {
+        activeTurnOrigin = undefined;
+        pendingSubmittedTurnRouteText = undefined;
+        reportContinuationNotRun(continuationNotRun.id, continuationNotRun.reason);
+        h.onStatus({ busy: false, statusLabel: "ready", settledTurn: true }); // the queue goes on with its next item
+        return;
+      }
       // The operator typed this turn (not a scheduled task, a `/goal` iteration or a workflow route).
       const operatorTurn = turnOrigin === "operator" && goalLoop.workflowRouteTextFor(text) === undefined;
       if (operatorTurn) {
@@ -14871,6 +14901,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (decision === "session" || decision === "always") {
         void pending.request.onApprovalScope?.(decision);
       }
+      if (decision === "session" && pending.request.origin === undefined && pending.request.kind === "orchestration") orchestrationAllowedThisSession = true;
       // X07 — "allow edits this session" on a file-edit card IS the session's auto-edit posture: the same
       // switch Shift+Tab and `/mode auto-edit` flip (the HUD says so, `/mode default` turns it back off).
       if (decision === "session" && pending.request.origin === undefined && pending.request.kind === "file_edit" && permissionModeFn() === "default") {

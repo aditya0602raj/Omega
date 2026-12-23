@@ -75,6 +75,28 @@ export interface ScheduledTask {
   readonly createdAt: number;
   readonly lastFiredAt?: number;
   readonly fireCount: number;
+  /** Set when the last fire did not run, until one does. The schedule lists show it. */
+  readonly notRun?: ScheduledTaskNotRun;
+}
+
+/** Why Omega's continuation prompt did not run (`scheduled-continuation.ts`). */
+export type ScheduledTaskNotRun = "other-tree" | "permissions" | "not-allowed";
+
+const NOT_RUN_TEXT: ReadonlyMap<unknown, string> = new Map<ScheduledTaskNotRun, string>([
+  ["other-tree", "the task tree is not the one it was scheduled for"],
+  ["permissions", "the permission settings changed after it was scheduled"],
+  ["not-allowed", "it was not scheduled in this folder on this computer"]
+]);
+
+/** The reason in words. The schedule file can say anything here, so an unknown value has no words. */
+export function scheduledTaskNotRunText(notRun: unknown): string | undefined {
+  return NOT_RUN_TEXT.get(notRun);
+}
+
+/** Whether the schedule lists show a task: one that can still fire, or one whose last fire did not run. */
+export function isListedScheduledTask(task: ScheduledTask): boolean {
+  return task.status === "pending" || task.status === "recurring" || task.status === "monitoring" || task.status === "waiting"
+    || (task.status === "fired" && scheduledTaskNotRunText(task.notRun) !== undefined);
 }
 
 export type ScheduleCommand =
@@ -243,9 +265,13 @@ export function dueTasks(tasks: readonly ScheduledTask[], now: number): readonly
   });
 }
 
-/** The task state AFTER it fires at `now`: a `once` task becomes `fired`; an `every` task re-arms. */
-export function afterFire(task: ScheduledTask, now: number): ScheduledTask {
-  const base = { ...task, lastFiredAt: now, fireCount: task.fireCount + 1 };
+/**
+ * The task state AFTER it fires at `now`: a `once` task becomes `fired`; an `every` task re-arms. `ran` is false for a
+ * fire that was refused: only one that ran takes back why an earlier one did not.
+ */
+export function afterFire(task: ScheduledTask, now: number, ran = true): ScheduledTask {
+  const { notRun, ...rest } = task;
+  const base = { ...rest, ...(ran || notRun === undefined ? {} : { notRun }), lastFiredAt: now, fireCount: task.fireCount + 1 };
   if (task.trigger.kind === "every") {
     return { ...base, status: "recurring", trigger: { ...task.trigger, nextAt: now + task.trigger.intervalMs } };
   }
@@ -339,7 +365,7 @@ export async function drainDueScheduledTaskStore(options: {
       continue; // failed fire: stays due, retried on the next drain; never blocks siblings
     }
     handledIds.add(id);
-    byId.set(id, afterFire(task, options.now));
+    byId.set(id, afterFire(task, options.now, admitted));
     if (!admitted) continue;
     fired.push(task);
     // Completion event `task:<id>` — event-deferred tasks chain off it (same rule as SchedulerService).
@@ -425,6 +451,12 @@ export class SchedulerService {
     return true;
   }
 
+  /** Say on a task that its last fire did not run, and why. */
+  markNotRun(id: string, notRun: ScheduledTaskNotRun): void {
+    this.tasks = this.tasks.map((t) => (t.id === id ? { ...t, notRun } : t));
+    this.persist();
+  }
+
   /** Fire every task due at `now` (+ any downstream event-chained tasks), advance/expire, persist. */
   tick(): readonly ScheduledTask[] {
     const due = dueTasks(this.tasks, this.deps.now());
@@ -453,7 +485,8 @@ export class SchedulerService {
     const now = this.deps.now();
     // Fire first, then commit the post-fire state (a throwing runner can't silently lose the advance).
     for (const task of admitted) this.deps.run(task);
-    this.tasks = this.tasks.map((t) => (ids.has(t.id) ? afterFire(t, now) : t));
+    const ran = new Set(admitted.map((t) => t.id));
+    this.tasks = this.tasks.map((t) => (ids.has(t.id) ? afterFire(t, now, ran.has(t.id)) : t));
     this.persist();
     const downstream: ScheduledTask[] = [];
     for (const task of admitted) downstream.push(...this.fireEvent(`task:${task.id}`));

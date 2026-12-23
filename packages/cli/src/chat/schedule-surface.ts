@@ -10,7 +10,7 @@
 
 import { randomBytes } from "node:crypto";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
-import { parseScheduleCommand, type ScheduledTask } from "./scheduler.js";
+import { parseScheduleCommand, scheduledTaskNotRunText, type ScheduledTask } from "./scheduler.js";
 import { resolveSavedWorkflowTarget } from "./saved-workflows.js";
 import { workspaceScheduledTaskStore } from "./scheduler-store.js";
 import type { ChatCommandIo } from "./types.js";
@@ -47,7 +47,8 @@ function describeTask(task: ScheduledTask): string {
   const t = task.trigger;
   const when = t.kind === "once" ? `once at ${new Date(t.at).toISOString()}` : t.kind === "every" ? `every ${t.intervalMs / 1000}s, next ${new Date(t.nextAt).toISOString()}` : t.kind === "event" ? `on event ${t.event}` : t.kind;
   const target = task.workflow === undefined ? task.prompt : `workflow ${task.workflow.command}${task.workflow.args.length > 0 ? ` ${task.workflow.args}` : ""}`;
-  return `${task.id}  [${task.status}]  ${when}  ${target}`;
+  const notRun = scheduledTaskNotRunText(task.notRun);
+  return `${task.id}  [${task.status}]  ${when}  ${target}${notRun === undefined ? "" : `  not run: ${notRun}`}`;
 }
 
 /**
