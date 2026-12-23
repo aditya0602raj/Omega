@@ -140,7 +140,7 @@ export function checkHardBudgetRoutePricing(input: {
     reason,
     message:
       `omega chat did not start: --max-budget-usd ${input.budgetUsd} cannot enforce a hard USD cap on ` +
-      `${input.model} (${reason.replace(` for ${input.model}`, "")}). Use a priced model route, or drop --max-budget-usd and use --token-budget.` +
+      `${input.model} (${unnamed(reason, input.model)}). Use a priced model route, or drop --max-budget-usd and use --token-budget.` +
       waysToAPrice(ownPriceTargets(input.providerId, input.route)[0], reason),
   };
 }
@@ -213,7 +213,7 @@ export function createChatHardBudgetController(input: {
       throw new ChatHardBudgetExceededError(
         input.budgetUsd,
         totalSpentUsd,
-        `Hard spend cap (--max-budget-usd) cannot price a call on ${pricing.model} (${check.reason}); ` +
+        `Hard spend cap (--max-budget-usd) cannot price a call on ${pricing.model} (${unnamed(check.reason, pricing.model)}); ` +
           "refused it without a billable model call. Use a priced model route, or drop --max-budget-usd and use --token-budget.",
         "route-unpriced",
       );
@@ -243,7 +243,7 @@ export function createChatHardBudgetController(input: {
     const priced = priceChatTurn({ ...pricing, usage: call.usage });
     if (priced?.usd === undefined || !Number.isFinite(priced.usd)) {
       latch(
-        `Hard spend cap (--max-budget-usd) cannot price a call on ${pricing.model} (${priced?.unpricedReason ?? CHAT_NO_LIST_PRICE}); ` +
+        `Hard spend cap (--max-budget-usd) cannot price a call on ${pricing.model} (${unnamed(priced?.unpricedReason ?? CHAT_NO_LIST_PRICE, pricing.model)}); ` +
           "stopped without further billable model calls.",
       );
       return;
@@ -289,4 +289,8 @@ export function createChatHardBudgetController(input: {
 export function hardBudgetSpentUsd(budget: ChatHardBudgetController | undefined): number | undefined {
   if (budget === undefined) return undefined;
   return budget.isExceeded() ? Math.max(budget.spentUsd(), budget.budgetUsd) : budget.spentUsd();
+}
+/** A reason without the model's name, for a sentence that names the model already. */
+function unnamed(reason: string, model: string): string {
+  return reason.replace(` for ${model}`, "");
 }
