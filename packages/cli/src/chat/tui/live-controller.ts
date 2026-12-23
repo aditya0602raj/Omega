@@ -7347,7 +7347,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
         // A capturing io for slash output (its stdout feeds the running command's own scope); confirm → TUI overlay.
         const captureIo: ChatCommandIo = {
-          ...options.io,
+          ...options.io, ...(options.headless === true ? {} : { personTyped: true }),
           stdout: { write: (value: string) => { writeCommandOutput(value); return true; } },
           // `/copy-context` must reach the REAL clipboard: its OSC-52 fallback writes to `stdout`, which
           // here is the transcript capture (sanitised), so it used to report a copy that never happened.
@@ -9039,7 +9039,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
         });
 
-        isReservedWorkflowCommand = (command) => savedWorkflowTokenReserved(composition.registry, command);
+        setOwnSlashCommands(composition.ownCommands); isReservedWorkflowCommand = (command) => savedWorkflowTokenReserved(composition.registry, command);
         runsSavedWorkflowFn = (line, command) => resolvesToSavedWorkflow(composition.registry, line, command);
         resolveSlashResultChannel = (line: string) => composition.registry.resolve(line)?.command.resultChannel;
         // The composer asks while it draws, and the answer reads the skills from the disk. So one name is looked up at
@@ -16641,6 +16641,7 @@ function writeAtProcessExit(text: string | undefined): void {
 }
 import { pastedApiKey } from "../../auth/pasted-api-key.js";
 import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, refusedKeyInUseLine, rememberChatVendor, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";
+import { setOwnSlashCommands } from "./slash-newer-commands.js";
 import { keyHomeOf, keyHomes } from "../key-homes.js";
 import type { ResolveTuiConnectProviderRebindOptions } from "./provider-rebind.js";
 import { providerCredential, type ProviderCredential } from "../../connect/provider-credential.js";

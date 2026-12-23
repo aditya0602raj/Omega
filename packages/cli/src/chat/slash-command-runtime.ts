@@ -22,7 +22,7 @@ import { isUnlistedByDesignCommand } from "./command-retirement.js";
 import { workspaceOmegaStoresTrusted } from "./scheduler-store.js";
 import { liveSkills, loadSkillPacks, skillCommandName } from "./skills-registry.js";
 import { personTypesLines, projectWorkflowRefusal, readOwnSlashCommands } from "./own-slash-commands.js";
-import { BUILTIN_SLASH_PREFIX, setOwnSlashCommands, SLASH_NAMES_AFTER_1_9_0, SLASH_NAMES_FOR_A_SECRET } from "./tui/slash-newer-commands.js";
+import { BUILTIN_SLASH_PREFIX, type OwnSlashCommands, SLASH_NAMES_AFTER_1_9_0, SLASH_NAMES_FOR_A_SECRET } from "./tui/slash-newer-commands.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import { CHAT_COMMAND_PALETTE, isHostedBackendUnavailableToken } from "./command-palette.js";
@@ -87,6 +87,8 @@ export interface ChatSlashRuntime<Ctx extends ChatSlashRuntimeContext> {
   readonly context: Ctx;
   readonly registry: ChatSlashRegistry<Ctx>;
   readonly completionNames: readonly string[];
+  /** The person's own commands with the name of a newer built-in: for the menu and the Enter of the full-screen chat. */
+  readonly ownCommands: OwnSlashCommands;
 }
 
 export interface ChatSlashExtensionRegistrationInput {
@@ -144,10 +146,10 @@ export function createChatSlashRuntime<Ctx extends ChatSlashRuntimeContext>(
   registry.register(createLiveSkillsDispatcher<Ctx>(registry, input));
   registry.registerOwn(() => [...ownWorkflows, ...ownSkillCommands<Ctx>(input, ownWorkflows)].map((command) =>
     namesItself(command, input, loadedWorkflows.accepted.some((workflow) => workflow.command === command.name && workflow.scope === "workspace"))));
-  setOwnSlashCommands(readOwnSlashCommands(input.workspaceRoot, input.io.env ?? process.env, loadedWorkflows));
+  const ownCommands = readOwnSlashCommands(input.workspaceRoot, input.io.env ?? process.env, loadedWorkflows);
   const completionNames = chatSlashCompletionNames(registry);
 
-  return { context, registry, completionNames };
+  return { context, registry, completionNames, ownCommands };
 }
 
 /**

@@ -6,8 +6,8 @@ import { type OwnSlashCommand, type OwnSlashCommands, SLASH_NAMES_AFTER_1_9_0, S
 import type { ChatCommandIo } from "./types.js";
 
 /** Whether a person types the lines of this chat. Not with `-p`, and not when they come from a pipe or a file. */
-export function personTypesLines(io: Pick<ChatCommandIo, "isTty" | "oneShot" | "stdin" | "stdinIsTty">): boolean {
-  return io.oneShot !== true && (io.stdinIsTty ?? (io.stdin !== undefined ? io.isTty === true : process.stdin.isTTY === true));
+export function personTypesLines(io: Pick<ChatCommandIo, "isTty" | "oneShot" | "personTyped" | "stdin" | "stdinIsTty">): boolean {
+  return io.oneShot !== true && (io.personTyped ?? io.stdinIsTty ?? (io.stdin !== undefined ? io.isTty === true : process.stdin.isTTY === true));
 }
 
 /**

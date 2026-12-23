@@ -76,7 +76,10 @@ export interface OwnSlashCommands {
 const NO_OWN_COMMANDS: OwnSlashCommands = { read: () => [], refused: [] };
 let own = NO_OWN_COMMANDS;
 
-/** The commands that run now. The session sets those it has loaded; before it has started, the App reads them. */
+/**
+ * The commands that run now: the App reads them, and its session sets those it has loaded. Nothing else does, such as
+ * a command that the App runs in a chat of its own ({@link file://./backend-bridge.ts}).
+ */
 export function setOwnSlashCommands(commands: OwnSlashCommands = NO_OWN_COMMANDS): void {
   own = commands;
 }

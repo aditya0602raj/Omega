@@ -55,6 +55,8 @@ export interface ChatCommandIo {
    * script on stdin under a terminal on stdout is such a run.
    */
   readonly stdinIsTty?: boolean;
+  /** The full-screen chat hands on a line its person typed: not a script, although the stdin of this run is one. */
+  readonly personTyped?: boolean;
   readonly color?: boolean;
   readonly env?: NodeJS.ProcessEnv;
   /** The profile snapshot selected for this chat; background lanes and relaunches reuse it. */

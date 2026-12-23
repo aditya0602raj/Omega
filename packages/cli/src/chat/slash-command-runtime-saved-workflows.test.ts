@@ -151,6 +151,7 @@ describe("createChatSlashRuntime with saved workflows", () => {
   it("a skill or workflow named like a command newer than 1.9.0 runs under its name, the built-in as /omega:<name>", async () => {
     const { admitAndSignSkill, installSkill } = await import("./skills-registry.js");
     const { resolveTuiSlash } = await import("./tui/slash.js");
+    const { setOwnSlashCommands } = await import("./tui/slash-newer-commands.js");
     const home = dir("omega-scr-home-", { "workflows/pr.workflow.json": workflowJson("my-pr") });
     const root = dir("omega-scr-ws-");
     const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
@@ -159,7 +160,7 @@ describe("createChatSlashRuntime with saved workflows", () => {
       if (!signed.ok) throw new Error(signed.blockedReason);
       installSkill({ workspaceRoot: root, sessionId: "fixture", artifact: signed.artifact, env });
     }
-    const { runtime: { registry, context }, out } = await fixtureRuntime(home, root);
+    const { runtime: { registry, context, ownCommands }, out } = await fixtureRuntime(home, root);
     expect(out.join("")).not.toContain("pr.workflow.json");
     expect(await registry.dispatch("/state now", context)).toBe(true);
     expect(context.pendingTurnInput).toBe("Do my state.\n\nnow");
@@ -180,10 +181,12 @@ describe("createChatSlashRuntime with saved workflows", () => {
     told.mockRestore();
     expect(lines).toEqual(["/secret here is your own command, not Omega's secret field. For that: /omega:secret in the full-screen chat.\n"]);
     expect(out).toEqual([]);
-    // The full-screen chat opens nothing of its own for such a name.
+    // The full-screen chat opens nothing of its own for such a name, once its session has handed the list over.
+    setOwnSlashCommands(ownCommands);
     expect(resolveTuiSlash("/secret NAME")).toEqual({ kind: "passthrough", text: "/secret NAME" });
     expect(resolveTuiSlash("/omega:secret NAME")).toMatchObject({ kind: "secret", envVar: "NAME" });
     expect(resolveTuiSlash("/omega:pr")).toEqual({ kind: "passthrough", text: "/omega:pr" });
+    setOwnSlashCommands();
   }, 120_000);
 
   it("a project workflow named /secret runs for a script, and leaves the name to Omega where a person types", async () => {

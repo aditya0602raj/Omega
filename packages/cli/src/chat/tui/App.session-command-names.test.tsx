@@ -97,8 +97,6 @@ async function openChat({ asksForTrust = false, starts = true } = {}) {
   const sent: string[] = [];
   live = createLiveTuiController({
     io: {
-      isTty: true,
-      stdinIsTty: true,
       provider: new ContextPressureProvider(),
       memory: new InMemoryMemoryStore(),
       sessionStore: new InMemoryDurableRunStore(),
