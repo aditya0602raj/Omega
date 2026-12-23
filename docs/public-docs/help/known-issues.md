@@ -300,7 +300,7 @@ A `global` record is visible to every identity that names no different owner, wo
 
 <details><summary>Source</summary>
 
-The contract takes the identity on both calls (`packages/memory/src/stores/memory.ts:277-286`), and every store in `@omega/memory` and `@omega/core` applies it through `packages/memory/src/stores/memory-tenant-gate.ts:44-410`; the in-memory store does so at `packages/memory/src/stores/memory.ts:3690-3736`. The runtime and chat pass the identity on their own calls (`packages/core/src/contexts.ts:4120-4148`, `packages/core/src/runtime.ts:11792`, `packages/cli/src/chat/memory-transparency-surface.ts:815`, `packages/cli/src/chat/project-init-surface.ts:677`, `packages/cli/src/chat/turn-checkpoint.ts:364`, `packages/cli/src/chat/turn-checkpoint.ts:390`); retracting an owner-less `session` write is the one delete that goes by id alone (`packages/core/src/runtime.ts:11793-11797`). The kit's identity arms are `packages/memory/src/memory-store-conformance-identity.ts:37-57`. A driver checks before it deletes, for example `packages/memory/src/backends/memory-pgvector.ts:437-448`. A supersedes link counts only between records of one scope and tenant (`packages/memory/src/memory-supersession.ts:18-47`), and the view's `put` checks it against the identity's own records (`packages/memory/src/memory-tenant-scoped-store.ts:247-260`). The in-memory and file stores' `put` return the record they hold (`packages/memory/src/stores/memory.ts:3416-3452` and `packages/memory/src/stores/memory.ts:4192-4212`), and the view returns copies (`packages/memory/src/memory-tenant-scoped-store.ts:261-280`). The block filter applies `ownerId` and `workspaceId` only when the filter names them (`packages/memory/src/stores/memory.ts:13520-13543`).
+The contract takes the identity on both calls (`packages/memory/src/stores/memory.ts:329-338`), and every store in `@omega/memory` and `@omega/core` applies it through `packages/memory/src/stores/memory-tenant-gate.ts:44-410`; the in-memory store does so at `packages/memory/src/stores/memory.ts:2698-2744`. The runtime and chat pass the identity on their own calls (`packages/core/src/contexts.ts:4120-4148`, `packages/core/src/runtime.ts:11792`, `packages/cli/src/chat/memory-transparency-surface.ts:815`, `packages/cli/src/chat/project-init-surface.ts:677`, `packages/cli/src/chat/turn-checkpoint.ts:364`, `packages/cli/src/chat/turn-checkpoint.ts:390`); retracting an owner-less `session` write is the one delete that goes by id alone (`packages/core/src/runtime.ts:11793-11797`). The kit's identity arms are `packages/memory/src/memory-store-conformance-identity.ts:37-57`. A driver checks before it deletes, for example `packages/memory/src/backends/memory-pgvector.ts:437-448`. A supersedes link counts only between records of one scope and tenant (`packages/memory/src/memory-supersession.ts:18-47`), and the view's `put` checks it against the identity's own records (`packages/memory/src/memory-tenant-scoped-store.ts:247-260`). The in-memory and file stores' `put` return the record they hold (`packages/memory/src/stores/memory.ts:2424-2460` and `packages/memory/src/stores/memory.ts:3200-3220`), and the view returns copies (`packages/memory/src/memory-tenant-scoped-store.ts:261-280`). The block filter applies `ownerId` and `workspaceId` only when the filter names them (`packages/memory/src/stores/memory.ts:12528-12551`).
 
 </details>
 
@@ -318,7 +318,7 @@ See [Write guards](../memory/write-guards.md).
 
 <details><summary>Source</summary>
 
-`put` screens with the store's `writeGate` (`packages/memory/src/stores/memory.ts:11157-11165`, `packages/memory/src/stores/memory-store-write-gate.ts:108-129`). `putExact`, restores and imports refuse a detected secret without masking (`packages/memory/src/stores/memory-store-write-gate.ts:180-213`, `packages/memory/src/stores/memory-administrator-records.ts:161`, `packages/memory/src/stores/memory.ts:3885`); consolidation writes are screened before they reach the store (`packages/memory/src/stores/memory.ts:16447-16448`). Learning items are screened on `capture` and `update` (`packages/memory/src/stores/memory-store-write-gate.ts:301-310`, `packages/core/src/learning.ts:82-92`). The governed runtime wraps its event log in the write gate (`packages/core/src/harness-os/runtime/guarded-memory.ts:21-52`).
+`put` screens with the store's `writeGate` (`packages/memory/src/stores/memory.ts:10165-10173`, `packages/memory/src/stores/memory-store-write-gate.ts:108-129`). `putExact`, restores and imports refuse a detected secret without masking (`packages/memory/src/stores/memory-store-write-gate.ts:180-213`, `packages/memory/src/stores/memory-administrator-records.ts:161`, `packages/memory/src/stores/memory.ts:2893`); consolidation writes are screened before they reach the store (`packages/memory/src/stores/memory.ts:15455-15456`). Learning items are screened on `capture` and `update` (`packages/memory/src/stores/memory-store-write-gate.ts:301-310`, `packages/core/src/learning.ts:82-92`). The governed runtime wraps its event log in the write gate (`packages/core/src/harness-os/runtime/guarded-memory.ts:21-52`).
 
 </details>
 
@@ -329,7 +329,7 @@ See [Write guards](../memory/write-guards.md).
 
 <details><summary>Source</summary>
 
-The opt-out is read at construction (`packages/memory/src/stores/memory.ts:4155`). `delete` with `redactContent` records the id as erased (`packages/memory/src/stores/memory.ts:4583`), and `verifiablyDeleteMemory` also redacts the operation log (`packages/memory/src/memory-deletion.ts:174`).
+The opt-out is read at construction (`packages/memory/src/stores/memory.ts:3163`). `delete` with `redactContent` records the id as erased (`packages/memory/src/stores/memory.ts:3591`), and `verifiablyDeleteMemory` also redacts the operation log (`packages/memory/src/memory-deletion.ts:174`).
 
 </details>
 
@@ -400,7 +400,7 @@ Erasing an id that has no live record, because an ordinary delete or a retention
 
 <details><summary>Source</summary>
 
-`verifiablyDeleteMemory` deletes from the store it is given (`packages/memory/src/memory-deletion.ts:125-128`). The file store checks its erased list on import and restore (`packages/memory/src/stores/memory.ts:4806`, `packages/memory/src/stores/memory.ts:4926`).
+`verifiablyDeleteMemory` deletes from the store it is given (`packages/memory/src/memory-deletion.ts:125-128`). The file store checks its erased list on import and restore (`packages/memory/src/stores/memory.ts:3814`, `packages/memory/src/stores/memory.ts:3934`).
 
 </details>
 
@@ -426,7 +426,7 @@ The apply does not test the declaration. A connector of your own that sets `rest
 
 <details><summary>Source</summary>
 
-The apply and rollback refuse a connector without the own-data flag unless `allowUnfencedRestore` is `true`, before the per-store queue and any read (`packages/memory/src/stores/memory.ts:15619-15638`, called from `packages/memory/src/stores/memory.ts:7470` and `packages/memory/src/stores/memory.ts:7800`; `MemorySnapshotRestoreUnfencedError` is `packages/memory/src/stores/memory-store-guards.ts:169-180`). The in-memory and file stores declare it (`packages/memory/src/stores/memory.ts:3333`, `packages/memory/src/stores/memory.ts:4099`) and check through `assertMemorySnapshotRestoreAllowed` (`packages/memory/src/stores/memory.ts:3944`, `packages/memory/src/stores/memory.ts:4925`); core's SQLite store declares it and checks inside `BEGIN IMMEDIATE` (`packages/core/src/sqlite.ts:244-245`, `packages/core/src/sqlite.ts:664-665`). The check is `assertMemorySnapshotRestoreExpectedState` (`packages/memory/src/stores/memory.ts:15541-15550`).
+The apply and rollback refuse a connector without the own-data flag unless `allowUnfencedRestore` is `true`, before the per-store queue and any read (`packages/memory/src/stores/memory.ts:14627-14646`, called from `packages/memory/src/stores/memory.ts:6478` and `packages/memory/src/stores/memory.ts:6808`; `MemorySnapshotRestoreUnfencedError` is `packages/memory/src/stores/memory-store-guards.ts:169-180`). The in-memory and file stores declare it (`packages/memory/src/stores/memory.ts:2341`, `packages/memory/src/stores/memory.ts:3107`) and check through `assertMemorySnapshotRestoreAllowed` (`packages/memory/src/stores/memory.ts:2952`, `packages/memory/src/stores/memory.ts:3933`); core's SQLite store declares it and checks inside `BEGIN IMMEDIATE` (`packages/core/src/sqlite.ts:244-245`, `packages/core/src/sqlite.ts:664-665`). The check is `assertMemorySnapshotRestoreExpectedState` (`packages/memory/src/stores/memory.ts:14549-14558`).
 
 </details>
 
@@ -448,7 +448,7 @@ A record naming another organization is refused with `MemorySnapshotOrgRehomeErr
 
 <details><summary>Source</summary>
 
-An apply stamps a receipt's added record that names no `orgId` with `identity.orgId`, or blocks with `receipt_records_name_org` when the store's records name an organization or its own `tenancy` is not `"single-org"` (`packages/memory/src/stores/memory.ts:15941-15990`, called at `packages/memory/src/stores/memory.ts:7532`). A receipt's added record carries its `orgId` in this version's JSON (`packages/memory/src/stores/memory.ts:15471`), and so does a bundle's (`packages/memory/src/stores/memory.ts:15719`). A restore refuses to move a record the store holds to another organization, or to place one in an organization that a bundle whose fingerprint does not cover `orgId` names, other than the caller's (`packages/memory/src/stores/memory.ts:15853-15887`, with `packages/memory/src/stores/memory.ts:15791-15824`); an apply or rollback checks the same first (`packages/memory/src/stores/memory.ts:16003-16036`). The durable undo passes its record's organization (`packages/core/src/durable-task.ts:3116-3125`).
+An apply stamps a receipt's added record that names no `orgId` with `identity.orgId`, or blocks with `receipt_records_name_org` when the store's records name an organization or its own `tenancy` is not `"single-org"` (`packages/memory/src/stores/memory.ts:14949-14998`, called at `packages/memory/src/stores/memory.ts:6540`). A receipt's added record carries its `orgId` in this version's JSON (`packages/memory/src/stores/memory.ts:14479`), and so does a bundle's (`packages/memory/src/stores/memory.ts:14727`). A restore refuses to move a record the store holds to another organization, or to place one in an organization that a bundle whose fingerprint does not cover `orgId` names, other than the caller's (`packages/memory/src/stores/memory.ts:14861-14895`, with `packages/memory/src/stores/memory.ts:14799-14832`); an apply or rollback checks the same first (`packages/memory/src/stores/memory.ts:15011-15044`). The durable undo passes its record's organization (`packages/core/src/durable-task.ts:3116-3125`).
 
 </details>
 
@@ -468,7 +468,7 @@ The keyword leg stems both the query and the record, so `seat` matches `seats` a
 
 <details><summary>Source</summary>
 
-The store's keyword tokenizer stems unless the policy holds an own data `keywordStem: false` (`packages/memory/src/stores/memory.ts:14817-14840`), with the BM25 leg's stemmer, which acts on ASCII words only (`packages/memory/src/lexical/bm25.ts:207-211`). The BM25 leg stems unless `stem` is `false` (`packages/memory/src/memory-lexical-recall.ts:152-153`); a bare `createBm25Index` stays off (`packages/memory/src/lexical/bm25.ts:79-85`).
+The store's keyword tokenizer stems unless the policy holds an own data `keywordStem: false` (`packages/memory/src/stores/memory.ts:13825-13848`), with the BM25 leg's stemmer, which acts on ASCII words only (`packages/memory/src/lexical/bm25.ts:207-211`). The BM25 leg stems unless `stem` is `false` (`packages/memory/src/memory-lexical-recall.ts:152-153`); a bare `createBm25Index` stays off (`packages/memory/src/lexical/bm25.ts:79-85`).
 
 </details>
 
@@ -500,7 +500,7 @@ The command is the `memory:live-conformance` script in `package.json:36`, which 
 
 <details><summary>Source</summary>
 
-The in-memory store appends the entry after its search (`packages/memory/src/stores/memory.ts:3546-3550`), the file store likewise (`packages/memory/src/stores/memory.ts:4396-4400`), and the ring is `packages/memory/src/stores/memory-read-log.ts:225-242`.
+The in-memory store appends the entry after its search (`packages/memory/src/stores/memory.ts:2554-2558`), the file store likewise (`packages/memory/src/stores/memory.ts:3404-3408`), and the ring is `packages/memory/src/stores/memory-read-log.ts:225-242`.
 
 </details>
 
@@ -510,7 +510,7 @@ A run reads the clock once and runs every memory search it makes on that instant
 
 <details><summary>Source</summary>
 
-The run's clock is read at `packages/core/src/runtime.ts:3996-3997` and applied to searches by `packages/core/src/agent-memory-recall.ts:464-479`. A search without an explicit query time uses the run clock when set and the wall clock otherwise (`packages/memory/src/stores/memory-run-clock.ts:10-17`, `packages/memory/src/stores/memory-store-guards.ts:87-95`). Recency uses that reference as well (`packages/memory/src/stores/memory.ts:11896-11901`, `packages/memory/src/stores/memory.ts:15198-15199`).
+The run's clock is read at `packages/core/src/runtime.ts:3996-3997` and applied to searches by `packages/core/src/agent-memory-recall.ts:464-479`. A search without an explicit query time uses the run clock when set and the wall clock otherwise (`packages/memory/src/stores/memory-run-clock.ts:10-17`, `packages/memory/src/stores/memory-store-guards.ts:87-95`). Recency uses that reference as well (`packages/memory/src/stores/memory.ts:10904-10909`, `packages/memory/src/stores/memory.ts:14206-14207`).
 
 </details>
 
@@ -542,7 +542,7 @@ Nothing rewrites stored records. To make such a record follow its owner, write i
 
 <details><summary>Source</summary>
 
-The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9789-9803`, `packages/core/src/runtime.ts:9824-9839`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:13221-13234`).
+The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9789-9803`, `packages/core/src/runtime.ts:9824-9839`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:12229-12242`).
 
 </details>
 

@@ -506,7 +506,7 @@ memory conflict policy: review_required (critical); 1 pending gates, 0 failed ga
 
 <details><summary>Source</summary>
 
-The gates and their defaults are `MemoryConflictPolicyReviewOptions`, `packages/memory/src/stores/memory.ts:1686-1728`. The CLI rejects a negative budget and a cluster size below 1, `packages/cli/src/memory-command.ts:2267-2292`. The actions allowed per kind are `packages/memory/src/stores/memory.ts:14136-14138`.
+The gates and their defaults are `MemoryConflictPolicyReviewOptions`, `packages/memory/src/stores/memory.ts:1705-1747`. The CLI rejects a negative budget and a cluster size below 1, `packages/cli/src/memory-command.ts:2267-2292`. The actions allowed per kind are `packages/memory/src/stores/memory.ts:13144-13146`.
 
 </details>
 
@@ -722,7 +722,7 @@ Omitted memories due to budget: 3
 
 <details><summary>Source</summary>
 
-The projection filter is `matchesProjectionRecord`, `packages/memory/src/stores/memory.ts:13985-13999`. `export` snapshots before it writes the bundle, `packages/memory/src/stores/memory.ts:4846-4863`. `apply` restores only after the review passes, `packages/cli/src/memory-command.ts:1405-1430`, and `replay` builds a read-only agent from the flags, `packages/cli/src/memory-command.ts:2650-2672`.
+The projection filter is `matchesProjectionRecord`, `packages/memory/src/stores/memory.ts:12993-13007`. `export` snapshots before it writes the bundle, `packages/memory/src/stores/memory.ts:3854-3871`. `apply` restores only after the review passes, `packages/cli/src/memory-command.ts:1405-1430`, and `replay` builds a read-only agent from the flags, `packages/cli/src/memory-command.ts:2650-2672`.
 
 </details>
 
@@ -792,7 +792,7 @@ This store holds a working note, an episode at importance 0.9, and a procedure s
 
 <details><summary>Source</summary>
 
-The actions and their rules are `createMemoryConsolidationPlanFromBundle`, `packages/memory/src/stores/memory.ts:6845-7082`, and the keeper of a duplicate group is chosen at `packages/memory/src/stores/memory.ts:10949-10953`. The defaults are the TSDoc of `MemoryConsolidationOptions`, `packages/memory/src/stores/memory.ts:2066-2113`.
+The actions and their rules are `createMemoryConsolidationPlanFromBundle`, `packages/memory/src/stores/memory.ts:5853-6090`, and the keeper of a duplicate group is chosen at `packages/memory/src/stores/memory.ts:9957-9961`. The defaults are the TSDoc of `MemoryConsolidationOptions`, `packages/memory/src/stores/memory.ts:2066-2113`.
 
 </details>
 

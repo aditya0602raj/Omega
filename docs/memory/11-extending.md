@@ -93,7 +93,7 @@ test is named.
 Event-log persistence: `MemoryEventStore` at `packages/memory/src/event-log/event-log.ts:123`.
 Ingestion connector: `MemorySourceConnector` at `packages/memory/src/ingest/connector-types.ts:188-197`.
 
-`packages/memory/src/stores/memory.ts:258-284`.
+`packages/memory/src/stores/memory.ts:310-336`.
 
 `packages/memory/src/ingest/pipeline.ts:83-132`, `packages/memory/src/ingest/pipeline.ts:937-944`.
 
@@ -227,7 +227,7 @@ to every text in an `embedMany` batch, because a provider request carries one
 
   <details><summary>Source</summary>
 
-  `packages/memory/src/embedding.ts:397-400`, `packages/memory/src/stores/memory.ts:394-467`, `packages/memory/src/stores/memory.ts:486-540`, `packages/memory/src/stores/memory.ts:448-450`, `packages/memory/src/stores/memory.ts:403-405`, `packages/memory/src/embedding.ts:367-392`.
+  `packages/memory/src/embedding.ts:397-400`, `packages/memory/src/stores/memory.ts:446-519`, `packages/memory/src/stores/memory.ts:538-592`, `packages/memory/src/stores/memory.ts:500-502`, `packages/memory/src/stores/memory.ts:455-457`, `packages/memory/src/embedding.ts:367-392`.
 
   </details>
 
@@ -315,7 +315,7 @@ embedding term is added, never substituted (`packages/memory/src/stores/memory.t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12485-12511`.
+`packages/memory/src/stores/memory.ts:11493-11519`.
 
 </details>
 
@@ -379,7 +379,7 @@ three sequential embeds is the cheap outcome.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:478-506`.
+`packages/memory/src/stores/memory.ts:530-558`.
 
 </details>
 
@@ -416,7 +416,7 @@ The store publishes those vectors after revalidation
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:496-506`, `packages/memory/src/stores/memory.ts:684-696`.
+`packages/memory/src/stores/memory.ts:548-558`, `packages/memory/src/stores/memory.ts:736-748`.
 
 </details>
 
@@ -426,7 +426,7 @@ dashboards on it, that is the number you are looking at.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3568-3576`.
+`packages/memory/src/stores/memory.ts:2576-2584`.
 
 </details>
 
@@ -940,7 +940,7 @@ A fifth leg means, at minimum:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11660-11669`, `packages/memory/src/stores/memory.ts:11925-11945`, `packages/memory/src/stores/memory.ts:12647`, `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/stores/memory.ts:3459`, `packages/memory/src/stores/memory.ts:4194`.
+`packages/memory/src/stores/memory.ts:10668-10677`, `packages/memory/src/stores/memory.ts:10933-10953`, `packages/memory/src/stores/memory.ts:11655`, `packages/memory/src/stores/memory.ts:358-441`, `packages/memory/src/stores/memory.ts:2467`, `packages/memory/src/stores/memory.ts:3202`.
 
 </details>
 
@@ -953,7 +953,7 @@ when comparing a bundle store's recall with an embedding-enabled store.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:5030`, `packages/memory/src/stores/memory.ts:5072-5076`.
+`packages/memory/src/stores/memory.ts:4038`, `packages/memory/src/stores/memory.ts:4080-4084`.
 
 </details>
 
@@ -1014,7 +1014,7 @@ Three properties of this workaround, stated so you can judge it:
 
   <details><summary>Source</summary>
 
-  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:11563`.
+  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:10571`.
 
   </details>
 
@@ -1067,7 +1067,7 @@ file".
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3010-3055`, `packages/memory/src/ingest/pipeline.ts:71-80`.
+`packages/memory/src/stores/memory.ts:2018-2063`, `packages/memory/src/ingest/pipeline.ts:71-80`.
 
 </details>
 
@@ -1078,7 +1078,7 @@ present and **reports when it is not**.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3074-3077`, `packages/memory/src/memory-deletion.ts:171-177`.
+`packages/memory/src/stores/memory.ts:2082-2085`, `packages/memory/src/memory-deletion.ts:171-177`.
 
 </details>
 
@@ -1165,7 +1165,7 @@ current backend conformance.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3459`.
+`packages/memory/src/stores/memory.ts:2467`.
 
 </details>
 
@@ -1209,7 +1209,7 @@ accident of the order the three legs were written.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:438-513`.
+`packages/memory/src/stores/memory.ts:490-565`.
 
 </details>
 
@@ -1223,7 +1223,7 @@ exported, but exposing this helper alone would not supply that owner-side logic.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:438-513`, `packages/memory/src/stores/memory.ts:684-696`.
+`packages/memory/src/stores/memory.ts:490-565`, `packages/memory/src/stores/memory.ts:736-748`.
 
 </details>
 
@@ -1240,7 +1240,7 @@ has to copy. The one `export` keyword is still the fix.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:438-513`.
+`packages/memory/src/stores/memory.ts:490-565`.
 
 </details>
 
@@ -1252,7 +1252,7 @@ law, and a reader who goes looking for it will not find it on the barrel.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12759`, `packages/memory/src/stores/memory.ts:11563`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
+`packages/memory/src/stores/memory.ts:11767`, `packages/memory/src/stores/memory.ts:10571`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
 
 </details>
 
@@ -1277,7 +1277,7 @@ The identity helpers are `memoryRecordsVisibleToCaller` (`packages/memory/src/st
 (`packages/memory/src/stores/memory-tenant-gate.ts:75-83`), `memoryCallerList` (`packages/memory/src/stores/memory-tenant-gate.ts:209`), `memoryCallerQuery` (`packages/memory/src/stores/memory-tenant-gate.ts:230`) and `memoryCallerRecord`, which a store's `put` calls first (`packages/memory/src/stores/memory-tenant-gate.ts:443`); the kit's identity arms are `memoryStoreIdentityArms`
 (`packages/memory/src/memory-store-conformance-identity.ts:37`).
 
-`packages/memory/src/stores/memory.ts:258-284`.
+`packages/memory/src/stores/memory.ts:310-336`.
 
 </details>
 
@@ -1991,7 +1991,7 @@ The output above records the earlier defect, not the current cascade. `FALLBACK_
 
   <details><summary>Source</summary>
 
-  `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/extract/types.ts:317-322`.
+  `packages/memory/src/stores/memory.ts:358-441`, `packages/memory/src/extract/types.ts:317-322`.
 
   </details>
 
@@ -2361,7 +2361,7 @@ the property that makes this seam safe to open even though it is not open yet.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:337-346`.
+`packages/memory/src/stores/memory.ts:389-398`.
 
 </details>
 
@@ -2424,7 +2424,7 @@ real time, and two are one-line fixes.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:438-513`.
+`packages/memory/src/stores/memory.ts:490-565`.
 
 </details>
 
@@ -2432,7 +2432,7 @@ real time, and two are one-line fixes.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:258-284`.
+`packages/memory/src/stores/memory.ts:310-336`.
 
 </details>
 

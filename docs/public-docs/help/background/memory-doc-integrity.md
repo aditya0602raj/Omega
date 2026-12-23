@@ -332,7 +332,7 @@ A citation to either rule anchors and locks cleanly under a sentence that gets t
 
 <details><summary>Source</summary>
 
-The `agent` rule: `packages/memory/src/stores/memory.ts:13086-13094`. Whole-day recency: `packages/memory/src/stores/memory.ts:15152-15170`.
+The `agent` rule: `packages/memory/src/stores/memory.ts:12094-12102`. Whole-day recency: `packages/memory/src/stores/memory.ts:14160-14178`.
 
 </details>
 

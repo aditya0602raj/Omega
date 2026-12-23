@@ -1031,7 +1031,7 @@ exactly **10** on all 1527 rows (min = p50 = max).
 The ANN row: the two retrieval modes are `PgVectorRetrievalMode` (`packages/memory/src/backends/memory-pgvector.ts:109`). The
 database row: `setupSchema` (`packages/memory/src/backends/memory-pgvector.ts:247`) creates `<prefix>_records` and `<prefix>_vectors`.
 
-`packages/memory/src/stores/memory.ts:2866-2868`, `packages/memory/src/stores/memory.ts:3435-3437`, `packages/memory/src/stores/memory.ts:13078-13094`, `packages/memory/src/eval/answering.ts:80-86`.
+`packages/memory/src/stores/memory.ts:2866-2868`, `packages/memory/src/stores/memory.ts:2443-2445`, `packages/memory/src/stores/memory.ts:12086-12102`, `packages/memory/src/eval/answering.ts:80-86`.
 
 </details>
 

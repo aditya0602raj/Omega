@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/models/cap-spend.md": {
       "packages/cli/src/chat/help-text.ts:74-75": [{ "text": "...helpOption(\"--token-budget <n>\", \"Warn past this many tokens, every model call counted; stop new team-route/task-tree members, not the lead.\"),", "sha": "bd9dd9064f6b" }],
-      "packages/cli/src/chat/turn-cost.ts:154-242": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "abd6dab3e450" }],
+      "packages/cli/src/chat/turn-cost.ts:154-241": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "a38fff74e1f0" }],
       "packages/core/src/anthropic-media-token-bound.ts:1-89": [{ "text": "/**", "sha": "7d5720f14001" }],
       "packages/core/src/image-token-bound.ts:1-60": [{ "text": "/**", "sha": "ce1efb86aff0" }],
       "packages/core/src/model-list-prices.ts:112-282": [{ "text": "/**", "sha": "2298b8704d27" }],

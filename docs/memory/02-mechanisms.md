@@ -35,7 +35,7 @@ read path applies, and **rejects rather than defaults**
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11227-11244`.
+`packages/memory/src/stores/memory.ts:10235-10252`.
 
 </details>
 
@@ -56,7 +56,7 @@ the two read paths cannot drift apart again.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4087-4103`, `packages/memory/src/stores/memory.ts:13380-13401`, `packages/memory/src/stores/memory.ts:15122-15124`.
+`packages/memory/src/stores/memory.ts:3095-3111`, `packages/memory/src/stores/memory.ts:12388-12409`, `packages/memory/src/stores/memory.ts:14130-14132`.
 
 </details>
 
@@ -91,7 +91,7 @@ details matter:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:5188-5209`.
+`packages/memory/src/stores/memory.ts:4196-4217`.
 
 </details>
 
@@ -204,7 +204,7 @@ Gates 7–10 differ from gate 6: they compare values named on both sides. Gate 6
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12966-13017`. `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:13019-13021`. `admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11794-11800`.
+`packages/memory/src/stores/memory.ts:11974-12025`. `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:12027-12029`. `admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:10802-10808`.
 
 </details>
 
@@ -220,7 +220,7 @@ agent with no own `memory.retrieval` ranking policy sets `hybrid` (`RUNTIME_DEFA
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:283-284`, `packages/memory/src/types.ts:406-408`, `packages/memory/src/stores/memory.ts:12014`, `packages/core/src/contexts.ts:163-173`.
+`packages/memory/src/types.ts:283-284`, `packages/memory/src/types.ts:406-408`, `packages/memory/src/stores/memory.ts:11022`, `packages/core/src/contexts.ts:163-173`.
 
 </details>
 
@@ -264,7 +264,7 @@ Every weight is overridable per query through `MemoryRetrievalPolicy`
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:324`, `packages/memory/src/types.ts:795-803`, `packages/memory/src/stores/memory.ts:15010-15042`, `packages/memory/src/stores/memory.ts:15044-15110`, `packages/memory/src/stores/memory.ts:14958-14992`, `packages/memory/src/stores/memory.ts:15122-15124`, `packages/memory/src/stores/memory.ts:15183-15201`.
+`packages/memory/src/types.ts:324`, `packages/memory/src/types.ts:795-803`, `packages/memory/src/stores/memory.ts:14018-14050`, `packages/memory/src/stores/memory.ts:14052-14118`, `packages/memory/src/stores/memory.ts:13966-14000`, `packages/memory/src/stores/memory.ts:14130-14132`, `packages/memory/src/stores/memory.ts:14191-14209`.
 
 </details>
 
@@ -284,7 +284,7 @@ scores zero.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:340-347`.
+`packages/memory/src/stores/memory.ts:392-399`.
 
 </details>
 
@@ -408,7 +408,7 @@ Three identical evaluation invocations over identical data:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:15183-15201`, `packages/memory/src/stores/memory.ts:11892-11903`.
+`packages/memory/src/stores/memory.ts:14191-14209`, `packages/memory/src/stores/memory.ts:10900-10911`.
 
 </details>
 
@@ -422,7 +422,7 @@ The millisecond jitter was narrowed on 2026-07-28 by quantizing elapsed age to w
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:15127`, `packages/memory/src/stores/memory.ts:15167-15168`, `packages/memory/src/stores/memory.ts:15183-15201`.
+`packages/memory/src/stores/memory.ts:14135`, `packages/memory/src/stores/memory.ts:14175-14176`, `packages/memory/src/stores/memory.ts:14191-14209`.
 
 </details>
 
