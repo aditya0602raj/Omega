@@ -1,7 +1,8 @@
 /**
  * How Omega shows the command or address of an MCP server. The program, the names of its options and a value that is
- * known to be harmless are shown; every other value reads `[hidden]`, because no rule can tell each password from an
- * ordinary word. `omega mcp get <name>` prints the entry itself.
+ * known to be harmless are shown. Other values read `[hidden]`, because no rule can tell each password from an ordinary
+ * word. A word in the place of a package, script, host or model name is shown, whatever it is. `omega mcp get <name>`
+ * prints the entry itself.
  */
 import { isKeyMaterial, isSecretName, programName } from "./migrate/mcp-secrets.js";
 import { ownField, regExpReplace, regExpTest } from "./own-fields.js";
@@ -22,13 +23,55 @@ const SCRIPT_FLAG = /^(?:-[a-z]*c|\/[ck]|-command|-encodedcommand|-enc?)$/iu;
 const RUNS_PACKAGE = /^(?:npx|pnpx|bunx|uvx)$/u;
 /** Programs that take a word such as `run` first, and what to run after it. */
 const TAKES_VERB = /^(?:npm|pnpm|yarn|bun|deno|uv|pipx|docker|podman)$/u;
+const CONTAINERS = /^(?:docker|podman)$/u;
 const VERB = /^(?:run|exec|dlx|x|tool|start|compose)$/u;
 /** Programs whose first word is a script file. */
 const RUNS_FILE = /^(?:node|bun|deno|tsx|ts-node|python[\d.]*|ruby|php|perl|uv)$/u;
-/** Options of the programs above that take no value, so the next word is still theirs. */
-const NO_VALUE =
-  /^(?:-[yqitdA]|-it|--(?:yes|quiet|silent|rm|init|interactive|tty|detach|privileged|read-only|offline|prefer-offline|no-cache|isolated|allow-all))$/u;
-const PACKAGE_OPTION = /^(?:-p|--(?:package|from|with))$/u;
+/**
+ * Options after which the program, package or file of a launcher is still to come: [launcher, those without a value,
+ * those with one]. After any other option the next word may be what runs, as in `python -m srv` and `node -e code`, so
+ * all the words behind it count as the arguments of that.
+ */
+const BEFORE_PROGRAM: readonly (readonly [RegExp, RegExp, RegExp])[] = [
+  [/^python[\d.]*$/u, /^-[bBdEiIOPqsSuvx]+$/u, /^-[WX]$/u],
+  [
+    /^(?:node|tsx|ts-node)$/u,
+    /^--(?:inspect(?:-brk)?|enable-source-maps|watch|no-[a-z-]+|trace-[a-z-]+|experimental-(?:strip|transform)-types)$/u,
+    /^(?:-[rCP]|--(?:require|import|(?:experimental-)?loader|env-file(?:-if-exists)?|max-old-space-size|conditions|tsconfig|project))$/u,
+  ],
+  [
+    /^(?:deno|bun)$/u,
+    /^(?:-[Aqb]|--(?:allow-[a-z-]+|deny-[a-z-]+|no-[a-z-]+|unstable[a-z-]*|quiet|silent|watch|hot|bun|smol))$/u,
+    /^--(?:config|import-map|cert|env-file|preload|cwd)$/u,
+  ],
+  [/^(?:ruby|perl)$/u, /^-w$/u, /^-I$/u],
+  [/^php$/u, /^-[nq]$/u, /^-[cd]$/u],
+  [
+    /^uvx?$/u,
+    /^(?:-[qvn]|--(?:quiet|verbose|isolated|offline|frozen|locked|active|exact|all-extras|refresh|no-[a-z-]+))$/u,
+    /^(?:-p|--(?:directory|project|with(?:-requirements|-editable)?|python|extra|group|(?:default-|extra-)?index(?:-url)?|env-file|package|from|config-file|cache-dir))$/u,
+  ],
+  [
+    /^(?:npx|pnpx|bunx|npm|pnpm|yarn)$/u,
+    /^(?:-[yqsg]|--(?:yes|no|quiet|silent|global|offline|prefer-offline|prefer-online|ignore-existing|bun|no-[a-z-]+))$/u,
+    /^(?:-[pCFw]|--(?:package|registry|cache|userconfig|prefix|workspace|dir|cwd|filter))$/u,
+  ],
+  [/^pipx$/u, /^--(?:quiet|verbose|no-cache)$/u, /^--(?:spec|python|index-url|pip-args)$/u],
+  [
+    /^(?:docker|podman)$/u,
+    /^(?:-[itdqP]+|--(?:rm|init|interactive|tty|detach|privileged|read-only|publish-all|quiet))$/u,
+    /^(?:-[evpuwmhlfH]|--(?:env|env-file|volume|mount|publish|name|net(?:work)?|user|workdir|memory|cpus|entrypoint|platform|pull|add-host|hostname|label|gpus|device|tmpfs|dns|restart|security-opt|cap-add|cap-drop|shm-size|file|profile|project-name|project-directory|context|host))$/u,
+  ],
+  [
+    /^(?:sh|bash|zsh|dash|ash|ksh|fish)$/u,
+    /^(?:-[eluixv]+|--(?:login|norc|noprofile|posix))$/u,
+    /^(?:-[oO]|--(?:rcfile|init-file))$/u,
+  ],
+  [/^sudo$/u, /^-[EHnSkbA]+$/u, /^-[ughpCDRT]$/u],
+  [/^env$/u, /^-[i0]$/u, /^-[uC]$/u],
+  [/^time$/u, /^-[pv]$/u, /^-[fo]$/u],
+];
+const PACKAGE_OPTION = /^--(?:package|from|with)$/u;
 const WRAPPER = /^(?:exec|sudo|env|command|nohup|time|cross-env)$/u;
 
 const LONG_OPTION = /^(--?[A-Za-z][A-Za-z\d]*(?:[-_.][A-Za-z\d]+)*)(?:([=:])([\s\S]*))?$/u;
@@ -127,6 +170,8 @@ function shownArgs(args: readonly string[], first: string): string[] {
   for (const [index, arg] of args.entries()) {
     const name = option;
     option = "";
+    const launcher = next === "" ? "" : program;
+    if (name !== "" && !isBeforeProgram(launcher, name)) next = "";
     if (regExpTest(SHELL, program) && regExpTest(SCRIPT_FLAG, arg)) {
       const script = args[index + 1] ?? "";
       // `cmd /c npx some-server`: the words of a command, not a script.
@@ -139,18 +184,24 @@ function shownArgs(args: readonly string[], first: string): string[] {
       return [...shown, arg, SCRIPT];
     }
     if (regExpTest(REFERENCE, arg)) {
+      if (name === "") next = "";
       shown.push(arg);
       continue;
     }
     if (arg.startsWith("-") && arg !== "-" && !isSecretName(name)) {
       const text = arg === "--" ? arg : shownOption(arg, name);
       shown.push(text);
-      const isWhole = text === arg && !/[=:]/u.test(arg);
-      option = arg === "--" || !isWhole || (next !== "" && regExpTest(NO_VALUE, arg)) ? "" : arg;
+      if (arg === "--") continue;
+      if (text === arg && !/[=:]/u.test(arg)) {
+        option = next !== "" && takesNoValue(program, arg) ? "" : arg;
+      } else if (!isBeforeProgram(program, /^--[^=:]+/u.exec(arg)?.[0] ?? arg.slice(0, 2))) {
+        // The value is in the same word, as in `--eval=code` and `-msrv`.
+        next = "";
+      }
       continue;
     }
     if (name !== "") {
-      shown.push(shownValue(name, arg, next !== ""));
+      shown.push(shownValue(name, arg, launcher));
       continue;
     }
     const role = next;
@@ -160,7 +211,9 @@ function shownArgs(args: readonly string[], first: string): string[] {
       next = expected(program);
       shown.push(arg);
     } else if (role === "verb" && regExpTest(VERB, arg)) {
-      next = arg === "tool" || arg === "compose" ? "verb" : "package";
+      if (arg === "tool" || arg === "compose") next = "verb";
+      // `npm start` names its script, and the words behind it are the arguments of that.
+      else if (arg !== "start" || regExpTest(CONTAINERS, program)) next = "package";
       shown.push(arg);
     } else if ((role === "package" || role === "verb") && isPackage(arg)) {
       // `bun srv.ts` has no verb, and `docker login` is not one that runs something.
@@ -169,9 +222,25 @@ function shownArgs(args: readonly string[], first: string): string[] {
     else if (role === "program" && /^\w+=/u.test(arg)) {
       next = role;
       shown.push(shownAssignment(arg));
-    } else shown.push(shownValue("", arg, false));
+    } else shown.push(shownValue("", arg, ""));
   }
   return shown;
+}
+
+function takesNoValue(launcher: string, option: string): boolean {
+  return BEFORE_PROGRAM.some(
+    ([program, none]) => regExpTest(program, launcher) && regExpTest(none, option),
+  );
+}
+
+/** Whether what `launcher` runs is still to come after `option` and its value. */
+function isBeforeProgram(launcher: string, option: string): boolean {
+  return (
+    takesNoValue(launcher, option) ||
+    BEFORE_PROGRAM.some(
+      ([program, , one]) => regExpTest(program, launcher) && regExpTest(one, option),
+    )
+  );
 }
 
 function expected(program: string): "" | "program" | "verb" | "package" | "file" {
@@ -190,20 +259,22 @@ function shownOption(arg: string, before: string): string {
   const [, name = "", sign = "", value = ""] = LONG_OPTION.exec(arg) ?? [];
   if (name.length > 40 || isKeyMaterial(regExpReplace(name, /^-+/u, ""), "name")) return HIDDEN;
   if (name.startsWith("--") || regExpTest(SINGLE_DASH_NAME, name))
-    return sign === "" ? name : `${name}${sign}${shownValue(name, value, false)}`;
+    return sign === "" ? name : `${name}${sign}${shownValue(name, value, "")}`;
   return before === "" && /^-[A-Za-z]/u.test(arg) ? `${arg.slice(0, 2)}${HIDDEN}` : HIDDEN;
 }
 
-/** The value of `option`, or a word that belongs to no option when that is "". `isLaunch`: the option is a launcher's. */
-function shownValue(option: string, value: string, isLaunch: boolean): string {
+/** The value of `option`, or a word that belongs to no option when that is "". `launcher`: whose option it is, or "". */
+function shownValue(option: string, value: string, launcher: string): string {
   if (regExpTest(REFERENCE, value)) return value;
   if (isSecretName(option)) return HIDDEN;
   if (/^[a-z][a-z\d+.-]*:\/\//iu.test(value))
     return /^-[^-u]$/u.test(option) ? HIDDEN : shownMcpUrl(value);
-  if (isLaunch && regExpTest(PACKAGE_OPTION, option) && isPackage(value)) return value;
-  if (isLaunch && option === "-m" && regExpTest(PLAIN_WORD, value)) return value;
-  if (/^(?:-e|--env)$/u.test(option) || (option === "" && /^[A-Z]\w*=/u.test(value)))
+  if (regExpTest(PACKAGE_OPTION, option) && launcher !== "" && isPackage(value)) return value;
+  if (isLauncherSetting(launcher, option, value)) return value;
+  // A bare name after `-e` is a variable to `docker run`, and may be anything to another program.
+  if (/^(?:-e|--env)$/u.test(option) && (value.includes("=") || regExpTest(CONTAINERS, launcher)))
     return shownAssignment(value);
+  if (option === "" && /^[A-Z]\w*=/u.test(value)) return shownAssignment(value);
   if (regExpTest(WORD, value) || value === "." || value === "..")
     return option.length === 2 ? HIDDEN : value;
   const words = regExpReplace(option, /([a-z\d])([A-Z])/gu, "$1-$2")
@@ -214,6 +285,15 @@ function shownValue(option: string, value: string, isLaunch: boolean): string {
   if (regExpTest(CHOICE, kind) && regExpTest(PLAIN_WORD, value) && !isKeyMaterial(value))
     return value;
   return option.length !== 2 && isFolder(value) ? value : HIDDEN;
+}
+
+/** The module of `python -m`, the package of `npx -p`, and the memory and port of `docker run -m -p`. */
+function isLauncherSetting(launcher: string, option: string, value: string): boolean {
+  if (option !== "-m" && option !== "-p") return false;
+  if (regExpTest(CONTAINERS, launcher)) return /^[\d.:]+(?:[bkmg]|\/tcp|\/udp)?$/iu.test(value);
+  if (option === "-m")
+    return /^(?:python[\d.]*|uv)$/u.test(launcher) && regExpTest(PLAIN_WORD, value);
+  return /^(?:npx|pnpx|bunx|npm|uvx?)$/u.test(launcher) && isPackage(value);
 }
 
 /** `NAME=value`, with the value hidden, or the name alone. */
