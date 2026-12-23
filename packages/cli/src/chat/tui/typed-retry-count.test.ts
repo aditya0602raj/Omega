@@ -86,6 +86,39 @@ it("leaves a second vendor with a retry of its own only the rest", async () => {
   expect(count.left()).toBe(0);
 });
 
+it("gives a request back when a vendor refuses the key, once for each vendor and call", async () => {
+  const { count } = vendors(1, { first: false, second: false });
+  const refusing = (id: string, status: number, message = "no"): ModelProvider => {
+    const provider: ModelProvider = {
+      id,
+      supports: ["text"],
+      generate: async () => {
+        throw Object.assign(new Error(message), { status });
+      },
+    };
+    count.count(provider, false);
+    return provider;
+  };
+  const left = async (provider: ModelProvider): Promise<readonly number[]> => {
+    await expect(provider.generate(request)).rejects.toThrow();
+    return [count.left(), count.leftForOther()];
+  };
+  count.beginCall();
+  const second = refusing("second", 401);
+  expect(await left(second)).toEqual([2, 1]);
+  expect(await left(second)).toEqual([1, 0]);
+  expect(await left(refusing("first", 503))).toEqual([0, 0]);
+  count.beginCall();
+  expect(await left(second)).toEqual([2, 1]);
+  expect(await left(refusing("third", 403))).toEqual([1, 0]);
+  count.beginCall();
+  expect(await left(refusing("third", 400, "API key not valid."))).toEqual([2, 1]);
+  const none = vendors(0, { first: false, second: false });
+  none.count.count(second, false);
+  await expect(second.generate(request)).rejects.toThrow();
+  expect(none.count.left()).toBe(0);
+});
+
 it("starts again for a new call, also when the last one was to go on", async () => {
   const { asked, count, first } = vendors(1, { first: false, second: false });
   await pass(count, first);
