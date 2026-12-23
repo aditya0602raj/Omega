@@ -1,0 +1,175 @@
+/** A line that looks harmless and, by a variable, starts something it does not show is never low risk. */
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { LocalSandbox } from "./sandbox.js";
+import { classifyHardenedCommandRisk } from "./sandbox-command-risk.js";
+
+const risk = (command: string) => classifyHardenedCommandRisk({ command });
+const isRaised = (command: string) => {
+  expect(risk(command).level).toBe("high");
+  expect(risk(command).factors).toContain("env_command_injection");
+};
+const isNotRaised = (command: string) =>
+  expect(risk(command)).toEqual({ level: "low", factors: [] });
+
+describe("PATH before a program that runs none of the folder's code by itself", () => {
+  it.each([
+    "PATH=./x:$PATH git status",
+    "PATH=.:$PATH ls",
+    "PATH= git status",
+    'PATH=":/usr/bin" git status',
+    "PATH=$PATH: git status",
+    "PATH+=:. git status",
+    "PATH=node_modules/.bin:$PATH git status",
+    "PATH=$PWD/bin:$PATH git status",
+    "PATH=$HOME/bin:$PATH git status",
+    "PATH=/tmp:$PATH git status",
+    "PATH='$PATH:/usr/bin' git status",
+    "PATH=. /usr/bin/git status",
+    "PATH=. env",
+    "env PATH=. git status",
+    "env -i -u A PATH=. git status",
+    "env -S 'PATH=. git status'",
+    "nice -n 5 env FOO=1 PATH=. git status",
+    "PATH=. timeout -s KILL 5 git status",
+    "find . -name x -exec env PATH=. git status {} +",
+    "export PATH=.; git status",
+    "export FOO=1 'PATH=.' && git status",
+    "PATH=.; git status",
+    "PATH=. npm test && PATH=. git status",
+    "export PATH=bin:$PATH; git status; npm test",
+    "export PATH=bin:$PATH; npm --version && git status",
+    "export PATH=bin:$PATH; true && git status",
+    "export PATH=bin:$PATH && false && npm test; git status",
+    "export PATH=bin:$PATH && npm test --help; git status",
+    "export PATH=bin:$PATH; false && npm test; git status",
+    "export PATH=bin:$PATH; true || npm test; git status",
+    "export PATH=bin:$PATH; npm test; export PATH=lib:$PATH; git status",
+    "export PATH=bin:$PATH; npm test && export PATH=lib:$PATH && git status",
+    "export PATH=bin:$PATH; npm test; cd /tmp/x; git status",
+    "export PATH=/tmp/x:$PATH; npm test && git status",
+    "export PATH=../x:$PATH; npm test && git status",
+    "export PATH=bin/../../x:$PATH; npm test && git status",
+    "export PATH=bin:$PATH HOME=x; npm test && git status",
+    "(PATH=.; git status)",
+    "{ PATH=.; git status; }",
+    "if true; then PATH=.; fi; git status",
+    "while git status; do PATH=.; done",
+    "f() { PATH=.; }; f; git status",
+    "f() { git status; }; PATH=. f",
+    "git status & PATH=. git status",
+    "! PATH=. git status",
+    "echo $(PATH=. git status)",
+    "PATH=.; echo $(git status)",
+    "for PATH in .; do git status; done",
+    "read -r PATH < x; git status",
+    "printf -v PATH .; git status",
+    "mapfile PATH < x; git status",
+    "declare -n p=PATH; p=.; git status",
+    "unset PATH; git status",
+    "bash -c 'PATH=. git status'",
+    "PATH=. bash -c 'git status'",
+    "sh -ec 'export PATH=.; git status'",
+    "eval 'PATH=. git status'",
+    "eval 'PATH=.'; git status",
+  ])("is raised by %s", isRaised);
+
+  it.each([
+    "PATH=/usr/bin:/bin git status",
+    "PATH=/usr/local/bin:$PATH git status",
+    'PATH="$PATH:/usr/sbin" git status',
+    "PATH=/opt/homebrew/bin:/opt/homebrew/sbin:${PATH} git status",
+    "PATH+=:/snap/bin; git status",
+    "PATH=$PATH:/snap/bin; export PATH; git status",
+    "env PATH=/usr/local/sbin:$PATH git status",
+    "export PATH=.; command -v git",
+    "PATH=. npm test; git status",
+    "echo PATH=.",
+    "grep 'PATH=' x",
+    "git log --grep='PATH=.'",
+  ])("is not raised by %s", isNotRaised);
+});
+
+describe("another variable before a program that looks up in it what to start", () => {
+  it.each([
+    "HOME=x git status",
+    "export HOME=x; git status",
+    "XDG_CONFIG_HOME=x git status",
+    "SHELL=./x man ls",
+    "LESS=+!x git log",
+    "LESSKEYIN=x git log",
+    "MANOPT=-Px man ls",
+    "BROWSER=./x gh browse",
+    "AWS_PAGER=./x aws s3 ls",
+    "GCONV_PATH=. ls",
+    "git status && GIT_PAGER=./x git log",
+    "git status && PYTHONPATH=. aws s3 ls",
+    "HOME=x /usr/bin/git log",
+    "HOME=x /opt/homebrew/bin/git log",
+    "git status; LD_LIBRARY_PATH=. ls",
+  ])("is raised by %s", isRaised);
+
+  it.each([
+    "HOME=x ls",
+    "export HOME=x; ls",
+    "SHELL=/bin/bash git log",
+    "LESS=FRX git log",
+    "LESS='-F -R -X' git log",
+    "SHELL=/opt/homebrew/bin/fish git log",
+    "BROWSER=firefox gh browse",
+    "cd . && PERL5LIB=. git status",
+    "git status && GIT_PAGER=cat git log",
+    "git status && GIT_EDITOR=true git status",
+    "cd . && EDITOR=vim git status",
+    "LANG=C NO_COLOR=1 CI=1 git status",
+    "while IFS= read -r line; do :; done < x",
+    "for f in *.js; do git log $f; done",
+  ])("is not raised by %s", isNotRaised);
+});
+
+describe("a program that runs the folder's code anyway", () => {
+  it.each([
+    "PATH=node_modules/.bin:$PATH eslint .",
+    "export PATH=node_modules/.bin:$PATH; timeout 60 eslint .",
+    "HOME=x npm test",
+    "SHELL=./x npm test",
+    "BROWSER=./x npm start",
+    "NODE_PATH=src node app.js",
+    "npm_config_userconfig=x npm ls",
+    "PYTHONUSERBASE=x python3 app.py",
+    "cd api && PYTHONPATH=. python3 -m pytest",
+    "cd . && NODE_OPTIONS=--max-old-space-size=8192 npm run build",
+    "HOME=x make",
+    "HOME=x ./x",
+    "export PATH=node_modules/.bin:$PATH; tsc --noEmit && git diff --stat",
+    "export PATH=$PWD/node_modules/.bin:$PATH && eslint . && git status",
+    "export PATH=node_modules/.bin:$PATH; npm test 2>&1 | tail -20; git status",
+    "export PATH=bin:$PATH; timeout 60 npm test; cd web && ls",
+    "export PATH=bin:$PATH && npm test; git status",
+    "PATH=bin:$PATH bash -c 'make && git status'",
+  ])("is rated as without this check: %s", isNotRaised);
+});
+
+describe("a sandbox that asks about risky commands", () => {
+  let root: string;
+  let sandbox: LocalSandbox;
+  beforeAll(() => {
+    root = mkdtempSync(path.join(tmpdir(), "omega-code-variables-"));
+    writeFileSync(path.join(root, "x"), "text\n");
+    writeFileSync(path.join(root, "app.js"), "console.log(2);\n");
+    sandbox = new LocalSandbox({ mode: "local", root, commandApproval: {} });
+  });
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  const run = (line: string) => sandbox.run({ command: "bash", args: ["-c", line] });
+  it.each(["HOME=x git --version", "cd . && HOME=. git --version", "PATH=. ls"])(
+    "does not start %s",
+    (line) => expect(run(line)).rejects.toThrow("requires_approval"),
+  );
+  it("runs a line whose variables change nothing, and one whose program runs the folder's code", async () => {
+    expect((await run("HOME=x NO_COLOR=1 ls")).stdout).toContain("x");
+    expect((await run("PATH=.:$PATH HOME=. node app.js")).stdout).toContain("2");
+  });
+});
