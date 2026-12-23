@@ -19,6 +19,7 @@ import {
   type SwarmPoolReconcilerReport,
   type SwarmPressure,
 } from "@omega/core";
+import { swarmHubTarget } from "./omega-server-client.js";
 
 const USAGE =
   "Usage: omega swarm pools <spec.json> --swarm <hub-url> --swarm-id <id> [--token-env OMEGA_SWARM_TOKEN] [--interval-ms 5000] [--once] [--json]\n";
@@ -47,12 +48,15 @@ export async function swarmCommand(
   const json = args.includes("--json");
   try {
     const spec = JSON.parse(await readFile(args[1], "utf8")) as Record<string, unknown>;
-    const swarmUrl = (flag(args, "--swarm") ?? text(spec.swarm) ?? "").replace(/\/+$/u, "");
-    const swarmId = flag(args, "--swarm-id") ?? text(spec.swarmId);
+    const hubUrl = flag(args, "--swarm") ?? text(spec.swarm);
+    if (hubUrl === undefined)
+      throw new UsageError("Name the hub with --swarm and the swarm with --swarm-id.");
+    const { serverUrl: swarmUrl, swarmId } = targetOf(
+      hubUrl,
+      flag(args, "--swarm-id") ?? text(spec.swarmId),
+    );
     const tokenEnv = flag(args, "--token-env") ?? SWARM_POOL_TOKEN_ENV;
     const token = env[tokenEnv];
-    if (swarmUrl === "" || swarmId === undefined)
-      throw new UsageError("Name the hub with --swarm and the swarm with --swarm-id.");
     if (token === undefined || token.trim() === "")
       throw new UsageError(`Set ${tokenEnv} to the swarm's bearer token.`);
     const intervalMs = Number(flag(args, "--interval-ms") ?? DEFAULT_INTERVAL_MS);
@@ -139,6 +143,14 @@ function describe(report: SwarmPoolReconcilerReport): string {
 }
 
 class UsageError extends Error {}
+
+function targetOf(hubUrl: string, swarmId: string | undefined): ReturnType<typeof swarmHubTarget> {
+  try {
+    return swarmHubTarget("omega swarm pools", hubUrl, swarmId);
+  } catch (error) {
+    throw new UsageError(messageOf(error));
+  }
+}
 
 function flag(args: readonly string[], name: string): string | undefined {
   const index = args.indexOf(name);

@@ -188,21 +188,36 @@ export interface SwarmHubClient {
 }
 
 /**
- * The hub client for `omega worker --swarm`. The token is the hub-issued, swarm-scoped interim bearer; it is only sent
- * over HTTPS, or plain HTTP to this machine's loopback.
+ * The hub and swarm `command` names: `--swarm <hub-url>` with `--swarm-id <id>`, or a URL ending in `/swarm/v1/swarms/<id>`.
+ * Every bearer goes to this URL, so it is https, or plain http to this machine's loopback.
  */
+export function swarmHubTarget(command: string, hubUrl: string, swarmId: string | undefined): { readonly serverUrl: string; readonly swarmId: string } {
+  let url: URL;
+  try {
+    url = new URL(hubUrl);
+  } catch {
+    throw new Error(`${command} needs the swarm hub's URL after --swarm, such as https://hub.example.com.`);
+  }
+  const loopback = ["localhost", "[::1]"].includes(url.hostname) || /^127\.\d+\.\d+\.\d+$/u.test(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
+    throw new Error(`${command} needs an https:// hub URL (plain http only on loopback), so the swarm token never crosses the network in clear text.`);
+  }
+  const named = /^(.*?)\/swarm\/v1\/swarms\/([^/]+)\/?$/u.exec(url.pathname);
+  const id = swarmId ?? (named === null ? undefined : decodeURIComponent(named[2]!));
+  if (id === undefined || id.trim() === "") {
+    throw new Error(`${command} needs the swarm: --swarm-id <id>, or a hub URL ending in /swarm/v1/swarms/<id>.`);
+  }
+  return { serverUrl: `${url.origin}${named === null ? url.pathname : named[1]!}`.replace(/\/+$/u, ""), swarmId: id };
+}
+
+/** The hub client for `omega worker --swarm`. The token is the hub-issued, swarm-scoped interim bearer. */
 export function createSwarmHubClient(input: {
   readonly serverUrl: string;
   readonly swarmId: string;
   readonly token: string;
   readonly fetchImpl?: typeof fetch;
 }): SwarmHubClient {
-  const url = new URL(input.serverUrl);
-  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) || /^127\./u.test(url.hostname);
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
-    throw new Error("omega worker --swarm needs an https:// hub URL (plain http only on loopback), so the swarm token never crosses the network in clear text.");
-  }
-  const serverUrl = input.serverUrl.replace(/\/+$/u, "");
+  const { serverUrl } = swarmHubTarget("omega worker --swarm", input.serverUrl, input.swarmId);
   const auth: OmegaCliServerAuth = { enabled: true, headers: { authorization: `Bearer ${input.token}` } };
   const fetchImpl = input.fetchImpl ?? fetch;
   const post = (pathname: string, body: JsonObject, signal?: AbortSignal) =>

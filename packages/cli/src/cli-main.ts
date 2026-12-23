@@ -667,6 +667,7 @@ import {
   remoteDelegatedWorkArtifactRecordFromResponse,
   saveRemoteDelegatedWorkArtifactRecord,
   createSwarmHubClient,
+  swarmHubTarget,
   type SwarmWorkLease,
   type OmegaCliServerAuth as ServerAuth
 } from "./omega-server-client.js";
@@ -9479,18 +9480,13 @@ function serverAuthFromArgs(args: string[]): ServerAuth {
 
 /** The hub, swarm and token of `omega worker --swarm`; the URL may name the swarm (`…/swarm/v1/swarms/<id>`). */
 function swarmTargetFromArgs(args: string[], hubUrl: string): { readonly serverUrl: string; readonly swarmId: string; readonly token: string } {
-  const url = new URL(hubUrl);
-  const named = /^(.*?)\/swarm\/v1\/swarms\/([^/]+)\/?$/u.exec(url.pathname);
-  const swarmId = valueAfter(args, "--swarm-id") ?? (named === null ? undefined : decodeURIComponent(named[2]!));
-  if (swarmId === undefined || swarmId.trim() === "") {
-    throw new Error("omega worker --swarm needs the swarm: --swarm-id <id>, or a hub URL ending in /swarm/v1/swarms/<id>.");
-  }
-  // `--join-token` is the swarm token the hub issued (a pool starts workers with it); `--token` is its short alias.
-  const token = valueAfter(args, "--join-token") ?? valueAfter(args, "--token");
+  const target = swarmHubTarget("omega worker --swarm", hubUrl, valueAfter(args, "--swarm-id"));
+  // `--join-token` is the swarm token the hub issued (a pool starts workers with it); `--token` is its short alias. The variable keeps it out of argv.
+  const token = valueAfter(args, "--join-token") ?? valueAfter(args, "--token") ?? process.env.OMEGA_SWARM_TOKEN;
   if (token === undefined || token.trim() === "") {
-    throw new Error("omega worker --swarm needs --join-token <token>: the swarm token the hub issued for this swarm.");
+    throw new Error("omega worker --swarm needs the swarm's token, which the hub issued: set OMEGA_SWARM_TOKEN, or pass --join-token <token>.");
   }
-  return { serverUrl: normalizeServerUrl(`${url.origin}${named === null ? url.pathname : named[1]!}`), swarmId, token };
+  return { ...target, token };
 }
 
 /** `--labels k=v` (repeatable, or comma-separated): the worker leases only members whose labels carry these values. */
@@ -10536,8 +10532,8 @@ ${renderFamilyReference(MEMORY_COMMANDS)}
 ${renderFamilyReference(LEARNING_COMMANDS)}
   omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--capabilities omega.capabilities.json] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--concurrency 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url> ...] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
     Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
-  omega worker --swarm https://hub[/swarm/v1/swarms/<id>] [--swarm-id <id>] --join-token <swarm-token> [--slots 1] [--labels k=v] [[--spec omega.agent.json] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] | --code-worker [--claude-bin <path>] | --fake-executor] [--watch] [--max-runs <n>] [--idle-timeout-ms <ms>] [--worker-id <id>] [--json]
-    Joins a swarm hub outbound-only (plain http only on loopback) and runs up to --slots members at once, heartbeating each lease, sending coalesced progress and uploading each transcript on completion. Without --watch it drains the members already queued; --watch long-polls for more. A lost lease or a refused token (401) aborts the member; SIGINT/SIGTERM hands running members back for a retry. --fake-executor is deterministic and free, and is intended only for runtime proofs.
+  omega worker --swarm https://hub[/swarm/v1/swarms/<id>] [--swarm-id <id>] [--join-token <swarm-token>] [--slots 1] [--labels k=v] [[--spec omega.agent.json] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] | --code-worker [--claude-bin <path>] | --fake-executor] [--watch] [--max-runs <n>] [--idle-timeout-ms <ms>] [--worker-id <id>] [--json]
+    Joins a swarm hub outbound-only (plain http only on loopback) with the swarm's token, from OMEGA_SWARM_TOKEN or --join-token, and runs up to --slots members at once, heartbeating each lease, sending coalesced progress and uploading each transcript on completion. Without --watch it drains the members already queued; --watch long-polls for more. A lost lease or a refused token (401) aborts the member; SIGINT/SIGTERM hands running members back for a retry. --fake-executor is deterministic and free, and is intended only for runtime proofs.
 ${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
   omega swarm pools <spec.json> --swarm <hub-url> --swarm-id <id> [--token-env OMEGA_SWARM_TOKEN] [--interval-ms 5000] [--once] [--json]
 ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}

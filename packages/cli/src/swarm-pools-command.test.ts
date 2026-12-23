@@ -120,6 +120,13 @@ describe("omega swarm pools", () => {
       }),
     ).toBe(2);
     expect(out.join("")).toContain("Set OMEGA_SWARM_TOKEN");
+    expect(
+      await swarmCommand(["pools", file, "--swarm", "http://hub.example.com", "--swarm-id", "a"], {
+        env: { OMEGA_SWARM_TOKEN: "t" },
+        write: (text) => out.push(text),
+      }),
+    ).toBe(2);
+    expect(out.join("")).toContain("omega swarm pools needs an https:// hub URL");
     expect(await swarmCommand([], { write: (text) => out.push(text) })).toBe(2);
   });
 
