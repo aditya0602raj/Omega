@@ -59,7 +59,7 @@ export const SECTIONS = [
         args: ["no-such-command"],
         expect: 1,
         says: "Unknown command: no-such-command",
-        note: "main() throws (`packages/cli/src/cli-main.ts:1622`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:217`). Every error a command throws ends the same way."
+        note: "main() throws (`packages/cli/src/cli-main.ts:1615`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:217`). Every error a command throws ends the same way."
       },
       {
         args: ["valdate"],
@@ -351,7 +351,7 @@ export const SECTIONS = [
         args: ["login", "opneai", "--api-key", "--key", "placeholder"],
         expect: 2,
         says: /^Unsupported vendor 'opneai'\. Nothing was written; your stored credentials are unchanged\.\nClosest: openai\.$/m,
-        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:616-620`, `packages/cli/src/auth-command.ts:1364-1365`, `packages/cli/src/auth-command.ts:1570-1574`)."
+        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:622-626`, `packages/cli/src/auth-command.ts:1380-1381`, `packages/cli/src/auth-command.ts:1762-1766`)."
       },
       {
         args: ["connect", "--provider", "opneai"],
@@ -471,7 +471,7 @@ export const SECTIONS = [
         args: ["memory", "erase", "--user", "nobody", "--store", "erase-dana.json"],
         expect: 1,
         says: "0 records erased: no record in erase-dana.json matches (owner nobody).",
-        note: "Refusal `MEMORY_ERASE_NO_RECORDS`: the cause, then `Next:`, on stderr. The answer is the same whether the named user has records in another org or none (`packages/cli/src/memory-erase-command.ts:189`)."
+        note: "Refusal `MEMORY_ERASE_NO_RECORDS`: the cause, then `Next:`, on stderr. The answer is the same whether the named user has records in another org or none (`packages/cli/src/memory-erase-command.ts:188`)."
       },
       {
         args: ["memory", "erase", "--verify-receipts", "--store", "erase-dana.json", "--receipt-dir", "no-such-receipts"],

@@ -15,7 +15,7 @@
       "packages/core/src/models.ts:1705-1721": [{ "text": "...chatCompletionsLogprobOptions(request),", "sha": "e1fb3b4f99c4" }],
       "packages/core/src/models.ts:295-303": [{ "text": "/**", "sha": "81d986e1921c" }],
       "packages/core/src/models.ts:6956-6966": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }, { "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
-      "packages/core/src/models.ts:7227-7263": [{ "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "56dc9376672a" }, { "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "56dc9376672a" }],
+      "packages/core/src/models.ts:7227-7263": [{ "text": "carryAppliedDefaultsReader(provider, wrapped); if (wrapped === provider) markSendsOnce(provider);", "sha": "5995ea08a46c" }, { "text": "carryAppliedDefaultsReader(provider, wrapped); if (wrapped === provider) markSendsOnce(provider);", "sha": "5995ea08a46c" }],
       "packages/core/src/models.ts:831-838": [{ "text": "/**", "sha": "9303a8fcfad9" }],
       "packages/core/src/native-protocol-routes.ts:32-43": [{ "text": "const NATIVE_ROUTES: Readonly<Record<string, NativeProtocolRoute>> = Object.freeze({", "sha": "407dbac9964b" }],
       "packages/core/src/runtime.ts:10585": [{ "text": "if (this.streaming !== \"off\" && isStreamingModelProvider(provider)) {", "sha": "7d11e4936d3e" }],

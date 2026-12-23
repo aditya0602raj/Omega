@@ -574,7 +574,7 @@ The list leaves out some models whose price changes with the prompt's length (Ge
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:112-284`, `packages/core/src/model-list-prices.ts:288-307`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:319-322`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:232-296`, `packages/cli/src/chat/turn-cost.ts:154-220`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:125-141`, `packages/cli/src/os-serve-provider.ts:195-209`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:112-284`, `packages/core/src/model-list-prices.ts:288-307`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:319-322`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:253-317`, `packages/cli/src/chat/turn-cost.ts:154-241`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:125-141`, `packages/cli/src/os-serve-provider.ts:195-208`.
 
 </details>
 
@@ -590,7 +590,7 @@ OpenAI charges by the call's service tier and prompt length, and Anthropic by it
 
 <details><summary>Source</summary>
 
-The rate of one OpenAI or Claude call, by its tier, speed and prompt length: `packages/core/src/model-list-prices.ts:336-425`. The chat applies it to each call of a turn: `packages/cli/src/chat/turn-cost.ts:232-296`.
+The rate of one OpenAI or Claude call, by its tier, speed and prompt length: `packages/core/src/model-list-prices.ts:331-418`. The chat applies it to each call of a turn: `packages/cli/src/chat/turn-cost.ts:253-317`.
 
 </details>
 

@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/integrations/models/openai-compatible.md": {
       "packages/core/src/chat-completions-vendor-options.ts:15-30": [{ "text": "export interface ChatCompletionsRouteOptions {", "sha": "2e6289cbb6d1" }],
-      "packages/core/src/framework.ts:4354-4383": [{ "text": "supports: provider.supports,", "sha": "4e7b32523503" }],
-      "packages/core/src/framework.ts:4366-4383": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "8fae385ca6f7" }],
+      "packages/core/src/framework.ts:4354-4383": [{ "text": "supports: provider.supports,", "sha": "a5b0923e443a" }],
+      "packages/core/src/framework.ts:4366-4383": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "865737a34a63" }],
       "packages/core/src/model-registry/builtin-providers.ts:399-417": [{ "text": "{", "sha": "f46fa858ae0c" }],
       "packages/core/src/models.ts:1084-1136": [{ "text": "}", "sha": "924b8bef6875" }],
       "packages/core/src/models.ts:1140-1141": [{ "text": "* provider.", "sha": "16c0c5af0a72" }],
@@ -13,10 +13,10 @@
       "packages/core/src/models.ts:1261-1308": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "ff7131f993d7" }],
       "packages/core/src/models.ts:1610-1732": [{ "text": "private chatBody(postUrl: string, request: ModelRequest, stream = false, names?: ToolWireNameMaps): JsonObject {", "sha": "d02902b48728" }],
       "packages/core/src/models.ts:1714-1719": [{ "text": "...(() => {", "sha": "6c9ed38183bd" }],
-      "packages/core/src/models.ts:8216-8236": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],
+      "packages/core/src/models.ts:8277-8297": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],
       "packages/core/src/models.ts:947-958": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/models.ts:959-964": [{ "text": "/**", "sha": "6bc3d8c74469" }],
-      "packages/core/src/runtime.ts:5449-5456": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }]
+      "packages/core/src/runtime.ts:5450-5457": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }]
     }
   }
 }

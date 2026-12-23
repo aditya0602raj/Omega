@@ -10,7 +10,7 @@
       "packages/core/src/models.ts:3243-3300": [{ "text": "if (drop.dropChain === true) chainOutcome = { mode: \"full\", reason: \"previous_response_rejected\" };", "sha": "cc2983a6199e" }],
       "packages/core/src/models.ts:3281-3283": [{ "text": "const allowed = this.bodyOptions.allowedTools;", "sha": "2f321fb4af28" }],
       "packages/core/src/models.ts:7011-7012": [{ "text": "proofReceiptSubject: proofReceipt.subject.kind,", "sha": "73874ac30966" }],
-      "packages/core/src/models.ts:7227-7243": [{ "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "5986ba72d0b4" }, { "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "5986ba72d0b4" }],
+      "packages/core/src/models.ts:7227-7243": [{ "text": "carryAppliedDefaultsReader(provider, wrapped); if (wrapped === provider) markSendsOnce(provider);", "sha": "9b91caec10fd" }, { "text": "carryAppliedDefaultsReader(provider, wrapped); if (wrapped === provider) markSendsOnce(provider);", "sha": "9b91caec10fd" }],
       "packages/core/src/models.ts:7247-7252": [{ "text": "", "sha": "bf065fb4c367" }],
       "packages/core/src/models.ts:8304-8320": [{ "text": ": extraContent !== undefined", "sha": "159e75b261b7" }],
       "packages/core/src/models.ts:8333-8411": [{ "text": "if (typeof google.thought_signature === \"string\" && google.thought_signature.length > 0) {", "sha": "49a660150b83" }],
