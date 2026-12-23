@@ -111,6 +111,8 @@ export interface SwarmDispatchHubClient {
   ): Promise<SwarmDispatchResult | string>;
   /** The planner stopped waiting for this item: it must not start, and a worker already running it must stop. */
   cancel?(request: Pick<SwarmDispatchRequest, "swarmId" | "idempotencyKey">): unknown;
+  /** Why members wait now: the model error a worker last handed one back with, until a worker's model answers. */
+  modelAway?(): string | undefined;
   /** Routes the remote member's asks and delegations to `handler` until the returned function is called. */
   serveRelay?(idempotencyKey: string, handler: SwarmMemberRelayHandler): () => void;
 }

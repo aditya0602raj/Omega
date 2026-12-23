@@ -423,13 +423,14 @@ class WorkerModel {
 
   /**
    * Whether this worker would only be refused again with a member it hands back. Too many calls or a failing gateway can
-   * also be the member's own doing, and when it is the last one no other answer shows that. A model that cannot be
-   * reached at all never is.
+   * also be the member's own doing, and when it is the last one no other answer shows that. While others wait for an
+   * answer too, the model is away for all of them. A model that cannot be reached at all is never the member's doing.
    */
   refuses(taskId: string, status: number | undefined): boolean {
     if (status === undefined || MODEL_REFUSES_STATUS.has(status)) return status !== undefined;
-    const first = this.handedBack.get(taskId)?.at ?? Date.now();
-    return this.answers > 0 && Date.now() - first >= MEMBER_UNANSWERED_MS;
+    const waiting = [...this.handedBack].filter(([, back]) => back.answers === this.answers);
+    const alone = waiting.length === 1 && waiting[0]![0] === taskId;
+    return this.answers > 0 && alone && Date.now() - waiting[0]![1].at >= MEMBER_UNANSWERED_MS;
   }
 
   /** The hub knows no worker that could run the members this one is refused: they fail one by one, without a wait. */

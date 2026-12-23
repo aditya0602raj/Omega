@@ -368,6 +368,32 @@ describe("omega worker --swarm against a local hub", () => {
     20_000,
   );
 
+  it("waits with every open member while the gateway is down for minutes after an answer", async () => {
+    let skipped = 0;
+    const real = Date.now;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => real() + skipped);
+    cleanups.push(async () => clock.mockRestore());
+    const local = await localHub();
+    enqueueMembers(local, 3);
+    let answered = 0;
+    let refusedCalls = 0;
+    await runSwarmWorker({
+      hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+      workerId: "worker-a",
+      slots: 1,
+      runMember: async () => {
+        if (answered === 1 && refusedCalls < 4) {
+          refusedCalls += 1;
+          setTimeout(() => (skipped += 61_000), 300); // the gateway is down for four minutes
+          throw Object.assign(new Error("bad gateway"), { status: 503 });
+        }
+        answered += 1;
+        return { output: "done", transcript: "" };
+      },
+    });
+    expect(local.hub.results("alpha").map((one) => one.status)).toEqual(Array(3).fill("done"));
+  }, 40_000);
+
   it("fails a member that the model alone does not answer, and runs the others", async () => {
     const local = await localHub();
     enqueueMembers(local, 5);

@@ -291,6 +291,8 @@ export interface SwarmHub {
   results(swarmId: string, after?: number): readonly SwarmResult[];
   /** As `results`, each read when the caller gets to it, so a page of large answers is never held whole. */
   eachResult(swarmId: string, after?: number): Iterable<SwarmResult>;
+  /** The model error of the member last handed back unrun, until a worker's model answers again. */
+  modelAway(swarmId: string): string | undefined;
   /** The answers a leased member's input names, in order, from the one at `from`: a page of them. No lease reads others. */
   answers(input: Omit<SwarmHeldLease, "workerId"> & { readonly from?: number }): readonly string[];
   appendEvent(swarmId: string, event: SocietyTreeStreamEvent): boolean;
@@ -947,8 +949,11 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     }
     return at - own.refusedSince >= OTHER_WORKER_MS;
   };
+  /** By swarm, why a member was last handed back unrun. */
+  const modelErrors = new Map<string, string>();
   /** The worker's model read a member: whatever refused it before is over. */
   const modelAnswered = (meta: SwarmMeta, holder: unknown): void => {
+    modelErrors.delete(meta.swarmId);
     const worker = heardWorkers.get(meta.swarmId)?.get(String(holder));
     if (worker !== undefined) delete worker.refusedSince;
   };
@@ -1398,7 +1403,8 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       const waits =
         input.notRun === true &&
         !(input.otherWorker === true && noOtherWorker(meta, String(holder)));
-      if (input.notRun !== true && !retryable) modelAnswered(meta, holder);
+      if (waits) modelErrors.set(meta.swarmId, error);
+      else if (input.notRun !== true && !retryable) modelAnswered(meta, holder);
       const failed = waits
         ? queue.defer(item.leaseId!, error, again)
         : queue.fail(item.leaseId!, error, { ...again, retryable });
@@ -1453,6 +1459,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     },
 
     results: (inputSwarmId, after) => [...eachResult(inputSwarmId, after)],
+    modelAway: (inputSwarmId) => modelErrors.get(swarmId(inputSwarmId)),
     eachResult,
 
     answers({ from = 0, ...lease }): readonly string[] {
@@ -1917,6 +1924,9 @@ async function handleSwarm(
         members += 1;
         if (members >= RESULTS_PAGE.members || bytes >= RESULTS_PAGE.bytes) break;
       }
+      const error = hub.modelAway(id);
+      if (error !== undefined)
+        context.res.write(`event: model-away\ndata: ${JSON.stringify({ error })}\n\n`);
       context.res.end();
       return;
     }
