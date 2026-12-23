@@ -438,18 +438,18 @@ describe("a model other than the one the chat started on", () => {
   it("auto model keeps the current model when its pick is denied", async () => {
     const prompt =
       "fix the race condition in the scheduler, refactor the module and prove it with tests";
-    const keys = { DEEPSEEK_API_KEY: "deepseek-stub", XAI_API_KEY: "xai-stub" };
+    const keys = { DEEPSEEK_API_KEY: "deepseek-stub", MISTRAL_API_KEY: "mistral-stub" };
     const free = world({}, keys);
     await free.line(["--model", "auto"], undefined, prompt);
     const pick = free.sent.at(-1)!;
-    expect(pick).toContain("api.x.ai|"); // the turn moved away from the model the chat started on
+    expect(pick).toContain("api.mistral.ai|"); // the turn moved away from the model the chat started on
 
-    const chat = world(deny("xai/*"), keys);
+    const chat = world(deny("mistral/*"), keys);
     const turn = await chat.line(["--model", "auto"], undefined, prompt);
     expect(turn.code).toBe(0);
     expect(turn.out).toContain("(kept ");
     expect(chat.sent.length).toBeGreaterThan(0);
-    expect(chat.sent.filter((request) => request.startsWith("api.x.ai"))).toEqual([]);
+    expect(chat.sent.filter((request) => request.startsWith("api.mistral.ai"))).toEqual([]);
   }, 60_000);
 
   it("the second model of a one-shot run is not called when the policy refuses it", async () => {
