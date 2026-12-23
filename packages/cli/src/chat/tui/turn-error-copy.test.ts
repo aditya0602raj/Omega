@@ -114,6 +114,16 @@ describe("formatTuiTurnError", () => {
     expect(text).toContain("[TUI-TURN-001]");
   });
 
+  it.each([429, 503, 400])("shows the provider's own sentence for a %i", (status) => {
+    const reply = { error: { message: "Too many requests for this model", type: "limit" } };
+    const lines = formatTuiTurnError(
+      new Error(`Model provider x failed: ${status} ${JSON.stringify(reply)}`)
+    ).split("\n");
+    const at = lines.indexOf("Provider: Too many requests for this model");
+    expect(lines[at - 1]).toMatch(/^(?:Fix: |Use \/model )/u);
+    expect(lines[at + 1]).toMatch(/^Diagnosis: /u);
+  });
+
   it("uses typed HTTP status metadata when a custom provider omits it from the message", () => {
     const error = Object.assign(new Error("custom provider rejected the request"), { statusCode: 429 });
     const text = formatTuiTurnError(error);

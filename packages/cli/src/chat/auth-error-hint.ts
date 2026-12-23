@@ -662,9 +662,9 @@ function withDetails(lines: readonly string[], message?: string, status?: Provid
 /**
  * Decorate a turn-error message: what happened in plain words first, the one fix action second,
  * and the withholding notice last. Unclassified errors keep the existing model-selection action.
- * A rejected or revoked credential shows none of the provider's text.
+ * A rejected or revoked credential shows none of the provider's text, which is in `reply` when `message` has words added.
  */
-export function decorateTurnError(message: string, metadata?: ProviderUsageStatus): string {
+export function decorateTurnError(message: string, metadata?: ProviderUsageStatus, reply: string = message): string {
   const status = mergeProviderUsage(metadata, providerUsageStatusFromError(message));
   if (isContextWindowFullError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.window, `Fix: ${CONTEXT_WINDOW_FULL_FIX}`], undefined, status);
   const managedAdvice = managedRefusalAdvice(message);
@@ -690,7 +690,7 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.safety,
       "Fix: revise the prompt to avoid restricted or policy-flagged content."
-    ], message, status);
+    ], reply, status);
   }
   if (isEntitlementError(message) && !isQuotaError(message)) {
     return [
@@ -712,19 +712,19 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.usage,
       "Fix: wait for the provider's usage window to reset, or switch providers with /login."
-    ], message, status);
+    ], reply, status);
   }
   if (isQuotaError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.quota,
       "Fix: add credit with your provider, or switch providers with /login."
-    ], message, status);
+    ], reply, status);
   }
   if (isRateLimitError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.rate,
       "Fix: wait a minute and resend, or switch models with /model."
-    ], message, status);
+    ], reply, status);
   }
   if (isReasoningRepetitionError(message)) {
     return withDetails([
@@ -736,24 +736,24 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.temporary,
       "Fix: resend the request, or switch models with /model if it keeps happening."
-    ], message, status);
+    ], reply, status);
   }
   if (isStreamStallError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.stalled,
       "Fix: resend the request, or check your connection and provider status."
-    ], message, status);
+    ], reply, status);
   }
   if (isNetworkError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.network,
       "Fix: check your internet connection and resend."
-    ], message, status);
+    ], reply, status);
   }
   return withDetails([
     "Message failed.",
     "Use /model to choose another model."
-  ], message, status);
+  ], reply, status);
 }
 
 // The certificate-verification messages, tested with the RegExp method captured when own-fields.ts loaded, so a
