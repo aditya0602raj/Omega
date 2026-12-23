@@ -24,7 +24,7 @@ To disable this loopback probe, set `OMEGA_TRAJECTDB_AUTODETECT=0` (or `OMEGA_OF
 
 ## Move an open chat to a new version
 
-When a new version is ready, the chat says so once. `/restart` starts omega again in the same terminal, on the same chat, with the text you were typing. See [Restart to use a new version](../../help/upgrading.md#restart-to-use-a-new-version).
+When a new version is ready, the chat says so once. `/restart` starts omega again in the same terminal, on the same chat, with the text you were typing. What `--max-budget-usd` has counted goes with it. See [Restart to use a new version](../../help/upgrading.md#restart-to-use-a-new-version).
 
 ## Exit codes
 

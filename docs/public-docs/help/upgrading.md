@@ -112,7 +112,16 @@ Omega 1.9.2 is ready. Restart to use it: /restart
 
 The line waits until the answer is finished and you are not typing. Each window says it once for each version. In the full-screen chat, a short reminder stays in the status line when there is room for it.
 
-Type `/restart` to move this window to the new version. Omega closes and starts again in the same terminal, on the same chat, with the text you were typing. If an answer or a background task is running, or messages are queued, omega says what it is waiting for and restarts when that is done; `/restart cancel` stops the wait. The permission mode, the model and your launch flags stay. Full access stays only when you started omega with it. When you turned it on inside the chat, the chat comes back in the default mode and says so.
+Type `/restart` to move this window to the new version. When you have already typed a message, put `/restart` in front of it. Omega closes and starts again in the same terminal, on the same chat, with the text you were typing. If an answer, a command or a background task is running, or messages are queued, omega says what it is waiting for and restarts when that is done; `/restart cancel` stops the wait.
+
+What stays, and what does not:
+
+- The chat, your draft, the permission mode, the model and your launch flags stay. With `--max-budget-usd`, the new chat goes on with the money that was left.
+- Full access stays only when you started omega with it. When you turned it on inside the chat, the chat comes back in the default mode and says so.
+- These belong to the window, and you set them again: an effort you chose with `/effort`, a goal that is still running, and trust you gave to a folder for this session only.
+- Keys you type while the old chat is gone and the new one is not there yet, about a second, are lost.
+
+If you opened the same chat in two windows, `/restart` never writes over what the other window saved. When only the other window has something new, this one comes back with it and says so. When both have something new, it does not restart, and asks you to type `/fork` first, which keeps both.
 
 You do not have to restart. The next `omega` you start uses the new version. Windows that are open keep working on the version they have until you restart them, because the update changes no file they use.
 
@@ -132,7 +141,7 @@ Homebrew has no update for a single tap, so `brew update` refreshes all of them.
 
 ### The daily check
 
-Once a day, `omega chat` in a terminal starts a background process that checks the latest version: the tap's formula on GitHub for Homebrew, and `registry.npmjs.org` for npm. It starts when you open a chat, or in a chat that stays open for more than a day. Several windows ask once between them. It does not start in CI or when input or output is not a terminal.
+Once a day, `omega chat` in a terminal starts a background process that checks the latest version: the tap's formula on GitHub for Homebrew, and `registry.npmjs.org` for npm. It starts when you open a chat. With Homebrew and a global npm install, a chat that stays open for more than a day starts it again, and several windows ask once between them. It does not start in CI or when input or output is not a terminal.
 
 For a global npm install it then downloads and tests the new version while your windows stay open. It takes the lock `~/.omega/auto-update.lock` and a second one beside the npm package, so only one update runs at a time, and writes npm's output to `~/.omega/auto-update.log`. When it finds too little space or an npm folder you cannot write, or when the install fails, the last line of that file says why. It cannot write that line when the disk that holds `~/.omega` is completely full; `omega update` then says how much space it needs. It writes no line either when it does not try: automatic updates are off, you rolled back from that version, or another update is already running. If an update fails, nothing changes, and it tries again the next day. The next launch after an update says once which version it moved to, links the release notes, and names `omega update rollback --yes`.
 
@@ -141,6 +150,8 @@ A new version is not used by itself in these cases:
 - It does not start on this computer. The chat says so once, you keep the version you have, and omega does not download that version again by itself.
 - It stores data in a way the older version cannot read. The chat says so and asks you to close all omega windows, then run `omega update`.
 - Open windows still use the two versions before it. Restart or close them; the next daily check goes on.
+- You cannot write to the folder that holds the `omega` command. The chat asks you to close all omega windows, then run `omega update`: with no window open, the new version takes the place of the old one and the command stays as it is.
+- You installed another version with npm while omega was downloading. Your version stays.
 
 The background update never runs for Homebrew. A background `brew upgrade` could install a newer `node` for every formula that uses it, and `brew update` would hold Homebrew's lock while you run your own `brew` commands. Run `omega update` when the notice appears.
 
