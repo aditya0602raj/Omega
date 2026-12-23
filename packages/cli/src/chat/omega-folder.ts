@@ -158,9 +158,9 @@ async function fingerprint(target: string): Promise<string> {
       const entries = await Promise.all(
         (await readdir(target))
           .sort()
-          .map(async (name) => [name, await fingerprint(path.join(target, name))]),
+          .map(async (name) => `${name}/${await fingerprint(path.join(target, name))}`),
       );
-      return JSON.stringify([String(info.mode), entries]);
+      return `${String(info.mode)}(${entries.join("//")})`;
     }
     const file = info.isSymbolicLink()
       ? await stat(target, { bigint: true }).catch(() => info)

@@ -25,7 +25,7 @@ import { holdSlashCommand } from "./startup-hold.js";
 import { createTuiTurnQueue, runNextTuiQueueItem } from "./turn-queue.js";
 
 const home = mkdtempSync(path.join(tmpdir(), "omega-startup-permissions-"));
-const env = { HOME: home, OMEGA_HOME: `${home}-omega` } as NodeJS.ProcessEnv;
+const env = { HOME: home, OMEGA_HOME: home } as NodeJS.ProcessEnv;
 writeFileSync(
   path.join(home, "permission-profiles.json"),
   JSON.stringify({
@@ -81,7 +81,7 @@ const CALLS = [
   { toolName: "browser_snapshot", arguments: {}, annotations: { readOnly: true } },
 ];
 const sandbox = {
-  root: home,
+  root: path.join(home, "project"),
   readFile: () => Promise.resolve("before"),
 } as unknown as LocalSandbox;
 const answers = new Map<string, Promise<readonly string[]>>();
