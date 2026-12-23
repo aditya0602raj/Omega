@@ -95,7 +95,7 @@ class BundleTests(unittest.TestCase):
             with self.subTest(id=case["id"]), tempfile.TemporaryDirectory(prefix="omega-python-bundle-") as directory:
                 root = Path(directory)
                 build_tree(root, case)
-                limits = {name: case[name] for name in ("max_bytes", "max_files") if name in case}
+                limits = {name: case[name] for name in ("max_bytes", "max_files", "allow_secret_files") if name in case}
                 if "error" in vector:
                     with self.assertRaises(self.error_type) as caught:
                         self.module.bundle_project(root, **limits)
@@ -218,6 +218,8 @@ class BundleTests(unittest.TestCase):
                    "and pass it with --secret NAME or --env-file instead.")
         result = self.module.bundle_project(root, allow_secret_files=["./main.py"])
         self.assertEqual([row[0] for row in result.files], ["config.template", "main.py"])
+        with self.assertRaises(TypeError):
+            self.module.bundle_project(root, allow_secret_files="main.py")
 
     def test_ignore_files_and_langgraph_env_file_are_left_out(self):
         root = self.root()

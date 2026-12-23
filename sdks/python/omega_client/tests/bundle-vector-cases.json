@@ -1,9 +1,9 @@
 {
   "schema": {
     "version": 1,
-    "case": "Each case has a unique id; files, dirs and symlinks default to empty arrays. max_bytes and max_files are optional numeric bundler limits.",
+    "case": "Each case has a unique id; files, dirs and symlinks default to empty arrays. max_bytes and max_files are optional numeric bundler limits; allow_secret_files is an optional list of paths let past the content secret scan.",
     "paths": "Tree paths are relative POSIX paths with no empty, dot or dot-dot components. Symlink targets are passed verbatim and resolved relative to the link's parent by the OS.",
-    "files": "Each file has path, exactly one of text (UTF-8) or base64 (standard padded Base64), and optional executable (default false). All fixture secret-like files contain only fixture-not-a-secret.",
+    "files": "Each file has path, exactly one of text (UTF-8) or base64 (standard padded Base64), and optional executable (default false). All fixture secret-like files contain only fixture-not-a-secret; the content-scan cases hold a fixture connection URI, in base64.",
     "construction": "In a fresh empty root, create dirs recursively in listed order; then files in listed order, creating parents and chmod to 0755 if executable, otherwise 0644; then symlinks in listed order, creating parents. Never follow fixture links while constructing the tree. No duplicate or conflicting paths.",
     "vectors": "Successful vectors contain files and excluded in JS traversal order, contentSha256, sha256 and tarBase64. Errors replace every occurrence of the temporary root with <root>."
   },
@@ -105,7 +105,7 @@
       "symlinks": [{"path": "link.txt", "target": "real.txt"}]
     },
     {
-      "id": "symlink-directory-refused-before-exclusion",
+      "id": "symlinked-excluded-directory-left-out",
       "dirs": ["real"],
       "files": [{"path": "real/main.py", "text": "fixture"}],
       "symlinks": [{"path": ".omega", "target": "real"}]
@@ -163,6 +163,79 @@
       "max_bytes": 0,
       "max_files": 1,
       "files": [{"path": "empty.txt", "text": "", "executable": true}]
+    },
+    {
+      "id": "secret-folders-and-names-whatever-their-case",
+      "files": [
+        {"path": "main.py", "text": "fixture"},
+        {"path": ".ssh/config", "text": "fixture-not-a-secret"},
+        {"path": ".aws/credentials", "text": "fixture-not-a-secret"},
+        {"path": "app/secrets/a.txt", "text": "fixture-not-a-secret"},
+        {"path": ".venv/lib.py", "text": "fixture"},
+        {"path": "dist/out.js", "text": "fixture"},
+        {"path": ".Envrc", "text": "fixture-not-a-secret"},
+        {"path": ".dev.vars", "text": "fixture-not-a-secret"},
+        {"path": "Credentials-prod.JSON", "text": "fixture-not-a-secret"},
+        {"path": "my-service-account.json", "text": "fixture-not-a-secret"},
+        {"path": "infra/prod.tfstate", "text": "fixture-not-a-secret"},
+        {"path": "kubeconfig", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "content-scan-refuses-a-literal-secret",
+      "files": [
+        {"path": "main.py", "text": "fixture"},
+        {"path": "src/settings.py", "base64": "REFUQUJBU0UgPSAicG9zdGdyZXM6Ly9maXh0dXJlOmZpeHR1cmUtbm90LWEtc2VjcmV0QGxvY2FsaG9zdC9hcHAiCg=="}
+      ]
+    },
+    {
+      "id": "content-scan-skips-templates-and-allowed-files",
+      "allow_secret_files": ["./src/settings.py"],
+      "files": [
+        {"path": "main.py", "text": "fixture"},
+        {"path": "settings.template", "base64": "REFUQUJBU0UgPSAicG9zdGdyZXM6Ly9maXh0dXJlOmZpeHR1cmUtbm90LWEtc2VjcmV0QGxvY2FsaG9zdC9hcHAiCg=="},
+        {"path": "src/settings.py", "base64": "REFUQUJBU0UgPSAicG9zdGdyZXM6Ly9maXh0dXJlOmZpeHR1cmUtbm90LWEtc2VjcmV0QGxvY2FsaG9zdC9hcHAiCg=="}
+      ]
+    },
+    {
+      "id": "ignore-files-prune-directories",
+      "files": [
+        {"path": "main.py", "text": "fixture"},
+        {"path": ".dockerignore", "text": "\ufeff# fixture\nbuild/\n*.log\n/top.txt\n"},
+        {"path": ".omegaignore", "text": "docs/**/draft?.md\n"},
+        {"path": "build/out.js", "text": "fixture"},
+        {"path": "a/debug.log", "text": "fixture"},
+        {"path": "top.txt", "text": "fixture"},
+        {"path": "a/top.txt", "text": "fixture"},
+        {"path": "docs/x/y/draft1.md", "text": "fixture"},
+        {"path": "docs/final.md", "text": "fixture"}
+      ]
+    },
+    {
+      "id": "ignore-files-with-negation",
+      "files": [
+        {"path": "main.py", "text": "fixture"},
+        {"path": ".dockerignore", "text": "build/\n*.log\n!keep.log\n"},
+        {"path": "build/out.js", "text": "fixture"},
+        {"path": "build/sub/x.js", "text": "fixture"},
+        {"path": "keep.log", "text": "fixture"},
+        {"path": "drop.log", "text": "fixture"}
+      ]
+    },
+    {
+      "id": "langgraph-env-file-left-out",
+      "files": [
+        {"path": "main.py", "text": "fixture"},
+        {"path": "langgraph.json", "text": "{\"env\": \"config/prod.vars\"}\n"},
+        {"path": "config/prod.vars", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "langgraph-json-unreadable-refused",
+      "files": [
+        {"path": "main.py", "text": "fixture"},
+        {"path": "langgraph.json", "text": "{not json"}
+      ]
     }
   ]
 }

@@ -324,7 +324,7 @@ In line mode, `/login` prints the commands to run in a shell (and `/login --json
 
 ## Subscriptions and OAuth
 
-Anthropic Claude Pro/Max subscriptions sign in through native OAuth, or import an existing Claude Code login read-only; Omega copies the tokens into its own store and never modifies the source. 16 vendors sign in directly with OAuth through `CONNECT_OAUTH_PROVIDERS`, including **Google Gemini / AI Ultra subscription (Sign in with Google)**, alongside BYOK API keys (39 cloud vendors and local `ollama`/`lmstudio`, 41 Connect vendors total) and Future AGI AI Gateway. Direct OAuth credentials are saved mode `0600` in `~/.omega/connect.json`, refresh before expiry and on HTTP `401`, and `omega auth status` never prints them raw. The local Claude Code bridge remains available as `omega login claude-code`.
+Anthropic Claude Pro/Max subscriptions sign in through native OAuth, or import an existing Claude Code login read-only; Omega copies the tokens into its own store and never modifies the source. 16 vendors sign in directly with OAuth through `CONNECT_OAUTH_PROVIDERS`, including **Google Gemini / AI Ultra subscription (Sign in with Google)**, alongside BYOK API keys (40 cloud vendors and local `ollama`/`lmstudio`, 42 Connect vendors total) and Future AGI AI Gateway. Direct OAuth credentials are saved mode `0600` in `~/.omega/connect.json`, refresh before expiry and on HTTP `401`, and `omega auth status` never prints them raw. The local Claude Code bridge remains available as `omega login claude-code`.
 
 | Vendor | Method & command | Plan / program | Data & terms notes | Headless / SSH / CI | Alternatives |
 | --- | --- | --- | --- | --- | --- |

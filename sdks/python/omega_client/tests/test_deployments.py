@@ -680,6 +680,18 @@ class DeploymentClientTests(unittest.TestCase):
         self.assertEqual(body["serve"], {"studio": True})
         self.assertEqual(len(server.calls), 1)
 
+    def test_create_from_directory_forwards_allowed_secret_files(self):
+        import tempfile
+        bundle_module = importlib.import_module("omega_client.bundle")
+        with tempfile.TemporaryDirectory() as root:
+            Path(root, "agent.py").write_text("KEY = 'sk-ant-" + "a" * 24 + "'\n")
+            with self.assertRaises(bundle_module.BundleError):
+                self.client(self.fixture([])).create_from_directory("fixture", root)
+            server = self.fixture([json_reply(self.created(), 201)])
+            view = self.client(server).create_from_directory("fixture", root, allow_secret_files=["agent.py"])
+        self.assertEqual(view, self.created())
+        self.assertEqual(len(server.calls), 1)
+
     # ---- regions: a trusted endpoint map picks the control plane; wrong_region is a referral, never followed ----
 
     def regional(self, server, region="eu", base_url=None, endpoints=None):

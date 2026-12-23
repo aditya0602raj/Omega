@@ -129,14 +129,19 @@ def _glob_source(pattern):
     return "".join(out)
 
 
+def _js_trim(text):
+    """String.prototype.trim(): Unicode whitespace plus the byte-order mark (U+FEFF)."""
+    return text.strip().strip("\ufeff").strip()
+
+
 def _parse_ignore_rules(raw):
     rules = []
     for raw_line in re.split(r"\r?\n", raw):
-        line = raw_line.strip()
+        line = _js_trim(raw_line)
         if not line or line.startswith("#"):
             continue
         negated = line.startswith("!")
-        body = line[1:].strip() if negated else line
+        body = _js_trim(line[1:]) if negated else line
         if not body:
             continue
         dir_only = body.endswith("/")
@@ -203,7 +208,10 @@ def _langgraph_env_file(root):
     setting = parsed.get("env") if isinstance(parsed, dict) else None
     if not isinstance(setting, str) or setting == "":
         return None
-    relative = os.path.relpath(os.path.normpath(os.path.join(root, setting)), root)
+    try:
+        relative = os.path.relpath(os.path.normpath(os.path.join(root, setting)), root)
+    except ValueError:  # another drive on Windows: outside the project
+        return None
     if relative in (".", "..") or relative.startswith(".." + os.sep) or os.path.isabs(relative):
         return None
     return relative.replace(os.sep, "/")
@@ -263,6 +271,8 @@ def write_tar(entries):
 
 def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_secret_files=()) -> ProjectBundle:
     """`allow_secret_files`: project-relative paths let past the content secret scan (`--allow-secret-file`)."""
+    if isinstance(allow_secret_files, (str, bytes)):
+        raise TypeError("allow_secret_files is a list of paths, not one string")
     absolute = os.path.abspath(root)
     entries: list[dict] = []
     excluded: list[tuple] = []

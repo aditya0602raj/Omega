@@ -290,11 +290,11 @@ class DeploymentClient:
         view = _summary(body, "deployment")
         return {key: value for key, value in view.items() if key not in ("liveRevision", "revisionCount", "createdAt", "updatedAt")}
 
-    def create_from_directory(self, name, path, **options):
+    def create_from_directory(self, name, path, *, allow_secret_files=(), **options):
         """Bundle the folder as the JavaScript bundler does (omega_client.bundle), then create(); a folder the bundler
-        refuses raises its BundleError before any request."""
+        refuses raises its BundleError before any request. allow_secret_files lets named files past the secret scan."""
         from .bundle import bundle_project
-        bundle = bundle_project(path)
+        bundle = bundle_project(path, allow_secret_files=allow_secret_files)
         return self.create(name, bundle.archive, content_sha256=bundle.content_sha256, **options)
 
     def revisions(self, id):
