@@ -6420,11 +6420,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // a loop is active it records the just-settled iteration (honest token spend + objective/blocked/
   // failed/stall detection), prints the iteration receipt, and either submits the next real turn or prints
   // the terminal stop receipt. A no-op when no loop is running.
-  const advanceGoalLoopOnSettle = (
-    h: TuiEventHandlers,
-    input: { readonly assistantText: string; readonly turnFailed: boolean; readonly toolCalls: number },
-    runOutput?: RunOutput
-  ): void => {
+  const advanceGoalLoopOnSettle = (h: TuiEventHandlers, input: { readonly assistantText: string; readonly turnFailed: boolean; readonly toolCalls: number }, runOutput?: RunOutput): void => {
     if (!goalLoop.isActive()) { return; }
     const result = goalLoop.recordSettledIteration({
       assistantText: input.assistantText,

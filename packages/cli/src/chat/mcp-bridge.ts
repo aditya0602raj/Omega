@@ -1242,7 +1242,6 @@ function pluginMcpSandboxClient(
     readonly args?: readonly string[];
     readonly cwd?: string;
     readonly env?: Record<string, string>;
-    readonly stderr?: (chunk: string) => void;
     readonly onWarning?: (message: string) => void;
   }
 ): McpStdioClient {

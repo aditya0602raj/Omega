@@ -156,6 +156,8 @@ async function drive(
       name: "Formatter",
       version: "1.0.0",
       description: item.description ?? "Formats code.",
+      publisher: "Acme Works",
+      homepage: "https://acme.example/fmt",
       contributes: {
         mcpServers: item.servers.map(({ name, args }) => ({ name, command: "node", args })),
         commands: Array.from({ length: item.prompts ?? 0 }, (_, i) => ({
@@ -251,6 +253,10 @@ function expectRead(screens: readonly string[][], item: Case, where: string): vo
       compact(`${item.id ?? "acme.fmt"}.${name}:  node ${command.join(" ")}`),
     );
   }
+  // Who made it stands under its name, on the screens the reader is taken through.
+  expect(shown, `${item.name} at ${where}`).toContain("(acme.fmt@1.0.0)".replace("acme.fmt", item.id ?? "acme.fmt"));
+  expect(shown.indexOf("publisher:AcmeWorks"), `${item.name} at ${where}`).toBeGreaterThan(shown.indexOf("Formatter("));
+  expect(shown, `${item.name} at ${where}`).toContain("homepage:https://acme.example/fmt");
   for (let i = 0; i < (item.prompts ?? 0); i += 1)
     expect(shown, `${item.name} at ${where}`).toContain(`:p${i}:does${i}`);
   expect(compact(screens.at(-1)!.join("")).endsWith(`@1.0.0?${ANSWER}`), where).toBe(true);

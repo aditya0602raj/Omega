@@ -374,8 +374,6 @@ function sanitizeNotifyEvent(event: TuiNotifyEvent): TuiNotifyEvent {
     }
     case "lane-settled":
       return { ...event, laneId: sanitizeNotifyText(event.laneId), task: sanitizeNotifyText(event.task) };
-    case "lane-stalled":
-      return { ...event, laneId: sanitizeNotifyText(event.laneId), task: sanitizeNotifyText(event.task) };
     case "schedule-fired":
       return { ...event, taskId: sanitizeNotifyText(event.taskId), prompt: sanitizeNotifyText(event.prompt) };
     case "turn-complete":

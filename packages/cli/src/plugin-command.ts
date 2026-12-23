@@ -561,11 +561,11 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
   if (!asJson) {
     say(`\n${consentText(manifest.name, CONSENT_NAME_MAX)} (${pluginLabel})\n`);
     say(`  ${consentText(manifest.description)}\n`);
-    if (manifest.publisher !== undefined) out(`  publisher: ${consentText(manifest.publisher, CONSENT_NAME_MAX)}\n`);
-    if (manifest.homepage !== undefined) out(`  homepage: ${consentText(manifest.homepage)}\n`);
+    if (manifest.publisher !== undefined) say(`  publisher: ${consentText(manifest.publisher, CONSENT_NAME_MAX)}\n`);
+    if (manifest.homepage !== undefined) say(`  homepage: ${consentText(manifest.homepage)}\n`);
     say(`  root: ${printableName(root)}\n`);
     say(`  integrity: sha256:${integrity.fingerprint.slice(0, 16)} over ${integrity.files.length} file(s)${dependencyWords(integrity)}\n`);
-    say(`  requires omega ${manifest.engines.omega} (running ${omegaCliVersion()})\n`);
+    say(`  requires omega ${consentText(manifest.engines.omega)} (running ${omegaCliVersion()})\n`);
     if (manifest.config.length > 0) {
       say("\n  Reads configuration from the environment, or asks you and keeps the answers in the Omega home (secrets in a private file):\n");
       for (const entry of manifest.config) {
