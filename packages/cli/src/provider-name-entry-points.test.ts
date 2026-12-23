@@ -195,6 +195,22 @@ describe("lead ruling 309 (1): omega login, auth login/logout and connect refuse
     expect(existsSync(path.join(home, ".omega", "connect.json"))).toBe(false);
   }, 60_000);
 
+  it("omega login --provider: a name only this form takes is suggested, a vendor it does not take is pointed to omega login <vendor>, and no name is a usage error too", async () => {
+    const near = await omega(["login", "--provider", "futur-agi"]);
+    expect([near.exit, near.stdout, near.network]).toEqual([2, "", []]);
+    expect(near.stderr).toMatch(/\nClosest: future-agi\.\nSupported vendors: .* \u00b7 future-agi \u00b7 custom\n/);
+    const other = await omega(["login", "--provider", "mistral", "--api-key", "--key", "placeholder"]);
+    expect([other.exit, other.stdout, other.network]).toEqual([2, "", []]);
+    expect(other.stderr).toBe("omega login --provider does not take mistral. Nothing was written; your stored credentials are unchanged.\nUse: omega login mistral\n");
+    const none = await omega(["login", "--provider="]);
+    expect([none.exit, none.stdout, none.network]).toEqual([2, "", []]);
+    expect(none.stderr).toContain("Missing provider value.");
+    const json = await omega(["login", "--provider", "opneai", "--json"]);
+    expect([json.exit, json.stderr, json.network]).toEqual([2, "", []]);
+    expect(JSON.parse(json.stdout)).toEqual({ ok: false, error: expect.stringMatching(/^Unsupported vendor 'opneai'\.[^]*\nClosest: openai\.\n/) });
+    expect(existsSync(path.join(home, ".omega", "connect.json")) || existsSync(path.join(home, ".omega", "auth.json"))).toBe(false);
+  }, 60_000);
+
   it("omega auth logout opneai: exit 2, the closest vendor, nothing removed (at 92d9de5ac: exit 1)", async () => {
     const ran = await omega(["auth", "logout", "opneai"]);
     expect([ran.exit, ran.network]).toEqual([2, []]);

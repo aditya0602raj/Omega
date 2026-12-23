@@ -128,14 +128,14 @@ export function resolveVendorArgument(
 /**
  * The refusal message for an unknown vendor (exit code {@link UNKNOWN_VENDOR_EXIT_CODE}). It names the offending token only
  * when it is a word within a typo of a vendor (lead ruling 337 (3); else `the <flag> name given (not shown)`, `flag` being
- * `--provider` or `vendor`), the closest vendors when one is within a typo, and every vendor the build supports.
+ * `--provider` or `vendor`), the closest vendors when one is within a typo, and every vendor the build supports, `more` included.
  */
-export function unknownVendorMessage(token: string, command: string, flag = "vendor"): string {
-  const ids = [...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS, ...configuredOAuthProviderIds()].map((vendor) => {
-    const aliases = VENDOR_PROFILES[vendor]?.aliases ?? [];
+export function unknownVendorMessage(token: string, command: string, flag = "vendor", more: readonly string[] = []): string {
+  const ids = [...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS, ...configuredOAuthProviderIds(), ...more].map((vendor) => {
+    const aliases = VENDOR_PROFILES[vendor as ConnectVendor]?.aliases ?? [];
     return aliases.length > 0 ? `${vendor} (${aliases.join(", ")})` : vendor;
   });
-  const known = [...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS].map((vendor) => ({ name: vendor, aliases: VENDOR_PROFILES[vendor].aliases ?? [] }));
+  const known = [...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS, ...more].map((vendor) => ({ name: vendor, aliases: VENDOR_PROFILES[vendor as ConnectVendor]?.aliases ?? [] }));
   const closest = closestProviderNames(token, known);
   const shown = shownProviderName(token, known);
   const subcommandHint = command === "login" ? AUTH_SUBCOMMAND_HINTS[token.trim().toLowerCase()] : undefined;

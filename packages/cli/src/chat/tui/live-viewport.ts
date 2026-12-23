@@ -12,8 +12,8 @@
  *
  * The streaming block is the only unbounded part of that region, so it gets a hard row budget and
  * this module is its arithmetic, pure so it is testable at any geometry:
- *  - {@link wrapTextRows} — the physical rows a `<Text wrap="wrap">` paints (a mirror of the
- *    `wrap-ansi(trim:false, hard:true)` call Ink makes, measured with the receipt cell-width rule);
+ *  - {@link wrapTextRows} — the physical rows a `<Text wrap="wrap">` paints (the rows
+ *    of the `wrap-ansi(trim:false, hard:true)` call Ink makes, measured with Ink's own cell count);
  *  - {@link estimateMarkdownRows} — the rows `components/Markdown.tsx` paints for a body, block by block;
  *  - {@link fitLiveBody} — which tail of the settled prefix + the still-open block fits in N rows
  *    (the open block is the freshest text, so it keeps its tail first; a cut code block is re-opened);
@@ -21,8 +21,10 @@
  *    body share the budget the App derives from what else is on screen.
  * On settle the component unmounts and the transcript renders the FULL message — nothing is lost.
  */
+import { cellsAtMost } from "ink";
+import wrapAnsi from "wrap-ansi";
 import { receiptCellWidth } from "./receipt-layout.js";
-import { fenceBareJson, isThematicBreak, parseListItem, parseTableAt, renderTableLines, splitPictures, unwrapMarkdownFence } from "./markdown-format.js";
+import { BOX_DRAWING_RE, codeBlockWidth, codeLinesWrap, fenceBareJson, isMatchingFenceClose, isThematicBreak, parseFenceOpen, parseListItem, parseTableAt, renderTableLines, splitPictures, unwrapMarkdownFence } from "./markdown-format.js";
 import { hasInlineMath, parseBlockMathAt, splitInlineMath } from "./math-format.js";
 
 /** Terminal rows the live block may never go below: header + a body row + its note. */
@@ -47,14 +49,34 @@ export function liveRegionRowLimit(rows: number): number {
   return Math.max(1, Math.floor(rows) - 1);
 }
 
-/** One line wrapped like wrap-ansi's `exec` with `{ trim: false, hard: true }` (plain text, no ANSI). */
+/**
+ * Where characters join into one, or take a different width in different terminals: marks, joiners, skin tones, flags,
+ * loose Hangul letters, half-width voice marks. In any other text each character is as wide alone as in a word.
+ */
+const JOINS_RE = /[\p{Cc}\p{Cf}\p{M}\p{Emoji_Modifier}\p{Regional_Indicator}\u0E33\u0EB3\u1100-\u11FF\uA960-\uA97F\uD7B0-\uD7FF\uFF9E\uFF9F]/u;
+const PRINTABLE_ASCII_RE = /^[\x20-\x7e]*$/;
+const characterCells = new Map<string, number>();
+
+/** Cells of text {@link JOINS_RE} finds nothing in, by Ink's own count of each character. */
+function plainCells(text: string): number {
+  if (PRINTABLE_ASCII_RE.test(text)) return text.length;
+  let cells = 0;
+  for (const character of text) {
+    let known = characterCells.get(character);
+    if (known === undefined) characterCells.set(character, (known = cellsAtMost(character)));
+    cells += known;
+  }
+  return cells;
+}
+
+/** One line of such text wrapped like wrap-ansi's `exec` with `{ trim: false, hard: true }`. */
 function wrapLine(line: string, columns: number): string[] {
   const rows: string[] = [""];
   let used = 0;
   const words = line.split(" ");
   for (let index = 0; index < words.length; index += 1) {
     const word = words[index] ?? "";
-    const length = receiptCellWidth(word);
+    const length = plainCells(word);
     if (index !== 0) {
       if (used >= columns) {
         rows.push("");
@@ -74,7 +96,7 @@ function wrapLine(line: string, columns: number): string[] {
       const chars = [...word];
       for (let c = 0; c < chars.length; c += 1) {
         const ch = chars[c] ?? "";
-        const w = receiptCellWidth(ch);
+        const w = plainCells(ch);
         if (used + w <= columns) rows[rows.length - 1] += ch;
         else {
           rows.push(ch);
@@ -98,10 +120,38 @@ function wrapLine(line: string, columns: number): string[] {
   return rows;
 }
 
+/** The text Ink's `wrap-text.js` lays out again in fewer cells where a row can take more than there are. */
+const VARIES_RE = /[\u00AD\p{M}\p{Cf}\p{Emoji_Modifier}\u0E33\u0EB3]/u;
+
+/** Any line, laid out as Ink does it: word wrap, then again where {@link VARIES_RE} finds something. */
+function wrapLikeInk(line: string, columns: number, width = columns): string[] {
+  const rows = wrapAnsi(line, width, { trim: false, hard: true }).split("\n");
+  if (!VARIES_RE.test(line)) return rows;
+  const most = Math.max(...rows.map((row) => cellsAtMost(row)));
+  if (most <= columns || width <= 1) return rows;
+  const fewer = Math.max(1, Math.min(width - 1, Math.floor((width * columns) / most)));
+  return rows.flatMap((row) => (cellsAtMost(row) > columns ? wrapLikeInk(row, columns, fewer) : [row]));
+}
+
+/** wrap-ansi takes up to a millisecond a line, and each new line of a reply counts all the lines before it again. */
+const joinedLines = new Map<string, readonly string[]>();
+const MAX_JOINED_LINES = 1000;
+
+function wrapJoinedLine(line: string, columns: number): readonly string[] {
+  const key = `${columns} ${line}`;
+  const known = joinedLines.get(key);
+  if (known !== undefined) return known;
+  const rows = wrapLikeInk(line, columns);
+  if (joinedLines.size >= MAX_JOINED_LINES) joinedLines.clear();
+  if (line.length <= 2000) joinedLines.set(key, rows);
+  return rows;
+}
+
 /** The physical rows Ink paints for `text` in a `<Text wrap="wrap">` that is `width` cells wide. */
 export function wrapTextRows(text: string, width: number): string[] {
   const columns = Math.max(1, Math.floor(width));
-  return text.split("\n").flatMap((line) => wrapLine(line, columns));
+  // Ink paints a tab as two spaces.
+  return text.replaceAll("\t", "  ").split("\n").flatMap((line) => (JOINS_RE.test(line) ? wrapJoinedLine(line, columns) : wrapLine(line, columns)));
 }
 
 export function textRowCount(text: string, width: number): number {
@@ -127,8 +177,6 @@ export function tailWrappedRows(text: string, width: number, maxRows: number, su
 const INLINE_RE = /\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
 const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.*)$/;
 const QUOTE_RE = /^\s*>\s?(.*)$/;
-const FENCE_RE = /^\s*(`{3,}|~{3,})(.*)$/;
-const BOX_DRAWING_RE = /[─-▟]/u;
 
 /** The text `renderInline` paints: emphasis/code markers dropped, a link shown as `label (url)`. */
 function inlinePlain(text: string): string {
@@ -163,25 +211,49 @@ export interface MarkdownBlock {
   readonly end: number;
   /** Screen rows the block paints. */
   readonly rows: number;
-  /** A fenced code block: rows = 2 borders + the language row + one row per body line (truncated). */
-  readonly fence?: { readonly bodyStart: number; readonly bodyEnd: number; readonly closed: boolean; readonly langRows: number };
+  /** A fenced code block: rows = 2 borders + the language row + the rows of its body lines. */
+  readonly fence?: { readonly bodyStart: number; readonly bodyEnd: number; readonly closed: boolean; readonly lang: string; readonly langRows: number };
+}
+
+/** Cells a code line gets inside the box. */
+const codeTextWidth = (columns: number): number => codeBlockWidth(columns) - 4;
+
+const codeBodyRows = (lang: string, body: readonly string[], width: number): number =>
+  codeLinesWrap(lang, body) ? body.reduce((sum, line) => sum + textRowCount(line, width), 0) : body.length;
+
+/** The end of a code block's body in at most `room` rows: whole lines, then the last rows of the line above them. */
+function codeTail(lang: string, body: readonly string[], width: number, room: number): { readonly lines: readonly string[]; readonly whole: number } {
+  if (!codeLinesWrap(lang, body)) {
+    const lines = body.slice(-room);
+    // The end of a diagram can hold no box character: it is then painted, and counted, as code.
+    if (!codeLinesWrap(lang, lines)) return { lines, whole: lines.length };
+    return codeTail(lang, lines, width, room);
+  }
+  let first = body.length;
+  let left = room;
+  for (; first > 0; first -= 1) {
+    const rows = wrapTextRows(body[first - 1] ?? "", width);
+    if (rows.length > left) return { lines: [...(left > 0 ? rows.slice(-left) : []), ...body.slice(first)], whole: body.length - first };
+    left -= rows.length;
+  }
+  return { lines: body, whole: body.length };
 }
 
 /** Split markdown source lines into the blocks `Markdown` renders, each with its painted row count. */
 export function markdownBlocks(lines: readonly string[], width: number, columns: number): MarkdownBlock[] {
   const cols = Math.max(20, Math.floor(columns));
-  const innerCodeWidth = Math.max(1, Math.max(24, cols - 2) - 4);
+  const innerCodeWidth = codeTextWidth(cols);
   const blocks: MarkdownBlock[] = [];
   let i = 0;
   while (i < lines.length) {
     const line = lines[i] ?? "";
     const start = i;
-    const fence = line.match(FENCE_RE);
+    const fence = parseFenceOpen(line);
     if (fence !== null) {
-      const lang = (fence[2] ?? "").trim();
+      const lang = fence.info;
       const bodyStart = i + 1;
       i = bodyStart;
-      while (i < lines.length && !FENCE_RE.test(lines[i] ?? "")) i += 1;
+      while (i < lines.length && !isMatchingFenceClose(lines[i] ?? "", fence)) i += 1;
       const bodyEnd = i;
       const closed = i < lines.length;
       if (closed) i += 1;
@@ -190,7 +262,7 @@ export function markdownBlocks(lines: readonly string[], width: number, columns:
         continue;
       }
       const langRows = lang.length > 0 ? textRowCount(lang, innerCodeWidth) : 0;
-      blocks.push({ start, end: i, rows: 2 + langRows + Math.max(1, bodyEnd - bodyStart), fence: { bodyStart, bodyEnd, closed, langRows } });
+      blocks.push({ start, end: i, rows: 2 + langRows + Math.max(1, codeBodyRows(lang, lines.slice(bodyStart, bodyEnd), innerCodeWidth)), fence: { bodyStart, bodyEnd, closed, lang, langRows } });
       continue;
     }
     if (BOX_DRAWING_RE.test(line)) {
@@ -299,11 +371,10 @@ export function fitLiveBody(input: LiveBodyInput): LiveBodyFit {
       continue;
     }
     if (block.fence !== undefined && room - 2 - block.fence.langRows >= 1) {
-      const { bodyStart, bodyEnd, closed, langRows } = block.fence;
-      const body = lines.slice(Math.max(bodyStart, bodyEnd - (room - 2 - langRows)), bodyEnd);
-      reopened = [lines[block.start] ?? "```", ...body, ...(closed ? [lines[bodyEnd] ?? "```"] : [])];
-      hidden += block.end - block.start - body.length - (closed ? 1 : 0);
-      room -= 2 + langRows + body.length;
+      const { bodyStart, bodyEnd, closed, lang, langRows } = block.fence;
+      const tail = codeTail(lang, lines.slice(bodyStart, bodyEnd), codeTextWidth(input.columns), room - 2 - langRows);
+      reopened = [lines[block.start] ?? "```", ...tail.lines, ...(closed ? [lines[bodyEnd] ?? "```"] : [])];
+      hidden += block.end - block.start - tail.whole - (closed ? 1 : 0);
     } else if (firstKept === lines.length && pending.length === 0) {
       const wrapped = wrapTextRows(lines.slice(block.start, block.end).map((source) => plainLine(source, input.width)).join("\n"), input.width);
       tailRows = wrapped.slice(-room);

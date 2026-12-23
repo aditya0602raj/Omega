@@ -91,7 +91,7 @@ Signs in to the Future AGI AI Gateway and stores the gateway session in `~/.omeg
 
 | Flag | Value | Description |
 | --- | --- | --- |
-| `--provider <id>` | provider ID | Required. Selects the provider. An unknown ID exits `1`. |
+| `--provider <id>` | provider ID | Required. Selects the provider. An unknown or missing ID exits `2`: the message names the closest ID and lists every vendor `omega login` knows. For a vendor that is not in the list above, it names the `omega login <vendor>` command to use. |
 | `--api-key <key>`, `--key <key>` | string | Store an API key. Without a key, method flag or `--oauth`/`--device`, the provider's API-key environment variable is used. |
 | `--token <token>` | string | Store a bearer token. |
 | `--oauth`, `--pkce` | none | OAuth 2.0 PKCE flow. Requires a client ID (`--client-id` or `OMEGA_OAUTH_<PROVIDER>_CLIENT_ID`). |

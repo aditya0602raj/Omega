@@ -109,7 +109,7 @@
       "packages/cli/src/connect/store.ts:341-365": [{ "text": "/**", "sha": "0c4cc1beb5cd" }],
       "packages/cli/src/connect/store.ts:593-596": [{ "text": "/** OAuth credentials for Anthropic are valid subscription credentials imported from Claude Code or OAuth login. */", "sha": "76f4059bc2c6" }, { "text": "/** OAuth credentials for Anthropic are valid subscription credentials imported from Claude Code or OAuth login. */", "sha": "76f4059bc2c6" }],
       "packages/cli/src/connect/store.ts:598-603": [{ "text": "/** Whether the store holds a credential Omega can use. */", "sha": "d201fed2db99" }],
-      "packages/cli/src/connect/vendor-argument.ts:96-115": [{ "text": "/**", "sha": "6ed0547afabb" }],
+      "packages/cli/src/connect/vendor-argument.ts:96-115": [{ "text": "/**", "sha": "9b4a0be0a706" }],
       "packages/cli/src/connect/vendor-metadata.ts:187-205": [{ "text": "ollama: {", "sha": "c9d85402be4b" }],
       "packages/cli/src/connect/vendor-metadata.ts:31-394": [{ "text": "export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {", "sha": "2cfbd56e3f64" }],
       "packages/cli/src/provider-name-refusal.ts:56-71": [{ "text": "/**", "sha": "f7bd008b3a7b" }],
