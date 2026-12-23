@@ -947,7 +947,7 @@ The default `fetch`, the dispatcher and the proxy-variable warning: `packages/co
 
 | The receipt reads | Before | After | What to do |
 | --- | --- | --- | --- |
-| `verified=true`, an id that is already gone included (`not found (already absent) — verified erased`) | Exit 0 | Exit 0 | Nothing: re-running `omega memory delete <id> --erase` to re-check or rewrite a receipt exits 0 |
+| `verified=true`, an id that is already gone included (`not found (already absent)`) | Exit 0 | Exit 0 | Nothing: re-running `omega memory delete <id> --erase` to re-check or rewrite a receipt exits 0 |
 | `verified=false` and the record was erased (`deleted: true`): a copy or a link is left, such as with `--no-cascade` | Exit 0 | Exit 3 | Treat 3 as a result to act on: erase the copy or the link, then re-check with `omega memory delete <id> --erase` |
 | `verified=false` and nothing was erased (`deleted: false`): a record a tenant view kept or refused, or a hard-linked store file | Exit 0 | Exit 1 | Treat 1 as nothing erased: read the receipt line, then run the delete as the tenant that owns the record, or with `--all-tenants` |
 
