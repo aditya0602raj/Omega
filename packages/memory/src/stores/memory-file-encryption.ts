@@ -314,8 +314,9 @@ export class MemoryFileCipher {
     await mkdir(path.dirname(keyFile), { recursive: true, mode: 0o700 });
     const fresh = randomBytes(KEY_BYTES);
     try {
-      await this.writeKeyFileDurably(keyFile, fresh);
-      return fresh;
+      const real = file === undefined ? keyFile : await inConfiguredFolder(file);
+      await this.writeKeyFileDurably(real, fresh);
+      return real === keyFile ? fresh : decodeKey(await readKeyFile(keyFile), "the key file", keyFile); // through a link: seal only with the key that the configured name gives
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       // Another process created it between our read and write: use theirs.
@@ -591,8 +592,18 @@ function refuseConfiguredKeyFile(stats: { isFile(): boolean; readonly nlink: num
   if (stats.nlink > 1) throw new StoreFileRefusedError("target_is_hardlinked", "read");
 }
 
+/**
+ * The configured `keyFile`, named in the real folder when its folder is a link: the deployment's own choice, like a link at the key's name on a read.
+ * The folder is resolved here, once, and the write holds the real one, so a link that takes its place meanwhile gets no key. The name itself is not
+ * resolved. The key file beside a store does not come here: its folder is the store's resolved root.
+ */
+async function inConfiguredFolder(keyFile: string): Promise<string> {
+  const folder = path.dirname(keyFile);
+  return (await lstat(folder)).isSymbolicLink() ? path.join(await realpath(folder), path.basename(keyFile)) : keyFile;
+}
+
 // ---- A key file that another writer is putting in place ----
-import { lstat, readdir } from "node:fs/promises";
+import { lstat, readdir, realpath } from "node:fs/promises";
 
 /**
  * `writeKeyFileDurably` links a whole temp to the key's name and then removes the temp, so for a moment (for good, when the process ends there) the key
