@@ -405,7 +405,7 @@ function createMcpContextTools(
           if (typeof client.listResources !== "function") throw new Error(`MCP server '${serverName}' does not expose resources/list.`);
           const resources = await client.listResources();
           const resourceTemplates = typeof client.listResourceTemplates === "function"
-            ? await client.listResourceTemplates()
+            ? await client.listResourceTemplates().catch(() => []) // a server may have resources and no templates request
             : [];
           return { resources, resourceTemplates } as unknown as JsonValue;
         }
