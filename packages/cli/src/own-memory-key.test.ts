@@ -166,6 +166,14 @@ describe("a memory that came with a folder nobody has trusted", () => {
       expect(ownKeys()).toEqual([]); // a key that came with a project does not become the person's own
     });
 
+  it("is named by a chat without a terminal together with the flag that brings it back", async () => {
+    await memoryFromElsewhere();
+    vi.mocked(isatty).mockReturnValueOnce(false);
+    let line = "";
+    await upgradeChatMemoryFile(file, process.env, (text) => (line = text));
+    expect(line).toContain("Without a terminal, start the chat with `--trust-directory trusted`.");
+    expect(line).not.toContain("--memory-store");
+  });
   it("is not handed to a model by a memory server that was given no file", async () => {
     const memory = path.join(folder, ".omega", "memory.json");
     await memoryFromElsewhere(memory);
@@ -231,6 +239,14 @@ describe("a memory that came with a folder nobody has trusted", () => {
     writeFileSync(`${memory}.dream-schedule.json`, "{}\n");
     expect(heldServeMemory(folder, undefined)).toEqual({ memoryDreaming: { enabled: false } });
     expect(said).toContain("came with this project");
+    vi.mocked(isatty).mockReturnValueOnce(false);
+    said = "";
+    heldServeMemory(folder, undefined);
+    expect(said).toContain("Without a terminal, give its key in OMEGA_MEMORY_FILE_KEY.");
+    process.env.OMEGA_MEMORY_FILE_KEY = readFileSync(`${memory}.key`, "utf8").trim();
+    said = "";
+    expect(heldServeMemory(folder, undefined)).toEqual({});
+    expect(said).toBe("");
   });
 
   it.each([".dreams.json", ".tombstones.json"])(
@@ -502,6 +518,48 @@ describe.skipIf(process.platform === "win32")("a key from before this release", 
     rmSync(path.join(folder, ".git"), { recursive: true });
     git("init", "-q");
     git("add", "-f", ".omega/chat-memory.json.key");
+    expect(memoryFileHold(file)).toBe("came-with-project");
+    expect(ownKeys()).toEqual([]);
+  });
+  it.each(["tracks it", "cannot say"])(
+    "is when git %s and the person worked in this very folder with that release",
+    async (answer) => {
+      await memoryFromElsewhere();
+      const turn = { goal: "g", model: "m", workspace: folder, status: "completed" as const };
+      const earlier = createTrajectDbBridge({ workspaceRoot: folder, autoDetect: false });
+      await earlier.recordTurn(turn);
+      await updated();
+      if (answer === "tracks it") {
+        git("init", "-q");
+        git("add", "-f", ".omega");
+      } else mkdirSync(path.join(folder, ".git"));
+      const copy = path.join(top, "copy");
+      cpSync(folder, copy, { recursive: true });
+      expect(memoryFileHold(path.join(copy, ".omega", path.basename(file)))).toBe(
+        "came-with-project",
+      );
+      expect(await contents(createChatMemoryStore(file))).toEqual([FACT]);
+      expect(said).toBe("");
+      // It is written down for this folder: git may write the file again, and the copy still waits.
+      rmSync(firstStartPath());
+      writeFileSync(`${file}.key`, readFileSync(`${file}.key`));
+      expect(memoryFileHold(file)).toBeUndefined();
+      expect(memoryFileHold(path.join(copy, ".omega", path.basename(file)))).toBe(
+        "came-with-project",
+      );
+      // Another key in its place is not that one.
+      await memoryFromElsewhere(path.join(top, "other.json"));
+      cpSync(path.join(top, "other.json.key"), `${file}.key`);
+      expect(memoryFileHold(file)).toBe("came-with-project");
+    },
+  );
+  it("is not when git tracks it and the first line of work there is from this release", async () => {
+    await memoryFromElsewhere();
+    await updated();
+    git("init", "-q");
+    git("add", "-f", ".omega");
+    const turn = { goal: "g", model: "m", workspace: folder, status: "completed" as const };
+    await createTrajectDbBridge({ workspaceRoot: folder, autoDetect: false }).recordTurn(turn);
     expect(memoryFileHold(file)).toBe("came-with-project");
     expect(ownKeys()).toEqual([]);
   });

@@ -11,7 +11,11 @@ import path from "node:path";
 import { isatty } from "node:tty";
 import { directoryTrustAllowsRelaxations } from "./chat/directory-trust.js";
 import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
-import { noteFirstStart, unchangedSinceEarlierRelease } from "./first-start.js";
+import {
+  noteFirstStart,
+  unchangedSinceEarlierRelease,
+  workedInItsProjectBefore,
+} from "./first-start.js";
 import { ownField } from "./own-fields.js";
 import {
   isOwnMemoryKey,
@@ -196,7 +200,8 @@ export function dreamScheduleHeld(filePath: string, env: NodeJS.ProcessEnv = pro
 /**
  * Why nothing may be read from or written to the encrypted memory at `filePath` now, or undefined when it may. In a folder that is not trusted it is
  * used only with the person's own key: one from OMEGA_MEMORY_FILE_KEY, one this user's Omega made, or one that has been here since an earlier release
- * (it is written down then, so this is asked once). What git tracks came with the project, whoever made it first.
+ * (it is written down then, so this is asked once). What git tracks came with the project, whoever made it first, unless this person worked in this
+ * very folder with that earlier release; then its key is written down for this folder only.
  */
 export function foreignMemoryHold(
   filePath: string,
@@ -215,13 +220,15 @@ export function foreignMemoryHold(
   const [first, ...rest] = key === undefined ? beside : [key, ...beside];
   if (first === undefined) return undefined;
   const git = trackedByGit([first, ...rest], env);
-  if (git === "tracked-by-git") return "came-with-project";
-  if (projectFolderOf(file, env) === undefined) return undefined; // a file someone keeps elsewhere in a repository, and git does not have it
+  const project = projectFolderOf(file, env);
+  if (project === undefined) return git === "tracked-by-git" ? "came-with-project" : undefined; // else a file someone keeps elsewhere in a repository
   if (key === undefined) return "came-with-project";
-  if (isOwnMemoryKey(key, env)) return undefined;
+  if (git !== "tracked-by-git" && isOwnMemoryKey(key, env)) return undefined;
+  if (isOwnMemoryKey(key, env, project)) return undefined;
   noteFirstStart(env); // a home this run made itself is not one from before this release
-  if (git !== undefined || !unchangedSinceEarlierRelease(key, env)) return "came-with-project";
-  noteOwnMemoryKey(key, env);
+  if (!unchangedSinceEarlierRelease(key, env)) return "came-with-project";
+  if (git !== undefined && !workedInItsProjectBefore(key, env)) return "came-with-project";
+  noteOwnMemoryKey(key, env, git === undefined ? undefined : project);
   return undefined;
 }
 
@@ -270,12 +277,12 @@ export function dreamScheduleNotice(
   const file = path.resolve(filePath);
   return `[omega] The dream schedule ${shownPath(`${file}.dream-schedule.json`)} came with this project. No memory dreaming runs in the background until you trust the folder with ${trustCommandFor(file, env)} and start the server again.`;
 }
-/** The one line about a memory that came with the project: what is done with it, and how to use it in full. */
+/** The one line about a memory that came with the project: what is done with it, and how to use it in full. `way` is one that needs no terminal. */
 export function foreignMemoryNotice(
   filePath: string,
   use: ForeignMemoryUse,
   env: NodeJS.ProcessEnv = process.env,
-  name = `\`--memory-store ${shownPath(path.resolve(filePath))}\``,
+  way = `name it with \`--memory-store ${shownPath(path.resolve(filePath))}\``,
 ): string {
   const file = path.resolve(filePath);
   const noted = ownMemoryKeysCanBeNoted(env); // the answer that trusts a folder is saved in the same home
@@ -285,10 +292,7 @@ export function foreignMemoryNotice(
   const trust = noted ? ` until you trust the folder with ${trustCommandFor(file, env)}` : "";
   if (use === "used-as-asked")
     return `${what} It is used because you asked for it. A chat or server that finds it by itself does not use it${trust}.`;
-  const named =
-    noted && isatty(0)
-      ? ""
-      : ` ${noted ? "Without a terminal" : "To use it"}, name it with ${name}.`;
+  const named = noted && isatty(0) ? "" : ` ${noted ? "Without a terminal" : "To use it"}, ${way}.`;
   return noted
     ? `${what} It is not used, and nothing is saved in it,${trust}.${named}`
     : `${what} It is not used, and nothing is saved in it.${named}`;
