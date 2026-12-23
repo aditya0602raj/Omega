@@ -1237,7 +1237,8 @@ export function checkManagedModelPolicy(
   const vendor = claudeCode ? "anthropic" : providerId;
   const sent: NamedModel[] = claudeCode ? [[modelId, providerId], [id, vendor]] : [[id, vendor]];
   const { allowlist, denylist = [] } = models;
-  const named: NamedModel[] = [[modelId, vendor], ...(typed === undefined ? [] : [[typed, providerId] as const])];
+  // A denylist rule can name the model a short name stands for under Claude Code too: `claude-code/claude-sonnet-5-5`.
+  const named: NamedModel[] = [[modelId, vendor], [id, providerId], ...(typed === undefined ? [] : [[typed, providerId] as const])];
   for (const name of [...sent, ...named]) {
     const rule = denylist.find((each) => covers([each], name, false));
     if (rule !== undefined) return { allowed: false, reason: `${deniedModelReason(name[0])}${wholeVendorNote(rule, ...name)}` };
