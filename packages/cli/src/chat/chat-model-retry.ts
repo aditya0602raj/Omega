@@ -179,8 +179,8 @@ export function chatModelRetryOptions(options: ModelRetryOptions): ModelRetryOpt
  *
  * A provider that brings its own retry (the gateway) keeps its count until the user gives one.
  *
- * With `script` an answer that broke off part-way is sent again too, inside the same count. The gateway is the
- * exception: it may already have charged for the part, so it is not asked again.
+ * With `script` an answer that broke off part-way is sent again too, inside the same count. The gateway and the built-in
+ * Bedrock are the exceptions: they may already have charged for the part, so they are not asked again.
  */
 export function withLineModelRetry(
   provider: ModelProvider,
@@ -193,7 +193,9 @@ export function withLineModelRetry(
   },
 ): ModelProvider {
   if (maxRetries === undefined && isRetryingModelProvider(provider)) return provider;
-  const resendsCut = script && provider.route?.providerId !== "gateway";
+  // `bedrock:` as in isBuiltInBedrockProvider (bedrock-backend.ts), which would load the whole route here.
+  const resendsCut =
+    script && provider.route?.providerId !== "gateway" && !provider.id.startsWith("bedrock:");
   const most = maxRetries ?? DEFAULT_CHAT_MAX_RETRIES;
   const retrying = createRetryingModelProvider(
     provider,

@@ -6,9 +6,8 @@ import {
   writeTtyControlSequence,
   type TtyControlStream,
 } from "./terminal-input.js";
+import { pasteMarkers, switchPasteMarkersOff, switchPasteMarkersOn } from "./paste-markers.js";
 
-const BRACKETED_PASTE_ENABLE = "\x1b[?2004h";
-const BRACKETED_PASTE_DISABLE = "\x1b[?2004l";
 const ALT_SCREEN_ENABLE = "\x1b[?1049h";
 const ALT_SCREEN_DISABLE = "\x1b[?1049l";
 // Ink hides the cursor for as long as the chat runs.
@@ -103,7 +102,9 @@ export function restoreTuiAfterStop(options: {
     // Node skips a mode it believes is set already, so switch it off first.
     options.setRawMode(false);
     options.setRawMode(true);
-    writeTtyControlSequence(options.stdout, BRACKETED_PASTE_ENABLE);
+    // The mode was off for a while, so the terminal is asked again.
+    pasteMarkers.forget();
+    switchPasteMarkersOn(options.stdout);
   };
   process.on("SIGCONT", onContinue);
   return () => {
@@ -134,7 +135,7 @@ export function suspendTuiToShell(options: SuspendTuiToShellOptions): boolean {
       writeTtyControlSequence(stdout, ALT_SCREEN_ENABLE);
     }
     writeTtyControlSequence(stdout, CURSOR_HIDE);
-    writeTtyControlSequence(stdout, BRACKETED_PASTE_ENABLE);
+    switchPasteMarkersOn(stdout);
     enableKeyboardEnhance(stdout);
     if (options.mouseEnabled === true) {
       writeTtyControlSequence(stdout, MOUSE_ENABLE);
@@ -148,7 +149,7 @@ export function suspendTuiToShell(options: SuspendTuiToShellOptions): boolean {
     options.holdFrames(true);
     options.setRawMode(false);
     disableKeyboardEnhance(stdout);
-    writeTtyControlSequence(stdout, BRACKETED_PASTE_DISABLE);
+    switchPasteMarkersOff(stdout);
     if (options.mouseEnabled === true) {
       writeTtyControlSequence(stdout, MOUSE_DISABLE);
     }

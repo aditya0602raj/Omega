@@ -308,6 +308,16 @@ function otherChatLaunchRefusal(args: readonly string[], env?: NodeJS.ProcessEnv
   return undefined;
 }
 
+/**
+ * The flags whose own reader takes a value that starts with `--` after the equals sign: a file name such as
+ * `--image=--odd.png` (chatAttachmentArguments), and what a remote workspace is given as free text, such as
+ * `--title=--incident-review` (launchFlagValue). For any other flag it is a missing value.
+ */
+const READS_INLINE_DASHES: ReadonlySet<string> = new Set([
+  "--image", "--attach", "--workspace-title", "--title", "--workspace-agent", "--agent-id",
+  "--workspace-conversation", "--conversation-id", "--workspace-api-key", "--api-key",
+]);
+
 /** Check every occurrence, not just the first. */
 function missingChatLaunchValues(args: readonly string[]): string[] {
   const missing: string[] = [];
@@ -318,8 +328,7 @@ function missingChatLaunchValues(args: readonly string[]): string[] {
     const flag = separator < 0 ? token : token.slice(0, separator);
     if (!chatLaunchFlagTakesValue(flag, CHAT_TUI_VALUE_FLAGS)) continue;
     const value = separator < 0 ? args[index + 1] : token.slice(separator + 1);
-    // `--image=--odd.png` and `--attach=` name a file (chatAttachmentArguments); no other flag reads such a value.
-    const missed = value?.startsWith("--") === true && (separator < 0 || (flag !== "--image" && flag !== "--attach"));
+    const missed = value?.startsWith("--") === true && (separator < 0 || !READS_INLINE_DASHES.has(flag));
     if (value === undefined || value.trim().length === 0 || missed) {
       if (!missing.includes(flag)) missing.push(flag);
     } else if (separator < 0) {

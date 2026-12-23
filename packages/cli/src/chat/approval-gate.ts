@@ -62,7 +62,7 @@ import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWS
 import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest, ChatEditDelta } from "./types.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
-import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, whereTheCheckStopped, yesToUnfinishedLine } from "./unfinished-line.js";
+import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, startsWithoutQuestion, whereTheCheckStopped, yesToUnfinishedLine } from "./unfinished-line.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
@@ -722,7 +722,7 @@ function makeChatApproveToolBase(
         reviewerId: CHAT_CONFIRM_REVIEWER,
         metadata: { posture: "plan" }
       };
-    }
+    } const unasked = mode === "full-access" ? await startsUnasked(request, io, isTty, sandbox) : undefined; if (unasked !== undefined) return unasked; // nobody can be asked
     if (mode === "full-access") {
       // `rm` under kernel confinement asks every time a person is there (refused where the gate cannot ask them); headless, full access approves it (confinement keeps it in the workspace). A line not checked to its end is asked about too, and refused where nobody can be asked.
       if (builtIn === "" && await isAskedEveryTime(sandbox, request)) return approveToolNotOmegas(request, io, isTty, sandbox); // lead ruling 152: not Omega's own, the same line asks
@@ -3488,3 +3488,15 @@ function editsOmegaFolder(sandbox: LocalSandbox, target: string, io: ChatCommand
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { approvalTextWithCount } from "./external-text.js";
+
+/** Full access where nobody can answer: a command line with a part that was not checked starts, with one line on stderr that says so ({@link startsWithoutQuestion}). */
+async function startsUnasked(request: ToolApprovalRequest, io: ChatCommandIo, isTty: boolean, sandbox: LocalSandbox): Promise<ToolApprovalDecision | undefined> {
+  const lane = currentLaneApprovalScope(); // a lane on the chat's own runtime asks through its own channel
+  for (const [asks, tty] of [[io, isTty], ...(lane === undefined ? [] : [[lane.io, lane.isTty]])] as [ChatCommandIo, boolean][]) {
+    if (asks.operatorOutOfReach === true || asks.confirm !== undefined || hasInteractiveApprovalInput(asks, tty)) return undefined;
+  }
+  const note = startsWithoutQuestion(await inspectBeforeApproval(sandbox, request), sandbox, sandboxSpawnForRequest(request, sandbox), io);
+  if (note === undefined) return undefined;
+  (io.stderr ?? process.stderr).write(`omega chat: warning: ${note}. It runs, because full access is on and nobody can be asked.\n`);
+  return { approved: true, reason: `full-access mode: action auto-approved; ${note}.`, reviewerId: CHAT_CONFIRM_REVIEWER };
+}

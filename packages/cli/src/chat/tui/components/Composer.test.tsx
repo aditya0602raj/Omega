@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
+import { pasteMarkers } from "../paste-markers.js";
 import { MENTION_LIST_TYPE_AHEAD_MS, Composer, applyComposerKey, composerLineRuns, composerVisualLines, pasteChunkText, type ComposerKey } from "./Composer.js";
 import type { SlashMenuEntry } from "./SlashMenu.js";
 import { defaultTuiTheme, plainTuiTheme, type TuiTheme } from "../theme.js";
@@ -1002,6 +1003,7 @@ describe("Composer — keys that arrive in one read, before the list for them is
     readonly commandEntries?: readonly SlashMenuEntry[];
     readonly skillMentionNames?: readonly string[];
     readonly onEscapeConsumed?: () => void;
+    readonly answeringQuestion?: boolean;
   }) {
     const [value, setValue] = useState("");
     const { drafts, ...rest } = props;
@@ -1014,6 +1016,9 @@ describe("Composer — keys that arrive in one read, before the list for them is
       />
     );
   }
+  afterEach(() => vi.restoreAllMocks());
+  /** The terminal says that it marks pastes, so every Enter is typed. */
+  const marksPastes = () => vi.spyOn(pasteMarkers, "known").mockReturnValue(true);
   const mount = (props: Partial<Parameters<typeof BurstHarness>[0]> = {}) => {
     const drafts: string[] = [];
     const onSubmit = vi.fn<(text: string) => void>();
@@ -1099,6 +1104,7 @@ describe("Composer — keys that arrive in one read, before the list for them is
     ["a paste and Enter", ["\x1b[200~src/ma\x1b[201~", "\r"], "see @src/ma"],
     ["text, an arrow up and Enter", [`src/ma\x1b[A\r`], "see @src/ma"],
   ])("the file list: %s for a folder that is not read yet wait for it; the next Enter picks", async (_name, writes, draft) => {
+    if (_name === "several Enters") marksPastes();
     const { listPathEntries, src } = heldFiles();
     const view = await openFileList(listPathEntries);
     for (const keys of writes) view.stdin.write(keys);
@@ -1156,6 +1162,7 @@ describe("Composer — keys that arrive in one read, before the list for them is
     ["a paste and Enter", ["\x1b[200~ask @bob\x1b[201~", "\r"], "ask @bob", []],
     ["the argument of a command", ["/alpha @src/main.ts\r"], "/alpha @src/main.ts", SRC],
   ] as const)("the file list: Enter sends %s by itself, once the folder is read, and once", async (_name, writes, sent, entries) => {
+    if (_name === "two Enters") marksPastes();
     const { listPathEntries, asked } = heldFolder();
     const view = mount({ listPathEntries, commandEntries: [entry("/alpha")] });
     for (const keys of writes) view.stdin.write(keys);
@@ -1226,6 +1233,7 @@ describe("Composer — keys that arrive in one read, before the list for them is
   }, 20_000);
 
   it("the file list: text behind the Enter is the next message, and the first one goes out as typed", async () => {
+    marksPastes(); // elsewhere such text may be the next line of a paste
     const { listPathEntries, asked } = heldFolder();
     const view = mount({ listPathEntries });
     view.stdin.write("ask @bob\r");
@@ -1234,7 +1242,7 @@ describe("Composer — keys that arrive in one read, before the list for them is
     expect(view.onSubmit.mock.calls).toEqual([["ask @bob"]]);
     expect(view.draft()).toBe("and then this");
     view.stdin.write("\r");
-    await vi.waitFor(() => expect(view.onSubmit.mock.calls).toEqual([["ask @bob"], ["and then this"]]));
+    await vi.waitFor(() => expect(view.onSubmit.mock.calls.map(([text]) => text as string)).toEqual(["ask @bob", "and then this"]));
   });
 
   it("the file list: Ctrl-R behind the Enter searches the history, and the message is sent first", async () => {
@@ -1287,6 +1295,24 @@ describe("Composer — keys that arrive in one read, before the list for them is
     expect(view.draft()).toBe(draft);
   });
 
+  it.each([
+    ["is typed", true],
+    ["comes with the text", false],
+  ])("the file list: an Enter that %s does not answer a question that opens before the folder is read", async (_name, marks) => {
+    if (marks) marksPastes();
+    const { listPathEntries, asked } = heldFolder();
+    const view = mount({ listPathEntries });
+    view.stdin.write("ask @bob\r");
+    const folder = await asked();
+    view.rerender(<BurstHarness drafts={view.drafts} onSubmit={view.onSubmit} listPathEntries={listPathEntries} answeringQuestion />);
+    folder.list([]);
+    await pause(200);
+    expect(view.onSubmit).not.toHaveBeenCalled();
+    expect(view.draft()).toBe("ask @bob");
+    view.stdin.write("\r");
+    await vi.waitFor(() => expect(view.onSubmit.mock.calls).toEqual([["ask @bob"]]));
+  });
+
   it("the file list: a skill whose name matches is not taken for the file that is still being read", async () => {
     const { listPathEntries, asked } = heldFolder();
     const view = mount({ listPathEntries, skillMentionNames: ["reader"] });
@@ -1335,6 +1361,33 @@ describe("Composer — keys that arrive in one read, before the list for them is
     view.stdin.write(keys);
     await vi.waitFor(() => expect(view.onSubmit).toHaveBeenCalledTimes(1));
     expect(view.onSubmit).toHaveBeenCalledWith(sent);
+  });
+
+  it.each([
+    ["Backspaces behind a long word", `abcdefghijklmnopqrstuvwxyz${"\x7f".repeat(20)}`, "abcdef"],
+    ["Backspace behind emoji, flags and wide letters", "a👍🏽👩‍👩‍👧\x7f🇮🇳🇮🇳\x7f你好吗\x7f\x7f们", "a👍🏽🇮🇳你们"],
+    ["Ctrl-W", "one two three\x17four", "one two four"],
+    ["Ctrl-W twice", "one two three\x17\x17four", "one four"],
+    ["Ctrl-U", "wrong line\x15right", "right"],
+    ["Ctrl-U and Ctrl-Y", "wrong\x15not \x19", "not wrong"],
+    ["Ctrl-A and Ctrl-E", "bcd\x01a\x05e", "abcde"],
+    ["Left and Ctrl-K", "abcdef\x1b[D\x1b[D\x1b[D\x0bZ", "abcZ"],
+    ["Left and Right", "abcd\x1b[D\x1b[DX\x1b[CY", "abXcYd"],
+    ["Home and End", "bcd\x1b[Ha\x1b[Fe", "abcde"],
+  ])("keys of one read act one after the other: %s", async (_name, keys, draft) => {
+    const view = mount();
+    view.stdin.write(keys);
+    await vi.waitFor(() => expect(view.draft()).toBe(draft));
+    view.stdin.write("\r");
+    await vi.waitFor(() => expect(view.onSubmit).toHaveBeenCalledWith(draft));
+  });
+
+  it("two Ctrl-W in one read cut two words", async () => {
+    const view = mount();
+    view.stdin.write("one two three");
+    await vi.waitFor(() => expect(view.draft()).toBe("one two three"));
+    view.stdin.write("\x17\x17");
+    await vi.waitFor(() => expect(view.draft()).toBe("one "));
   });
 
   it("a multi-line paste without paste markers keeps its text and is not sent", async () => {

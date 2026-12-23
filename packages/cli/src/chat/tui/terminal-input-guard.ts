@@ -288,6 +288,8 @@ export interface TerminalInputGuardOptions {
    * composer ever receiving the report as text.
    */
   readonly onMouse?: (event: string) => boolean;
+  /** What is known about this terminal's paste markers; defaults to the chat's own. */
+  readonly markers?: PasteMarkers;
   /** Injectable clock; defaults to `Date.now`, read at each event (so a mocked clock is honoured). */
   readonly now?: () => number;
 }
@@ -309,22 +311,51 @@ export interface TerminalInputGuard {
 export function createTerminalInputGuard(options: TerminalInputGuardOptions): TerminalInputGuard {
   const now = options.now ?? (() => Date.now());
   const replies = createTerminalReplyFilter({ now });
+  const markers = options.markers ?? pasteMarkers;
   let pasting = false;
   let lastEventAt = 0;
   let lastCtrlCAt = options.firstCtrlCAt;
   let win32Buffer = "";
   let win32Seen = false;
+  let markerStart = "";
+
+  /**
+   * A paste marker cut by the end of a read: Ink hands over `ESC[20`, then `0~text`. Without the marker the
+   * pasted lines would pass for typing. Returns the marker with the text after it, however many reads it took.
+   */
+  const splitMarker = (event: string): string | undefined => {
+    const marker = pasting ? PASTE_END_EVENT : PASTE_START_EVENT;
+    const whole = markerStart + event;
+    const complete = whole !== event && whole.startsWith(marker);
+    markerStart = [whole, event].find((start) => start.length < marker.length && marker.startsWith(start)) ?? "";
+    return complete ? whole : undefined;
+  };
 
   return {
     separate(event) {
-      const pasted = pasting && now() - lastEventAt <= PASTE_STALE_MS;
+      // The rest of a start marker that the end of a read cut in two comes together with the pasted text.
+      const pasted =
+        (pasting && now() - lastEventAt <= PASTE_STALE_MS) ||
+        (markerStart !== "" && (markerStart + event).startsWith(PASTE_START_EVENT));
       if (pasted || event.startsWith(ESC) || !event.includes(CTRL_C_LEGACY)) return [event];
       const takesText = options.takesText?.() === true;
       return (event.match(/\u0003|[^\u0003]+/g) ?? [])
         .map((part) => part === CTRL_C_LEGACY ? part : takesText ? part.replace(CONTROL_KEYS_AROUND_TEXT, "") : "")
         .filter((part) => part.length > 0);
     },
-    filter(raw) {
+    filter(read) {
+      const marked = splitMarker(read);
+      if (marked !== undefined) {
+        win32Buffer = "";
+        pasting = !pasting;
+        lastEventAt = now();
+        return marked;
+      }
+      // The terminal's answer about paste markers is never inside a paste.
+      const raw = pasting ? read : markers.read(read);
+      if (raw === undefined) {
+        return undefined;
+      }
       let rawEvent = raw;
       // Rule 5: what is pasted is the user's text, so Win32 records are never decoded inside a paste.
       if (!pasting) {
@@ -462,6 +493,7 @@ export function installTerminalInputGuard(
     if (filtered === undefined) {
       return false;
     }
+    notePerson();
     if (typeof filtered === "string") {
       return broadcast(filtered);
     }
@@ -739,3 +771,20 @@ function deliverBurst(keys: readonly string[], deliverKey: (key: string) => bool
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { regExpExec } from "../../own-fields.js";
+import { pasteMarkers, type PasteMarkers } from "./paste-markers.js";
+
+let lastInputAt = 0;
+let quietBefore = Number.POSITIVE_INFINITY;
+
+/** A key or a paste goes to the key handlers now; the terminal's own reports do not count. */
+function notePerson(): void {
+  const now = Date.now();
+  quietBefore = now - lastInputAt;
+  lastInputAt = now;
+}
+
+/** When the last key or paste came, whoever got it: the message box, a form or a card. */
+export const terminalInputAt = (): number => lastInputAt;
+
+/** How long nothing had come before the key that the handlers get now (ms). */
+export const terminalQuietBefore = (): number => quietBefore;
