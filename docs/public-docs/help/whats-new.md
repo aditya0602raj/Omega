@@ -270,7 +270,7 @@ Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
 - `packages/cli/src/society-run-command.ts:47-56`
-- `packages/cli/src/society-run-command.ts:240-377`
+- `packages/cli/src/society-run-command.ts:243-386`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-139`
-- `packages/cli/src/cli-main.ts:1514`
+- `packages/cli/src/cli-main.ts:1507`
 
 </details>
 
@@ -355,9 +355,9 @@ Source:
 
 - `packages/core/src/mcp.ts:73-77`
 - `packages/core/src/mcp.ts:775-788`
-- `packages/core/src/mcp.ts:1446-1458`
-- `packages/core/src/mcp.ts:2534`
-- `packages/core/src/mcp.ts:2583-2589`
+- `packages/core/src/mcp.ts:1448-1460`
+- `packages/core/src/mcp.ts:2536`
+- `packages/core/src/mcp.ts:2585-2591`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3666-3670`
-- `packages/core/src/mcp.ts:4430-4446`
+- `packages/core/src/mcp.ts:3668-3672`
+- `packages/core/src/mcp.ts:4432-4448`
 - `packages/core/src/mcp-config.ts:139-143`
 - `packages/core/src/mcp-config.ts:188-197`
 - `packages/core/src/mcp-registry.ts:254-267`
