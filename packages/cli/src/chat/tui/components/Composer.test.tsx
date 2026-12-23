@@ -965,6 +965,7 @@ describe("Composer — keys that arrive in one read, before the list for them is
     readonly commandEntries?: readonly SlashMenuEntry[];
     readonly skillMentionNames?: readonly string[];
     readonly onEscapeConsumed?: () => void;
+    readonly vimEnabled?: boolean;
   }) {
     const [value, setValue] = useState("");
     const { drafts, ...rest } = props;
