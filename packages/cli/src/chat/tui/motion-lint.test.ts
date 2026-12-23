@@ -76,6 +76,10 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Enter. The motion clock ticks slower at reduced and off, which would refuse an Enter the person meant.
   "reading-clock.ts",
   "turn-retry.ts",
+  // Non-animation: when a card or menu was first drawn. It must run with motion off, or the card never takes a key.
+  "use-shown-at.ts",
+  // Non-animation: a digit or Enter in the login menu acts when nothing follows it (TYPING_PAUSE_MS), also with motion off.
+  "components/AuthOverlay.tsx",
   "components/ActivityLane.tsx",
   "components/Composer.tsx",
   "components/StreamingAssistant.tsx",
