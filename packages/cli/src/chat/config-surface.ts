@@ -1378,7 +1378,8 @@ import { ownField } from "../own-fields.js";
 /** The protected paths, the credential stores and the denied programs where no kernel rule holds them all: what holds each. */
 function policyLayerLines(confinement: SandboxConfinementReport): string[] {
   const { secretReads, protectedWrites, homeStoreReads } = confinement.shell.policyLayers;
-  if (secretReads === "kernel") return []; // the `kernel:` rows say it, by path
+  // The `kernel:` rows say the rest, by path.
+  if (secretReads === "kernel") return ["    protected links  : not measured on macOS — whether a program can replace a protected path that is a link"];
   const stores = CHAT_HOME_SECRET_DIRS.map((entry) => `~/${entry}`).join(", ");
   return [
     ...(protectedWrites === "kernel-if-present"

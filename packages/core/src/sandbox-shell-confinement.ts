@@ -977,7 +977,8 @@ export interface SandboxPolicyLayers {
   /** Reads of the workspace's secret paths (`.ssh`). A program can read `.env` and `secrets` on every host, as builds need. */
   readonly secretReads: "kernel" | "text-guard-only";
   /**
-   * Writes to the protected paths, each meant from the workspace root (`.env` is not `pkg/.env`). `kernel-if-present`: refused
+   * Writes to the protected paths, each meant from the workspace root (`.env` is not `pkg/.env`). `kernel`: refused, whatever
+   * program asks; that a program cannot replace a path that is a link is not measured there (macOS). `kernel-if-present`: refused
    * for a path that is there when the command starts; a link there can be replaced and a missing path made, which is found after
    * the command. `found-after-command`: the write happens, and the command fails after it; one that a program left running
    * makes later is not found.
@@ -989,7 +990,7 @@ export interface SandboxPolicyLayers {
   readonly deniedPrograms: "kernel" | "text-guard-only";
 }
 
-/** Seatbelt's rules hold all four. A Linux mount namespace holds two, with or without Landlock, which holds none of them. */
+/** Seatbelt's rules name all four. A Linux mount namespace holds two, with or without Landlock, which holds none of them. */
 function sandboxPolicyLayers(rules: SandboxKernelRules | undefined, mounts: SandboxMountNamespaceReport | undefined): SandboxPolicyLayers {
   if (rules !== undefined) return { secretReads: "kernel", protectedWrites: "kernel", homeStoreReads: "kernel", deniedPrograms: "kernel" };
   const mounted = mounts?.enforced === true;
@@ -1002,7 +1003,7 @@ function sandboxPolicyLayers(rules: SandboxKernelRules | undefined, mounts: Sand
 }
 
 function policyLayerWarnings(layers: SandboxPolicyLayers): string[] {
-  if (layers.secretReads === "kernel") return [];
+  if (layers.secretReads === "kernel") return [SANDBOX_SHELL_LINKS_UNMEASURED_WARNING];
   return [layers.protectedWrites === "kernel-if-present" ? SANDBOX_SHELL_MOUNTS_AND_TEXT_GUARD_WARNING : SANDBOX_SHELL_TEXT_GUARD_ONLY_WARNING];
 }
 
@@ -1018,3 +1019,7 @@ export const SANDBOX_SHELL_MOUNTS_AND_TEXT_GUARD_WARNING =
   "be made, which is found after the command. The policy's paths are meant from the workspace root: `.env` is not `pkg/.env`. Reads of the protected paths, and denied programs, " +
   "are checked by the text guard only: it reads the command line, so a program that starts another program (git, make, npm scripts, " +
   "python -c, node -e) can read what the line never names and start what it never shows.";
+
+/** Stated where the kernel's rules name the protected paths (macOS), until a run there has tried it. */
+const SANDBOX_SHELL_LINKS_UNMEASURED_WARNING =
+  "Whether a program can replace a protected path that is a link is not measured on macOS.";

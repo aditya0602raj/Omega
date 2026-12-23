@@ -2,7 +2,7 @@
  * `policyLayers` against the host: a program that a command starts tries each thing for real, and what it could do must be what
  * the report says. The command line names none of it, so the text guard has nothing to refuse.
  */
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -16,6 +16,9 @@ try {
   if (what === "read") console.log("got " + fs.readFileSync(at, "utf8"));
   if (what === "write") { fs.writeFileSync(at, "changed"); console.log("wrote"); }
   if (what === "replace") { fs.rmSync(at); fs.writeFileSync(at, "replaced"); console.log("wrote"); }
+  if (what === "remove") { fs.rmSync(at); console.log("done"); }
+  if (what === "rename") { fs.renameSync(at, "moved"); console.log("done"); }
+  if (what === "rename over") { fs.writeFileSync("other", "new"); fs.renameSync("other", at); console.log("done"); }
   if (what === "start") console.log(spawnSync(at, ["--version"]).error ? "refused" : "started");
 } catch { console.log("refused"); }
 `;
@@ -88,9 +91,9 @@ describe("policyLayers says what a started program can do on this host", () => {
         expect(await readFile(path.join(root, ".env"), "utf8")).toBe("replaced");
         await rm(path.join(root, ".env"));
         await symlink("settings", path.join(root, ".env"));
-        // The policy's paths are meant from the workspace root.
-        expect(await attempt("write", "pkg/.git/config")).toBe("wrote");
       }
+      // The policy's paths are meant from the workspace root.
+      expect(await attempt("write", "pkg/.git/config")).toBe("wrote");
       // The kernel's rule goes by the name of the program, wherever it is.
       expect(await attempt("start", path.join(root, "sudo"))).toBe(
         policyLayers.deniedPrograms === "kernel" ? "refused" : "started",
@@ -98,4 +101,47 @@ describe("policyLayers says what a started program can do on this host", () => {
     },
     60_000,
   );
+
+  it("a protected path that is a link", async () => {
+    const got: Record<string, string> = {};
+    let kernel = false;
+    for (const target of ["inside", "outside"]) {
+      for (const way of ["remove", "replace", "rename", "rename over"]) {
+        home = await realpath(await mkdtemp(path.join(homedir(), ".omega-layers-")));
+        vi.stubEnv("HOME", home);
+        const root = path.join(home, "ws");
+        await mkdir(root);
+        const file = path.join(target === "inside" ? root : home, "settings");
+        await writeFile(file, "target");
+        await symlink(file, path.join(root, ".env"));
+        await writeFile(path.join(root, "try.cjs"), TRY);
+        await writeFile(path.join(root, "job.json"), JSON.stringify([way, ".env"]));
+        const sandbox = new LocalSandbox({
+          mode: "local",
+          root,
+          confineShell: "auto",
+          antiLeak: { forbiddenPaths: [".git", ".ssh", ".env"] },
+        });
+        const { protectedWrites } = sandbox.describeConfinement().shell.policyLayers;
+        kernel = protectedWrites === "kernel";
+        const said = await sandbox.run({ command: process.execPath, args: ["try.cjs"] }).then(
+          (result) => result.stdout.trim(),
+          (error: unknown) =>
+            String(error).includes("detected command mutation of protected path: .env")
+              ? "found after the command"
+              : String(error),
+        );
+        const link = await lstat(path.join(root, ".env")).then(
+          (at) => at.isSymbolicLink(),
+          () => false,
+        );
+        expect(await readFile(file, "utf8")).toBe("target");
+        got[`${way}, target ${target}`] = `${said}, ${link ? "still the link" : "not the link"}`;
+        await rm(home, { recursive: true, force: true });
+      }
+    }
+    // One comparison of the whole table, so that a red run says what each way did.
+    const all = kernel ? "refused, still the link" : "found after the command, not the link";
+    expect(got).toEqual(Object.fromEntries(Object.keys(got).map((key) => [key, all])));
+  }, 120_000);
 });
