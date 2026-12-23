@@ -29,7 +29,7 @@ import type { ChatTuiController, TuiEventHandlers } from "./tui/types.js";
 const PART = "Part of an answer";
 const WHOLE = "All of it.";
 const MORE = " and more of it";
-type Point = "headers" | "start" | "text" | "more text";
+type Point = "headers" | "start" | "thinking" | "text" | "more text";
 /**
  * One reply: a status; a connection reset before any; the whole answer; or a stream that ends cleanly (`end`), by a dropped connection (`drop`) or by
  * going silent (`stall`) after the named point.
@@ -50,7 +50,10 @@ type Refusal = {
   readonly code?: string;
   readonly wait?: string;
 };
-type Frames = Record<"start" | "stop", readonly Uint8Array[]> & { text(text: string): Uint8Array };
+type Frames = Record<"start" | "stop", readonly Uint8Array[]> & {
+  readonly thinking?: readonly Uint8Array[];
+  text(text: string): Uint8Array;
+};
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 const aws = (type: string, payload: object): Uint8Array =>
@@ -98,6 +101,7 @@ const VENDORS: Record<"bedrock" | "openrouter" | "anthropic", Vendor> = {
     contentType: "text/event-stream",
     frames: {
       start: [chunk({ role: "assistant", content: "" })],
+      thinking: [chunk({ role: "assistant", content: "", reasoning: "Let me see." })],
       text: (content) => chunk({ content }),
       stop: [chunk({}, "stop"), utf8("data: [DONE]\n\n")],
     },
@@ -121,6 +125,29 @@ const VENDORS: Record<"bedrock" | "openrouter" | "anthropic", Vendor> = {
           },
         }),
         sse({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }),
+      ],
+      thinking: [
+        sse({
+          type: "message_start",
+          message: {
+            id: "m",
+            type: "message",
+            role: "assistant",
+            model: "claude",
+            content: [],
+            usage: { input_tokens: 5, output_tokens: 1 },
+          },
+        }),
+        sse({
+          type: "content_block_start",
+          index: 0,
+          content_block: { type: "thinking", thinking: "", signature: "" },
+        }),
+        sse({
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "thinking_delta", thinking: "Let me see." },
+        }),
       ],
       text: (text) =>
         sse({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text } }),
@@ -153,7 +180,7 @@ function respond(vendor: Vendor, reply: Reply, signal: AbortSignal | null | unde
     const cause = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
     throw new TypeError("fetch failed", { cause });
   }
-  const { start, text, stop } = vendor.frames;
+  const { start, thinking, text, stop } = vendor.frames;
   const pending =
     reply === "whole"
       ? [...start, text(WHOLE), ...stop]
@@ -161,7 +188,9 @@ function respond(vendor: Vendor, reply: Reply, signal: AbortSignal | null | unde
         ? []
         : reply.endsWith("start")
           ? [...start]
-          : [...start, text(PART), ...(reply.endsWith("more text") ? [text(MORE)] : [])];
+          : reply.endsWith("thinking")
+            ? [...thinking!]
+            : [...start, text(PART), ...(reply.endsWith("more text") ? [text(MORE)] : [])];
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
       const next = pending.shift();
@@ -372,6 +401,70 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
           }
         });
       }
+
+  for (const vendor of VENDOR_NAMES.filter((name) => name !== "bedrock"))
+    for (const [surface, ask] of Object.entries(LINE_SURFACES)) {
+      const cut = "drop after thinking";
+      it(`${vendor}, ${surface}: ${cut}, before any text, is sent again up to --max-retries times`, async () => {
+        for (const retries of [0, 1, 2, 3]) {
+          const chat = world(vendor, [cut]);
+          const { code } = await ask(chat, ["--max-retries", String(retries)]);
+          expect(chat.sent(), `--max-retries ${retries}`).toBe(retries + 1);
+          expect(code).toBe(1);
+        }
+        for (const replies of [
+          [cut, "whole"],
+          [cut, cut, "whole"],
+          [cut, cut, cut, "whole"],
+          [cut, 503, cut, "whole"],
+          [503, cut, 429, "whole"],
+          [cut, "drop after text", cut, "whole"],
+        ] as const) {
+          const chat = world(vendor, replies);
+          const { code, out } = await ask(chat, []);
+          expect(chat.sent(), replies.join(", then ")).toBe(replies.length);
+          expect(code).toBe(0);
+          expect(out).toContain(WHOLE);
+        }
+      });
+    }
+
+  for (const vendor of VENDOR_NAMES.filter((name) => name !== "bedrock"))
+    it(`${vendor}, a line chat at a terminal: an answer cut before any text is sent again up to --max-retries times`, async () => {
+      const cut = "drop after thinking";
+      const typed = ["one\n"];
+      for (const retries of [0, 1, 2, 3]) {
+        const chat = world(vendor, [cut]);
+        await chat.line(["--max-retries", String(retries)], typed, true, true);
+        expect(chat.sent(), `--max-retries ${retries}`).toBe(retries + 1);
+      }
+      for (const replies of [
+        [cut, cut, cut, "whole"],
+        [cut, 503, cut, "whole"],
+      ] as const) {
+        const chat = world(vendor, replies);
+        const { out } = await chat.line([], typed, true, true);
+        expect(chat.sent(), replies.join(", then ")).toBe(4);
+        expect(out).toContain(WHOLE);
+      }
+      // Text that was printed cannot be taken back.
+      const chat = world(vendor, [cut, "drop after text", "whole"]);
+      await chat.line([], typed, true, true);
+      expect(chat.sent()).toBe(2);
+    });
+
+  it("a request that went silent does not use up one of the default tries, only one of a number", async () => {
+    const replies = ["stall after headers", 503, 503, 503, "whole"] as const;
+    for (const isTty of [false, true]) {
+      const chat = world("openrouter", replies);
+      const { out } = await chat.line([], ["one\n"], isTty, isTty);
+      expect(chat.sent()).toBe(5);
+      expect(out).toContain(WHOLE);
+      const counted = world("openrouter", replies);
+      await counted.line(["--max-retries", "3"], ["one\n"], isTty, isTty);
+      expect(counted.sent()).toBe(4);
+    }
+  });
 
   it("piped input: each question is asked again on its own", async () => {
     const cut = "drop after text";
