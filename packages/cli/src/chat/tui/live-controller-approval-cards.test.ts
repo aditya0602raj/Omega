@@ -18,6 +18,9 @@ import {
 import { createLiveTuiController } from "./live-controller.js";
 import { approvalEnterDefault } from "./components/approval-default-tier.js";
 import type { ChatTuiController, TuiApprovalDenyCause, TuiApprovalRequest, TuiEventHandlers, TuiStatus, TuiTool } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 /**
  * F4 through the REAL live controller: the card the operator sees for an `edit_file` call is built by

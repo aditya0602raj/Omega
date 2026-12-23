@@ -25,6 +25,9 @@ import {
 import { chatCommand } from "../chat-command.js";
 import { DEFAULT_COST_MODEL_ID } from "./model-cost.js";
 import { chatModelPrice, chatTurnPrice, estimateChatCacheSavingsUsd, estimateChatTurnCostUsd } from "./turn-cost.js";
+import { useOwnOmegaHome } from "./own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 const USAGE = { inputTokens: 1000, outputTokens: 500, totalTokens: 1500 } as const;
 

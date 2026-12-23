@@ -12,6 +12,9 @@ import path from "node:path";
 import { InMemoryMemoryStore, SOCIETY_GOAL_PLANNER_AGENT_ID, type ModelProvider, type ModelRequest, type ModelResponse, type ModelStreamEvent } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { useOwnOmegaHome } from "../own-omega-home.test-helper.js";
+
+useOwnOmegaHome();
 
 // The original spend scenarios include a peer reply. B4 removed automatic post-task review;
 // explicitly request the reply through the real executor context, preserving approvals, budgets,
