@@ -31,3 +31,22 @@ export function mayRefuseOutputCap(provider: ModelProvider): boolean {
   }
   return refuses;
 }
+
+/**
+ * Whether no route behind this provider takes an output cap: the provider itself, or every member of a chain. A cap a
+ * person chose is left out only then, so a chain with one route that takes it still sends it there.
+ */
+export function alwaysRefusesOutputCap(provider: ModelProvider): boolean {
+  const members: ModelProvider[] = [];
+  try {
+    provider[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]?.((member) => {
+      if (member !== provider) members.push(member);
+      return member;
+    });
+  } catch {
+    // The members read so far count; with none, the provider's own claim does.
+  }
+  return members.length === 0
+    ? provider.honorsMaxOutputTokens === false
+    : members.every(alwaysRefusesOutputCap);
+}
