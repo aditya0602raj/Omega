@@ -1548,6 +1548,8 @@ function formatRememberReceipt(input: {
     }, input.ok);
   }
   if (!input.ok) {
+    // A reason in whole sentences says what to do; trying again would not help there.
+    if (input.reason?.endsWith(".")) return `\n  Not stored: ${input.reason}\n`;
     return [
       "",
       `  Not stored: ${input.reason ?? "could not persist that fact"}.`,

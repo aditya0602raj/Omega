@@ -749,7 +749,7 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
     return withDetails([
       refusal === "privacy" ? CLASSIFIED_TURN_FAILURE_HEADLINES.modelPrivacy : CLASSIFIED_TURN_FAILURE_HEADLINES.modelRequest,
       MODEL_REQUEST_REFUSAL_FIX[refusal]
-    ], reply, status);
+    ], undefined, status);
   }
   return withDetails([
     "Message failed.",

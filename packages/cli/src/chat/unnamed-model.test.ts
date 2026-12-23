@@ -392,7 +392,7 @@ describe("a saved key answers on every line-mode surface without a flag", () => 
     expect(run.out + run.err).toMatch(/omega login openai/u);
     const piped = await chat(at, [], { piped: "hello\n" });
     expect(piped.out).not.toContain("Echo:");
-    expect(piped.out).toContain("The provider refused your sign-in or key.");
+    expect(piped.err).toContain("The provider refused your sign-in or key.");
   }, 60_000);
 
   it("the start result carries the line, so the choice is said once and only when nothing named a model", async () => {

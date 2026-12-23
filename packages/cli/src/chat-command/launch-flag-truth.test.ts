@@ -102,11 +102,11 @@ function freshEnv(extra: Readonly<Record<string, string>> = {}): NodeJS.ProcessE
 
 async function launch(
   args: readonly string[],
-  options: { readonly env?: Readonly<Record<string, string>>; readonly provider?: ModelProvider; readonly trusted?: boolean } = {}
+  options: { readonly env?: Readonly<Record<string, string>>; readonly provider?: ModelProvider; readonly trusted?: boolean; readonly sessionStore?: InMemoryDurableRunStore; readonly workspace?: string } = {}
 ): Promise<{ readonly code: number; readonly text: string }> {
   const chunks: string[] = [];
   const env = freshEnv(options.env);
-  const workspace = mkdtempSync(path.join(scratch, "ws-"));
+  const workspace = options.workspace ?? mkdtempSync(path.join(scratch, "ws-"));
   // `trusted`: the operator trusted the workspace. A directory with no decision is reduced, which withholds the
   // `/browser auto` waiver and stops a run nobody can answer at its first network tool.
   if (options.trusted === true) recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "fixture-trusted", env });
@@ -117,7 +117,7 @@ async function launch(
     env,
     workspace,
     memory: new InMemoryMemoryStore(),
-    sessionStore: new InMemoryDurableRunStore(),
+    sessionStore: options.sessionStore ?? new InMemoryDurableRunStore(),
     ...(options.provider !== undefined ? { provider: options.provider } : {})
   });
   return { code, text: chunks.join("") };
@@ -166,6 +166,63 @@ describe("flags only omega code-worker reads are refused by omega chat, naming t
     expect(code).toBe(1);
     expect(chunks.join("")).toContain("run omega code-worker chat --task \"<task>\" --context-window-max <value>.");
   });
+
+  it("--backend=<name> is read, and --session=<id> and --continue=<title> only when they name a saved session", async () => {
+    const sessionStore = new InMemoryDurableRunStore();
+    const sessions = async (): Promise<unknown[]> => [...new Set((await sessionStore.list()).map((record) => record.metadata?.chatSessionId))];
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const said = (): string => err.mock.calls.map(([chunk]) => String(chunk)).join("");
+    const workspace = mkdtempSync(path.join(scratch, "ws-"));
+    const run = async (...args: string[]): Promise<void> => {
+      err.mockClear();
+      const result = await launch(["--backend=echo", ...args, "--json", "hello"], { sessionStore, workspace });
+      expect(result.code, `${args.join(" ")}: ${result.text}`).toBe(0);
+    };
+    try {
+      await run("--session", "s-one");
+      await run("--session=s-one");
+      expect(await sessions()).toEqual(["s-one"]);
+      expect(said()).not.toContain("was left out");
+      for (const flag of ["--session=s-two", "--continue=no such title"]) {
+        const before = (await sessions()).length;
+        await run(flag);
+        expect(await sessions()).toHaveLength(before + 1);
+        expect(await sessions()).not.toContain("s-two");
+        expect(said()).toContain(`omega chat: ${flag.split("=")[0]}=<`);
+      }
+    } finally {
+      err.mockRestore();
+    }
+  }, 60_000);
+
+  it("a protecting flag with a value that starts with - is refused, not skipped", async () => {
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      for (const flag of ["--sandbox-network=-1", "--permission-profile=-1", "--sandbox-egress-allowlist=-1"]) {
+        const result = await launch(["--backend=echo", flag, "hello"]);
+        expect(result.code, `${flag}: ${result.text}`).not.toBe(0);
+        expect(result.text).not.toContain("Echo: hello");
+      }
+    } finally {
+      err.mockRestore();
+    }
+  }, 30_000);
+
+  it("a --flag=value the chat cannot use is left out with one stderr line, and the run ends as without it", async () => {
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      for (const flag of ["--max-turns=abc", "--effort=low", "--max-output-tokens=999999999", "--context-repair-policy-record-store=/no/such/store.json", "--workspace=/no/such/folder", "--preaction-deny=true"]) {
+        err.mockClear();
+        const result = await launch(["--backend=echo", flag, "hello"]);
+        expect(result.code, `${flag}: ${result.text}`).toBe(0);
+        expect(result.text).toContain("Echo: hello");
+        const lines = err.mock.calls.map(([chunk]) => String(chunk)).filter((line) => /was left out|is not on/u.test(line));
+        expect(lines, flag).toEqual([expect.stringContaining(`omega chat: ${flag.split("=")[0]}=<value> `)]);
+      }
+    } finally {
+      err.mockRestore();
+    }
+  }, 60_000);
 
   it("control: chat's own --max-retries and --lean still start a session", async () => {
     const result = await launch(["--backend", "echo", "--max-retries", "0", "--lean", "hello"]);

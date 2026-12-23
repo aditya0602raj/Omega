@@ -76,7 +76,8 @@ describe("omega chat --continue with a title and a prompt", () => {
     };
     const code = await chatCommand(["--model", "fixture-capture", ...args], {
       stdout,
-      isTty: false,
+      stderr: stdout,
+      isTty: stdinIsTty,
       provider,
       workspace,
       memory: new InMemoryMemoryStore(),
@@ -297,9 +298,10 @@ describe("omega chat --continue with a title and a prompt", () => {
     // and answers in a new session here.
     { args: ["--continue=parser fix", "do it"], exit: 0, session: "s-parser", sent: "do it" },
     {
+      // up to 1.9 this form was ignored, so a script that has it still runs
       args: ["--continue=zzz", "do it"],
-      exit: 1,
-      says: 'no saved session titled "zzz" in this project.',
+      exit: 0,
+      sent: "do it",
     },
   ])(
     "$args $name",

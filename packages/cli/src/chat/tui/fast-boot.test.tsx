@@ -115,6 +115,8 @@ describe("fast-boot strict flag allowlist and chatCommand parity", () => {
     let booted = false;
     const renderBoot = async (): Promise<number> => { booted = true; return 0; };
     expect(await tryRunFastChatTui(["--", "--workspace=x"], { env: {}, stdinIsTty: true, renderBoot })).toBe(false);
+    // chatCommand also names the flags a launch leaves out.
+    expect(await tryRunFastChatTui(["--demo", "--workspace=x"], { env: {}, stdinIsTty: true, renderBoot })).toBe(false);
     expect(booted).toBe(false);
   });
 
@@ -238,7 +240,7 @@ describe("fast-boot strict flag allowlist and chatCommand parity", () => {
       ["--demo", "--fullscreen", "--plain", "--no-onboarding", "--workspace", workspace],
       ["--backend", "openai", "--model", "gpt-5", "--workspace", workspace],
       ["--model", "openai:gpt-5", "--workspace", workspace],
-      ["--backend=openai", "--model=gpt-5", `--workspace=${workspace}`],
+      ["--backend=openai", "--model=gpt-5", "--workspace", workspace],
     ]) {
       const handled = await tryRunFastChatTui(args, {
         env,

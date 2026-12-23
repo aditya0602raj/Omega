@@ -116,7 +116,7 @@ import {
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatArgsWithResume, chatLaunchError, maybeRunChatTui, shouldRouteToChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText } from "./chat-command/launch-args.js";
+import { JOINED_SESSION_LEFT_OUT, JOINED_TITLE_LEFT_OUT, chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, flagsLeftOutLines, joinedSession, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText } from "./chat-command/launch-args.js";
 import { buildChatAttachmentInput, type ChatAttachmentRef } from "./chat/attachment-input.js";
 import { CHAT_TIMEOUT_EXIT_CODE, formatChatTimeout, parseChatTimeout } from "./chat/chat-timeout.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
@@ -514,7 +514,7 @@ export async function chatCommand(
     const { chatSendCommand } = await import("./chat/operator-send.js");
     return chatSendCommand(args.slice(1), io);
   }
-  const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
+  const typedArgs = args; const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
   const setup: ChatSetupRelease = {};
@@ -525,7 +525,7 @@ export async function chatCommand(
     // same folder never stops a launch: a person's chat says so once it is registered (anotherChatNotice in
     // chat/live-sessions.ts), and a script's prints nothing more.
     const launch = await applyChatWorktreeLaunch(chatArgsWithResume(args), io);
-    if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
+    if (launch.exitCode !== undefined) return launch.exitCode; noteFlagsLeftOut(typedArgs, launch); // --worktree <name>
     sessionIo = launch.io;
     if (!chatHelpRequested(launch.args)) {
       const profileResolution = resolveChatProfileEnvironment(
@@ -659,7 +659,7 @@ async function runChatCommand(
   // record is printed, and chat exits without reading stdin. It used to be dropped, so the command printed
   // nothing and exited 0. `--model <backend>:<model>` names the backend, as `omega agents run --model`
   // does, instead of falling back to the offline echo model (chat-command/launch-args.ts).
-  const continued = await resolveContinueWord(expandBackendModelArgument(args), io, promptText); if (continued.exitCode !== undefined) return continued.exitCode; args = continued.args; // `--continue "<a session's title>"`
+  const joined = joinedSession(args); const continued = await resolveContinueWord(expandBackendModelArgument(joined.args), io, promptText); if (continued.exitCode !== undefined) return continued.exitCode; args = continued.args; // `--continue "<a session's title>"`
   const promptArgument = chatPromptArgument([...args, ...promptText]); const contractCheckLaunch = contractCheckLaunchNotice({ setting: launchedContractVerifier, oneShot: promptArgument !== undefined }); if (contractCheckLaunch !== undefined) process.stderr.write(`${process.stderr.isTTY ? "\r\x1b[K" : ""}${contractCheckLaunch}`); // on a terminal the start line gives way
   // One turn with no session after it: a start that fails says so and exits (chat-command/startup.ts).
   const oneShot = promptArgument !== undefined; const verifyGateLaunchError = chatVerifyGateLaunchError(args); if (verifyGateLaunchError !== undefined) { process.stderr.write(verifyGateLaunchError); return 2; } // a usage error, as chatLaunchError's exit 2
@@ -689,7 +689,7 @@ async function runChatCommand(
   // durable record. An explicit `--session` wins; a title matching nothing or several sessions
   // lists candidates and exits without starting a session.
   {
-    const resolved = await resolveContinueSessionArgs(args, io);
+    const resolved = await resolveContinueSessionArgs(args, io, joined);
     if (resolved.exitCode !== undefined) {
       return resolved.exitCode;
     }
@@ -2927,6 +2927,9 @@ async function runChatCommand(
       : undefined;
     const phase1StartedAtMs = Date.now();
     let structuredOutputRepairs = 0;
+    // The answer waits for the --output-schema check; a stop or the end of the process prints the first one at once.
+    const held = outputSchemaFlag.schema === undefined ? undefined : holdAnswer(io); const settleHeld = (): void => held?.settle();
+    if (held !== undefined) { controller.signal.addEventListener("abort", settleHeld, { once: true }); process.once("exit", settleHeld); }
     try {
       // Phase 3B recovery plus stream/tool rendering lives in chat-command/run-turn.ts so the
       // command loop only owns session policy, checkpoints, and post-run receipts.
@@ -2983,8 +2986,10 @@ async function runChatCommand(
       const contractCheckWatch = createContractCheckWatch({ gateOff: oneShot && verifyGateSetting === "off" && resolveChatContractVerifierSetting(args, effectiveEnv) === "on" }); turnRuntime = await runChatCommandTurnRuntime({
         run: async (hooks) => {
           let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
+          const keepFirst = (first: RunOutput, later: readonly RunOutput[]): RunOutput => { hooks.keepFirst(); held?.settle(); return withEarlierAttemptUsage(first, later); };
+          const namedRetries = resolveExplicitMaxRetries(cfgArgs); let retriesLeft: number | undefined; // a number the person gave counts the second try too
           for (;;) {
-            const output = await turnCalls.run(() => turnActivityTrace.run((event) => {
+            const rejected = earlierAttempts[0]; let output: RunOutput; try { output = await withResendLimit(retriesLeft, () => turnCalls.run(() => turnActivityTrace.run((event) => {
               atifRecorder?.observeTrace(event); contractCheckWatch.observe(event);
               hooks.onTraceEvent(event);
             }, () => app.runtime.run(turnAgentSpec, currentRunInput, {
@@ -3020,11 +3025,20 @@ async function runChatCommand(
               runId: `${result.name}:${result.id}`,
             });
           },
-            })));
+            })))); } catch (error) {
+              if (rejected === undefined) throw error;
+              const first = keepFirst(rejected, []); // the second request failed or was stopped: the first answer is the turn's
+              if (controller.signal.aborted) throw error;
+              const cause = turnFailureHeadline(decorateTurnError(error instanceof Error ? error.message : String(error)));
+              process.stderr.write(`omega chat: the second request, for an answer that fits --output-schema, failed${cause.length > 0 ? `: ${cause}` : "."}\n`);
+              return first;
+            }
             if (outputSchemaFlag.schema === undefined) return output;
             const check = validateJsonAgainstOutputSchema(contentToText(output.content), outputSchemaFlag.schema);
-            if (check.ok || structuredOutputRepairs >= 1) return withEarlierAttemptUsage(output, earlierAttempts);
-            earlierAttempts.push(output); structuredOutputRepairs += 1;
+            if (check.ok) { held?.accept(); return withEarlierAttemptUsage(output, earlierAttempts); }
+            if (rejected !== undefined) return keepFirst(rejected, [output]);
+            if (namedRetries !== undefined) { retriesLeft = namedRetries - hooks.resent() - 1; if (retriesLeft < 0) return output; }
+            earlierAttempts.push(output); structuredOutputRepairs += 1; held?.askAgain(); hooks.askAgain();
             const priorOmega = currentRunInput.metadata?.omega;
             const omega = priorOmega !== null && typeof priorOmega === "object" && !Array.isArray(priorOmega)
               ? priorOmega as JsonObject
@@ -3045,7 +3059,7 @@ async function runChatCommand(
         },
         controller,
         activity,
-        io,
+        io: held?.io ?? io, ...(held !== undefined ? { held } : {}),
         json,
         recordToolArguments,
         ...(eventStream !== undefined ? { eventStream } : {}),
@@ -3057,6 +3071,7 @@ async function runChatCommand(
         sleep,
       }); const contractCheckNotice = contractCheckWatch.notice(); if (contractCheckNotice !== undefined) process.stderr.write(contractCheckNotice);
     } finally {
+      if (held !== undefined) { settleHeld(); controller.signal.removeEventListener("abort", settleHeld); process.removeListener("exit", settleHeld); }
       if (refreshActiveTurnActivity === refreshThisTurnActivity) {
         refreshActiveTurnActivity = undefined;
       }
@@ -3549,7 +3564,8 @@ async function runChatCommand(
             structuredOutput: structuredOutputReceipt
           })}\n`);
         } else {
-          writeOut(io, `\n  ${schemaMsg}\n`);
+          writeOut(io, `\n  ${schemaMsg}\n`); // where 1.9.0 prints it; a script also gets it on stderr
+          if (oneShot || !isInteractiveChatIo(io)) (io.stderr ?? process.stderr).write(`omega chat: ${schemaMsg}\n`);
         }
         legacyTurnAwaitingRecord = undefined;
       }
@@ -3880,9 +3896,9 @@ async function runChatCommand(
  */
 async function resolveContinueSessionArgs(
   args: readonly string[],
-  io: ChatCommandIo
+  io: ChatCommandIo, joined: ReturnType<typeof joinedSession> // ignored up to 1.9: where it names no saved session, the chat starts as without it
 ): Promise<{ readonly args: readonly string[]; readonly exitCode?: number }> {
-  const flag = parseChatContinueFlag(args);
+  const flag = parseChatContinueFlag(args); if (joined.id !== undefined) { if (!flag.requested && await isSavedSession(joined.id, args, io)) return { args: [...args, "--session", joined.id] }; (io.stderr ?? process.stderr).write(JOINED_SESSION_LEFT_OUT); }
   if (!flag.requested || valueAfter(args, "--session") !== undefined) {
     return { args };
   }
@@ -3911,7 +3927,7 @@ async function resolveContinueSessionArgs(
     }
     return { args };
   }
-  writeOut(io, formatContinueResolutionFailure(resolution, json));
+  if (joined.titled) { (io.stderr ?? process.stderr).write(`${JOINED_TITLE_LEFT_OUT}${formatContinueResolutionFailure(resolution, false)}`); return { args: args.filter((arg) => !arg.startsWith("--continue=")) }; } writeOut(io, formatContinueResolutionFailure(resolution, json));
   return { args, exitCode: 1 };
 }
 
@@ -3944,12 +3960,17 @@ async function resolveContinueWord(
   try {
     summaries = await continueSessionSummaries(args, io, () => { unreadable += 1; });
   } catch { /* reported below: whether the word is a title is not known */ }
-  const atTerminal = io.stdinIsTty ?? (io.stdin !== undefined ? io.isTty === true : process.stdin.isTTY === true);
+  const atTerminal = isTypedAtTerminal(io);
   const choice = resolveContinueWordAsTitle(summaries, word, { words, unreadable, atTerminal });
   if (choice.kind === "prompt") return { args };
   const json = hasFlag(args, "--json");
   if (choice.kind === "refused") {
-    writeOut(io, formatContinueWordRefusal(choice, json));
+    const asBefore = json || isInteractiveChatIo(io) || summaries === undefined ? undefined : resolveContinueTarget(summaries, word);
+    if (asBefore?.kind === "no-match" || asBefore?.kind === "ambiguous") {
+      // A script reads the refusal as 1.9.0 wrote it; what to do instead goes beside it.
+      writeOut(io, formatContinueResolutionFailure(asBefore, false, "--continue "));
+      (io.stderr ?? process.stderr).write(formatContinueWordRefusal(choice, false));
+    } else writeOut(io, formatContinueWordRefusal(choice, json));
     return { args, exitCode: 1 };
   }
   // A JSON launch keeps stdout for its records.
@@ -4108,7 +4129,7 @@ function refuseMalformedTrustFlag(args: readonly string[], io: ChatCommandIo): n
 
 /** A turn's spend is every attempt's usage: a schema-repair re-run adds to the first run, never replaces it. */
 function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[]): RunOutput {
-  if (earlier.length === 0) return output;
+  if (earlier.length === 0 || [output, ...earlier].every((attempt) => attempt.usage === undefined)) return output;
   const usage: Record<string, unknown> = { ...output.usage };
   for (const attempt of earlier) {
     for (const [key, value] of Object.entries(attempt.usage ?? {})) {
@@ -4120,7 +4141,7 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
 import { withRefusedAddress } from "./model-network-error.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { societyCallProvider } from "./society/society-model-retry.js";
-import { createTurnResends, sendOnceAfterText, withLineModelRetry } from "./chat/chat-model-retry.js";
+import { createTurnResends, sendOnceAfterText, withLineModelRetry, withResendLimit } from "./chat/chat-model-retry.js";
 import { isAnswerCutError } from "./chat/cut-answer.js";
 
 /** Between turns and at the end of a line chat. Standard output carries only answers for scripts, so there it goes to stderr. */
@@ -4135,3 +4156,15 @@ async function tellClearedBrowserProfile(
 }
 import { CHAT_TEXT_TOOL_CALLING_FLAG, withChatTextToolCalling } from "./chat/text-tool-calling-provider.js";
 import { rememberSavedValues } from "./saved-text-masking.js";
+import { holdAnswer } from "./chat/held-answer.js";
+
+/** Whether this project has a saved session with this id. A store that cannot be read has none. */
+async function isSavedSession(id: string, args: readonly string[], io: ChatCommandIo): Promise<boolean> {
+  return (await continueSessionSummaries(args, io).catch(() => [])).some((row) => row.id === id);
+}
+
+/** One stderr line for each flag this launch leaves out; help says nothing. */
+function noteFlagsLeftOut(typedArgs: readonly string[], launch: { readonly args: readonly string[]; readonly io: ChatCommandIo }): void {
+  if (chatHelpRequested(launch.args)) return;
+  for (const line of flagsLeftOutLines(typedArgs, chatWorkspaceRoot(launch.args, launch.io))) (launch.io.stderr ?? process.stderr).write(line);
+}
