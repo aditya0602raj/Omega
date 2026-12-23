@@ -10,6 +10,7 @@
  */
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
+import { lookupSpelling } from "@omega/core";
 import { chatForbiddenPaths } from "./sandbox-policy.js";
 
 /** An address on another machine. Its slashes and marks name nothing on this one, but a program may save a file by its name. */
@@ -146,8 +147,10 @@ function isFolder(target: string): boolean {
 /**
  * Where the target is once links are followed; for one that does not exist yet, below its nearest folder that does.
  * Undefined behind a link whose target is missing: a program that writes to it creates the target, wherever that is.
+ * Undefined too for a path on another computer, which is not looked up.
  */
 function placeOnDisk(target: string): string | undefined {
+  if (lookupSpelling(target) === undefined) return undefined;
   let nearest = path.parse(target).root;
   const names = target.slice(nearest.length).split(path.sep);
   let found = 0;

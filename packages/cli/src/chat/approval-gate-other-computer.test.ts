@@ -18,6 +18,7 @@ vi.mock("node:fs", async (original) => {
 
 import { outsideWorkspacePathForWorkspace } from "./approval-gate.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
+import { usesPathNoRuleCovers } from "./managed-tool-allowance-paths.js";
 
 const { asked, drive } = (await import(disk)) as { asked: string[]; drive: string };
 const platform = process.platform;
@@ -94,5 +95,14 @@ it("a web address, an expression and a file of the workspace do not", () => {
   ]) {
     expect(outside("shell", { command }), command).toBeUndefined();
   }
+  expect(asked).toEqual([]);
+});
+
+it("an allow rule of managed settings does not cover it either, and does not look it up", () => {
+  expect(usesPathNoRuleCovers(["cat a.txt"], root, undefined)).toBe(false);
+  for (const word of ["//192.0.2.1/share/x", "\\\\192.0.2.1\\share\\x"]) {
+    expect(usesPathNoRuleCovers([`cat ${word}`], root, undefined), word).toBe(true);
+  }
+  expect(usesPathNoRuleCovers(["cat x"], root, "//192.0.2.1/share")).toBe(true);
   expect(asked).toEqual([]);
 });
