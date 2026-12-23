@@ -86,6 +86,23 @@ describe("one server stream per run on a page", () => {
     expect(opened).toHaveLength(1);
   });
 
+  it("sends a reader no event up to the id it asked for, while the shared stream has not reached that id", async () => {
+    const { opened, open } = server();
+    const stream = sharedRunStreams(open);
+    stream("run-a", { onFrame: () => undefined });
+    for (const id of [1, 2]) opened[0]!.handlers.onFrame(event(id));
+    // A step's live text: it has the text up to event 4 already and adds each later piece to it.
+    const after: StudioSseFrame[] = [];
+    const text = stream("run-a", { lastEventId: "4", onFrame: (frame) => after.push(frame) });
+    await settle();
+    opened[0]!.handlers.onFrame(event(3));
+    expect(text.lastEventId()).toBe("4");
+    for (const frame of [event(4), event(5), bare("studio.replayed"), event(6)])
+      opened[0]!.handlers.onFrame(frame);
+    expect(names(after)).toEqual(["5", "studio.replayed", "6"]);
+    expect(opened).toHaveLength(1);
+  });
+
   it("closes the server's stream with its last reader only", async () => {
     const { opened, open } = server();
     const stream = sharedRunStreams(open);

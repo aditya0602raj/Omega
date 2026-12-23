@@ -4,7 +4,8 @@
 // story shows running each opened one more of the same run, so all six were taken and nothing else got through until the
 // run ended: a Stop pressed meanwhile did nothing. Streams in a mode (`streamRunModes`) are not shared here.
 // Each reader still sees the stream as its own:
-//  - a reader that joins late is first sent the events after the id it asked for, then the replay barrier if it passed;
+//  - a reader is sent only events after the id it asked for, also while the shared stream has not reached that id yet;
+//  - a reader that joins late is first sent the events it missed, then the replay barrier if it passed;
 //  - reconnects and the stream's failure reach every reader; closing one reader leaves the others', the last closes it;
 //  - an ended stream is not joined: the next reader (of a continued run) opens a new one.
 // A reader that asks for events after an id while no stream is shared keeps a stream of its own (nothing kept would tell
@@ -23,6 +24,8 @@ export const KEPT_CHARS = 8 * 1024 * 1024;
 
 interface Reader {
   readonly handlers: StudioStreamHandlers;
+  /** The id it asked for: it has the events up to it already. */
+  readonly from: number;
   /** False until the reader was sent what came before it joined. */
   caughtUp: boolean;
   last: string | undefined;
@@ -82,6 +85,7 @@ export function sharedRunStreams(open: Open, keptChars: number = KEPT_CHARS): Op
     const shared = running ?? start(runId);
     const reader: Reader = {
       handlers,
+      from: Number(from),
       caughtUp: running === undefined,
       last: handlers.lastEventId,
     };
@@ -107,9 +111,7 @@ export function sharedRunStreams(open: Open, keptChars: number = KEPT_CHARS): Op
             const send = (frame: StudioSseFrame) => {
               if (shared.readers.has(reader)) deliver(reader, frame);
             };
-            const missed = shared.frames.filter(
-              (frame) => frame.id === undefined || Number(frame.id) > Number(from),
-            );
+            const missed = [...shared.frames];
             const end = missed.findIndex((frame) => frame.event === "studio.end");
             reader.caughtUp = true;
             missed.slice(0, end < 0 ? undefined : end).forEach(send);
@@ -122,6 +124,7 @@ export function sharedRunStreams(open: Open, keptChars: number = KEPT_CHARS): Op
 }
 
 function deliver(reader: Reader, frame: StudioSseFrame): void {
+  if (frame.id !== undefined && Number(frame.id) <= reader.from) return;
   if (frame.id !== undefined) reader.last = frame.id;
   reader.handlers.onFrame(frame);
 }
