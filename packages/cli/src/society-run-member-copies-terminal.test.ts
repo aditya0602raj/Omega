@@ -156,6 +156,19 @@ function terminal(answer: (card: string) => string | undefined): Terminal {
   };
 }
 
+/** The environment of each sandbox an approval gate inspects commands in. */
+const gates = vi.hoisted(() => [] as { env: Readonly<Record<string, string>> }[]);
+vi.mock("./chat/approval-gate.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./chat/approval-gate.js")>();
+  return {
+    ...actual,
+    makeChatApproveTool: (...args: Parameters<typeof actual.makeChatApproveTool>) => {
+      const policy = (args[2] as unknown as { policy: { env?: Record<string, string> } }).policy;
+      gates.push({ env: policy.env ?? {} });
+      return actual.makeChatApproveTool(...args);
+    },
+  };
+});
 const isEndCard = (card: string): boolean => card.includes("society_member_copies");
 
 async function run(
@@ -643,6 +656,34 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
       expect(code).toBe(1);
     },
   );
+  it("each member's commands run with a lane of their own, and its gate inspects them with the same one", async () => {
+    gates.length = 0;
+    const names = ["OMEGA_LANE_ID", "COMPOSE_PROJECT_NAME", "OMEGA_LANE_PORT"];
+    const print = (file: string): Step => ({
+      name: "shell",
+      arguments: { command: `printenv ${names.join(" ")} > ${file}.txt` },
+    });
+    const { code, err } = await run(
+      membersThatCall({ alpha: [print("alpha")], beta: [print("beta")] }),
+      terminal(() => "o"),
+    );
+    expect(code, err).toBe(0);
+    const lanes = await Promise.all(
+      ["alpha", "beta"].map(async (file) =>
+        (await readFile(path.join(workspace, `${file}.txt`), "utf8")).trimEnd().split("\n"),
+      ),
+    );
+    for (const lane of lanes) {
+      expect(lane).toHaveLength(names.length);
+      const gate = gates.filter(({ env }) => env["OMEGA_LANE_ID"] === lane[0]);
+      expect(gate.length).toBeGreaterThan(0);
+      expect(names.map((name) => gate[0]!.env[name])).toEqual(lane);
+    }
+    expect(lanes[0]![0]).not.toBe(lanes[1]![0]);
+    expect(lanes[0]![1]).not.toBe(lanes[1]![1]);
+    // No gate of the run, the members' or the shared one, is without a lane.
+    expect(gates.every(({ env }) => env["OMEGA_LANE_ID"] !== undefined)).toBe(true);
+  });
   it("the report names a file you changed during the run among those not applied", async () => {
     const at = terminal((card) => {
       if (isEndCard(card)) writeFileSync(path.join(workspace, "beta.txt"), "mine\n");
