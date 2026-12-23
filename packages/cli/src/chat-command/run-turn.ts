@@ -73,7 +73,7 @@ export interface ChatCommandTurnRuntimeInput {
   readonly json: boolean;
   readonly eventStream?: Pick<ReturnType<typeof import("../event-stream.js").createEventStream>, "beginAttempt" | "retried" | "askedAgain" | "trace" | "model" | "heldBack" | "close">;
   /** Set when the answer waits for a check before it is printed: `io` is then the one that keeps it back. */
-  readonly held?: Pick<HeldAnswer, "hold" | "pass" | "withdraw">;
+  readonly held?: Pick<HeldAnswer, "hold" | "pass" | "withdraw" | "drop">;
   /** Keep masked tool-call arguments on the turn record (default true). */
   readonly recordToolArguments?: boolean;
   readonly turnRich: boolean;
