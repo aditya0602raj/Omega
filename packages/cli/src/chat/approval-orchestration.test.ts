@@ -250,7 +250,14 @@ describe("orchestrationVocabularyRequested — a full stop ends the sentence for
     "you are not to touch the db dept. run background agents neither",
     // A report followed by a dot goes on when no instruction starts after it.
     "the last run did not finish in 10 mins. or start background agents",
-    "it has not got the req. fields to launch background agents"
+    "it has not got the req. fields to launch background agents",
+    // What somebody has not said or allowed is no report of how the work went.
+    "i did not say you should. use a task tree",
+    "i have not said you may. run background agents",
+    "we did not agree that you would. spawn sub-agents",
+    "the lead has not approved extras, spec. launch background agents",
+    "it is not good to spend more. launch background agents",
+    "never work without asking. launch background agents"
   ])("%j is not an ask", (text) => {
     expect(orchestrationVocabularyRequested(text)).toBe(false);
   });

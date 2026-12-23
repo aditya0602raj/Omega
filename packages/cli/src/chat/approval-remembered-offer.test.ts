@@ -171,13 +171,14 @@ describe("what an approval card offers", () => {
       "link/new",
       `${workspace}/link/new`,
       "near/../../link/new",
-      "/dev/fd/../../etc",
     ]) {
       expect([text, await leaves(text)]).toEqual([text, true]);
     }
     for (const text of ["real/../file", "near/../file", "near/new", `${workspace}/near/../file`]) {
       expect([text, await leaves(text), cards.at(-1)!.grants]).toEqual([text, false, undefined]);
     }
+    await leaves("/dev/fd/../../etc"); // a device folder with `..` after it is a path like any other
+    expect(cards.at(-1)!.detail).toContain("outside workspace: /dev/fd/../../etc");
   });
 
   it("once or deny only where the saved command would leave out something the card shows", async () => {

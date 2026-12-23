@@ -171,11 +171,12 @@ function sentenceAsks(sentence: string, negated: boolean): { readonly asks: bool
 }
 
 /**
- * A negation that reports ("it has not worked", "the run did not finish", "it never worked"). Every other one may be an
- * instruction ("don't …", "never wait …", "you are not to …"), and what an instruction rules out can go on after a dot.
+ * A negation that reports how the work went ("it has not worked", "the run did not finish", "it never worked"). Any other
+ * may rule something out ("don't …", "you are not to …", "i did not say you may"), and what it rules out can go on after a
+ * dot, so only these outcome words count.
  */
 const REPORTED_NEGATION_PATTERN =
-  /\b(?:has|have|had|is|are|was|were|does|did)(?:\s+(?:still|also|yet))?(?:\s+not|n[’']t)\b(?!\s+(?:to|allowed|permitted|supposed|meant|ok|okay)\b)|\b(?:it|this|that|they)\s+never\s+\p{L}+ed\b/giu;
+  /\b(?:(?:has|have|had|is|are|was|were|does|did)(?:\s+(?:still|also|yet))?(?:\s+not|n[’']t)(?:\s+(?:been|really|even|very))?\s+(?:work(?:ed|ing)?|finish(?:ed)?|completed?|pass(?:ed|ing)?|succeed(?:ed)?|help(?:ed|ing|ful)?|done|ready|good|great|enough|right|correct|fixed|integrated|intergt(?:e|ed))|never\s+(?:worked|finished|completed|passed|succeeded|helped))\b(?!\s+to\b)/giu;
 /** A full stop after a whole word, not after a common abbreviation or a word that can point at what follows. */
 const FINISHED_SENTENCE_PATTERN = /(?<!\p{L})(?!(?:etc|incl|excl|approx|esp|resp|viz|misc|mins?|max|secs?|hrs|ever|following|these|this)[.!])\p{L}{3,}[.!]\n*$/iu;
 /** The next words start an instruction of their own; "or …", "nor …", "and …" or a noun goes on with the last sentence. */
