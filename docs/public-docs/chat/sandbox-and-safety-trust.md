@@ -17,7 +17,7 @@ To save the answer, press Space to tick **remember** before Enter: the choice is
 
 Esc or Ctrl-C decides later: this session runs reduced and the answer is not saved, so the next launch asks again.
 
-Typing at the card does not answer it: it moves the highlight to **run reduced** and turns remember off for as long as the card is up.
+Typing or pasting at the card does not answer it, also when the paste holds only a line break. It moves the highlight to **run reduced** and turns remember off for as long as the card is up.
 
 Once you have typed, Enter is paused, and the card and the row under it say so. Press an arrow key or Tab to unlock it without moving the highlight. Enter then answers with remember off.
 

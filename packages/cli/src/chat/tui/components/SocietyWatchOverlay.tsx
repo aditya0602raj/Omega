@@ -611,7 +611,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = DEFAULT_VIEWPOR
   /** True for the rest of a read in which text stood behind an Esc: it was typed for what the Esc closed. */
   const readSpent = useRef(false);
   usePickerInput((ch, key, pasted) => {
-    if (!key.meta && asConsentKey(key).meta) {
+    if (!pasted && !key.meta && asConsentKey(key).meta) {
       readSpent.current = true;
       queueMicrotask(() => { readSpent.current = false; });
     }
