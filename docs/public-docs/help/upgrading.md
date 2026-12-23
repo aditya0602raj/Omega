@@ -126,7 +126,7 @@ What stays, and what does not:
 - The chat, your draft, the permission mode, the model and your launch flags stay. With `--max-budget-usd`, the new chat goes on with the money that was left.
 - Full access stays only when you started omega with it. When you turned it on inside the chat, the chat comes back in the default mode and says so.
 - These belong to the window, and you set them again: an effort you chose with `/effort`, a goal that is still running, and trust you gave to a folder for this session only.
-- Keys you type while the old chat is gone and the new one is not there yet, about a second, are lost.
+- Keys you type while the old chat is gone and the new one is not there yet, a second or two, are lost.
 
 If you opened the same chat in two windows, `/restart` keeps what both wrote: the window comes back with the messages of the other one and says so. When the other window removed or summarized messages that this one still shows, for example with `/compact` or `/undo`, it does not restart. It asks you to type `/fork` on an empty line first, which keeps both. To go on with the saved chat instead, close this window and open the chat again.
 

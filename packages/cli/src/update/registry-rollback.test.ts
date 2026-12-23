@@ -220,6 +220,16 @@ describe("registry install: omega update rollback", () => {
     expect(JSON.parse(readFileSync(state, "utf8"))).toMatchObject({ skippedVersion: "3.0.0", alsoSkipped: ["2.0.0"], latestVersion: "3.0.0" });
   });
 
+  it("skips the version again after it, when another rollback of the same moment took the skip back meanwhile", async () => {
+    const f = await updated();
+    const state = path.join(f.home, "update-check.json");
+    // The other rollback wrote the skip first, was then refused by the lock, and puts back the file it had found.
+    writeFileSync(state, JSON.stringify({ lastCheck: 1, skippedVersion: "2.0.0", installedBy: "npm" }));
+    const publishedSize = async (): Promise<undefined> => { writeFileSync(state, JSON.stringify({ lastCheck: 1, installedBy: "npm" })); return undefined; };
+    expect((await run(["rollback", "--yes"], f, "2.0.0", {}, { publishedSize })).code).toBe(0);
+    expect(JSON.parse(readFileSync(state, "utf8"))).toMatchObject({ skippedVersion: "2.0.0", latestVersion: "2.0.0" });
+  });
+
   it("an older skipped version does not stop a rollback from skipping the version it leaves, at once", async () => {
     const f = await updated();
     writeFileSync(path.join(f.home, "update-check.json"), JSON.stringify({ lastCheck: 1, skippedVersion: "1.5.0", installedBy: "npm" }));

@@ -802,6 +802,8 @@ async function runRollbackCommand(input: {
       useKept: (copy) => useKeptCopy(copy, prefix, method.packageName, env)
     });
     if (outcome.kind !== "rolled-back") unskip?.();
+    // Again: a second rollback typed in the same moment found the skip there and took it back when it was refused.
+    else if (method.version !== undefined) skipVersion(method.version, env);
     if (outcome.kind !== "nothing-recorded" || plan.kind !== "npm-command") {
       const [text, code] = renderRegistryRollback(outcome, method.packageName);
       writeOut(io, text);
