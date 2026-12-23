@@ -3,21 +3,17 @@
  * leave no provider for it, or no provider of it takes the tools or settings in the request. "No such model" is the wrong
  * advice there. The text shown is Omega's own, never the provider's.
  */
-import { regExpReplace } from "../own-fields.js";
+import { withoutQuotedText } from "./auth-error-hint.js";
 
 export type ModelRequestRefusal = "privacy" | "request";
 
 const OPENROUTER_PRIVACY_URL = "https://openrouter.ai/settings/privacy";
 
-/** What a failed reply only quotes: the model's attempt, or what the person sent. It says nothing about the account. */
-const QUOTED =
-  /(?<!\\)\\*["'](?:failed_generation|input)\\*["']\s*:\s*(?:"[^"\\]*(?:\\.[^"\\]*)*(?:"|$)|.*$)|\binput_value=.*$/gsu;
-
 /** Which of the two refusals a failed reply is; `undefined` for any other failure, an unknown model included. */
 export function modelRequestRefusal(reply: string): ModelRequestRefusal | undefined {
   const reason =
     /\bno (?:allowed )?(?:endpoints|providers) (?:found|available|are available)\b(.*)/isu.exec(
-      regExpReplace(reply, QUOTED, ""),
+      withoutQuotedText(reply),
     )?.[1];
   if (reason === undefined || /^\s+for\b/iu.test(reason)) return undefined; // "No endpoints found for <model>": there is no such model
   if (/\bdata policy\b|\bguardrail/iu.test(reason)) return "privacy";

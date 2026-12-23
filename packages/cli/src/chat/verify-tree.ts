@@ -440,6 +440,7 @@ export function changedNothing(result: ToolResult): boolean {
   if (result.ok === false) return true;
   const content = recordOf(result.content);
   if (content === undefined || !MUTATING_TOOL_NAMES.has(result.name)) return false;
+  if (ownField(content, "unchanged") === true) return true; // a write of the bytes that were there
   if (ownField(content, "ok") !== false || ownField(content, "editApplied") === true) return false;
   // A patch over several files that could not be put back.
   const committed = ownField(content, "committed");
@@ -480,7 +481,9 @@ export function extractChangedFilesFromToolResults(
     const content = result.content;
     if (content !== null && typeof content === "object" && !Array.isArray(content)) {
       const record = content as Record<string, unknown>;
-      if (MUTATING_TOOL_NAMES.has(result.name)) {
+      // A refused write settles with `ok: false` in its content: nothing was written. `editApplied` says that it was.
+      const refused = ownField(record, "ok") === false && ownField(record, "editApplied") !== true;
+      if (MUTATING_TOOL_NAMES.has(result.name) && !refused) {
         addPath(ownField(record, "path"));
         addPath(ownField(record, "filePath"));
         addPath(ownField(record, "file"));
@@ -488,7 +491,7 @@ export function extractChangedFilesFromToolResults(
         addPath(ownField(record, "destination"));
       }
       const diff = ownField(record, "diff");
-      if (diff !== null && typeof diff === "object" && !Array.isArray(diff)) {
+      if (!refused && diff !== null && typeof diff === "object" && !Array.isArray(diff)) {
         addPath(ownField(diff as Record<string, unknown>, "path"));
       }
       for (const arrayKey of ["filesChanged", "changedFiles", "modifiedFiles", "createdFiles"] as const) {

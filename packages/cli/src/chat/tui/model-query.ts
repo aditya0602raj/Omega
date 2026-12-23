@@ -82,8 +82,7 @@ export function resolveTypedModelTarget(
             option.vendor.toLowerCase() === prefixLower ||
             option.vendor.toLowerCase() === canonicalPrefix.toLowerCase()
         );
-        const kept = activeProviderModel(head, slashVendor?.vendor, options.find((option) => option.vendor.toLowerCase() === activeVendor?.toLowerCase()), vendorModels); if (kept !== undefined) return kept;
-        if (slashVendor !== undefined) {
+        const kept = activeProviderModel(head, slashVendor?.vendor, options.find((option) => option.vendor.toLowerCase() === activeVendor?.toLowerCase()), vendorModels); if (kept !== undefined) return kept; if (slashVendor !== undefined) {
           // `openrouter/free` is an id of its own: the vendor's name in front of it is part of the model.
           const whole = head[sepIndex] === "/" ? wholeModelId(slashVendor.vendor, modelId) : modelIdTypedForBackend(slashVendor.vendor, modelId);
           slashMatch = { kind: "switch", vendor: slashVendor.vendor, modelId: whole ?? modelId };

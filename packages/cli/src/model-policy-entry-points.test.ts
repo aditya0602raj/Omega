@@ -123,6 +123,11 @@ const PLACES: Readonly<Record<string, Place>> = {
   "connect/configured-endpoint.ts > azureApiKeyProvider": [1, "passes"],
   "providers/resolve-selection.ts > buildTransport": [3, "passes"],
   "providers/resolve-selection.ts > resolveModelSelection": [2, "passes"],
+  // Sends the same, already checked model to another address of the same server.
+  "connect/ollama-context.ts > withOllamaContextWindow": [
+    1,
+    "exempt: moves the caller's model to the server's own address; the caller asks the policy",
+  ],
   // Built to read a name or a route, never called.
   "auth-command.ts > anthropicStillResolves": [
     1,
@@ -132,6 +137,10 @@ const PLACES: Readonly<Record<string, Place>> = {
   "backend-name-refusal.ts > isCoreModelVendor": [
     1,
     "exempt: asks whether core knows a vendor name; sends nothing",
+  ],
+  "chat/cd-profile.ts > startsThere": [
+    1,
+    "exempt: asks whether the backend starts in the folder /cd goes to; the chat that starts there asks the policy",
   ],
   "contract-provider-defaults.ts > keylessBackendProvider": [
     1,

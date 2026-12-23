@@ -265,7 +265,7 @@ export async function resolveChatBackend(
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
   }
-
+  await dropRefusedEnvKeys(io.env ?? process.env);
   const stallOptions = modelStallTimeoutOptions(options?.config), args = addedProviderModelArgs(launchArgs, io.env ?? process.env);
   const backend = valueAfter(args, "--backend");
   const rawRequestedModel = valueAfter(args, "--model");
@@ -730,3 +730,4 @@ function addedProviderEchoNotice(env: NodeJS.ProcessEnv): string | undefined {
   const hint = addedProviderHint("", env);
   return hint !== undefined ? `Using offline echo (no --backend given). ${hint}` : undefined;
 }
+import { dropRefusedEnvKeys } from "./unnamed-model.js";
