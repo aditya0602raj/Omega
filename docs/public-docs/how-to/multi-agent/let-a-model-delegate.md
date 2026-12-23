@@ -124,7 +124,7 @@ The lead is an ordinary agent on a `createOmega` app. Whether it delegates is it
 
 <details><summary>Source</summary>
 
-The tool, its defaults and its bounds (`packages/core/src/delegate-society-tool.ts:483-559`): the default depth of 2 (`packages/core/src/delegate-society-tool.ts:189`), the depth bound of 3 (`packages/core/src/delegate-society-tool.ts:123`) and the concurrency bound of 32 (`packages/core/src/fan-out-limits.ts:48`). Its description (`packages/core/src/delegate-society-tool.ts:584-587`), and the society it builds from the options (`packages/core/src/delegate-society-tool.ts:784-842`). Without a `decompositionProvider` the worker model plans (`packages/core/src/society-runtime.ts:3177-3181`); without a usable plan, the fallback lanes (`packages/core/src/society-runtime.ts:3474-3527`). `executionSucceeded` (`packages/core/src/delegate-society-tool.ts:978-985`).
+The tool, its defaults and its bounds (`packages/core/src/delegate-society-tool.ts:483-559`): the default depth of 2 (`packages/core/src/delegate-society-tool.ts:189`), the depth bound of 3 (`packages/core/src/delegate-society-tool.ts:123`) and the concurrency bound of 32 (`packages/core/src/fan-out-limits.ts:48`). Its description (`packages/core/src/delegate-society-tool.ts:584-587`), and the society it builds from the options (`packages/core/src/delegate-society-tool.ts:784-842`). Without a `decompositionProvider` the worker model plans (`packages/core/src/society-runtime.ts:3181-3185`); without a usable plan, the fallback lanes (`packages/core/src/society-runtime.ts:3478-3531`). `executionSucceeded` (`packages/core/src/delegate-society-tool.ts:978-985`).
 
 </details>
 
