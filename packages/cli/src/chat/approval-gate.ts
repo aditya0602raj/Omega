@@ -2129,8 +2129,9 @@ function checkTokenOutsideWorkspace(
     }
     const resolved = path.resolve(effectiveCwd, token);
     if (!isInsideDirectory(resolvedRoot, resolved)) return token;
-    const real = pathAsWritten(effectiveCwd, token).target; // `link/..` is beside the link's target, not beside the link
-    if (!isInsideDirectory(canonicalRoot, real)) return `${token} -> ${real}`;
+    // A program follows the link before the `..`; the shell's own `cd` takes `link/..` away as text first. Both must stay inside.
+    for (const real of [tryRealpath(resolved) ?? canonicalRoot, pathAsWritten(effectiveCwd, token).target])
+      if (!isInsideDirectory(canonicalRoot, real)) return `${token} -> ${real}`;
     return undefined;
   }
   // 3. Absolute paths outside the workspace root (ignoring safe /dev/* virtual devices and non-path regex expressions).

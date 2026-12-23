@@ -181,6 +181,22 @@ describe("what an approval card offers", () => {
     expect(cards.at(-1)!.detail).toContain("outside workspace: /dev/fd/../../etc");
   });
 
+  it("a folder the shell enters by its written path is outside when that path is, also where a program reads it otherwise", async () => {
+    const { workspace, cards, approve } = sessionAnswers();
+    const outside = tempDir("omega-offer-out-");
+    writeFileSync(path.join(outside, "f"), "one");
+    mkdirSync(path.join(workspace, "a", "b"), { recursive: true });
+    mkdirSync(path.join(workspace, "a", "out"));
+    symlinkSync(path.join("a", "b"), path.join(workspace, "link"));
+    symlinkSync(outside, path.join(workspace, "out"));
+    await approve(exec({ command: "cd link/../out && cat f" }));
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.detail).toContain("outside workspace: link/../out -> ");
+    expect(cards[0]!.grants).toEqual([]);
+    await approve(exec({ command: "cd link/../a && ls" })); // both ways of reading it stay inside
+    expect(cards).toHaveLength(1);
+  });
+
   it("once or deny only where the saved command would leave out something the card shows", async () => {
     const { workspace, cards, approve } = sessionAnswers();
     const outside = tempDir("omega-offer-out-");
