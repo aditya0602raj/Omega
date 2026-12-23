@@ -3,7 +3,7 @@ import {
   builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram, rateAskedLine,
   SANDBOX_DEFAULT_HOME_SECRET_PATHS, screenToolResultSecrets,
   planTerminalExecCommand,
-  resolveShellForTarget,
+  lookupSpelling, namesShare, resolveShellForTarget,
   shellExecutableForSandbox,
   shellResolutionTarget,
   zshCommandLineDivergence,
@@ -1737,7 +1737,7 @@ const URL_SCHEME_PREFIX = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 function tryRealpath(target: string): string | undefined {
   try {
-    return realpathSync(target);
+    return lookupSpelling(target) === target ? realpathSync(target) : undefined; // never on another computer
   } catch {
     return undefined;
   }
@@ -2025,7 +2025,7 @@ function filterCommandArgPathCandidates(commandName: string, args: readonly stri
 }
 
 function looksLikeNonPathSlashExpression(token: string): boolean {
-  if (!token.startsWith("/")) return false;
+  if (!token.startsWith("/") || namesShare(token)) return false;
   // Regex/sed/awk expressions contain `,/` address ranges, whitespace, braces, parens,
   // or regex metacharacters with a closing `/` delimiter — never plain nested paths like `/opt/a/b/c`.
   const hasAddressOrSyntax = /,\/|[(){}\s]/u.test(token);
@@ -2124,8 +2124,8 @@ function checkTokenOutsideWorkspace(
     }
     // Handle dangling symlinks pointing outside the workspace.
     try {
-      const stat = lstatSync(candidatePath);
-      if (stat.isSymbolicLink()) {
+      const stat = lookupSpelling(candidatePath) === candidatePath ? lstatSync(candidatePath) : undefined;
+      if (stat?.isSymbolicLink() === true) {
         const linkTarget = path.resolve(path.dirname(candidatePath), readlinkSync(candidatePath));
         if (!isInsideDirectory(canonicalRoot, linkTarget)) {
           return `${token} -> ${linkTarget}`;

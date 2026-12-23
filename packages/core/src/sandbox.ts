@@ -96,7 +96,7 @@ import {
 import { tmpdir } from "node:os";
 import type { Duplex } from "node:stream";
 import path from "node:path";
-import { isPathInsideRoot } from "./path-containment.js";
+import { isPathInsideRoot } from "./path-containment.js"; import { askDisk, lookupSpelling, openWorkspaceAt } from "./disk-paths.js";
 import {
   formatOmegaShellArgv,
   type OmegaWorkerCommandApproval, type OmegaWorkerCommandApproverContext,
@@ -721,7 +721,7 @@ export class LocalSandbox implements Sandbox {
    */
   constructor(rootOrPolicy: string | LocalSandboxPolicy = process.cwd()) {
     this.policy = typeof rootOrPolicy === "string" ? { mode: "local", root: rootOrPolicy } : rootOrPolicy;
-    this.root = path.resolve(typeof rootOrPolicy === "string" ? rootOrPolicy : ownField(rootOrPolicy, "root") ?? process.cwd());
+    this.root = path.resolve(typeof rootOrPolicy === "string" ? rootOrPolicy : ownField(rootOrPolicy, "root") ?? process.cwd()); openWorkspaceAt(this.root);
     const rawExtraReadOnly = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "extraReadOnlyPaths");
     this.extraReadOnlyRoots = Array.isArray(rawExtraReadOnly)
       ? [...new Set(rawExtraReadOnly
@@ -2174,7 +2174,7 @@ export class DockerSandbox implements Sandbox {
     private readonly policy: DockerSandboxPolicy,
     private readonly execution: DockerSandboxExecution = DEFAULT_DOCKER_SANDBOX_EXECUTION
   ) {
-    const dockerNetwork = ownField(policy, "dockerNetwork");
+    const dockerNetwork = ownField(policy, "dockerNetwork"); openWorkspaceAt(path.resolve(ownField(policy, "root") ?? "."));
     if (dockerNetwork !== undefined) {
       resolveDockerNetworkName(dockerNetwork);
       if (ownField(policy, "network") === "none") {
@@ -7793,7 +7793,7 @@ function antiLeakPathMatcher(root: string, protectedPaths: readonly string[], na
 }
 
 async function antiLeakResolvedPathCandidates(root: string, resolved: string, realPath: PathLookup<string> = realpathIfExists): Promise<string[]> {
-  const candidates = new Set<string>([resolved]);
+  const candidates = new Set<string>([lookupSpelling(resolved) ?? resolved]);
   const real = await realPath(resolved);
   if (real !== undefined) {
     candidates.add(real);
@@ -7835,7 +7835,7 @@ async function realpathWithNearestExistingAncestor(root: string, resolved: strin
 
 async function realpathIfExists(resolved: string): Promise<string | undefined> {
   try {
-    return await realpath(resolved);
+    return await askDisk(resolved, (spelling) => realpath(spelling));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
       return undefined;
@@ -8386,7 +8386,7 @@ function protectedNameOf(roots: readonly string[], candidates: readonly string[]
   for (const candidate of candidates) {
     for (const root of roots) {
       if (!isPathInsideRoot(root, candidate)) continue;
-      const parts = path.relative(root, candidate).split(path.sep);
+      const inside = path.relative(root, candidate), parts = path.isAbsolute(inside) ? [] : inside.split(path.sep); // absolute: another name of the disk; the real path is compared as well
       const at = parts.findIndex(forbidden);
       if (at !== -1) return parts.slice(0, at + 1).join(path.sep);
     }

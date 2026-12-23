@@ -41,7 +41,7 @@ import { checkReadingOnce, type PathReads } from "./path-lookups.js";
 import { mayNotOpen, parseShellSteps, type ShellEvent } from "./shell-line-commands.js";
 import { charactersIn, expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
 import { lexShellLine, plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
-import { exclusionOperands, literalShellField, readsGitObjects, shellFieldInfo, ShellPathTracker, WORD_BREAK, type ShellFieldInfo } from "./shell-line-paths.js";
+import { exclusionOperands, literalShellField, readsGitObjects, shellFieldInfo, ShellPathTracker, withoutWebAddresses, WORD_BREAK, type ShellFieldInfo } from "./shell-line-paths.js";
 import { insteadOfPattern, insteadOfReading, mentionedWords, mentionOfInput, messageWords, patternUse, changesFiles, readWords, showsItsInput, type PatternUse, type ShellMention } from "./shell-line-mentions.js";
 import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, onlyIgnoresSignals, UNFOLLOWED_PROGRAMS, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected, type PathKind } from "./shell-line-git-writes.js";
@@ -337,7 +337,7 @@ class ShellLineWalk implements ShellProgramHost {
     this.denylist = policy.denylist;
     const protectedGit = policy.protectedGitDirectory;
     const kindOf = reads.lookup(async (candidate): Promise<PathKind> => {
-      const info = await stat(candidate);
+      const info = await stat(candidate); // through `lookup`, so never on another computer
       return info.isDirectory() ? "directory" : info.isFile() ? "file" : "other";
     });
     this.gitTargetsProtectedRepository = protectedGit === undefined ? undefined : async (target) => {
@@ -932,7 +932,7 @@ class ShellLineWalk implements ShellProgramHost {
   /** Report the paths that may be read inside a longer word, such as the code of `python3 -c`, for a program that may read or change them. */
   private async checkCode(field: ShellFieldInfo): Promise<void> {
     if (this.policy.mayRead === undefined || field.literal === undefined) return;
-    const parts = field.literal.split(/[^\w.\/~+@%-]+/);
+    const parts = withoutWebAddresses(field.literal).split(/[^\w.\/~+@%-]+/);
     if (parts.length > 1) for (const part of new Set(parts)) if (/[./]/.test(part)) await this.checkPath(literalShellField(part), { readableOnly: true });
   }
 

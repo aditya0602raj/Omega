@@ -28,7 +28,7 @@
  *   line was never checked, so with protected paths set it counts as naming one: the line is refused.
  */
 import { access, constants, lstat, stat } from "node:fs/promises";
-import path from "node:path";
+import path from "node:path"; import { askDisk } from "./disk-paths.js";
 import { ownCopy } from "./own-fields.js";
 import type { ShellField } from "./shell-line-expand.js";
 import type { PatternUse, ShellMention } from "./shell-line-mentions.js";
@@ -208,7 +208,7 @@ export class ShellPathTracker {
             if (options.mention === "writes") this.report("unresolvable_path_shape", `the command creates or changes this protected file${options.reopens === true ? ", and may read it back and show it" : ""}`, matched);
             continue;
           }
-          if (pattern && !named.includes(candidate) && !quoted.has(candidate) && !(await lstat(absolute).then(() => true, () => false))) {
+          if (pattern && !named.includes(candidate) && !quoted.has(candidate) && !(await askDisk(absolute, (each) => lstat(each)).then(() => true, () => false))) {
             if (options.excluded !== true) this.report("unresolvable_path_shape", "a quoted pattern under a protected path, which the program it is given may expand");
             continue;
           }
@@ -527,9 +527,12 @@ export function readsGitObjects(words: readonly (string | undefined)[]): boolean
 /** The files a word of such a command names: after a `:`, up to the next one, without pathspec magic (`:/`, `:(top)`). git skips what follows `:!` or `:(exclude)`. */
 function gitPlaces(word: string): string[] {
   if (/^:(?:[!^]|\([^)]*exclude)/.test(word)) return [];
-  const places = word.replace(/^:\([^)]*\)/, ":").split(":").slice(1);
+  const places = withoutWebAddresses(word).replace(/^:\([^)]*\)/, ":").split(":").slice(1);
   return places.map((place) => (word.startsWith(":") ? place.replace(/^\/+/, "") : place)).filter(couldBePath);
 }
+
+/** `text` without the `https://host/path` of its web addresses, which names no file; `file:` and a drive (`C://`) stay. */
+export const withoutWebAddresses = (text: string): string => text.replace(/(?<![\w.\/~+@%-])(?!fileb?:)[a-z][a-z0-9+-]+:\/\/(?!\/)[\w.\/~+@%-]*/giu, " ");
 
 /** No file has a longer path or name. */
 const couldBePath = (text: string): boolean => text.length > 0 && text.length <= 4_096 && !/[^/]{256}/.test(text);
@@ -629,8 +632,8 @@ const PLAIN_CD_OPTIONS = new Set(["-L", "-P", "--"]);
 
 /** Whether `cd` into `directory` succeeds: it is a directory the shell may search. */
 async function enters(directory: string): Promise<boolean> {
-  const isDirectory = await stat(directory).then((info) => info.isDirectory(), () => false);
-  return isDirectory && (await access(directory, constants.X_OK).then(() => true, () => false));
+  const isDirectory = await askDisk(directory, (each) => stat(each)).then((info) => info.isDirectory(), () => false);
+  return isDirectory && (await askDisk(directory, (each) => access(each, constants.X_OK)).then(() => true, () => false));
 }
 
 const SEPARATOR = path.sep === "/" ? "/" : /[\\/]/;
