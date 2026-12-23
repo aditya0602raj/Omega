@@ -1918,7 +1918,8 @@ interface KnownTranscript { readonly mine: string; readonly disk: string }
 const knownTranscripts = new WeakMap<DurableRunStore, Map<string, KnownTranscript>>();
 
 function transcriptDigest(history: readonly Message[]): string {
-  return createHash("sha256").update(JSON.stringify(transcriptMessages(history))).digest("base64");
+  const rows = transcriptMessages(history).map((message) => JSON.stringify(Object.assign(Object.create(null), message)));
+  return createHash("sha256").update(rows.join("\n")).digest("base64");
 }
 
 /** Note that this window's `history` and the stored `record` belong together: it was just loaded from it or written to it. */
