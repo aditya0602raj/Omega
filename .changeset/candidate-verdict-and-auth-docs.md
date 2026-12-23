@@ -4,7 +4,7 @@
 "@omega/studio-protocol": minor
 ---
 
-Added: a `PromotionDecision` can carry a `candidateVerdict`: the candidate's `score`, its `bar`, the `baseline`, the `delta`, whether it `won`, and a `summary` in words. The release promotion gates fill it from the release's optimizer result; a result without `minScore` and `minImprovement` gets no verdict. `promoteOptimizerWinnerToRelease` takes a `promotionGate` and returns the `promotionDecisionId`. A run record (`omega.run-record/v1`) has an optional `promotionDecisionId` for a caller to fill in; Omega does not set or check it.
+Added: a `PromotionDecision` can carry a `candidateVerdict`: the candidate's `score`, its `bar`, the `baseline`, the `delta`, whether it `won`, and a `summary` in words. The release promotion gates fill it from the release's optimizer result; a result without `minScore` and `minImprovement` gets no verdict. `promoteOptimizerWinnerToRelease` takes a `promotionGate` and returns its minted `promotionDecisionId` only when that gate is supplied. A run record (`omega.run-record/v1`) has an optional `promotionDecisionId` for a caller to fill in; Omega does not set or check it.
 
 The `omega login` and `omega auth` pages now say which credentials go to `~/.omega/connect.json` and which to `~/.omega/auth.json`, how to remove both copies of a key, and which sign-ins need your own OAuth client ID.
 

@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { ownField } from "./own-fields.js";
 import { releaseGateExitCode, releaseGateExitReason } from "./release-gate-exit.js";
 import { createPrefixedIdentifier } from "./identifiers.js";
 import {
@@ -3624,10 +3625,12 @@ function workflowOptimizationResultFromJson(value: unknown, source: string): Wor
     selected,
     baseline,
     candidates,
-    constraints: workflowOptimizationConstraintsFromJson(raw.constraints),
+    ...(hasOptimizationVerdictConstraints(raw.constraints)
+      ? { constraints: workflowOptimizationConstraintsFromJson(raw.constraints) }
+      : {}),
     ...(isJsonObject(raw.communicationProfile) ? { communicationProfile: raw.communicationProfile as unknown as WorkflowCommunicationOptimizationProfile } : {}),
     ...(isJsonObject(raw.metadata) ? { metadata: raw.metadata } : {})
-  };
+  } as WorkflowOptimizationResult;
 }
 
 function optimizationResultFromJson(value: unknown, source: string): AgentOptimizationResult {
@@ -3677,9 +3680,11 @@ function optimizationResultFromJson(value: unknown, source: string): AgentOptimi
     selected,
     baseline,
     candidates,
-    constraints: optimizationConstraintsFromJson(raw.constraints),
+    ...(hasOptimizationVerdictConstraints(raw.constraints)
+      ? { constraints: optimizationConstraintsFromJson(raw.constraints) }
+      : {}),
     ...(isJsonObject(raw.metadata) ? { metadata: raw.metadata } : {})
-  };
+  } as AgentOptimizationResult;
 }
 
 function optimizationCandidateResult(
@@ -3705,6 +3710,14 @@ function optimizationCandidateResult(
     simulationResults: [],
     violations: [...violations]
   };
+}
+
+function hasOptimizationVerdictConstraints(value: unknown): boolean {
+  if (!isJsonObject(value)) {
+    return false;
+  }
+  return numberValue(ownField(value, "minScore")) !== undefined &&
+    numberValue(ownField(value, "minImprovement")) !== undefined;
 }
 
 function optimizationConstraintsFromJson(value: unknown): AgentOptimizationResult["constraints"] {

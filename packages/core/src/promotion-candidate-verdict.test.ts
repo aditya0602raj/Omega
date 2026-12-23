@@ -521,6 +521,60 @@ describe("PromotionDecision candidateVerdict (score, bar, baseline)", () => {
     },
   );
 
+  it("handles optimizer results whose baseline has no candidate without inventing a verdict", () => {
+    const agentResult = optimization(scored("v0", 0.4), scored("v1", 0.9), { minScore: 0.5, minImprovement: 0.1 });
+    const malformed = {
+      ...agentResult,
+      baseline: { score: agentResult.baseline.score },
+    } as unknown as AgentOptimizationResult;
+    const release = releaseFor(malformed);
+    const evidence = release.evidence.find((item) => item.kind === "optimization_run");
+    expect(evidence).not.toHaveProperty("metadata");
+    expect(extractReleaseCandidateVerdict(release)).toBeUndefined();
+  });
+
+  it("carries a workflow candidate verdict into a gated promotion decision", () => {
+    const baseline = {
+      ...scored("v0", 0.4),
+      candidate: { id: "v0", workflow: { id: "w0", name: "w0", nodes: [], edges: [] } },
+    };
+    const selected = {
+      ...scored("v1", 0.9),
+      candidate: { id: "v1", workflow: { id: "w1", name: "w1", nodes: [], edges: [] } },
+    };
+    const release = createAgentReleaseRecord({
+      agent: agentFor("v1"),
+      policy: POLICY,
+      environment: "development",
+      workflowOptimizationResult: {
+        ...optimization(baseline, selected, { minScore: 0.5, minImprovement: 0.1 }),
+      } as unknown as NonNullable<AgentReleaseCreateInput["workflowOptimizationResult"]>,
+    });
+    const ledger = createPromotionLedger(() => AT);
+    const promoted = createPromotedAgentReleaseRecord(release, {
+      promotedAt: AT,
+      promotionGate: createReleasePromotionGate({ ledger, nowIso: () => AT }),
+    });
+    expect(promoted.status).toBe("promoted");
+    expect(ledger.list()[0]?.decision.candidateVerdict).toMatchObject({
+      candidateId: "v1",
+      score: 0.9,
+      bar: 0.5,
+      baseline: { id: "v0", score: 0.4 },
+      won: true,
+    });
+  });
+
+  it("does not expose caller metadata as a promotion decision id without a gate", async () => {
+    const result = await runOptimizerWithWinner();
+    const promotion = promoteOptimizerWinnerToRelease(result, {
+      metadata: { promotionDecisionId: "caller-supplied-id" },
+    });
+    expect(promotion.status).toBe("promoted");
+    expect(promotion.promotedRelease?.metadata?.promotionDecisionId).toBe("caller-supplied-id");
+    expect(promotion.promotionDecisionId).toBeUndefined();
+  });
+
   it("extractReleaseCandidateVerdict returns undefined when a release has no optimization verdict", () => {
     const release = createAgentReleaseRecord({
       agent: { id: "plain-agent", name: "Plain", model: "static:v0", instructions: "Hello" },

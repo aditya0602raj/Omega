@@ -176,7 +176,11 @@ export function promoteOptimizerWinnerToRelease(
       ...(options.reason !== undefined ? { reason: options.reason } : {}),
       ...(options.promotionGate !== undefined ? { promotionGate: options.promotionGate } : {})
     });
-    const rawDecisionId = promotedRelease.metadata !== undefined ? ownField(promotedRelease.metadata, "promotionDecisionId") : undefined;
+    // Only a supplied promotion gate mints a decision. Do not treat a caller-provided
+    // metadata field as proof of a promotion decision on the legacy no-gate path.
+    const rawDecisionId = options.promotionGate !== undefined && promotedRelease.metadata !== undefined
+      ? ownField(promotedRelease.metadata, "promotionDecisionId")
+      : undefined;
     const decisionId = typeof rawDecisionId === "string" ? rawDecisionId : undefined;
     return {
       ...base,
