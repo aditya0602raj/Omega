@@ -81,7 +81,7 @@ import {
   type SocietyTreeStreamEvent,
   withModelProviderOperationDeadline
 } from "@omega/core";
-import { chatModelRetryOptions } from "../chat-model-retry.js";
+import { chatModelRetryOptions, hearInnerWaits } from "../chat-model-retry.js";
 import { chatRequestedModel, resolveChatStartupRuntime, withProjectProfile, type ChatRequestedModel } from "../startup-runtime.js";
 import {
   createChatToolRuntime,
@@ -6075,7 +6075,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // With `--max-retries 0` too: this layer then sends nothing again, and its errors are final to the
       // runtime's own retry, which would send the request three more times.
           createRetryingModelProvider(
-            fresh,
+            hearInnerWaits(fresh, transportRetryHud),
             chatModelRetryOptions({
               ...providerTransportRetryPolicy, ...(providerRetryMaxRetries === undefined ? {} : namedModelRetries(providerRetryMaxRetries)),
               // A transport retry (a 429 backoff, a refused connection) used to be silent: the HUD showed
