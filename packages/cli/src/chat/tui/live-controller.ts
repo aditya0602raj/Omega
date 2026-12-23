@@ -5034,6 +5034,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Bound when the composition is built; read at the dispatch site so a command that correctly writes
   // nothing to the command io is not reported as having "produced no output".
   let resolveSlashResultChannel: ((line: string) => ChatSlashResultChannel | undefined) | undefined;
+  let answersSlashImpl: ((token: string) => boolean) | undefined;
   // Text questions and addressed approvals share one slot. The channel below is only a transport
   // for the question of the admitted owner, not a second source of prompt admission.
   const controlPrompts = createControlPromptSerializer();
@@ -8996,6 +8997,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         isReservedWorkflowCommand = (command) => savedWorkflowTokenReserved(composition.registry, command);
         runsSavedWorkflowFn = (line, command) => resolvesToSavedWorkflow(composition.registry, line, command);
         resolveSlashResultChannel = (line: string) => composition.registry.resolve(line)?.command.resultChannel;
+        answersSlashImpl = (token) => composition.registry.resolve(token) !== undefined;
         liveRegisteredSlashCommandsFn = () => [
           ...new Set([
             ...TUI_NATIVE_COMMANDS.map((command) => command.name),
@@ -14316,6 +14318,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       handlers?.onStatus({ turn });
       return { ok: true, text };
     },
+
+    answersSlash: (token: string) => answersSlashImpl?.(token) === true,
 
     dispatchSlash(line: string) {
       if (stopped) { return; }

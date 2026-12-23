@@ -32,7 +32,9 @@ import {
   createChatSlashComposition,
   type ChatSlashCompositionInput
 } from "./slash-command-composition.js";
-import { allSlashCommandEntries, resolveTuiSlash, TUI_NATIVE_COMMANDS, tuiNativeHelpCommands } from "./tui/slash.js";
+import { allSlashCommandEntries, resolveTuiSlash, TUI_NATIVE_COMMANDS, tuiNativeHelpCommands, unlistedSlashTokens } from "./tui/slash.js";
+import { resolveSlashMenuEnter } from "./tui/slash-menu-enter.js";
+import { computeSlashMenus } from "./tui/slash-menu-state.js";
 import { restoreTranscript } from "./session-controls.js";
 import { liveChatSessionRef } from "./session-switch.js";
 import type { ChatWorkflowRouteOverride } from "./workflow-route-override.js";
@@ -113,6 +115,31 @@ describe("prompt commands of a --plugin-dir plugin", () => {
   });
 
 });
+describe("the composer and the command registry agree", () => {
+  it("Enter on any name the chat answers, typed in full, runs that name and no other", async () => {
+    const { registry } = createChatSlashComposition(fixtureInput({ out: capture() }));
+    const commandEntries = await allSlashCommandEntries();
+    const listed = commandEntries.flatMap((entry) => [entry.name, ...(entry.aliases ?? [])]);
+    const known = new Set([...listed, ...(await unlistedSlashTokens())].map((name) => name.toLowerCase()));
+    const answered = new Set([...registry.reservedNames(), ...hostedBackendUnavailableTokens(), ...known]);
+    answered.delete("/skill-dispatch"); // the internal route of the skills, not a name anyone types
+    const wrong: string[] = [];
+    for (const name of [...answered].filter((token) => token.startsWith("/"))) {
+      const menus = computeSlashMenus({
+        value: name, commandEntries, knownCommandTokens: known,
+        menuDismissed: false, slashCategory: undefined, slashArgDismissed: false
+      });
+      if (menus.slashNoMatchToken !== undefined) wrong.push(`${name}: the card says there is no such command`);
+      const picked = menus.menuMatches[0];
+      if (picked === undefined) continue;
+      const enter = resolveSlashMenuEnter({ typed: name, picked, fromEnter: true, navigated: false, knownTokens: known });
+      if (enter.kind !== "run" || enter.text.toLowerCase() !== name) wrong.push(`${name}: ${enter.kind} ${enter.kind === "run" ? enter.text : enter.name}`);
+    }
+    expect(wrong, "add the name to NAMES_OUTSIDE_THE_CATALOG in tui/slash.ts").toEqual([]);
+    expect(answered.size).toBeGreaterThan(300);
+  });
+});
+
 describe("fullscreen /help and the command registry agree", () => {
   // Fullscreen `/help all` and `/help <name>` run in this registry, which only knew the line-mode catalog:
   // `/help /skin` (and 14 more commands the TUI runs) said "no commands matched", and `/help /stop` gave the

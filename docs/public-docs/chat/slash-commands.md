@@ -183,6 +183,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/handoff` | `/handover` | package this session for another person or later pickup | instant |
 | `/recap` | `/summary` | recap what happened this session | instant |
 | `/export` |  | export the current transcript as markdown — `/export [workspace-relative-file]` | instant |
+| `/state` |  | show or copy project chat state — `/state [move]` | instant |
 | `/fork` |  | fork this transcript into a new resumable session — `/fork [session-id]` | instant |
 | `/archive` |  | archive/checkpoint this session transcript | instant |
 | `/delete` |  | clear this session transcript — requires `/delete confirm` | instant |
@@ -218,6 +219,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/git` |  | run a governed git command — `/git <args>` | instant |
 | `/commit` |  | ask agent to prepare a governed git commit — `/commit [message]` | asks the AI |
 | `/diff` |  | show recent agent edits from this session | instant |
+| `/run-summary` |  | review this run's edits, commits, background tasks, and extra files — `/run-summary [--export <path>]` | instant |
 | `/branch` |  | ask the agent to create/switch a governed git branch — `/branch <name>` (to branch this conversation, use /fork) | asks the AI |
 | `/workflows` |  | list saved workflows and their last runs; `/workflows help` to save or fix one | instant |
 | `/simplify` |  | simplify code with a governed cleanup workflow — `/simplify [target]` | asks the AI |
@@ -226,6 +228,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/review` |  | code-review a diff — `/review [--uncommitted\|--staged\|--base [ref]\|--commit <ref>\|scope]` | asks the AI |
 | `/code-review` |  | code-review a diff — `/code-review [--uncommitted\|--staged\|--base [ref]\|--commit <ref>\|scope]` | asks the AI |
 | `/pr-comments` | `/pr_comments`, `/review-comments` | show PR review-comment inspection commands — `/pr-comments [pr]` | instant |
+| `/pr` |  | push the current branch and open a draft pull request | instant |
 | `/security-review` |  | security-review a diff — `/security-review [--uncommitted\|--staged\|--base\|--commit <ref>\|scope]` | asks the AI |
 | `/ask` |  | ask/read-only mode prompt — `/ask <question>` | asks the AI |
 | `/code` |  | implementation mode prompt — `/code <task>` | asks the AI |
@@ -259,7 +262,9 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | `/background` | `/bg` | start an agent working in the background — `/background [researcher\|coder] <task>` | runs an AI workflow |
 | `/deep-research` |  | start a cited research brief in the background — `/deep-research <question>` | runs an AI workflow |
 | `/agent` |  | choose which agent handles your prompts — `/agent [main\|researcher\|coder]` | instant |
+| `/build` |  | draft an agent from a brief, review the files and confirm before writing — `/build <what the agent should do>` | instant |
 | `/delegate` |  | hand a task to a focused sub-agent — `/delegate <researcher\|coder> <task>` | runs an AI workflow |
+| `/claims` |  | show active task-tree path and resource claims | instant |
 
 ### Memory and Attribution
 
@@ -334,6 +339,7 @@ With `/language auto` the screen copy follows the operating-system locale; it do
 | `/features` | `/feature` | list or toggle Omega features — `/features [list\|show\|set\|reset]` | instant |
 | `/theme` |  | set terminal theme mode — `/theme auto\|plain\|color` | instant |
 | `/sandbox` |  | active workspace sandbox status — `/sandbox [status\|on\|off]` | instant |
+| `/permission-profile` | `/perm-profile` | list, inspect, or switch reusable permission profiles — `/permission-profile [list\|show <name>\|use <name>]` | instant |
 | `/statusline` |  | toggle compact statusline metadata — `/statusline [on\|off]` | instant |
 | `/keymap` |  | show the keymap preference — line mode has no vim editing; `/keymap vim\|default` works in the full-screen terminal | instant |
 | `/vim` |  | show the vim-keys preference — line mode has no vim editing; `/vim on\|off` works in the full-screen terminal | instant |

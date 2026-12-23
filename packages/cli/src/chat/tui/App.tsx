@@ -930,7 +930,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [commandNames, setCommandNames] = useState<readonly string[]>([]);
   const [commandEntries, setCommandEntries] = useState<readonly TuiSlashCommandInfo[]>([]);
   // OT-FIX-TUI-1-d: the maintainer commands and their aliases, in both settings (the lists offer them only with OMEGA_MAINTAINER=1); Enter runs them as typed.
-  const [unlistedCommandTokens, setUnlistedCommandTokens] = useState<readonly string[]>([]);
+  /** The command names no list offers; undefined while they load. The slash menu waits for them, see the Composer. */
+  const [unlistedCommandTokens, setUnlistedCommandTokens] = useState<readonly string[] | undefined>(undefined);
   const [connectors, setConnectors] = useState(() => remoteIdentity === undefined ? controller.listConnectors?.() ?? [] : []);
   // W2-08 — "⏰ daemon armed" HUD chip: true only while the `omega personal` schedule daemon's
   // heartbeat file is FRESH (written every daemon tick), so the claim "schedules fire without this
@@ -1879,7 +1880,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     void unlistedSlashTokens().then((tokens) => {
       if (live) { setUnlistedCommandTokens(remoteIdentity === undefined ? tokens : tokens.filter((token) => !shouldDispatchSlashToRemoteController(token))); }
     }).catch(() => {
-      if (live) { dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command list") }); }
+      if (!live) return;
+      setUnlistedCommandTokens((tokens) => tokens ?? []);
+      dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command list") });
     });
     return () => { live = false; if (refreshTimer !== undefined) clearInterval(refreshTimer); };
   }, [remoteIdentity, workspaceRoot, env]);
@@ -6811,7 +6814,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onSuspend={suspendToShell}
           settleDueEscape={stableSettleDueEscape} sendWaitingEnter={sendWaitingEnterRef}
           {...(slashQuestion === undefined ? {
-            history, commands: commandNames, commandEntries, unlistedCommandTokens,
+            history,
+            // A menu without the unlisted names reads `/next`, a command of its own, as half of `/next-step`, and Enter
+            // ran `/now`. Until they are here there is no menu, and Enter runs what is typed.
+            ...(unlistedCommandTokens === undefined ? {} : { commands: commandNames, commandEntries, unlistedCommandTokens }),
+            ...(controller.answersSlash !== undefined ? { answersCommand: controller.answersSlash } : {}),
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
             ...(messageDraft !== undefined ? { messageDraft } : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),
