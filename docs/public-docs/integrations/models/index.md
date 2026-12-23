@@ -263,7 +263,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 | `sarvam/api` | Sarvam AI | chat-completions | `https://api.sarvam.ai/v1` | api-key | `SARVAM_API_KEY` | `sarvam-30b` | yes |
 | `deepinfra/api` | Deep Infra | chat-completions | `https://api.deepinfra.com/v1/openai` | api-key | `DEEPINFRA_API_KEY` | `meta-llama/Llama-3.3-70B-Instruct-Turbo` | yes |
 | `sambanova/api` | SambaNova | chat-completions | `https://api.sambanova.ai/v1` | api-key | `SAMBANOVA_API_KEY` | `Meta-Llama-3.3-70B-Instruct` | yes |
-| `aimlapi/api` | AI/ML API | chat-completions | `https://api.aimlapi.com/v1` | api-key | `AIMLAPI_API_KEY` | `google/gemma-3-4b-it` | yes |
+| `aimlapi/api` | AI/ML API | chat-completions | `https://api.aimlapi.com/v1` | api-key | `AIMLAPI_API_KEY` | `google/gemini-2.5-flash-lite` | yes |
 | `clova/api` | Naver CLOVA Studio | chat-completions | `https://clovastudio.stream.ntruss.com/v1/openai` | api-key | `CLOVASTUDIO_API_KEY` | `HCX-005` | yes |
 | `featherless/api` | Featherless AI | chat-completions | `https://api.featherless.ai/v1` | api-key | `FEATHERLESS_API_KEY` | `meta-llama/Meta-Llama-3.1-8B-Instruct` | yes |
 | `telnyx/api` | Telnyx Inference | chat-completions | `https://api.telnyx.com/v2/ai/openai` | api-key | `TELNYX_API_KEY` | `zai-org/GLM-5.3-Flash` | yes |
