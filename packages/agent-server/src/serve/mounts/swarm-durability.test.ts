@@ -103,6 +103,18 @@ describe("swarm hub results across a restart", () => {
     expect(second.results("alpha").map((r) => r.result?.artifact)).toEqual(["C", "A", "B"]);
   });
 
+  it("never replaces a running swarm's token by itself after a restart", () => {
+    const first = open();
+    expect(first.createSwarm("alpha").token).toBe("swarm-token");
+    shut(first);
+    const second = createSwarmHub({ ownerId: "hub-b", databasePath: databasePath() });
+    hubs.push(second);
+    expect(() => second.createSwarm("alpha")).toThrow(/already has a token/u);
+    expect(second.authorize("alpha", "swarm-token")).toBe(true);
+    second.createSwarm("alpha", "a-new-token");
+    expect(second.authorize("alpha", "swarm-token")).toBe(false);
+  });
+
   it("remembers a done key after the queue dropped it, so its effect never runs twice", async () => {
     let now = 1_000;
     const hub = open({ now: () => now });

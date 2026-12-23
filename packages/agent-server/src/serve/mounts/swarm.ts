@@ -1137,6 +1137,14 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       const id = swarmId(inputSwarmId);
       const existing = tokens.get(id);
       const token =
+      // Only a token's digest is stored, so after a restart the hub cannot return it, and a new one would lock out the
+      // workers that hold it.
+      if (inputToken === undefined && existing === undefined && authDigestFor(id) !== undefined)
+        throw new SwarmHubError(
+          "swarm_exists",
+          409,
+          "This swarm already has a token; send that token, or a new one to replace it.",
+        );
         inputToken === undefined && existing !== undefined
           ? existing
           : inputToken === undefined
