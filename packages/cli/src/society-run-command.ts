@@ -492,7 +492,7 @@ async function runRoute(
   const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const treeAgents = maxAgents !== undefined || maxDepth !== undefined ? { budget: { ...(maxAgents !== undefined ? { maxAgents } : {}), ...(maxDepth !== undefined ? { maxDepth } : {}) } } : {}; const width = { ...(maxConcurrent !== undefined ? { maxConcurrentSubtasks: maxConcurrent } : {}), ...(perSubtaskMs !== undefined ? { perSubtaskMs } : {}) }; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider) : {}; // --member-copies: tool-capable members in their own copies, one card at the end
   if (route === "fixed") {
     const { runSocietyChatTurn } = await import("./society/society-turn.js");
-    const result = await runSocietyChatTurn({ text: goal, provider, onEvent, ...(maxWallClockMs !== undefined ? { maxWallClockMs } : {}), ...blocked, ...(onUsage !== undefined ? { spend: { add: onUsage, blockReason: () => undefined } } : {}),
+    const result = await runSocietyChatTurn({ text: goal, provider, onEvent, ...(maxWallClockMs !== undefined ? { maxWallClockMs } : {}), ...blocked, ...(onUsage !== undefined ? { spend: { add: onUsage, blockReason: () => undefined, limited: budget !== undefined } } : {}),
       ...(signal !== undefined ? { signal } : {}), ...treeAgents, ...width, ...copying });
     const deadline = result.execution?.["outcome"] === "deadline";
     return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false,

@@ -8807,7 +8807,7 @@ interface SocietyRole {
 // @public
 interface SocietyRunLimiter {
     readonly active: () => number;
-    readonly run: <T>(work: () => Promise<T>, signal?: AbortSignal, blockReason?: () => string | undefined) => Promise<T>;
+    readonly run: <T>(work: () => Promise<T>, signal?: AbortSignal, blockReason?: () => string | undefined, startsTeam?: boolean) => Promise<T>;
     readonly size: number;
     readonly waiting: () => number;
 }

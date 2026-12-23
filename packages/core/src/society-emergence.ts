@@ -224,18 +224,18 @@ const EMERGENCE_BID_CONCURRENCY = 8;
 
 /** `provider.generate` that rejects if it doesn't settle within `ms` (clears its timer either way — no leak). */
 async function generateWithTimeout(provider: ModelProvider, request: ModelRequest, ms: number): Promise<ModelResponse> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`emergence bid timed out after ${ms}ms`)), ms);
-  });
-  try {
-    return await Promise.race([generateViaStream(provider, request, { stream: spendBudgetLedgerForProvider(provider) === undefined }), timeout]);
-  } finally {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-    }
-  }
+  // The time the call waits for its budget is not the bid's: one that waited its turn is not late.
+  return withinWorkTime(
+    ms,
+    async () =>
+      generateViaStream(provider, request, {
+        stream: spendBudgetLedgerForProvider(provider) === undefined,
+      }),
+    () => new Error(`emergence bid timed out after ${ms}ms`),
+  );
 }
+
+
 
 // ---------------------------------------------------------------------------
 // Core function
@@ -529,3 +529,4 @@ import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { runSocietyBid } from "./society-run-limiter.js";
+import { withinWorkTime } from "./spend-queue.js";

@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { ModelRequestTooLargeError } from "@omega/core";
+import { ChatHardBudgetExceededError } from "../hard-budget.js";
 import { formatTuiRenderCrash, formatTuiStartupException, formatTuiTurnError } from "./turn-error-copy.js";
 
 const SECRET = "sk-ant-turn-copy-secret-424242";
 
 describe("formatTuiTurnError", () => {
+  it("a reached --max-budget-usd says so, and does not blame the model", () => {
+    const wrapped = new Error("the turn failed", { cause: new ChatHardBudgetExceededError(0.01, 0.0461) });
+    expect(formatTuiTurnError(wrapped).split("\n")).toEqual([
+      "Message stopped: your budget is used up ($0.05 of $0.01, --max-budget-usd).",
+      "No more model calls are sent. Next: start omega chat again with a higher --max-budget-usd to go on.",
+      "[TUI-TURN-001]",
+    ]);
+  });
+
   it("a 401 names the credential failure and points at /login", () => {
     const text = formatTuiTurnError(new Error("401 Unauthorized: invalid api key"));
     expect(text).toContain("[TUI-TURN-001]");

@@ -365,7 +365,7 @@ export function resolveSocietyTurnMaxWallClockMs(
   return value;
 }
 
-export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> { return withSocietyModelRetry(() => runRetriedSocietyChatTurn(input)); } async function runRetriedSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> {
+export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> { return withSocietyModelRetry(() => runRetriedSocietyChatTurn(input), input.spend?.limited); } async function runRetriedSocietyChatTurn(input: SocietyChatTurnInput): Promise<SocietyChatTurnResult> {
   // One total for roster preparation, recursive member work and final synthesis: the caller's setting, else
   // the user's OMEGA_SOCIETY_MAX_WALL_CLOCK_MS, else the society default for a run with a worker (a 60 s
   // total could never give one member its own limit).
@@ -477,7 +477,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
       ...(input.workerExecutor !== undefined ? { workerExecutor: input.workerExecutor } : {}),
       ...(input.budget !== undefined ? { budget: input.budget } : {}),
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
-      ...(input.getWorkBlockReason !== undefined ? { getWorkBlockReason: input.getWorkBlockReason } : {}),
+      ...(input.getWorkBlockReason !== undefined ? { getWorkBlockReason: input.getWorkBlockReason } : {}), startedTeamsFirst: input.spend?.limited === true,
       ...(input.control !== undefined ? { control: input.control } : {}),
       ...(input.onStreamEvent !== undefined ? { onStreamEvent: input.onStreamEvent } : {}),
       ...(input.beforeNode !== undefined ? { beforeNode: input.beforeNode } : {}),

@@ -375,7 +375,7 @@ function retainedMemberOutputs(evidence: ElasticExecutionEvidence): MemberResult
       subtask: `round ${round}, ${result.unit.id}: ${result.unit.subtask}` } }));
 }
 
-export async function runElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> { return withSocietyModelRetry(() => runRetriedElasticSocietyChatTurn(input)); } async function runRetriedElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> {
+export async function runElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> { return withSocietyModelRetry(() => runRetriedElasticSocietyChatTurn(input), input.spend?.limited); } async function runRetriedElasticSocietyChatTurn(input: ElasticChatTurnInput): Promise<SocietyChatTurnResult> {
   const timeLimitMs = input.deadlineMs ?? resolveSocietyTurnMaxWallClockMs(); const bound = createElasticExecutionBound(input.signal, timeLimitMs ?? PLANNING_MS);
   // One ledger for every call of the turn: decomposer, members (provider or memberRunner), joiner, session budget.
   const provider = createSocietyUsageLedger(input.spend !== undefined ? { session: input.spend } : {}).provider(input.provider);
@@ -425,7 +425,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   // absent a caller value, the shared env-aware default applies.
   const setWidth = resolveSocietyFanOutConcurrency(process.env), widthIsSet = input.maxConcurrent !== undefined || (process.env[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV] ?? "").trim() !== "";
   const maxConcurrent = Math.max(1, Math.min(input.maxConcurrent ?? (widthIsSet ? setWidth : OMEGA_FAN_OUT_MAX_CONCURRENCY), maxMembers));
-  const width = widthIsSet ? undefined : createGrowingWidth(setWidth, input.spend?.limited === true ? Math.min(setWidth, maxConcurrent) : maxConcurrent);
+  const width = widthIsSet ? undefined : createGrowingWidth(setWidth, maxConcurrent);
   const startWidth = Math.min(setWidth, maxConcurrent), roundFailure = { text: "", count: 0, forbidden: 0 }; let replanUntil: number | undefined, tryAgainUntil: number | undefined, longestMemberMs = 0; // members refused with no other finished; when a plan stops being made again
   let priorKnowledge: string | undefined;
   if (input.brain !== undefined) priorKnowledge = formatRecall(await bound.run(() => input.brain!.recall({ text: input.text })));

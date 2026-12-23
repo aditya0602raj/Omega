@@ -90,7 +90,7 @@ export function formatTuiTurnError(error: unknown): string {
       "[TUI-CREDITS-402]"
     ].join("\n");
   }
-  const cause = causeText(error);
+  const cause = causeText(error), capReached = findChatHardBudgetExceededError(error); if (capReached !== undefined) return hardCapCopy(capReached);
   const diagnostic = providerTurnDiagnostic(error);
   const addDiagnostic = (text: string): string => {
     if (diagnostic === undefined) return text;
@@ -432,3 +432,17 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   }
   return undefined;
 }
+
+/** The person's own cap stopped the turn: the model and the connection are fine. */
+function hardCapCopy({ spentUsd, budgetUsd }: ChatHardBudgetExceededError): string {
+  return [
+    `Message stopped: your budget is used up (${formatBudgetUsd(spentUsd)} of ${formatBudgetUsd(budgetUsd)}, --max-budget-usd).`,
+    "No more model calls are sent. Next: start omega chat again with a higher --max-budget-usd to go on.",
+    `[${TUI_TURN_CODE}]`
+  ].join("\n");
+}
+import {
+  findChatHardBudgetExceededError,
+  formatBudgetUsd,
+  type ChatHardBudgetExceededError,
+} from "../hard-budget.js";

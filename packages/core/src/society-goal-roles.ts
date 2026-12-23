@@ -166,15 +166,15 @@ export function parseProposedRoles(text: string): SocietyRole[] {
 }
 
 async function generateBounded(provider: ModelProvider, request: ModelRequest, ms: number): Promise<ModelResponse> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`the role proposal timed out after ${ms} ms`)), ms);
-  });
-  try {
-    return await Promise.race([generateViaStream(provider, request, { stream: spendBudgetLedgerForProvider(provider) === undefined }), timeout]);
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
+  // The time the call waits for its budget is not the call's: a proposal that waited its turn is not late.
+  return withinWorkTime(
+    ms,
+    async () =>
+      generateViaStream(provider, request, {
+        stream: spendBudgetLedgerForProvider(provider) === undefined,
+      }),
+    () => new Error(`the role proposal timed out after ${ms} ms`),
+  );
 }
 
 /**
@@ -308,3 +308,4 @@ export function withSpecialistRoles(
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";
 import { textStart } from "./society-text-cut.js";
+import { withinWorkTime } from "./spend-queue.js";

@@ -1982,7 +1982,7 @@ async function executeNodeTree(
         ...(policy.tenantId !== undefined ? { tenantId: policy.tenantId } : {}),
       },
       // Inject the per-agent live stream → tagged to this node id → through the trailing-edge coalescer.
-      { ...runtimeOptions, onMemberEvent: (e) => progress.push(e), ...swarmRunGate(options) }
+      { ...runtimeOptions, onMemberEvent: (e) => progress.push(e), ...swarmRunGate(options), ...(newTeamsOf(options).has(updatedNode.id) ? { [SOCIETY_NEW_TEAM]: true } : {}) }
     );
     // A short stream can end before the timer fires. Never let its final delta disappear from the replayable stream.
     progress.flush();
@@ -2467,7 +2467,7 @@ async function runSocietyTreeImpl(
   const signal = options.signal ?? options.runtimeOptions?.signal;
   throwIfSocietyTreeAborted(signal);
 
-  validateCharterBudget(rootCharter);
+  validateCharterBudget(rootCharter); if ([rootCharter, ...(options.initialSubSocietyCharters ?? [])].some((charter) => charter.budget.tokens !== undefined)) giveTurnsToStartedTeamsFirst(options.runtimeOptions?.runLimiter);
   for (const child of options.initialSubSocietyCharters ?? []) validateCharterBudget(child);
   resolveSocietyTreeChildPolicy(options.childPolicy);
   if (options.runtimeOptions?.workerExecutor !== undefined
@@ -2641,7 +2641,7 @@ async function runSocietyTreeImpl(
       parentEscalation: seedCharter.parentEscalation ?? rootManager.endpoint,
     };
     const childNode = expand(rootNode, childCharter, candidates, normalizedOptions);
-    if (childNode !== null) {
+    if (childNode !== null) { newTeamsOf(normalizedOptions).add(childNode.id);
       rootNode = addSubSociety(rootNode, childNode);
     }
   }
@@ -2856,6 +2856,8 @@ import {
   giveBackSocietyRunTurn,
   nestedSocietyRunOptions,
   onSocietyRunTurn,
+  giveTurnsToStartedTeamsFirst,
+  SOCIETY_NEW_TEAM,
   SOCIETY_RUN_GATE,
   type SocietyRunGate,
   societyRunStartsInsideTurn,
@@ -2880,3 +2882,10 @@ function finishedNothing(artifact: string): boolean {
 // Imported last (imports are hoisted) so the cited lines above keep their numbers.
 import { SOCIETY_FAILURE_ARTIFACT_MARKERS } from "./society-runtime.js";
 import { textStart } from "./society-text-cut.js";
+const newTeams = new WeakMap<object, Set<string>>();
+/** The run's seeded teams: with a budget, their first steps wait behind the work of the teams that have begun. */
+function newTeamsOf(run: object): Set<string> {
+  const teams = newTeams.get(run) ?? new Set<string>();
+  newTeams.set(run, teams);
+  return teams;
+}

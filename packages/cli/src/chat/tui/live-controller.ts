@@ -5755,14 +5755,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     handlers?.onModelOptions(modelOptions());
     return chooseLocalServerModel(probe, modelId, "pick it again");
   };
-  let tuiHardBudget: ChatHardBudgetController | undefined;
+  let tuiHardBudget: ChatHardBudgetController | undefined; let spendGate: ChatSpendGate | undefined; // set with a budget
   const tuiHardBudgetFlag = parseMaxBudgetUsdFlag(options.args);
   // Every model call this session makes is counted here, once. `/cost`, the session budgets and the hard cap read the
   // same records; a call sent outside every turn and side task still reaches the session.
   const meterCallsOn = (getContext: ModelCallMeterOptions["getContext"]) => createModelCallMeter({
     getContext,
-    beforeCall: (pricing) => tuiHardBudget?.beforeCall(pricing),
-    onCall: (call, pricing) => tuiHardBudget?.recordCall(call, pricing),
+    admitCall: (request, pricing) => spendGate?.admitCall(request, pricing), beforeCall: (pricing) => tuiHardBudget?.beforeCall(pricing),
+    onCall: (call, pricing) => { tuiHardBudget?.recordCall(call, pricing); spendGate?.recordCall(call, pricing); },
     onUnowned: (call) => sessionSpendFn()?.add(call.usage, "side", modelCallChild(call.agentId, call)),
   });
   const modelCalls = meterCallsOn(() => ({ providerId: activeProviderId, model, route: liveProvider?.route }));
@@ -7884,7 +7884,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           totalTokens: restoredUsage.billedTotalTokens,
           totalCostUsd: restoredUsage.billedTotalCostUsd,
           priced: restoredUsage.priced
-        });
+        }); spendGate = createChatSpendGate({ tokenBudget: sentinelTokenBudget, costBudgetUsd: sentinelCostBudgetUsd, hardBudget: tuiHardBudget, billed: () => sentinel.status });
         const readCurrentUsageAccounting = (): ChatUsageAccounting | undefined => {
           if (
             !usageAccountingActive &&
@@ -7973,7 +7973,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             model: attribution?.model ?? model,
             route: attribution?.route ?? liveProvider?.route
           }),
-          ...(tuiHardBudgetFlag.present ? { capped: true } : {}), billed: () => sentinel.status, // S2-spend-b: a society checks the sentinel's own billed totals and price
+          billed: () => sentinel.status, metered: () => spendGate?.spent(), // S2-spend-b: a society checks the sentinel's own billed totals and price
           ...(sentinelTokenBudget !== undefined ? { tokenBudget: sentinelTokenBudget } : {}),
           ...(sentinelCostBudgetUsd !== undefined ? { costBudgetUsd: sentinelCostBudgetUsd } : {}),
           onAdd: () => {
@@ -15730,3 +15730,4 @@ import { membersAskedFor, plannedTeamText } from "../../society/member-shares.js
 function declaredSocietyLimit(value: number | undefined): number | string | null {
   return value === undefined ? null : Number.isFinite(value) ? value : "unlimited";
 }
+import { createChatSpendGate, type ChatSpendGate } from "../spend-gate.js";

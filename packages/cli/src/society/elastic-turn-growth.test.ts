@@ -185,7 +185,8 @@ describe("the members at work at once when nobody set a width", () => {
       provider: budget.provider,
       spend: { blockReason: () => undefined, limited: true },
     });
-    expect(budget.stats.peak).toBe(4);
+    // A budget holds room for each call before it starts, so it needs no narrower team.
+    expect(budget.stats.peak).toBeGreaterThan(4);
   });
 });
 
