@@ -9431,7 +9431,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (networkNoneNotice !== undefined) {
             h.onMessage({ id: "sys-network-none", role: "system", text: networkNoneNotice });
           }
-        }
+        } const stoppedUpdates = await chatStoppedUpdatesLine(options.io.env ?? process.env); if (stoppedUpdates !== undefined) h.onMessage({ id: "sys-updates-stopped", role: "system", text: stoppedUpdates });
         // T8 — run anything the user submitted while the session was still starting. Their bubble is
         // already in the transcript; this is what makes it a real turn rather than a discarded echo.
         // Held slash commands and `!shell` runs drain the same way (they were echoed too).
@@ -15401,3 +15401,4 @@ import {
 } from "../durable-turn.js";
 
 import { shownMcpServer } from "../../mcp-shown-server.js";
+import { chatStoppedUpdatesLine } from "../../chat-command/update-notice.js";

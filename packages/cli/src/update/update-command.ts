@@ -854,7 +854,6 @@ export function maybeShowUpdateNotice(
       persistUpdateCheckState(rest, env);
     }
   }
-  showStoppedUpdates(io, env, seams);
   if (updateCheckDue(state, Date.now())) {
     const entry = process.argv[1];
     let detected: InstallMethod | undefined;
@@ -1012,17 +1011,14 @@ function ownedByPackageManager(detectMethod: () => InstallMethod): boolean {
 }
 
 /** One line for a person at a terminal when a release setting stops the updates of this install. It makes no request. */
-export function showStoppedUpdates(
-  io: ChatCommandIo,
+export function stoppedUpdatesLine(
   env: NodeJS.ProcessEnv,
   seams: { readonly detectMethod?: () => InstallMethod; readonly interactive?: boolean } = {}
-): void {
-  if ((env.OMEGA_NO_UPDATE_CHECK ?? "").length > 0 || isOfflineMode(env)) return;
-  if (!(seams.interactive ?? (process.stdin.isTTY === true && process.stdout.isTTY === true))) return;
+): string | undefined {
+  if ((env.OMEGA_NO_UPDATE_CHECK ?? "").length > 0 || isOfflineMode(env)) return undefined;
+  if (!(seams.interactive ?? (process.stdin.isTTY === true && process.stdout.isTTY === true))) return undefined;
   const problem = releaseUpdateProblem(env, seams.detectMethod);
-  if (problem !== undefined) {
-    writeOut(io, `omega updates have stopped: ${problem}. Correct that, then check with: omega update --check\n`);
-  }
+  return problem === undefined ? undefined : `omega updates have stopped: ${problem}. Correct that, then check with: omega update --check`;
 }
 
 /** The release setting that stops the updates of this install, in words; undefined for an install that reads none. */
