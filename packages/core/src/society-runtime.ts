@@ -322,7 +322,7 @@ import {
   readSocietyWorkDirectoryPath,
   removeSocietyWorkDirectoryCopy,
   resolveSocietyMemberWorkDirectoryOptions,
-  sameSocietyWorkDirectoryEntry, societyMergeLeftWorkOut,
+  sameSocietyWorkDirectoryEntry, societyMergeLeftWorkOut, trackSocietyLeftOutPaths,
   snapshotSocietyWorkDirectory,
   type SocietyWorkDirectoryCopy,
   type SocietyWorkDirectorySnapshot,
@@ -1899,7 +1899,7 @@ export interface SocietyRuntimeOptions {
    *
    * A skip-named entry a member makes in its copy itself (a `node_modules` where it was given none or its own in place
    * of the link, a `.git`), and a file that holds the copy's own path, are not merged: each is a failed path named for
-   * its member. Only the file keeps the run from `completed`. `node_modules` is
+   * its member. Only the file keeps the run from `completed`, unless a later step changed its path. `node_modules` is
    * linked into each copy, read-only by convention: dependencies and environments are installed by a subtask of their
    * own before the parts. See `memberWorkDirectories` for what is copied and the limits.
    *
@@ -2835,7 +2835,7 @@ function composeSocietyFinalAnswer(input: {
     for (const part of input.unfinished) notes.push(`- ${part.subtaskId}, owned by ${part.assignee}, ${part.state}: ${part.reason}`);
   }
   const notMerged = input.merges.flatMap((merge) => [
-    ...(merge.failed ?? []).map((failure) => `- ${failure.path} from ${merge.memberId} (${merge.subtaskId}): ${failure.reason}`),
+    ...(merge.failed ?? []).filter((failure) => failure.changedLater !== true).map((failure) => `- ${failure.path} from ${merge.memberId} (${merge.subtaskId}): ${failure.reason}`),
     ...(merge.notMerged !== undefined ? [`- nothing from ${merge.memberId} (${merge.subtaskId}): ${merge.notMerged}`] : []),
   ]);
   if (input.conflicts.length > 0 || notMerged.length > 0) {
@@ -3974,7 +3974,7 @@ export async function runSociety(
   // workDirectory: the copy each subtask of the running wave works in (only while its wave isolates), and what the
   // merges after each wave recorded. Declared before the room too, so onDeliver can hand a member its directory.
   const memberCopyBySubtaskId = new Map<string, SocietyWorkDirectoryCopy>();
-  const workDirectoryMerges: SocietyWorkDirectoryMerge[] = [];
+  const workDirectoryMerges: SocietyWorkDirectoryMerge[] = []; const leftOutPaths = trackSocietyLeftOutPaths(workDirectory);
   const workDirectoryConflicts: SocietyWorkDirectoryConflict[] = [];
   const sequentialWorkDirectoryWaves: { readonly waveIndex: number; readonly reason: string }[] = [];
   let workDirectoryConflictsPath: string | undefined;
@@ -5933,7 +5933,7 @@ export async function runSociety(
         now: clock,
       });
       workDirectoryConflictsPath = outcome.conflictsDirectory ?? workDirectoryConflictsPath;
-      workDirectoryMerges.push(...outcome.merges);
+      workDirectoryMerges.push(...outcome.merges); await leftOutPaths.read(outcome.merges);
       workDirectoryConflicts.push(...outcome.conflicts);
       endMerge(outcome.merges.some((merge) => societyMergeLeftWorkOut(merge) || merge.conflicted.length > 0) ? "failure" : "success");
     } catch (error) {
@@ -7244,14 +7244,14 @@ export async function runSociety(
   }
   const reportedConflicts: SocietyWorkDirectoryConflict[] = workDirectoryConflicts.map((conflict) =>
     (resolvedConflicts.has(conflict) ? { ...conflict, resolved: true as const } : conflict));
-  const openConflicts = workDirectoryConflicts.filter((conflict) => !resolvedConflicts.has(conflict));
+  const openConflicts = workDirectoryConflicts.filter((conflict) => !resolvedConflicts.has(conflict)); const reportedMerges = await leftOutPaths.marked(workDirectoryMerges);
 
   const finalAnswer = composeSocietyFinalAnswer({
     body: answerBody,
     totalParts: subtasks.length,
     unfinished: unfinishedSubtasks,
     conflicts: openConflicts,
-    merges: workDirectoryMerges,
+    merges: reportedMerges,
     ...(workDirectoryConflictsPath !== undefined
       ? { conflictsFolder: { path: workDirectoryConflictsPath, temporary: conflictsFolderIsTemporary } }
       : {}),
@@ -7271,9 +7271,9 @@ export async function runSociety(
     terminatedBy = `shared-memory-degraded:${sharedMemoryFailures[0]!.code}`;
   }
   // A member's change to the work directory that was held back (a conflict the integrator did not resolve) or could
-  // not be brought in. An entry that is never merged is not one.
+  // not be brought in, then or by a later step. An entry that is never merged is not one.
   const workDirectoryShortfall = openConflicts.length > 0 ||
-    workDirectoryMerges.some(societyMergeLeftWorkOut);
+    reportedMerges.some(societyMergeLeftWorkOut);
   const status =
     abortFailure !== undefined
       ? (doneCount > 0 || degradedCount > 0 ? "partial" : "failed")
@@ -7486,7 +7486,7 @@ export async function runSociety(
     ...(workDirectory !== undefined ? {
       workDirectory: {
         path: workDirectory,
-        merges: [...workDirectoryMerges],
+        merges: [...reportedMerges],
         conflicts: reportedConflicts,
         sequentialWaves: [...sequentialWorkDirectoryWaves],
         ...(workDirectoryConflictsPath !== undefined ? { conflictsDirectory: workDirectoryConflictsPath } : {}),

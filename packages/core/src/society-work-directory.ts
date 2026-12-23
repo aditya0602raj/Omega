@@ -120,7 +120,7 @@ export interface SocietyWorkDirectoryMergeFailure {
   /** The path, relative to the work directory. */
   readonly path: string;
   /** Why it could not be brought in. */
-  readonly reason: string; /** Set for an entry of a name that is never merged (`skipNames`), such as `node_modules`; it does not keep the run from `completed`. */ readonly neverMerged?: true;
+  readonly reason: string; /** Set for an entry of a name that is never merged (`skipNames`), such as `node_modules`; it does not keep the run from `completed`. */ readonly neverMerged?: true; /** Set on the run's result when the path holds something else at the end of the run than right after this merge: a later step changed it, so it does not keep the run from `completed`. */ readonly changedLater?: true;
 }
 
 /** What one member's copy brought into the work directory after its wave. */
@@ -1238,5 +1238,39 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
 /** Whether a member's work is missing after its merge: its copy was not merged, or a path was left out for good. */
 export function societyMergeLeftWorkOut(merge: SocietyWorkDirectoryMerge): boolean {
   return merge.notMerged !== undefined
-    || (merge.failed ?? []).some((failure) => failure.neverMerged !== true);
+    || (merge.failed ?? []).some((failure) => failure.neverMerged !== true && failure.changedLater !== true);
+}
+
+/**
+ * The paths a run's merges left out, each with what the work directory held there right after its merge. `read` takes
+ * a wave's merges; `marked` returns a run's merges with `changedLater` on each path that holds something else now.
+ */
+export function trackSocietyLeftOutPaths(root: string | undefined): {
+  readonly read: (merges: readonly SocietyWorkDirectoryMerge[]) => Promise<void>;
+  readonly marked: (merges: readonly SocietyWorkDirectoryMerge[]) => Promise<readonly SocietyWorkDirectoryMerge[]>;
+} {
+  type State = { readonly entry: SocietyWorkDirectorySnapshotEntry | undefined };
+  const held = new Map<SocietyWorkDirectoryMergeFailure, State>();
+  // A path that cannot be read is left out: nothing is known about it.
+  const stateOf = async (failure: SocietyWorkDirectoryMergeFailure): Promise<State | undefined> =>
+    root === undefined ? undefined : readSocietyWorkDirectoryPath(root, failure.path).then((entry) => ({ entry }), () => undefined);
+  return {
+    read: async (merges) => {
+      for (const failure of merges.flatMap((merge) => merge.failed ?? [])) {
+        const state = failure.neverMerged === true ? undefined : await stateOf(failure);
+        if (state !== undefined) held.set(failure, state);
+      }
+    },
+    marked: async (merges) => {
+      const changed = new Set<SocietyWorkDirectoryMergeFailure>();
+      for (const [failure, state] of held) {
+        const now = await stateOf(failure);
+        if (now !== undefined && !sameEntry(state.entry, now.entry)) changed.add(failure);
+      }
+      return changed.size === 0 ? merges : merges.map((merge) => (merge.failed === undefined ? merge : {
+        ...merge,
+        failed: merge.failed.map((failure) => (changed.has(failure) ? { ...failure, changedLater: true as const } : failure)),
+      }));
+    },
+  };
 }

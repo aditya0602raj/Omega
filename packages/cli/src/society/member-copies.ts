@@ -574,9 +574,9 @@ function heldReason(conflict: SocietyWorkDirectoryConflict): string {
     ? `it is under ${conflict.underConflict}, which changed in your tree during the run`
     : HELD_BACK_REASON;
 }
-/** The failures that are work a person would miss: not an entry that is never merged. */
+/** The failures that are work a person would miss: not an entry that is never merged, nor a path a later step changed. */
 function workOf(failures: readonly SocietyWorkDirectoryMergeFailure[] | undefined): readonly SocietyWorkDirectoryMergeFailure[] {
-  return (failures ?? []).filter((failure) => failure.neverMerged !== true);
+  return (failures ?? []).filter((failure) => failure.neverMerged !== true && failure.changedLater !== true);
 }
 /** The changes core's merges could not bring in, or a whole copy that was not merged, with why and whose they were. */
 function leftOutOf(merges: readonly SocietyWorkDirectoryMerge[]): SocietyWorkDirectoryMergeFailure[] {

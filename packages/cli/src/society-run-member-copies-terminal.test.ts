@@ -56,10 +56,11 @@ const textOf = (content: ModelRequest["messages"][number]["content"]): string =>
     ? content
     : content.map((part) => ("text" in part ? String(part.text) : "")).join("");
 
-/** Plans one subtask per name; the member that gets it makes its calls one after another, then answers. */
+/** Plans one subtask per name, each after the ones `after` gives it; its member makes its calls one after another, then answers. */
 function membersThatCall(
   plan: Readonly<Record<string, readonly Step[]>>,
   toolResults: string[] = [],
+  after: Readonly<Record<string, readonly string[]>> = {},
 ): ModelProvider {
   const usage = { inputTokens: 10, outputTokens: 5, totalTokens: 15 };
   return {
@@ -75,7 +76,7 @@ function membersThatCall(
               id: name,
               objective: `Do part <${name}>`,
               role: "implement",
-              dependsOn: [],
+              dependsOn: after[name] ?? [],
               successCriterion: `part ${name} is done`,
             })),
           }),
@@ -742,6 +743,56 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
     expect(lanes[0]![1]).not.toBe(lanes[1]![1]);
     // No gate of the run, the members' or the shared one, is without a lane.
     expect(gates.every(({ env }) => env["OMEGA_LANE_ID"] !== undefined)).toBe(true);
+  });
+  it("a file left out of one wave and merged in a later one is not missing", async () => {
+    const at = terminal(() => "o");
+    const { code, report } = await run(
+      membersThatCall(
+        {
+          // It holds the path of the member's own copy, so it is not merged.
+          alpha: [{ name: "shell", arguments: { command: "pwd > where.txt; echo ok > ok.txt" } }],
+          beta: [write("where.txt", "fixed\n")],
+          gamma: [],
+        },
+        [],
+        { beta: ["alpha"] },
+      ),
+      at,
+    );
+    expect(at.cards.at(-1)).not.toContain("Left out");
+    expect(await readFile(path.join(workspace, "where.txt"), "utf8")).toBe("fixed\n");
+    expect(report.memberCopies).toMatchObject({
+      applied: ["ok.txt", "where.txt"],
+      notApplied: [],
+      kept: null,
+    });
+    expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
+    expect(code).toBe(0);
+  });
+  it("a file merged in one wave whose later change was left out is missing that change", async () => {
+    const { code, report } = await run(
+      membersThatCall(
+        {
+          alpha: [write("where.txt", "first\n")],
+          beta: [{ name: "shell", arguments: { command: "pwd > where.txt" } }],
+          gamma: [],
+          delta: [],
+        },
+        [],
+        { beta: ["alpha"], delta: ["alpha"] },
+      ),
+      terminal(() => "o"),
+    );
+    expect(await readFile(path.join(workspace, "where.txt"), "utf8")).toBe("first\n");
+    expect(report.memberCopies.applied).toEqual(["where.txt"]);
+    expect(new Set(report.memberCopies.notApplied.map((failure) => failure.path))).toEqual(
+      new Set(["where.txt"]),
+    );
+    expect(report).toMatchObject({
+      deliverable: false,
+      terminatedBy: "applied 1 file, but 1 file could not be applied",
+    });
+    expect(code).toBe(1);
   });
   it("the report names a file you changed during the run among those not applied", async () => {
     const at = terminal((card) => {
