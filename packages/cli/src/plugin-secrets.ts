@@ -4,11 +4,12 @@
  * plugin id and its installed root (`id@root`), so a different tree that claims the same id never receives them.
  * Values are never logged.
  */
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { prepareSecretsHome } from "./chat/mcp-secrets.js";
 import {
-  assertPrivateFileWriteSupported,
   readPrivateFile,
+  takeTurnsOnWindows,
   writePrivateFileAtomic,
 } from "./chat/private-file-write.js";
 import { connectHomeDir } from "./connect/store.js";
@@ -30,20 +31,35 @@ function parsedStore(file: string, raw: string): unknown {
   }
 }
 
-function readStore(file: string): PluginSecretStore {
+/** A save would drop content that this Omega does not know. On Windows, where no older file exists, it is refused. */
+function keepUnknown(forSave: boolean): void {
+  if (forSave && process.platform === "win32")
+    throw new Error(
+      "plugin-secrets.json in Omega's home folder has content that this Omega does not know, so it saved nothing. Use the Omega that saved it, or move the file away and enter the plugins' secrets again.",
+    );
+}
+
+function readStore(file: string, forSave = false): PluginSecretStore {
   prepareSecretsHome(file);
   const raw = readPrivateFile(file);
   if (raw === undefined) return {};
   const parsed = parsedStore(file, raw);
   const store: PluginSecretStore = {};
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return store;
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    keepUnknown(forSave);
+    return store;
+  }
   for (const [scope, values] of Object.entries(parsed)) {
-    if (values === null || typeof values !== "object" || Array.isArray(values)) continue;
+    if (values === null || typeof values !== "object" || Array.isArray(values)) {
+      keepUnknown(forSave);
+      continue;
+    }
     const strings = Object.fromEntries(
       Object.entries(values).filter(
         (entry): entry is [string, string] => typeof entry[1] === "string",
       ),
     );
+    if (Object.keys(strings).length !== Object.keys(values).length) keepUnknown(forSave);
     if (Object.keys(strings).length > 0) store[scope] = strings;
   }
   return store;
@@ -70,21 +86,25 @@ export function setPluginSecrets(
   values: Readonly<Record<string, string>>,
   env: NodeJS.ProcessEnv = process.env,
 ): void {
-  assertPrivateFileWriteSupported();
   const file = pluginSecretsPath(env);
-  const store = readStore(file);
-  store[scope] = { ...(Object.hasOwn(store, scope) ? store[scope] : {}), ...values };
-  writeStore(file, store);
+  takeTurnsOnWindows(file, () => {
+    const store = readStore(file, true);
+    store[scope] = { ...(Object.hasOwn(store, scope) ? store[scope] : {}), ...values };
+    writeStore(file, store);
+  });
 }
 
 /** Forget every secret stored for one plugin id, whichever installed root it was bound to. */
 export function removePluginSecrets(pluginId: string, env: NodeJS.ProcessEnv = process.env): void {
   const file = pluginSecretsPath(env);
-  const store = readStore(file);
-  const kept = Object.fromEntries(
-    Object.entries(store).filter(
-      ([scope]) => scope !== pluginId && !scope.startsWith(`${pluginId}@`),
-    ),
-  );
-  if (Object.keys(kept).length !== Object.keys(store).length) writeStore(file, kept);
+  if (process.platform === "win32" && !existsSync(file)) return; // nothing to forget, so no home is made or checked
+  takeTurnsOnWindows(file, () => {
+    const store = readStore(file, true);
+    const kept = Object.fromEntries(
+      Object.entries(store).filter(
+        ([scope]) => scope !== pluginId && !scope.startsWith(`${pluginId}@`),
+      ),
+    );
+    if (Object.keys(kept).length !== Object.keys(store).length) writeStore(file, kept);
+  });
 }
