@@ -813,7 +813,7 @@ function makeChatApproveToolBase(
     // not borrow the diff card (whose preview would misdescribe it) or the `/mode auto-edit` skip (it writes
     // outside Omega's sandbox). Built-in edit tools carry Omega's built-in identity; anything else falls through
     // to the generic tool gate, which rates a *_write / edit_* name destructive and always asks.
-    const ownFileTool = builtIn === "file_write" || builtIn === "edit_file", asksForEdit = forcedAskByPolicy || (ownFileTool && canAsk(io, isTty) && editsOmegaFolder(sandbox, stringField(request.arguments, "path") ?? "", io));
+    const ownFileTool = builtIn === "file_write" || builtIn === "edit_file", asksForEdit = forcedAskByPolicy || (ownFileTool && canAsk(io, isTty) && editsOmegaFolder(sandbox, stringField(request.arguments, "path") ?? "", io) && !(await isRefused(sandbox, stringField(request.arguments, "path") ?? "")));
     if (ownFileTool && builtIn === "file_write") {
       const pathArg = stringField(request.arguments, "path") ?? "";
       // Capture the {before, after} delta for /undo+/redo BEFORE the runtime writes: the file's current
@@ -1133,8 +1133,8 @@ async function approveTerminalCommand(
   // where this host cannot confine chat's shell (no Linux mount namespace), the session is REDUCED
   // for commands: nothing runs unasked, and remembered grants re-prompt, whatever the directory's trust.
   const shellUnconfined = directoryTrustAllowsAutoApprovals?.() === true && chatShellUnconfined(sandbox);
-  const omegaFolder = omegaFolderQuestion(sandbox, sandboxScopeFromSandbox(sandbox), io.env); // in Omega's own folder a person is asked every time
-  const inOmegaFolder = omegaFolder.everyTime && canAsk(io, isTty), askEveryTime = shellUnconfined || inOmegaFolder;
+  const omegaFolder = omegaFolderQuestion(sandbox, sandboxScopeFromSandbox(sandbox), io.env, canAsk(io, isTty)); // where a command can change Omega's own folder a person is asked every time
+  const inOmegaFolder = omegaFolder.everyTime, askEveryTime = shellUnconfined || inOmegaFolder;
   const trustAllowsAutoApprovals = askEveryTime ? () => false : directoryTrustAllowsAutoApprovals;
   const trifectaEgress = request.reason.includes(TRIFECTA_EGRESS_REASON_PREFIX);
   // A remembered command approval predates this turn's data-flow evidence. Never replay it when
@@ -3485,6 +3485,10 @@ function canAsk(io: ChatCommandIo, isTty: boolean): boolean {
 /** Whether an edit lands in Omega's own folder: each one asks there, whatever was allowed for the session. */
 function editsOmegaFolder(sandbox: LocalSandbox, target: string, io: ChatCommandIo): boolean {
   return writesToOmegaFolder(sandboxScopeFromSandbox(sandbox), target, io.env);
+}
+/** Whether the sandbox protects this file: it refuses the edit whatever anyone answers, so there is nothing to ask. */
+async function isRefused(sandbox: LocalSandbox, target: string): Promise<boolean> {
+  return sandbox.readFile(target).then(() => false, (error: unknown) => error instanceof Error && error.message.startsWith("Sandbox anti-leak policy forbids read of protected path: ")); // not a path that holds these words
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { approvalTextWithCount } from "./external-text.js";

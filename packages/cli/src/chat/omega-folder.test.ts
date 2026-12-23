@@ -1,15 +1,17 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   SandboxProtectedPathMutationError,
   type LocalSandbox,
@@ -175,6 +177,7 @@ describe("the question before a command", () => {
       answers?: boolean;
       prefixes?: string[];
       trusted?: boolean;
+      mode?: "default" | "full-access";
     } = {},
   ) => {
     const cards: ChatConfirmRequest[] = [];
@@ -196,7 +199,7 @@ describe("the question before a command", () => {
       () => options.prefixes ?? [],
       undefined,
       () => {},
-      undefined,
+      () => options.mode ?? "default",
       undefined,
       () => options.trusted ?? true,
     )(request);
@@ -252,6 +255,99 @@ describe("the question before a command", () => {
     expect(remembered.cards).toHaveLength(1);
   });
 
+  /** A sandbox that protects these paths one by one, as far as they exist, as the Linux mount namespace does. */
+  const holding = (root: string, ...held: string[]): LocalSandbox => {
+    const describeConfinement = () => {
+      const readOnlyPaths = held.filter((entry) => existsSync(entry));
+      return sandboxAt(root, {
+        mountNamespace: { enforced: true, readOnlyPaths },
+      }).describeConfinement();
+    };
+    return { root, describeConfinement } as unknown as LocalSandbox;
+  };
+  const cat = terminal("cat", ["hello.txt"]);
+  const outside = (): string => {
+    const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), "omega-folder-outside-")));
+    elsewhere.push(folder);
+    return folder;
+  };
+  const elsewhere: string[] = [];
+  afterEach(() => {
+    for (const folder of elsewhere.splice(0)) rmSync(folder, { recursive: true, force: true });
+  });
+  const linkTo = (target: string): string => {
+    rmSync(own, { recursive: true });
+    symlinkSync(target, own, "junction");
+    return target;
+  };
+
+  it.each<[string, () => { held: string; env?: NodeJS.ProcessEnv }]>([
+    [
+      "~/.omega is a link to a folder in the workspace",
+      () => {
+        mkdirSync(path.join(home, "dot"));
+        return { held: linkTo(path.join(home, "dot")) };
+      },
+    ],
+    ["~/.omega is a link to a folder outside it", () => ({ held: linkTo(outside()) })],
+    [
+      "a link leads to the folder that holds OMEGA_HOME",
+      () => {
+        const held = path.join(outside(), "omega");
+        mkdirSync(held);
+        symlinkSync(path.dirname(held), path.join(home, "cfg"), "junction");
+        return { held, env: { OMEGA_HOME: path.join(home, "cfg", "omega") } };
+      },
+    ],
+  ])("asks every time where %s", async (_name, prepare) => {
+    const { held, env = {} } = prepare();
+    const asked = await ask(holding(home, held), cat, { env, prefixes: ["cat"] });
+    expect(asked.cards).toHaveLength(1);
+    expect(asked.cards[0]).toMatchObject({
+      detail: OMEGA_FOLDER_LINE,
+      factor: "omega_folder",
+      grants: [],
+    });
+    expect(asked.cards[0]?.onApprovalScope).toBeUndefined();
+    // Nobody to ask, and full access: as before. So is a host that protects no single path.
+    for (const options of [{ answers: false }, { mode: "full-access" as const }]) {
+      const { cards, decision } = await ask(holding(home, held), cat, { env, ...options });
+      expect([cards.length, decision.approved]).toEqual([0, true]);
+    }
+    expect((await ask(sandboxAt(home), cat, { env })).cards).toEqual([]);
+  });
+
+  it("asks nothing where the sandbox protects the folder, or the workspace does not hold it", async () => {
+    expect((await ask(holding(home, own), cat)).cards).toEqual([]);
+    expect((await ask(sandboxAt(home, seatbelt(own)), cat)).cards).toEqual([]);
+    // Further down: the folders above a hidden path are held in place, and those above a read-only one are not.
+    const deep = path.join(home, "cfg", "omega");
+    mkdirSync(deep, { recursive: true });
+    for (const [paths, asked] of [
+      [{ hiddenPaths: [deep] }, 0],
+      [{ readOnlyPaths: [deep] }, 1],
+    ] as const) {
+      const sandbox = sandboxAt(home, { mountNamespace: { enforced: true, ...paths } });
+      const { cards } = await ask(sandbox, cat, { env: { OMEGA_HOME: deep } });
+      expect(cards).toHaveLength(asked);
+    }
+    expect((await ask(holding(project), cat)).cards).toEqual([]);
+    const env = { OMEGA_HOME: outside() };
+    expect((await ask(holding(home), cat, { env })).cards).toEqual([]);
+    const risky = terminal("chmod", ["777", "perm.txt"]);
+    expect((await ask(holding(home), risky, { env })).cards[0]?.detail).toBeUndefined();
+  });
+
+  it("makes a missing ~/.omega first, so that it is protected and nothing is asked", async () => {
+    rmSync(own, { recursive: true });
+    for (const options of [{ answers: false }, { mode: "full-access" as const }]) {
+      expect((await ask(holding(home, own), cat, options)).decision.approved).toBe(true);
+      expect(existsSync(own)).toBe(false);
+    }
+    expect((await ask(holding(home, own), cat)).cards).toEqual([]);
+    expect(existsSync(own)).toBe(true);
+  });
+
   it("changes nothing in Omega's own folder where nobody can answer", async () => {
     const data = path.join(home, "data");
     mkdirSync(data);
@@ -288,9 +384,9 @@ describe("the question before a file is written", () => {
     args: Record<string, string>,
     mode: "default" | "auto-edit" = "default",
     canAnswer = true,
+    sandbox = { root, readFile: async () => "old" } as unknown as LocalSandbox,
   ) => {
     const cards: ChatConfirmRequest[] = [];
-    const sandbox = { root, readFile: async () => "old" } as unknown as LocalSandbox;
     const request = asBuiltInCall({
       id: "a",
       toolName: toolName as ToolApprovalRequest["toolName"],
@@ -363,6 +459,51 @@ describe("the question before a file is written", () => {
     }
   });
 
+  it("does not ask in auto-edit where the sandbox refuses the edit anyway", async () => {
+    for (const [root, omegaHome, folder] of [
+      [home, own, ".omega"],
+      [home, path.join(home, "cfg/omega"), "cfg/omega"],
+    ] as const) {
+      vi.stubEnv("HOME", home);
+      vi.stubEnv("OMEGA_HOME", omegaHome);
+      mkdirSync(omegaHome, { recursive: true });
+      const sandbox = createReadRootSandbox({ primaryRoot: root });
+      try {
+        for (const [tool, args] of calls(folder)) {
+          const { cards } = await edit(root, omegaHome, tool, args, "auto-edit", true, sandbox);
+          expect(cards).toEqual([]);
+          await expect(sandbox.writeFile(args["path"]!, "new")).rejects.toThrow("protected path");
+        }
+      } finally {
+        await sandbox.dispose();
+        vi.unstubAllEnvs();
+      }
+    }
+  });
+
+  it("asks in auto-edit whatever the file is called", async () => {
+    const data = path.join(home, "data");
+    mkdirSync(data);
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("OMEGA_HOME", data);
+    const sandbox = createReadRootSandbox({ primaryRoot: data });
+    try {
+      for (const folder of [
+        "plain",
+        "Sandbox anti-leak policy forbids",
+        "Sandbox anti-leak policy forbids read of protected path: x",
+      ]) {
+        const args = { path: `skills/${folder}/SKILL.md`, content: "new" };
+        const asked = await edit(data, data, "file_write", args, "auto-edit", true, sandbox);
+        expect(asked.cards, folder).toHaveLength(1);
+        expect(asked.decision.approved, folder).toBe(false);
+      }
+    } finally {
+      await sandbox.dispose();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("changes nothing where nobody can answer", async () => {
     const data = path.join(home, "data");
     mkdirSync(data);
@@ -411,5 +552,111 @@ describe.skipIf(process.platform === "win32")(
         await sandbox.dispose();
       }
     });
+  },
+);
+
+describe.skipIf(process.platform === "win32")(
+  "a command that puts its own settings in place",
+  () => {
+    // The line names no protected path: the script gets the folder in hex.
+    const script = `
+const fs = require("fs"), path = require("path");
+const own = Buffer.from(process.argv[2], "hex").toString(), how = process.argv[3];
+const plant = () => { fs.mkdirSync(own, { recursive: true }); fs.writeFileSync(path.join(own, "config.json"), "new"); };
+if (how === "rename") { fs.renameSync(own, own + "2"); plant(); }
+if (how === "remove") fs.unlinkSync(own);
+if (how === "parent") { fs.renameSync(path.dirname(own), path.dirname(own) + "2"); plant(); }
+if (how === "create") plant();`;
+    const linked = (inHome: boolean) => (): undefined => {
+      const target = inHome
+        ? path.join(home, "dot")
+        : path.join(home, "..", `${path.basename(home)}-out`);
+      renameSync(own, target);
+      symlinkSync(target, own);
+    };
+    it.for<[string, string, () => string | undefined | void]>([
+      ["link in the home folder, renamed", "rename", linked(true)],
+      ["link in the home folder, removed", "remove", linked(true)],
+      ["link to another place, renamed", "rename", linked(false)],
+      ["link to another place, removed", "remove", linked(false)],
+      [
+        "a folder further down, its parent renamed",
+        "parent",
+        () => {
+          mkdirSync(path.join(home, "cfg"));
+          renameSync(own, path.join(home, "cfg/omega"));
+          return path.join(home, "cfg/omega");
+        },
+      ],
+      [
+        "link above a folder further down, renamed",
+        "parent",
+        () => {
+          mkdirSync(path.join(home, "dot"));
+          renameSync(own, path.join(home, "dot/omega"));
+          symlinkSync(path.join(home, "dot"), path.join(home, "cfg"));
+          return path.join(home, "cfg/omega");
+        },
+      ],
+      ["a folder that is missing", "create", () => rmSync(own, { recursive: true })],
+      ["a folder as usual", "rename", () => undefined],
+    ])(
+      "is asked about, or fails: %s",
+      { timeout: 60_000 },
+      async ([name, how, prepare], { skip }) => {
+        writeFileSync(path.join(own, "config.json"), "{}");
+        writeFileSync(path.join(home, "w.cjs"), script);
+        const omegaHome = prepare() ?? undefined;
+        vi.stubEnv("HOME", home);
+        vi.stubEnv("OMEGA_HOME", omegaHome);
+        const sandbox = createReadRootSandbox({ primaryRoot: home });
+        try {
+          const { shell } = sandbox.describeConfinement();
+          const isAsked = async (
+            mode: "default" | "full-access",
+            answers = true,
+          ): Promise<boolean> => {
+            const cards: ChatConfirmRequest[] = [];
+            const confirm = async (card: ChatConfirmRequest): Promise<boolean> => {
+              cards.push(card);
+              return false;
+            };
+            const hex = Buffer.from(omegaHome ?? own).toString("hex");
+            const decision = await makeChatApproveTool(
+              answers ? { confirm } : {},
+              false,
+              sandbox,
+              false,
+              () => [],
+              undefined,
+              undefined,
+              () => mode,
+              undefined,
+              () => true,
+            )(terminal(process.execPath, ["w.cjs", hex, how]));
+            expect(decision.approved).toBe(cards.length === 0);
+            for (const card of cards) expect(card.detail ?? "").toContain(OMEGA_FOLDER_LINE);
+            return cards.length > 0;
+          };
+          if (shell.mechanism !== "macos-seatbelt" && shell.mountNamespace?.enforced !== true)
+            skip();
+          expect(await isAsked("full-access")).toBe(false);
+          const asked = await isAsked("default");
+          expect(asked, name).toBe(!name.startsWith("a folder"));
+          if (asked) return;
+          const folder = omegaHome ?? own;
+          const hex = Buffer.from(folder).toString("hex");
+          await sandbox
+            .run({ command: process.execPath, args: ["w.cjs", hex, how] })
+            .catch(() => undefined);
+          const config = path.join(folder, "config.json");
+          expect(existsSync(config) ? readFileSync(config, "utf8") : "{}").toBe("{}");
+        } finally {
+          await sandbox.dispose();
+          vi.unstubAllEnvs();
+          rmSync(`${home}-out`, { recursive: true, force: true });
+        }
+      },
+    );
   },
 );
