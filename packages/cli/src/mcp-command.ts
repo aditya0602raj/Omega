@@ -1362,9 +1362,10 @@ async function missingCommandNote(entry: McpServerEntry, io: McpCommandIo): Prom
   const env = io.env ?? process.env;
   if (entry.command === undefined || env.PATH === undefined) return "";
   const { commandOnPath } = await import("./doctor/doctor-command.js");
-  return commandOnPath(entry.command, env) ? "" : `note: command "${entry.command}" was not found${/[\\/]/u.test(entry.command) ? "" : " on PATH"}. Install it, or correct the entry; omega mcp test ${entry.name} checks it.\n`;
+  return commandOnPath(entry.command, env) ? "" : `note: command "${shownMcpCommand(entry.command)}" was not found${/[\\/]/u.test(entry.command) ? "" : " on PATH"}. Install it, or correct the entry; omega mcp test ${entry.name} checks it.\n`;
 }
 
+import { shownMcpCommand } from "./mcp-shown-server.js";
 import { replacedMcpEntry, replacedMcpEntryNote, type ReplacedMcpEntry } from "./mcp-replaced-entry.js";
 import { mcpJsonEntryProblem, mcpKeyValueProblem, mcpUrlProblem } from "./mcp-entry-check.js";
 import { clashingMcpServerName, findMcpServerByName, mcpNameClashReason } from "./chat/mcp-server-names.js";

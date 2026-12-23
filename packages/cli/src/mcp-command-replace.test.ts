@@ -75,32 +75,37 @@ describe("omega mcp says when it replaces a server", () => {
     ]);
   });
 
-  it("masks credentials in the old target", async () => {
-    await mcp("add", "t", "--url", "https://user:pwFAKE@mcp.test/x?token=pwFAKE");
+  it("hides credentials in the old target and in a command that was not found", async () => {
+    await mcp("add", "t", "--url", "https://user:pwFAKE@mcp.test/sse?token=pwFAKE");
     const text = await mcp("add", "t", "node", "--", "--api-key", "pwFAKE");
     expect(text).toContain(
-      "Replaced the earlier 't' (https://user:[redacted]@mcp.test/x?token=[redacted]).",
+      "Replaced the earlier 't' (https://[hidden]@mcp.test/sse?token=[hidden]).",
     );
-    expect(await mcp("add", "t", "node")).toContain("(node --api-key [redacted])");
+    expect(await mcp("add", "t", "redis-cli", "--", "-a", "pwFAKE")).toContain(
+      "(node --api-key [hidden])",
+    );
+    expect(await mcp("add", "t", "API_TOKEN=pwFAKE srv")).toMatch(
+      /\(redis-cli -a \[hidden\]\)[\s\S]*note: command "API_TOKEN=\[hidden\]" was not found/u,
+    );
   });
 
   it("reports it from connect, also as JSON", async () => {
-    const connect = ["connect", "--url", "https://mcp.test/b", "--name", "t"];
+    const connect = ["connect", "--url", "https://mcp.test/mcp", "--name", "t"];
     expect(JSON.parse(await mcp(...connect, "--json"))).not.toHaveProperty("replaced");
     await mcp("disable", "t");
     expect(JSON.parse(await mcp(...connect, "--json"))).toMatchObject({
       server: { enabled: false },
       replaced: {
-        target: "https://mcp.test/b",
+        target: "https://mcp.test/mcp",
         noLongerSet: [],
         sameServer: true,
         stillDisabled: true,
       },
     });
-    const elsewhere = ["connect", "--url", "https://other.test/b", "--name", "t"];
+    const elsewhere = ["connect", "--url", "https://other.test/mcp", "--name", "t"];
     expect(JSON.parse(await mcp(...elsewhere, "--json"))).toMatchObject({
-      replaced: { target: "https://mcp.test/b", sameServer: false, enabledAgain: true },
+      replaced: { target: "https://mcp.test/mcp", sameServer: false, enabledAgain: true },
     });
-    expect(await mcp(...connect)).toContain("Replaced the earlier 't' (https://other.test/b).");
+    expect(await mcp(...connect)).toContain("Replaced the earlier 't' (https://other.test/mcp).");
   });
 });

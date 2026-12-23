@@ -168,8 +168,9 @@ function extractMcpServersFromRecord(
     // A shell fills in the names in its own line; every other one reaches the server as it is written.
     const literal = [safeUrl ?? "", ...(safeArgs ?? []).filter((_, index) => !/^-[a-z]*c$/u.test(safeArgs?.[index - 1] ?? "")), ...Object.values(safeEnv)];
     const references = literal.flatMap((value) => [
-      ...(/^\$(\w+)$/u.exec(value)?.slice(1) ?? []),
-      ...value.split(/\$\{([^{}]+)\}/u).filter((_, index) => index % 2 === 1)
+      ...(/^\$([A-Z_][A-Z\d_]*)$/u.exec(value)?.slice(1) ?? []),
+      // The name alone: `${NAME:-text}` may hold a value.
+      ...value.split(/\$\{((?:env:|input:|config:)?\w+)[^{}]*\}/u).filter((_, index) => index % 2 === 1)
     ]);
     const byHand = [...new Set([...secrets.names, ...references])];
     out.push({

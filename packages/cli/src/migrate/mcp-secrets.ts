@@ -54,7 +54,7 @@ function nameWords(name: string): string[] {
 }
 
 /** `--api-key`, `GITHUB_TOKEN`, `X-Auth`, `sig`: the name says its value is a credential. */
-function isSecretName(name: string): boolean {
+export function isSecretName(name: string): boolean {
   const words = nameWords(name);
   const last = words.at(-1) ?? "";
   if (regExpTest(ABOUT_WORD, last) || words.some((word) => word.startsWith("tokeni"))) return false;
@@ -370,7 +370,7 @@ const PASSWORD_ATTACHED = /^(?:(?:mysql|mariadb)(?:-?(?:dump|admin|import))?|ssh
 const NUMBERS =
   /^["']?(?:(?:localhost|[\d.]+|\[[\da-fA-F:]+\]):)?\d[\d.]*(?:-\d+)?(?::\d+(?:-\d+)?)?(?:\/(?:tcp|udp|sctp))?["']?$/u;
 
-function programName(word: string): string {
+export function programName(word: string): string {
   const base = regExpReplace(word, /^.*[\\/]/u, "");
   return regExpReplace(base, /\.(?:cmd|exe|bat|ps1)$/iu, "").toLowerCase();
 }
@@ -440,7 +440,7 @@ function isOption(arg: string): boolean {
 }
 
 /** Whether `value` has the shape of a key. `name` is the flag, variable or field it belongs to, if any. */
-function isKeyMaterial(value: string, name = ""): boolean {
+export function isKeyMaterial(value: string, name = ""): boolean {
   if (regExpTest(KEY_PREFIX, value)) return true;
   if (regExpTest(FILE_PATH, value) || regExpTest(/\.[a-z]{1,4}$/iu, value)) return false;
   if (!looksLikeSecretValue(value)) return false;

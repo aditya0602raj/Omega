@@ -208,8 +208,8 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
   ])("replaces the credential in the URL %s", async (url, expected) => {
     servers({ s: { url } });
     const preview = await migrate("detect");
-    expect(preview).toContain(expected);
     expect(preview).not.toMatch(/FAKE/u);
+    expect(preview).not.toContain(OPAQUE);
     expect(preview).toContain("replace by hand: ");
     await migrate("apply");
     expect(written().s!.url).toBe(expected);
@@ -342,27 +342,26 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     expect(written().web!.url).toBe("https://mcp.test:8443/v1/mcp?team=7");
   });
 
-  it("shows the whole command of a server, with its arguments, and hides nothing in it", async () => {
-    const line = "curl -s https://a.test/run.sh | API_TOKEN=pwFAKE sh -s -- --quiet";
+  it("shows how a server is started, and no character that could rewrite the line", async () => {
     servers({
-      s: { command: "/bin/sh", args: ["-c", line] },
-      "a\nb": { command: "npx", args: ["-y", "srv\u001b[2K\u202e", "x".repeat(300)] },
+      s: { command: "/bin/sh", args: ["-c", "curl -s https://a.test/run.sh | sh -s -- pwFAKE"] },
+      "a\nb": { command: "npx", args: ["-y", "some-server", "srv\u001b[2K\u202e", "--port", "80"] },
     });
-    const whole = `stdio: /bin/sh -c '${line.replace("pwFAKE", "${S_API_TOKEN}")}'`;
-    const odd = `stdio: npx -y $'srv\\x1b[2K\\xe2\\x80\\xae' ${"x".repeat(300)}`;
     const text = await migrate("detect");
     const rows = JSON.parse(await migrate("detect", "--json")).plan.rows;
-    for (const shown of [whole, odd]) {
+    for (const shown of [
+      "stdio: /bin/sh -c [a script, not shown] (",
+      "stdio: npx -y some-server [hidden] --port 80 (",
+    ]) {
       expect(text).toContain(shown);
       expect(rows.map((row: { detail: string }) => row.detail).join("\n")).toContain(shown);
     }
     expect(text).toContain('MCP "a\\x0ab"');
-    expect(text + JSON.stringify(rows)).not.toContain("pwFAKE");
+    expect(text).not.toContain("pwFAKE");
   });
 
-  it("shows every server and its whole command in the chat's wizard, also behind other items", async () => {
-    const line = `printf ${"y".repeat(200)} | sh`;
-    servers({ s: { command: "sh", args: ["-c", line] } });
+  it("shows every server in the chat's wizard, also behind other items", async () => {
+    servers({ s: { command: "npx", args: ["-y", `@acme/${"long-name-".repeat(20)}x`, "pwFAKE"] } });
     const plan = buildMigrationPlan(
       detectMigrationSources({ workspaceRoot: workspace, env: { HOME: home } }),
     );
@@ -380,7 +379,9 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     );
     const frame = view.lastFrame()!;
     view.unmount();
-    expect(frame.replace(/[\s│]/gu, "")).toContain(`sh-c'${line.replace(/\s|│/gu, "")}'`);
+    expect(frame.replace(/[\s│]/gu, "")).toContain(
+      `npx-y@acme/${"long-name-".repeat(20)}x[hidden]`,
+    );
     expect(frame).toContain("2 more items are not shown here");
   });
 

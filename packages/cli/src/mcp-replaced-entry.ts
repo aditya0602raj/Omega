@@ -1,10 +1,10 @@
 /** What an `omega mcp` command that saves a server did to an earlier entry of the same name. */
 import type { McpServerEntry } from "./mcp-command.js";
-import { createMcpSecretPlaceholders } from "./migrate/mcp-secrets.js";
+import { shownMcpServer } from "./mcp-shown-server.js";
 import { ownField } from "./own-fields.js";
 
 export interface ReplacedMcpEntry {
-  /** The earlier address or command line, with credentials masked. */
+  /** The earlier address or command line, as `shownMcpServer` shows it. */
   readonly target: string;
   /** Settings the earlier entry had and the saved one has not: `env NAME`, `header NAME` or a field name. */
   readonly noLongerSet: readonly string[];
@@ -16,16 +16,6 @@ export interface ReplacedMcpEntry {
 
   /** The earlier entry was disabled and the saved one is not. */
   readonly enabledAgain: boolean;
-}
-
-function maskedTarget(entry: McpServerEntry): string {
-  const secrets = createMcpSecretPlaceholders(entry.name);
-  const url = ownField(entry, "url");
-  const target =
-    url !== undefined
-      ? secrets.url(url)
-      : [secrets.text(entry.command ?? "?"), ...secrets.args(entry.args ?? [])].join(" ");
-  return secrets.names.reduce((text, name) => text.split(`\${${name}}`).join("[redacted]"), target);
 }
 
 /** Compares the earlier entry with the one written to the config file, so it reports what really changed. */
@@ -45,7 +35,7 @@ export function replacedMcpEntry(
       .map((name) => `${label} ${name}`);
   const own = new Set(["name", "command", "args", "url", "env", "headers", "enabled"]);
   return {
-    target: maskedTarget(before),
+    target: shownMcpServer({ ...before, url: ownField(before, "url") }),
     noLongerSet: [
       ...missing("env", before.env, saved.env),
       ...missing("header", before.headers, saved.headers),

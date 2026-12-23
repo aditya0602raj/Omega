@@ -9,7 +9,8 @@ import type {
   MigrationPlan,
   MigrationSourceId
 } from "./types.js";
-import { commandLine, visibleText } from "../update/registry-rollback.js";
+import { shownMcpServer } from "../mcp-shown-server.js";
+import { visibleText } from "../update/registry-rollback.js";
 
 /**
  * Build a deterministic, side-by-side migration plan from a detection report.
@@ -55,10 +56,7 @@ export function buildMigrationPlan(
         mcpByName.set(srv.name, srv);
       }
       targetFiles.add(".omega/mcp.json");
-      // The whole command, as it is written to the target: `sh` alone would not say what a server runs.
-      const endpoint = srv.transport === "stdio"
-        ? [visibleText(srv.command ?? "stdio"), ...(srv.args?.length ? [commandLine(srv.args, "linux")] : [])].join(" ")
-        : visibleText(srv.url ?? srv.transport);
+      const endpoint = srv.command === undefined && srv.url === undefined ? srv.transport : shownMcpServer(srv);
       const envHint = srv.envKeys.length > 0 ? ` · env: ${visibleText(srv.envKeys.join(", "))}` : "";
       const secretHint = srv.secretPlaceholders !== undefined ? ` · replace by hand: ${srv.secretPlaceholders.map((name) => `\${${name}}`).join(", ")}` : "";
       rows.push({
