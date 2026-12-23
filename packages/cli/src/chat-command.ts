@@ -3139,7 +3139,7 @@ async function runChatCommand(
         emitHardBudgetStop(hardBudgetHit);
         break;
       }
-      const message = runError instanceof Error ? runError.message : String(runError);
+      const message = localServerNotRunning(runError)?.what ?? (runError instanceof Error ? runError.message : String(runError));
       atifRecorder?.endTurn({ status: "failed", error: message });
       const reducedStop = reducedDirectoryRunStop(runError);
       if (eventStream !== undefined) {
@@ -3938,3 +3938,4 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
   }
   return { ...output, usage: usage as NonNullable<RunOutput["usage"]> };
 }
+import { localServerNotRunning } from "./model-network-error.js";

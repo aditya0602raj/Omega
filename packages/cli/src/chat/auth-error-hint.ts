@@ -229,7 +229,7 @@ export function isNetworkError(message: string): boolean {
   const m = message.toLowerCase();
   return (
     isStreamStallError(message) ||
-    m.includes("econnrefused") ||
+    m.includes("econnrefused") || m.includes("connection refused") ||
     m.includes("econnreset") ||
     m.includes("etimedout") ||
     m.includes("enotfound") ||
