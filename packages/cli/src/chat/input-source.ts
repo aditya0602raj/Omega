@@ -68,7 +68,10 @@ export interface ChatLineSourceOptions {
   readonly deferBufferedLines?: boolean;
   /** Address each physical submission as it happens. Queued synthetic lines are not stamped. */
   readonly onPhysicalSubmission?: (result: IteratorYieldResult<string>) => void;
-  /** Ctrl-C at the terminal. Return true when it stopped running work; otherwise it ends the input, as Ctrl-D does. */
+  /**
+   * Ctrl-C at the terminal. True: it stopped running work. False, and a source without this handler: the input ends, as
+   * on Ctrl-D, so a script goes on after the chat.
+   */
   readonly onInterrupt?: () => boolean;
   /** Every line read here answers a question, so pasted lines are refused instead of being composed into a prompt. */
   readonly answersOnly?: boolean;

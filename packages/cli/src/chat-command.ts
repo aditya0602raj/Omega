@@ -2357,7 +2357,7 @@ async function runChatCommand(
   };
   await tickLineModeSchedules();
   // Readline reads Ctrl-C as a key, so no signal follows it: send running work the one its handlers wait for. A
-  // second Ctrl-C while that work is still stopping ends the input.
+  // second Ctrl-C while that work is still stopping, or one at an idle prompt, ends the input like Ctrl-D: exit status 0.
   const interruptRunningWork = (): boolean => {
     if (!ownsProcessSignals) return false;
     const turnRunning = turnSignalOwned && !turnInterruptSent;
