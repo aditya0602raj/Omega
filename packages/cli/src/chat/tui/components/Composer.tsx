@@ -43,7 +43,7 @@ import {
   slashMenuRowBudget,
   type SlashMenuEntry
 } from "./SlashMenu.js";
-import { MENTION_READ_LIMIT_MS, mentionEnterSends, mentionEnterWaits, mentionMenuAction } from "./mention-menu.js";
+import { MENTION_READ_LIMIT_MS, keyBehindEnter, mentionEnterSends, mentionEnterWaits, mentionMenuAction } from "./mention-menu.js";
 import {
   slashArgChoices,
   slashArgDigitsPick,
@@ -1574,14 +1574,14 @@ export const Composer = memo(function Composer({
 
   /** An Enter that came before the folder of the draft's `@path` was read, with the draft it was pressed on. */
   const earlyEnter = useRef<{ readonly value: string; readonly cursor: number; readonly input: string; readonly key: InputKey; readonly answering: boolean } | undefined>(undefined);
-  /** The draft on which an arrow walked the list before its folder was read. */
-  const earlyWalk = useRef<string | undefined>(undefined);
+  /** True when an arrow walked the list before its folder was read and nothing was typed since. */
+  const earlyWalk = useRef(false);
   /** Take the early Enter back, if its draft is still the one to send and no question came in between. */
   const takeEarlyEnter = (): typeof earlyEnter.current => {
     const enter = earlyEnter.current;
     earlyEnter.current = undefined;
     const { value, cursor } = draftRef.current;
-    return enter !== undefined && enter.answering === answeringQuestion && value === enter.value && cursor === enter.cursor && !liveMentionDismissed() ? enter : undefined;
+    return enter !== undefined && enter.answering === answeringQuestion && value === enter.value && cursor === enter.cursor ? enter : undefined;
   };
   // Carry the early Enter out when the folder has been read. One that cannot be read, or takes longer than
   // MENTION_READ_LIMIT_MS, counts as empty, so the draft is sent as typed.
@@ -1592,8 +1592,8 @@ export const Composer = memo(function Composer({
     const enter = takeEarlyEnter();
     if (enter === undefined || mention === undefined) { return; }
     const matches = mentionMatchesFor(mention, false, value, cursor, livePathListing());
-    if (mentionEnterWaits(mention.token, matches, earlyWalk.current === value)) {
-      setFooterNotice(`${mention.token} is not a whole name yet — enter picks from the list, esc then enter sends it as typed`);
+    if (mentionEnterWaits(mention.token, matches, earlyWalk.current)) {
+      setFooterNotice(`${mention.token}: enter picks from the list, esc then enter sends it as typed`);
       return;
     }
     if (holdsEnter?.(value) !== true) { handleChunk(enter.input, enter.key, false, true, true); }
@@ -1612,13 +1612,11 @@ export const Composer = memo(function Composer({
   const handleChunk = (input: string, key: InputKey, forcePaste = false, collapse = true, asTyped = false): void => {
     if (isHeld(() => latestHandleChunk.current(input, key, forcePaste, collapse, asTyped), input)) { return; }
     if (earlyEnter.current !== undefined) {
-      if (key.escape || (key.ctrl && input === "c")) { takeEarlyEnter(); }
-      else if (forcePaste || (!key.ctrl && !key.meta && isPrintable(input))) {
-        // What is typed behind the Enter is the next message, so this one goes out first.
-        const enter = takeEarlyEnter();
-        if (enter !== undefined) { handleChunk(enter.input, enter.key, false, true, true); }
-      }
+      const behind = keyBehindEnter(input, key, forcePaste || isPrintable(input));
+      const enter = behind === "wait" ? undefined : takeEarlyEnter();
+      if (behind === "send" && enter !== undefined) { handleChunk(enter.input, enter.key, false, true, true); }
     }
+    if (!key.upArrow && !key.downArrow && !key.return) { earlyWalk.current = false; }
     if (footerNotice !== undefined) { setFooterNotice(undefined); }
     const unseenDraft = useExternalDraft && draftStore.unseen?.() === true;
     if (useExternalDraft && !key.ctrl && !key.meta && (forcePaste || isPrintable(input))) {
@@ -1910,7 +1908,7 @@ export const Composer = memo(function Composer({
         }
         return;
       }
-      if (mentionUnread && action.kind === "move") { earlyWalk.current = value; }
+      if (mentionUnread && action.kind === "move" && earlyEnter.current === undefined) { earlyWalk.current = true; }
       const picked = action.kind === "apply" ? mentionMatches[action.index] : undefined;
       if (action.kind === "move") { setMentionSel(action.index); return; }
       if (action.kind === "dismiss") {
