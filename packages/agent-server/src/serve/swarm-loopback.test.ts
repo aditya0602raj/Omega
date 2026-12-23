@@ -1,4 +1,7 @@
-import { request } from "node:http";
+import { once } from "node:events";
+import { request, type IncomingMessage } from "node:http";
+import { json } from "node:stream/consumers";
+import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { startLoopbackSwarmHub, type LoopbackSwarmHub } from "./swarm-loopback.js";
 
@@ -70,17 +73,21 @@ describe("the swarm routes over HTTP", () => {
   const enqueue = (hub: LoopbackSwarmHub) =>
     hub.hub.enqueue({ swarmId: "alpha", nodeId: "n", subtaskId: "m", kind: "k", payload: {} });
 
-  it("answers a body over the limit with 413 instead of closing the connection", async () => {
-    const hub = await start();
-    hub.hub.createSwarm("alpha", "swarm-token");
-    const response = await post(
-      hub,
-      "complete",
-      { swarmId: "alpha", result: { artifact: "x".repeat(8 << 20) } },
-      { authorization: "Bearer swarm-token" },
-    );
-    expect(response.status).toBe(413);
-    expect(await response.json()).toMatchObject({ error: { code: "body_too_large" } });
+  it("answers a body over the limit with 413 once it is sent, instead of closing the connection", async () => {
+    const hub = await withSwarm();
+    const sent = request(`${hub.url}/swarm/v1/complete`, {
+      method: "POST",
+      headers: { authorization: "Bearer swarm-token" },
+    });
+    const answered = once(sent, "response") as Promise<[IncomingMessage]>;
+    sent.write(`{"artifact":"${"x".repeat(9 << 20)}`);
+    // An answer now would close the connection under a caller that is still sending, which then sees no answer.
+    const early = await Promise.race([answered.then(() => true), delay(300, false)]);
+    expect(early).toBe(false);
+    sent.end('"}');
+    const [response] = await answered;
+    expect(response.statusCode).toBe(413);
+    expect(await json(response)).toMatchObject({ error: { code: "body_too_large" } });
   });
 
   it("answers results a page at a time, so a long run is never one body", async () => {
