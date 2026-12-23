@@ -122,7 +122,7 @@ const KEY_SUFFIXES = [".pem", ".key", ".p12", ".pfx", ".jks", ".keystore"];
  */
 export function leftOutReason(item: { readonly path: string; readonly reason: string }): string {
   switch (item.reason) {
-    case "earlier-bundle": return "earlier bundle";
+    case "earlier-bundle": return `earlier bundle; to send it: --allow-secret-file ${shellArgument(item.path)}`;
     case "local-state": return item.path.endsWith("/") ? "local state" : "the output file";
     case "dependencies": return "dependencies";
     case "version-control": return "version control";

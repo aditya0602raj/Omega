@@ -11,6 +11,7 @@ import math
 import os
 import re
 import stat
+import zlib
 
 
 class BundleError(Exception):
@@ -349,9 +350,33 @@ def write_tar(entries):
     return b"".join(parts) + b"\0" * 1024
 
 
+def _is_earlier_bundle(archive, max_bytes, max_files):
+    """True when these bytes are a bundle either client wrote: the tar inside is exactly what write_tar gives for its files."""
+    limit = max_bytes + (max_files + 2) * 1024
+    try:
+        unzip = zlib.decompressobj(31)
+        tar = unzip.decompress(archive, limit + 1)
+        if not unzip.eof or len(tar) > limit or unzip.unused_data[:1] not in (b"", b"\0"):
+            return False
+        entries = []
+        offset = 0
+        while any(block := tar[offset:offset + 512]):
+            name, prefix = (part.split(b"\0", 1)[0].decode("utf-8") for part in (block[:100], block[345:500]))
+            if re.fullmatch(rb"[0-7]{11}\0", block[124:136]) is None:
+                return False
+            size = int(block[124:135], 8)
+            entries.append({"path": f"{prefix}/{name}" if prefix else name, "data": tar[offset + 512:offset + 512 + size],
+                            "executable": block[100:108] == b"0000755\0"})
+            offset += 512 + size + -size % 512
+        return bool(entries) and write_tar(entries) == tar
+    except (BundleError, ValueError, zlib.error):
+        return False
+
+
 def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_secret_files=()) -> ProjectBundle:
     """Bundle the folder. A file whose text looks like it holds a secret raises BundleError; `allow_secret_files` names
-    project-relative paths that are bundled without that check, as `omega deploy --allow-secret-file` does."""
+    project-relative paths that are bundled without that check, as `omega deploy --allow-secret-file` does. It also
+    bundles an earlier bundle that lies in the project, which is left out otherwise; any other archive is bundled."""
     if isinstance(allow_secret_files, str):
         raise BundleError("allow_secret_files is a list of project-relative paths, not one string.")
     absolute = os.path.abspath(root)
@@ -400,12 +425,20 @@ def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_
                 opened = os.fstat(source.fileno())
                 if not stat.S_ISREG(opened.st_mode) or (_CHECK_OPENED and not os.path.samestat(opened, info)):
                     raise BundleError("A project file changed while bundling. Retry the deploy.")
+                data = None
+                if _allowed_path(rel) not in allowed and re.match(rb"\x1f\x8b\x08\0{5}.\xff", source.read(10), re.DOTALL):
+                    source.seek(0)
+                    data = source.read()
+                    if _is_earlier_bundle(data, max_bytes, max_files):
+                        excluded.append((rel, "earlier-bundle"))
+                        continue
+                source.seek(0)
                 total += opened.st_size
                 if total > max_bytes:
                     raise BundleError(f"The project is larger than {math.floor(max_bytes / 1024 / 1024 + 0.5)} MB without its excluded files; a bundle holds source, not data.")
                 if len(entries) + 1 > max_files:
                     raise BundleError(f"The project has more than {max_files} files; a bundle holds source, not data.")
-                data = source.read()
+                data = source.read() if data is None else data
             label = None if _allowed_path(rel) in allowed else _content_secret(rel, data)
             if label is not None:
                 raise BundleError(f"Refusing to bundle {rel}: it appears to contain {label}. Remove the secret from project files and pass it with --secret NAME or --env-file instead.")
