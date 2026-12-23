@@ -5,6 +5,7 @@ import { fetchGatewayCredits } from "../gateway-client.js";
 import { gatewayLoginCommand } from "../gateway-cli-commands.js";
 import { OmegaConnectStore } from "../connect/store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
+import { UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage } from "../connect/vendor-argument.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
 import {
   ALL_AUTH_PROVIDERS,
@@ -264,15 +265,19 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
     const msg = `Missing provider value. Use --provider <${ALL_AUTH_PROVIDERS.join("|")}>.`;
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
     else writeErr(io, `${msg}\n`);
-    return 1;
+    return UNKNOWN_VENDOR_EXIT_CODE;
   }
 
   const provider = normalizeProviderId(rawProvider);
   if (!provider) {
-    const msg = `Unsupported provider "${rawProvider}". Supported providers: ${ALL_AUTH_PROVIDERS.join(", ")}.`;
+    // The same refusal as `omega login <name>`; a vendor this form has no entry for is pointed there.
+    const vendor = vendorForBackend(rawProvider);
+    const msg = vendor !== undefined
+      ? `omega login --provider does not take ${vendor}. Nothing was written; your stored credentials are unchanged.\nUse: omega login ${vendor}`
+      : unknownVendorMessage(rawProvider, "login", "--provider", ALL_AUTH_PROVIDERS.filter((id) => vendorForBackend(id) === undefined)).trimEnd();
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
     else writeErr(io, `${msg}\n`);
-    return 1;
+    return UNKNOWN_VENDOR_EXIT_CODE;
   }
 
   const profile = MULTI_PROVIDER_PROFILES[provider];

@@ -469,18 +469,13 @@
       "package": "packages/cli",
       "file": "src/provider-name-entry-points.test.ts",
       "tests": [
-        "lead ruling 309 (1): omega login, auth login/logout and connect refuse an unknown vendor name with exit 2 and the closest names omega login --provider ...: exit 2, the closest vendor, nothing written or sent (at 92d9de5ac: exit 1, or the = form ignored)",
-        "lead ruling 309 (1): omega login, auth login/logout and connect refuse an unknown vendor name with exit 2 and the closest names omega login --provider=opneai ...: exit 2, the closest vendor, nothing written or sent (at 92d9de5ac: exit 1, or the = form ignored)",
         "lead ruling 309 (1): omega login, auth login/logout and connect refuse an unknown vendor name with exit 2 and the closest names controls: connect --provider <a vendor> takes that vendor's setup (here, with no terminal, exit 2 naming omega login), and login --provider openai --api-key stores the key as before",
         "lead ruling 309 (4): omega code-worker --provider <made-up> --base-url is refused, naming the documented OpenAI-compatible way and its page --provider opneai --base-url <stand-in host>: exit 2, the refusal with the way and the page, nothing sent (at 416d6e089 it ran the route at that URL)",
-        "lead ruling 337 (3): a name is shown only when it is a word within a typo of a known name 'omega login --provider': a near typo is shown with its closest name (omega code-worker shows none, ruling 287)",
-        "lead ruling 337 (3): a name is shown only when it is a word within a typo of a known name 'omega login --provider': a far value of lowercase words is not shown, and the refusal still lists the known names",
-        "lead ruling 337 (3): a name is shown only when it is a word within a typo of a known name 'omega login --provider': a name within a typo of a known one that fails the word test is not shown; the closest name stays",
         "the exit-code reference, the release notes and the upgrade guide say what these refusals print omega mcp serve refuses nothing after --backend through its own argument check (exit 2), so the notes say only an empty name moved from 1 to 2",
         "the exit-code reference, the release notes and the upgrade guide say what these refusals print omega connect and omega setup --provider <a vendor> set up that vendor or exit 2 naming the command to run, and the upgrade guide says so",
         "the exit-code reference, the release notes and the upgrade guide say what these refusals print every refusal of a name lists the known names, omega models too, and the general sentences say so"
       ],
-      "reason": "Fails on main (10 of 78 tests fail). First failure: lead ruling 309 (1): omega login, auth login/logout and connect refuse an unknown vendor name with exit 2 and the closest names omega login --provider ...: exit 2, the closest vendor, nothing written or sent (at 92d9de5ac: exit 1, or the...",
+      "reason": "Fails on main (5 of 79 tests fail). First failure: lead ruling 309 (1): omega login, auth login/logout and connect refuse an unknown vendor name with exit 2 and the closest names controls: connect --provider <a vendor> takes that vendor's setup...: login --provider prints 'Connected OpenAI', not 'Stored openai API key'.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
