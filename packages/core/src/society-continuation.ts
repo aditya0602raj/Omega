@@ -44,9 +44,12 @@ export interface SocietyPartOutcome {
   readonly failReason?: string;
 }
 
-/** A request the model itself refused: sending the same part again gives the same answer. */
+/**
+ * A request the model itself refused: sending the same part again gives the same answer. A failed part keeps only the
+ * text of its error, so the status is read as `modelProviderHttpError` writes it.
+ */
 const REFUSED_REQUEST =
-  /\b(?:HTTP|status(?: code)?:?) ?(?:400|413|422)\b|context[ _](?:length|window)|(?:prompt|input|request) is too (?:long|large)/iu;
+  /\bModel provider .{1,200}? failed: (?:400|413|422)\b|context[ _](?:length|window)|(?:prompt|input|request) is too (?:long|large)/iu;
 
 const continuations = new WeakMap<object, SocietyContinuation>();
 

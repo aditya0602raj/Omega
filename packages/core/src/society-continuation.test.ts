@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { modelProviderHttpError } from "./model-provider-http-error.js";
 import { createCapabilityScorerProvider } from "./society-default-bidder.js";
 import type { SocietyWorkerExecutorContext } from "./society-runtime.js";
 import { runSocietyTree, type Charter, type SocietyTreeResult } from "./society-tree.js";
@@ -162,22 +163,39 @@ describe("a society run that ends with parts open", () => {
     expect(result.rootResult.succeeded).toBe(true);
   });
 
+  const refusal = (status: number) =>
+    modelProviderHttpError("gateway", new Response('{"error":"not this one"}', { status }));
   it.each([
-    ["gave no answer", (): string => ""],
-    [
-      "was refused by the model",
-      (): string => {
-        throw new Error("Model request failed with HTTP 400: maximum context length exceeded");
-      },
-    ],
-  ])("plans a part again at once that %s", async (_name, bad) => {
-    const { result, runs, plans } = await run(flat, (id) => (id === "t3" ? bad() : answer(id)), {
+    ["gave no answer", undefined],
+    ["the model refused with a 400", refusal(400)],
+    ["the model refused with a 413", refusal(413)],
+    ["the model refused with a 422", refusal(422)],
+    ["is too long for the model", new Error("prompt is too long: 215402 tokens > 200000 maximum")],
+  ])("plans a part again at once that %s", async (_name, failure) => {
+    const error = await failure;
+    const member = (id: string): string => {
+      if (id !== "t3") return answer(id);
+      if (error !== undefined) throw error;
+      return "";
+    };
+    const { result, runs, plans } = await run(flat, member, {
       again: [part("smaller"), part("other")],
     });
     expect(plans).toHaveLength(2);
     expect(runs.slice(10).sort()).toEqual(["again-other", "again-smaller"]);
     expect(result.rootResult.succeeded).toBe(true);
     expect(result.rootResult.mergedArtifact).toContain(answer("again-smaller"));
+  });
+
+  it.each([403, 500])("runs a part again as written after a %i from the model", async (status) => {
+    const error = await refusal(status);
+    const { result, runs, plans } = await run(flat, (id, before) => {
+      if (id === "t3" && before === 0) throw error;
+      return answer(id);
+    });
+    expect(plans).toHaveLength(1);
+    expect(runs.slice(10)).toEqual(["t3"]);
+    expect(result.rootResult.succeeded).toBe(true);
   });
 
   it("runs a joining part again that was given an answer which was not accepted", async () => {

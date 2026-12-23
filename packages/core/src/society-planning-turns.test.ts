@@ -258,7 +258,8 @@ describe("a run that stops while teams wait to name a helper", () => {
         const part = /Complete subtask s\d: write (part (\d) of \S+)/.exec(text);
         if (part !== null) {
           seen.members += 1;
-          if (part[2] === "2") throw new Error("HTTP 400: this part cannot be written");
+          if (part[2] === "2")
+            throw new Error("Model provider helpers failed: 400 this part cannot be written");
           seen.done.push(part[1]!);
           return { content: `WROTE ${part[1]}.` };
         }
