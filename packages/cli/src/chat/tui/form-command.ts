@@ -133,7 +133,7 @@ export function asksForSecret(line: string): boolean {
 }
 
 /** Does this line open a field for one secret, so that nothing else can be meant for it? */
-export function asksOnlyForSecret(line: string): boolean {
+function asksOnlyForSecret(line: string): boolean {
   if (!line.trimStart().startsWith("/")) return false;
   const { kind } = resolveTuiSlash(line);
   return kind === "secret" || kind === "mcpKey";
@@ -277,9 +277,9 @@ export const FORM_TEXT_DROPPED =
 /** What the first screen says about text behind a command that runs when the chat is ready. */
 export const FORM_TEXT_WAITS = "This text goes in the message box after the command has run.";
 
-/** The same for a command with a field for one secret ({@link asksOnlyForSecret}) that still waits for its Enter. */
+/** The same below a command that asks for a secret ({@link asksForSecret}) and still waits for its Enter. */
 export const SECRET_COMMAND_WAITS =
-  "Text that followed a command was not used. Press Enter, then type the secret.";
+  "Text that followed a command was not used. Press Enter, then type it again.";
 
 /** What the chat says when it left out a part of the text only. */
 export const KEY_LEFT_OUT =
