@@ -31,7 +31,7 @@ The live test checks two things with real services: `--backend gateway` answers 
 
 ## Smallest working example
 
-Store an Anthropic key, list stored vendors, run an offline turn, and check the saved default model.
+Store an Anthropic key, list stored vendors, run an offline turn, and check the next chat's model.
 
 <!-- verified-by: examples/docs/chat/ch1/login.test.ts -->
 ```bash
@@ -179,7 +179,7 @@ The settings that choose a backend and its model:
 | `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | string | the key's `project_id`, `global` | The project Vertex AI bills, and its location |
 | `OMEGA_AGENT_LOOP_MODEL` | model id | `gemini-3.5-flash` | The Vertex AI model |
 
-`--backend` and `--model` are per launch. `OMEGA_<VENDOR>_MODEL` changes one vendor's default everywhere, and `.omega/chat.config.json` changes the default for one project. A saved model only applies while you stay on the saved backend: `--backend` with another vendor uses that vendor's default model, or the model `~/.omega/config.json` saves with it.
+`--backend` and `--model` are per launch. `OMEGA_<VENDOR>_MODEL` changes one vendor's default everywhere, and `.omega/chat.config.json` changes the default for one project. A saved model only applies while you stay on the saved backend: `--backend` with another vendor uses that vendor's default model, or the model `~/.omega/config.json` saves with it. Signing in saves no model, so you get Omega's current default until you pick one. Earlier versions saved their default: once the provider ends it, the next chat uses and saves the current one; while it still works it stays, and an interactive chat offers a new default once if it costs no more.
 
 A key can come from four places, and the chat checks them in a fixed order (next section). Use the environment variable in CI, a key file for one machine, and `omega login` to store it once for every project.
 
@@ -202,6 +202,12 @@ The vendors, their aliases, key and model variables, default models and wire for
 
 </details>
 
+### The default model
+
+When you name no model, a backend uses the newest generally available model of its line, in about the same price range; the [provider list](../integrations/models/index.md) has each one. When that default changes, the next interactive chat says so in one line. `/model`, `--model` and `OMEGA_<VENDOR>_MODEL` name another model. When the provider answers that your account cannot use the new default, Omega goes on with the previous one, says so in one line and remembers it; a model you named is never replaced. With `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` at a server of your own, the default stays `gpt-4o` or `claude-opus-5-5`, because that server may not have the new one: name the model it serves.
+
+OpenAI bills a request with more than 272,000 input tokens at a higher price, so the defaults `gpt-6.2-sol` and OpenRouter's `openai/gpt-6-luna` are given no longer prompt. `--max-budget-usd` counts the higher price either way.
+
 ### Model shorthands
 
 On the backends below, `/model <name>` takes a shorthand, in any letter case, and switches the backend you are on to the model it stands for. The line-mode chat and the full-screen terminal both do this. At launch, `--model` takes the same shorthands, as in `omega chat --backend anthropic --model fable`, and the catalog check reads the model a shorthand names. Any name the table does not list is used as typed. `gpt-5` is a shorthand here and names `gpt-5.5`.
@@ -214,7 +220,7 @@ In `/model --json` under `current`, and in `/status --json`, `model` is `claude-
 
 | Backend | Shorthands | Model |
 | --- | --- | --- |
-| `anthropic` | `opus` | `claude-opus-5-5` |
+| `anthropic` | `opus` | `claude-opus-5-6` |
 | `anthropic` | `sonnet` | `claude-sonnet-5-5` |
 | `anthropic` | `haiku` | `claude-haiku-5-5` |
 | `anthropic` | `fable` | `claude-fable-5-1`: Claude Fable 5.1, the newest Claude Fable. For Claude Fable 5, give its id, `claude-fable-5` |
@@ -222,10 +228,12 @@ In `/model --json` under `current`, and in `/status --json`, `model` is `claude-
 | `openai` | `4o`, `gpt-4o` | `gpt-4o` |
 | `google` | `gemini`, `gemini-flash` | `gemini-3.5-flash-lite` |
 | `google` | `gemini-pro` | `gemini-2.5-pro` |
-| `qwen` | `qwen`, `qwen-max` | `qwen-max` |
+| `qwen` | `qwen` | `qwen4-max` |
+| `qwen` | `qwen-max` | `qwen-max` |
 | `qwen` | `qwen-plus` | `qwen-plus` |
 | `moonshot` | `kimi`, `kimi-k2` | `kimi-k3.1-pro` |
-| `zai` | `glm`, `glm-4.6` | `glm-4.6` |
+| `zai` | `glm` | `glm-5.3-flashx` |
+| `zai` | `glm-4.6` | `glm-4.6` |
 | `zai` | `glm-4.5` | `glm-4.5` |
 | `zai` | `glm-air` | `glm-4.5-air` |
 | `perplexity` | `sonar` | `sonar` |
@@ -236,7 +244,7 @@ Omega's model-window table assigns Claude Fable 5.1 a 1,000,000-token window whe
 
 <details><summary>Source</summary>
 
-The shorthands are `MODEL_ALIASES` (`packages/cli/src/connect/model-aliases.ts:17-59`); `canonicalizeModelAlias` (`packages/cli/src/connect/model-aliases.ts:65-72`) is called when Connect selects the model (`packages/cli/src/connect/backend.ts:865-868`). The Connect-backed `/model <name>` path passes the name to `resolveConnectBackend` (`packages/cli/src/chat/slash-command-composition.ts:548-559`). The full-screen terminal resolves a vendor and optional id, then listed ids, then a shorthand of the active vendor (`packages/cli/src/chat/tui/model-query.ts:50-105`, `packages/cli/src/chat/tui/model-query.ts:131-145`); the active vendor is passed at `packages/cli/src/chat/tui/App.tsx:4059`. The launch check uses Connect's resolved id, but rejects a catalog miss only under the conditions in `packages/cli/src/chat/backend-resolution.ts:298-329`. Startup selects the model and records a differing shorthand (`packages/cli/src/chat/startup-runtime.ts:530-537`, `packages/cli/src/chat/session-model-label.ts:23-39`). `/model` stores and displays that name while its resolved id is current (`packages/cli/src/chat/model-surface.ts:228-232`, `packages/cli/src/chat/model-surface.ts:295-296`); labels also use it in `/status` (`packages/cli/src/chat/status-formatters.ts:2076-2085`, `packages/cli/src/chat/status-formatters.ts:2115`), the welcome line (`packages/cli/src/chat/welcome-surface.ts:70`) and the full-screen status line (`packages/cli/src/chat/tui/components/StatusBar.tsx:198`). `alphaParityProfile` leaves `windowMax` absent (`packages/agent-harness/src/agent/profiles.ts:433-442`). The function in `packages/agent-harness/src/agent/organs.ts:139-156` is `buildOrgans`; it passes `model: provider` to core and supplies `windowMax` only when configured. Chat builds those organs only in flagship mode (`packages/cli/src/chat/omega-runtime.ts:981-1000`). `createDynamicChatModelProvider` forwards live limits and route declarations (`packages/cli/src/chat/provider-ref.ts:52-58`), and `RuntimeContextManager` refreshes the resolved window and derived cuts (`packages/core/src/runtime-context-manager.ts:847-875`).
+The shorthands are `MODEL_ALIASES` (`packages/cli/src/connect/model-aliases.ts:17-58`); `canonicalizeModelAlias` (`packages/cli/src/connect/model-aliases.ts:64-71`) is called when Connect selects the model (`packages/cli/src/connect/backend.ts:865-868`). The Connect-backed `/model <name>` path passes the name to `resolveConnectBackend` (`packages/cli/src/chat/slash-command-composition.ts:548-559`). The full-screen terminal resolves a vendor and optional id, then listed ids, then a shorthand of the active vendor (`packages/cli/src/chat/tui/model-query.ts:50-105`, `packages/cli/src/chat/tui/model-query.ts:131-145`); the active vendor is passed at `packages/cli/src/chat/tui/App.tsx:4059`. The launch check uses Connect's resolved id, but rejects a catalog miss only under the conditions in `packages/cli/src/chat/backend-resolution.ts:298-329`. Startup selects the model and records a differing shorthand (`packages/cli/src/chat/startup-runtime.ts:530-537`, `packages/cli/src/chat/session-model-label.ts:23-39`). `/model` stores and displays that name while its resolved id is current (`packages/cli/src/chat/model-surface.ts:228-232`, `packages/cli/src/chat/model-surface.ts:295-296`); labels also use it in `/status` (`packages/cli/src/chat/status-formatters.ts:2076-2085`, `packages/cli/src/chat/status-formatters.ts:2115`), the welcome line (`packages/cli/src/chat/welcome-surface.ts:70`) and the full-screen status line (`packages/cli/src/chat/tui/components/StatusBar.tsx:198`). `alphaParityProfile` leaves `windowMax` absent (`packages/agent-harness/src/agent/profiles.ts:433-442`). The function in `packages/agent-harness/src/agent/organs.ts:139-156` is `buildOrgans`; it passes `model: provider` to core and supplies `windowMax` only when configured. Chat builds those organs only in flagship mode (`packages/cli/src/chat/omega-runtime.ts:981-1000`). `createDynamicChatModelProvider` forwards live limits and route declarations (`packages/cli/src/chat/provider-ref.ts:52-58`), and `RuntimeContextManager` refreshes the resolved window and derived cuts (`packages/core/src/runtime-context-manager.ts:847-875`).
 
 </details>
 
@@ -571,7 +579,7 @@ No API key provided. Pass --key-stdin or --key <value>, or run interactively.
 
 <details><summary>Source</summary>
 
-Setup mode and the held message: the `setupRequired` record and the startup block, built when resolution fails in `packages/cli/src/chat/backend-resolution.ts:206-497`. The unknown-model refusal: `packages/cli/src/chat/backend-resolution.ts:298-330`. Keyless local servers resolve without contacting the server: `packages/cli/src/connect/backend.ts:1218-1229`. The unknown-vendor refusal, exit 2 and the closest vendors: `packages/cli/src/auth-command.ts:502-506`, `packages/cli/src/connect/vendor-argument.ts:128-152`, which shows the name only when it is a word within a typo of a vendor: `packages/cli/src/provider-name-refusal.ts:73-104`. An interactive or piped chat with an unknown backend exits 2 before it starts: `packages/cli/src/chat-command/unknown-backend-refusal.ts:27-60`. A prompt given as an argument skips setup mode: `packages/cli/src/chat-command/startup.ts:128-138`, and exits 2 for a backend the chat does not know: `packages/cli/src/chat/startup-runtime.ts:762-769`. Its turn failure, the fix and the resume command: `packages/cli/src/chat/one-shot-turn-failure.ts:75-120`.
+Setup mode and the held message: the `setupRequired` record and the startup block, built when resolution fails in `packages/cli/src/chat/backend-resolution.ts:206-497`. The unknown-model refusal: `packages/cli/src/chat/backend-resolution.ts:298-330`. Keyless local servers resolve without contacting the server: `packages/cli/src/connect/backend.ts:1218-1229`. The unknown-vendor refusal, exit 2 and the closest vendors: `packages/cli/src/auth-command.ts:502-506`, `packages/cli/src/connect/vendor-argument.ts:128-152`, which shows the name only when it is a word within a typo of a vendor: `packages/cli/src/provider-name-refusal.ts:73-104`. An interactive or piped chat with an unknown backend exits 2 before it starts: `packages/cli/src/chat-command/unknown-backend-refusal.ts:27-60`. A prompt given as an argument skips setup mode: `packages/cli/src/chat-command/startup.ts:134-144`, and exits 2 for a backend the chat does not know: `packages/cli/src/chat/startup-runtime.ts:762-769`. Its turn failure, the fix and the resume command: `packages/cli/src/chat/one-shot-turn-failure.ts:75-120`.
 
 </details>
 

@@ -305,6 +305,7 @@ import { catalogModelsForVendor } from "./chat/tui/model-catalog.js";
 import { resolveConnectBackend, VENDOR_PROFILES } from "./connect/backend.js";
 import { clientModelTotalTimeoutMs } from "./model-total-timeout.js";
 import { registerChatWorkflowRuntimeProvider } from "./chat/workflow-runtime-provider.js";
+import { onPreviousDefault, wrapEachDefault } from "./chat/previous-default-model.js";
 import { isUnusedClaudeToken, type ConnectVendor } from "./connect/store.js";
 import { profileConnectStore } from "./chat/profiles.js";
 import { createChatToolRuntime } from "./chat/tool-runtime.js";
@@ -982,8 +983,8 @@ async function runChatCommand(
     onUnowned: (call) => countUnownedCall?.(call), onLeaf: sendOnceAfterText,
   });
   const turnResends = createTurnResends((request) => request.agent.id === agent.spec.id); const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
-    lineInnerProvider = nextProvider; const metered = modelCalls.wrapProvider(nextProvider); // a society's retry goes around the meter: each attempt is counted
-    return withChatTextToolCalling(createChatReasoningEffortProvider(withLineModelRetry(metered, resolveChatMaxRetries(cfgArgs, io.env ?? process.env) ?? (valueAfter(cfgArgs, "--backend") === "bedrock" ? DEFAULT_CHAT_MAX_RETRIES : undefined), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}), script: json || io.oneShot === true || !(io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true)) }), { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveChatMaxRetries(cfgArgs, io.env ?? process.env)),
+    lineInnerProvider = nextProvider; const metered = wrapEachDefault(nextProvider, (each) => modelCalls.wrapProvider(each)); // a society's retry goes around the meter: each attempt is counted
+    return withChatTextToolCalling(createChatReasoningEffortProvider(wrapEachDefault(metered, (each) => withLineModelRetry(each, resolveChatMaxRetries(cfgArgs, io.env ?? process.env) ?? (valueAfter(cfgArgs, "--backend") === "bedrock" ? DEFAULT_CHAT_MAX_RETRIES : undefined), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}), script: json || io.oneShot === true || !(io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true)) })), { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveChatMaxRetries(cfgArgs, io.env ?? process.env)),
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,
@@ -1860,6 +1861,24 @@ async function runChatCommand(
       ...(userId !== undefined ? { userId } : {}), ...(resolveSocietyMemberCopiesFromArgs(cfgArgs) ? { memberCopies: chatSocietyMemberCopyTools({ workspaceRoot, tools }) } : {}),
     });
   };
+  const goOnWith = (nextProvider: ModelProvider, nextModel: string | undefined): void => {
+    const nextProv = decorateReasoningProvider(nextProvider);
+    registerChatWorkflowRuntimeProvider(app.runtime.providers, nextProv);
+    activeProvider = nextProv; sayLeftOutLimit();
+    model = nextModel ?? nextProv.id;
+    activeProviderId = nextProv.id;
+    const nextAgent = chatAgent(
+      activeProviderId,
+      tools,
+      projectInstructionText,
+      { ...(toolSurface !== undefined ? { toolSurface } : {}), ...(userId !== undefined ? { userId } : {}) },
+    );
+    memberBaseAgentSpec = nextAgent.spec;
+    agent = composeChatAgent(nextAgent);
+    app.registerAgent(agent);
+    refreshMemberToolBridge();
+  };
+  onPreviousDefault(startupProvider, (next) => goOnWith(next.provider, next.model));
   refreshMemberToolBridge(); const memoryBlockSend = resolveChatMemoryBlockSend(cfgArgs); const readChatMemoryBlocks = chatScopeMemoryBlockReader(memory, () => ({ projectId, agentId: CHAT_AGENT_ID })); const refreshChatMemoryBlockSection = async (): Promise<void> => { const blocksPart = memoryBlockSend.enabled ? renderChatMemoryBlockSection(planChatMemoryBlockSend((await readChatMemoryBlocks().catch(() => undefined)) ?? [], memoryBlockSend.capTokens)) : ""; let livingPart = ""; if (resolveLearningEnabled(cfgArgs)) { try { const { hydrateAgentWithLivingBrief } = await import("./living-memory-hook.js"); const hydrated = await hydrateAgentWithLivingBrief({ agent: { ...agent.spec, instructions: "" }, memory, tenant: { scope: "workspace", workspaceId: projectId, agentId: CHAT_AGENT_ID, ...(userId !== undefined ? { ownerId: userId } : {}), strict: false }, enabled: true, maxTokens: 600 }); if (hydrated.injected && typeof hydrated.agent.instructions === "string") livingPart = hydrated.agent.instructions.trim(); } catch { /* fail-safe */ } } const next = [blocksPart, livingPart].filter((s) => s.length > 0).join("\n\n"); if (next === memoryBlockSection) return; memoryBlockSection = next; agent = composeChatAgent({ ...agent, spec: memberBaseAgentSpec }); app.registerAgent(agent); }; // + Wave-12 Living Wake-Up Brief: read each turn, so a block or distilled skill made mid-session reaches the next turn
   // Phase 2B control switch: lifelong-learning capture/promotion is ON by default and disabled by
   // `--no-learning` (alias `--learning off`). With it OFF, a correction is NOT captured/promoted, so
@@ -2780,21 +2799,7 @@ async function runChatCommand(
           totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env),
         }), env, autoPick.vendor);
         if (switched.ok) {
-          const nextProv = decorateReasoningProvider(switched.provider);
-          registerChatWorkflowRuntimeProvider(app.runtime.providers, nextProv);
-          activeProvider = nextProv; sayLeftOutLimit();
-          model = switched.model ?? nextProv.id;
-          activeProviderId = nextProv.id; routeVendor = autoPick.vendor;
-          const nextAgent = chatAgent(
-            activeProviderId,
-            tools,
-            projectInstructionText,
-            { ...(toolSurface !== undefined ? { toolSurface } : {}), ...(userId !== undefined ? { userId } : {}) },
-          );
-          memberBaseAgentSpec = nextAgent.spec;
-          agent = composeChatAgent(nextAgent);
-          app.registerAgent(agent);
-          refreshMemberToolBridge();
+          goOnWith(switched.provider, switched.model); routeVendor = autoPick.vendor;
         } else {
           finalLinePick = {
             ...autoPick,

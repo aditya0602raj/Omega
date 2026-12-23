@@ -110,7 +110,7 @@ const DEEPSEEK_ROW = "Standard: Input (Cache Miss), Output, Input (Cache Hit)";
 const OPENROUTER_ROW = "OpenRouter Models: Input, Output, Cached input";
 
 /**
- * Every list price Omega carries, read from the vendors' public price pages on 2026-10-24 (UTC; GPT-6.3 Astra: 2026-12-15; the other GPT-6 models, Claude Fable 5.2 and Claude Mythos 5.2: 2026-12-23; Gemini 3.5 Flash-Lite: 2026-12-18).
+ * Every list price Omega carries, read from the vendors' public price pages on 2026-10-24 (UTC; GPT-6.3 Astra: 2026-12-15; the other GPT-6 models, Claude Opus 5.6, Claude Fable 5.2 and Claude Mythos 5.2: 2026-12-23; Gemini 3.5 Flash-Lite: 2026-12-18).
  * All mainstream entries are marked `builtIn: true` so both `OMEGA_KNOWN_MODEL_PRICES` / `knownModelPrice`
  * (SDK spend budgets) and `modelListPrice` (`omega chat` `/cost`, `omega society run --cost-budget-usd`,
  * and OTel run cost readouts) work out of the box across Vertex, OpenAI, Anthropic, Google Gemini,
@@ -139,6 +139,7 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
   entry(claude("claude-mythos-5-2"), anthropicPrice(8, 40, 10, 0.2), ANTHROPIC_5_2, `${ANTHROPIC_ROW}: Claude Mythos 5.2`),
   entry(claude("claude-fable-5-1"), anthropicPrice(10, 50, 12.5, 0.25), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Fable 5.1`),
   entry(claude("claude-fable-5"), anthropicPrice(10, 50, 12.5, 1), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Fable 5`),
+  entry(claude("claude-opus-5-6"), anthropicPrice(4, 20, 5, 0.2), ANTHROPIC_5_2, `${ANTHROPIC_ROW}: Claude Opus 5.6`),
   entry(claude("claude-opus-5-5"), anthropicPrice(4, 20, 5, 0.2), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Opus 5.5`),
   entry(claude("claude-opus-5"), anthropicPrice(5, 25, 6.25, 0.5), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Opus 5`),
   entry(claude("claude-opus-4-8"), anthropicPrice(5, 25, 6.25, 0.5), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Opus 4.8`),
@@ -155,6 +156,10 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
   entry([...claude("claude-haiku-4-5"), ...claude("claude-haiku-4-5-20251001")], anthropicPrice(1, 5, 1.25, 0.1), ANTHROPIC,
     `${ANTHROPIC_ROW}: Claude Haiku 4.5`),
   // OpenAI
+  entry(["openai:gpt-6.2-sol"],
+    { inputPerMillionUsd: 2, outputPerMillionUsd: 10, cacheReadPerMillionUsd: 0.1, cacheWritePerMillionUsd: 2.5 },
+    { vendor: "OpenAI", url: "https://developers.openai.com/api/docs/models/gpt-6.2-sol", accessed: "2026-12-23" },
+    "Text tokens, up to 272,000 input tokens: Input, Cached input, Cache writes (30 minutes), Output"),
   entry(["openai:gpt-6.3-astra"],
     { inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheReadPerMillionUsd: 0.4, cacheWritePerMillionUsd: 10 },
     { vendor: "OpenAI", url: "https://developers.openai.com/api/docs/models/gpt-6.3-astra", accessed: "2026-12-15" },
@@ -358,6 +363,7 @@ const LONG_PROMPT_TOKENS = 272_000;
 export const OMEGA_MODEL_CALL_RATES: Readonly<Record<string, CallRates>> = Object.freeze({
   "openai:gpt-6.3-astra": { long: gpt6Price(16, 60, 0.8, 20), fast: gpt6Price(16, 80, 0.8, 20), fastLong: gpt6Price(32, 120, 1.6, 40) },
   "openai:gpt-6.2-astra": { long: gpt6Price(16, 60, 0.8, 20), fast: gpt6Price(16, 80, 0.8, 20), fastLong: gpt6Price(32, 120, 1.6, 40) },
+  "openai:gpt-6.2-sol": { long: gpt6Price(4, 15, 0.2, 5), fast: gpt6Price(4, 20, 0.2, 5), fastLong: gpt6Price(8, 30, 0.4, 10) },
   "openai:gpt-6.1-terra": { long: gpt6Price(2, 7.5, 0.1, 2.5), fast: gpt6Price(2, 10, 0.1, 2.5), fastLong: gpt6Price(4, 15, 0.2, 5) },
   "openai:gpt-6-luna": { long: gpt6Price(0.2, 0.75, 0.02, 0.25), fast: gpt6Price(0.2, 1, 0.02, 0.25), fastLong: gpt6Price(0.4, 1.5, 0.04, 0.5) },
   "openai:gpt-5.4": { long: openaiPrice(5, 22.5, 0.5), fast: openaiPrice(5, 30, 0.5) },
@@ -370,6 +376,7 @@ export const OMEGA_MODEL_CALL_RATES: Readonly<Record<string, CallRates>> = Objec
   "openai:gpt-4o-mini": { fast: openaiPrice(0.25, 1, 0.125) },
   "anthropic:claude-fable-5-2": { fast: anthropicPrice(16, 80, 20, 0.4) },
   "anthropic:claude-mythos-5-2": { fast: anthropicPrice(16, 80, 20, 0.4) },
+  "anthropic:claude-opus-5-6": { fast: anthropicPrice(8, 40, 10, 0.4) },
   "anthropic:claude-opus-5-5": { fast: anthropicPrice(8, 40, 10, 0.4) },
   "anthropic:claude-opus-5": { fast: anthropicPrice(10, 50, 12.5, 1) },
   "openrouter:openai/gpt-6.3-astra": { long: gpt6Price(16, 60, 0.8, 20) },

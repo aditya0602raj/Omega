@@ -5,6 +5,8 @@ import { builtinModelRegistry } from "./registry.js";
 import {
   chatCompletionsTransportFlags,
   codexResponsesTransportFlags,
+  gatewayRouteReadsImages,
+  hostedChatRouteReadsImages,
   responsesTransportFlags
 } from "./transport-flags.js";
 
@@ -89,5 +91,13 @@ describe("the output cap on a Responses route", () => {
       expect(flags("codex", model).honorsMaxOutputTokens, model).toBe(false);
       expect(codexResponsesTransportFlags(model).honorsMaxOutputTokens, model).toBe(false);
     }
+  });
+});
+
+describe("hosted routes that read images", () => {
+  it("GPT-6 reads them on OpenRouter, as GPT-4o mini did", () => {
+    expect(hostedChatRouteReadsImages("openrouter", "openai/gpt-6-luna")).toBe(true);
+    expect(gatewayRouteReadsImages("gpt-6.2-sol")).toBe(true);
+    expect(hostedChatRouteReadsImages("openrouter", "openai/gpt-oss-120b")).toBe(false);
   });
 });

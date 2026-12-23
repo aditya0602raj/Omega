@@ -49,6 +49,8 @@ describe("agent-server deploy and ACP regressions", () => {
 
   it.each([
     ["deepseek", "deepseek"],
+    ["moonshot", "moonshot"],
+    ["kimi", "moonshot"],
     ["xai", "xai"],
     ["grok", "xai"],
     ["mistral", "mistral"],

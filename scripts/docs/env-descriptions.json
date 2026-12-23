@@ -89,7 +89,7 @@
     },
     "OMEGA_OPENAI_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend openai` when `--model` is not passed: `gpt-4o` with an API key, `gpt-5.6-terra` when signed in with a ChatGPT account (Codex OAuth) (`packages/cli/src/connect/backend.ts:80-83`, `:111-117`, `packages/cli/src/connect/vendor-metadata.ts:43-45`)."
+      "description": "Model for `omega chat --backend openai` when `--model` is not passed: `gpt-6.2-sol` with an API key, `gpt-6-luna` when signed in with a ChatGPT account (Codex OAuth) (`packages/cli/src/connect/backend.ts:80-83`, `:111-117`, `packages/cli/src/connect/vendor-metadata.ts:43-45`)."
     },
     "GEMINI_API_KEY": {
       "group": "Model endpoints",
@@ -113,7 +113,7 @@
     },
     "OMEGA_OPENROUTER_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend openrouter` when `--model` is not passed (default `openai/gpt-4o-mini`)."
+      "description": "Model for `omega chat --backend openrouter` when `--model` is not passed (default `openai/gpt-6-luna`)."
     },
     "XAI_API_KEY": {
       "group": "Model endpoints",
@@ -225,7 +225,7 @@
     },
     "OMEGA_QWEN_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend qwen` when `--model` is not passed (default `qwen-max`)."
+      "description": "Model for `omega chat --backend qwen` when `--model` is not passed (default `qwen4-max`)."
     },
     "MOONSHOT_API_KEY": {
       "group": "Model endpoints",
@@ -241,7 +241,7 @@
     },
     "OMEGA_ZAI_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend zai` when `--model` is not passed (default `glm-4.6`)."
+      "description": "Model for `omega chat --backend zai` when `--model` is not passed (default `glm-5.3-flashx`)."
     },
     "NVIDIA_API_KEY": {
       "group": "Model endpoints",

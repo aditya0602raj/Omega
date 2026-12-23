@@ -30,16 +30,16 @@ describe("modelsForVendor (derived from the connect tables — no hand-written l
     process.env.CODEX_HOME = mkdtempSync(path.join(tmpdir(), "omega-empty-codex-"));
     let rows: readonly string[];
     try {
-      rows = modelsForVendor("openai", "gpt-5.6-terra", "oauth");
+      rows = modelsForVendor("openai", "gpt-6-luna", "oauth");
     } finally {
       if (previous === undefined) delete process.env.CODEX_HOME;
       else process.env.CODEX_HOME = previous;
     }
     expect(rows).toEqual([
-      "gpt-5.6-terra",
+      "gpt-6-luna",
       "gpt-6-astra",
       "gpt-6-sol",
-      "gpt-6-luna",
+      "gpt-5.6-terra",
       "gpt-5.6-sol",
       "gpt-5.6-luna",
       "gpt-5.5",
@@ -176,12 +176,12 @@ describe("modelRowsForVendor (cost column from the operator's meter — W3-10)",
   });
 
   it("now prices a models.dev-listed model the vendor list prices don't cover (cost guard fires across vendors)", () => {
-    // o1 has no vendor list price in Omega's cited list; models.dev prices it ($15/$60 per M), so the
+    // gpt-5.3-codex has no vendor list price in Omega's cited list; models.dev prices it ($1.75/$14 per M), so the
     // picker can still quote it at the operator's volume, marked provisional.
-    const rows = modelRowsForVendor("openai", "o1", volume);
-    const o1 = rows.find((r) => r.id === "o1");
-    expect(o1?.cost?.label).toMatch(/^≈ \$\d/);
-    expect(o1?.cost?.provisional).toBe(true);
+    const rows = modelRowsForVendor("openai", "gpt-5.3-codex", volume);
+    const codex = rows.find((r) => r.id === "gpt-5.3-codex");
+    expect(codex?.cost?.label).toMatch(/^≈ \$\d/);
+    expect(codex?.cost?.provisional).toBe(true);
     // gpt-4o has one: OpenAI's own page wins over the catalog, and is not provisional.
     expect(modelRowsForVendor("openai", "gpt-4o", volume).find((r) => r.id === "gpt-4o")?.cost?.provisional).toBe(false);
   });

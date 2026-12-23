@@ -41,7 +41,7 @@ import { profileConnectStore } from "../profiles.js";
 import { vertexCredentialPresent } from "../vertex-backend.js";
 import { loadGatewayAuth } from "../../gateway-auth-store.js";
 import { requestIdeBridgeApproval } from "../../ide-command.js";
-import { CONNECT_VENDORS, defaultModelForVendor } from "../../connect/backend.js";
+import { CONNECT_VENDORS, defaultModelForVendor, VENDOR_PROFILES, vendorForBackend } from "../../connect/backend.js";
 import { hasUsableStoredCredential, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
 import { chatLaunchWorkspaceRoot } from "../workspace-root.js";
@@ -679,6 +679,11 @@ export async function prepareChatTuiLaunch(
   let globalCredentialStored = false;
   let storedDefaultVendor: ConnectVendor | undefined;
   let storedDefaultModel: string | undefined;
+  // A provider named without a model runs on its default: show that, not the "echo" placeholder.
+  const named = demo || remoteWorkspace !== undefined ? undefined : vendorForBackend(backend);
+  if (named !== undefined && valueAfter(cfgArgs, "--model") === undefined) {
+    model = managedEnv[VENDOR_PROFILES[named].modelEnv]?.trim() || defaultModelForVendor(named, connectConfig?.credentials[named]?.authMode);
+  }
   if (connectConfig !== undefined) {
     globalCredentialStored = hasUsableStoredCredential(connectConfig);
     if (globalCredentialStored) {
