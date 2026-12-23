@@ -48,23 +48,12 @@ function gitForWindowsBash(host: WindowsSpawnHost): string | undefined {
     .find((candidate) => path.win32.isAbsolute(candidate) && host.isFile(candidate));
 }
 
-/** WSL's bash, which Windows puts on PATH by itself: it runs in a Linux system, without the programs and paths of Windows. */
-function isWslBash(file: string, hostEnv: NodeJS.ProcessEnv): boolean {
-  const folder = path.win32.dirname(file).toLowerCase();
-  return (
-    folder === path.win32.dirname(systemProgram("bash.exe", hostEnv)).toLowerCase() ||
-    folder.endsWith("\\microsoft\\windowsapps")
-  );
-}
-
 /**
- * The bash that runs Omega's command lines on Windows: the one on PATH, else the one of Git for Windows, which its
- * installer leaves off PATH. WSL's is taken only when there is no other. `undefined`: this computer has none.
+ * The bash that runs Omega's command lines on Windows: the first one on PATH, WSL's too, else the one of Git for Windows,
+ * which its installer leaves off PATH. `undefined`: this computer has none.
  */
 export function windowsBash(host: WindowsSpawnHost): string | undefined {
-  const found = onPath("bash", host, ".COM;.EXE");
-  if (found !== undefined && !isWslBash(found, host.hostEnv)) return "bash";
-  return gitForWindowsBash(host) ?? (found !== undefined ? "bash" : undefined);
+  return onPath("bash", host, ".COM;.EXE") !== undefined ? "bash" : gitForWindowsBash(host);
 }
 
 /** What to say on a Windows computer without bash. */
