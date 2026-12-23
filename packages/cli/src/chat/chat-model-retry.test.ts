@@ -34,7 +34,8 @@ type Point = "headers" | "start" | "text" | "more text";
  * One reply: a status; a connection reset before any; the whole answer; or a stream that ends cleanly (`end`), by a dropped connection (`drop`) or by
  * going silent (`stall`) after the named point.
  */
-type Reply = 429 | 500 | 503 | "reset" | "whole" | `${"end" | "drop" | "stall"} after ${Point}`;
+type Reply =
+  429 | 500 | 502 | 503 | 504 | "reset" | "whole" | `${"end" | "drop" | "stall"} after ${Point}`;
 type Frames = Record<"start" | "stop", readonly Uint8Array[]> & { text(text: string): Uint8Array };
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -492,6 +493,47 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
     ]);
     expect(records.filter((row) => row.type === "run.started")).toHaveLength(1);
     expect(records.at(-1)).toMatchObject({ type: "run.finished", status: "completed" });
+  });
+});
+
+describe("a number named with --max-retries holds for 502, 503 and 504 too", {
+  timeout: 60_000,
+}, () => {
+  const SURFACES = {
+    ...LINE_SURFACES,
+    "full screen": (chat: ReturnType<typeof world>, args: readonly string[]) =>
+      chat.fullScreen(args),
+  };
+  for (const vendor of VENDOR_NAMES)
+    for (const status of [502, 503, 504] as const) {
+      for (const [surface, ask] of Object.entries(SURFACES)) {
+        if (surface === "full screen" && status !== 503) continue; // it really waits, up to 15 s for five tries
+        it(`${vendor}, ${surface}: ${status}`, async () => {
+          for (const [named, requests] of [
+            [undefined, 4],
+            [0, 1],
+            [1, 2],
+            [5, 6],
+          ] as const) {
+            const chat = world(vendor, [status]);
+            await ask(chat, named === undefined ? [] : ["--max-retries", String(named)]);
+            expect(chat.sent(), `--max-retries ${named}`).toBe(requests);
+          }
+        });
+      }
+      it(`${vendor}, a command with --backend: ${status}`, async () => {
+        for (const named of [0, 1, 5]) {
+          const chat = world(vendor, [status]);
+          await expect(chat.command(["--max-retries", String(named)])).rejects.toThrow();
+          expect(chat.sent(), `--max-retries ${named}`).toBe(named + 1);
+        }
+      });
+    }
+
+  it("a number above the budget of a whole run holds too", async () => {
+    const chat = world("openrouter", [503]);
+    await chat.line(["--max-retries", "12"]);
+    expect(chat.sent()).toBe(13);
   });
 });
 
