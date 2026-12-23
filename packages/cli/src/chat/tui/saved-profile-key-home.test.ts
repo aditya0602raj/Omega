@@ -146,6 +146,26 @@ describe("a chat with a profile saved by `omega profiles use`", () => {
     expect(await ask()).toEqual([]);
   }, 60_000);
 
+  it("is signed out of the key it used, not of a newer one that another chat saved in the profile", async () => {
+    const homes = twoHomes();
+    await save(homes.base, "base");
+    const { controller, ask } = await chat(homes, ["--model", "openai/gpt-4o-mini"]);
+    expect(await ask()).toEqual([KEY("base")]);
+    await save(homes.work, "newer");
+    expect(await ask()).toEqual([KEY("base")]);
+    expect(controller.keyHomeInUse?.("openai")).toBe(homes.base);
+    await forget(homes.base);
+    await controller.invalidateCredentials?.(["openai"]);
+    expect(await ask()).toEqual([]);
+    expect(controller.keyHomeInUse?.("openai")).toBeUndefined();
+    await vi.waitFor(async () => {
+      const switched = await controller.switchModel?.("openai", "gpt-4o-mini");
+      expect(switched).toEqual(expect.objectContaining({ ok: true, vendor: "openai" }));
+    });
+    expect(await ask()).toEqual([KEY("newer")]);
+    expect(controller.keyHomeInUse?.("openai")).toBe(homes.work);
+  }, 60_000);
+
   it("answers after /model with a key that only the other home has", async () => {
     const homes = twoHomes();
     await save(homes.work, "work", "groq");
@@ -228,6 +248,18 @@ describe("/login in a chat with a saved profile", () => {
     await controller.loginApiKey?.("openai", KEY("fresh"));
     expect(await ask()).toEqual([KEY("fresh")]);
     expect(await keyIn(homes.base)).toBe(KEY("base"));
+  }, 60_000);
+
+  it("sends nothing after /login and then /logout, also with a key in the other home", async () => {
+    const homes = twoHomes();
+    await save(homes.base, "base");
+    const { controller, ask } = await chat(homes, ["--model", "openai/gpt-4o-mini"]);
+    expect(await ask()).toEqual([KEY("base")]);
+    await controller.loginApiKey?.("openai", KEY("fresh"));
+    expect(controller.keyHomeInUse?.("openai")).toBe(homes.work);
+    await forget(homes.work);
+    await controller.invalidateCredentials?.(["openai"]);
+    expect(await ask()).toEqual([]);
   }, 60_000);
 
   it("lists a provider that got its first key as configured, and /model goes to it", async () => {

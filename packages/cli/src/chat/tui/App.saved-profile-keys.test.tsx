@@ -64,7 +64,11 @@ const defaultIn = (file: string): unknown => JSON.parse(readFileSync(file, "utf8
 const waits = { timeout: 10_000 };
 
 /** A chat with the saved profile "work" and a key for openai in each of `keys`, after `submit`. */
-async function chat(submit: string, keys: readonly ("base" | "work")[] = ["base", "work"]) {
+async function chat(
+  submit: string,
+  keys: readonly ("base" | "work")[] = ["base", "work"],
+  readFrom?: "base" | "work",
+) {
   const base = folder();
   const env: NodeJS.ProcessEnv = { OMEGA_HOME: base };
   createProfile({ name: "work", env });
@@ -86,7 +90,10 @@ async function chat(submit: string, keys: readonly ("base" | "work")[] = ["base"
   }
   const inst = render(
     React.createElement(ChatApp, {
-      controller,
+      controller: {
+        ...controller,
+        ...(readFrom === undefined ? {} : { keyHomeInUse: () => homes[readFrom] }),
+      },
       initialStatus: status,
       workspaceRoot: project,
       env,
@@ -105,7 +112,8 @@ async function chat(submit: string, keys: readonly ("base" | "work")[] = ["base"
   return { inst, seen, yes, keyIn, project, ...homes };
 }
 
-describe("a chat with a profile saved by `omega profiles use`", () => {
+// The screen is quick; on a busy machine the first load of what /logout needs is not.
+describe("a chat with a profile saved by `omega profiles use`", { timeout: 60_000 }, () => {
   it("names the home of the profile at /login", async () => {
     const { inst, seen, work } = await chat("/login");
     await vi.waitFor(
@@ -166,6 +174,29 @@ describe("a chat with a profile saved by `omega profiles use`", () => {
     );
     expect(await keyIn("base")).toBeUndefined();
     expect(defaultIn(settings(base))).toBeUndefined();
+    inst.unmount();
+  });
+
+  it("deletes the key this chat uses, and keeps a newer one that another chat saved in the profile", async () => {
+    const { inst, seen, yes, keyIn, base, work } = await chat(
+      "/logout openai",
+      ["base", "work"],
+      "base",
+    );
+    await yes(`This deletes from the home ${base}.`);
+    const newer = `This chat is signed out of the key it used. A newer sign-in for openai is saved in the home ${work} of the profile "work"; /model openai uses it.`;
+    await vi.waitFor(() => expect(seen()).toContain(packed(newer)), waits);
+    expect([await keyIn("base"), await keyIn("work")]).toEqual([undefined, KEY("work")]);
+    inst.unmount();
+  });
+
+  it("keeps the newer key also when another chat already deleted the one this chat used", async () => {
+    const { inst, seen, keyIn } = await chat("/logout openai", ["work"], "base");
+    await vi.waitFor(
+      () => expect(seen()).toContain(packed("A newer sign-in for openai is saved in")),
+      waits,
+    );
+    expect(await keyIn("work")).toBe(KEY("work"));
     inst.unmount();
   });
 

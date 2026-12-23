@@ -4922,7 +4922,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         void (async () => {
           const candidateVendors = new Map<string, string>();
           const { keyStores } = await import("../key-stores.js");
-          const homes = signOutHomes(requestedAll ? undefined : (resolvedVendor ?? activeVendor), chatKeyHomes);
+          const signsOutOf = resolvedVendor ?? activeVendor, homes = signOutHomes(requestedAll ? undefined : signsOutOf, chatKeyHomes, controller.keyHomeInUse?.(signsOutOf));
           const loadedCredentials: Record<string, unknown> = {};
           const nativeAccounts: Awaited<ReturnType<ReturnType<typeof keyStores>[number]["providerStore"]["list"]>>["accounts"][number][] = [];
           for (const { connectStore, providerStore } of keyStores(homes, env ?? process.env)) {
@@ -4993,11 +4993,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               });
               return;
             }
+            const left = resolvedVendor === undefined ? undefined : keyLeftNote([resolvedVendor], chatKeyHomes, homes);
             const inUse = resolvedVendor !== undefined ? await controller.invalidateCredentials?.([resolvedVendor]).catch(() => undefined) : undefined;
             dispatch({
               type: "system",
               text: resolvedVendor !== undefined
-                ? `No stored credential found for "${safeTuiText(resolvedVendor)}".${inUse?.note !== undefined ? ` ${inUse.note}` : ""}`
+                ? `No stored credential found for "${safeTuiText(resolvedVendor)}".${inUse?.note !== undefined ? ` ${inUse.note}` : ""}${left !== undefined ? ` ${left}` : ""}`
                 : "Not logged in to any stored provider or Future AGI AI Gateway. Use /login to sign in."
             });
             return;

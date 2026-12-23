@@ -6010,7 +6010,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Each provider's saved key is read from one home (key-homes.ts), chosen when the chat takes the provider and kept until
   // it is chosen again: the check before a turn and a new connection look where the key in use came from. The profile is
   // the one at the start of the chat: `omega profiles use` in another window is for the next chat.
-  const keyHomesAtStart = keyHomes(options.io.env ?? process.env), savedKeyHomes = new Map<string, string>();
+  const keyHomesAtStart = keyHomes(options.io.env ?? process.env), savedKeyHomes = new Map<string, string>(), signedOutVendors = new Set<string>();
   const keyHomeId = (vendor: string): string => vendorForBackend(vendor) ?? vendor.trim().toLowerCase();
   const keyHomeInUse = (vendor: string): { readonly keyHome?: string } => {
     if (keyHomesAtStart.own === keyHomesAtStart.base) return {};
@@ -6018,7 +6018,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     savedKeyHomes.set(id, keyHome);
     return { keyHome };
   };
-  const chooseKeyHomeAgain = (vendor: string): void => { savedKeyHomes.delete(keyHomeId(vendor)); };
+  const chooseKeyHomeAgain = (vendor: string): void => { savedKeyHomes.delete(keyHomeId(vendor)); signedOutVendors.delete(keyHomeId(vendor)); };
   const keyStore = () => new OmegaConnectStore(keyHomesAtStart.own === keyHomesAtStart.base ? { env: options.io.env ?? process.env } : { dir: keyHomesAtStart.own }); // where a sign-in is saved
   const resolveTuiProviderRebind = async (request: ResolveTuiConnectProviderRebindOptions) => resolveProviderRebind({ ...request, ...keyHomeInUse(request.vendor) });
   const resolveLiveCredentialSnapshot = async (vendor: string, env: NodeJS.ProcessEnv) => readLiveCredential(vendor, env, keyHomeInUse(vendor));
@@ -15723,7 +15723,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     awaitsModelChoice,
 
+    keyHomeInUse: (vendor) => signedOutVendors.has(keyHomeId(vendor)) ? undefined : keyHomeInUse(vendor).keyHome, // kept: after the sign-out the chat still looks there
+
     async invalidateCredentials(removedVendors: readonly string[]) {
+      for (const vendor of removedVendors) signedOutVendors.add(keyHomeId(vendor)); // the next /logout is for the key that is left
       const controllerEnv = options.io.env ?? process.env;
       const before = providerCredential(liveInnerProvider), answering = modelTurnActive;
       await signedOutGate.recheck(); // stops what still sends a removed key: the answer, helpers, background work, the memory

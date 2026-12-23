@@ -67,24 +67,34 @@ export function keyHomeNote(
   return `Deleted from ${home}${because}`;
 }
 
-/** The homes a sign-out deletes from: the one whose key a chat uses for `vendor`, or for all vendors every home it reads. */
-export function signOutHomes(vendor: string | undefined, homes: KeyHomes): readonly string[] {
+/**
+ * The homes a sign-out deletes from: for `vendor` the one that this chat read its key from (`inUse`), also when another
+ * chat saved a key in the profile since then, or for all vendors every home a chat reads.
+ */
+export function signOutHomes(
+  vendor: string | undefined,
+  homes: KeyHomes,
+  inUse?: string,
+): readonly string[] {
   if (homes.own === homes.base) return [homes.own];
-  return vendor === undefined ? [homes.own, homes.base] : [keyHomeOf(vendor, homes)];
+  return vendor === undefined ? [homes.own, homes.base] : [inUse ?? keyHomeOf(vendor, homes)];
 }
 
-/** After a sign-out from the profile's home: says that the other home still has a key for one of `vendors`. */
+/** After a sign-out from one of two homes: says that the other home still has a key for one of `vendors`. */
 export function keyLeftNote(
   vendors: readonly string[],
   homes: KeyHomes,
   from: readonly string[],
   use = (vendor: string): string => `/model ${vendor}`,
 ): string | undefined {
-  if (from.includes(homes.base)) return undefined;
-  const left = vendors.filter((vendor) => holdsKeyFor(vendor, homes.base));
-  return left.length === 0
-    ? undefined
-    : `A key for ${left.join(", ")} is still saved in ${namedHome(homes.base, homes)}; ${use(left[0]!)} uses it.`;
+  const other = [homes.own, homes.base].find((home) => !from.includes(home));
+  const left = other === undefined ? [] : vendors.filter((vendor) => holdsKeyFor(vendor, other));
+  if (other === undefined || left.length === 0) return undefined;
+  const where = `saved in ${namedHome(other, homes)}; ${use(left[0]!)} uses it.`;
+  // The base home answers only while the profile has nothing, so a key found there now came after the one in use.
+  return other === homes.own
+    ? `This chat is signed out of the key it used. A newer sign-in for ${left.join(", ")} is ${where}`
+    : `A key for ${left.join(", ")} is still ${where}`;
 }
 
 /**
