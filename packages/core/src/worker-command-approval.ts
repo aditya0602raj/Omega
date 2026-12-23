@@ -963,10 +963,12 @@ function gradeLineRules(command: string, policy: OmegaWorkerCommandApprovalPolic
       const candidates = [...new Set([command, ...segments.all])];
       // Each pass below is linear in the text it reads; the candidates can hold far more text than the line.
       spendShellReading(candidates.reduce((sum, candidate) => sum + candidate.length, 0));
+      // A rule for `git push` also names `git.exe push` on Windows. Allow rules below read the line only as written.
+      const named = process.platform === "win32" ? [...candidates, ...candidates.map(withoutProgramEndings)] : candidates;
       return {
         risk: classifyCandidates(candidates),
-        denyRule: firstRuleMatchingAny(deny, candidates),
-        approvalRule: firstRuleMatchingAny(ownField(policy, "requireApprovalFor"), candidates),
+        denyRule: firstRuleMatchingAny(deny, named),
+        approvalRule: firstRuleMatchingAny(ownField(policy, "requireApprovalFor"), named),
         allowRule: allowRuleCoveringLine(ownField(policy, "allow"), command, segments.leaves),
         tooLarge: false,
         denies

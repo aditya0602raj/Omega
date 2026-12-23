@@ -1378,7 +1378,7 @@ export class LocalSandbox implements Sandbox {
       cwd,
       env,
       denylist,
-      deniedProgram: (program) => denylist.some((rule) => commandRuleMatches(rule, program)),
+      deniedProgram: (program) => programDenied(denylist, program),
       askProgram: (program) => {
         const asks = this.asksInsteadOfRefusing(program);
         if (asks) onAsked(program);
@@ -6822,7 +6822,7 @@ async function assertDockerCommandLineNotDenied(
     cwd: path.resolve(root, command.cwd ?? "."),
     env: Object.assign(childEnvironment(), command.env, containerHome !== undefined ? { HOME: containerHome } : {}),
     denylist,
-    deniedProgram: (program) => denylist.some((rule) => commandRuleMatches(rule, program)),
+    deniedProgram: (program) => programDenied(denylist, program),
     onProgram: (words, wrapped) => programs.push({ words, wrapped }),
     onUnresolvableConstruct: (detail) => constructs.push(detail),
     ...(forbidden.length > 0 ? { protectedTargets: await dockerProtectedTargets(root, forbidden, containerRoot) } : {}),
@@ -6927,7 +6927,7 @@ function assertSandboxCommandAllowed(
   const denylist = ownField(policy, "commandDenylist") ?? [];
   // A program the policy asks about (a confined delete) is not refused here: the shell-line guard
   // reports it as `confined_file_delete`, and the gates ask before it runs.
-  if (asks?.(command) !== true && denylist.some((rule) => commandRuleMatches(rule, command))) {
+  if (asks?.(command) !== true && programDenied(denylist, command)) {
     throw new Error(`Sandbox command is denied by policy: ${command}`);
   }
 
@@ -8330,4 +8330,15 @@ function fingerprintOfSnapshotPath(snapshot: AntiLeakProtectedPathSnapshot): Pro
   return snapshot.mountedReadOnly === true
     ? ignoredPathState(snapshot.resolved)
     : fingerprintAntiLeakProtectedPath(snapshot.resolved, snapshot.metadataOnlyPaths, snapshot.exemptPaths);
+}
+
+/**
+ * Whether a deny rule names the program. On Windows `rm.exe`, `RM.CMD` and `C:\tools\rm.exe` start the program a rule for
+ * `rm` names. Allow rules do not read a name this way: a wider reading there would let more programs start.
+ */
+function programDenied(denylist: readonly string[], program: string): boolean {
+  if (denylist.some((rule) => commandRuleMatches(rule, program))) return true;
+  if (process.platform !== "win32") return false;
+  const name = shellProgramName(program);
+  return denylist.some((rule) => commandRuleMatches(rule, name) || (rule.trim() !== "" && shellProgramName(rule.trim()) === name));
 }

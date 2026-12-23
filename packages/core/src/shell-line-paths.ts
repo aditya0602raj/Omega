@@ -32,6 +32,7 @@ import { ownCopy } from "./own-fields.js";
 import type { ShellField } from "./shell-line-expand.js";
 import { expandGlobOnDisk, fieldGlobSegments, literalSegments, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
 import { LONGEST_PATH, type PathLookup, type PathReads } from "./path-lookups.js";
+import { shellProgramName } from "./shell-line-wrappers.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
 export interface ShellFieldInfo {
@@ -254,9 +255,9 @@ export class ShellPathTracker {
   async enterCommand(fields: readonly ShellFieldInfo[]): Promise<boolean> {
     this.commandCwds = [];
     if (this.policy.protectedPathOf === undefined || this.hit !== undefined) return false;
-    const at = fields.findIndex((field) => field.literal !== undefined && CHDIR_PROGRAMS.has(path.basename(field.literal)));
+    const at = fields.findIndex((field) => field.literal !== undefined && CHDIR_PROGRAMS.has(programOf(field.literal)));
     if (at < 0) return false;
-    const sudo = fields.some((field) => field.literal !== undefined && path.basename(field.literal) === "sudo");
+    const sudo = fields.some((field) => field.literal !== undefined && programOf(field.literal) === "sudo");
     let bases = [...this.cwds];
     for (let i = at + 1; i < fields.length; i += 1) {
       const word = fields[i]!.literal ?? "";
@@ -363,7 +364,7 @@ const EXCLUDE_OPTION = /^--(?:exclude|exclude-dir|ignore|ignore-dir)$/;
  */
 export function exclusionOperands(fields: readonly ShellFieldInfo[]): Set<ShellFieldInfo> {
   const out = new Set<ShellFieldInfo>();
-  const zip = fields.some((field) => field.literal !== undefined && path.basename(field.literal) === "zip");
+  const zip = fields.some((field) => field.literal !== undefined && programOf(field.literal) === "zip");
   for (let i = 0; i < fields.length; i += 1) {
     const word = fields[i]!.literal;
     const next = fields[i + 1];
@@ -409,4 +410,9 @@ async function kernelPath(spelling: string, realPath: PathLookup<string>): Promi
     else current = current.length > LONGEST_PATH ? `${current}${path.sep}${segment}` : path.join(current, segment); // joining rereads it all
   }
   return current;
+}
+
+/** The program a word names. Windows also finds it by the name without `.exe`. */
+function programOf(word: string): string {
+  return process.platform === "win32" ? shellProgramName(word) : path.basename(word);
 }
