@@ -610,7 +610,7 @@ The options: `packages/core/src/models.ts:1747-2058`. The provider, its headers 
 
 <details><summary>Source</summary>
 
-Compaction and continuation: `packages/core/src/models.ts:3563-3570`, `packages/core/src/models.ts:4583-4587`, `packages/core/src/models.ts:4687-4689`, `packages/core/src/models.ts:6378-6379`, `packages/core/src/runtime.ts:6466-6491`. Sampling and user metadata: `packages/core/src/models.ts:4565-4574`, `packages/core/src/models.ts:5545-5549`, `packages/core/src/models.ts:5530-5535`.
+Compaction and continuation: `packages/core/src/models.ts:3563-3570`, `packages/core/src/models.ts:4583-4587`, `packages/core/src/models.ts:4687-4689`, `packages/core/src/models.ts:6378-6379`, `packages/core/src/runtime.ts:6466-6491`. Sampling and user metadata: `packages/core/src/models.ts:4565-4574`, `packages/core/src/models.ts:5545-5549`, `packages/core/src/models.ts:5510-5515`.
 
 `packages/core/src/models.ts:4276-4345`, `packages/core/src/models.ts:4608-4618`.
 

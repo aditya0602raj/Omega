@@ -90,7 +90,7 @@
       "packages/core/src/models.ts:5418": [{ "text": "const fastSpeed = readRequestSpeed(request) === \"fast\";", "sha": "1892da91f51d" }],
       "packages/core/src/models.ts:5446-5448": [{ "text": ": adaptiveThinking", "sha": "1e5e9ba75e10" }],
       "packages/core/src/models.ts:5464-5470": [{ "text": "if (request.toolChoice === \"required\" && budgetThinking) {", "sha": "e1feab6639cf" }],
-      "packages/core/src/models.ts:5530-5535": [{ "text": "messages: !breakpoints.includes(\"lastMessage\") ? withAnthropicStableBreakpoint(messages, breakpoints.length > 0, cacheTtl)", "sha": "085c2434097e" }],
+      "packages/core/src/models.ts:5510-5515": [{ "text": "if (thinkingOn && !noSampling && this.topK !== undefined) {", "sha": "c3caeae45378" }],
       "packages/core/src/models.ts:5545-5549": [{ "text": "...(() => {", "sha": "ea5a5017ae01" }],
       "packages/core/src/models.ts:5551": [{ "text": "...(fastSpeed ? { speed: \"fast\" } : {}),", "sha": "7fdbdac1d206" }],
       "packages/core/src/models.ts:6316-6322": [{ "text": "", "sha": "4da6ed41b443" }],
