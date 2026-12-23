@@ -14,10 +14,10 @@ vi.mock("../chat/update-watch.js", () => ({
   createUpdateWatch: () => ({ poll: () => READY, ready: () => "1.9.2" }),
   restartedLine: () => "You are now on Omega 1.9.2",
 }));
-const startUpdateCheck = vi.hoisted(() => vi.fn());
+const maybeShowUpdateNotice = vi.hoisted(() => vi.fn());
 vi.mock("../update/update-command.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../update/update-command.js")>()),
-  startUpdateCheck,
+  maybeShowUpdateNotice,
 }));
 const { lineModeUpdates, maybeShowChatUpdateNotice, openChatUpdateWatch, takeLaunchLine } =
   await import("./update-notice.js");
@@ -62,12 +62,12 @@ describe("a chat that /restart started", () => {
   it("says so, and starts no second background updater beside the one of its launch", async () => {
     const env: NodeJS.ProcessEnv = { OMEGA_HOME: home };
     await maybeShowChatUpdateNotice([], { env });
-    expect(startUpdateCheck).toHaveBeenCalledTimes(1);
+    expect(maybeShowUpdateNotice).toHaveBeenCalledTimes(1);
     const name = writeRestartNote(env, { sessionId: "s", fromVersion: "1.9.1" });
     env[CHAT_RESTART_ENV] = restartValue(name, undefined);
     await maybeShowChatUpdateNotice([], { env });
     restartedChat({ [CHAT_RESTART_ENV]: "" }); // the next chat is no restarted one
-    expect(startUpdateCheck).toHaveBeenCalledTimes(1);
+    expect(maybeShowUpdateNotice).toHaveBeenCalledTimes(1);
     expect(takeLaunchLine()).toContain("You are now on Omega 1.9.2");
   });
 });

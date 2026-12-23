@@ -7341,8 +7341,8 @@ describe("/restart in a chat", () => {
     expect(JSON.parse(await restart(undefined))).toMatchObject({ spentUsd: 0.25 });
   });
 
-  it("does not write over what another window saved in this chat", async () => {
+  it("tells the new chat that another window wrote in this one too", async () => {
     const metadata = { [CHAT_TRANSCRIPT_METADATA_KEY]: [{ role: "user", content: "from the other window" }] };
-    expect(await restart({ id: "session-record-fixture", metadata })).toContain("another window changed this chat");
+    expect(JSON.parse(await restart({ id: "session-record-fixture", metadata }))).toMatchObject({ changedElsewhere: true });
   });
 });

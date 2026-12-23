@@ -966,7 +966,10 @@ export function openWindowsPlace(
         return {
           refuse: `${others.length} other Omega ${others.length === 1 ? "process is" : "processes are"} running, and this version stores data in a way they cannot read. Close all Omega windows and run it again`,
         };
-      if (besideFolders(method.prefix ?? "", method.packageName).every(seams.writable ?? defaultWritable)) {
+      if (
+        method.kind === "npm-registry" &&
+        besideFolders(method.prefix ?? "", method.packageName).every(seams.writable ?? defaultWritable)
+      ) {
         note = "  Open Omega windows keep working on the version they have. Type /restart in each one to move it.\n";
         return "ready";
       }

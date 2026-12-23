@@ -173,16 +173,15 @@ describe("removing old copies", () => {
     expect(existsSync(copy.root)).toBe(true);
   });
 
-  it("that stops after its first step leaves no version a rollback could use", () => {
+  it("that cannot delete everything leaves no version a rollback could use, and does not count it", () => {
     const { prefix } = installed();
     const copy = addReady(prefix, "1.1.0");
     long(copy.root);
-    // A folder nobody can delete from stands for the stop: everything before it in the clean-up has happened.
     const stuck = path.join(copy.root, "bin");
     chmodSync(stuck, 0o555);
     try {
-      expect(removeOldCopies(prefix, PACKAGE, () => false)).toBe(1);
-      expect(existsSync(copy.packageDir)).toBe(true);
+      expect(removeOldCopies(prefix, PACKAGE, () => false)).toBe(0);
+      expect(existsSync(copy.root)).toBe(true);
       expect(keptCopyOf(prefix, PACKAGE, "1.1.0")).toBeUndefined();
     } finally {
       chmodSync(stuck, 0o755);

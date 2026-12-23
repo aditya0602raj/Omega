@@ -608,6 +608,7 @@ describe("the launch refresh on a global npm install", () => {
       `! npm left out playwright, so the browser tools do not work. When npm can install it again, this puts it back:\n    npm i -g --prefix ${prefix} @future-agi/omega@latest\n`,
     );
     expect(readUpdateCheckState(env)?.missingPackage).toBeUndefined();
+    persistUpdateCheckState({ ...readUpdateCheckState(env), lastCheck: 0 }, env); // the next day
     await update(background, "1.4.0", "1.5.0");
     expect(readUpdateCheckState(env)).toMatchObject({ autoUpdatedTo: "1.5.0" });
   });
