@@ -3139,7 +3139,7 @@ async function runChatCommand(
         emitHardBudgetStop(hardBudgetHit);
         break;
       }
-      const message = localServerNotRunning(runError)?.what ?? (runError instanceof Error ? runError.message : String(runError));
+      const message = runError instanceof Error ? runError.message : String(runError);
       atifRecorder?.endTurn({ status: "failed", error: message });
       const reducedStop = reducedDirectoryRunStop(runError);
       if (eventStream !== undefined) {
@@ -3160,7 +3160,7 @@ async function runChatCommand(
         turnApprovalsGranted = 0;
         turnApprovalsDenied = 0;
         if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, stop: reducedStop });
-        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message, ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
+        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message: json ? message : failedTurnMessage(runError), ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
         legacyTurnAwaitingRecord = undefined;
       }
       notifyLine({
@@ -3938,4 +3938,4 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
   }
   return { ...output, usage: usage as NonNullable<RunOutput["usage"]> };
 }
-import { localServerNotRunning } from "./model-network-error.js";
+import { failedTurnMessage } from "./model-network-error.js";

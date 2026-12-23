@@ -495,3 +495,10 @@ export function localServerNotRunning(error: unknown): { readonly what: string; 
     start: `Start your model server there (for Ollama: \`ollama serve\`)`
   };
 }
+
+/** The error text `omega chat "..."` prints: the error's own words, which scripts look for, then the address that refused. */
+export function failedTurnMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const notRunning = localServerNotRunning(error);
+  return notRunning === undefined ? message : `${message}: ${notRunning.what}`;
+}
