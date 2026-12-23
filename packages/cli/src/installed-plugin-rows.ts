@@ -6,7 +6,7 @@ import {
   type OmegaPluginAvailability,
 } from "@omega/core";
 import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
-import { withoutLimitsNote } from "./plugin-outlook.js";
+import { sandboxAdviser, withoutLimitsNote } from "./plugin-outlook.js";
 import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "./plugin-store.js";
 
 export interface InstalledPluginRow {
@@ -60,11 +60,12 @@ export async function listedPluginRows(
   options: Parameters<typeof installedPluginRows>[1] = {},
 ): Promise<readonly ListedPluginRow[]> {
   const plugins = options.plugins ?? readPluginRegistry(env).plugins;
+  const advice = sandboxAdviser();
   return await Promise.all(
     installedPluginRows(env, { ...options, plugins }).map(async (row, index) => {
       const plugin = plugins[index]!;
       const { compatibility } = plugin.manifest;
-      const withoutSandbox = await withoutLimitsNote(plugin, env);
+      const withoutSandbox = await withoutLimitsNote(plugin, env, advice);
       return {
         ...row,
         ...(compatibility === undefined ? {} : { compatibility }),
