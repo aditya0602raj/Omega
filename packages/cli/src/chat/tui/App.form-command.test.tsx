@@ -393,7 +393,9 @@ describe("text that comes together with a command", () => {
           expect(messages).toEqual([]);
           expect(frames.at(-1)).not.toContain(key.slice(-6));
           expect(saved.at(-1) ?? "").not.toContain(key.slice(-6));
-          expect(saved.join("\n") + frames.join("\n")).not.toContain(key);
+          expect(saved.join("\n")).not.toContain(key);
+          // The list of models has its own search field.
+          if (command !== "/model") expect(frames.join("\n")).not.toContain(key);
           unmount();
         }
       },
