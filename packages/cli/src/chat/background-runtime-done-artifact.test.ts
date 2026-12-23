@@ -327,6 +327,7 @@ describe("chat background runtime: a lane's checkout is removed only when the la
   describe("the command to remove a checkout whose .git file names another project", () => {
     const shown = async (project: string): Promise<{ readonly command: string; readonly checkout: string }> => {
       const { runtime, checkout } = await finished(commitNew);
+      rmSync(path.join(checkout, ".git")); // git hides it on Windows, and a hidden file cannot be opened to write
       writeFileSync(path.join(checkout, ".git"), `gitdir: ${project}/.git/worktrees/bg-1\n`);
       const command = /\(remove it: (.*)\)$/mu.exec(formatBackgroundTasks(runtime.tasks, false))![1]!;
       return { command, checkout };
@@ -349,8 +350,9 @@ describe("chat background runtime: a lane's checkout is removed only when the la
       expect((await shown(`/p/${name}`)).command).toBe("delete that folder");
     });
 
-    it.each([["a b", true], ["it's", true], ["$(touch x)", false], ["`touch x`", false], ['"a"', false], ["%PATH%", false]])("on Windows %j is printed in double quotes: %s", async (name, safe) => {
+    it.each([["a b", true], ["it's", true], ["$(touch x)", false], ["`touch x`", false], ['"a"', false], ["%PATH%", false], ["a\u201cb", false], ["a\u201db", false], ["a\u201eb", false]])("on Windows %j is printed in double quotes: %s", async (name, safe) => {
       const { runtime, checkout } = await finished(commitNew);
+      rmSync(path.join(checkout, ".git"));
       writeFileSync(path.join(checkout, ".git"), `gitdir: /p/${name}/.git/worktrees/bg-1\n`);
       Object.defineProperty(process, "platform", { value: "win32" });
       const tasks = formatBackgroundTasks(runtime.tasks, false);

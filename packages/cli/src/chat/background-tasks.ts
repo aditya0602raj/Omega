@@ -1073,7 +1073,7 @@ function removeCheckoutCommand(checkout: string): string {
   const folder = path.resolve(checkout, project ?? "").replace(/[\\/]\.git$/u, "");
   const windows = process.platform === "win32";
   // The lane can write that file: a path that no quotes make safe to paste is not printed.
-  if (project === undefined || /[\p{Cc}\p{Cf}]/u.test(folder) || (windows && /["$`%]/u.test(folder))) return "delete that folder";
+  if (project === undefined || /[\p{Cc}\p{Cf}]/u.test(folder) || (windows && /["\u201c-\u201e$`%]/u.test(folder))) return "delete that folder";
   const quoted = (name: string): string => /^[\w@%+=:,.\/-]+$/u.test(name) ? name : windows ? `"${name}"` : `'${name.replaceAll("'", "'\\''")}'`;
   return `git -C ${quoted(folder)} worktree remove --force ${quoted(checkout)}`;
 }
