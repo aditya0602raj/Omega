@@ -45,7 +45,7 @@ export * from "@omega/memory/conformance";
 export * from "@omega/memory/backends";
 export * from "@omega/memory/living";
 export * from "@omega/memory/dreaming";
-export * from "./spend-budget.js";
+export * from "./spend-budget.js"; export { mayRefuseOutputCap } from "./model-chain-output-cap.js";
 export * from "./model-output-reserve.js";
 export * from "./model-provider-declaration.js";
 export * from "./model-finish-reason.js";

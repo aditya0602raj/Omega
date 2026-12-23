@@ -109,7 +109,7 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
           ? { fix: `To go on from the part that arrived, run \`${resume} "continue"\`. To ask again, run this command again.`, next: [`${resume} "continue"`] }
           : { fix: "Run this command again.", next: [] };
       default:
-        return { fix: isContextWindowFullError(input.message) ? "The chat, or this message, is longer than the model can read at once. Send a shorter message, or reopen the chat and type /compact." : `Fix the cause above, ${again}.`, next: [] };
+        return { fix: isContextWindowFullError(input.message) ? "The chat, or this message, is longer than the model can read at once. Reopen the chat and type /compact, or /rewind until the long message is gone. Or send a shorter message in a new chat." : `Fix the cause above, ${again}.`, next: [] };
     }
   })();
   return {
