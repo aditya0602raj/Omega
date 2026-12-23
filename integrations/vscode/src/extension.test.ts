@@ -267,6 +267,47 @@ describe("Omega VS Code / Cursor Extension", () => {
     }
   });
 
+  // A child that outlives its parent and holds its stdout: POSIX only.
+  it.skipIf(process.platform === "win32")("starts a new server without what the last one's stdout still brings", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-acp-late-"));
+    const script = path.join(dir, "server.mjs");
+    // The first server ends at once; its child then writes half a character, before the second server answers.
+    writeFileSync(script, `
+      import { spawn } from "node:child_process";
+      import { existsSync, writeFileSync } from "node:fs";
+      const again = existsSync("started");
+      writeFileSync("started", "");
+      const late = "setTimeout(() => process.stdout.write(Buffer.from([0xe5]), () => require('node:fs').writeFileSync('ended', '')), 300)";
+      process.stdin.once("data", (line) => {
+        const answer = JSON.stringify({ jsonrpc: "2.0", id: JSON.parse(line).id, result: { protocolVersion: 1 } }) + "\\n";
+        if (again) {
+          const wait = setInterval(() => {
+            if (!existsSync("ended")) return;
+            clearInterval(wait);
+            setTimeout(() => process.stdout.write(answer), 200);
+          }, 20);
+          return;
+        }
+        process.stdout.write(answer, () => {
+          spawn(process.execPath, ["-e", late], { stdio: ["ignore", "inherit", "ignore"], detached: true }).unref();
+          setTimeout(() => process.exit(0), 50);
+        });
+      });
+    `);
+    try {
+      const client = new AcpClient({ command: process.execPath, args: [script], cwd: dir, requestTimeoutMs: 10_000 });
+      clients.push(client);
+      const second = new Promise((resolve, reject) => {
+        client.once("exit", () => { client.connect().then(resolve, reject); });
+      });
+      await client.connect();
+      await second;
+      expect(client.isConnected).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+
   it("lists ACP sessions, filters by workspace, and replays a selected transcript", async () => {
     const { client } = wireInMemoryAcp();
     await client.connect();
