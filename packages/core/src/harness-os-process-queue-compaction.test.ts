@@ -178,6 +178,23 @@ describe("work queue checkpoint and shard persistence", () => {
     expect(pgB.list().map((item) => item.idempotencyKey)).toEqual(["b"]);
   });
 
+  it("sends one statement per query with parameters, as a Postgres client that prepares statements asks", () => {
+    const withParameters: string[] = [];
+    const client: WorkQueuePostgresQueryClient = {
+      query(sql, params = []) {
+        if (params.length > 0) withParameters.push(sql);
+        return [];
+      },
+    };
+    const eventStore = createWorkQueuePostgresEventStore({ client });
+    const queue = createWorkQueue({ eventStore, now: () => 0 });
+    queue.enqueue({ idempotencyKey: "a", kind: "job", payload: {} });
+    queue.compact();
+    expect(withParameters.some((sql) => sql.startsWith("INSERT INTO"))).toBe(true);
+    expect(withParameters.some((sql) => sql.startsWith("WITH dropped AS (DELETE FROM"))).toBe(true);
+    expect(withParameters.filter((sql) => sql.includes(";"))).toEqual([]);
+  });
+
   it("migrates a legacy SQLite event_seq primary key before admitting shard streams", () => {
     const root = mkdtempSync(join(tmpdir(), "omega-work-queue-legacy-sqlite-"));
     const databasePath = join(root, "queue.sqlite");
