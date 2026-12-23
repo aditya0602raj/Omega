@@ -2122,7 +2122,10 @@ async function oauthLogin(
     }
   }
 
-  const signal = options.signal;
+  // A caller that stops the wait itself (the chat) brings its signal; in a shell, Ctrl-C is the signal.
+  const interrupt = options.signal === undefined ? interruptibleWait() : undefined;
+  const signal = options.signal ?? interrupt?.signal;
+  const cancelledCode = interrupt === undefined ? 1 : 130;
   const reportFailure = (failure: OAuthLoginFailure): void => {
     try {
       options.onFailure?.(failure);
@@ -2159,6 +2162,7 @@ async function oauthLogin(
       result = await runCodePasteLogin({
         provider,
         prompt: (q) => prompt(q),
+        ...(signal !== undefined ? { signal } : {}),
         log: (line) => writeOut(io, line),
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(io.now !== undefined ? { now: io.now } : {})
@@ -2180,12 +2184,13 @@ async function oauthLogin(
       });
     }
 
+    interrupt?.release();
     if (signal?.aborted === true) {
       // Cancelled after the provider answered: the answer is dropped, never stored.
       reportFailure({ kind: "cancelled" });
       options.onFailureReason?.("cancelled");
       writeOut(io, "Login cancelled; nothing was stored.\n");
-      return 1;
+      return cancelledCode;
     }
     const storedAuthMode = result.authMode ?? provider.resultAuthMode ?? "oauth";
     const meta: Record<string, string> = {};
@@ -2265,10 +2270,11 @@ async function oauthLogin(
     writeOut(io, `Stored ${vendor} ${kindLabel} (${credential.secret.preview()}) in ${store.file}.\n`);
     return 0;
   } catch (error) {
-    if (signal?.aborted === true || isOAuthLoginCancelled(error)) {
+    if (signal?.aborted === true || isOAuthLoginCancelled(error) || (error instanceof PromptInterruptedError && error.signal === "SIGINT")) {
       reportFailure({ kind: "cancelled" });
+      options.onFailureReason?.("cancelled");
       writeOut(io, "Login cancelled; nothing was stored.\n");
-      return 1;
+      return cancelledCode;
     }
     const status = error instanceof OAuthError ? error.status : undefined;
     reportFailure(oauthLoginFailureOf(error, status));
@@ -2280,6 +2286,8 @@ async function oauthLogin(
         : "";
     writeErr(io, `OAuth login failed: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}${maskCaughtErrorText(error, hint)}\n${otherSignInLine(vendor)}`);
     return 1;
+  } finally {
+    interrupt?.release();
   }
 }
 
@@ -2645,6 +2653,7 @@ async function misplacedLoginKey(args: readonly string[], store: OmegaConnectSto
   return await keyUnlessStored(word, async () => Object.hasOwn((await store.load()).credentials, vendor));
 }
 import { detectReusableLoginEntries, reusableLoginDetectedNotice, reusableLoginLabel } from "./chat/reusable-login.js";
+import { interruptibleWait } from "./connect/wait-interrupt.js";
 import { otherChatGptSignIn } from "./connect/chatgpt-token-sharing.js";
 
 /** One more line under a failed sign-in, when the vendor has another way. */

@@ -223,6 +223,8 @@ export interface RunCodePasteLoginOptions {
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
   readonly log?: (line: string) => void;
+  /** Stops the exchange of a pasted code. The question itself is stopped by `prompt`. */
+  readonly signal?: AbortSignal;
 }
 
 /** PKCE material for one login attempt. */
@@ -353,6 +355,7 @@ export async function exchangeCodeForTokens(options: {
   readonly expectedNonce?: string;
   readonly fetch: typeof fetch;
   readonly now: () => number;
+  readonly signal?: AbortSignal;
 }): Promise<OAuthTokenResult> {
   const useJson = options.provider.tokenContentType === "json";
   let headers: Record<string, string>;
@@ -394,7 +397,8 @@ export async function exchangeCodeForTokens(options: {
   const response = await fetchTokenEndpoint(options.provider, options.fetch, {
     method: "POST",
     headers,
-    body
+    body,
+    ...(options.signal !== undefined ? { signal: options.signal } : {})
   });
   if (!response.ok) {
     const secrets = [
@@ -681,6 +685,7 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
       state,
       ...(callbackClientId !== undefined ? { clientId: callbackClientId } : {}),
       ...(dynamic.nonce !== undefined ? { expectedNonce: dynamic.nonce } : {}),
+      ...(options.signal !== undefined ? { signal: options.signal } : {}),
       fetch: fetchImpl,
       now
     });
@@ -704,7 +709,7 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
   }
   const fetchImpl = tokenRequestFetch(options.fetch ?? fetch);
   const now = options.now ?? (() => epochNow());
-  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const sleep = options.sleep ?? ((ms: number) => pause(ms, options.signal));
   const log = options.log ?? (() => undefined);
   // Every wait (the start request, each poll, each pause between polls) races the cancel signal, so a
   // cancelled device login stops at once instead of polling on until the code expires.
@@ -880,6 +885,7 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
         code: data.authorization_code,
         verifier: data.code_verifier,
         redirectUri: deviceRedirectUri,
+        ...fetchSignal,
         fetch: fetchImpl,
         now
       });
@@ -978,6 +984,7 @@ export async function runCodePasteLogin(options: RunCodePasteLoginOptions): Prom
     ...(state !== undefined ? { state } : { state: pkce.state }),
     ...(clientId !== undefined ? { clientId } : {}),
     ...(dynamic.nonce !== undefined ? { expectedNonce: dynamic.nonce } : {}),
+    ...(options.signal !== undefined ? { signal: options.signal } : {}),
     fetch: fetchImpl,
     now
   });
@@ -1013,6 +1020,20 @@ export class OAuthLoginCancelledError extends OAuthError {
 /** True for a login that ended because its `signal` was aborted. */
 export function isOAuthLoginCancelled(error: unknown): boolean {
   return error instanceof OAuthLoginCancelledError;
+}
+
+/** Waits `ms`, and no longer once `signal` aborts: a timer that is left would keep a cancelled command running. */
+function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    if (signal?.aborted === true) done();
+    else signal?.addEventListener("abort", done);
+  });
 }
 
 /** A promise that rejects with {@link OAuthLoginCancelledError} once `signal` aborts (undefined without a signal). */
