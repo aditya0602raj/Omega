@@ -2,9 +2,9 @@
 // refuse models (the omega CLI passes the check of the managed settings file). The worker cannot read that policy: its
 // environment has none of the host's OMEGA_MANAGED_ variables. So before each run and each try it asks the host about
 // every model the project's registries list, and every model a listed router or fallback list can send to. A refused
-// model then answers each call with the host's words and sends
-// nothing. Asked per run, so a rule that changes applies to a server that is already running. While the host has no
-// policy, no provider is looked at; while no model is refused, no registry is touched.
+// model then answers each call with the host's words and sends nothing. Asked per run, so a rule that changes applies to
+// a server that is already running. While the host has no policy, no provider is looked at; while no model is refused, no
+// registry is touched.
 //
 // Runs share the registries, and two of them can ask at the same time. So an answer only changes the models it was
 // asked about: a run never lifts the refusal of a model it did not know of.
@@ -97,8 +97,9 @@ export async function applyModelPolicy(
   let next = 0;
   // One refused model refuses the wrapper it is in: only the wrapper knows which one a call goes to.
   const refusals = served.map(({ models, unreadable }) => {
-    const words = answers?.slice(next, (next += models.length));
-    return words?.find((why) => typeof why === "string") ?? unreadable;
+    if (answers === null) return undefined; // the policy went away since
+    const words = answers.slice(next, (next += models.length));
+    return words.find((why) => typeof why === "string") ?? unreadable;
   });
   served.forEach(({ registry, id }, index) => settle(registry, id, refusals[index], question));
   if (selected === undefined) return undefined;
@@ -120,6 +121,7 @@ interface Served {
   /** Why it is refused whatever the host answers: it does not say which models are in it. */
   readonly unreadable?: string;
 }
+
 function servedModel(registry: Registry, id: string): Served {
   let provider: ModelProvider;
   try {
@@ -155,6 +157,7 @@ function servedModel(registry: Registry, id: string): Served {
   );
   return { registry, id, models };
 }
+
 /** Records the answer to `question` about one model, unless a later question already had it refused. */
 function settle(registry: Registry, id: string, why: string | undefined, question: number): void {
   const refused = gates.get(registry)?.refused;

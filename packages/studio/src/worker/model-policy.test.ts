@@ -291,6 +291,10 @@ describe("a provider made of other providers", () => {
     expect((await run("a:itself")).content).toBe("ok");
     await applyModelPolicy([fixture({ providers })], undefined, async () => null);
     expect((await run("a:closed")).content).toBe("ok");
+    // The policy goes away between the two questions.
+    const gone: AskModelRefusals = async (models) => (models.length === 0 ? [] : null);
+    await applyModelPolicy([fixture({ providers })], undefined, gone);
+    expect((await run("a:closed")).content).toBe("ok");
   });
 });
 it("asks the host's check only while its policy is in force", () => {
