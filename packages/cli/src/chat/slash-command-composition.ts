@@ -863,7 +863,7 @@ export function createChatSlashComposition(
     workspaceRoot: input.workspaceRoot,
     currentModel: input.getModel(),
     ...(io.env !== undefined ? { env: io.env } : {}),
-    switchModel: (target) => { void input.setModel(target); },
+    switchModel: (target) => { void input.setModel(target); }, namedModel: (backend) => modelNamedFor(backend, input.args, input.workspaceRoot, input.io.env ?? process.env),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   };
   const onboardingSlashCommands = createOnboardingSlashCommands<ChatSlashContext>(onboardingWizardInput);
@@ -2911,3 +2911,4 @@ import { dropRefusedEnvKeys } from "./unnamed-model.js";
 
 // Declared last so the lines above keep their numbers (docs cite them). Imports are hoisted.
 import { compactionCacheFork } from "./compaction-fork.js";
+import { modelNamedFor } from "./named-setup-model.js";

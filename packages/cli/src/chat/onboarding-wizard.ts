@@ -244,7 +244,7 @@ export interface OnboardingWizardInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly workspaceRoot: string;
-  readonly currentModel: string;
+  readonly currentModel: string; /** The model somebody named for a provider, used before its default. */ readonly namedModel?: (backend: string) => string | undefined;
   readonly env?: NodeJS.ProcessEnv;
   /** Optional live model switch (best-effort); persistence to config is the real apply. */
   readonly switchModel?: (target: string) => void | Promise<void>;
@@ -404,7 +404,7 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, json:
     : house ?? VENDOR_PROFILES[match as ConnectVendor];
   const profileLabel = profile.label;
   const profileKeyEnv = profile.apiKeyEnv;
-  const model = profile.defaultModel;
+  const named = input.namedModel?.(match), model = named ?? profile.defaultModel;
   // Checked before anything is saved or switched.
   const refusal = checkCurrentModelPolicy(input.env ?? process.env, model, match);
   if (!refusal.allowed) {
@@ -437,7 +437,7 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, json:
     persistOnboardingProviderChoice({
       workspaceRoot,
       backend,
-      model: selectedModel,
+      model: selectedModel, modelNamed: named !== undefined,
       configured,
       ...(input.now !== undefined ? { now: input.now } : {})
     }));
