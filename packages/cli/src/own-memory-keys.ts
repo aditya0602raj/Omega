@@ -80,13 +80,13 @@ export function noteOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv): void 
 }
 /** Whether the list can be written: when it cannot, a key that is not in it may still be the person's own. */
 export function ownMemoryKeysCanBeNoted(env: NodeJS.ProcessEnv): boolean {
-  let at = ownKeysPath(env);
-  while (statSync(at, { throwIfNoEntry: false }) === undefined && path.dirname(at) !== at)
-    at = path.dirname(at);
   try {
+    let at = ownKeysPath(env);
+    while (statSync(at, { throwIfNoEntry: false }) === undefined && path.dirname(at) !== at)
+      at = path.dirname(at);
     accessSync(at, constants.W_OK);
     return at === ownKeysPath(env) || statSync(at).isDirectory();
   } catch {
-    return false;
+    return false; // also for a home whose folder this user may not look into
   }
 }

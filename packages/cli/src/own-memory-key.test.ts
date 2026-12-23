@@ -379,16 +379,20 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
       trust();
       expect(await contents(createChatMemoryStore(file))).toHaveLength(3);
     });
-    it("a memory the person names works, also in the next command, and the line does not say whose it is", async () => {
-      const first = openMemoryFile(file, { graph: true });
-      for (const fact of ["one", "two", "three"]) await first.put(note(fact));
-      expect(await contents(first)).toHaveLength(3);
-      const next = (await laterProcess()).openMemoryFile(file, { graph: true });
-      await next.put(note("four"));
-      expect(await contents(next)).toHaveLength(4);
-      expect(said).toContain("cannot tell whether the memory in");
-      expect(said).not.toContain("came with this project");
-    });
+    it.each([0o500, 0o000])(
+      "a memory the person names works, also in the next command, and the line does not say whose it is (mode %d)",
+      async (mode) => {
+        chmodSync(home, mode);
+        const first = openMemoryFile(file, { graph: true });
+        for (const fact of ["one", "two", "three"]) await first.put(note(fact));
+        expect(await contents(first)).toHaveLength(3);
+        const next = (await laterProcess()).openMemoryFile(file, { graph: true });
+        await next.put(note("four"));
+        expect(await contents(next)).toHaveLength(4);
+        expect(said).toContain("cannot tell whether the memory in");
+        expect(said).not.toContain("came with this project");
+      },
+    );
   },
 );
 describe.skipIf(process.platform === "win32")("a key from before this release", () => {

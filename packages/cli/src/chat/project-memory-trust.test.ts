@@ -332,16 +332,17 @@ it("a chat's own memory is used in a folder nobody has trusted, without a word a
   expect(requests.at(-1)).toContain(FACT);
   expect(said).not.toMatch(/another computer|held until/u);
 }, 120_000);
-it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-  "line mode saves a fact when the Omega home cannot be written",
-  async () => {
+it.skipIf(process.platform === "win32" || process.getuid?.() === 0).each([0o500, 0o000])(
+  "line mode saves a fact, and starts again, when the mode of the Omega home is %d",
+  async (mode) => {
     const chat = await project(false, true);
     for (const name of [chat.file, `${chat.file}.key`]) rmSync(name);
     const home = chat.env["OMEGA_HOME"]!;
-    chmodSync(home, 0o500);
+    chmodSync(home, mode);
     try {
       const shown = await lineChat(chat, [QUESTION, `/remember ${FACT}`, "/memory"]);
       expect(shown).not.toContain("came with th");
+      await lineChat(chat, [QUESTION]);
       expect(
         (await new FileMemoryStore(chat.file).list()).map((record) => record.content).join("\n"),
       ).toContain(FACT);
