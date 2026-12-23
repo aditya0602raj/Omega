@@ -284,6 +284,29 @@ class TestPythonTelemetry(unittest.TestCase):
                 if sends_to is None:
                     self.assertEqual(os.listdir(home), [], (text, env_host))
 
+    def test_a_managed_file_that_is_too_large_counts_as_off(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="omega-py-large-") as tmp:
+            file = Path(tmp) / "managed-settings.json"
+            file.write_text(json.dumps({"note": "x" * (512 * 1024)}), encoding="utf-8")
+            with mock.patch.object(_telemetry, "_system_managed_settings_file", return_value=file):
+                self.assertEqual(_telemetry._read_managed_telemetry({}), (True, None))
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "needs named pipes")
+    def test_a_pipe_in_place_of_the_managed_file_counts_as_off_at_once(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="omega-py-managed-pipe-") as tmp:
+            file = Path(tmp) / "managed-settings.json"
+            os.mkfifo(file)
+            # Ends the wait of a reader that does wait, so that this test fails instead of hanging.
+            writer = threading.Timer(4, lambda: os.close(os.open(file, os.O_WRONLY | os.O_NONBLOCK)))
+            writer.start()
+            try:
+                started = time.monotonic()
+                with mock.patch.object(_telemetry, "_system_managed_settings_file", return_value=file):
+                    self.assertEqual(_telemetry._read_managed_telemetry({}), (True, None))
+                self.assertLess(time.monotonic() - started, 2)
+            finally:
+                writer.cancel()
+
     @unittest.skipIf(os.name == "nt" or getattr(os, "getuid", lambda: 0)() == 0, "needs a file that root does not own")
     def test_a_managed_file_named_by_the_environment_must_be_root_owned(self) -> None:
         with tempfile.TemporaryDirectory(prefix="omega-py-named-") as tmp:

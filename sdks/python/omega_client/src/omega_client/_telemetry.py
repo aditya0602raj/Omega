@@ -57,6 +57,7 @@ def _env_or_build(env: Mapping[str, str], name: str, build_value: str) -> str:
 
 _DISABLED_VALUES = frozenset({"0", "false", "off", "no", "disabled"})
 _ENABLED_DNT_VALUES = frozenset({"1", "true", "yes", "on"})
+_MAX_MANAGED_BYTES = 512 * 1024  # the CLI refuses a larger managed settings file too
 _FALSE_CI_VALUES = frozenset({"", "0", "false", "off", "no"})
 _UUID4_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.IGNORECASE)
 
@@ -301,12 +302,27 @@ def _is_root_owned(path: Path) -> bool:
     return link.st_uid == 0 and target.st_uid == 0 and (target.st_mode & 0o022) == 0
 
 
+def _read_regular_file(path: Path) -> str:
+    """Opens without waiting, so a pipe in place of the file cannot hold the program, and checks what it opened."""
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("not a settings file")
+        with os.fdopen(fd, "rb", closefd=False) as handle:
+            data = handle.read(_MAX_MANAGED_BYTES + 1)
+    finally:
+        os.close(fd)
+    if len(data) > _MAX_MANAGED_BYTES:
+        raise ValueError("not a settings file")
+    return data.decode("utf-8")
+
+
 def _read_managed_file(path: Path, must_be_root_owned: bool) -> tuple[bool, Optional[str]]:
     """Whether this file says off, and the host it sets: usable or not, empty when the setting holds no text."""
     try:
         if must_be_root_owned and not _is_root_owned(path):
             return False, None
-        settings = json.loads(path.read_text(encoding="utf-8"))
+        settings = json.loads(_read_regular_file(path))
     except (FileNotFoundError, NotADirectoryError):
         return False, None
     except Exception:

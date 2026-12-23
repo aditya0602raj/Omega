@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -55,6 +55,24 @@ describe("telemetry in managed settings", () => {
     rmSync(file);
     mkdirSync(file);
     expect(readManagedTelemetry({}, file)).toEqual({ off: true });
+  });
+
+  it("counts a file that is too large as off", () => {
+    writeFileSync(file, JSON.stringify({ tools: {}, note: "x".repeat(512 * 1024) }));
+    expect(readManagedTelemetry({}, file)).toEqual({ off: true });
+  });
+
+  it.runIf(process.platform !== "win32")("counts a pipe as off and does not wait for it", () => {
+    execFileSync("mkfifo", [file]);
+    // Ends the wait of a reader that does wait, so that this test fails instead of hanging.
+    const writer = spawn("sh", ["-c", 'sleep 4; : > "$1"', "_", file], { stdio: "ignore" });
+    try {
+      const started = Date.now();
+      expect(readManagedTelemetry({}, file)).toEqual({ off: true });
+      expect(Date.now() - started).toBeLessThan(2_000);
+    } finally {
+      writer.kill("SIGKILL");
+    }
   });
 
   it.runIf(process.platform !== "win32" && process.getuid?.() !== 0)(

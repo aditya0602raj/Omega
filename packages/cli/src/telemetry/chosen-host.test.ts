@@ -1,5 +1,6 @@
 // A host that was set but cannot be used turns telemetry off: nothing goes to the default host instead.
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -116,7 +117,7 @@ describe("a host that can be used", () => {
   });
 });
 
-describe("a switch of the wrong kind in managed settings", () => {
+describe("a switch of the wrong kind, or no file, in managed settings", () => {
   it.each([
     { telemetry: false },
     { telemetry: "off" },
@@ -129,6 +130,18 @@ describe("a switch of the wrong kind in managed settings", () => {
     await useAndCrash();
     expectNothingKeptOrSent();
   });
+
+  it.each(process.platform === "win32" ? ["folder"] : ["folder", "pipe"])(
+    "a %s in place of the file is off",
+    async (kind) => {
+      const file = path.join(dir, "managed-settings.json");
+      if (kind === "folder") mkdirSync(file);
+      else execFileSync("mkfifo", [file]);
+      expect(reason()).toBe("managed_policy");
+      await useAndCrash();
+      expectNothingKeptOrSent();
+    },
+  );
 
   it.each([{ telemetry: true }, { telemetry: {} }, {}])("%j is not", (settings) => {
     manage(settings);

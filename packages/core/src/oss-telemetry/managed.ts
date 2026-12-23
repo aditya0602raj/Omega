@@ -1,4 +1,12 @@
-import { lstatSync, readFileSync, statSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  statSync,
+} from "node:fs";
 import path from "node:path";
 
 /** What the managed settings of an organization say about telemetry. */
@@ -7,6 +15,9 @@ export interface ManagedTelemetry {
   /** The host as it was set, usable or not. Empty when the setting holds no text. */
   readonly host?: string;
 }
+
+/** The CLI refuses a larger managed settings file too. */
+const MAX_BYTES = 512 * 1024;
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -48,10 +59,22 @@ function isRootOwned(file: string): boolean {
   return link.uid === 0 && target.uid === 0 && (target.mode & 0o022) === 0;
 }
 
+/** Opens without waiting, so a pipe in place of the file cannot hold the process, and checks what it opened. */
+function readRegularFile(file: string): string {
+  const fd = openSync(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  try {
+    const opened = fstatSync(fd);
+    if (!opened.isFile() || opened.size > MAX_BYTES) throw new Error("not a settings file");
+    return readFileSync(fd, "utf8");
+  } finally {
+    closeSync(fd);
+  }
+}
+
 function readOne(file: string, mustBeRootOwned: boolean): ManagedTelemetry | undefined {
   try {
     if (mustBeRootOwned && !isRootOwned(file)) return undefined;
-    const settings: unknown = JSON.parse(readFileSync(file, "utf8"));
+    const settings: unknown = JSON.parse(readRegularFile(file));
     if (typeof settings !== "object" || settings === null || Array.isArray(settings))
       return { off: true };
     const telemetry = own(settings, "telemetry");
