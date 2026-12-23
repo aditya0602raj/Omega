@@ -5598,6 +5598,7 @@
   {"id":"typescript:omega-core/index/ONE_KEY_REFUSAL_CODES","kind":"variable","signature":"47f69e48b690784f","doc":"582f0a88bf717a64","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/ONE_KEY_REQUEST_BODY_LIMIT_BYTES","kind":"variable","signature":"40f5d33a454a0d62","doc":"612983b9d3d65e25","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/OPENAI_API_MODE_ENV","kind":"variable","signature":"cf282b39e412c607","doc":"e3b0c44298fc1c14","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
+  {"id":"typescript:omega-core/index/OPENAI_DEFAULT_MODELS","kind":"variable","signature":"6133fc9f29c87814","doc":"e7aeef4574316ea1","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/OPENAI_EMBEDDING_DEFAULT_BASE_URL","kind":"variable","signature":"b19fe1994aafb2c6","doc":"dcc1634f7e41186a","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/OPENAI_EMBEDDING_DEFAULT_MODEL","kind":"variable","signature":"2205b4c89551e747","doc":"e865c47df682774a","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/OPENAI_PROMPT_CACHE_KEY_ENV","kind":"variable","signature":"9005b434d2230fa4","doc":"e3b0c44298fc1c14","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},

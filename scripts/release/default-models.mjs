@@ -23,11 +23,27 @@ const ELSEWHERE = [
   [OPENAI, "openai", /\b(?:standard|small): "([^"]+)"/g],
   ["packages/agent-server/src/acp-server.ts", undefined, /spec: "([a-z]+:[^"]+)"/g],
   ["packages/core/src/builder.ts", undefined, /\breturn "([a-z]+:[^"]+)"/g],
-  ["packages/core/src/speech.ts", "openai", /\boptions\.(?:transcribe|speech)Model \?\? "([^"]+)"/g],
+  [
+    "packages/core/src/speech.ts",
+    "openai",
+    /\boptions\.(?:transcribe|speech)Model \?\? "([^"]+)"/g,
+  ],
   ["packages/core/src/openai-embedder.ts", "openai", /OPENAI_EMBEDDING_DEFAULT_MODEL = "([^"]+)"/g],
-  ["packages/memory/src/multimodal/gateway-adapters.ts", "google", /DEFAULT_GEMINI_MULTIMODAL_MODEL = "([^"]+)"/g],
-  ["packages/memory/src/multimodal/gateway-adapters.ts", "openrouter", /DEFAULT_OPENROUTER_MULTIMODAL_MODEL = "([^"]+)"/g],
-  ["packages/studio/samples/support-desk/entries/house-model.ts", undefined, /\bmodel: "([a-z]+:[^"]+)"/g],
+  [
+    "packages/memory/src/multimodal/gateway-adapters.ts",
+    "google",
+    /DEFAULT_GEMINI_MULTIMODAL_MODEL = "([^"]+)"/g,
+  ],
+  [
+    "packages/memory/src/multimodal/gateway-adapters.ts",
+    "openrouter",
+    /DEFAULT_OPENROUTER_MULTIMODAL_MODEL = "([^"]+)"/g,
+  ],
+  [
+    "packages/studio/samples/support-desk/entries/house-model.ts",
+    undefined,
+    /\bmodel: "([a-z]+:[^"]+)"/g,
+  ],
 ];
 
 /** The files the check reads. */
@@ -38,7 +54,9 @@ export function registryDefaults(source, openai) {
   const models = [];
   let id = "";
   let provider = "";
-  for (const [, key, text, constant] of source.matchAll(/\b(id|providerId|defaultModel): (?:"([^"]+)"|OPENAI_DEFAULT_MODELS\.(\w+))/g)) {
+  for (const [, key, text, constant] of source.matchAll(
+    /\b(id|providerId|defaultModel): (?:"([^"]+)"|OPENAI_DEFAULT_MODELS\.(\w+))/g,
+  )) {
     if (key === "id") [id, provider] = [text, ""];
     else if (key === "providerId") provider = text;
     else models.push(`${provider && id === "api" ? provider : id}:${text ?? openai[constant]}`);
@@ -49,14 +67,23 @@ export function registryDefaults(source, openai) {
 /** Every default model of the checkout at `root`, as `vendor:model`, with the files that name it. */
 export function defaultModels(root) {
   const read = (file) => readFileSync(join(root, file), "utf8");
-  const openai = Object.fromEntries([...read(OPENAI).matchAll(/\b(standard|small): "([^"]+)"/g)].map(([, name, model]) => [name, model]));
+  const openai = Object.fromEntries(
+    [...read(OPENAI).matchAll(/\b(standard|small): "([^"]+)"/g)].map(([, name, model]) => [
+      name,
+      model,
+    ]),
+  );
   const found = new Map();
   const add = (model, file) => found.set(model, (found.get(model) ?? new Set()).add(file));
   for (const model of registryDefaults(read(REGISTRY), openai)) add(model, REGISTRY);
   for (const [file, vendor, pattern] of ELSEWHERE) {
     const matches = [...read(file).matchAll(pattern)];
-    if (matches.length === 0) throw new Error(`${file} no longer names a default model as ${pattern}; correct ELSEWHERE in scripts/release/default-models.mjs`);
-    for (const [, model] of matches) add((vendor ? `${vendor}:${model}` : model).replace(/^gemini:/, "google:"), file);
+    if (matches.length === 0)
+      throw new Error(
+        `${file} no longer names a default model as ${pattern}; correct ELSEWHERE in scripts/release/default-models.mjs`,
+      );
+    for (const [, model] of matches)
+      add((vendor ? `${vendor}:${model}` : model).replace(/^gemini:/, "google:"), file);
   }
   return new Map([...found].map(([model, files]) => [model, [...files]]));
 }
@@ -71,7 +98,10 @@ export function findings({ models, record, deprecated, today }) {
     let problem;
     if (left !== undefined) {
       if (left > NOTICE_DAYS) continue;
-      problem = left <= 0 ? `ended on ${end.date}` : `ends on ${end.date}, in ${left} day${left === 1 ? "" : "s"}`;
+      problem =
+        left <= 0
+          ? `ended on ${end.date}`
+          : `ends on ${end.date}, in ${left} day${left === 1 ? "" : "s"}`;
       problem += ` (${end.source})`;
     } else {
       const [vendor, ...id] = model.split(":");
@@ -80,8 +110,17 @@ export function findings({ models, record, deprecated, today }) {
     }
     const exception = record.accepted[model];
     const accepted = exception !== undefined && today <= exception.until;
-    const note = exception === undefined ? "" : accepted ? `; accepted until ${exception.until}: ${exception.reason}` : `; accepted only until ${exception.until}`;
-    out.push({ model, accepted, text: `the default model ${model} ${problem}, named in ${files.join(", ")}${note}` });
+    const note =
+      exception === undefined
+        ? ""
+        : accepted
+          ? `; accepted until ${exception.until}: ${exception.reason}`
+          : `; accepted only until ${exception.until}`;
+    out.push({
+      model,
+      accepted,
+      text: `the default model ${model} ${problem}, named in ${files.join(", ")}${note}`,
+    });
   }
   return out;
 }
@@ -90,12 +129,22 @@ export function findings({ models, record, deprecated, today }) {
 export function checkDefaultModels(root, today = new Date().toISOString().slice(0, 10)) {
   if (!existsSync(join(root, RECORD))) return [];
   const json = (file) => JSON.parse(readFileSync(join(root, file), "utf8"));
-  return findings({ models: defaultModels(root), record: json(RECORD), deprecated: json(DEPRECATED), today });
+  return findings({
+    models: defaultModels(root),
+    record: json(RECORD),
+    deprecated: json(DEPRECATED),
+    today,
+  });
 }
 
 /** The findings a release refuses, each with the way out. */
 export function releaseRefusals(found) {
-  return found.filter((item) => !item.accepted).map((item) => `${item.text}: name a model its vendor still offers, or accept it with a reason and a date under "accepted" in ${RECORD}`);
+  return found
+    .filter((item) => !item.accepted)
+    .map(
+      (item) =>
+        `${item.text}: name a model its vendor still offers, or accept it with a reason and a date under "accepted" in ${RECORD}`,
+    );
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

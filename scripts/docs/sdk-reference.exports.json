@@ -394,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6766,
+      "valueCount": 6767,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -2045,6 +2045,7 @@
         "OOXML_MAX_TOTAL_UNCOMPRESSED_BYTES",
         "OOXML_MAX_ZIP_ENTRIES",
         "OPENAI_API_MODE_ENV",
+        "OPENAI_DEFAULT_MODELS",
         "OPENAI_EMBEDDING_DEFAULT_BASE_URL",
         "OPENAI_EMBEDDING_DEFAULT_MODEL",
         "OPENAI_PROMPT_CACHE_KEY_ENV",

@@ -6,7 +6,8 @@
  * A file that cannot import this package repeats the value; `openai-default-model.test.ts` in the CLI package holds
  * each copy to this one. A saved or named model is never replaced.
  */
-export const OPENAI_DEFAULT_MODELS: { readonly standard: string; readonly small: string } = Object.freeze({
-  standard: "gpt-4o",
-  small: "gpt-4o-mini"
-});
+export const OPENAI_DEFAULT_MODELS: { readonly standard: string; readonly small: string } =
+  Object.freeze({
+    standard: "gpt-4o",
+    small: "gpt-4o-mini",
+  });
