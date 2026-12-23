@@ -650,8 +650,9 @@ export class HeldStoreDirectory {
    * use is not given away. Not on Windows, where an open file can stop the rename over it; NTFS and APFS do not give a number out again.
    */
   private keepNumber(name?: string): number | undefined {
-    if (this.kept !== undefined) closeSync(this.kept);
+    const last = this.kept;
     this.kept = undefined;
+    if (last !== undefined) try { closeSync(last); } catch { /* the descriptor is gone either way */ }
     if (name !== undefined && this.route === undefined && process.platform === "linux") {
       try { this.kept = openSync(this.entry(name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch { /* not there, a link, or not readable: known by its number only */ }
     }

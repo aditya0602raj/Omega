@@ -545,10 +545,11 @@ const metaName = (sha256: string): string => `${sha256}${META_SUFFIX}`;
  * and `<sha256>.meta.json`, all written atomically with `openSync(0o600) + fsyncSync + renameSync`.
  * Cryptographic erasure overwrites blobs with random + zero bytes + fsync before unlinking.
  *
- * The vault stays in the root directory it was opened in, and in each tenant folder it remembers (the 64 used last in the process, when they can be listed):
- * when another directory takes the place of one of them, calls are refused (`MEM_STORE_FILE_REFUSED`) instead of reading, writing or erasing there. Each call holds its folder open. Where Node cannot look a
- * name up in a held directory (macOS, Windows, a Linux host without `/proc/self/fd`), an exchange inside one file system call can still reach the
- * other directory; an erase that finds its file still here, or the directory moved, is then an error and not a `true`.
+ * The vault stays in the root directory it was opened in, and in each tenant folder it remembers (the 64 used last in the process, when they can be
+ * listed): when another directory takes the place of one of them, calls are refused (`MEM_STORE_FILE_REFUSED`) instead of reading, writing or erasing
+ * there. Each call holds its folder open. Where Node cannot look a name up in a held directory (macOS, Windows, a Linux host without `/proc/self/fd`),
+ * an exchange inside one file system call can still reach the other directory; an erase that finds its file still here, or the directory moved, is then
+ * an error and not a `true`.
  */
 export class FileSystemMediaVault implements MediaVault {
   readonly rootDir: string;
