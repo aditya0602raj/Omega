@@ -8,7 +8,7 @@ import {
   type MemoryScope
 } from "@omega/core";
 import {
-  dreamState, MEMORY_DREAM_HISTORY_USAGE,
+  dreamState, NO_UNDO_LINE, WITHOUT_UNDO_FLAG, withoutUndoAdvice, MEMORY_DREAM_HISTORY_USAGE,
   MEMORY_DREAM_ROLLBACK_USAGE,
   MEMORY_DREAM_RUN_USAGE,
   MEMORY_DREAM_SCHEDULE_USAGE,
@@ -60,7 +60,7 @@ function formatReceiptSummary(receipt: DreamReceipt): string {
   ];
   if (receipt.reversible) {
     lines.push(`  Rollback: omega memory dream rollback ${receipt.dreamId}`);
-  }
+  } else if (!receipt.dryRun) lines.push(`  ${NO_UNDO_LINE}`);
   return `${lines.join("\n")}\n`;
 }
 
@@ -153,8 +153,8 @@ export async function memoryDreamCommand(
       trigger: "cli",
       ...(maxCostUsd !== undefined ? { maxCostUsd } : {}),
       ...(maxTokens !== undefined ? { maxTokens } : {}),
-      ...(scope !== undefined ? { scope } : {})
-    });
+      ...(scope !== undefined ? { scope } : {}), requireUndo: !rest.includes(WITHOUT_UNDO_FLAG)
+    }).catch(withoutUndoAdvice);
     const { undo: _undo, ...printable } = receipt;
     if (json) {
       io.stdout.write(`${JSON.stringify(printable, null, 2)}\n`);
@@ -189,7 +189,7 @@ export async function memoryDreamCommand(
     if (json) {
       io.stdout.write(`${JSON.stringify({ schedule: config, status }, null, 2)}\n`);
     } else {
-      io.stdout.write(formatStatusSummary(status));
+      io.stdout.write(`${formatStatusSummary(status)}${config.enabled ? "  Note:      a scheduled dream that changes more memories than one undo can hold (4 MiB) runs without an undo\n" : ""}`);
     }
     return 0;
   }

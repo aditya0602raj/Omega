@@ -1,5 +1,7 @@
+import { ownField } from "./own-fields.js";
+
 export const MEMORY_DREAM_RUN_USAGE =
-  'omega memory dream run [--store .omega/memory.json] [--dry-run] [--max-cost <usd>] [--max-tokens <n>] [--scope workspace] [--json]';
+  'omega memory dream run [--store .omega/memory.json] [--dry-run] [--max-cost <usd>] [--max-tokens <n>] [--scope workspace] [--without-undo] [--json]';
 export const MEMORY_DREAM_SCHEDULE_USAGE =
   'omega memory dream schedule [--store .omega/memory.json] [--cron "0 3 * * *"] [--idle-after <duration>] [--max-cost <usd>] [--max-tokens <n>] [--enable|--disable] [--json]';
 export const MEMORY_DREAM_STATUS_USAGE =
@@ -11,4 +13,15 @@ export const MEMORY_DREAM_ROLLBACK_USAGE =
 /** The state of a dream in a list. One that was stopped finished no phase; what it changed until then can be rolled back. */
 export function dreamState(receipt: { readonly status: string; readonly phases: readonly unknown[] }): string {
   return receipt.status === "applied" && receipt.phases.length === 0 ? "interrupted" : receipt.status;
+}
+/** Flag of a dream that may run without an undo. */
+export const WITHOUT_UNDO_FLAG = "--without-undo";
+/** What a finished dream that has no undo says. */
+export const NO_UNDO_LINE = "Undo: none. This dream changed more memories than one undo can hold.";
+/** Rethrow the error of a dream; one that stopped at the undo limit also says how to run it all the same. */
+export function withoutUndoAdvice(error: unknown): never {
+  if (error instanceof Error && ownField(error, "code") === "DREAM_UNDO_TOO_LARGE" && ownField(error, "details") === undefined) {
+    error.message += ` Add ${WITHOUT_UNDO_FLAG} to run it without an undo.`;
+  }
+  throw error;
 }

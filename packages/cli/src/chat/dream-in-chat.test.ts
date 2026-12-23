@@ -4,6 +4,7 @@ import path from "node:path";
 import { DreamingEngine, FileMemoryStore } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
+import { memoryDreamCommand } from "../memory-dream-command.js";
 import { freshChatRoot, startScriptedModel } from "./chat-forge-scripted.test-helper.js";
 import { createChatMemoryStore, withChatMemoryWritePolicy } from "./chat-memory-policy.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
@@ -161,6 +162,56 @@ describe("/dream", () => {
         String(name).includes(".open"),
       ),
     ).toEqual([]);
+  }, 120_000);
+});
+
+describe("a dream that changes more than one undo can hold", () => {
+  const log = "a line of the build log\n".repeat(40_000);
+  async function largeProject() {
+    const chat = await project();
+    const store = createChatMemoryStore(chat.file, chat.env);
+    for (let copy = 0; copy < 6; copy += 1)
+      await store.put({
+        kind: "semantic",
+        scope: "workspace",
+        workspaceId: "project",
+        content: "The build log is long",
+        importance: 0.5,
+        tags: ["log"],
+        metadata: { log },
+      });
+    return { ...chat, before: await chat.contents() };
+  }
+  const refusal =
+    "it would change more memories than one undo can hold (4 MiB). The memories are as they were before it. Add --without-undo to run it without an undo.";
+
+  it("is stopped in a chat, and runs there when that is asked for", async () => {
+    const chat = await largeProject();
+    expect((await lineChat(chat, ["/dream"])).said).toContain(refusal);
+    expect(await chat.contents()).toEqual(chat.before);
+    const { said } = await lineChat(chat, ["/dream --without-undo"]);
+    expect(said).toContain("Dream cycle complete");
+    expect(said).toContain("Undo: none. This dream changed more memories than one undo can hold.");
+    expect(said).not.toContain("Undo anytime");
+    expect((await chat.contents()).length).toBeLessThan(chat.before.length);
+  }, 120_000);
+
+  it("is stopped as a command, and runs when that is asked for", async () => {
+    const chat = await largeProject();
+    for (const [name, value] of Object.entries(chat.root.env)) vi.stubEnv(name, value);
+    let said = "";
+    const io = { stdout: { write: (text: string) => ((said += text), true) } };
+    const store = ["--store", chat.file];
+    await expect(memoryDreamCommand(["run", ...store], io)).rejects.toThrow(refusal);
+    expect(await chat.contents()).toEqual(chat.before);
+    expect(await memoryDreamCommand(["schedule", ...store, "--enable"], io)).toBe(0);
+    expect(said).toContain("runs without an undo");
+    said = "";
+    expect(await memoryDreamCommand(["schedule", ...store, "--disable"], io)).toBe(0);
+    expect(said).not.toContain("runs without an undo");
+    expect(await memoryDreamCommand(["run", ...store, "--without-undo"], io)).toBe(0);
+    expect(said).toContain("Undo: none.");
+    expect((await chat.contents()).length).toBeLessThan(chat.before.length);
   }, 120_000);
 });
 

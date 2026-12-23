@@ -2,7 +2,7 @@ import { mkdir, readFile, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { writeFileAtomically } from "../memory-file-lock.js";
 import type { MemoryRecord, MemoryScope } from "../types.js";
-import type { DreamCycleOptions, DreamUndoSnapshot } from "./types.js";
+import { type DreamCycleOptions, DreamingError, type DreamUndoSnapshot } from "./types.js";
 
 /**
  * What a running dream is about to change, written before it changes it. A finished dream saves its receipt and drops this; a dream that was stopped
@@ -68,6 +68,18 @@ function changesOf(steps: readonly DreamChangesStep[]): ReadonlyMap<string, Drea
   return changes;
 }
 
+/** A dream that has to be undoable stops here. `dreamId`: not all of it could be taken back, so a rollback of that dream has to finish it. */
+export function dreamUndoTooLarge(dreamId?: string): DreamingError {
+  return new DreamingError(
+    "DREAM_UNDO_TOO_LARGE",
+    `The dream was stopped: it would change more memories than one undo can hold (4 MiB). ${
+      dreamId === undefined
+        ? "The memories are as they were before it."
+        : `Not everything it had changed could be taken back; roll back dream "${dreamId}" to finish that.`
+    }`,
+    dreamId === undefined ? undefined : { dreamId },
+  );
+}
 /** Erases the running dreams of this process make themselves: their own copies are kept, so a rollback can bring the records back. */
 const ownPurges = new Map<string, ReadonlySet<string>>();
 
@@ -75,11 +87,15 @@ export class DreamChanges {
   private readonly steps: DreamChangesStep[] = [];
   private readonly folder: string | undefined;
   private started = false;
+  private readonly copied = new Set<string>();
+  private bytes = 0;
 
   constructor(
     readonly header: DreamChangesHeader,
     private readonly prior: ReadonlyMap<string, MemoryRecord>,
     private readonly files?: DreamChangesFiles,
+    /** The most the copies may add up to; without it a dream runs on and has no undo in the end. */
+    private readonly maxBytes?: number,
   ) {
     this.folder =
       files === undefined ? undefined : path.join(files.dir, folderName(header.dreamId));
@@ -99,6 +115,7 @@ export class DreamChanges {
 
   /** Keep what `ids` are now. A record the dream made itself has no copy: taking the dream back removes it. */
   async before(kind: DreamChangeKind, ids: readonly string[]): Promise<void> {
+    this.count(ids);
     await this.start();
     for (const id of ids) {
       const before = this.prior.get(id);
@@ -134,6 +151,16 @@ export class DreamChanges {
       await rm(this.folder, { recursive: true, force: true });
   }
 
+  private count(ids: readonly string[]): void {
+    if (this.maxBytes === undefined) return;
+    for (const id of ids) {
+      const before = this.prior.get(id);
+      if (before === undefined || this.copied.has(id)) continue;
+      this.copied.add(id);
+      this.bytes += Buffer.byteLength(JSON.stringify(before), "utf8");
+    }
+    if (this.bytes > this.maxBytes) throw dreamUndoTooLarge();
+  }
   private async add(step: DreamChangesStep): Promise<void> {
     this.steps.push(step);
     await this.write(`${String(this.steps.length).padStart(8, "0")}.enc`, step);

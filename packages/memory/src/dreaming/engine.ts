@@ -12,7 +12,7 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { mkdir, open, readdir, readFile, rm, stat } from "node:fs/promises";
 import { resolveStorePath } from "../memory-file-durability.js";
-import { writeFileAtomically, writeFileExclusively } from "../memory-file-lock.js"; import { dreamLockHost, removeLockOfGoneProcess } from "./dream-lock-owner.js"; import { DreamChanges, dropDreamChanges, eraseFromDreamChanges, openDreamChanges, readDreamChanges, undoOfDreamChanges, type DreamChangesFiles, type DreamChangesHeader } from "./dream-changes.js";
+import { writeFileAtomically, writeFileExclusively } from "../memory-file-lock.js"; import { dreamLockHost, removeLockOfGoneProcess } from "./dream-lock-owner.js"; import { DreamChanges, dreamUndoTooLarge, dropDreamChanges, eraseFromDreamChanges, openDreamChanges, readDreamChanges, undoOfDreamChanges, type DreamChangesFiles, type DreamChangesHeader } from "./dream-changes.js";
 import path from "node:path";
 import { createId, nowIso } from "../internal/id.js";
 import { ownField } from "../internal/own-fields.js";
@@ -1641,7 +1641,7 @@ export class DreamingEngine {
         dreamId, startedAt, trigger: options.trigger ?? "manual", maxCostUsd, maxTokens, recordCount: beforeRecordCount, tokenEstimate: beforeTokenEstimate, priorStateSha256,
         priorErasedRecordIds: [...beforeErasedIds], ...(options.actorId !== undefined ? { actorId: options.actorId } : {}), ...(options.scope !== undefined ? { scope: options.scope } : {}),
         ...(storeFilePath !== undefined ? { storeFilePath: await resolveStorePath(storeFilePath) } : {})
-      });
+      }, ownField(options, "requireUndo") === true ? MAX_DREAM_UNDO_BYTES : undefined);
       const addedRecordIds: string[] = [];
       const updatedRecordIds = new Set<string>();
       const tombstonedRecordIds: string[] = [];
@@ -2970,6 +2970,7 @@ export class DreamingEngine {
         if (undo === undefined && Buffer.byteLength(JSON.stringify(baseUndo), "utf8") <= MAX_DREAM_UNDO_BYTES) {
           undo = baseUndo;
         }
+        if (undo === undefined && ownField(options, "requireUndo") === true) throw dreamUndoTooLarge();
       }
 
       const receipt: DreamReceipt = {
@@ -3012,8 +3013,8 @@ export class DreamingEngine {
       return receipt;
     } catch (error) {
       // A dream that fails, the save of its receipt included, takes back what it did. What cannot be taken back now is left for a rollback.
-      await this.takeBack().catch(() => undefined);
-      throw error;
+      const back = await this.takeBack().catch(() => false);
+      throw !back && error instanceof DreamingError && error.code === "DREAM_UNDO_TOO_LARGE" ? dreamUndoTooLarge(dreamId) : error;
     } finally {
       runningDreamChanges.delete(this); await lock.release();
     }
@@ -3489,17 +3490,18 @@ export class DreamingEngine {
   }
 
   /** Undo what the dream that runs now has changed, when it cannot go on. */
-  private async takeBack(): Promise<void> {
+  private async takeBack(): Promise<boolean> {
     const changes = runningDreamChanges.get(this);
-    if (changes === undefined || !changes.changed) return;
+    if (changes === undefined || !changes.changed) return true;
     const undo = await undoOfDream(this.store, changes.header, changes.changes(), () => this.listAllRecords(undefined));
     if (undo !== undefined) {
       const priorErased = new Set(undo.priorErasedRecordIds), erasedByDream = new Set(undo.erasedByDreamRecordIds);
       const erasedSinceDream = new Set([...await storeErasedIds(this.store)].filter((id) => !priorErased.has(id) && !erasedByDream.has(id)));
       const { skippedRecordIds } = await this.applySelectiveUndo(undo, { agentId: changes.header.actorId ?? "omega-memory-dreaming-rollback" }, { erasedSinceDream, priorErased, erasedByDream });
-      if (skippedRecordIds.length > 0) return;
+      if (skippedRecordIds.length > 0) return false;
     }
     await changes.drop();
+    return true;
   }
   private async listAllRecords(scope?: MemoryScope): Promise<MemoryRecord[]> {
     try {
@@ -3645,7 +3647,7 @@ function dreamChangesFiles(receiptStore: DreamReceiptStore): DreamChangesFiles |
     }
   };
 }
-async function beginDreamChanges(engine: DreamingEngine, prior: readonly MemoryRecord[], header: DreamChangesHeader): Promise<DreamChanges> {
+async function beginDreamChanges(engine: DreamingEngine, prior: readonly MemoryRecord[], header: DreamChangesHeader, maxBytes?: number): Promise<DreamChanges> {
   const files = dreamChangesFiles(engine.receiptStore);
   if (files !== undefined) {
     // The lock is held, so none of these dreams runs. As many can be rolled back as finished ones; one with a receipt no longer needs its copies.
@@ -3655,7 +3657,7 @@ async function beginDreamChanges(engine: DreamingEngine, prior: readonly MemoryR
       await dropDreamChanges(files, dreamId);
     }
   }
-  const changes = new DreamChanges(header, new Map(prior.map((record) => [record.id, record])), files);
+  const changes = new DreamChanges(header, new Map(prior.map((record) => [record.id, record])), files, maxBytes);
   runningDreamChanges.set(engine, changes);
   return changes;
 }
