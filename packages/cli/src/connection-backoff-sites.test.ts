@@ -54,12 +54,12 @@ describe("cli connection-class backoff at Omega's own client sites", () => {
   });
 
   /** Starts the full-screen chat's controller on a provider that answers. */
-  async function startLiveChat(env?: NodeJS.ProcessEnv): Promise<void> {
+  async function startLiveChat(env?: NodeJS.ProcessEnv, flags: readonly string[] = []): Promise<void> {
     ws = await mkdtemp(path.join(tmpdir(), "omega-backoff-"));
     const provider: ModelProvider = { id: "fixture", supports: ["text"], async generate() { return { content: "ok" }; } };
     const live = createLiveTuiController({
       io: { provider, memory: new InMemoryMemoryStore(), workspace: ws, ...(env !== undefined ? { env } : {}) },
-      args: ["--model", "fixture", "--no-society-auto"],
+      args: ["--model", "fixture", "--no-society-auto", ...flags],
       workspaceRoot: ws
     });
     controller = live;
@@ -81,5 +81,17 @@ describe("cli connection-class backoff at Omega's own client sites", () => {
     // The layer stays, so its errors are final to the runtime's own retry, but it sends nothing again.
     expect(createRetryingModelProvider).toHaveBeenCalled();
     for (const call of vi.mocked(createRetryingModelProvider).mock.calls) expect(call[1]).toMatchObject({ maxRetries: 0 });
+  }, 45_000);
+
+  it("model retry switched off wins over a retry count in the live chat", async () => {
+    await startLiveChat({ ...process.env, OMEGA_MODEL_RETRY: "off" }, ["--max-retries", "3"]);
+    expect(createRetryingModelProvider).toHaveBeenCalled();
+    for (const call of vi.mocked(createRetryingModelProvider).mock.calls) expect(call[1]).toMatchObject({ maxRetries: 0 });
+  }, 45_000);
+
+  it("the live chat provider takes the retry count when model retry is on", async () => {
+    await startLiveChat({ ...process.env, OMEGA_MODEL_RETRY: "on" }, ["--max-retries", "3"]);
+    expect(createRetryingModelProvider).toHaveBeenCalled();
+    expect(vi.mocked(createRetryingModelProvider).mock.calls[0]![1]).toMatchObject({ maxRetries: 3 });
   }, 45_000);
 });

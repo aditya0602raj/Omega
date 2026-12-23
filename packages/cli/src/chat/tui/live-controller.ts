@@ -6043,7 +6043,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             fresh,
             chatModelRetryOptions({
               ...providerTransportRetryPolicy,
-              ...(modelRetryEnabled((options.io.env ?? process.env).OMEGA_MODEL_RETRY, true) ? {} : { maxRetries: 0 }), ...(providerRetryMaxRetries === undefined ? {} : namedModelRetries(providerRetryMaxRetries)),
+              ...(!modelRetryEnabled((options.io.env ?? process.env).OMEGA_MODEL_RETRY, true) ? { maxRetries: 0 } : providerRetryMaxRetries === undefined ? {} : namedModelRetries(providerRetryMaxRetries)),
               // A transport retry (a 429 backoff, a refused connection) used to be silent: the HUD showed
               // the same shimmer for the whole backoff. It is named ("↻ reconnecting …", never the
               // whole-turn "↻ retrying") and taken down when the backoff ends — foreground turn only.
