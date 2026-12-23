@@ -138,35 +138,11 @@ Each open chat trims the file once its own running count passes 1,064 lines or 4
 
 An entry over 64 KiB is not stored, a line repeated right after itself is stored once, and nothing removes an entry by age. The file is created readable only by you (`0600`). To clear it, delete the file while no full-screen chat is running; `/clear`, `/new` and `/delete confirm` do not touch it.
 
-There is no setting to turn it off in this release. Line mode writes no history file. Within one run, the arrow keys recall up to 1,000 earlier lines, and a resumed session starts with its own earlier messages in that list.
+There is no setting to turn it off in this release. Line mode writes no history file. Within one run, the arrow keys recall up to 1,000 earlier lines, also those of a resumed session.
 
 <details><summary>Source</summary>
 
 The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:197-202` and `packages/cli/src/connect/store.ts:223-227`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:866-892`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:893-898` (called at `packages/cli/src/chat/tui/App.tsx:3066-3074`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2472-2483`.
-
-</details>
-
-## Two chats in one project
-
-You can open as many chats in one project as you like, and run `omega chat "<question>"`, `-p`, `--json` or piped input beside them. Nothing is refused. When you open the full-screen chat or line mode (`--no-tui`) and another chat is open there, the new one says so once, at its start:
-
-```text
-Another chat is open in this folder. Both can change the same files. To give a chat its own copy, start it with omega chat --worktree <name>.
-```
-
-- **The same folder** means this folder, one inside it or one above it, in the same git checkout. When the other chat is in a folder above, the line says `in a folder above this one`. Outside git, the line leaves out the `--worktree` sentence.
-- **`--shared`** hides the line, and does nothing else.
-- **A script** never sees the line: a question on the command line, `-p`, `--json` and piped input print what they print when they run alone.
-- **`omega chat --worktree <name>`** opens the chat in its own git worktree, `.omega/worktrees/<name>`, on its own branch. The first launch makes it, and a later one reopens it, also while another chat uses it. That chat then says that another one is open.
-
-The file tools of the chats on one machine take turns: `edit_file` and `file_write` on one file run one after the other, so an edit from one chat does not undo an edit another chat makes at the same moment. An edit waits up to 40 seconds for the other chat; then it fails and nothing is written. When a chat writes a whole file that something else changed after the chat last read it, the write replaces that version. An open chat then says so under the card and shows the removed lines, and the model gets a warning with those lines.
-
-> [!NOTE]
-> The line covers the chats of one Omega home (`OMEGA_HOME`) on one machine, not a chat with another Omega home, of another user or on another computer. The file tools of two Omega homes still take turns; those of two users or two computers do not. A shell command and your editor never wait for a chat.
-
-<details><summary>Source</summary>
-
-The line is `anotherChatNotice` in `packages/cli/src/chat/live-sessions.ts`, and the worktree is `packages/cli/src/chat/chat-worktree.ts`. The file tools take turns in `packages/core/src/file-mutation-queue.ts`, and the warning is `packages/core/src/file-last-seen.ts`.
 
 </details>
 
@@ -204,7 +180,7 @@ The percentage: `packages/cli/src/chat/auto-compaction.ts:71-89`, `packages/cli/
 
 </details>
 
-For project instructions, adding files to context and what the model sees after a restart, see [Project instructions, context files and restarts](sessions-and-context-details.md).
+For project instructions, adding files to context, several chats in one project and restarts, see [Project instructions, context files and restarts](sessions-and-context-details.md).
 
 ## How it behaves under failure
 
@@ -233,7 +209,6 @@ Title matching: `packages/cli/src/chat-command.ts:635-659`. Quarantine and index
 > - A file restore puts back the whole file: if you also edited a file the agent wrote, `/rewind --files` reverts your edit in it too. The confirmation shows the diff first.
 > - Turn numbers restart at 1 in a resumed process; the session id and the restored turn count identify the session.
 > - With `--no-auto-compact` or a saved `/compact --auto off`, line mode prints no forecast, no 90% prompt and no `autoCompaction` JSON line; run `/compact` yourself.
-> - For a preview without a summary call, run `/compact --dry-run` in either interactive surface.
 > - Project instruction files over the caps (8,000 characters each, or 24,000 together, by default) are cut.
 > - `omega chat --help` gives the session store's base name, `.omega/chat-sessions.json`; the records are in `.omega/chat-sessions.v2/` beside it.
 
