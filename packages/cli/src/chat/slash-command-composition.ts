@@ -312,6 +312,8 @@ export interface ChatSlashCompositionInput {
   /** Local society lane counts for the `/framework` society line. Absent ⇒ that line is unchanged. */
   readonly getSocietyLanes?: () => SocietyLaneTreeSummary | undefined;
   readonly taskTreeReceipts: readonly ChatTaskTreeReceiptRecord[];
+  /** The receipt ids of a tree `/task-tree run` just started. */
+  readonly onTaskTreeStarted?: (receiptIds: readonly string[]) => void;
   readonly pinnedContexts: ChatPinnedContext[];
   readonly persistPinnedContexts?: () => Promise<void>;
   readonly healthRuntime: Pick<
@@ -2455,6 +2457,7 @@ async function runTaskTreeFromSlash(
         runId,
       })
     : [];
+  input.onTaskTreeStarted?.(persistedReceipts.map((receipt) => receipt.id));
   if (persistedReceipts.length > 0 && target !== undefined) {
     await persistTaskTreeReceipts(input.sessionStore, input.sessionRecord.id, target);
   }

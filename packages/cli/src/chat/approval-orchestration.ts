@@ -1,5 +1,12 @@
 import { builtInToolCallName, type JsonObject, type ToolApprovalRequest } from "@omega/core";
+import { ownField } from "../own-fields.js";
 import { OMEGA_TASK_TREE_ORGANISM_ENTRYPOINT_TOOLS } from "./task-tree-core-catalog.js";
+import { parseTaskTreeBackgroundContinuationPrompt, taskTreeBackgroundContinuationPrompt } from "./task-tree-continuation-hint.js";
+import {
+  chatWorkflowTaskTreeContinuationControlMessage,
+  parseChatWorkflowTaskTreeContinuationControl,
+  taskTreeContinuationDriveInput,
+} from "./workflow-task-tree-continuation-control.js";
 import type { ChatWorkflowTurnRoute } from "./workflow-turn-route.js";
 
 /**
@@ -163,9 +170,13 @@ function sentenceAsks(sentence: string, negated: boolean): { readonly asks: bool
   return { asks, ruledOut, negationOpen: ruledOut !== undefined && !/\p{L}{3}/u.test(ruledOut) };
 }
 
+/** A full stop after a whole word: it ends the sentence whatever case the next one starts in. */
+const FINISHED_SENTENCE_PATTERN = /(?<!\p{L})(?!(?:etc|incl|excl|approx|esp|resp|viz|min|max)[.!])\p{L}{3,}[.!]\n*$/iu;
+
 /**
  * Where the sentence that starts at `start` ends. A break followed by a lowercase letter goes on with the same sentence
- * (the `.` of `e.g. use`, a line broken mid-sentence), so it never cuts a negation off from what it rules out.
+ * (the `.` of `e.g. use`, a line broken mid-sentence), so it never cuts a negation off from what it rules out. A person
+ * who writes without capitals still ends a sentence with a full stop ("it has not worked. use a task tree").
  */
 function sentenceEnd(text: string, start: number): number {
   const piece = /[^.!?;\n]*[.!?;\n]*/uy;
@@ -176,7 +187,7 @@ function sentenceEnd(text: string, start: number): number {
     piece.exec(text);
     end = piece.lastIndex;
     goesOn.lastIndex = end;
-  } while (goesOn.test(text));
+  } while (goesOn.test(text) && !(/\s/u.test(text.slice(end - 1, end + 1)) && FINISHED_SENTENCE_PATTERN.test(text.slice(Math.max(start, end - 40), end))));
   return end;
 }
 
@@ -258,4 +269,20 @@ export function taskTreeOrchestrationRequested(input: {
     default:
       return false;
   }
+}
+
+/**
+ * Is this the one call Omega's own continuation prompt asks for ({@link taskTreeBackgroundContinuationPrompt}, sent by the
+ * person or by a schedule they approved)? It names one drive of the latest tree with its wait, step limit and route. Any
+ * other tool, any other argument (a plan handed in as `dispatch`) and any other text is not that call, so it still asks.
+ */
+export function continuationPromptNamesCall(text: string, request: ToolApprovalRequest): boolean {
+  const spec = parseTaskTreeBackgroundContinuationPrompt(text);
+  if (spec === undefined || text.trim() !== taskTreeBackgroundContinuationPrompt(spec)) return false;
+  if (!isTaskTreeOrchestrationRequest(request) || builtInToolCallName(request) !== "drive_task_tree") return false;
+  const control = parseChatWorkflowTaskTreeContinuationControl(chatWorkflowTaskTreeContinuationControlMessage(spec).content);
+  if (control === undefined) return false;
+  const named = Object.entries(taskTreeContinuationDriveInput(control));
+  return Object.keys(request.arguments).length === named.length
+    && named.every(([key, value]) => ownField(request.arguments, key) === value);
 }

@@ -630,9 +630,10 @@ function makeChatApproveToolBase(
   /**
    * F3 — did the OPERATOR ask for task-tree orchestration on the current turn? Read per call (the
    * route is per turn). Absent ⇒ never, so every orchestration call asks (in plain words). See
-   * `taskTreeOrchestrationRequested` for what counts as asking.
+   * `taskTreeOrchestrationRequested` for what counts as asking, and `continuationPromptNamesCall` for the
+   * turn that asks for one call only.
    */
-  orchestrationRequested?: () => boolean,
+  orchestrationRequested?: (request: ToolApprovalRequest) => boolean,
   /** The live roster offered on orchestration-script approval cards. */
   getOrchestrationRoster: () => readonly ChatSubAgentDescriptor[] = () => CHAT_SUBAGENTS,
   /** Optional observer invoked whenever `web_fetch` / `web_fetch_many` contacts or grants an egress host (AC3). */
@@ -823,7 +824,7 @@ function makeChatApproveToolBase(
     }
     if (isTaskTreeOrchestrationRequest(request)) {
       return approveTaskTreeOrchestration(request, io, isTty, sandbox, {
-        requested: !forcedAskByPolicy && lane === undefined && orchestrationRequested?.() === true,
+        requested: !forcedAskByPolicy && lane === undefined && orchestrationRequested?.(request) === true,
         trusted: trustAllowsAutoApprovals?.() === true,
         session: lane?.orchestration ?? foregroundOrchestration
       });
@@ -1192,13 +1193,14 @@ async function approveTerminalCommand(
   // mechanisms are scoped to the structured, no-shell-evaluation `terminal_exec` tool only.
   // Interpreter stdin payloads and outside-workspace path/symlink reads also withhold remembered grants
   // because prefix/exact-command matching never covers stdin contents or mutated symlinks.
-  if (honorRememberedApprovals && !hiddenInput && !stdinEscalated && !untrustedArtifactEscalated && outsidePath === undefined) {
-    const autoApprovalsAllowed = trustAllowsAutoApprovals?.() === true;
+  const remembersNothing = !honorRememberedApprovals || hiddenInput || stdinEscalated || untrustedArtifactEscalated
+    || unresolved !== undefined || trustAllowsAutoApprovals?.() !== true;
+  if (!remembersNothing && outsidePath === undefined) {
     const approvedPrefix = canonicalArgv === undefined ? undefined
       : approvedCommandPrefixes().find((prefix) => commandMatchesApprovedPrefix(canonicalArgv, prefix));
     // A session grant, like a saved rule below, never covers a call the sandbox guard could not check in
     // advance: `/approve nice` must not let a later structured `nice sh -c <anything>` skip the card.
-    if (autoApprovalsAllowed && approvedPrefix !== undefined && unresolved === undefined) {
+    if (approvedPrefix !== undefined) {
       return {
         approved: true,
         reason: `Session approval matched '${approvedPrefix}' (risk ${level}${factor !== undefined ? `, ${factor}` : ""}).`,
@@ -1211,7 +1213,7 @@ async function approveTerminalCommand(
     // this branch, a destructive/opaque command shape refuses the skip right here (the command keeps
     // prompting even with a matching rule), the sandbox denylist/anti-leak still governs at execution time
     // (1B), and outside a trusted directory it is withheld entirely — a rule is not a free pass.
-    if (autoApprovalsAllowed && durableApprovalRules !== undefined && unresolved === undefined && !looksUnclassifiedDestructive(command) && !looksOpaqueOrEgressCapable(command)) {
+    if (durableApprovalRules !== undefined && !looksUnclassifiedDestructive(command) && !looksOpaqueOrEgressCapable(command)) {
       const rule = matchApprovalRule(durableApprovalRules(), command);
       if (rule !== undefined) {
         return {
@@ -1235,13 +1237,16 @@ async function approveTerminalCommand(
     // command (not a broad prefix) keeps the auto-approval as narrow as possible. Withheld entirely
     // when `addApprovedCommandPrefix` is undefined (the shell-like path) — nothing this approval
     // decides should land in the prefix list the structured tool consults.
-    ...(honorRememberedApprovals && addApprovedCommandPrefix !== undefined && confinedDelete === undefined && !untrustedArtifactEscalated && !shellUnconfined
+    ...(!remembersNothing && outsidePath === undefined && addApprovedCommandPrefix !== undefined
       ? { onApprovalScope: laneLocalApprovalGrant(() => addApprovedCommandPrefix(grantCommand)) }
       : {}),
-    // A confined delete, untrusted artifact execution, or shell-like call (where remembered grants are intentionally never honored)
-    // is once-or-deny: never advertise `2 session` / `3 always` choices that would silently no-op (SC-003). so is a
-    // command on a host that gives chat's shell no mount namespace, where session grants and saved rules are withheld.
-    ...(confinedDelete !== undefined || !honorRememberedApprovals || untrustedArtifactEscalated || shellUnconfined ? { grants: [] } : {})
+    // The card offers only what the checks above will honor (SC-003): a call no remembered approval covers is
+    // once-or-deny. A path outside the workspace is asked about in every session turn, so it never offers `session`;
+    // `always` stays for one the command itself spells out, which the full-screen card matches by the exact command.
+    // Not with a cwd, or a link whose target (`a -> b`) can change: the saved command names neither.
+    ...(remembersNothing ? { grants: [] }
+      : outsidePath !== undefined ? { grants: cwd === undefined && stdin === undefined && !outsidePath.includes(" -> ") ? ["always"] as const : [] }
+        : {})
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
   if (approved) {
@@ -2598,10 +2603,12 @@ function withRememberedNonShellScope<T extends Record<string, unknown>>(
   effectiveFactor: string | undefined,
   preview: string,
   sessionApprovedNonShellCommands?: Set<string>
-): T | (T & { readonly onApprovalScope: NonNullable<ChatConfirmRequest["onApprovalScope"]> }) {
+): T | (T & { readonly grants: readonly ["always"] }) | (T & { readonly onApprovalScope: NonNullable<ChatConfirmRequest["onApprovalScope"]> }) {
   const isDestructive = effectiveFactor === "destructive_tool" || effectiveLevel === "critical";
   const ownGrants = ownField(baseRuleFields, "grants");
   const grantsEmpty = Array.isArray(ownGrants) && ownGrants.length === 0;
+  // A destructive call is asked about again in the same session, so the card must not offer `session`.
+  if (isDestructive && ownGrants === undefined) return { ...baseRuleFields, grants: ["always"] as const };
   if (allowSessionHostGrant || highEntropy || isDestructive || sessionApprovedNonShellCommands === undefined || grantsEmpty) {
     return baseRuleFields;
   }

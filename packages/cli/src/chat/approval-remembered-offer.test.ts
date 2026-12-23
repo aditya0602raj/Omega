@@ -1,0 +1,108 @@
+/**
+ * A card offers only the choices the gate will honor: a call that is asked about again must not offer `session`, and
+ * `always` only where the saved command covers all of what the card showed.
+ */
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { LocalSandbox, type ToolApprovalRequest } from "@omega/core";
+import { makeChatApproveTool } from "./approval-gate.js";
+import { asBuiltInCall } from "./built-in-request.test-helper.js";
+import { chatSandboxPolicy } from "./sandbox-policy.js";
+import type { ChatConfirmRequest } from "./types.js";
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+function tempDir(prefix: string): string {
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  dirs.push(dir);
+  return dir;
+}
+
+/** The chat gate with an operator who answers every card with "session", and what each card offered. */
+function sessionAnswers(trusted = true): { readonly workspace: string; readonly cards: ChatConfirmRequest[]; readonly approve: ReturnType<typeof makeChatApproveTool> } {
+  const workspace = tempDir("omega-offer-ws-");
+  const cards: ChatConfirmRequest[] = [];
+  const prefixes: string[] = [];
+  const approve = makeChatApproveTool(
+    {
+      confirm: async (card) => {
+        cards.push(card);
+        void card.onApprovalScope?.("session");
+        return true;
+      },
+      workspace
+    },
+    true, new LocalSandbox(chatSandboxPolicy(workspace, { confineShell: "off" })), false,
+    () => prefixes, undefined, (prefix) => { prefixes.push(prefix); }, undefined, undefined, () => trusted
+  );
+  return { workspace, cards, approve };
+}
+function exec(args: ToolApprovalRequest["arguments"]): ToolApprovalRequest {
+  return asBuiltInCall({ id: "a", toolName: "terminal_exec" as ToolApprovalRequest["toolName"], callId: "c", arguments: args, reason: "test approval" });
+}
+
+describe("what an approval card offers", () => {
+  it("a command inside the workspace offers every choice, and `session` is not asked again", async () => {
+    const { cards, approve } = sessionAnswers();
+    const call = exec({ command: "chmod", args: ["777", "build"] });
+    await approve(call);
+    expect((await approve(call)).approved).toBe(true);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.grants).toBeUndefined();
+  });
+
+  it("a path outside the workspace is asked about each time, so `session` is not offered", async () => {
+    const { cards, approve } = sessionAnswers();
+    const call = exec({ command: "chmod", args: ["777", path.join(tempDir("omega-offer-out-"), "probe")] });
+    await approve(call);
+    await approve(call);
+    expect(cards.map((card) => [card.factor, card.grants, card.onApprovalScope])).toEqual([
+      ["world_writable_chmod", ["always"], undefined],
+      ["world_writable_chmod", ["always"], undefined]
+    ]);
+  });
+
+  it("once or deny only where the saved command would leave out something the card shows", async () => {
+    const { workspace, cards, approve } = sessionAnswers();
+    const outside = tempDir("omega-offer-out-");
+    mkdirSync(path.join(workspace, "sub"));
+    symlinkSync(outside, path.join(workspace, "link"));
+    const calls = [
+      { command: "ls", args: ["link"] }, // the link can point elsewhere next time
+      { command: "chmod", args: ["777", path.join(outside, "probe")], cwd: "sub" },
+      { command: "bash", args: [], stdin: "echo one" }, // the input is not part of the command
+      { command: "chmod", args: ["777", "a\u200bb"] } // characters nobody can see
+    ];
+    for (const args of calls) {
+      await approve(exec(args));
+      expect([cards.at(-1)!.grants, cards.at(-1)!.onApprovalScope], JSON.stringify(args)).toEqual([[], undefined]);
+    }
+    expect(cards).toHaveLength(calls.length);
+  });
+
+  it("once or deny only in a directory that is not trusted, where nothing is remembered", async () => {
+    const { cards, approve } = sessionAnswers(false);
+    const call = exec({ command: "chmod", args: ["777", "build"] });
+    await approve(call);
+    await approve(call);
+    expect(cards.map((card) => [card.grants, card.onApprovalScope])).toEqual([[[], undefined], [[], undefined]]);
+  });
+
+  it("a destructive call of another tool is asked about each time, so `session` is not offered", async () => {
+    const { cards, approve } = sessionAnswers();
+    const call = {
+      id: "a", toolName: "tickets_delete", callId: "c", arguments: { id: 7 }, reason: "test approval",
+      annotations: { destructive: true, provenance: { kind: "mcp", source: "tickets" } }
+    } as unknown as ToolApprovalRequest;
+    await approve(call);
+    await approve(call);
+    expect(cards.map((card) => [card.factor, card.grants, card.onApprovalScope])).toEqual([
+      ["destructive_tool", ["always"], undefined],
+      ["destructive_tool", ["always"], undefined]
+    ]);
+  });
+});
