@@ -1107,7 +1107,7 @@ async function runChatCommand(
   // immediately, and a stdio server that ignores stdin EOF can be orphaned.
   // During an interactive line-mode turn the per-turn trigger owns the first SIGINT.
   let eventStream: ReturnType<typeof import("./event-stream.js").createEventStream> | undefined;
-  let pipedTurnFailed = false; const stdinIsTerminal = io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true); // a failed turn of any piped session; later turns still run, but the command exits 1
+  const failedPipedTurns: number[] = []; let turnsAnswered = 0, pipedCommandFailed = false; const stdinIsTerminal = io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true); // the failed turns of a piped session; later turns still run (piped-turn-status.ts has the exit status)
   // Loaded before the signals are taken over, so a turn creates its stream with no await in the shutdown window.
   const eventStreamModule = eventsOutput === undefined ? undefined : await import("./event-stream.js");
   const recordToolArguments = !hasFlag(args, "--no-record-tool-arguments") && process.env.OMEGA_RECORD_TOOL_ARGUMENTS !== "0";
@@ -2218,7 +2218,7 @@ async function runChatCommand(
           chatTelemetry.capture("tui_mode_changed", { from_mode: prevMode, to_mode: operatorState.permissionMode, source: "slash", surface: chatTelemetrySurface });
         }
       }
-      return handled; } catch (error) { if (!answeredMemoryProblem(error, line, { io, json, endsChat: true })) throw error; oneShotFailed ||= oneShot; pipedTurnFailed ||= !stdinIsTerminal; return true; // exits 1 as a failed turn does
+      return handled; } catch (error) { if (!answeredMemoryProblem(error, line, { io, json, endsChat: true })) throw error; oneShotFailed ||= oneShot; pipedCommandFailed ||= !stdinIsTerminal; return true; // exits 1
     } finally {
       liveSlashCommands.delete(command);
     }
@@ -3272,8 +3272,8 @@ async function runChatCommand(
       lastTurnFailed = true;
       await emitLineModeNotification("turn-failed", reducedStop?.message ?? message);
       oneShotFailed = oneShot || reducedStop !== undefined;
-      if (!stdinIsTerminal) pipedTurnFailed = true;
-      // A prompt given as an argument is one turn, and a reduced-directory stop ends the run: chat ends here and exits 1. A failed turn of piped input lets later lines run, then exits 1.
+      if (!stdinIsTerminal) failedPipedTurns.push(turn);
+      // A prompt given as an argument is one turn, and a reduced-directory stop ends the run: chat ends here and exits 1. A failed turn of piped input lets later lines run.
       await activeTurnCommands.drain();
       if (exitAfterActiveTurnCommand || oneShotFailed) {
         break;
@@ -3319,7 +3319,7 @@ async function runChatCommand(
 
     // S5 Glass Mind — update lastRunOutput for /why (item 2+3). Updated only on success so /why
     // always attributes the most recent COMPLETED run, not an interrupted or errored one.
-    lastTurnFailed = false;
+    lastTurnFailed = false; turnsAnswered += 1;
     lastRunOutput = run;
 
     // Phase 2B capture→promote→store: if this turn carried a correction AND learning is enabled,
@@ -3726,7 +3726,7 @@ async function runChatCommand(
   if (backgroundExitNotice.length > 0) {
     if (json) process.stderr.write(backgroundExitNotice); else writeOut(io, backgroundExitNotice);
   }
-
+  const failedTurnsLine = json || oneShot ? undefined : failedPipedTurnsLine(failedPipedTurns, turn); if (failedTurnsLine !== undefined) process.stderr.write(failedTurnsLine);
   if (!json && !oneShotFailed) {
     // W1-12: the exit line names the LIVE session (post-/resume·/fork switch), with a paste-ready
     // resume command. The hint is only printed when a durable record actually holds turns — never
@@ -3799,7 +3799,7 @@ async function runChatCommand(
   if (hardBudgetExitCode !== undefined) return hardBudgetExitCode;
   if (structuredIoExitCode !== undefined) return structuredIoExitCode;
   const headlessTurnFailed = !isTty && lastTurnFailed && (json || !explicitExit);
-  return oneShotFailed || pipedTurnFailed || headlessTurnFailed ? 1 : 0;
+  return oneShotFailed || pipedCommandFailed || headlessTurnFailed || pipedTurnsFailTheCommand({ failed: failedPipedTurns.length, answered: turnsAnswered, json }) ? 1 : 0;
 }
 
 /**
@@ -3891,7 +3891,7 @@ import { chatHeadlessVerifyGateOption, chatVerifyGateLaunchError, chatVerifyGate
 
 // Appended so no line above moves.
 import { EpistemicLedger, PidBudgetController, WorkspaceTransactionManager, createWorkspaceSnapshotTool, resolvePidBudgetControllerOptionsFromEnv, type ClthFusionTelemetry, type ToolDefinition } from "@omega/core";
-import { chatPromptCacheOptions } from "./chat/prompt-cache-options.js";
+import { failedPipedTurnsLine, pipedTurnsFailTheCommand } from "./chat-command/piped-turn-status.js"; import { chatPromptCacheOptions } from "./chat/prompt-cache-options.js";
 import { countsAsReadOnlyTool } from "./chat/approval-tool-source.js";
 import { CHAT_CONTRACT_VERIFIER_ENV, chatHeadlessContractVerifierOption, isChatContractVerifierExplicitlyOff, parseContractVerifierLaunchArgs, resolveChatContractVerifierSetting } from "./chat/headless-contract-verifier.js";
 import { executeClthFusionPhase2 } from "./chat/clth-fusion-runner.js";
