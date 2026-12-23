@@ -45,7 +45,7 @@ export function createModelNoSendAttempt(provider: ModelProvider, request: Model
         };
       } };
     },
-    finish: () => finish(attempt),
+    finish: () => finish(attempt), answered: () => attempt.responded,
     /**
      * True when `error`, or an error on its `cause` links, is this attempt's recorded closed-before-response failure
      * and, now that the attempt has ended, it is still the attempt's only request and nothing answered it.

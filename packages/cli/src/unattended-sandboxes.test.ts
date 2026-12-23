@@ -22,6 +22,7 @@ const PLACES: Record<
   "chat/background-best-of-n.ts": { made: 1, answers: "nobody" },
   "chat/background-runtime.ts": { made: 2, answers: "asks" },
   "chat/forge-sandbox.ts": { made: 1, answers: "nobody" },
+  "chat/compile-cache-guard.ts": { made: 1, answers: "asks" }, // names the class: it wraps a sandbox made elsewhere
   "chat/omega-folder.ts": { made: 1, answers: "asks" }, // only asks what it confines
   "chat/plugin-confinement.ts": { made: 1, answers: "nobody" },
   "chat/read-root-sandbox.ts": { made: 6, answers: "asks" },

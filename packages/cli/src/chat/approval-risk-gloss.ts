@@ -92,7 +92,7 @@ export function describeApprovalFactor(factor: string): string | undefined {
     case "line_not_fully_checked":
       return "Omega could not finish checking this line, so deny rules and protected paths were not applied to it";
     case "omega_folder":
-      return "the workspace is Omega's own folder, so every command asks";
+      return "commands in this workspace can change Omega's own folder, so every command asks";
     case "env_command_injection":
       return "sets a variable, such as PATH, that can make a known name start another program";
     default:

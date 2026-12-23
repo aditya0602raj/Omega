@@ -16705,7 +16705,7 @@ describe("chatCommand (Phase 3B recovery — transient retry)", () => {
       stdin: scriptedLines(["please fail once", "/retry --json", "/retry", "/exit"])
     });
 
-    expect(code).toBe(1); // piped input with a failed turn exits 1 once the session ends
+    expect(code).toBe(0); // the retried turn was answered, and /exit ends the session
     expect(provider.attempts).toBe(2);
     expect(out.text()).toContain("Turn failed.");
     expect(out.text()).toContain("\"excerpt\":\"please fail once\"");
@@ -16728,7 +16728,7 @@ describe("chatCommand (Phase 3B recovery — transient retry)", () => {
       stdin: scriptedLines(["first prompt", "second prompt", "/retry --json", "/retry", "/exit"])
     });
 
-    expect(code).toBe(1); // piped input with a failed turn exits 1 once the session ends
+    expect(code).toBe(0); // the retried turn was answered, and /exit ends the session
     expect(provider.userInputs).toEqual(["first prompt", "second prompt", "second prompt"]);
     expect(out.text()).toContain("first ok");
     expect(out.text()).toContain("Turn failed.");

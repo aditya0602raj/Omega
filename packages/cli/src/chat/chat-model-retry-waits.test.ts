@@ -44,11 +44,11 @@ const aws = (type: string, payload: object): Uint8Array =>
     headers: { ":message-type": "event", ":event-type": type },
     payload: JSON.stringify(payload),
   });
-const chunk = (delta: object): Uint8Array =>
+const chunk = (delta: object, finish: string | null = null): Uint8Array =>
   sse({
     id: "c",
     object: "chat.completion.chunk",
-    choices: [{ index: 0, delta, finish_reason: null }],
+    choices: [{ index: 0, delta, finish_reason: finish }],
   });
 const AWS_STREAM = "application/vnd.amazon.eventstream";
 const FAILURES = {
@@ -81,6 +81,7 @@ const VENDOR_NAMES = Object.keys(VENDORS) as VendorName[];
 interface Frames {
   readonly start: readonly Uint8Array[];
   readonly text: readonly Uint8Array[];
+  readonly stop: readonly Uint8Array[];
   readonly type?: string;
 }
 const ANTHROPIC: Frames = {
@@ -101,11 +102,21 @@ const ANTHROPIC: Frames = {
   text: [
     sse({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Part" } }),
   ],
+  stop: [
+    sse({ type: "content_block_stop", index: 0 }),
+    sse({
+      type: "message_delta",
+      delta: { stop_reason: "end_turn" },
+      usage: { output_tokens: 5 },
+    }),
+    sse({ type: "message_stop" }),
+  ],
 };
 const FRAMES: Record<VendorName, Frames> = {
   openrouter: {
     start: [chunk({ role: "assistant", content: "" })],
     text: [chunk({ content: "Part" })],
+    stop: [chunk({}, "stop"), new TextEncoder().encode("data: [DONE]\n\n")],
   },
   openai: {
     start: [
@@ -117,6 +128,12 @@ const FRAMES: Record<VendorName, Frames> = {
     text: [
       sse({ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: "Part" }),
     ],
+    stop: [
+      sse({
+        type: "response.completed",
+        response: { id: "r", object: "response", status: "completed", output: [] },
+      }),
+    ],
   },
   anthropic: ANTHROPIC,
   "anthropic without web tools": ANTHROPIC,
@@ -124,6 +141,10 @@ const FRAMES: Record<VendorName, Frames> = {
     type: AWS_STREAM,
     start: [aws("messageStart", { role: "assistant" })],
     text: [aws("contentBlockDelta", { contentBlockIndex: 0, delta: { text: "Part" } })],
+    stop: [
+      aws("messageStop", { stopReason: "end_turn" }),
+      aws("metadata", { usage: { inputTokens: 5, outputTokens: 5, totalTokens: 10 } }),
+    ],
   },
 };
 
@@ -209,7 +230,7 @@ describe("full screen: the tries after a closed connection outlast a server that
       expect(await waitsOf("full screen", vendor, "text, then closed")).toEqual([]);
     });
   for (const failure of ["refused", "no reply in time"] as const)
-    it(`${failure}: keeps its shorter waits`, async () => {
+    it(`${failure}: keeps its shorter waits, so that a server that never ran is reported soon`, async () => {
       const [first, second, third] = await waitsOf("full screen", "openrouter", failure);
       expect(first).toBeLessThanOrEqual(500);
       expect(second).toBeLessThanOrEqual(1_000);
@@ -219,6 +240,84 @@ describe("full screen: the tries after a closed connection outlast a server that
 const SENT_AGAIN = (Object.keys(FAILURES) as Failure[]).filter(
   (failure) => failure !== "text, then closed",
 );
+
+/** The waits of the last of several calls of one chat; `calls` lists what each request of a call meets, the last from then on. */
+async function waitsOfLast(
+  vendor: VendorName,
+  calls: readonly (readonly (Failure | "whole" | 503)[])[],
+): Promise<number[]> {
+  const [model, key] = VENDORS[vendor];
+  const { start, text, stop, type = "text/event-stream" } = FRAMES[vendor];
+  let replies: readonly (Failure | "whole" | 503)[] = [];
+  let sent = 0;
+  let waits: number[] = [];
+  const provider = createProviderFromModel(model, {
+    env: { [key]: ["stand", "in", "key"].join("-"), AWS_REGION: "us-east-1" },
+    retry: false,
+    fetch: (async () => {
+      const reply = replies[Math.min(sent, replies.length - 1)]!;
+      sent += 1;
+      if (reply === 503) return Response.json({ error: { message: "busy" } }, { status: 503 });
+      if (reply === "whole")
+        return new Response(Buffer.concat([...start, ...text, ...stop]), {
+          headers: { "content-type": type },
+        });
+      const answer = FAILURES[reply](vendor);
+      if (answer instanceof Response) return answer;
+      throw answer;
+    }) as unknown as typeof fetch,
+  });
+  const sleep = async (ms: number): Promise<void> => void waits.push(Math.round(ms));
+  const chat = createRetryingModelProvider(
+    provider,
+    chatModelRetryOptions({ maxRetries: 3, sleep }),
+  );
+  for (replies of calls) {
+    sent = 0;
+    waits = [];
+    const asked = (async () => {
+      for await (const _ of chat.stream!(request)) void _;
+    })();
+    if (replies.includes("whole")) await asked;
+    else await expect(asked).rejects.toThrow();
+  }
+  return waits;
+}
+
+describe("full screen: a server that was there and refuses now is restarting", () => {
+  for (const vendor of VENDOR_NAMES) {
+    for (const [failure, atMost] of [
+      ["reset", 50],
+      ["headers, then closed", 1_500],
+      ["start, then closed", 1_500],
+    ] as const)
+      it(`${vendor}: ${failure}, then refused`, async () => {
+        const [first, second, third, ...more] = await waitsOfLast(vendor, [[failure, "refused"]]);
+        expect(first).toBeLessThanOrEqual(atMost);
+        expect(second).toBeGreaterThanOrEqual(2_000);
+        expect(third).toBeGreaterThanOrEqual(4_000);
+        expect(more).toEqual([]);
+      });
+    it(`${vendor}: refused after an answer earlier in the chat`, async () => {
+      const [first, second, third, ...more] = await waitsOfLast(vendor, [["whole"], ["refused"]]);
+      expect(first).toBeGreaterThanOrEqual(1_000);
+      expect(second).toBeGreaterThanOrEqual(2_000);
+      expect(third).toBeGreaterThanOrEqual(4_000);
+      expect(more).toEqual([]);
+    });
+  }
+  it("also after an HTTP error: something answered", async () => {
+    const waits = await waitsOfLast("openrouter", [[503, "refused"]]);
+    expect(waits[1]! + waits[2]!).toBeGreaterThanOrEqual(3_000);
+  });
+  it("a server that never ran is reported within 3.5 s, on the second question too", async () => {
+    for (const calls of [[["refused"]], [["refused"], ["refused"]]] as const) {
+      const waits = await waitsOfLast("openrouter", calls);
+      expect(waits).toHaveLength(3);
+      expect(waits.reduce((sum, ms) => sum + ms, 0)).toBeLessThanOrEqual(3_500);
+    }
+  });
+});
 
 describe("line mode: the waits are the whole 0.5, 1 and 2 s", () => {
   for (const vendor of VENDOR_NAMES)

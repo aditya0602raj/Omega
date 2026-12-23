@@ -102,7 +102,10 @@ describe("editing keys at an approval card that keeps a draft", () => {
     expect(decisions).toEqual([]);
     expect(frame()).toContain("cat package.json");
     expect(frame()).toMatch(/hands the keys back|you were typing/u);
-    expect(frame()).toContain("also check apps/web");
+    // Backspace edits the kept message, one character for each press.
+    const erased = keys.join("").split("\u007f").length - 1;
+    expect(frame()).toContain("also check apps/web".slice(0, erased === 0 ? undefined : -erased));
+    if (erased > 0) expect(frame()).not.toContain("also check apps/web");
   });
 
   it("the digits stop answering too, and an arrow then Enter still decides", async () => {
@@ -127,8 +130,17 @@ describe("editing keys at an approval card that keeps a draft", () => {
     }
   });
 
+  it("with no draft kept, Backspace is typing all the same: the Enter after it approves nothing", async () => {
+    const { frame, decisions, stdin } = await openCardOver("");
+    stdin.write("\u007f");
+    await pause(30);
+    stdin.write("\r");
+    await pause(80);
+    expect(decisions).toEqual([]);
+    expect(frame()).toMatch(/hands the keys back|you were typing/u);
+  });
+
   it.each([
-    ["Backspace", "\u007f"],
     ["Ctrl-Z", "\u001a"],
     ["Home", "\u001b[H"],
   ])("with no draft kept, %s stays inert and Enter answers the card", async (_name, key) => {

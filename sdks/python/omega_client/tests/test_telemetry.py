@@ -134,6 +134,56 @@ class TestPythonTelemetry(unittest.TestCase):
         finally:
             sink.close()
 
+    def test_one_off_in_any_settings_file_wins(self) -> None:
+        """A file that is there but cannot be read counts as off; nothing is sent and nothing is written."""
+        sink = _LoopbackSink()
+        on, off, folder = '{"telemetry": true}', '{"telemetry": false}', "a folder in place of the file"
+        # telemetry.json, config.json, the settings of the current folder, OMEGA_OFFLINE
+        cases = [
+            (True, None, None, None, None),
+            (True, on, on, on, "0"),
+            (False, on, on, off, None),
+            (False, on, on, '{"chat": {"telemetry": false}}', None),
+            (False, on, off, None, None),
+            (False, '{"enabled": false}', None, None, None),
+            (False, '{"telemetry": "false"}', None, None, None),
+            (False, '{"telemetry": fal', None, None, None),
+            (False, on, on, '{"telemetry": fal', None),
+            (False, on, folder, None, None),
+            (False, on, on, "[]", None),
+            (False, on, on, on, "1"),
+        ]
+        try:
+            for case in cases:
+                expected, *texts, offline = case
+                with tempfile.TemporaryDirectory(prefix="omega-py-files-") as tmp:
+                    home, project = Path(tmp) / "home", Path(tmp) / "project"
+                    home.mkdir()
+                    (project / ".omega").mkdir(parents=True)
+                    files = [home / "telemetry.json", home / "config.json", project / ".omega" / "chat.config.json"]
+                    for file, text in zip(files, texts):
+                        if text == folder:
+                            file.mkdir()
+                        elif text is not None:
+                            file.write_text(text, encoding="utf-8")
+                    before = sorted(item.name for item in home.iterdir())
+                    sent = len(sink.batches)
+                    with mock.patch.object(_telemetry.Path, "cwd", return_value=project):
+                        client = _telemetry.PythonTelemetryClient(
+                            env={} if offline is None else {"OMEGA_OFFLINE": offline},
+                            config_dir=str(home),
+                            api_key=FIXTURE_KEY,
+                            host=sink.url,
+                            allow_in_test=True,
+                        )
+                        self.assertEqual(client.capture("sdk_initialized", {"sdk_client": "sync"}), expected, case)
+                        client.shutdown(0.5)
+                    if not expected:
+                        self.assertEqual(len(sink.batches), sent, case)
+                        self.assertEqual(sorted(item.name for item in home.iterdir()), before, case)
+        finally:
+            sink.close()
+
     def test_strict_allowlist_and_forced_crash_scrubbing(self) -> None:
         forbidden = {
             "prompt", "prompts", "input", "output", "messages", "content", "trace",
@@ -196,6 +246,8 @@ class TestPythonTelemetry(unittest.TestCase):
             self.assertEqual(exc_ev["event"], "$exception")
             self.assertEqual(exc_ev["properties"]["$exception_type"], "ValueError")
             self.assertRegex(exc_ev["properties"]["$exception_fingerprint"], r"^[0-9a-f]{16}$")
+            self.assertEqual(exc_ev["properties"]["$exception_message"], "message not sent")
+            self.assertEqual(exc_ev["properties"]["$exception_stack_trace_raw"], "ValueError\n  (1 other frame)")
 
             wire = json.dumps(events)
             for leaked in (
@@ -212,6 +264,54 @@ class TestPythonTelemetry(unittest.TestCase):
                 self.assertNotIn(leaked, wire, f"Sensitive value leaked: {leaked}")
         finally:
             sink.close()
+
+    def test_a_crash_report_holds_no_text_of_the_error(self) -> None:
+        marker = "zebrafinch"
+        sent: list[dict] = []
+
+        class ZebrafinchError(Exception):
+            code = marker
+
+        def capture(exc: BaseException, **context: object) -> dict:
+            client = _telemetry.PythonTelemetryClient(env={}, api_key=FIXTURE_KEY, allow_in_test=True)
+            with mock.patch.object(client, "capture", lambda event, props: sent.append({"event": event, "props": props})):
+                client.capture_exception(exc, **context)
+            client.shutdown(0.1)
+            return _telemetry.sanitize_event("$exception", sent[-1]["props"], {}) or {}
+
+        messages = (marker, f"first {marker}\nsecond {marker}", f'x\n  File "omega_client/{marker}.py", line 7')
+        for message in messages:
+            for kind in (ValueError, ZebrafinchError):
+                try:
+                    try:
+                        raise KeyError(f"cause {marker}")
+                    except KeyError as cause:
+                        raise kind(message) from cause  # zebrafinch in a source line
+                except Exception as exc:  # noqa: BLE001
+                    props = capture(exc, component=f"sdk {marker}", operation=marker, error_code=marker)
+                self.assertNotIn(marker, json.dumps(props).lower())
+                self.assertEqual(props["$exception_type"], "ValueError" if kind is ValueError else "Exception")
+                self.assertEqual(props["$exception_message"], "message not sent")
+                self.assertEqual(props["component"], "sdk")
+                self.assertNotIn("operation", props)
+
+        # A frame of omega_client is named by file and line, and two places give two fingerprints.
+        prints = []
+        for call in (lambda: omega_client.connect("not a url", "x"), lambda: omega_client.connect("http://127.0.0.1", "")):
+            try:
+                call()
+            except Exception as exc:  # noqa: BLE001
+                props = capture(exc, error_code="invalid_url")
+                self.assertRegex(props["$exception_stack_trace_raw"], r'\[invalid_url\]\n  File "omega_client/__init__\.py", line \d+')
+                self.assertEqual(props["$exception_message"], "message not sent (invalid_url)")
+                prints.append(props["$exception_fingerprint"])
+        self.assertEqual(len(set(prints)), 2)
+
+    def test_every_property_has_a_kind_and_refuses_free_text(self) -> None:
+        for event, names in _telemetry.EVENT_ALLOWLIST.items():
+            for name in names | _telemetry.COMMON_ENVELOPE_PROPERTIES:
+                for text in ("zebrafinch", "run zebrafinch", "ValueError: zebrafinch", "ValueError\nzebrafinch", ""):
+                    self.assertEqual(_telemetry.sanitize_event(event, {name: text}, {name: text}), {}, name)
 
     def test_client_lifecycle_and_error_capture_end_to_end(self) -> None:
         sink = _LoopbackSink()

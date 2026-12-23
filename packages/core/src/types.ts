@@ -2001,8 +2001,8 @@ export interface ToolAnnotations {
   /** A human-readable title for the tool. Descriptive; importers set it from the source. */
   readonly title?: string;
   /**
-   * The tool only reads. Read-only calls may run in parallel (see `toolConcurrency`), and a call to
-   * a tool without it counts as a change for `repeatPolicy`.
+   * The tool only reads, and its calls are safe to run in parallel (see `toolConcurrency`); a read that shares state
+   * sets `metadata.executionOrder: "serial"` to run alone. A call to a tool without `readOnly` counts as a change for `repeatPolicy`.
    */
   readonly readOnly?: boolean;
   /** The tool changes or deletes something. Without an `approval` policy, a destructive tool needs approval. */

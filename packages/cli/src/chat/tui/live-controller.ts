@@ -1952,6 +1952,8 @@ export interface LiveControllerOptions {
   readonly startupTimeoutMs?: number;
   /** How long startup waits for slow MCP servers before the chat opens without them (default {@link TUI_MCP_STARTUP_WAIT_MS}). */
   readonly mcpStartupWaitMs?: number;
+  /** The saved provider this chat runs on because nothing named one; its first line says which (`unnamed-model.ts`). */
+  readonly storedChoice?: StoredChatChoice;
 }
 
 /**
@@ -6068,7 +6070,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           createRetryingModelProvider(
             fresh,
             chatModelRetryOptions({
-              ...providerTransportRetryPolicy, ...(providerRetryMaxRetries === undefined ? {} : namedModelRetries(providerRetryMaxRetries)),
+              ...providerTransportRetryPolicy,
+              ...(providerRetryMaxRetries === undefined ? {} : namedModelRetries(providerRetryMaxRetries)),
               // A transport retry (a 429 backoff, a refused connection) used to be silent: the HUD showed
               // the same shimmer for the whole backoff. It is named ("↻ reconnecting …", never the
               // whole-turn "↻ retrying") and taken down when the backoff ends — foreground turn only.
@@ -6321,6 +6324,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       mode: modeFn(),
       ...effortStatusFn(),
     });
+    if (switchOptions.automatic !== true) await rememberChatVendor(options.io.env ?? process.env, resolved.rebind.vendor);
     return {
       ok: true,
       vendor: resolved.rebind.vendor,
@@ -6544,7 +6548,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             authRoute: requestedAuthRoute,
           });
         }
-        const startup = await startupStep("resolving the provider and session configuration", resolveChatStartupRuntime(activeBootArgs, options.io));
+        const startup = await startupStep("resolving the provider and session configuration", resolveChatStartupRuntime(activeBootArgs, options.io, { onNotice: (text) => h.onMessage({ id: `default-model-${createIdentifierSuffix()}`, role: "system", text }) }));
         if (startup === undefined) return;
         printConfigWarnings(h, startup);
         if (!startup.ok) {
@@ -10147,6 +10151,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         await summaryModelNote.check(); // Fresh startup (nothing resumed), before any held input drains below: the same one
         // Sandbox: line the line-mode first run prints, only where chat's own shell runs here without a mount namespace or
         // the workspace's project asks for a network-none sandbox this host cannot confine (chatSandboxStartLine).
+        if (options.storedChoice !== undefined) {
+          h.onMessage({ id: "sys-stored-choice", role: "system", text: storedChatChoiceLine(options.storedChoice, model) });
+        }
         if (resumedTranscript.length === 0) {
           const networkNoneNotice = await chatSessionSandboxStartLine(options.workspaceRoot, (project) => chatSandboxNetworkHost(project, options.io.sandboxNetworkHost), chatOwnShell(options.workspaceRoot, toolRuntime, options.io), chatOrchestrationScriptsRequested(options.args, options.io.env ?? process.env));
           if (networkNoneNotice !== undefined) {
@@ -16647,6 +16654,7 @@ import { createThinkingText } from "./error-safety.js";
 import { rememberSavedValues, stringifyForSaving, valuesToMaskWhenSaving } from "../../saved-text-masking.js";
 import { namedUserRecordsLine, withChatUserBrain, withChatUserMemory } from "../chat-user-memory.js";
 import { countForgetMatchesOfNamedUsers } from "../memory-operator.js";
+import { rememberChatVendor, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";
 import { membersAskedFor, plannedTeamText } from "../../society/member-shares.js";
 
 /** A society limit in the turn's declaration, which holds JSON: a number, "unlimited" for Infinity, or null when none is set. */

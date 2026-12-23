@@ -45,6 +45,8 @@ import {
   resolveOmegaVaultSecretPaths,
   SANDBOX_DEFAULT_HOME_SECRET_PATHS,
   ToolRegistry,
+  findModelsDevProvider,
+  isHandRoutedModelVendor,
   type AgentSpec,
   type ContentPart,
   type JsonObject,

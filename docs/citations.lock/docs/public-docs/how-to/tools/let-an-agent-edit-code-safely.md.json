@@ -5,12 +5,12 @@
     "docs/public-docs/how-to/tools/let-an-agent-edit-code-safely.md": {
       "packages/core/src/baseline-bash-tools.ts:630": [{ "text": "idempotent: true,", "sha": "2c5fbcc378e1" }],
       "packages/core/src/baseline-bash-tools.ts:766-774": [{ "text": "", "sha": "50de33be967f" }],
-      "packages/core/src/personal-tools.ts:1071": [{ "text": "defineTool({", "sha": "c9e39bc0fbf1" }],
-      "packages/core/src/runtime.ts:11031-11047": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
+      "packages/core/src/personal-tools.ts:1072": [{ "text": "defineTool({", "sha": "c9e39bc0fbf1" }],
+      "packages/core/src/runtime.ts:11035-11051": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
       "packages/core/src/runtime.ts:1746-1750": [{ "text": "* `run.checkpointed` event for it.", "sha": "bba863ad4028" }],
       "packages/core/src/runtime.ts:2397-2401": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
-      "packages/core/src/sandbox.ts:1758-1799": [{ "text": "}", "sha": "4789633b8fd9" }],
-      "packages/core/src/sandbox.ts:655-657": [{ "text": "async writeFile(): Promise<void> {", "sha": "3d54703277bf" }]
+      "packages/core/src/sandbox.ts:1816-1857": [{ "text": "}", "sha": "d3507fdc0a6e" }],
+      "packages/core/src/sandbox.ts:660-662": [{ "text": "async writeFile(): Promise<void> {", "sha": "3d54703277bf" }]
     }
   }
 }

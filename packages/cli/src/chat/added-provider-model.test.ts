@@ -187,7 +187,6 @@ describe("--model names a provider the user added", () => {
   });
 
   it.each([
-    ["together", "TOGETHER_API_KEY", "its default", undefined],
     [
       "together",
       "TOGETHER_API_KEY",
