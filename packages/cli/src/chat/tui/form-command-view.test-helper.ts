@@ -61,7 +61,13 @@ function untrustedFolder() {
 export async function open({
   trust = false,
   card,
-}: { readonly trust?: boolean; readonly card?: "setup" | "login" } = {}): Promise<ChatView> {
+  first,
+}: {
+  readonly trust?: boolean;
+  readonly card?: "setup" | "login";
+  /** Typed on the first screen: a command, and what came behind it. */
+  readonly first?: { readonly command: string; readonly typed: readonly string[] };
+} = {}): Promise<ChatView> {
   await allSlashCommandEntries();
   const messages: string[] = [];
   const saved: string[] = [];
@@ -96,9 +102,12 @@ export async function open({
       composerDraftStore,
       ...(trust ? untrustedFolder() : {}),
       ...(card !== undefined ? { onboarding: true, autoOpenLoginMenu: card === "login" } : {}),
+      ...(first !== undefined
+        ? { initialSubmits: [{ text: first.command }], initialHeld: first.typed }
+        : {}),
     }),
   );
-  if (card === undefined)
+  if (card === undefined && first === undefined)
     await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
   else await pause(900);
   const { stdin, lastFrame, frames, unmount } = view;

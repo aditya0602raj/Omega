@@ -250,6 +250,9 @@ export function afterQuietInput(more: () => void, quiet: () => void): () => void
 export const FORM_TEXT_DROPPED =
   "Text that followed a command that can open a form was not used. Type it again.";
 
+/** What the first screen says about text behind a command that runs when the chat is ready. */
+export const FORM_TEXT_WAITS = "This text goes in the message box after the command has run.";
+
 /** What the chat says when it left out a part of the text only. */
 export const KEY_LEFT_OUT =
   "Something that looks like a key was left out. The rest is in the message box. It was not sent.";
