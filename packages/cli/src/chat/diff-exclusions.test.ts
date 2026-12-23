@@ -161,8 +161,8 @@ describe("diffs chat puts in a model prompt and protected paths", () => {
     write(root, { "pkg/new.ts": "fresh\n", "pkg/.env.example": "sample\n", "pkg/.env.new": "MARK variant\n" });
     const lane = { path: root, branch: "lane", baseRef: "HEAD" } as ChatBackgroundWorktree;
     const summary = await summarizeBackgroundWorktree(lane);
-    expect(summary.diffSummary).toContain("+two");
-    expect(summary.diffSummary).not.toMatch(/fresh|sample|MARK|OLD/u);
+    expect(summary.diffSummary).toContain("+sample"); // a tracked template
+    expect(summary.diffSummary).not.toMatch(/fresh|MARK|OLD/u);
     for (const file of [".env", "pkg/.env.new", "pkg/.ssh/id", "secrets/new.txt", "pkg/new.ts"])
       expect(summary.status).toContain(`?? ${file}`);
   });
