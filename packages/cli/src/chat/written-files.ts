@@ -18,12 +18,14 @@ function fields(value: unknown): Fields | undefined {
 /**
  * Whether a result says that its tool changed no file. A file tool reports a refusal or a failed match as
  * `{ ok: false, path, error }` inside a call that itself went through, so `result.ok` alone does not tell.
- * An edit that was written before a later step failed is not such a result.
+ * A write of the bytes that were there says `unchanged`. An edit that was written before a later step failed is not
+ * such a result.
  */
 export function changedNothing(result: ToolResult): boolean {
   if (result.ok === false) return true;
   const content = fields(result.content);
   if (content === undefined || !MUTATING_TOOL_NAMES.has(result.name)) return false;
+  if (ownField(content, "unchanged") === true) return true;
   if (ownField(content, "ok") !== false || ownField(content, "editApplied") === true) return false;
   const verification = fields(ownField(content, "verification"));
   return verification === undefined || ownField(verification, "status") !== "mismatch";
@@ -51,7 +53,7 @@ export function writtenFilesFromToolResults(
     }
     const content = fields(result.content);
     // A failed patch, or an edit whose saved text is not the intended one, stays out: it did not end as written.
-    if (content === undefined) continue;
+    if (content === undefined || ownField(content, "unchanged") === true) continue;
     if (ownField(content, "ok") === false && ownField(content, "editApplied") !== true) continue;
     // A patch over several files names them in `committed`.
     const committed = ownField(content, "committed");
