@@ -479,9 +479,17 @@ export class SchedulerService {
     this.runs.settle(this.store, this.deps.now(), running);
   }
 
-  /** The tasks whose window was killed before their run ended, each named once. */
+  /** The tasks whose window was killed before their run ended, each named once. One that still asks is due again here. */
   cutOff(isGone: (owner: ScheduledRunOwner) => boolean): readonly ScheduledTask[] {
-    return this.runs.cutOff(this.store, this.deps.now(), isGone);
+    const lost = this.runs.cutOff(this.store, this.deps.now(), isGone);
+    this.adopt(lost);
+    this.tasks = [...withMissing(this.tasks, lost.filter(asksAgain))];
+    return lost;
+  }
+
+  /** The approval card of the tasks `running` names opened, or was answered (`ScheduledRuns.setAsking`). */
+  setAsking(running: (task: ScheduledTask) => boolean, asking: boolean): string | undefined {
+    return this.runs.setAsking(this.store, running, asking);
   }
 
   /**
@@ -544,6 +552,8 @@ export class SchedulerService {
 export interface ScheduledRunOwner {
   readonly pid: number;
   readonly startedAt: string;
+  /** Its first approval card is open and nothing has been done yet. */
+  readonly asking?: true;
 }
 
 const THIS_PROCESS: ScheduledRunOwner = { pid: process.pid, startedAt: new Date().toISOString() };
@@ -558,6 +568,9 @@ const ownedBy = (task: ScheduledTask, owners: readonly ScheduledRunOwner[]): Sch
 };
 const withMissing = (saved: readonly ScheduledTask[], known: readonly ScheduledTask[]): readonly ScheduledTask[] =>
   [...saved, ...known.filter((task) => !saved.some((other) => other.id === task.id))];
+
+/** A lost task that `cutOff` made due again, or that waits again for such a task. */
+export const asksAgain = (task: ScheduledTask): boolean => task.status === "pending" || task.status === "waiting";
 
 /** After a save that failed, the store is left alone for this long. */
 const SAVE_RETRY_MS = 30_000;
@@ -629,16 +642,45 @@ export class ScheduledRuns {
     this.save(store, now, (saved) => saved.map((task) => (ended(task) ? ownedBy(task, ownersOf(task).filter((owner) => !isThisProcess(owner))) : task)));
   }
 
-  /** The tasks whose process has gone before their run ended. Their marks come off, so one window names each of them. */
+  /**
+   * Save that the first approval card of a run is open, or that the run goes on. A one-time task whose window is killed
+   * at that card is not used up. Returns the reason when it could not be saved.
+   */
+  setAsking(store: ScheduledTaskStore, running: (task: ScheduledTask) => boolean, asking: boolean): string | undefined {
+    const mark: ScheduledRunOwner = asking ? { ...THIS_PROCESS, asking } : THIS_PROCESS;
+    try {
+      store.mutate((saved) => saved.map((task) => ownersOf(task).some(isThisProcess) && running(task)
+        ? ownedBy(task, ownersOf(task).map((owner) => (isThisProcess(owner) ? mark : owner))) : task));
+      return undefined;
+    } catch (error) {
+      return (error as Error).message;
+    }
+  }
+
+  /**
+   * The tasks whose process has gone before their run ended. Their marks come off, so one window names each of them. A
+   * one-time task that was still asking is due again, and the tasks taken with it wait for it again.
+   */
   cutOff(store: ScheduledTaskStore, now: number, isGone: (owner: ScheduledRunOwner) => boolean): readonly ScheduledTask[] {
     const lost = (task: ScheduledTask): boolean => ownersOf(task).some(isGone);
     if (!store.load().some(lost)) return [];
     let found: readonly ScheduledTask[] = [];
-    this.save(store, now, (saved) => {
-      found = saved.filter(lost);
-      return saved.map((task) => (lost(task) ? ownedBy(task, ownersOf(task).filter((owner) => !isGone(owner))) : task));
+    const done = this.save(store, now, (saved) => {
+      const again = new Set(saved.filter((task) => task.status === "fired" && ownersOf(task).some((owner) => owner.asking === true && isGone(owner))).map((task) => task.id));
+      const waits = (task: ScheduledTask): boolean => task.status === "fired" && task.trigger.kind === "event" && lost(task) && again.has(task.trigger.event.slice("task:".length));
+      for (const id of again) for (const task of saved) if (waits(task) && task.trigger.kind === "event" && task.trigger.event === `task:${id}`) again.add(task.id);
+      const next = saved.map((task): ScheduledTask => {
+        if (!lost(task)) return task;
+        const rest = ownedBy(task, ownersOf(task).filter((owner) => !isGone(owner)));
+        if (!again.has(task.id)) return rest;
+        const before = { ...rest, fireCount: Math.max(0, task.fireCount - 1) };
+        // What it was triggered by has happened, so it is due now; only a task that waits for another one waits again.
+        return waits(task) ? { ...before, status: "waiting" } : { ...before, status: "pending", trigger: task.trigger.kind === "once" ? task.trigger : { kind: "once", at: task.lastFiredAt ?? now } };
+      });
+      found = next.filter((_task, index) => lost(saved[index]!));
+      return next;
     });
-    return found;
+    return done === undefined ? [] : found; // not saved: the marks are still there for a later look
   }
 
   private save(store: ScheduledTaskStore, now: number, change: (saved: readonly ScheduledTask[]) => readonly ScheduledTask[]): readonly ScheduledTask[] | undefined {

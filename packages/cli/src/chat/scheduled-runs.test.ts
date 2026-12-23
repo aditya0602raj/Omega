@@ -10,7 +10,12 @@ import { InMemoryDurableRunStore, InMemoryMemoryStore, type ModelProvider } from
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
-import { drainDueScheduledTaskStore, ScheduledRuns, type ScheduledTask } from "./scheduler.js";
+import {
+  drainDueScheduledTaskStore,
+  InMemoryScheduledTaskStore,
+  ScheduledRuns,
+  type ScheduledTask,
+} from "./scheduler.js";
 import { FileScheduledTaskStore, resolveScheduledTaskStorePath } from "./scheduler-store.js";
 
 const cleanups: (() => void)[] = [];
@@ -300,5 +305,47 @@ describe("the saved schedule", () => {
       tasks.map((task) => (task.id === "one" ? { ...task, status: "cancelled" } : task)),
     );
     expect([saved("one")?.status, saved("two")?.status]).toEqual(["cancelled", "pending"]);
+  });
+});
+
+describe("a run whose window is gone", () => {
+  const gone = { pid: 1, startedAt: "2026-01-01T00:00:00.000Z" };
+  const lost = (id: string, extra: Partial<ScheduledTask> = {}): ScheduledTask =>
+    once(id, { status: "fired", fireCount: 1, lastFiredAt: 7, takenBy: [gone], ...extra });
+  const after = (id: string) => ({ kind: "event", event: `task:${id}` }) as const;
+
+  it("is due again when its card was open, with the tasks that wait for it; any other is only named", () => {
+    const asking = [{ ...gone, asking: true as const }];
+    const store = new InMemoryScheduledTaskStore([
+      lost("third", { trigger: after("second") }),
+      lost("second", { trigger: after("first") }),
+      lost("first", { takenBy: asking, trigger: { kind: "event", event: "go" } }),
+      lost("other"),
+      lost("repeating", {
+        status: "recurring",
+        takenBy: asking,
+        trigger: { kind: "every", intervalMs: 5, nextAt: 12 },
+      }),
+    ]);
+    const found = new ScheduledRuns().cutOff(store, 9, () => true);
+    expect(found.map((task) => [task.id, task.status, task.fireCount])).toEqual([
+      ["third", "waiting", 0],
+      ["second", "waiting", 0],
+      ["first", "pending", 0],
+      ["other", "fired", 1],
+      ["repeating", "recurring", 1],
+    ]);
+    expect(store.load()).toEqual(found);
+    expect(found[2]).toMatchObject({ trigger: { kind: "once", at: 7 } });
+    expect(found.filter((task) => "takenBy" in task)).toEqual([]);
+  });
+
+  it("is not named while that cannot be saved", () => {
+    const store = new InMemoryScheduledTaskStore([lost("one")]);
+    vi.spyOn(store, "mutate").mockImplementation((change) => {
+      change(store.load());
+      throw new Error("the disk is full");
+    });
+    expect(new ScheduledRuns().cutOff(store, 9, () => true)).toEqual([]);
   });
 });

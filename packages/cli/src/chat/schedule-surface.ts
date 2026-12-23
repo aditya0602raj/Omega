@@ -10,7 +10,7 @@
 
 import { randomBytes } from "node:crypto";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
-import { parseScheduleCommand, type ScheduledTask } from "./scheduler.js";
+import { asksAgain, parseScheduleCommand, type ScheduledTask } from "./scheduler.js";
 import { resolveSavedWorkflowTarget } from "./saved-workflows.js";
 import { workspaceScheduledTaskStore } from "./scheduler-store.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import type { ChatCommandIo } from "./types.js";
@@ -108,6 +108,7 @@ export function scheduleNotSavedNotice(reason: string): string {
 
 /** Said once by the next window of a person: this task's window was killed while the task ran or waited for its turn. */
 export function scheduleCutOffNotice(task: ScheduledTask): string {
+  if (asksAgain(task)) return `⏰ scheduled task ${sanitizeExternalTerminalText(task.id)} did not run: its window closed ${task.status === "waiting" ? "before its turn. It still waits for the task before it" : "while it waited for your answer. It asks again now"}. Its prompt: ${sanitizeExternalTerminalText(task.prompt)}`;
   return `⏰ scheduled task ${sanitizeExternalTerminalText(task.id)} was cut off: its window closed before the run ended. ${task.status === "recurring" ? "Its next run stays as planned" : "It is not run again; schedule it anew if you still need it"}. Its prompt: ${sanitizeExternalTerminalText(task.prompt)}`;
 }
 

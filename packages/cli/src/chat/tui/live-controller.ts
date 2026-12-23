@@ -5424,6 +5424,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   };
   // A run this window took goes on while its prompt is the running turn or still waits in the queue.
   const settleScheduledRuns = (): void => schedulerService?.settle(({ prompt }) => (activeTurnOrigin === "scheduled" && activeTurnInput?.trim() === prompt.trim()) || turnQueue.snapshot().items.some((item) => item.input === prompt.trim()));
+  // What the scheduled turn has done: nothing yet, its first card is open ("asking"), or something ("begun").
+  let scheduledRun: "idle" | "asking" | "begun" = "idle";
+  const markScheduledRun = (next: "asking" | "begun"): string | undefined => {
+    if (activeTurnOrigin !== "scheduled" || scheduledRun === "begun" || scheduledRun === next) return undefined;
+    const saved = scheduledRun === "idle" && next === "begun" // the task is saved as taken already
+      ? undefined : schedulerService?.setAsking(({ prompt }) => activeTurnInput?.trim() === prompt.trim(), next === "asking");
+    if (next === "begun" || saved === undefined) scheduledRun = next;
+    return saved;
+  };
   // Every schedule is created through here: a command monitor is inspected by the sandbox and, when
   // it needs a person, confirmed on the approval card first (`schedule-monitor-admission.ts`).
   const admitAndSchedule = async (spec: { readonly prompt: string; readonly workflow?: ScheduledWorkflowTarget; readonly trigger: ScheduleTrigger }, origin: MonitorOrigin): Promise<ScheduledTask> => {
@@ -7370,6 +7379,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 resolve: (allowed, cause) => {
                   signal.removeEventListener("abort", removePending);
                   approvalWaits.push({ openedAt: approvalOpenedAt, closedAt: Date.now() });
+                  // A yes counts only once it is saved: a window killed after it must not let the task ask and run again.
+                  const unsaved = request.origin === undefined && cause !== "interrupted" ? markScheduledRun("begun") : undefined;
+                  if (allowed && unsaved !== undefined) {
+                    allowed = false;
+                    h.onMessage({ id: `sched-unsaved-${createIdentifierSuffix()}`, role: "system", text: `⏰ the scheduled task did not go on: ${unsaved}. Schedule it again once it can be saved.` });
+                  }
                   if (!allowed) { request.reportDecline?.(cause ?? "denied"); }
                   resolve(allowed);
                 },
@@ -7387,6 +7402,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 ])
               });
               if (signal.aborted || !pendingApprovals.has(id)) return;
+              if (request.origin === undefined) markScheduledRun("asking");
               h.onApproval({
                 id,
                 // Keep provenance visible even for legacy requests without a mapped display.
@@ -9596,6 +9612,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (outstanding !== undefined && !outstanding.physicallyStarted) {
                 outstanding.physicallyStarted = true;
                 turnToolCalls += 1;
+                if (!liveTools.some((tool) => tool.name === call.name && countsAsReadOnlyTool(tool))) markScheduledRun("begun");
                 runActivityLedger.recordToolStart(id, call.name);
               }
               const detail = toolArgs.get(id);
@@ -10284,7 +10301,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // prompt (the host started it; the model may have written it).
       const scheduledPending = scheduledTurnInputs.get(text.trim()) ?? 0;
       const turnOrigin: "scheduled" | "operator" = scheduledPending > 0 ? "scheduled" : "operator";
-      activeTurnOrigin = turnOrigin;
+      activeTurnOrigin = turnOrigin; scheduledRun = "idle";
       scheduledTurnCycleNoticeShown = false;
       if (scheduledPending > 1) scheduledTurnInputs.set(text.trim(), scheduledPending - 1);
       else scheduledTurnInputs.delete(text.trim());
@@ -16277,6 +16294,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     endScheduledRuns() {
+      if (activeTurnOrigin === "scheduled" && scheduledRun === "asking") return; // its card has no answer: the next window asks again
       schedulerService?.settle(() => false);
     },
     fireSchedulerEvent(name: string) {

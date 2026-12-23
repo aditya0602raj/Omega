@@ -4,8 +4,9 @@
  * in however many windows, all tasks of one tick are sent, and a run that a killed window left is named by the next one.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import type { JsonObject } from "@omega/core";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ScheduledTask } from "../scheduler.js";
 import { FileScheduledTaskStore, resolveScheduledTaskStorePath } from "../scheduler-store.js";
@@ -14,6 +15,7 @@ import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import {
   createGitTestWorkspace,
   createPressureController,
+  type ContextPressureProvider,
   lastUserText,
   runSettleCleanups,
 } from "./settle-fixture.test-helper.js";
@@ -63,12 +65,13 @@ async function workspaceWith(tasks: readonly ScheduledTask[]) {
   return { root, file, saved };
 }
 
-async function openWindow(root: string) {
+async function openWindow(root: string, prepare?: (provider: ContextPressureProvider) => void) {
   const { controller, provider } = await createPressureController({
     autoFold: false,
     workspaceRoot: root,
     trusted: true,
   });
+  prepare?.(provider);
   controller.setWorkflowMode?.("direct");
   const ink = render(<ChatApp controller={controller} initialStatus={STATUS} columns={200} />);
   return {
@@ -215,3 +218,103 @@ it.each([
   },
   60_000,
 );
+
+/** The model of this window first writes a file, which opens a card. */
+function writesFirst(provider: ContextPressureProvider): void {
+  const stream = provider.stream.bind(provider);
+  let called = false;
+  vi.spyOn(provider, "stream").mockImplementation(async function* (request) {
+    if (called) return yield* stream(request);
+    called = true;
+    provider.requests.push(request);
+    const args = { path: "out.txt", content: "written\n" };
+    const toolCalls = [{ id: "call-1", name: "file_write", arguments: args }];
+    yield { kind: "model.stream.completed", response: { content: "", toolCalls } };
+  });
+}
+type Window = Awaited<ReturnType<typeof openWindow>>;
+const cardOpen = (window: Window): boolean => window.screen().includes("esc deny");
+async function sayYes(window: Window): Promise<void> {
+  await sleep(1_500); // a card takes no key in its first moment
+  window.stdin.write("1");
+}
+/** What the file looks like once this window's process is gone. */
+function killedAtTheCard(file: string): void {
+  const gone = String(spawnSync("true").pid);
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replaceAll(`"pid": ${process.pid}`, `"pid": ${gone}`),
+  );
+}
+
+it("asks again in one other window when a window was killed at the card, and then runs once", async () => {
+  const { root, file, saved } = await workspaceWith([
+    once("one", { status: "waiting", trigger: { kind: "event", event: "go" } }),
+    once("after", { status: "waiting", trigger: { kind: "event", event: "task:one" } }),
+  ]);
+  const first = await openWindow(root, writesFirst);
+  await vi.waitFor(() => expect(first.controller.fireSchedulerEvent!("go")).toHaveLength(2), WAIT);
+  await vi.waitFor(() => expect(cardOpen(first)).toBe(true), WAIT);
+  expect(saved("one")?.takenBy).toMatchObject([{ pid: process.pid, asking: true }]);
+  first.controller.stop();
+  killedAtTheCard(file);
+
+  const others = [await openWindow(root, writesFirst), await openWindow(root, writesFirst)];
+  await vi.waitFor(() => expect(others.filter(cardOpen)).toHaveLength(1), WAIT);
+  await sleep(4_500); // two more ticks of each window
+  expect(others.filter(cardOpen)).toHaveLength(1);
+  const asking = others.find(cardOpen)!;
+  expect(others.flatMap((window) => window.sent())).toEqual(["Describe fixture one."]);
+  expect(existsSync(path.join(root, "out.txt"))).toBe(false);
+  await sayYes(asking);
+  await vi.waitFor(
+    () => expect(readFileSync(path.join(root, "out.txt"), "utf8")).toBe("written\n"),
+    WAIT,
+  );
+  await vi.waitFor(() => expect(asking.sent().at(-1)).toBe("Describe fixture after."), WAIT);
+  await vi.waitFor(() => expect(saved("after")).not.toHaveProperty("takenBy"), WAIT);
+  expect(saved("one")).toMatchObject({ status: "fired", fireCount: 1 });
+  expect(saved("after")).toMatchObject({ status: "fired", fireCount: 1 });
+}, 90_000);
+
+it("does not ask again once the card was answered", async () => {
+  const { root, file, saved } = await workspaceWith([once("one")]);
+  const window = await openWindow(root, writesFirst);
+  await vi.waitFor(() => expect(cardOpen(window)).toBe(true), WAIT);
+  const release = window.provider.holdNextTurn(); // the model's next request, after the write
+  await sayYes(window);
+  await vi.waitFor(() => expect(existsSync(path.join(root, "out.txt"))).toBe(true), WAIT);
+  expect(saved("one")?.takenBy).toEqual([expect.not.objectContaining({ asking: true })]);
+  window.controller.stop();
+  killedAtTheCard(file);
+  release();
+  const next = await openWindow(root);
+  await vi.waitFor(() => expect(next.screen()).toContain("scheduled task one was cut off"), WAIT);
+  await sleep(2_500);
+  expect(next.sent()).toEqual([]);
+  expect(saved("one")).toMatchObject({ status: "fired", fireCount: 1 });
+}, 60_000);
+
+it("leaves the task to the next window when the chat ends at the open card", async () => {
+  const { root, saved } = await workspaceWith([once("one")]);
+  const window = await openWindow(root, writesFirst);
+  await vi.waitFor(() => expect(cardOpen(window)).toBe(true), WAIT);
+  window.controller.endScheduledRuns!(); // what /exit does first
+  window.controller.stop();
+  expect(saved("one")?.takenBy).toMatchObject([{ pid: process.pid, asking: true }]);
+}, 60_000);
+
+it("does nothing on a yes that cannot be saved", async () => {
+  const { root, file } = await workspaceWith([once("one")]);
+  const window = await openWindow(root, writesFirst);
+  await vi.waitFor(() => expect(cardOpen(window)).toBe(true), WAIT);
+  mkdirSync(`${file}.lock`);
+  await sayYes(window);
+  await vi.waitFor(
+    () => expect(window.screen()).toContain("the scheduled task did not go on: Omega cannot save"),
+    WAIT,
+  );
+  rmdirSync(`${file}.lock`);
+  await vi.waitFor(() => expect(window.sent().length).toBeGreaterThan(1), WAIT);
+  expect(existsSync(path.join(root, "out.txt"))).toBe(false);
+}, 60_000);
