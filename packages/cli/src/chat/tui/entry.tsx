@@ -2,7 +2,7 @@ import { readTuiExitEpilogue } from "./exit-epilogue.js";
 import { writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { render } from "ink";
-import { stopStartupProgress } from "../../startup-progress.js";
+import { stopStartupProgress } from "../../startup-progress.js"; import { isReaderGone, leaveExitToShutdown } from "../../broken-pipe.js";
 import { createElement } from "react";
 import { ChatApp, type ChatAppProps } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
@@ -316,7 +316,7 @@ function writeTerminalRestore(output: TuiLifecycleOutput, sequence: string): voi
 
 interface TuiLifecycleInput {
   setRawMode?(mode: boolean): unknown;
-  pause?(): unknown;
+  pause?(): unknown; readonly isTTY?: boolean; on?: NodeJS.ReadStream["on"]; removeListener?: NodeJS.ReadStream["removeListener"];
 }
 
 export const TUI_SHUTDOWN_TIMEOUT_MS = 1_500;
@@ -461,11 +461,11 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     for (const [signal, listener] of Object.entries(listeners) as Array<[TuiTerminationSignal, () => void]>) {
       processRef.removeListener(signal, listener);
     }
-    processRef.removeListener("exit", cleanup);
+    processRef.removeListener("exit", cleanup); stopWatchingInput();
   };
   const terminate = (code: number): void => {
     if (terminating) return;
-    terminating = true;
+    terminating = true; leaveExitToShutdown();
     cleanup();
     const requestedTimeout = options.shutdownTimeoutMs ?? TUI_SHUTDOWN_TIMEOUT_MS;
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
@@ -484,7 +484,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
   }
   // An uncaught exception skips every signal path but still emits `exit`; only synchronous work
   // runs there, which is exactly what the terminal restore is.
-  processRef.once("exit", cleanup);
+  processRef.once("exit", cleanup); const stopWatchingInput = whenTerminalIsGone(options.input, listeners.SIGHUP);
   return {
     cleanup,
     shutdown,
@@ -1120,3 +1120,21 @@ import { authMenuOffers } from "./auth-menu-offers.js";
 import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
 import { launchMotionOverride, type MotionLevel } from "./motion.js";
 import { attachTerminalTitle, createTerminalTitle, silenceTerminalTitle, terminalTitleEnabled } from "./terminal-title.js";
+
+/**
+ * A terminal can go away without a SIGHUP (its host closes it, or the chat is not in the session it controls). Then the
+ * only sign is that its input ends: an idle chat writes nothing, so no write fails, and it ran on without a terminal.
+ */
+function whenTerminalIsGone(input: TuiLifecycleInput, hangUp: () => void): () => void {
+  if (input.isTTY !== true || input.on === undefined) return () => {};
+  const onError = (error: NodeJS.ErrnoException): void => {
+    if (!isReaderGone(error)) throw error;
+    hangUp();
+  };
+  input.on("end", hangUp);
+  input.on("error", onError);
+  return () => {
+    input.removeListener?.("end", hangUp);
+    input.removeListener?.("error", onError);
+  };
+}

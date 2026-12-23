@@ -1473,7 +1473,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Suspend terminal modes before handing the TTY to $VISUAL/$EDITOR so vi/nano does not
   // receive CSI-u/modifyOtherKeys or drop alt-screen, mouse tracking, or bracketed paste on return.
   const suspendTerminalForEditor = (): void => {
-    if (isRawModeSupported) setRawMode(false);
+    holdFrames(true); if (isRawModeSupported) setRawMode(false);
     if (stdout?.isTTY) {
       disableKeyboardEnhance(stdout);
       writeTtyControlSequence(stdout, `${BRACKETED_PASTE_DISABLE}${MOUSE_DISABLE}`);
@@ -1494,7 +1494,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
     }
     if (isRawModeSupported) setRawMode(true);
-    clearScreen();
+    holdFrames(false); clearScreen();
     setTranscriptKey((k) => k + 1);
   };
   const editDraftInEditor = async (): Promise<void> => {
@@ -2278,8 +2278,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Standalone renderers (without entry's terminal owner) retain the ordinary Ink exit path.
   useEffect(() => {
     if (state.exited) {
-      for (const text of exitEpilogueRef.current()) stdout?.write(text);
-      exit();
+      const epilogue = exitEpilogueRef.current().join(""); exit(); // first, so the text goes below the last frame
+      if (epilogue !== "") stdout?.write(epilogue);
     }
   }, [state.exited, exit]);
 
@@ -2679,8 +2679,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // fires on both close and unmount, so the pointer is never left captured at the prompt.
     const out = process.stdout;
     if (!mouseOverlayActive || out.isTTY !== true) { return; }
-    out.write(MOUSE_ENABLE);
-    return () => { out.write(MOUSE_DISABLE); };
+    writeTtyControlSequence(out, MOUSE_ENABLE);
+    return () => { writeTtyControlSequence(out, MOUSE_DISABLE); };
   }, [mouseOverlayActive]);
   // Leaving the wizard (finish or exit) prints a one-line recap of what remains, so "setup closed"
   // never silently strands a keyless user in front of a chat that can't answer.
