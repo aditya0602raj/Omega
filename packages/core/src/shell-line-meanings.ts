@@ -86,7 +86,11 @@ export function noteRenames(
   let startsFile = false;
   const at = builtinWord(literals);
   const program = literals[at] ?? "";
-  for (const text of SETS_BY_NAME.test(program) ? [...assignments, ...texts] : assignments) {
+  // `BASH_CMDS['npm']=…`, with its key in quotes, reads as the command's first word.
+  let set = at;
+  while (texts[set]?.includes("]") === true && NAME_TABLE.test(texts[set]!)) set += 1;
+  const settings = SETS_BY_NAME.test(program) ? texts : texts.slice(at, set);
+  for (const text of [...assignments, ...settings]) {
     const table = NAME_TABLE.exec(text);
     if (table === null) {
       if (BASH_TABLE.test(text) || /=BASH_(?:CMDS|ALIASES)$/.test(text))

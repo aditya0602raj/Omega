@@ -52,6 +52,7 @@ describe("a line that gives a name another meaning", () => {
     "alias omega='omega ' x=deploy; omega x",
     "alias t=\"$TOOL\"; t deploy",
     "BASH_CMDS[npm]=./bin/omega; npm deploy",
+    "BASH_CMDS['a']=./x BASH_CMDS['npm']=./bin/omega; npm deploy",
     "BASH_ALIASES=([npm]=omega); npm deploy",
     "enable -f ./x.so npm; npm deploy",
   ])("is asked about when the program may be a deployment: %s", (line) => {
