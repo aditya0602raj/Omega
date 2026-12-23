@@ -1,4 +1,4 @@
-import { mkdir, readFile, readlink, rename, rmdir, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readlink, rename, rmdir, stat, unlink, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { memoryCallerQueryCopy, memoryCallerQueryTenancy, memoryRecapTenancyOf, predicatePairCaller } from "./memory-tenant-gate.js";
@@ -780,18 +780,18 @@ async function reapDeadMemoryDispatchOwner(lock: string, domain: string | undefi
   catch (cause) {
     const code = (cause as NodeJS.ErrnoException).code;
     if (code === "ENOENT") return true;
-    if (code === "EINVAL") return held !== lock && removeUnnamedReapClaim(held);
+    if (code === "EINVAL") return held !== lock ? removeUnnamedReapClaim(held) : reapLockDirectory(lock, (name) => isDeadMemoryDispatchOwner(name, domain));
     throw cause;
   }
-  const match = /^omega-memory-dispatch-v1-([a-f0-9]{16})-(\d+)-[a-f0-9-]{36}$/.exec(owner);
-  if (match === null || domain === undefined || match[1] !== domain) return false;
-  const pid = Number(match[2]);
-  if (!Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid) return false;
-  try { process.kill(pid, 0); return false; }
-  catch (cause) { if ((cause as NodeJS.ErrnoException).code !== "ESRCH") return false; }
+  if (!isDeadMemoryDispatchOwner(owner, domain)) return false;
+  // Several processes can find the same dead owner. Only the one that makes this claim removes its lease, so that none of them removes the lease
+  // that another one takes right after.
   const claim = `${lock}.reap-${owner}`;
-  try { await symlink(memoryDispatchOwner(domain), claim); }
-  catch (cause) { if ((cause as NodeJS.ErrnoException).code === "EEXIST") return reapDeadMemoryDispatchOwner(lock, domain, claim); throw cause; }
+  try { await takeMemoryDispatchLock(memoryDispatchOwner(domain), claim); }
+  catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code === "EEXIST") return reapDeadMemoryDispatchOwner(lock, domain, claim);
+    throw cause;
+  }
   try {
     if (await readlink(held) === owner) await unlink(held);
     return true;
@@ -819,7 +819,7 @@ async function withMemoryFileDispatchTurn<T>(filePath: string, call: (remainingM
   let delayMs = 1;
   for (;;) {
     if (signal?.aborted) throw aborted();
-    try { await symlink(owner, lock); break; }
+    try { await takeMemoryDispatchLock(owner, lock); break; }
     catch (cause) {
       if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
       const released = await reapDeadMemoryDispatchOwner(lock, domain);
@@ -19465,11 +19465,11 @@ async function applySingleRecordConsolidationCandidateIfCurrent(
   }
   return await target.hook.applyRecordCas(expectedRecord, nextRecord, options);
 }
-import { PinnedStoreFile } from "../pinned-store-file.js"; import { HeldStoreDirectory } from "../store-file-write.js";
+import { PinnedStoreFile } from "../pinned-store-file.js"; import { isDeadMemoryDispatchOwner, reapLockDirectory, releaseLockDirectory, takeMemoryDispatchLock } from "../memory-dispatch-lock.js"; import { HeldStoreDirectory } from "../store-file-write.js";
 /** Release the dispatch lease `owner` took. One that is gone, or that another process holds now, is left as it is: a finished save is not reported as failed for it. */
 async function releaseMemoryDispatchTurn(lock: string, owner: string): Promise<void> {
   try { if (await readlink(lock) === owner) await unlink(lock); }
-  catch (error) { const code = (error as NodeJS.ErrnoException).code; if (code !== "ENOENT" && code !== "EINVAL") throw error; }
+  catch (error) { const code = (error as NodeJS.ErrnoException).code; if (code === "EINVAL") await releaseLockDirectory(lock, owner); else if (code !== "ENOENT") throw error; }
 }
 
 /** Whether the text holds a model control marker: `<|`, then any characters but `>`, then `|>`. */
