@@ -97,10 +97,10 @@ describe("ElicitationForm keys", () => {
       requestedSchema: { type: "object", properties: { name: { type: "string", default: "Ann" } } },
     });
     const { on, press } = await open(false, filled);
+    later(1_000); // long enough on the screen: only the Tab stands in the way
     await press("\t\r");
     expect(on.stray).not.toHaveBeenCalled();
     expect(on.submit).not.toHaveBeenCalled();
-    later(1_000);
     await press("\r");
     expect(on.submit).toHaveBeenCalledWith({ name: "Ann" });
   });

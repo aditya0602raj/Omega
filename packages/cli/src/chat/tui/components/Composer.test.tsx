@@ -1021,11 +1021,8 @@ describe("Composer — keys that arrive in one read, before the list for them is
     await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("@agent.ts"));
     view.stdin.write("src/a");
     await vi.waitFor(() => expect(view.lastFrame() ?? "").not.toContain("@agent.ts"));
-    view.stdin.write("\r"); // src/ was read and has nothing: the text is sent as it is
-    await vi.waitFor(() => {
-      if (view.onSubmit.mock.calls.length === 0) view.stdin.write("\r");
-      expect(view.onSubmit).toHaveBeenCalledWith("@src/a");
-    });
+    view.stdin.write("\r"); // src/ has nothing: the text is sent as it is
+    await vi.waitFor(() => expect(view.onSubmit).toHaveBeenCalledWith("@src/a"));
     expect(view.drafts.join("\n")).not.toContain("src/agent.ts");
   });
 
@@ -1064,16 +1061,16 @@ describe("Composer — keys that arrive in one read, before the list for them is
     ["several Enters", ["src/ma\r", "\r", "\r"], "see @src/ma"],
     ["a paste and Enter", ["\x1b[200~src/ma\x1b[201~", "\r"], "see @src/ma"],
     ["text, an arrow up and Enter", [`src/ma\x1b[A\r`], "see @src/ma"],
-  ])("the file list: %s for a folder that is not read yet keep the draft; the next Enter picks", async (_name, writes, draft) => {
+  ])("the file list: %s for a folder that is not read yet wait for it; the next Enter picks", async (_name, writes, draft) => {
     const { listPathEntries, src } = heldFiles();
     const view = await openFileList(listPathEntries);
     for (const keys of writes) view.stdin.write(keys);
     const folder = await src();
-    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("press enter again"));
     expect(view.draft()).toBe(draft);
-    expect(view.onSubmit).not.toHaveBeenCalled();
     folder.list(SRC);
-    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("@src/map.ts"));
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("enter picks from the list"));
+    expect(view.lastFrame() ?? "").toContain("@src/map.ts");
+    expect(view.draft()).toBe(draft);
     expect(view.onSubmit).not.toHaveBeenCalled();
     view.stdin.write("\r");
     await vi.waitFor(() => expect(view.draft()).toBe("see @src/main.ts "));
@@ -1081,7 +1078,7 @@ describe("Composer — keys that arrive in one read, before the list for them is
   });
 
   it.each([
-    ["text and Enter", "@read\r", "see @read"],
+    ["text and Enter", "@ag\r", "see @ag"],
     ["an arrow and Enter", `@${DOWN}\r`, "see @"],
   ])("the file list: %s typed together with the @ keep the draft", async (_name, keys, draft) => {
     const view = mount({ listPathEntries: files, history: ["an older message"] });
@@ -1089,23 +1086,131 @@ describe("Composer — keys that arrive in one read, before the list for them is
     await vi.waitFor(() => expect(view.draft()).toBe("see "));
     view.stdin.write(keys);
     expect(view.draft()).toBe(draft);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("enter picks from the list"));
+    expect(view.onSubmit).not.toHaveBeenCalled();
+    expect(view.draft()).toBe(draft);
+  });
+
+  /** Every folder is read only when the test says so. */
+  const heldFolder = () => {
+    let settle: { readonly list: (entries: readonly ChatCompletionPathEntry[]) => void; readonly fail: () => void } | undefined;
+    const listPathEntries: ChatCompletionListPathEntries = () =>
+      new Promise((resolve, reject) => {
+        settle = { list: resolve, fail: () => reject(new Error("ENOENT")) };
+      });
+    const asked = async () => {
+      await vi.waitFor(() => expect(settle).toBeDefined());
+      return settle!;
+    };
+    return { listPathEntries, asked };
+  };
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it.each([
+    ["a whole file name", ["see @src/main.ts\r"], "see @src/main.ts", SRC],
+    ["a file name that others start with", ["see @src/main.ts\r"], "see @src/main.ts", [...SRC, { name: "main.tsx", kind: "file" }]],
+    ["lines of a file", ["see @src/main.ts:3-9\r"], "see @src/main.ts:3-9", SRC],
+    ["a folder", ["look in @src\r"], "look in @src", [{ name: "src", kind: "directory" }]],
+    ["a folder with its slash", ["look in @src/\r"], "look in @src/", SRC],
+    ["a name that is no file", ["ask @bob\r"], "ask @bob", [{ name: "src", kind: "directory" }]],
+    ["an arrow in an empty list", [`ask @bob${DOWN}\r`], "ask @bob", []],
+    ["two Enters", ["ask @bob\r", "\r"], "ask @bob", []],
+    ["an Enter of its own", ["ask @bob", "\r"], "ask @bob", []],
+    ["a paste and Enter", ["\x1b[200~ask @bob\x1b[201~", "\r"], "ask @bob", []],
+    ["the argument of a command", ["/alpha @src/main.ts\r"], "/alpha @src/main.ts", SRC],
+  ] as const)("the file list: Enter sends %s by itself, once the folder is read, and once", async (_name, writes, sent, entries) => {
+    const { listPathEntries, asked } = heldFolder();
+    const view = mount({ listPathEntries, commandEntries: [entry("/alpha")] });
+    for (const keys of writes) view.stdin.write(keys);
+    const folder = await asked();
+    expect(view.onSubmit).not.toHaveBeenCalled();
+    folder.list(entries);
+    await vi.waitFor(() => expect(view.onSubmit).toHaveBeenCalledWith(sent));
+    expect(view.draft()).toBe("");
+    await pause(30);
+    expect(view.onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("the file list: an arrow between a whole name and its Enter keeps the message, to pick from the list", async () => {
+    const { listPathEntries, asked } = heldFolder();
+    const view = mount({ listPathEntries });
+    view.stdin.write(`see @src/main.ts${DOWN}\r`);
+    (await asked()).list([...SRC, { name: "main.tsx", kind: "file" }]);
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("enter picks from the list"));
+    expect(view.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("the file list: Enter sends a package name whose folder does not exist by itself", async () => {
+    const { listPathEntries, asked } = heldFolder();
+    const view = mount({ listPathEntries });
+    view.stdin.write("npm i @types/node\r");
+    (await asked()).fail();
+    await vi.waitFor(() => expect(view.onSubmit).toHaveBeenCalledWith("npm i @types/node"));
+  });
+
+  it("the file list: Enter sends the text as typed when the folder does not answer, and only once", async () => {
+    const { listPathEntries, asked } = heldFolder();
+    const view = mount({ listPathEntries });
+    view.stdin.write("see @src/ma\r");
+    const folder = await asked();
+    const from = Date.now();
+    await vi.waitFor(() => expect(view.onSubmit).toHaveBeenCalledWith("see @src/ma"), { timeout: 15_000 });
+    expect(Date.now() - from).toBeGreaterThan(500);
+    folder.list(SRC);
+    await pause(30);
+    expect(view.onSubmit).toHaveBeenCalledTimes(1);
+  }, 20_000);
+
+  it("the file list: text behind the Enter is the next message, and the first one goes out as typed", async () => {
+    const { listPathEntries, asked } = heldFolder();
+    const view = mount({ listPathEntries });
+    view.stdin.write("ask @bob\r");
+    await asked();
+    view.stdin.write("and then this");
+    expect(view.onSubmit.mock.calls).toEqual([["ask @bob"]]);
+    expect(view.draft()).toBe("and then this");
+    view.stdin.write("\r");
+    await vi.waitFor(() => expect(view.onSubmit.mock.calls).toEqual([["ask @bob"], ["and then this"]]));
+  });
+
+  it.each([
+    ["Backspace", "\x7f", "ask @bo"],
+    ["Esc", "\x1b", "ask @bob"],
+    ["Ctrl-C", "\x03", "ask @bob"],
+    ["an arrow to the left", "\x1b[D", "ask @bob"],
+  ])("the file list: %s behind the Enter takes it back", async (_name, key, draft) => {
+    const { listPathEntries, asked } = heldFolder();
+    const view = mount({ listPathEntries });
+    view.stdin.write("ask @bob\r");
+    const folder = await asked();
+    view.stdin.write(key);
+    await pause(30);
+    folder.list([]);
+    await pause(30);
     expect(view.onSubmit).not.toHaveBeenCalled();
     expect(view.draft()).toBe(draft);
   });
 
   it("the file list: a skill whose name matches is not taken for the file that is still being read", async () => {
-    let list: (entries: readonly ChatCompletionPathEntry[]) => void = () => {};
-    const listPathEntries: ChatCompletionListPathEntries = () => new Promise((resolve) => { list = resolve; });
+    const { listPathEntries, asked } = heldFolder();
     const view = mount({ listPathEntries, skillMentionNames: ["reader"] });
     view.stdin.write("see @read\r");
-    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("press enter again"));
+    const folder = await asked();
     expect(view.draft()).toBe("see @read");
-    list([{ name: "readme.md", kind: "file" }]);
-    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("@readme.md"));
+    folder.list([{ name: "readme.md", kind: "file" }]);
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("enter picks from the list"));
     view.stdin.write("\r");
     await vi.waitFor(() => expect(view.draft()).toBe("see @readme.md "));
     expect(view.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("the file list: Tab for a folder that is not read yet says so", async () => {
+    const { listPathEntries } = heldFolder();
+    const view = mount({ listPathEntries });
+    view.stdin.write("see @src/ma");
+    view.stdin.write("\t");
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("press tab again"));
+    expect(view.draft()).toBe("see @src/ma");
   });
 
   it("the file list: Esc and a line break still work while the folder is being read", async () => {
@@ -1124,30 +1229,6 @@ describe("Composer — keys that arrive in one read, before the list for them is
     view.stdin.write("\r"); // the list was dismissed, so the text is what the user wants to send
     await vi.waitFor(() => expect(view.onSubmit).toHaveBeenCalledWith("see @src/ma"));
   });
-
-  it("the file list: a folder that cannot be read does not hold the message", async () => {
-    const { listPathEntries, src } = heldFiles();
-    const view = await openFileList(listPathEntries);
-    view.stdin.write("src/ma\r");
-    const folder = await src();
-    expect(view.onSubmit).not.toHaveBeenCalled();
-    folder.fail();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    view.stdin.write("\r");
-    expect(view.onSubmit).toHaveBeenCalledWith("see @src/ma");
-  });
-
-  it("the file list: a folder that never answers does not hold the message for ever", async () => {
-    const { listPathEntries, src } = heldFiles();
-    const view = await openFileList(listPathEntries);
-    view.stdin.write("src/ma\r");
-    await src();
-    expect(view.onSubmit).not.toHaveBeenCalled();
-    await vi.waitFor(() => {
-      if (view.onSubmit.mock.calls.length === 0) view.stdin.write("\r");
-      expect(view.onSubmit).toHaveBeenCalledWith("see @src/ma");
-    }, { timeout: 15_000, interval: 100 });
-  }, 20_000);
 
   it.each([
     ["Enter after it", "fixx\x7f the test\r", "fix the test"],
