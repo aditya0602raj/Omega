@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  checkoutCommand, checkoutNodeCommand, confinedSourceNodeCommand, hubNodeCommand, currentProcessCommand, execOwnShellScript, firstOwnFile, keptPackageCommand, keptPackageDir, ModuleScopeError, omegaCheckoutRoot,
+  checkoutCommand, checkoutNodeCommand, confinedScriptNodeCommand, confinedSourceNodeCommand, hubNodeCommand, currentProcessCommand, execOwnShellScript, firstOwnFile, keptPackageCommand, keptPackageDir, ModuleScopeError, omegaCheckoutRoot,
   ownCliCommand, ownFile, ownNodeCommand, ownPackage, ownPackageFile, refuseHeldPath, resolveProjectDependency, runKeptPackageSync, spawnUserShellCommand, userModuleUrl,
   userNodeCommand
 } from "./module-scope.js";
@@ -239,6 +239,15 @@ describe("confinedSourceNodeCommand", () => {
   });
 });
 
+describe("confinedScriptNodeCommand", () => {
+  it("gives this Node for one script inside the sandbox's folder under --permission, and refuses anything else", () => {
+    const limits = ["--permission", "--allow-fs-read=/work", "--disallow-code-generation-from-strings"];
+    for (const args of [[...limits, "tool.mjs"], [...limits, "--no-expose-wasm", "a/tool.mjs"], [...limits, "--jitless", "tool.mjs"]])
+      expect(confinedScriptNodeCommand(args)).toEqual({ command: process.execPath, args });
+    for (const refused of [[], ["tool.mjs"], limits, [...limits, ""], [...limits, "-e"], [...limits, "-e", "1"], [...limits, "/tool.mjs"], [...limits, "C:\\tool.mjs"], [...limits, "../tool.mjs"], [...limits, "a\\..\\tool.mjs"], [...limits, "--import", "data:text/javascript,0", "tool.mjs"], [...limits, "--require", "tool.mjs"], [...limits, "--allow-child-process", "tool.mjs"], [...limits, "tool.mjs", "more"]])
+      expect(() => confinedScriptNodeCommand(refused), refused.join(" ")).toThrow(ModuleScopeError);
+  });
+});
 describe("hubNodeCommand", () => {
   it("builds a node command for a valid Hub root and refuses empty or held paths", () => {
     const { root, project } = installedLayout();
