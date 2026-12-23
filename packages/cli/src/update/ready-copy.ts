@@ -210,8 +210,8 @@ export function replaceLink(file: string, target: string): void {
   renameSync(next, file);
 }
 
-/** Make a rename inside `dir` reach the disk before what depends on it. Not every file system can; then it is skipped. */
-function syncDir(dir: string): void {
+/** Make a change inside `dir` reach the disk before what depends on it. Not every file system can; then it is skipped. */
+export function syncDir(dir: string): void {
   let fd: number | undefined;
   try {
     fd = openSync(dir, "r");

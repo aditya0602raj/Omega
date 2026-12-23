@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -107,6 +108,56 @@ function install(
     seams: { freeBytes: () => 100 * MB, publishedSize: async () => undefined, ...seams },
   });
 }
+
+describe("an update that is killed while the command names a ready copy", () => {
+  /** 1.0.0 in npm's place, 1.1.0 ready inside it and in use: how every install looks after one automatic update. */
+  async function withReadyCopy(): Promise<ReturnType<typeof installed>> {
+    const at = installed();
+    const ready = await installStagedNpm({
+      prefix: at.prefix,
+      packageName: PACKAGE,
+      env: at.env,
+      runNpm: (staging) => void writeNpmInstall(staging, "1.1.0"),
+      place: () => "ready",
+      seams: { freeBytes: () => 100 * MB, publishedSize: async () => undefined },
+    });
+    expect(ready).toEqual({ ok: true, version: "1.1.0", replaced: true });
+    return at;
+  }
+  const update = (
+    at: ReturnType<typeof installed>,
+    options: Parameters<typeof writeNpmInstall>[2] = {},
+  ): Promise<StagedInstallResult> =>
+    installStagedNpm({
+      prefix: at.prefix,
+      packageName: PACKAGE,
+      env: at.env,
+      runNpm: (staging) => void writeNpmInstall(staging, "1.2.0", options),
+      seams: { freeBytes: () => 100 * MB, publishedSize: async () => undefined },
+    });
+
+  it("leaves a command that starts, whichever step it was killed before", async () => {
+    const at = await withReadyCopy();
+    const starts: (string | undefined)[] = [];
+    disk.onRename = () => starts.push(defaultProbeVersion(at.bin, at.env));
+    expect(await update(at)).toEqual({ ok: true, version: "1.2.0", replaced: true });
+    // The steps: the link to npm's own copy, npm's folder away, the new one in its place. Only between the two folder
+    // renames is there no command, as in every update; after the last one it is whole.
+    expect(starts).toEqual(["1.1.0", "1.0.0", undefined]);
+    expect(defaultProbeVersion(at.bin, at.env)).toBe("1.2.0");
+  });
+
+  it("gives the ready copy back when the new version does not start from its place", async () => {
+    const at = await withReadyCopy();
+    const before = readlinkSync(at.bin);
+    const result = await update(at, {
+      versionLine: `case "$0" in ${at.prefix}/bin/*) exit 1;; esac; echo 1.2.0`,
+    });
+    expect(result.ok ? "" : result.reason).toContain("did not start from its place");
+    expect(readlinkSync(at.bin)).toBe(before);
+    expect(defaultProbeVersion(at.bin, at.env)).toBe("1.1.0");
+  });
+});
 
 describe("a power cut soon after an update", () => {
   it("has every file of the new copy on the disk before the old one makes way", async () => {

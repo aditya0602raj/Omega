@@ -35,6 +35,7 @@ import path from "node:path";
 import { regExpExec } from "../own-fields.js";
 import { autoUpdateLockPath, isPidAlive, withAutoUpdateLock, withLock, type LockOutcome } from "./auto-update.js";
 import {
+  commandOf,
   COPY_MARK,
   keepAsReady,
   linkText,
@@ -45,6 +46,7 @@ import {
   replaceLink,
   startVersionOf,
   startWith,
+  syncDir,
 } from "./ready-copy.js";
 
 /** What the registry says a published version holds, without its dependencies. */
@@ -473,6 +475,14 @@ function swapIn(input: {
   let aside = false;
   let problem: string;
   try {
+    // After an automatic update the link names a ready copy inside `live`, which moves away now. Point it at npm's own
+    // copy first: stopped at any moment from here on, it names a file that is there, or is there again after the renames.
+    const own = commandOf(live);
+    const named = oldTarget === undefined ? own : path.resolve(path.dirname(bin), oldTarget);
+    if (own !== undefined && named !== own && existsSync(own)) {
+      replaceLink(bin, path.relative(path.dirname(bin), own));
+      syncDir(path.dirname(bin));
+    }
     try {
       renameSync(live, previous);
       aside = true;
@@ -486,7 +496,7 @@ function swapIn(input: {
       rmSync(live, { recursive: true });
     }
     renameSync(staged, live);
-    if (oldTarget !== binTarget) replaceLink(bin, binTarget);
+    if (linkText(bin) !== binTarget) replaceLink(bin, binTarget);
     const reported = defaultProbeVersion(bin, env);
     if (reported === version) return undefined;
     problem = `the new copy did not start from its place (it reported ${reported ?? "no version"})`;
