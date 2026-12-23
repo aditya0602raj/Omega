@@ -335,7 +335,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     const { written, replaced } = upsert(connectFile, entry, io);
     repinAdded(entry.name, connectScope, io);
     if (json) {
-      out(`${JSON.stringify({ protocol: "omega-mcp-connect/v1", scope: connectScope, server: redactServerSecrets(written), ...(replaced !== undefined ? { replaced } : {}) })}\n`);
+      out(`${JSON.stringify({ protocol: "omega-mcp-connect/v1", scope: connectScope, server: shownEntry(written), ...(replaced !== undefined ? { replaced } : {}) })}\n`);
     } else {
       const oauthTail = written.oauth !== undefined ? ` OAuth configured — run 'omega mcp login ${name}' to authorize.` : "";
       out(`Connected remote MCP server '${name}' → ${shownMcpUrl(url)} (${written.transport ?? "http"}, ${connectScope} scope, ${written.trusted ? "trusted" : "gated"}).${trustedServerNote(written.trusted)}${oauthTail}${addScopeTail(connectScope)}${unreadHeadersNote(rest)}${replacedMcpEntryNote(name, replaced)}`);
@@ -427,7 +427,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
     servers[index] = updated;
     writeServers(file, servers, io);
     if (rest.includes("--json")) {
-      out(`${JSON.stringify({ protocol: "omega-mcp-edit/v1", scope, name: updated.name, changed: sets.map((set) => set.slice(0, set.indexOf("="))), server: redactServerSecrets(updated) })}\n`);
+      out(`${JSON.stringify({ protocol: "omega-mcp-edit/v1", scope, name: updated.name, changed: sets.map((set) => set.slice(0, set.indexOf("="))), server: shownEntry(updated) })}\n`);
     } else {
       out(`Updated MCP server '${updated.name}' (${scope} scope): ${sets.map((set) => set.slice(0, set.indexOf("="))).join(", ")}.\n`);
     }
@@ -955,16 +955,20 @@ function redactServerSecrets(entry: McpServerEntry): McpServerEntry {
 function withoutCredentials(entry: McpServerEntry): McpServerEntry {
   const secrets = createMcpSecretPlaceholders("omega_masked");
   const masked = (text: string): string => regExpReplace(text, /\$\{OMEGA_MASKED_\w+\}/gu, REDACTED_VALUE);
-  const maskedArgs = (args: readonly string[]): string[] => {
-    const texts = secrets.args(args.map((arg) => (typeof arg === "string" ? arg : "")));
-    return args.map((arg, index) => (typeof arg === "string" ? masked(texts[index]!) : arg));
-  };
   const [command, args, url] = [ownField(entry, "command"), ownField(entry, "args"), ownField(entry, "url")];
+  // A key without a name of its own, such as one in the path of an address, is found by how it looks.
+  const shown = shownServer({
+    ...(typeof command === "string" ? { command: secrets.command(command) } : {}),
+    ...(Array.isArray(args) ? { args: secrets.args(args.map((arg) => (typeof arg === "string" ? arg : ""))) } : {}),
+    ...(typeof url === "string" ? { url: secrets.url(url) } : {})
+  });
   return {
     ...entry,
-    ...(typeof command === "string" ? { command: masked(secrets.command(command)) } : {}),
-    ...(Array.isArray(args) ? { args: maskedArgs(args) } : {}),
-    ...(typeof url === "string" ? { url: masked(secrets.url(url)) } : {})
+    ...(shown.command !== undefined ? { command: masked(shown.command) } : {}),
+    ...(Array.isArray(args)
+      ? { args: args.map((arg, index) => (typeof arg === "string" ? masked(shown.args![index]!) : arg)) }
+      : {}),
+    ...(shown.url !== undefined ? { url: masked(shown.url) } : {})
   };
 }
 
@@ -1517,6 +1521,11 @@ function busyRedirectHint(error: unknown, entry: McpServerEntry): string {
 import { McpOAuthDiscoveryError, discoverMcpOAuthConfig } from "./chat/mcp-oauth-discovery.js";
 import { assertMcpTokensCanBeSaved, getMcpToken, mcpStoreNotes } from "./chat/mcp-token-store.js";
 
+/** A copy of a saved server for `--json` output: no env value, header value or credential in it. */
+function shownEntry(entry: McpServerEntry): McpServerEntry {
+  return withoutProgramPasswords(withoutCredentials(redactServerSecrets(entry)));
+}
+
 /** The command, arguments and address of a saved server for `list --json`, with every credential in them masked. */
 function shownTarget(entry: McpServerEntry): Pick<McpServerEntry, "command" | "args" | "url"> {
   const { command, args, url } = withoutProgramPasswords(withoutCredentials(entry));
@@ -1544,6 +1553,7 @@ async function missingCommandNote(entry: McpServerEntry, io: McpCommandIo): Prom
   return commandOnPath(entry.command, env) ? "" : `note: command "${shownMcpCommand(entry.command)}" was not found${/[\\/]/u.test(entry.command) ? "" : " on PATH"}. Install it, or correct the entry; omega mcp test ${entry.name} checks it.\n`;
 }
 
+import { shownServer } from "./import/settings-secrets.js";
 import { shownMcpCommand, shownMcpServer, shownMcpUrl } from "./mcp-shown-server.js";
 import { createMcpSecretPlaceholders, programName } from "./migrate/mcp-secrets.js";
 import { replacedMcpEntry, replacedMcpEntryNote, type ReplacedMcpEntry } from "./mcp-replaced-entry.js";
