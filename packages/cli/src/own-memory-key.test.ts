@@ -26,7 +26,7 @@ import { createTrajectDbBridge } from "./chat/trajectdb-bridge.js";
 import { main } from "./cli-main.js";
 import { firstStartPath, noteFirstStart } from "./first-start.js";
 import { MemoryFileHeldError } from "./memory-file-problem.js";
-import { foreignMemoryNotice } from "./project-data-gate.js";
+import { foreignMemoryNotice, foreignMemoryRefusal } from "./project-data-gate.js";
 import {
   heldServeMemory,
   memoryFileHold,
@@ -199,9 +199,7 @@ describe("a memory that came with a folder nobody has trusted", () => {
       const refusal = await main(command).catch((error: unknown) => error);
       expect(refusal).toBeInstanceOf(MemoryFileHeldError);
       const named = path.resolve(".omega", "memory.json");
-      expect(String(refusal)).toContain(
-        `\`--store ${process.platform === "win32" ? `"${named}"` : named}\``,
-      );
+      expect(String(refusal)).toContain(`\`--store ${named}\``);
       expect(String(refusal)).toContain("`omega permissions trust-directory trusted`");
     }
     expect(printed).toBe("");
@@ -211,6 +209,20 @@ describe("a memory that came with a folder nobody has trusted", () => {
     expect(said).toContain("It is used because you asked for it.");
   }, 60_000);
 
+  it.skipIf(process.platform === "win32")(
+    "is named with a path a shell reads as nothing else, or without one",
+    () => {
+      for (const [name, option] of [
+        ["it's $(x) `y`", `--store '${top}/it'\\''s $(x) \`y\`/.omega/memory.json'`],
+        ["a\u001b[2J\nb", "--store <that file>"],
+      ] as const) {
+        const at = path.join(top, name, ".omega", "memory.json");
+        expect(foreignMemoryRefusal(at)).toContain(option);
+        for (const line of [foreignMemoryRefusal(at), foreignMemoryNotice(at, "not-used")])
+          expect(line).not.toMatch(/\p{Cc}/u);
+      }
+    },
+  );
   it("is shown, exported, checked and changed by a command about it, which says so in one line", async () => {
     const memory = path.join(folder, ".omega", "memory.json");
     await memoryFromElsewhere(memory);
