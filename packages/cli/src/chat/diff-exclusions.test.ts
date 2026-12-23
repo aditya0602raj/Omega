@@ -153,7 +153,7 @@ describe("diffs chat puts in a model prompt and protected paths", () => {
     expect(summary.status).toContain(".env");
   });
 
-  it("a background lane's new files are in the excerpt, the protected ones by name only", async () => {
+  it("a background lane's new files are named, and their content is not in the excerpt", async () => {
     const root = changed(path.join(tmpdir(), "omega-chat-worktrees"));
     git(root, "rm", "-q", "-f", ".env");
     git(root, "commit", "-qm", "without");
@@ -161,10 +161,9 @@ describe("diffs chat puts in a model prompt and protected paths", () => {
     write(root, { "pkg/new.ts": "fresh\n", "pkg/.env.example": "sample\n", "pkg/.env.new": "MARK variant\n" });
     const lane = { path: root, branch: "lane", baseRef: "HEAD" } as ChatBackgroundWorktree;
     const summary = await summarizeBackgroundWorktree(lane);
-    expect(summary.diffSummary).toContain("+fresh");
-    expect(summary.diffSummary).toContain("+sample");
-    expect(summary.diffSummary).not.toMatch(/MARK|OLD/u);
-    for (const file of [".env", "pkg/.env.new", "pkg/.ssh/id", "secrets/new.txt"])
+    expect(summary.diffSummary).toContain("+two");
+    expect(summary.diffSummary).not.toMatch(/fresh|sample|MARK|OLD/u);
+    for (const file of [".env", "pkg/.env.new", "pkg/.ssh/id", "secrets/new.txt", "pkg/new.ts"])
       expect(summary.status).toContain(`?? ${file}`);
   });
 
