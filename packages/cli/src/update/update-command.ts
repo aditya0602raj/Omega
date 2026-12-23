@@ -854,12 +854,7 @@ export function maybeShowUpdateNotice(
       persistUpdateCheckState(rest, env);
     }
   }
-  if (seams.interactive ?? (process.stdin.isTTY === true && process.stdout.isTTY === true)) {
-    const problem = releaseUpdateProblem(env, seams.detectMethod);
-    if (problem !== undefined) {
-      writeOut(io, `omega updates have stopped: ${problem}. Correct that to get updates again.\n`);
-    }
-  }
+  showStoppedUpdates(io, env, seams);
   if (updateCheckDue(state, Date.now())) {
     const entry = process.argv[1];
     let detected: InstallMethod | undefined;
@@ -1013,6 +1008,20 @@ function ownedByPackageManager(detectMethod: () => InstallMethod): boolean {
     return kind === "npm-registry" || kind === "homebrew";
   } catch {
     return false;
+  }
+}
+
+/** One line for a person at a terminal when a release setting stops the updates of this install. It makes no request. */
+export function showStoppedUpdates(
+  io: ChatCommandIo,
+  env: NodeJS.ProcessEnv,
+  seams: { readonly detectMethod?: () => InstallMethod; readonly interactive?: boolean } = {}
+): void {
+  if ((env.OMEGA_NO_UPDATE_CHECK ?? "").length > 0 || isOfflineMode(env)) return;
+  if (!(seams.interactive ?? (process.stdin.isTTY === true && process.stdout.isTTY === true))) return;
+  const problem = releaseUpdateProblem(env, seams.detectMethod);
+  if (problem !== undefined) {
+    writeOut(io, `omega updates have stopped: ${problem}. Correct that, then check with: omega update --check\n`);
   }
 }
 

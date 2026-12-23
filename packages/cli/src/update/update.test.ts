@@ -28,6 +28,7 @@ import {
   type InstallMethod
 } from "./update-command.js";
 import { runDoctorCommand } from "../doctor/doctor-command.js";
+import { maybeShowChatUpdateNotice } from "../chat-command/update-notice.js";
 import { DEFAULT_RELEASE_BASE_URL, resolveReleaseSource, type LatestManifest } from "./release-source.js";
 import { runPrivacyCommand } from "../chat/privacy-surface.js";
 
@@ -574,7 +575,7 @@ describe("F-123 — no default release server: a bundle install makes no network
       return text();
     };
     expect(notice(BUNDLE)).toBe(
-      'omega updates have stopped: OMEGA_RELEASE_BASE_URL is "r.example", which is not an http:// or https:// address. Correct that to get updates again.\n',
+      'omega updates have stopped: OMEGA_RELEASE_BASE_URL is "r.example", which is not an http:// or https:// address. Correct that, then check with: omega update --check\n',
     );
     expect(notice(BUNDLE, false)).toBe(""); // a script's output stays as it was
     expect(notice(BUNDLE, true, { OMEGA_NO_UPDATE_CHECK: "1" })).toBe("");
@@ -583,6 +584,46 @@ describe("F-123 — no default release server: a bundle install makes no network
     expect(notice({ kind: "git-checkout", root: "/repo" })).toBe("");
     expect(notice({ kind: "npm-registry", packageName: "@futureagi/omega", version: "0.1.0" })).toBe("");
   });
+
+  it.each([
+    ["a config that is not JSON", '{"chat":{},}', { OMEGA_AUTO_UPDATE: "1" }, "is not valid JSON (line 1 column 12)"],
+    ["an address with a typo", '{"releaseBaseUrl":"htps://r.example"}', { OMEGA_AUTO_UPDATE: "1" }, 'is "htps://r.example", which is not an http:// or https:// address'],
+    ["an address with a typo, and telemetry off", '{"telemetry":false,"releaseBaseUrl":"htps://r.example"}', {}, 'is "htps://r.example", which is not an http:// or https:// address'],
+    ["a channel that cannot be one", '{"releaseChannel":"be ta"}', { OMEGA_RELEASE_BASE_URL: "https://r.example" }, 'is "be ta", which is not a channel name such as "stable"'],
+  ])("a chat in a terminal and omega doctor name the file, the mistake and the check: %s", async (_label, config, set, mistake) => {
+    const { installDir, entry } = installShLayout();
+    const env: NodeJS.ProcessEnv = { ...tempHomeEnv(), PATH: "", ...set };
+    const file = path.join(env.OMEGA_HOME!, "config.json");
+    writeFileSync(file, config);
+    // Only what the start of a chat reads: which install this is, and whether a person is there.
+    const argv = process.argv[1];
+    const terminals = [process.stdin, process.stdout].map((stream) => [stream, Object.getOwnPropertyDescriptor(stream, "isTTY")] as const);
+    let printed = "";
+    const write = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => ((printed += String(chunk)), true));
+    process.argv[1] = entry;
+    for (const [stream] of terminals) Object.defineProperty(stream, "isTTY", { value: true, configurable: true });
+    try {
+      // No request is due, so none is started.
+      writeFileSync(path.join(env.OMEGA_HOME!, "update-check.json"), JSON.stringify({ lastCheck: Date.now() }));
+      await maybeShowChatUpdateNotice([], { env, workspace: path.dirname(installDir) });
+      write.mockRestore();
+      expect(printed).toMatch(/^omega updates have stopped: .*\. Correct that, then check with: omega update --check\n$/u);
+      expect(printed).toContain(file);
+      expect(printed).toContain(mistake);
+      const { io, text } = captureOut(env);
+      await runDoctorCommand([], { ...io, workspace: path.dirname(installDir) });
+      const row = text().split("\n").find((line) => line.includes("update server")) ?? "";
+      for (const part of [file, mistake, "correct that, then run omega update --check"]) expect(row).toContain(part);
+    } finally {
+      write.mockRestore();
+      process.argv[1] = argv!;
+      for (const [stream, had] of terminals) {
+        if (had === undefined) Reflect.deleteProperty(stream, "isTTY");
+        else Object.defineProperty(stream, "isTTY", had);
+      }
+      rmSync(path.dirname(path.dirname(installDir)), { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it("omega doctor says it too, as a warning, and only while it is so", async () => {
     const { installDir, entry } = installShLayout();

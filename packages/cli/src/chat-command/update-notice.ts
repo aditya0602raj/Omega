@@ -36,10 +36,13 @@ export async function maybeShowChatUpdateNotice(
     return;
   }
   const env = io.env ?? process.env;
-  if (!userTelemetryEnabledForNotice(env)) {
-    return;
-  }
   try {
+    if (!userTelemetryEnabledForNotice(env)) {
+      // No check and no notice of a new version, but updates that have stopped are said: that makes no request.
+      if ((await import("../update/release-source.js")).releaseSourceProblem(env) === undefined) return;
+      (await import("../update/update-command.js")).showStoppedUpdates(io, env);
+      return;
+    }
     const { maybeShowUpdateNotice } = await import("../update/update-command.js");
     maybeShowUpdateNotice(io, io.workspace ?? process.cwd(), env);
   } catch {

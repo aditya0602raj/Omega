@@ -492,7 +492,7 @@ async function withUpdateServer(env: NodeJS.ProcessEnv, collected: CollectedDoct
     status: "warn",
     measured: `updates have stopped: ${problem}`,
     expected: "release settings that omega update can use, or none",
-    fixHint: "correct that setting or file"
+    fixHint: "correct that, then run omega update --check"
   };
   return { ...collected, results: [...collected.results, row] };
 }
