@@ -2055,7 +2055,7 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
                     log,
                   }),
                   keepSecretValues: true,
-                  ...resetCheck(local),
+                  ...resetCheck(local), settingDefaults: local.settingDefaults,
                   ...(local.kept.length === 0 ? {} : { keptSecretNames: local.kept }),
                   onPhase: (phase) => io.onDeploy?.({ phase }),
                 });
@@ -2139,7 +2139,7 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
           ...(local.parsed.json ? {} : { log: progress }),
         }),
         keepSecretValues: true,
-        ...resetCheck(local),
+        ...resetCheck(local), settingDefaults: local.settingDefaults,
         ...(local.kept.length === 0 ? {} : { keptSecretNames: local.kept }),
         onPhase: (phase) => io.onDeploy?.({ phase }),
       });
@@ -4181,11 +4181,17 @@ async function withProjectEnv(
     if (inside !== "" && !inside.startsWith("..") && !path.isAbsolute(inside))
       leftOut.set(inside.split(path.sep).join("/"), "sent as secrets by --env-file, not bundled");
   }
+  // Apart from the settings: one kept from env set wins over it, which only the deploy itself can tell.
+  const telemetry = telemetryDefault(root, [
+    ...Object.keys(found.settings),
+    ...Object.keys(secrets),
+  ]);
   return {
     parsed: { ...parsed, env: found.settings },
+    settingDefaults: telemetry.settings,
     secrets,
     leftOut,
-    notices: found.notices,
+    notices: [...found.notices, ...telemetry.notices],
     kept: Object.keys(kept),
   };
 }
@@ -4198,7 +4204,7 @@ function showProjectEnv(
   for (const line of local.notices) io.printError(output.text(line));
   if (!local.parsed.json) announceKept(io, output, local.kept);
 }
-import { localSettingsValue, projectEnvironment } from "./deploy-project-env.js";
+import { localSettingsValue, projectEnvironment, telemetryDefault } from "./deploy-project-env.js";
 // Each local command's own --help page (deploy --local-docker, env set/unset, scale, rollback, teardown); imported last so the lines above keep their numbers.
 import { deployCommandHelp, localStatusHelpLines } from "./deploy-command-help.js";
 // A flag a local command does not read is refused with exit 2 (round 8, S15); imported last so the lines above keep their numbers.

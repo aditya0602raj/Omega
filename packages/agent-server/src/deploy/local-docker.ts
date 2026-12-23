@@ -257,7 +257,7 @@ export interface LocalDockerDeployOptions {
   /** The host port on 127.0.0.1 (default: the deployment's port, else a free one). */
   readonly port?: number;
   /** Plain settings, passed as container environment. */
-  readonly env?: Readonly<Record<string, string>>;
+  readonly env?: Readonly<Record<string, string>>; /** A plain deploy only: settings for the names that neither `env`, `secrets` nor a setting kept from env set gives. */ readonly settingDefaults?: Readonly<Record<string, string>>;
   /** Secret values by name: they reach the container's environment through docker's own, never an argument. */
   readonly secrets?: Readonly<Record<string, string>>;
   /** Keep the effective secret values in the per-user deployment store after a successful change. */
@@ -1213,7 +1213,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
   if (settings !== undefined && !settings.reset) {
     options = { ...options, env: { ...settings.values, ...options.env } };
     if (managed !== undefined) managed = { ...managed, env: { ...settings.values, ...managed.env } };
-  }
+  } if (back === undefined && reuse === undefined && Object.hasOwn(options, "settingDefaults")) { const defaults = options.settingDefaults; options = withSettingDefaults(options, defaults); if (managed !== undefined) managed = withSettingDefaults(managed, defaults); }
   if (settings !== undefined && (settings.names.length > 0 || settings.damaged === true)) log(settings.damaged === true || settings.reset
     ? resetSettingsDroppedLine(settings, { memory: Object.hasOwn(options, "memory") && options.memory !== undefined, cpus: Object.hasOwn(options, "cpus") && options.cpus !== undefined })
     : `Keeping ${settings.names.join(", ")} from revision ${settings.fromRevision} (set with omega deploy env set); --reset-settings drops ${settings.names.length === 1 ? "it" : "them"}.`);
@@ -3228,4 +3228,12 @@ function waitRetryDelay(ms: number, signal?: AbortSignal): Promise<void> {
     }, ms);
     signal?.addEventListener("abort", onAbort, { once: true });
   });
+}
+
+/** `settingDefaults` joined below what is given: a name that is a setting or a secret already keeps its value. */
+function withSettingDefaults<T extends Pick<LocalDockerDeployOptions, "env" | "secrets">>(given: T, defaults: LocalDockerDeployOptions["settingDefaults"]): T {
+  const missing = Object.entries(defaults ?? {}).filter(([key]) => !Object.hasOwn(given.env ?? {}, key) && !Object.hasOwn(given.secrets ?? {}, key));
+  const problem = missing.map(([key]) => deployEnvNameProblem(key)).find((text) => text !== undefined);
+  if (problem !== undefined) throw new LocalDeployError(problem);
+  return missing.length === 0 ? given : { ...given, env: { ...Object.fromEntries(missing), ...given.env } };
 }
