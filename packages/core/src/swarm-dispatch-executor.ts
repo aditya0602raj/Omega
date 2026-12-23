@@ -19,7 +19,7 @@ import type { JsonObject } from "./types.js";
 
 /** The work-item kind of one society member's subtask on the hub. */
 export const SWARM_SUBTASK_KIND = "society.subtask" as const;
-/** Hub attempts per subtask. Only infra failures (a lost, expired or revoked worker) use the extra attempts. */
+/** How often the hub runs a subtask at most. Only infra failures (a lost, expired or revoked worker) use the extra runs. */
 export const SWARM_SUBTASK_MAX_ATTEMPTS = 3;
 /** How often {@link createSwarmHubDispatchClient} reads the hub's result stream while it waits. */
 export const SWARM_RESULT_POLL_MS = 200;
@@ -49,10 +49,23 @@ export interface SwarmDispatchRequest {
   /** Worker labels the subtask needs. The default is the subtask's role: `{ role }`. */
   readonly requires: Readonly<Record<string, string>>;
   readonly maxAttempts: number;
-  /** JSON-only member input: objective, subtask contract, dependency context, recall and peers. */
+  /** JSON-only member input: objective, subtask contract, peers, and the inbox with all that others hand over. */
   readonly payload: JsonObject;
   readonly signal?: AbortSignal;
 }
+
+/**
+ * Part of the answer of a settled member, which the hub already holds: `answer` is its sequence in the hub's results. A
+ * member's input names the answers it builds on instead of carrying them, so a part that joins thousands stays small.
+ */
+export interface SwarmAnswerSlice {
+  readonly answer: number;
+  readonly from: number;
+  readonly to: number;
+}
+
+/** A text in a member's payload: whole, or its pieces in order. The worker reads the slices from the hub and joins all. */
+export type SwarmMemberText = string | readonly (string | SwarmAnswerSlice)[];
 
 /** The model tokens a remote member used, as its worker reported them. */
 export interface SwarmMemberUsage {
@@ -64,7 +77,12 @@ export interface SwarmMemberUsage {
 export interface SwarmDispatchResult {
   readonly artifact: string;
   readonly usage?: SwarmMemberUsage;
+  /** The answer's sequence on the hub, when a later member's input may name it ({@link SwarmAnswerSlice}). */
+  readonly sequence?: number;
 }
+
+/** The hub itself refused an item or its results; no member failed. {@link SwarmDispatchExecutorOptions.onRefused} hears it. */
+export class SwarmHubRefusal extends Error {}
 
 /** A remote member's `ask_member` (`ask`) or `delegate_to_member` (`delegate`) call, relayed by the hub. */
 export interface SwarmMemberRelayRequest {
@@ -109,6 +127,11 @@ export interface SwarmDispatchExecutorOptions {
   readonly requires?: (input: SwarmDispatchExecutorInput) => Readonly<Record<string, string>>;
   /** Told what each finished member used, so the run's budget can count work done on other machines. */
   readonly onUsage?: (usage: SwarmMemberUsage) => void;
+  /**
+   * Told why the hub refused a subtask. Its other members' answers are paid for, so a run should end with them rather
+   * than plan again: nothing it starts after this would fare better.
+   */
+  readonly onRefused?: (reason: string) => void;
   /** Aborting ends every call and cancels its item on the hub, as when the run's budget is spent. */
   readonly signal?: AbortSignal;
 }
@@ -175,25 +198,70 @@ function json(value: unknown): JsonObject[string] | undefined {
     : (JSON.parse(JSON.stringify(value)) as JsonObject[string]);
 }
 
-function payloadOf(input: SwarmDispatchExecutorInput): JsonObject {
+/** An answer the hub holds, by its text without the space around it, which is how the runtime hands it to later members. */
+type HeldAnswers = Map<string, { readonly answer: number; readonly offset: number }>;
+/** A shorter answer travels as text: naming it would not be shorter. */
+const MIN_SLICE_CHARS = 128;
+
+function hold(answers: HeldAnswers, { artifact, sequence }: SwarmDispatchResult): void {
+  const text = artifact.trim();
+  if (sequence === undefined || text.length < MIN_SLICE_CHARS) return;
+  answers.set(text, { answer: sequence, offset: artifact.indexOf(text) });
+}
+
+/**
+ * `text` with the answers it contains named instead of repeated. The runtime hands over a long answer as its head and its
+ * tail, so each is found on its own, and named only for the characters that are the same in the text and in the answer.
+ */
+function namingAnswers(
+  text: string,
+  handoffs: SocietyWorkerExecutorContext["dependencyHandoffs"],
+  answers: HeldAnswers,
+): SwarmMemberText {
+  const pieces: (string | SwarmAnswerSlice)[] = [];
+  let at = 0;
+  for (const { artifact } of handoffs) {
+    const handed = artifact?.trim() ?? "";
+    const held = answers.get(handed);
+    if (held === undefined) continue;
+    const name = (start: number, from: number, to: number): void => {
+      if (start > at) pieces.push(text.slice(at, start));
+      pieces.push({ answer: held.answer, from: held.offset + from, to: held.offset + to });
+      at = start + to - from;
+    };
+    const head = text.indexOf(handed.slice(0, MIN_SLICE_CHARS), at);
+    if (head < 0) continue;
+    let to = MIN_SLICE_CHARS;
+    while (to < handed.length && handed[to] === text[head + to]) to += 1;
+    name(head, 0, to);
+    if (to === handed.length) continue;
+    let from = handed.length - MIN_SLICE_CHARS;
+    let tail = text.indexOf(handed.slice(from), at);
+    if (tail < 0) continue;
+    while (from > 0 && tail > at && handed[from - 1] === text[tail - 1]) {
+      from -= 1;
+      tail -= 1;
+    }
+    name(tail, from, handed.length);
+  }
+  if (pieces.length === 0) return text;
+  return at < text.length ? [...pieces, text.slice(at)] : pieces;
+}
+
+/** What the member is told, each text once: the runtime puts handoffs, recall, adopted tools and a round's text in the inbox. */
+function payloadOf(input: SwarmDispatchExecutorInput, answers: HeldAnswers): JsonObject {
   const c = input.context;
   const optional: Record<string, unknown> = {
     seats: c.seats,
     askMemberPeers: c.askMemberPeers,
     askMemberUnavailable: c.askMemberUnavailable,
     childHandoffContext: c.childHandoffContext,
-    fixRound: c.fixRound,
-    peerReview: c.peerReview,
-    debate: c.debate,
   };
   const payload: JsonObject = {
     objective: input.objective,
     assignee: input.assignee,
-    meshInbox: input.meshInbox,
+    meshInbox: json(namingAnswers(input.meshInbox, c.dependencyHandoffs, answers)) ?? "",
     subtask: json(c.subtask) ?? null,
-    dependencyContext: c.dependencyContext,
-    recalledMemory: c.recalledMemory,
-    adoptedCapabilities: c.adoptedCapabilities,
     relay: { ask: c.askMember !== undefined, delegate: c.delegateToMember !== undefined },
   };
   for (const [key, value] of Object.entries(optional)) {
@@ -232,6 +300,7 @@ export function createSwarmDispatchExecutor(
       : Math.min(options.maxInFlight, OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY);
   const admit = createAdmission(resolveRemoteFanOutConcurrency(width, "swarm maxInFlight"));
   const calls = new Map<string, SharedCall>();
+  const answers: HeldAnswers = new Map();
 
   return (input) => {
     const swarmId = options.swarmId ?? input.societyId;
@@ -253,21 +322,28 @@ export function createSwarmDispatchExecutor(
       subtaskId,
       idempotencyKey,
       requires: options.requires?.(input) ?? { role: input.context.subtask.role },
-      maxAttempts: SWARM_SUBTASK_MAX_ATTEMPTS,
-      payload: payloadOf(input),
+      maxAttempts: SWARM_SUBTASK_MAX_ATTEMPTS - 1, // the queue counts the runs after the first
+      payload: payloadOf(input, answers),
       signal,
     };
     const result = admit(async () => {
       signal.throwIfAborted();
       const stopRelay = hubClient.serveRelay?.(idempotencyKey, relayHandlerOf(input.context));
+      let queued = false;
       try {
         await hubClient.enqueue(request);
+        queued = true;
         const result = await hubClient.waitForResult(request);
         if (typeof result === "string") return result;
         if (result.usage !== undefined) options.onUsage?.(result.usage);
+        hold(answers, result);
         return result.artifact;
       } catch (error) {
         if (signal.aborted) await cancelOnHub(hubClient, request);
+        else if (!queued || error instanceof SwarmHubRefusal)
+          options.onRefused?.(
+            `the swarm hub refused ${subtaskId}: ${maskedEventErrorText(error instanceof Error ? error.message : String(error))}`,
+          );
         throw error;
       } finally {
         stopRelay?.();
@@ -347,7 +423,12 @@ interface SwarmReader {
   readonly waiters: Map<string, (entry: SwarmHubResult) => void>;
 }
 
+/** The sequence of an entry that stands for a results stream the hub refused to send. */
+const UNREADABLE = -1;
+
 function settle(entry: SwarmHubResult): SwarmDispatchResult {
+  if (entry.sequence === UNREADABLE)
+    throw new SwarmHubRefusal(maskedEventErrorText(entry.error ?? ""));
   if (entry.status !== "done")
     throw new Error(
       `The swarm subtask ${entry.status}: ${maskedEventErrorText(entry.error ?? "no reason given")}.`,
@@ -358,6 +439,9 @@ function settle(entry: SwarmHubResult): SwarmDispatchResult {
   return {
     artifact: typeof artifact === "string" ? artifact : JSON.stringify(result),
     ...(usage === undefined ? {} : { usage }),
+    ...(artifact === result["artifact"] && artifact !== undefined
+      ? { sequence: entry.sequence }
+      : {}),
   };
 }
 
@@ -405,7 +489,12 @@ export function createSwarmHubDispatchClient(
       entries = await hub.results(swarmId, reader.cursor);
     } catch (error) {
       reader.following = false;
-      const failed = { sequence: -1, taskId: "", status: "failed" as const, error: String(error) };
+      const failed = {
+        sequence: UNREADABLE,
+        taskId: "",
+        status: "failed" as const,
+        error: String(error),
+      };
       for (const [key, deliver] of reader.waiters) deliver({ ...failed, taskId: key });
       return;
     }

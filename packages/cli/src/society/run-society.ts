@@ -342,7 +342,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   const seededCandidates = deriveCandidates(roles);
   const candidates = opts.budget?.maxAgents !== undefined ? seededCandidates.slice(0, cap.maxAgents) : seededCandidates;
   const hub = opts.swarmHub; const width = opts.maxConcurrentSubtasks ?? (hub !== undefined ? hub.maxInFlight ?? resolveRemoteSocietyFanOutConcurrency(process.env) : undefined); // members at once: a caller's width, else a hub's own profile
-  const swarmExecutor = hub === undefined ? undefined : createSwarmDispatchExecutor(hub.client, { ...hub, maxInFlight: width! });
+  let hubRefusal: string | undefined; const swarmExecutor = hub === undefined ? undefined : createSwarmDispatchExecutor(hub.client, { ...hub, maxInFlight: width!, onRefused: (reason) => { hubRefusal ??= reason; } });
   const runtimeOptions: RunSocietyTreeOptions["runtimeOptions"] = {
     workerProvider: opts.provider,
     // DETERMINISTIC emergence by default (Phase L1, the real "stuck on forming" cure): chat previously fell back
@@ -490,7 +490,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     ...(teamCharters !== undefined ? { initialSubSocietyCharters: teamCharters } : {}),
     ...(verifyNode !== undefined ? { verifyNode: async (input) => reportSocietyCheck(out, input.nodeId, await verifyNode(input)) } : {}),
     ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
-    ...(opts.getWorkBlockReason !== undefined ? { getWorkBlockReason: opts.getWorkBlockReason } : {}),
+    ...(opts.getWorkBlockReason !== undefined || hub !== undefined ? { getWorkBlockReason: () => hubRefusal ?? opts.getWorkBlockReason?.() } : {}), // a hub that refused a member gets no new plan: the run ends with the answers it has
     ...(opts.control !== undefined ? { control: opts.control } : {}),
     ...(opts.beforeNode !== undefined ? { beforeNode: opts.beforeNode } : {}),
     ...(opts.afterNode !== undefined ? { afterNode: opts.afterNode } : {}),

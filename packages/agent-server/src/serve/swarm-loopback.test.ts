@@ -65,7 +65,10 @@ describe("the swarm routes over HTTP", () => {
       body: JSON.stringify({ swarmId: "alpha", workerId: "worker-a", ...(body as object) }),
     });
   const withSwarm = async (publicOrigin?: string): Promise<LoopbackSwarmHub> => {
-    const hub = await startLoopbackSwarmHub({ publicOrigin: () => publicOrigin });
+    const hub = await startLoopbackSwarmHub({
+      operatorToken: "serve-token",
+      publicOrigin: () => publicOrigin,
+    });
     hubs.push(hub);
     hub.hub.createSwarm("alpha", "swarm-token");
     return hub;
@@ -75,7 +78,7 @@ describe("the swarm routes over HTTP", () => {
 
   it("answers a body over the limit with 413 once it is sent, instead of closing the connection", async () => {
     const hub = await withSwarm();
-    const sent = request(`${hub.url}/swarm/v1/complete`, {
+    const sent = request(`${hub.url}/swarm/v1/lease`, {
       method: "POST",
       headers: { authorization: "Bearer swarm-token" },
     });
@@ -101,13 +104,16 @@ describe("the swarm routes over HTTP", () => {
       }))!;
       hub.hub.complete({ swarmId: "alpha", leaseId, fence, result: { artifact } });
     };
-    const page = async (after: number): Promise<number[]> => {
-      const response = await fetch(`${hub.url}/swarm/v1/swarms/alpha/results?after=${after}`, {
-        headers: { authorization: "Bearer swarm-token" },
+    const read = (after: number, token: string) =>
+      fetch(`${hub.url}/swarm/v1/swarms/alpha/results?after=${after}`, {
+        headers: { authorization: `Bearer ${token}` },
       });
+    const page = async (after: number): Promise<number[]> => {
+      const response = await read(after, "serve-token");
       return [...(await response.text()).matchAll(/^id: (\d+)$/gmu)].map((id) => Number(id[1]));
     };
     for (let index = 0; index < 300; index += 1) await settle(`m-${index}`, "done");
+    expect((await read(-1, "swarm-token")).status).toBe(401); // a worker's token does not read every answer
     const first = await page(-1);
     expect(first).toHaveLength(256);
     const rest = await page(first.at(-1)!);

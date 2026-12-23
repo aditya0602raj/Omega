@@ -183,6 +183,8 @@ export interface SwarmHubClient {
   progress(workerId: string, lease: SwarmWorkLease, update: SwarmProgressUpdate): Promise<void>;
   /** Stores the member's transcript with the hub and returns its artifact id. */
   uploadTranscript(workerId: string, lease: SwarmWorkLease, content: string): Promise<string>;
+  /** The answers of other members that this member's input names, from the one at `from`: a page, so ask again for the rest. */
+  answers(workerId: string, lease: SwarmWorkLease, from: number, signal?: AbortSignal): Promise<readonly string[]>;
   complete(workerId: string, lease: SwarmWorkLease, result: JsonObject): Promise<void>;
   fail(workerId: string, lease: SwarmWorkLease, error: string, retryable: boolean): Promise<void>;
 }
@@ -250,6 +252,11 @@ export function createSwarmHubClient(input: {
       const response = await post("/swarm/v1/artifacts", { ...held(workerId, lease), content });
       if (typeof response.artifactId !== "string") throw new Error("Omega server /swarm/v1/artifacts returned no artifactId.");
       return response.artifactId;
+    },
+    async answers(workerId, lease, from, signal) {
+      const { texts } = await post("/swarm/v1/answers", { ...held(workerId, lease), from }, signal);
+      if (!Array.isArray(texts) || texts.length === 0) throw new Error("Omega server /swarm/v1/answers returned no texts.");
+      return texts as string[];
     },
     async complete(workerId, lease, result) {
       await post("/swarm/v1/complete", { ...held(workerId, lease), result });

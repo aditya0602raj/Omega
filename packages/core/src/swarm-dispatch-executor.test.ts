@@ -71,7 +71,7 @@ describe("createSwarmDispatchExecutor", () => {
       subtaskId: "task-7",
       idempotencyKey: "swarm-1/node/task-7",
       requires: { role: "implement" },
-      maxAttempts: 3,
+      maxAttempts: 2, // two more runs after the first
     });
     expect(request!.payload).toMatchObject({
       objective: "do task-7",

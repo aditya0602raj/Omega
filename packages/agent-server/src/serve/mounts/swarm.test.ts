@@ -95,6 +95,68 @@ describe("swarm hub", () => {
     store.close();
   });
 
+  it("hands a worker only the answers its own member names, a page at a time, and takes a member's long input", async () => {
+    const { mount, hub, close } = createSwarmMount({ operatorToken: "operator" });
+    hub.createSwarm("alpha", "alpha-token");
+    hub.createSwarm("beta", "beta-token");
+    const member = { swarmId: "alpha", nodeId: "node-a", kind: "check", payload: {} };
+    const leased = async (swarmId: string, subtaskId: string, payload: JsonObject) => {
+      hub.enqueue({ ...member, swarmId, subtaskId, payload });
+      const { leaseId, fence } = (await hub.lease({ swarmId, workerId: "w", waitMs: 0 }))!;
+      return { swarmId, leaseId, fence };
+    };
+    const first = await leased("alpha", "task-a", {});
+    hub.complete({ ...first, result: { artifact: "abcdef".repeat(2 << 20) } });
+    const [{ sequence: answer }] = hub.results("alpha") as [{ sequence: number }];
+
+    const meshInbox = [
+      "one ",
+      { answer, from: 1, to: 3 },
+      { answer, from: 4, to: 10 },
+      " and ",
+      { answer, from: 0, to: 9 << 20 },
+      { answer, from: 0, to: 1 },
+    ];
+    const joining = await leased("alpha", "join", { meshInbox });
+    const page = hub.answers(joining);
+    expect(page.map((text) => text.length)).toEqual([2, 6, 9 << 20]); // the third fills the page
+    expect(page.slice(0, 2)).toEqual(["bc", "efabcd"]);
+    expect(hub.answers({ ...joining, from: 3 })).toEqual(["a"]);
+
+    // A member that names none reads none, whatever its worker asks for; nor does one of another swarm.
+    const other = await leased("alpha", "other", { meshInbox: "text" });
+    expect(hub.answers(other)).toEqual([]);
+    const asked = context("/swarm/v1/answers", { ...other, slices: [{ answer, from: 0, to: 9 }] });
+    asked.req.headers.authorization = "Bearer alpha-token";
+    await mount.handle(asked);
+    expect((asked as { answer?: unknown }).answer).toEqual({ texts: [] });
+    expect(() => hub.answers({ ...joining, swarmId: "beta" })).toThrow("Unknown swarm lease");
+    expect(() => hub.answers({ ...joining, fence: joining.fence + 1 })).toThrow();
+    const foreign = await leased("beta", "join", { meshInbox });
+    expect(() => hub.answers(foreign)).toThrow("is gone");
+    hub.complete({ ...joining, result: { artifact: "joined" } });
+    expect(() => hub.answers(joining)).toThrow("Unknown swarm lease");
+
+    const long = context("/swarm/v1/swarms/alpha/enqueue", {
+      ...member,
+      subtaskId: "task-b",
+      payload: { meshInbox: "x".repeat(2 << 20) },
+    });
+    await mount.handle(long);
+    expect((long as { answer?: unknown }).answer).toMatchObject({ deduped: false });
+
+    const refused = [
+      context("/swarm/v1/swarms/%zz/enqueue", member),
+      context("/swarm/v1/swarms/alpha/enqueue", { ...member, subtaskId: "c", nodeId: "node/b" }),
+      context("/swarm/v1/swarms/alpha/enqueue", { ...member, subtaskId: "c", maxAttempts: -1 }),
+    ];
+    for (const request of refused) {
+      await mount.handle(request);
+      expect((request as { answer?: unknown }).answer).toMatchObject({ status: 400 });
+    }
+    close();
+  });
+
   it("leases, renews, completes, and wakes a long poll when work is enqueued", async () => {
     const hub = createSwarmHub({ ownerId: "server-a", shardCount: 1 });
     hub.createSwarm("alpha", "swarm-token");

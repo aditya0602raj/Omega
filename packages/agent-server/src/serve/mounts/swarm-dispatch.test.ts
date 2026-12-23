@@ -67,7 +67,7 @@ describe("remote society members on the swarm hub", () => {
     while (worked.length < 3) {
       const lease = await leaseNext(hub, "swarm-a", { role: "implement" });
       expect(lease.item.kind).toBe("society.subtask");
-      expect(lease.item.maxAttempts).toBe(3);
+      expect(lease.item.maxAttempts).toBe(2); // retries: three runs at most
       const asked =
         lease.item.subtaskId === "b"
           ? await client.relay(lease.item.idempotencyKey, {

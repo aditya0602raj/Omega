@@ -249,7 +249,7 @@ describe("omega worker --swarm against a local hub", () => {
       runMember: async (lease) => {
         runs += 1;
         const large = lease.item.subtaskId === "member-2";
-        return { output: large ? "x".repeat(2 << 20) : "small", transcript: "" };
+        return { output: large ? "x".repeat(33 << 20) : "small", transcript: "" };
       },
     });
     expect(result.runs.map((run) => run.status)).toEqual(["completed", "failed"]);
