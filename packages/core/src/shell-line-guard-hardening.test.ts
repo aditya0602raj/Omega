@@ -94,6 +94,25 @@ describe("`--` ends a wrapper's options, not its assignments or operands", () =>
   });
 });
 
+describe("an action of `trap`", () => {
+  it.each([
+    'trap "" TERM',
+    "trap '' TERM INT",
+    'trap -- "" TERM',
+    '(trap "" TERM; sleep 1) & sleep 2',
+  ])("%s runs nothing later, so nothing is asked", async (text) => {
+    const { refusal, unresolved } = await inspect(box(), text);
+    expect([refusal, unresolved ?? []]).toEqual([undefined, []]);
+  });
+
+  it.each(["trap 'echo a' TERM", 'trap "$ACTION" TERM', 'trap "" TERM; trap "$ACTION" INT'])(
+    "%s may run something later, so it is asked about",
+    async (text) => {
+      expect((await inspect(box(), text)).unresolved ?? []).not.toEqual([]);
+    },
+  );
+});
+
 describe("a shell under another name or version", () => {
   const unresolved = async (command: string) =>
     (await box().inspectCommand({ command, args: ["-c", "echo a"] })).unresolved ?? [];
