@@ -357,6 +357,7 @@ const LONG_PROMPT_TOKENS = 272_000;
 export const OMEGA_MODEL_CALL_RATES: Readonly<Record<string, CallRates>> = Object.freeze({
   "openai:gpt-6.3-astra": { long: gpt6Price(16, 60, 0.8, 20), fast: gpt6Price(16, 80, 0.8, 20), fastLong: gpt6Price(32, 120, 1.6, 40) },
   "openai:gpt-6.2-astra": { long: gpt6Price(16, 60, 0.8, 20), fast: gpt6Price(16, 80, 0.8, 20), fastLong: gpt6Price(32, 120, 1.6, 40) },
+  "openai:gpt-6.2-sol": { long: gpt6Price(4, 15, 0.2, 5), fast: gpt6Price(4, 20, 0.2, 5), fastLong: gpt6Price(8, 30, 0.4, 10) },
   "openai:gpt-6.1-terra": { long: gpt6Price(2, 7.5, 0.1, 2.5), fast: gpt6Price(2, 10, 0.1, 2.5), fastLong: gpt6Price(4, 15, 0.2, 5) },
   "openai:gpt-6-luna": { long: gpt6Price(0.2, 0.75, 0.02, 0.25), fast: gpt6Price(0.2, 1, 0.02, 0.25), fastLong: gpt6Price(0.4, 1.5, 0.04, 0.5) },
   "openai:gpt-5.4": { long: openaiPrice(5, 22.5, 0.5), fast: openaiPrice(5, 30, 0.5) },
