@@ -124,7 +124,7 @@ export function normalTurnContinuationEnabled(
 
 /** The quiet full-screen hint shown when an open answer is left for the operator. */
 export function formatNormalTurnContinuationHint(): string {
-  return "Steps remain open — send `continue` to go on; set autoContinue=true to continue automatically.";
+  return "Steps remain open — send `continue` (automatic: OMEGA_TUI_AUTO_CONTINUE=on).";
 }
 
 export function normalTurnContinuationInstruction(input: {

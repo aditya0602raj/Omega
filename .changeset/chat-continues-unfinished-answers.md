@@ -2,6 +2,6 @@
 "@omega/cli": minor
 ---
 
-Changed: in the full-screen `omega chat`, when you ask for work and the answer says that steps are still open, the chat leaves the answer in place by default and shows one quiet hint to send `continue`. Set `autoContinue` to `true` to opt into one bounded automatic follow-up; questions and requests for a plan are left alone.
+Added: in the full-screen `omega chat`, when you ask for work and the answer says that steps are still open, one line says so and tells you to send `continue`. With `"autoContinue": true` in the chat config, or `OMEGA_TUI_AUTO_CONTINUE=on`, the chat goes on by itself, once at most. Questions and requests for a plan are left alone.
 
-Upgrade: existing configurations that do not set `autoContinue` no longer spend a second model turn automatically. `OMEGA_TUI_AUTO_CONTINUE=on` remains an explicit opt-in, and `OMEGA_TUI_AUTO_CONTINUE=off` disables continuation.
+Upgrade: nothing to change. An answer starts no further model call unless you turn this on.
