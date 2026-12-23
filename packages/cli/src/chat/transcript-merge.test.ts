@@ -174,6 +174,19 @@ describe("mergeTranscript", () => {
     ]);
   });
 
+  it("the same question in two windows keeps its answer in each", () => {
+    // This window asked "u go on" while the other one was answering "uB"; then that one asked "u go on", too.
+    const sync = { ...synced(["uB", "u go on"]), asked: true };
+    const disk = ["uB", "aB", "u go on", "u go on"];
+    expect(merge(sync, disk, ["uB", "u go on", "aA"]).rows).toEqual([
+      "uB",
+      "aB",
+      "u go on",
+      "aA",
+      "u go on",
+    ]);
+  });
+
   it("a note of this window goes into its own turn, never into the other window's answered one", () => {
     const sync = synced(["uA"]);
     const mine = ["uA", "note", "aB"];
