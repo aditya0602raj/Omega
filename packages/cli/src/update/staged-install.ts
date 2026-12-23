@@ -30,6 +30,7 @@ import {
   statfsSync,
   statSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { open } from "node:fs/promises";
@@ -347,8 +348,13 @@ export function npmRetiredPath(from: string): string {
   return path.join(path.dirname(from), `.${path.basename(from)}-${hash.slice(0, 8)}`);
 }
 
-/** Delete `dir` as far as this account may, and say whether all of it is gone. One refused entry does not keep the rest. */
+/**
+ * Delete `dir` as far as this account may, and say whether all of it is gone. One refused entry does not keep the rest.
+ * Links go with `unlinkSync`, which never looks at what they point to: since Node 24 `rmSync` does, and leaves a link
+ * to a folder, or to nothing, where it is.
+ */
 function removeTree(dir: string): boolean {
+  if (linkText(dir) !== undefined) return attempt(() => unlinkSync(dir));
   try {
     rmSync(dir, { recursive: true, force: true });
     return true;
@@ -359,7 +365,7 @@ function removeTree(dir: string): boolean {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) removeTree(full);
-      else attempt(() => rmSync(full, { force: true }));
+      else attempt(() => unlinkSync(full));
     }
   } catch {
     // a directory that cannot be read can still be deleted when it is empty
@@ -419,7 +425,7 @@ function clearLeftovers(prefix: string, packageName: string): void {
   attempt(() => {
     const retired = npmRetiredPath(path.join(prefix, "bin", "omega"));
     const target = path.resolve(path.dirname(retired), readlinkSync(retired));
-    if (target.startsWith(live + path.sep) && ours(retired) && old(retired)) rmSync(retired);
+    if (target.startsWith(live + path.sep) && ours(retired) && old(retired)) unlinkSync(retired);
   });
 }
 
@@ -435,7 +441,7 @@ function linkText(file: string): string | undefined {
 function replaceLink(file: string, target: string): void {
   const next = `${file}.omega-update-${process.pid}`;
   mkdirSync(path.dirname(file), { recursive: true });
-  rmSync(next, { force: true });
+  attempt(() => unlinkSync(next)); // one that an update with the same process id left behind
   symlinkSync(target, next);
   renameSync(next, file);
 }
