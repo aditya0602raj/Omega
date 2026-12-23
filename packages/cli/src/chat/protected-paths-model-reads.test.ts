@@ -112,7 +112,7 @@ describe("chat's search tools and protected paths", () => {
       "pkg/.env": "MARK nested\n",
       "pkg/.env.example": "MARK example\n",
       ".env.local": "MARK local\n",
-            "pkg/.ssh/b.txt": "MARK b\n",
+      "pkg/.ssh/b.txt": "MARK b\n",
       "pkg/.ssh/.ssh/c.txt": "MARK c\n",
       "other/.ssh/d.txt": "MARK d\n",
       "src/secrets/code.ts": "MARK code\n",

@@ -17,7 +17,10 @@ beforeEach(() => {
   writeFileSync(path.join(root, ".env.local"), "text\n");
   // Chat protects only the root's own `.env`; a name protected in every folder is what makes these commands ask.
   const policy = chatSandboxPolicy(root, { confineShell: "off" });
-  sandbox = new LocalSandbox({ ...policy, antiLeak: { ...policy.antiLeak, forbiddenNames: [".env.*"] } });
+  sandbox = new LocalSandbox({
+    ...policy,
+    antiLeak: { ...policy.antiLeak, forbiddenNames: [".env.*"] },
+  });
 });
 afterEach(() => {
   vi.unstubAllEnvs();

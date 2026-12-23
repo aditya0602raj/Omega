@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -764,16 +765,20 @@ describe("a plugin server whose folder cannot be used", () => {
     expect(notes).toContain("the plugin lies inside a private folder that plugins may not read");
   });
 });
+const LIVE =
+  process.platform === "linux" ||
+  (process.platform === "darwin" && existsSync("/usr/bin/sandbox-exec"));
 /** Asked of the computer itself, so a sandbox that does not start where it should is a failure and not a skip. */
-const userNamespacesWork = (): boolean =>
+const sandboxWorks = (): boolean =>
+  process.platform !== "linux" ||
   spawnSync("unshare", ["--user", "--map-root-user", "--mount", "true"]).status === 0;
-describe.skipIf(process.platform !== "linux")("a server in the real sandbox", () => {
+describe.runIf(LIVE)("a server in the real sandbox", () => {
   it.for([
     ["beside the Omega home", ["plugin"]] as const,
     ["inside the Omega home", [".omega", "plugins", "mine"]] as const,
   ])("lies %s: answers, writes only its data and reads no Omega file", async ([, where], test) => {
-    // Not under /tmp, which the sandbox replaces: a file missing there would prove nothing.
-    const place = mkdtempSync("/var/tmp/omega-confinement-");
+    // Not under /tmp, which the Linux sandbox replaces: a file missing there would prove nothing.
+    const place = realpathSync(mkdtempSync("/var/tmp/omega-confinement-"));
     try {
       dir = path.join(place, ...where);
       mkdirSync(path.join(place, ".omega", "plugins", "other"), { recursive: true });
@@ -809,7 +814,7 @@ for await`,
       }).servers;
       const [settled] = await settlePluginConfinement(servers, env);
       const { unconfined } = settled!.pluginSandbox!;
-      if (!userNamespacesWork()) return test.skip("no user namespaces here");
+      if (!sandboxWorks()) return test.skip("no user namespaces here");
       if (unconfined?.cause?.includes("groups can reach a host socket") === true)
         return test.skip("this user's groups cannot be confined here");
       expect(unconfined, "it can be confined here").toBeUndefined();
