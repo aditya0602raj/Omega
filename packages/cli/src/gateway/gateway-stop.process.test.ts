@@ -355,7 +355,7 @@ async function startWorld(mcp?: "deaf" | "silent") {
   };
 }
 
-describe("omega gateway on SIGTERM and SIGINT", () => {
+describe("omega gateway on SIGTERM, SIGINT and SIGHUP", () => {
   let world: Awaited<ReturnType<typeof startWorld>> | undefined;
   afterEach(async () => {
     await world?.close();
@@ -417,7 +417,7 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
     expect(await next.exit()).toEqual({ code: 0, signal: null });
   });
 
-  it.each(["SIGTERM", "SIGINT"] as const)(
+  it.each(["SIGTERM", "SIGINT", "SIGHUP"] as const)(
     "stops an idle bot on %s without waiting for the poll Telegram holds open",
     { timeout: 120_000 },
     async (name) => {
@@ -427,6 +427,28 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
       bot.kill(name);
       expect(await bot.exit()).toEqual({ code: 0, signal: null });
       expect(bot.output()).toMatch(/Ctrl-C to stop\.\n\nomega gateway — stopped\.\n$/);
+    },
+  );
+
+  it.skipIf(process.platform === "win32").each([
+    ["", ["SIGHUP", "SIGHUP"]],
+    [" after Ctrl-C", ["SIGINT", "SIGHUP"]],
+  ] as const)(
+    "lets the running message finish when its terminal is closed%s",
+    { timeout: 120_000 },
+    async (_name, signals) => {
+      const w = (world = await startWorld());
+      w.message(1, "one");
+      const bot = await w.start();
+      await w.until("the model call", () => w.asked.length === 1);
+      bot.kill(signals[0]);
+      await w.until("the stopping line", () => bot.output().includes("Signal again"));
+      bot.kill(signals[1]);
+      await new Promise((done) => setTimeout(done, 300));
+      w.model.waiting.shift()!();
+      expect(await bot.exit()).toEqual({ code: 0, signal: null });
+      expect(w.sent).toEqual(["re:one"]);
+      expect(w.pending).toEqual([]);
     },
   );
 
