@@ -9509,6 +9509,7 @@ export function memoryAuditedDeleteCall(options: MemoryDeleteOptions | undefined
 // @public
 export interface MemoryAutomaticRecordOptions {
     readonly automaticRecordLimit?: number;
+    readonly automaticRecordLogText?: boolean;
 }
 
 // @public

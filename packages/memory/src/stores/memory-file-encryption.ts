@@ -154,12 +154,12 @@ export class MemoryFileCipher {
     cipher.setAAD(AAD);
     const data = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
     const documentId = this.ensureDocumentId(), ivText = iv.toString("base64"), tagText = cipher.getAuthTag().toString("base64");
-    const envelope: Envelope = {
-      omegaMemoryEncrypted: 1, alg: ALGORITHM, keyId: keyId(key),
-      iv: ivText, tag: tagText, data: data.toString("base64"),
-      documentId, documentIdTag: documentIdTag(key, documentId, ivText, tagText)
-    };
-    return `${JSON.stringify(envelope)}\n`;
+    const head: Omit<Envelope, "data"> = { omegaMemoryEncrypted: 1, alg: ALGORITHM, keyId: keyId(key), iv: ivText, tag: tagText };
+    const tail: Pick<Envelope, "documentId" | "documentIdTag"> = { documentId, documentIdTag: documentIdTag(key, documentId, ivText, tagText) };
+    // The same line `JSON.stringify` gives for the whole envelope.
+    // Base64 needs no escape, and looking for one took most of
+    // the time of a large file's seal, on every write.
+    return `${JSON.stringify(head).slice(0, -1)},"data":"${data.toString("base64")}",${JSON.stringify(tail).slice(1)}\n`;
   }
 
   /** The identity the document on disk carries, as the last open or confirmed publish of this store object saw it. */
