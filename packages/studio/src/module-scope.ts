@@ -4,7 +4,7 @@
 // module, so a new caller cannot bypass it; the bundle's guard (packages/cli/scripts/held-name-guard.cjs)
 // refuses, at run time, any bare name a file of omega's package would resolve outside that package.
 //
-// Seven sources, each its own function (omega files, rollback previous bin, user paths/modules, project deps, workspace checkout, published core bridge, hubNodeCommand), and nothing else:
+// Eight sources, each its own function (omega files, rollback previous bin, user paths/modules, project deps, workspace checkout, installed omega command, published core bridge, hubNodeCommand), and nothing else:
 //   - omega's own files: inside the installed package that holds the calling module, found from the
 //     caller's import.meta.url by its nearest package.json (MAX_HOPS levels at most), never by walking the
 //     user's directories; symlinks are resolved and a path that leaves the package is refused (a script of
@@ -35,7 +35,7 @@ import {
   execFile, execFileSync, fork, spawn, spawnSync,
   type ChildProcess, type ExecFileException, type ExecFileOptions, type ExecFileSyncOptions, type ForkOptions, type SpawnOptions, type SpawnSyncOptions
 } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -859,4 +859,48 @@ async function projectDependencyNamespaces(
   } catch {
     throw new ModuleScopeError("Studio refused this project's own Omega core (the @omega/core or @future-agi/omega-core in the project's node_modules). Studio loads that copy only when it can confirm it is the Omega core this omega serve or omega dev runs, or a published copy that passes Studio's checks, and it could not confirm either here (or could not check the project's node_modules safely). Serve the project with the omega that created it, or remove the project's node_modules copy of the core.");
   }
+}
+
+// Last, so that no line above moves: release checks name the reviewed call sites of this file by line.
+const INSTALLED_SCRIPT = /\.[cm]?js$/u;
+
+/**
+ * End this process and become `command`, the `omega` command of the install this process runs from: what the person's
+ * next `omega` would start. `/restart` calls it after the chat has closed. The process id and the terminal stay; every
+ * `exit` handler runs first, because a replaced process never emits `exit`. Node stops the process when the
+ * replacement fails, so the caller checks the file before it closes anything.
+ *
+ * `command` is JavaScript (npm's link, a bundle's launcher) and runs on this Node, or a wrapper script and runs as it
+ * is. Where a process cannot be replaced (Windows), the command runs as a child and its exit code is returned.
+ */
+export function becomeInstalledCommand(
+  command: string, args: readonly string[], options: { readonly env: NodeJS.ProcessEnv; readonly cwd: string }
+): number {
+  refusePublicHelperInWorker("becomeInstalledCommand");
+  if (!path.isAbsolute(command) || command.includes("\0")) throw new ModuleScopeError("A restart needs the absolute path of the omega command.");
+  const script = INSTALLED_SCRIPT.test(realpathSync(command));
+  const argv = script ? [process.execPath, ...process.execArgv, command, ...args] : [command, ...args];
+  if (process.platform !== "win32" && typeof process.execve === "function") {
+    process.chdir(options.cwd);
+    process.emit("exit", 0);
+    const env = Object.fromEntries(Object.entries(options.env).filter((entry): entry is [string, string] => entry[1] !== undefined));
+    process.execve(argv[0]!, argv, env);
+  }
+  const run = spawnSync(argv[0]!, argv.slice(1), { cwd: options.cwd, env: options.env, stdio: "inherit", shell: false });
+  if (run.error !== undefined) process.stderr.write(`omega could not start again: ${run.error.message}\n`);
+  return run.status ?? 1;
+}
+
+/** Why {@link becomeInstalledCommand} could not start `command`, or undefined. */
+export function installedCommandProblem(command: string): string | undefined {
+  for (const file of [process.execPath, command]) {
+    try {
+      if (!statSync(file).isFile()) return `${file} is not a file`;
+      // Node runs a script it can read; a wrapper script and Node itself must be executable.
+      accessSync(file, INSTALLED_SCRIPT.test(realpathSync(file)) ? constants.R_OK : constants.X_OK);
+    } catch {
+      return `${file} is missing or cannot be run`;
+    }
+  }
+  return undefined;
 }

@@ -319,7 +319,7 @@ interface TuiLifecycleInput {
   pause?(): unknown; readonly isTTY?: boolean; on?: NodeJS.ReadStream["on"]; removeListener?: NodeJS.ReadStream["removeListener"];
 }
 
-export const TUI_SHUTDOWN_TIMEOUT_MS = 1_500;
+export const TUI_SHUTDOWN_TIMEOUT_MS = 1_500; /** `/restart` comes back to this chat, so its saving is waited for. */ export const RESTART_SHUTDOWN_TIMEOUT_MS = 10_000;
 
 /**
  * Keep the TUI event loop readable while Ink floods the PTY. A blocking stdout write during a live
@@ -467,7 +467,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     if (terminating) return;
     terminating = true; leaveExitToShutdown(); if (options.output.writableLength) { void awaitBounded(lastFrameWritten(options.output), options.shutdownTimeoutMs ?? TUI_SHUTDOWN_TIMEOUT_MS).then(() => { leave(code); }); return; } leave(code);
   }; const leave = (code: number): void => { cleanup();
-    const requestedTimeout = options.shutdownTimeoutMs ?? TUI_SHUTDOWN_TIMEOUT_MS;
+    const requestedTimeout = options.shutdownTimeoutMs ?? (pendingChatRelaunch()?.restart !== undefined ? RESTART_SHUTDOWN_TIMEOUT_MS : TUI_SHUTDOWN_TIMEOUT_MS);
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
     void awaitBounded(shutdown(), timeoutMs).then(() => {
       dispose(); if (options.output.writableLength && !options.alternateScreen) writeTerminalRestore(options.output, "\r\n\x1b[J"); // the rest is dropped, so the shell's prompt would stand behind half a line
@@ -887,7 +887,7 @@ export async function prepareChatTuiLaunch(
     controller: { stop: originalStop, ...(controller.shutdown !== undefined ? { shutdown: controller.shutdown.bind(controller) } : {}) },
     freezeRenderer: () => {
       try {
-        exitText = readTuiExitEpilogue(controller);
+        exitText = pendingChatRelaunch()?.restart !== undefined ? "" : readTuiExitEpilogue(controller); // a restart comes right back
         unmountRenderer?.();
       } finally { terminalTitle?.close((sequence) => writeTerminalRestore(out, sequence)); } // every exit path (/exit, Ctrl-C, a signal, a crash) gets the terminal's own title back, even when the renderer throws
     },
@@ -989,7 +989,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
 // (appended so no line above moves): the live session view and the `/cd` relaunch.
 import { anotherChatNotice, liveSessionMessagingEnabled, registerLiveSession } from "../live-sessions.js";
 import { createOperatorChannel, operatorSocketPath, type OperatorChannel } from "./operator-channel.js";
-import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
+import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
 import { commandOwnsProcess } from "../../bin-process.js";
 
 /** The live entry of this full-screen chat, closed before a `/cd` relaunch so the old folder's row is gone first. */

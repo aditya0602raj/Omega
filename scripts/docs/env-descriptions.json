@@ -349,7 +349,7 @@
     },
     "OMEGA_NO_UPDATE_CHECK": {
       "group": "Network and updates",
-      "description": "Any non-empty value turns off the startup update check, which otherwise refreshes at most once a day in a detached `omega update --check --background`."
+      "description": "Any non-empty value turns off the update check of `omega chat`, which otherwise runs at most once a day in a detached `omega update --check --background`, and the line an open chat shows about a new version."
     },
     "OMEGA_RELEASE_BASE_URL": {
       "group": "Network and updates",

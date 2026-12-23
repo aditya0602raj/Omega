@@ -6686,7 +6686,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           tuiHardBudget = createChatHardBudgetController({
             budgetUsd: tuiHardBudgetFlag.budgetUsd,
-            getContext: () => ({ providerId: activeProviderId, model, route: liveProvider?.route })
+            getContext: () => ({ providerId: activeProviderId, model, route: liveProvider?.route }), spentUsd: restartedChat(options.io.env)?.spentUsd
           });
         }
         const startupProvider = prepareLiveProvider(rt.provider);
@@ -6973,6 +6973,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         if (startupPermissions.launchMode !== undefined) {
           operatorState.permissionMode = startupPermissions.launchMode;
         }
+        const restartMode = restartedChat(options.io.env)?.mode; if (restartMode !== undefined) operatorState.permissionMode = restartMode; // `/restart` keeps it
         if (options.args.includes("--browser-approve")) {
           operatorState.browserAutonomy = "approve";
         }
@@ -8921,7 +8922,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             : {}),
           sessionStore: session.sessionStore, sessionRecord: session.sessionRecord, history, historyCharCount,
           restoredInputHistoryEntries: session.restoredInputHistory.length, sessionCost,
-          getChatUsageAccounting: readCurrentUsageAccounting,
+          getChatUsageAccounting: readCurrentUsageAccounting, getHardBudget: () => tuiHardBudget,
           resetChatUsageAccounting: resetUsageAccounting,
           restoreChatUsageAccounting: applyUsageAccounting,
           sentinel,
@@ -16585,6 +16586,7 @@ async function closeMcpClients(clients: readonly McpClient[]): Promise<void> {
 
 // (appended so no line above moves): `/cd` asks the surface to end so the chat restarts in the new folder.
 import { pendingChatRelaunch } from "../chat-relaunch.js"; import { overlayBackendUnavailable } from "../../connect/model-registry-providers.js"; import { waitingProviderOptions } from "../custom-providers/options.js"; import { CONFIRM_PROVIDER_FIX } from "../startup-runtime.js";
+import { restartedChat } from "../restart-note.js";
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import type { OAuthLoginFailure } from "../../auth-command.js";
 import { OAUTH_BROWSER_LOGIN_TIMEOUT_MS, oauthLoginCanWait, oauthLoginWaitInfo } from "./oauth-login-wait.js";

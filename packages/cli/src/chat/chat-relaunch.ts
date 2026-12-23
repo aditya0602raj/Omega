@@ -7,14 +7,21 @@
  * surface. When the surface has restored the terminal (line mode: after its loop; full screen: on its
  * exit path), the request runs `omega chat` again in the new folder on the carried session, with the
  * terminal handed straight to it, and this process exits with the new chat's exit code.
+ *
+ * `/restart` (restart-surface.ts) uses the same request, but this process is replaced: the same process id and
+ * terminal, nothing left of the old version in memory, and no pile of waiting processes after several restarts.
  */
 import { spawnSync } from "node:child_process";
+import { becomeInstalledCommand } from "@omega/studio";
+import { CHAT_RESTART_ENV } from "./restart-note.js";
 
 export interface ChatRelaunchRequest {
   /** The `omega chat` arguments (without `chat`). */
   readonly args: readonly string[];
   /** The folder the new chat runs in. */
   readonly cwd: string;
+  /** Set by `/restart`: this process becomes the install's own `omega` command instead of waiting for a child. */
+  readonly restart?: { readonly command: string; readonly note: string };
 }
 
 let pending: ChatRelaunchRequest | undefined;
@@ -55,6 +62,12 @@ export function runChatRelaunchSync(
   request: ChatRelaunchRequest,
   options: { readonly env?: NodeJS.ProcessEnv; readonly spawn?: typeof spawnSync } = {}
 ): number {
+  if (request.restart !== undefined) {
+    const { command: installed, note } = request.restart;
+    const env = { ...(options.env ?? process.env), [CHAT_RESTART_ENV]: note };
+    // Returns only where a process cannot be replaced (Windows): the command then ran as a child, as after /cd.
+    return becomeInstalledCommand(installed, ["chat", ...request.args], { env, cwd: request.cwd });
+  }
   const { command, args } = chatRelaunchArgv(request);
   const spawn = options.spawn ?? spawnSync;
   try {

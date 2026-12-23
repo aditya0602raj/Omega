@@ -2355,3 +2355,34 @@ function parseFailedTurn(value: unknown): ChatFailedTurnRecord | undefined {
 function isBlankAnswerRow(row: Record<string, unknown>): boolean {
   return row.role === "assistant" && typeof row.content === "string" && row.content.trim().length === 0 && validAnswerCaveat(ownField(row, "caveat")) === undefined;
 }
+
+export interface TranscriptHandOffResult extends TranscriptPersistResult {
+  /** The record holds messages of another window too. Without `saved`, it lost some that this window still shows. */
+  readonly changedElsewhere?: boolean;
+  /** Without `saved`: the other window deleted the chat, so the record holds nothing to go back to. */
+  readonly deletedElsewhere?: boolean;
+}
+
+/**
+ * Save the chat for a start that reads it back from the record (`/restart`). The save keeps what other windows added. It
+ * also leaves out what they removed (`/compact`, `/undo`, `/delete`), so a chat that still shows such a message must not
+ * start again from the record.
+ */
+export async function persistTranscriptForRestart(
+  store: DurableRunStore,
+  recordId: string,
+  history: readonly Message[],
+  usage?: ChatUsageAccounting
+): Promise<TranscriptHandOffResult> {
+  const liveId = resolveLiveChatSessionRecordId(store, recordId);
+  const result = await persistTranscriptToRecord(store, liveId, history, usage);
+  const sync = transcriptSaves(store, liveId).sync;
+  if (!result.saved || sync === undefined) return result;
+  if (sync.at.includes(undefined)) {
+    const deleted = sync.disk.length === 0 && (await store.get(liveId))?.metadata?.["deletedAt"] !== undefined;
+    return { saved: false, changedElsewhere: true, ...(deleted ? { deletedElsewhere: true } : {}) };
+  }
+  const own = new Set(sync.at);
+  const others = sync.disk.some((row, index) => !own.has(index) && restoreTranscriptRow(JSON.parse(row) as JsonValue) !== undefined);
+  return { saved: true, ...(others ? { changedElsewhere: true } : {}) };
+}
