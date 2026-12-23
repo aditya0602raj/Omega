@@ -632,7 +632,7 @@ The placeholder artifact (`packages/core/src/society-runtime.ts:4516`), the exec
 
 `assignmentPolicy` decides who runs each subtask. With `"direct"`, the default, a seated owner named by the planner takes precedence; otherwise role affinity picks the member, with round-robin fallback. At widths above 1, parts of one wave are spread across available members, preserving the first part assigned to a named owner. With `"contract-net"`, members bid on each subtask; a bid's cost adds role fit, agreement with the direct owner and twice the member's awards so far, so work spreads once a member holds two.
 
-`maxConcurrentSubtasks` bounds the members of this society working at once. To bound a whole run instead, pass a `runLimiter` (`createSocietyRunLimiter(n)`), in `runSocietyTree`'s `runtimeOptions` for every node of a tree: each member of a wave takes a turn from it before it starts and gives it back when it settles, first come, first served across every node, and a society started from inside a member's work (such as `delegate_to_society`) takes that limiter too. The calls that plan a society (its roles, its plan, each member's bid), its integrating step and its fix round take turns in the same way, so many teams that start together do not send all their planning calls at once. While the tree is held (`control.hold()`), no turn starts. When the budget is spent (`getWorkBlockReason`) before a society's roles, bids, plan, helper or integrating step get their turn, that call is not made: no further part starts, no helper is added, and the finished work is kept. A bid that was not asked for is the built-in capability score. An integrating step that was not run leaves the joined parts as the answer and is on the record as `not-run` with the reason (`SocietyRunResult.integration`), also when the run's time limit or a cancel ends its wait. Teams that start together all plan before their members work, so a budget smaller than about one call per named team pays mostly for planning. A paused member gives its turn back and takes one again, in order, when it is resumed. A check of your own (`verifyNode`, `completionCheck`, `specialistAdmission`) takes none. Unset, each society keeps its own width, as before, and a society started from inside a member's work takes only that member's run's admission (`getWorkBlockReason`). The member keeps its turn while that society forms and plans (several societies one member starts at once plan side by side on that one turn, so more than `n` calls can run then), gives it back while the society's members work and takes one again, in order, once they are done, so a nested wait never holds a turn its children need; once the member's own work has ended, its society admits no further member. Pass your own `runLimiter` (`createSocietyRunLimiter(n)`) to share one limit across separate runs; a turn is given back whether the member returns, throws, times out or is canceled, and a member canceled while it waits leaves the queue.
+`maxConcurrentSubtasks` bounds the members of this society working at once. To bound a whole run instead, pass a `runLimiter` (`createSocietyRunLimiter(n)`), in `runSocietyTree`'s `runtimeOptions` for every node of a tree: each member of a wave takes a turn from it before it starts and gives it back when it settles, first come, first served across every node, and a society started from inside a member's work (such as `delegate_to_society`) takes that limiter too. The calls that plan a society (its roles, its plan, each member's bid), its integrating step and its fix round take turns in the same way, so many teams that start together do not send all their planning calls at once. While the tree is held (`control.hold()`), no turn starts. When the budget is spent (`getWorkBlockReason`) before a society's roles, bids, plan, helper or integrating step get their turn, that call is not made: no further part starts, no helper is added, and the finished work is kept. A bid that was not asked for is the built-in capability score. An integrating step that was not run leaves the joined parts as the answer and is on the record as `not-run` with the reason (`SocietyRunResult.integration`), also when the run's time limit or a cancel ends its wait. Teams that start together all plan before their members work. With a budget that is the wrong order: `createSocietyRunLimiter(n, { startedTeamsFirst: true })` gives a waiting turn to a team that has begun before a new team's roles, bids and plan, so the money ends in finished parts. A tree whose charters set `budget.tokens` does so by itself. A paused member gives its turn back and takes one again, in order, when it is resumed. A check of your own (`verifyNode`, `completionCheck`, `specialistAdmission`) takes none. Unset, each society keeps its own width, as before, and a society started from inside a member's work takes only that member's run's admission (`getWorkBlockReason`). The member keeps its turn while that society forms and plans (several societies one member starts at once plan side by side on that one turn, so more than `n` calls can run then), gives it back while the society's members work and takes one again, in order, once they are done, so a nested wait never holds a turn its children need; once the member's own work has ended, its society admits no further member. Pass your own `runLimiter` (`createSocietyRunLimiter(n)`) to share one limit across separate runs; a turn is given back whether the member returns, throws, times out or is canceled, and a member canceled while it waits leaves the queue.
 
 With `"debate"`, the direct owner keeps each subtask, and several members answer it:
 
@@ -3118,7 +3118,9 @@ How these fields reach the tree (`packages/core/src/delegate-society-tool.ts:844
 
 Each call is charged to the node that made it and to all its ancestors.
 
-Once the node's cap or any ancestor's is spent, no further call starts in that subtree, no further subtask is dispatched (`terminatedBy: "tokens:<n>"`), and no helper grows.
+A call asks before it starts, and holds what it is expected to use while it runs: its messages and tools, and the mean output of the tree's finished calls (1,024 tokens before the first). While a cap has no room for the next call beside those, that call waits, a member's before a new team's planning, and the wait does not count against `termination.perSubtaskMs`. When several teams share the budget, those that plan at once hold at most a tenth of what is left (one is always allowed), so the rest pays for the work they plan. A call that finds none running starts whatever it is expected to use, so a wait always ends. The tree therefore passes a cap by no more than what its running calls still use.
+
+Once the node's cap or any ancestor's is spent, waiting calls are refused, no further call starts in that subtree, no further subtask is dispatched (`terminatedBy: "tokens:<n>"`), and no helper grows.
 
 A child's own `tokens` is a smaller cap inside its parent's, and a child with none is bounded by the nearest ancestor that has one.
 
@@ -3465,7 +3467,7 @@ export async function main() {
 1. Every member of the SQLite team fails; the Postgres team and the root succeed.
 2. The root's own review vouches for the failed team.
 3. The whole tree: the root's own calls, and its subtree's.
-4. 60 tokens for the root and both teams. Both teams plan and start their first subtask at the same time, so the tree passes the cap by the two calls running when it is reached.
+4. 60 tokens for the root and both teams. The first team plans and does its two subtasks before the second one plans, so the money ends in a finished answer. The call that starts with 10 tokens left finishes, and nothing starts after it.
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/orchestration/society/options/RunSocietyTreeOptions/children.ts -->
 ```text
@@ -3505,17 +3507,17 @@ export async function main() {
     ]
   },
   "capped": {
-    "modelCalls": 4,
+    "modelCalls": 3,
     "tree": {
       "modelCalls": 0,
       "tokens": 0,
-      "subtreeModelCalls": 4,
-      "subtreeTokens": 100,
+      "subtreeModelCalls": 3,
+      "subtreeTokens": 75,
       "tokenLimit": 60
     },
     "teams": [
-      "team-1: 50 tokens, terminated: tokens:60",
-      "team-2: 50 tokens, terminated: tokens:60"
+      "team-1: 75 tokens, succeeded",
+      "team-2: 0 tokens, terminated: tokens:60"
     ]
   }
 }
@@ -3523,7 +3525,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`childPolicy` and `verifyNode`'s `failedChildren` and `coveredChildren` (`packages/core/src/society-tree.ts:897-926`); the failed teams, their cover and the partial reason (`packages/core/src/society-tree.ts:1833-1842`, `packages/core/src/society-tree.ts:2270-2288`, `packages/core/src/society-tree-child-policy.ts:41-88`); the helper's charter (`packages/core/src/society-tree.ts:2119-2160`). The tree's token ledger (`packages/core/src/society-tree-budget.ts:77-116`), each node's entry and its counted providers (`packages/core/src/society-tree.ts:1778-1779`, `packages/core/src/society-tree.ts:1947-1957`), and a helper's tokens (`packages/core/src/society-tree-budget.ts:119-126`). Tested in `packages/core/src/society-tree-child-policy.test.ts` and `packages/core/src/society-tree-budget-rollup.test.ts`.
+`childPolicy` and `verifyNode`'s `failedChildren` and `coveredChildren` (`packages/core/src/society-tree.ts:897-926`); the failed teams, their cover and the partial reason (`packages/core/src/society-tree.ts:1833-1842`, `packages/core/src/society-tree.ts:2270-2288`, `packages/core/src/society-tree-child-policy.ts:41-88`); the helper's charter (`packages/core/src/society-tree.ts:2119-2160`). The tree's token ledger (`packages/core/src/society-tree-budget.ts:77-119`), each node's entry and its counted providers (`packages/core/src/society-tree.ts:1778-1779`, `packages/core/src/society-tree.ts:1947-1957`), and a helper's tokens (`packages/core/src/society-tree-budget.ts:122-129`). Tested in `packages/core/src/society-tree-child-policy.test.ts` and `packages/core/src/society-tree-budget-rollup.test.ts`.
 
 </details>
 

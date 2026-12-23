@@ -929,7 +929,7 @@
     },
     "OMEGA_SOCIETY_FAN_OUT_CONCURRENCY": {
       "group": "Chat and the terminal CLI",
-      "description": "How many society members the interactive chat runs at once. An integer from 1 to 32; the default is 4, and an elastic team then grows to 32 while the provider refuses no call and no budget is set. Any other value is a configuration error, not a silent clamp (`packages/core/src/fan-out-limits.ts:92`)."
+      "description": "How many society members the interactive chat runs at once. An integer from 1 to 32; the default is 4, and an elastic team then grows to 32 while the provider refuses no call. Any other value is a configuration error, not a silent clamp (`packages/core/src/fan-out-limits.ts:92`)."
     },
     "OMEGA_SOCIETY_SHARE_TOOLS": {
       "group": "Chat and the terminal CLI",

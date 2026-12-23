@@ -979,11 +979,11 @@ async function runChatCommand(
   };
   // Every model call this session makes is counted here, once. `/cost`, the session budgets and the hard cap read the
   // same records; a call sent outside every turn and side task still reaches the session.
-  let countUnownedCall: ((call: ModelCallRecord) => void) | undefined;
+  let countUnownedCall: ((call: ModelCallRecord) => void) | undefined; let spendGate: ChatSpendGate | undefined; // set with a budget
   const modelCalls = createModelCallMeter({
     getContext: () => ({ providerId: activeProviderId, model, route: activeProvider.route }),
-    beforeCall: (pricing) => hardBudget?.beforeCall(pricing),
-    onCall: (call, pricing) => hardBudget?.recordCall(call, pricing),
+    admitCall: (request, pricing) => spendGate?.admitCall(request, pricing), beforeCall: (pricing) => hardBudget?.beforeCall(pricing),
+    onCall: (call, pricing) => { hardBudget?.recordCall(call, pricing); spendGate?.recordCall(call, pricing); },
     onUnowned: (call) => countUnownedCall?.(call), onLeaf: sendOnceAfterText,
   });
   const turnResends = createTurnResends((request) => request.agent.id === agent.spec.id); const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
@@ -1990,9 +1990,9 @@ async function runChatCommand(
   const sentinel = new ChatSentinel({
     ...(sentinelTokenBudget !== undefined ? { tokenBudget: sentinelTokenBudget } : {}),
     ...(sentinelCostBudgetUsd !== undefined ? { costBudgetUsd: sentinelCostBudgetUsd } : {})
-  });
+  }); spendGate = createChatSpendGate({ tokenBudget: sentinelTokenBudget, costBudgetUsd: sentinelCostBudgetUsd, hardBudget, billed: () => sentinel.status });
   // SOC-S2 — side calls (societies, task-tree and background lanes) join `sessionCost` as they finish; budgets bind a society.
-  const sessionSpend = createChatSessionSpend({ ...(hardBudgetFlag.present ? { capped: true } : {}),
+  const sessionSpend = createChatSessionSpend({
     cost: sessionCost,
     getModel: () => model,
     priceUsage: (usage, attribution) => priceChatTurn({
@@ -2001,7 +2001,7 @@ async function runChatCommand(
       model: attribution?.model ?? model,
       route: attribution?.route ?? activeProvider.route
     }),
-    billed: () => sentinel.status, // S2-spend-b: a society checks the sentinel's own billed totals (thinking tokens included)
+    billed: () => sentinel.status, metered: () => spendGate?.spent(), // S2-spend-b: a society checks the sentinel's own billed totals (thinking tokens included)
     ...(sentinelTokenBudget !== undefined ? { tokenBudget: sentinelTokenBudget } : {}),
     ...(sentinelCostBudgetUsd !== undefined ? { costBudgetUsd: sentinelCostBudgetUsd } : {})
   });
@@ -4109,3 +4109,4 @@ import { CHAT_TEXT_TOOL_CALLING_FLAG, withChatTextToolCalling } from "./chat/tex
 import { rememberSavedValues } from "./saved-text-masking.js";
 import { exitFor, noteExitError } from "./telemetry/exit-reason.js";
 import { envFileNotice } from "./chat/allowed-reads.js";
+import { createChatSpendGate, type ChatSpendGate } from "./chat/spend-gate.js";

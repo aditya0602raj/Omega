@@ -251,13 +251,15 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     expect(cost.unpricedReasons).toEqual(["price unknown for this model"]);
   });
 
-  it("holds concurrent side calls against the budget a society checks, and releases the estimate on settlement", () => {
+  it("counts a side call when it settles, not what it was expected to cost", () => {
     const cost = freshCost();
     const spend = createChatSessionSpend({ cost, getModel: () => "fixture", tokenBudget: 100 });
     const first = spend.reserve({ inputTokens: 60, outputTokens: 40 });
-    expect(spend.blockReason({ inputTokens: 1, outputTokens: 1 })).toBe(SESSION_TOKEN_BUDGET_REASON);
+    // An estimate is not money spent (the calls' own meter holds it, spend-gate.test.ts), so nothing is refused for it.
+    expect(spend.blockReason({ inputTokens: 1, outputTokens: 1 })).toBeUndefined();
     first.settle({ inputTokens: 10, outputTokens: 5 });
     expect(spend.blockReason()).toBeUndefined();
+    expect(spend.blockReason({ inputTokens: 80, outputTokens: 10 })).toBe(SESSION_TOKEN_BUDGET_REASON);
     const second = spend.reserve({ inputTokens: 40, outputTokens: 40 });
     second.release();
     expect(spend.blockReason()).toBeUndefined();

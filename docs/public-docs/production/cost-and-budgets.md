@@ -884,9 +884,11 @@ In the full-screen interface, a society turn's recap and `/society-mode last` li
 
 `omega chat --cost-budget-usd <n>` and `--token-budget <n>` set the session budgets. The chat warns near and past them, but does not stop the lead's turn, a lane, `delegate_to_society`, `plan_task_tree` or `wide_research`.
 
-Checks precede members and synthesis/join; fixed societies also check before roster calls, preventing any model call when already over budget. Accounting follows the sentinel's billed tokens, including thinking, and prices. Line-mode `/new` resets `/cost`, not this check.
+Accounting follows the sentinel's billed tokens, including thinking, and prices. Line-mode `/new` resets `/cost`, not this check.
 
-Past budget, running members finish, but no new member, synthesis or join starts. Answers retain finished work and name `session token budget` or `session cost budget`; line mode counts stopped societies. Full-screen society turns ship partial work without another model call; task-tree leads still answer. Line-mode lead calls count after their turn.
+A society route or task-tree team asks the budget before each model call, retries included; `--max-budget-usd` is asked by every call. A call without room waits, refused only once the budget is reached. Running calls can still pass it ([how far](../reference/cli/society.md)).
+
+Answers keep finished work and name `session token budget` or `session cost budget`. Full-screen society turns ship partial work without another model call; task-tree leads still answer. Line-mode lead calls count after their turn.
 
 
 The chat prices a turn by how its route is billed:

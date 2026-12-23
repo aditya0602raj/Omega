@@ -593,8 +593,8 @@ export interface ChatSessionSpend {
    */
   recordTurn(usage: TurnUsageTokens | undefined, requests: ChatTurnRequests | undefined, fallback?: ChatTurnRequestSource): void;
   /**
-   * Hold a conservative side-call estimate before dispatch, so a society checking the budgets meanwhile sees the call;
-   * reported usage replaces it on settle. It never refuses: the session budgets warn, and only `--max-budget-usd` stops.
+   * Opens one side call: its reported usage is added once, on settle. It never refuses. What the call is expected to
+   * cost is held where the calls are metered (`spend-gate.ts`), never here: an estimate is not money spent.
    */
   reserve(estimate: TurnUsageTokens): ChatSessionSpendReservation;
   /**
@@ -639,8 +639,6 @@ export function createChatSessionSpend(input: {
   readonly getModel: () => string;
   readonly tokenBudget?: number;
   readonly costBudgetUsd?: number;
-  /** A hard cap in dollars is set (`--max-budget-usd`), which the calls' own meter enforces. */
-  readonly capped?: boolean;
   /** Production callers bind the actual provider id, model and route to priceChatTurn; retain the original usage object. */
   readonly priceUsage?: (usage: TurnUsageTokens, attribution?: ChatSpendAttribution) => ChatTurnCost | undefined;
   /** Called after each `add` to move the HUD; dollars have already been recorded once. */
@@ -654,6 +652,8 @@ export function createChatSessionSpend(input: {
    * disagree; without it the check reads the session cost's input plus output and its USD.
    */
   readonly billed?: () => { readonly totalTokens: number; readonly totalCostUsd: number };
+  /** The session's spend as its calls were metered (`spend-gate.ts`): the budget check reads the larger of the two. */
+  readonly metered?: () => { readonly totalTokens: number; readonly totalCostUsd: number } | undefined;
 }): ChatSessionSpend {
   const { cost } = input;
   let pending: { inputTokens: number; outputTokens: number; usd: number; priced: boolean; any: boolean; unpricedReason?: string } =
@@ -706,9 +706,6 @@ export function createChatSessionSpend(input: {
     bucket.inputTokens += Math.max(0, tokens(usage.inputTokens) - inputTokens);
     bucket.outputTokens += Math.max(0, tokens(usage.outputTokens) - outputTokens);
   };
-  let reservedInputTokens = 0;
-  let reservedOutputTokens = 0;
-  let reservedUsd = 0;
   const price = (usage: TurnUsageTokens, attribution?: ChatSpendAttribution): ChatTurnCost | undefined => input.priceUsage !== undefined
     ? input.priceUsage(usage, attribution)
     : priceChatTurn({
@@ -765,9 +762,12 @@ export function createChatSessionSpend(input: {
           totalTokens: billed.totalTokens + (pendingBilled ? 0 : pending.inputTokens + pending.outputTokens),
           totalCostUsd: billed.totalCostUsd + (pendingBilled ? 0 : pending.usd)
         };
+    // What is only expected of the calls in flight is not spent: a society that is refused for it drops work while money
+    // is left. The meter's own total also has the calls that finished and were not added here yet.
+    const metered = input.metered?.();
     const totals = {
-      totalTokens: spent.totalTokens + reservedInputTokens + reservedOutputTokens + extraTokens,
-      totalCostUsd: spent.totalCostUsd + reservedUsd + extraUsd
+      totalTokens: Math.max(spent.totalTokens + extraTokens, metered?.totalTokens ?? 0),
+      totalCostUsd: Math.max(spent.totalCostUsd + extraUsd, metered?.totalCostUsd ?? 0)
     };
     if (sentinelBudgetExceeded(totals, { tokenBudget: input.tokenBudget })) return SESSION_TOKEN_BUDGET_REASON;
     if (sentinelBudgetExceeded(totals, { costBudgetUsd: input.costBudgetUsd })) return SESSION_COST_BUDGET_REASON;
@@ -780,18 +780,8 @@ export function createChatSessionSpend(input: {
         inputTokens: tokens(estimate.inputTokens),
         outputTokens: tokens(estimate.outputTokens),
       };
-      const billed = price(normalized);
-      reservedInputTokens += normalized.inputTokens;
-      reservedOutputTokens += normalized.outputTokens;
-      if (billed?.usd !== undefined) reservedUsd += billed.usd;
       let active = true;
-      const release = (): void => {
-        if (!active) return;
-        active = false;
-        reservedInputTokens -= normalized.inputTokens;
-        reservedOutputTokens -= normalized.outputTokens;
-        if (billed?.usd !== undefined) reservedUsd -= billed.usd;
-      };
+      const release = (): void => { active = false; };
       return {
         estimate: normalized,
         settle(usage, child) {
@@ -864,12 +854,13 @@ export function createChatSessionSpend(input: {
     blockReason,
     society(options) {
       const stopped = (reason: string): void => { societyStops.push(reason); };
-      const prefix = options?.childPrefix, limited = input.tokenBudget !== undefined || input.costBudgetUsd !== undefined || input.capped === true;
+      const prefix = options?.childPrefix;
       const childIdentity = (child?: SocietySpendAttribution): ChatSpendChild | undefined =>
         child === undefined ? undefined : { ...child, id: prefix === undefined ? child.id : `${prefix}:${child.id}`, model: child.model ?? input.getModel() };
+      const limited = input.metered?.() !== undefined;
       return options?.live === true
-        ? { add: (usage, child) => spend.add(usage, "society", childIdentity(child)), blockReason: () => blockReason(), stopped, limited }
-        : { blockReason: (own) => blockReason(own), stopped, limited };
+        ? { limited, add: (usage, child) => spend.add(usage, "society", childIdentity(child)), blockReason: () => blockReason(), stopped }
+        : { limited, blockReason: (own) => blockReason(own), stopped };
     },
   };
   return spend;

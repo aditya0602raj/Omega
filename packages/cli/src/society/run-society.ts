@@ -101,7 +101,7 @@ export interface SocietyRunOptions {
   /** Outer cancellation (TUI Esc/Ctrl-C). Forwarded to `runSocietyTree`, which propagates it into every
    *  society node and member execution — the whole run aborts, not just the outer turn. */
   readonly signal?: AbortSignal;
-  readonly getWorkBlockReason?: RunSocietyTreeOptions["getWorkBlockReason"];
+  readonly getWorkBlockReason?: RunSocietyTreeOptions["getWorkBlockReason"]; /** The run has a budget: a team that has begun its work gets its turns before a new one, so the money ends in finished parts. */ readonly startedTeamsFirst?: boolean;
   /** Host-side controls for pause, hold, stop and steer on the active tree. */
   readonly control?: RunSocietyTreeOptions["control"];
   /** Canonical replayable stream, before the legacy SocietyEvent translation. */
@@ -771,13 +771,14 @@ export function societyNodeTermination(maxAgents: number): NonNullable<SocietyRu
  * member limit, a run of up to 4 teams keeps a width for each team, as before.
  */
 function societyRunWideLimiter(opts: SocietyRunOptions, maxAgents: number): Partial<SocietyRuntimeOptions> {
+  const order = { startedTeamsFirst: opts.startedTeamsFirst === true };
   const width = opts.maxConcurrentSubtasks ?? resolveSocietyFanOutConcurrency(process.env);
   const explicit = opts.maxConcurrentSubtasks !== undefined ||
     (process.env[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV] ?? "").trim().length > 0 ||
     opts.budget?.maxAgents === Number.POSITIVE_INFINITY;
-  if (explicit) return { runLimiter: createSocietyRunLimiter(width) };
+  if (explicit) return { runLimiter: createSocietyRunLimiter(width, order) };
   if (Number.isFinite(maxAgents) && (opts.maxParallelTeams ?? opts.parallelTeams?.length ?? 0) <= TEAMS_WITH_OWN_WIDTH) return {};
-  return { runLimiter: createSocietyRunLimiter(TEAMS_WITH_OWN_WIDTH * width) };
+  return { runLimiter: createSocietyRunLimiter(TEAMS_WITH_OWN_WIDTH * width, order) };
 }
 /**
  * One team's clock when the run was given more time than core's default for a society with a worker (30 minutes): the

@@ -71,7 +71,7 @@ const PRICED_MODEL = "vertex:gemini-3.5-flash";
 const HOLD_MS = 8_000;
 const CALL: ModelUsage = { inputTokens: 100, outputTokens: 50, totalTokens: 150, costUsd: 0.001 };
 const SPENDING_CALL: ModelUsage = { inputTokens: 4_000, outputTokens: 1_000, totalTokens: 5_000, costUsd: 0.05 };
-const TOKEN_LIMIT = 2_000;
+/** Room for two members at once: an elastic member's prompt and tools are expected to use about 2,200 tokens. */ const TOKEN_LIMIT = 5_000;
 const COST_LIMIT = 0.02;
 const FLAGS = [
   { flag: "--token-budget", value: String(TOKEN_LIMIT), kind: "token" },
