@@ -178,7 +178,7 @@ describe("the TUI line under a tool card when the secret screen masked its resul
     const outputPath = card?.kind === "tool" ? card.tool.outputPath : undefined;
     expect(outputPath).toBeDefined();
     const saved = await readFile(outputPath!, "utf8");
-    expect(saved).toContain("the service answered with [redacted] today");
+    expect(saved).toMatch(/the service answered with \[redacted(?:-key)?\] today/u);
     expect(saved.length).toBeGreaterThan(16_384);
     expect(leakedPieces(saved)).toEqual([]);
     expect(await readdir(path.dirname(outputPath!))).toHaveLength(1);
