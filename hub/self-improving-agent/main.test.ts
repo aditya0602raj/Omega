@@ -18,7 +18,7 @@ test("the learned candidate carries both rules and the gate keeps only it", asyn
   assert.equal(percentile95([1, 2, 3, 4, 5]), 5);
 });
 
-// Seen live (lane L1, 10-13, gpt-6-luna): the analyst called p95 before fetch_latency, with samples "[]" or
+// Seen live (lane L1, 10-13, gpt-4o-mini): the analyst called p95 before fetch_latency, with samples "[]" or
 // "latency_samples". p95 returned {"p95": null} as a success and the run was graded "ok", so the learner saw no
 // mistake and no candidate could ever be promoted.
 test("p95 refuses samples that are not the numbers fetch_latency returned", async () => {

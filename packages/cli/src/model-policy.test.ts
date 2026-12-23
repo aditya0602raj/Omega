@@ -590,13 +590,13 @@ it("omega hub run --live and hub check --stamp start no entry on a refused model
     return 0;
   };
   for (const args of [
-    ["run", "cafe-chat-page", "--live", "openai:gpt-4o-mini"],
-    ["check", "cafe-chat-page", "--live", "openai:gpt-4o-mini", "--stamp"],
+    ["run", "cafe-chat-page", "--live", "openai:gpt-6-luna"],
+    ["check", "cafe-chat-page", "--live", "openai:gpt-6-luna", "--stamp"],
   ]) {
     const { io, text } = captureIo({ spawn, env: { OPENAI_API_KEY: "" } });
     process.chdir(previousCwd);
     expect(await hubCommand(args, io), args[0]).toBe(2);
-    expect(text(), args[0]).toBe(`${denied("openai:gpt-4o-mini")}\n`);
+    expect(text(), args[0]).toBe(`${denied("openai:gpt-6-luna")}\n`);
   }
   expect(calls).toEqual([]);
 });
