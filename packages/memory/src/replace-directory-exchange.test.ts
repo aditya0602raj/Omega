@@ -60,6 +60,10 @@ const seam = vi.hoisted(() => ({
     | undefined,
   /** What another process does right after the next rename onto a name or unlink of one. */
   after: undefined as ((name: string) => void) | undefined,
+  /** Directories count their links as on macOS: two and one for each entry, also when they were removed. */
+  macLinks: false,
+  /** What another process does right before a directory is made, by its name. */
+  beforeMkdir: undefined as ((name: string) => void) | undefined,
   /** The file system type `statfs` reports for every directory. */
   fileSystem: undefined as number | undefined,
   /** True: `/proc/self/fd/<fd>/.` answers with another directory's identity, as a stand-in for `/proc` would. */
@@ -159,6 +163,18 @@ vi.mock("node:fs", async (importOriginal) => {
       !(seam.procOff && isProc(file)) && real.existsSync(file)) as typeof real.existsSync,
     readdirSync: guard("scandir", real.readdirSync as never),
     opendirSync: guard("opendir", real.opendirSync as never),
+    fstatSync: ((fd, options) => {
+      const found = real.fstatSync(fd, options as never) as unknown as ReturnType<
+        typeof real.fstatSync
+      >;
+      if (seam.macLinks && options === undefined && found.isDirectory())
+        found.nlink = 2 + (found.nlink === 0 ? 0 : real.readdirSync(`/proc/self/fd/${fd}`).length);
+      return found;
+    }) as typeof real.fstatSync,
+    mkdirSync: ((at, options) => {
+      seam.beforeMkdir?.(path.basename(String(at)));
+      return real.mkdirSync(at, options as never);
+    }) as typeof real.mkdirSync,
     statfsSync: (at: string) => {
       const found = real.statfsSync(at);
       return seam.fileSystem === undefined ? found : { ...found, type: seam.fileSystem };
@@ -255,6 +271,8 @@ afterEach(() => {
   seam.exchange = undefined;
   seam.around = undefined;
   seam.after = undefined;
+  seam.beforeMkdir = undefined;
+  seam.macLinks = false;
   seam.fileSystem = undefined;
   seam.hits = 0;
   seam.procOff = false;
@@ -1718,6 +1736,54 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
     expect(Object.keys(files(folderOf(ana, meta)))).toHaveLength(2);
     for (const other of await Promise.all(others))
       expect(Object.keys(files(folderOf(ana, other)))).toHaveLength(2);
+  });
+
+  for (const off of [false, true])
+    it(`the vault's root removed while a put makes the tenant's folder${off ? ", without /proc/self/fd" : ""}: the put ends with an error, and the next one works`, async () => {
+      seam.procOff = off;
+      const [vault, tenant] = [await open(ana), tenantOf("ana")];
+      for (const at of ["_no_org", "_no_ws", "the folder"]) {
+        let removed = false;
+        seam.beforeMkdir = (name) => {
+          if (removed || (at === "the folder" ? !/^[0-9a-f]{24}$/.test(name) : name !== at)) return;
+          removed = true;
+          rmSync(ana, { recursive: true });
+        };
+        expect(await outcome(vault.put({ tenant, bytes: image() })), at).toBe("ENOENT");
+        expect(removed, at).toBe(true);
+        expect(await outcome(vault.put({ tenant, bytes: image() })), at).toBe("done");
+        rmSync(ana, { recursive: true });
+      }
+    }, 20_000);
+
+  it("macOS counts two links for a removed directory: it is not taken for one that was moved away", async () => {
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
+    seam.procOff = true;
+    seam.macLinks = true;
+    try {
+      const [vault, tenant] = [await open(ana), tenantOf("ana")];
+      for (const which of ["root", "folder"]) {
+        const meta = await vault.put({ tenant, bytes: image(), recordIds: ["r1"] });
+        const at = which === "root" ? ana : folderOf(ana, meta);
+        const aside = path.join(top, "aside");
+        renameSync(at, aside);
+        expect(await outcome(vault.eraseForRecords(["r1"], tenant)), which).toBe(
+          "MEM_STORE_FILE_REFUSED",
+        );
+        renameSync(aside, at);
+        cpSync(at, aside, { recursive: true });
+        rmSync(at, { recursive: true });
+        expect((await vault.eraseForRecords(["r1"], tenant)).erasedArtifactRefs, which).toEqual([]);
+        expect(await vault.eraseArtifact(meta.artifactRef, tenant), which).toBe(false);
+        if (which === "folder") {
+          renameSync(aside, at); // restored: another folder, with the tenant's own files
+          expect((await vault.get(meta.artifactRef, tenant)).bytes).toEqual(image());
+        } else rmSync(aside, { recursive: true });
+      }
+    } finally {
+      Object.defineProperty(process, "platform", platform);
+    }
   });
 
   it("a file in place of a tenant's folder holds nothing: reads and erases find no files", async () => {
