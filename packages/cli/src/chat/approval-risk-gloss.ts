@@ -91,6 +91,8 @@ export function describeApprovalFactor(factor: string): string | undefined {
       return "this host gives the shell no filesystem isolation, so no command runs unasked (see omega doctor sandbox)";
     case "line_not_fully_checked":
       return "Omega could not finish checking this line, so deny rules and protected paths were not applied to it";
+    case "omega_folder":
+      return "the workspace is Omega's own folder, so every command asks";
     default:
       return undefined;
   }

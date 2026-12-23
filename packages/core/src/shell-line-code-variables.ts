@@ -227,7 +227,11 @@ function readsTokens(
     folders |= left[index]! & PROJECT_PATH;
     if ((left[index]! & PROJECT_PATH) !== 0) ran = false;
     // In another folder, a relative `PATH` names other programs.
-    if (/^(?:cd|pushd|popd)$/.test(command[0] ?? "") && !IN_PROJECT.test(command[1] ?? "")) {
+    const moves = /^(?:(?:command|builtin) )?(?:cd|pushd|popd|eval)(?: |$)/.test(command.join(" "));
+    if (
+      moves &&
+      !(command.length === 2 && /^[^-]/.test(command[1]!) && IN_PROJECT.test(command[1]!))
+    ) {
       ran = false;
       lasting |= folders;
     }

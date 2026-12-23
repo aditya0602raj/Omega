@@ -22,7 +22,7 @@
       "packages/cli/src/chat/approval-gate.ts:561-564": [{ "text": "export function planModeRefuses(request: Pick<ToolApprovalRequest, \"toolName\" | \"annotations\">): boolean {", "sha": "8b325ca9803d" }],
       "packages/cli/src/chat/approval-gate.ts:561-572": [{ "text": "export function planModeRefuses(request: Pick<ToolApprovalRequest, \"toolName\" | \"annotations\">): boolean {", "sha": "2c8ba8737d93" }],
       "packages/cli/src/chat/approval-gate.ts:587-594": [{ "text": "export function planModeApprovalRequirement(", "sha": "92ac6f8b2f7e" }],
-      "packages/cli/src/chat/approval-gate.ts:620-929": [{ "text": "function makeChatApproveToolBase(", "sha": "a49272bb076d" }],
+      "packages/cli/src/chat/approval-gate.ts:620-929": [{ "text": "function makeChatApproveToolBase(", "sha": "42741b9c06ea" }],
       "packages/cli/src/chat/approval-gate.ts:654-659": [{ "text": "/**", "sha": "007a0dd21a07" }],
       "packages/cli/src/chat/approval-gate.ts:850": [{ "text": "requested: !forcedAskByPolicy && lane === undefined && orchestrationRequested?.() === true,", "sha": "ad6cfc0162a0" }],
       "packages/cli/src/chat/approval-gate.ts:855-869": [{ "text": "// B4 — `terminal_exec` and the shell-like tools (`shell` and its aliases, SHELL_LIKE_TOOL_NAMES)", "sha": "d24206facc1c" }],
