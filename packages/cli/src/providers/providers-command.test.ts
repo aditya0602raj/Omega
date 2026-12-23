@@ -278,3 +278,59 @@ describe("omega providers remove / default", () => {
     expect(err.join("")).toContain("is not an account for provider");
   });
 });
+
+describe("omega provider, the way people type it", () => {
+  const KEY = "sk-TYPEDCANARY-0123456789";
+  it.each([[["--key", KEY]], [[`--key=${KEY}`]], [["--api-key", KEY]], [[`--api-key=${KEY}`]], [[KEY]]])("add openai %j stores the key and warns about the command line", async (words) => {
+    expect(await providersCommand(["add", "openai", ...words], io())).toBe(0);
+    const material = await store.resolveSecret((await store.list()).accounts[0]!.id);
+    expect(material?.kind === "api-key" && material.secret.reveal()).toBe(KEY);
+    expect(err.join("")).toContain("recorded in shell history");
+    expect(all()).not.toContain(KEY);
+  });
+
+  it("add without a key names a command for this system, with the provider's name in it", async () => {
+    const system = Object.getOwnPropertyDescriptor(process, "platform")!;
+    for (const [platform, words] of [["win32", "omega provider add groq --key"], ["linux", '| omega provider add groq --key-stdin']] as const) {
+      err = [];
+      Object.defineProperty(process, "platform", { ...system, value: platform });
+      try {
+        expect(await providersCommand(["add", "groq"], io())).toBe(1);
+      } finally {
+        Object.defineProperty(process, "platform", system);
+      }
+      expect(err.join("")).toContain("No key supplied. In a terminal run: omega login groq.");
+      expect(err.join("")).toContain(words);
+      expect(err.join("").includes("printf")).toBe(platform === "linux");
+    }
+  });
+
+  it.each([
+    [["openai"], "omega login openai"],
+    [["login", "gemini"], "omega login google"],
+    [["use", "groq"], "omega chat --backend groq"],
+    [["status"], "omega provider list"],
+    [["test", "openai"], "omega provider check openai/"],
+    [["check", "openai"], "omega provider check openai/"],
+    [["capabilities", "openai"], "omega provider capabilities openai/"],
+    [["add", "openia"], "Closest: openai."]
+  ])("%j exits 1 as before and names the command that was meant", async (args, words) => {
+    expect(await providersCommand(args, io())).toBe(1);
+    expect(err.join("").split("\n")[0]).toContain(words);
+  });
+
+  it("remove and default with a provider's name show its account", async () => {
+    await providersCommand(["add", "groq", "--key", "a"], io());
+    const id = (await store.list()).accounts[0]!.id;
+    for (const [args, words] of [[["remove", "groq"], `omega provider remove ${id}`], [["default", "groq"], `omega provider default groq ${id}`]] as const) {
+      expect(await providersCommand(args, io())).toBe(1);
+      expect(err.join("")).toContain(words);
+    }
+    expect((await store.list()).accounts).toHaveLength(1);
+  });
+
+  it("add --openai-compatible says that http:// is missing before a local address", async () => {
+    expect(await providersCommand(["add", "--openai-compatible", "localhost:1234/v1"], io({ env: { OMEGA_HOME: dir } }))).toBe(2);
+    expect(err.join("")).toContain("--openai-compatible http://localhost:1234/v1");
+  });
+});
