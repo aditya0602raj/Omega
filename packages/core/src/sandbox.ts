@@ -1151,7 +1151,7 @@ export class LocalSandbox implements Sandbox {
         rule: "forbidden-path",
         requested: [command.command, ...(command.args ?? [])].join(" "),
         matched: verdict.protectedPath.matched,
-        message: protectedPathRefusal(verdict.protectedPath.matched, verdict.protectedPath.inWord, verdict.instead ?? (verdict.protectedPath.readable === true ? READ_IT_WITH : undefined))
+        message: protectedPathRefusal(verdict.protectedPath.matched, verdict.protectedPath.inWord, verdict.instead ?? (verdict.protectedPath.readable === true ? READ_IT_WITH : valueOfEnvFile(verdict.protectedPath)))
       }, notify);
     }
     await this.assertPathAntiLeakAllowed("exec", command.cwd ?? ".", cwd, notify);
@@ -1988,7 +1988,7 @@ export class LocalSandbox implements Sandbox {
           rule: "forbidden-path",
           requested: haystack,
           matched: forbidden,
-          message: protectedPathRefusal(forbidden, inWord, verdict?.instead ?? ((await mayRead?.(resolved)) === true ? READ_IT_WITH : undefined))
+          message: protectedPathRefusal(forbidden, inWord, verdict?.instead ?? ((await mayRead?.(resolved)) === true ? READ_IT_WITH : valueOfEnvFile({ matched: forbidden, inWord })))
         }, notify);
       }
       if (!inWord && ownFieldOf(this.antiLeak, "protectIgnoredPaths") === true) {
@@ -8618,4 +8618,11 @@ function refuseReplacedReadableDirectories(checked: Readonly<Record<string, stri
 function spawnFailureText(error: Error, options: { readonly command: string; readonly cwd: string }): string {
   const missing = (error as NodeJS.ErrnoException).code === "ENOENT" && options.command === "bash" && process.platform !== "win32" && existsSync(options.cwd);
   return missing ? `${error.message}: bash is not installed, and shell commands need it. Install it with the package manager of this system (Alpine: apk add bash), then try again.` : error.message;
+}
+
+/** What the refusal adds when a word such as code names an env file: how `omega chat` gives a command one value from it. */
+function valueOfEnvFile({ matched, inWord }: { readonly matched: string; readonly inWord?: boolean }): string | undefined {
+  if (inWord !== true || !/^\.env(?:\.|$)/.test(path.basename(matched))) return undefined;
+  const file = /^[\w./\\-]+$/.test(matched) ? matched : "FILE";
+  return `To give a command of \`omega chat\` a value from it, start \`omega --env-file ${file} chat\` with \`OMEGA_CHAT_SECRET_ENV=NAME\` set, and read NAME from the environment`;
 }
