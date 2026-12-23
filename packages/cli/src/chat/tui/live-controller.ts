@@ -254,9 +254,9 @@ import { formatMcpSurfaceChange, resetMcpSurface as resetPinnedMcpSurface, trust
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelRetryEnabled, modelStreamStallStatusOf, namedModelRetries, rateAskedLine } from "@omega/core"; import { chatShellConfined } from "../shell-confinement-posture.js";
 import { knownSecretValues, registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import {
-  checkLiveCredentialBeforeTurn,
+  checkLiveCredentialBeforeTurn as checkCredentialBeforeTurn,
   isCredentialCheckedVendor,
-  resolveLiveCredentialSnapshot,
+  resolveLiveCredentialSnapshot as readLiveCredential,
   type LiveCredentialSnapshot
 } from "./live-credential-guard.js";
 import * as heldValueRegistry from "../../connect/known-secret-values.js";
@@ -465,7 +465,7 @@ import { createNotifyRouter, fileNotifySettingsStore, notifySettingsFilePath } f
 import { createLifecycleHookConfigWarner, runWorkspaceLifecycleHooks } from "../lifecycle-hooks.js";
 import {
   applyTuiProviderRebind,
-  resolveTuiProviderRebind,
+  resolveTuiProviderRebind as resolveProviderRebind,
   type TuiResolvedProviderRebind,
 } from "./provider-rebind.js";
 import { onPreviousDefault } from "../previous-default-model.js";
@@ -6003,6 +6003,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let providerTransportRetryPolicy = resolveModelTransportRetryPolicy(
     providerRetryMaxRetries === undefined ? {} : { maxRetries: providerRetryMaxRetries }
   );
+  // Each provider's saved key is read from one home (key-homes.ts), chosen when the chat takes the provider and kept until
+  // it is chosen again: the check before a turn and a new connection look where the key in use came from. The profile is
+  // the one at the start of the chat: `omega profiles use` in another window is for the next chat.
+  const keyHomesAtStart = keyHomes(options.io.env ?? process.env), savedKeyHomes = new Map<string, string>();
+  const keyHomeId = (vendor: string): string => vendorForBackend(vendor) ?? vendor.trim().toLowerCase();
+  const keyHomeInUse = (vendor: string): { readonly keyHome?: string } => {
+    if (keyHomesAtStart.sends === keyHomesAtStart.stores) return {};
+    const id = keyHomeId(vendor), keyHome = savedKeyHomes.get(id) ?? keyHomeOf(id, keyHomesAtStart);
+    savedKeyHomes.set(id, keyHome);
+    return { keyHome };
+  };
+  const chooseKeyHomeAgain = (vendor: string): void => { savedKeyHomes.delete(keyHomeId(vendor)); };
+  const resolveTuiProviderRebind = async (request: ResolveTuiConnectProviderRebindOptions) => resolveProviderRebind({ ...request, ...keyHomeInUse(request.vendor) });
+  const resolveLiveCredentialSnapshot = async (vendor: string, env: NodeJS.ProcessEnv) => readLiveCredential(vendor, env, keyHomeInUse(vendor));
+  const checkLiveCredentialBeforeTurn = async (check: Parameters<typeof checkCredentialBeforeTurn>[0]) => checkCredentialBeforeTurn({ ...check, ...keyHomeInUse(check.vendor) });
   const sayDefaultModelLine = (text: string): void => {
     handlers?.onMessage({ id: `default-model-${createIdentifierSuffix()}`, role: "system", text });
   };
@@ -6258,6 +6273,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       }
       return { ok: false, reason: `${opt.label} is not configured; log in before switching to it.` };
     }
+    chooseKeyHomeAgain(vendor);
     const resolved = await resolveTuiProviderRebind({
       vendor,
       model: local?.model ?? modelId ?? opt.defaultModel,
@@ -6626,7 +6642,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         activeBackend = injectedProvider ? "injected" : rt.liveTerminalUx.backend;
         routeWitnessBackend = rt.requestedBackend ?? activeBackend;
         activeProvider = injectedProvider ? rt.provider.id : rt.chatVendor ?? activeBackend;
-        activeCredentialVendor = injectedProvider ? "echo" : (rt.chatVendor ?? rt.resolvedCredentialVendor ?? activeBackend);
+        activeCredentialVendor = injectedProvider ? "echo" : (rt.chatVendor ?? rt.resolvedCredentialVendor ?? activeBackend); if (rt.credentialHome !== undefined) savedKeyHomes.set(keyHomeId(activeCredentialVendor), rt.credentialHome);
         activeProviderSource = !injectedProvider && rt.chatVendor !== undefined ? "connect" : "other"; if (activeProvider === "bedrock") h.onModelOptions(modelOptions()); // the first list was made before the route was known
         const activeRouteOption = modelOptions().find(
           (option) => option.vendor.trim().toLowerCase() === activeProvider.trim().toLowerCase(),
@@ -15009,6 +15025,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // The rebind resolve sits INSIDE the try: a thrown network/credential failure used to escape
         // as a rejected promise (floating past every caller's .then), now it is the same honest
         // { ok: false } the resolve's own refusal already returns.
+        chooseKeyHomeAgain(vendor);
         const resolved = await resolveTuiProviderRebind({
           vendor,
           model: local?.model ?? opt.defaultModel,
@@ -16575,3 +16592,6 @@ function writeAtProcessExit(text: string | undefined): void {
 }
 import { pastedApiKey } from "../../auth/pasted-api-key.js";
 import { DEMO_ANSWER_LINE, dropRefusedEnvKeys, refusedKeyInUseLine, rememberChatVendor, storedChatChoiceLine, type StoredChatChoice } from "../unnamed-model.js";
+import { keyHomeOf, keyHomes } from "../key-homes.js";
+import type { ResolveTuiConnectProviderRebindOptions } from "./provider-rebind.js";
+import { vendorForBackend } from "../../connect/vendor-metadata.js";

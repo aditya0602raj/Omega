@@ -171,7 +171,7 @@ export interface ChatStartupRuntime {
   readonly activeProviderId: string;
   readonly chatVendor: ConnectVendor | undefined;
   /** Underlying vendor or gateway identifier whose credentials back `provider` (set even when no `--backend` flag was passed). */
-  readonly resolvedCredentialVendor?: string;
+  readonly resolvedCredentialVendor?: string; /** The home where its saved key was looked for. */ readonly credentialHome?: string;
   readonly liveTerminalUx: ChatStartupLiveTerminalUx;
   /**
    * The backend name exactly as requested at launch (`--backend <name>`, trimmed), before catalog
@@ -566,7 +566,7 @@ export async function resolveChatStartupRuntime(
       ...(requested !== undefined ? { requestedModel: requested.name } : {}), ...(projectModel !== undefined ? { projectModelLine: projectModel } : {}),
       activeProviderId,
       chatVendor,
-      ...(backend.resolvedCredentialVendor !== undefined ? { resolvedCredentialVendor: backend.resolvedCredentialVendor } : {}),
+      ...(backend.resolvedCredentialVendor !== undefined ? { resolvedCredentialVendor: backend.resolvedCredentialVendor } : {}), ...(backend.credentialHome !== undefined ? { credentialHome: backend.credentialHome } : {}),
       liveTerminalUx,
       requestedBackend, ...(backend.impliedBackend !== undefined ? { impliedBackend: backend.impliedBackend } : {}), ...(choiceLine !== undefined ? { storedChoiceLine: choiceLine } : {}),
       keylessFallback: backend.keylessFallback === true

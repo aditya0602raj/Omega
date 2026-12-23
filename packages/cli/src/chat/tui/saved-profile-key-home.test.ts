@@ -1,0 +1,252 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { RedactedSecret } from "../../connect/redacted-secret.js";
+import { OmegaConnectStore } from "../../connect/store.js";
+import { keyHomeOf, keyHomes } from "../key-homes.js";
+import { createProfile, setActiveProfile } from "../profiles.js";
+import { createLiveTuiController } from "./live-controller.js";
+
+const folders: string[] = [];
+const running: Array<{ stop?: () => unknown }> = [];
+afterEach(async () => {
+  for (const controller of running.splice(0)) await controller.stop?.();
+  vi.unstubAllGlobals();
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+});
+
+const KEY = (name: string): string => ["sk", "made", "up", name, "0123456789abcdef"].join("-");
+
+interface Homes {
+  readonly base: string;
+  readonly work: string;
+  readonly env: NodeJS.ProcessEnv;
+}
+
+/** Two homes: the base home and the one of the profile "work", which `omega profiles use work` saved. */
+function twoHomes(saved = true): Homes {
+  const base = mkdtempSync(path.join(tmpdir(), "omega-key-home-"));
+  folders.push(base);
+  const env: NodeJS.ProcessEnv = {
+    HOME: base,
+    OMEGA_HOME: base,
+    OMEGA_MODELS_DEV_REFRESH: "0",
+    OMEGA_NO_UPDATE_CHECK: "1",
+    OMEGA_TELEMETRY: "0",
+  };
+  createProfile({ name: "work", env });
+  if (saved) setActiveProfile(env, "work");
+  return { base, work: path.join(base, "profiles", "work"), env };
+}
+
+async function save(home: string, name: string, vendor: "openai" | "groq" = "openai") {
+  await new OmegaConnectStore({ dir: home }).setCredential({
+    vendor,
+    authMode: "apiKey",
+    secret: new RedactedSecret(KEY(name)),
+  });
+}
+
+const forget = (home: string) => new OmegaConnectStore({ dir: home }).clearCredential("openai");
+
+/** A chat whose requests end at a stub that notes the key of each one. `ask` gives the keys that one message sent. */
+async function chat(homes: Homes, args = ["--backend", "openai", "--model", "gpt-4o-mini"]) {
+  const keys: string[] = [];
+  const said: string[] = [];
+  let turn = 0;
+  const reply = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    const headers = new Headers(
+      init?.headers ?? (input instanceof Request ? input.headers : undefined),
+    );
+    if (/\/(?:chat\/completions|responses)/u.test(url)) {
+      keys.push((headers.get("authorization") ?? "").replace("Bearer ", ""));
+    }
+    const text = `answer-${turn}.`;
+    const events = url.includes("/responses")
+      ? `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: text })}\n\nevent: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { id: "r", status: "completed", output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text }] }] } })}\n\n`
+      : `data: ${JSON.stringify({ id: "c", model: "m", choices: [{ index: 0, delta: { content: text }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`;
+    return new Response(events, { headers: { "content-type": "text/event-stream" } });
+  }) as typeof fetch;
+  vi.stubGlobal("fetch", reply); // a chat with --backend takes the global one at its start
+  const workspaceRoot = path.join(homes.base, "project");
+  mkdirSync(workspaceRoot, { recursive: true });
+  const controller = createLiveTuiController({
+    args: ["--no-society-auto", ...args],
+    workspaceRoot,
+    io: { env: homes.env, fetch: reply },
+  });
+  running.push(controller);
+  await controller.start({
+    onMessage: (message) => said.push(message.text),
+    onStreamDelta: (text) => said.push(text),
+    onStreamEnd: () => {},
+    onTool: () => {},
+    onThinking: () => {},
+    onStatus: () => {},
+    onApproval: () => {},
+    onModelOptions: () => {},
+    onExit: () => {},
+  });
+  const ask = async (): Promise<readonly string[]> => {
+    turn += 1;
+    keys.length = 0;
+    const from = said.length;
+    controller.submit(`question ${turn}`);
+    await vi.waitFor(
+      () => {
+        const since = said.slice(from).join("");
+        expect(since).toMatch(new RegExp(`answer-${turn}\\.|TUI-|signed out or removed`, "u"));
+      },
+      { timeout: 20_000 },
+    );
+    return [...new Set(keys)];
+  };
+  return { controller, ask, said };
+}
+
+describe("a chat with a profile saved by `omega profiles use`", () => {
+  it("answers with the key of the profile when only the profile has one", async () => {
+    const homes = twoHomes();
+    await save(homes.work, "work");
+    const { ask } = await chat(homes);
+    expect(await ask()).toEqual([KEY("work")]);
+    expect(await ask()).toEqual([KEY("work")]);
+  }, 60_000);
+
+  it("keeps the key of the profile when the key of the other home changes or goes", async () => {
+    const homes = twoHomes();
+    await save(homes.base, "base");
+    await save(homes.work, "work");
+    const { ask } = await chat(homes);
+    expect(await ask()).toEqual([KEY("work")]);
+    await save(homes.base, "other");
+    expect(await ask()).toEqual([KEY("work")]);
+    await forget(homes.base);
+    expect(await ask()).toEqual([KEY("work")]);
+  }, 60_000);
+
+  it("takes the new key of the profile, and stops when it is removed, also with a key in the other home", async () => {
+    const homes = twoHomes();
+    await save(homes.base, "base");
+    await save(homes.work, "work");
+    const { ask } = await chat(homes);
+    expect(await ask()).toEqual([KEY("work")]);
+    await save(homes.work, "fresh");
+    expect(await ask()).toEqual([KEY("fresh")]);
+    await forget(homes.work);
+    expect(await ask()).toEqual([]);
+  }, 60_000);
+
+  it("answers after /model with a key that only the other home has", async () => {
+    const homes = twoHomes();
+    await save(homes.work, "work", "groq");
+    await save(homes.base, "base");
+    const { controller, ask } = await chat(homes, ["--backend", "groq"]);
+    expect(await ask()).toEqual([KEY("work")]);
+    await vi.waitFor(async () => {
+      const switched = await controller.switchModel?.("openai", "gpt-4o-mini");
+      expect(switched).toEqual(expect.objectContaining({ ok: true, vendor: "openai" }));
+    });
+    expect(await ask()).toEqual([KEY("base")]);
+    expect(await ask()).toEqual([KEY("base")]);
+  }, 60_000);
+
+  it.each(["both homes", "only the profile", "only the other home"])(
+    "answers with --model openai/... and a key in %s",
+    async (where) => {
+      const homes = twoHomes();
+      if (where !== "only the profile") await save(homes.base, "base");
+      if (where !== "only the other home") await save(homes.work, "work");
+      const { ask } = await chat(homes, ["--model", "openai/gpt-4o-mini"]);
+      const key = KEY(where === "only the other home" ? "base" : "work");
+      expect(await ask()).toEqual([key]);
+      expect(await ask()).toEqual([key]);
+    },
+    60_000,
+  );
+
+  it("answers with the key of the environment, with and without a saved one", async () => {
+    const homes = twoHomes();
+    homes.env.OPENAI_API_KEY = KEY("env");
+    const { ask } = await chat(homes);
+    expect(await ask()).toEqual([KEY("env")]);
+    await save(homes.base, "base");
+    expect(await ask()).toEqual([KEY("env")]);
+  }, 60_000);
+
+  it("keeps the key of the environment when the sign-in in the other home is renewed", async () => {
+    const homes = twoHomes();
+    homes.env.OPENAI_API_KEY = KEY("env");
+    const signIn = (name: string) =>
+      new OmegaConnectStore({ dir: homes.base }).setCredential({
+        vendor: "openai",
+        authMode: "oauth",
+        secret: new RedactedSecret(KEY(name)),
+        refreshToken: new RedactedSecret(KEY(`${name}-refresh`)),
+        expiresAt: Date.now() + 3_600_000,
+      });
+    await signIn("signed-in");
+    const { ask } = await chat(homes);
+    expect(await ask()).toEqual([KEY("env")]);
+    await signIn("renewed");
+    expect(await ask()).toEqual([KEY("env")]);
+    expect(await ask()).toEqual([KEY("env")]);
+  }, 60_000);
+});
+
+describe("a chat without a saved profile", () => {
+  it.each([undefined, "work"])(
+    "uses the home of OMEGA_PROFILE %s",
+    async (profile) => {
+      const homes = twoHomes(false);
+      if (profile !== undefined) homes.env.OMEGA_PROFILE = profile;
+      await save(homes.base, "base");
+      await save(homes.work, "work");
+      const home = profile === undefined ? homes.base : homes.work;
+      const { ask } = await chat(homes);
+      expect(await ask()).toEqual([KEY(profile ?? "base")]);
+      await save(home, "fresh");
+      expect(await ask()).toEqual([KEY("fresh")]);
+      await forget(home);
+      expect(await ask()).toEqual([]);
+    },
+    60_000,
+  );
+});
+
+describe("an open chat, and `omega profiles use` in another window", () => {
+  it.each(["default", "work"])(
+    "goes on with the key of %s",
+    async (profile) => {
+      const homes = twoHomes(profile === "work");
+      await save(homes.base, "default");
+      await save(homes.work, "work");
+      const { ask } = await chat(homes);
+      expect(await ask()).toEqual([KEY(profile)]);
+      setActiveProfile(homes.env, profile === "work" ? "default" : "work");
+      expect(await ask()).toEqual([KEY(profile)]);
+      expect(await ask()).toEqual([KEY(profile)]);
+    },
+    60_000,
+  );
+});
+
+describe("the home of a provider's key", () => {
+  it("is the profile's, and the other one only when just that one has something", async () => {
+    const homes = twoHomes();
+    const homeOf = (vendor: string) => keyHomeOf(vendor, keyHomes(homes.env));
+    expect(homeOf("openai")).toBe(homes.work);
+    await save(homes.base, "base");
+    expect(homeOf("openai")).toBe(homes.base);
+    expect(homeOf("groq")).toBe(homes.work);
+    mkdirSync(homes.work, { recursive: true });
+    writeFileSync(path.join(homes.work, "openai-codex.key"), KEY("file"), { mode: 0o600 });
+    expect(homeOf("openai")).toBe(homes.work);
+    writeFileSync(path.join(homes.work, "connect.json"), "{ cut", { mode: 0o600 });
+    expect(homeOf("groq")).toBe(homes.work);
+    setActiveProfile(homes.env, "default");
+    expect(homeOf("openai")).toBe(homes.base);
+  });
+});

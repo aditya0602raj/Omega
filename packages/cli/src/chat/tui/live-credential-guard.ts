@@ -100,7 +100,11 @@ function resolveOneKeyGatewaySnapshot(env: NodeJS.ProcessEnv): LiveCredentialSna
 export async function resolveLiveCredentialSnapshot(
   vendor: string,
   env: NodeJS.ProcessEnv = process.env,
-  options: { readonly readCustomProviders?: (path: string) => string } = {},
+  options: {
+    readonly readCustomProviders?: (path: string) => string;
+    /** The home of the vendor's saved key (key-homes.ts), when it is not the one that `env` names. */
+    readonly keyHome?: string;
+  } = {},
 ): Promise<LiveCredentialSnapshot> {
   const rawNormalized = vendor.trim().toLowerCase();
   if (!isCredentialCheckedVendor(rawNormalized)) {
@@ -141,7 +145,9 @@ export async function resolveLiveCredentialSnapshot(
   }
 
   if (isTuiConnectVendor(normalized)) {
-    const connectStore = new OmegaConnectStore({ env });
+    const connectStore = new OmegaConnectStore(
+      options.keyHome !== undefined ? { dir: options.keyHome } : { env },
+    );
     const loaded = await connectStore.load().catch(() => undefined);
     const connectCred = loaded?.credentials[normalized];
     const storedUsable =
@@ -313,7 +319,9 @@ export async function resolveLiveCredentialSnapshot(
 
   // Config-declared OAuth providers outside CONNECT_VENDORS (matches resolveConnectBackend).
   if (!(CONNECT_VENDORS as readonly string[]).includes(normalized)) {
-    const connectStore = new OmegaConnectStore({ env });
+    const connectStore = new OmegaConnectStore(
+      options.keyHome !== undefined ? { dir: options.keyHome } : { env },
+    );
     const loaded = await connectStore.load().catch(() => undefined);
     const configuredVendor = normalized as ConnectVendor;
     const stored = loaded?.credentials[configuredVendor];
@@ -438,9 +446,11 @@ export async function checkLiveCredentialBeforeTurn(options: {
   readonly vendor: string;
   readonly previousSnapshot: LiveCredentialSnapshot | undefined;
   readonly env?: NodeJS.ProcessEnv;
+  readonly keyHome?: string;
   readonly readCustomProviders?: (path: string) => string;
 }): Promise<LiveCredentialCheckResult> {
   const current = await resolveLiveCredentialSnapshot(options.vendor, options.env, {
+    ...(options.keyHome !== undefined ? { keyHome: options.keyHome } : {}),
     ...(options.readCustomProviders !== undefined
       ? { readCustomProviders: options.readCustomProviders }
       : {}),

@@ -10,7 +10,7 @@ import {
   type ConnectBackendResolution,
   type ResolveConnectBackendOptions,
 } from "../../connect/backend.js";
-import type { ConnectVendor } from "../../connect/store.js";
+import { OmegaConnectStore, type ConnectVendor } from "../../connect/store.js";
 import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
 import { resolveDefaultConnectBackend } from "../previous-default-model.js";
 import { chatAgent, chatToolsForProvider, type ChatOperatingEnvironment } from "../agent-runtime.js";
@@ -55,6 +55,8 @@ export interface ResolveTuiConnectProviderRebindOptions {
   readonly model: string;
   readonly workspaceRoot?: string;
   readonly env?: NodeJS.ProcessEnv;
+  /** The home of the vendor's saved key (key-homes.ts), when it is not the one that `env` names. */
+  readonly keyHome?: string;
   readonly fetch?: typeof fetch;
   /** The session's `--max-retries`, for a route that retries by itself (Bedrock). */
   readonly maxRetries?: number | undefined;
@@ -133,6 +135,7 @@ export async function resolveTuiConnectProviderRebind(
   const request: ResolveConnectBackendOptions = {
     vendor: options.vendor,
     ...(options.env !== undefined ? { env: options.env } : {}),
+    ...(options.keyHome !== undefined ? { store: new OmegaConnectStore({ dir: options.keyHome }) } : {}),
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
   };
   const { defaultModel, modelEnv } = VENDOR_PROFILES[options.vendor];
