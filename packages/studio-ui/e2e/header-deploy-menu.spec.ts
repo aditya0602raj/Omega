@@ -3,7 +3,7 @@
 //   1. At 1440 inside support-tools the header has one Deploy menu where Home's Deploy and Schedules were (they stay out of the
 //      row); it opens its Deployment list, its Deploy opens the Deploy sheet, Escape closes the list and gives focus back, and
 //      the whole flow works from the keyboard. At 390 the menu is not drawn (the ☰ menu's Deployment items are the way there).
-//      Monitor is an item of the same menu, and of the ☰ menu below 900 px.
+//      Monitor and Help are items of the same menu, and of the ☰ menu below 900 px.
 //   2. A support-tools turn: its agent step (assist) calls write_file, which waits for a person. The map draws the call under the
 //      assist card (Waiting for you), and once approved, Done; the card's name and the outline say it. Selecting the tool card
 //      opens assist's step on its Calls. The graph document is unchanged (one card per declared node). Light and dark shots.
@@ -148,6 +148,30 @@ describe("the Deploy menu inside an agent", () => {
       await expect
         .poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-testid")))
         .toBe(menuId);
+      await finish(watched);
+    },
+    60_000,
+  );
+
+  it.each([
+    [1440, 900, "header-deploy-menu"],
+    [800, 900, "header-menu"],
+    [390, 844, "header-menu"],
+  ])(
+    "lists Help inside an agent at %i px, out of the header's row, and it opens from there",
+    async (width, height, menuId) => {
+      const { watched, page } = await open("#/e/support-tools", width, height);
+      const menu = page.locator(`[data-testid="${menuId}"]`);
+      await menu.waitFor();
+      expect(await page.locator(".header-help").isVisible()).toBe(false);
+      await menu.click();
+      const item = page.locator(`[data-testid="${menuId}-help"]`);
+      expect(await item.isVisible()).toBe(true);
+      await item.click();
+      await page.locator('[data-testid="help-sheet"]').waitFor();
+      expect(await menu.getAttribute("aria-expanded")).toBe("false");
+      await page.keyboard.press("Escape");
+      await page.locator('[data-testid="help-sheet"]').waitFor({ state: "detached" });
       await finish(watched);
     },
     60_000,

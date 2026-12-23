@@ -176,7 +176,7 @@ export function App(): ReactElement {
       {shown !== undefined && <RunName entryId={entryId} threadId={shown.id} runId={shownRun} refresh={shown.runs.map((item) => item.id).join("\n")} onName={nameRun} />}
       {seen && (
         <Header project={project} entry={entry} thread={thread} turn={turn} run={run} waiting={ready ? waiting : 0} live={ready} inert={modal} slot={setSlot}
-          theme={theme.choice} onTheme={cycleTheme} onHelp={toggleHelp} status={ready ? <><ChangesStatus /><DevStatus /><DeployAction />{entry !== undefined && <DeployMenu />}
+          theme={theme.choice} onTheme={cycleTheme} onHelp={toggleHelp} status={ready ? <><ChangesStatus /><DevStatus /><DeployAction />{entry !== undefined && <DeployMenu onHelp={toggleHelp} />}
             {screen.kind === "graph" && <StopAction />}{listsSchedules && <SchedulesAction />}<MonitorAction /></> : offline ? undefined : <ChangesStatus held />} />
       )}
       {/* Right after the header, so connection notices are read and tabbed to before the view. */}

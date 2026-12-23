@@ -314,8 +314,9 @@ describe.each(e2eEngines())("P14 the density budget in %s (built omega dev; func
     });
     expect(search.needs, "the search field's placeholder fits").toBeLessThanOrEqual(search.room);
     expect(await page.locator('[data-testid="thread-run"] .thread-run-name').evaluateAll((rows) =>
-      rows.map((row) => (row as HTMLElement).innerText.replace(/^[↻⑂⧉]\s*/, "").trim())))
-      .toEqual(["Turn 1", "Turn 2", "Turn 3 · Branch 1", "Turn 3 · Branch 2", "Turn 3 · Branch 3"]);
+      // The name alone: the marks before it (the open run's, a fork's) are elements of their own.
+      rows.map((row) => [...row.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join("").trim())))
+      .toEqual(["Turn 1", "Turn 2", "Turn 3 · Branch 1 · Original", "Turn 3 · Branch 2", "Turn 3 · Branch 3"]);
     expect(await page.locator('[data-testid="threads-rail"] [data-testid="stateless-toggle"], [data-testid="thread-new"]').count(), "no footer").toBe(0);
     expect(rail, `§4 words: ${JSON.stringify(rail)}`).not.toMatch(/[Ss]tateless|\brun \d|[Tt]hread/);
     await page.mouse.move(2, 2);

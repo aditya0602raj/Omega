@@ -2,7 +2,7 @@
 // inside an agent, and not below 900 px, where the ☰ menu already ends with the same items). Home keeps Deploy and Schedules as buttons
 // of their own; inside an agent they leave the row (calm rule 14) and this one control stands in for them, so a desktop user deploys
 // without going back Home. It opens a list under it with the header's deployment controls (ProjectsLink.tsx DeploymentItems): Deploy,
-// Schedules when the server lists any, and Stop or resume behind omega serve, then Monitor, which leaves the row too. Each item opens the same panel as the header's own
+// Schedules when the server lists any, and Stop or resume behind omega serve, then Monitor and Help, which leave the row too. Each item opens the same panel as the header's own
 // button (header-actions.ts); one the caller's list refuses is greyed with its reason on a line of its own under it. Escape, a click
 // outside, a choice or browser Back closes the list, and focus goes back to the menu button.
 
@@ -15,7 +15,8 @@ import { openHeaderAction, type HeaderAction } from "./header-actions.js";
 
 export const DEPLOY_MENU_LIST_ID = "header-deploy-menu-list";
 
-export function DeployMenu(): ReactElement | null {
+/** `onHelp` opens Help from the list: inside an agent the header's Help button leaves the row for it. */
+export function DeployMenu({ onHelp }: { readonly onHelp?: () => void } = {}): ReactElement | null {
   const [open, setOpen] = useState(false);
   useBackCloses(open, () => setOpen(false));
   const wrap = useRef<HTMLSpanElement>(null);
@@ -84,6 +85,19 @@ export function DeployMenu(): ReactElement | null {
               className="link-button header-place"
               choose={choose}
             />
+            {onHelp !== undefined && (
+              <button
+                type="button"
+                className="link-button header-place"
+                data-testid="header-deploy-menu-help"
+                onClick={() => {
+                  button.current?.focus();
+                  onHelp();
+                }}
+              >
+                Help
+              </button>
+            )}
           </span>
         </span>
       )}
