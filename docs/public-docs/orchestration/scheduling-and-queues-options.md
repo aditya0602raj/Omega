@@ -401,7 +401,7 @@ export async function main() {
 
 <!-- /fields -->
 
-`databasePath` is the database file; its directory is created, and `:memory:` keeps the events in memory. `timeoutMs` (default 5,000) is how long a statement waits for a lock held by another connection. When several processes open a new file at once, an open waits for the others, usually no longer than that and at most about twice as long, then throws a `WorkQueueError` with the code `lock_timeout`. Pass the store as `eventStore` to `createWorkQueue`, and call the queue's `close()` when you are done. [Persistence](scheduling-and-queues.md#persistence-filepath-and-eventstore) opens one.
+`databasePath` is the database file; its directory is created, and `:memory:` keeps the events in memory. `timeoutMs` (default 5,000) is how long a statement waits for a lock held by another connection. When several processes open a new file at once, an open waits for the others, usually no longer than that and at most about twice as long, then throws a `WorkQueueError` with the code `lock_timeout`. `streamId` (default `default`) names the queue in this file, so several queues can share it; use the same name to open one again. Pass the store as `eventStore` to `createWorkQueue`, and call the queue's `close()` when you are done. [Persistence](scheduling-and-queues.md#persistence-filepath-and-eventstore) opens one.
 
 <!-- evidence: unit -->
 ### WorkQueuePostgresEventStoreOptions
@@ -421,6 +421,8 @@ export async function main() {
 | `queryTimeoutMs` | `number` | No | `10000` | How long the default client waits for one statement. The queue's caller waits that long, so a stuck database surfaces as a `PostgresQueryTimeoutError` instead of a long freeze. Ignored with `client`. |
 
 <!-- /fields -->
+
+`streamId` (default `default`) names the queue in the table, so several queues can share it; use the same name to open one again.
 
 <!-- include: examples/docs/orchestration/scheduling-and-queues/options/work-queue-postgres-event-store-options/client.ts#L6-L28 -->
 ```ts

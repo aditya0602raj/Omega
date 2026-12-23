@@ -167,7 +167,7 @@ At 01:45 the schedule was not due. At 02:00:07 it was, and its epoch, named afte
 | --- | --- | --- | --- | --- |
 | `filePath` | `string` | No | — | JSONL event log to append to and rehydrate from. Absent = in-memory fixture (Article XI). |
 | `streamId` | `string` | No | — | Logical shard stream. Stores sharing a table filter by this value. |
-| `shardEpoch` | `string` | No | — | Epoch encoded into generated lease ids. A takeover should use a new epoch. |
+| `shardEpoch` | `string` | No | — | Epoch put in front of every generated lease id. A takeover should use a new epoch. Without it a lease id is what `mintLeaseId` returns. |
 | `leaseHistorySize` | `number` | No | — | Maximum number of recently issued lease ids retained for stale/unknown diagnostics. |
 | `groupCommitSize` | `number` | No | — | Append events in groups no larger than this value when a mutation produces a batch. |
 | `settledEventRetentionMs` | `number` | No | — | Optional settled-item retention used by `ShardWorkQueue.checkpoint`. |
@@ -231,6 +231,18 @@ export async function main(dir = ".omega") {
 3. Neither: the queue lives in memory and is gone when the process ends.
 
 With `filePath`, the queue fsyncs the log after every event (and its directory when the log is created), and so does the harness queue (`queue/work.jsonl` under `rootDir`). Pass `durable: false` to skip the sync for speed; then a power cut or kernel panic can lose the last events the queue acknowledged. A queue opened on an existing log replays the events it holds. A JSONL line that does not parse, such as one cut short by a crash, is skipped; a line that parses but is not a queue event stops the queue from opening. `filePath` and `eventStore` exclude each other. JSONL queues opened on the same `filePath` refresh from the log before reads. Mutations acquire `<filePath>.lock`, refresh, and then update the queue. This applies across queue objects and processes using that path. Each mutation also locks the log's device and inode, so hard-link names of one log exclude each other. Both locks hold only for processes on one machine; queues on several hosts or containers need a SQLite or PostgreSQL log. A SQLite or PostgreSQL log can be shared by queue objects in several processes: each event has a sequence number the database enforces, `lease` first reads what the others wrote, and a write that loses a race reads the winner's events before retrying. A duplicate live key returns its existing item. Lease expiry can still let another worker receive the same job, without stopping the previous worker. A write that keeps losing throws `append_conflict` after 50 tries. `refresh()` reads the others' events on demand, for `get`, `list` and `size`.
+
+#### Many queues in one store, and taking one over
+
+Several queues can share one table: give each its own `streamId` (default `default`). A queue reads and writes only its own stream.
+
+- `shardEpoch` goes in front of every lease id the queue grants, so that two owners of a stream never grant the same id. Give a new one each time another process takes the stream over. Without it, a lease id is what `mintLeaseId` returns.
+- `takeoverGrace` decides what happens at the opening to a lease that is already past its deadline. When true, it gets a new visibility window, because its holder may still be working. When false, the item can be leased again at once. It is true when you set `shardEpoch` and false otherwise.
+- `leaseHistorySize` (default 10,000) is how many recent lease ids the queue remembers. The id of an older lease is refused with `unknown_lease` instead of `stale_lease`.
+- `groupCommitSize` (default 100) is the most events that one call writes to the store together.
+- `settledEventRetentionMs` (default 0) is how long `checkpoint()` and `compact()` keep items that ended. The queue does not compact its log on its own.
+
+`leaseHistorySize` and `groupCommitSize` must be whole numbers above 0, and `settledEventRetentionMs` 0 or more; anything else throws a `WorkQueueError` with the code `invalid_argument`.
 
 #### Leases: `leaseVisibilityMs` and `now`
 

@@ -5,7 +5,7 @@
     "docs/public-docs/how-to/workflows/share-a-queue-fairly.md": {
       "packages/core/src/harness-os/process-queue/errors.ts:41-89": [{ "text": "/** Thrown when a lease id was never issued by this queue (`code: \"unknown_lease\"`). */", "sha": "62c31ce76cb0" }],
       "packages/core/src/harness-os/process-queue/postgres-store.ts:21-105": [{ "text": "export interface WorkQueuePostgresEventStoreOptions {", "sha": "0f99b505af98" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:107-259": [{ "text": "", "sha": "398f93118a7e" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:107-259": [{ "text": "/** Item table, keyed by id; insertion order = first `enqueued` order (stable under replay). */", "sha": "947e12faef01" }],
       "packages/core/src/harness-os/process-queue/queue.ts:238-243": [{ "text": "if (event.type === \"leased\" && event.leaseId !== undefined) {", "sha": "50bc27868214" }],
       "packages/core/src/harness-os/process-queue/queue.ts:373-427": [{ "text": "return windowed;", "sha": "23eacccc0c00" }],
       "packages/core/src/harness-os/process-queue/queue.ts:449-493": [{ "text": "}", "sha": "a55b637b56fc" }],
@@ -20,7 +20,7 @@
       "packages/core/src/harness-os/process-queue/scheduler.ts:65-73": [{ "text": "/** Effective rank after age-up: base rank minus one band per full `ageUpMs` waited, floored at 0. */", "sha": "e43717e43f84" }],
       "packages/core/src/harness-os/process-queue/scheduler.ts:79-139": [{ "text": "export function pickNextWorkItem(", "sha": "8c973567dd7f" }],
       "packages/core/src/harness-os/process-queue/sqlite-store.ts:16-24": [{ "text": "export interface WorkQueueSqliteEventStoreOptions {", "sha": "1aeb7f30fe5d" }],
-      "packages/core/src/harness-os/process-queue/types.ts:227-294": [{ "text": "/** Construction options for `createWorkQueue`. */", "sha": "d4ef84b722c5" }]
+      "packages/core/src/harness-os/process-queue/types.ts:227-294": [{ "text": "/** Construction options for `createWorkQueue`. */", "sha": "4cc0399dfa42" }]
     }
   }
 }

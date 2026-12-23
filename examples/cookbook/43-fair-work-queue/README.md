@@ -330,7 +330,7 @@ Resolving a lease, and its errors: `packages/core/src/harness-os/process-queue/q
 
 <details><summary>Source</summary>
 
-The log is read at open: `packages/core/src/harness-os/process-queue/queue.ts:330-346`. SQLite's `event_seq` key: `packages/core/src/harness-os/process-queue/sqlite-store.ts:199`. Attempts versus `maxAttempts`: `packages/core/src/harness-os/process-queue/types.ts:57-60`. Renewal: `packages/core/src/harness-os/process-queue/queue.ts:555-561`. The sweep entry points: `packages/core/src/harness-os/process-queue/queue.ts:490`, `packages/core/src/harness-os/process-queue/queue.ts:685-687`. The plain append: `packages/core/src/harness-os/process-queue/queue.ts:393-395`, `packages/core/src/harness-os/runtime/persistence.ts:142-160`. The harness's own queue: `packages/core/src/harness-os/runtime/create-harness-os.ts:664-690`, `packages/core/src/harness-os/runtime/types.ts:538`.
+The log is read at open: `packages/core/src/harness-os/process-queue/queue.ts:330-346`. SQLite's `event_seq` key: `packages/core/src/harness-os/process-queue/sqlite-store.ts:218`. Attempts versus `maxAttempts`: `packages/core/src/harness-os/process-queue/types.ts:57-60`. Renewal: `packages/core/src/harness-os/process-queue/queue.ts:555-561`. The sweep entry points: `packages/core/src/harness-os/process-queue/queue.ts:490`, `packages/core/src/harness-os/process-queue/queue.ts:685-687`. The plain append: `packages/core/src/harness-os/process-queue/queue.ts:393-395`, `packages/core/src/harness-os/runtime/persistence.ts:142-160`. The harness's own queue: `packages/core/src/harness-os/runtime/create-harness-os.ts:664-690`, `packages/core/src/harness-os/runtime/types.ts:538`.
 
 </details>
 
