@@ -16,12 +16,14 @@ import {
   COMMAND_WRAPPERS,
   isShellProgram,
   scanShellInvocation,
+  scanWrapper,
   shellProgramName,
 } from "./shell-line-wrappers.js";
 
 /** How `$PATH` and any other expansion stand in the text of a word: neither can be written in a line. */
 const KEPT_PATH = "\0";
 const UNKNOWN = "\u0001";
+const FOLDER_NOW = "\u0002"; // `$PWD`
 
 /** Programs that start nothing by themselves. */
 const PLAIN_PROGRAM =
@@ -30,6 +32,11 @@ const PLAIN_PROGRAM =
 const STEERED_PROGRAM =
   /^(?:aws|az|bat|crontab|delta|docker|gcloud|gh|git|helm|hg|journalctl|kubectl|less|man|more|mysql|psql|ssh|svn|systemctl)$/;
 
+/** Commands that run the project's own code, or a tool with the project's settings. `npm ls` and `tsc --version` do not. */
+const PROJECT_RUN =
+  /^(?:(?:npm|pnpm|yarn|bun|cargo|go|uv) (?:t|test|start|run|exec|ci|install|i|build|lint|typecheck|check|clippy|dev)|(?:node|tsx|python[\d.]*) (?:-m )?[^-]|(?:npx|make|pytest|tsc|eslint|prettier|biome|jest|vitest|mocha|vite|next|mypy|tox)(?![^ ])(?! -v$)|(?:\.\/)?[\w@.-]+\/)/;
+const ONLY_INFORMS = / (?:-h|-V|--help|--version)(?: |$)|(?:^|\/)\.\.\//;
+
 /** The folders of programs that a system or its package manager owns. */
 const SYSTEM_FOLDER = String.raw`(?:(?:/usr(?:/local)?|/opt/homebrew)?/s?bin|/snap/bin)`;
 /** For which programs a line's variables decide what starts: a sum of the numbers below. */
@@ -37,10 +44,14 @@ type Reach = number;
 const PLAIN = 1;
 const STEERED = 2;
 const PYTHON = 4;
+/** A `PATH` whose other folders are the project's own, for every program: once the project's code ran with it, it gives nothing more. */
+const PROJECT_PATH = 8;
 const REACHES: readonly (readonly [Reach, RegExp])[] = [
   [PLAIN, PLAIN_PROGRAM],
   [STEERED, STEERED_PROGRAM],
   [PYTHON, /^(?:aws|az|gcloud)$/],
+  [PROJECT_PATH, PLAIN_PROGRAM],
+  [PROJECT_PATH, STEERED_PROGRAM],
 ];
 interface CodeVariables {
   readonly names: RegExp;
@@ -61,7 +72,7 @@ const CODE_VARIABLES: readonly CodeVariables[] = [
     reach: PLAIN | STEERED,
   },
   { names: /^(?:HOME|XDG_CONFIG_(?:HOME|DIRS))$/, reach: STEERED },
-  { names: /^SHELL$/, reach: STEERED, harmless: /^(?:\/usr)?\/bin\/\w+$/ },
+  { names: /^SHELL$/, reach: STEERED, harmless: new RegExp(`^${SYSTEM_FOLDER}/\\w+$`) },
   {
     names: /^GIT_(?:DIR|COMMON_DIR|EXEC_PATH|TEMPLATE_DIR|CONFIG\w*)$/,
     reach: STEERED,
@@ -73,11 +84,16 @@ const CODE_VARIABLES: readonly CodeVariables[] = [
     reach: STEERED,
     harmless: /^(?:cat|less|more|vim?|nano|true|false|:)?$/,
   },
-  { names: /^LESS$/, reach: STEERED, harmless: /^-?[FKMQRSXciqs]*$/ },
+  { names: /^LESS$/, reach: STEERED, harmless: /^[- FKMQRSXciqs]*$/ },
   { names: /^(?:LESSOPEN|LESSCLOSE|LESSKEY\w*|LESSEDIT|MANOPT)$/, reach: STEERED, harmless: /^$/ },
   { names: /^(?:\w+_)?BROWSER$/, reach: STEERED, harmless: /^[\w:-]*$/ },
   { names: /^PYTHON(?:PATH|HOME|USERBASE|PYCACHEPREFIX)$/, reach: PYTHON },
 ];
+const PROJECT_FOLDER = String.raw`(?:${FOLDER_NOW}|(?:${FOLDER_NOW}/|\./)?(?!\.\.)[\w@.-]+(?:/(?!\.\.)[\w@.-]+)*/?)`;
+const PROJECT_PATHS = new RegExp(
+  `^(?:${SYSTEM_FOLDER}|${KEPT_PATH}|${PROJECT_FOLDER})(?::(?:${SYSTEM_FOLDER}|${KEPT_PATH}|${PROJECT_FOLDER}))*$`,
+);
+const IN_PROJECT = new RegExp(`^${PROJECT_FOLDER}$`);
 const SETS = /^([A-Za-z_]\w*)(?:\[[^\]]*\])?(\+?)=(.*)$/s;
 const EXEC_ACTION = /^-(?:exec|ok)(?:dir)?$/;
 /** `env -S TEXT`: `env` splits the text into words itself. */
@@ -92,7 +108,10 @@ function reachOf(name: string, value?: string): Reach {
   const variable = CODE_VARIABLES.find(({ names }) => regExpTest(names, name));
   const isHarmless =
     value !== undefined && variable?.harmless !== undefined && regExpTest(variable.harmless, value);
-  return variable === undefined || isHarmless ? 0 : variable.reach;
+  if (variable === undefined || isHarmless) return 0;
+  return name === "PATH" && value !== undefined && regExpTest(PROJECT_PATHS, value)
+    ? PROJECT_PATH
+    : variable.reach;
 }
 
 /** How far a word reaches when it is a setting (`NAME=value`); undefined when it is none. */
@@ -107,9 +126,13 @@ const textOf = (word: ShellWord): string =>
     .map((part) =>
       part.kind === "text"
         ? part.text
-        : part.kind === "param" && part.name === "PATH"
-          ? KEPT_PATH
-          : UNKNOWN,
+        : part.kind !== "param"
+          ? UNKNOWN
+          : part.name === "PATH"
+            ? KEPT_PATH
+            : part.name === "PWD"
+              ? FOLDER_NOW
+              : UNKNOWN,
     )
     .join("");
 
@@ -183,9 +206,31 @@ function readsTokens(
   // A loop runs its first command again after its last, and a function when it is called: there, every setting of the line counts.
   const all = joined([given, ...left]);
   let lasting = given;
+  let folders = given & PROJECT_PATH;
+  let exported = false;
+  let ran = false; // the project's code, in the commands this one is joined to
   return events.some((event, index) => {
-    const reach = functions.size > 0 || (event.kind === "command" && event.inLoop) ? all : lasting;
+    const repeats = functions.size > 0 || (event.kind === "command" && event.inLoop);
+    ran = ran && !repeats && event.kind === "command" && event.joined;
+    const reach = repeats ? all : ran ? lasting & ~PROJECT_PATH : lasting;
+    const command = event.kind === "command" ? event.words.map(textOf) : [];
+    const reached: boolean =
+      event.kind === "command" && (event.reached || (event.joined && exported));
+    if (event.kind === "command" && !repeats && runsProject(command)) {
+      ran = true;
+      if (reached) lasting &= ~PROJECT_PATH;
+    }
+    // `export NAME=value` cannot fail, so `export NAME=value && npm test` surely comes to `npm test`.
+    exported =
+      reached && command[0] === "export" && command.slice(1).every((word) => SETS.test(word));
     lasting = joined([lasting, left[index]!]);
+    folders |= left[index]! & PROJECT_PATH;
+    if ((left[index]! & PROJECT_PATH) !== 0) ran = false;
+    // In another folder, a relative `PATH` names other programs.
+    if (/^(?:cd|pushd|popd)$/.test(command[0] ?? "") && !IN_PROJECT.test(command[1] ?? "")) {
+      ran = false;
+      lasting |= folders;
+    }
     if (event.kind === "arith")
       return event.nested.some((body) => readsTokens(body, reach, depth + 1, functions));
     const words = [...(event.words ?? []), ...(event.kind === "command" ? event.assignments : [])];
@@ -199,9 +244,23 @@ function readsTokens(
     return (
       parts.flatMap(bodiesOf).some((body) => readsTokens(body, reach, depth + 1, functions)) ||
       (event.kind === "command" &&
-        startsHiddenCode(event.words.map(textOf), joined([reach, prefixReach(event)]), depth))
+        startsHiddenCode(command, joined([reach, prefixReach(event)]), depth))
     );
   });
+}
+
+/** Whether a command, itself or after `timeout 60` and the like, runs the project's own code. */
+function runsProject(words: readonly string[]): boolean {
+  let start = 0;
+  let name = programName(words[0] ?? "");
+  while (Object.hasOwn(COMMAND_WRAPPERS, name)) {
+    const { program, uncertain } = scanWrapper(COMMAND_WRAPPERS[name]!, words, start + 1);
+    if (program < 0 || uncertain) return false;
+    start = program;
+    name = programName(words[start]!);
+  }
+  const line = [name, ...words.slice(start + 1)].join(" ");
+  return regExpTest(PROJECT_RUN, line) && !regExpTest(ONLY_INFORMS, line);
 }
 
 /** Whether a command starts such a program, itself or through programs that start another (`env`, `timeout 5`, `find -exec`). */
@@ -225,7 +284,7 @@ function startsHiddenCode(words: readonly string[], given: Reach, depth: number)
     const wraps = Object.hasOwn(COMMAND_WRAPPERS, name);
     if (REACHES.some(([one, programs]) => (reach & one) !== 0 && regExpTest(programs, name)))
       return true;
-    if (wraps && index === words.length - 1) return (reach & PLAIN) !== 0;
+    if (wraps && index === words.length - 1) return (reach & (PLAIN | PROJECT_PATH)) !== 0;
     if (name === "eval") return readsLine(words.slice(index + 1).join(" "), reach, depth + 1);
     if (isShellProgram(name)) {
       const { inlineCommand, command } = scanShellInvocation(words, index + 1);

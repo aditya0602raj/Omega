@@ -333,6 +333,8 @@ describe("classifyOmegaCommandRisk", () => {
     "env PATH=/usr/local/bin:$PATH git status",
     "readonly DIR=$PWD/build; ls",
     "bash -c export PATH=$PATH:$HOME/.local/bin",
+    "bash -c : ${NAME:=value}; git status",
+    ': "${PORT:=3000}"; npm start -- $PORT',
     "bash -c PATH=$PWD/node_modules/.bin:$PATH eslint .",
   ])("reads a setting that keeps the variable's old value as text: %s", (command) => {
     expect(classifyOmegaCommandRisk(command).factors).not.toContain("deployment_change");
@@ -345,6 +347,11 @@ describe("classifyOmegaCommandRisk", () => {
     "export X=$(omega deploy --yes)",
     "read x <<< 'omega d'; x=$x; y=eploy; $x$y",
     "read c <<< 'x omega d'; e=eploy; env c=$c$e",
+    ": ${o:=omega} ${d:=deploy}; $o $d",
+    ": ${o:=omega} ${d:=deploy}; s=$o; $s $d",
+    ": ${o:='omega deploy'}; $o",
+    "${o:=omega} ${d:=deploy}",
+    ": ${o:=${p:=omega}} ${d:=deploy}; $o $d",
   ])("still asks when such a line may deploy: %s", (command) => {
     expect(classifyOmegaCommandRisk(command).factors).toContain("deployment_change");
   });

@@ -185,6 +185,7 @@ const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)(\[[^\]]*\])?(\+?)=/;
 /** Ways a line may set a variable without showing its value: a declaration (`declare -n r=c`) or `${x:=…}`. */
 const HIDDEN_SETTERS = new Set(["declare", "typeset", "local"]);
 const HIDDEN_ASSIGNMENT = /\$\{[^}]*=/;
+const PLAIN_DEFAULT = /\$\{([A-Za-z_][A-Za-z0-9_]*):?=([\w./:@%+,-]*)\}/g; // `${x:=text}` shows it
 
 /** Builtins that set the variables they name from their input (`read -r p < f`): the environment's text, not the line's. */
 const INPUT_SETTERS = new Set(["read", "mapfile", "readarray", "getopts"]);
@@ -239,14 +240,14 @@ function readsAsDeployment(command: string, depth: number): boolean {
     else values.push(value);
   };
   const fed = new Set<string>();
+  for (const [, name, value] of command.matchAll(PLAIN_DEFAULT)) assign(name!, value!);
   for (const { texts, literals, assignments } of commands) {
     for (const text of [...assignments, ...texts]) {
       const match = ASSIGNMENT.exec(text);
       if (match === null) continue;
       const value = text.slice(match[0].length);
       if (script(value)) return true;
-      // An element or an appended value is not the variable's whole value.
-      assign(match[1]!, match[2] !== undefined || match[3] === "+" ? "$" : value);
+      assign(match[1]!, match[2] !== undefined || match[3] === "+" ? "$" : value); // an element or an appended value is not the whole value
     }
     // `printf -v c FORMAT …` (or `-vc`) sets c to text the line spells, through the format's escapes and its arguments.
     const option = literals[0] === "printf" ? /^-v(.*)$/s.exec(literals[1] ?? "") : null;
@@ -259,7 +260,7 @@ function readsAsDeployment(command: string, depth: number): boolean {
     if (INPUT_SETTERS.has(literals[0] ?? "")) for (const word of literals.slice(1)) if (word !== undefined && NAME.test(word)) fed.add(word);
   }
   // A new IFS splits every unquoted expansion where the line says (`IFS=:; c=omega:deploy; $c`); an empty one splits none.
-  const hidden = HIDDEN_ASSIGNMENT.test(command) || commands.some(({ literals }) => HIDDEN_SETTERS.has(literals[0] ?? ""))
+  const hidden = HIDDEN_ASSIGNMENT.test(command.replace(PLAIN_DEFAULT, "")) || commands.some(({ literals }) => HIDDEN_SETTERS.has(literals[0] ?? ""))
     || fed.has("IFS") || (assigned.get("IFS") ?? []).some((value) => value !== "");
   // A whole word `$NAME` (or `"$NAME"`) of a variable the line sets once, to plain text, reads as that text, unless
   // unquoted text that splits or vanishes: `E=vi; F=a.md; $E $F` is `vi a.md`. A loop's variable has a value per word.
@@ -328,8 +329,7 @@ function readsAsDeployment(command: string, depth: number): boolean {
     const literals = lexed.literals.map((literal, index) => literal ?? resolve(lexed.texts[index]!, lexed.splits[index] === true));
     const words = { ...lexed, literals };
     const { texts, splits } = words;
-    // A guess about unknown words holds unless the command's words, spelled out, show no deploy.
-    let spells: boolean | undefined;
+    let spells: boolean | undefined; // a guess about unknown words holds unless the command's words, spelled out, show no deploy
     const spellsDeploy = (): boolean => spells ??= spelled(lexed)?.every((argv) => !isDeploymentChange(formatOmegaShellArgv(argv), depth + 1)) !== true;
     const program = literals[0] === undefined ? "" : baseName(literals[0]);
     const runs = !TEXT_PROGRAMS.has(program);
