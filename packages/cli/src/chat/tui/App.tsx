@@ -1,4 +1,4 @@
-import { draftWithTyped, useComposerDraft, type ComposerDraft } from "./composer-draft.js";
+import { joinDrafts, useComposerDraft, type ComposerDraft } from "./composer-draft.js";
 import { fileComposerDraftStore, memoryComposerDraftStore, type ComposerDraftStore } from "./composer-draft-store.js";
 import { getProviderCredential } from "../../auth/keyring.js";
 import { resolveVendorArgument, unknownVendorMessage } from "../../connect/vendor-argument.js";
@@ -783,10 +783,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     persistedDraftRef.current = draftStore.load(draftSessionId);
   }
   // Text typed before this chat was on screen joins a saved draft; it never replaces it or gets lost.
-  const openingDraft = draftWithTyped(persistedDraftRef.current, initialDraft);
+  const openingDraft = joinDrafts(persistedDraftRef.current, { text: initialDraft ?? "", pastes: [] });
   const composerDraft = useComposerDraft({
     subscribeToPaint: false,
-    ...(openingDraft !== undefined ? { initialDraft: openingDraft } : {}),
+    initialDraft: openingDraft,
     onDraftChange: (draft) => draftStore.save(draftSessionIdRef.current, draft),
   });
   const syncDraftSession = (sessionId: string): void => {
@@ -794,14 +794,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (sessionId === previous) return;
     const current = composerDraft.snapshot();
     const hasDraft = current.text.length > 0 || current.held !== undefined || current.boundary !== undefined || current.pastes.length > 0;
+    draftSessionIdRef.current = sessionId; // first: a draft restored below is saved for this session, not for the old one
+    const saved = draftStore.load(sessionId);
     if (hasDraft) {
-      draftStore.save(sessionId, current);
+      const all = joinDrafts(saved, current);
+      if (all !== current) returnText(() => composerDraft.restore(all));
+      draftStore.save(sessionId, all);
       draftStore.clear(previous);
-    } else {
-      const restored = draftStore.load(sessionId);
-      if (restored !== undefined) composerDraft.restore(restored);
-    }
-    draftSessionIdRef.current = sessionId;
+    } else if (saved !== undefined) composerDraft.restore(saved);
   };
   const setInput = composerDraft.replace; const outgoingKeys = useOutgoingKeyCheck();
   const liveInput = composerDraft.read;

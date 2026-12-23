@@ -25,18 +25,19 @@ function joined(held: string | undefined, text: string): string {
   return `${held}${/\s$/.test(held) || /^\s/.test(text) ? "" : "\n"}${text}`;
 }
 
-/** The draft a chat opens with: what an earlier session saved, then what was typed before this one was on screen. */
-export function draftWithTyped(
-  saved: ComposerDraft | undefined,
-  typed: string | undefined,
-): ComposerDraft | undefined {
-  if (!typed) return saved;
-  if (saved === undefined) return { text: typed, pastes: [] };
-  return {
-    text: joined(saved.text, typed),
-    ...(saved.held !== undefined ? { held: saved.held } : {}),
-    pastes: saved.pastes,
-  };
+/**
+ * The draft a chat opens with: what an earlier session saved, then what was typed while this one started. A `/command`
+ * typed then stays a command.
+ */
+export function joinDrafts(saved: ComposerDraft | undefined, typed: ComposerDraft): ComposerDraft {
+  const before = saved === undefined ? "" : joined(saved.held, saved.text);
+  const now = joined(typed.held, typed.text);
+  if (saved === undefined || before === "") return typed;
+  if (now === "" || now === before) return saved;
+  const pastes = [...saved.pastes, ...typed.pastes];
+  return typed.held !== undefined || typed.text.startsWith("/")
+    ? { text: typed.text, held: joined(before, typed.held ?? ""), pastes }
+    : { text: joined(before, typed.text), pastes };
 }
 
 export function useComposerDraft(options: UseComposerDraftOptions = {}) {
