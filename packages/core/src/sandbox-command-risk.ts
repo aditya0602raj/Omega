@@ -30,6 +30,7 @@
 import { createHash } from "node:crypto";
 import { ownField, regExpTest } from "./own-fields.js";
 import { readOnlyBinaryWriteTargets } from "./shell-file-writes.js";
+import { hidesStartedCode } from "./shell-line-code-variables.js";
 import { parseShellEvents } from "./shell-line-commands.js";
 import { lexShellLine, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import {
@@ -1644,6 +1645,7 @@ function classifyHardenedWithinBudget(input: HardenedCommandRiskInput): OmegaCom
   const localGit = classifyGitLocalOperationRisk(command);
   for (const factor of localGit.factors) raise(localGit.level, factor);
   if (lineRunsRemoteInitializer(command, 0)) raise("high", "remote_code_execution");
+  if (hidesStartedCode(command)) raise("high", "env_command_injection");
 
   if (typeof stdin === "string" && stdin.trim().length > 0) {
     const invokesCodeReader = candidates.some((candidate) => isCodeReadingStdinProgram(candidate));
