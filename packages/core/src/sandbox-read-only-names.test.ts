@@ -1,5 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -59,6 +67,23 @@ describe("antiLeak.readOnlyNames", () => {
     for (const line of ["cat .git/HEAD", "cat sub/.git/.ssh/id", "cat sub/.git/HEAD .git/HEAD"])
       for (const each of [local(), docker()])
         expect((await each.inspectCommand(bash(line))).refusal, line).toContain("protected path");
+  });
+
+  it("judges a link by where it leads", async () => {
+    symlinkSync("../.git", path.join(root, "src/.git"));
+    symlinkSync("../../.git/HEAD", path.join(root, "sub/.git/top"));
+    symlinkSync("sub/.git", path.join(root, "nested"));
+    const sandbox = local();
+    const refusal = async (line: string) => (await sandbox.inspectCommand(bash(line))).refusal;
+    for (const file of ["src/.git/HEAD", "sub/.git/top"]) {
+      await expect(sandbox.readFile(file), file).rejects.toThrow("read of protected path: .git");
+      expect(await refusal(`cat ${file}`), file).toContain("protected path: .git");
+    }
+    expect(await refusal("cat sub/.git/to*")).toContain("protected path: .git");
+    expect(await sandbox.readFile("nested/HEAD")).toContain("refs/heads/main");
+    expect(await refusal("cat nested/HEAD")).toBeUndefined();
+    await expect(sandbox.writeFile("nested/HEAD", "x")).rejects.toThrow("protected path: sub/.git");
+    expect(await refusal("mv nested/HEAD x")).toContain("protected path: sub/.git");
   });
 
   it.each([
