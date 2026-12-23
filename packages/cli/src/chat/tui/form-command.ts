@@ -10,6 +10,7 @@
 
 import { redactSecretsInText } from "@omega/core";
 import { hasSecretShape } from "../../environment-variable-name.js";
+import { regExpTest } from "../../own-fields.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 import { afterWaitingKeys, createReadingClock } from "./reading-clock.js";
 import { resolveTuiSlash, type TuiSlashAction } from "./slash.js";
@@ -154,7 +155,7 @@ function changes(run: string, classes: readonly RegExp[]): number {
 /** Letters and digits in an order that no word, name or date has. */
 function isRandom(run: string, least: number): boolean {
   if (run.length < least || !/\d/u.test(run) || !/[A-Za-z]/u.test(run)) return false;
-  if (PART_OF_ID.test(run)) return false;
+  if (regExpTest(PART_OF_ID, run)) return false;
   if (changes(run, [/\d/u]) >= 4) return true;
   return run.length >= 20 && changes(run, [/\d/u, /[a-z]/u, /[A-Z]/u]) / run.length >= 0.42;
 }
@@ -166,7 +167,7 @@ function isRandomWord(word: string): boolean {
   if (word.includes("/"))
     return /^[\w/+]{40}$/u.test(word) && isRandom(word.replace(/\W/gu, ""), 30);
   const runs = word.split(/[^A-Za-z\d]+/u);
-  return runs.some((run) => isRandom(run, KEY_START.test(word) ? 12 : 16));
+  return runs.some((run) => isRandom(run, regExpTest(KEY_START, word) ? 12 : 16));
 }
 
 /** No rule for a secret goes on over this, so every word is looked at alone, and all of them in one pass. */
@@ -197,7 +198,7 @@ const wordsOf = (text: string): readonly Part[] =>
 /** The words of `text` with the shape of a key. All that belong to it when it takes more than one word to see it. */
 export function keysIn(text: string): readonly Part[] {
   const words = wordsOf(text);
-  if (ID.test(text.trim())) return words;
+  if (regExpTest(ID, text.trim())) return words;
   const found = words.map(({ start, end }) => text.slice(start, end));
   const secret = secretWords(found);
   const keys = words.filter((_, at) => secret[at] === true || isRandomWord(found[at] ?? ""));
@@ -504,7 +505,7 @@ export function createFormInputHold(onKey: () => void = () => undefined): FormIn
       if (first === undefined || last === undefined) return undefined;
       const start = Math.max(first.start, from);
       const part = after.slice(start, last.end);
-      if (ID.test(part) && part !== after.trim()) return undefined;
+      if (regExpTest(ID, part) && part !== after.trim()) return undefined;
       const keys = keysInNew(part).map((key) => ({
         start: key.start + start,
         end: key.end + start,
