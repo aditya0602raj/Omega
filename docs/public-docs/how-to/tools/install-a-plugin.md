@@ -69,7 +69,7 @@ A plugin's only runnable part is an MCP server, which runs as its own process. T
 omega plugins add ./notes-plugin --disabled
 ```
 
-`add` prints what the plugin will run and the variables it reads, then asks. Off a terminal it installs nothing unless you add `--yes`. `--disabled` records the plugin without letting it start. The install records a sha256 fingerprint of the plugin's files, `dist/` and `build/` included, and of every installed package under `node_modules` (see Limits).
+`add` prints what the plugin will run and the variables it reads, then asks. Off a terminal it installs nothing without `--yes`. `--disabled` records the plugin without letting it start. The install records a sha256 fingerprint of the plugin's files, `dist/` and `build/` included, and of every installed package under `node_modules` (see Limits).
 
 ### Check the files are the ones you read
 
@@ -93,7 +93,7 @@ NOTES_FILE=$PWD/notes.json omega plugins list
 
 <details><summary>Source</summary>
 
-`add`, `verify`, `enable` and `list` (`packages/cli/src/plugin-command.ts:278-492`, `packages/cli/src/plugin-command.ts:594-729`); `tools` becomes the server's tool allowlist in `omega chat` (`packages/core/src/plugin-registry.ts:278`, `packages/cli/src/chat/mcp-tool-selection.ts:88-101`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:494-504`); the order of the availability checks, disabled first (`packages/core/src/plugin-registry.ts:97-118`); the fingerprint check (`packages/cli/src/plugin-store.ts:449-463`).
+`add`, `verify`, `enable` and `list` (`packages/cli/src/plugin-command.ts:289-503`, `packages/cli/src/plugin-command.ts:621-775`); `tools` becomes the server's tool allowlist in `omega chat` (`packages/core/src/plugin-registry.ts:283`, `packages/cli/src/chat/mcp-tool-selection.ts:88-101`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:505-520`); the order of the availability checks, disabled first (`packages/core/src/plugin-registry.ts:102-123`); the fingerprint check (`packages/cli/src/plugin-store.ts:449-463`).
 
 </details>
 
@@ -128,7 +128,7 @@ Notes (acme.notes@1.0.0)
   Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:
     acme.notes.notes:  node ${pluginRoot}/notes-server.mjs
       sets NOTES_FILE: ${config:NOTES_FILE}
-      sandbox: asks to run without limits (confine: false), with your full access - Omega asks you before it first starts
+      sandbox: none: it runs without limits, with your full access, because a script added it (--yes without a terminal)
       tools bridge as acme.notes.notes_<tool>
 
 Installed acme.notes@1.0.0 → <dir>/home/.omega/plugins.json
@@ -142,7 +142,7 @@ acme.notes runs:
     acme.notes.notes:  node ${pluginRoot}/notes-server.mjs
       sets NOTES_FILE: ${config:NOTES_FILE}
 Enabled acme.notes.
-Its servers run without limits from the next start, with your full access. A changed or moved plugin is asked about again.
+This changes nothing for now: a script added it, so its servers run without limits already.
 (exit 0)
 $ omega plugins list
 Installed plugins (1) — <dir>/home/.omega/plugins.json
@@ -150,6 +150,7 @@ Installed plugins (1) — <dir>/home/.omega/plugins.json
   acme.notes@1.0.0  needs-config (set the environment variable NOTES_FILE in the shell that starts omega, e.g. NOTES_FILE=<value> omega chat, or run omega plugins enable <id> to save them)
     Notes — <dir>/notes-plugin
     servers: acme.notes.notes
+    acme.notes.notes runs without limits, because a script added the plugin with --yes. To turn the limits on: omega plugins add <dir>/notes-plugin --confine
 (exit 0)
 $ NOTES_FILE=$PWD/notes.json omega plugins list
 Installed plugins (1) — <dir>/home/.omega/plugins.json
@@ -157,6 +158,7 @@ Installed plugins (1) — <dir>/home/.omega/plugins.json
   acme.notes@1.0.0  available
     Notes — <dir>/notes-plugin
     servers: acme.notes.notes
+    acme.notes.notes runs without limits, because a script added the plugin with --yes. To turn the limits on: omega plugins add <dir>/notes-plugin --confine
 (exit 0)
 ```
 
@@ -173,7 +175,7 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 
 <details><summary>Source</summary>
 
-`disable` and `remove` (`packages/cli/src/plugin-command.ts:701-759`); the registry path and its file mode (`packages/cli/src/plugin-store.ts:94-97`, `packages/cli/src/plugin-store.ts:557-571`).
+`disable` and `remove` (`packages/cli/src/plugin-command.ts:747-805`); the registry path and its file mode (`packages/cli/src/plugin-store.ts:94-97`, `packages/cli/src/plugin-store.ts:557-571`).
 
 </details>
 
@@ -186,7 +188,7 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 > - `.omega`, `.git`, `.hg` and `.svn` are left out. In `node_modules`, links are recorded by their target and not followed. Over 2,000 packages, 20,000 files, 256 MiB or 12 levels is refused.
 > - A record made before dependencies were covered is checked without them unless you run `omega plugins verify --repin`, which trusts what `node_modules` holds then.
 > - A sandboxed server keeps its data in `~/.omega-mcp-state` and cannot read your private folders.
-> - A plugin approved by Omega 1.9.0 or earlier stays outside the sandbox while its files are unchanged; `omega plugins add <dir>` puts it in.
+> - A plugin added [by a script](../../integrations/plugins-and-packs.md#options) or approved by Omega 1.9.0 or earlier stays outside the sandbox while unchanged; `omega plugins add <dir> --confine` puts it in.
 > - Outside the sandbox a server has your user's permissions, a minimal environment and the variables its manifest grants.
 
 <details><summary>Source</summary>
@@ -205,7 +207,7 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 
 <details><summary>Source</summary>
 
-The availability lines (`packages/core/src/plugin-registry.ts:129-136`); the refusal to install and its reasons (`packages/cli/src/plugin-command.ts:380-381`, `packages/cli/src/plugin-store.ts:144-150`, `packages/cli/src/plugin-store.ts:392-408`); an unknown id (`packages/cli/src/plugin-command.ts:724`).
+The availability lines (`packages/core/src/plugin-registry.ts:134-141`); the refusal to install and its reasons (`packages/cli/src/plugin-command.ts:391-392`, `packages/cli/src/plugin-store.ts:144-150`, `packages/cli/src/plugin-store.ts:392-408`); an unknown id (`packages/cli/src/plugin-command.ts:770`).
 
 </details>
 

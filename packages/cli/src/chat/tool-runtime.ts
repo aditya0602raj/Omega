@@ -46,6 +46,7 @@ import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { getMcpSecret } from "./mcp-secrets.js";
 import {
   loadChatMcpTools,
+  NOT_STARTED,
   type ChatMcpBridgeDiagnostic,
   type ChatMcpBridgeResult,
   type ChatMcpLateTools
@@ -1450,6 +1451,13 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   if (pluginServers !== undefined) await listMissedSandboxApprovals(readPluginRegistry(runtimeEnv, () => undefined).plugins, runtimeEnv);
   for (const line of await untoldWithoutSandboxLines(pluginServers?.plugins.withoutSandbox ?? [], runtimeEnv, sandboxAdvice)) {
     say(`plugin ${line}`);
+  }
+  // A plugin server that was not started is named on stderr in a script too, so its own output holds only the answer.
+  if (!linesOnTerminal) {
+    for (const { note } of mcp.diagnostics.filter(({ error }) => error?.startsWith(NOT_STARTED) === true)) {
+      say(note.replace(/^\s*· /u, ""));
+      if (!options.json) mcp.notes.splice(mcp.notes.indexOf(note), 1);
+    }
   }
   starting = false;
   mcp.notes.push(...startLines);

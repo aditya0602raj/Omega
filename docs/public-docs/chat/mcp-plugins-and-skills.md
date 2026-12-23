@@ -303,7 +303,7 @@ The server runs as its own process. [Plugins and capability packs](../integratio
 
 <details><summary>Source</summary>
 
-Installed plugins become MCP servers, untrusted and with the manifest's tools as the allowlist, at `packages/cli/src/chat/plugin-mcp-servers.ts:1-266`. The CLI's description of the out-of-process rule is `omega plugins --help`.
+Installed plugins become MCP servers, untrusted and with the manifest's tools as the allowlist, at `packages/cli/src/chat/plugin-mcp-servers.ts:1-267`. The CLI's description of the out-of-process rule is `omega plugins --help`.
 
 </details>
 
