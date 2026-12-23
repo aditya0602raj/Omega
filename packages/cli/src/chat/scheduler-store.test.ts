@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
@@ -185,6 +185,65 @@ describe("several chats on one stored schedule", () => {
     expect(store.load().map((task) => [task.prompt, task.status])).toEqual([
       ["slow", "cancelled"], ["plain", "fired"], ["added meanwhile", "pending"]
     ]);
+  });
+
+  /** A window whose next writes fail, as with a full disk, until the returned switch is off. */
+  const windowThatCannotWrite = (name: string, deps: Partial<SchedulerServiceDeps> = {}) => {
+    const store = new FileScheduledTaskStore(file);
+    const update = store.update.bind(store);
+    const disk = { full: false };
+    store.update = (change) => (disk.full ? undefined : update(change));
+    const run = (task: ScheduledTask): void => { fired.push(`${name}:${task.prompt}`); };
+    return { disk, service: new SchedulerService({ run, ...deps, now: () => now, store }) };
+  };
+
+  it("a window whose write failed once does not run again what another window ran or cancelled meanwhile", () => {
+    const { disk, service: a } = windowThatCannotWrite("a");
+    const b = window("b");
+    b.add(once("from b", now + 1_000));
+    const dropped = b.add(once("dropped", now + 1_000));
+    a.list();
+    disk.full = true;
+    a.add(once("from a", now + 600_000));
+    disk.full = false;
+    b.cancel(dropped.id);
+    now += 1_000;
+    a.tick();
+    b.tick();
+    now += 5_000;
+    a.tick();
+    b.tick();
+    expect(fired).toEqual(["b:from b"]);
+    expect(new FileScheduledTaskStore(file).load().map((task) => [task.prompt, task.status])).toEqual([
+      ["from b", "fired"], ["dropped", "cancelled"], ["from a", "pending"]
+    ]);
+  });
+
+  it("a task whose run throws while the store cannot be written is still tried again", () => {
+    let broken = true;
+    const { disk, service } = windowThatCannotWrite("a", {
+      run: (task) => {
+        if (broken) { disk.full = true; throw new Error("no surface"); }
+        fired.push(task.prompt);
+      }
+    });
+    service.add(once("flaky", now));
+    expect(() => service.tick()).toThrow("no surface");
+    broken = false;
+    disk.full = false;
+    service.tick();
+    service.tick();
+    expect(fired).toEqual(["flaky"]);
+  });
+
+  it("takes over a lock that another machine left behind", () => {
+    const a = window("a");
+    a.add(once("first", now));
+    writeFileSync(`${file}.lock`, "left behind");
+    const old = new Date(Date.now() - 5_000);
+    utimesSync(`${file}.lock`, old, old);
+    a.add(once("second", now));
+    expect(prompts(new FileScheduledTaskStore(file).load())).toEqual(["first", "second"]);
   });
 
   it("a task whose run throws stays due, and the others still count as fired", () => {

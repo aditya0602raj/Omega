@@ -446,6 +446,8 @@ export class SchedulerService {
   /** The stored list as last read, or this window's own list while the store cannot be written. */
   private tasks: readonly ScheduledTask[];
   private unsaved = false;
+  /** The list as the store last gave it, to tell what other windows changed while this one could not write. */
+  private stored: readonly ScheduledTask[];
   /** The monitors and events this window handles: those created here or already stored at start. */
   private readonly own: Set<string>;
   private readonly window = randomUUID();
@@ -456,7 +458,7 @@ export class SchedulerService {
   constructor(private readonly deps: SchedulerServiceDeps) {
     this.store = deps.store ?? new InMemoryScheduledTaskStore();
     this.idGen = deps.idGen ?? (() => `sch_${randomUUID()}`);
-    this.tasks = this.store.load();
+    this.tasks = this.stored = this.store.load();
     this.own = new Set(this.tasks.map((task) => task.id));
   }
 
@@ -600,15 +602,28 @@ export class SchedulerService {
   }
 
   private current(): readonly ScheduledTask[] {
-    if (!this.unsaved) this.tasks = this.store.load();
+    if (!this.unsaved) this.tasks = this.stored = this.store.load();
     return this.tasks;
   }
 
   /** Apply `next` to the stored list; while the store cannot be written, to this window's copy, stored with the next change. */
   private change(next: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): void {
-    const known = new Set(this.tasks.map((task) => task.id));
-    const stored = this.store.update((tasks) => next(this.unsaved ? [...this.tasks, ...tasks.filter((task) => !known.has(task.id))] : tasks));
+    const stored = this.store.update((tasks) => next(this.unsaved ? this.withOwnChanges(tasks) : tasks));
     this.tasks = stored ?? next(this.tasks);
+    this.stored = stored ?? this.stored;
     this.unsaved = stored === undefined;
+  }
+
+  /** The stored list with what this window changed and could not write. A task another window ran or cancelled meanwhile stays as stored. */
+  private withOwnChanges(tasks: readonly ScheduledTask[]): readonly ScheduledTask[] {
+    const now = new Map(tasks.map((task) => [task.id, task] as const));
+    const before = new Map(this.stored.map((task) => [task.id, task] as const));
+    const mine = this.tasks.map((task) => {
+      const there = now.get(task.id);
+      const changed = there !== undefined && (there.status === "cancelled" || there.fireCount !== (before.get(task.id)?.fireCount ?? 0));
+      return changed && task.status !== "cancelled" ? there : task;
+    });
+    const known = new Set(this.tasks.map((task) => task.id));
+    return [...mine, ...tasks.filter((task) => !known.has(task.id))];
   }
 }

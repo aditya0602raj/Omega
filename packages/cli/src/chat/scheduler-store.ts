@@ -136,8 +136,9 @@ export function droppedSchedulesNotice(workspaceRoot: string, env?: NodeJS.Proce
     : "in a folder you have not trusted, schedules end with the chat. To keep schedules, trust the folder first (/trust, or omega chat --trust-directory trusted)."}`;
 }
 
-/** The lock is held for one read and one write. Waiting blocks the chat's own thread, so give up well before that shows. */
-const STORE_LOCK_TIMEOUT_MS = 2_000;
+/** The lock is held for one read and one write. Waiting blocks the chat's own thread, so give up well before that shows, and take over a lock
+ * that is older than any such read and write. */
+const STORE_LOCK = { timeoutMs: 2_000, staleMs: 4_000 };
 
 export class FileScheduledTaskStore implements ScheduledTaskStore {
   /** Set when the last load() found and quarantined a corrupt file. */
@@ -183,7 +184,7 @@ export class FileScheduledTaskStore implements ScheduledTaskStore {
       }
       const tasks = edit(Array.isArray(held) ? (held as ScheduledTask[]) : undefined);
       if (tasks !== undefined) writeFileAtomicSync(this.file, JSON.stringify(tasks, null, 2));
-    }, { timeoutMs: STORE_LOCK_TIMEOUT_MS });
+    }, STORE_LOCK);
   }
 
   save(tasks: readonly ScheduledTask[]): void {
@@ -200,7 +201,7 @@ export class FileScheduledTaskStore implements ScheduledTaskStore {
         const next = change(tasks);
         if (next !== tasks) writeFileAtomicSync(this.file, JSON.stringify([...next, ...unusable], null, 2));
         return next;
-      }, { timeoutMs: STORE_LOCK_TIMEOUT_MS });
+      }, STORE_LOCK);
     } catch {
       return undefined; // a write failure must not crash the live session; the caller decides what it means
     }
