@@ -10,6 +10,7 @@ import {
   type ModelStreamEvent,
   withRefusedRetry,
 } from "@omega/core";
+import { ownField } from "../own-fields.js";
 import { isAnswerCutError } from "./cut-answer.js";
 import { readWithin } from "./model-call-account.js";
 import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError, retryDelayMs } from "./retry-policy.js";
@@ -120,7 +121,7 @@ function resendCutAnswers(
         return;
       } catch (error) {
         const mayAskAgain =
-          request.signal?.aborted !== true && request.metadata?.idempotent !== false;
+          request.signal?.aborted !== true && ownField(request.metadata ?? {}, "idempotent") !== false;
         if (call.cut === undefined || !mayAskAgain) throw error;
         const retry = call.sends;
         const delayMs = retryDelayMs(retry);
