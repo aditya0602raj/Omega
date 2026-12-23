@@ -27,6 +27,7 @@ import {
   foreignMemoryNotice,
   memoryEncryptionHold,
   memoryEncryptionHoldNotice,
+  openMemoryKeyNotice,
   memoryHasNoKeyYet,
   type ProjectDataHold,
 } from "./project-data-gate.js";
@@ -193,6 +194,13 @@ function openForeignMemory(filePath: string, options?: FileMemoryStoreOptions): 
   saidUsed.add(file);
   return new FileMemoryStore(filePath, options);
 }
+/** Says once that a memory is not used because of its key file, for a command that would go on without a word. */
+function sayOpenKey(filePath: string): void {
+  const line = openMemoryKeyNotice(filePath);
+  if (line === undefined || saidUsed.has(path.resolve(filePath))) return;
+  process.stderr.write(`${line}\n`);
+  saidUsed.add(path.resolve(filePath)); // so nothing says that it is used
+}
 /**
  * The store of a memory file for a command about it; a file that is only read is opened so without a word (`omega memory` has said it by then).
  * `asked` is false for a command that hands the memory to a model and was given no file: it refuses, before anything is read, a memory that waits for
@@ -243,6 +251,7 @@ export function openMind(mindDir: string, named: boolean): OmegaUnifiedMind | un
     );
     return undefined;
   }
+  sayOpenKey(file);
   const memory = foreign
     ? openForeignMemory(file, { graph: true })
     : new ProjectMemoryFile(file, process.env, { graph: true }, named);
@@ -264,6 +273,7 @@ export function heldServeMemory(
 } {
   if (memoryStorePath !== undefined) {
     const named = memoryFileHold(memoryStorePath);
+    sayOpenKey(memoryStorePath);
     const projectMemory = openNamedMemoryFile(memoryStorePath, { graph: true });
     return named !== undefined || heldSchedule(memoryStorePath)
       ? { projectMemory, memoryDreaming: { enabled: false } }
@@ -271,7 +281,9 @@ export function heldServeMemory(
   }
   // Without `--memory-store` only a saved dream schedule opens the project's own memory file.
   const own = path.join(projectPath, ".omega", "memory.json");
-  const hold = existsSync(`${own}.dream-schedule.json`) ? memoryFileHold(own) : undefined;
+  const scheduled = existsSync(`${own}.dream-schedule.json`);
+  const hold = scheduled ? memoryFileHold(own) : undefined;
+  if (scheduled && hold === undefined) sayOpenKey(own);
   if (hold === undefined) return heldSchedule(own) ? { memoryDreaming: { enabled: false } } : {};
   process.stderr.write(
     `${hold === "came-with-project" ? foreignMemoryNotice(own, "not-used", process.env, "give its key in OMEGA_MEMORY_FILE_KEY") : memoryEncryptionHoldNotice(own, hold, "not-used")}\n`,
