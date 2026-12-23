@@ -396,7 +396,7 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     }
     if (!approved) {
       if (!json) {
-        const way = input.isTty === true ? undefined : wayOut; // at a terminal the person was asked, and said no
+        const way = input.isTty === true || input.io.confirm !== undefined ? undefined : wayOut; // a person who was asked said no
         writeOut(input.io, `\n  \u26a0 ${withWayOut(`declined: ${level}-risk command not run.`, way)}${way === undefined ? "" : "."}\n`);
       }
       return;

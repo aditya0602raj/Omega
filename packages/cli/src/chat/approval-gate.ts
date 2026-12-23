@@ -1009,7 +1009,7 @@ function sandboxSpawnForRequest(request: ToolApprovalRequest, sandbox?: LocalSan
 export async function inspectBeforeApproval(sandbox: LocalSandbox, request: ToolApprovalRequest): Promise<InspectedCommand | undefined> {
   const spawn = sandboxSpawnForRequest(request, sandbox);
   if (spawn === undefined || typeof (sandbox as Partial<LocalSandbox>).inspectCommand !== "function") return undefined;
-  const inspection = await sandbox.inspectCommand(spawn), wayOut = await commandWayOut(sandbox, spawn, inspection);
+  const inspection = await sandbox.inspectCommand(spawn), asksAnyway = outsideWorkspacePathForWorkspace(request, sandboxScopeFromSandbox(sandbox)) !== undefined, wayOut = await commandWayOut(sandbox, spawn, inspection, process.env, asksAnyway);
   return wayOut === undefined ? inspection : { ...inspection, wayOut };
 }
 

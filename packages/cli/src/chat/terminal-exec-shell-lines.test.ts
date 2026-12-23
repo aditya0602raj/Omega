@@ -396,7 +396,7 @@ describe.skipIf(process.platform === "win32")("shell lines from the model — on
         const decision = await ws.approve(call(toolName, line));
         expect(decision.approved, `${toolName}: ${line}`).toBe(false);
         // The sandbox's own refusal, said as a POLICY refusal before any prompt (approval-decline-copy.ts).
-        expect(decision.reason, `${toolName}: ${line}`).toBe(sandboxPolicyRefusalReason(`Sandbox anti-leak policy forbids command referencing protected path: .env. ${personAllowedReads([], ws.root, []).readRefusalHint?.(".env")}`));
+        expect(decision.reason, `${toolName}: ${line}`).toBe(sandboxPolicyRefusalReason(`Sandbox anti-leak policy forbids command referencing protected path: .env. ${personAllowedReads([], ws.root, []).readRefusalHint?.(".env")}${line.includes("../") ? "; the command then asks first" : ""}`));
       }
     }
     // Listing the file does not help a write, so none is advised.

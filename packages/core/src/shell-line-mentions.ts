@@ -459,7 +459,7 @@ function settingsFiles(all: readonly (string | undefined)[]): readonly number[] 
   return optionValues(words, 1, option).map((index) => index + skip);
 }
 
-/** The same for `uv run --env-file FILE app.py` and `deno run --env-file=FILE app.ts`, when the command starts a script of the workspace. */
+/** The same for `uv run --env-file FILE app.py` and `deno run --env-file=FILE app.ts`, when the command starts a script file. */
 function scriptSettings(words: readonly (string | undefined)[], skip: number): readonly number[] {
   const isUv = words[0] === "uv";
   const files: number[] = [];

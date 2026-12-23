@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { LocalSandbox, type ToolApprovalRequest, type ToolCall } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { commandWayOut } from "./allowed-reads.js";
 import { createWebApprovalHandler } from "../web-approval-gate.js";
 import {
   inspectBeforeApproval,
@@ -196,7 +197,7 @@ describe("a command that is declined where nobody can answer", () => {
       undefined,
       () => true,
     )(shell(command));
-  const typed = async (command: string, isTty = false): Promise<{ out: string; ran: boolean; asked: number }> => {
+  const typed = async (command: string, isTty = false, asker: object = {}): Promise<{ out: string; ran: boolean; asked: number }> => {
     let out = "";
     let asked = 0;
     const ran = vi.spyOn(sandbox, "run").mockResolvedValue({
@@ -208,7 +209,7 @@ describe("a command that is declined where nobody can answer", () => {
     await handleQuickShell({
       command,
       sandbox,
-      io: { stdout: { write: (text: string) => ((out += text), true) }, env: {} } as never,
+      io: { stdout: { write: (text: string) => ((out += text), true) }, env: {}, ...asker } as never,
       json: false,
       isTty,
       escalation: quickShellEscalation,
@@ -278,6 +279,15 @@ describe("a command that is declined where nobody can answer", () => {
     expect((await decide(command)).reason).toContain("no_interactive_channel");
   });
 
+  it("says so too where a path with .. asks", async () => {
+    const command = "cd api && node --env-file=.env ../app.js";
+    expect((await decide(command)).reason).toContain("; the command then asks first");
+    list(["./.env", "api/.env"]);
+    const { approved, reason } = await decide(command);
+    expect(approved).toBe(false);
+    expect(reason).not.toContain("allowRead");
+  });
+
   it("says that an entry opens the .env at the top too, and the narrower way", async () => {
     const { reason } = await decide("cd api && node --env-file=.env app.js");
     expect(reason).toContain(
@@ -289,6 +299,17 @@ describe("a command that is declined where nobody can answer", () => {
     expect(await decide("node --env-file=api/.env api/app.js")).toMatchObject({ approved: true });
     expect((await decide("cat .env")).reason).toContain("protected path: .env");
     expect((await decide("cd api && node --env-file=.env app.js")).reason).toContain("That opens the .env at the top");
+  });
+
+  it("judges a long line with many folders in little time", async () => {
+    const line = `cat .env ${"cd ".repeat(80_000)}`;
+    const refusal = "Sandbox anti-leak policy forbids command referencing protected path: .env";
+    // What the sandbox itself needs for such a line is not measured here.
+    const quick = { root, inspectCommand: async () => ({ unresolved: [] }) } as unknown as LocalSandbox;
+    const started = process.cpuUsage();
+    const way = await commandWayOut(quick, { command: "bash", args: ["-c", line] }, { refusal, unresolved: [] }, { OMEGA_HOME: home() });
+    expect(way?.text).toContain('"./.env"');
+    expect(process.cpuUsage(started).user / 1000).toBeLessThan(2_000);
   });
 
   it("says that the entry for a folder opens all of it", async () => {
@@ -334,11 +355,17 @@ describe("a command that is declined where nobody can answer", () => {
     const read = await typed("cat .env.local");
     expect(read).toMatchObject({ ran: false, asked: 0 });
     expect(read.out).toContain('"allowRead": ["./.env.local"]');
+    // What else the line asks about, it still asks about.
+    expect(await typed("node --env-file=.env.local app.js && . ./setup.sh")).toMatchObject({ ran: false, asked: 1 });
     const created = await typed("touch .env.local");
     expect(created).toMatchObject({ ran: false, asked: 1 });
     expect(created.out).toContain(FLAG);
     expect(created.out).not.toContain("allowRead");
     expect((await typed("touch .env.local", true)).out).not.toContain(FLAG);
+    // The full-screen chat asks with a card of its own.
+    const card = await typed("touch .env.local", false, { confirm: async () => false });
+    expect(card).toMatchObject({ ran: false, asked: 1 });
+    expect(card.out).not.toContain(FLAG);
     const other = await typed("node --env-file=.env.local app.js && shred -u other");
     expect(other).toMatchObject({ ran: false, asked: 1 });
   });
