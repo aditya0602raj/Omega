@@ -686,7 +686,7 @@ describe("choosing a provider saves nothing the policy refuses", () => {
       },
       {
         name: "model shorthand opus denied by canonical id",
-        policy: deny("claude-opus-5-5"),
+        policy: deny("claude-opus-5-6"),
         extraEnv: { ANTHROPIC_API_KEY: "anthropic-stub" },
         args: [
           "--answers",
@@ -750,8 +750,8 @@ describe("choosing a provider saves nothing the policy refuses", () => {
     expect(savedConfig.backend).toBe("together");
     expect(savedConfig.model).toBe("allowed-model");
 
-    // Detected ANTHROPIC_API_KEY with OMEGA_ANTHROPIC_MODEL=opus must be refused when claude-opus-5-5 is denied.
-    const wShorthand = world(deny("claude-opus-5-5"), {
+    // Detected ANTHROPIC_API_KEY with OMEGA_ANTHROPIC_MODEL=opus must be refused when claude-opus-5-6 is denied.
+    const wShorthand = world(deny("claude-opus-5-6"), {
       TOGETHER_API_KEY: "",
       ANTHROPIC_API_KEY: "anthropic-stub-key",
       OMEGA_ANTHROPIC_MODEL: "opus",
@@ -1146,10 +1146,10 @@ describe("provider-switch refusals name the managed policy", () => {
     expect(claudeReadyCode, claudeReadyOut.join("")).toBe(0);
     expect(claudeReadyOut.join("")).toContain("Ready. Model: sonnet");
 
-    // 5. When Enter offers OAuth sign-in (openai), a policy permitting OAuth's default (gpt-5.6-terra)
-    //    must still show the key/Enter prompt instead of refusing gpt-4o up front, while pasting an
+    // 5. When Enter offers OAuth sign-in (openai), a policy permitting OAuth's default (gpt-6-luna)
+    //    must still show the key/Enter prompt instead of refusing gpt-6.2-sol up front, while pasting an
     //    API key at that prompt is refused before verification or storage.
-    for (const policy of [allow("openai/gpt-5*"), deny("gpt-4o")] as const) {
+    for (const policy of [allow("openai/gpt-6-*"), deny("gpt-6.2-sol")] as const) {
       const wEnter = world(policy, { TOGETHER_API_KEY: "" });
       const seenPrompts: string[] = [];
       const enterOut: string[] = [];
