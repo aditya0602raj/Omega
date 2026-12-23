@@ -28,10 +28,10 @@
  *   protected paths (`.ssh`, any custom entry) cannot be read or written; `.env`, `secrets`, `.git`
  *   and `.omega` cannot be written; the workspace root cannot be moved out from under those rules;
  *   `sudo`/`shutdown`/`reboot`/`mkfs*` cannot be exec'd — whatever program asks
- *   (`sandbox-kernel-rules.ts` decides, `sandbox-seatbelt-profile.ts` emits). Where no mechanism is
- *   active only the text guard checks these (`policyEnforcement: "text-guard-only"`).
+ *   (`sandbox-kernel-rules.ts` decides, `sandbox-seatbelt-profile.ts` emits). That is macOS. Elsewhere
+ *   the text guard checks these, with a mount namespace beside it on Linux: `policyLayers` says which.
  *
- * That asymmetry is the contract: **shell writes are contained; the secret protected paths are
+ * That asymmetry is the contract on macOS: **shell writes are contained; the secret protected paths are
  * unreadable; `.env` and `secrets/` — nothing can write them, any program can read them, and the text
  * guard refuses only a line that NAMES them (`grep -r .`, `tar`, a script the model wrote read them
  * unnamed); other shell reads are not confined.** Callers must render {@link SandboxConfinementReport}
@@ -85,8 +85,8 @@ export const SANDBOX_CONFINEMENT_PROTOCOL = "omega-sandbox-confinement/v1" as co
  */
 export const SANDBOX_SHELL_READS_UNCONFINED_WARNING =
   "Shell reads are NOT confined to the workspace: a spawned command can read any file this OS user " +
-  "can read, except the secret protected paths and the home directory's credential stores the kernel " +
-  "denies when shell confinement is enforced. " +
+  "can read, except what the kernel keeps from it: on macOS the secret protected paths and the home directory's credential " +
+  "stores, on Linux those stores where a mount namespace can be made (policyLayers says which hold here). " +
   "Interpreters and toolchains live outside the workspace, so read confinement would break them.";
 
 /**
@@ -191,7 +191,7 @@ export const SANDBOX_SHELL_HOME_SECRETS_READABLE_WARNING =
   `(${SANDBOX_DEFAULT_HOME_SECRET_PATHS.map((entry) => `~/${entry}`).join(", ")}) included. ` +
   "The text guard checks only the protected paths the policy names; these stores are not among them unless the policy lists them " +
   "(chat does), so a command line that names one is not refused by default, and a program that starts another program can reach any of them. " +
-  "Only macOS shell confinement denies those reads in the kernel today.";
+  "macOS shell confinement or a Linux mount namespace keeps those stores from a command; this host has neither active.";
 
 /**
  * The home credential store (as listed in {@link SANDBOX_DEFAULT_HOME_SECRET_PATHS}, such as `.aws`) that `candidate`
@@ -367,10 +367,10 @@ export interface SandboxConfinementReport {
      */
     readonly readConfinement: "unenforced";
     /**
-     * Which layer checks the protected paths and the command denylist for a spawned command:
-     * the kernel (with the text guard in front), or the text guard alone.
+     * Kept as it was for scripts that read it: `kernel-and-text-guard` says only that the kernel confines shell writes to
+     * the writable roots. Read `policyLayers` for what holds the protected paths, the credential stores and the denylist.
      */
-    readonly policyEnforcement: "kernel-and-text-guard" | "text-guard-only";
+    readonly policyEnforcement: "kernel-and-text-guard" | "text-guard-only"; /** What stops a program that a command starts, for each part of the policy. */ readonly policyLayers: SandboxPolicyLayers;
     /**
      * What the kernel refuses a spawned command whatever program asks — secret paths it cannot read
      * or write, toolchain-config and state paths it cannot write, programs it cannot exec — and the
@@ -880,8 +880,8 @@ export interface SandboxMountNamespaceReport {
 
 /** Stated when the mount namespace was wanted and cannot be made: the report must not read as if it held. */
 export const SANDBOX_MOUNT_NAMESPACE_UNAVAILABLE_WARNING =
-  "The Linux mount namespace is unavailable here, so protected paths (such as .git) are put back after a command " +
-  "has run, not made read-only before it, and the home directory's credential stores stay readable.";
+  "The Linux mount namespace is unavailable here, so a program that a command starts can change protected paths (such as .git): the change is " +
+  "found after the command, which then fails, and only read-only paths are put back. The home directory's credential stores stay readable.";
 
 /** Stated whenever the Linux mount namespace is enforced: what it does not hide. */
 export const SANDBOX_MOUNT_NAMESPACE_SOCKET_SCOPE_NOTE =
@@ -894,10 +894,10 @@ export function describeSandboxConfinement(
   const writeEnforced = input.shell.active;
   const kernelRules = writeEnforced ? input.shell.kernelRules : undefined;
   const unconfinedHomeStores = writeEnforced ? input.shell.unconfinedHomeStores ?? [] : [];
-  const mountNamespace = ownField(input, "mountNamespace"), unixSockets = mountNamespace?.enforced === false ? ownField(input, "unixSockets") : undefined;
+  const mountNamespace = ownField(input, "mountNamespace"), unixSockets = mountNamespace?.enforced === false ? ownField(input, "unixSockets") : undefined, policyLayers = sandboxPolicyLayers(kernelRules, mountNamespace);
   const warnings = [
-    ...(writeEnforced ? [] : [SANDBOX_SHELL_WRITES_UNCONFINED_WARNING, SANDBOX_SHELL_TEXT_GUARD_ONLY_WARNING]),
-    ...(kernelRules !== undefined ? [] : [SANDBOX_SHELL_HOME_SECRETS_READABLE_WARNING]),
+    ...(writeEnforced ? [] : [SANDBOX_SHELL_WRITES_UNCONFINED_WARNING]), ...policyLayerWarnings(policyLayers),
+    ...(policyLayers.homeStoreReads === "kernel" ? [] : [SANDBOX_SHELL_HOME_SECRETS_READABLE_WARNING]),
     ...unconfinedHomeStores.map((entry) => `~/${entry.store} is NOT kernel-denied: ${HOME_STORE_REASON_TEXT[entry.reason]}.`),
     SANDBOX_SHELL_READS_UNCONFINED_WARNING,
     ...(mountNamespace !== undefined && !mountNamespace.enforced
@@ -912,11 +912,11 @@ export function describeSandboxConfinement(
       `shell writes: confined by ${input.shell.mechanism} to ${input.shell.writableRoots.join(", ")} · ` +
       (kernelClaim === "" ? "" : `kernel-enforced: ${kernelClaim} · `) +
       (unconfinedHomeStores.length === 0 ? "" : `home stores: ${unconfinedHomeStores.map((entry) => `~/${entry.store}`).join(", ")} NOT kernel-denied · `) +
-      "shell reads: NOT confined" + (kernelClaim === "" ? "" : " beyond those")
+      "shell reads: NOT confined" + (kernelClaim === "" ? ` · ${policyLayerClaim(policyLayers)}` : " beyond those")
     : `${fileToolClaim} · ` +
       "shell: NOT confined — a command can read AND write outside these roots" +
       `${input.shell.inactiveReason === undefined ? "" : ` (${input.shell.inactiveReason})`} · ` +
-      "protected paths and denied programs: text guard only";
+      policyLayerClaim(policyLayers);
   // The report's own `network`, never one `Object.prototype` holds.
   const network = ownField(input, "network");
   const mountClaim = mountNamespace === undefined || !mountNamespace.enforced
@@ -938,7 +938,7 @@ export function describeSandboxConfinement(
       writeConfinement: writeEnforced ? "enforced" : "unenforced",
       writableRoots: [...input.shell.writableRoots],
       readConfinement: "unenforced",
-      policyEnforcement: writeEnforced ? "kernel-and-text-guard" : "text-guard-only",
+      policyEnforcement: writeEnforced ? "kernel-and-text-guard" : "text-guard-only", policyLayers,
       ...(kernelRules === undefined ? {} : { kernelRules }),
       ...(unconfinedHomeStores.length === 0 ? {} : { unconfinedHomeStores: unconfinedHomeStores.map((entry) => ({ ...entry })) }),
       ...(mountNamespace === undefined ? {} : { mountNamespace }), ...(unixSockets === undefined ? {} : { unixSockets }),
@@ -967,3 +967,50 @@ import { ownField } from "./own-fields.js";
 /** Stated where no mount namespace hides the host's Unix sockets and a command may open them. */
 export const SANDBOX_UNIX_SOCKETS_OPEN_WARNING =
   "The host's Unix sockets (docker's, the ssh agent's, the user service manager's) are open to a command, and work it hands them runs outside the sandbox.";
+
+/**
+ * What stops a program that a command starts, whatever the command line says. The text guard stands in front of every row: it
+ * reads the command line and refuses one that names a protected path or a denied program, which such a program never shows it.
+ */
+export interface SandboxPolicyLayers {
+  /** Reads of the workspace's secret paths (`.ssh`). A program can read `.env` and `secrets` on every host, as builds need. */
+  readonly secretReads: "kernel" | "text-guard-only";
+  /**
+   * Writes to the protected paths. `kernel-if-present`: refused for a path that is there when the command starts; one the
+   * command makes is found after it. `found-after-command`: the write happens, and the command fails after it.
+   */
+  readonly protectedWrites: "kernel" | "kernel-if-present" | "found-after-command";
+  /** Reads of the home directory's credential stores. The text guard knows them only where the policy lists them, as chat does. */
+  readonly homeStoreReads: "kernel" | "text-guard-only";
+  /** Starting a program on the denylist. `kernelRules.textGuardOnlyPrograms` names the ones no kernel rule holds. */
+  readonly deniedPrograms: "kernel" | "text-guard-only";
+}
+
+/** Seatbelt's rules hold all four. A Linux mount namespace holds two, with or without Landlock, which holds none of them. */
+function sandboxPolicyLayers(rules: SandboxKernelRules | undefined, mounts: SandboxMountNamespaceReport | undefined): SandboxPolicyLayers {
+  if (rules !== undefined) return { secretReads: "kernel", protectedWrites: "kernel", homeStoreReads: "kernel", deniedPrograms: "kernel" };
+  const mounted = mounts?.enforced === true;
+  return {
+    secretReads: "text-guard-only",
+    protectedWrites: mounted ? "kernel-if-present" : "found-after-command",
+    homeStoreReads: mounted ? "kernel" : "text-guard-only",
+    deniedPrograms: "text-guard-only"
+  };
+}
+
+function policyLayerWarnings(layers: SandboxPolicyLayers): string[] {
+  if (layers.secretReads === "kernel") return [];
+  return [layers.protectedWrites === "kernel-if-present" ? SANDBOX_SHELL_MOUNTS_AND_TEXT_GUARD_WARNING : SANDBOX_SHELL_TEXT_GUARD_ONLY_WARNING];
+}
+
+function policyLayerClaim(layers: SandboxPolicyLayers): string {
+  return layers.protectedWrites === "kernel-if-present"
+    ? "reads of protected paths and denied programs: text guard only"
+    : "protected paths and denied programs: text guard only";
+}
+
+/** Stated where a Linux mount namespace holds the writes, and nothing but the text guard the rest. */
+export const SANDBOX_SHELL_MOUNTS_AND_TEXT_GUARD_WARNING =
+  "No program can write to a protected path that is there when the command starts. Reads of the protected paths, and denied programs, " +
+  "are checked by the text guard only: it reads the command line, so a program that starts another program (git, make, npm scripts, " +
+  "python -c, node -e) can read what the line never names and start what it never shows.";

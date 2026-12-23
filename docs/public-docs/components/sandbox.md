@@ -335,7 +335,7 @@ protected paths, denylist: text-guard-only
 warnings:                 4
 ```
 
-The report carries `writableRoots`, the kernel rules when they apply, a `reason` when the shell is not confined, and a one-line `summary`.
+The report carries `writableRoots`, the kernel rules when they apply, a `reason` when the shell is not confined, and a one-line `summary`. `shell.policyLayers` says what stops a program that a command starts, whose doings the command line does not show: the kernel, or only the text guard, for reads of `.ssh`, writes to the protected paths, reads of the home directory's credential stores, and denied programs. macOS (Seatbelt) holds all four. A Linux mount namespace holds the writes, for a path that is there when the command starts, and the credential stores; Landlock alone holds none of the four.
 
 <details><summary>Source</summary>
 

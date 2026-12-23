@@ -1100,7 +1100,8 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
       ? [
           `    shell writes     : confined by ${confinement.shell.mechanism} to ${confinement.shell.writableRoots.join(", ")}${tempDirectory.mode === "private" ? `, plus a temp directory of the session's own under ${tempDirectory.parent ?? "the OS temp directory"} ($TMPDIR)` : ""}`,
           ...kernelRuleLines(confinement, input.workspaceRoot),
-          "    shell reads      : NOT CONFINED beyond those — a command can read any other file this user can read"
+          ...policyLayerLines(confinement),
+          `    shell reads      : NOT CONFINED${confinement.shell.policyLayers.homeStoreReads === "kernel" ? " beyond those" : ""} — a command can read any other file this user can read`
         ]
       : ownField(confinement.shell, "mountNamespace")?.enforced === true
         ? [
@@ -1108,7 +1109,7 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
             `    shell reads      : home credential stores hidden (${CHAT_HOME_SECRET_DIRS.map((entry) => `~/${entry}`).join(", ")}); other user-readable files remain readable`,
             "    shell writes     : NOT kernel-confined — a command can write anywhere this user can write",
             "    text guard       : still applies — it refuses a command line that names a protected path",
-            "    protected paths  : Linux mount namespace hides home credential stores + text guard checks command lines"
+            ...policyLayerLines(confinement)
           ]
         : [
             "    shell            : NOT CONFINED — a command can read AND write outside these roots",
@@ -1116,7 +1117,7 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
             `    shell reads      : NOT kernel-confined — a command can read any file this user can read, the home credential stores (${CHAT_HOME_SECRET_DIRS.map((entry) => `~/${entry}`).join(", ")}) included`,
             "    shell writes     : NOT kernel-confined — a command can write anywhere this user can write",
             "    text guard       : still applies — it refuses a command line that names a protected path; a program that starts another program (git, make, npm scripts, python -c) can reach them",
-            "    protected paths  : text guard only — it checks the command line, not what a started program opens"
+            ...policyLayerLines(confinement)
           ]),
     ...(ownField(confinement, "network") !== undefined ? [`    network          : ${ownField(confinement, "network")!.summary.replace(/^network: /u, "")}`] : []),
     ...(networkNone.enforceable ? [] : [`    network "none"   : ${networkNone.summary.replace(/^network "none": /u, "")}`]),
@@ -1373,3 +1374,25 @@ function shellArg(value: string): string {
 // The report's own `network`, never one `Object.prototype` holds. Imports are hoisted; this one sits here so the change
 // leaves every earlier line where it was.
 import { ownField } from "../own-fields.js";
+
+/** The protected paths, the credential stores and the denied programs where no kernel rule holds them all: what holds each. */
+function policyLayerLines(confinement: SandboxConfinementReport): string[] {
+  const { secretReads, protectedWrites, homeStoreReads } = confinement.shell.policyLayers;
+  if (secretReads === "kernel") return []; // the `kernel:` rows say it, by path
+  const stores = CHAT_HOME_SECRET_DIRS.map((entry) => `~/${entry}`).join(", ");
+  return [
+    ...(protectedWrites === "kernel-if-present"
+      ? [
+          "    protected paths  : no write, whatever program asks, to one that is there when the command starts; one it makes is found after it",
+          "    ↳ reads          : text guard only — it checks the command line, not what a started program opens"
+        ]
+      : [
+          "    protected paths  : text guard only — it checks the command line, not what a started program opens",
+          "    ↳ changes        : a started program can change them; that is found after the command, which then fails, and the change stays"
+        ]),
+    ...(confinement.shell.writeConfinement !== "enforced"
+      ? []
+      : [homeStoreReads === "kernel" ? `    home stores      : hidden from every program (${stores})` : `    home stores      : a started program can read them (${stores})`]),
+    "    denied programs  : text guard only — a started program can run them"
+  ];
+}

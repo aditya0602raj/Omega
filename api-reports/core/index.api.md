@@ -85934,6 +85934,9 @@ export const SANDBOX_SENSITIVE_VALUE_REDACTION: "[REDACTED:SENSITIVE_ENV]";
 export const SANDBOX_SHELL_HOME_SECRETS_READABLE_WARNING: string;
 
 // @public
+export const SANDBOX_SHELL_MOUNTS_AND_TEXT_GUARD_WARNING: string;
+
+// @public
 export const SANDBOX_SHELL_READS_UNCONFINED_WARNING: string;
 
 // @public
@@ -86072,7 +86075,8 @@ export interface SandboxConfinementReport {
         readonly writeConfinement: "enforced" | "unenforced";
         readonly writableRoots: readonly string[];
         readonly readConfinement: "unenforced";
-        readonly policyEnforcement: "kernel-and-text-guard" | "text-guard-only";
+        readonly policyEnforcement: "kernel-and-text-guard" | "text-guard-only"; /** What stops a program that a command starts, for each part of the policy. */
+        readonly policyLayers: SandboxPolicyLayers;
         readonly kernelRules?: SandboxKernelRules;
         readonly unconfinedHomeStores?: readonly SandboxUnconfinedHomeStore[];
         readonly mountNamespace?: SandboxMountNamespaceReport; /** Present beside a `mountNamespace` that is not enforced: whether a command can open a Unix socket, the host's included. */
@@ -86592,6 +86596,14 @@ export interface SandboxPolicy {
 export function sandboxPolicyForNetworkNoneHost(policy: SandboxPolicy, host: SandboxNetworkNoneHostReport, options?: {
     readonly image?: string;
 }): SandboxPolicy;
+
+// @public
+export interface SandboxPolicyLayers {
+    readonly deniedPrograms: "kernel" | "text-guard-only";
+    readonly homeStoreReads: "kernel" | "text-guard-only";
+    readonly protectedWrites: "kernel" | "kernel-if-present" | "found-after-command";
+    readonly secretReads: "kernel" | "text-guard-only";
+}
 
 // @public
 export interface SandboxPooledClaimOptions {
