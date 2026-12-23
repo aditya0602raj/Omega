@@ -2,6 +2,9 @@
  * What the person's next `omega` would run: the command of this install and the version behind it. `/restart` runs that
  * command, and an open chat compares that version with its own to say that a new one is ready. It covers every way a
  * version gets there: Omega's background update, `omega update`, npm or Homebrew in another terminal.
+ *
+ * npm in another terminal also removes the files an open window runs from. So the window asks for the command when it
+ * opens (chat/update-watch.ts), not only when `/restart` needs it.
  */
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";

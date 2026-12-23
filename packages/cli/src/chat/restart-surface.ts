@@ -95,6 +95,14 @@ export function setRestartDraftReader(read: (() => string) | undefined): void {
   readDraft = read;
 }
 
+/** What `/restart --help` answers, instead of restarting. */
+export const RESTART_HELP =
+  "/restart starts Omega again on this chat, on the new version when one is ready. In the full-screen chat your draft stays: type /restart on an empty line or in front of your text. /restart cancel stops a restart that waits for something to finish.";
+
+export function isRestartHelp(line: string): boolean {
+  return /^\/restart\s+(?:--help|-h)$/u.test(line.trim());
+}
+
 export interface RestartSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
@@ -107,10 +115,12 @@ export interface RestartSlashCommandInput {
   /** The provider and model in use. */
   readonly getRoute: () => { readonly backend: string; readonly model: string } | undefined;
   readonly runningTasks: () => number;
+  /** What the hard spend cap has counted so far; undefined without a cap. */
+  readonly spentUsd?: () => number | undefined;
   /** Saves this chat, but never over what another window saved in it since (session-controls.ts). */
   readonly persistCurrent: () => Promise<TranscriptHandOffResult>;
   /** The command a new start of this install runs; a test names its own. */
-  readonly startCommand?: () => string | undefined;
+  readonly startCommand?: (() => string | undefined) | undefined;
   readonly typedArgs?: () => readonly string[];
   readonly env?: NodeJS.ProcessEnv;
 }
@@ -124,8 +134,16 @@ let launchRoute: ChatRoute | undefined;
 /** Full access is kept only when this process started with it: turned on inside the chat, it ends with the chat. */
 let launchMode: ChatPermissionMode | undefined;
 
-/** The command of this install (update/new-start.ts), loaded when it is needed. */
+let startCommand: string | undefined;
+
+/** The command of this install, told by the update watch when the chat opens. */
+export function rememberStartCommand(command: string | undefined): void {
+  startCommand = command;
+}
+
+/** The command of this install (update/new-start.ts). Its code is loaded here only where no update watch runs. */
 async function installedCommand(): Promise<string | undefined> {
+  if (startCommand !== undefined) return startCommand;
   const [{ newStartCommand }, { detectInstallMethod }] = await Promise.all([
     import("../update/new-start.js"),
     import("../update/update-command.js"),
@@ -143,7 +161,10 @@ export function createRestartSlashCommand<Ctx>(
     summary: "start Omega again on this chat, on the new version when one is ready",
     acceptsArgs: true,
     source: "builtin",
-    run: async () => runRestart(input),
+    run: async (line) => {
+      if (isRestartHelp(line)) writeOut(input.io, `  ${RESTART_HELP}\n`);
+      else await runRestart(input);
+    },
   };
 }
 
@@ -233,8 +254,9 @@ async function runRestart(input: RestartSlashCommandInput): Promise<void> {
     cwd: process.cwd(),
     restart: {
       command,
-      note: restartValue(name, mode),
-      // What was typed while the chat was closing belongs to the draft too.
+      note: restartValue(name, mode, input.spentUsd?.()),
+      // The chat closes in several steps, and what was typed until its input box went away belongs to the draft too.
+      // Keys typed after that, before the new chat reads them, are lost.
       refreshNote: () => {
         try {
           writeRestartNote(env, note(), name);

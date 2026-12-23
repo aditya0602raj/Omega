@@ -541,6 +541,8 @@ export async function installStagedNpm(input: {
     oldCopyKept: !keepStaging,
     npmFailed,
   });
+  /** The version a new start runs. npm, typed in another terminal, takes no lock of omega's and can change it. */
+  const installedNow = (): unknown => startVersionOf(prefix, packageName) ?? manifestOf(live).version;
   let staging: string | undefined;
   let keepStaging = false;
   clearLeftovers(prefix, packageName);
@@ -551,19 +553,19 @@ export async function installStagedNpm(input: {
     writeFileSync(path.join(staging, COPY_MARK), stagingMark());
     // npm reads `<prefix>/etc/npmrc` (a registry, a proxy) by its --prefix; keep it on the real one's.
     const npmrc = path.join(prefix, "etc", "npmrc");
-    const failed = runNpm(staging, {
+    const before = installedNow();
+    const npmProblem = runNpm(staging, {
       ...(existsSync(npmrc) ? { npm_config_globalconfig: npmrc } : {}),
       ...env,
     });
-    if (failed !== undefined) return refuse(failed, true);
+    if (npmProblem !== undefined) return refuse(npmProblem, true);
     const staged = npmPackageDir(staging, packageName);
     const stagedBin = path.join(staging, "bin", "omega");
     const { name, version } = manifestOf(staged);
     const binTarget = linkText(stagedBin);
     if (name !== packageName || typeof version !== "string" || binTarget === undefined)
       return refuse(`npm finished, but did not install ${packageName} with an omega command`);
-    if (version === (startVersionOf(prefix, packageName) ?? manifestOf(live).version))
-      return { ok: true, version, replaced: false };
+    if (version === installedNow()) return { ok: true, version, replaced: false };
     const oldTarget = linkText(bin);
     if (
       oldTarget === undefined
@@ -587,16 +589,21 @@ export async function installStagedNpm(input: {
     if (problem !== undefined)
       return { ...refuse(problem.why), ...(problem.broken ? { broken: version } : {}) };
     await syncFiles(staged);
+    // The download and the check take a while. A version somebody installed by hand meanwhile is their choice.
+    const now = installedNow();
+    if (now === version) return { ok: true, version, replaced: false };
+    if (now !== before)
+      return refuse("another command changed the installed omega while the new version was downloading");
     const place = input.place?.(staged) ?? "npm";
     if (typeof place !== "string") return refuse(place.refuse);
     if (place === "ready") {
       const copy = keepAsReady(staging, prefix, packageName, version);
       staging = copy.root;
-      const why = startWith(copy, prefix, packageName, (at) => defaultProbeVersion(at, env));
-      if (why !== undefined) {
+      const failed = startWith(copy, prefix, packageName, (at) => defaultProbeVersion(at, env));
+      if (failed !== undefined) {
         // The link was put back; if even that failed, it still needs the new copy.
         keepStaging = linkText(bin)?.includes(path.basename(copy.root)) === true;
-        return { ...refuse(why), broken: version };
+        return { ...refuse(failed.why), ...(failed.broken ? { broken: version } : {}) };
       }
       staging = undefined;
       return { ok: true, version, replaced: true };

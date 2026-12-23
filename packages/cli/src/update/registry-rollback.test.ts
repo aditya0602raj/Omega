@@ -176,6 +176,17 @@ describe("registry install: omega update rollback", () => {
     expect(JSON.parse(readFileSync(path.join(f.home, "update-check.json"), "utf8"))).toMatchObject({ skippedVersion: "2.0.0" });
   });
 
+  it("skips the version before it starts, so a background update in the same moment does not bring it back", async () => {
+    const f = await updated();
+    let during: unknown;
+    const publishedSize = async (): Promise<undefined> => {
+      during = JSON.parse(readFileSync(path.join(f.home, "update-check.json"), "utf8"));
+      return undefined;
+    };
+    expect((await run(["rollback", "--yes"], f, "2.0.0", {}, { publishedSize })).code).toBe(0);
+    expect(during).toMatchObject({ skippedVersion: "2.0.0" });
+  });
+
   it("a rollback that did not happen does not skip the version", async () => {
     const f = await updated();
     await run(["rollback", "--yes"], f, "2.0.0", { FAKE_NPM_FAIL: "1" });

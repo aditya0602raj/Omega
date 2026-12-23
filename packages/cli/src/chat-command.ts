@@ -880,7 +880,7 @@ async function runChatCommand(
     }
     hardBudget = createChatHardBudgetController({
       budgetUsd: hardBudgetFlag.budgetUsd,
-      getContext: () => ({ providerId: activeProviderId, model, route: activeProvider.route })
+      getContext: () => ({ providerId: activeProviderId, model, route: activeProvider.route }), spentUsd: restartedChat(io.env)?.spentUsd
     });
   }
   const launchSandboxPolicyOptions: ChatSandboxPolicyOptions = launchPolicy.sandboxPolicyOptions;
@@ -1910,7 +1910,7 @@ async function runChatCommand(
     registry: slashRegistry,
     completionNames,
     emptyLineWizardCommand
-  } = createChatSlashComposition({
+  } = createChatSlashComposition({ getHardBudget: () => hardBudget,
     getSessionSpend: () => sessionSpend, // an automatic fold's helper call counts toward /cost and the budgets
     getEgressHosts: () => [...sessionEgressHostSources.keys()].sort(),
     getEgressHostEntries: () => snapshotEgressHostEntries(sessionEgressHostSources),

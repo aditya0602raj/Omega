@@ -14,7 +14,7 @@ import {
   isOfflineMode,
   readAutoUpdateConfig,
 } from "../update/auto-update.js";
-import { newStartVersion } from "../update/new-start.js";
+import { newStartCommand, newStartVersion } from "../update/new-start.js";
 import { isNewerVersion } from "../update/release-source.js";
 import {
   readUpdateCheckState,
@@ -26,7 +26,7 @@ import {
   startUpdateCheck,
   type InstallMethod,
 } from "../update/update-command.js";
-import { RUNNING_VERSION } from "./restart-surface.js";
+import { RUNNING_VERSION, rememberStartCommand } from "./restart-surface.js";
 import type { RestartNote } from "./restart-note.js";
 
 export const UPDATE_POLL_MS = 60_000;
@@ -59,6 +59,7 @@ export function createUpdateWatch(input: UpdateWatchInput): UpdateWatch {
   const running = input.running ?? RUNNING_VERSION;
   const now = input.now ?? Date.now;
   const method = input.method ?? detectInstallMethod();
+  rememberStartCommand(newStartCommand(method));
   const startVersion = input.startVersion ?? (() => newStartVersion(method));
   const startCheck =
     input.startCheck ??
@@ -154,6 +155,9 @@ export function availableLine(
     return state.notReady.why === "data"
       ? `${found} It stores data in a new way, so close all Omega windows, then run: omega update`
       : `Omega ${latest} did not start on this computer, so you keep Omega ${running}. Omega will not try ${latest} again. Details: ${path.join(connectHomeDir(env), "auto-update.log")}`;
+  // With no window open the new version takes npm's place, and the command need not change.
+  if (!writable(path.join(method.prefix, "bin")))
+    return `${found} Close all Omega windows, then run: omega update`;
   return isAutoUpdateDisabled(env, readAutoUpdateConfig(env))
     ? `${found} Update it in another terminal with: omega update`
     : undefined;

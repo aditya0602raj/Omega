@@ -4,8 +4,8 @@
  * name reaches the new process in one environment variable, which is removed when it is read, so nothing the agent runs
  * can hand a note to a later chat. The new chat deletes it; one that was never read is deleted after a day.
  *
- * The permission mode is not in the file, which a tool of the agent could change: it is part of the variable's value,
- * and it is never full access.
+ * The permission mode and the money the hard spend cap has counted are not in the file, which a tool of the agent could
+ * change: they are part of the variable's value, and the mode is never full access.
  */
 import { randomBytes } from "node:crypto";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -17,7 +17,8 @@ export const CHAT_RESTART_ENV = "OMEGA_CHAT_RESTART";
 const NOTE_NAME = /^[0-9a-f]{32}$/u;
 /** The modes a restart can carry over. */
 export type RestartMode = "default" | "auto-edit" | "plan";
-const RESTART_VALUE = /^([0-9a-f]{32})(?:\.(default|auto-edit|plan))?$/u;
+const RESTART_VALUE =
+  /^([0-9a-f]{32})(?:\.(default|auto-edit|plan))?(?::(\d{1,12}(?:\.\d{1,20})?))?$/u;
 const NOTE_MAX_AGE_MS = 10 * 60 * 1000;
 const FORGOTTEN_AGE_MS = 24 * 60 * 60 * 1000;
 
@@ -31,6 +32,8 @@ export interface RestartNote {
   readonly changedElsewhere?: boolean;
   /** The permission mode of the chat it comes from; absent when the launch arguments and settings already say it. */
   readonly mode?: RestartMode;
+  /** US dollars the hard spend cap had counted; absent without a cap. */
+  readonly spentUsd?: number;
 }
 
 function noteDir(env: NodeJS.ProcessEnv): string {
@@ -58,7 +61,7 @@ export function readRestartNote(
   if (value === undefined) return undefined;
   delete env[CHAT_RESTART_ENV];
   delete process.env[CHAT_RESTART_ENV]; // `env` may be a copy
-  const [, name, mode] = regExpExec(RESTART_VALUE, value) ?? [];
+  const [, name, mode, spent] = regExpExec(RESTART_VALUE, value) ?? [];
   if (name === undefined) return undefined;
   const dir = noteDir(env);
   try {
@@ -82,6 +85,7 @@ export function readRestartNote(
       ...(ownField(note, "fullAccessEnded") === true ? { fullAccessEnded: true } : {}),
       ...(ownField(note, "changedElsewhere") === true ? { changedElsewhere: true } : {}),
       ...(mode !== undefined ? { mode: mode as RestartMode } : {}),
+      ...(spent !== undefined ? { spentUsd: Number(spent) } : {}),
     };
   } catch {
     return undefined;
@@ -96,9 +100,14 @@ function forgetOldNotes(dir: string, now: number): void {
   }
 }
 
-/** The variable's value for the new process. */
-export function restartValue(name: string, mode: RestartMode | undefined): string {
-  return mode === undefined ? name : `${name}.${mode}`;
+/** The variable's value for the new process. The money is rounded up, so many restarts never gain a call. */
+export function restartValue(
+  name: string,
+  mode: RestartMode | undefined,
+  spentUsd?: number,
+): string {
+  const spent = spentUsd === undefined ? "" : `:${(Math.ceil(spentUsd * 1e9) / 1e9).toFixed(9)}`;
+  return `${name}${mode === undefined ? "" : `.${mode}`}${spent}`;
 }
 
 let restarted: RestartNote | undefined;

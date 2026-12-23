@@ -273,6 +273,62 @@ describe("installing a new version beside the installed one", () => {
     expect(asked).toEqual(["npm", "1.0.0", "npm", "1.0.0"]);
   });
 
+  it("leaves the version alone that npm installed by hand during the download", async () => {
+    for (const place of ["npm", "ready"] as const) {
+      const at = installed();
+      const result = await installStagedNpm({
+        prefix: at.prefix,
+        packageName: PACKAGE,
+        env: process.env,
+        runNpm: (staging) => {
+          writeNpmInstall(staging, "1.1.0");
+          return undefined;
+        },
+        place: () => place,
+        // Asked while the new copy is checked: npm finishes in another terminal.
+        seams: {
+          ...roomy,
+          publishedSize: async () => {
+            writeNpmInstall(at.prefix, "0.9.0");
+            return undefined;
+          },
+        },
+      });
+      expect(result, place).toEqual({
+        ok: false,
+        reason: "another command changed the installed omega while the new version was downloading",
+        oldCopyKept: true,
+        npmFailed: false,
+      });
+      expect(run(at.bin, "--version")).toBe("0.9.0");
+      expect(readdirSync(at.scope)).toEqual(["omega"]);
+    }
+  });
+
+  it("does not blame the version when the command's folder cannot be written", async () => {
+    const at = installed();
+    chmodSync(path.dirname(at.bin), 0o555);
+    const result = await installStagedNpm({
+      prefix: at.prefix,
+      packageName: PACKAGE,
+      env: process.env,
+      runNpm: (staging) => {
+        writeNpmInstall(staging, "1.1.0");
+        return undefined;
+      },
+      place: () => "ready",
+      seams: roomy,
+    });
+    chmodSync(path.dirname(at.bin), 0o755);
+    expect(result).toEqual({
+      ok: false,
+      reason: `the omega command ${at.bin} could not be changed (EACCES)`,
+      oldCopyKept: true,
+      npmFailed: false,
+    });
+    expectOldCopy(at);
+  });
+
   it("does not replace an omega command that npm did not make", async () => {
     const at = installed();
     rmSync(at.bin);

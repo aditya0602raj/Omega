@@ -328,6 +328,24 @@ describe("native command arguments do what their usage line says", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("vim mode off — /vim on · /vim off"));
   });
 
+  it("/restart waits for a running answer, takes no answer for itself, and keeps the text behind it", async () => {
+    const controller = scriptedController();
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={200} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    controller.fire((h) => { h.onStatus({ statusLabel: "working", busy: true }); });
+    await submitLine(stdin, lastFrame, "/restart");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Omega will restart when this is done: the answer or command that is running"));
+    expect(controller.dispatched).toEqual([]);
+    expect(controller.interrupted.count).toBe(0);
+    await submitLine(stdin, lastFrame, "/restart cancel");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Omega will not restart."));
+    controller.fire((h) => { h.onStatus({ statusLabel: "ready", busy: false }); });
+    await pause();
+    await submitLine(stdin, lastFrame, "/restart my half message");
+    await vi.waitFor(() => expect(controller.dispatched).toEqual(["/restart"]));
+    await vi.waitFor(() => expect((lastFrame() ?? "").split("\n").slice(-8).join("\n")).toContain("my half message"));
+  });
+
   it("bare /mode shows the permission mode and does not cycle it", async () => {
     const cycle = vi.fn((): ChatPermissionMode => "auto-edit");
     const controller = scriptedController({ permissionMode: () => "default", cyclePermissionMode: cycle });

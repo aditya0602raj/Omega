@@ -243,30 +243,35 @@ export function keepAsReady(
 
 /**
  * Let new starts run `copy`: point `<prefix>/bin/omega` at it and check that the command answers with its version. When
- * it does not, the link goes back to what it was. Returns why it could not be done, or undefined.
+ * it does not, the link goes back to what it was. Returns why it could not be done, or undefined; `broken` says that the
+ * copy itself was tried and did not start.
  */
 export function startWith(
   copy: KeptCopy,
   prefix: string,
   packageName: string,
   probe: (bin: string) => string | undefined,
-): string | undefined {
+): { readonly why: string; readonly broken: boolean } | undefined {
   const bin = path.join(prefix, "bin", "omega");
   const before = linkText(bin);
   const old = linkedCopy(prefix, packageName);
   const command = commandOf(copy.packageDir);
   if (before === undefined || old === undefined || command === undefined)
-    return `${bin} is not the link npm made for this install`;
+    return { why: `${bin} is not the link npm made for this install`, broken: false };
   try {
     if (copy.root !== undefined) rmSync(path.join(copy.root, RETIRED_MARK), { force: true });
     replaceLink(bin, path.relative(path.dirname(bin), command));
     const reported = probe(bin);
     if (reported !== copy.version) {
       replaceLink(bin, before);
-      return `the new copy did not start from its place (it reported ${reported ?? "no version"})`;
+      return {
+        why: `the new copy did not start from its place (it reported ${reported ?? "no version"})`,
+        broken: true,
+      };
     }
   } catch (error) {
-    return `the omega command could not be changed (${(error as NodeJS.ErrnoException).code ?? "failed"})`;
+    const code = (error as NodeJS.ErrnoException).code ?? "failed";
+    return { why: `the omega command ${bin} could not be changed (${code})`, broken: false };
   }
   syncDir(path.dirname(bin));
   for (const left of readyCopies(prefix, packageName))

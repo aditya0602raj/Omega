@@ -139,6 +139,13 @@ describe("what an open chat says about updates", () => {
       "Omega 1.9.2 is available. You cannot write to /usr/local/lib/node_modules. Ask its owner to close all Omega windows and run: npm install -g @future-agi/omega@latest",
     ],
     [
+      "the folder of the command is read-only",
+      { writable: (dir: string) => dir !== "/usr/local/bin" },
+      {},
+      {},
+      "Omega 1.9.2 is available. Close all Omega windows, then run: omega update",
+    ],
+    [
       "Windows",
       { platform: "win32" },
       {},

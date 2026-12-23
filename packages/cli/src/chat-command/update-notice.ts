@@ -89,8 +89,9 @@ export async function openChatUpdateWatch(cwd: string, env: NodeJS.ProcessEnv): 
   return createUpdateWatch({ cwd, env, announced });
 }
 
-/** Line mode: print what the full-screen chat shows as a line, before each prompt. */
+/** Line mode: print what the full-screen chat shows as a line, before each prompt. A one-shot run has no next prompt. */
 export function lineModeUpdates(io: ChatCommandIo, cwd: string): () => Promise<void> {
+  if (io.oneShot === true) return async () => undefined;
   const opened = openChatUpdateWatch(cwd, io.env ?? process.env).catch(() => undefined);
   return async () => {
     const line = takeLaunchLine() ?? (await opened)?.poll();

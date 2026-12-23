@@ -33,8 +33,12 @@ import {
   type ChatSlashCompositionInput
 } from "./slash-command-composition.js";
 import { allSlashCommandEntries, resolveTuiSlash, TUI_NATIVE_COMMANDS, tuiNativeHelpCommands } from "./tui/slash.js";
-import { restoreTranscript } from "./session-controls.js";
+import { CHAT_TRANSCRIPT_METADATA_KEY, restoreTranscript } from "./session-controls.js";
 import { liveChatSessionRef } from "./session-switch.js";
+import { pendingChatRelaunch, takeChatRelaunch } from "./chat-relaunch.js";
+import { createChatHardBudgetController } from "./hard-budget.js";
+import { CHAT_RESTART_ENV, readRestartNote } from "./restart-note.js";
+import { rememberStartCommand } from "./restart-surface.js";
 import type { ChatWorkflowRouteOverride } from "./workflow-route-override.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import { BACKGROUND_LANE_PROTOCOL } from "./background-tasks.js";
@@ -7227,5 +7231,48 @@ describe("/btw in the chat composition", () => {
     expect(saves).toEqual([]);
     expect({ inputTokens: base.sessionCost.inputTokens, outputTokens: base.sessionCost.outputTokens }).toEqual({ inputTokens: 52, outputTokens: 18 });
     expect(jsonLine(out.text(), "sideAnswer")).toMatchObject({ sideAnswer: { answer: "A side answer.", addedToHistory: false, readOnlyTools: ["read_file"] } });
+  });
+});
+
+describe("/restart in a chat", () => {
+  afterEach(() => {
+    takeChatRelaunch();
+    rememberStartCommand(undefined);
+  });
+  const restart = async (stored: unknown): Promise<string> => {
+    const root = tempWorkspace();
+    const command = path.join(root, "omega.cjs");
+    writeFileSync(command, "");
+    rememberStartCommand(command);
+    const out = capture();
+    const input = fixtureInput({ out });
+    const env = { NO_COLOR: "1", OMEGA_HOME: path.join(root, "home") };
+    const budget = createChatHardBudgetController({
+      budgetUsd: 1,
+      getContext: () => ({ providerId: "gpt-4o", model: "gpt-4o" }),
+      spentUsd: 0.25,
+    });
+    const runtime = createChatSlashComposition({
+      ...input,
+      isTty: true,
+      io: { ...input.io, env },
+      getHardBudget: () => budget,
+      backgroundRuntime: { ...input.backgroundRuntime, tasks: [] } as never,
+      sessionStore: { get: async () => stored, update: async () => ({}) } as never,
+    });
+    expect(await runtime.registry.dispatch("/restart", runtime.context)).toBe(true);
+    const value = pendingChatRelaunch()?.restart?.note;
+    return value === undefined
+      ? out.text()
+      : JSON.stringify(readRestartNote({ ...env, [CHAT_RESTART_ENV]: value }));
+  };
+
+  it("takes the money the spend cap has counted along", async () => {
+    expect(JSON.parse(await restart(undefined))).toMatchObject({ spentUsd: 0.25 });
+  });
+
+  it("does not write over what another window saved in this chat", async () => {
+    const metadata = { [CHAT_TRANSCRIPT_METADATA_KEY]: [{ role: "user", content: "from the other window" }] };
+    expect(await restart({ id: "session-record-fixture", metadata })).toContain("another window added to this chat");
   });
 });

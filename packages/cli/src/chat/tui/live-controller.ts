@@ -6140,7 +6140,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           tuiHardBudget = createChatHardBudgetController({
             budgetUsd: tuiHardBudgetFlag.budgetUsd,
-            getContext: () => ({ providerId: activeProviderId, model, route: liveProvider?.route })
+            getContext: () => ({ providerId: activeProviderId, model, route: liveProvider?.route }), spentUsd: restartedChat(options.io.env)?.spentUsd
           });
         }
         const startupProvider = prepareLiveProvider(rt.provider);
@@ -7998,7 +7998,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             : {}),
           sessionStore: session.sessionStore, sessionRecord: session.sessionRecord, history, historyCharCount,
           restoredInputHistoryEntries: session.restoredInputHistory.length, sessionCost,
-          getChatUsageAccounting: readCurrentUsageAccounting,
+          getChatUsageAccounting: readCurrentUsageAccounting, getHardBudget: () => tuiHardBudget,
           resetChatUsageAccounting: resetUsageAccounting,
           restoreChatUsageAccounting: applyUsageAccounting,
           sentinel,

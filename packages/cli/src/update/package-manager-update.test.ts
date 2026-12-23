@@ -771,6 +771,68 @@ describe("the launch refresh on a global npm install", () => {
     }
   });
 
+  it("asks once more under the lock, and once more just before the switch", async () => {
+    for (const variant of ["under-the-lock", "before-the-switch"] as const) {
+      const { prefix, method, env } = npmInstall();
+      const turnOff = (): void =>
+        writeFileSync(path.join(env["OMEGA_HOME"]!, "config.json"), JSON.stringify({ autoUpdate: false }));
+      const steps: PackageManagerStep[] = [];
+      let first = true;
+      const s = seams(steps, {
+        // The last thing the first question looks at, before the lock is taken.
+        writable: (dir) => {
+          if (variant === "under-the-lock" && first && dir === path.join(prefix, "bin")) {
+            first = false;
+            turnOff();
+          }
+          return true;
+        },
+        publishedSize: async () => {
+          if (variant === "before-the-switch") turnOff();
+          return undefined;
+        },
+      });
+      await runPackageManagerUpdate({ args: ["--check", "--background"], io: capture(env).io, env, method, seams: s });
+      expect(steps.length, variant).toBe(variant === "under-the-lock" ? 0 : 1);
+      expect(defaultProbeVersion(path.join(prefix, "bin", "omega"), process.env), variant).toBe("1.0.1");
+      expect(readUpdateCheckState(env)?.autoUpdatedTo, variant).toBeUndefined();
+    }
+  });
+
+  it("downloads nothing when only the folder of the omega command cannot be written", async () => {
+    const { prefix, method, env } = npmInstall();
+    const steps: PackageManagerStep[] = [];
+    const writable = (dir: string): boolean => dir !== path.join(prefix, "bin");
+    await runPackageManagerUpdate({ args: ["--check", "--background"], io: capture(env).io, env, method, seams: seams(steps, { writable }) });
+    expect(steps).toEqual([]);
+    expect(readUpdateCheckState(env)?.notReady).toBeUndefined();
+    // Typed by a person: npm's own place needs no change of the command, a place beside open windows does.
+    const update = async (others: readonly number[]): Promise<string> => {
+      const out = capture(env);
+      await runPackageManagerUpdate({ args: [], io: out.io, env, method, seams: seams([], { writable, otherInstallProcesses: () => others }) });
+      return out.text();
+    };
+    expect(await update([4242])).toContain(
+      `1 other Omega process is running, and you cannot write to ${path.join(prefix, "bin")}. Close all Omega windows and run it again`,
+    );
+    expect(await update([])).toContain("✓ updated omega 1.0.1 → 1.4.0.");
+  });
+
+  it("a check a person types does not forget that a version did not start here", async () => {
+    const { method, env } = npmInstall();
+    mkdirSync(env["OMEGA_HOME"]!, { recursive: true });
+    const check = async (notReady: string): Promise<unknown> => {
+      writeFileSync(
+        path.join(env["OMEGA_HOME"]!, "update-check.json"),
+        JSON.stringify({ lastCheck: 1, latestVersion: notReady, installedBy: "npm", notReady: { version: notReady, why: "start" } }),
+      );
+      await runPackageManagerUpdate({ args: ["--check"], io: capture(env).io, env, method, seams: seams([]) });
+      return readUpdateCheckState(env)?.notReady;
+    };
+    expect(await check("1.4.0")).toEqual({ version: "1.4.0", why: "start" });
+    expect(await check("1.3.0")).toBeUndefined();
+  });
+
   it("does not update when another update holds the lock, or when npm fails", async () => {
     for (const variant of ["locked", "npm-fails"] as const) {
       const { method, env } = npmInstall();

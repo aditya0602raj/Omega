@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openChatUpdateWatch, takeLaunchLine } from "../../chat-command/update-notice.js";
-import { setRestartDraftReader } from "../restart-surface.js";
+import { isRestartHelp, RESTART_HELP, setRestartDraftReader } from "../restart-surface.js";
 import type { UpdateWatch } from "../update-watch.js";
 
 const LOOK_MS = 500;
@@ -27,7 +27,7 @@ export interface ChatActivityNow {
 export function restartWaitsFor(now: ChatActivityNow): readonly string[] {
   const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
   return [
-    ...(now.answering ? ["the answer"] : []),
+    ...(now.answering ? ["the answer or command that is running"] : []),
     ...(now.tasks > 0 ? [count(now.tasks, "task")] : []),
     ...(now.queued > 0 ? [count(now.queued, "queued message")] : []),
     ...(now.asking ? ["the open question or menu"] : []),
@@ -127,6 +127,10 @@ export function useUpdateLine(input: UpdateLineInput): UpdateLine {
     if (rest === "cancel") {
       say(armed.current ? "Omega will not restart." : "Omega was not waiting to restart.");
       armed.current = false;
+      return;
+    }
+    if (isRestartHelp(line)) {
+      say(RESTART_HELP);
       return;
     }
     // `/restart` typed in front of a message: the message stays in the input box.

@@ -261,7 +261,7 @@ export interface ChatSlashCompositionInput {
   readonly historyCharCount?: HistoryCharCount;
   readonly restoredInputHistoryEntries: number;
   readonly sessionCost: import("./turn-cost.js").ChatSessionCost;
-  readonly getChatUsageAccounting?: (() => import("./session-controls.js").ChatUsageAccounting | undefined) | undefined;
+  readonly getChatUsageAccounting?: (() => import("./session-controls.js").ChatUsageAccounting | undefined) | undefined; /** The hard spend cap of this chat (--max-budget-usd). */ readonly getHardBudget?: () => ChatHardBudgetController | undefined;
   readonly resetChatUsageAccounting?: (() => void) | undefined;
   readonly restoreChatUsageAccounting?: ((usage: import("./session-controls.js").ChatUsageAccounting | undefined) => void) | undefined;
   readonly sentinel: ChatSentinel;
@@ -636,7 +636,7 @@ export function createChatSlashComposition(
     getProfile: () => input.operatorState.permissionProfile,
     getRoute: () => { const route = input.getActiveRoute?.(); return route === undefined ? undefined : { backend: route.backend, model: input.getModel() }; },
     runningTasks: () => input.backgroundRuntime.tasks.filter((task) => task.status === "running").length,
-    persistCurrent: () => persistTranscriptForRestart(input.sessionStore, input.sessionRecord.id, input.history, input.getChatUsageAccounting?.()),
+    spentUsd: () => hardBudgetSpentUsd(input.getHardBudget?.()), persistCurrent: () => persistTranscriptForRestart(input.sessionStore, input.sessionRecord.id, input.history, input.getChatUsageAccounting?.()),
     ...(io.env !== undefined ? { env: io.env } : {})
   });
   const shareSlashCommand = createShareSlashCommand<ChatSlashContext>({
@@ -2605,7 +2605,7 @@ import { compactionStrategyInstruction, effectiveCompactionSettings, overlaySess
 import { modelRegistryConfigView } from "./model-registry-config.js";
 import { OmegaSpendBudgetExceededError } from "@omega/core";
 import { isHeldSecretAdmissionRefused } from "../connect/known-secret-values.js";
-import { findChatHardBudgetExceededError } from "./hard-budget.js";
+import { findChatHardBudgetExceededError, hardBudgetSpentUsd, type ChatHardBudgetController } from "./hard-budget.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
 
 /** The user's stop, a spent budget and a refused held secret end a fold; no second model is asked after one. */

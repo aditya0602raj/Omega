@@ -84,9 +84,10 @@ describe("a ready copy", () => {
   it("that does not answer from its place gives the link back", () => {
     const { prefix, bin } = installed();
     const before = readlinkSync(bin);
-    expect(startWith(addReady(prefix, "1.1.0", "0.0.0"), prefix, PACKAGE, probe)).toBe(
-      "the new copy did not start from its place (it reported 0.0.0)",
-    );
+    expect(startWith(addReady(prefix, "1.1.0", "0.0.0"), prefix, PACKAGE, probe)).toEqual({
+      why: "the new copy did not start from its place (it reported 0.0.0)",
+      broken: true,
+    });
     expect(readlinkSync(bin)).toBe(before);
     expect(probe(bin)).toBe("1.0.0");
   });
@@ -95,10 +96,24 @@ describe("a ready copy", () => {
     const { prefix, bin } = installed();
     rmSync(bin);
     writeFileSync(bin, "#!/bin/sh\necho mine\n", { mode: 0o755 });
-    expect(startWith(addReady(prefix, "1.1.0"), prefix, PACKAGE, probe)).toContain(
-      "is not the link npm made",
-    );
+    expect(startWith(addReady(prefix, "1.1.0"), prefix, PACKAGE, probe)).toMatchObject({
+      why: expect.stringContaining("is not the link npm made") as string,
+      broken: false,
+    });
     expect(lstatSync(bin).isFile()).toBe(true);
+  });
+
+  it("is not blamed when the folder of the command cannot be written", () => {
+    const { prefix, bin } = installed();
+    const ready = addReady(prefix, "1.1.0");
+    chmodSync(path.dirname(bin), 0o555);
+    const failed = startWith(ready, prefix, PACKAGE, probe);
+    chmodSync(path.dirname(bin), 0o755);
+    expect(failed).toEqual({
+      why: `the omega command ${bin} could not be changed (EACCES)`,
+      broken: false,
+    });
+    expect(probe(bin)).toBe("1.0.0");
   });
 
   it("belongs to the install it lies in, and a service file names the install's command", () => {

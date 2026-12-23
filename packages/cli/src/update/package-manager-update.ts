@@ -523,7 +523,7 @@ export function useKeptCopy(
 ): string | undefined {
   return (
     copyStartProblem(commandOf(copy.packageDir) ?? "", copy.version, env) ??
-    startWith(copy, prefix, packageName, (bin) => defaultProbeVersion(bin, env))
+    startWith(copy, prefix, packageName, (bin) => defaultProbeVersion(bin, env))?.why
   );
 }
 
@@ -622,7 +622,7 @@ async function runCheck(
   const current = currentVersionOf(method);
   const updateAvailable = current !== undefined && isNewerVersion(current, latest);
   persistUpdateCheckState(
-    withSkipped(
+    withKnown(
       {
         lastCheck: Date.now(),
         latestVersion: latest,
@@ -821,25 +821,35 @@ async function runUpdate(
 /** Where a tested new version goes when a person asked for it: npm's place, or beside it while other windows are open. */
 export function placeBesideOthers(
   method: PackageManagerInstall,
-  seams: Pick<PackageManagerSeams, "otherInstallProcesses">,
+  seams: Pick<PackageManagerSeams, "otherInstallProcesses" | "writable">,
   stagedDir: string,
 ): Placement {
   const others = (seams.otherInstallProcesses ?? otherInstallProcesses)(method);
   if (others?.length === 0) return "npm";
-  if (dataVersionOf(stagedDir) === OMEGA_DATA_VERSION) return "ready";
+  const sameData = dataVersionOf(stagedDir) === OMEGA_DATA_VERSION;
+  // Beside them, the omega command must name another file, and it lies in a folder of its own.
+  const commands = path.join(method.prefix ?? "", "bin");
+  const canName = (seams.writable ?? defaultWritable)(commands);
+  if (sameData && canName) return "ready";
   const open =
     others === undefined
       ? "other Omega windows may be open"
       : `${others.length} other Omega ${others.length === 1 ? "process is" : "processes are"} running`;
   return {
-    refuse: `${open}, and this version stores data in a way they cannot read. Close all Omega windows and run it again`,
+    refuse: sameData
+      ? `${open}, and you cannot write to ${commands}. Close all Omega windows and run it again`
+      : `${open}, and this version stores data in a way they cannot read. Close all Omega windows and run it again`,
   };
 }
 
-/** Keep the version the user rolled back from, so a later check does not forget it. */
-function withSkipped(state: UpdateCheckState, env: NodeJS.ProcessEnv): UpdateCheckState {
-  const skippedVersion = readUpdateCheckState(env)?.skippedVersion;
-  return skippedVersion === undefined ? state : { ...state, skippedVersion };
+/** Keep what a new check must not forget: the version the user rolled back from, and that this one cannot be used. */
+function withKnown(state: UpdateCheckState, env: NodeJS.ProcessEnv): UpdateCheckState {
+  const { skippedVersion, notReady } = readUpdateCheckState(env) ?? {};
+  return {
+    ...state,
+    ...(skippedVersion !== undefined ? { skippedVersion } : {}),
+    ...(notReady?.version === state.latestVersion ? { notReady } : {}),
+  };
 }
 
 const NOT_WRITABLE = "the npm prefix is not writable";
@@ -864,6 +874,9 @@ export function backgroundUpdateRefusal(
   if (latest === context.skippedVersion) return `the user rolled back from ${latest}`;
   const dir = managedDir(method, context.platform);
   if (dir === undefined || !context.writable(dir)) return NOT_WRITABLE;
+  // The new version goes beside the running one, so the omega command has to name another file.
+  if (method.prefix !== undefined && !context.writable(path.join(method.prefix, "bin")))
+    return NOT_WRITABLE;
   return undefined;
 }
 
@@ -896,18 +909,12 @@ async function runBackgroundRefresh(
   if (!day.acquired || !day.value) return 0;
   const latest = await latestFor(method, seams);
   if (latest === undefined) return 0; // asked again tomorrow; the notice stays
-  const prior = readUpdateCheckState(env);
   const current = currentVersionOf(method);
   const updateAvailable = current !== undefined && isNewerVersion(current, latest);
-  const notReady = prior?.notReady?.version === latest ? prior.notReady : undefined;
-  const checked: UpdateCheckState = {
-    lastCheck: Date.now(),
-    latestVersion: latest,
-    updateAvailable,
-    installedBy: installedBy(method),
-    ...(prior?.skippedVersion !== undefined ? { skippedVersion: prior.skippedVersion } : {}),
-    ...(notReady !== undefined ? { notReady } : {}),
-  };
+  const checked = withKnown(
+    { lastCheck: Date.now(), latestVersion: latest, updateAvailable, installedBy: installedBy(method) },
+    env,
+  );
   persistUpdateCheckState(checked, env);
   if (method.kind !== "npm-registry" || method.prefix === undefined) return 0;
   const { prefix, packageName } = method;
@@ -935,7 +942,7 @@ async function runBackgroundRefresh(
     await withInstallLock(env, prefix, packageName, async () => {
       removeUnusedCopies(prefix, packageName, platform, seams.titledOmega);
     });
-  if (!updateAvailable || notReady !== undefined || refusal !== undefined) {
+  if (!updateAvailable || checked.notReady !== undefined || refusal !== undefined) {
     // The other refusals are the user's own choice. This one is not, so it is worth a line.
     if (updateAvailable && refusal === NOT_WRITABLE) log(refusal);
     return 0;

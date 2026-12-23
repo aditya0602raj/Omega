@@ -118,7 +118,7 @@ describe("/restart in the full-screen chat", () => {
     const c = chat({ answering: true, tasks: 2, queued: 1, asking: false });
     c.state.command("/restart");
     expect(c.state.said).toEqual([
-      "Omega will restart when this is done: the answer, 2 tasks, 1 queued message. To stop waiting: /restart cancel",
+      "Omega will restart when this is done: the answer or command that is running, 2 tasks, 1 queued message. To stop waiting: /restart cancel",
     ]);
     await c.pass(60_000);
     c.set({ ...IDLE, tasks: 1 });
@@ -144,6 +144,15 @@ describe("/restart in the full-screen chat", () => {
     expect(c.state.said.at(-1)).toBe("Omega will not restart.");
     c.state.command("/restart cancel");
     expect(c.state.said.at(-1)).toBe("Omega was not waiting to restart.");
+  });
+
+  it("explains itself instead of restarting when it is asked for help", () => {
+    const c = chat();
+    for (const asked of ["/restart --help", "/restart -h"]) c.state.command(asked);
+    expect(c.state.restarts).toBe(0);
+    expect(c.state.draft).toBe("");
+    expect(c.state.said).toHaveLength(2);
+    expect(c.state.said[0]).toContain("starts Omega again on this chat");
   });
 
   it("typed in front of a message keeps the message", () => {

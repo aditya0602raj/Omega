@@ -5,13 +5,14 @@ import {
   readdirSync,
   rmSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { pendingChatRelaunch, takeChatRelaunch } from "./chat-relaunch.js";
+import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat-relaunch.js";
 import {
   CHAT_RESTART_ENV,
   readRestartNote,
@@ -27,11 +28,14 @@ import {
   type RestartSlashCommandInput,
 } from "./restart-surface.js";
 import { scheduledLineRefusal } from "./scheduler.js";
+import { rememberStartCommand } from "./restart-surface.js";
+import { createUpdateWatch } from "./update-watch.js";
 
 const roots: string[] = [];
 afterEach(() => {
   takeChatRelaunch();
   setRestartDraftReader(undefined);
+  rememberStartCommand(undefined);
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 function scratch(): string {
@@ -41,7 +45,7 @@ function scratch(): string {
 }
 
 interface RestartFixture {
-  run: () => Promise<void>;
+  run: (line?: string) => Promise<void>;
   output: () => string;
   env: NodeJS.ProcessEnv;
   command: string;
@@ -79,7 +83,7 @@ function fixture(overrides: Partial<RestartSlashCommandInput> = {}): RestartFixt
   });
   const dir = path.join(root, "home", "restart");
   return {
-    run: () => Promise.resolve(slash.run("/restart", {} as never)).then(() => undefined),
+    run: (line = "/restart") => Promise.resolve(slash.run(line, {} as never)).then(() => undefined),
     output: () => out,
     env,
     command,
@@ -177,6 +181,60 @@ describe("/restart", () => {
       [CHAT_RESTART_ENV]: pendingChatRelaunch()!.restart!.note,
     });
     expect(note?.changedElsewhere).toBe(true);
+  });
+
+  it("knows the install's command from the moment the chat opened, when npm has removed the files it runs from", async () => {
+    const f = fixture({ startCommand: undefined });
+    const prefix = scratch();
+    mkdirSync(path.join(prefix, "bin"));
+    symlinkSync(f.command, path.join(prefix, "bin", "omega"));
+    createUpdateWatch({
+      cwd: prefix,
+      env: f.env,
+      method: { kind: "npm-registry", packageName: "@future-agi/omega", version: "1.0.0", prefix },
+    });
+    await f.run();
+    expect(f.output()).not.toContain("Not restarted");
+    expect(pendingChatRelaunch()?.restart?.command).toBe(path.join(prefix, "bin", "omega"));
+  });
+
+  it("tells the new chat what the spend cap has counted, never less, and not in the file", async () => {
+    const f = fixture({ spentUsd: () => 0.0123456789012 });
+    await f.run();
+    const value = pendingChatRelaunch()!.restart!.note;
+    const note = readRestartNote({ ...f.env, [CHAT_RESTART_ENV]: value });
+    expect(note).toMatchObject({ sessionId: "chat-1", mode: "default", spentUsd: 0.012345679 });
+    for (const spent of [0, 1e-7, 2, 123456.5]) {
+      const name = writeRestartNote(f.env, { sessionId: "s", fromVersion: "1", spentUsd: 9 });
+      expect(
+        readRestartNote({ ...f.env, [CHAT_RESTART_ENV]: restartValue(name, undefined, spent) })
+          ?.spentUsd,
+      ).toBe(spent);
+    }
+    const none = writeRestartNote(f.env, { sessionId: "s", fromVersion: "1", spentUsd: 9 });
+    expect(readRestartNote({ ...f.env, [CHAT_RESTART_ENV]: none })?.spentUsd).toBeUndefined();
+  });
+
+  it("explains itself instead of restarting when it is asked for help", async () => {
+    const f = fixture();
+    await f.run("/restart --help");
+    expect(pendingChatRelaunch()).toBeUndefined();
+    expect(f.output()).toContain("starts Omega again on this chat");
+  });
+
+  it("reads the draft once more just before the new chat takes over", () => {
+    const steps: string[] = [];
+    const request = {
+      args: [],
+      cwd: scratch(),
+      restart: { command: "/nowhere/omega", note: "x", refreshNote: () => steps.push("draft") },
+    };
+    try {
+      runChatRelaunchSync(request, { env: {} });
+    } catch {
+      steps.push("start");
+    }
+    expect(steps[0]).toBe("draft");
   });
 
   it("stays open when its note cannot be written", async () => {
