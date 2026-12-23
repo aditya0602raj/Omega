@@ -3,7 +3,9 @@
 // admission, the queue and every retry; a worker that dies simply stops heartbeating, its leases expire and the
 // members are leased again by another worker.
 import {
+  knownSecretValuesNow,
   maskKnownCredentialValues,
+  secretValueSpellings,
   societySteerMessage,
   type AgentSpec,
   type JsonObject,
@@ -482,10 +484,24 @@ function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
+/**
+ * The head of a long transcript, known values masked before the cut; the post masks one that fits. Only the head and an
+ * edge after it are read. A value the edge's end cuts is not recognised, but it starts in the last characters read, no
+ * further back than the longest value is long. That much is never kept: twice as much, as a mask can lengthen a text.
+ */
 function clipTranscript(transcript: string): string {
-  return transcript.length <= TRANSCRIPT_CHARS
-    ? transcript
-    : `${transcript.slice(0, TRANSCRIPT_CHARS)}\n[transcript cut at ${TRANSCRIPT_CHARS} characters]`;
+  if (transcript.length <= TRANSCRIPT_CHARS) return transcript;
+  let edge: number;
+  try {
+    edge = 2 * (secretValueSpellings(knownSecretValuesNow())[0]?.length ?? 0); // longest first
+  } catch {
+    return "Text withheld.";
+  }
+  const readWhole = transcript.length <= TRANSCRIPT_CHARS + edge;
+  const masked = withoutKnownValues(transcript.slice(0, TRANSCRIPT_CHARS + edge));
+  if (readWhole && masked.length <= TRANSCRIPT_CHARS) return masked;
+  const end = readWhole ? TRANSCRIPT_CHARS : Math.min(TRANSCRIPT_CHARS, masked.length - edge);
+  return `${masked.slice(0, Math.max(0, end))}\n[transcript cut at ${TRANSCRIPT_CHARS} characters]`;
 }
 
 /**

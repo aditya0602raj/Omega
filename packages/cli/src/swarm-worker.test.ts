@@ -227,13 +227,17 @@ describe("omega worker --swarm against a local hub", () => {
     ]);
   });
 
-  describe("known values in a member's error and progress line", () => {
+  describe("known values in the texts of a member", () => {
     const known = "kv7Qm2Xt9Lp4Rz8Wn3Bc6Hd1Jf5Gs0Ya7Ue2Io";
     const lines = "alpha7Qm2Xt9Lp4\nbravo8Wn3Bc6Hd1\ncharly5Gs0Ya7Ue2Io";
     const spaced = "delta4Rz8Wn3 echo6Hd1Jf5G foxtrot7Ue2Io";
 
-    /** Runs one member and returns what the hub keeps of its error and its progress. */
-    async function kept(member: { readonly line?: string; readonly error?: string }) {
+    /** Runs one member and returns what the hub keeps of its error, its progress and its transcript. */
+    async function kept(member: {
+      readonly line?: string;
+      readonly error?: string;
+      readonly transcript?: string;
+    }) {
       vi.stubEnv("ACME_API_KEY", known);
       vi.stubEnv("ACME_PRIVATE_KEY", lines);
       vi.stubEnv("ACME_PASSWORD", spaced);
@@ -248,10 +252,14 @@ describe("omega worker --swarm against a local hub", () => {
         runMember: async (_lease, _signal, report) => {
           if (member.line !== undefined) report({ lastLine: member.line });
           if (member.error !== undefined) throw new Error(member.error);
-          return { output: "ok", transcript: "" };
+          return { output: "ok", transcript: member.transcript ?? "" };
         },
       });
+      const transcript = result.runs[0]?.transcriptArtifactId;
       return {
+        ...(member.transcript !== undefined && transcript !== undefined
+          ? { transcript: await local.hub.readTranscript("alpha", transcript) }
+          : {}),
         runError: result.runs[0]?.error,
         error: local.hub.results("alpha")[0]?.error,
         lastLine: local.hub.progressOf("alpha")[0]?.lastLine,
@@ -278,6 +286,31 @@ describe("omega worker --swarm against a local hub", () => {
         runError: "bad [redacted] end",
         error: "bad [redacted] end",
         lastLine: "bad [redacted] end",
+      });
+    });
+
+    // Compared outside expect: a failure would print 8 Mi characters.
+    describe("in a transcript at its length limit", () => {
+      const limit = 8 * 1024 * 1024;
+      const note = `\n[transcript cut at ${limit} characters]`;
+
+      it("keeps no part of one that the limit cuts", async () => {
+        const head = "w".repeat(limit - 20);
+        const { transcript } = await kept({ transcript: `${head}${known}${"v".repeat(100_000)}` });
+        expect(transcript?.slice(limit - 25)).toBe(`wwwww[redacted]vvvvvvvvvv${note}`);
+        expect(transcript?.startsWith(head)).toBe(true);
+      });
+
+      it("keeps no part of any when the text is full of them", async () => {
+        const { transcript } = await kept({ transcript: `${known} `.repeat(limit / 32) });
+        expect(transcript?.includes(known.slice(0, 4))).toBe(false);
+        expect(transcript?.endsWith(note)).toBe(true);
+        expect((transcript?.length ?? 0) > limit / 5).toBe(true);
+      });
+
+      it("does not say it was cut when the masked text fits", async () => {
+        const { transcript } = await kept({ transcript: `${"w".repeat(limit - 20)}${known}` });
+        expect(transcript?.slice(limit - 25)).toBe("wwwww[redacted]");
       });
     });
 
