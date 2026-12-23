@@ -15513,11 +15513,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         }
         const diff = result.diff ?? "";
         if (diff.trim().length === 0) {
-          handlers?.onMessage({ id, role: "system", text: `no ${label} changes` });
+          handlers?.onMessage({ id, role: "system", text: result.leftOut ?? `no ${label} changes` });
           return;
         }
         // A tool card renders the diff with the ST12 file-state summary + gutter body (reuses the edit-card path).
-        handlers?.onTool(saveLongToolOutput({ id, name: "diff", state: "ok", detail: label, output: diff }, diff));
+        handlers?.onTool(saveLongToolOutput({ id, name: "diff", state: "ok", detail: label, output: diff }, diff)); if (result.leftOut !== undefined) handlers?.onMessage({ id: `${id}-left-out`, role: "system", text: result.leftOut });
       }, (error: unknown) => {
         handlers?.onMessage({ id, role: "system", text: `/diff could not run: ${error instanceof Error ? error.message : String(error)}` });
       });
