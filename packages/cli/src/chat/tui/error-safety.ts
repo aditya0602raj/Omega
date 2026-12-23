@@ -532,5 +532,10 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
     }
   };
 }
+
+/** `text` without the saved keys that this chat knows, as {@link safeTuiText} hides them in an answer; paths stay. */
+export function withoutLiveSecretValues(text: string): string {
+  return maskHeldSecretValues(text, liveMaskedSecretValues());
+}
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { managedRefusalAdvice } from "../managed-settings.js";
