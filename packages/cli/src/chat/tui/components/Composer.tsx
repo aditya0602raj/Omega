@@ -2553,6 +2553,9 @@ export const Composer = memo(function Composer({
     if (key.ctrl && !key.meta && !key.shift && input === "z" && onSuspend?.() === true) {
       return;
     }
+    // The Enter before this one can be of the same read, and the App may have put its text back since.
+    const putBack = key.return ? shownDraft() : draftRef.current.value;
+    if (putBack !== draftRef.current.value) { adoptExternalDraft(putBack); }
     // A held Enter can also arrive as one chunk of several returns, which would otherwise read as a paste.
     if ((key.return || /^\r+$/u.test(input)) && !key.shift && !key.meta && !decoder.current.isPasting() && holdsEnter(draftRef.current.value)) {
       return;
