@@ -267,6 +267,9 @@ describe("a script with full access", () => {
     const sandbox = createReadRootSandbox({ primaryRoot: root, policyOptions });
     await expect(sandbox.readFile(".env")).rejects.toThrow("protected path");
     await sandbox.run(sh("ls .env.example; echo .env")).catch(() => undefined);
+    await expect(sandbox.run(sh("cat .env.local .env"))).rejects.toThrow(
+      'protected path: .env. To let the agent read it, put "sandbox": {"allowRead": ["./.env"]} in ',
+    );
     expect(lines).toEqual([]);
     await sandbox.run({ ...sh("cat .env"), cwd: "api" });
     expect(lines).toHaveLength(1);

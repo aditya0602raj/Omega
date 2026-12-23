@@ -98,6 +98,12 @@ describe("antiLeak.allowedReads", () => {
       expect((await sandbox.run(sh(line))).stdout, line).toContain(`MARK=${file}`);
     }
     for (const line of [
+      `uv run --env-file ${file} app.py`,
+      `uv run --env-file=${file} --offline python app.py --flag`,
+      `deno run --env-file=${file} --allow-env src/app.ts`,
+    ])
+      expect(await sandbox.inspectCommand(sh(line)), line).toMatchObject({ unresolved: [] });
+    for (const line of [
       `rm ${file}`,
       `cat ${file}; rm ${file}`,
       `mv ${file} other`,
@@ -115,6 +121,17 @@ describe("antiLeak.allowedReads", () => {
     for (const line of [
       `node --env-file=${file} -e 1`,
       `node --env-file=${file} show.js ${file}`,
+      `uv run --env-file ${file} python -c "import os; print(os.environ)"`,
+      `uv run --env-file ${file} python "-cimport os" app.py`,
+      `uv run --env-file ${file} python -Bcpass app.py`,
+      `uv run --env-file ${file} -m app.py`,
+      `uv run --env-file ${file} -`,
+      `uv run --env-file ${file} app.py ${file}`,
+      `uv run --env-file ${file} --with app.py pytest`,
+      `uv run --env-file ${file} printenv app.py`,
+      `deno run --env-file ${file} app.ts`,
+      `deno run --env-file=${file} https://host.example/app.ts`,
+      `deno eval --env-file=${file} 1`,
       `python3 -c "print(open('${file}').read())"`,
       `node -e 'require("fs").rmSync("${file}")'`,
       `sort -o ${file} web/.env.example`,
@@ -132,6 +149,37 @@ describe("antiLeak.allowedReads", () => {
     const sourced = await sandbox.inspectCommand(sh(`set -a; . ./${file}; set +a`));
     expect([sourced.refusal, sourced.unresolved.length > 0]).toEqual([undefined, true]);
     expect(await sandbox.readFile(file)).toBe(`MARK=${file}\n`);
+  });
+
+  it("opens a file of a closed folder and not its neighbour", { timeout: 60_000 }, async () => {
+    const root = project();
+    mkdirSync(path.join(root, "secrets/pub"), { recursive: true });
+    for (const file of ["secrets/pub.txt", "secrets/key.txt", "secrets/pub/x", "keys/.ssh/id.pub"])
+      writeFileSync(path.join(root, file), `MARK=${file}\n`);
+    const sandbox = new LocalSandbox({
+      mode: "local",
+      root,
+      antiLeak: {
+        forbiddenPaths: ["secrets"],
+        forbiddenNames: [".ssh"],
+        allowedReads: ["secrets/pub.txt", "keys/.ssh/id.pub"],
+      },
+    });
+    for (const file of ["secrets/pub.txt", "keys/.ssh/id.pub"]) {
+      expect(await sandbox.readFile(file)).toContain("MARK");
+      expect((await sandbox.run(sh(`cat ${file}`))).stdout).toContain("MARK");
+    }
+    for (const file of ["secrets/key.txt", "secrets/pub/x", "keys/.ssh/id"]) {
+      await expect(sandbox.readFile(file), file).rejects.toThrow("protected path");
+      await expect(sandbox.run(sh(`cat ${file}`)), file).rejects.toThrow("protected path");
+    }
+    expect(await found(sandbox, {})).toEqual(
+      [
+        ...FILES.filter((file) => file !== "keys/.ssh/id"),
+        "keys/.ssh/id.pub",
+        "secrets/pub.txt",
+      ].sort(),
+    );
   });
 
   it("judges a link by where it leads", async () => {
@@ -154,14 +202,41 @@ describe("antiLeak.allowedReads", () => {
     await expect(sandbox.readFile("api/.env")).rejects.toThrow(
       /protected path: api\/\.env\. Allow api\/\.env$/u,
     );
-    await expect(sandbox.run(sh("cat api/.env"))).rejects.toThrow("Allow api/.env");
+    await expect(sandbox.run(sh("cat api/.env"))).rejects.toThrow(/protected path: api\/\.env$/u);
     await expect(sandbox.writeFile("api/.env", "x")).rejects.toThrow(
       /protected path: api\/\.env$/u,
     );
-    const listed = sandboxOf(project(), ["api/.env"], "Allow");
-    const refused = await listed.run(sh("mv api/.env x")).catch((error: Error) => error.message);
-    expect(refused).toContain("It may be read and not changed");
-    expect(refused).not.toContain("Allow");
+  });
+
+  it("inspectCommand says what a command would do if a path were listed", async () => {
+    const sandbox = sandboxOf(project());
+    const would = async (line: string, listed: readonly string[]): Promise<string> => {
+      const { refusal, unresolved } = await sandbox.inspectCommand(sh(line), listed);
+      return refusal !== undefined ? "refused" : unresolved.length > 0 ? "asks" : "runs";
+    };
+    for (const [line, now, then] of [
+      ["cat api/.env", "refused", "runs"],
+      ["node --env-file=api/.env show.js", "asks", "runs"],
+      ["python3 show.py api/.env", "refused", "asks"],
+      ["mv api/.env other", "refused", "refused"],
+      ["cat web/.env", "refused", "refused"],
+    ] as const) {
+      expect([await would(line, []), await would(line, ["api/.env"])], line).toEqual([now, then]);
+      expect(await would(line, []), line).toBe(now); // it opened nothing
+    }
+    // The question changes nothing for the sandbox itself.
+    const asked = sandboxOf(project());
+    for (const file of ["api/.env", ".env"]) {
+      const entry = file === ".env" ? "./.env" : file;
+      expect(
+        (await asked.inspectCommand(sh(`cat ${file}`), [entry])).refusal,
+        file,
+      ).toBeUndefined();
+      expect((await asked.inspectCommand(sh(`cat ${file}`))).refusal, file).toContain(file);
+      await expect(asked.run(sh(`cat ${file}`)), file).rejects.toThrow("protected path");
+      await expect(asked.readFile(file), file).rejects.toThrow("protected path");
+    }
+    expect(await found(asked, {})).toEqual([]);
   });
 
   it("counts for nothing when it holds an entry of another kind", async () => {

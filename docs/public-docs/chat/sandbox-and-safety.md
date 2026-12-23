@@ -74,7 +74,7 @@ Name the file directly in these. A line that reaches it through a variable, a lo
 
 ### Let the agent read a protected file
 
-A refused read ends with the line to add. List the file in your own `~/.omega/config.json` (or `$OMEGA_HOME/config.json`):
+A refusal ends with the entry to add, where listing the file is enough. List it in your own `~/.omega/config.json` (or `$OMEGA_HOME/config.json`):
 
 <!-- verified-by: packages/cli/src/chat/allowed-reads.test.ts -->
 ```json
@@ -84,9 +84,11 @@ A refused read ends with the line to add. List the file in your own `~/.omega/co
 - A name, such as `.env.local`, `.env.*` or `.ssh`, counts in every folder of the workspace. `.env.*` does not include `.env`.
 - An entry with a `/` is one path: from the workspace, absolute, or from your home with `~/`. `./.env` is the `.env` at the root only.
 - It holds for file reads, `grep`, `find_files` and shell commands, in chat, `omega web` and for society members, from the next session on.
-- It is for reading. A command that only reads, such as `cat`, `grep` or `node --env-file=.env.local app.js`, runs. The file tools refuse to change the file, and so does the command check for a command it knows to change one, such as `mv` or `sed -i`. A command that may do either, such as `python3 check.py .env.local`, asks first. A program that you let run can change the file, as it can any other file of the workspace.
+- It is for reading. A command that only reads, such as `cat`, `grep` or `node --env-file=.env.local app.js`, runs. The file tools refuse to change the file, and so does the command check for a command it knows to change one, such as `mv` or `sed -i`. A command that may do either, such as `python3 check.py .env.local`, asks first. In a chat, so does one that runs a program or can send something out, `node --env-file=.env.local app.js` included, in a turn where the agent also read a project file or a web page. A program that you let run can change the file, as it can any other file of the workspace.
 - A project's own config cannot set it: Omega ignores it there and says so. Omega's own folder cannot be listed. [Managed settings](managed-settings.md) can turn it off with `sandbox.disableAllowRead`.
 - The diffs chat puts in a model prompt and the files an instruction file imports leave protected files out as before.
+
+A script without full access has nobody to ask, so a command that would ask is declined there, and the refusal says whether listing the file is enough or the script needs full access. Your own `!` line may load such a file without a question.
 
 A script started with full access, where nobody can answer (piped input, or a prompt given as an argument), may use `.env.<name>` files and a `.env` in a subfolder without this setting. Omega then prints one line on stderr for each file (the first five are named): it can hold secrets. The `.env` at the root and the other protected names stay refused there too, and society members and background lanes need the setting.
 

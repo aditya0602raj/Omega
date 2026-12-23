@@ -78,16 +78,17 @@ export class ReadRootSandbox extends LocalSandbox {
       env: { ...selected, ...(command.env ?? {}) },
       ...(stdout !== undefined ? { onStdoutChunk: stdout.push } : {}),
       ...(stderr !== undefined ? { onStderrChunk: stderr.push } : {})
-    })).catch((error: unknown) => {
+    })).catch(async (error: unknown) => {
       if (mayHaveRun(error)) this.tellEnvFiles(command);
+      else if (error instanceof Error) error.message = withWayOut(error.message, await commandWayOut(this, command, { refusal: error.message, unresolved: [] }, this.policyOptions.env));
       return throwWithWayToRead(error);
     });
     await Promise.all([stdout?.flush(), stderr?.flush()]); this.tellEnvFiles(command);
     return { ...result, stdout: maskSecretValues(result.stdout, values), stderr: maskSecretValues(result.stderr, values) };
   }
 
-  override async inspectCommand(command: Parameters<LocalSandbox["inspectCommand"]>[0]): ReturnType<LocalSandbox["inspectCommand"]> {
-    const inspection = await super.inspectCommand(command);
+  override async inspectCommand(...asked: Parameters<LocalSandbox["inspectCommand"]>): ReturnType<LocalSandbox["inspectCommand"]> {
+    const inspection = await super.inspectCommand(...asked);
     return inspection.refusal === undefined ? inspection : { ...inspection, refusal: withWayToRead(inspection.refusal) };
   }
 
@@ -484,3 +485,5 @@ export class LaneSandbox extends LocalSandbox {
     return !starting || hasYesToLine();
   }
 }
+
+import { commandWayOut, withWayOut } from "./allowed-reads.js";

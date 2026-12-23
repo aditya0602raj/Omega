@@ -893,7 +893,7 @@ function makeChatApproveToolBase(
           ), args: ["-lc", rawCmd] } : { command: rawCmd, args: rawArgv }
         );
         if (inspection?.refusal !== undefined) {
-          return { approved: false, reason: sandboxPolicyRefusalReason(inspection.refusal), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
+          return { approved: false, reason: sandboxPolicyRefusalReason(withWayOut(inspection.refusal, (await inspectBeforeApproval(sandbox, request))?.wayOut)), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
         }
         if (await isAskedEveryTime(sandbox, request)) {
           return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, undefined, undefined, trustAllowsAutoApprovals, {
@@ -1006,10 +1006,11 @@ function sandboxSpawnForRequest(request: ToolApprovalRequest, sandbox?: LocalSan
  * and what the guard cannot resolve statically must be asked about. Undefined when the sandbox cannot
  * say (a test double, an imported tool).
  */
-export async function inspectBeforeApproval(sandbox: LocalSandbox, request: ToolApprovalRequest): Promise<SandboxCommandInspection | undefined> {
+export async function inspectBeforeApproval(sandbox: LocalSandbox, request: ToolApprovalRequest): Promise<InspectedCommand | undefined> {
   const spawn = sandboxSpawnForRequest(request, sandbox);
   if (spawn === undefined || typeof (sandbox as Partial<LocalSandbox>).inspectCommand !== "function") return undefined;
-  return sandbox.inspectCommand(spawn);
+  const inspection = await sandbox.inspectCommand(spawn), wayOut = await commandWayOut(sandbox, spawn, inspection);
+  return wayOut === undefined ? inspection : { ...inspection, wayOut };
 }
 
 /**
@@ -1174,7 +1175,7 @@ async function approveTerminalCommand(
   if (refusal !== undefined) {
     // Said as what it is: a POLICY refusal before any prompt — never "the approval gate refused it"
     // (persona sim cautious-delete: the answer blamed a prompt the operator never saw).
-    return { approved: false, reason: sandboxPolicyRefusalReason(refusal), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
+    return { approved: false, reason: sandboxPolicyRefusalReason(withWayOut(refusal, inspection?.wayOut)), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
   }
   // A zsh line outside the subset zsh and bash read the same way is never vouched for, whether or not
   // this sandbox can inspect lines: Docker and remote sandboxes with no policy skip the line guard.
@@ -1186,7 +1187,7 @@ async function approveTerminalCommand(
     ?? (zshDivergence !== undefined ? { factor: "unresolvable_shell_construct" as const, detail: zshDivergence } : undefined);
   // A program that an option of git names (`git clone --upload-pack=…`), as the sandbox's guard reads it.
   const gitStarts = (inspection?.unresolved ?? []).flatMap((entry) => entry.detail.startsWith("git starts ") ? [entry.detail] : []);
-  const detail = [...whereTheCheckStopped(inspection), ...omegaFolder.lines, ...named, ...gitStarts, ...detailLines].join("\n");
+  const detail = [...whereTheCheckStopped(inspection), ...omegaFolder.lines, ...named, ...(inspection?.wayOut?.whenListed === true ? [inspection.wayOut.text] : []), ...gitStarts, ...detailLines].join("\n");
   // `rm` under kernel confinement: asked EVERY time, named as itself on the card, once/deny only.
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete"), unfinished = unfinishedLine(inspection), sayYes = unfinished === undefined || spawn === undefined ? undefined : yesToUnfinishedLine(sandbox, spawn, io);
   const isConfined = chatShellConfined(sandbox), baseAssessment = rateLineWhereItRuns(isConfined, () => classifyOmegaCommandRisk(command));
@@ -1300,7 +1301,7 @@ async function approveTerminalCommand(
     reason: unfinished !== undefined && cause === "no_interactive_channel" ? sandboxPolicyRefusalReason(unfinished) : approvalDeclineReason(
       `this ${level}-risk command${factor !== undefined ? ` (${factor})` : ""}`,
       cause,
-      `Declined: ${level}-risk command not confirmed${factor !== undefined ? ` (${factor})` : ""}.`, named.length > 0
+      `Declined: ${level}-risk command not confirmed${factor !== undefined ? ` (${factor})` : ""}.`, named.length > 0 && (inspection?.wayOut?.text ?? true)
     ),
     reviewerId: CHAT_CONFIRM_REVIEWER,
     ...approvalDeclineMetadata(cause)
@@ -3164,6 +3165,21 @@ function trifectaEgressCall(tool: Pick<ToolDefinition, "annotations"> | undefine
   return isUntrustedTurnReadTool(tool, name);
 }
 
+const PLAIN_READ = /^(?:cat|head|tail|nl|wc|grep|egrep|fgrep) [\w./@%+,:='" -]+$/u;
+const LEAVES_WORKSPACE = /^(?:\/|-.*\/)|\.\./u;
+
+/** What the sandbox says of a command, and how one that names a protected file can run. */
+export type InspectedCommand = SandboxCommandInspection & { readonly wayOut?: CommandWayOut };
+
+/** Whether a call is one plain command of Omega's own shell tools that only reads files of the workspace, so it can send nothing out. The gate's other rules still judge it. */
+function isPlainRead(tool: Pick<ToolDefinition, "annotations"> | undefined, call: ToolCall): boolean {
+  const annotations = tool === undefined ? undefined : ownField(tool, "annotations");
+  const own = annotations === undefined ? undefined : builtInToolIdentity(annotations);
+  if (own !== "shell" && own !== "terminal_exec") return false;
+  const line = commandLineFromArgs(call.arguments);
+  return regExpTest(PLAIN_READ, line) && !line.replace(/["']/gu, "").split(" ").some((word) => regExpTest(LEAVES_WORKSPACE, word));
+}
+
 function trifectaEgressDetail(reason: string): string {
   const marker = reason.indexOf(TRIFECTA_EGRESS_REASON_PREFIX);
   const detail = (marker < 0 ? "" : reason.slice(marker + TRIFECTA_EGRESS_REASON_PREFIX.length)).trim();
@@ -3177,7 +3193,7 @@ export function trifectaEgressApprovalRequirement(
   evidence: () => TurnReadEvidence = () => ({})
 ): (tool: Pick<ToolDefinition, "annotations"> | undefined, call: ToolCall) => string | undefined {
   return (tool, call) => {
-    if (permissionMode() === "full-access" || !hasUntrustedTurnRead() || !hasSensitiveTurnRead() || !trifectaEgressCall(tool, call.name)) {
+    if (permissionMode() === "full-access" || !hasUntrustedTurnRead() || !hasSensitiveTurnRead() || !trifectaEgressCall(tool, call.name) || isPlainRead(tool, call)) {
       return undefined;
     }
     const { untrustedSource, sensitiveSource } = evidence();
@@ -3500,3 +3516,4 @@ async function startsUnasked(request: ToolApprovalRequest, io: ChatCommandIo, is
   (io.stderr ?? process.stderr).write(`omega chat: warning: ${note}. It runs, because full access is on and nobody can be asked.\n`);
   return { approved: true, reason: `full-access mode: action auto-approved; ${note}.`, reviewerId: CHAT_CONFIRM_REVIEWER };
 }
+import { commandWayOut, withWayOut, type CommandWayOut } from "./allowed-reads.js";

@@ -344,7 +344,7 @@ export interface SandboxAntiLeakPolicy {
    * violations across the {@link Sandbox} interface (see `createSandboxAntiLeakViolationCollector`).
    * Errors it throws are ignored, so they cannot hide the violation.
    */
-  readonly onViolation?: (violation: SandboxAntiLeakViolation) => void; /** What may be read although `forbiddenPaths` or `forbiddenNames` refuses it, in a local sandbox: file reads and lists, searches, and commands, by the rule of `readOnlyNames`. A name (`.env.local`, `.env.*`) counts for `forbiddenNames`, in every folder. An entry with a `/` is one path from the root, or an absolute one, and counts for both lists; `./.env` is the root's own file. The file tools refuse to change it. A link is judged by where it leads. */ readonly allowedReads?: readonly string[]; /** One sentence added to a refused read, given the protected path, such as how to allow it. */ readonly readRefusalHint?: (protectedPath: string) => string | undefined;
+  readonly onViolation?: (violation: SandboxAntiLeakViolation) => void; /** What may be read although `forbiddenPaths` or `forbiddenNames` refuses it, in a local sandbox: file reads and lists, searches, and commands, by the rule of `readOnlyNames`. A name (`.env.local`, `.env.*`) counts for `forbiddenNames`, in every folder. An entry with a `/` is one path from the root, or an absolute one, and counts for both lists; `./.env` is the root's own file. The file tools refuse to change it. A link is judged by where it leads. */ readonly allowedReads?: readonly string[]; /** One sentence added to a read or list that is refused, given the protected path, such as how to allow it. For a command, ask `inspectCommand` with that path. */ readonly readRefusalHint?: (protectedPath: string) => string | undefined;
 }
 
 export type SandboxAntiLeakOperation = "read" | "write" | "exec" | "list";
@@ -1082,8 +1082,13 @@ export class LocalSandbox implements Sandbox {
    * command it would start — what the shell-line guard could not resolve statically. The same
    * {@link preflightCommand} both paths call, so an approval gate that asks this first can never
    * disagree with the sandbox. Violations found here are not reported to `onViolation`: nothing ran.
+   * With `allowedReads`: what it would do if `antiLeak.allowedReads` listed these too.
    */
-  async inspectCommand(command: SandboxRunCommand): Promise<SandboxCommandInspection> {
+  async inspectCommand(command: SandboxRunCommand, allowedReads: readonly string[] = []): Promise<SandboxCommandInspection> {
+    if (allowedReads.length > 0) {
+      const antiLeak = { ...this.antiLeak, allowedReads: [...(ownFieldOf(this.antiLeak, "allowedReads") ?? []), ...allowedReads] };
+      return (Object.create(this, { antiLeak: { value: antiLeak } }) as LocalSandbox).inspectCommand(command);
+    }
     try {
       const { unresolved, requiresApproval, unfinished } = await this.preflightCommand(ownRunCommand(command), false); if (unfinished !== undefined && !this.mayStartUncheckedLine(false)) throw new Error(unfinished);
       return { unresolved: unfinished === undefined ? unresolved : [{ factor: "line_not_fully_checked", detail: unfinished }, ...unresolved], ...(requiresApproval !== undefined ? { requiresApproval } : {}) };
@@ -8649,7 +8654,7 @@ function allowsSomeOf(allowed: AllowedReads | undefined, entry: string): boolean
 /** A refused read with what `antiLeak.readRefusalHint` adds to it. A hint that throws adds nothing. */
 function withReadHint(antiLeak: SandboxAntiLeakPolicy | undefined, violation: SandboxAntiLeakViolation): SandboxAntiLeakViolation {
   const hint = ownFieldOf(antiLeak, "readRefusalHint");
-  if (hint === undefined || violation.rule !== "forbidden-path" || violation.operation === "write" || violation.message.includes(READ_IT_WITH)) return violation;
+  if (hint === undefined || violation.rule !== "forbidden-path" || !(violation.operation === "read" || violation.operation === "list") || violation.message.includes(READ_IT_WITH)) return violation;
   try {
     const text: unknown = Reflect.apply(hint, antiLeak, [violation.matched]);
     return typeof text === "string" && text !== "" ? { ...violation, message: `${violation.message}. ${text}` } : violation;

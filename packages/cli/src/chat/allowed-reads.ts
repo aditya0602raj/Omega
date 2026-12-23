@@ -1,10 +1,17 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createForbiddenNameTest, isPathInsideRoot, type SandboxAntiLeakPolicy } from "@omega/core";
+import {
+  createForbiddenNameTest,
+  isPathInsideRoot,
+  type LocalSandbox,
+  type SandboxAntiLeakPolicy,
+  type SandboxCommandInspection,
+} from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { connectBaseHomeDir, connectHomeDir } from "../connect/store.js";
 import { loadManagedSettings } from "./managed-settings.js";
+import { chatOmegaVaultPaths } from "./sandbox-policy.js";
 
 // `sandbox.allowRead` in the person's own config.json: protected names and paths the agent may read.
 
@@ -84,21 +91,27 @@ function omegaFolderTest(
   };
 }
 
-/** The sentence a refused read ends with: the setting that allows this file, with the text to add. */
-function howToAllow(env: Env, root: string, protectedPath: string): string | undefined {
+/** Whether the person can list this protected path: not Git's folder, and a folder of keys below the root has a way of its own (read-root-sandbox.ts). */
+function canBeListed(protectedPath: string): boolean {
   const parts = protectedPath.split(path.sep);
-  if (path.isAbsolute(protectedPath) || [".git", ".."].some((part) => parts.includes(part)))
-    return undefined;
-  // A folder of keys below the root has its own way: read-root-sandbox.ts says it.
-  if (parts.length > 1 && parts.at(-1) === ".ssh") return undefined;
+  if (path.isAbsolute(protectedPath) || parts.includes(".git") || parts.includes(".."))
+    return false;
+  return parts.length === 1 || parts.at(-1) !== ".ssh";
+}
+
+/** What to put where, so that these protected paths are listed too. Undefined when all of them are. */
+function howToList(env: Env, protectedPaths: readonly string[]): string | undefined {
   const { entries, nested, hasSandbox } = personsList(env);
-  const isListed = entries.some((entry) =>
-    isPath(entry)
-      ? path.normalize(entry) === protectedPath
-      : createForbiddenNameTest([entry])(parts.at(-1)!),
+  const missing = protectedPaths.filter(
+    (protectedPath) =>
+      !entries.some((entry) =>
+        isPath(entry)
+          ? path.normalize(entry) === protectedPath
+          : createForbiddenNameTest([entry])(path.basename(protectedPath)),
+      ),
   );
-  if (isListed) return undefined;
-  const list = [...entries, parts.length === 1 ? `./${protectedPath}` : parts.join("/")];
+  if (missing.length === 0) return undefined;
+  const list = [...entries, ...missing.map(entryFor)];
   const allowRead = `"allowRead": [${list.map((entry) => JSON.stringify(entry)).join(", ")}]`;
   // A second "sandbox" would replace the one that is there.
   const setting = hasSandbox ? allowRead : `"sandbox": {${allowRead}}`;
@@ -106,15 +119,136 @@ function howToAllow(env: Env, root: string, protectedPath: string): string | und
     (part) => part !== "",
   );
   const under = place.length === 0 ? "" : `under ${place.join("in ")}`;
-  const isFolder = statSync(path.resolve(root, protectedPath), {
-    throwIfNoEntry: false,
-  })?.isDirectory();
-  const what = isFolder === true ? "everything in this folder" : "it";
   const base = connectBaseHomeDir(env as NodeJS.ProcessEnv);
   const home = (env["OMEGA_HOME"] ?? "").trim() === "" ? "~/.omega" : "$OMEGA_HOME";
   const file = [home, ...path.relative(base, settingsFile(env)).split(path.sep)].join("/");
-  return `To let the agent read ${what}, put ${setting} ${under}in ${file}`;
+  return `put ${setting} ${under}in ${file}`;
 }
+
+/** What a script with full access may use, and any command could in 1.9.0. */
+const isOpenToScripts = (protectedPath: string): boolean =>
+  canBeListed(protectedPath) && protectedPath !== ".env" && isEnvFile(path.basename(protectedPath));
+
+/** The entry that lists one protected path and no other. */
+const entryFor = (protectedPath: string): string =>
+  protectedPath.includes(path.sep) ? protectedPath.split(path.sep).join("/") : `./${protectedPath}`;
+
+/** What the entries for these paths open: one of a folder opens all of it. */
+const whatOpens = (root: string, protectedPaths: readonly string[]): string =>
+  protectedPaths.some((entry) =>
+    statSync(path.resolve(root, entry), { throwIfNoEntry: false })?.isDirectory(),
+  )
+    ? "everything in this folder"
+    : "it";
+
+/** The sentence a refused read of a file ends with: the setting that allows it, with the text to add. */
+function howToAllow(env: Env, root: string, protectedPath: string): string | undefined {
+  const list = canBeListed(protectedPath) ? howToList(env, [protectedPath]) : undefined;
+  if (list === undefined) return undefined;
+  return `To let the agent read ${whatOpens(root, [protectedPath])}, ${list}`;
+}
+
+/** How a command that was refused, or is asked about, for a protected file can run after all. `whenListed`: listing the file is enough. */
+export interface CommandWayOut {
+  readonly text: string;
+  readonly whenListed: boolean;
+}
+
+const FULL_ACCESS = "`--dangerously-allow-all-tools`";
+const protectedPathsIn = ({ refusal, unresolved }: SandboxCommandInspection): readonly string[] =>
+  refusal === undefined
+    ? unresolved.flatMap((entry) => (entry.path === undefined ? [] : [entry.path]))
+    : (/protected path: (.+?)(?=$| \(|\. )/u.exec(refusal)?.slice(1) ?? []);
+
+/** After a `cd`, a `.env` is judged from the top folder too, so its entry comes with the one the person means. Says so, and the narrower way. */
+function opensTopEnvToo(listed: readonly string[], line: string): string {
+  const isAfterCd = /(?:^|[\s;&|(])(?:cd|pushd)\s.*[\s='"<]\.env(?=$|[\s;&|)'"])/su.test(line);
+  if (!listed.includes(".env") || !isAfterCd) return "";
+  const other = listed.find((entry) => entry !== ".env" && path.basename(entry) === ".env");
+  const file = other === undefined ? "FOLDER/.env" : entryFor(other);
+  const run = `\`node --env-file=${file} ${path.posix.dirname(file)}/app.js\``;
+  return other === undefined
+    ? `. That opens the .env at the top to the agent. For a .env in another folder, name the file from the top folder, as in ${run}`
+    : `. That opens the .env at the top to the agent too. To keep it closed, list only "${file}" and name the file from the top folder, as in ${run}`;
+}
+
+/** What the sandbox itself says the command would do with the protected files it names in `sandbox.allowRead`, in words. */
+export async function commandWayOut(
+  sandbox: LocalSandbox,
+  command: Parameters<LocalSandbox["inspectCommand"]>[0],
+  inspection: SandboxCommandInspection,
+  env: Env = process.env,
+): Promise<CommandWayOut | undefined> {
+  const listed: string[] = [];
+  let then = inspection;
+  for (let round = 0; round < 4; round += 1) {
+    const found = protectedPathsIn(then).filter((entry) => !listed.includes(entry));
+    if (found.length === 0) break;
+    listed.push(...new Set(found));
+    then = await sandbox.inspectCommand(command, listed.map(entryFor));
+  }
+  const root = sandbox.root;
+  const isOmegas = omegaFolderTest(root, chatOmegaVaultPaths(root, env));
+  if (listed.length === 0 || !listed.every((entry) => canBeListed(entry) && !isOmegas(entry)))
+    return undefined;
+  if (loadManagedSettings(env as NodeJS.ProcessEnv).settings.sandbox?.disableAllowRead === true)
+    return undefined;
+  const list = howToList(env, listed);
+  const also = list === undefined ? "" : opensTopEnvToo(listed, (command.args ?? []).join(" "));
+  const left = protectedPathsIn(then);
+  const areOpenToScripts = listed.every(isOpenToScripts);
+  const wasRefused = inspection.refusal !== undefined;
+  if (then.refusal === undefined && left.length === 0) {
+    if (list === undefined) return undefined;
+    // Another part of the command asks for a reason of its own, whether the file is listed or not.
+    if (then.unresolved.length > 0)
+      return wasRefused
+        ? {
+            text: `To let the agent read ${whatOpens(root, listed)}, ${list}; the command then asks first${also}`,
+            whenListed: false,
+          }
+        : undefined;
+    const as190 = areOpenToScripts ? "; the command then works as in 1.9.0" : "";
+    return {
+      text: `To let the agent read ${whatOpens(root, listed)}, ${list}${as190}${also}`,
+      whenListed: true,
+    };
+  }
+  if (then.refusal !== undefined) {
+    if (left.length === 0 || !areOpenToScripts) return undefined;
+    const text = `The agent may not change this file in a chat; a script may, with full access (${FULL_ACCESS})`;
+    return { text, whenListed: false };
+  }
+  // A command that is asked about already needs no entry for that.
+  const inChat = wasRefused && list !== undefined ? list : undefined;
+  const text = areOpenToScripts
+    ? `The command may also change the file, so a script needs full access for it (${FULL_ACCESS})${inChat === undefined ? "" : `. In a chat, ${inChat}, and it asks first`}`
+    : `The command may also change the file${inChat === undefined ? "" : `. ${inChat.replace(/^p/u, "P")}, and it asks first`}; a script needs full access too (${FULL_ACCESS})`;
+  return { text: inChat === undefined ? text : `${text}${also}`, whenListed: false };
+}
+
+/** For the person's own line: the inspection without the question about `.env.<name>` files, and a `.env` in a subfolder, that the command only has a program load. */
+export async function withoutLoadedEnvFiles(
+  sandbox: LocalSandbox,
+  command: Parameters<LocalSandbox["inspectCommand"]>[0],
+  inspection: SandboxCommandInspection,
+  env: Env = process.env,
+): Promise<SandboxCommandInspection> {
+  const named = inspection.refusal === undefined ? protectedPathsIn(inspection) : [];
+  const isOmegas = omegaFolderTest(sandbox.root, chatOmegaVaultPaths(sandbox.root, env));
+  if (named.length === 0 || !named.every((entry) => isOpenToScripts(entry) && !isOmegas(entry)))
+    return inspection;
+  const listed = await sandbox.inspectCommand(command, named.map(entryFor));
+  if (listed.refusal !== undefined || protectedPathsIn(listed).length > 0) return inspection;
+  return {
+    ...inspection,
+    unresolved: inspection.unresolved.filter((entry) => entry.path === undefined),
+  };
+}
+
+/** A refusal or a question with the way out after it. */
+export const withWayOut = (said: string, way: CommandWayOut | undefined): string =>
+  way === undefined ? said : `${said.replace(/\.$/u, "")}. ${way.text}`;
 
 /**
  * The reads the person allowed in their own settings, for the sandboxes of chat, web and society members. A project's file

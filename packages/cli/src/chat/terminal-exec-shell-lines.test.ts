@@ -390,7 +390,7 @@ describe.skipIf(process.platform === "win32")("shell lines from the model — on
 
   it("refuses a protected path however bash spells it, before any prompt", async () => {
     const ws = await chatWorkspace();
-    const lines = ["cat .en?", "true && cat '.e''nv'", "cat .e\\nv", "cat $PWD/.env", "cat ~/.env".replace("~", ws.root), "cat {.e,x}nv", "cd sub && cat ../.env", "cat < .env", "echo x > .env"];
+    const lines = ["cat .en?", "true && cat '.e''nv'", "cat .e\\nv", "cat $PWD/.env", "cat ~/.env".replace("~", ws.root), "cat {.e,x}nv", "cd sub && cat ../.env", "cat < .env"];
     for (const toolName of ["terminal_exec", "shell"] as const) {
       for (const line of lines) {
         const decision = await ws.approve(call(toolName, line));
@@ -399,6 +399,9 @@ describe.skipIf(process.platform === "win32")("shell lines from the model — on
         expect(decision.reason, `${toolName}: ${line}`).toBe(sandboxPolicyRefusalReason(`Sandbox anti-leak policy forbids command referencing protected path: .env. ${personAllowedReads([], ws.root, []).readRefusalHint?.(".env")}`));
       }
     }
+    // Listing the file does not help a write, so none is advised.
+    const written = (await ws.approve(call("shell", "echo x > .env"))).reason;
+    expect(written).toBe(sandboxPolicyRefusalReason("Sandbox anti-leak policy forbids command referencing protected path: .env"));
     expect(ws.prompts).toEqual([]);
     const output = await Promise.resolve(chatTerminalExec().execute({ command: "cat .en?" }, { sandbox: ws.sandbox } as never)).catch((error: unknown) => String(error));
     expect(JSON.stringify(output)).not.toContain("MODEL-SIDE-LEAK-MARKER");

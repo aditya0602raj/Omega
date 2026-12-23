@@ -434,6 +434,7 @@ function settingsFiles(all: readonly (string | undefined)[]): readonly number[] 
     }
     return []; // it runs what it is piped
   }
+  if (/^(?:uv|deno)$/.test(program) && words[1] === "run") return scriptSettings(words, skip);
   if (/^(?:docker|podman|docker-compose)$/.test(program)) {
     const compose = program === "docker-compose" || words[1] === "compose";
     if (!compose && !/^(?:run|create|exec)$/.test(words[1] ?? "")) return [];
@@ -456,6 +457,23 @@ function settingsFiles(all: readonly (string | undefined)[]): readonly number[] 
   if (option === undefined || end < 0 || end === words.length - 1) return [];
   if (words.slice(0, end).includes("-p")) return [];
   return optionValues(words, 1, option).map((index) => index + skip);
+}
+
+/** The same for `uv run --env-file FILE app.py` and `deno run --env-file=FILE app.ts`, when the command starts a script of the workspace. */
+function scriptSettings(words: readonly (string | undefined)[], skip: number): readonly number[] {
+  const isUv = words[0] === "uv";
+  const files: number[] = [];
+  for (let index = 2; index < words.length; index += 1) {
+    const word = words[index];
+    if (word === undefined) return [];
+    if (/^--env-file=/.test(word)) files.push(index + skip);
+    else if (isUv && word === "--env-file") files.push(++index + skip);
+    else if (word === "--env-file" || word === "-") return [];
+    else if (!word.startsWith("-") && !(isUv && /^python3?$/.test(word)))
+      return (isUv ? /^[\w./-]+\.py$/ : /^[\w./-]+\.[cm]?[jt]sx?$/).test(word) ? files : [];
+    else if (isUv && /^-(?:\w*[cmis]|-script|-module|-with)/.test(word)) return [];
+  }
+  return [];
 }
 
 /** What a person can do in place of a command that was refused for a protected file. */

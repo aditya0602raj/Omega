@@ -342,12 +342,15 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   // starts (after `&&` `;` `|`, in `$(…)`, through `env`/`xargs`/`find -exec`…) against the denylist
   // and every word and redirect target, after expansion, against the protected paths. A refusal is
   // final — no answer to a prompt could make the sandbox run it — so it is reported, never asked.
-  const inspection = typeof (input.sandbox as Partial<LocalSandbox>).inspectCommand === "function"
+  const inspected = typeof (input.sandbox as Partial<LocalSandbox>).inspectCommand === "function"
     ? await input.sandbox.inspectCommand({ command: program, args, cwd: ".", ...(input.signal !== undefined ? { signal: input.signal } : {}) })
     : undefined;
+  const wayOut = inspected === undefined ? undefined : await commandWayOut(input.sandbox, { command: program, args, cwd: "." }, inspected, input.io.env);
+  // The person's own line may load an env file (`node --env-file=.env.local app.js`) without a question.
+  const inspection = inspected === undefined ? undefined : await withoutLoadedEnvFiles(input.sandbox, { command: program, args, cwd: "." }, inspected, input.io.env);
   const refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, input.io);
   if (refusal !== undefined) {
-    writeQuickShellBlocked(input.io, cmd, refusal, json);
+    writeQuickShellBlocked(input.io, cmd, withWayOut(refusal, wayOut), json);
     return;
   }
   // The classifier and the safety net are whole-string scans, so a destructive shape in ANY segment
@@ -393,7 +396,8 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     }
     if (!approved) {
       if (!json) {
-        writeOut(input.io, `\n  \u26a0 declined: ${level}-risk command not run.\n`);
+        const way = input.isTty === true ? undefined : wayOut; // at a terminal the person was asked, and said no
+        writeOut(input.io, `\n  \u26a0 ${withWayOut(`declined: ${level}-risk command not run.`, way)}${way === undefined ? "" : "."}\n`);
       }
       return;
     }
@@ -560,3 +564,4 @@ function quickShellSpawn(line: string, sandbox: LocalSandbox): { readonly argv: 
 function errorDetail(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 100);
 }
+import { commandWayOut, withoutLoadedEnvFiles, withWayOut } from "./allowed-reads.js";
