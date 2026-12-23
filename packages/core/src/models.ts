@@ -4353,77 +4353,6 @@ function contextThreshold(
   return { type, value: count };
 }
 
-/** The validated `contextManagement` option as the request field `context_management`, copied; `undefined` when unset. */
-function readAnthropicContextManagement(options: AnthropicMessagesOptions): JsonObject | undefined {
-  const option: unknown = ownField(options, "contextManagement");
-  if (option === undefined || option === false) return undefined;
-  if (!isObject(option) || Array.isArray(option)) throw contextManagementError(options, "must be { edits }");
-  for (const key of Object.keys(option)) {
-    if (key !== "edits") throw contextManagementError(options, `has an unknown field "${key}"`);
-  }
-  const edits: unknown = ownField(option, "edits");
-  if (!Array.isArray(edits) || edits.length === 0) throw contextManagementError(options, "edits must be a non-empty array");
-  const wire: JsonObject[] = [];
-  edits.forEach((edit: unknown, index) => {
-    const where = `edits[${index}]`;
-    if (!isObject(edit) || Array.isArray(edit)) throw contextManagementError(options, `${where} must be an object`);
-    const type: unknown = ownField(edit, "type");
-    const field = (name: string): unknown => ownField(edit, name);
-    const allowed = type === "clear_tool_uses_20250919"
-      ? ["type", "trigger", "keep", "clear_at_least", "exclude_tools", "clear_tool_inputs"]
-      : type === "clear_thinking_20251015" ? ["type", "keep"]
-      : type === "compact_20260112" ? ["type", "trigger", "pause_after_compaction", "instructions"] : undefined;
-    if (allowed === undefined) {
-      throw contextManagementError(options, `${where}.type must be "clear_thinking_20251015", "clear_tool_uses_20250919" or "compact_20260112"`);
-    }
-    for (const key of Object.keys(edit)) {
-      if (!allowed.includes(key)) throw contextManagementError(options, `${where} has an unknown field "${key}"`);
-    }
-    const out: JsonObject = { type: type as string };
-    if (type === "clear_thinking_20251015") {
-      if (index > 0 && wire.some((earlier) => earlier.type !== "clear_thinking_20251015")) {
-        throw contextManagementError(options, `${where}: a clear_thinking_20251015 edit must come before the other edits`);
-      }
-      const keep = field("keep");
-      if (keep !== undefined) out.keep = keep === "all" ? "all" : contextThreshold(options, `${where}.keep`, keep, ["thinking_turns"], 1);
-    } else if (type === "compact_20260112") {
-      const trigger = field("trigger");
-      if (trigger !== undefined) out.trigger = contextThreshold(options, `${where}.trigger`, trigger, ["input_tokens"], 50000);
-      const pause = field("pause_after_compaction");
-      if (pause !== undefined) {
-        if (typeof pause !== "boolean") throw contextManagementError(options, `${where}.pause_after_compaction must be a boolean`);
-        out.pause_after_compaction = pause;
-      }
-      const instructions = field("instructions");
-      if (instructions !== undefined) {
-        if (typeof instructions !== "string" || instructions === "") throw contextManagementError(options, `${where}.instructions must be a non-empty string`);
-        out.instructions = instructions;
-      }
-    } else {
-      const trigger = field("trigger");
-      if (trigger !== undefined) out.trigger = contextThreshold(options, `${where}.trigger`, trigger, ["input_tokens", "tool_uses"], 0);
-      const keep = field("keep");
-      if (keep !== undefined) out.keep = contextThreshold(options, `${where}.keep`, keep, ["tool_uses"], 0);
-      const atLeast = field("clear_at_least");
-      if (atLeast !== undefined) out.clear_at_least = contextThreshold(options, `${where}.clear_at_least`, atLeast, ["input_tokens"], 0);
-      const excluded = field("exclude_tools");
-      if (excluded !== undefined) {
-        if (!Array.isArray(excluded) || excluded.some((name: unknown) => typeof name !== "string")) {
-          throw contextManagementError(options, `${where}.exclude_tools must be an array of strings`);
-        }
-        out.exclude_tools = [...excluded] as string[];
-      }
-      const inputs = field("clear_tool_inputs");
-      if (inputs !== undefined) {
-        if (typeof inputs !== "boolean") throw contextManagementError(options, `${where}.clear_tool_inputs must be a boolean`);
-        out.clear_tool_inputs = inputs;
-      }
-    }
-    wire.push(out);
-  });
-  return { edits: wire };
-}
-
 /** A non-negative whole number the API reported, else `undefined`. */
 function reportedCount(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
@@ -7263,6 +7192,16 @@ function refuseResponsesOnlyOptions(modelSpec: string, options: CreateProviderFr
   );
 }
 
+function modelProviderConformanceSummary(providerId: string, status: OmegaProofReceiptStatus): string {
+  if (status === "passed") {
+    return `Model provider ${providerId} passed conformance.`;
+  }
+  if (status === "warning") {
+    return `Model provider ${providerId} passed conformance with warnings.`;
+  }
+  return `Model provider ${providerId} failed conformance.`;
+}
+
 /**
  * Build a {@link ModelProvider} from a `vendor:model` string (e.g. `openai:gpt-4o-mini`,
  * `anthropic:claude-sonnet-4-6`, `groq:openai/gpt-oss-120b`), reading the key from the vendor's
@@ -7409,6 +7348,77 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
     ...((vendor === "google" || vendor === "gemini") && hostedChatRouteReadsImages(vendor, model) ? { pdfAsImageUrl: true } : {}),
     ...keyRouteFetch(options.fetch, apiKey === undefined, modelSpec, keyEnv)
   }), modelSpec, keyEnv, apiKey !== undefined);
+}
+
+/** The validated `contextManagement` option as the request field `context_management`, copied; `undefined` when unset. */
+function readAnthropicContextManagement(options: AnthropicMessagesOptions): JsonObject | undefined {
+  const option: unknown = ownField(options, "contextManagement");
+  if (option === undefined || option === false) return undefined;
+  if (!isObject(option) || Array.isArray(option)) throw contextManagementError(options, "must be { edits }");
+  for (const key of Object.keys(option)) {
+    if (key !== "edits") throw contextManagementError(options, `has an unknown field "${key}"`);
+  }
+  const edits: unknown = ownField(option, "edits");
+  if (!Array.isArray(edits) || edits.length === 0) throw contextManagementError(options, "edits must be a non-empty array");
+  const wire: JsonObject[] = [];
+  edits.forEach((edit: unknown, index) => {
+    const where = `edits[${index}]`;
+    if (!isObject(edit) || Array.isArray(edit)) throw contextManagementError(options, `${where} must be an object`);
+    const type: unknown = ownField(edit, "type");
+    const field = (name: string): unknown => ownField(edit, name);
+    const allowed = type === "clear_tool_uses_20250919"
+      ? ["type", "trigger", "keep", "clear_at_least", "exclude_tools", "clear_tool_inputs"]
+      : type === "clear_thinking_20251015" ? ["type", "keep"]
+      : type === "compact_20260112" ? ["type", "trigger", "pause_after_compaction", "instructions"] : undefined;
+    if (allowed === undefined) {
+      throw contextManagementError(options, `${where}.type must be "clear_thinking_20251015", "clear_tool_uses_20250919" or "compact_20260112"`);
+    }
+    for (const key of Object.keys(edit)) {
+      if (!allowed.includes(key)) throw contextManagementError(options, `${where} has an unknown field "${key}"`);
+    }
+    const out: JsonObject = { type: type as string };
+    if (type === "clear_thinking_20251015") {
+      if (index > 0 && wire.some((earlier) => earlier.type !== "clear_thinking_20251015")) {
+        throw contextManagementError(options, `${where}: a clear_thinking_20251015 edit must come before the other edits`);
+      }
+      const keep = field("keep");
+      if (keep !== undefined) out.keep = keep === "all" ? "all" : contextThreshold(options, `${where}.keep`, keep, ["thinking_turns"], 1);
+    } else if (type === "compact_20260112") {
+      const trigger = field("trigger");
+      if (trigger !== undefined) out.trigger = contextThreshold(options, `${where}.trigger`, trigger, ["input_tokens"], 50000);
+      const pause = field("pause_after_compaction");
+      if (pause !== undefined) {
+        if (typeof pause !== "boolean") throw contextManagementError(options, `${where}.pause_after_compaction must be a boolean`);
+        out.pause_after_compaction = pause;
+      }
+      const instructions = field("instructions");
+      if (instructions !== undefined) {
+        if (typeof instructions !== "string" || instructions === "") throw contextManagementError(options, `${where}.instructions must be a non-empty string`);
+        out.instructions = instructions;
+      }
+    } else {
+      const trigger = field("trigger");
+      if (trigger !== undefined) out.trigger = contextThreshold(options, `${where}.trigger`, trigger, ["input_tokens", "tool_uses"], 0);
+      const keep = field("keep");
+      if (keep !== undefined) out.keep = contextThreshold(options, `${where}.keep`, keep, ["tool_uses"], 0);
+      const atLeast = field("clear_at_least");
+      if (atLeast !== undefined) out.clear_at_least = contextThreshold(options, `${where}.clear_at_least`, atLeast, ["input_tokens"], 0);
+      const excluded = field("exclude_tools");
+      if (excluded !== undefined) {
+        if (!Array.isArray(excluded) || excluded.some((name: unknown) => typeof name !== "string")) {
+          throw contextManagementError(options, `${where}.exclude_tools must be an array of strings`);
+        }
+        out.exclude_tools = [...excluded] as string[];
+      }
+      const inputs = field("clear_tool_inputs");
+      if (inputs !== undefined) {
+        if (typeof inputs !== "boolean") throw contextManagementError(options, `${where}.clear_tool_inputs must be a boolean`);
+        out.clear_tool_inputs = inputs;
+      }
+    }
+    wire.push(out);
+  });
+  return { edits: wire };
 }
 
 /** `{ costs }` for the billed defaults among `names` (server tools by the tools the request carries), else `{}`. */
@@ -7721,16 +7731,6 @@ function modelProviderConformanceStatus(
     return "warning";
   }
   return "passed";
-}
-
-function modelProviderConformanceSummary(providerId: string, status: OmegaProofReceiptStatus): string {
-  if (status === "passed") {
-    return `Model provider ${providerId} passed conformance.`;
-  }
-  if (status === "warning") {
-    return `Model provider ${providerId} passed conformance with warnings.`;
-  }
-  return `Model provider ${providerId} failed conformance.`;
 }
 
 function redactModelProviderConformanceSecrets(value: unknown, forbiddenSubstrings: readonly string[]): unknown {

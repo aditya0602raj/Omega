@@ -11779,21 +11779,18 @@ function warnMcpCallDeniedWithoutApprover(context: RuntimeContext, server: strin
   process.emitWarning(`Remote MCP call ${server}/${tool} was denied: no approveTool is configured.`, { code: "OMEGA_MCP_CALL_DENIED" });
 }
 
-/**
- * A copy of the request (every own property, the same prototype) whose `mcpApprover` is the runtime's own, or that has
- * none when `approver` is `undefined`. A field of that name the request already holds is replaced or removed, not forwarded.
- */
-function withMcpApprover(request: ModelRequest, approver: NonNullable<ModelRequest["mcpApprover"]> | undefined): ModelRequest {
-  if (approver === undefined && !Object.hasOwn(request, "mcpApprover")) return request;
-  // Null-prototype descriptors: a polluted Object.prototype.get/set/value/writable cannot reshape or throw on the copy.
-  const descriptors: PropertyDescriptorMap = modelRequestOwnDescriptors(request);
-  delete descriptors.mcpApprover;
-  // Not enumerable: the request still clones, compares and serializes as the caller built it; internal copies carry it.
-  if (approver !== undefined) {
-    descriptors.mcpApprover = { __proto__: null, value: approver, enumerable: false, configurable: true, writable: false } as PropertyDescriptor;
-  }
-  // The provider secret-mask snapshot is keyed on the request object, so the copy carries it.
-  return carryProviderRequestMask(request, Object.create(Object.getPrototypeOf(request) as object | null, descriptors) as ModelRequest);
+function memoryRecordTraceData(record: MemoryRecord): JsonObject {
+  return {
+    memoryId: record.id,
+    scope: record.scope,
+    kind: record.kind ?? "",
+    tags: [...record.tags],
+    importance: record.importance,
+    ...(ownField(record, "ownerId") !== undefined ? { ownerId: ownField(record, "ownerId")! } : {}), // own ids only (P-POLL PP-48)
+    ...(ownField(record, "workspaceId") !== undefined ? { workspaceId: ownField(record, "workspaceId")! } : {}),
+    ...(ownField(record, "agentId") !== undefined ? { agentId: ownField(record, "agentId")! } : {}),
+    ...(ownField(record, "sessionId") !== undefined ? { sessionId: ownField(record, "sessionId")! } : {})
+  };
 }
 
 function toolApprovalReason(
@@ -11831,6 +11828,23 @@ function toolApprovalReason(
   return undefined;
 }
 
+/**
+ * A copy of the request (every own property, the same prototype) whose `mcpApprover` is the runtime's own, or that has
+ * none when `approver` is `undefined`. A field of that name the request already holds is replaced or removed, not forwarded.
+ */
+function withMcpApprover(request: ModelRequest, approver: NonNullable<ModelRequest["mcpApprover"]> | undefined): ModelRequest {
+  if (approver === undefined && !Object.hasOwn(request, "mcpApprover")) return request;
+  // Null-prototype descriptors: a polluted Object.prototype.get/set/value/writable cannot reshape or throw on the copy.
+  const descriptors: PropertyDescriptorMap = modelRequestOwnDescriptors(request);
+  delete descriptors.mcpApprover;
+  // Not enumerable: the request still clones, compares and serializes as the caller built it; internal copies carry it.
+  if (approver !== undefined) {
+    descriptors.mcpApprover = { __proto__: null, value: approver, enumerable: false, configurable: true, writable: false } as PropertyDescriptor;
+  }
+  // The provider secret-mask snapshot is keyed on the request object, so the copy carries it.
+  return carryProviderRequestMask(request, Object.create(Object.getPrototypeOf(request) as object | null, descriptors) as ModelRequest);
+}
+
 function isRiskAtLeast(risk: ToolRiskLevel | undefined, threshold: ToolRiskLevel): boolean {
   if (!risk) {
     return false;
@@ -11860,20 +11874,6 @@ function approvalRequestToJson(request: ToolApprovalRequest) {
     reason: request.reason,
     ...(ownField(request, "risk") !== undefined ? { risk: ownField(request, "risk")! } : {}),
     ...(ownField(request, "annotations") !== undefined ? { annotations: cachedAnnotationsToJson(ownField(request, "annotations")!) } : {})
-  };
-}
-
-function memoryRecordTraceData(record: MemoryRecord): JsonObject {
-  return {
-    memoryId: record.id,
-    scope: record.scope,
-    kind: record.kind ?? "",
-    tags: [...record.tags],
-    importance: record.importance,
-    ...(ownField(record, "ownerId") !== undefined ? { ownerId: ownField(record, "ownerId")! } : {}), // own ids only (P-POLL PP-48)
-    ...(ownField(record, "workspaceId") !== undefined ? { workspaceId: ownField(record, "workspaceId")! } : {}),
-    ...(ownField(record, "agentId") !== undefined ? { agentId: ownField(record, "agentId")! } : {}),
-    ...(ownField(record, "sessionId") !== undefined ? { sessionId: ownField(record, "sessionId")! } : {})
   };
 }
 
