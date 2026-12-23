@@ -244,9 +244,7 @@ describe("TUI /login validation, alias resolution, and failed-start recovery", (
 
     // /login gemini resolves alias to canonical google
     app.stdin.write("/login gemini\r");
-    await waitTick(100);
-    const frameGemini = app.lastFrame() ?? "";
-    expect(frameGemini).toContain('connect "google"');
+    await vi.waitFor(() => expect(app.lastFrame() ?? "").toContain('connect "google"'));
 
     app.unmount();
   });

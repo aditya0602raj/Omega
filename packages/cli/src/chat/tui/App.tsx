@@ -5572,8 +5572,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (live !== undefined) {
       setSlashAnswer({ ...live, draft: next });
     } else {
+      earlyText.edited(next, composerDraft.read());
       composerDraft.edit(next);
-      earlyText.edited(next);
     }
   }, [composerDraft]);
   // Lines sent from one read go one at a time, each after React has drawn the one before it: then a line
@@ -5592,16 +5592,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (formHold.opening() === undefined) return;
       formHold.drawn(formOpenNow);
       if (formHold.opening() === "may-open" && !formHold.wasOpen()) {
-        for (const again of formHold.end().again) again();
+        for (const again of formHold.end().kept) again();
         return;
       }
       return afterQuietInput(nextLaterLine, () => {
+        formHold.drawn(formOpenRef.current());
         const held = formHold.end();
-        if (held.dropped || (held.hadText && !held.closedByHand)) dispatch({ type: "system", text: FORM_TEXT_DROPPED });
-        // Text typed now may still be meant for a form that did not come.
-        if (held.secondEnter && !formOpenRef.current()) earlyText.start();
-        // What came after the person closed the form is for the box.
-        if (held.closedByHand) for (const again of held.again) again();
+        if (held.dropped) dispatch({ type: "system", text: FORM_TEXT_DROPPED });
+        // No form is there to take what was typed: it goes to the box, and stays there until the person
+        // presses Enter on it.
+        if (!formOpenRef.current()) earlyText.start(held.secondEnter, held.kept);
       });
     }
     if (pendingTurnSubmitRef.current) return;

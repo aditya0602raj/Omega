@@ -156,20 +156,21 @@ export function afterQuietInput(more: () => void, quiet: () => void): () => void
 export const FORM_TEXT_DROPPED =
   "Text that followed a command that can open a form was not used. Type it again.";
 
-/** What the chat says when Enter did not send the text that was typed right after a command. */
+/** What the chat says when Enter did not send the text that came right after a command. */
 export const EARLY_TEXT_KEPT =
   "Not sent: this was typed right after the command. Press Enter again to send it.";
 
 /**
- * Text typed right after a command that asked for nothing. It can be an answer to a form that did not come, so it stays
- * in the box: Enter does not send it for {@link CONSENT_SHORTCUT_ARM_MS} of reading time, and later it takes a second
- * Enter. A draft that was there before and is not changed in that time is sent as always.
+ * Text that comes right after a command that can open a form, when no form is there to take it. All of it is in the
+ * box, and an Enter that came with it does not send it. After some commands ({@link waitsForSecondEnter}) this goes on
+ * for {@link CONSENT_SHORTCUT_ARM_MS} of reading time, and what was typed in that time takes a second Enter later. A
+ * draft that is not changed in that time is sent as always.
  */
 export interface EarlyText {
-  /** The command has been drawn, and no form is open. */
-  readonly start: () => void;
-  /** The person changed the draft. */
-  readonly edited: (draft: string) => void;
+  /** The command has been drawn, and no form is open. `kept` puts what came since then into the box. */
+  readonly start: (secondEnter: boolean, kept: readonly (() => void)[]) => void;
+  /** The person changed the draft from `before`. */
+  readonly edited: (draft: string, before: string) => void;
   /** Does this Enter leave the draft in the box? Never for a command. */
   readonly holds: (draft: string) => boolean;
 }
@@ -177,31 +178,39 @@ export interface EarlyText {
 /** `onKept` runs when Enter did not send, once for all of them in that time. */
 export function createEarlyText(onKept: () => void): EarlyText {
   const clock = createReadingClock(CONSENT_SHORTCUT_ARM_MS);
+  let waits = false; // the command is one of those after which it goes on
+  let replaying = false; // `kept` runs
+  const counting = (): boolean => replaying || (waits && clock.counting());
   let early = false; // some of the draft was typed in that time
   let refused = false; // and Enter was pressed on it
   let told = false;
   return {
-    start() {
+    start(secondEnter, kept) {
       early = false;
       refused = false;
       told = false;
-      clock.restart();
+      waits = secondEnter;
+      if (waits) clock.restart();
+      replaying = true;
+      for (const again of kept) again();
+      replaying = false;
+      early &&= waits;
     },
-    edited(draft) {
-      const counting = clock.counting();
-      early = draft.trim() !== "" && (early || counting);
-      if (counting) refused = false;
+    edited(draft, before) {
+      const now = counting();
+      early = draft.trim() !== "" && ((early && before.trim() !== "") || now);
+      if (now) refused = false;
     },
     holds(draft) {
       if (!early || draft.trim() === "" || draft.trimStart().startsWith("/")) return false;
-      const counting = clock.counting();
-      if (!counting && refused) return false;
-      if (counting) refused = true;
+      const now = counting();
+      if (!now && refused) return false;
+      if (now) refused = true;
       else
         setImmediate(() => {
           early = false; // another Enter of the same read does not send it either
         });
-      if (!told || !counting) onKept();
+      if (!told || !now) onKept();
       told = true;
       return true;
     },
@@ -241,14 +250,12 @@ export interface FormInputHold extends InputHold {
   readonly drawn: (formOpen: boolean) => void;
   readonly wasOpen: () => boolean;
   /**
-   * `again`: what is kept, since the form opened if one did. `hadText`: there is text in it. `dropped`: there was text
-   * before the form. `closedByHand`: the form has closed, and it was there long enough for a person to read and close it.
+   * `kept` is for the box: all of it when no form came, and what came since the form opened when a person has closed it
+   * (it was there long enough to read). `dropped`: there was text that is not in `kept`.
    */
   readonly end: () => {
-    readonly again: readonly (() => void)[];
-    readonly hadText: boolean;
+    readonly kept: readonly (() => void)[];
     readonly dropped: boolean;
-    readonly closedByHand: boolean;
     /** As given to {@link start}. */
     readonly secondEnter: boolean;
   };
@@ -289,11 +296,10 @@ export function createFormInputHold(): FormInputHold {
     },
     wasOpen: () => openedAt !== undefined,
     end() {
+      const forBox = openedAt === undefined || (shownMs ?? 0) >= CONSENT_SHORTCUT_ARM_MS;
       const held = {
-        again,
-        hadText,
-        dropped,
-        closedByHand: (shownMs ?? 0) >= CONSENT_SHORTCUT_ARM_MS,
+        kept: forBox ? again : [],
+        dropped: dropped || (hadText && !forBox),
         secondEnter,
       };
       opening = undefined;

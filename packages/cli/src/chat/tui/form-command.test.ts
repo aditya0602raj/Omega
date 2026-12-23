@@ -89,7 +89,7 @@ describe("cutAfterFormCommand", () => {
 });
 
 describe("createFormInputHold", () => {
-  it("keeps the input in order, and says whether it had text", () => {
+  it("keeps the input in order when no form came", () => {
     const hold = createFormInputHold();
     expect(hold.active()).toBe(false);
     hold.start("may-open", false);
@@ -97,53 +97,47 @@ describe("createFormInputHold", () => {
     hold.add(() => seen.push("a"), "a");
     hold.add(() => seen.push("Enter"), "");
     expect([hold.active(), hold.opening()]).toEqual([true, "may-open"]);
-    const { again, hadText } = hold.end();
-    for (const run of again) run();
-    expect([seen, hadText, hold.active()]).toEqual([["a", "Enter"], true, false]);
-    hold.start("opens", false);
-    hold.add(() => undefined, "");
-    expect(hold.end().hadText).toBe(false);
+    const { kept, dropped } = hold.end();
+    for (const run of kept) run();
+    expect([seen, dropped, hold.active()]).toEqual([["a", "Enter"], false, false]);
   });
 });
 
 describe("a form that opened and closed", () => {
-  it("keeps apart what came before it and what came after it closed", () => {
-    const hold = createFormInputHold();
-    hold.start("opens", true);
-    hold.add(() => undefined, "before");
-    hold.drawn(true);
-    const seen: string[] = [];
-    hold.add(() => seen.push("after"), "after");
-    hold.drawn(false);
-    expect(hold.wasOpen()).toBe(true);
-    const held = hold.end();
-    for (const run of held.again) run();
-    expect([seen, held.dropped, held.hadText, hold.wasOpen()]).toEqual([
-      ["after"],
-      true,
-      true,
-      false,
-    ]);
-  });
-
   it.each([
-    [100, false],
-    [700, true],
-  ])("a form that was there for %d ms: closed by hand is %s", (shown, byHand) => {
-    vi.useFakeTimers();
-    try {
-      const hold = createFormInputHold();
-      hold.start("opens", false);
-      hold.drawn(true);
-      vi.advanceTimersByTime(shown);
-      hold.drawn(false);
-      vi.advanceTimersByTime(1_000);
-      hold.drawn(false);
-      expect(hold.end().closedByHand).toBe(byHand);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    [100, "", "after", []],
+    [700, "", "after", ["after"]],
+    [700, "before", "after", ["after"]],
+    [100, "", "", []],
+    [700, "before", "", [""]],
+  ])(
+    "one that was there for %d ms, %j before it and %j behind it: %j is kept",
+    (shown, before, after, want) => {
+      vi.useFakeTimers();
+      try {
+        const hold = createFormInputHold();
+        const seen: string[] = [];
+        hold.start("opens", false);
+        hold.add(() => seen.push(before), before);
+        hold.drawn(true);
+        hold.add(() => seen.push(after), after);
+        vi.advanceTimersByTime(shown);
+        hold.drawn(false);
+        vi.advanceTimersByTime(1_000);
+        hold.drawn(false);
+        expect(hold.wasOpen()).toBe(true);
+        const { kept, dropped } = hold.end();
+        for (const run of kept) run();
+        expect([seen, dropped, hold.wasOpen()]).toEqual([
+          want,
+          before !== "" || (after !== "" && shown === 100),
+          false,
+        ]);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 });
 
 describe("createEarlyText", () => {
@@ -156,15 +150,15 @@ describe("createEarlyText", () => {
 
   it("holds nothing before a command was drawn", () => {
     const text = createEarlyText(() => undefined);
-    text.edited("a message");
+    text.edited("a message", "a");
     expect(text.holds("a message")).toBe(false);
   });
 
   it("holds every Enter of the first moment, says so once, and lets the next one go", () => {
     const kept = vi.fn();
     const text = createEarlyText(kept);
-    text.start();
-    text.edited("a message");
+    text.start(true, []);
+    text.edited("a message", "a");
     expect([
       text.holds("a message"),
       text.holds("a message"),
@@ -177,10 +171,10 @@ describe("createEarlyText", () => {
 
   it("holds the first Enter later for text that was begun in that moment", () => {
     const text = createEarlyText(() => undefined);
-    text.start();
-    text.edited("a");
+    text.start(true, []);
+    text.edited("a", "");
     vi.advanceTimersByTime(1_000);
-    text.edited("a message");
+    text.edited("a message", "a");
     expect([text.holds("a message"), text.holds("a message")]).toEqual([true, true]);
     vi.runAllTimers(); // the read has ended
     expect(text.holds("a message")).toBe(false);
@@ -188,20 +182,50 @@ describe("createEarlyText", () => {
 
   it("does not hold a draft that was there before and was not changed", () => {
     const text = createEarlyText(() => undefined);
-    text.edited("an older draft");
-    text.start();
+    text.edited("an older draft", "an older draf");
+    text.start(true, []);
     expect(text.holds("an older draft")).toBe(false);
   });
 
   it("does not hold text that was begun later, or after the box was emptied", () => {
     const text = createEarlyText(() => undefined);
-    text.start();
-    text.edited("a");
-    text.edited("");
+    text.start(true, []);
+    text.edited("a", "");
+    text.edited("", "a");
     vi.advanceTimersByTime(1_000);
-    text.edited("a message");
+    text.edited("a message", "");
     expect(text.holds("a message")).toBe(false);
   });
+
+  it("forgets the text when something else emptied the box", () => {
+    const text = createEarlyText(() => undefined);
+    text.start(true, []);
+    text.edited("early", "");
+    vi.advanceTimersByTime(1_000);
+    text.edited("a message", "");
+    expect(text.holds("a message")).toBe(false);
+  });
+
+  it.each([
+    [false, [true, false]],
+    [true, [true, true, true, false]],
+  ])(
+    "waits for a second Enter: %s. What came with the command is kept from its own Enter",
+    (second, want) => {
+      const text = createEarlyText(() => undefined);
+      const held: boolean[] = [];
+      text.start(second, [() => text.edited("first", ""), () => held.push(text.holds("first"))]);
+      held.push(text.holds("first"));
+      if (second) {
+        text.edited("first and more", "first");
+        vi.advanceTimersByTime(1_000);
+        held.push(text.holds("first and more"));
+        vi.runAllTimers();
+        held.push(text.holds("first and more"));
+      }
+      expect(held).toEqual(want);
+    },
+  );
 });
 
 it.each([
