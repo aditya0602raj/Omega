@@ -60,7 +60,7 @@ export function DeployMenu(): ReactElement | null {
         data-testid="header-deploy-menu"
         aria-expanded={open}
         aria-controls={open ? DEPLOY_MENU_LIST_ID : undefined}
-        title="Deploy, schedules, stop or resume, and Monitor"
+        title={`Deploy, schedules${info?.capabilities?.includes("run-analytics") === true ? ", Monitor" : ""} and stop or resume`}
         onClick={() => setOpen(!open)}
       >
         Deploy
