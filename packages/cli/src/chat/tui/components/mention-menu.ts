@@ -52,8 +52,10 @@ export function mentionEnterWaits(token: string, matches: readonly string[], wal
  * moving the cursor take it back ("back"). Another Enter, or an arrow in the list, leaves it waiting
  * ("wait"). Any other key means the person has gone on, so the message goes out before that key does what
  * it does ("send"): text is the next message, and Ctrl-R must not find the old draft under its search.
+ * `leavesInsert`: this Esc is the one that ends vim INSERT, which people press after every message.
  */
-export function keyBehindEnter(input: string, key: SlashMenuKey & MovingKey, typed: boolean): "back" | "wait" | "send" {
+export function keyBehindEnter(input: string, key: SlashMenuKey & MovingKey, typed: boolean, leavesInsert = false): "back" | "wait" | "send" {
+  if (key.escape && leavesInsert) return "send";
   if (key.escape || (key.ctrl && input === "c")) return "back";
   if (key.backspace || key.delete || key.leftArrow || key.rightArrow) return "back";
   if (key.ctrl && key.return && !key.shift) return "wait"; // Enter where Ctrl+Enter submits

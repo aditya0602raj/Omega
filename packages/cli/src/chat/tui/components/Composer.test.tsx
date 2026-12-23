@@ -1250,6 +1250,19 @@ describe("Composer — keys that arrive in one read, before the list for them is
     expect(view.draft()).toBe(draft);
   });
 
+  it("the file list: in vim mode an Esc behind the Enter ends INSERT, and the message is sent", async () => {
+    const { listPathEntries, asked } = heldFolder();
+    const view = mount({ listPathEntries, vimEnabled: true });
+    view.stdin.write("ask @bob\r");
+    const folder = await asked();
+    view.stdin.write("\x1b");
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("NORMAL"));
+    folder.list([]);
+    await pause(30);
+    expect(view.onSubmit.mock.calls).toEqual([["ask @bob"]]);
+    expect(view.draft()).toBe("");
+  });
+
   it("the file list: a skill whose name matches is not taken for the file that is still being read", async () => {
     const { listPathEntries, asked } = heldFolder();
     const view = mount({ listPathEntries, skillMentionNames: ["reader"] });
