@@ -3838,7 +3838,7 @@ class BackgroundTaskToolProvider implements ModelProvider {
     if (request.agent.id.startsWith("chat-sub-")) {
       return { content: "background artifact complete" };
     }
-    if (JSON.stringify(request).includes("bgtool-1")) {
+    if (request.messages.some((message) => message.role === "tool" && message.toolCallId === "bgtool-1")) {
       return { content: "background task started" };
     }
     return { content: "", toolCalls: [this.call()] };
@@ -14257,7 +14257,8 @@ describe("live TUI controller — agent-callable schedule tool (Phase V.4, gover
 
 describe("live TUI controller — agent-callable background task tool (task distribution)", () => {
   let ws: string;
-  beforeEach(async () => { ws = await mkdtemp(path.join(tmpdir(), "omega-bgtool-")); trustTestWorkspace(ws); });
+  // The folder name holds the call id on purpose: every request names the folder, and that must not read as a tool result.
+  beforeEach(async () => { ws = await mkdtemp(path.join(tmpdir(), "omega-bgtool-1")); trustTestWorkspace(ws); });
   afterEach(async () => { await removeTestWorkspace(ws); });
 
   it("the agent's start_background_task call is approval-gated, then starts a background lane", async () => {
