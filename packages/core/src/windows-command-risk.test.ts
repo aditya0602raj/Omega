@@ -25,6 +25,15 @@ const RISKS: ReadonlyArray<readonly [string, "moderate" | "high" | "critical", s
   ["cmd //c 'del a.txt'", "high", "file_delete"],
   ['"C:\\Windows\\System32\\cmd.exe" /s /c "erase a.txt"', "high", "file_delete"],
   ["winpty cmd //c del a.txt", "high", "file_delete"],
+  ['start "my t" del a.txt', "high", "file_delete"],
+  ["start /d C:\\x del a.txt", "high", "file_delete"],
+  ['start "" /b rd /s /q build', "high", "file_delete"],
+  ['start "my t" cmd /c dir', "moderate", "opaque_or_egress_shape"],
+  ['start "my t" "C:\\Windows\\System32\\cmd.exe" /c dir', "moderate", "opaque_or_egress_shape"],
+  ["start C:\\Windows\\System32\\cmd.exe /c dir", "moderate", "opaque_or_egress_shape"],
+  ['start "my t" powershell -enc AAAA', "high", "opaque_or_egress_shape"],
+  ["winpty env del a.txt", "high", "file_delete"],
+  ['start "t" format d:', "critical", "format_filesystem"],
   ["cmd /c d^el a.txt", "high", "opaque_or_egress_shape"],
   ["cmd /c format c:", "critical", "format_filesystem"],
   ["cmd /c powershell -enc AAAA", "high", "opaque_or_egress_shape"],
@@ -62,6 +71,9 @@ const STILL_LOW = [
   "docker ps --format json",
   "cat cmd.txt",
   "ls powershell",
+  'start "my t" notepad a.txt',
+  "start /wait /d C:\\del notepad a.txt",
+  "winpty python3 del.py",
 ];
 
 describe("the risk of Windows commands", () => {
@@ -99,6 +111,8 @@ describe("the risk of Windows commands", () => {
         "cmd /c dir",
         "powershell -enc AAAA",
         "git.exe push origin main",
+        'start "my t" del a.txt',
+        "winpty cmd /c dir",
       ]) {
         expect(classifyHardenedCommandRisk({ command }), command).toEqual({
           level: "low",
@@ -110,7 +124,14 @@ describe("the risk of Windows commands", () => {
 
   it("reads a long line of these words in linear time", () => {
     on("win32");
-    for (const word of ["cmd /c rd ", "powershell ", "format /a ", "cmd rd "]) {
+    for (const word of [
+      "cmd /c rd ",
+      "powershell ",
+      "format /a ",
+      "cmd rd ",
+      'start "start" ',
+      "winpty ",
+    ]) {
       const started = performance.now();
       classifyHardenedCommandRisk({ command: word.repeat(5_000) });
       expect(performance.now() - started).toBeLessThan(5_000);

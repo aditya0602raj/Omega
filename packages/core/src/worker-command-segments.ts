@@ -259,6 +259,10 @@ function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShell
       }
       break;
     }
+    if (process.platform === "win32" && WINDOWS_STARTERS.has(program)) {
+      collectStarted(program, shellWords, literals, command, start + 1, depth, into);
+      break;
+    }
     const wrapper = COMMAND_WRAPPERS[program];
     if (wrapper === undefined) break;
     followed.add(program);
@@ -281,6 +285,52 @@ function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShell
   // Each wrapper's `-S` string, innermost first, as the wrappers were read before.
   for (const [split, leaves] of splits.reverse()) collect(tokensOf(split, { ...into, leaves }), depth + 1, { ...into, leaves: [] });
   return replaced;
+}
+
+/** The programs that run another one on Windows. `start` is one of `cmd`, and a script of that name in Git Bash. */
+const WINDOWS_STARTERS: ReadonlySet<string> = new Set(["start", "winpty"]);
+const START_OPTION = /^\/?(?:\/(?:d|node|affinity|machine|i|w|wait|b|min|max|separate|shared|low|belownormal|normal|abovenormal|high|realtime|\?))+$/iu;
+/** The options of `start` whose value is the next word: `start /d C:\x git push`. */
+const START_VALUE_OPTION = /^\/(?:[^]*\/)?(?:d|node|affinity|machine)$/iu;
+
+/**
+ * The places where the program behind `start` or `winpty` can stand. `cmd` takes the first word in quotes for the title
+ * of the window, Git Bash passes some of them on without their quotes, and `/d/x` is a folder option or a path on
+ * drive D: where a word can be either, both readings count.
+ */
+function startedPrograms(program: string, words: readonly ShellWord[], literals: readonly (string | undefined)[], from: number): number[] {
+  const found: number[] = [];
+  let titled = program !== "start";
+  for (let at = from; at < words.length; at += 1) {
+    const word = literals[at] ?? "";
+    if (program === "winpty" && word.startsWith("-")) continue;
+    const option = program === "start" && /^[-/]/u.test(word);
+    if (!option || !START_OPTION.test(word)) found.push(at);
+    if (option) {
+      if (START_VALUE_OPTION.test(word)) at += 1;
+      continue;
+    }
+    const first = words[at]!.parts[0]; // none in `""`
+    if (titled || (first !== undefined && !("quoted" in first && first.quoted))) break;
+    titled = true;
+  }
+  return found;
+}
+
+/** Read what `start` or `winpty` runs as commands of the line, with whatever those run in turn. */
+function collectStarted(program: string, shellWords: readonly ShellWord[], literals: readonly (string | undefined)[], command: OmegaShellCommandWords, from: number, depth: number, into: Into): void {
+  if (depth >= MAX_DEPTH) {
+    tooDeep(into);
+    return;
+  }
+  for (const at of startedPrograms(program, shellWords, literals, from)) {
+    const started = { words: command.words.slice(at), exact: command.exact.slice(at) };
+    spendShellReading(started.words.reduce((sum, word) => sum + word.length + 1, 0));
+    into.reading?.commands.push(started.words);
+    into.all?.push(started);
+    into.details?.push(commandWords(shellWords.slice(at)));
+    collectInvocation(shellWords.slice(at), started, depth + 1, { ...into, leaves: [] });
+  }
 }
 
 function collectSubstitutions(words: readonly ShellWord[], depth: number, into: Into): void {

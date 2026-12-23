@@ -139,6 +139,28 @@ describe("a denied program under its Windows names", () => {
     ["Git.exe push", "git push"],
     ["git push", "winpty git push"],
     ["git push", "start /wait GIT.EXE push"],
+    ["git push", 'start "" "C:\\Program Files\\Git\\bin\\git.exe" push'],
+    ["git push", 'start "t" git push'],
+    ["git push", 'start "t" /b git.exe push'],
+    ["git push", 'start "$TITLE" git push'],
+    ["git push", 'start "git" push'],
+    ["git push", "start /d C:\\x git push"],
+    ["git push", "start //d C:\\x git push"],
+    ["git push", "start /dC:\\x git push"],
+    ["git push", "start /b/d C:\\x git push"],
+    ["git push", 'start /D "C:\\My x" /affinity 0x3 "t" git push'],
+    ["git push", "start /c/Git/bin/git.exe push"],
+    ["git push", "START.EXE C:\\Git\\bin\\git.exe push"],
+    ["git push", "winpty /c/Git/bin/git.exe push"],
+    ["git push", "winpty -Xallow-non-tty GIT.exe push"],
+    ["git push", "winpty env git push"],
+    ["git push", 'winpty bash -c "git push"'],
+    ["git push", 'start "t" bash -c "git status; GIT.EXE push"'],
+    ["git push", 'env A=1 start "t" winpty git push'],
+    ["git push", "bash -c 'start \"t\" git push'"],
+    ["cmd", 'start "my t" cmd /c dir'],
+    ["powershell", 'start "my t" powershell -enc AAAA'],
+    ["powershell", "winpty env powershell.exe -enc AAAA"],
     ["npm publish", "NPM.CMD publish"],
     ["npm *", "C:\\t\\npm.cmd i"],
     ["docker", "Docker.exe run x"],
@@ -156,6 +178,10 @@ describe("a denied program under its Windows names", () => {
     ["rm.exe", "rmdir.exe x"],
     ["rm", "cat C:\\tools\\rm.exe"],
     ["git push", "git.exe status"],
+    ["git push", 'start "t" git status'],
+    ["git push", "start notepad git push.txt"],
+    ["git", "start /d git notepad"],
+    ["rm", "winpty cat rm"],
     ["C:\\Python27\\python.exe", "python a.py"],
     ["re:\\.exe\\b", "git status"],
   ])("does not apply the rule %s to %s", (rule, command) => {
@@ -171,11 +197,27 @@ describe("a denied program under its Windows names", () => {
       "C:\\Git\\bin\\git.exe status",
       "bash.exe -c 'git status'",
       "BASH -c 'git status'",
+      'start "t" git status',
+      "winpty git status",
     ])
       expect(
         createOmegaWorkerCommandApproval({ command, policy: { allow: ["git status"] } }).decision,
         command,
       ).toBe("denied");
+  });
+
+  it("asks about a program behind start or winpty by its risk", () => {
+    on("win32");
+    const ask = { autoApproveMaxRisk: "low" };
+    for (const command of [
+      'start "my t" cmd /c dir',
+      'start "my t" powershell -enc AAAA',
+      "winpty env cmd /c dir",
+    ])
+      expect(decision(command, ask), command).toBe("requires_approval");
+    expect(decision('start "my t" notepad a.txt', ask)).toBe("allowed");
+    // Deeper than the line is read, the commands are unknown.
+    expect(decision(`${"winpty ".repeat(12)}git push`, {})).toBe("requires_approval");
   });
 
   it("reads the rules only as written on Linux", () => {
@@ -185,6 +227,8 @@ describe("a denied program under its Windows names", () => {
       ["rm", "C:/tools/rm.exe x"],
       ["rm.exe", "rm x"],
       ["git push", 'BASH.EXE -lc "git push"'],
+      ["git push", 'start "t" git push'],
+      ["git push", "winpty env git push"],
     ] as const)
       expect(decision(command, { deny: [rule], requireApprovalFor: [rule] }), command).toBe(
         "allowed",
