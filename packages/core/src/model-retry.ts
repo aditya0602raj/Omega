@@ -6,7 +6,7 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { forwardedCountTokens } from "./model-token-count.js";
+import { forwardedCountTokens } from "./model-token-count.js"; import { immutableTransportFinal, markTransportFinal, TRANSPORT_FINAL_KEY } from "./model-transport-final.js";
 import { types as utilTypes } from "node:util";
 import {
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
@@ -720,7 +720,7 @@ function isRetryableTransportCode(code: string): boolean {
     || /^(?:CERT_|DEPTH_|ERR_(?:TLS|SSL)_|SELF_SIGNED_CERT_|TLS_|SSL_|UNABLE_TO_)/.test(code);
 }
 
-import { immutableTransportFinal, markTransportFinal, TRANSPORT_FINAL_KEY } from "./model-transport-final.js";
+// The mark of a final error is in model-transport-final.ts, imported at the top: a constant above reads it.
 const immutableTransportRetriesExhausted = new WeakSet<object>();
 
 /** A transient status or an application error accepted by a caller's classifier is not a broken stream. */
