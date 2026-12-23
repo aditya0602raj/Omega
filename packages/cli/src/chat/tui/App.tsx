@@ -25,7 +25,7 @@ import { usePromptClock } from "./components/use-shown-ms.js";
 import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js"; import { modelArgSource } from "./slash-arg-sources.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
-import { createEarlyText, createFormInputHold, EARLY_TEXT_KEPT, ERASED, FORM_TEXT_DROPPED, FORM_TEXT_KEPT, formOpening, KEY_LEFT_OUT } from "./form-command.js";
+import { createEarlyText, createFormInputHold, EARLY_TEXT_KEPT, ERASED, FORM_TEXT_DROPPED, FORM_TEXT_KEPT, formOpening, KEY_LEFT_OUT, maskSecretsWith } from "./form-command.js";
 import { joinedLines } from "./joined-lines.js";
 import { switchPasteMarkersOff, switchPasteMarkersOn } from "./paste-markers.js";
 import { QuickHelp } from "./components/QuickHelp.js";
@@ -616,6 +616,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
+maskSecretsWith(redactSecretsInText);
 const EMPTY_LIVE_LAYOUT_SNAPSHOT = { streaming: "", thinking: undefined, statusLabel: undefined } as const;
 export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, composerDraftStore, fromTerminal = false, modelListEnv, keysWereTaken = false, initialSubmits, initialHeld = [], firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
@@ -7043,7 +7044,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
 // NT03: render a value-free command outcome plus the registry-owned refusal, never its cause.
 // Kept below the component so the unrelated model-picker hunk keeps its citation lines.
-import { formatUserMessageSanitizationNotice, isMcpCredentialAdmissionError, sanitizeUserMessageText } from "@omega/core"; import { memoryFileProblem } from "../../memory-file-problem.js";
+import { formatUserMessageSanitizationNotice, isMcpCredentialAdmissionError, redactSecretsInText, sanitizeUserMessageText } from "@omega/core"; import { memoryFileProblem } from "../../memory-file-problem.js";
 import { assertHeldSecretAdmission } from "../../connect/known-secret-values.js";
 
 function mcpCommandFailureText(error: unknown, code: string, action: string): string {
