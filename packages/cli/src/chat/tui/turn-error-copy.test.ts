@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ModelRequestTooLargeError } from "@omega/core";
 import { formatTuiRenderCrash, formatTuiStartupException, formatTuiTurnError } from "./turn-error-copy.js";
 
@@ -284,6 +284,29 @@ describe("a model server of this computer that is not running", () => {
         "[TUI-TURN-001]"
       ].join("\n"));
     }
+  });
+
+  it("is not named when the address is a proxy's: the proxy and its variables are", () => {
+    for (const name of ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"]) vi.stubEnv(name, undefined);
+    // The first Node 22 that reads the variables.
+    const node = Object.getOwnPropertyDescriptor(process.versions, "node")!;
+    Object.defineProperty(process.versions, "node", { ...node, value: "22.21.0" });
+    vi.stubEnv("NODE_USE_ENV_PROXY", "1");
+    vi.stubEnv("HTTPS_PROXY", "http://user:secret@localhost:8080");
+    const shown = (): string => formatTuiTurnError(refusedAt("127.0.0.1", 8080));
+    expect(shown()).toBe([
+      "Message failed: couldn't reach the AI provider.",
+      "Fix: the proxy at 127.0.0.1:8080 does not answer (connection refused); HTTPS_PROXY names it. Start the proxy, or correct HTTPS_PROXY, then resend.",
+      "[TUI-TURN-001]"
+    ].join("\n"));
+    vi.stubEnv("http_proxy", "http://127.0.0.1:8080");
+    expect(shown()).toContain("HTTPS_PROXY and http_proxy name it. Start the proxy, or correct HTTPS_PROXY and http_proxy, then");
+    // Another address of this computer is a model server's, as is this one while Node does not use the proxy.
+    expect(formatTuiTurnError(refusedAt("127.0.0.1", 11434))).toContain("Start your model server");
+    vi.stubEnv("NODE_USE_ENV_PROXY", undefined);
+    expect(shown()).toContain("Start your model server");
+    Object.defineProperty(process.versions, "node", node);
+    vi.unstubAllEnvs();
   });
 
   it("is not guessed for an address elsewhere", () => {
