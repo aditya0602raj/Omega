@@ -61,7 +61,6 @@ describe("broken pipe handlers", () => {
     }
   });
 
-
   it("leaves the exit to a shutdown that is under way", () => {
     const stdout = new FakeStream();
     const exits: number[] = [];

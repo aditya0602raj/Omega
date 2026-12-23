@@ -5,7 +5,9 @@ import type { TuiEventHandlers, TuiMessage } from "./types.js";
  * start of a key saved on this machine, and shows them with the finished message. The keys of a test's home are random,
  * so without this a test that reads only the stream misses the end of its answer now and then.
  */
-export function collectStream(deltas: string[]): Pick<TuiEventHandlers, "onStreamDelta"> & { readonly finished: (message: TuiMessage) => void } {
+export function collectStream(
+  deltas: string[],
+): Pick<TuiEventHandlers, "onStreamDelta"> & { readonly finished: (message: TuiMessage) => void } {
   let open = "";
   return {
     onStreamDelta: (text) => {

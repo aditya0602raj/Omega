@@ -55,7 +55,10 @@ describe("live chat controller refused-request retry grant", () => {
     const statuses: string[] = [];
     const stream = collectStream(deltas);
     const handlers: TuiEventHandlers = {
-      onMessage: (message) => { messages.push(message.text); stream.finished(message); },
+      onMessage: (message) => {
+        messages.push(message.text);
+        stream.finished(message);
+      },
       onStreamDelta: stream.onStreamDelta,
       onStreamEnd: () => {},
       onTool: () => {},
