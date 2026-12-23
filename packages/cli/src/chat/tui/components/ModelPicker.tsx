@@ -6,7 +6,7 @@ import { parseMouseEvent } from "../mouse.js";
 import { asAnswerKey, PASTE_STALE_MS } from "../terminal-input-guard.js";
 import { carriesPasteMarker } from "../terminal-input.js";
 import { consentShortcutsArmed } from "../consent-gesture.js";
-import { filterChunkText } from "./SessionPicker.js";
+import { filterChunkText, splitPickerChunk } from "./SessionPicker.js";
 import { assessModelSwitchCost, type ModelSwitchCostAssessment } from "../model-switch-action.js";
 import type { ModelRateTable, UsageVolume } from "../../model-cost.js";
 
@@ -281,6 +281,11 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
   const heldDigits = useRef("");
   // When a bracketed paste is under way, the time of its last event: a paste never presses a key.
   const pasteEventAt = useRef<number | undefined>(undefined);
+  /** A row was answered and the screen does not show it yet: an Enter or a click that comes now was aimed at that row. */
+  const answered = useRef(false);
+  answered.current = false;
+  /** This read holds text that opened the filter without a `/`. It may be a message, so the Enter read with it picks nothing. */
+  const unaskedText = useRef(false);
   /** The expensive-pick confirm's time on screen: its keys wait for it to settle. */
   const clock = usePromptClock(confirm === undefined ? undefined : `expensive ${confirm.modelId}`);
   // The ids each connected provider lists, read once per picker and refresh, and only when a filter asks.
@@ -339,6 +344,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     const needle = (positionRef.current.modelFilter ?? "").trim().toLowerCase();
     const byModel = needle.length > 0 && !providerNameMatches(picked, needle) && filterModelRows(rows, needle).some((row) => !row.custom);
     heldDigits.current = "";
+    answered.current = true;
     setPosition({
       vendorForModels: picked,
       modelFilter: byModel ? needle : undefined,
@@ -347,10 +353,16 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     });
   }
 
+  /** One answer for one row. The list is drawn again at once, and then it takes answers again if its owner kept it open. */
+  function markAnswered(): void {
+    answered.current = true;
+    setPosition({});
+  }
   /** Enter or a click on a row of the vendor list. No row (-1) is nothing. */
   function openRow(index: number): void {
     const list = vendorListAt(positionRef.current);
-    if (index < 0) return;
+    if (index < 0 || index >= list.count || answered.current) return;
+    markAnswered();
     if (index === list.loginIndex) { onLogin?.(); return; }
     if (index === list.refreshIndex) { runRefresh(); return; }
     if (index === list.autoIndex) { onSelectAuto?.(); return; }
@@ -364,7 +376,9 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
   function openModel(index: number): void {
     const at = positionRef.current;
     const picked = modelListAt(at)[index];
-    if (at.vendorForModels !== undefined && picked !== undefined) { pickModel(at.vendorForModels, picked.id); }
+    if (at.vendorForModels === undefined || picked === undefined || answered.current) return;
+    markAnswered();
+    pickModel(at.vendorForModels, picked.id);
   }
 
   /** Move the highlight of the list on screen by one row, inside its bounds. */
@@ -440,7 +454,15 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     const pasting = carriesPasteMarker(ch) || (pasteEventAt.current !== undefined && at - pasteEventAt.current <= PASTE_STALE_MS);
     pasteEventAt.current = pasting && !/\[201~/u.test(ch) ? at : undefined;
     if (pasting && key.return) return;
-    handleKey.current(ch, key, pasting);
+    // The terminal can hand over a name, its corrections and the Enter after it as one read. They are those keys, one after
+    // the other. The confirm takes no such read, and neither does text that goes on after a line break: that is a paste.
+    const typedKeys = pasting || key.ctrl || key.meta || positionRef.current.confirm !== undefined || /[\r\n][^\r\n]/u.test(ch)
+      ? undefined : splitPickerChunk(ch);
+    if (typedKeys === undefined) { handleKey.current(ch, key, pasting); return; }
+    for (const step of typedKeys) {
+      handleKey.current(step.kind === "text" ? step.text : "", { ...key, return: step.kind === "enter", backspace: step.kind === "erase" }, false);
+      if (step.kind === "enter") return; // a second Enter was not aimed at what the first one opened
+    }
   });
   handleKey.current = (ch, key, pasting) => {
     const { sel, vendorForModels, modelSel, modelFilter, confirm } = positionRef.current;
@@ -473,11 +495,13 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       const action = expensiveConfirmAction(ch, asAnswerKey(key, ch), armed, confirm.assessment.cheaper !== undefined);
       if (action === "cancel") { setPosition({ confirm: undefined }); return; }
       if (action === "accept") {
+        answered.current = true;
         onSelectModel?.(vendorForModels.vendor, confirm.modelId);
         setPosition({ confirm: undefined });
         return;
       }
       if (action === "cheaper" && confirm.assessment.cheaper !== undefined) {
+        answered.current = true;
         onSelectModel?.(vendorForModels.vendor, confirm.assessment.cheaper.modelId);
         setPosition({ confirm: undefined });
       }
@@ -487,6 +511,10 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     // backs out. Arrows and Enter drive the list as without a filter.
     const typed = pickerFilterText(ch, key, pasting ? (modelFilter ?? "") : modelFilter);
     if (typed !== undefined) {
+      if (modelFilter === undefined && !ch.startsWith("/")) {
+        unaskedText.current = true;
+        queueMicrotask(() => { unaskedText.current = false; });
+      }
       filterTo((modelFilter ?? heldDigits.current) + typed);
       return;
     }
@@ -495,6 +523,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       if (key.ctrl && ch.toLowerCase() === "u") { filterTo(""); return; }
       if (key.backspace || key.delete) { filterTo(modelFilter.slice(0, -1)); return; }
     }
+    if (key.return && unaskedText.current) return;
     const action = vendorForModels !== undefined
       ? modelPickerAction(ch, key, modelSel, modelListAt(positionRef.current).length)
       : modelPickerAction(ch, key, sel, vendorListAt(positionRef.current).count);
