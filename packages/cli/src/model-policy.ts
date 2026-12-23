@@ -20,6 +20,17 @@ export class ModelPolicyRefusedError extends OmegaCliUsageError {
   }
 }
 
+/** The policy's answer for exactly this model and vendor, or undefined when it may be used. */
+function policyRefusal(env: PolicyEnv, model: string, vendor: string | undefined): string | undefined {
+  const managed = loadManagedSettings(env as NodeJS.ProcessEnv);
+  const check = checkLoadedModelPolicy(managed, model, vendor);
+  if (check.allowed) return undefined;
+  // Settings that could not be read refuse every model, so the words also say which file, why and what to do.
+  return managed.failClosed && managed.errors.length > 0
+    ? `${check.reason} ${managed.errors.join("; ")}.`
+    : check.reason;
+}
+
 /**
  * Why the managed policy refuses `model`, or undefined when it may be used. `provider` is the backend or vendor it
  * runs on; without one, a `vendor:model` id names its own. The echo model sends nothing, so no policy refuses it.
@@ -27,13 +38,7 @@ export class ModelPolicyRefusedError extends OmegaCliUsageError {
 export function modelRefusal(env: PolicyEnv, model: string, provider?: string): string | undefined {
   const named = provider ?? /^\s*([^/:\s]+):/u.exec(model)?.[1];
   if ((named ?? model).trim().toLowerCase() === "echo") return undefined;
-  const managed = loadManagedSettings(env as NodeJS.ProcessEnv);
-  const check = checkLoadedModelPolicy(managed, model, named);
-  if (check.allowed) return undefined;
-  // Settings that could not be read refuse every model, so the words also say which file, why and what to do.
-  return managed.failClosed && managed.errors.length > 0
-    ? `${check.reason} ${managed.errors.join("; ")}.`
-    : check.reason;
+  return policyRefusal(env, model, named);
 }
 
 /** Throws {@link ModelPolicyRefusedError} when the managed policy refuses `model`. */
@@ -83,7 +88,7 @@ export function servedModelRefusal(env: PolicyEnv): ((
   readonly inForce: () => boolean;
 } {
   const judge = (model: string, provider = /^\s*([^/:\s]+):/u.exec(model)?.[1]) =>
-    managedModelRefusal(env as NodeJS.ProcessEnv, model, provider);
+    policyRefusal(env, model, provider);
   const refusal = ({
     id,
     requestModel,
