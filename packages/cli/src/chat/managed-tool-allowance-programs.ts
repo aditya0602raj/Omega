@@ -32,7 +32,7 @@ const DOWNLOADS: ReadonlyMap<string, KnownOptions> = new Map([
     "curl",
     known(
       /^-(?:[#046fiILNOqRsSv]+|[#046fiILNOqRsSv]*[Amor](.*))$/u,
-      "compressed create-dirs disable fail fail-early fail-with-body head http1.1 http2 include ipv4 ipv6 location " +
+      "compressed create-dirs disable fail fail-early fail-with-body head http1.0 http1.1 http2 include ipv4 ipv6 location " +
         "no-buffer no-progress-meter progress-bar remote-name remote-name-all remote-time retry-all-errors " +
         "retry-connrefused show-error silent tlsv1.2 tlsv1.3 verbose",
       "connect-timeout limit-rate max-filesize max-redirs max-time output output-dir range retry retry-delay " +
@@ -55,7 +55,7 @@ const DOWNLOADS: ReadonlyMap<string, KnownOptions> = new Map([
 
 const NODE_PACKAGES = known(
   /^-(?:[BDEOPSdqsWy]+|[CFw](.*))$/u,
-  "dev exact frozen-lockfile ignore-scripts ignore-workspace-root-check immutable json legacy-peer-deps no-audit no-fund " +
+  "dev dry-run exact frozen-lockfile ignore-scripts ignore-workspace-root-check immutable json legacy-peer-deps no-audit no-fund " +
     "no-lockfile no-optional no-package-lock no-progress no-save offline optional package-lock-only peer prefer-dedupe " +
     "prefer-offline prod production quiet save save-dev save-exact save-optional save-peer save-prod silent " +
     "strict-peer-deps verbose workspace-root workspaces",
@@ -81,9 +81,7 @@ const INSTALLERS: ReadonlyMap<string, KnownOptions> = new Map([
 ]);
 
 /** Programs that only read text and print it: the only ones that may stand after a pipe. */
-const FILTERS: ReadonlySet<string> = new Set(
-  "cat cut grep head jq nl sort tail tr wc".split(" "),
-);
+const FILTERS: ReadonlySet<string> = new Set("cat cut grep head jq nl sort tail tr wc".split(" "));
 const FILTER_OPTIONS = known(
   /^-[^-]/u,
   "compact-output count ignore-case invert-match line-number only-matching raw-output",
@@ -115,8 +113,10 @@ export function isKnownCommand(command: string): boolean {
   const options = FILTERS.has(program) ? FILTER_OPTIONS : DOWNLOADS.get(program);
   if (options !== undefined) return hasOnlyKnownOptions(args, options);
   const installer = INSTALLERS.get(program);
-  if (installer !== undefined && /^(?:install|add|i)$/u.test(args[0] ?? ""))
-    return hasOnlyKnownOptions(args.slice(1), installer);
+  const verb = args.findIndex((word) => /^(?:install|add|i)$/u.test(word));
+  // An option before the word `install` is one no list was read for.
+  if (installer !== undefined && verb >= 0)
+    return verb === 0 && hasOnlyKnownOptions(args.slice(1), installer);
   return (
     (BESIDE.has(all[0]!) || all[0]!.includes("/")) &&
     classifyOmegaCommandRisk(command).level === "low"

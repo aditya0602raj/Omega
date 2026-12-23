@@ -90,19 +90,19 @@ A line also asks when:
 
 ### Commands a rule can cover
 
-The line shows everything these commands and options use. Anything else asks: a different option, a shortened one (`--sil` for `--silent`), and `curl` or `npm` started by another program (`timeout 5 curl`, `xargs`).
+The line shows everything these commands and options use. Anything else asks: a different option, one before the word `install`, a shortened one (`--sil` for `--silent`), and `curl` or `npm` started by another program (`timeout 5 curl`, `xargs`).
 
 | Command | Options that do not ask |
 | --- | --- |
-| `curl` | `-s -S -f -L -i -I -O -R -N -q -v -# -0 -4 -6`, `-o -m -r -A` with a value, and their long names; `--compressed`, `--create-dirs`, `--output-dir`, `--connect-timeout`, `--limit-rate`, `--max-filesize`, `--max-redirs`, `--http2`, `--tlsv1.2`, `--tlsv1.3`, `--fail-early`, `--fail-with-body`, `--no-progress-meter`, `--remote-name-all`, and the `--retry` options |
+| `curl` | `-s -S -f -L -i -I -O -R -N -q -v -# -0 -4 -6`, `-o -m -r -A` with a value, and their long names; `--compressed`, `--create-dirs`, `--output-dir`, `--connect-timeout`, `--limit-rate`, `--max-filesize`, `--max-redirs`, `--http1.1`, `--http2`, `--tlsv1.2`, `--tlsv1.3`, `--fail-early`, `--fail-with-body`, `--no-progress-meter`, `--remote-name-all`, and the `--retry` options |
 | `wget` | `-q -v -nv -nc -nd -nH -c -x -N -S -4 -6`, `-O -P -T -t -U` with a value, and their long names; `--https-only`, `--max-redirect`, `--progress`, `--show-progress`, `--spider`, `--wait`, `--waitretry`, `--retry-connrefused`, `--connect-timeout`, `--read-timeout` |
-| `npm`, `pnpm`, `yarn` with `install`, `add` or `i` | What to save and which packages to take (`--save-dev`, `-D`, `--save-exact`, `--omit`, `--workspace`, `--filter`, `--legacy-peer-deps`), the lock file (`--frozen-lockfile`, `--no-package-lock`), the folder (`--prefix`, `--dir`, `--cwd`, `-C`), the output (`--silent`, `--json`, `--loglevel`, `--no-audit`, `--no-fund`), `--ignore-scripts`, `--dry-run` and `--offline`. Not `-g`, `--registry` or `--script-shell` |
-| `pip`, `pip3`, `python -m pip` with `install` | `-r -c -e -t -U -q -v` and their long names, `--no-cache-dir`, `--no-deps`, `--pre`, `--no-input`, `--only-binary`, `--no-binary`, `--force-reinstall`, `--require-hashes` and `--timeout`. Not `--index-url` or `--user` |
-| `apt`, `apt-get`, `apk`, `brew`, `yum` with `install` or `add` | `-y`, `-q`, `--no-install-recommends` and `--no-cache` |
+| `npm`, `pnpm`, `yarn` with `install`, `add` or `i` | `-B -D -E -O -P -S -W -d -q -s -y`, `-C -F -w` with a value; `--save`, `--save-dev`, `--save-exact`, `--save-optional`, `--save-peer`, `--save-prod`, `--no-save`, `--dev`, `--exact`, `--optional`, `--peer`, `--no-optional`, `--prod`, `--production`, `--omit`, `--include`, `--legacy-peer-deps`, `--strict-peer-deps`, `--prefer-dedupe`, `--frozen-lockfile`, `--immutable`, `--no-lockfile`, `--no-package-lock`, `--package-lock-only`, `--ignore-scripts`, `--offline`, `--prefer-offline`, `--dry-run`, `--workspace`, `--workspaces`, `--workspace-root`, `--ignore-workspace-root-check`, `--filter`, `--prefix`, `--dir`, `--cwd`, `--audit`, `--no-audit`, `--fund`, `--no-fund`, `--progress`, `--no-progress`, `--json`, `--loglevel`, `--reporter`, `--quiet`, `--silent`, `--verbose`. Not `-g`, `--registry` or `--script-shell` |
+| `pip`, `pip3`, `python -m pip` with `install` | `-U -q -v`, `-r -c -e -t` with a value, and their long names; `--no-cache-dir`, `--no-compile`, `--no-deps`, `--no-input`, `--pre`, `--prefer-binary`, `--only-binary`, `--no-binary`, `--force-reinstall`, `--require-hashes`, `--upgrade-strategy`, `--dry-run`, `--disable-pip-version-check`, `--progress-bar`, `--retries`, `--timeout`. Not `--index-url` or `--user` |
+| `apt`, `apt-get`, `apk`, `brew`, `yum` with `install` or `add` | `-y`, `-q`, `--yes`, `--assume-yes`, `--assumeyes`, `--quiet`, `--no-install-recommends`, `--no-cache` |
 
 - An address for `curl` or `wget` starts with `http://` or `https://` and has no user name in it.
 - In the same line, `cd` or `pushd` to one named folder can run, and so can `cat`, `cut`, `grep`, `head`, `jq`, `nl`, `sort`, `tail`, `tr` and `wc`. Only these ten can stand after a pipe, so `curl URL | jq .` runs and `curl URL | tsx` asks.
-- So can `cargo`, `echo`, `git`, `go`, `ls`, `make`, `mkdir`, `node`, `npm`, `pip`, `pnpm`, `pwd`, `pytest`, `python`, `true`, `tsc`, `yarn` and a program in the workspace written with its folder (`./build.sh`), when they are of low risk on their own.
+- So can `./build.sh`, or another program in the workspace written with its folder, and `cargo`, `echo`, `git`, `go`, `ls`, `make`, `mkdir`, `node`, `npm`, `pip`, `pnpm`, `pwd`, `pytest`, `python`, `true`, `tsc` and `yarn`, when they are of low risk on their own.
 
 ### What a covered line can still do
 

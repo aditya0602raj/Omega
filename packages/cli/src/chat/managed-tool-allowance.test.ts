@@ -526,6 +526,8 @@ describe("protected paths in a command a tools.allow rule covers", () => {
     ["a scheme in capitals", "curl -s HTTP://127.0.0.1:9/a"],
     ["an address with a user name", "curl -s http://name@127.0.0.1:9/a"],
     ["a package installed for the whole machine", "npm install -g lodash"],
+    ["an option before the install", "npm -g install lodash && npm install lodash"],
+    ["another program's global install", "yarn global add lodash && npm install lodash"],
     ["another shell for package scripts", "npm install --script-shell=./inside/list lodash"],
     ["another settings file", "npm install --userconfig inside/list lodash"],
     ["another package index", `pip install --index-url ${HOST}/a lodash`],
