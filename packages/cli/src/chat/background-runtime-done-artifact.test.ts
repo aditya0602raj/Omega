@@ -289,6 +289,9 @@ describe("chat background runtime: a lane's checkout is removed only when the la
       expect(git(checkout, "status", "--porcelain")).toBe("");
     }],
     ["a broken index", "its changes could not be saved as a patch", (checkout) => { writeNew(checkout); writeFileSync(path.join(git(checkout, "rev-parse", "--absolute-git-dir"), "index"), "broken"); }],
+    ["a changed file that is not UTF-8", "its changes could not be saved as a patch", (checkout) => writeFileSync(path.join(checkout, "README.md"), Buffer.from("caf\xe9\n", "latin1"))],
+    ["a new file that is not UTF-8", "its changes could not be saved as a patch", (checkout) => writeFileSync(path.join(checkout, "new.txt"), Buffer.from("caf\xe9\n", "latin1"))],
+    ["a staged file that was deleted", "it holds a staged file that is no longer in the folder", (checkout) => { writeNew(checkout); git(checkout, "add", "-A"); rmSync(path.join(checkout, "new.txt")); }],
   ];
   /** The lane has finished: its checkout holds the work and is on the record. */
   const finished = async (change: (checkout: string) => void, prepare?: (workspace: string) => void, print?: (text: string) => void) => {

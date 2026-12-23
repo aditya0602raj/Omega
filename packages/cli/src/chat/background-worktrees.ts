@@ -78,6 +78,7 @@ export async function exportBackgroundWorktreePatch(input: {
       return undefined;
     }
     const parts = [tracked, ...(untrackedPatches as string[])].filter((patch) => patch.length > 0);
+    if (parts.some((patch) => patch.includes("\uFFFD"))) return undefined; // text that is not UTF-8 (Latin-1, Shift-JIS) lost its bytes when it was read
     if (parts.length === 0) {
       return input.previous ?? { path: path.join(path.resolve(input.workspaceRoot), ".omega", "background-recovery"), createdAt: new Date().toISOString(), files: 0, bytes: 0 };
     }
@@ -321,6 +322,7 @@ export async function reasonToKeepWorktree(input: {
   if (gitDir === undefined || gitDir.includes("\n") || status === undefined || visited === undefined) return "git cannot say what it holds";
   if (/^(?:[12u] \S+ S|\? .*\/"?$)/mu.test(status)) return "it holds a changed submodule or a repository of its own";
   if (status !== "" && input.uncommittedSaved !== true) return "it holds changes that are saved nowhere else";
+  if (/^[12] [^.]D /mu.test(status)) return "it holds a staged file that is no longer in the folder"; // no diff against the last commit has its text
   // A rebase or merge that stopped can hold the uncommitted files itself (--autostash) while the status is clean.
   if (["rebase-merge", "rebase-apply", "MERGE_AUTOSTASH"].some((name) => existsSync(path.join(gitDir, name)))) return "a rebase or merge in it has not ended";
   const own = branch ?? current;
