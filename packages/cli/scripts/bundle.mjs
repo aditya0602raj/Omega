@@ -30,6 +30,7 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { mkdir, writeFile, readFile, readdir, realpath, rm, chmod, stat, cp } from 'node:fs/promises';
 import { assertLauncherEnvFileHandling, renderOmegaLauncher } from './launcher-env-file.mjs';
 import { checkLoadSites } from '../../../scripts/release/load-sites.mjs';
@@ -789,6 +790,8 @@ async function main() {
       'apply-bundle-swap.sh',
     ],
     engines: { node: `>=${MIN_NODE_VERSION}.0` },
+    // What an updater reads before it puts this version in use beside an older one (src/update/data-version.ts).
+    omegaDataVersion: Number(/OMEGA_DATA_VERSION = (\d+)/u.exec(readFileSync(path.join(cliDir, 'src', 'update', 'data-version.ts'), 'utf8'))[1]),
     optionalDependencies: { playwright: browserToolsPlaywright },
   };
 

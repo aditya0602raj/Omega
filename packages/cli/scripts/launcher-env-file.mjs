@@ -44,32 +44,35 @@ if (!Number.isInteger(major) || !Number.isInteger(minor) ||
 
 // Keep a per-install session marker because process.title hides the launcher path from ps and /proc on some
 // platforms. The updater removes dead markers by PID and the exit hook handles normal shutdown; failure to write
-// one is fail-soft because the title then names the package.
-const sessionDir = path.join(__dirname, '.omega-sessions');
-const sessionMarker = path.join(sessionDir, String(process.pid));
-let sessionMarkerMade = false;
-try {
-  // As open as the package itself: accounts that share this install must see that it is in use, and those that may
-  // write it leave their own markers. The names are process ids, nothing more.
-  if (fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 }) !== undefined) {
-    const { uid, gid, mode } = fs.statSync(__dirname);
-    // After \`sudo omega\` the folder must not be root's: the package's owner could leave no marker in it.
-    if (process.getuid && process.getuid() === 0) fs.lchownSync(sessionDir, uid, gid);
-    fs.chmodSync(sessionDir, mode & 0o777);
+// one is fail-soft because the title then names the package. A copy that an update made ready lies inside npm's own
+// copy (src/update/ready-copy.ts), and an older updater looks only there, so both get a marker.
+const readyAt = __dirname.indexOf(path.sep + '.omega-ready' + path.sep);
+const sessionMarkers = [];
+for (const copyDir of [__dirname, ...(readyAt > 0 ? [__dirname.slice(0, readyAt)] : [])]) {
+  const sessionDir = path.join(copyDir, '.omega-sessions');
+  const sessionMarker = path.join(sessionDir, String(process.pid));
+  try {
+    // As open as the package itself: accounts that share this install must see that it is in use, and those that may
+    // write it leave their own markers. The names are process ids, nothing more.
+    if (fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 }) !== undefined) {
+      const { uid, gid, mode } = fs.statSync(copyDir);
+      // After \`sudo omega\` the folder must not be root's: the package's owner could leave no marker in it.
+      if (process.getuid && process.getuid() === 0) fs.lchownSync(sessionDir, uid, gid);
+      fs.chmodSync(sessionDir, mode & 0o777);
+    }
+    // A marker already here is not ours: a killed process that had this pid left it, or another container that shares
+    // this folder made it. Remove it, then create a new one ('wx'), so that a link at this path is never followed.
+    // An empty marker counts as a running session, so taking another container's place only makes an update wait.
+    fs.rmSync(sessionMarker, { force: true });
+    fs.writeFileSync(sessionMarker, '', { flag: 'wx', mode: 0o600 });
+    sessionMarkers.push(sessionMarker);
+  } catch {
+    // This account may not write here, as when another one owns the package. The title names the folder instead, so that
+    // an update of this install still finds this session (src/update/package-manager-update.ts).
+    if (process.platform !== 'win32') process.title = 'omega ' + __dirname;
   }
-  // A marker already here is not ours: a killed process that had this pid left it, or another container that shares
-  // this folder made it. Remove it, then create a new one ('wx'), so that a link at this path is never followed.
-  // An empty marker counts as a running session, so taking another container's place only makes an update wait.
-  fs.rmSync(sessionMarker, { force: true });
-  fs.writeFileSync(sessionMarker, '', { flag: 'wx', mode: 0o600 });
-  sessionMarkerMade = true;
-} catch {
-  // This account may not write here, as when another one owns the package. The title names the folder instead, so that
-  // an update of this install still finds this session (src/update/package-manager-update.ts).
-  if (process.platform !== 'win32') process.title = 'omega ' + __dirname;
 }
-const cleanupSession = () => { try { fs.unlinkSync(sessionMarker); } catch {} };
-process.once('exit', cleanupSession);
+process.once('exit', () => { for (const marker of sessionMarkers) { try { fs.unlinkSync(marker); } catch {} } });
 
 // Parse and load leading top-level --env-file / --env-file-if-exists flags before the subcommand
 // or bare -- using exact Node --env-file precedence: later files override earlier files, and
@@ -180,7 +183,7 @@ if (proxyVersionSupported && proxyConfigured && !proxyAlreadyEnabled) {
   });
   // This process now only waits, and the Omega it started writes a marker of its own. Naming the process that started
   // this one tells the updater so (src/update/package-manager-update.ts).
-  try { if (sessionMarkerMade) fs.writeFileSync(sessionMarker, String(process.ppid)); } catch {}
+  for (const marker of sessionMarkers) { try { fs.writeFileSync(marker, String(process.ppid)); } catch {} }
   const handlers = new Map();
   // SIGUSR2 asks a running omega web for a new login address. Windows has no SIGUSR2.
   for (const signal of ['SIGTERM', 'SIGHUP', ...(process.platform === 'win32' ? [] : ['SIGUSR2'])]) {

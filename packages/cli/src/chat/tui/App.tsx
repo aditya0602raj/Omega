@@ -3032,6 +3032,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const pendingTurnSubmitRef = useRef(false);
   const pendingTurnSubmitSeqRef = useRef(0);
   useEffect(() => () => { clearTimeout(busyCtrlCHintTimerRef.current); }, []);
+  // The "a new version is ready" line and the wait of `/restart` (use-update-line.ts).
+  const updateLineEnabled = controller.dispatchSlash !== undefined && remoteIdentity === undefined;
+  const updateLine = useUpdateLine({
+    enabled: updateLineEnabled,
+    cwd: workspaceRoot ?? process.cwd(),
+    env: env ?? process.env,
+    activity: { answering: state.status.busy || pendingTurnSubmit, tasks: state.status.bgTasks, queued: queuedCount, asking: overlayActive || slashQuestion !== undefined },
+    readDraft: () => expandPastePlaceholders(composerDraft.read(), composerDraft.pastes()).text,
+    keepDraft: (text) => { queueMicrotask(() => composerDraft.replace(text)); },
+    say: (text) => { dispatch({ type: "system", text }); },
+    restart: () => { controller.dispatchSlash?.("/restart"); },
+  });
 
   // Esc on a running turn: interrupt it, and flush held work back into the composer (W2-02).
   const stopTurnAndFlushHeldWork = (queuedAtEsc?: ReadonlySet<number>): void => {
@@ -3897,6 +3909,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       sendAsMessage(line, full);
       return;
     }
+    if (updateLineEnabled && /^\/restart(?:\s|$)/u.test(line)) { dispatch({ type: "localEcho", text: line }); updateLine.command(full); return; }
     // `!cmd` quick-shell (Gemini CLI / Claude Code parity): run through the governed sandbox.
     if (line.startsWith("!") && line.length > 1) {
       const cmd = full.slice(1).trim();
@@ -6842,7 +6855,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         motion={motionLevel}
         {...(liveActivity.settle !== undefined ? { settle: liveActivity.settle } : {})}
         society={societyMode || societyAuto} {...((trustCeremonyOpen && trustCeremony !== undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined && !approvalShown && termsCard === undefined && !state.showCommandPalette) ? { keys: trustCardFooterKeysForWidth(cols, { current: trustCommand?.current, compact: cols <= 60, state: trustKeyState }) } : {})}
-        {...(sessionCostBudgetUsd !== undefined ? { costBudgetUsd: sessionCostBudgetUsd } : {})}
+        {...(sessionCostBudgetUsd !== undefined ? { costBudgetUsd: sessionCostBudgetUsd } : {})} {...(updateLine.ready !== undefined ? { readyVersion: updateLine.ready } : {})}
         {...(state.societyTree !== undefined && state.societyTree.totalAgents > 0
           ? { societyCounts: { agents: state.societyTree.totalAgents, tools: state.societyTree.totalTools } }
           : {})}
@@ -6917,5 +6930,6 @@ function runModelListRefresh(dispatch: (event: TuiEvent) => void, afterRefresh?:
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { createModelRegistrySlash, runModelRegistryArgv } from "./model-registry-slash.js";
 import { SocietyWaitLine } from "./components/SocietyWaitLine.js";
+import { useUpdateLine } from "./use-update-line.js";
 
 // Imported last (imports are hoisted) so the lines above keep their numbers.

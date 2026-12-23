@@ -10025,7 +10025,7 @@ async function writeJsonFile(outputPath: string, value: unknown): Promise<void> 
  */
 function omegaProcess(): { readonly nodePath: string; readonly cliPath: string } {
   const again = currentProcessCommand([]);
-  return { nodePath: again.command, cliPath: again.args[0]! };
+  return { nodePath: again.command, cliPath: lastingEntry(again.args[0]!) };
 }
 
 function printWelcome(): void {
@@ -12240,3 +12240,4 @@ async function writeHostedHelpBanner(command: string, args: readonly string[]): 
 import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js"; import { openNamedMemoryFile } from "./project-memory-store.js"; import { noteFirstStart } from "./first-start.js";
 import { pathSegment } from "./path-segment.js";
 import { requirePermittedModel } from "./model-policy.js";
+import { lastingEntry } from "./update/ready-copy.js"; // last, so no line above moves

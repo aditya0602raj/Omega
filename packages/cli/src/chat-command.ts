@@ -136,7 +136,8 @@ import {
   parseJsonlChatLine,
   validateJsonAgainstOutputSchema
 } from "./chat/structured-io.js";
-import { maybeShowChatUpdateNotice, showChatStoppedUpdates } from "./chat-command/update-notice.js";
+import { restartedChat } from "./chat/restart-note.js";
+import { lineModeUpdates, maybeShowChatUpdateNotice, showChatStoppedUpdates } from "./chat-command/update-notice.js";
 import { createChatCommandTurnTrace, runChatCommandTurnRuntime } from "./chat-command/run-turn.js";
 import { createChatExplorationBudget } from "./chat/exploration-budget.js";
 import { createChatCommandMemberToolBridge } from "./chat-command/member-tool-bridge.js";
@@ -871,6 +872,8 @@ async function runChatCommand(
   } else if (config.permissionMode !== undefined) {
     operatorState.permissionMode = config.permissionMode;
   }
+  const restartMode = restartedChat(io.env)?.mode; // `/restart` keeps the mode of the chat it comes from
+  if (restartMode !== undefined) operatorState.permissionMode = restartMode;
   if (config.thinking === "low" || config.thinking === "medium" || config.thinking === "high" || config.thinking === "xhigh") {
     operatorState.effort = config.thinking;
   }
@@ -950,7 +953,7 @@ async function runChatCommand(
     }
     hardBudget = createChatHardBudgetController({
       budgetUsd: hardBudgetFlag.budgetUsd,
-      getContext: () => ({ providerId: activeProviderId, model, route: activeProvider.route })
+      getContext: () => ({ providerId: activeProviderId, model, route: activeProvider.route }), spentUsd: restartedChat(io.env)?.spentUsd
     });
   }
   const launchSandboxPolicyOptions: ChatSandboxPolicyOptions = {
@@ -2071,7 +2074,7 @@ async function runChatCommand(
     registry: slashRegistry,
     completionNames,
     wizardLineCommand
-  } = createChatSlashComposition({
+  } = createChatSlashComposition({ getHardBudget: () => hardBudget,
     getSessionSpend: () => sessionSpend, // an automatic fold's helper call counts toward /cost and the budgets
     getEgressHosts: () => [...sessionEgressHostSources.keys()].sort(),
     getEgressHostEntries: () => snapshotEgressHostEntries(sessionEgressHostSources),
@@ -2403,7 +2406,7 @@ async function runChatCommand(
     if (json) process.stderr.write(summary); else writeOut(io, summary);
   };
   // set when the operator's input ends (end of piped stdin), not on /exit or a signal.
-  let operatorInputEnded = false;
+  let operatorInputEnded = false; const sayUpdateLine = json || !isTty ? undefined : lineModeUpdates(io, workspaceRoot);
   const chatTurnLines = (async function* endTurnPasses(): AsyncGenerator<{
     rawLine: string; origin: "schedule" | "operator";
   }> {
@@ -2416,7 +2419,7 @@ async function runChatCommand(
           lastWasScheduled = true;
           yield { rawLine: scheduled, origin: "schedule" };
         } else {
-          lastWasScheduled = false;
+          lastWasScheduled = false; await sayUpdateLine?.(); // before the prompt, never inside an answer
           const next = await operatorLines.next();
           if (next.done) {
             operatorInputEnded = true;

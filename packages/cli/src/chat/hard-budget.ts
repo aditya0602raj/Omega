@@ -148,8 +148,10 @@ export interface ChatHardBudgetController {
 export function createChatHardBudgetController(input: {
   readonly budgetUsd: number;
   readonly getContext: () => ModelCallContext;
+  /** What the chat had spent before `/restart`: the cap is one for the whole chat. */
+  readonly spentUsd?: number | undefined;
 }): ChatHardBudgetController {
-  let totalSpentUsd = 0;
+  let totalSpentUsd = input.spentUsd ?? 0;
   let calls = 0;
   let stop: { readonly spentUsd: number; readonly message?: string } | undefined;
 
@@ -242,4 +244,10 @@ export function createChatHardBudgetController(input: {
     recordCall,
     wrapProvider: createModelCallMeter({ getContext: input.getContext, beforeCall, onCall: recordCall }).wrapProvider,
   };
+}
+
+/** What `/restart` tells the new chat about the cap. A cap that stopped the chat stays used up. */
+export function hardBudgetSpentUsd(budget: ChatHardBudgetController | undefined): number | undefined {
+  if (budget === undefined) return undefined;
+  return budget.isExceeded() ? Math.max(budget.spentUsd(), budget.budgetUsd) : budget.spentUsd();
 }

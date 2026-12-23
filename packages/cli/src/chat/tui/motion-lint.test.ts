@@ -76,6 +76,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Enter. The motion clock ticks slower at reduced and off, which would refuse an Enter the person meant.
   "reading-clock.ts",
   "turn-retry.ts",
+  // Non-animation: looks for a ready update and for the moment `/restart` waits for. It must run with motion off, or
+  // the chat never says that a new version is ready and `/restart` never happens.
+  "use-update-line.ts",
   "components/ActivityLane.tsx",
   "components/Composer.tsx",
   "components/StreamingAssistant.tsx",

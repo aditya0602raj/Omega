@@ -72,6 +72,22 @@ describe("prompt-cache expiry warning", () => {
 });
 
 describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
+  it("ends with the version that is ready, and only then", () => {
+    const bar = (readyVersion?: string): string =>
+      plain(
+        render(
+          <StatusBar
+            theme={defaultTuiTheme}
+            status={baseStatus()}
+            columns={120}
+            {...(readyVersion === undefined ? {} : { readyVersion })}
+          />,
+        ).lastFrame() ?? "",
+      ).trimEnd();
+    expect(bar()).not.toContain("/restart");
+    expect(bar("1.9.2").endsWith("↑ 1.9.2: /restart")).toBe(true);
+  });
+
   it("idle renders `<model> · <pct>%` and NOTHING of the retired segments", () => {
     const { lastFrame } = render(
       <StatusBar

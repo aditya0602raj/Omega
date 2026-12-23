@@ -2,7 +2,11 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import type { ChatCommandIo } from "../chat/types.js";
-import { hasFlag } from "../chat/utils.js";
+import { hasFlag, writeOut } from "../chat/utils.js";
+import { restartedChat } from "../chat/restart-note.js";
+import type { UpdateWatch } from "../chat/update-watch.js";
+import { cliVersion } from "../cli-version.js";
+import { isCiEnvironment } from "../telemetry/config.js";
 
 function userTelemetryEnabledForNotice(env: NodeJS.ProcessEnv): boolean {
   const file = path.join(connectHomeDir(env), "config.json");
@@ -42,6 +46,21 @@ function userTelemetryEnabledForNotice(env: NodeJS.ProcessEnv): boolean {
   return true;
 }
 
+/** The first line of a chat that `/restart` started, until the chat shows it. */
+let launchLine: string | undefined;
+/** The version the launch notice named. */
+let announced: string | undefined;
+
+export function takeLaunchLine(): string | undefined {
+  const line = launchLine;
+  launchLine = undefined;
+  return line;
+}
+
+/**
+ * The launch notice and the daily check. A chat that `/restart` started says so instead, as its first line
+ * (restart-note.ts).
+ */
 export async function maybeShowChatUpdateNotice(
   args: readonly string[],
   io: ChatCommandIo,
@@ -52,16 +71,29 @@ export async function maybeShowChatUpdateNotice(
     return;
   }
   const env = io.env ?? process.env;
-  if (!userTelemetryEnabledForNotice(env)) {
-    return;
-  }
+  const cwd = io.workspace ?? process.cwd();
   try {
-    const { maybeShowUpdateNotice } = await import("../update/update-command.js");
-    maybeShowUpdateNotice(
+    const restarted = restartedChat(env);
+    if (restarted !== undefined) {
+      const { restartedLine } = await import("../chat/update-watch.js");
+      launchLine = restartedLine(restarted);
+    }
+    if (!userTelemetryEnabledForNotice(env)) {
+      return;
+    }
+    const { maybeShowUpdateNotice, takeLaunchNotice } = await import("../update/update-command.js");
+    if (restarted !== undefined) {
+      if ((env["OMEGA_NO_UPDATE_CHECK"] ?? "").length > 0) return;
+      // A restarted chat is no new launch. The updater the launch started for an install.sh copy still waits for this same
+      // process to close, and the update watch of an npm or Homebrew chat asks once a day by itself.
+      announced = takeLaunchNotice(env, cliVersion()).version;
+      return;
+    }
+    announced = maybeShowUpdateNotice(
       writeAboveScreen === undefined
         ? io
         : { ...io, stdout: { write: (text) => (writeAboveScreen(String(text)), true) } },
-      io.workspace ?? process.cwd(),
+      cwd,
       env,
     );
   } catch {
@@ -91,4 +123,22 @@ export async function showChatStoppedUpdates(
   if (hasFlag(args, "--json") || io.stdout !== undefined) return;
   const line = await chatStoppedUpdatesLine(io.env ?? process.env);
   if (line !== undefined) process.stdout.write(`${line}\n`);
+}
+
+/** What this open chat says about updates; undefined where nobody reads it or the user turned it off. */
+export async function openChatUpdateWatch(cwd: string, env: NodeJS.ProcessEnv): Promise<UpdateWatch | undefined> {
+  if ((env["OMEGA_NO_UPDATE_CHECK"] ?? "").length > 0 || isCiEnvironment(env) || !userTelemetryEnabledForNotice(env)) return undefined;
+  if (process.stdin.isTTY !== true || process.stdout.isTTY !== true) return undefined;
+  const { createUpdateWatch } = await import("../chat/update-watch.js");
+  return createUpdateWatch({ cwd, env, announced });
+}
+
+/** Line mode: print what the full-screen chat shows as a line, before each prompt. A one-shot run has no next prompt. */
+export function lineModeUpdates(io: ChatCommandIo, cwd: string): () => Promise<void> {
+  if (io.oneShot === true) return async () => undefined;
+  const opened = openChatUpdateWatch(cwd, io.env ?? process.env).catch(() => undefined);
+  return async () => {
+    const line = takeLaunchLine() ?? (await opened)?.poll();
+    if (line !== undefined) writeOut(io, `\n  ${line}\n`);
+  };
 }

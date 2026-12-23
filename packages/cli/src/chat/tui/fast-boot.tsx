@@ -7,6 +7,7 @@ import { markBinOwnsProcess } from "../../bin-process.js";
 import { stopStartupProgress } from "../../startup-progress.js";
 import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-routing.js";
 import { chatPromptArgument, expandBackendModelArgument, separateFlagValues } from "../../chat-command/launch-args.js";
+import { restartedChat } from "../restart-note.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
 import { DEFAULT_MODELS } from "../../connect/vendor-metadata.js";
@@ -379,7 +380,7 @@ function BootableChatRoot({
   const [ctrlCHint, setCtrlCHint] = useState(false);
   const lastCtrlCRef = useRef(0);
   const queuedRef = useRef<readonly QueuedBootSubmit[]>([]);
-  const composerDraft = useComposerDraft({ subscribeToPaint: false });
+  const composerDraft = useComposerDraft({ subscribeToPaint: false, initialText: restartedChat(env)?.draft ?? "" });
   const { stdout, write: writeAboveScreen } = useStdout();
   const cols = stdout?.columns ?? 80;
   const rows = stdout?.rows ?? 24;
@@ -504,7 +505,7 @@ function BootableChatRoot({
         <ChatAppComp
           {...prepared.appProps}
           keysWereTaken
-          {...(draftAtSwap.length > 0 ? { initialDraft: draftAtSwap } : {})}
+          initialDraft={draftAtSwap}
           {...(submitsAtSwap.length > 0 ? { initialSubmits: submitsAtSwap } : {})}
           {...(lastCtrlCRef.current > 0 ? { firstCtrlCAt: lastCtrlCRef.current } : {})}
         />

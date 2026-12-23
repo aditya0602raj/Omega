@@ -100,7 +100,7 @@ If a `greeter` folder from [Project structure](project-structure.md) is still th
 | `omega update --check` | Reports whether a newer version exists. In a source checkout it compares against the checkout's own git remote |
 | `omega completions <bash\|zsh\|fish>` | Prints a completion script; `omega completions install` explains how to load it |
 
-`OMEGA_NO_UPDATE_CHECK=1` stops the background update check that `omega chat` starts.
+When a new version is ready, `omega chat` says so once, and `/restart` moves that chat to it ([Upgrading](../help/upgrading.md#restart-to-use-a-new-version)). `OMEGA_NO_UPDATE_CHECK=1` stops the background update check that `omega chat` starts.
 
 ## Where you meet it
 
