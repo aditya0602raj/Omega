@@ -1002,11 +1002,15 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       case "azure":
       case "azure-cognitive-services":
       case "abacus":
+      case "aimlapi":
       case "concentrate":
       case "cortecs":
       case "edenai":
       case "helicone":
+      case "inference":
       case "llmgateway":
+      case "llmgateway-providers":
+      case "poe":
         return OPENAI_DEFAULT_MODELS.small;
     }
     const ownDefault = registry.endpoint(vendor, "api")?.defaultModel;
