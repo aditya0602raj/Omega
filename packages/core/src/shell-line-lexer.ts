@@ -65,6 +65,8 @@ export interface ShellLexResult {
    * here-document, where its text stands.
    */
   readonly spans: ReadonlyMap<ShellWord, readonly [start: number, end: number]>;
+  /** The same for the words of its `$(…)` and `<(…)`. */
+  readonly innerSpans: ReadonlyMap<ShellWord, readonly [start: number, end: number]>;
 }
 
 const MAX_NESTING = 16;
@@ -76,7 +78,7 @@ const WORD_BREAK = new Set([" ", "\t", "\n", ";", "&", "|", "(", ")", "<", ">"])
 export function lexShellLine(line: string): ShellLexResult {
   const lexer = new Lexer(line, 0, []);
   const tokens = lexer.list(false);
-  return { tokens, anomalies: lexer.anomalies, spans: lexer.spans };
+  return { tokens, anomalies: lexer.anomalies, spans: lexer.spans, innerSpans: lexer.innerSpans };
 }
 
 interface PendingHeredoc {
@@ -90,6 +92,7 @@ class Lexer {
   private i = 0;
   private pending: PendingHeredoc[] = [];
   readonly spans = new Map<ShellWord, readonly [number, number]>();
+  readonly innerSpans = new Map<ShellWord, readonly [number, number]>();
 
   /**
    * `anomalies` is shared with every nested lexer, so one list reports the whole line; `closes`
@@ -342,6 +345,7 @@ class Lexer {
     lexer.i = this.i;
     const tokens = lexer.list(true);
     this.i = lexer.i;
+    for (const [word, span] of [...lexer.spans, ...lexer.innerSpans]) this.innerSpans.set(word, span);
     return tokens;
   }
 

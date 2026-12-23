@@ -466,3 +466,99 @@ export function insteadOfPattern(matched: string): string {
   const example = matched === ".env" || /[\\/]\.env$/u.test(matched) ? ", such as `.env.example`" : "";
   return `The pattern matches this path too. Put the names of the files you want in its place${example}.`;
 }
+
+/** Programs that open the files they are given only to read them, whatever their options, and print no names of files. */
+const READERS =
+  /^(?:cat|cksum|cmp|comm|cut|diff|head|hexdump|jq|md5sum|nl|od|sha1sum|sha256sum|strings|tac|tail|wc)$/;
+/** The same for programs that print names, which another program may be given. */
+const LISTERS = /^(?:\[|du|ls|readlink|realpath|stat|test)$/;
+const NAMES_FILES = /^(?:-\w*[LRlr]|--(?:dereference|files|recursive))/;
+const FIND_ACTS = /^-(?:exec|ok|delete|fprint|fls|files0)/;
+const SED_READS =
+  /^(?:(?:(?:\d+|\$)(?:,(?:\d+|\$))?|\/[^/\\\n]*\/)[dpq]|s([/#,|])(?:(?!\1)[^\\\n])*\1(?:(?!\1)[^\\\n])*\1[Ig\dp]*)$/;
+const COPY_ONLY =
+  /^(?:-[LPRTadfinprv]+|--(?:archive|force|no-clobber|recursive|update|verbose))$/;
+const GIT_READS =
+  /^(?:blame|cat-file|describe|diff|for-each-ref|grep|log|ls-files|ls-tree|rev-list|rev-parse|shortlog|show|show-ref|status)$/;
+const GIT_CONFIG_READS = /^(?:-l|--(?:get|get-all|get-regexp|list))$/;
+const GIT_CONFIG_WRITES = /^(?:-e|--(?:add|edit|re|unset))/;
+const GIT_WRITES_OUT = /^(?:-O|-o|--(?:op|ou))/;
+
+/**
+ * The words of a command, by their place in it, that name only what it reads. None for a program that is not known, that may
+ * change the file, or that prints names for another program to open.
+ */
+export function readWords(
+  words: readonly (string | undefined)[],
+  output: { readonly shown: boolean },
+): ReadonlySet<number> {
+  const none = new Set<number>();
+  const at = startedProgram(words);
+  if (at > 0 && !/^(?:command|env|nohup|time|timeout)$/.test(words[0] ?? "")) return none;
+  if (words.slice(0, at).some((word) => /^(?:bunx|npx|uvx|python3?)$/.test(word ?? "x")))
+    return none;
+  const name = (words[at] ?? "").replace(/^(?:\/usr)?\/bin\//, "");
+  const args = words.slice(at + 1);
+  const all = () => new Set(args.map((_, index) => at + 1 + index));
+  if (READERS.test(name)) return all();
+  if (LISTERS.test(name)) return output.shown ? all() : none;
+  if (args.includes(undefined)) return none;
+  const known = args as string[];
+  switch (name) {
+    case "egrep":
+    case "fgrep":
+    case "grep":
+      return output.shown || !known.some((word) => NAMES_FILES.test(word)) ? all() : none;
+    case "rg":
+      return output.shown && !known.some((word) => /^--(?:hostname-bin|pre)(?:=|$)/.test(word))
+        ? all()
+        : none;
+    case "find":
+      return output.shown && !known.some((word) => FIND_ACTS.test(word)) ? all() : none;
+    case "git":
+      return gitReads(known) ? all() : none;
+    case "sed": {
+      const script = known.findIndex((word) => !/^-[Enr]+$/.test(word));
+      return script >= 0 &&
+        regExpTest(SED_READS, known[script]!) &&
+        !known.slice(script).some((word) => word.startsWith("-"))
+        ? all()
+        : none;
+    }
+    case "awk":
+    case "gawk":
+    case "mawk": {
+      let script = 0;
+      while (/^-[Fv]/.test(known[script] ?? "")) script += known[script]!.length === 2 ? 2 : 1;
+      const code = known[script] ?? "-";
+      return code.startsWith("-") ||
+        /[>|@]|system/.test(code) ||
+        known.slice(script).some((word) => word.startsWith("-"))
+        ? none
+        : all();
+    }
+    case "cp":
+      return writesLast(known) &&
+        known.every((word) => !word.startsWith("-") || COPY_ONLY.test(word))
+        ? new Set([...all()].slice(0, -1))
+        : none;
+    default:
+      return none;
+  }
+}
+
+/** Whether a `git` command only reads the repository and the files it is given. */
+function gitReads(args: readonly string[]): boolean {
+  let at = 0;
+  for (; args[at]?.startsWith("-") === true; at += 1) {
+    if (/^(?:-C|--git-dir|--work-tree)$/.test(args[at]!)) at += 1;
+    else if (!/^(?:-P|--no-pager|--(?:git-dir|work-tree)=.*)$/s.test(args[at]!)) return false;
+  }
+  const rest = args.slice(at + 1);
+  if (args[at] === "config")
+    return (
+      rest.some((word) => GIT_CONFIG_READS.test(word)) &&
+      !rest.some((word) => GIT_CONFIG_WRITES.test(word))
+    );
+  return GIT_READS.test(args[at] ?? "") && !rest.some((word) => GIT_WRITES_OUT.test(word));
+}
