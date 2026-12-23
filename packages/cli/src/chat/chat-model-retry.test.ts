@@ -481,11 +481,12 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
       // At least 2 s; a timer may fire a moment early.
       expect(third - second).toBeGreaterThan(1_950);
     });
-  it("openrouter, full screen: also when the headers came before it closed", async () => {
-    const chat = world("openrouter", ["drop after headers", "whole"]);
-    expect((await chat.fullScreen([])).out).toContain(WHOLE);
-    expect(chat.sentAt[1]! - chat.sentAt[0]!).toBeGreaterThan(950);
-  });
+  for (const reply of ["drop after headers", "drop after start"] as const)
+    it(`openrouter, full screen: also after a ${reply}`, async () => {
+      const chat = world("openrouter", [reply, "whole"]);
+      expect((await chat.fullScreen([])).out).toContain(WHOLE);
+      expect(chat.sentAt[1]! - chat.sentAt[0]!).toBeGreaterThan(950);
+    });
   it("anthropic, full screen: with its own web tools on, a drop after the headers is sent again too", async () => {
     const chat = world("anthropic", ["drop after headers"]);
     await chat.fullScreen(["--max-retries", "2"]);

@@ -5,6 +5,7 @@ import {
   isModelStreamInterruptedError,
   isRetryingModelProvider,
   markModelTransportFinal,
+  modelErrorHttpStatus,
   modelProviderDefaults,
   namedModelRetries,
   type ModelProvider,
@@ -282,7 +283,7 @@ const CLOSED_CONNECTION_CODES: ReadonlySet<unknown> = new Set([
  * closed is one of the wrapper's own: it spreads those tries over 6 to 9 s, so that they outlast a server that restarts,
  * but only for an error this does not claim. A claimed one waits a random part of 0.5, 1 and 2 s.
  *
- * `headersToo`: also when the headers had come and nothing after them. The wrapper does not send that one again for a
+ * `headersToo`: also when the headers had come, but nothing of an answer. The wrapper does not send that one again for a
  * request with the vendor's own tools, so there the chat claims it.
  */
 export function isSentAgainByChat(error: unknown, headersToo = false): boolean {
@@ -291,16 +292,18 @@ export function isSentAgainByChat(error: unknown, headersToo = false): boolean {
 /**
  * True when the server closed or reset the connection before any of its answer. Not a refused connection: in the
  * hardened process `omega` runs in, the wrapper does not recognize one and would not send it again. For the same reason
- * not a timeout, an HTTP status, or a stream that broke off after its first event.
+ * not a timeout, an HTTP status, or a stream that broke off after its first event, except on Chat Completions: there the
+ * first event only names the role.
  */
 function isClosedByServer(error: unknown, headersToo: boolean): boolean {
+  if (modelErrorHttpStatus(error) !== undefined) return false;
   let closed = false;
   let entry = error;
   for (let depth = 0; depth < 8 && entry !== null && typeof entry === "object"; depth += 1) {
-    const { name, code, message, status, statusCode, cause } = entry as Record<string, unknown>;
+    const { name, code, message, api, cause } = entry as Record<string, unknown>;
     if (name === "AbortError" || name === "TimeoutError") return false;
-    if (status !== undefined || statusCode !== undefined) return false;
-    if (isModelStreamInterruptedError(entry)) return false;
+    if (isModelStreamInterruptedError(entry) && !(headersToo && api === "chat.completions"))
+      return false;
     // undici's word for a body that broke off: the headers had come.
     if (message === "terminated" && !headersToo) return false;
     if (CLOSED_CONNECTION_CODES.has(code)) closed = true;

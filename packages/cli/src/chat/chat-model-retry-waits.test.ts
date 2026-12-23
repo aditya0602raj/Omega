@@ -14,6 +14,8 @@ import { chatModelRetryOptions, withLineModelRetry } from "./chat-model-retry.js
 const request: ModelRequest = {
   agent: { id: "chat", name: "Chat", instructions: "Answer.", model: "stand-in" },
   messages: [{ role: "user", content: "hello" }],
+  tools: [],
+  modalities: ["text"],
 };
 const failed = (code: string, name = "Error") =>
   new TypeError("fetch failed", { cause: Object.assign(new Error(code), { code, name }) });
