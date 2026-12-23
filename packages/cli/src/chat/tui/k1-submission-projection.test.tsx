@@ -69,7 +69,7 @@ describe("C26 repair origin paint custody", () => {
     await vi.waitFor(() => expect((view.lastFrame() ?? "").replace(/\s+/gu, " ")).toContain("Approval required"));
     vi.advanceTimersByTime(1_000);
     view.stdin.write("1");
-    await vi.waitFor(() => expect(view.lastFrame()).toContain("window too small to approve"));
+    await vi.waitFor(() => expect(view.lastFrame()).toContain("window too small to show this request"));
     expect(onDecide).not.toHaveBeenCalled();
     view.stdin.write(String.fromCharCode(27));
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
