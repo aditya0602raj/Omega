@@ -174,7 +174,7 @@ Full path          packages/memory/src/types.ts:61
 Short path         stores/memory.ts:8575, graph/graph.ts:5-15
 Bare file name     types.ts:449  (resolved from the section it is in)
 Continuation       (memory.ts:8575, :8255-8277)  - a second line of the file named before
-Inside a fence     -> createMemoryRecord    packages/memory/src/stores/memory.ts:8707
+Inside a fence     -> createMemoryRecord    packages/memory/src/stores/memory.ts:7715
 ```
 
 Inside a fence, only a bare `name.ext:number` counts, and a continuation counts only after a `/` or a comma. That keeps durations, ratios and times such as `10:30` in reproduced output from reading as citations.

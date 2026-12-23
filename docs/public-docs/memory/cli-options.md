@@ -792,7 +792,7 @@ This store holds a working note, an episode at importance 0.9, and a procedure s
 
 <details><summary>Source</summary>
 
-The actions and their rules are `createMemoryConsolidationPlanFromBundle`, `packages/memory/src/stores/memory.ts:5853-6090`, and the keeper of a duplicate group is chosen at `packages/memory/src/stores/memory.ts:9957-9961`. The defaults are the TSDoc of `MemoryConsolidationOptions`, `packages/memory/src/stores/memory.ts:2066-2113`.
+The actions and their rules are `createMemoryConsolidationPlanFromBundle`, `packages/memory/src/stores/memory.ts:5853-6090`, and the keeper of a duplicate group is chosen at `packages/memory/src/stores/memory.ts:9957-9961`. The defaults are the TSDoc of `MemoryConsolidationOptions`, `packages/memory/src/stores/memory-consolidation-types.ts:113-160`.
 
 </details>
 
@@ -822,7 +822,7 @@ A cycle inside its interval prints `skipped` and the time of the next run. A run
 
 <details><summary>Source</summary>
 
-The cycle flags are read in `packages/cli/src/memory-command.ts:1727-1788`. A scheduled receipt requires eval evidence by default, per the TSDoc of `MemoryConsolidationCycleOptions.receipt`, `packages/memory/src/stores/memory.ts:2898-2903`.
+The cycle flags are read in `packages/cli/src/memory-command.ts:1727-1788`. A scheduled receipt requires eval evidence by default, per the TSDoc of `MemoryConsolidationCycleOptions.receipt`, `packages/memory/src/stores/memory-consolidation-types.ts:956-961`.
 
 </details>
 
@@ -908,7 +908,7 @@ Once another record is written, the store differs from the snapshot the plan was
 
 <details><summary>Source</summary>
 
-The defaults are the TSDoc of `MemoryConsolidationReceiptOptions`, `MemoryConsolidationApplyRehearsalOptions` and `MemoryConsolidationApplyOptions`, `packages/memory/src/stores/memory.ts:2189-2486`. The CLI reads these flags in `packages/cli/src/memory-command.ts:2403-2494`.
+The defaults are the TSDoc of `MemoryConsolidationReceiptOptions`, `MemoryConsolidationApplyRehearsalOptions` and `MemoryConsolidationApplyOptions`, `packages/memory/src/stores/memory-consolidation-types.ts:236-535`. The CLI reads these flags in `packages/cli/src/memory-command.ts:2403-2494`.
 
 </details>
 
@@ -1047,7 +1047,7 @@ memory consolidation rollback memconrollback_1: ready/dry_run
 
 <details><summary>Source</summary>
 
-The defaults are the TSDoc of `MemoryConsolidationUndoRehearsalOptions` and `MemoryConsolidationRollbackApplyOptions`, `packages/memory/src/stores/memory.ts:2531-2719`. The CLI reads these flags in `packages/cli/src/memory-command.ts:2496-2581`, saves the proof receipt in `packages/cli/src/memory-command.ts:2092-2129`, and records the result unless `--no-record`, `packages/cli/src/memory-command.ts:2059-2064`.
+The defaults are the TSDoc of `MemoryConsolidationUndoRehearsalOptions` and `MemoryConsolidationRollbackApplyOptions`, `packages/memory/src/stores/memory-consolidation-types.ts:580-768`. The CLI reads these flags in `packages/cli/src/memory-command.ts:2496-2581`, saves the proof receipt in `packages/cli/src/memory-command.ts:2092-2129`, and records the result unless `--no-record`, `packages/cli/src/memory-command.ts:2059-2064`.
 
 </details>
 

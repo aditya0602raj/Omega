@@ -1169,7 +1169,7 @@ export async function main(): Promise<unknown> {
 
 <details><summary>Source</summary>
 
-The pipeline options are at `packages/memory/src/stores/memory.ts:2066-2129`, `packages/memory/src/stores/memory.ts:2193-2250`, `packages/memory/src/stores/memory.ts:2331-2378`, `packages/memory/src/stores/memory.ts:2421-2486`, `packages/memory/src/stores/memory.ts:2536-2583` and `packages/memory/src/stores/memory.ts:2627-2778`. The functions that read them are `packages/memory/src/stores/memory.ts:5883-7227`.
+The pipeline options are at `packages/memory/src/stores/memory-consolidation-types.ts:113-176`, `packages/memory/src/stores/memory-consolidation-types.ts:240-297`, `packages/memory/src/stores/memory-consolidation-types.ts:380-427`, `packages/memory/src/stores/memory-consolidation-types.ts:470-535`, `packages/memory/src/stores/memory-consolidation-types.ts:585-632` and `packages/memory/src/stores/memory-consolidation-types.ts:676-827`. The functions that read them are `packages/memory/src/stores/memory.ts:5883-7227`.
 
 </details>
 
@@ -1301,7 +1301,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options are at `packages/memory/src/stores/memory.ts:2839-2906` and `packages/memory/src/stores/memory.ts:2928-2945`; the cycle is `runMemoryConsolidationCycle` (`packages/memory/src/stores/memory.ts:7413-7533`) and the pressure report `createMemoryRestCyclePressureFromBundle` (`packages/memory/src/stores/memory.ts:7337-7410`).
+The options are at `packages/memory/src/stores/memory-consolidation-types.ts:897-964` and `packages/memory/src/stores/memory-consolidation-types.ts:986-1003`; the cycle is `runMemoryConsolidationCycle` (`packages/memory/src/stores/memory.ts:7413-7533`) and the pressure report `createMemoryRestCyclePressureFromBundle` (`packages/memory/src/stores/memory.ts:7337-7410`).
 
 </details>
 
@@ -1455,7 +1455,7 @@ export async function main(dir = mkdtempSync(join(tmpdir(), "omega-rollbacks-"))
 
 <details><summary>Source</summary>
 
-The filters are declared at `packages/memory/src/stores/memory.ts:2284-2307` and `packages/memory/src/stores/memory.ts:2784-2805`, and the store interfaces at `packages/memory/src/stores/memory.ts:2310-2315` and `packages/memory/src/stores/memory.ts:2808-2813`. Both stores apply them with `filterMemoryConsolidationReceipts` and `filterMemoryConsolidationRollbackApplyResults` (`packages/memory/src/stores/memory.ts:7204-7283`), which sort with `packages/memory/src/stores/memory.ts:12287-12299` and keep the last `limit` with `slice(-Math.max(0, limit))`, so a limit of 0 keeps every match. The stores are at `packages/memory/src/stores/memory.ts:4383-4663`. The scheduled cycle reads `latest({ scheduleId })` at `packages/memory/src/stores/memory.ts:7417-7419`.
+The filters are declared at `packages/memory/src/stores/memory-consolidation-types.ts:331-354` and `packages/memory/src/stores/memory-consolidation-types.ts:833-854`, and the store interfaces at `packages/memory/src/stores/memory-consolidation-types.ts:357-364` and `packages/memory/src/stores/memory-consolidation-types.ts:857-868`. Both stores apply them with `filterMemoryConsolidationReceipts` and `filterMemoryConsolidationRollbackApplyResults` (`packages/memory/src/stores/memory.ts:7204-7283`), which sort with `packages/memory/src/stores/memory.ts:12287-12299` and keep the last `limit` with `slice(-Math.max(0, limit))`, so a limit of 0 keeps every match. The stores are at `packages/memory/src/stores/memory.ts:4383-4663`. The scheduled cycle reads `latest({ scheduleId })` at `packages/memory/src/stores/memory.ts:7417-7419`.
 
 </details>
 

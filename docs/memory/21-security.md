@@ -372,7 +372,7 @@ audit log.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:2090-2092`, `packages/memory/src/stores/memory.ts:2753-2764`, `packages/memory/src/stores/memory.ts:2713-2726`.
+`packages/memory/src/stores/memory.ts:2090-2092`, `packages/memory/src/stores/memory.ts:2753-2764`, `packages/memory/src/stores/memory-consolidation-types.ts:762-775`.
 
 </details>
 

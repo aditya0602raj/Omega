@@ -908,7 +908,7 @@ plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list
 The scorer's signature is positional and closed:
 
 ```text
-export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11826-11833
+export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:10834-10841
   records: MemoryRecord[],
   query: MemoryQuery,
   embedding?: MemoryEmbeddingSearchOptions,
@@ -1045,14 +1045,14 @@ need the entity term at 4.5", which is one field.
 ### 11.5.1 There are two interfaces and you probably want the smaller one
 
 ```text
-export interface MemoryStore {                                    // packages/memory/src/stores/memory.ts:258-284
+export interface MemoryStore {                                    // packages/memory/src/stores/memory.ts:310-336
   put(record, opts?): Promise<MemoryRecord>;                      // :272-275
   search(query: MemoryQuery, selection?): Promise<MemorySearchResult[]>; // :278
   list(scope?: MemoryScope, options?): Promise<MemoryRecord[]>;   // :277
   delete(id: string, opts?): Promise<boolean>;                    // :282
 }
 
-export interface MemoryConnector extends MemoryStore { … }        // packages/memory/src/stores/memory.ts:3010-3055
+export interface MemoryConnector extends MemoryStore { … }        // packages/memory/src/stores/memory.ts:2018-2063
 ```
 
 `MemoryConnector` adds fourteen more methods — blocks, links, the operation log,

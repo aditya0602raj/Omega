@@ -116,7 +116,7 @@ The Vertex AI Vector Search driver lives in `@omega/core` (`packages/core/src/me
 
 <details><summary>Source</summary>
 
-The one-file store: `MemoryStore` at `packages/memory/src/stores/memory.ts:316`, `InMemoryMemoryStore` at `packages/memory/src/stores/memory.ts:2841`, `FileMemoryStore` at `packages/memory/src/stores/memory.ts:2484` and `searchMemoryRecords` at `packages/memory/src/stores/memory.ts:9279`. The strategies: `packages/memory/src/types.ts:906-916`. The backend protocol's own description: `packages/memory/src/memory-backend.ts:5-34`. The driver list: `packages/memory/src/backends/index.ts`. The Vertex AI transport's credentials: `packages/core/src/memory-vertex-vector-search-client.ts:3-4`. The core SQLite store: `packages/core/src/sqlite.ts:241`.
+The one-file store: `MemoryStore` at `packages/memory/src/stores/memory.ts:316`, `InMemoryMemoryStore` at `packages/memory/src/stores/memory-consolidation-types.ts:899`, `FileMemoryStore` at `packages/memory/src/stores/memory.ts:2484` and `searchMemoryRecords` at `packages/memory/src/stores/memory.ts:9279`. The strategies: `packages/memory/src/types.ts:906-916`. The backend protocol's own description: `packages/memory/src/memory-backend.ts:5-34`. The driver list: `packages/memory/src/backends/index.ts`. The Vertex AI transport's credentials: `packages/core/src/memory-vertex-vector-search-client.ts:3-4`. The core SQLite store: `packages/core/src/sqlite.ts:241`.
 
 </details>
 
@@ -341,7 +341,7 @@ Because admission runs first, no ranking option can widen what a query sees. Eac
 
 <details><summary>Source</summary>
 
-The record-store write path: `packages/memory/src/stores/memory.ts:2933-2947`, `packages/memory/src/stores/memory.ts:8644-8702`. The governed log's gate: `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`. The read path: `packages/memory/src/stores/memory.ts:2003-2047`, `packages/memory/src/stores/memory.ts:9279-9370`.
+The record-store write path: `packages/memory/src/stores/memory-consolidation-types.ts:991-1005`, `packages/memory/src/stores/memory.ts:8644-8702`. The governed log's gate: `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`. The read path: `packages/memory/src/stores/memory.ts:2003-2047`, `packages/memory/src/stores/memory.ts:9279-9370`.
 
 </details>
 

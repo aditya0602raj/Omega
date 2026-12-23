@@ -50,7 +50,7 @@ Ingestion needs only `put`, `list` and `delete`. Two capabilities are detected b
 
 <details><summary>Source</summary>
 
-`MemoryConnector` is `packages/memory/src/stores/memory.ts:2634-2672` and `isMemoryConnector` is `packages/memory/src/stores/memory.ts:9190-9201`. The ingest store is `MemoryIngestStore` (`packages/memory/src/ingest/pipeline.ts:65-69`). Redaction support is `supportsMemoryOperationRedaction` (`packages/memory/src/stores/memory.ts:2691-2712`), used by erasure at `packages/memory/src/memory-deletion.ts:169-177`.
+`MemoryConnector` is `packages/memory/src/stores/memory-consolidation-types.ts:683-721` and `isMemoryConnector` is `packages/memory/src/stores/memory.ts:9190-9201`. The ingest store is `MemoryIngestStore` (`packages/memory/src/ingest/pipeline.ts:65-69`). Redaction support is `supportsMemoryOperationRedaction` (`packages/memory/src/stores/memory-consolidation-types.ts:740-761`), used by erasure at `packages/memory/src/memory-deletion.ts:169-177`.
 
 </details>
 

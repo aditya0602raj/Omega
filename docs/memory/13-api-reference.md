@@ -397,7 +397,7 @@ has to fall back:
 
 ```ts
 checkMemoryDurability(store, id) // -> { durable: boolean, checkedAgainst: "disk" | "in-memory" }
-supportsDurableReadBack(store)   // packages/memory/src/stores/memory.ts:11731-11733 — the type guard
+supportsDurableReadBack(store)   // packages/memory/src/stores/memory.ts:10739-10741 — the type guard
 ```
 
 An `InMemoryMemoryStore` always reports `checkedAgainst: "in-memory"`, and an
