@@ -11,6 +11,8 @@ export interface TurnTextSource {
 interface ModelCall {
   readonly turn: number | undefined;
   completed: boolean;
+  /** The longest part of its answer that broke off and was asked for again. */
+  cutPart: string;
 }
 
 interface CallText {
@@ -56,9 +58,13 @@ export class ChatTurnText {
     this.answerText = "";
   }
 
-  /** Follow the call an event belongs to. `text` is the event's own text, already flattened. */
-  observe(event: ModelStreamEvent, text: string, source: TurnTextSource = {}): void {
+  /**
+   * Follow the call an event belongs to. `text` is the event's own text, already flattened. `cut`: the
+   * event withdraws a part that broke off, before the same call is sent again.
+   */
+  observe(event: ModelStreamEvent, text: string, source: TurnTextSource = {}, cut = false): void {
     const call = this.callOf(event, source);
+    if (cut) call.cutPart = longer(call.cutPart, this.textOf(call));
     if (event.kind === "model.stream.retracted") {
       this.streamedText = this.streamedText.filter((entry) => entry.call !== call);
       this.completedText = this.completedText.filter((entry) => entry.call !== call);
@@ -69,11 +75,26 @@ export class ChatTurnText {
       else this.streamedText.push({ call, text });
     } else if (event.kind === "model.stream.completed") {
       call.completed = true;
+      call.cutPart = "";
       if (text.length > 0) {
         this.completedText.push({ call, text });
         this.answerText = text;
       }
     }
+  }
+
+  /** No whole answer came for a call that was sent again: the longest part it gave is its text again. */
+  restoreCutParts(): void {
+    for (const call of this.current.values()) {
+      const text = this.textOf(call);
+      if (call.cutPart === "" || longer(text, call.cutPart) === text) continue;
+      this.streamedText = this.streamedText.filter((entry) => entry.call !== call);
+      this.streamedText.push({ call, text: call.cutPart });
+    }
+  }
+
+  private textOf(call: ModelCall): string {
+    return this.streamedText.filter((entry) => entry.call === call).map((entry) => entry.text).join("");
   }
 
   private callOf(event: ModelStreamEvent, source: TurnTextSource): ModelCall {
@@ -83,8 +104,13 @@ export class ChatTurnText {
     // completed reply is a new call too.
     const starts = event.kind === "model.stream.started" && known?.completed === true;
     if (known !== undefined && known.turn === source.turn && !starts) return known;
-    const call: ModelCall = { turn: source.turn, completed: false };
+    const call: ModelCall = { turn: source.turn, completed: false, cutPart: "" };
     this.current.set(key, call);
     return call;
   }
+}
+
+/** The one that says more; the first when both say as much. */
+function longer(first: string, second: string): string {
+  return second.trim().length > first.trim().length ? second : first;
 }
