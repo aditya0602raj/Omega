@@ -160,40 +160,32 @@ describe("one store object", () => {
 });
 
 describe("two processes", () => {
-  it(
-    "uses the key of one that made key and file between this one's look for the key and its look at the file",
-    {
-      timeout: 90_000,
-    },
-    async () => {
-      at.sealedLook = () => anotherProcessSaves("theirs");
-      const mine = await new MemoryFileCipher(file).seal("mine");
-      expect(at.sealedLook).toBeUndefined();
-      expect(sealedMemoryFileKeyId(mine)).toBe(sealedMemoryFileKeyId(readFileSync(file, "utf8")));
-      await new FileMemoryStore(file).put(note("mine"));
-      expect(await contents()).toEqual(["mine", "theirs"]);
-    },
-  );
-  it(
-    "lets the other one save while this one is putting the key in place",
-    {
-      timeout: 90_000,
-    },
-    async () => {
-      let theirs = "";
-      at.link = () => {
-        const before = readFileSync(key, "utf8");
-        anotherProcessSaves("theirs");
-        theirs = readFileSync(key, "utf8");
-        expect(theirs).toBe(before);
-      };
-      const mine = await new MemoryFileCipher(file).seal("mine"); // no store here: it holds the file's lock, and the other process waits for that
-      expect(theirs).not.toBe("");
-      expect(readFileSync(key, "utf8")).toBe(theirs);
-      expect(sealedMemoryFileKeyId(mine)).toBe(sealedMemoryFileKeyId(readFileSync(file, "utf8")));
-      expect(await contents()).toEqual(["theirs"]);
-    },
-  );
+  it("uses the key of one that made key and file between this one's look for the key and its look at the file", {
+    timeout: 90_000,
+  }, async () => {
+    at.sealedLook = () => anotherProcessSaves("theirs");
+    const mine = await new MemoryFileCipher(file).seal("mine");
+    expect(at.sealedLook).toBeUndefined();
+    expect(sealedMemoryFileKeyId(mine)).toBe(sealedMemoryFileKeyId(readFileSync(file, "utf8")));
+    await new FileMemoryStore(file).put(note("mine"));
+    expect(await contents()).toEqual(["mine", "theirs"]);
+  });
+  it("lets the other one save while this one is putting the key in place", {
+    timeout: 90_000,
+  }, async () => {
+    let theirs = "";
+    at.link = () => {
+      const before = readFileSync(key, "utf8");
+      anotherProcessSaves("theirs");
+      theirs = readFileSync(key, "utf8");
+      expect(theirs).toBe(before);
+    };
+    const mine = await new MemoryFileCipher(file).seal("mine"); // no store here: it holds the file's lock, and the other process waits for that
+    expect(theirs).not.toBe("");
+    expect(readFileSync(key, "utf8")).toBe(theirs);
+    expect(sealedMemoryFileKeyId(mine)).toBe(sealedMemoryFileKeyId(readFileSync(file, "utf8")));
+    expect(await contents()).toEqual(["theirs"]);
+  });
 });
 
 describe("a key file with a second name", () => {

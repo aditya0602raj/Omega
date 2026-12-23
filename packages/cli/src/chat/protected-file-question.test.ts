@@ -197,7 +197,11 @@ describe("a command that is declined where nobody can answer", () => {
       undefined,
       () => true,
     )(shell(command));
-  const typed = async (command: string, isTty = false, asker: object = {}): Promise<{ out: string; ran: boolean; asked: number }> => {
+  const typed = async (
+    command: string,
+    isTty = false,
+    asker: object = {},
+  ): Promise<{ out: string; ran: boolean; asked: number }> => {
     let out = "";
     let asked = 0;
     const ran = vi.spyOn(sandbox, "run").mockResolvedValue({
@@ -209,7 +213,11 @@ describe("a command that is declined where nobody can answer", () => {
     await handleQuickShell({
       command,
       sandbox,
-      io: { stdout: { write: (text: string) => ((out += text), true) }, env: {}, ...asker } as never,
+      io: {
+        stdout: { write: (text: string) => ((out += text), true) },
+        env: {},
+        ...asker,
+      } as never,
       json: false,
       isTty,
       escalation: quickShellEscalation,
@@ -243,8 +251,11 @@ describe("a command that is declined where nobody can answer", () => {
     expect(reason).not.toContain(FLAG);
     expect(reason).not.toMatch(/\.\./u);
     list(entries);
-    expect((await sandbox.inspectCommand({ command: "bash", args: ["-c", command] })).unresolved).toEqual([]);
-    if (!command.startsWith("docker")) expect(await decide(command)).toMatchObject({ approved: true });
+    expect(
+      (await sandbox.inspectCommand({ command: "bash", args: ["-c", command] })).unresolved,
+    ).toEqual([]);
+    if (!command.startsWith("docker"))
+      expect(await decide(command)).toMatchObject({ approved: true });
   });
 
   it.each([
@@ -252,19 +263,25 @@ describe("a command that is declined where nobody can answer", () => {
     "uv run --env-file .env.local python -c 1",
     "echo A=1 >> .env.local",
     "mv .env.local other",
-  ])("says that a script needs full access where listing the file is not enough: %s", async (command) => {
-    for (const listed of [[], [".env.local", "api/.env"]]) {
-      list(listed);
-      const { approved, reason } = await decide(command);
-      expect(approved).toBe(false);
-      expect(reason).toContain(FLAG);
-      if (listed.length > 0) expect(reason).not.toContain("allowRead");
-    }
-  });
+  ])(
+    "says that a script needs full access where listing the file is not enough: %s",
+    async (command) => {
+      for (const listed of [[], [".env.local", "api/.env"]]) {
+        list(listed);
+        const { approved, reason } = await decide(command);
+        expect(approved).toBe(false);
+        expect(reason).toContain(FLAG);
+        if (listed.length > 0) expect(reason).not.toContain("allowRead");
+      }
+    },
+  );
 
   it.each([
     ["touch .env.local", /full access for it \(`--dangerously-allow-all-tools`\)\.$/u],
-    ["set -a; . ./.env.local; set +a; node app.js", /runs only with `--dangerously-allow-all-tools`/u],
+    [
+      "set -a; . ./.env.local; set +a; node app.js",
+      /runs only with `--dangerously-allow-all-tools`/u,
+    ],
   ])("names no entry where the command asks with it too: %s", async (command, way) => {
     const { reason } = await decide(command);
     expect(reason).toMatch(way);
@@ -293,21 +310,36 @@ describe("a command that is declined where nobody can answer", () => {
     expect(reason).toContain(
       'That opens the .env at the top to the agent too. To keep it closed, list only "api/.env" and name the file from the top folder, as in `node --env-file=api/.env api/app.js`',
     );
-    for (const command of ["cat .env api/.env", "node --env-file=.env app.js", "cd api && node --env-file=.env.local app.js", "cd api && cat ../.env"])
+    for (const command of [
+      "cat .env api/.env",
+      "node --env-file=.env app.js",
+      "cd api && node --env-file=.env.local app.js",
+      "cd api && cat ../.env",
+    ])
       expect((await decide(command)).reason, command).not.toContain("at the top to the agent");
     list(["api/.env"]);
     expect(await decide("node --env-file=api/.env api/app.js")).toMatchObject({ approved: true });
     expect((await decide("cat .env")).reason).toContain("protected path: .env");
-    expect((await decide("cd api && node --env-file=.env app.js")).reason).toContain("That opens the .env at the top");
+    expect((await decide("cd api && node --env-file=.env app.js")).reason).toContain(
+      "That opens the .env at the top",
+    );
   });
 
   it("judges a long line with many folders in little time", async () => {
     const line = `cat .env ${"cd ".repeat(80_000)}`;
     const refusal = "Sandbox anti-leak policy forbids command referencing protected path: .env";
     // What the sandbox itself needs for such a line is not measured here.
-    const quick = { root, inspectCommand: async () => ({ unresolved: [] }) } as unknown as LocalSandbox;
+    const quick = {
+      root,
+      inspectCommand: async () => ({ unresolved: [] }),
+    } as unknown as LocalSandbox;
     const started = process.cpuUsage();
-    const way = await commandWayOut(quick, { command: "bash", args: ["-c", line] }, { refusal, unresolved: [] }, { OMEGA_HOME: home() });
+    const way = await commandWayOut(
+      quick,
+      { command: "bash", args: ["-c", line] },
+      { refusal, unresolved: [] },
+      { OMEGA_HOME: home() },
+    );
     expect(way?.text).toContain('"./.env"');
     expect(process.cpuUsage(started).user / 1000).toBeLessThan(2_000);
   });
@@ -335,7 +367,8 @@ describe("a command that is declined where nobody can answer", () => {
       trustAllowsAutoApprovals: () => true,
       inspect: (request) => inspectBeforeApproval(sandbox, request),
     });
-    const said = async (command: string): Promise<string> => (await gate(shell(command))).reason ?? "";
+    const said = async (command: string): Promise<string> =>
+      (await gate(shell(command))).reason ?? "";
     for (const command of ["cat .env.local", "node --env-file=.env.local app.js"])
       expect(await said(command)).toContain('"allowRead": ["./.env.local"]');
     for (const command of ["python3 read.py .env.local", "mv .env.local other"])
@@ -350,13 +383,18 @@ describe("a command that is declined where nobody can answer", () => {
       mkdirSync(path.join(root, folder));
       writeFileSync(path.join(root, folder, "app"), "x\n");
       for (const first of ["", "--env-file=.env.local "])
-        expect((await typed(`node ${first}--env-file=${folder}/app app.js`)).ran, folder).toBe(false);
+        expect((await typed(`node ${first}--env-file=${folder}/app app.js`)).ran, folder).toBe(
+          false,
+        );
     }
     const read = await typed("cat .env.local");
     expect(read).toMatchObject({ ran: false, asked: 0 });
     expect(read.out).toContain('"allowRead": ["./.env.local"]');
     // What else the line asks about, it still asks about.
-    expect(await typed("node --env-file=.env.local app.js && . ./setup.sh")).toMatchObject({ ran: false, asked: 1 });
+    expect(await typed("node --env-file=.env.local app.js && . ./setup.sh")).toMatchObject({
+      ran: false,
+      asked: 1,
+    });
     const created = await typed("touch .env.local");
     expect(created).toMatchObject({ ran: false, asked: 1 });
     expect(created.out).toContain(FLAG);
@@ -372,11 +410,20 @@ describe("a command that is declined where nobody can answer", () => {
 
   it("names nothing where the company's settings allow no listing, and the person's own line still loads", async () => {
     const policy = path.join(root, "managed.json");
-    writeFileSync(policy, JSON.stringify({ protocol: "omega-managed-settings/v1", sandbox: { disableAllowRead: true } }));
+    writeFileSync(
+      policy,
+      JSON.stringify({
+        protocol: "omega-managed-settings/v1",
+        sandbox: { disableAllowRead: true },
+      }),
+    );
     setManagedSettingsSystemPathForTests(policy);
     try {
       expect((await decide("cat .env.local")).reason).not.toMatch(/allowRead|--dangerously/u);
-      expect(await typed("node --env-file=.env.local app.js")).toMatchObject({ ran: true, asked: 0 });
+      expect(await typed("node --env-file=.env.local app.js")).toMatchObject({
+        ran: true,
+        asked: 0,
+      });
       const read = await typed("cat .env.local");
       expect(read.ran).toBe(false);
       expect(read.out).not.toMatch(/allowRead|--dangerously/u);

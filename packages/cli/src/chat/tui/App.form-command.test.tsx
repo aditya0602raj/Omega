@@ -268,7 +268,7 @@ describe("text that comes together with a command", () => {
     await pause(20);
     await new Promise<void>((resolve) => {
       setImmediate(() => {
-        for (const until = Date.now() + 300; Date.now() < until;); // every timer of the chat is due when this ends
+        for (const until = Date.now() + 300; Date.now() < until; ); // every timer of the chat is due when this ends
         // The chat reads the terminal two turns of the event loop after it hears about input.
         setImmediate(() =>
           setImmediate(() => {

@@ -910,11 +910,15 @@ describe("provider-switch refusals name the managed policy", () => {
     writeFileSync(path.join(chat.root, "managed-settings.json"), "{ not json");
     await expect(controller.switchModel?.("openai")).resolves.toMatchObject({
       ok: false,
-      reason: expect.stringMatching(/managed settings failed closed\. .*managed-settings\.json": /i),
+      reason: expect.stringMatching(
+        /managed settings failed closed\. .*managed-settings\.json": /i,
+      ),
     });
     await expect(controller.completeOnboarding?.("openai")).resolves.toMatchObject({
       ok: false,
-      reason: expect.stringMatching(/managed settings failed closed\. .*managed-settings\.json": /i),
+      reason: expect.stringMatching(
+        /managed settings failed closed\. .*managed-settings\.json": /i,
+      ),
     });
   }, 60_000);
 

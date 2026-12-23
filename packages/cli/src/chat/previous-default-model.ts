@@ -257,7 +257,9 @@ function usesOwnAddress(vendor: ConnectVendor, env: NodeJS.ProcessEnv): boolean 
 /** Whether `address` is OpenAI's, Anthropic's or the Future AGI gateway's own. */
 export function isVendorAddress(address: string): boolean {
   const host = URL.canParse(address) ? new URL(address).hostname : "";
-  return /^(?:[a-z]+\.)?api\.openai\.com$|^api\.anthropic\.com$|(?:^|\.)futureagi\.com$/iu.test(host);
+  return /^(?:[a-z]+\.)?api\.openai\.com$|^api\.anthropic\.com$|(?:^|\.)futureagi\.com$/iu.test(
+    host,
+  );
 }
 
 /** Whether the managed settings of this machine allow `model`. */

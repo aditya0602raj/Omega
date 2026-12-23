@@ -153,23 +153,26 @@ describe("typing in the open model picker filters it", () => {
     ["after a moment", ["3", "\u007f"]],
     ["in one read", ["3\u007f"]],
     ["one Backspace for each digit", ["3", "4", "\u007f", "\u007f"]],
-  ])("Backspace takes a row number back, and Enter opens the row from before it: %s", async (_name, reads) => {
-    const picker = openPicker("openai");
-    await vi.waitFor(() => expect(picker.frame()).toMatch(/▸ ● 2\. OpenAI/u));
-    for (const read of reads) {
-      picker.stdin.write(read);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    expect(picker.frame()).toMatch(/▸ ● 2\. OpenAI/u);
-    picker.stdin.write("\r");
-    await vi.waitFor(() => expect(picker.frame()).toContain("OpenAI — pick a model"));
-    const row = /▸ +(\d)\. /u.exec(picker.frame())?.[1];
-    await picker.type("4");
-    await vi.waitFor(() => expect(picker.frame()).toMatch(/▸ +4\. /u));
-    picker.stdin.write("\u007f");
-    await vi.waitFor(() => expect(picker.frame()).toMatch(new RegExp(`▸ +${row}\\. `, "u")));
-    picker.nothingChosen();
-  });
+  ])(
+    "Backspace takes a row number back, and Enter opens the row from before it: %s",
+    async (_name, reads) => {
+      const picker = openPicker("openai");
+      await vi.waitFor(() => expect(picker.frame()).toMatch(/▸ ● 2\. OpenAI/u));
+      for (const read of reads) {
+        picker.stdin.write(read);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      expect(picker.frame()).toMatch(/▸ ● 2\. OpenAI/u);
+      picker.stdin.write("\r");
+      await vi.waitFor(() => expect(picker.frame()).toContain("OpenAI — pick a model"));
+      const row = /▸ +(\d)\. /u.exec(picker.frame())?.[1];
+      await picker.type("4");
+      await vi.waitFor(() => expect(picker.frame()).toMatch(/▸ +4\. /u));
+      picker.stdin.write("\u007f");
+      await vi.waitFor(() => expect(picker.frame()).toMatch(new RegExp(`▸ +${row}\\. `, "u")));
+      picker.nothingChosen();
+    },
+  );
   it("Backspace after `3` and `2` goes back to row 3, and text then joins only the digit that is left", async () => {
     const picker = openPicker();
     await picker.type("32");

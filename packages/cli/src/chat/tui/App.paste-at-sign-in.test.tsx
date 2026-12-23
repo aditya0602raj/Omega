@@ -147,11 +147,14 @@ describe("a paste at a login menu", () => {
     return { lastFrame, stray, chosen: [pick, start, login] };
   };
 
-  it.each(pastesOf(WORDS))("%s goes from the first-run menu to the message", async (_how, reads) => {
-    const { stray, chosen } = await firstRunMenu(reads);
-    await vi.waitFor(() => expect(stray.mock.calls.flat().join("")).toBe(WORDS));
-    for (const choice of chosen) expect(choice).not.toHaveBeenCalled();
-  });
+  it.each(pastesOf(WORDS))(
+    "%s goes from the first-run menu to the message",
+    async (_how, reads) => {
+      const { stray, chosen } = await firstRunMenu(reads);
+      await vi.waitFor(() => expect(stray.mock.calls.flat().join("")).toBe(WORDS));
+      for (const choice of chosen) expect(choice).not.toHaveBeenCalled();
+    },
+  );
 
   it("is left out by the first-run menu when it may be a key, and chooses nothing", async () => {
     const { lastFrame, stray, chosen } = await firstRunMenu([`${START}${VALUE}${END}`]);

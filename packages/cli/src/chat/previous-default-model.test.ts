@@ -430,7 +430,10 @@ describe("a default model that the provider refuses for this account", () => {
   });
 
   describe("on the Future AGI gateway", () => {
-    const NOT_FOUND = openAiError("model_not_found", "The model does not exist or you do not have access to it.");
+    const NOT_FOUND = openAiError(
+      "model_not_found",
+      "The model does not exist or you do not have access to it.",
+    );
     const start = (address = "https://gateway.futureagi.com/v1", env: NodeJS.ProcessEnv = {}) =>
       resolveGatewayDefault(
         { OMEGA_HOME: home, OMEGA_MODEL_BASE_URL: address, ...env },
@@ -469,9 +472,24 @@ describe("a default model that the provider refuses for this account", () => {
     });
 
     it.each([
-      ["an address of the person's own", "2027-01-13T23:59:00Z", "http://127.0.0.1:4000/v1", "openai/gpt-4o-mini"],
-      ["the same on the day OpenAI ends the old model", "2027-01-14T00:00:00Z", "http://127.0.0.1:4000/v1", "openai/gpt-6-luna"],
-      ["an address that only looks like ours", "2027-01-13T23:59:00Z", "https://futureagi.com.example/v1", "openai/gpt-4o-mini"],
+      [
+        "an address of the person's own",
+        "2027-01-13T23:59:00Z",
+        "http://127.0.0.1:4000/v1",
+        "openai/gpt-4o-mini",
+      ],
+      [
+        "the same on the day OpenAI ends the old model",
+        "2027-01-14T00:00:00Z",
+        "http://127.0.0.1:4000/v1",
+        "openai/gpt-6-luna",
+      ],
+      [
+        "an address that only looks like ours",
+        "2027-01-13T23:59:00Z",
+        "https://futureagi.com.example/v1",
+        "openai/gpt-4o-mini",
+      ],
     ])("%s starts on the right model", (_name, now, address, model) => {
       vi.setSystemTime(new Date(now));
       expect(start(address).model).toBe(model);

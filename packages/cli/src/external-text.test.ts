@@ -418,7 +418,12 @@ describe("text Omega did not write is cleaned in one order", () => {
   });
 
   it("an end that a pause showed is not shown again", () => {
-    for (const [rest, whole] of [["es it", "Fixes it"], ["", "Fix"], ["ture", "Fixture"], ["Fix it", "FixFix it"]] as const) {
+    for (const [rest, whole] of [
+      ["es it", "Fixes it"],
+      ["", "Fix"],
+      ["ture", "Fixture"],
+      ["Fix it", "FixFix it"],
+    ] as const) {
       const stream = createStreamTerminalSanitizer();
       const out = stream.push("The word Fix") + stream.pause() + stream.push(rest) + stream.pause();
       expect(out + stream.flush()).toBe(`The word ${whole}`);
@@ -428,7 +433,11 @@ describe("text Omega did not write is cleaned in one order", () => {
   it("a key that is not saved stays hidden when a pause showed the start it shares with a saved one", () => {
     registerHeldSecretValues(["sk-ant-api03-Saved8Key6Fixture4Body2Here"]);
     const stream = createStreamTerminalSanitizer();
-    const out = stream.push("Use sk-") + stream.pause() + stream.push(`${SHAPED.slice(3)} now`) + stream.flush();
+    const out =
+      stream.push("Use sk-") +
+      stream.pause() +
+      stream.push(`${SHAPED.slice(3)} now`) +
+      stream.flush();
     expect(out).not.toContain("Fixture7");
     expect(out.startsWith("Use sk-"), out).toBe(true);
     expect(out.endsWith(" now"), out).toBe(true);
@@ -639,7 +648,9 @@ describe("text Omega did not write is cleaned in one order", () => {
           const start = `${"word ".repeat(20_000).slice(0, 65_536 - shown - before.length)}${before}`;
           const message = failedTurnMessage(new Error(`${start}${word} and more`));
           expect(message).toBe(`${start}\u2026`);
-          expect(safeTuiErrorDetail(new Error(`${start}${word} and more`))).not.toContain(word.slice(0, 5));
+          expect(safeTuiErrorDetail(new Error(`${start}${word} and more`))).not.toContain(
+            word.slice(0, 5),
+          );
         }
       }
     }

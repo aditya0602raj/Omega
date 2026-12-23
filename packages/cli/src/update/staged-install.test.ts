@@ -363,7 +363,10 @@ describe("installing a new version beside the installed one", () => {
     }
     for (let i = 0; i < 12; i++) {
       symlinkSync(outside, path.join(live, `${String.fromCharCode(97 + i * 2)}-folder`));
-      symlinkSync(path.join(outside, "keep"), path.join(live, `${String.fromCharCode(97 + i * 2)}-file`));
+      symlinkSync(
+        path.join(outside, "keep"),
+        path.join(live, `${String.fromCharCode(97 + i * 2)}-file`),
+      );
       symlinkSync("nowhere", path.join(live, `${String.fromCharCode(97 + i * 2)}-nowhere`));
     }
 

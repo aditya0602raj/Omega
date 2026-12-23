@@ -61,7 +61,10 @@ function untrustedFolder() {
 export async function open({
   trust = false,
   card,
-}: { readonly trust?: boolean; readonly card?: "setup" | "login" } = {}): Promise<ChatView> {
+}: {
+  readonly trust?: boolean;
+  readonly card?: "setup" | "login";
+} = {}): Promise<ChatView> {
   await allSlashCommandEntries();
   const messages: string[] = [];
   const saved: string[] = [];
