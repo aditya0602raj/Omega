@@ -118,7 +118,12 @@ describe("a form that opened and closed", () => {
     expect(hold.wasOpen()).toBe(true);
     const held = hold.end();
     for (const run of held.again) run();
-    expect([seen, held.dropped, held.hadText, hold.wasOpen()]).toEqual([["after"], true, true, false]);
+    expect([seen, held.dropped, held.hadText, hold.wasOpen()]).toEqual([
+      ["after"],
+      true,
+      true,
+      false,
+    ]);
   });
 
   it.each([
@@ -160,7 +165,12 @@ describe("createEarlyText", () => {
     const text = createEarlyText(kept);
     text.start();
     text.edited("a message");
-    expect([text.holds("a message"), text.holds("a message"), text.holds(" "), text.holds("/model")]).toEqual([true, true, false, false]);
+    expect([
+      text.holds("a message"),
+      text.holds("a message"),
+      text.holds(" "),
+      text.holds("/model"),
+    ]).toEqual([true, true, false, false]);
     vi.advanceTimersByTime(1_000);
     expect([text.holds("a message"), kept.mock.calls.length]).toEqual([false, 1]);
   });

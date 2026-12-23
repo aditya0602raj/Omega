@@ -271,10 +271,12 @@ describe("text that comes together with a command", () => {
       setImmediate(() => {
         for (const until = Date.now() + 300; Date.now() < until; ); // every timer of the chat is due when this ends
         // The chat reads the terminal two turns of the event loop after it hears about input.
-        setImmediate(() => setImmediate(() => {
-          stdin.write(`\r${TYPED}\r`);
-          resolve();
-        }));
+        setImmediate(() =>
+          setImmediate(() => {
+            stdin.write(`\r${TYPED}\r`);
+            resolve();
+          }),
+        );
       });
     });
     await pause(900);
@@ -282,19 +284,24 @@ describe("text that comes together with a command", () => {
     expect(frames.join("\n")).not.toContain(TYPED);
   });
 
-  it.each(["/setup", "/tools"])("%s: what is typed right after its answer waits for its own Enter", async (command) => {
-    const { stdin, messages, lastFrame } = await open();
-    stdin.write(MARKS_PASTES);
-    stdin.write(`${command}\r`);
-    await pause(250);
-    stdin.write("first\rsecond\r");
-    await vi.waitFor(() => expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain(EARLY_TEXT_KEPT));
-    await pause(900);
-    expect(messages).toEqual([]);
-    expect(lastFrame()).toContain("second");
-    stdin.write("\r");
-    await vi.waitFor(() => expect(messages).toEqual(["first\nsecond"]));
-  });
+  it.each(["/setup", "/tools"])(
+    "%s: what is typed right after its answer waits for its own Enter",
+    async (command) => {
+      const { stdin, messages, lastFrame } = await open();
+      stdin.write(MARKS_PASTES);
+      stdin.write(`${command}\r`);
+      await pause(250);
+      stdin.write("first\rsecond\r");
+      await vi.waitFor(() =>
+        expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain(EARLY_TEXT_KEPT),
+      );
+      await pause(900);
+      expect(messages).toEqual([]);
+      expect(lastFrame()).toContain("second");
+      stdin.write("\r");
+      await vi.waitFor(() => expect(messages).toEqual(["first\nsecond"]));
+    },
+  );
 
   it("an Enter that comes later does not send text that was typed right after the command", async () => {
     const { stdin, messages } = await open();
@@ -309,14 +316,17 @@ describe("text that comes together with a command", () => {
     await vi.waitFor(() => expect(messages).toEqual([TYPED]));
   });
 
-  it.each(["a message", "/cd ..", "/theme dark"])("%s: a message right after it is sent at once", async (line) => {
-    const { stdin, messages } = await open();
-    stdin.write(MARKS_PASTES);
-    stdin.write(`${line}\r`);
-    await pause(250);
-    stdin.write("next\r");
-    await vi.waitFor(() => expect(messages.at(-1)).toBe("next"));
-  });
+  it.each(["a message", "/cd ..", "/theme dark"])(
+    "%s: a message right after it is sent at once",
+    async (line) => {
+      const { stdin, messages } = await open();
+      stdin.write(MARKS_PASTES);
+      stdin.write(`${line}\r`);
+      await pause(250);
+      stdin.write("next\r");
+      await vi.waitFor(() => expect(messages.at(-1)).toBe("next"));
+    },
+  );
 
   it("another command right after the first one runs", async () => {
     const { stdin, lastFrame } = await open();

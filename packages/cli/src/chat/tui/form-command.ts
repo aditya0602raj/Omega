@@ -197,9 +197,10 @@ export function createEarlyText(onKept: () => void): EarlyText {
       const counting = clock.counting();
       if (!counting && refused) return false;
       if (counting) refused = true;
-      else setImmediate(() => {
-        early = false; // another Enter of the same read does not send it either
-      });
+      else
+        setImmediate(() => {
+          early = false; // another Enter of the same read does not send it either
+        });
       if (!told || !counting) onKept();
       told = true;
       return true;
@@ -288,7 +289,13 @@ export function createFormInputHold(): FormInputHold {
     },
     wasOpen: () => openedAt !== undefined,
     end() {
-      const held = { again, hadText, dropped, closedByHand: (shownMs ?? 0) >= CONSENT_SHORTCUT_ARM_MS, secondEnter };
+      const held = {
+        again,
+        hadText,
+        dropped,
+        closedByHand: (shownMs ?? 0) >= CONSENT_SHORTCUT_ARM_MS,
+        secondEnter,
+      };
       opening = undefined;
       again = [];
       hadText = false;
