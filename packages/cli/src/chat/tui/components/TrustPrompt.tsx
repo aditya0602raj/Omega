@@ -78,6 +78,8 @@ export interface TrustPromptProps extends WithTheme {
    *  user was writing is lost. `onStrayErase` is Backspace or Delete: it drops the last character of that same text.
    *  Absent ⇒ stray typing is inert. */
   readonly onStrayInput?: (text: string) => void;
+  /** Is a message the person was writing kept on screen under this card? Read at the keypress. */
+  readonly draftKept?: () => boolean;
   readonly onStrayErase?: () => void;
   /** What the card's keys do now, so the footer row under the card ({@link trustCardFooterKeysForWidth}) says the same. */
   readonly onKeyState?: (state: TrustCardKeyState) => void;
@@ -256,7 +258,7 @@ export const PREVIEW_KEY_PROSE_MS = 1_000;
 /** A Space right after a `p` may be text, so it never saves "trust this directory": the person presses it again. */
 export const TRUST_REMEMBER_UNSURE = "remember is off; press space to save";
 
-export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, onStrayErase, onKeyState, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
+export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, onStrayErase, onKeyState, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows, draftKept }: TrustPromptProps) {
   const [sel, setSel] = useState(() => trustDefaultIndex(opensOn));
   /**
    * Which option Enter would confirm. A REF for the same staleness reason as {@link typedRef}: `useInput` closes
@@ -302,10 +304,24 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     // A paste's end marker arrives after its text, while Enter is still refused: the footer must keep saying "paused".
     onKeyState?.(typedRef.current ? "paused" : "unlocked");
   };
+  const noteTyping = (): void => {
+    typedRef.current = true;
+    setTypedHint(true);
+    markStray();
+    setRefusal(TRUST_TYPING_PAUSED);
+    // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
+    selRef.current = trustSafeIndex();
+    setSel(trustSafeIndex());
+  };
 
   useInput((input, inkKey) => { const key = asConsentKey(inkKey); // a split Esc's held key stays Alt+key: it never decides
     if (decisionPending.current) {
       return;
+    }
+    // An editing key over a kept draft is aimed at that draft, so it is typing too. Backspace goes on to edit it, below.
+    if (isDraftEditKey(input, key) && draftKept?.() === true) {
+      noteTyping();
+      if (!inkKey.backspace && !inkKey.delete) return;
     }
     // A chord is never text and never a choice.
     // BUG-007: Ctrl-C on the trust check must NOT silently decide trust ("decide later" -> reduced mode
@@ -382,13 +398,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         if (heldText !== "") previewKeysRef.current = { text: heldText, at: now() };
         return;
       }
-      typedRef.current = true;
-      setTypedHint(true);
-      markStray();
-      setRefusal(TRUST_TYPING_PAUSED);
-      // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
-      selRef.current = trustSafeIndex();
-      setSel(trustSafeIndex());
+      noteTyping();
       if (heldText !== "") setPreview(undefined); // that `p` began this sentence, so it never asked for the preview
       onStrayInput?.(heldText + spoken);
     } else if (action.kind === "refuse") {
@@ -734,6 +744,7 @@ export function trustCardFooterKeysForWidth(
   return `Enter confirm · ↑/↓/tab · ${remember}${esc}`;
 }
 import { asConsentKey } from "../terminal-input-guard.js";
+import { isDraftEditKey } from "../consent-gesture.js";
 import { inFlowBottom } from "../live-region-cap.js";
 import { liveRegionRowLimit } from "../live-viewport.js";
 import { shareRows, useRowsLeft } from "../trust-card-rows.js";

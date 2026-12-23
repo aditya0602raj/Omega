@@ -9,6 +9,7 @@ import { FileMemoryStore, type MemoryStore } from "@omega/core";
 import { createMemoryWriteGate, screenMemoryRecordFactWrite } from "@omega/memory";
 import { HeldMemoryFile, memoryFileHold, ReadOnlyMemoryFile } from "../project-memory-store.js";
 import { noteChatMemoryOpened } from "../user-data-migration.js";
+import { withBoundedConversationMemory } from "./conversation-memory-bound.js";
 
 export const CHAT_MEMORY_STORE_OPTIONS = {
   graph: true,
@@ -23,10 +24,10 @@ export function createChatMemoryStore(filePath: string, env: NodeJS.ProcessEnv =
   // A clear-text file git tracks is read, not written, in a trusted folder; before that a chat reads nothing from it.
   const hold = memoryFileHold(filePath, env);
   noteChatMemoryOpened(filePath, hold);
-  if (hold === undefined) return new FileMemoryStore(filePath, CHAT_MEMORY_STORE_OPTIONS);
-  return hold === "folder-not-trusted" && !readBeforeTrust
+  if (hold === undefined) return withBoundedConversationMemory(new FileMemoryStore(filePath, CHAT_MEMORY_STORE_OPTIONS));
+  return withBoundedConversationMemory(hold === "folder-not-trusted" && !readBeforeTrust
     ? new HeldMemoryFile(filePath, env, CHAT_MEMORY_STORE_OPTIONS)
-    : new ReadOnlyMemoryFile(filePath, CHAT_MEMORY_STORE_OPTIONS);
+    : new ReadOnlyMemoryFile(filePath, CHAT_MEMORY_STORE_OPTIONS));
 }
 
 /**
@@ -41,7 +42,8 @@ export function withChatMemoryWritePolicy<S extends MemoryStore>(inner: S): S {
     redactSecrets: false,
     redactPii: false,
   });
-  return new Proxy(inner, {
+  const store = withBoundedConversationMemory(inner);
+  return new Proxy(store, {
     get(target, property, receiver) {
       // Chat currently writes durable records through `put`; putExact/update/restore are not
       // exposed by chat. If a future chat path adds one of those mutations, screen it here too.

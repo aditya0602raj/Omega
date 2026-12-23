@@ -131,6 +131,7 @@ import { isChatNativeEffortLevel } from "../model-effort-profile.js";
 import { modelAwareSlashArgChoices } from "./effort-slash-args.js";
 import type { ChatSessionSummary } from "../session-controls.js"; import { formatTranscriptTurnCount, resumedTurnCount } from "../transcript-turns.js";
 import { currentLiveChatSessionRef } from "../session-switch.js";
+import { sessionExitLine } from "../session-saves.js";
 import { renderKeybindings } from "./keybindings.js";
 import { editLineInEditor, type EditLineInEditorOptions } from "../input-source.js";
 import { clipboardEmptyMessage, readSystemClipboard, type TuiClipboardContent, type TuiClipboardReader } from "./clipboard.js";
@@ -182,7 +183,7 @@ import { detectImportSources, describeImportSource } from "../import-config.js";
 import {
   completeTuiOnboardingAfterProviderAuth,
   completeTuiOnboardingSelection,
-  pickQuickStartModelOption,
+  type QuickStartPick,
 } from "./onboarding-completion.js";
 import { persistOnboardingDismissal } from "../onboarding-persistence.js";
 import { setupRecapModelLine } from "../onboarding-wizard.js";
@@ -508,7 +509,7 @@ const ApprovalOverlayWithDraft = memo(function ApprovalOverlayWithDraft({
   readonly baseRows: number;
 }) {
   const hasDraft = useSyncExternalStore(draftStore.subscribe, draftStore.hasNonWhitespace);
-  return <ApprovalOverlay {...rest} rows={Math.max(8, baseRows - (hasDraft ? 1 : 0))} />;
+  return <ApprovalOverlay {...rest} draftKept={draftStore.hasNonWhitespace} rows={Math.max(1, baseRows - (hasDraft ? 1 : 0))} />;
 });
 
 const LiveStreamingRegion = memo(function LiveStreamingRegion({
@@ -862,6 +863,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // `rememberInputLine`), keyed by the exact line. ↑/⌃R/double-Esc give back the short token, so the
   // payload must come back with it or "sent in full" would be a lie on the second send.
   const recalledPastesRef = useRef(new Map<string, readonly CollapsedPaste[]>());
+  /** The line with every paste token expanded, after telling the controller which parts of it were pasted. */
+  const expandForController = (line: string): { readonly full: string; readonly pasted: readonly CollapsedPaste[] } => {
+    const ledger = composerDraft.pastes();
+    const expansion = expandPastePlaceholders(line, ledger);
+    const pasted = expansion.expanded > 0 ? ledger.filter((entry) => line.includes(entry.placeholder)) : [];
+    if (pasted.length > 0) controller.notePastedText?.(pasted.map((entry) => entry.payload));
+    return { full: expansion.text, pasted };
+  };
   /**
    * Remember one line in the ↑ history and the durable store, and return what it stands for with every
    * paste token expanded. In THIS session the line is remembered as it was on screen: a big paste
@@ -870,13 +879,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
    * the expanded text, so a later session still recalls the whole paste.
    */
   const rememberInputLine = (line: string): string => {
-    const ledger = composerDraft.pastes();
-    const expansion = expandPastePlaceholders(line, ledger);
-    const full = expansion.text;
-    if (expansion.expanded > 0) {
+    const { full, pasted } = expandForController(line);
+    if (pasted.length > 0) {
       const recalled = recalledPastesRef.current;
       recalled.delete(line);
-      recalled.set(line, ledger.filter((entry) => line.includes(entry.placeholder)));
+      recalled.set(line, pasted);
       while (recalled.size > RECALLED_PASTE_LINES_MAX) {
         const oldest = recalled.keys().next().value;
         if (oldest === undefined) { break; }
@@ -895,6 +902,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     composerDraft.clear();
     draftStore.clear(draftSessionIdRef.current);
   };
+  /** Every paste whose token can still come back to the draft: this draft's, and those of the lines ↑ recalls. */
+  const pastesInUse = (): readonly CollapsedPaste[] => [...composerDraft.pastes(), ...[...recalledPastesRef.current.values()].flat()];
   /** A recalled line's paste payloads go back in the ledger, so its tokens expand when it is sent. */
   const restoreRecalledPastes = (line: string): void => {
     const entries = recalledPastesRef.current.get(line);
@@ -2152,7 +2161,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // nothing --continue could find, so claiming "session saved" there would lie.
       const liveSession = controller.dispatchSlash !== undefined ? currentLiveChatSessionRef() : undefined;
       if (liveSession !== undefined) {
-        const durable = !liveSession.recordId.startsWith("chat-ephemeral-");
         // A persisted turn shows up as a plain user message (typed tasks + restored transcripts);
         // slash/! lines never become turns, so they don't count.
         const hasSavedTurn = state.messages.some(
@@ -2177,10 +2185,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           });
           if (exitStats !== undefined) { parts.push(`${exitStats}\n`); }
         }
-        if (durable && hasSavedTurn) {
-          parts.push(`session saved — resume: omega chat --continue (or --session ${liveSession.sessionId})\n`);
-        } else if (!durable && hasSavedTurn) {
-          parts.push("session not saved — the session store was unavailable this run, so there is nothing to resume\n");
+        if (hasSavedTurn) {
+          parts.push(sessionExitLine({ recordId: liveSession.recordId, resume: controller.resumeHint?.(liveSession) ?? `resume: omega chat --continue (or --session ${liveSession.sessionId})` }));
         }
         // Zero turns: stay silent (line-mode parity) — nothing durable worth resuming, no claim to make.
       }
@@ -2714,8 +2720,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     });
     setTrustCeremonyOpen(true);
   };
-  const completeOnboardingModel = async (vendor: string): Promise<boolean> => {
-    const completed = await completeTuiOnboardingSelection(controller, vendor);
+  const completeOnboardingModel = async (vendor: string, modelId?: string): Promise<boolean> => {
+    const completed = await completeTuiOnboardingSelection(controller, vendor, modelId);
     if (!completed.ok) {
       // Not a failure — the user just doesn't have a connected model yet (e.g. they skipped login).
       // Shown inside the wizard as a transient note, cleared on the next step, never in scrollback.
@@ -2734,6 +2740,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // stderr line over the frame). Now: a pending note if it is not instant, a slow note if it
       // stalls, and exactly one outcome line.
       const target = modelId ?? vendor;
+      const providerBefore = state.status.vendor;
       const pendingNote = setTimeout(() => dispatch({ type: "system", text: `switching model → ${target}…` }), MODEL_SWITCH_PENDING_NOTE_MS);
       const slowNote = setTimeout(() => dispatch({
         type: "system",
@@ -2745,7 +2752,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // generic "couldn't complete" alone left the operator guessing why the switch refused.
           dispatch({ type: "system", text: /^provider \S+ is not in use: /u.test(result.reason) ? `${result.reason}.` : safeTuiError("TUI-PROVIDER-001", "Model switch", result.reason) });
         } else {
-          dispatch({ type: "system", text: `✓ model → ${result.model}${result.savedForProject === true ? " (saved for this project)" : ""}` });
+          dispatch({ type: "system", text: `✓ model → ${result.model}${providerBefore !== undefined && providerBefore !== vendor ? ` on ${vendor}` : ""}${result.savedForProject === true ? " (saved for this project)" : ""}` });
         }
       }).catch((error: unknown) => {
         dispatch({ type: "system", text: safeTuiError("TUI-PROVIDER-001", "Model switch", error) });
@@ -2809,7 +2816,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         });
         return;
       }
-      const collapsed = collapsePaste(text, liveInput());
+      const collapsed = collapsePaste(text, liveInput(), pastesInUse());
       if (collapsed !== undefined) {
         composerDraft.setPastes([...composerDraft.pastes(), collapsed].slice(-PASTE_LEDGER_MAX));
       }
@@ -3201,7 +3208,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         return;
       }
       const payload = draft.trim().length > 0
-        ? expandPastePlaceholders(draft, composerDraft.pastes()).text
+        ? expandForController(draft).full
         : display;
       const disposition = resolveSteerDisposition({
         busy: state.status.busy,
@@ -5000,6 +5007,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   submitQuestionRef.current = submitSlashAnswer;
   const restorePastesRef = useRef(restoreRecalledPastes);
   restorePastesRef.current = restoreRecalledPastes;
+  const pastesInUseRef = useRef(pastesInUse);
+  pastesInUseRef.current = pastesInUse;
+  const stablePastesInUse = useCallback(() => pastesInUseRef.current(), []);
   const slashQuestionIdRef = useRef(slashQuestion?.id);
   slashQuestionIdRef.current = slashQuestion?.id;
 
@@ -5087,10 +5097,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       recoverOnce
       {...(onRenderCrash !== undefined ? { onCrash: onRenderCrash } : {})}
     >
-      {/* R3 — full-screen app mode: a fixed-height root with a bounded auto-scroll transcript (justifyContent
-          flex-end + overflow hidden clips the OLDEST and pins the newest at the bottom — the live region + composer
-          + status stay pinned below). Default (scrollback) keeps the proven Ink <Static> native-scrollback transcript. */}
-      <Box ref={liveBudget.rootRef} flexDirection="column" {...(fullscreen ? { height: Math.max(8, rows) } : {})}>
+      {/* R3 — full-screen app mode: a fixed-height root with a bounded transcript (flex-end + overflow hidden clips the OLDEST rows;
+          the live region, composer and status stay pinned below). When an approval card needs the rows of the running turn above it,
+          those rows go, never the card's last row: its keys. Default (scrollback): the Ink <Static> native-scrollback transcript. */}
+      <Box ref={liveBudget.rootRef} flexDirection="column" {...(fullscreen ? { height: Math.max(8, rows), justifyContent: approvalShown ? "flex-end" as const : "flex-start" as const } : {})}>
       {fullscreen ? (
         <>
           {fullscreenTrustCeremony || compactFullscreen ? null : (
@@ -5301,7 +5311,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(trustCommand !== undefined ? { current: trustCommand.current, opensOn: trustCommand.opensOn, saved: trustCommand.saved } : { opensOn: launchTrustOpensOn })}
           // The card replaces the composer, so text typed at it goes to the draft (shown under the card) and Backspace
           // edits that draft. `onKeyState` keeps the footer row below to the keys that work now.
-          onStrayInput={(text) => setInput((draft) => draft + text)} onKeyState={setTrustKeyState}
+          onStrayInput={(text) => setInput((draft) => draft + text)} onKeyState={setTrustKeyState} draftKept={composerDraft.hasNonWhitespace}
           onStrayErase={() => composerDraft.edit(Array.from(composerDraft.editable()).slice(0, -1).join(""))}
         />
       ) : state.onboarding && slashQuestion === undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined ? (
@@ -5359,15 +5369,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 : "no AI model connected yet — /login connects one (about a minute)." });
             }
           }}
-          onQuickStart={() => {
-            // Express path: adopt the best already-configured model and drop straight into chat.
-            // (The wizard only offers this when a configured model exists; this guard is a fallback.)
-            const pick = pickQuickStartModelOption(state.modelOptions);
-            if (pick === undefined) {
-              dispatch({ type: "system", text: "no AI model is connected yet — press L to log in (about a minute)." });
-              return;
-            }
-            void completeOnboardingModel(pick.vendor).then((ok) => {
+          session={state.status}
+          onQuickStart={(pick: QuickStartPick) => {
+            // Express path: use exactly the provider and model the card named, and drop straight into chat.
+            void completeOnboardingModel(pick.option.vendor, pick.modelId).then((ok) => {
               if (ok) {
                 setOnboardingNotice(undefined);
                 dispatch({ type: "onboarding", show: false });
@@ -6070,7 +6075,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 if (state.onboarding) setAuthOverlayOpen(true); // keep wizard progress — back to the method menu
                 return;
               }
-              const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
+              const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding, pick?.modelId);
               if (completed?.ok) {
                 dispatch({ type: "onboarding", show: false });
                 dispatch({ type: "system", text: `✓ setup complete — saved your ${completed.vendor} API key.` });
@@ -6097,7 +6102,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               if (controller.hasStartupFailure?.()) {
                 dispatch({ type: "system", text: `✓ ${vendor} API key saved. Starting session…` });
                 try {
-                  const restarted = await controller.retryStart?.(vendor);
+                  const restarted = await controller.retryStart?.(vendor, pick?.modelId);
                   if (restarted?.ok) {
                     dispatch({ type: "system", text: `✓ session started with ${vendor}.` });
                   } else if (restarted !== undefined) {
@@ -6255,7 +6260,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             skillMentionNames: controller.listSkillMentionNames?.() ?? [],
             onQuickHelp: stableQuickHelp,
             onPasteCollapsed: stablePasteCollapsed,
-            pasteLedger: composerDraft.pastes
+            pasteLedger: composerDraft.pastes,
+            pastesInUse: stablePastesInUse
           } : {})}
           readClipboard={readClipboard}
           slashArgChoiceOverrides={modelAwareSlashArgChoices(state.status)}
