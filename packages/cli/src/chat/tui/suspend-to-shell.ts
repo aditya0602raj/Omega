@@ -5,9 +5,8 @@ import {
   writeTtyControlSequence,
   type TtyControlStream,
 } from "./terminal-input.js";
+import { switchPasteMarkersOff, switchPasteMarkersOn } from "./paste-markers.js";
 
-const BRACKETED_PASTE_ENABLE = "\x1b[?2004h";
-const BRACKETED_PASTE_DISABLE = "\x1b[?2004l";
 const ALT_SCREEN_ENABLE = "\x1b[?1049h";
 const ALT_SCREEN_DISABLE = "\x1b[?1049l";
 
@@ -52,7 +51,7 @@ export function suspendTuiToShell(options: SuspendTuiToShellOptions): boolean {
     if (options.fullscreen === true) {
       writeTtyControlSequence(stdout, ALT_SCREEN_ENABLE);
     }
-    writeTtyControlSequence(stdout, BRACKETED_PASTE_ENABLE);
+    switchPasteMarkersOn(stdout);
     enableKeyboardEnhance(stdout);
     if (options.mouseEnabled === true) {
       writeTtyControlSequence(stdout, MOUSE_ENABLE);
@@ -64,7 +63,7 @@ export function suspendTuiToShell(options: SuspendTuiToShellOptions): boolean {
   try {
     options.setRawMode(false);
     disableKeyboardEnhance(stdout);
-    writeTtyControlSequence(stdout, BRACKETED_PASTE_DISABLE);
+    switchPasteMarkersOff(stdout);
     if (options.mouseEnabled === true) {
       writeTtyControlSequence(stdout, MOUSE_DISABLE);
     }

@@ -1,10 +1,17 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildTrustCeremony } from "../directory-trust.js";
 import { ChatApp } from "./App.js";
 import { memoryComposerDraftStore } from "./composer-draft-store.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
+import { pasteMarkers } from "./paste-markers.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
+
+// What a multiplexer around the test run says about itself must not decide these tests.
+vi.hoisted(() => {
+  for (const name of ["TMUX", "STY", "ZELLIJ"]) delete process.env[name];
+  process.env["TERM"] = "xterm-256color";
+});
 
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
@@ -12,6 +19,11 @@ vi.mock("../reusable-login.js", async (importOriginal) => ({
 }));
 
 const { render, cleanup } = createTrackedInkRenderer();
+beforeEach(() => {
+  pasteMarkers.forget();
+  pasteMarkers.request(); // the test output is no terminal, so the App does not ask
+  pasteMarkers.read("\x1b[>0;276;0c"); // the terminal's name
+});
 afterEach(() => cleanup());
 
 const STATUS = {
@@ -59,7 +71,7 @@ function resume(saved: string, props: Partial<Parameters<typeof ChatApp>[0]> = {
 describe("a saved draft that comes back, and text typed before it was on screen", () => {
   it.each([
     ["a message", "old plan alpha", "message old plan alpha\nnew words"],
-    ["a shell line", "!touch made", "shell touch made\nnew words"],
+    ["a shell line", "!touch made", "shell touch made"],
   ])(
     "%s is not sent by an early Enter, and the early line stands below it",
     async (_name, saved, whole) => {
@@ -68,6 +80,7 @@ describe("a saved draft that comes back, and text typed before it was on screen"
       await vi.waitFor(() =>
         expect(lastFrame() ?? "").toMatch(new RegExp(`${saved}[^]*\\n[^]*new words`, "u")),
       );
+      await pause(150);
       stdin.write("\r");
       await pause(100);
       expect(sent).toEqual([]);
@@ -75,6 +88,9 @@ describe("a saved draft that comes back, and text typed before it was on screen"
       await pause(900);
       stdin.write("\r");
       await vi.waitFor(() => expect(sent).toEqual([whole]));
+      // A command from the draft runs alone: the early line stays in the box.
+      if (saved.startsWith("!"))
+        await vi.waitFor(() => expect(store.load("resumed")?.text).toBe("new words"));
     },
   );
 
@@ -92,12 +108,26 @@ describe("a saved draft that comes back, and text typed before it was on screen"
   it("two early lines with Enter stay two lines", async () => {
     const { stdin, sent, store } = resume("old plan alpha");
     stdin.write("new words\r");
-    await pause(100);
+    await pause(200);
     stdin.write("more words\r");
     await vi.waitFor(() =>
       expect(store.load("resumed")?.text).toBe("old plan alpha\nnew words\nmore words"),
     );
     expect(sent).toEqual([]);
+  });
+
+  it("in a terminal that marks pastes, two early lines in one read send nothing", async () => {
+    const { stdin, sent, store } = resume("!touch made");
+    stdin.write("\x1b[?2004;1$y");
+    stdin.write("new words\rmore words\r");
+    await vi.waitFor(() =>
+      expect(store.load("resumed")?.text).toBe("!touch made\nnew words\nmore words"),
+    );
+    await pause(900);
+    expect(sent).toEqual([]);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(sent).toEqual(["shell touch made"]));
+    await vi.waitFor(() => expect(store.load("resumed")?.text).toBe("new words\nmore words"));
   });
 
   it("text typed at the trust card goes below it too", async () => {
@@ -111,6 +141,11 @@ describe("a saved draft that comes back, and text typed before it was on screen"
     stdin.write("new words");
     await vi.waitFor(() => expect(store.load("resumed")?.text).toBe("!touch made\nnew words"));
     expect(sent).toEqual([]);
+    stdin.write("\x1b"); // Escape puts the card away
+    await pause(900);
+    expect(sent).toEqual([]);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(sent).toEqual(["shell touch made"]));
   });
 
   it("text from the start screen is not lost and not sent with it", async () => {

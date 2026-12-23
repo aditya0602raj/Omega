@@ -586,3 +586,32 @@ describe("rule 6 — Esc read together with the next key", () => {
     });
   });
 });
+
+describe("a paste marker cut in two by the end of a read", () => {
+  const START = `${ESC}[200~`;
+  const END = `${ESC}[201~`;
+  it.each([1, 2, 3, 4, 5])("is put together again, cut after %i characters", (cut) => {
+    const { guard } = guardAt({ t: 0 });
+    guard.filter(START.slice(0, cut));
+    expect(guard.filter(`${START.slice(cut)}one\r`)).toBe(`${START}one\r`);
+    expect(guard.filter(`${ESC}[31m`)).toBeUndefined(); // it is a paste now: colours are dropped
+    expect(guard.filter(END.slice(0, cut))).toBeUndefined();
+    expect(guard.filter(`${END.slice(cut)}typed`)).toBe(`${END}typed`);
+    expect(guard.filter(`${ESC}[A`)).toBe(`${ESC}[A`); // and here it is over
+  });
+
+  it("a Ctrl-C in the text pasted right behind the second half is not a key press", () => {
+    const { guard, onArmed } = guardAt({ t: 0 });
+    for (const event of ["\u001b[20", "0~first line\u0003second"]) for (const key of guard.separate(event)) guard.filter(key);
+    expect(guard.separate("more\u0003text")).toEqual(["more\u0003text"]);
+    expect(onArmed).not.toHaveBeenCalled();
+    guard.filter(END);
+    expect(guard.separate("typed\u0003")).toEqual(["typed", "\u0003"]);
+  });
+
+  it("leaves other keys that begin like a marker alone", () => {
+    const { guard } = guardAt({ t: 0 });
+    expect(guard.filter(ESC)).toBe(ESC);
+    expect(guard.filter("hello")).toBe("hello");
+  });
+});

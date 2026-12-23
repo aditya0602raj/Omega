@@ -1,4 +1,5 @@
 import { useRef, useSyncExternalStore } from "react";
+import { joinedLines } from "./joined-lines.js";
 import type { CollapsedPaste } from "./paste-collapse.js";
 
 export interface ComposerDraft {
@@ -57,6 +58,8 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
       early,
       untouched: unseen && !early,
     };
+    joinedLines.follow(storeRef.current.fullText);
+    if (early) joinedLines.add(typed.length + 1, 1);
   }
   const store = storeRef.current;
 
@@ -74,6 +77,7 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
     store.draft = next;
     store.paintedText = next.text;
     store.fullText = joined(next.held, next.text);
+    joinedLines.follow(store.fullText);
     options.onDraftChange?.(next);
     if (prevText !== store.paintedText || prevFull !== store.fullText || next.held !== undefined) {
       for (const listener of store.listeners) {

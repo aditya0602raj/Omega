@@ -52,6 +52,9 @@ it("stamps real readline submissions and retires a cancelled read without carryi
     await new Promise((resolve) => setTimeout(resolve, 150)); // sooner, it would be the rest of the same block
     tty.write("for the question\r");
     await expect(overComposer).resolves.toBe("for the question");
+    // The question opened as that line came in, so the line waits in the message for its own Enter.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    tty.write("\r");
     await expect(composer).resolves.toEqual({ value: "for the composer", done: false });
 
     const finalRendered = vi.fn();

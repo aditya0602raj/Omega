@@ -46,7 +46,7 @@ export const PASTE_FLUSH_MS = 250;
 
 export type TerminalInputEvent =
   /** Assembled paste payload — insert verbatim, never interpret as keys, never submit. */
-  | { readonly kind: "paste"; readonly text: string }
+  | { readonly kind: "paste"; readonly text: string; /** Several lines without paste markers: a paste, or typed quickly. */ readonly unmarked?: true }
   /** Printable text that arrived alongside a marker or a submit; insert at the cursor. */
   | { readonly kind: "text"; readonly text: string }
   /** The user pressed Enter to send. */
@@ -192,9 +192,9 @@ export function carriesPasteMarker(text: string): boolean {
  *     `before[200~insideinside`. A run that is not the whole chunk can never be `raw`.
  */
 /** Emit a paste, minus the escape sequences and control bytes a draft must never hold. */
-function pasteEvent(text: string): readonly TerminalInputEvent[] {
+function pasteEvent(text: string, unmarked = false): readonly TerminalInputEvent[] {
   const clean = sanitizePastedText(text);
-  return clean.length > 0 ? [{ kind: "paste", text: clean }] : [];
+  return clean.length > 0 ? [{ kind: "paste", text: clean, ...(unmarked ? { unmarked: true } : {}) }] : [];
 }
 
 /** Emit paste-adjacent text under the same rule; an all-escape run emits nothing rather than junk. */
@@ -203,7 +203,18 @@ function textEvent(text: string): readonly TerminalInputEvent[] {
   return clean.length > 0 ? [{ kind: "text", text: clean }] : [];
 }
 
-function decodePlainRun(run: string, nextToMarker: boolean): readonly TerminalInputEvent[] {
+/** The most one read of a terminal returns on Linux. */
+const FULL_TTY_READ_BYTES = 4_095;
+
+/** A run typed in a terminal that marks its pastes: every carriage return is Enter, a line feed is ⌃J. */
+function typedLines(run: string): readonly TerminalInputEvent[] {
+  return run.split(/\r\n?/).flatMap((line, index): readonly TerminalInputEvent[] => [
+    ...(index > 0 ? [{ kind: "submit" } as const] : []),
+    ...(line.includes("\n") ? pasteEvent(line) : textEvent(line)),
+  ]);
+}
+
+function decodePlainRun(run: string, nextToMarker: boolean, pastesAreMarked: boolean): readonly TerminalInputEvent[] {
   if (run.length === 0 || isKittyKeyReleaseSequence(run)) {
     return [];
   }
@@ -224,10 +235,15 @@ function decodePlainRun(run: string, nextToMarker: boolean): readonly TerminalIn
   const body = endsWithBreak ? lines.slice(0, -1) : lines;
 
   if (!endsWithBreak || body.length > 1) {
-    // Interior line breaks ⇒ multi-line content. This is a paste from a terminal that did not
+    // Interior line breaks in a terminal that marks its pastes (paste-markers.ts): each one was typed.
+    if (pastesAreMarked && !nextToMarker) return typedLines(run);
+    // Otherwise they are multi-line content. This can be a paste from a terminal that did not
     // bracket it; inserting it must never submit, or half the paste would be sent as a message.
-    return pasteEvent(normalized);
+    return pasteEvent(normalized, !nextToMarker);
   }
+
+  // A read that is full to the brim is the first part of a long paste that happens to end at a line break.
+  if (!pastesAreMarked && Buffer.byteLength(run) >= FULL_TTY_READ_BYTES) return pasteEvent(normalized, !nextToMarker);
 
   // Exactly one line followed by one break: the user typed a line and pressed Enter, and the
   // terminal coalesced both into one chunk. Send it.
@@ -375,7 +391,8 @@ export function createTerminalReplyFilter(options: { readonly windowMs?: number;
   };
 }
 
-export function createPasteDecoder(): PasteDecoder {
+/** `markers`: what is known about this terminal's pastes. Without it every unmarked line break may be a paste. */
+export function createPasteDecoder(markers?: { known(): boolean; forget(): void }): PasteDecoder {
   let pasting = false;
   let buffer = "";
 
@@ -400,18 +417,18 @@ export function createPasteDecoder(): PasteDecoder {
         const strayEnd = PASTE_END.exec(rest);
         if (strayEnd !== null && (start === null || strayEnd.index < start.index)) {
           // A marker FOLLOWS this run in the same chunk, so the run is not the whole chunk: `true`.
-          events.push(...decodePlainRun(rest.slice(0, strayEnd.index), true));
+          events.push(...decodePlainRun(rest.slice(0, strayEnd.index), true, false));
           sawMarker = true;
           rest = rest.slice(strayEnd.index + strayEnd[0].length);
           continue;
         }
         if (start === null) {
-          events.push(...decodePlainRun(rest, sawMarker));
+          events.push(...decodePlainRun(rest, sawMarker, markers?.known() === true));
           rest = "";
           break;
         }
         // Same here: the start marker follows this run inside the same chunk.
-        events.push(...decodePlainRun(rest.slice(0, start.index), true));
+        events.push(...decodePlainRun(rest.slice(0, start.index), true, false));
         pasting = true;
         buffer = "";
         sawMarker = true;
@@ -443,6 +460,7 @@ export function createPasteDecoder(): PasteDecoder {
     const text = normalizeNewlines(buffer);
     pasting = false;
     buffer = "";
+    markers?.forget(); // the rest of this paste can still come, now without a start marker
     return pasteEvent(text);
   };
 

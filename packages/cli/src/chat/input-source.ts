@@ -3,12 +3,15 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface, emitKeypressEvents, type AsyncCompleter, type Key } from "node:readline";
+import { CHAT_COMMAND_STOP_COMMANDS } from "../chat-command/commands.js";
 import { assembleMultilineInputLines } from "./input-buffer.js";
 import {
   completeSlashCommand,
   type ChatCompletionSource
 } from "./input-completion.js";
 import { attachPasteInput, insertPaste, submitEditedLine } from "./pasted-input.js";
+import { asksForSecret, cutAfterFormCommand, FORM_TEXT_DROPPED } from "./tui/form-command.js";
+import { createJoinedLines } from "./tui/joined-lines.js";
 import type { ChatCommandIo } from "./types.js";
 
 export function lineSource(
@@ -284,7 +287,30 @@ function interactiveLineSource(
   let closed = false;
   // Pastes in the line being edited (or in the draft a question parked), so an interrupt can drop them.
   let draftPastes: string[] = [];
+  // A command that can ask for a secret was submitted. Until the next message is asked for, no line behind it is taken.
+  let secretCommand = false;
+  const secretCommandWaits = (): boolean => secretCommand || queue.snapshot().some(asksForSecret);
+  const notTaken = (line: string): boolean => secretCommandWaits() && !CHAT_COMMAND_STOP_COMMANDS.has(line.trim().toLowerCase());
+  const dropText = (text: string): void => {
+    if (text.trim().length > 0) process.stdout.write(`  ${FORM_TEXT_DROPPED}\n`);
+  };
+  /** Readline saved the entered line before it reported it. */
+  const replaceInHistory = (line: string, kept: string): void => {
+    const { history } = rl as typeof rl & { history: string[] };
+    if (history[0] !== line) return;
+    history.shift();
+    if (kept !== "" && history[0] !== kept) history.unshift(kept);
+  };
   const submit = (line: string): void => {
+    if (question === undefined) {
+      if (notTaken(line)) {
+        draftPastes = [];
+        replaceInHistory(line, "");
+        dropText(line);
+        return;
+      }
+      secretCommand ||= asksForSecret(line);
+    }
     const pasted = draftPastes.some((text) => line.includes(text));
     if (parkedDraft === undefined) draftPastes = [];
     const result: IteratorYieldResult<string> = { value: line, done: false };
@@ -303,12 +329,43 @@ function interactiveLineSource(
       queue.enqueue(line, pasted);
     }
   };
+  let question: object | undefined = options.answersOnly === true ? {} : undefined;
+  // Lines that came without paste markers may be messages typed quickly after a command, so Enter on the command
+  // runs its own line only (tui/joined-lines.ts).
+  const joined = createJoinedLines();
+  const followLine = (): void => joined.follow(editor.line);
+  input.on("keypress", followLine);
+  const insertUnmarkedLines = (text: string): void => {
+    followLine();
+    const fromEnd = editor.line.length - editor.cursor;
+    insertPaste(rl, text);
+    followLine();
+    joined.add(fromEnd + text.length, text.length);
+  };
+  const keepLines = (text: string, notice: string): void => {
+    draftPastes.push(text);
+    process.stdout.write(`  ${notice}\n`);
+    insertUnmarkedLines(text);
+  };
   rl.on("line", (line) => {
     // Readline also emits a line for an unsubmitted draft when the stream ends.
-    if (!input.readableEnded) submit(line);
+    if (input.readableEnded) return;
+    const lines = question === undefined ? joined.split(line) : undefined;
+    if (lines !== undefined && asksForSecret(lines.command)) {
+      replaceInHistory(line, lines.command);
+      submit(lines.command);
+      dropText(lines.rest);
+      return;
+    }
+    submit(lines?.command ?? line);
+    if (lines !== undefined) keepLines(lines.rest, "Only the first line ran. The rest is still on the input line: press Enter to send it.");
   });
-  let question: object | undefined = options.answersOnly === true ? {} : undefined;
-  const paste = attachPasteInput(rl, { openQuestion: () => question, onRefused: (text) => {
+  const paste = attachPasteInput(rl, { openQuestion: () => question, onRefused: (text, early) => {
+    if (early && secretCommand) {
+      dropText(text);
+      rl.prompt(true);
+      return;
+    }
     if (parkedDraft !== undefined) {
       const { line, cursor } = parkedDraft;
       parkedDraft.line = line.slice(0, cursor) + text + line.slice(cursor);
@@ -317,14 +374,35 @@ function interactiveLineSource(
     }
     process.stdout.write(`  Pasted lines are not used as an answer${parkedDraft === undefined ? "" : "; they are kept for your next message"}.\n`);
     rl.prompt(true);
-  }, onPaste: ({ text, entered }) => {
-    // A `!` line runs a shell command, so a block that starts with one always waits for Enter.
-    if (!entered || text.startsWith("!")) {
-      if (parkedDraft === undefined) draftPastes.push(text);
-      insertPaste(rl, text);
+  }, onPaste: ({ text: whole, entered, marked }) => {
+    if (question === undefined && notTaken(whole)) {
+      dropText(whole);
       return;
     }
-    for (const part of splitCommandLines(text)) {
+    const before = editor.line.slice(0, editor.cursor);
+    const cut = marked ? undefined : cutAfterFormCommand(before, whole, asksForSecret);
+    if (cut !== undefined) dropText(whole.slice(cut.length));
+    // The command still waits for Enter: its line break stays, so what is typed next is not a part of it.
+    const text = cut === undefined ? whole : entered ? cut : `${cut}\n`;
+    if (entered && !text.includes("\n")) {
+      // One line and its Enter in one read, and nothing followed: typed.
+      insertPaste(rl, text);
+      submitEditedLine(rl);
+      return;
+    }
+    // A `!` line runs a shell command, so a block that starts with one always waits for Enter.
+    if (!entered || /^\s*!/u.test(editor.line.slice(0, editor.cursor) + text)) {
+      if (parkedDraft === undefined) draftPastes.push(text);
+      if (marked) insertPaste(rl, text);
+      else insertUnmarkedLines(text);
+      return;
+    }
+    const parts = splitCommandLines(text);
+    for (const [index, part] of parts.entries()) {
+      if (/^\s*!/u.test(part)) {
+        keepLines(parts.slice(index).join("\n"), "The rest is still on the input line: press Enter to run it.");
+        return;
+      }
       draftPastes.push(part);
       insertPaste(rl, part);
       submitEditedLine(rl);
@@ -351,6 +429,7 @@ function interactiveLineSource(
   }, paste.active);
   rl.on("close", () => {
     closed = true;
+    input.removeListener("keypress", followLine);
     detachKeypress();
     if (pending !== null) {
       const resolve = pending;
@@ -367,8 +446,11 @@ function interactiveLineSource(
       return {
         next(): Promise<IteratorResult<string>> {
           if (options.deferBufferedLines !== true && queue.size() > 0) {
-            return Promise.resolve({ value: queue.dequeue() as string, done: false });
+            const line = queue.dequeue() as string;
+            secretCommand ||= asksForSecret(line);
+            return Promise.resolve({ value: line, done: false });
           }
+          if (question === undefined) secretCommand = false;
           if (closed) {
             return Promise.resolve({ value: undefined as unknown as string, done: true });
           }
@@ -379,14 +461,18 @@ function interactiveLineSource(
           });
         },
         beginControlLine(): () => void {
-          const { line, cursor } = editor;
+          // Text typed after such a command, before its question was on screen, is not a draft to bring back.
+          const early = secretCommand && parkedDraft === undefined;
+          if (early) dropText(editor.line);
+          const { line, cursor } = early ? { line: "", cursor: 0 } : editor;
+          const typed = editor.line;
           const parked = parkedDraft ??= { line, cursor };
           editGeneration += 1;
           question = {};
           // Swap the buffer without replaying keystrokes or adding the draft to history.
           editor.line = "";
           editor.cursor = 0;
-          if (line !== "") rl.prompt(true);
+          if (typed !== "") rl.prompt(true);
           return () => {
             if (parkedDraft !== parked) return;
             parkedDraft = undefined;

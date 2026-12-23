@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
+import { pasteMarkers } from "../paste-markers.js";
 import { Composer, applyComposerKey, composerLineRuns, composerVisualLines, pasteChunkText, type ComposerKey } from "./Composer.js";
 import type { SlashMenuEntry } from "./SlashMenu.js";
 import { defaultTuiTheme, plainTuiTheme, type TuiTheme } from "../theme.js";
@@ -977,6 +978,9 @@ describe("Composer — keys that arrive in one read, before the list for them is
       />
     );
   }
+  afterEach(() => vi.restoreAllMocks());
+  /** The terminal says that it marks pastes, so every Enter is typed. */
+  const marksPastes = () => vi.spyOn(pasteMarkers, "known").mockReturnValue(true);
   const mount = (props: Partial<Parameters<typeof BurstHarness>[0]> = {}) => {
     const drafts: string[] = [];
     const onSubmit = vi.fn<(text: string) => void>();
@@ -1022,10 +1026,11 @@ describe("Composer — keys that arrive in one read, before the list for them is
     view.stdin.write("src/a");
     await vi.waitFor(() => expect(view.lastFrame() ?? "").not.toContain("@agent.ts"));
     view.stdin.write("\r"); // src/ was read and has nothing: the text is sent as it is
+    await new Promise((resolve) => setTimeout(resolve, 250));
     await vi.waitFor(() => {
       if (view.onSubmit.mock.calls.length === 0) view.stdin.write("\r");
       expect(view.onSubmit).toHaveBeenCalledWith("@src/a");
-    });
+    }, { timeout: 5_000, interval: 250 }); // Enters that come faster than that may be lines of a paste
     expect(view.drafts.join("\n")).not.toContain("src/agent.ts");
   });
 
@@ -1065,6 +1070,7 @@ describe("Composer — keys that arrive in one read, before the list for them is
     ["a paste and Enter", ["\x1b[200~src/ma\x1b[201~", "\r"], "see @src/ma"],
     ["text, an arrow up and Enter", [`src/ma\x1b[A\r`], "see @src/ma"],
   ])("the file list: %s for a folder that is not read yet keep the draft; the next Enter picks", async (_name, writes, draft) => {
+    if (_name === "several Enters") marksPastes();
     const { listPathEntries, src } = heldFiles();
     const view = await openFileList(listPathEntries);
     for (const keys of writes) view.stdin.write(keys);
@@ -1132,7 +1138,7 @@ describe("Composer — keys that arrive in one read, before the list for them is
     const folder = await src();
     expect(view.onSubmit).not.toHaveBeenCalled();
     folder.fail();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 250)); // an Enter right behind text may be a line of a paste
     view.stdin.write("\r");
     expect(view.onSubmit).toHaveBeenCalledWith("see @src/ma");
   });
@@ -1143,10 +1149,11 @@ describe("Composer — keys that arrive in one read, before the list for them is
     view.stdin.write("src/ma\r");
     await src();
     expect(view.onSubmit).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 250));
     await vi.waitFor(() => {
       if (view.onSubmit.mock.calls.length === 0) view.stdin.write("\r");
       expect(view.onSubmit).toHaveBeenCalledWith("see @src/ma");
-    }, { timeout: 15_000, interval: 100 });
+    }, { timeout: 15_000, interval: 250 });
   }, 20_000);
 
   it.each([
