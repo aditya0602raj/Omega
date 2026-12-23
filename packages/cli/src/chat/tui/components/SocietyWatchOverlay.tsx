@@ -336,8 +336,8 @@ const APPROVAL_GROUP_ROWS = 5;
 const WINDOW_TOO_SMALL = "the window is too small to show the question: make it taller, then press y";
 const NO_CONTROLS = "controls are not available for this run";
 /** The keys that act on the selected member. */
-const BOARD_CONTROLS: ReadonlyMap<string, "pause" | "steer" | BoardVerb> = new Map([
-  ["p", "pause"], ["x", "stop"], ["s", "steer"], ["a", "approve"], ["r", "reject"],
+const BOARD_CONTROLS: ReadonlyMap<string, "pause" | "steer" | "retry" | BoardVerb> = new Map([
+  ["p", "pause"], ["x", "stop"], ["s", "steer"], ["a", "approve"], ["r", "reject"], ["R", "retry"],
 ] as const);
 const VERB_KEYS: Readonly<Record<BoardVerb, string>> = { stop: "x", approve: "a", reject: "r" };
 
@@ -453,6 +453,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
       const status = typeof outcome === "object" && outcome !== null && Object.hasOwn(outcome, "status")
         ? (outcome as { readonly status?: unknown }).status : undefined;
       if (status === "delivered") setNotice(`steer delivered to ${target.label}`);
+      else if (status === "queued") setNotice(`steer queued for ${target.label}; it reaches the member's next input`);
       else if (status === "not_delivered") setNotice(`${target.label} finished before reading the steer; it was not delivered`);
       else if (status === "not_running") setNotice(`${target.label} is not running; the steer was not delivered`);
       else if (status === "unavailable") setNotice(NO_CONTROLS);
@@ -508,8 +509,8 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
     return "drop";
   };
 
-  /** p, x, s, a and r, on the member as it is now and not as it was drawn. */
-  const pressControl = (verb: "pause" | "steer" | BoardVerb, memberId: string): void => {
+  /** p, x, s, a, r and R, on the member as it is now and not as it was drawn. */
+  const pressControl = (verb: "pause" | "steer" | "retry" | BoardVerb, memberId: string): void => {
     const member = board.members.get(memberId);
     if (member === undefined) return;
     const target = boardTargetOf(board, member);
@@ -524,6 +525,16 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
     if (control === undefined || !controlled()) { setNotice(NO_CONTROLS); return; }
     // The controls take the member's task id, which its own task events carry once the task starts.
     if (member.taskId === null) { setNotice(`${target.label} has not started a task yet`); return; }
+    // The swarm hub runs a member's work again, also after the member has ended.
+    if (verb === "retry") {
+      if (control.retry === undefined) { setNotice(NO_CONTROLS); return; }
+      setNotice(`retry requested for ${target.label}`);
+      void control.retry(target.taskId).then(
+        (status) => setNotice(status === "delivered" ? `${target.label} is queued to run again` : `retry needs a remote swarm run; ${target.label} was not retried`),
+        () => setNotice(`retry for ${target.label} failed`),
+      );
+      return;
+    }
     if (boardMemberEnded(member)) { setNotice(`${target.label} has ended`); return; }
     if (verb === "pause") {
       const resuming = member.status === "paused";
@@ -631,7 +642,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
         )}
       </Box>
       {asked === undefined ? (
-        <Text color={theme.dim}>{"↑/↓ select · / filter · g group · enter expand · p pause · x stop · s steer · H hold · a/r approval · q close"}</Text>
+        <Text color={theme.dim}>{"↑/↓ select · / filter · g group · enter expand · p pause · x stop · s steer · R retry · H hold · a/r approval · q close"}</Text>
       ) : (
         // At the end of the board, which a small window still shows when it cuts off the top. Wrapped, never
         // cut: whom and what it is about, and the y/n, are what the answer rests on.

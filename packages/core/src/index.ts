@@ -415,6 +415,7 @@ export * from "./durable-task.js";
 export * from "./agent-communication.js";
 export * from "./agent-mailbox.js";
 export * from "./agent-mailbox-guards.js";
+export * from "./agent-mailbox-postgres.js";
 export * from "./agent-orchestration.js";
 export * from "./society-ledger.js";
 export * from "./acceptance-verifier.js";
@@ -640,6 +641,8 @@ export * from "./society-answer-qualification.js";
 export * from "./society-receipt-carry.js";
 export * from "./society-child-handoff.js";
 export * from "./society-runtime.js";
+export * from "./swarm-dispatch-executor.js";
+export * from "./swarm-control-client.js";
 export * from "./named-team.js";
 export type {
   SocietyDebateAnswer,

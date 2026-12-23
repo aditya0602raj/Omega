@@ -40,6 +40,7 @@
 import { createSocietyDeadlineError } from "./society-deadline-error.js";
 import { assertManagedSocietyMemberRoute, currentManagedMemberTaskPin, ManagedSocietyMemberModelDenied } from "./managed-member-model-scope.js";
 import { createId } from "./id.js";
+import type { SocietyControlVerb } from "./harness-os/society/collaboration.js";
 import { steerRun, type RunSteerOutcome } from "./run-steer.js";
 import { ownField } from "./own-fields.js";
 import {
@@ -149,6 +150,45 @@ export type SocietyTreeEventKind =
 /** Actions the in-process control seam emits. */
 export type SocietyTreeControlAction = SocietyControlAction;
 
+export type { SocietyControlVerb };
+
+/** A remote control's answer: applied now, waiting for the member's worker, or no live member. */
+export type SocietyRemoteControlStatus = "delivered" | "queued" | "not_running";
+
+/** One verb for the hub (`/swarm/v1`) that owns a remote society's member leases. */
+export interface SocietyRemoteControlRequest {
+  readonly scope: "member" | "swarm";
+  readonly action: SocietyControlVerb;
+  /** The hub's member id: the subtask id the remote executor enqueued. */
+  readonly memberId?: string;
+  /** The member's node: subtask ids are only unique within their node. */
+  readonly nodeId?: string;
+  readonly note?: string;
+  readonly reason?: string;
+}
+
+/**
+ * Where a remote society's member verbs go. With it, the control still gates the local tree and also applies each
+ * verb to the member's hub lease, so a stop reaches the worker and a steer reaches the member's next input.
+ */
+export interface SocietyRemoteControl {
+  readonly control: (request: SocietyRemoteControlRequest) => Promise<SocietyRemoteControlStatus>;
+}
+
+/** Whether the hub holds a steer for a remote member until its worker next asks. */
+export interface SocietyRemoteSteerOutcome {
+  readonly status: "queued" | "not_running";
+  readonly runId: string;
+}
+
+/** What only a society whose members run behind a swarm hub can do with a member. */
+export interface SocietyRemoteMemberControl {
+  /** Leave a note at the hub for one member's next provider input. */
+  readonly steer: (taskId: string, note: string) => Promise<SocietyRemoteSteerOutcome>;
+  /** Run one member's work again under its same idempotency key. */
+  readonly retry: (taskId: string, reason?: string) => Promise<SocietyRemoteControlStatus>;
+}
+
 /**
  * Host-side controls for member boundaries and swarm admission. A member verb names one of the member's task ids (the
  * id its task events carry) and acts on that member: the same assignee in the same node, for its current and later
@@ -167,8 +207,13 @@ export interface SocietyTreeControl {
   readonly stop: (taskId: string, reason?: string) => boolean;
   /** Abort the whole tree using the existing run-level signal. */
   readonly stopAll: (reason?: string) => void;
-  /** Queue a note for one member's next provider input through its steer lane. */
+  /**
+   * Queue a note for one member's next provider input through its steer lane. A member on a swarm hub's worker does
+   * not run in this process, so for it the answer is `not_running`: use `remote.steer`.
+   */
   readonly steer: (taskId: string, note: string) => Promise<RunSteerOutcome>;
+  /** Set when the control was created with `remote`. */
+  readonly remote?: SocietyRemoteMemberControl;
   /** Return the admission reason while the swarm is held, if any. */
   readonly getWorkBlockReason: () => string | undefined;
 }
@@ -177,6 +222,7 @@ type SocietyTreeControlWaiter = { readonly resolve: () => void; readonly reject:
 
 interface SocietyTreeControlState {
   readonly actor: string;
+  readonly remote?: SocietyRemoteControl;
   /** Paused member lanes (`laneOf`). */
   readonly paused: Set<string>;
   /** Stopped member lanes (`laneOf`) and why. */
@@ -258,11 +304,23 @@ function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyT
     const task = state.active ? state.tasks.get(taskId) : undefined;
     return task === undefined ? undefined : laneOf(task);
   };
+  // A remote society applies each verb at the hub too. A refused or failed hub call changes nothing there, and the
+  // hub's own board shows only what it applied, so the local verb never waits on the network.
+  const remote = (request: SocietyRemoteControlRequest): Promise<SocietyRemoteControlStatus> =>
+    state.remote === undefined
+      ? Promise.resolve("not_running")
+      : state.remote.control(request).catch((): SocietyRemoteControlStatus => "not_running");
+  const remoteMember = (taskId: string, action: SocietyControlVerb, extra: { readonly note?: string; readonly reason?: string } = {}): Promise<SocietyRemoteControlStatus> => {
+    const task = state.active ? state.tasks.get(taskId) : undefined;
+    if (task === undefined || state.remote === undefined) return Promise.resolve("not_running");
+    return remote({ scope: "member", action, memberId: task.subtaskId, nodeId: task.nodeId, ...extra });
+  };
   const pause = (taskId: string, reason?: string): boolean => {
     const lane = laneFor(taskId);
     if (lane === undefined) return false;
     state.paused.add(lane);
     emit("paused", "member", taskId, reason);
+    void remoteMember(taskId, "pause", reason === undefined ? {} : { reason });
     return true;
   };
   const resume = (taskId: string, reason?: string): boolean => {
@@ -271,22 +329,27 @@ function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyT
     state.paused.delete(lane);
     resolveLaneWaiters(state, lane);
     emit("resumed", "member", taskId, reason);
+    void remoteMember(taskId, "resume", reason === undefined ? {} : { reason });
     return true;
   };
   const hold = (reason = "held by user"): void => {
     state.held = true;
     state.holdReason = reason;
     emit("held", "swarm", undefined, reason);
+    void remote({ scope: "swarm", action: "hold", reason });
   };
   const release = (reason?: string): void => {
     state.held = false;
     state.holdReason = undefined;
     for (const taskId of state.waiters.keys()) resolveControlWaiters(state, taskId);
     emit("released", "swarm", undefined, reason);
+    void remote({ scope: "swarm", action: "release", ...(reason === undefined ? {} : { reason }) });
   };
   const stop = (taskId: string, reason = "stopped by user"): boolean => {
     const lane = laneFor(taskId);
     if (lane === undefined) return false;
+    // The hub revokes the member's lease first, so its worker aborts on its next heartbeat.
+    void remoteMember(taskId, "stop", { reason });
     state.stopReasons.set(lane, reason);
     state.paused.delete(lane);
     emit("stopping", "member", taskId, reason);
@@ -299,12 +362,14 @@ function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyT
   };
   const stopAll = (reason = "stopped by user"): void => {
     emit("stopping", "swarm", undefined, reason);
+    // The hub ends every queued and running member and refuses new work; aborting here only stops the waiting.
+    if (state.active) void remote({ scope: "swarm", action: "stop", reason });
     state.abortAll?.(reason);
   };
   const steer = async (taskId: string, note: string): Promise<RunSteerOutcome> => {
     // Only a member of this tree: its lane is registered under this run's own key, never a bare task id.
     const task = state.active ? state.tasks.get(taskId) : undefined;
-    if (task === undefined) return { status: "not_running", runId: taskId };
+    if (task === undefined || state.remote !== undefined) return { status: "not_running", runId: taskId };
     const outcome = await steerRun(societyMemberSteerRunId(task.runId, taskId), { message: note, from: state.actor });
     // The member's own trace keeps the redacted receipt; the stream never carries the note text.
     if (outcome.status === "delivered") emit("steered", "member", taskId, "delivered");
@@ -314,13 +379,31 @@ function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyT
     if (!state.held) return undefined;
     return `swarm held: ${state.holdReason ?? "held by user"}`;
   };
-  return { pause, resume, hold, release, stop, stopAll, steer, getWorkBlockReason };
+  const remoteControl: SocietyRemoteMemberControl = {
+    steer: async (taskId, note) => {
+      // A remote member's provider runs on its worker: the hub holds the note until the worker next asks.
+      const status = await remoteMember(taskId, "steer", { note });
+      if (status === "not_running") return { status, runId: taskId };
+      emit("steered", "member", taskId, status);
+      return { status: "queued", runId: taskId };
+    },
+    retry: (taskId, reason) => remoteMember(taskId, "retry", reason === undefined ? {} : { reason }),
+  };
+  return {
+    pause, resume, hold, release, stop, stopAll, steer, getWorkBlockReason,
+    ...(state.remote === undefined ? {} : { remote: remoteControl }),
+  };
 }
 
-/** Create a control handle to pass as `RunSocietyTreeOptions.control`. */
-export function createSocietyTreeControl(options: { readonly actor?: string } = {}): SocietyTreeControl {
+/**
+ * Create a control handle to pass as `RunSocietyTreeOptions.control`. Pass `remote` when the members run behind a
+ * swarm hub (`createSwarmHubControl`): the TUI and Studio keys then reach the members' hub leases as well.
+ */
+export function createSocietyTreeControl(options: { readonly actor?: string; readonly remote?: SocietyRemoteControl } = {}): SocietyTreeControl {
+  const remote = Object.hasOwn(options, "remote") ? options.remote : undefined;
   const state: SocietyTreeControlState = {
     actor: (Object.hasOwn(options, "actor") ? options.actor : undefined)?.trim() || "user",
+    ...(remote === undefined ? {} : { remote }),
     paused: new Set(),
     stopReasons: new Map(),
     aborters: new Map(),

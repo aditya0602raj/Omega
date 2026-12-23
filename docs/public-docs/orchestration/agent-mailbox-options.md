@@ -265,7 +265,7 @@ The lock is a directory next to the file, named after it with `.lock` added. A p
 
 <details><summary>Source</summary>
 
-Claiming and acknowledging in the file store (`packages/core/src/agent-mailbox.ts:629-703`), who a claim names and how many attempts it counts (`packages/core/src/agent-mailbox.ts:1019-1036`), the acknowledgement guard (`packages/core/src/agent-mailbox-guards.ts:111-151`), `finalText` (`packages/core/src/verified-tree-society-adapter.ts:71-78`), and the lock (`packages/core/src/file-store-lock.ts:21-167`).
+Claiming and acknowledging in the file store (`packages/core/src/agent-mailbox.ts:632-706`), who a claim names and how many attempts it counts (`packages/core/src/agent-mailbox.ts:1022-1039`), the acknowledgement guard (`packages/core/src/agent-mailbox-guards.ts:111-151`), `finalText` (`packages/core/src/verified-tree-society-adapter.ts:71-78`), and the lock (`packages/core/src/file-store-lock.ts:21-167`).
 
 </details>
 
@@ -421,7 +421,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`createAgentMailboxSession` (`packages/core/src/agent-mailbox.ts:765-800`), saving and the identity check (`packages/core/src/agent-mailbox.ts:321-330`, `:1130-1134`), the session's `updatedAt` (`packages/core/src/agent-mailbox.ts:440-443`), the guard (`packages/core/src/agent-mailbox-guards.ts:56-79`) and trimming (`packages/core/src/agent-mailbox.ts:1422-1440`).
+`createAgentMailboxSession` (`packages/core/src/agent-mailbox.ts:768-803`), saving and the identity check (`packages/core/src/agent-mailbox.ts:324-333`, `:1130-1134`), the session's `updatedAt` (`packages/core/src/agent-mailbox.ts:443-446`), the guard (`packages/core/src/agent-mailbox-guards.ts:56-79`) and trimming (`packages/core/src/agent-mailbox.ts:1425-1443`).
 
 </details>
 
@@ -692,7 +692,7 @@ With no filter, `listSessions()` returns every session, oldest first, then by id
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox.ts:942-956`, `:1142-1147`, `:1158-1164`.
+`packages/core/src/agent-mailbox.ts:945-959`, `:1142-1147`, `:1158-1164`.
 
 </details>
 
@@ -1024,7 +1024,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`createAgentMailboxDelivery` (`packages/core/src/agent-mailbox.ts:802-843`), appending (`packages/core/src/agent-mailbox.ts:348-366`), the derived sequence (`packages/core/src/agent-mailbox.ts:1301-1316`, `:370-372`, `:763`), the identity check (`packages/core/src/agent-mailbox.ts:1347-1372`), availability and claimability (`packages/core/src/agent-mailbox.ts:976`, `:783-791`, `:1086-1094`) and the snapshot (`packages/core/src/agent-mailbox.ts:415-418`, `:826-843`).
+`createAgentMailboxDelivery` (`packages/core/src/agent-mailbox.ts:805-846`), appending (`packages/core/src/agent-mailbox.ts:351-369`), the derived sequence (`packages/core/src/agent-mailbox.ts:1304-1319`, `:370-372`, `:763`), the identity check (`packages/core/src/agent-mailbox.ts:1350-1375`), availability and claimability (`packages/core/src/agent-mailbox.ts:979`, `:783-791`, `:1086-1094`) and the snapshot (`packages/core/src/agent-mailbox.ts:418-421`, `:826-843`).
 
 </details>
 
@@ -1214,7 +1214,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox.ts:212-228`, `:759-781`, `:1149-1164`, and the claim's filter (`packages/core/src/agent-mailbox.ts:1254-1258`).
+`packages/core/src/agent-mailbox.ts:212-228`, `:759-781`, `:1149-1164`, and the claim's filter (`packages/core/src/agent-mailbox.ts:1257-1261`).
 
 </details>
 
@@ -1483,7 +1483,7 @@ Use a takeover when the holder is gone and another agent finished its work, for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox-guards.ts:81-183`, and the values the stores set (`packages/core/src/agent-mailbox.ts:401-405`, `:675-679`).
+`packages/core/src/agent-mailbox-guards.ts:81-183`, and the values the stores set (`packages/core/src/agent-mailbox.ts:404-408`, `:675-679`).
 
 </details>
 
@@ -1645,7 +1645,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-communication.ts:5-16`, `:48-65`, `:303-306`, `:363-382`, `:575-587`, `:626-647`, and the message inside a delivery (`packages/core/src/agent-mailbox.ts:925-940`, `:935-944`).
+`packages/core/src/agent-communication.ts:5-16`, `:48-65`, `:303-306`, `:363-382`, `:575-587`, `:626-647`, and the message inside a delivery (`packages/core/src/agent-mailbox.ts:928-943`, `:935-944`).
 
 </details>
 
