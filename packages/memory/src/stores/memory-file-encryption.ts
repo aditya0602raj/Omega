@@ -360,9 +360,9 @@ export class MemoryFileCipher {
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
         if (code !== "EPERM" && code !== "ENOSYS" && code !== "ENOTSUP" && code !== "EOPNOTSUPP") throw error;
-        // A filesystem without hard links: rename, after checking the name is still free.
-        if (await exists(published)) throw Object.assign(new Error("EEXIST: key file exists"), { code: "EEXIST" });
-        await rename(temp, published);
+        // A filesystem without hard links: a rename replaces what is there, so only one writer at a time looks whether the name is free and renames.
+        await rm(temp, { force: true });
+        await writeFileExclusively(keyFile, async () => await keyFileText(published, key));
       }
       held.refuseUnlandedSync(path.basename(keyFile), undefined);
       await rm(temp, { force: true });
@@ -624,4 +624,13 @@ async function configuredKeyStats(keyFile: string, handle: Awaited<ReturnType<ty
   if (stats.isFile() && stats.nlink === 2 && await hasPublishingTemp(await realpath(keyFile), stats.dev, stats.ino)) return stats;
   const now = await handle.stat(); refuseConfiguredKeyFile(now); // the temp can be removed while this looked
   return now;
+}
+
+// ---- A filesystem without hard links ----
+import { writeFileExclusively } from "../memory-file-lock.js";
+
+/** The text of a new key file, or `EEXIST` when another writer made one first. */
+async function keyFileText(published: string, key: Buffer): Promise<string> {
+  if (await exists(published)) throw Object.assign(new Error("EEXIST: key file exists"), { code: "EEXIST" });
+  return `${key.toString("base64")}\n`;
 }
