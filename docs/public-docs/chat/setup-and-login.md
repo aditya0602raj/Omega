@@ -101,7 +101,7 @@ Echo: hello
 $ echo "/model" | omega chat --no-tui    # the saved default /model block
   model:
     status    : current
-    current   : claude-opus-5-5
+    current   : claude-opus-5-6
     provider  : anthropic
     backend   : anthropic
     context  : 200000 tokens (family)
