@@ -111,7 +111,6 @@ const PLACES: Readonly<Record<string, Place>> = {
   "chat/claude-code-backend.ts > resolveClaudeCodeChatBackend": [1, "passes"],
   "chat/custom-providers/resolve.ts > resolveCustomProviderBackend": [3, "passes"],
   "chat/gateway-billed-cost.ts > createGatewayChatProvider": [3, "passes"],
-  "chat/previous-default-model.ts > resolveDefaultConnectBackend": [2, "passes"],
   "chat/vertex-backend.ts > resolveVertexChatBackend": [2, "passes"],
   "connect/backend.ts > buildProvider": [8, "passes"],
   "connect/backend.ts > resolveConnectBackend": [3, "passes"],

@@ -230,7 +230,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       out(clash);
       return 2;
     }
-    const problem = (url !== undefined ? mcpUrlProblem(url) ?? mcpKeyValueProblem(pre, "--header") : undefined)
+    const problem = (url !== undefined ? mcpUrlProblem(url, "--url", shownMcpUrl) : undefined)
       ?? mcpKeyValueProblem(pre, "--env") ?? (url === undefined && positional[1]?.trim() === "" ? "the command is empty" : undefined);
     if (problem !== undefined) {
       out(`Nothing was added: ${problem}.\n`);
@@ -259,7 +259,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       const { written, replaced } = upsert(addFile, entry, io);
       repinAdded(name, addScope, io);
       const oauthTail = written.oauth !== undefined ? ` OAuth configured — run 'omega mcp login ${name}' to authorize.` : "";
-      out(`Added remote MCP server '${name}' → ${shownMcpUrl(url)} (${written.transport ?? "http"}, ${addScope} scope, ${written.trusted ? "trusted" : "gated"}).${trustedServerNote(written.trusted)}${oauthTail}${addScopeTail(addScope)}${replacedMcpEntryNote(name, replaced)}${signInTail(written)}`); writeShortMcpCredentialWarnings("omega mcp add", written, io.env ?? process.env, false);
+      out(`Added remote MCP server '${name}' → ${shownMcpUrl(url)} (${written.transport ?? "http"}, ${addScope} scope, ${written.trusted ? "trusted" : "gated"}).${trustedServerNote(written.trusted)}${oauthTail}${addScopeTail(addScope)}${unreadHeadersNote(pre)}${replacedMcpEntryNote(name, replaced)}${signInTail(written)}`); writeShortMcpCredentialWarnings("omega mcp add", written, io.env ?? process.env, false);
       return 0;
     }
     const command = positional[1];
@@ -299,7 +299,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       out(`usage: omega mcp connect --url <https://…/mcp> [--name <name>] [--auth bearer|oauth] [--auth-token-env ENV] [--transport http|sse|auto] [--scope user|project] [--json]\n`);
       return 2;
     }
-    const problem = mcpUrlProblem(url) ?? mcpKeyValueProblem(rest, "--header");
+    const problem = mcpUrlProblem(url, "--url", shownMcpUrl);
     if (problem !== undefined) {
       out(`Nothing was connected: ${problem}.\n`);
       return 2;
@@ -338,7 +338,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       out(`${JSON.stringify({ protocol: "omega-mcp-connect/v1", scope: connectScope, server: redactServerSecrets(written), ...(replaced !== undefined ? { replaced } : {}) })}\n`);
     } else {
       const oauthTail = written.oauth !== undefined ? ` OAuth configured — run 'omega mcp login ${name}' to authorize.` : "";
-      out(`Connected remote MCP server '${name}' → ${shownMcpUrl(url)} (${written.transport ?? "http"}, ${connectScope} scope, ${written.trusted ? "trusted" : "gated"}).${trustedServerNote(written.trusted)}${oauthTail}${addScopeTail(connectScope)}${replacedMcpEntryNote(name, replaced)}`);
+      out(`Connected remote MCP server '${name}' → ${shownMcpUrl(url)} (${written.transport ?? "http"}, ${connectScope} scope, ${written.trusted ? "trusted" : "gated"}).${trustedServerNote(written.trusted)}${oauthTail}${addScopeTail(connectScope)}${unreadHeadersNote(rest)}${replacedMcpEntryNote(name, replaced)}`);
       writeShortMcpCredentialWarnings("omega mcp connect", written, io.env ?? process.env, false);
     }
     return 0;
@@ -385,7 +385,7 @@ async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise
       return 2;
     }
     const url = ownField(entry, "url");
-    const urlProblem = url !== undefined ? mcpUrlProblem(url, '"url"') : undefined;
+    const urlProblem = url !== undefined ? mcpUrlProblem(url, '"url"', shownMcpUrl) : undefined;
     if (urlProblem !== undefined) {
       out(`Nothing was added: ${urlProblem}.\n`);
       return 2;
@@ -1402,6 +1402,12 @@ function valuesFor(args: readonly string[], flag: string): string[] {
     }
   }
   return values;
+}
+
+/** Say that a header was left out, without its text, which may be the key itself. */
+function unreadHeadersNote(args: readonly string[]): string {
+  const unread = valuesFor(args, "--header").filter((header) => splitKeyVal(header, "--header") === undefined).length;
+  return unread === 0 ? "" : `note: ${unread} --header left out: write it as --header "Name: value" and add the server again.\n`;
 }
 
 /** W3-01 — assemble the optional `oauth` block from `--oauth-*` add flags (undefined when none given). */
