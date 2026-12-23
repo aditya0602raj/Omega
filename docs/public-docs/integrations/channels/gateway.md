@@ -1155,7 +1155,7 @@ export async function main() {
 | The platform refuses a `send` | `deliverStreaming` returns `delivered: false` with the platform's error; the webhook answers 202 with `ok: false`, `status: "send_failed"` and `error` |
 | The final streaming edit fails | The whole reply is sent again as new messages |
 | A platform redelivers after a timeout | `duplicate`, while the runner remembers the id |
-| The process restarts | Without a `dedupeStore` the remembered ids are gone, and a redelivery runs the agent again. With one, a message whose turn had started is a `duplicate`. `omega gateway` records it as answered only once Telegram accepted the reply, so after a stop, a kill or a crash it runs a message without a reply again, tools included. If the reply had arrived just before, the sender gets a second answer |
+| The process restarts | Without a `dedupeStore` the remembered ids are gone, and a redelivery runs the agent again. With one, a message whose turn had started is a `duplicate`, except in `omega gateway` and in a webhook entry that holds the request open (`ackFirst: false`, or no `adapter`). They record it as answered only once the reply is out, so after a stop, a kill or a crash a message without a reply runs again, tools included. If the reply had arrived just before, the sender gets a second answer |
 | The `dedupeStore` throws (the disk is full, a lock was left behind) | An `error` event, and the message runs |
 
 ## Limits

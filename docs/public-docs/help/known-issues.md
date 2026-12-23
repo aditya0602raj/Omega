@@ -935,7 +935,7 @@ A webhook entry with an `adapter` answers `202` as soon as the delivery is verif
 
 <details><summary>Source</summary>
 
-The `202` is returned before the turn starts (`packages/gateway/src/webhook-registry.ts:229-232`), and the background jobs are tracked only in memory, for `settled()` (`packages/gateway/src/webhook-registry.ts:143-144`).
+The `202` is returned before the turn starts (`packages/gateway/src/webhook-registry.ts:233-236`), and the background jobs are tracked only in memory, for `settled()` (`packages/gateway/src/webhook-registry.ts:143-144`).
 
 </details>
 
