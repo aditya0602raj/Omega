@@ -5426,6 +5426,11 @@ interface ToolMediaAdmissionLimits {
 }
 
 // @public (undocumented)
+interface ToolMediaAdmissionLimits {
+    readonly evictToParts?: number;
+}
+
+// @public (undocumented)
 type ToolMediaAdmissionReservation = {
     readonly accepted: true;
     readonly parts: number;
