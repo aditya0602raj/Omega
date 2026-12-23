@@ -789,7 +789,7 @@ function excerptCardLines(text: string, maxLines: number): string[] {
     return [];
   }
   // QA #13: tool stdout/stderr is external text — strip escape/control sequences before it is boxed.
-  const lines = sanitizeExternalTerminalText(text)
+  const lines = cardText(text)
     .replace(/\r\n/g, "\n")
     .split("\n")
     .map((line) => line.trimEnd())
@@ -807,7 +807,7 @@ function renderBoundedLine(prefix: string, value: string, suffix = ""): string {
   const budget = Math.max(1, TOOL_CARD_MAX_WIDTH - visiblePrefixLength(prefix) - suffix.length);
   // Card bodies can carry tool/model-originated text (error messages, summaries); sanitize the VALUE
   // only — the prefix/suffix are Omega's own card chrome (QA #13).
-  return `${prefix}${truncateToWidth(oneLine(sanitizeExternalTerminalText(value)), budget)}${suffix}`;
+  return `${prefix}${truncateToWidth(oneLine(cardText(value)), budget)}${suffix}`;
 }
 
 /**
@@ -818,7 +818,7 @@ function wrapCardText(prefix: string, value: string): string[] {
   const width = Math.max(1, TOOL_CARD_MAX_WIDTH - visiblePrefixLength(prefix));
   const rows: string[] = [];
   let row = "";
-  for (const word of oneLine(sanitizeExternalTerminalText(value)).split(" ").filter((part) => part.length > 0)) {
+  for (const word of oneLine(cardText(value)).split(" ").filter((part) => part.length > 0)) {
     let rest = word;
     while (rest.length > 0) {
       const candidate = row.length === 0 ? rest : `${row} ${rest}`;
@@ -877,6 +877,11 @@ function withTrustRefusal(name: string, error: string | undefined): { readonly r
 /** A tool's own words as a record keeps them: the shared order (maskExternalText), then the tool result screen. */
 function screenedToolText(text: string): string {
   return maskExternalText(text, { shapes: (known) => String(screenToolResultSecrets(known).value) });
+}
+
+/** Outside text on a card: no terminal controls, and known values hidden by the rule of the full-screen chat, before any cut. */
+function cardText(text: string): string {
+  return maskExternalText(text, { onScreen: true, shapes: (known) => known });
 }
 
 /** A released piece of the streamed answer; nothing is written while the piece is held. */
