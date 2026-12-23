@@ -648,7 +648,7 @@ async function runChatCommand(
   // nothing and exited 0. `--model <backend>:<model>` names the backend, as `omega agents run --model`
   // does, instead of falling back to the offline echo model (chat-command/launch-args.ts).
   const continued = await resolveContinueWord(expandBackendModelArgument(args), io); if (continued.exitCode !== undefined) return continued.exitCode; args = continued.args; // `--continue "<a session's title>"`
-  const promptArgument = chatPromptArgument(args); const contractCheckLaunch = contractCheckLaunchNotice({ setting: launchedContractVerifier, oneShot: promptArgument !== undefined }); if (contractCheckLaunch !== undefined) process.stderr.write(`${process.stderr.isTTY ? "\r\x1b[K" : ""}${contractCheckLaunch}`); // on a terminal the start line gives way
+  const promptArgument = chatPromptArgument(args);
   // One turn with no session after it: a start that fails says so and exits (chat-command/startup.ts).
   const oneShot = promptArgument !== undefined; const verifyGateLaunchError = chatVerifyGateLaunchError(args); if (verifyGateLaunchError !== undefined) { process.stderr.write(verifyGateLaunchError); return 2; } // a usage error, as chatLaunchError's exit 2
   if (promptArgument !== undefined) {
@@ -684,7 +684,7 @@ async function runChatCommand(
 
   // U1: on a real interactive launch, print an INSTANT cached "update available" notice and refresh in the
   // background (detached) — never blocks startup. Skipped for --json/automation/injected io.
-  await maybeShowChatUpdateNotice(args, io);
+  await maybeShowChatUpdateNotice(args, io); const contractCheckLaunch = contractCheckLaunchNotice({ setting: launchedContractVerifier, oneShot }); if (contractCheckLaunch !== undefined) process.stderr.write(`${process.stderr.isTTY ? "\r\x1b[K" : ""}${contractCheckLaunch}`); // on a terminal the start line gives way
 
   // Enforce managed settings, --permission-profile, --sandbox-network, mode locks, login/org policy,
   // and explicit model allowlists BEFORE routing into the TUI or classic line mode so neither surface
