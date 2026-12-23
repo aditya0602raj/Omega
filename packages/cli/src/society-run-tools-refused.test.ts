@@ -80,6 +80,8 @@ async function start(
     resolveModel,
     workspaceRoot: home,
     isTty: false,
+    // --member-copies starts only where somebody can answer a member's question; none is asked here.
+    confirm: async () => false,
   });
   return { code, out, err };
 }

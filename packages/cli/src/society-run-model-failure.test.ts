@@ -88,6 +88,8 @@ async function run(
       resolveModel: async () => ({ ok: true, provider, model: "nosuch-model" }),
       workspaceRoot: home,
       isTty: false,
+      // --member-copies starts only where somebody can answer a member's question; none is asked here.
+      confirm: async () => false,
     },
   );
   return { code, out, err };
@@ -158,7 +160,12 @@ describe("omega society run: no member got an answer from the model", { timeout:
       expect(report.members.every((member) => member.status === "failed")).toBe(true);
       expect(report.usage.inputTokens).toBeGreaterThan(0);
       expect(report).not.toHaveProperty("error");
-      expect(out).not.toMatch(/first call malformed|No member finished/u);
+      expect(report.result).not.toMatch(/first call malformed|No member finished/u);
+      expect(report.members.map((member) => member.reason).join()).not.toContain("malformed");
+      // In the tree the first call is the one that plans: the report says that this is why there was no plan.
+      if (route === "tree")
+        expect(report.terminatedBy).toMatch(/^no plan was made: .*first call malformed$/u);
+      else expect(out).not.toContain("first call malformed");
     },
   );
 
