@@ -1197,9 +1197,14 @@ export function checkManagedModelPolicy(
   const models = settings.models;
   if (models === undefined) return { allowed: true };
   if (providerId !== undefined && sameProvider(providerId, "claude-code")) {
-    // Claude Code runs Anthropic's models, by their ids or its own short names: both names and both ids must be permitted.
+    // Claude Code runs Anthropic's models, by their ids or its own short names. A denylist rule for either refuses. A
+    // short name on the allowlist permits the model it stands for, and an id must be permitted under both providers.
+    const denies: typeof models = models.denylist === undefined ? {} : { denylist: models.denylist };
+    const meant = canonicalizeModelAlias("anthropic", modelId);
     const asClaudeCode = checkModelRules(models, modelId, providerId);
-    return asClaudeCode.allowed ? checkModelRules(models, canonicalizeModelAlias("anthropic", modelId), "anthropic") : asClaudeCode;
+    if (!asClaudeCode.allowed) return asClaudeCode;
+    const asAnthropic = checkModelRules(meant === modelId ? models : denies, modelId, "anthropic");
+    return asAnthropic.allowed ? checkModelRules(denies, meant, "anthropic") : asAnthropic;
   }
   return checkModelRules(models, modelId, providerId);
 }
