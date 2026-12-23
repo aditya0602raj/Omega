@@ -1409,6 +1409,7 @@ async function approveNonShellTool(
     ...(hasHiddenApprovalText([request.toolName, request.arguments, ownField(request, "annotations")?.title]) ? { hasHiddenControlCharacters: true } : {}),
     risk: effectiveLevel,
     ...(effectiveFactor !== undefined ? { factor: effectiveFactor } : {}),
+    ...(isTeamWrittenTool(request) ? { kind: "team-tool" as const } : {}),
     ...ruleFields
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
@@ -2720,6 +2721,13 @@ function withRememberedNonShellScope<T extends Record<string, unknown>>(
   };
 }
 
+/** Whether the call is of a tool the team wrote (`forgedToolAnnotations`): for the words of the card only. */
+function isTeamWrittenTool(request: ToolApprovalRequest): boolean {
+  const annotations = ownField(request, "annotations");
+  if (annotations == null || approvalToolSource(request) !== "no-provenance") return false;
+  const metadata = ownField(annotations, "metadata");
+  return metadata != null && ownField(metadata, "forged") === true && ownField(metadata, "writtenBy") === "team";
+}
 function nonShellFullArgsDetail(request: ToolApprovalRequest, preview: string): string | undefined {
   const rawArgs = ownField(request, "arguments");
   if (rawArgs === null || typeof rawArgs !== "object" || Object.keys(rawArgs as Record<string, unknown>).length === 0) {

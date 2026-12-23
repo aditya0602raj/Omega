@@ -21,7 +21,7 @@ import { carriesPasteMarker, keptTextErase, sanitizeStrayPromptText } from "../t
 import { coveredPagerKey } from "./approval-covered-pager.js";
 import {
   approvalBodyLabel, approvalDetailLabel, approvalCardKind,
-  approvalHeadline, approvalKindGloss,
+  approvalHeadline, approvalShortHeadline, approvalKindGloss,
   approvalOptionLabel, approvalTip,
   layoutDetailRows,
   shownCommandBytes,
@@ -438,7 +438,7 @@ export function ApprovalOverlay({
     : `${approvalOptionLabel(cardKind, option) ?? LABELS[option]}${truncation !== undefined && option !== SAFE_DECISION ? " · runs full command" : ""}`;
   const headline = {
     full: `${browserLoginTakeover ? "⚠ Sign in to continue" : approvalHeadline(cardKind)}${!browserLoginTakeover ? ` · ${approvalFactorSuffix(factor)}` : ""}`,
-    short: `${browserLoginTakeover ? "⚠ Sign in to continue" : "Approval required"}${!browserLoginTakeover ? ` · ${approvalFactorSuffix(factor)}` : ""}`
+    short: `${browserLoginTakeover ? "⚠ Sign in to continue" : approvalShortHeadline(cardKind)}${!browserLoginTakeover ? ` · ${approvalFactorSuffix(factor)}` : ""}`
   };
   const displayHeadline = { full: drawnApprovalText(sanitizeApprovalText(headline.full)), short: drawnApprovalText(sanitizeApprovalText(headline.short)) };
   /**
