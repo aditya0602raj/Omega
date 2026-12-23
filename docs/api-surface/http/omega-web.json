@@ -14,6 +14,5 @@
   {"id":"http:omega-web/GET /api/surface-parity","kind":"route","signature":"eb2cfbaeefce93b6","doc":"e3b0c44298fc1c14","documented":false,"operationId":"webGetApiSurfaceParity"},
   {"id":"http:omega-web/GET /api/tools","kind":"route","signature":"84283bf937d7bbd5","doc":"23f08e51842e70f6","documented":true,"operationId":"webGetApiTools"},
   {"id":"http:omega-web/GET /api/traces","kind":"route","signature":"ca6ef4485b8d3ec2","doc":"e3b0c44298fc1c14","documented":false,"operationId":"webGetApiTraces"},
-  {"id":"http:omega-web/GET /manifest.webmanifest","kind":"route","signature":"7d5f36aeecff2d70","doc":"9c5bb1cdb93e2f5f","documented":true,"operationId":"webGetManifestWebmanifest"},
-  {"id":"http:omega-web/GET /service-worker.js","kind":"route","signature":"d1ce5947020a2cde","doc":"b7d04321fdbd1a00","documented":true,"operationId":"webGetServiceWorkerJs"}
+  {"id":"http:omega-web/GET /manifest.webmanifest","kind":"route","signature":"7d5f36aeecff2d70","doc":"9c5bb1cdb93e2f5f","documented":true,"operationId":"webGetManifestWebmanifest"}
 ]

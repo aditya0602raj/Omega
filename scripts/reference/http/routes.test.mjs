@@ -9,13 +9,13 @@ import { readWebRoutes } from "./routes.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
-test("omega web: the 17 routes of the source, with methods, handlers and bodies", () => {
+test("omega web: the 16 routes of the source, with methods, handlers and bodies", () => {
   const { routes } = readWebRoutes(REPO);
   assert.deepEqual(
     routes.map((r) => `${r.method} ${r.path}`).sort(),
     [
       "GET /", "GET /api/capabilities", "GET /api/learning", "GET /api/memory", "GET /api/organs", "GET /api/overview", "GET /api/posture",
-      "GET /api/ship", "GET /api/surface-parity", "GET /api/tools", "GET /api/traces", "GET /manifest.webmanifest", "GET /service-worker.js",
+      "GET /api/ship", "GET /api/surface-parity", "GET /api/tools", "GET /api/traces", "GET /manifest.webmanifest",
       "POST /api/chat", "POST /api/chat/stream", "POST /api/eval", "POST /api/speech/transcribe"
     ]
   );

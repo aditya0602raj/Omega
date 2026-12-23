@@ -554,8 +554,12 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
       return;
     }
     if (gate.answer(req, url, res)) return;
+    req.setEncoding("utf8"); // for every route below: a character whose bytes arrive in two parts of the body stays whole
     if (req.method === "GET" && url.pathname === "/") {
-      const nonce = randomBytes(18).toString("base64"); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'nonce-${nonce}'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` });
+      const nonce = randomBytes(18).toString("base64");
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff",
+        "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'nonce-${nonce}'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
+      });
       res.end(renderWebChatPage(model, nonce, speechProvider !== undefined));
       return;
     }
@@ -563,15 +567,11 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
       handleWebManifest(res);
       return;
     }
-    if (req.method === "GET" && url.pathname === "/service-worker.js") {
-      handleServiceWorker(res);
-      return;
-    }
     if (req.method === "POST" && url.pathname === "/api/chat") {
       let body = "";
-      req.on("data", (chunk) => {
+      req.on("data", (chunk: string) => {
         body += chunk;
-        if (body.length > 200_000) {
+        if (body.length > WEB_BODY_LIMITS.chat) {
           req.destroy(); // bound request size
         }
       });
@@ -582,9 +582,9 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     }
     if (req.method === "POST" && url.pathname === "/api/speech/transcribe") {
       let body = "";
-      req.on("data", (chunk) => {
+      req.on("data", (chunk: string) => {
         body += chunk;
-        if (body.length > 12_000_000) {
+        if (body.length > WEB_BODY_LIMITS.speech) {
           req.destroy(); // bound an encoded recording before it reaches the provider
         }
       });
@@ -642,9 +642,9 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     }
     if (req.method === "POST" && url.pathname === "/api/chat/stream") {
       let body = "";
-      req.on("data", (chunk) => {
+      req.on("data", (chunk: string) => {
         body += chunk;
-        if (body.length > 200_000) {
+        if (body.length > WEB_BODY_LIMITS.chat) {
           req.destroy();
         }
       });
@@ -655,9 +655,9 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     }
     if (req.method === "POST" && url.pathname === "/api/eval") {
       let body = "";
-      req.on("data", (chunk) => {
+      req.on("data", (chunk: string) => {
         body += chunk;
-        if (body.length > 200_000) {
+        if (body.length > WEB_BODY_LIMITS.chat) {
           req.destroy();
         }
       });
@@ -1148,12 +1148,6 @@ function handleWebManifest(res: import("node:http").ServerResponse): void {
   res.end(JSON.stringify({ name: "Omega Chat", short_name: "Omega", start_url: "/", display: "standalone", background_color: "#0a0b0f", theme_color: "#7c83ff", icons: [] }));
 }
 
-/** GET /service-worker.js: a service worker that only claims the page, which a browser needs before it offers to install it. */
-function handleServiceWorker(res: import("node:http").ServerResponse): void {
-  res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store", "service-worker-allowed": "/" });
-  res.end(`self.addEventListener("install", () => self.skipWaiting()); self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));`);
-}
-
 /** POST /api/speech/transcribe: transcribe a recorded audio data URL with the configured speech provider. */
 async function handleSpeechTranscribe(
   body: string,
@@ -1336,13 +1330,16 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
       try { if (window.history && window.history.replaceState) window.history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) {}
     }
   })();
+  const UNREACHABLE = "Omega web isn't running any more, or it can't be reached. Start omega web again and open the address it prints.";
+  const TOO_LARGE = "it is too large to send";
+  const CHAT_LIMIT = ${WEB_BODY_LIMITS.chat};
   function apiFetch(path, init) {
     const opts = Object.assign({}, init || {});
+    if (opts.body && opts.body.length > (path === "/api/speech/transcribe" ? ${WEB_BODY_LIMITS.speech} : CHAT_LIMIT)) throw TOO_LARGE;
     const hdrs = Object.assign({}, opts.headers || {});
     if (sessionToken) hdrs[SESSION_HEADER] = sessionToken;
-    opts.headers = hdrs;
-    opts.credentials = "omit";
-    return fetch(path, opts);
+    opts.headers = hdrs; opts.credentials = "omit";
+    return fetch(path, opts).catch((err) => { throw err instanceof TypeError ? UNREACHABLE : err; });
   }
   const log = document.getElementById("log");
   const form = document.getElementById("f");
@@ -1462,7 +1459,10 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
     if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
     try { new Notification(title, { body: String(body).slice(0, 160), tag: "omega-turn" }); } catch (e) {}
   }
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/service-worker.js").catch(() => {});
+  function giveBack(message, image) { input.value = input.value ? message + " " + input.value : message; if (image && !pendingImage) { pendingImage = image; attach.textContent = "📎✓"; } }
+  function tooLarge(message, image) { // gives back the text, never the picture: with it, the next message would fail as well
+    giveBack(message, null); return (image && JSON.stringify(message).length < CHAT_LIMIT - 1000 ? "The picture is too large: a message can hold ${WEB_BODY_LIMITS.chat.toLocaleString("en-US")} characters with its picture, which is a picture of about ${Math.floor((WEB_BODY_LIMITS.chat * 0.7) / 1_000)} kB. Attach a smaller one, or send the text alone." : "The text is too long: a message can hold ${WEB_BODY_LIMITS.chat.toLocaleString("en-US")} characters. Shorten it.") + " Your text is still in the box below.";
+  }
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const message = input.value.trim();
@@ -1477,11 +1477,11 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
         body: JSON.stringify({ message, sessionId, image }) });
       if (!resp.ok || !resp.body) {
         const data = await resp.json().catch(() => ({}));
-        bubble.textContent = webDisplayText("error: " + (data.reason || data.error || resp.status));
+        giveBack(message, image); bubble.textContent = webDisplayText("error: " + (data.reason || data.error || resp.status));
       } else {
         const reader = resp.body.getReader(); const dec = new TextDecoder(); let buf = ""; let acc = "";
         for (;;) {
-          const { value, done } = await reader.read(); if (done) break;
+          const { value, done } = await reader.read().catch(() => { throw "the connection to omega web was lost before the answer was complete"; }); if (done) break;
           buf += dec.decode(value, { stream: true });
           let nl;
           while ((nl = buf.indexOf("\\n\\n")) >= 0) {
@@ -1503,8 +1503,8 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
           }
         }
       }
-    } catch (err) { bubble.textContent = webDisplayText("error: " + err); }
-    finally { send.disabled = false; input.focus(); }
+    } catch (err) { if (err === TOO_LARGE) { bubble.textContent = tooLarge(message, image); return; } if (err === UNREACHABLE) giveBack(message, image); bubble.textContent = webDisplayText((bubble.textContent ? bubble.textContent + "\\n\\n" : "") + (err === UNREACHABLE ? err + " Your text is still in the box below, so you can copy it to the new page." : "error: " + err)); }
+    finally { log.scrollTop = log.scrollHeight; send.disabled = false; input.focus(); }
   });
 
   // Each tab is a renderer over the same runtime artifacts.
@@ -2182,3 +2182,9 @@ function permittedWebModel(env: NodeJS.ProcessEnv, resolved: { provider: ModelPr
   return resolved;
 }
 import { requirePermittedModel } from "./model-policy.js";
+
+/**
+ * How many characters the JSON body of a request may have; the server drops the connection of a longer one. The page
+ * checks the length first, because a browser reports a dropped connection as it reports a server that does not run.
+ */
+export const WEB_BODY_LIMITS = Object.freeze({ chat: 200_000, speech: 12_000_000 });
