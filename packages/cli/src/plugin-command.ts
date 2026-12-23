@@ -826,8 +826,8 @@ async function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: 
   const servers = resolution.servers.map((server) => ({
     name: server.name,
     transport: server.url !== undefined ? "http" : "stdio",
-    ...(server.command !== undefined ? { command: server.command, args: server.args ?? [] } : {}),
-    ...(server.url !== undefined ? { url: server.url } : {}),
+    // The same text as `omega mcp list`: a key in an argument or an address is hidden.
+    ...shownServer({ ...(server.command !== undefined ? { command: server.command, args: server.args ?? [] } : {}), url: server.url }),
     // Names only. A resolved env VALUE can be a live secret and never leaves this process.
     envKeys: Object.keys(server.env ?? {}).sort(),
     trusted: server.trusted,
@@ -1150,5 +1150,6 @@ import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan, maskEchoedValue }
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, HEX_SHAPE } from "./display-cut.js";
+import { shownServer } from "./import/settings-secrets.js";
 import { CONSENT_ANSWERS, CONSENT_NAME_MAX, consentCommandLine, consentText, markedRows, printableName, terminalColumns, wrapOutside } from "./consent-text.js";
 import { askOnTerminal } from "./consent-question.js";
