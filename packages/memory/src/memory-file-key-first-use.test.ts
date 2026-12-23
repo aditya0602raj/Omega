@@ -10,6 +10,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -22,6 +23,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const at = vi.hoisted(() => ({
   link: undefined as (() => void) | undefined,
   sealedLook: undefined as (() => void) | undefined,
+  /** Before a key is renamed into place. */
+  rename: undefined as (() => Promise<void>) | undefined,
+  noHardLinks: false,
 }));
 function once(step: "link" | "sealedLook"): void {
   const other = at[step];
@@ -32,7 +36,14 @@ vi.mock("node:fs/promises", async (original) => {
   const real = await original<typeof import("node:fs/promises")>();
   return {
     ...real,
+    rename: async (from: string, to: string) => {
+      const other = String(to).endsWith(".key") ? at.rename : undefined;
+      if (other !== undefined) at.rename = undefined;
+      await other?.();
+      await real.rename(from, to);
+    },
     link: async (from: string, to: string) => {
+      if (at.noHardLinks) throw Object.assign(new Error("EPERM"), { code: "EPERM" });
       await real.link(from, to);
       once("link");
     },
@@ -63,7 +74,8 @@ beforeEach(() => {
   vi.stubEnv("OMEGA_MEMORY_FILE_KEY", "");
 });
 afterEach(() => {
-  at.link = at.sealedLook = undefined;
+  at.link = at.sealedLook = at.rename = undefined;
+  at.noHardLinks = false;
   vi.unstubAllEnvs();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -224,5 +236,33 @@ describe("a configured key file", () => {
     await expect(configured().open(sealed)).rejects.toMatchObject({
       reason: "target_is_hardlinked",
     });
+  });
+});
+describe("on a disk without hard links", () => {
+  const shared = (name: string) =>
+    new FileMemoryStore(join(dir, name), { encryption: { keyFile: key } });
+  beforeEach(() => {
+    at.noHardLinks = true;
+  });
+  it("two memories with one key file, made at the same moment, get one key", async () => {
+    let theirs: Promise<unknown> | undefined;
+    at.rename = async () => {
+      // The other one looks for a key, finds none and makes its own, if nothing stops it.
+      theirs = shared("b.json").put(note("b"));
+      await Promise.race([theirs, new Promise((resolve) => setTimeout(resolve, 700))]);
+    };
+    await shared("a.json").put(note("a"));
+    await theirs;
+    expect(theirs).toBeDefined();
+    for (const name of ["a", "b"])
+      expect((await shared(`${name}.json`).list()).map((record) => record.content)).toEqual([name]);
+    expect(readdirSync(dir).sort()).toEqual(["a.json", "b.json", "memory.json.key"]);
+  });
+  it("a key that is there is used, and is not replaced", async () => {
+    await shared("a.json").put(note("a"));
+    const made = readFileSync(key, "utf8");
+    await shared("b.json").put(note("b"));
+    expect(readFileSync(key, "utf8")).toBe(made);
+    if (process.platform !== "win32") expect(statSync(key).mode & 0o777).toBe(0o600);
   });
 });
