@@ -236,3 +236,42 @@ it("a chat writes its tasks again when the file is gone or was moved aside as br
   open.add(later("three"));
   expect(prompts()).toEqual(["one", "two", "three"]);
 });
+
+describe("two chats that are open at the same time", () => {
+  it.each([
+    ["without --user", undefined, undefined],
+    ["of one user", "dana", "dana"],
+    ["of two users", "dana", "lee"],
+    ["of a user and of nobody", "dana", undefined],
+  ])("keep the tasks the other one adds: %s", (_, first, second) => {
+    chat(undefined).add(later("there before"));
+    const a = chat(first),
+      b = chat(second);
+    a.add(later("task of A"));
+    b.add(later("task of B"));
+    a.add(later("second task of A"));
+    expect(prompts().sort()).toEqual([
+      "second task of A",
+      "task of A",
+      "task of B",
+      "there before",
+    ]);
+  });
+
+  it("a cancel in one keeps the task the other one added", () => {
+    const old = chat(undefined).add(later("there before"));
+    const a = chat(undefined),
+      b = chat(undefined);
+    b.add(later("task of B"));
+    expect(a.cancel(old.id)).toBe(true);
+    expect(
+      chat(undefined)
+        .list()
+        .map((task) => [task.prompt, task.status])
+        .sort(),
+    ).toEqual([
+      ["task of B", "pending"],
+      ["there before", "cancelled"],
+    ]);
+  });
+});

@@ -46,7 +46,7 @@ export function workspaceScheduledTaskStore(workspaceRoot: string, env?: NodeJS.
 
 /**
  * The tasks a chat of `userId` (undefined: a chat without `--user`) may see and run: its own, and those that name no user.
- * A save keeps every task it does not show as the store holds it now, and gives a new task the chat's user. A task this store has shown or saved and
+ * A save keeps every task it does not show, or that another chat added since, as the store holds it now, and gives a new task the chat's user. A task this store has shown or saved and
  * the file no longer holds was erased by somebody, so a save does not write it again.
  */
 export function userScheduledTaskStore(inner: ScheduledTaskStore, userId: string | undefined): ScheduledTaskStore {
@@ -55,8 +55,8 @@ export function userScheduledTaskStore(inner: ScheduledTaskStore, userId: string
   const known = new Set<string>();
   const seen = (tasks: readonly ScheduledTask[]): readonly ScheduledTask[] => { for (const task of tasks) known.add(task.id); return tasks; };
   const next = (tasks: readonly ScheduledTask[], held: readonly ScheduledTask[] | undefined): readonly ScheduledTask[] => {
-    const ids = new Set(held?.map((task) => task.id)), kept = held === undefined ? tasks : tasks.filter((task) => ids.has(task.id) || !known.has(task.id));
-    return [...(held ?? []).filter((task) => !shown(task)), ...seen(kept).map((task) => userId === undefined || ids.has(task.id) || ownerOf(task) !== undefined ? task : { ...task, userId })];
+    const ids = new Set(held?.map((task) => task.id)), saved = new Set(tasks.map((task) => task.id)), kept = held === undefined ? tasks : tasks.filter((task) => ids.has(task.id) || !known.has(task.id));
+    return [...(held ?? []).filter((task) => !shown(task) || (!known.has(task.id) && !saved.has(task.id))), ...seen(kept).map((task) => userId === undefined || ids.has(task.id) || ownerOf(task) !== undefined ? task : { ...task, userId })];
   };
   return {
     load: () => seen(inner.load().filter(shown)),
