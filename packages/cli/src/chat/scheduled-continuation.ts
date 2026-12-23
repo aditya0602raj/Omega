@@ -20,12 +20,13 @@ export interface ScheduledContinuationScope {
   readonly unasked: boolean;
 }
 
-/** The parts of a task that say which prompt it runs. */
-type ScheduledPrompt = Pick<ScheduledTask, "id" | "prompt">;
+/** The parts of a task that a yes is for. */
+type AllowedTask = Pick<ScheduledTask, "id" | "prompt" | "trigger">;
 
 /** The yes to one schedule, as digests of what it was given for. */
 interface Allowed {
   readonly prompt: string;
+  readonly trigger: string;
   readonly tree: string;
   readonly permissions: string;
 }
@@ -36,10 +37,21 @@ const digest = (value: unknown): string =>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-function allowedFor(prompt: string, scope: ScheduledContinuationScope): Allowed {
-  const { tree, permissions } = scope;
+const continues = (prompt: string): boolean =>
+  parseTaskTreeBackgroundContinuationPrompt(prompt) !== undefined;
+
+/** The prompt and when it runs, without the next time of a repeating one: that moves on with each run. */
+function taskDigests({ prompt, trigger }: AllowedTask): Pick<Allowed, "prompt" | "trigger"> {
+  const when =
+    trigger.kind === "every" ? { kind: trigger.kind, intervalMs: trigger.intervalMs } : trigger;
+  return { prompt: digest(prompt.trim()), trigger: digest(when) };
+}
+
+function scopeDigests({
+  tree,
+  permissions,
+}: ScheduledContinuationScope): Pick<Allowed, "tree" | "permissions"> {
   return {
-    prompt: digest(prompt),
     tree: tree === undefined ? "" : digest([tree.id, tree.receipt]),
     permissions: digest(permissions),
   };
@@ -62,7 +74,7 @@ function readSaved(env: NodeJS.ProcessEnv): Saved[] {
       : list.filter(
           (entry): entry is Saved =>
             isRecord(entry) &&
-            ["folder", "id", "prompt", "tree", "permissions"].every(
+            ["folder", "id", "prompt", "trigger", "tree", "permissions"].every(
               (key) => typeof entry[key] === "string",
             ),
         );
@@ -72,12 +84,14 @@ function readSaved(env: NodeJS.ProcessEnv): Saved[] {
 }
 
 /**
- * The yes a person gives when they schedule Omega's continuation prompt. It counts for the tree and the permission
- * settings of that moment. After a change the prompt does not run, because nobody may be there to answer a card.
+ * The yes a person gives when they schedule Omega's continuation prompt. It counts for the tree, the permission settings
+ * and the times of that moment, and for one run unless the schedule repeats. When the tree or the settings have changed
+ * the prompt does not run, because nobody may be there to answer a card. A schedule with no yes that fits it, such as one
+ * from an older version or one that was edited, gets the card.
  *
  * The yes is kept in the person's Omega home with the real path of the folder, so they can close the chat and go on with
  * the same session there. The schedule and the session lie in the folder itself and can come with a copy of it, so they
- * are no yes: a copied folder, or a tree that was edited, has none.
+ * are no yes: a copied folder has none.
  */
 export function createScheduledContinuations(input: {
   readonly workspaceRoot: string;
@@ -87,76 +101,93 @@ export function createScheduledContinuations(input: {
   const folder = resolveDirectoryKey(input.workspaceRoot);
   const allowed = new Map<string, Allowed>();
   // The turn gets the prompt as text only, so the task that last handed it over is looked up by that text.
-  const handedOver = new Map<string, string>();
-  let turn: ScheduledPrompt | undefined;
+  const handedOver = new Map<string, AllowedTask>();
+  let turn: { readonly yes: Allowed | undefined } | undefined;
 
-  const save = (id: string, entry: Allowed): void => {
+  /** Put `entry` in place of the saved yes to this task, or take the saved one away. */
+  const save = (id: string, entry?: Allowed): void => {
     const file = scheduledContinuationsStorePath(input.env);
+    const isThis = (saved: Saved): boolean => saved.folder === folder && saved.id === id;
+    if (entry === undefined && !readSaved(input.env).some(isThis)) return;
     try {
       mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
       withFileLockSync(`${file}.lock`, () => {
-        const others = readSaved(input.env).filter(
-          (saved) => saved.folder !== folder || saved.id !== id,
-        );
+        const next = readSaved(input.env).filter((saved) => !isThis(saved));
+        if (entry !== undefined) next.push({ folder, id, ...entry });
         writeFileAtomicSync(
           file,
-          `${JSON.stringify({ allowed: [...others, { folder, id, ...entry }].slice(-MAX_SAVED) }, null, 2)}\n`,
+          `${JSON.stringify({ allowed: next.slice(-MAX_SAVED) }, null, 2)}\n`,
         );
       });
     } catch {
-      // Not saved: the yes then lasts for this chat, and a later one asks for it again.
+      // A yes that is not saved lasts for this chat, and a later one asks again.
     }
   };
-  const refusal = (task: ScheduledPrompt): ScheduledTaskNotRun | undefined => {
-    if (parseTaskTreeBackgroundContinuationPrompt(task.prompt) === undefined) return undefined;
-    const scope = input.now();
-    if (scope.unasked) return undefined;
-    const then =
+  const forget = (id: string): void => {
+    allowed.delete(id);
+    save(id);
+  };
+  const yesFor = (task: AllowedTask): Allowed | undefined => {
+    const yes =
       allowed.get(task.id) ??
       readSaved(input.env).find((saved) => saved.folder === folder && saved.id === task.id);
-    const current = allowedFor(task.prompt.trim(), scope);
-    if (then === undefined || then.prompt !== current.prompt) return "not-allowed";
-    if (then.tree !== current.tree) return "other-tree";
-    return then.permissions === current.permissions ? undefined : "permissions";
+    const now = taskDigests(task);
+    return yes?.prompt === now.prompt && yes.trigger === now.trigger ? yes : undefined;
+  };
+  const changedSince = (yes: Allowed): ScheduledTaskNotRun | undefined => {
+    const now = scopeDigests(input.now());
+    if (yes.tree !== now.tree) return "other-tree";
+    return yes.permissions === now.permissions ? undefined : "permissions";
+  };
+  const refusal = (task: AllowedTask): ScheduledTaskNotRun | undefined => {
+    if (!continues(task.prompt) || input.now().unasked) return undefined;
+    const yes = yesFor(task);
+    return yes === undefined ? undefined : changedSince(yes);
   };
 
   return {
     /** A schedule was created here, by the person or by a call they allowed. */
     allow(task: ScheduledTask): ScheduledTask {
-      if (parseTaskTreeBackgroundContinuationPrompt(task.prompt) !== undefined) {
-        const entry = allowedFor(task.prompt.trim(), input.now());
+      if (continues(task.prompt)) {
+        const entry = { ...taskDigests(task), ...scopeDigests(input.now()) };
         allowed.set(task.id, entry);
         save(task.id, entry);
       }
       return task;
     },
-    /** Why a due task may not run, or undefined when it may. Any other prompt may run. */
+    /** Why a due task may not run, or undefined when it may, or when the card asks. Any other prompt may run. */
     refusal,
+    /** The schedule was cancelled. */
+    forget,
     /** The task's prompt goes to the chat, which can hold it behind a running turn. */
-    handOver(task: ScheduledPrompt): void {
-      if (parseTaskTreeBackgroundContinuationPrompt(task.prompt) !== undefined)
-        handedOver.set(task.prompt.trim(), task.id);
+    handOver(task: ScheduledTask): void {
+      if (continues(task.prompt)) handedOver.set(task.prompt.trim(), task);
     },
     /** A turn starts with this text. Checks a scheduled one again and says which task may not run, and why. */
     startTurn(
       text: string,
       scheduled: boolean,
     ): { readonly id: string; readonly reason: ScheduledTaskNotRun } | undefined {
-      turn =
-        scheduled && parseTaskTreeBackgroundContinuationPrompt(text) !== undefined
-          ? { id: handedOver.get(text.trim()) ?? "", prompt: text }
-          : undefined;
-      const reason = turn === undefined ? undefined : refusal(turn);
-      return turn === undefined || reason === undefined ? undefined : { id: turn.id, reason };
+      turn = undefined;
+      if (!scheduled || !continues(text)) return undefined;
+      const task = handedOver.get(text.trim());
+      turn = { yes: task && yesFor(task) };
+      if (task === undefined) return undefined;
+      const reason = refusal(task);
+      if (task.trigger.kind !== "every") forget(task.id); // it was for one run, and this is it
+      return reason === undefined ? undefined : { id: task.id, reason };
     },
     /**
-     * The trees the running turn may drive with no card. A scheduled continuation drives only the tree it was allowed
-     * for, also one that came back with the session; any other turn drives the trees started in this chat.
+     * The trees the running turn may drive with no card, or undefined when it needs one for anything. A scheduled
+     * continuation drives only the tree it was allowed for, also one that came back with the session, and asks without a
+     * yes; any other turn drives the trees started in this chat.
      */
-    drivableTrees(startedHere: ReadonlySet<string>): ReadonlySet<string> {
+    drivableTrees(startedHere: ReadonlySet<string>): ReadonlySet<string> | undefined {
       if (turn === undefined) return startedHere;
+      const { yes } = turn;
+      if (yes === undefined || changedSince(yes) !== undefined) return undefined;
       const tree = input.now().tree;
-      return new Set(tree !== undefined && refusal(turn) === undefined ? [tree.id] : []);
+      return new Set(tree === undefined ? [] : [tree.id]);
     },
   };
 }

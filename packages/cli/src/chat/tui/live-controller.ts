@@ -5369,6 +5369,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const notRun = scheduledContinuations.refusal(task);
           if (notRun !== undefined) {
             if (task.notRun !== notRun) reportContinuationNotRun(task.id, notRun); // a repeating task says it once
+            if (task.trigger.kind !== "every") scheduledContinuations.forget(task.id); // its one time has passed
             return false;
           }
           if (refusal === undefined) return true;
@@ -5827,8 +5828,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // route (submit) and bound to that turn's epoch, so it dies with the turn: an interrupt, a newer turn
   // or an idle slash command (no model turn active) all read `false`. See turnAsksForOrchestration.
   let turnOrchestrationConsent = { epoch: -1, requested: false, text: "" };
-  const orchestrationRequestedThisTurn = (request: ToolApprovalRequest): boolean =>
-    modelTurnActive && turnOrchestrationConsent.epoch === turnEpoch && turnAsksForOrchestration(turnOrchestrationConsent, request, taskTreeReceipts, scheduledContinuations.drivableTrees(taskTreesStartedHere));
+  const orchestrationRequestedThisTurn = (request: ToolApprovalRequest): boolean => {
+    if (!modelTurnActive || turnOrchestrationConsent.epoch !== turnEpoch) return false;
+    const drivable = scheduledContinuations.drivableTrees(taskTreesStartedHere);
+    return drivable !== undefined && turnAsksForOrchestration(turnOrchestrationConsent, request, taskTreeReceipts, drivable);
+  };
   const history: Message[] = [];
   const historyCharCount = createHistoryCharCount();
   // These prompt additions are real request bytes but intentionally do not enter the durable
@@ -16248,6 +16252,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return getScheduler().list();
     },
     cancelScheduledTask(id: string) {
+      scheduledContinuations.forget(id);
       return getScheduler().cancel(id);
     },
 

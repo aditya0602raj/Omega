@@ -80,12 +80,11 @@ export interface ScheduledTask {
 }
 
 /** Why Omega's continuation prompt did not run (`scheduled-continuation.ts`). */
-export type ScheduledTaskNotRun = "other-tree" | "permissions" | "not-allowed";
+export type ScheduledTaskNotRun = "other-tree" | "permissions";
 
 const NOT_RUN_TEXT: ReadonlyMap<unknown, string> = new Map<ScheduledTaskNotRun, string>([
   ["other-tree", "the task tree is not the one it was scheduled for"],
-  ["permissions", "the permission settings changed after it was scheduled"],
-  ["not-allowed", "it was not scheduled in this folder on this computer"]
+  ["permissions", "the permission settings changed after it was scheduled"]
 ]);
 
 /** The reason in words. The schedule file can say anything here, so an unknown value has no words. */

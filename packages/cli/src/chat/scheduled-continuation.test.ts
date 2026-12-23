@@ -11,13 +11,15 @@ import type { ScheduledTask } from "./scheduler.js";
 import { taskTreeBackgroundContinuationPrompt } from "./task-tree-continuation-hint.js";
 
 const prompt = taskTreeBackgroundContinuationPrompt();
-const task = (id: string, text = prompt): ScheduledTask => ({
+const EVERY_HOUR = { kind: "every", intervalMs: 3_600_000, nextAt: 1 } as const;
+const task = (id: string, extra: Partial<ScheduledTask> = {}): ScheduledTask => ({
   id,
-  prompt: text,
+  prompt,
   trigger: { kind: "event", event: "later" },
   status: "waiting",
   createdAt: 0,
   fireCount: 0,
+  ...extra,
 });
 const tree = (id: string, step = "read a.txt") => ({
   id,
@@ -56,15 +58,40 @@ describe("a scheduled continuation counts for what was there when it was schedul
     };
   }
 
-  it("runs while the tree and the permission settings are the same, each time it fires", () => {
-    const { yes } = chat();
-    const scheduled = yes.allow(task("a"));
-    for (const _fire of [1, 2]) {
-      expect(yes.refusal(scheduled)).toBeUndefined();
-      yes.handOver(scheduled);
-      expect(yes.startTurn(prompt, true)).toBeUndefined();
-      expect([...yes.drivableTrees(STARTED_HERE)]).toEqual(["t1"]);
-    }
+  /** Fire a schedule in this chat. "card" says that its turn may drive no tree without one. */
+  function fire({ yes }: ReturnType<typeof chat>, scheduled: ScheduledTask) {
+    const refused = yes.refusal(scheduled);
+    if (refused !== undefined) return refused;
+    yes.handOver(scheduled);
+    const late = yes.startTurn(prompt, true)?.reason;
+    return late ?? (yes.drivableTrees(STARTED_HERE) === undefined ? "card" : "runs");
+  }
+
+  it("runs while the tree and the permission settings are the same: once, or each time if it repeats", () => {
+    const here = chat();
+    const repeating = here.yes.allow(task("a", { trigger: EVERY_HOUR }));
+    expect(fire(here, repeating)).toBe("runs");
+    const next = { ...repeating, trigger: { ...EVERY_HOUR, nextAt: 2 } };
+    expect(fire(here, next)).toBe("runs");
+    expect(fire(chat(), next)).toBe("runs");
+    const single = here.yes.allow(task("b"));
+    expect(fire(here, single)).toBe("runs");
+    expect(fire(here, single)).toBe("card");
+    expect(fire(chat(), single)).toBe("card");
+  });
+
+  it("asks when the schedule was given other times, or was cancelled", () => {
+    const here = chat();
+    const single = here.yes.allow(task("a", { trigger: { kind: "once", at: 5 } }));
+    expect(fire(chat(), { ...single, trigger: EVERY_HOUR })).toBe("card");
+    const again = here.yes.allow(task("b", { trigger: { kind: "once", at: 5 } }));
+    expect(fire(chat(), { ...again, trigger: { kind: "once", at: 6 } })).toBe("card");
+    const repeating = here.yes.allow(task("c", { trigger: EVERY_HOUR }));
+    const faster = { ...repeating, trigger: { ...EVERY_HOUR, intervalMs: 4_000 } };
+    expect(fire(chat(), faster)).toBe("card");
+    here.yes.forget("c");
+    expect(fire(here, repeating)).toBe("card");
+    expect(fire(chat(), repeating)).toBe("card");
   });
 
   it.each([
@@ -88,39 +115,39 @@ describe("a scheduled continuation counts for what was there when it was schedul
   });
 
   it("holds in a later chat of the same person in the same folder", () => {
-    const scheduled = chat().yes.allow(task("a"));
+    const scheduled = chat().yes.allow(task("a", { trigger: EVERY_HOUR }));
     const later = chat();
     expect(later.yes.refusal(scheduled)).toBeUndefined();
     later.yes.handOver(scheduled);
     expect(later.yes.startTurn(prompt, true)).toBeUndefined();
-    expect([...later.yes.drivableTrees(new Set())]).toEqual(["t1"]);
+    expect(later.yes.drivableTrees(new Set())).toEqual(new Set(["t1"]));
     expect(chat({ tree: tree("t1", "delete a.txt") }).yes.refusal(scheduled)).toBe("other-tree");
     expect(chat({ permissions: "auto-edit" }).yes.refusal(scheduled)).toBe("permissions");
   });
 
-  it("does not hold in a copy of the folder, for another person, or for a task nobody allowed", () => {
+  it("asks in a copy of the folder, for another person, and for a task nobody allowed", () => {
     const project = mkdtempSync(path.join(base, "project-"));
-    const scheduled = chat({}, project).yes.allow(task("a"));
+    const scheduled = chat({}, project).yes.allow(task("a", { trigger: EVERY_HOUR }));
     const copy = path.join(base, "copy");
     cpSync(project, copy, { recursive: true });
-    expect(chat({}, project).yes.refusal(scheduled)).toBeUndefined();
-    expect(chat({}, copy).yes.refusal(scheduled)).toBe("not-allowed");
-    expect(
-      chat({}, project, { OMEGA_HOME: path.join(base, "other-home") }).yes.refusal(scheduled),
-    ).toBe("not-allowed");
-    expect(chat({}, project).yes.refusal(task("from-the-file"))).toBe("not-allowed");
+    expect(fire(chat({}, project), scheduled)).toBe("runs");
+    expect(fire(chat({}, copy), scheduled)).toBe("card");
+    const otherHome = { OMEGA_HOME: path.join(base, "other-home") };
+    expect(fire(chat({}, project, otherHome), scheduled)).toBe("card");
+    expect(fire(chat({}, project), task("from-the-file"))).toBe("card");
     // The task file lies in the folder, so its text can be edited under the same id.
-    expect(
-      chat({}, project).yes.refusal(
-        task("a", taskTreeBackgroundContinuationPrompt({ maxSteps: 6 })),
-      ),
-    ).toBe("not-allowed");
+    const edited = chat({}, project).yes;
+    const other = taskTreeBackgroundContinuationPrompt({ maxSteps: 6 });
+    edited.handOver({ ...scheduled, prompt: other });
+    expect(edited.startTurn(other, true)).toBeUndefined();
+    expect(edited.drivableTrees(new Set(["t1"]))).toBeUndefined();
   });
 
   it("allows nothing when the list cannot be read, keeps what the list holds, and stays short", () => {
-    const { yes } = chat();
+    const here = chat();
+    const { yes } = here;
     yes.allow(task("a"));
-    yes.allow(task("b", "summarize the readme"));
+    yes.allow(task("b", { prompt: "summarize the readme" }));
     const file = scheduledContinuationsStorePath(env);
     const saved = JSON.parse(readFileSync(file, "utf8")) as { allowed: { id: string }[] };
     expect(saved.allowed.map((entry) => entry.id)).toEqual(["a"]);
@@ -129,8 +156,8 @@ describe("a scheduled continuation counts for what was there when it was schedul
       200,
     );
     writeFileSync(file, "{ not json");
-    expect(chat().yes.refusal(task("n200"))).toBe("not-allowed");
-    expect(yes.refusal(task("a"))).toBeUndefined(); // this chat still knows it
+    expect(fire(chat(), task("n200"))).toBe("card");
+    expect(fire(here, task("a"))).toBe("runs"); // this chat still knows it
   });
 
   it("runs where no task tree is asked about, whatever has changed", () => {
@@ -150,10 +177,10 @@ describe("a scheduled continuation counts for what was there when it was schedul
     expect(yes.startTurn(prompt, true)).toEqual({ id: "a", reason: "other-tree" });
 
     change({ tree: tree("t1") });
-    yes.handOver(scheduled);
+    yes.handOver(yes.allow(task("b")));
     expect(yes.startTurn(prompt, true)).toBeUndefined();
     change({ permissions: "auto-edit" });
-    expect([...yes.drivableTrees(new Set(["t1"]))]).toEqual([]);
+    expect(yes.drivableTrees(new Set(["t1"]))).toBeUndefined();
   });
 
   it("does not limit the person's own turn, or a scheduled prompt of any other text", () => {
@@ -162,7 +189,7 @@ describe("a scheduled continuation counts for what was there when it was schedul
     change({ tree: tree("t2") });
     expect(yes.startTurn(prompt, false)).toBeUndefined();
     expect(yes.drivableTrees(STARTED_HERE)).toBe(STARTED_HERE);
-    expect(yes.refusal(task("b", "summarize the readme"))).toBeUndefined();
+    expect(yes.refusal(task("b", { prompt: "summarize the readme" }))).toBeUndefined();
     expect(yes.startTurn("summarize the readme", true)).toBeUndefined();
     expect(yes.drivableTrees(STARTED_HERE)).toBe(STARTED_HERE);
   });

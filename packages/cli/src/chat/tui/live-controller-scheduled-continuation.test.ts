@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -10,7 +10,8 @@ import {
   type ModelStreamEvent,
 } from "@omega/core";
 import { recordDirectoryTrustDecision } from "../directory-trust.js";
-import { isListedScheduledTask } from "../scheduler.js";
+import { scheduledContinuationsStorePath } from "../scheduled-continuation.js";
+import { isListedScheduledTask, type ScheduledTask } from "../scheduler.js";
 import { taskTreeBackgroundContinuationPrompt } from "../task-tree-continuation-hint.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type {
@@ -74,7 +75,13 @@ describe("live controller — a scheduled task-tree continuation", () => {
     });
   }
 
-  async function chat(options: { readonly hold?: boolean; readonly workspaceRoot?: string } = {}) {
+  async function chat(
+    options: {
+      readonly hold?: boolean;
+      readonly workspaceRoot?: string;
+      readonly answer?: "once" | "deny";
+    } = {},
+  ) {
     const workspaceRoot = options.workspaceRoot ?? ws;
     const cards: TuiApprovalRequest[] = [];
     const messages: TuiMessage[] = [];
@@ -108,7 +115,7 @@ describe("live controller — a scheduled task-tree continuation", () => {
       },
       onApproval: (request) => {
         cards.push(request);
-        live.resolveApproval(request.id, "once");
+        live.resolveApproval(request.id, options.answer ?? "once");
       },
       onModelOptions: () => {},
       onSocietyTree: () => {},
@@ -131,6 +138,11 @@ describe("live controller — a scheduled task-tree continuation", () => {
       held,
       say,
       settled: () => settled,
+      fire: async (): Promise<void> => {
+        const before = settled;
+        expect(live.fireSchedulerEvent!("later")).toHaveLength(1);
+        await vi.waitFor(() => expect(settled).toBeGreaterThan(before), { timeout: 20_000 });
+      },
       schedule: () =>
         live.scheduleTask!({ prompt: CONTINUE, trigger: { kind: "event", event: "later" } }),
       drives: () =>
@@ -231,7 +243,7 @@ describe("live controller — a scheduled task-tree continuation", () => {
     expect(c.cards).toEqual([]);
   }, 60_000);
 
-  it("goes on after the chat was closed and opened again, but not in a copy of the folder", async () => {
+  it("goes on once after the chat was closed and opened again, and asks in a copy of the folder", async () => {
     const first = await chat();
     await first.say(FIRST_TREE);
     await first.schedule();
@@ -240,24 +252,41 @@ describe("live controller — a scheduled task-tree continuation", () => {
     await cp(ws, copy, { recursive: true });
     trust(copy);
     try {
-      const copied = await chat({ workspaceRoot: copy });
-      expect(copied.live.fireSchedulerEvent!("later")).toEqual([]);
-      expect(copied.notRun()).toEqual([
-        expect.stringContaining("it was not scheduled in this folder on this computer"),
-      ]);
-      expect(copied.drives()).toBe(0);
-      expect(copied.cards).toEqual([]);
+      const copied = await chat({ workspaceRoot: copy, answer: "deny" });
+      await copied.fire();
+      expect(copied.cards).toEqual([expect.objectContaining({ kind: "orchestration" })]);
+      expect(copied.notRun()).toEqual([]);
       await copied.live.shutdown?.();
     } finally {
       await rm(copy, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
 
     const later = await chat();
-    const before = later.settled();
-    expect(later.live.fireSchedulerEvent!("later")).toHaveLength(1);
-    await vi.waitFor(() => expect(later.settled()).toBeGreaterThan(before), { timeout: 20_000 });
+    await later.fire();
     expect(later.drives()).toBe(1);
     expect(later.cards).toEqual([]);
     expect(later.notRun()).toEqual([]);
+    await later.live.shutdown?.();
+
+    // The yes was for that run: a task file that is set back asks.
+    const file = path.join(ws, ".omega", "scheduled-tasks.json");
+    const [task] = JSON.parse(await readFile(file, "utf8")) as ScheduledTask[];
+    await writeFile(file, JSON.stringify([{ ...task, status: "waiting" }]));
+    const again = await chat({ answer: "deny" });
+    await again.fire();
+    expect(again.cards).toHaveLength(1);
+  }, 90_000);
+
+  it("asks about a schedule that has no saved yes, such as one from an older version", async () => {
+    const first = await chat();
+    await first.say(FIRST_TREE);
+    await first.schedule();
+    await first.live.shutdown?.();
+    await rm(scheduledContinuationsStorePath({ OMEGA_HOME: home }));
+    const later = await chat();
+    await later.fire();
+    expect(later.cards).toEqual([expect.objectContaining({ kind: "orchestration" })]);
+    expect(later.notRun()).toEqual([]);
+    expect(later.drives()).toBe(1); // the card was answered "once"
   }, 60_000);
 });
