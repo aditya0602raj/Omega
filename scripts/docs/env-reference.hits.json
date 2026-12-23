@@ -1150,7 +1150,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/agent-platform-tools.ts:123"
+        "packages/cli/src/agent-platform-tools.ts:145"
       ],
       "named": [
         "packages/core/src/web-search-providers.ts:536",
@@ -3093,7 +3093,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/agent-platform-tools.ts:122"
+        "packages/cli/src/agent-platform-tools.ts:144"
       ],
       "named": [
         "packages/core/src/web-search-providers.ts:536",
@@ -3225,7 +3225,7 @@
         "packages/cli/src/chat/browser-origin-policy.ts:37"
       ],
       "named": [
-        "packages/cli/src/agent-platform-tools.ts:298"
+        "packages/cli/src/agent-platform-tools.ts:329"
       ],
       "literals": []
     },
@@ -3236,10 +3236,10 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/agent-platform-tools.ts:317"
+        "packages/cli/src/agent-platform-tools.ts:348"
       ],
       "named": [
-        "packages/cli/src/agent-platform-tools.ts:296"
+        "packages/cli/src/agent-platform-tools.ts:327"
       ],
       "literals": []
     },
@@ -3274,10 +3274,10 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/agent-platform-tools.ts:310"
+        "packages/cli/src/agent-platform-tools.ts:341"
       ],
       "named": [
-        "packages/cli/src/agent-platform-tools.ts:295"
+        "packages/cli/src/agent-platform-tools.ts:326"
       ],
       "literals": []
     },
@@ -6180,7 +6180,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/agent-platform-tools.ts:119"
+        "packages/cli/src/agent-platform-tools.ts:141"
       ],
       "named": [
         "packages/core/src/web-search-providers.ts:525",
@@ -6989,7 +6989,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/agent-platform-tools.ts:138",
+        "packages/cli/src/agent-platform-tools.ts:160",
         "packages/core/src/web-search-providers.ts:742"
       ],
       "named": [],
@@ -9589,7 +9589,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/agent-platform-tools.ts:118"
+        "packages/cli/src/agent-platform-tools.ts:140"
       ],
       "named": [
         "packages/core/src/web-search-providers.ts:525",

@@ -2055,7 +2055,7 @@ async function runChatCommand(
     ...(userId !== undefined ? { userId } : {}),
     sessionId,
     config,
-    browserOriginPolicy: toolRuntime.browserOriginPolicy,
+    browserOriginPolicy: toolRuntime.browserOriginPolicy, ...chatBrowserControls(toolRuntime),
     provider: reasoningProvider,
     chatVendor,
     app,
@@ -3904,6 +3904,7 @@ function createCapturingTraceSink(
 import { listConcurrentLiveSessions, registerLiveSession } from "./chat/live-sessions.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
 import { chatWorktreeOptions, formatChatWorktreeNotice, liveSessionsUsingCheckout, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
+import { chatBrowserControls } from "./chat/browser-surface.js";
 
 function warnAboutConcurrentChatSessions(args: readonly string[], io: ChatCommandIo): void {
   const workspace = chatWorkspaceRoot(args, io);

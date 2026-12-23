@@ -92,8 +92,30 @@ export interface PlatformBrowserProvider {
 export interface PlatformBrowserProfile {
   readonly name: string;
   readonly path: string;
-  readonly clear: () => boolean;
+  /** Delete the saved login and close the browser that may still hold it: the next page opens signed out. */
+  readonly clear: () => Promise<boolean>;
+  /** The profile was cleared after this session's browser opened, so `save` refuses until a new browser opens. */
+  readonly clearedSinceOpen: () => boolean;
   readonly save: () => Promise<boolean>;
+}
+
+/** The saved login as Playwright reads it: from disk each time a browser opens, so a cleared login does not come back. */
+function savedLogin(profile: ChatBrowserProfileStore): { readonly cookies: unknown; readonly origins: unknown } {
+  let state: { readonly cookies?: unknown; readonly origins?: unknown } | undefined;
+  let current = false;
+  const read = () => {
+    if (!current) {
+      // Playwright reads both lists in one go: one load serves them, so they always belong together.
+      current = true;
+      queueMicrotask(() => { current = false; });
+      state = profile.load() as typeof state;
+    }
+    return state;
+  };
+  return {
+    get cookies() { return read()?.cookies ?? []; },
+    get origins() { return read()?.origins ?? []; }
+  };
 }
 
 function messageOf(err: unknown): string {
@@ -203,7 +225,7 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
           // still request pixels explicitly with includeScreenshot: true.
           screenshot: false,
           ...(options.browserProfile !== undefined && cdpEndpoint === undefined
-            ? { contextOptions: { storageState: options.browserProfile.load() as never } }
+            ? { contextOptions: { storageState: savedLogin(options.browserProfile) as never } }
             : {}),
           ...(options.browserAllowedOrigins !== undefined
             ? { allowedOrigins: options.browserAllowedOrigins }
@@ -226,13 +248,22 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
         browserProvider = provider;
         uploadAttachments = store;
         if (options.browserProfile !== undefined && cdpEndpoint === undefined) {
+          const profile = options.browserProfile;
+          let clearing: Promise<unknown> = Promise.resolve();
           browserProfile = {
-            name: options.browserProfile.name,
-            path: options.browserProfile.path,
-            clear: options.browserProfile.clear,
+            name: profile.name,
+            path: profile.path,
+            clear: () => {
+              const cleared = profile.clear().finally(() => provider.close().catch(() => undefined));
+              clearing = cleared.catch(() => undefined);
+              return cleared;
+            },
+            clearedSinceOpen: () => profile.clearedSinceLoad(),
             save: async () => {
+              await clearing; // a session that ends right after a clear waits for it
               try {
-                return options.browserProfile!.save(await provider.storageState?.());
+                const openedAfter = profile.openedAfter();
+                return await profile.save(await provider.storageState?.(), openedAfter);
               } catch {
                 return false;
               }

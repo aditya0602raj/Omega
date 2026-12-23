@@ -50,27 +50,38 @@ describe("discoverPlatformAgentTools (graceful platform capabilities)", () => {
     expect(notes.some((n) => n.startsWith("browser:"))).toBe(true);
   });
 
-  it("forwards a persistent profile as storageState and exposes save/clear controls", async () => {
+  it("reads a persistent profile each time a browser opens, and exposes save/clear controls", async () => {
+    let saved: unknown = { cookies: [{ name: "sid", value: "saved" }], origins: [] };
+    const events: string[] = [];
     const profile = {
       name: "work",
       path: "/private/omega/browser-profiles/work.json",
-      load: vi.fn(() => ({ cookies: [{ name: "sid", value: "saved" }], origins: [] })),
-      save: vi.fn(() => true),
-      clear: vi.fn(() => true)
+      load: vi.fn(() => saved),
+      openedAfter: () => "clear-1",
+      clearedSinceLoad: () => true,
+      save: vi.fn(async () => { events.push("save"); return true; }),
+      clear: vi.fn(async () => { saved = undefined; await Promise.resolve(); events.push("clear"); return true; })
     };
+    browserProviderMocks.provider.close.mockImplementationOnce(async () => { events.push("close"); return undefined; });
     const platform = await discoverPlatformAgentTools({ braveApiKey: "", enableBrowser: true, browserProfile: profile });
-    expect(browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider).toHaveBeenCalledWith(expect.objectContaining({
-      contextOptions: { storageState: profile.load() }
-    }));
+    expect(profile.load).not.toHaveBeenCalled();
+    const calls = browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider.mock.calls;
+    const { contextOptions } = calls.at(-1)![0] as { contextOptions: { storageState: unknown } };
+    expect(contextOptions.storageState).toEqual({ cookies: [{ name: "sid", value: "saved" }], origins: [] });
+    expect(profile.load).toHaveBeenCalledTimes(1);
     expect(platform.browserProfile?.name).toBe("work");
-    expect(platform.browserProfile?.clear()).toBe(true);
+    expect(platform.browserProfile?.clearedSinceOpen()).toBe(true);
+    // The session can end right after the clear: the clear and the browser's close come first.
+    const cleared = platform.browserProfile!.clear();
     expect(await platform.browserProfile?.save()).toBe(true);
-    expect(profile.clear).toHaveBeenCalled();
-    expect(profile.save).toHaveBeenCalled();
+    expect(await cleared).toBe(true);
+    expect(events).toEqual(["clear", "close", "save"]);
+    expect(profile.save).toHaveBeenCalledWith(undefined, "clear-1");
+    expect(contextOptions.storageState).toEqual({ cookies: [], origins: [] });
   });
 
   it("attaches to the configured Chrome endpoint instead of applying a saved profile", async () => {
-    const profile = { name: "work", path: "/tmp/work.json", load: vi.fn(() => ({ cookies: [] })), save: vi.fn(() => true), clear: vi.fn(() => true) };
+    const profile = { name: "work", path: "/tmp/work.json", load: vi.fn(() => ({ cookies: [] })), openedAfter: () => "", clearedSinceLoad: () => false, save: vi.fn(async () => true), clear: vi.fn(async () => true) };
     await discoverPlatformAgentTools({ braveApiKey: "", enableBrowser: true, browserProfile: profile, browserCdpEndpoint: "http://127.0.0.1:9222" });
     expect(browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider).toHaveBeenCalledWith(expect.objectContaining({ cdpEndpoint: "http://127.0.0.1:9222" }));
     expect(browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider.mock.calls[0]?.[0]).not.toHaveProperty("contextOptions");
