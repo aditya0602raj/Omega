@@ -261,7 +261,8 @@ import {
   tuiSteerOf,
   type TuiSteerController,
 } from "../steer-delivery.js";
-import { collapsePaste, expandPastePlaceholders, pastesIn, renumberPastes, samePastes, withoutLastCharacter, type CollapsedPaste } from "./paste-collapse.js";
+import { collapsePaste, expandPastePlaceholders, pastesIn, renumberPastes, withoutLastCharacter, type CollapsedPaste } from "./paste-collapse.js";
+import { rememberLine } from "./recalled-lines.js";
 import { deliverClipboardText } from "../clipboard-delivery.js";
 import { useLiveState } from "./live-state.js";
 import {
@@ -325,8 +326,6 @@ interface UnsentLine {
 
 /** How many collapsed pastes one draft's ledger keeps (a draft can't reasonably hold more). */
 const PASTE_LEDGER_MAX = 32;
-/** How many recent lines keep their paste payloads for ↑ recall in token form. */
-const RECALLED_PASTE_LINES_MAX = 64;
 /** How often an open `/ps` panel re-reads the live process list (f0000). Data, not animation. */
 const PROCESS_PANEL_REFRESH_MS = 1_000;
 
@@ -865,17 +864,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const historyPastes = useCallback((index: number) => historyPastesRef.current.get(index) ?? [], []);
   const recordInputHistory = (entry: string, pastes: readonly CollapsedPaste[] = []): void => {
     const current = historyRef.current;
-    if (current[current.length - 1] === entry && samePastes(historyPastes(current.length - 1), pastes)) {
-      return;
-    }
-    const next = [...current, entry];
-    if (pastes.length > 0) historyPastesRef.current.set(current.length, pastes);
-    // Beyond the limit an old line keeps its paste as plain text, never a token with nothing behind it.
-    for (const [index, held] of historyPastesRef.current) {
-      if (historyPastesRef.current.size <= RECALLED_PASTE_LINES_MAX) break;
-      next[index] = expandPastePlaceholders(next[index] ?? "", held).text;
-      historyPastesRef.current.delete(index);
-    }
+    const next = rememberLine(current, historyPastesRef.current, entry, pastes);
+    if (next === current) return;
     historyRef.current = next;
     setHistory(next);
   };
