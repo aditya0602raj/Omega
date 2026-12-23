@@ -757,18 +757,10 @@ const RESENT_AFTER_USAGE_THEN_ESC: Case = {
   stop: true,
   answered: 2,
 };
-/**
- * The chat offers Claude 4.5 and later their own shell and editor tools. Those run on this machine, so a request that
- * offers them is sent again like any other when its stream is cut between the usage and the answer. Anthropic counts
- * the prompt at the start of each stream, so the cut one is billed and counted too.
- */
+/** The chat offers Claude 4.5 and later their own shell and editor tools, and core sends no request with a vendor's tools again. */
 const CUT_AND_FAILED: readonly Case[] = [
   { name: "a stream cut before it reported usage", steps: ["tool", "start-then-cut"], answered: 1 },
-  {
-    name: "a stream cut after it reported usage",
-    steps: ["tool", "usage-then-cut", "text"],
-    answered: 3,
-  },
+  { name: "a stream cut after it reported usage", steps: ["tool", "usage-then-cut"], answered: 2 },
 ];
 const CUTS: Record<Wire["cut"], readonly Case[]> = {
   fails: CUT_AND_FAILED,

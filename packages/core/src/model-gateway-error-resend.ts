@@ -130,22 +130,3 @@ export function namedModelRetriesOf(options: object): number | undefined {
 export function withInheritedNamedRetries<T extends object>(options: T, inherited: number | undefined): T {
   return inherited === undefined || namedModelRetriesOf(options) !== undefined ? options : { ...options, [NAMED_RETRIES]: inherited };
 }
-
-/** Key of a count nobody chose: Omega's own default, passed as a number. */
-const DEFAULT_RETRIES = Symbol("omega.model-retry.default-retries");
-
-/**
- * @internal `maxRetries` for {@link ModelRetryOptions}, as a default of Omega's own. A request that goes silent is then
- * sent once more on top of the count, so that a call nobody set a number for has as many tries as before. A number a
- * person or a program gave is the most a call is sent again, whatever went wrong.
- */
-export function defaultModelRetries(maxRetries: number): { readonly maxRetries: number } {
-  const options = { maxRetries, [DEFAULT_RETRIES]: maxRetries };
-  return options;
-}
-
-/** @internal Whether the resend of a silent request is one of the `maxRetries` of `options`: when someone chose the count. */
-export function countsSilentRequest(options: { readonly maxRetries?: number | undefined }): boolean {
-  if (namedModelRetriesOf(options) !== undefined) return true;
-  return options.maxRetries !== undefined && (options as { readonly [DEFAULT_RETRIES]?: unknown })[DEFAULT_RETRIES] !== options.maxRetries;
-}

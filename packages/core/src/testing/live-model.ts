@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import { describeModelRoute } from "../model-route-description.js";
 import { ChatCompletionsCompatibleProvider, createProviderFromModel, withRefusedRetry } from "../models.js";
-import { createRetryingModelProvider, isRetryingModelProvider, type ModelRetryOptions } from "../model-retry.js"; import { markSendsOnce } from "../model-call-resends.js";
+import { createRetryingModelProvider, isRetryingModelProvider, type ModelRetryOptions } from "../model-retry.js";
 import type { ModelProvider } from "../types.js";
 import { createVertexGeminiProvider, vertexGeminiProviderId, type ServiceAccount } from "../vertex-auth.js";
 import { VERTEX_CREDENTIAL_ENV_KEYS } from "../vertex-credentials.js";
@@ -125,7 +125,7 @@ export interface CreateLiveModelOptions {
  */
 export function createLiveModel(spec: string, options: CreateLiveModelOptions = {}): ModelProvider {
   const provider = buildLiveModel(spec, options);
-  if (isRetryingModelProvider(provider)) return provider; return options.retry === false || (options.retry === undefined && /^(off|0|false)$/i.test((options.env ?? process.env).OMEGA_MODEL_RETRY?.trim() ?? "")) ? markSendsOnce(provider) : createRetryingModelProvider(provider, withRefusedRetry(options.retry ?? {}));
+  return options.retry === false || isRetryingModelProvider(provider) || (options.retry === undefined && /^(off|0|false)$/i.test((options.env ?? process.env).OMEGA_MODEL_RETRY?.trim() ?? "")) ? provider : createRetryingModelProvider(provider, withRefusedRetry(options.retry ?? {}));
 }
 
 function buildLiveModel(spec: string, options: CreateLiveModelOptions): ModelProvider {

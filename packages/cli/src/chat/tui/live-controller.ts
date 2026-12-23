@@ -253,7 +253,7 @@ import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, un
 import { clearMcpScopeChallenge, loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, mcpSignInScopes, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, setMcpSurfaceChangeListener, setMcpWarningSink, type ChatMcpBridgeDiagnostic, type ChatMcpBridgeResult, type ChatMcpConnectingServer } from "../mcp-bridge.js";
 import { recordEarlierMcpServersAtStart } from "../mcp-earlier-servers.js";
 import { formatMcpSurfaceChange, resetMcpSurface as resetPinnedMcpSurface, trustMcpSurface as trustPinnedMcpSurface } from "../mcp-surface.js";
-import { defaultModelRetries, isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelRetryEnabled, modelStreamStallStatusOf, namedModelRetries, rateAskedLine } from "@omega/core"; import { chatShellConfined } from "../shell-confinement-posture.js";
+import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelRetryEnabled, modelStreamStallStatusOf, namedModelRetries, rateAskedLine } from "@omega/core"; import { chatShellConfined } from "../shell-confinement-posture.js";
 import { knownSecretValues, registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import {
   checkLiveCredentialBeforeTurn as checkCredentialBeforeTurn,
@@ -6123,7 +6123,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             hearInnerWaits(fresh, transportRetryHud),
             chatModelRetryOptions({
               ...providerTransportRetryPolicy,
-              ...(providerRetryMaxRetries === undefined ? defaultModelRetries(providerTransportRetryPolicy.maxRetries) : namedModelRetries(providerRetryMaxRetries)),
+              ...(providerRetryMaxRetries === undefined ? {} : namedModelRetries(providerRetryMaxRetries)),
               // A transport retry (a 429 backoff, a refused connection) used to be silent: the HUD showed
               // the same shimmer for the whole backoff. It is named ("↻ reconnecting …", never the
               // whole-turn "↻ retrying") and taken down when the backoff ends — foreground turn only.
@@ -9245,7 +9245,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           });
         };
 
-        turnMaxRetries = resolveChatMaxRetries(cfgArgs, options.io.env ?? process.env) ?? DEFAULT_CHAT_MAX_RETRIES; // W1-02 — same budget the line-mode retry honors
+        turnMaxRetries = resolveMaxRetries(cfgArgs); // W1-02 — same budget the line-mode retry honors
         turnRetryWindowMs = resolveRetryWindowMs(cfgArgs);
         runTurn = async (
           input,

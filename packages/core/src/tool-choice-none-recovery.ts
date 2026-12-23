@@ -123,7 +123,7 @@ export function withToolChoiceNoneRecovery(inner: ModelProvider): ModelProvider 
   });
   if (inner.stream !== undefined) {
     const innerStream = inner.stream.bind(inner);
-    Object.defineProperty(wrapped, "stream", { configurable: true,
+    Object.defineProperty(wrapped, "stream", {
       value: async function* (request: ModelRequest): AsyncIterable<ModelStreamEvent> { request = maskModelRequestForProvider(request);
         const gatewayReplay = createOneKeyGatewayReplayScope();
         try {

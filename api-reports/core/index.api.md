@@ -21450,12 +21450,6 @@ export type CountermeasureKind = "restore-controllability" | "de-arouse" | "comp
 // @public
 export function countModelInputTokens(provider: ModelProvider, request: ModelRequest): Promise<ModelTokenCount>;
 
-// @internal
-export function countModelResends<T>(own: {
-    left(): number;
-    take(): void;
-}, open: () => AsyncIterable<T>): AsyncGenerator<T>;
-
 // @public
 export function countsAsReadOnlyTool(tool: ScopedTool): boolean;
 
@@ -28274,11 +28268,6 @@ export const defaultMentorshipDistiller: MentorshipDistiller;
 
 // @public
 export function defaultModelFetch(): typeof fetch;
-
-// @internal
-export function defaultModelRetries(maxRetries: number): {
-    readonly maxRetries: number;
-};
 
 // @public
 export function defaultNormalize(s: string): string;
@@ -48453,9 +48442,6 @@ export interface MarkOrphansOptions {
     readonly reason?: string;
 }
 
-// @internal
-export function markSendsOnce<T extends ModelProvider>(provider: T): T;
-
 // @public
 export interface MarkStaleOptions {
     readonly fail?: boolean;
@@ -53626,8 +53612,6 @@ interface ModelStreamStallDetails {
     // (undocumented)
     readonly phase: ModelStreamStallPhase;
     readonly providerId?: string;
-    // (undocumented)
-    readonly waitedTwice?: boolean;
 }
 
 // @public

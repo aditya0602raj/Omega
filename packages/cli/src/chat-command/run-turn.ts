@@ -30,8 +30,8 @@ export interface ChatCommandTurnRuntimeHooks {
   readonly askAgain: () => void;
   /** The second try brought nothing better: the first answer is the turn's text again. */
   readonly keepFirst: () => void;
-  /** How often the last request was sent again. `sent`: how often the chat itself saw it go out. */
-  readonly resent: (sent: number) => number;
+  /** How often the last request was sent again. */
+  readonly resent: () => number;
 }
 
 /** Observe existing trace boundaries without publishing any draft/diagnostic content. The async
@@ -160,7 +160,7 @@ export async function runChatCommandTurnRuntime(
           turnText = new ChatTurnText();
           shown = "";
         },
-        resent: (sent) => attempt - 1 + Math.max(resends.withSilence(), sent - 1),
+        resent: () => attempt - 1 + resends.ofRequest(),
         keepFirst: () => {
           if (first === undefined) return;
           answer?.end(); // the start of a known value that the second answer ended in is not printed after the first one
@@ -199,7 +199,7 @@ export async function runChatCommandTurnRuntime(
           if (!activeAttempt || input.controller.signal.aborted) {
             return;
           }
-          const cutAnswer = isCutAnswerWithdrawn(event); if (event.kind === "model.stream.retracted" && event.metadata?.code === MODEL_STREAM_STALLED_ERROR_CODE) resends.silent();
+          const cutAnswer = isCutAnswerWithdrawn(event);
           if (input.eventStream !== undefined) {
             // Core also delivers generate() as synthetic started/delta/completed callbacks.
             // Forward released completion boundaries, but not synthetic deltas as live text.
@@ -403,13 +403,13 @@ import { cutForDisplay } from "../display-cut.js";
  * worked tells how often it had to send again in all, a failed one how often its last request was sent.
  */
 function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number, writeHeldText: () => void) {
-  let ofRequest = 0; let silences = 0; // a silent request is sent again without `waiting`; the next `waiting` counts it
+  let ofRequest = 0;
   let inTurn = 0;
   let waiting = false;
   const stop = input.resends?.listen({
     waiting(retry, error) {
       waiting = true;
-      ofRequest = retry; silences = 0;
+      ofRequest = retry;
       input.activity.stop();
       writeHeldText(); // a cut answer can have printed text
       const detail = retryDetail(input.io, error);
@@ -424,8 +424,7 @@ function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number, write
     },
   });
   return {
-    newRequest: () => { ofRequest = 0; silences = 0; },
-    silent: () => { silences += 1; }, withSilence: () => ofRequest + silences,
+    newRequest: () => { ofRequest = 0; },
     ofRequest: () => ofRequest,
     inTurn: () => inTurn,
     /** True while a request waits to be sent again. */
@@ -438,7 +437,6 @@ import { isCutAnswerWithdrawn, type TurnResends } from "../chat/chat-model-retry
 import { ChatTurnText } from "./turn-text.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { MODEL_STREAM_STALLED_ERROR_CODE } from "@omega/core";
 import { knownValueStream } from "../environment-variable-name.js";
 import { restoreCutAnswer, type WithdrawnCutAnswer } from "../chat/cut-answer.js";
 import { oneShotFailureDetail } from "../chat/one-shot-turn-failure.js";

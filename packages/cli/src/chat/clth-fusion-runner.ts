@@ -18,7 +18,7 @@ import {
   ToolRegistry,
   buildClthFusionSkepticPrompt,
   createClthFusionProvider,
-  createRetryingModelProvider, defaultModelRetries, markSendsOnce,
+  createRetryingModelProvider,
   deriveStickyPromptCacheKey,
   diffWorkspaceFingerprints,
   evaluateClthFusionTrigger,
@@ -233,14 +233,14 @@ export async function executeClthFusionPhase2(
               ? createRetryingModelProvider(
                   raw,
                   withRefusedRetry({
-                    ...defaultModelRetries(4),
+                    maxRetries: 4,
                     jitter: "full",
                     resendStreamCutBeforeOutput: true,
                     resendGatewayErrorStatus: true,
                     connectionBackoff: { maxResends: 4 }
                   })
                 )
-              : markSendsOnce(raw);
+              : raw;
           })();
     // The second model is held to the same admin policy as the chat's own. Building it sent nothing.
     const policy = checkCurrentModelPolicy(input.env, config.model);

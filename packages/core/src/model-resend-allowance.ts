@@ -7,8 +7,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 interface Allowance {
-  left(): number;
-  take(): void;
+  left: number;
 }
 
 const allowances = new AsyncLocalStorage<Allowance>();
@@ -17,71 +16,38 @@ const allowances = new AsyncLocalStorage<Allowance>();
 export function takeModelResend(): boolean {
   const allowance = allowances.getStore();
   if (allowance === undefined) return true;
-  if (allowance.left() <= 0) return false;
-  allowance.take();
+  if (allowance.left <= 0) return false;
+  allowance.left -= 1;
   return true;
 }
 
-async function* iterateWithin<T>(
-  allowance: Allowance,
-  open: () => AsyncIterable<T>,
-): AsyncGenerator<T> {
-  const run = <R>(work: () => R): R => allowances.run(allowance, work);
-  const iterator = run(() => open()[Symbol.asyncIterator]());
-  let done = false;
-  try {
-    while (true) {
-      const next = await run(() => iterator.next());
-      if (next.done === true) {
-        done = true;
-        return;
-      }
-      yield next.value;
-    }
-  } finally {
-    if (!done && iterator.return !== undefined) await run(() => iterator.return!());
-  }
-}
-
 /** @internal One attempt of a retry layer that may still send the call `left` times again. */
-export function createResendAllowance(left: number): Allowance & {
+export function createResendAllowance(left: number): {
   run<T>(work: () => T): T;
   iterate<T>(open: () => AsyncIterable<T>): AsyncIterable<T>;
   /** The resends the attempt took. */
   taken(): number;
 } {
-  let taken = 0;
-  const allowance: Allowance = {
-    left: () => left - taken,
-    take: () => {
-      taken += 1;
-    },
-  };
+  const allowance: Allowance = { left };
+  const run = <T>(work: () => T): T => allowances.run(allowance, work);
   return {
-    ...allowance,
-    run: (work) => allowances.run(allowance, work),
-    iterate: (open) => iterateWithin(allowance, open),
-    taken: () => taken,
-  };
-}
-
-/**
- * @internal Opens and reads a stream below a layer that keeps a count of its own over several retry layers, as a line
- * chat does. Such a resend needs room in both counts, that layer's and the one around it, and is taken from both.
- */
-export async function* countModelResends<T>(
-  own: { left(): number; take(): void },
-  open: () => AsyncIterable<T>,
-): AsyncGenerator<T> {
-  const outer = allowances.getStore();
-  yield* iterateWithin(
-    {
-      left: () => Math.min(own.left(), outer?.left() ?? 1),
-      take: () => {
-        own.take();
-        outer?.take();
-      },
+    run,
+    async *iterate<T>(open: () => AsyncIterable<T>): AsyncIterable<T> {
+      const iterator = run(() => open()[Symbol.asyncIterator]());
+      let done = false;
+      try {
+        while (true) {
+          const next = await run(() => iterator.next());
+          if (next.done === true) {
+            done = true;
+            return;
+          }
+          yield next.value;
+        }
+      } finally {
+        if (!done && iterator.return !== undefined) await run(() => iterator.return!());
+      }
     },
-    open,
-  );
+    taken: () => left - allowance.left,
+  };
 }
