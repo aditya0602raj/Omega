@@ -6,7 +6,7 @@
  *
  * Each object has its own pin, so one opened after a replacement uses the directory that is there then. The pins hold at most `HELD_PIN_DESCRIPTORS`
  * directories open together, with the folders of `RememberedFolders`; a pin past that is told apart as `StoreDirectoryPin.release` says,
- * and on a mount that changes directory numbers it is pinned anew at its next use.
+ * and on a FUSE mount, which may change directory numbers, it is pinned anew at its next use.
  */
 import { closeSync, constants, fstatSync, openSync } from "node:fs";
 import { open, readFile } from "node:fs/promises";

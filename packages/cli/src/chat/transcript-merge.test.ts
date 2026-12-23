@@ -1,7 +1,17 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { Message } from "@omega/core";
+import { foldSteeringInput } from "../chat-steering.js";
 import { liveSessionsDir } from "./live-sessions.js";
+import {
+  adoptSavedTranscript,
+  persistTranscriptToRecord,
+  resolveSessionRecord,
+  restoreTranscript,
+} from "./session-controls.js";
+import { ChatSessionStoreV2 } from "./session-store-v2.js";
+import { frameSocietySteer, frameTurnSteer, isSteerIntoRunningTurn } from "./steer-delivery.js";
 import { mergeTranscript, type TranscriptSync } from "./transcript-merge.js";
 import {
   cleanSessionSaveFixtures,
@@ -21,9 +31,15 @@ const synced = (rows: readonly string[]): TranscriptSync => ({
   at: rows.map((_, index) => index),
   disk: rows,
 });
-/** Rows starting with "u" are questions. */
+/** Rows starting with "u" are questions; "note" rows are user rows the chat wrote itself, which open no turn. */
 const merge = (sync: TranscriptSync, disk: readonly string[], mine: readonly string[]) => {
-  const merged = mergeTranscript(sync, disk, mine, (index) => disk[index]!.startsWith("u"));
+  const merged = mergeTranscript(
+    sync,
+    disk,
+    mine,
+    (index) => /^(?:u|note)/u.test(disk[index]!),
+    (index) => mine[index]!.startsWith("u"),
+  );
   const rows = merged.rows.map((row) => ("disk" in row ? disk[row.disk]! : mine[row.mine]!));
   expect(merged.at.map((index) => (index === undefined ? undefined : rows[index]))).toEqual(
     mine.map((row, index) => (merged.at[index] === undefined ? undefined : row)),
@@ -67,6 +83,28 @@ describe("mergeTranscript", () => {
       "uB",
       "aB",
       "uA",
+    ]);
+  });
+
+  it("never puts a new turn between another window's question and its answer", () => {
+    // This window opened while the other one was still answering "uA".
+    const sync = synced(["u1", "a1", "uA"]);
+    const answered = ["u1", "a1", "uA", "aA"];
+    expect(merge(sync, answered, ["u1", "a1", "uA", "uB"]).rows).toEqual([...answered, "uB"]);
+    expect(merge(sync, answered, ["u1", "a1", "uA", "uB", "aB"]).rows).toEqual([
+      ...answered,
+      "uB",
+      "aB",
+    ]);
+  });
+
+  it("a note the chat added while it was answering stays with the question and its answer", () => {
+    expect(merge(synced(["uA"]), ["uA", "uB", "aB"], ["uA", "note", "aA"]).rows).toEqual([
+      "uA",
+      "note",
+      "aA",
+      "uB",
+      "aB",
     ]);
   });
 
@@ -146,6 +184,52 @@ describe("one session open in two windows", () => {
     ]);
     for (let index = 0; index < texts.length; index += 2)
       expect(texts[index + 1]).toContain(texts[index]!);
+  });
+
+  it("a window opened during the other one's turn adds its own turn after that turn", async () => {
+    const file = path.join(sessionWorkspace(), "sessions.json");
+    const agent = { id: "a", name: "a", instructions: "x", model: "echo", tools: [] };
+    const open = async () => {
+      const saved = new ChatSessionStoreV2(file);
+      const record = await resolveSessionRecord(saved, agent, "shared", "p", undefined);
+      adoptSavedTranscript(saved, record);
+      const history: Message[] = [...restoreTranscript(record)];
+      return async (...rows: Message[]) => {
+        history.push(...rows);
+        expect(await persistTranscriptToRecord(saved, record.id, history)).toEqual({ saved: true });
+        const now = await saved.get(record.id);
+        return restoreTranscript(now!).map((row) => String(row.content));
+      };
+    };
+    const user = (content: string): Message => ({ role: "user", content });
+    const answer = (content: string): Message => ({ role: "assistant", content });
+    const first = await open();
+    await first(user("one"));
+    const second = await open();
+    await first(answer("reply to one"));
+    await second(user("two"));
+    expect(await second(answer("reply to two"))).toEqual([
+      "one",
+      "reply to one",
+      "two",
+      "reply to two",
+    ]);
+    // A message sent into a running turn is saved with that turn's answer, and stays with its question.
+    await first(user("three"));
+    await second(user("four"), answer("reply to four"));
+    for (const steered of [frameTurnSteer("shorter"), frameSocietySteer("writer", "shorter")])
+      expect(isSteerIntoRunningTurn(steered)).toBe(true);
+    const steered = frameTurnSteer("shorter");
+    expect((await first(user(steered), answer("reply to three"))).slice(4)).toEqual([
+      "three",
+      steered,
+      "reply to three",
+      "four",
+      "reply to four",
+    ]);
+    // A message sent after an interrupt looks similar, but it is a turn of its own.
+    const afterInterrupt = foldSteeringInput("shorter", { interruptedTurn: 1, partialChars: 9 });
+    expect(isSteerIntoRunningTurn(afterInterrupt)).toBe(false);
   });
 
   it("a masked value in a saved message does not repeat the message", async () => {

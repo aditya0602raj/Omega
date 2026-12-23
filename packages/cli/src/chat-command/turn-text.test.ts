@@ -64,4 +64,26 @@ describe("ChatTurnText", () => {
     turnText.observe(retracted, "", { runId: "run", turn: 0, ns: ["member:a"] });
     expect(turnText.streamed).toBe("b1 b2 ");
   });
+
+  it("keeps the longest part of an answer that broke off each time, and drops the parts once a whole one came", () => {
+    const source = { runId: "run", turn: 1 };
+    const cutTwice = (): ChatTurnText => {
+      const turnText = new ChatTurnText();
+      reply(turnText, "Kept. ", { runId: "run", turn: 0 });
+      for (const part of ["The longer part", "Short"]) {
+        turnText.observe({ kind: "model.stream.delta", content: part }, part, source);
+        turnText.observe(retracted, "", source, true);
+      }
+      return turnText;
+    };
+    const failed = cutTwice();
+    expect(failed.streamed).toBe("Kept. ");
+    failed.observe({ kind: "model.stream.delta", content: "Last" }, "Last", source);
+    failed.restoreCutParts();
+    expect(failed.streamed).toBe("Kept. The longer part");
+    const answered = cutTwice();
+    reply(answered, "Whole.", source);
+    answered.restoreCutParts();
+    expect(answered).toMatchObject({ streamed: "Kept. Whole.", answer: "Whole." });
+  });
 });

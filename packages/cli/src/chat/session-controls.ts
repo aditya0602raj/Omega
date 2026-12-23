@@ -45,6 +45,7 @@ import { answerCaveatOf, validAnswerCaveat, withAnswerCaveat } from "./answer-ca
 import { decorateTurnError } from "./auth-error-hint.js";
 import { noteTranscriptNotSaved, noteTranscriptOnDisk, noteTurnsFromAnotherWindow } from "./session-saves.js";
 import { savedSessionRoute, sessionRouteMetadata, type ChatSessionRoute } from "./session-route.js";
+import { isSteerIntoRunningTurn } from "./steer-delivery.js";
 import { mergeTranscript, type TranscriptSync } from "./transcript-merge.js";
 import { noteSessionStoreAvailable, noteSessionStoreUnavailable, saveFailureReason } from "./save-failure.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier, trimEdgeHyphens } from "../identifiers.js";
@@ -55,6 +56,7 @@ import {
   countTranscriptTurns,
   formatTranscriptTurnCount,
   isCompactionSummaryMessage,
+  opensTranscriptTurn,
   validCompactedTurns,
   type TranscriptTurnCount
 } from "./transcript-turns.js";
@@ -618,7 +620,16 @@ async function storeTranscript(
     let rows: JsonValue[] = own;
     if (saves.sync !== undefined) {
       const disk = savedRows(current);
-      const merged = mergeTranscript(saves.sync, disk.map((row) => JSON.stringify(row)), mine, (index) => restoreTranscriptRow(disk[index])?.role === "user");
+      const merged = mergeTranscript(
+        saves.sync,
+        disk.map((row) => JSON.stringify(row)),
+        mine,
+        (index) => restoreTranscriptRow(disk[index])?.role === "user",
+        (index) => {
+          const row = restoreTranscriptRow(own[index]);
+          return row !== undefined && opensTranscriptTurn(row) && !(typeof row.content === "string" && isSteerIntoRunningTurn(row.content));
+        }
+      );
       rows = merged.rows.map((row) => ("disk" in row ? disk[row.disk]! : own[row.mine]!));
       at = merged.at;
       fromAnotherWindow = merged.foreign.length > 0 || merged.rewrittenElsewhere;
