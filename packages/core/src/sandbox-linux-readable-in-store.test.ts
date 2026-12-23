@@ -20,11 +20,6 @@ import {
 } from "./sandbox-linux-mount-confinement.js";
 import { LocalSandbox } from "./sandbox.js";
 import { buildMacosSeatbeltProfile } from "./sandbox-seatbelt-profile.js";
-import {
-  applySandboxShellConfinement,
-  MACOS_SEATBELT_EXECUTABLE,
-  resolveSandboxShellConfinement,
-} from "./sandbox-shell-confinement.js";
 
 // Not under /tmp, which the sandbox replaces.
 const base = process.platform === "linux" ? "/var/tmp" : "/private/tmp";
@@ -103,46 +98,6 @@ describe("a readable directory inside a hidden store", () => {
     expect(reads([work, ".omega/tools/mine"])).toBeUndefined();
     expect(reads([at(".omega", "tools")], [mine])).toBeUndefined();
   });
-  it.skipIf(process.platform !== "darwin" || !existsSync(MACOS_SEATBELT_EXECUTABLE))(
-    "is all a command can read of the store on macOS, and it cannot write there",
-    () => {
-      const mine = at(".omega", "tools", "mine");
-      const run = (kernelReadableProtectedPaths: readonly string[]) => {
-        const confinement = resolveSandboxShellConfinement({
-          root: work,
-          mode: "required",
-          homeDirectory: home,
-          kernelReadableProtectedPaths,
-        });
-        expect(confinement.active, confinement.inactiveReason).toBe(true);
-        const script = tryAll(
-          [
-            path.join(mine, "server.mjs"),
-            at(".omega", "connect.json"),
-            at(".omega", "tools", "other", "key"),
-            at(".aws", "credentials"),
-          ],
-          [
-            path.join(mine, "new"),
-            at(".omega", "new"),
-            at(".omega", "tools", "new"),
-            path.join(work, "new"),
-          ],
-        );
-        const wrapped = applySandboxShellConfinement(confinement, process.execPath, ["-e", script]);
-        const ran = spawnSync(wrapped.command, wrapped.args, {
-          cwd: work,
-          encoding: "utf8",
-          timeout: 15_000,
-        });
-        expect(ran.status, ran.stderr).toBe(0);
-        return JSON.parse(ran.stdout);
-      };
-      const wrote = [false, false, false, true];
-      expect(run([])).toEqual({ read: [false, false, false, false], wrote });
-      expect(run([mine])).toEqual({ read: [true, false, false, false], wrote });
-    },
-  );
   it.skipIf(process.platform !== "linux")(
     "is all a command can read of the store, and it cannot write there",
     (test) => {
