@@ -177,35 +177,41 @@ describe.each(OPENS_NOTHING)("%s opens no form: text that comes together with it
       stdin.write(MARKS_PASTES);
       for (const read of reads(command)) stdin.write(read);
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain(TYPED));
-      await pause(900);
+      await pause(250);
       expect(messages).toEqual([]);
       expect(frames.join("\n")).not.toContain(FORM_TEXT_DROPPED.slice(0, 40));
     },
   );
-
-  it.each([60, 150])("one key every %d ms from the start: nothing is lost", async (gap) => {
-    const { stdin, messages, lastFrame } = await open();
-    stdin.write(MARKS_PASTES);
-    stdin.write(`${command}\r`);
-    for (const key of "what time is it") {
-      await pause(gap);
-      stdin.write(key);
-    }
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("what time is it"));
-    await pause(700);
-    stdin.write("\r");
-    await pause(100);
-    if (messages.length === 0) stdin.write("\r");
-    await vi.waitFor(() => expect(messages).toEqual(["what time is it"]));
-  });
 });
+
+describe.each(["/setup", "/tools", "/cd ..", "/connect github"])(
+  "%s: someone types on at once",
+  (command) => {
+    it.each([60, 150])("one key every %d ms from the start: nothing is lost", async (gap) => {
+      const { stdin, messages, lastFrame } = await open();
+      stdin.write(MARKS_PASTES);
+      stdin.write(`${command}\r`);
+      for (const key of "what time is it") {
+        await pause(gap);
+        stdin.write(key);
+      }
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("what time is it"));
+      await pause(700);
+      stdin.write("\r");
+      await pause(100);
+      if (messages.length === 0) stdin.write("\r");
+      await vi.waitFor(() => expect(messages).toEqual(["what time is it"]));
+    });
+  },
+);
 
 describe("text that comes together with a command", () => {
   it.each(WAYS)(`${OPENS_LATER}, %s: not sent`, async (_name, reads) => {
+    await import("../../migrate/index.js"); // the first load takes long in a test
     const { stdin, messages, frames } = await open();
     stdin.write(MARKS_PASTES);
     for (const read of reads(OPENS_LATER)) stdin.write(read);
-    await vi.waitFor(() => expect(frames.at(-1)).toContain("Migration Wizard"), 15_000);
+    await vi.waitFor(() => expect(frames.at(-1)).toContain("Migration Wizard"));
     await pause(900);
     expect(messages).toEqual([]);
   });
@@ -246,34 +252,54 @@ describe("text that comes together with a command", () => {
     },
   );
 
-  it.each([
-    ["known", MARKS_PASTES],
-    ["other", ""],
-  ])(
-    "%s terminal: the box gets none of it when the form closes in between",
-    async (_name, answer) => {
-      const { stdin, messages, saved, frames } = await open();
-      if (answer.length > 0) stdin.write(answer);
-      for (const read of ["/theme\r", "\r", TYPED.slice(0, 9), TYPED.slice(9), "\r"]) {
-        stdin.write(read);
-        await pause(25);
-      }
-      await pause(250);
-      expect(messages).toEqual([]);
-      expect(frames.join("\n") + saved.join("\n")).not.toContain(TYPED.slice(9));
-      if (answer.length === 0) {
-        stdin.write("\r"); // here the command waited for its own Enter
-        await vi.waitFor(() => expect(frames.at(-1)).toContain("live preview"));
-        await pause(150);
-        stdin.write("\u001b");
-        await pause(250);
-      }
-      stdin.write("a message");
-      await pause(150);
-      stdin.write("\r");
-      await vi.waitFor(() => expect(messages).toEqual(["a message"]));
-    },
-  );
+  it("what comes after the form has closed is in the box, and not sent", async () => {
+    const { stdin, messages, lastFrame } = await open();
+    stdin.write(MARKS_PASTES);
+    for (const read of ["/theme\r", "\r", TYPED.slice(0, 9), TYPED.slice(9), "\r"]) {
+      stdin.write(read);
+      await pause(25);
+    }
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(TYPED.slice(9)));
+    await pause(250);
+    expect(messages).toEqual([]);
+    stdin.write("\x15");
+    await pause(150);
+    stdin.write("a message\r");
+    await vi.waitFor(() => expect(messages).toEqual(["a message"]));
+  });
+
+  it("a command written right after the form was closed runs", async () => {
+    const { stdin, messages, frames, lastFrame } = await open();
+    stdin.write(MARKS_PASTES);
+    stdin.write("/ps\r");
+    await pause(60);
+    stdin.write("\x1b");
+    await pause(40);
+    stdin.write("/theme\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("live preview"));
+    expect(messages).toEqual([]);
+    expect(frames.join("\n")).not.toContain(FORM_TEXT_DROPPED.slice(0, 40));
+  });
+
+  it("other terminal: the box gets none of it when the command waits for its own Enter", async () => {
+    const { stdin, messages, saved, frames } = await open();
+    for (const read of ["/theme\r", "\r", TYPED.slice(0, 9), TYPED.slice(9), "\r"]) {
+      stdin.write(read);
+      await pause(25);
+    }
+    await pause(250);
+    expect(messages).toEqual([]);
+    expect(frames.join("\n") + saved.join("\n")).not.toContain(TYPED.slice(9));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(frames.at(-1)).toContain("live preview"));
+    await pause(150);
+    stdin.write("\u001b");
+    await pause(250);
+    stdin.write("a message");
+    await pause(150);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(messages).toEqual(["a message"]));
+  });
 
   it("other terminal: what is typed after the waiting command is not a part of it", async () => {
     const { stdin, messages, frames } = await open();

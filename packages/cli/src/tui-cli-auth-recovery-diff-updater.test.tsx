@@ -236,7 +236,7 @@ describe("TUI /login validation, alias resolution, and failed-start recovery", (
 
     // /login typo-provider prints unsupported vendor error and opens no overlay
     app.stdin.write("/login typo-provider\r");
-    await waitTick(100);
+    await vi.waitFor(() => expect(app.lastFrame() ?? "").toContain("Unsupported vendor"));
     const frameTypo = app.lastFrame() ?? "";
     expect(frameTypo).toContain("Unsupported vendor");
     expect(frameTypo).toContain("Supported vendors:");

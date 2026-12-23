@@ -238,8 +238,11 @@ export function cutAfterFormCommand(
 /** What the message box asks before it takes a key. */
 export interface InputHold {
   readonly active: () => boolean;
-  /** Keep one piece of input out of the box; `again` gives it to the box later. Returns a line to show, if any. */
-  readonly add: (again: () => void, text: string) => string | undefined;
+  /**
+   * Keep one piece of input out of the box; `again` gives it to the box later. Without `again` it is not for the box.
+   * Returns a line to show, if any.
+   */
+  readonly add: (again: (() => void) | undefined, text: string) => string | undefined;
 }
 
 export interface FormInputHold extends InputHold {
@@ -250,8 +253,8 @@ export interface FormInputHold extends InputHold {
   readonly drawn: (formOpen: boolean) => void;
   readonly wasOpen: () => boolean;
   /**
-   * `kept` is for the box: all of it when no form came, and what came since the form opened when a person has closed it
-   * (it was there long enough to read). `dropped`: there was text that is not in `kept`.
+   * `kept` is for the box: all of it when no form came, and what came since the form opened when it has closed.
+   * `dropped`: there was text that is not in `kept`.
    */
   readonly end: () => {
     readonly kept: readonly (() => void)[];
@@ -266,47 +269,44 @@ export function createFormInputHold(): FormInputHold {
   let again: (() => void)[] = [];
   let hadText = false;
   let secondEnter = false;
-  let openedAt: number | undefined;
-  let shownMs: number | undefined; // how long the form was there, once it has closed
+  let opened = false;
+  let open = false;
   let dropped = false;
   return {
     active: () => opening !== undefined,
     add(run, text) {
+      const withText = text.trim().length > 0;
+      if (run === undefined) {
+        dropped ||= withText;
+        return undefined;
+      }
       again.push(run);
-      hadText ||= text.trim().length > 0;
+      hadText ||= withText;
       return undefined;
     },
     start(next, second) {
       opening = next;
       secondEnter = second;
-      openedAt = undefined;
-      shownMs = undefined;
+      opened = false;
+      open = false;
     },
     opening: () => opening,
     drawn(formOpen) {
-      if (openedAt !== undefined) {
-        shownMs = formOpen ? undefined : (shownMs ?? Date.now() - openedAt);
-        return;
-      }
-      if (!formOpen) return;
-      openedAt = Date.now();
-      dropped = hadText;
+      open = formOpen;
+      if (!formOpen || opened) return;
+      opened = true;
+      dropped ||= hadText;
       again = [];
       hadText = false;
     },
-    wasOpen: () => openedAt !== undefined,
+    wasOpen: () => opened,
     end() {
-      const forBox = openedAt === undefined || (shownMs ?? 0) >= CONSENT_SHORTCUT_ARM_MS;
-      const held = {
-        kept: forBox ? again : [],
-        dropped: dropped || (hadText && !forBox),
-        secondEnter,
-      };
+      const held = { kept: open ? [] : again, dropped: dropped || (open && hadText), secondEnter };
       opening = undefined;
       again = [];
       hadText = false;
-      openedAt = undefined;
-      shownMs = undefined;
+      opened = false;
+      open = false;
       dropped = false;
       return held;
     },

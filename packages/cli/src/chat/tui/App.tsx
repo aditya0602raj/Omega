@@ -3763,7 +3763,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   /** Text typed at a card goes to the message box. Its line breaks may be Enters typed before the card was seen. */
   const keepStrayText = (add: (text: string) => void, text: string): void => {
     if (formHold.active()) {
-      formHold.add(() => undefined, text); // it came with the command that opened the card, so it is no message
+      formHold.add(undefined, text); // it came with the command that opened the card, so it is no message
       return;
     }
     const before = liveInput().length;

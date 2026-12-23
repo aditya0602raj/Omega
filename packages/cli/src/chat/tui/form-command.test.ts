@@ -103,41 +103,39 @@ describe("createFormInputHold", () => {
   });
 });
 
-describe("a form that opened and closed", () => {
+describe("a form that opened", () => {
   it.each([
-    [100, "", "after", []],
-    [700, "", "after", ["after"]],
-    [700, "before", "after", ["after"]],
-    [100, "", "", []],
-    [700, "before", "", [""]],
+    ["is open", true, "", "after", [], true],
+    ["is open", true, "", "", [], false],
+    ["has closed", false, "", "after", ["after"], false],
+    ["has closed", false, "before", "after", ["after"], true],
+    ["has closed", false, "before", "", [""], true],
   ])(
-    "one that was there for %d ms, %j before it and %j behind it: %j is kept",
-    (shown, before, after, want) => {
-      vi.useFakeTimers();
-      try {
-        const hold = createFormInputHold();
-        const seen: string[] = [];
-        hold.start("opens", false);
-        hold.add(() => seen.push(before), before);
-        hold.drawn(true);
-        hold.add(() => seen.push(after), after);
-        vi.advanceTimersByTime(shown);
-        hold.drawn(false);
-        vi.advanceTimersByTime(1_000);
-        hold.drawn(false);
-        expect(hold.wasOpen()).toBe(true);
-        const { kept, dropped } = hold.end();
-        for (const run of kept) run();
-        expect([seen, dropped, hold.wasOpen()]).toEqual([
-          want,
-          before !== "" || (after !== "" && shown === 100),
-          false,
-        ]);
-      } finally {
-        vi.useRealTimers();
-      }
+    "it %s (%s), %j came before it and %j behind it: %j is for the box",
+    (_name, isOpen, before, after, want, lost) => {
+      const hold = createFormInputHold();
+      const seen: string[] = [];
+      hold.start("opens", false);
+      hold.add(() => seen.push(before), before);
+      hold.drawn(true);
+      hold.add(() => seen.push(after), after);
+      hold.drawn(isOpen);
+      expect(hold.wasOpen()).toBe(true);
+      const { kept, dropped } = hold.end();
+      for (const run of kept) run();
+      expect([seen, dropped, hold.wasOpen()]).toEqual([want, lost, false]);
     },
   );
+
+  it("says that text was lost which is not for the box", () => {
+    const hold = createFormInputHold();
+    hold.start("opens", false);
+    hold.drawn(true);
+    hold.add(undefined, "typed at the card");
+    hold.drawn(false);
+    expect(hold.end()).toEqual({ kept: [], dropped: true, secondEnter: false });
+    expect(hold.end().dropped).toBe(false);
+  });
 });
 
 describe("createEarlyText", () => {
