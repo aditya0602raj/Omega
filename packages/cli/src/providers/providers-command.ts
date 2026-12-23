@@ -736,6 +736,7 @@ function subcommandHint(sub: string, name: string | undefined, registry: ModelRe
   }
   if (["use", "select", "switch"].includes(sub)) return ` To chat with a provider run: omega chat --backend ${named ?? "openai"}`;
   if (["ls", "show", "status", "--list"].includes(sub)) return " To see your accounts run: omega provider list";
+  if (["del", "delete"].includes(sub)) return " To remove a saved key run: omega provider remove <accountId> (omega provider list shows the ids)";
   if (["test", "verify"].includes(sub)) return exampleReference(name ?? "openai", registry, "check");
   return "";
 }

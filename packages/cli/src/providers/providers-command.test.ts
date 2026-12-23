@@ -456,6 +456,8 @@ describe("omega provider, the way people type it", () => {
     [["login", "gemini"], "omega login google"],
     [["use", "groq"], "omega chat --backend groq"],
     [["status"], "omega provider list"],
+    [["del", "groq"], "omega provider remove <accountId>"],
+    [["delete"], "omega provider remove <accountId>"],
     [["test", "openai"], "omega provider check openai/"],
     [["check", "openai"], "omega provider check openai/"],
     [["capabilities", "openai"], "omega provider capabilities openai/"],
