@@ -17186,7 +17186,7 @@ function checkedConsolidationBeforeImages(store: FileMemoryStore, grant: Consoli
 import { memoryRecordCanonicalDigest } from "./memory-store-write-gate.js";
 // Recoverable tombstones (memory-tombstones.ts), installed here at the end so the line-cited code above keeps its lines.
 import { installMemoryTombstones, validateMemoryTombstoneRetention, type MemoryTombstoneRetentionOptions, type MemoryTombstoneStore } from "./memory-tombstones.js";
-export interface InMemoryMemoryStore extends MemoryTombstoneStore {}
+/** In-process record, block, link and audit store with recoverable tombstones; nothing is written to disk. */ export interface InMemoryMemoryStore extends MemoryTombstoneStore {}
 export interface FileMemoryStore extends MemoryTombstoneStore {}
 installMemoryTombstones(InMemoryMemoryStore, FileMemoryStore, { forgetRollbackRecord: forgetConsolidationRollbackRecord, redactOperationAt: (operations, index, id, audit, digester) => redactOperationContentAt(operations as MemoryOperation[], index, id, audit, digester) });
 export { DEFAULT_MEMORY_TOMBSTONE_RETENTION_MS, MEMORY_TOMBSTONE_SIDECAR_SUFFIX, MemoryTombstoneErasedError, MemoryTombstoneParkedConflictError, MemoryTombstoneRestorePartialError, MemoryTombstoneUnsupportedError, supportsMemoryTombstones, clearDamagedSidecars, damagedSidecarsPresent } from "./memory-tombstones.js";

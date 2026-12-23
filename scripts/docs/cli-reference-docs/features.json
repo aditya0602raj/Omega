@@ -1,0 +1,24 @@
+{
+  "subcommandFlags": {
+    "reset": {
+      "--global": "Reset the setting in your global configuration, in `~/.omega/`. This is the default.",
+      "--project": "Reset the setting for this project only, in its `.omega/` folder."
+    },
+    "set": {
+      "--global": "Change the setting in your global configuration, in `~/.omega/`. This is the default.",
+      "--project": "Change the setting for this project only, in its `.omega/` folder."
+    }
+  },
+  "subcommandArguments": {
+    "reset": {
+      "key": "The feature's key. `omega features list` shows them."
+    },
+    "set": {
+      "key": "The feature's key. `omega features list` shows them.",
+      "on|off|value": "The new value: `on`, `off`, or one of the values `omega features show` lists for the feature."
+    },
+    "show": {
+      "key": "The feature's key. `omega features list` shows them."
+    }
+  }
+}

@@ -426,7 +426,7 @@ export class InMemoryDreamReceiptStore implements DreamReceiptStore {
     return result;
   }
 }
-
+/** Options for `FileDreamReceiptStore`: the key that seals its receipt file. */
 export interface FileDreamReceiptStoreOptions {
   /**
    * Memory store whose data key seals this receipt file (a `FileMemoryStore` or a view over one).
