@@ -169,6 +169,7 @@ describe("omega chat sends the project's memory blocks each turn", () => {
 // loads on demand, which cuts the end of that list to a count. Nothing else in the requests changed; no memory block.
 // Re-recorded (was fd4cfdad) once the instruction on protected paths names the variants of `.env`. With the earlier
 // sentence put back the requests hash to fd4cfdad; no memory block.
+// Re-recorded (was fd4cfdad) once `create_visualization` waits behind `tool_search` like the other tools loaded on demand.
 const BASE_NO_BLOCK_REQUEST_SHA256 = "d4d1f457350c9a47b2282b8728788e4b74d82f36f65118894b0aacf429c2dbbc";
 
 // L4k brief, LEAD DECISION: "memory blocks are a chat feature; code-worker does NOT read `--no-memory-blocks`.
