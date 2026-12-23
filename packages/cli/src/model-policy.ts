@@ -6,7 +6,7 @@
  * source for every place that builds a provider, and fails for one that neither asks here nor gives a reason not to.
  */
 import type { ModelProvider } from "@omega/core";
-import { loadManagedSettings, managedModelRefusal } from "./chat/managed-settings.js";
+import { checkLoadedModelPolicy, loadManagedSettings } from "./chat/managed-settings.js";
 import { OmegaCliUsageError } from "./cli-strict-flags.js";
 
 /** Values as a command holds them: its own copy of the environment, or `process.env`. */
@@ -27,7 +27,13 @@ export class ModelPolicyRefusedError extends OmegaCliUsageError {
 export function modelRefusal(env: PolicyEnv, model: string, provider?: string): string | undefined {
   const named = provider ?? /^\s*([^/:\s]+):/u.exec(model)?.[1];
   if ((named ?? model).trim().toLowerCase() === "echo") return undefined;
-  return managedModelRefusal(env as NodeJS.ProcessEnv, model, named);
+  const managed = loadManagedSettings(env as NodeJS.ProcessEnv);
+  const check = checkLoadedModelPolicy(managed, model, named);
+  if (check.allowed) return undefined;
+  // Settings that could not be read refuse every model, so the words also say which file, why and what to do.
+  return managed.failClosed && managed.errors.length > 0
+    ? `${check.reason} ${managed.errors.join("; ")}.`
+    : check.reason;
 }
 
 /** Throws {@link ModelPolicyRefusedError} when the managed policy refuses `model`. */
