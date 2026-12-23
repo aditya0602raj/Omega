@@ -1893,6 +1893,21 @@ describe("ChatApp — /schedule (Phase V: the wired path App→parser→controll
     expect(lastFrame() ?? "").not.toMatch(/⏰ scheduled/);
   });
 
+  it("`/schedule list` and `/manage` on a schedule file that cannot be read do not end the chat; the first says why", async () => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = {
+      ...base,
+      listScheduledTasks: () => { throw new Error("the scheduled tasks can not be read: EACCES: permission denied"); }
+    } as typeof base;
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/schedule list");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⚠ the scheduled tasks can not be read: EACCES"));
+    expect(lastFrame() ?? "").not.toContain("no scheduled tasks.");
+    await submitSlashLine(stdin, lastFrame, "/manage");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("standing Society role"));
+  });
+
   it("a malformed `/schedule` surfaces the parser error and never creates a task", async () => {
     let created = 0;
     const base = createMockTuiController({ schedule: (fn) => { fn(); } });

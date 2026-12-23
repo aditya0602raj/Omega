@@ -5354,7 +5354,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const getScheduler = (): SchedulerService => {
     const trustedNow = omegaStoresTrusted();
     if (schedulerService === undefined || trustedNow !== schedulerBuiltTrusted) {
-      schedulerBuiltTrusted = trustedNow;
+      // `schedulerBuiltTrusted` is set below, once the file is read: until then each call tries again.
       const reportedScheduleRefusals = new Set<string>();
       schedulerService = new SchedulerService({
         now: () => Date.now(),
@@ -5426,10 +5426,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           handlers?.onMessage({ id: `sched-stop-${task.id}-${createIdentifierSuffix()}`, role: "system", text: `⚠ monitor ${task.id} stopped: ${reason}` });
         },
         store: workspaceScheduledTaskStore(options.workspaceRoot, options.io.env ?? process.env)
-      });
+      }); schedulerBuiltTrusted = trustedNow;
     }
     return schedulerService;
-  };
+  }; let toldSchedulesUnreadable = false; const schedulerIfReadable = (): SchedulerService | undefined => { try { return getScheduler(); } catch (error) { if (!toldSchedulesUnreadable && handlers !== undefined) { toldSchedulesUnreadable = true; handlers.onMessage({ id: "sys-schedules-unreadable", role: "system", text: schedulesUnreadableText(error) }); } return schedulerService; } };
   // Every schedule is created through here: a command monitor is inspected by the sandbox and, when
   // it needs a person, confirmed on the approval card first (`schedule-monitor-admission.ts`).
   const admitAndSchedule = async (spec: { readonly prompt: string; readonly workflow?: ScheduledWorkflowTarget; readonly trigger: ScheduleTrigger }, origin: MonitorOrigin): Promise<ScheduledTask> => {
@@ -8707,7 +8707,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             return [...rows.values()];
           })(),
           // Phase V.4 — surface active scheduled tasks in the Phase U process panel (inspect/cancel).
-          scheduled: getScheduler().list()
+          scheduled: (schedulerIfReadable()?.list() ?? [])
             .filter((task) => task.status === "pending" || task.status === "recurring" || task.status === "monitoring" || task.status === "waiting")
             .map((task) => {
               const next = nextFireOf(task);
@@ -10237,8 +10237,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const markScheduleSurfaceAlive = createScheduleSurfaceBeaconWriter({ workspaceRoot: options.workspaceRoot, surface: "tui", env: options.io.env ?? process.env });
           schedulerTimer = setInterval(() => {
             markScheduleSurfaceAlive(Date.now());
-            try { getScheduler().tick(); } catch { /* a bad task must not crash chat */ }
-            void getScheduler().tickMonitors().catch(() => undefined); // monitor probes are async + best-effort
+            const scheduler = schedulerIfReadable(); try { scheduler?.tick(); } catch { /* a bad task must not crash chat */ }
+            void scheduler?.tickMonitors().catch(() => undefined); // monitor probes are async + best-effort
           }, 2_000);
           if (typeof schedulerTimer.unref === "function") schedulerTimer.unref(); // don't keep the process alive
         }
@@ -16681,4 +16681,10 @@ function withKeysOfSavedProfile(found: readonly TuiModelOption[], env: NodeJS.Pr
   if (own === base) return found;
   const saved = detectAllProviderOptions({ ...env, OMEGA_PROFILE: profile }).filter((option) => option.via === "connect");
   return found.map((option) => saved.find(({ vendor }) => vendor === option.vendor) ?? option);
+}
+
+/** Said once in a chat whose scheduled-task file cannot be read; the scheduler goes on trying. */
+function schedulesUnreadableText(error: unknown): string {
+  const reason = safeTuiText(error instanceof Error ? error.message : String(error)).trim();
+  return `⏰ ${reason.charAt(0).toUpperCase()}${reason.slice(1)}. None of them runs until Omega can read the file; it keeps trying.`;
 }
