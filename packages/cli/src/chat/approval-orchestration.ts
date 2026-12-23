@@ -272,6 +272,22 @@ export function taskTreeOrchestrationRequested(input: {
 }
 
 /**
+ * Does the turn ask for this orchestration call? Either the person asked for orchestration (`requested`), or the turn is
+ * Omega's continuation prompt and this is the one drive it names. That drive counts only for a tree this chat started
+ * (`startedHere`), which was asked for or approved here: a tree restored with a session asks. With no tree at all the
+ * drive has nothing to start.
+ */
+export function turnAsksForOrchestration(
+  turn: { readonly requested: boolean; readonly text: string },
+  request: ToolApprovalRequest,
+  trees: readonly { readonly id: string }[],
+  startedHere: ReadonlySet<string>
+): boolean {
+  const latest = trees.at(-1);
+  return turn.requested || ((latest === undefined || startedHere.has(latest.id)) && continuationPromptNamesCall(turn.text, request));
+}
+
+/**
  * Is this the one call Omega's own continuation prompt asks for ({@link taskTreeBackgroundContinuationPrompt}, sent by the
  * person or by a schedule they approved)? It names one drive of the latest tree with its wait, step limit and route. Any
  * other tool, any other argument (a plan handed in as `dispatch`) and any other text is not that call, so it still asks.

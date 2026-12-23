@@ -8,7 +8,8 @@ import {
   isTaskTreeOrchestrationRequest,
   orchestrationVocabularyRequested,
   taskTreeOrchestrationRequested,
-  taskTreeOrchestrationSummary
+  taskTreeOrchestrationSummary,
+  turnAsksForOrchestration
 } from "./approval-orchestration.js";
 import { isExplicitOrganismWorkflowRequest } from "./organism-workflow-choice/explicit-request.js";
 import { taskTreeBackgroundContinuationPrompt } from "./task-tree-continuation-hint.js";
@@ -267,6 +268,29 @@ describe("continuationPromptNamesCall — Omega's continuation prompt asks for o
     for (const text of [`${prompt} Do not start anything.`, `Do not: ${prompt}`, "continue the task tree", ""]) {
       expect(continuationPromptNamesCall(text, call("drive_task_tree", named)), text).toBe(false);
     }
+  });
+});
+
+describe("turnAsksForOrchestration — which trees the continuation prompt covers", () => {
+  const text = taskTreeBackgroundContinuationPrompt({ route: "elastic", waitMs: 100, maxSteps: 2 });
+  const drive = request("drive_task_tree", { latest: true, waitMs: 100, maxSteps: 2, route: "elastic" });
+  const asks = (requested: boolean, trees: readonly string[], startedHere: readonly string[], call = drive): boolean =>
+    turnAsksForOrchestration({ requested, text }, call, trees.map((id) => ({ id })), new Set(startedHere));
+
+  it("a tree this chat started, or no tree at all", () => {
+    expect(asks(false, ["old", "mine"], ["mine"])).toBe(true);
+    expect(asks(false, [], [])).toBe(true);
+  });
+
+  it("not a tree that came back with a session, even when this chat started an earlier one", () => {
+    expect(asks(false, ["old"], [])).toBe(false);
+    expect(asks(false, ["mine", "old"], ["mine"])).toBe(false);
+  });
+
+  it("the person's own request covers any orchestration call, as before; the continuation prompt covers one", () => {
+    const other = request("run_task_tree", { task: "something else" });
+    expect(asks(true, ["old"], [], other)).toBe(true);
+    expect(asks(false, ["mine"], ["mine"], other)).toBe(false);
   });
 });
 

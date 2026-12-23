@@ -155,7 +155,7 @@ A tool call that needs a decision reaches the gate before its code runs.
 | 3 | **`plan`** refuses every tool that does not declare itself read-only, and every MCP, forged, team-written or composite tool or tool with no known source, whatever it declares. |
 | 4 | **`file_delete`** asks every time. |
 | 5 | **`file_write` and `edit_file`** show a diff card to apply or reject; `auto-edit` applies an edit inside the workspace. |
-| 6 | **A task tree or a `delegate_to_society` delegation the model starts on its own** asks. The full-screen interface skips the question when you asked for a task tree, orchestration or a team in that turn, outside a reduced directory. Line mode skips it only after you answer `session` on an earlier one of these cards, not because of the turn's request. |
+| 6 | **A task tree or a `delegate_to_society` delegation the model starts on its own** asks. The full-screen interface skips the question when you asked for a task tree, orchestration or a team in that turn, or when Omega continues a tree this chat started, outside a reduced directory. Line mode skips it only after you answer `session` on an earlier one of these cards, not because of the turn's request. |
 | 7 | **Shell commands** are rated by what the line says, and only low-risk lines run on their own, outside a reduced directory. In a reduced directory every command asks. Network fetches and package installs are moderate; `sudo`, `chmod 777`, `rm -rf`, forced pushes and local `git` that discards work (`git reset --hard`, `git clean -f`) are high. Both ask. So do lines that run inline code or move data off the machine (`python -c`, `ssh`, `scp`, raw sockets, command substitution), lines that write a file, and anything the sandbox cannot check in advance. |
 | 8 | **Any other tool** asks when its own policy calls for approval, which by default means a high risk rating. Tools that only read, and low-risk ones such as `remember`, run. At this step a tool's own rating counts only for Omega's own tools, tools defined in code and OpenAPI imports; any other tool asks, rated high risk or higher. In a reduced directory, a tool that declares `openWorld` or a network permission, such as `web_search`, a browser tool or an MCP tool, asks too. With `--forge-tools`, `forge_tool`, `improve_tool` and every tool the forge made ask in every directory, including trusted ones. The explicit full-access exception still applies. |
 
@@ -214,13 +214,14 @@ The task-tree question, skipped for the turn's request or after a `session` answ
 
 ## Remember an approval
 
-Two kinds of approval outlive one card. `/approve <prefix>`, or "for this session" on a card, expires when you close the chat. `always` on a card saves a rule to `.omega/approval-rules.json`, and later sessions in the project skip its card. Allow edits this session on an edit or write card is neither: it switches the session to `auto-edit`, which `/mode default` undoes.
+Two kinds of approval outlive one card. `/approve <prefix>`, or "for this session" on a card, expires when you close the chat. `always` on a card saves a rule to `.omega/approval-rules.json`, and later sessions in the project skip its card.
 
 
 
 - They never cover a `shell` line, which bash can chain and redirect. Prefixes apply to `terminal_exec`; other tools match their exact call, except a web-fetch `session` answer (whole host).
 - A saved rule matches the exact command: `npm install` does not cover `npm install other-pkg`.
-- Neither covers a line the sandbox could not check in advance, and neither lifts `plan`, the sandbox or the destructive-shape checks.
+- Neither covers code on standard input, a link out of the workspace or a line the sandbox could not check in advance: those cards offer once or deny. A path outside the workspace offers `always`, not this session.
+- Neither lifts `plan`, the sandbox or the destructive-shape checks.
 - A rules file is HMAC-chained with a key under your Omega home, not in the workspace. A rules file committed to a repository does not validate, so it cannot unlock anything on your machine.
 
 <details><summary>Source</summary>

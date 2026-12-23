@@ -630,8 +630,7 @@ function makeChatApproveToolBase(
   /**
    * F3 — did the OPERATOR ask for task-tree orchestration on the current turn? Read per call (the
    * route is per turn). Absent ⇒ never, so every orchestration call asks (in plain words). See
-   * `taskTreeOrchestrationRequested` for what counts as asking, and `continuationPromptNamesCall` for the
-   * turn that asks for one call only.
+   * `turnAsksForOrchestration` for what counts as asking.
    */
   orchestrationRequested?: (request: ToolApprovalRequest) => boolean,
   /** The live roster offered on orchestration-script approval cards. */
@@ -1193,8 +1192,7 @@ async function approveTerminalCommand(
   // mechanisms are scoped to the structured, no-shell-evaluation `terminal_exec` tool only.
   // Interpreter stdin payloads and outside-workspace path/symlink reads also withhold remembered grants
   // because prefix/exact-command matching never covers stdin contents or mutated symlinks.
-  const remembersNothing = !honorRememberedApprovals || hiddenInput || stdinEscalated || untrustedArtifactEscalated
-    || unresolved !== undefined || trustAllowsAutoApprovals?.() !== true;
+  const remembersNothing = !honorRememberedApprovals || hiddenInput || stdinEscalated || untrustedArtifactEscalated || unresolved !== undefined || trustAllowsAutoApprovals?.() !== true;
   if (!remembersNothing && outsidePath === undefined) {
     const approvedPrefix = canonicalArgv === undefined ? undefined
       : approvedCommandPrefixes().find((prefix) => commandMatchesApprovedPrefix(canonicalArgv, prefix));
@@ -1240,13 +1238,10 @@ async function approveTerminalCommand(
     ...(!remembersNothing && outsidePath === undefined && addApprovedCommandPrefix !== undefined
       ? { onApprovalScope: laneLocalApprovalGrant(() => addApprovedCommandPrefix(grantCommand)) }
       : {}),
-    // The card offers only what the checks above will honor (SC-003): a call no remembered approval covers is
-    // once-or-deny. A path outside the workspace is asked about in every session turn, so it never offers `session`;
-    // `always` stays for one the command itself spells out, which the full-screen card matches by the exact command.
-    // Not with a cwd, or a link whose target (`a -> b`) can change: the saved command names neither.
-    ...(remembersNothing ? { grants: [] }
-      : outsidePath !== undefined ? { grants: cwd === undefined && stdin === undefined && !outsidePath.includes(" -> ") ? ["always"] as const : [] }
-        : {})
+    // The card offers only what will be honored (SC-003): a call no remembered approval covers is once-or-deny. A path outside the
+    // workspace is asked about again in the same session, so never `session`; `always` (the full-screen card matches the exact command)
+    // stays when the command spells the path out, not with a cwd, stdin or a link whose target (`a -> b`) can change: a rule names none of them.
+    ...(remembersNothing ? { grants: [] } : outsidePath === undefined ? {} : { grants: cwd === undefined && stdin === undefined && !outsidePath.includes(" -> ") ? ["always"] as const : [] })
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
   if (approved) {
@@ -2607,10 +2602,8 @@ function withRememberedNonShellScope<T extends Record<string, unknown>>(
   const isDestructive = effectiveFactor === "destructive_tool" || effectiveLevel === "critical";
   const ownGrants = ownField(baseRuleFields, "grants");
   const grantsEmpty = Array.isArray(ownGrants) && ownGrants.length === 0;
-  // A destructive call is asked about again in the same session, so the card must not offer `session`.
-  if (isDestructive && ownGrants === undefined) return { ...baseRuleFields, grants: ["always"] as const };
   if (allowSessionHostGrant || highEntropy || isDestructive || sessionApprovedNonShellCommands === undefined || grantsEmpty) {
-    return baseRuleFields;
+    return isDestructive && ownGrants === undefined ? { ...baseRuleFields, grants: ["always"] as const } : baseRuleFields; // A destructive call asks again in the same session: never offer `session`.
   }
   return {
     ...baseRuleFields,
