@@ -3,12 +3,23 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RedactedSecret } from "../connect/redacted-secret.js";
-import { deleteMcpSecret, getMcpSecret, mcpSecretsPath, setMcpSecret } from "./mcp-secrets.js";
+import { loadChatMcpTools, resolveMcpHttpAuthToken } from "./mcp-bridge.js";
+import { logoutMcpServer, refreshMcpServerToken } from "./mcp-oauth.js";
+import {
+  deleteMcpSecret,
+  getMcpSecret,
+  mcpSecretNames,
+  mcpSecretsPath,
+  setMcpSecret,
+} from "./mcp-secrets.js";
 import {
   appendMcpOAuthReceipt,
   assertMcpTokensCanBeSaved,
+  createMcpTokenBinding,
   getMcpToken,
   loadMcpOAuthReceipts,
+  mcpOAuthReceiptsPath,
+  mcpStoreNotes,
   mcpTokenStorePath,
   removeMcpToken,
   setMcpToken,
@@ -219,6 +230,88 @@ describe.skipIf(process.platform === "win32")("private files on Windows", () => 
     expect(message(() => writePrivateFileAtomic(file, "newer"))).toMatch(/disk is not full/u);
     expect(readPrivateFile(file)).toBe("new");
     expect(fs.readdirSync(home)).toEqual(["case.json"]);
+  });
+
+  it("keeps a file it cannot read when it should save, and says why", () => {
+    const sealed = Buffer.from("01000000d08c9ddf0115d1118c7a00c04fc297eb0100000000ff", "hex"); // Windows' own encryption
+    const contents = [sealed, "", "\0\0\0", "{ cut of", "null", "[]", '{"future":1}'];
+    fs.mkdirSync(home, { recursive: true });
+    const refused = (file: string, content: string | Buffer, operations: (() => unknown)[]) => {
+      fs.writeFileSync(file, content);
+      for (const operation of operations)
+        expect(message(operation)).toMatch(
+          /^Omega cannot read the file .*damaged, or another version .*delete the mcp-\*\.json files .*sign in again\.$/u,
+        );
+      expect(fs.readFileSync(file)).toEqual(Buffer.from(content));
+      fs.unlinkSync(file);
+    };
+    const entry = { ...token("a"), accessToken: "fixture" };
+    for (const content of [
+      ...contents,
+      JSON.stringify({ servers: [entry, { ...entry, clientId: 1 }] }),
+    ])
+      refused(mcpTokenStorePath(env), content, [
+        () => assertMcpTokensCanBeSaved(env),
+        () => setMcpToken(token("b"), env),
+        () => removeMcpToken("a", env),
+        () => logoutMcpServer("a", env),
+      ]);
+    for (const content of [...contents, '{"entries":[{}]}'])
+      refused(mcpOAuthReceiptsPath(env), content, [
+        () => assertMcpTokensCanBeSaved(env),
+        () => appendMcpOAuthReceipt({ event: "grant", server: "a", env }),
+      ]);
+    for (const content of [...contents.slice(0, -1), '{"FIXTURE":{"future":1}}'])
+      refused(mcpSecretsPath(env), content, [
+        () => setMcpSecret("OTHER", "one", env),
+        () => deleteMcpSecret("FIXTURE", env),
+      ]);
+    expect(fs.readdirSync(home).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
+
+  it("goes on without a damaged file when it only reads", async () => {
+    fs.mkdirSync(home, { recursive: true });
+    for (const file of [mcpTokenStorePath(env), mcpSecretsPath(env), mcpOAuthReceiptsPath(env)])
+      fs.writeFileSync(file, "{ cut of");
+    expect(getMcpToken("a", env)).toBeUndefined();
+    expect(loadMcpOAuthReceipts(env)).toEqual([]);
+    expect(getMcpSecret("FIXTURE", env)).toBeUndefined();
+    expect(mcpSecretNames(env)).toEqual([]);
+    // A server that needs no login still connects, with the token of the environment if one is set.
+    const server = { name: "plain", url: "http://127.0.0.1:9/mcp" };
+    expect(resolveMcpHttpAuthToken(server, env, () => undefined)).toBeUndefined();
+    // A server that fails ends neither the others nor the start of the chat.
+    const loaded = await loadChatMcpTools([{ name: "broken", command: "fixture" }], {
+      env,
+      mcpClientFactory: () => {
+        throw new Error("does not start");
+      },
+    });
+    expect(loaded.notes.join()).toContain("broken");
+    expect(mcpStoreNotes(env)).toEqual([expect.stringMatching(/^Omega cannot read the file/u)]);
+  });
+
+  it("explains a failed server also when others can open the saved secrets", () => {
+    setMcpSecret("FIXTURE", "one", env);
+    fs.appendFileSync(mcpSecretsPath(env), " ");
+    rights.shared.add(mcpSecretsPath(env));
+    expect(mcpSecretNames(env)).toEqual([]);
+    expect(mcpStoreNotes(env)).toEqual([expect.stringMatching(/^other people may be able/u)]);
+    expect(mcpStoreNotes(env, false)).toEqual([]);
+  });
+
+  it("removes no login and spends no refresh token when the receipt cannot be written", async () => {
+    const url = "http://127.0.0.1/token";
+    const binding = createMcpTokenBinding("http://127.0.0.1/mcp", url, url, "fixture")!;
+    setMcpToken({ ...token("a"), binding, refreshToken: new RedactedSecret("r", "fixture") }, env);
+    fs.writeFileSync(mcpOAuthReceiptsPath(env), "{ cut of");
+    expect(message(() => logoutMcpServer("a", env))).toMatch(/^Omega cannot read the file/u);
+    const asked = vi.fn();
+    await expect(refreshMcpServerToken({ server: "a", env, fetch: asked })).rejects.toThrow(
+      /^Omega cannot read the file/u,
+    );
+    expect(asked).not.toHaveBeenCalled();
+    expect(getMcpToken("a", env)?.accessToken.reveal()).toBe("fixture-a");
   });
 
   it("keeps the content check of the caller", () => {

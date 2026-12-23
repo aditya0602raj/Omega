@@ -55,6 +55,10 @@ const FOLDER_LINK = `Omega's home folder is a link to another folder, so Omega d
 const FILE_SHARED =
   "other people may be able to open the file with the saved credentials, so Omega does not use it. " +
   "Delete the mcp-*.json files in Omega's home folder and sign in again.";
+const FILE_NOT_UNDERSTOOD =
+  "Omega cannot read the file with the saved credentials: it is damaged, or another version of Omega saved it. " +
+  "Omega left it as it is and saved nothing. Use the Omega that saved it, or delete the mcp-*.json files in Omega's " +
+  "home folder and sign in again.";
 const FILE_LINK =
   "the file with the saved credentials is a link or not a normal file, so Omega does not use it. Delete it and sign in again.";
 const IN_USE =
@@ -225,6 +229,11 @@ export function readWindowsPrivateFile(file: string): string | undefined {
     READ_WAIT_MS,
     IN_USE,
   );
+}
+
+/** For a store that cannot read what is in its file: taken for empty, the next save would replace the file. */
+export function refuseNotUnderstood(): never {
+  throw new WindowsPrivateFileError(FILE_NOT_UNDERSTOOD);
 }
 
 /** Check or make the folder private before anything is asked of the person or written. */
