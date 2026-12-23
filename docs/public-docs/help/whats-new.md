@@ -113,7 +113,7 @@ Source:
 - `packages/browser-tools-provider/src/consequential-action.ts:11-14`
 - `packages/browser-tools-provider/src/consequential-action.ts:86-114`
 - `packages/browser-tools-provider/src/index.ts:9948-9988`
-- `packages/cli/src/agent-platform-tools.ts:222-222`
+- `packages/cli/src/agent-platform-tools.ts:244-244`
 - `packages/agent-harness/src/agents/browser.ts:374-394`
 
 </details>
@@ -296,7 +296,7 @@ In the full-screen terminal chat, a local PNG, JPEG, GIF or WebP image you attac
 
 Source:
 
-- `packages/cli/src/agent-platform-tools.ts:273-312`
+- `packages/cli/src/agent-platform-tools.ts:304-343`
 - `packages/cli/src/chat/browser-upload-attachments.ts:206-233`
 - `packages/cli/src/chat/browser-upload-attachments.ts:84-100`
 - `packages/cli/src/chat/browser-upload-attachments.ts:173-199`
