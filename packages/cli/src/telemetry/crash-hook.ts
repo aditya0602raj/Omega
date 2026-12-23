@@ -18,12 +18,15 @@ export interface CrashHookOptions {
   readonly surface: "worker" | "agent-server" | "cli";
   readonly start: CrashHookStart;
   readonly version: string;
+  /** The project the command works in, whose `"telemetry": false` is obeyed too. */
+  readonly workspaceRoot?: string;
   /** Node ends the process right after the hook returns, so the sender must already be loaded; undefined until it is. */
   readonly sender: () => CrashSender | undefined;
 }
 
 interface CrashHookState {
   readonly start: CrashHookStart;
+  readonly workspaceRoot: string | undefined;
   readonly ownStreamErrors: WeakSet<object>;
   rejectionSent: boolean;
 }
@@ -68,6 +71,7 @@ export function installCrashHook(options: CrashHookOptions): void {
   if (hookState() !== undefined) return;
   const state: CrashHookState = {
     start: options.start,
+    workspaceRoot: options.workspaceRoot,
     ownStreamErrors: new WeakSet(),
     rejectionSent: false,
   };
@@ -78,9 +82,10 @@ export function installCrashHook(options: CrashHookOptions): void {
   process.on("uncaughtExceptionMonitor", (error, origin) => {
     try {
       if (isOwnStreamGone(error)) return;
-      const client = options
-        .sender()
-        ?.getTelemetryClient({ env: process.env, version: options.version });
+      const client = options.sender()?.getTelemetryClient({
+        env: process.env,
+        version: options.version,
+      });
       if (client === undefined) return;
       client.captureCrash("cli_crash", error, {
         subcommand: options.subcommand,
@@ -105,7 +110,15 @@ export function claimRejectionReport(reason: unknown): boolean {
   return true;
 }
 
-/** How this process started, for events outside this file. */
-export function crashHookStart(): CrashHookStart | undefined {
-  return hookState()?.start;
+/** How this process started and the project it works in, for events outside this file. */
+export function crashHookContext(): {
+  readonly start?: CrashHookStart;
+  readonly workspaceRoot?: string;
+} {
+  const state = hookState();
+  if (state === undefined) return {};
+  return {
+    start: state.start,
+    ...(state.workspaceRoot !== undefined ? { workspaceRoot: state.workspaceRoot } : {}),
+  };
 }

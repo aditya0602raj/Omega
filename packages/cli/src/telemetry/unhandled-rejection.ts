@@ -5,7 +5,7 @@
  * its own event, once per run: a rejection can repeat with every key, and the first one tells what is wrong.
  */
 import { getTelemetryClient } from "./client.js";
-import { claimRejectionReport, crashHookStart } from "./crash-hook.js";
+import { claimRejectionReport, crashHookContext } from "./crash-hook.js";
 import { buildScrubbedCrashReport } from "./crash-scrub.js";
 
 export function reportUnhandledRejection(reason: unknown): void {
@@ -20,7 +20,7 @@ export function reportUnhandledRejection(reason: unknown): void {
       stack_trace: stackTrace,
       error_fingerprint: crashFingerprint,
       surface: "tui",
-      start: crashHookStart(),
+      start: crashHookContext().start,
     });
     void telemetry.flushDetached(); // the chat may end in a way that sends nothing
   } catch {

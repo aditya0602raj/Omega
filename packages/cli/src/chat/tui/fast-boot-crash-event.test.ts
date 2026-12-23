@@ -1,11 +1,11 @@
-// The full-screen chat, started the usual way in a real terminal and ended by a fault: which events are in the local
-// queue file afterwards? Nothing is sent: the only address is a closed port of this machine.
+// The full-screen chat, started in a real terminal and ended by a fault: which events are in the local queue file
+// afterwards? Nothing is sent: the only address is a closed port of this machine.
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 
@@ -38,10 +38,9 @@ export async function load(url, context, next) {
 
 const PRIVATE_WORDS = "zebrawords /home/someone/plan.txt";
 
-const runner = `
+const faultCode = `
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
-if (process.argv.includes("--omega-internal-telemetry-flush")) process.exit(0);
 const words = ${JSON.stringify(PRIVATE_WORDS)};
 const faults = {
   throw: () => { throw new Error(words); },
@@ -52,24 +51,36 @@ const faults = {
   ownTerminal: () => { process.stdout.destroy(Object.assign(new Error("write EIO"), { code: "EIO", errno: -5, syscall: "write" })); },
   rejections: () => { for (const n of [1, 2, 3]) void Promise.reject(new Error(words + n)); },
 };
-// The fault comes once the whole chat runs: it then listens for unhandled rejections. The driver waits for the file.
+// Early: as soon as the chat listens for unhandled rejections, seconds before its session is ready. Late: once it runs.
 const open = setInterval(() => {
   if (process.listenerCount("unhandledRejection") === 0) return;
   clearInterval(open);
-  setTimeout(() => { writeFileSync("fault-sent", ""); faults[process.env.FAULT](); }, 3000);
-}, 100);
-const { tryRunFastCommand } = await import(${JSON.stringify(new URL("../../cli-fast-dispatch.ts", import.meta.url).href)});
-if (!(await tryRunFastCommand(["chat", "--demo", "--fullscreen", "--no-onboarding"]))) process.exit(77);
+  setTimeout(() => { writeFileSync(process.env.HOME + "/fault-sent", ""); faults[process.env.FAULT](); }, Number(process.env.FAULT_WAIT));
+}, 10);
 `;
+
+// The usual start, from this checkout's source.
+const runner = `
+if (process.argv.includes("--omega-internal-telemetry-flush")) process.exit(0);
+await import("./fault.mjs");
+const { tryRunFastCommand } = await import(${JSON.stringify(new URL("../../cli-fast-dispatch.ts", import.meta.url).href)});
+if (!(await tryRunFastCommand(["chat", ...process.argv.slice(2)]))) process.exit(77);
+`;
+
+// The other start, from the built program: a Node flag, here the preload with the fault, is one of its reasons.
+const preload = `
+if (process.argv[2] === "chat") await import("./fault.mjs");
+`;
+const BUILT_CLI = fileURLToPath(new URL("../../../dist/index.js", import.meta.url));
 
 // Prints the exit code (null: still open when the wait was over, then ended with SIGKILL) and what the terminal got.
 const driver = String.raw`
 import errno, fcntl, json, os, pty, select, struct, subprocess, sys, termios, time
-node, loader, entry, root, fault = sys.argv[1:]
+root, cwd, fault, wait, *command = sys.argv[1:]
 master, slave = pty.openpty()
 fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
-env = dict(PATH=os.environ.get('PATH','/usr/bin:/bin'), LANG='C.UTF-8', HOME=root, OMEGA_HOME=os.path.join(root,'omega'), OMEGA_BRAIN_DIR=os.path.join(root,'brain'), OMEGA_NO_UPDATE_CHECK='1', OMEGA_MODELS_DEV_REFRESH='0', NO_COLOR='1', TERM='xterm-256color', FAULT=fault, OMEGA_POSTHOG_KEY='test-fixture-public-project-key', OMEGA_POSTHOG_HOST='http://127.0.0.1:9')
-proc = subprocess.Popen([node,'--no-warnings','--loader',loader,entry], stdin=slave, stdout=slave, stderr=slave, cwd=root, env=env, start_new_session=True)
+env = dict(PATH=os.environ.get('PATH','/usr/bin:/bin'), LANG='C.UTF-8', HOME=root, OMEGA_HOME=os.path.join(root,'omega'), OMEGA_BRAIN_DIR=os.path.join(root,'brain'), OMEGA_NO_UPDATE_CHECK='1', OMEGA_MODELS_DEV_REFRESH='0', NO_COLOR='1', TERM='xterm-256color', FAULT=fault, FAULT_WAIT=wait, OMEGA_POSTHOG_KEY='test-fixture-public-project-key', OMEGA_POSTHOG_HOST='http://127.0.0.1:9')
+proc = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave, cwd=cwd, env=env, start_new_session=True)
 os.close(slave)
 parts=[]; started=time.monotonic(); sent=None; typed=False; code=None
 try:
@@ -101,16 +112,42 @@ interface StoredEvent {
   readonly properties: Readonly<Record<string, unknown>>;
 }
 
-async function chatWithFault(fault: string) {
+interface Setting {
+  readonly start?: "usual" | "other";
+  readonly when?: "early" | "late";
+  /** The text of the project's settings file. */
+  readonly project?: string;
+  /** Start in another folder and name the project with --workspace. */
+  readonly elsewhere?: boolean;
+}
+
+async function chatWithFault(fault: string, setting: Setting = {}) {
   const root = await mkdtemp(path.join(tmpdir(), "omega-chat-fault-"));
   try {
-    const loaderPath = path.join(root, "source-loader.mjs");
-    const entryPath = path.join(root, "chat-entry.mjs");
-    await writeFile(loaderPath, loader);
-    await writeFile(entryPath, runner);
+    const file = (name: string): string => path.join(root, name);
+    await writeFile(file("source-loader.mjs"), loader);
+    await writeFile(file("chat-entry.mjs"), runner);
+    await writeFile(file("preload.mjs"), preload);
+    await writeFile(file("fault.mjs"), faultCode);
+    await mkdir(file("project/.omega"), { recursive: true });
+    await mkdir(file("elsewhere"));
+    if (setting.project !== undefined)
+      await writeFile(file("project/.omega/chat.config.json"), setting.project);
+    const program =
+      setting.start === "other"
+        ? ["--import", file("preload.mjs"), BUILT_CLI, "chat"]
+        : ["--no-warnings", "--loader", file("source-loader.mjs"), file("chat-entry.mjs")];
+    const args = [
+      "--demo",
+      "--fullscreen",
+      "--no-onboarding",
+      ...(setting.elsewhere ? ["--workspace", file("project")] : []),
+    ];
+    const cwd = file(setting.elsewhere ? "elsewhere" : "project");
+    const wait = setting.when === "early" ? "0" : "3000";
     const { stdout } = await execute(
       "python3",
-      ["-I", "-c", driver, process.execPath, loaderPath, entryPath, root, fault],
+      ["-I", "-c", driver, root, cwd, fault, wait, process.execPath, ...program, ...args],
       { timeout: 110_000, maxBuffer: 8 * 1024 * 1024 },
     );
     const run = JSON.parse(stdout) as {
@@ -126,7 +163,10 @@ async function chatWithFault(fault: string) {
     const events = (JSON.parse(queue) as StoredEvent[]).filter((item) =>
       /crash|rejection/u.test(item.event),
     );
-    return { ...run, queue, events };
+    const files = (await readdir(path.join(root, "omega")).catch(() => [])).filter((name) =>
+      name.startsWith("telemetry"),
+    );
+    return { ...run, queue, events, files };
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
@@ -177,4 +217,52 @@ describe("a fault in the full-screen chat, started the usual way", () => {
     });
     expect(run.queue).not.toMatch(/zebrawords|someone|plan\.txt/u);
   }, 120_000);
+});
+
+describe("a fault in the full-screen chat, and the project's telemetry switch", () => {
+  const starts = ["usual", "other"] as const;
+  const faults = ["throw", "rejections"] as const;
+  // Without `_configVersion` the chat first updates the file, and so takes the other start.
+  const OFF = JSON.stringify({ telemetry: false, _configVersion: 1 });
+
+  it.each(starts.flatMap((start) => faults.map((fault) => [start, fault] as const)))(
+    "without the switch, an early fault is counted (%s start, %s)",
+    async (start, fault) => {
+      const run = await chatWithFault(fault, { start, when: "early" });
+      expect(run.code).toBe(fault === "throw" ? 1 : 0);
+      expect(run.events.map((item) => [item.event, item.properties["start"]])).toEqual([
+        [
+          fault === "throw" ? "cli_crash" : "tui_unhandled_rejection",
+          start === "usual" ? "fast" : "standard",
+        ],
+      ]);
+    },
+    120_000,
+  );
+
+  it.each([
+    ...starts.flatMap((start) =>
+      faults.flatMap((fault) =>
+        (["early", "late"] as const).map((when) => ({ start, fault, when, project: OFF })),
+      ),
+    ),
+    {
+      start: "other",
+      fault: "throw",
+      when: "early",
+      project: JSON.stringify({ chat: { telemetry: false } }),
+    },
+    { start: "usual", fault: "throw", when: "early", project: OFF, elsewhere: true },
+    { start: "other", fault: "throw", when: "early", project: OFF, elsewhere: true },
+    { start: "usual", fault: "throw", when: "early", project: '{ "telemetry": fal' },
+    { start: "other", fault: "throw", when: "early", project: '{ "telemetry": fal' },
+  ] as const)(
+    "writes nothing: %j",
+    async ({ fault, ...setting }) => {
+      const run = await chatWithFault(fault, setting);
+      expect(run.code).toBe(fault === "throw" ? 1 : 0);
+      expect(run.files).toEqual([]);
+    },
+    120_000,
+  );
 });

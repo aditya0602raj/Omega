@@ -633,9 +633,11 @@ export async function tryRunFastChatTui(
   // This start never passes through cli-main, which reports an uncaught error for every other command. The sender
   // loads after the first screen, with the chat's own code that needs it anyway.
   let crashSender: typeof import("../../telemetry/index.js") | undefined;
-  installCrashHook({ subcommand: "chat", surface: "cli", start: "fast", version: cliVersion(), sender: () => crashSender });
+  installCrashHook({ subcommand: "chat", surface: "cli", start: "fast", version: cliVersion(), workspaceRoot: seed.workspaceRoot, sender: () => crashSender });
   setImmediate(() => {
-    void import("../../telemetry/index.js").then((loaded) => { crashSender = loaded; }, () => undefined);
+    void import("../../telemetry/index.js").then((loaded) => {
+      crashSender = loaded;
+    }).catch(() => undefined);
   });
   if (hooks?.startUpdateNotice === undefined) {
     void maybeShowChatUpdateNotice(expandedArgs, { workspace: seed.workspaceRoot, env });

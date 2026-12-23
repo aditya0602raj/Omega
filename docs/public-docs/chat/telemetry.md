@@ -27,7 +27,7 @@ Every off control below wins over the default and over `omega telemetry on`, and
 | Environment variable | Current command or shell | `OMEGA_TELEMETRY=0` (or `false` / `off`) |
 | Offline mode | Current command or shell | `OMEGA_OFFLINE=1` |
 | Standard Do Not Track | Current command or shell | `DO_NOT_TRACK=1` |
-| User or project config | Persistent | `"telemetry": false` in `~/.omega/config.json` or `.omega/chat.config.json` |
+| User or project config | Persistent | `"telemetry": false` in `~/.omega/config.json` or `.omega/chat.config.json`; a settings file that is there but cannot be read counts as off |
 | Enterprise managed policy | Organization-wide | `"telemetry": { "enabled": false }` in [managed-settings.json](managed-settings.md) |
 | CI and tests | Automatic | Disabled automatically when `CI`, `GITHUB_ACTIONS`, `VITEST`, `JEST_WORKER_ID`, or `NODE_ENV=test` is set |
 
