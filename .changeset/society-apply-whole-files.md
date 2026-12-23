@@ -5,11 +5,12 @@
 Fixed: bringing a society member's file into the work directory no longer damages the file it replaces. The new version is now written under a temporary name in the same folder, checked against the version that was read, and renamed into place. Before, it was copied straight over the file, so a full disk left the file cut off or empty. This covers the merge after each wave, and the files `omega society run --member-copies` and `omega chat` apply after your approval.
 A file that becomes a folder is moved aside first. If the folder cannot take its place, the file is put back, or kept under a temporary name that the status line gives; before, it was removed first.
 A member's file is read once, as the regular file that was listed and never past its listed size. Anything else found at its path is left out and named, and the rest is still applied.
-Fixed: files are applied only when their folder is still part of the project.
+Fixed: a file is written only when its folder is still part of the project.
+Fixed: a society run no longer ends `partial` because a member installed packages in its own copy. An entry of a name that is never merged, such as `node_modules`, is still listed in the merge record's `failed`, now with `neverMerged: true`. Nor does a path that one merge left out and a later step changed; its entry has `changedLater: true`.
 
 A path that already holds the member's version counts as applied; before, it was reported as changed by you.
 
 A path that cannot be applied is now reported with its own reason, such as `no space left on device` or `permission denied`. Before, the status line said it had changed in your tree.
 A run's copies are removed after the apply also when a member left a read-only folder in one. A folder that still cannot be removed is named in the status line; before, the run said that nothing was applied.
 Added: `mergeSocietyWorkDirectoryCopies` takes `expected` on a copy, the snapshot of what was shown for approval, and does not merge a copy that holds anything else. With `dryRun` it changes nothing and returns what a merge would bring in, hold back and fail on.
-Upgrade: nothing to change. A file is now replaced by a new one, so a hard link to the old file keeps the old content, and replacing a file needs write access to its folder.
+Upgrade: nothing to change, unless you relied on `partial` to notice a `node_modules` or `.git` that a member made: read `neverMerged` in `failed` instead. A file is now replaced by a new one, so a hard link to the old file keeps the old content, and replacing a file needs write access to its folder.
