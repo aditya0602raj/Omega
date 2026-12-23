@@ -212,6 +212,14 @@ export async function runChatCommandTurnRuntime(
             const unprinted = input.held?.withdraw() === true;
             if (!input.json && !unprinted && shown !== streamed && (!input.turnRich || input.turnLiveStream)) (input.io.stderr ?? process.stderr).write(CUT_ANSWER_ASKED_AGAIN);
           }
+          // Nothing of a reply that missed its format is kept, so a failed turn does not save or print its text either.
+          if (event.kind === "model.stream.retracted" && streamRetractionReason(event.metadata) === SCHEMA_FAILURE_REASON) {
+            const shown = streamed;
+            streamed = answer.drop(streamed);
+            completedContent = "";
+            const unprinted = input.held?.drop() === true;
+            if (!input.json && !unprinted && typeof event.metadata?.retry === "number" && shown !== streamed && (!input.turnRich || input.turnLiveStream)) (input.io.stderr ?? process.stderr).write(SCHEMA_FAILURE_ASKED_AGAIN);
+          }
           if (event.kind === "model.stream.completed") {
             const completedText = contentToText(event.response?.content);
             if (completedText.length > 0) {
@@ -441,6 +449,12 @@ function trackCutAnswer(events: JsonObject[], toolCalls: ChatToolCallRecord[]) {
       toolCalls.length = from.toolCalls;
       return streamed.slice(0, from.text);
     },
+    /** Like `withdraw`, for a reply of which nothing may come back. */
+    drop(streamed: string): string {
+      events.length = from.events;
+      toolCalls.length = from.toolCalls;
+      return streamed.slice(0, from.text);
+    },
     restore: (streamed: string): string => restoreCutAnswer(streamed, withdrawn) ?? streamed,
   };
 }
@@ -458,3 +472,4 @@ function retryDetail(io: ChatCommandIo, error: unknown): string {
   const text = maskCaughtErrorText(error, error instanceof Error ? error.message : String(error));
   return cutForDisplay(isInteractiveChatIo(io) ? oneShotFailureDetail(text) : text, 60);
 }
+import { SCHEMA_FAILURE_ASKED_AGAIN, SCHEMA_FAILURE_REASON, streamRetractionReason } from "../chat/tui/live-controller-stream-draft.js";
