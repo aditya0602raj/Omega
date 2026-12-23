@@ -698,7 +698,7 @@ export function resolveMcpHttpAuthToken(
     // This includes legacy records; their presence is not evidence of a valid login.
     requiresReauth ||= getMcpToken(server.name, env) !== undefined;
   } catch {
-    // A missing store reads as empty, so this one exists but cannot be read or trusted.
+    // A missing store reads as empty, so this one exists but cannot be opened or trusted.
     // It may hold the login for this server: fail closed on every platform instead of
     // sending another credential.
     requiresReauth = true;
