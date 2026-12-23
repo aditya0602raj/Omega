@@ -476,7 +476,7 @@ async function planProviderListing(
       ? { kind: "skip", reason: "a Claude sign-in token is never used; add an Anthropic API key" }
       : { kind: "list", key };
   }
-  const fromEnv = vendorEnvApiKey(vendor, env), key = (fromEnv?.shared === true ? undefined : fromEnv?.value) ?? (await fileKey()) ?? storedKey ?? fromEnv?.value;
+  const fromEnv = vendorEnvApiKey(vendor, env), key = (fromEnv?.shared === true ? undefined : fromEnv?.value) ?? (await fileKey()) ?? storedKey ?? (trigger === "manual" ? fromEnv?.value : undefined); // GOOGLE_API_KEY may be for another service: sent only when asked
   return key !== undefined ? { kind: "list", key } : { kind: "absent" };
 }
 

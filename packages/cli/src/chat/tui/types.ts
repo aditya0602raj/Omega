@@ -417,7 +417,7 @@ export interface TuiModelOption {
   readonly configured: boolean;
   readonly via?: "env" | "connect" | "local" | "none";
   /** OpenAI OAuth selects the Codex backend and its narrower model catalog. */
-  readonly authMode?: "oauth" | "apiKey";
+  readonly authMode?: "oauth" | "apiKey"; readonly sharedKey?: true; // found only under a name other services use too (GOOGLE_API_KEY): never chosen for the person
   /**
    * How this provider authenticates, when that is NOT "paste an API key". `service-account` is the house
    * Vertex model: a Google service-account JSON key FILE, so a row that reads "needs VERTEX key" is

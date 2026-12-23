@@ -8,10 +8,14 @@ import { chatCommand } from "../chat-command.js";
 import { savedKeyNotInUseLine } from "../chat/auth-actions.js";
 import { buildLineModeAutoModelCandidates } from "../chat/auto-model-selector.js";
 import { firstEnvKeyVendor } from "../chat/backend-resolution.js";
-import { detectProviders } from "../chat/onboarding-wizard.js";
+import { detectAllProviderOptions } from "../chat/custom-providers.js";
+import { pickFailoverProvider, usableUnasked } from "../chat/durable-turn.js";
+import { detectProviders, setupRecapModelLine } from "../chat/onboarding-wizard.js";
 import { chatProviderCredentialCheck } from "../chat/provider-catalog.js";
 import { storedChatChoice } from "../chat/unnamed-model.js";
+import { foundLoginWelcome } from "../found-logins.js";
 import { setupCommand } from "../setup-command.js";
+import { refreshModelList } from "./model-list-refresh.js";
 import { RedactedSecret } from "./redacted-secret.js";
 import { OmegaConnectStore } from "./store.js";
 import { CONNECT_VENDORS, vendorEnvApiKey, vendorsByEnvKey } from "./vendor-metadata.js";
@@ -137,7 +141,7 @@ describe("GOOGLE_API_KEY for the google provider", () => {
       }),
     ).toBe(0);
     expect(out.join("")).toContain(
-      "zai (apiKey via ZAI_API_KEY), google (apiKey via GOOGLE_API_KEY).",
+      "zai (apiKey via ZAI_API_KEY), google (apiKey via GOOGLE_API_KEY, if it is a Gemini key).",
     );
     expect(out.join("")).not.toContain("omega chat --backend google");
   });
@@ -172,5 +176,50 @@ describe("GOOGLE_API_KEY for the google provider", () => {
         .map((candidate) => candidate.vendor);
     expect(configured("groq")).toEqual(["groq"]);
     expect(configured("google")).toEqual(["google", "groq"]);
+  });
+
+  it("never moves a chat on another provider to google, and is not sent there at start", async () => {
+    const at = place({ GOOGLE_API_KEY: "shared-key" });
+    const next = (env: NodeJS.ProcessEnv): string | undefined =>
+      pickFailoverProvider({
+        options: detectAllProviderOptions(env),
+        currentVendor: "openai",
+        tried: new Set(),
+      })?.vendor;
+    expect(next(at.env)).toBeUndefined();
+    expect(next({ ...at.env, GROQ_API_KEY: "groq-key" })).toBe("groq");
+    expect(next({ ...at.env, GEMINI_API_KEY: "gemini-key" })).toBe("google");
+
+    const google = detectAllProviderOptions(at.env).find((option) => option.vendor === "google")!;
+    expect(google.configured).toBe(true);
+    expect(usableUnasked(google, ["openai", undefined])).toBe(false);
+    expect(usableUnasked(google, ["google"])).toBe(true);
+
+    const asked = async (trigger: "startup" | "manual"): Promise<readonly string[]> => {
+      const hosts: string[] = [];
+      await refreshModelList({
+        env: at.env,
+        homeDir: at.home,
+        trigger,
+        fetch: (async (url) => {
+          hosts.push(new URL(String(url)).host);
+          return Response.json({});
+        }) as typeof fetch,
+      });
+      return hosts;
+    };
+    expect(await asked("startup")).not.toContain("generativelanguage.googleapis.com");
+    expect(await asked("manual")).toContain("generativelanguage.googleapis.com");
+  });
+
+  it("is named where setup was closed, and does not hide a sign-in that was found", () => {
+    const at = place({ GOOGLE_API_KEY: "shared-key", PATH: "" });
+    expect(
+      setupRecapModelLine(detectAllProviderOptions(at.env), { keylessFallback: true }, at.env),
+    ).toContain("key found (GOOGLE_API_KEY), not in use");
+    mkdirSync(path.join(at.env.HOME!, ".codex"));
+    writeFileSync(path.join(at.env.HOME!, ".codex", "auth.json"), "{}");
+    expect(foundLoginWelcome(at.env, at.workspace)).toContain("not used yet: ChatGPT (Codex)");
+    expect(foundLoginWelcome({ ...at.env, GEMINI_API_KEY: "k" }, at.workspace)).toBeUndefined();
   });
 });

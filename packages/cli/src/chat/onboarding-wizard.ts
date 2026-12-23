@@ -74,7 +74,7 @@ export interface ProviderStatus {
   /** "local" = a keyless local server (Ollama/LM Studio): no credential needed, needs the server running. */
   readonly via: "connect" | "env" | "local" | "none";
   /** The stored Connect credential's auth mode when `via === "connect"` (drives the Codex vs api-key default). */
-  readonly authMode?: "oauth" | "apiKey";
+  readonly authMode?: "oauth" | "apiKey"; readonly sharedKey?: true; // as in TuiModelOption
   /**
    * How this provider is authenticated, when that is NOT "paste an API key". `service-account` means a
    * Google service-account JSON key file — so the copy must never say "paste a key" or "/login", both
@@ -187,7 +187,7 @@ function connectProviderStatuses(
 ): readonly ProviderStatus[] {
   return vendorsByEnvKey(env, connectVendors).map((vendor) => {
     const profile = VENDOR_PROFILES[vendor];
-    const hasEnv = vendorEnvApiKey(vendor, env) !== undefined;
+    const envKey = vendorEnvApiKey(vendor, env), hasEnv = envKey !== undefined;
     // Legacy quarantined Claude tokens are already filtered by connectConfiguredVendors / AuthModes.
     const hasConnect = connectVendors.has(vendor);
     // A keyless local server (Ollama/LM Studio) needs no credential to SELECT — but this read cannot know
@@ -208,7 +208,7 @@ function connectProviderStatuses(
       apiKeyEnv: profile.apiKeyEnv,
       configured: hasEnv || hasConnect,
       via: hasConnect ? "connect" : hasEnv ? "env" : keyless ? "local" : "none",
-      ...(authMode !== undefined ? { authMode } : {})
+      ...(authMode !== undefined ? { authMode } : {}), ...(envKey?.shared === true && !hasConnect ? { sharedKey: true as const } : {})
     };
   });
 }
@@ -234,7 +234,7 @@ export interface SetupRecapStatus {
  * in use, with the one command that uses it: "OpenAI key found (OPENAI_API_KEY), not in use — /model openai
  * to use it." A bound session still reads "<provider> is ready."
  */
-export function setupRecapModelLine(options: readonly SetupRecapOption[], status: SetupRecapStatus): string {
+export function setupRecapModelLine(options: readonly SetupRecapOption[], status: SetupRecapStatus, env: NodeJS.ProcessEnv = process.env): string {
   const configured = options.filter((option) => option.configured && option.vendor !== "echo");
   if (configured.length === 0) {
     return "no AI model connected yet — /login connects one (about a minute).";
@@ -251,7 +251,7 @@ export function setupRecapModelLine(options: readonly SetupRecapOption[], status
     : best.via === "connect"
       ? `${best.label} credential found (saved in Omega)`
       : profile !== undefined
-        ? `${best.label} key found (${profile.apiKeyEnv})`
+        ? `${best.label} key found (${vendorEnvApiKey(best.vendor as ConnectVendor, env)?.envVar ?? profile.apiKeyEnv})`
         : `${best.label} key found`;
   return `${found}, not in use — /model ${best.vendor} to use it.`;
 }

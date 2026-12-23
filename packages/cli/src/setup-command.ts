@@ -724,7 +724,7 @@ async function detectReadySetupBackends(
     if (envKey !== undefined) {
       ready.push({
         backend: vendor,
-        label: `${vendor} (apiKey via ${envKey.envVar})`,
+        label: `${vendor} (apiKey via ${envKey.envVar}${envKey.shared === true ? ", if it is a Gemini key" : ""})`,
         source: "env",
         startCommand: `omega chat --backend ${vendor}`
       });

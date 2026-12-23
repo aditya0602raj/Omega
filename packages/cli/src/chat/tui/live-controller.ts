@@ -639,7 +639,7 @@ import {
   OMEGA_BENCH_FAILOVER_ENV,
   parseProviderFailoverChain,
   pickFailoverChainCandidate,
-  pickFailoverProvider,
+  pickFailoverProvider, usableUnasked,
   remoteFailoverAllowed,
   remoteChatRouteBlockReason, vendorTroubleOf,
 } from "../durable-turn.js";
@@ -10835,7 +10835,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             const explicitBackend = valueAfter(options.args, "--backend")?.trim();
             const candidates = modelOptions().map((opt) => ({
               vendor: opt.vendor,
-              configured: opt.configured,
+              configured: usableUnasked(opt, [activeProvider, explicitBackend]),
               defaultModel: opt.defaultModel,
               ...(opt.authMode !== undefined ? { authMode: opt.authMode } : {}),
               models: catalogModelsForVendor(opt.vendor, opt.authMode),
