@@ -453,6 +453,24 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     await vi.waitFor(() => expect(onCommand).toHaveBeenCalledWith("/help"));
   });
 
+  it.each([
+    ["a letter that is a key of this screen", ["l\u007f"], "l"],
+    ["text with a line break in it", ["ab\u007f\rcd"], "abcd"],
+    ["a paste", ["\u001b[200~", "ab\u007fcd", "\u001b[201~"], "abcd"],
+  ])("a Backspace character read together with %s erases nothing and chooses nothing", async (_name, writes, kept) => {
+    const on = { login: vi.fn(), stray: vi.fn(), erase: vi.fn(), quickStart: vi.fn() };
+    const { stdin } = render(
+      <OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} onLogin={on.login} onStrayInput={on.stray} onStrayErase={on.erase} onQuickStart={on.quickStart} />
+    );
+    for (const write of writes) stdin.write(write);
+    await vi.waitFor(() => expect(on.stray).toHaveBeenCalledWith(kept));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(on.stray).toHaveBeenCalledTimes(2));
+    expect(on.erase).not.toHaveBeenCalled();
+    expect(on.login).not.toHaveBeenCalled();
+    expect(on.quickStart).not.toHaveBeenCalled();
+  });
+
   it("Enter sends the slash line as edited, never text the user erased", async () => {
     const onQuickStart = vi.fn();
     const onCommand = vi.fn();

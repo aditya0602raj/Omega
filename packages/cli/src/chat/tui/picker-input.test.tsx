@@ -284,6 +284,7 @@ describe("text with line breaks in it", () => {
     ["Esc, Enter and text", ["\u001B\rab\r"], ["Esc"]],
     ["Esc and text", ["\u001Bno thanks\r"], []],
     ["Esc and Ctrl-C", ["\u001B\u0003\r"], ["Ctrl-c"]],
+    ["two Escs and text", ["\u001B\u001Bno thanks\r"], ["Esc"]],
   ])("ends at a control key: %s", async (_name, writes, keys) => {
     expect(await heard(undefined, ...writes)).toEqual(keys);
   });

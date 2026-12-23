@@ -25,6 +25,7 @@ import type { TuiSocietyControl } from "../society-control.js";
 import { parseMouseEvent } from "../mouse.js";
 import { consentShortcutsArmed } from "../consent-gesture.js";
 import { laidOutOnScreen } from "../hardware-cursor.js";
+import { asConsentKey } from "../terminal-input-guard.js";
 import { useLiveState } from "../live-state.js";
 import { filterChunkText, usePickerInput, type PickerKeyOutcome } from "../picker-input.js";
 import {
@@ -405,9 +406,19 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
 
   const fault = question === undefined ? undefined : boardQuestionFault(question, board);
   const asked = fault === undefined ? question : undefined;
-  /** The question on the screen and since when: `y` answers that one only, and only once it could be read. */
-  const shown = useRef<{ readonly question: BoardQuestion; readonly at: number } | undefined>(undefined);
-  useEffect(() => { shown.current = asked === undefined ? undefined : { question: asked, at: Date.now() }; }, [asked]);
+  /**
+   * The question that was drawn last and since when all of it is on the screen: `y` answers that one only, and
+   * only once it could be read. No `at`: the window is too small for it, which the board says right away.
+   */
+  const shown = useRef<{ readonly question: BoardQuestion; readonly at: number | undefined } | undefined>(undefined);
+  useEffect(() => {
+    if (asked === undefined) { shown.current = undefined; return; }
+    const fits = laidOutOnScreen(questionRow.current, stdout?.rows);
+    const before = shown.current?.question === asked ? shown.current.at : undefined;
+    shown.current = { question: asked, at: fits ? before ?? Date.now() : undefined };
+    if (!fits) setNotice(WINDOW_TOO_SMALL);
+    else if (notice === WINDOW_TOO_SMALL) setNotice(undefined);
+  });
   const dropQuestion = (reason: string | undefined): void => { setQuestion(undefined); setNotice(reason); };
   useEffect(() => {
     if (question !== undefined && fault !== undefined && readQuestion() === question) dropQuestion(boardQuestionRefused(question.verb, fault));
@@ -473,12 +484,12 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
     }
     const gone = boardQuestionFault(open, board);
     if (gone !== undefined) { dropQuestion(boardQuestionRefused(open.verb, gone)); return "drop"; }
-    if (!laidOutOnScreen(questionRow.current, stdout?.rows)) {
+    const read = shown.current;
+    if (read?.question === open && !laidOutOnScreen(questionRow.current, stdout?.rows)) {
       setNotice(WINDOW_TOO_SMALL);
       return "drop";
     }
-    const read = shown.current;
-    if (read?.question !== open || !consentShortcutsArmed({ shownMs: Date.now() - read.at, strayText: false, arrivalBarrier: false })) {
+    if (read?.question !== open || read.at === undefined || !consentShortcutsArmed({ shownMs: Date.now() - read.at, strayText: false, arrivalBarrier: false })) {
       setNotice("read the question first, then press y");
       return "drop";
     }
@@ -576,7 +587,14 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
     return pending !== undefined ? pressAtQuestion(pending, ch, key) : pressBoardKey(ch, key);
   };
 
+  /** True for the rest of a read in which text stood behind an Esc: it was typed for what the Esc closed. */
+  const readSpent = useRef(false);
   usePickerInput((ch, key, pasted) => {
+    if (!key.meta && asConsentKey(key).meta) {
+      readSpent.current = true;
+      queueMicrotask(() => { readSpent.current = false; });
+    }
+    if (readSpent.current && !key.escape) return "drop";
     const several = !pasted && !key.ctrl && !key.meta && Array.from(ch).length > 1;
     if (!several || parseMouseEvent(ch) !== undefined || readInput() !== undefined || readQuestion() !== undefined) return press(ch, key, pasted);
     // Keys that arrived as one text are taken one by one; other text is not for the board.

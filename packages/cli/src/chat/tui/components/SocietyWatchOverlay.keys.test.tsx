@@ -1,9 +1,12 @@
+import { Box } from "ink";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 import { SocietyBoardModel, type SocietyBoardEvent } from "@omega/studio-protocol";
 import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import type { TuiSocietyControl } from "../society-control.js";
+import { ESC_SPLIT_CHAR_DELAY_MS } from "../terminal-input-guard.js";
 import { defaultTuiTheme } from "../theme.js";
+import { useTerminalInputGuard } from "../use-terminal-input-guard.js";
 import { SocietyWatchOverlay } from "./SocietyWatchOverlay.js";
 import { splitBoardKeys } from "./society-board-question.js";
 
@@ -59,7 +62,17 @@ async function drawn(): Promise<void> {
   for (let turn = 0; turn < 6; turn += 1) await new Promise((resolve) => setImmediate(resolve));
 }
 
-async function open(board: SocietyBoardModel, extra: Partial<TuiSocietyControl> = {}) {
+/** The board behind the input guard of the chat, which hands Esc and the key read with it over one after the other. */
+function Guarded(props: Parameters<typeof SocietyWatchOverlay>[0]) {
+  useTerminalInputGuard({ exitWindowMs: 1_000, onExit: () => {}, metaChordIsLive: () => false });
+  return <SocietyWatchOverlay {...props} />;
+}
+
+async function open(
+  board: SocietyBoardModel,
+  extra: Partial<TuiSocietyControl> = {},
+  fullScreenRows?: number,
+) {
   const calls: string[] = [];
   const control: TuiSocietyControl = {
     pause: (id) => {
@@ -89,13 +102,16 @@ async function open(board: SocietyBoardModel, extra: Partial<TuiSocietyControl> 
     ...extra,
   };
   const onClose = vi.fn();
+  let screenRows = fullScreenRows;
   const ui = (shown: SocietyBoardModel) => (
-    <SocietyWatchOverlay
-      theme={defaultTuiTheme}
-      board={shown}
-      control={control}
-      onClose={onClose}
-    />
+    <Box
+      flexDirection="column"
+      {...(screenRows === undefined ? {} : { height: screenRows, overflow: "hidden" })}
+    >
+      <Box flexDirection="column" flexShrink={0}>
+        <Guarded theme={defaultTuiTheme} board={shown} control={control} onClose={onClose} />
+      </Box>
+    </Box>
   );
   const view = render(ui(board));
   await drawn();
@@ -111,8 +127,10 @@ async function open(board: SocietyBoardModel, extra: Partial<TuiSocietyControl> 
     press,
     frame: () => (view.lastFrame() ?? "").replace(/\s+/gu, " "),
     selected: () => selectedRow(view.lastFrame()),
-    windowRows: (rows: number) =>
-      Object.defineProperty(view.stdout, "rows", { value: rows, configurable: true }),
+    windowRows: (rows: number) => {
+      if (screenRows !== undefined) screenRows = rows;
+      Object.defineProperty(view.stdout, "rows", { value: rows, configurable: true });
+    },
     redraw: async (shown: SocietyBoardModel = board) => {
       view.rerender(ui(shown));
       await drawn();
@@ -364,7 +382,7 @@ describe("SocietyWatchOverlay keys", () => {
   );
 
   it("takes `y` only while the window is high enough to show the question", async () => {
-    const { calls, frame, press, windowRows } = await open(threeMembers());
+    const { calls, frame, press, redraw, windowRows } = await open(threeMembers());
     await press("x");
     later(CONSENT_SHORTCUT_ARM_MS * 2);
     windowRows(2);
@@ -374,9 +392,65 @@ describe("SocietyWatchOverlay keys", () => {
     expect(frame().split("the window is too small to show the question")).toHaveLength(3);
     expect(frame()).not.toContain("society board");
     windowRows(6); // less than the board, enough for its end
+    await redraw();
+    await press("y"); // the question came back a moment ago
+    expect(calls).toEqual([]);
+    expect(frame()).toContain("read the question first");
+    later(CONSENT_SHORTCUT_ARM_MS * 2);
     await press("y");
     expect(calls).toEqual(["stop task-1"]);
   });
+
+  it("says at `x` that a full screen is too small for the question, and shows it in a higher one", async () => {
+    const { calls, frame, press, redraw, windowRows } = await open(threeMembers(), {}, 7);
+    windowRows(7);
+    await press("x");
+    expect(frame()).toContain("the window is too small to show the question");
+    later(CONSENT_SHORTCUT_ARM_MS * 2);
+    await press("y");
+    expect(calls).toEqual([]);
+    windowRows(20);
+    await redraw();
+    expect(frame()).not.toContain("too small");
+    expect(frame()).toContain("stop member-1 · build the parser? y/n");
+    later(CONSENT_SHORTCUT_ARM_MS * 2);
+    await press("y");
+    expect(calls).toEqual(["stop task-1"]);
+  });
+
+  it("a `y` right behind the `x` is told to read the question, not that the window is too small", async () => {
+    const { calls, frame, press, windowRows } = await open(threeMembers());
+    windowRows(40);
+    await press("xy");
+    expect(calls).toEqual([]);
+    expect(frame()).toContain("y/n");
+    expect(frame()).toContain("read the question first");
+    expect(frame()).not.toContain("too small");
+  });
+
+  it.each([
+    ["the steer line", "s", "hello"],
+    ["the steer line", "s", "please"],
+    ["the steer line", "s", "hp"],
+    ["the steer line", "s", "x\r"],
+    ["the filter line", "/", "please"],
+    ["the question", "x", "hello"],
+  ])(
+    "text that came in one read with an Esc is no key of the board: %s, %j then %j",
+    async (_name, opens, text) => {
+      const { calls, onClose, press, frame } = await open(threeMembers());
+      await press(opens);
+      await press(`${ESC}${text}`);
+      await new Promise((resolve) => setTimeout(resolve, ESC_SPLIT_CHAR_DELAY_MS + 50));
+      await drawn();
+      expect(calls).toEqual([]);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(frame()).not.toContain("▌");
+      expect(frame()).not.toContain("y/n");
+      await press("p"); // the next read is for the board again
+      expect(calls).toEqual(["pause task-1"]);
+    },
+  );
 
   describe("steer", () => {
     it.each([

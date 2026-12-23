@@ -43,7 +43,7 @@ import {
   slashMenuRowBudget,
   type SlashMenuEntry
 } from "./SlashMenu.js";
-import { MENTION_READ_LIMIT_MS, mentionEnterSends, mentionMenuAction } from "./mention-menu.js";
+import { MENTION_READ_LIMIT_MS, mentionEnterSends, mentionEnterWaits, mentionMenuAction } from "./mention-menu.js";
 import {
   slashArgChoices,
   slashArgDigitsPick,
@@ -1505,6 +1505,9 @@ export const Composer = memo(function Composer({
       ...completeSkillMentions(text.slice(0, cursor), skillMentionNames)[0]
     ])];
   };
+  /** Is the folder of this `@path` still to be read? */
+  const mentionUnreadIn = (active: typeof mention): boolean =>
+    listPathEntries !== undefined && active?.completable === true && splitMentionPath(active.path).dir !== livePathListing()?.dir;
   const mentionMatches = mentionMatchesFor(mention, mentionDismissed, value, curCursor, pathListing);
   const mentionIndex = Math.min(mentionSel, Math.max(0, mentionMatches.length - 1));
 
@@ -1529,8 +1532,8 @@ export const Composer = memo(function Composer({
   // from the stale bare-"/" list, and `/mo` + Enter submitted `/mo` because no menu was painted yet.
   // The outcome of a key sequence must not depend on how fast the screen kept up; the frame that
   // follows shows the same list. The `@`-file list arrives from a directory read, so there it can be too
-  // early to know the rows: until the folder has been read, the keys of the list do nothing
-  // (`mentionUnread`), and above all Enter does not send the unfinished `@path`.
+  // early to know the rows (`mentionUnread`). Until the folder has been read Tab does nothing, and Enter is
+  // remembered (`earlyEnter`): it sends the draft once it is known not to end in an unfinished `@path`.
   //
   // `forcePaste` marks input the terminal PROVED is pasted content (it arrived inside bracketed-paste
   // markers), so it inserts verbatim instead of being interpreted as keys or vim commands.
@@ -1569,6 +1572,34 @@ export const Composer = memo(function Composer({
     if (collapsed !== undefined) { onPasteCollapsed?.(collapsed); }
   };
 
+  /** An Enter that came before the folder of the draft's `@path` was read, with the draft it was pressed on. */
+  const earlyEnter = useRef<{ readonly value: string; readonly cursor: number; readonly input: string; readonly key: InputKey; readonly answering: boolean } | undefined>(undefined);
+  /** The draft on which an arrow walked the list before its folder was read. */
+  const earlyWalk = useRef<string | undefined>(undefined);
+  /** Take the early Enter back, if its draft is still the one to send and no question came in between. */
+  const takeEarlyEnter = (): typeof earlyEnter.current => {
+    const enter = earlyEnter.current;
+    earlyEnter.current = undefined;
+    const { value, cursor } = draftRef.current;
+    return enter !== undefined && enter.answering === answeringQuestion && value === enter.value && cursor === enter.cursor && !liveMentionDismissed() ? enter : undefined;
+  };
+  // Carry the early Enter out when the folder has been read. One that cannot be read, or takes longer than
+  // MENTION_READ_LIMIT_MS, counts as empty, so the draft is sent as typed.
+  const carryOutEarlyEnter = (): void => {
+    const { value, cursor } = draftRef.current;
+    const mention = mentionAt(value, cursor);
+    if (mentionUnreadIn(mention)) { return; }
+    const enter = takeEarlyEnter();
+    if (enter === undefined || mention === undefined) { return; }
+    const matches = mentionMatchesFor(mention, false, value, cursor, livePathListing());
+    if (mentionEnterWaits(mention.token, matches, earlyWalk.current === value)) {
+      setFooterNotice(`${mention.token} is not a whole name yet — enter picks from the list, esc then enter sends it as typed`);
+      return;
+    }
+    if (holdsEnter?.(value) !== true) { handleChunk(enter.input, enter.key, false, true, true); }
+  };
+  useEffect(carryOutEarlyEnter, [pathListing]);
+
   /** After a command that can open a form the box takes nothing until the owner has seen what it did (form-command.ts). */
   const isHeld = (again: () => void, text: string): boolean => {
     if (inputHold?.active() !== true) { return false; }
@@ -1576,9 +1607,18 @@ export const Composer = memo(function Composer({
     if (notice !== undefined) { setFooterNotice(notice); }
     return true;
   };
-  const latestHandleChunk = useRef((_input: string, _key: InputKey, _forcePaste?: boolean, _collapse?: boolean): void => undefined);
-  const handleChunk = (input: string, key: InputKey, forcePaste = false, collapse = true): void => {
-    if (isHeld(() => latestHandleChunk.current(input, key, forcePaste, collapse), input)) { return; }
+  const latestHandleChunk = useRef((_input: string, _key: InputKey, _forcePaste?: boolean, _collapse?: boolean, _asTyped?: boolean): void => undefined);
+  /** `asTyped`: this Enter sends the draft as it stands, whatever the `@` list has for it. */
+  const handleChunk = (input: string, key: InputKey, forcePaste = false, collapse = true, asTyped = false): void => {
+    if (isHeld(() => latestHandleChunk.current(input, key, forcePaste, collapse, asTyped), input)) { return; }
+    if (earlyEnter.current !== undefined) {
+      if (key.escape || (key.ctrl && input === "c")) { takeEarlyEnter(); }
+      else if (forcePaste || (!key.ctrl && !key.meta && isPrintable(input))) {
+        // What is typed behind the Enter is the next message, so this one goes out first.
+        const enter = takeEarlyEnter();
+        if (enter !== undefined) { handleChunk(enter.input, enter.key, false, true, true); }
+      }
+    }
     if (footerNotice !== undefined) { setFooterNotice(undefined); }
     const unseenDraft = useExternalDraft && draftStore.unseen?.() === true;
     if (useExternalDraft && !key.ctrl && !key.meta && (forcePaste || isPrintable(input))) {
@@ -1647,9 +1687,8 @@ export const Composer = memo(function Composer({
     } = liveSlashMenus();
     const mention = mentionAt(value, curCursor);
     const mentionMatches = mentionMatchesFor(mention, liveMentionDismissed(), value, curCursor, livePathListing());
-    const mentionUnread = listPathEntries !== undefined && mention?.completable === true && !liveMentionDismissed()
-      && splitMentionPath(mention.path).dir !== livePathListing()?.dir;
-    const mentionOpen = !slashOpen && !slashArgOpen && (mentionUnread || mentionMatches.length > 0);
+    const mentionUnread = !liveMentionDismissed() && mentionUnreadIn(mention);
+    const mentionOpen = !asTyped && !slashOpen && !slashArgOpen && (mentionUnread || mentionMatches.length > 0);
     const slashHintEntry = !liveMenuDismissed() && !liveSlashArgDismissed() && !slashOpen && !slashArgOpen && !mentionOpen
       ? activeSlashCommandHint(value, commandEntries)
       : undefined;
@@ -1864,9 +1903,14 @@ export const Composer = memo(function Composer({
     } else if (mentionOpen && mention !== undefined) {
       const action = mentionMenuAction(input, menuKey, mentionIndex, mentionUnread ? 1 : mentionMatches.length);
       if (mentionUnread && action.kind === "apply") {
-        setFooterNotice(`the folder was still being read — press ${menuKey.return === true ? "enter" : "tab"} again`);
+        if (menuKey.return !== true) {
+          setFooterNotice("the folder was still being read — press tab again");
+        } else {
+          earlyEnter.current = { value, cursor: curCursor, input, key, answering: answeringQuestion };
+        }
         return;
       }
+      if (mentionUnread && action.kind === "move") { earlyWalk.current = value; }
       const picked = action.kind === "apply" ? mentionMatches[action.index] : undefined;
       if (action.kind === "move") { setMentionSel(action.index); return; }
       if (action.kind === "dismiss") {
@@ -2211,7 +2255,7 @@ export const Composer = memo(function Composer({
   latestInsertUnmarkedLines.current = insertUnmarkedLines;
   // The first read of such a paste can end right after its first line: the same bytes as text and Enter. So an
   // Enter that came together with text waits a moment for more of the paste. A key press alone never waits.
-  const heldEnter = useRef<{ readonly timer: ReturnType<typeof setTimeout>; readonly answering: boolean; readonly early: boolean } | undefined>(undefined);
+  const heldEnter = useRef<{ readonly timer: ReturnType<typeof setTimeout>; readonly answering: boolean; readonly early: boolean; readonly unread: boolean } | undefined>(undefined);
   const textReadAt = useRef(0);
   const pressHeldEnter = useRef((): void => undefined);
   pressHeldEnter.current = (): void => {
@@ -2221,14 +2265,22 @@ export const Composer = memo(function Composer({
     heldEnter.current = undefined;
     if (held.early) { unsentEnterAt.current = Date.now(); return; }
     // The box can belong to a question, or to a card, that was not there when the Enter was typed.
-    if (held.answering === answeringQuestion && holdsEnter?.(draftRef.current.value) !== true) { handleChunk("", RETURN_KEY); }
+    if (held.answering === answeringQuestion && holdsEnter?.(draftRef.current.value) !== true) {
+      if (!held.unread) { handleChunk("", RETURN_KEY); return; }
+      // The folder of its `@path` may have been read since, but the Enter was typed before.
+      const { value, cursor } = draftRef.current;
+      earlyEnter.current = { value, cursor, input: "", key: RETURN_KEY, answering: answeringQuestion };
+      carryOutEarlyEnter();
+    }
   };
   const holdEnter = (): void => {
     // After a busy moment the timer runs before the read that was already waiting, hence the setImmediate.
     const timer = setTimeout(() => setImmediate(() => {
       if (heldEnter.current?.timer === timer) { pressHeldEnter.current(); }
     }), UNMARKED_ENTER_MS);
-    heldEnter.current = { timer, answering: answeringQuestion, early: beforeDraftSeen() };
+    const { value, cursor } = draftRef.current;
+    const unread = !liveMentionDismissed() && mentionUnreadIn(mentionAt(value, cursor));
+    heldEnter.current = { timer, answering: answeringQuestion, early: beforeDraftSeen(), unread };
   };
   useEffect(() => () => {
     if (heldEnter.current !== undefined) { clearTimeout(heldEnter.current.timer); }
