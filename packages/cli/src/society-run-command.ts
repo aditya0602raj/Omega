@@ -20,7 +20,7 @@
  * What it prints: the members with their roles, the result, the token usage the runner counted, and why the run
  * stopped (`terminatedBy`, absent when it delivered; {@link societyRunTimeLimitStop} at the time limit, and
  * {@link societyRunBudgetStopText} at a budget). Exit codes: 0 when the run delivered its result, 1 when it ran and
- * stopped without one (a partial result is still printed), 2 for a usage error or no model, and
+ * stopped without one (a partial result is still printed; an `elastic` answer that only leaves parts out is 0), 2 for a usage error or no model, and
  * {@link SOCIETY_RUN_BUDGET_EXIT} (3) when its budget stopped it.
  */
 import { spawnSync } from "node:child_process";
@@ -364,7 +364,13 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     terminatedBy: stoppedBy ?? null, ...(outcome.unfinished !== undefined ? { unfinished: outcome.unfinished } : {}), ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {}), ...(outcome.plan !== undefined ? { plan: outcome.plan } : {})
   };
   out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report));
-  return interrupted ? 130 : budgetStop !== undefined ? SOCIETY_RUN_BUDGET_EXIT : outcome.deliverable ? 0 : 1;
+  if (interrupted) return 130;
+  if (budgetStop !== undefined) return SOCIETY_RUN_BUDGET_EXIT;
+  // The run ended by itself with an answer that leaves parts of the goal out: something was delivered, so it is no failure.
+  // `deliverable` stays false, and stderr says what is missing.
+  if (outcome.partsMissing === undefined || notesOnly) return outcome.deliverable ? 0 : 1;
+  err.write(`society run: the result is not complete: ${maskForDisplay(outcome.partsMissing).replace(/\s+/gu, " ").trim()}\n`);
+  return 0;
 }
 
 /** What every route is given: `--max-agents` (when set), the whole run's wall clock in milliseconds and its budget. */
@@ -505,7 +511,7 @@ async function runRoute(
     const atOnce = maxConcurrent ?? societyRunConcurrency(maxAgents, env); const memberRunner = io !== undefined ? societyRunElasticMemberRunner(io, provider) : undefined; const goalNeedsWorkspace = io !== undefined && (await import("./society/member-output-check.js")).societyGoalNeedsWorkspace(goal, path.resolve(io.workspaceRoot ?? process.cwd())); // members read and search the workspace, as chat's; only on a goal that needs it is a member's "no access" read as unable
     const result = await runElasticSocietyChatTurn({ text: goal, provider, onEvent, minimumIndependentMembers: 1, splitByParts: true, goalNeedsWorkspace, ...(budget !== undefined ? { spend: { blockReason: () => budget.blockReason()?.replace(/^stopped at the /u, "") } } : {}), ...(memberRunner !== undefined ? { memberRunner } : {}),
       deadlineMs: maxWallClockMs, ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { maxMembers: maxAgents } : {}), ...(atOnce !== undefined ? { maxConcurrent: atOnce } : {}) });
-    return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false, ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}), ...(result.elasticPlan !== undefined ? { plan: societyRunPlan(result.elasticPlan), parts: result.elasticPlan.parts ?? [] } : {}) };
+    return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false, ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}), ...(result.partsMissing !== undefined ? { partsMissing: result.partsMissing } : {}), ...(result.elasticPlan !== undefined ? { plan: societyRunPlan(result.elasticPlan), parts: result.elasticPlan.parts ?? [] } : {}) };
   }
   const [{ runSociety }, { createExecutionVerifier, extractRunnableBlock }, { createUsageCountingProvider }, { chatSandboxPolicy }] = await Promise.all([
     import("./society/run-society.js"),
@@ -955,6 +961,8 @@ interface RouteLimits {
 }
 
 interface RouteOutcome {
+  /** On elastic: the run ended by itself with an answer, and only these parts of the goal are not covered. */
+  readonly partsMissing?: string;
   /** On elastic: each member's part of the goal, the run's `roles`. */
   readonly parts?: readonly string[];
 }

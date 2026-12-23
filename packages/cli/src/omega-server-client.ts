@@ -86,7 +86,7 @@ async function parseServerJsonResponse(pathname: string, response: Response): Pr
   const text = await response.text();
   const parsed = text ? (JSON.parse(text) as unknown) : null;
   if (!response.ok) {
-    throw new Error(`Omega server ${pathname} failed with ${response.status}: ${text}`);
+    throw Object.assign(new Error(`Omega server ${pathname} failed with ${response.status}: ${text}`), { status: response.status });
   }
   if (!isJsonObject(parsed)) {
     throw new Error(`Omega server ${pathname} returned a non-object response.`);

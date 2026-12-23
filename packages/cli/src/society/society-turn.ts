@@ -758,6 +758,8 @@ function withSocietyTeamsPartialResult(work: readonly SocietyFinishedWork[]): ty
 }
 /** The undone parts, merged into the `SocietyChatTurnResult` declared above (declared here so the cited lines keep their numbers). */
 export interface SocietyChatTurnResult {
+  /** On elastic, with `deliverable` false: the turn ended by itself with an answer, and only these parts of the request are not covered. */
+  readonly partsMissing?: string;
   /** On a turn that stopped before it was done: the parts of the request nobody finished, by name, each with its reason. */
   readonly unfinished?: readonly SocietyUnfinishedPart[];
 }
