@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Box, Text, renderToString } from "ink";
 import { Markdown } from "./components/Markdown.js";
 import { StreamingAssistant } from "./components/StreamingAssistant.js";
@@ -14,6 +14,12 @@ import {
   textRowCount,
   wrapTextRows
 } from "./live-viewport.js";
+
+const wraps = vi.hoisted(() => ({ count: 0 }));
+vi.mock("wrap-ansi", async (importOriginal) => {
+  const { default: wrapAnsi } = await importOriginal<typeof import("wrap-ansi")>();
+  return { default: (...args: Parameters<typeof wrapAnsi>) => ((wraps.count += 1), wrapAnsi(...args)) };
+});
 
 /** What Ink actually paints: the body sits in the live block's 2-cell indent, like StreamingAssistant. */
 function paintedRows(text: string, columns: number): number {
@@ -131,6 +137,23 @@ describe("live-viewport: fitting the body", () => {
       expect(fit.rows + (fit.hiddenLines > 0 ? 1 : 0)).toBeLessThanOrEqual(maxRows);
       if (fit.hiddenLines > 0) expect(fit.rows).toBe(maxRows - 1); // the last rows of a code line fill what is left
       expect(fit.stable.endsWith("```\nDone.")).toBe(true);
+    }
+  }, 60_000);
+
+  it("counts only about as many lines as the screen has rows, however long the reply", () => {
+    const marks = (count: number): string[] => Array.from({ length: count }, (_, i) => `// ${i} e\u0301te\u0301 ${"wide 全角 ".repeat(6)}`);
+    const replies = {
+      oneBlock: ["```ts", ...marks(3000), "```", "The reply goes on."],
+      manyBlocks: Array.from({ length: 300 }, () => ["```ts", ...marks(10), "```", ""]).flat(),
+      prose: marks(3000)
+    };
+    for (const [name, lines] of Object.entries(replies)) {
+      const before = wraps.count;
+      const fit = fitLiveBody({ stable: lines.join("\n"), pending: [], width: 78, columns: 80, maxRows: 14 });
+      expect({ name, few: wraps.count - before <= 60 }).toEqual({ name, few: true });
+      expect({ name, rows: fit.rows }).toEqual({ name, rows: paintedRows(fit.stable, 80) });
+      expect(fit.rows).toBeLessThanOrEqual(13);
+      expect(fit.hiddenLines).toBeGreaterThan(2900);
     }
   }, 60_000);
 
