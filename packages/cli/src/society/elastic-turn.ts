@@ -426,7 +426,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   const setWidth = resolveSocietyFanOutConcurrency(process.env), widthIsSet = input.maxConcurrent !== undefined || (process.env[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV] ?? "").trim() !== "";
   const maxConcurrent = Math.max(1, Math.min(input.maxConcurrent ?? (widthIsSet ? setWidth : OMEGA_FAN_OUT_MAX_CONCURRENCY), maxMembers));
   const width = widthIsSet ? undefined : createGrowingWidth(setWidth, input.spend?.limited === true ? Math.min(setWidth, maxConcurrent) : maxConcurrent);
-  const startWidth = Math.min(setWidth, maxConcurrent), roundFailure = { text: "", count: 0 }; let replanUntil: number | undefined, tryAgainUntil: number | undefined, longestMemberMs = 0; // members refused with no other finished; when a plan stops being made again
+  const startWidth = Math.min(setWidth, maxConcurrent), roundFailure = { text: "", count: 0, forbidden: 0 }; let replanUntil: number | undefined, tryAgainUntil: number | undefined, longestMemberMs = 0; // members refused with no other finished; when a plan stops being made again
   let priorKnowledge: string | undefined;
   if (input.brain !== undefined) priorKnowledge = formatRecall(await bound.run(() => input.brain!.recall({ text: input.text })));
   // Why the last turn's FORGED_TOOL markers were refused reaches the members with the shared context.
@@ -472,7 +472,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   const result = await told(() => runElasticSociety({
     decomposeParallel: async (_feedback, round) => {
       checkAdmission("decompose");
-      roundOutputs = []; roundFailure.count = 0; // a new round supersedes the previous round's lane outputs
+      roundOutputs = []; roundFailure.count = roundFailure.forbidden = 0; // a new round supersedes the previous round's lane outputs
       if (round > 1 && pendingFailedUnits.length > 0) { allowTimeToTryAgain(pendingFailedUnits.length);
         return pendingFailedUnits;
       }
@@ -495,7 +495,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
       return independentUnits;
     },
     solveMember: (unit, ctx) => inWidth(async () => {
-      checkAdmission("member"); if (roundFailure.count >= REFUSED_MEMBERS) { evidence.plan?.errors.set(unit.id, roundFailure.text); throw new Error(roundFailure.text); } // no call works: the first members found out
+      checkAdmission("member"); if (roundFailure.count >= 3) { const notSent = `not sent, because the provider refused the first members: ${roundFailure.text}`; evidence.plan?.errors.set(unit.id, notSent); throw new Error(notSent); } // no call works: the first members found out
       if (spendStop !== undefined) throw new SocietySpendBudgetError(spendStop); // a spent budget starts no further member
       evidence.plan?.started.add(unit.id); const seat = unit.id === "whole" ? "u0" : unit.id; const agentId = memberIds.get(seat) ?? `elastic-${ctx.round}-${ctx.index}`; memberIds.set(seat, agentId); // a plan's unit i is seat i: run again, or re-planned, it is the same member, so a run never has more members than --max-agents
       emit({ kind: "agent.start", nodeId: ROOT_ID, agentId, label: `member ${ctx.index + 1}/${ctx.total}`, task: cutForDisplay(unit.subtask, 200), at: Date.now() });
@@ -517,7 +517,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
         // the accepted candidate, but a stopped run must retain these earlier partial findings.
         const completed = { unit, output: solved.text };
         evidence.members.push({ round: ctx.round, result: completed });
-        roundOutputs.push(completed); longestMemberMs = Math.max(longestMemberMs, Date.now() - memberStartedAt); evidence.plan?.finished.add(unit.id); roundFailure.count = Number.NEGATIVE_INFINITY;
+        roundOutputs.push(completed); longestMemberMs = Math.max(longestMemberMs, Date.now() - memberStartedAt); evidence.plan?.finished.add(unit.id); roundFailure.count = roundFailure.forbidden = Number.NEGATIVE_INFINITY;
         // ADDITIVE: surface each member tool call onto ITS node in the live tree (the ⎿ badge), so the panel shows
         // WHAT the member is doing — the same events still flow to the transcript as `elastic:<tool>` ToolResults.
         for (const tr of solved.toolResults) {
@@ -526,7 +526,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
         const concern = societyMemberOutputConcern(solved.text, solved.toolResults.filter((tr) => tr.ok).length, input.goalNeedsWorkspace === true); if (concern !== undefined) concerns.unable.set(unit.id, concern); else concerns.unable.delete(unit.id); /* its output stays, flagged; a unit run again that did its part is covered */ emit({ kind: "agent.end", nodeId: ROOT_ID, agentId, ok: concern === undefined, summary: concern !== undefined ? `member could not do its part: ${concern}` : cutForDisplay(solved.text, 200), at: Date.now() });
         return solved.text;
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err); if (bound.reason() === undefined) evidence.plan?.errors.set(unit.id, maskCaughtErrorText(err, message)); const refusal = societyProviderRefusal(err); if (refusal !== undefined) concerns.refused.set(unit.id, maskCaughtErrorText(err, refusal)); if (NO_CALL_WORKS.has(modelErrorHttpStatus(err) ?? 0)) { roundFailure.count += 1; roundFailure.text = maskCaughtErrorText(err, message); } if (OVERLOADED.has(modelErrorHttpStatus(err) ?? 0)) width?.refused();
+        const message = err instanceof Error ? err.message : String(err); if (bound.reason() === undefined) evidence.plan?.errors.set(unit.id, maskCaughtErrorText(err, message)); const refusal = societyProviderRefusal(err); if (refusal !== undefined) concerns.refused.set(unit.id, maskCaughtErrorText(err, refusal)); const forbidden = modelErrorHttpStatus(err) === 403, noneWorks = refusal === undefined && noCallWorks(modelErrorHttpStatus(err), message); if (noneWorks) roundFailure.count += 1; roundFailure.forbidden += forbidden ? 1 : Number.NEGATIVE_INFINITY; if (forbidden || noneWorks) roundFailure.text = maskCaughtErrorText(err, message); if (OVERLOADED.has(modelErrorHttpStatus(err) ?? 0)) width?.refused();
         emit({ kind: "agent.end", nodeId: ROOT_ID, agentId, ok: false, summary: maskCaughtErrorText(err, refusal !== undefined ? `member failed: the provider refused its content (not retried): ${refusal}` : `member failed: ${message}`), at: Date.now() });
         throw err; // elastic captures this as MemberResult.error (a failed member is not fatal)
       }
@@ -567,7 +567,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
         bound.stop("spend_budget", spendStop);
         return { passed: false, reason: `elastic society stopped at the ${spendStop}` };
       }
-      const concernStop = elasticConcernStop(bound, concerns, [...completedByUnitId.keys()], lastRoundFailedUnits.length); if (concernStop !== undefined) return { passed: false, reason: concernStop }; if (lastRoundFailedUnits.length > 0) {
+      const concernStop = elasticConcernStop(bound, concerns, [...completedByUnitId.keys()], lastRoundFailedUnits.length) ?? forbiddenStop(bound, roundFailure); if (concernStop !== undefined) return { passed: false, reason: concernStop }; if (lastRoundFailedUnits.length > 0) {
         const ids = lastRoundFailedUnits.map((u) => u.id).join(", ");
         return { passed: false, reason: `${lastRoundFailedUnits.length} member unit${lastRoundFailedUnits.length === 1 ? "" : "s"} failed (${ids})` };
       }
@@ -942,9 +942,19 @@ const MEMBER_MS = 600_000;
 const JOIN_MS = 120_000;
 /** How long a finished plan that gave no usable answer is made again, from the first time. It bounds what such a turn costs. */
 const REPLAN_MS = 120_000;
-/** After this many members refused with one of `NO_CALL_WORKS`, and none that finished, the rest of the round is not tried. */
-const REFUSED_MEMBERS = 3;
-/** A wrong key, an unpaid account, a model that is not there or not allowed: what one call is told, every call is told. */
-const NO_CALL_WORKS: ReadonlySet<number> = new Set([401, 402, 403, 404]);
+/** A wrong key, an unpaid account, a model that is not there or not allowed: what one call is told, every call is told, so
+ *  after three members with none that finished the rest of the round is not tried. Some gateways also answer 403 for what
+ *  one request holds: a 403 counts only when its text speaks of the key, the account or the place. */
+function noCallWorks(status: number | undefined, message: string): boolean {
+  return status === 401 || status === 402 || status === 404 || (status === 403 && ABOUT_THE_ACCOUNT.test(message) && !/\bpolic(?:y|ies)\b|\bcontent\b/iu.test(message));
+}
+const ABOUT_THE_ACCOUNT = /\bkey\b|\bapi[_-]?key|\bcredential|\btoken\b|\bunauthori[sz]ed|\bauthenticat|\bpermission|\bsubscri|\bbilling|\bcredits?\b|\bbalance\b|\bpayment|\bquota|\baccount|\borgani[sz]ation|\baccess to (?:\w+ ){0,3}model\b|\bcountry\b|\bregion\b/iu;
+/** The stop when every member of a round was refused with 403: each part was tried once, and the same call is refused again. */
+function forbiddenStop(bound: ElasticExecutionBound, round: { readonly text: string; readonly forbidden: number }): string | undefined {
+  if (round.forbidden <= 0) return undefined;
+  const reason = `the provider refused every member it was sent: ${round.text}`;
+  bound.stop("provider_refusal", reason);
+  return reason;
+}
 /** The provider refused a call for its rate or its load. */
 const OVERLOADED: ReadonlySet<number> = new Set([429, 503, 529]);

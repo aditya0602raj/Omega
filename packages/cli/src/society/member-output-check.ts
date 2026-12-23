@@ -163,7 +163,8 @@ function isEmptyValue(value: unknown): boolean {
 const REFUSAL_STOP =
   /\bcontent[_ -]?filter(?:ed)?\b|\bcontent_blocked\b|\bguardrail_intervened\b/iu;
 /** Refusal words, counted only in a provider's error (`Model provider <id> failed: ...`), never in Omega's own. */
-const REFUSAL_WORDS = /\brefusal\b|\bsafeguards?\s+flagged\b|\bcontent\s+policy\b/iu;
+const REFUSAL_WORDS =
+  /\brefusal\b|\bsafeguards?\s+flagged\b|\bcontent\s+policy\b|\b(?:input|prompt|content|request)\s+(?:was|has\s+been)\s+flagged\b/iu;
 const PROVIDER_ERROR = /\bprovider\b[^\n]{0,120}?\bfailed\b/iu;
 
 /**
