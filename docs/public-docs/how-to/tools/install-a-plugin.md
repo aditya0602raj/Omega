@@ -128,7 +128,7 @@ Notes (acme.notes@1.0.0)
   Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:
     acme.notes.notes:  node ${pluginRoot}/notes-server.mjs
       sets NOTES_FILE: ${config:NOTES_FILE}
-      sandbox: none: it runs without limits, with your full access, because a script added it (--yes without a terminal)
+      sandbox: none: it runs without limits, with your full access, because a script added it with --yes
       tools bridge as acme.notes.notes_<tool>
 
 Installed acme.notes@1.0.0 → <dir>/home/.omega/plugins.json
