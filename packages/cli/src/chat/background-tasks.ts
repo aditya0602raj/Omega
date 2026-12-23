@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { ownField } from "../own-fields.js";
 import { taskSnapshot, truncateOneLine } from "./status-formatters.js";
 import { backgroundObjectField } from "./background-own-fields.js";
@@ -522,7 +524,7 @@ export function formatBackgroundTasks(
         (task.artifact?.worktree !== undefined ? `\n      branch  : ${task.artifact.worktree.branch}` : "") +
         (task.artifact === undefined && task.workflowRun !== undefined
           ? "\n      artifact: none (workflow lane; output above)"
-          : `\n      artifact: ${task.artifact?.id ?? "pending"} (${task.artifact !== undefined ? `/task ${task.id} · /merge-task ${task.id}` : "not ready"})`)
+          : `\n      artifact: ${task.artifact?.id ?? "pending"} (${task.artifact !== undefined ? `/task ${task.id} · /merge-task ${task.id}` : "not ready"})`) + patchLine(task, "      patch   : ")
       : task.status === "failed"
         ? `\n      error   : ${task.error ?? "unknown"}` +
           (task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? `\n      patch   : ${task.recoveryPatch.path} (${task.recoveryPatch.files} file${task.recoveryPatch.files === 1 ? "" : "s"})` : "") +
@@ -547,7 +549,7 @@ export function formatBackgroundTasks(
     const bestOf = task.bestOf?.role === "group"
       ? `\n      best-of : ${task.bestOf.tries} attempts · winner ${task.bestOf.winnerId ?? "pending"} · ${task.bestOf.attempts?.filter((attempt) => attempt.passed).length ?? 0} passed`
       : "";
-    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}\n      attention: ${attention.state}${tail}${baseBehind}${bestOf}${source}${receipt}${workflowLaneRows(task)}`;
+    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}\n      attention: ${attention.state}${tail}${task.status === "running" ? "" : checkoutLine(task, "      checkout: ")}${baseBehind}${bestOf}${source}${receipt}${workflowLaneRows(task)}`;
   }).join("\n");
   const externalRows = externalTasks.map((task) => {
     const id = sanitizeExternalTerminalText(taskSourceItemSnapshot(task).id as string);
@@ -894,14 +896,14 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
   if (task.status === "cancelled") {
     return json
       ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, reason: "cancelled", error: task.error ?? "cancelled by operator", ...(task.recoveryPatch !== undefined ? { recoveryPatch: task.recoveryPatch } : {}), ...scriptFields, ...execution } })}\n`
-      : `\n  ${task.id} was cancelled (${task.error ?? "cancelled by operator"}).` +
+      : `\n  ${task.id} was cancelled (${task.error ?? "cancelled by operator"}).${checkoutLine(task, "  its checkout is still there: ")}` +
         (task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? `\n  recovery patch: ${task.recoveryPatch.path} (${task.recoveryPatch.files} file${task.recoveryPatch.files === 1 ? "" : "s"})` : "") +
         `\n${sourceLine}${executionTail}`;
   }
   if (task.status === "failed" || task.artifact === undefined) {
     return json
       ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, error: task.error ?? "no_artifact", ...(task.recoveryPatch !== undefined ? { recoveryPatch: task.recoveryPatch } : {}), ...scriptFields, ...execution } })}\n`
-      : `\n  ${task.id} has no mergeable artifact (${task.error ?? "no artifact was produced"}).` +
+      : `\n  ${task.id} has no mergeable artifact (${task.error ?? "no artifact was produced"}).${checkoutLine(task, "  its checkout is still there: ")}` +
         (task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? `\n  recovery patch: ${task.recoveryPatch.path} (${task.recoveryPatch.files} file${task.recoveryPatch.files === 1 ? "" : "s"})` : "") +
         `\n${sourceLine}${executionTail}`;
   }
@@ -947,6 +949,7 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
           })
         ]
       : []),
+    ...(patchLine(task, "") === "" ? [] : [patchLine(task, "    patch     : ").slice(1)]),
     ...executionRows,
     "    result:",
     indentAllLines(artifact.result.length > 0 ? artifact.result : "(empty artifact)", "      "),
@@ -1014,21 +1017,66 @@ export function formatBackgroundResumed(
 export interface ChatWorktreeSweepReceipt {
   readonly removedCount: number;
   readonly removedBytes: number;
+  /** Old checkouts that stay, because they hold work that is saved nowhere else or git cannot say. */
+  readonly kept?: readonly string[];
+  /** The patches that hold the files of the checkouts removed now. */
+  readonly saved?: readonly string[];
+}
+
+/** Works from any folder: the sweep keeps checkouts of other repositories too. */
+function removeCheckoutCommand(checkout: string): string {
+  const quoted = /^[\w@%+=:,.\/<>-]+$/u.test(checkout) ? checkout : process.platform === "win32" ? `"${checkout}"` : `'${checkout.replaceAll("'", "'\\''")}'`;
+  return `git -C ${quoted} worktree remove --force ${quoted}`;
 }
 
 /**
  * W2-00 — one receipt line for the orphaned-worktree sweep, emitted ONLY when something was
- * actually reclaimed (N>0): silence is the honest receipt for a no-op sweep.
+ * actually reclaimed (N>0): silence is the honest receipt for a no-op sweep. Old checkouts that stay
+ * get a line of their own, so they never pile up without a word.
  */
 export function formatWorktreeSweepReceipt(receipt: ChatWorktreeSweepReceipt, json: boolean): string {
-  if (receipt.removedCount <= 0) {
+  const kept = receipt.kept ?? [];
+  const saved = receipt.saved ?? [];
+  if (receipt.removedCount <= 0 && kept.length === 0) {
     return "";
   }
   const gb = (receipt.removedBytes / 1e9).toFixed(1);
   if (json) {
-    return `${JSON.stringify({ worktreeSweep: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, removed: receipt.removedCount, reclaimedBytes: receipt.removedBytes, reclaimedGb: Number(gb) } })}\n`;
+    return `${JSON.stringify({ worktreeSweep: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, removed: receipt.removedCount, reclaimedBytes: receipt.removedBytes, reclaimedGb: Number(gb), ...(kept.length > 0 ? { kept } : {}), ...(saved.length > 0 ? { saved } : {}) } })}\n`;
   }
-  return `  swept ${receipt.removedCount} orphaned ${receipt.removedCount === 1 ? "worktree" : "worktrees"} (${gb} GB)\n`;
+  const swept = receipt.removedCount <= 0 ? "" : `  swept ${receipt.removedCount} orphaned ${receipt.removedCount === 1 ? "worktree" : "worktrees"} (${gb} GB)\n` +
+    (saved.length === 0 ? "" : `  their files that are not merged are saved in ${commonFolder(saved)}. To take them: git apply <patch>\n`);
+  if (kept.length === 0) return swept;
+  return kept.length === 1
+    ? `${swept}  kept 1 old lane checkout with work that is saved nowhere else. To remove it: ${removeCheckoutCommand(kept[0]!)}\n`
+    : `${swept}  kept ${kept.length} old lane checkouts with work that is saved nowhere else, in ${commonFolder(kept)}. To remove one: ${removeCheckoutCommand("<path>")}\n`;
+}
+
+/** The one line an exit writes on stderr when lanes leave work behind. Empty when none does. */
+export function formatKeptWorkAtExit(tasks: readonly ChatBackgroundTask[], sessionId: string | undefined, saved: readonly ChatBackgroundTask[]): string {
+  const paths = tasks.flatMap((task) => task.worktree === undefined ? [] : [task.worktree.path]);
+  const patches = saved.flatMap((task) => task.recoveryPatch === undefined || task.recoveryPatch.files === 0 ? [] : [`${task.recoveryPatch.path} (${task.id})`]);
+  const patchNote = patches.length === 0 ? "" : `omega chat: work that is not merged is saved in ${patches.join(", ")}. To take it: git apply <patch>.\n`;
+  if (paths.length === 0) return patchNote;
+  return `${patchNote}omega chat: work of ${paths.length === 1 ? "a background lane" : `${paths.length} background lanes`} (${tasks.map((task) => task.id).join(", ")}) is not merged and stays in ${commonFolder(paths)}.` +
+    `${sessionId === undefined ? "" : ` To see or merge it: omega chat --session ${sessionId}, then /tasks.`}\n`;
+}
+
+function commonFolder(paths: readonly string[]): string {
+  let folder = paths[0] ?? "";
+  while (!paths.every((entry) => entry === folder || entry.startsWith(folder + path.sep)) && path.dirname(folder) !== folder) folder = path.dirname(folder);
+  return folder;
+}
+
+function patchLine(task: ChatBackgroundTask, label: string): string {
+  const patch = backgroundObjectField(task, "recoveryPatch");
+  return patch === undefined || patch.files === 0 ? "" : `\n${label}${patch.path} (to take its files: git apply <patch>)`;
+}
+
+/** A settled lane's checkout that is still on disk, with the way to remove it. */
+function checkoutLine(task: ChatBackgroundTask, label: string): string {
+  const worktree = backgroundObjectField(task, "worktree");
+  return worktree === undefined || !existsSync(worktree.path) ? "" : `\n${label}${worktree.path} (remove it: ${removeCheckoutCommand(worktree.path)})`;
 }
 
 /**
@@ -1056,6 +1104,10 @@ export interface ChatBackgroundCancelOutcome {
   readonly waitedMs?: number;
   /** True when the cancel released the lane's isolated worktree checkout. */
   readonly worktreeReleased: boolean;
+  /** Why the checkout was left on purpose: it holds work that is saved nowhere else. */
+  readonly worktreeKept?: string;
+  /** The files git ignores that went with the released checkout. */
+  readonly ignored?: string;
   /** True when the checkout was kept because its recovery patch could not be written. */
   readonly worktreeKeptForRecovery?: boolean;
 }
@@ -1083,9 +1135,11 @@ export function formatBackgroundCancelled(
     settled: outcome.settled !== false,
     ...(outcome.waitedMs !== undefined ? { waitedMs: outcome.waitedMs } : {}),
     worktreeReleased: outcome.worktreeReleased,
+    ...(outcome.worktreeKept !== undefined ? { worktreeKept: outcome.worktreeKept } : {}),
+    ...(outcome.ignored !== undefined ? { ignoredFilesRemoved: outcome.ignored } : {}),
     ...(outcome.worktreeKeptForRecovery === true ? { worktreeKept: "recovery_patch_unavailable" } : {}),
-    // A worktree still on the task means the release attempt FAILED (a released one is deleted
-    // from the record) — surface the leaked checkout so the operator can find it.
+    // A worktree still on the task was kept (`worktreeKept` says why) or its release FAILED (a released
+    // one is deleted from the record) — surface the checkout so the operator can find it.
     ...(task.worktree !== undefined ? { worktree: task.worktree } : {}),
     safety: {
       modelTurn: false,
@@ -1108,6 +1162,8 @@ export function formatBackgroundCancelled(
     : `✓ cancelled ${task.id} — no run was in flight; the durable record is closed.`;
   const worktreeNote = outcome.worktreeReleased
     ? " worktree released."
+    : task.worktree !== undefined && outcome.worktreeKept !== undefined && outcome.worktreeKeptForRecovery !== true
+      ? " worktree kept."
     : outcome.worktreeKeptForRecovery === true && task.worktree !== undefined
       ? " worktree kept — its recovery patch could not be written, so the checkout stays on disk with the lane's work."
       : task.worktree !== undefined
@@ -1118,6 +1174,10 @@ export function formatBackgroundCancelled(
     `  ${headline}${worktreeNote}`,
     `    previous : ${previousStatus}`,
     `    reason   : ${receipt.reason}`,
+    ...(outcome.worktreeReleased && task.recoveryPatch !== undefined && task.recoveryPatch.files > 0 ? [`    saved    : ${task.recoveryPatch.path} (to take it: git apply <patch>)`] : []),
+    ...(outcome.ignored !== undefined ? [`    not saved: ${outcome.ignored} (ignored by git, removed with the worktree)`] : []),
+    ...(task.worktree !== undefined && outcome.worktreeKept !== undefined
+      ? [`    kept     : ${task.worktree.path}: ${outcome.worktreeKept}`, `    remove   : ${removeCheckoutCommand(task.worktree.path)}`] : []),
     `    inspect  : /tasks · /task ${task.id}`,
     ""
   ].join("\n");

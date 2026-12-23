@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { constants, existsSync } from "node:fs";
-import { mkdir, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
@@ -55,6 +55,8 @@ export async function exportBackgroundWorktreePatch(input: {
   readonly workspaceRoot: string;
   readonly taskId: string;
   readonly worktree: Pick<ChatBackgroundWorktree, "path">;
+  /** The patch taken of this checkout before: it is returned again when it still holds everything. */
+  readonly previous?: ChatBackgroundRecoveryPatch;
 }): Promise<ChatBackgroundRecoveryPatch | undefined> {
   try {
     // A path read back from a session record may name any folder: no git runs in one this module did not make.
@@ -77,14 +79,20 @@ export async function exportBackgroundWorktreePatch(input: {
     }
     const parts = [tracked, ...(untrackedPatches as string[])].filter((patch) => patch.length > 0);
     if (parts.length === 0) {
-      return { path: path.join(path.resolve(input.workspaceRoot), ".omega", "background-recovery"), createdAt: new Date().toISOString(), files: 0, bytes: 0 };
+      return input.previous ?? { path: path.join(path.resolve(input.workspaceRoot), ".omega", "background-recovery"), createdAt: new Date().toISOString(), files: 0, bytes: 0 };
     }
-    const content = parts.join("");
+    // git apply skips the lines before the first file.
+    const ignored = await ignoredInWorktree(input.worktree.path);
+    const content = (ignored === "" ? "" : `Ignored by git, so not in this patch: ${ignored}\n\n`) + parts.join("");
     // The patch holds the lane's file contents: a repository that commits either folder as a link elsewhere gets
     // no patch, and the caller keeps the checkout.
     const recoveryDir = containedWorkspaceDir(input.workspaceRoot, [".omega", "background-recovery"]);
     if (recoveryDir === undefined) {
       return undefined;
+    }
+    if (input.previous !== undefined && path.dirname(input.previous.path) === recoveryDir &&
+      await readFile(input.previous.path, "utf8").catch(() => undefined) === content) {
+      return input.previous;
     }
     const filename = `${sanitizeRefPart(input.taskId)}-${createIdentifierSuffix()}-${hashPath(input.worktree.path).slice(0, 8)}.patch`;
     const patchPath = path.join(recoveryDir, filename);
@@ -276,6 +284,60 @@ export async function sweepStaleBackgroundWorktrees(input: {
   return removedCount;
 }
 
+/** Names what git ignores in a checkout: no patch and no branch holds it, and it goes with the checkout. */
+export async function ignoredInWorktree(checkout: string): Promise<string> {
+  if (!isBackgroundWorktreePath(checkout)) return "";
+  const status = await gitOutput(checkout, ["status", "--porcelain", "--ignored", "--untracked-files=normal"], GIT_DIFF_TIMEOUT_MS) ?? "";
+  const names = status.split("\n").filter((line) => line.startsWith("!! ")).map((line) => line.slice(3));
+  return [...names.slice(0, 5), ...(names.length > 5 ? [`and ${names.length - 5} more`] : [])].join(", ");
+}
+
+/**
+ * Why a lane's checkout has to stay. Undefined when it may go: it is not there, or all it holds is saved elsewhere.
+ * Work counts as saved when another branch, a tag or a remote has it; files that git ignores do not count.
+ * `uncommittedSaved` says that a patch or a merge has the uncommitted files, which never includes a repository inside the checkout.
+ */
+export async function reasonToKeepWorktree(input: {
+  readonly worktree: Pick<ChatBackgroundWorktree, "path"> & Partial<Pick<ChatBackgroundWorktree, "branch" | "baseRef" | "baseCommit">>;
+  readonly uncommittedSaved?: boolean;
+  /** Ends each git call after this time: an exit does not wait for git. */
+  readonly withinMs?: number;
+}): Promise<string | undefined> {
+  const { path: checkout, branch } = input.worktree;
+  const baseRef = input.worktree.baseCommit ?? input.worktree.baseRef;
+  if (!isBackgroundWorktreePath(checkout)) return undefined; // not made here: no git runs in it, and its removal is refused
+  const read = (args: readonly string[], timeoutMs = GIT_METADATA_TIMEOUT_MS) => gitOutput(checkout, args, Math.min(timeoutMs, input.withinMs ?? timeoutMs));
+  try {
+    if ((await readdir(checkout)).length === 0) return undefined;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+  }
+  const [gitDir, status, visited, current] = await Promise.all([
+    read(["rev-parse", "--show-prefix", "--absolute-git-dir"]), // two lines when git answers for a folder above
+    read(["status", "--porcelain=v2", "--untracked-files=all", "--ignore-submodules=none"], GIT_DIFF_TIMEOUT_MS),
+    read(["rev-list", "--walk-reflogs", "HEAD"]), // finds commits made on no branch too
+    read(["symbolic-ref", "--short", "-q", "HEAD"])
+  ]);
+  if (gitDir === undefined || gitDir.includes("\n") || status === undefined || visited === undefined) return "git cannot say what it holds";
+  if (/^(?:[12u] \S+ S|\? .*\/"?$)/mu.test(status)) return "it holds a changed submodule or a repository of its own";
+  if (status !== "" && input.uncommittedSaved !== true) return "it holds changes that are saved nowhere else";
+  // A rebase or merge that stopped can hold the uncommitted files itself (--autostash) while the status is clean.
+  if (["rebase-merge", "rebase-apply", "MERGE_AUTOSTASH"].some((name) => existsSync(path.join(gitDir, name)))) return "a rebase or merge in it has not ended";
+  const own = branch ?? current;
+  const unsaved = await read([
+    "rev-list", "--ignore-missing", "--max-count=1", ...(visited === "" ? ["HEAD"] : visited.split("\n")), "--not",
+    ...(baseRef === undefined || baseRef.startsWith("-") ? [] : [baseRef]),
+    ...(own?.startsWith("omega/chat/") === true ? [`--exclude=${own}`] : []), "--branches", "--tags", "--remotes"
+  ]);
+  if (unsaved !== "") return unsaved === undefined ? "git cannot say what it holds" : "it holds commits that are in no other branch";
+  const files = await read(["ls-files", "-v", "-z"]);
+  if (files === undefined) return "git cannot say what it holds";
+  // Files git was told not to look at (assume-unchanged, skip-worktree) never show in a status.
+  return files.split("\0").some((file) => /^[a-zS] /u.test(file) && existsSync(path.join(checkout, file.slice(2))))
+    ? "it holds files that git was told not to look at"
+    : undefined;
+}
+
 export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktree): Promise<ChatBackgroundWorktree> {
   if (!isBackgroundWorktreePath(worktree.path)) {
     return worktree;
@@ -289,12 +351,14 @@ export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktr
     gitOutput(worktree.path, ["ls-files", "--others", "--exclude-standard"])
   ]);
   const committed = await gitOutput(worktree.path, ["rev-list", "--oneline", "--max-count=20", "--end-of-options", `${worktree.baseCommit ?? worktree.baseRef}..HEAD`]);
+  const changes = status === undefined || committed === undefined
+    ? "git could not say what this lane changed, so its checkout is kept"
+    : [status, ...(committed === "" ? [] : [`committed in the lane:\n${committed}`])].filter((part) => part !== "").join("\n");
+  const kept = changes === "" ? await reasonToKeepWorktree({ worktree }) : undefined;
   return {
     ...worktree,
     // An empty status says that the lane changed nothing, and its checkout is then removed: never on a guess.
-    status: status === undefined || committed === undefined
-      ? "git could not say what this lane changed, so its checkout is kept"
-      : [status, ...(committed === "" ? [] : [`committed in the lane:\n${committed}`])].filter((part) => part !== "").join("\n"),
+    status: kept === undefined ? changes : `its checkout is kept: ${kept}`,
     diffStat: diffStat ?? "",
     diffSummary: truncate(diff ?? "", 6000),
     ...(commit !== undefined ? { commit } : {}),
