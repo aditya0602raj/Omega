@@ -1,0 +1,257 @@
+/**
+ * What a chat sends again when a model call fails, counted in requests that would leave the machine: line mode, `--json`
+ * and the full-screen controller, on Bedrock, OpenRouter and Anthropic, each over a stand-in for that provider's stream.
+ * The process is hardened as `omega` hardens itself: errors read differently there, and a retry that works in a plain
+ * process can stay away in the real command.
+ */
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { encodeAwsEventStreamMessage, hardenIntrinsics, InMemoryMemoryStore } from "@omega/core";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { chatCommand } from "../chat-command.js";
+import { createLiveTuiController } from "./tui/live-controller.js";
+import type { ChatTuiController, TuiEventHandlers } from "./tui/types.js";
+
+const PART = "Part of an answer";
+const WHOLE = "All of it.";
+type Point = "headers" | "start" | "text";
+/**
+ * One reply: a status; the whole answer; or a stream that ends cleanly (`end`), by a dropped connection (`drop`) or by
+ * going silent (`stall`) after the named point.
+ */
+type Reply = 500 | 503 | "whole" | `${"end" | "drop" | "stall"} after ${Point}`;
+type Frames = Record<"start" | "stop", readonly Uint8Array[]> & { text(text: string): Uint8Array };
+
+const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
+const aws = (type: string, payload: object): Uint8Array =>
+  encodeAwsEventStreamMessage({
+    headers: { ":message-type": "event", ":event-type": type },
+    payload: JSON.stringify(payload),
+  });
+const sse = (payload: Record<string, unknown> & { type?: string }): Uint8Array =>
+  utf8(
+    `${payload.type === undefined ? "" : `event: ${payload.type}\n`}data: ${JSON.stringify(payload)}\n\n`,
+  );
+const chunk = (delta: object, finish: string | null = null): Uint8Array =>
+  sse({
+    id: "c",
+    object: "chat.completion.chunk",
+    choices: [{ index: 0, delta, finish_reason: finish }],
+  });
+
+interface Vendor {
+  readonly args: readonly string[];
+  readonly key: string;
+  readonly host: string;
+  readonly contentType: string;
+  readonly frames: Frames;
+}
+const VENDORS: Record<"bedrock" | "openrouter" | "anthropic", Vendor> = {
+  bedrock: {
+    args: ["--backend", "bedrock", "--model", "us.anthropic.claude-sonnet-4-5-20250929-v1:0"],
+    key: "AWS_BEARER_TOKEN_BEDROCK",
+    host: "bedrock-runtime.us-east-1.amazonaws.com",
+    contentType: "application/vnd.amazon.eventstream",
+    frames: {
+      start: [aws("messageStart", { role: "assistant" })],
+      text: (text) => aws("contentBlockDelta", { contentBlockIndex: 0, delta: { text } }),
+      stop: [
+        aws("messageStop", { stopReason: "end_turn" }),
+        aws("metadata", { usage: { inputTokens: 5, outputTokens: 5, totalTokens: 10 } }),
+      ],
+    },
+  },
+  openrouter: {
+    args: ["--backend", "openrouter", "--model", "openai/gpt-4o-mini"],
+    key: "OPENROUTER_API_KEY",
+    host: "openrouter.ai",
+    contentType: "text/event-stream",
+    frames: {
+      start: [chunk({ role: "assistant", content: "" })],
+      text: (content) => chunk({ content }),
+      stop: [chunk({}, "stop"), utf8("data: [DONE]\n\n")],
+    },
+  },
+  anthropic: {
+    args: ["--backend", "anthropic", "--model", "claude-sonnet-4-5-20250929"],
+    key: "ANTHROPIC_API_KEY",
+    host: "api.anthropic.com",
+    contentType: "text/event-stream",
+    frames: {
+      start: [
+        sse({
+          type: "message_start",
+          message: {
+            id: "m",
+            type: "message",
+            role: "assistant",
+            model: "claude",
+            content: [],
+            usage: { input_tokens: 5, output_tokens: 1 },
+          },
+        }),
+        sse({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }),
+      ],
+      text: (text) =>
+        sse({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text } }),
+      stop: [
+        sse({ type: "content_block_stop", index: 0 }),
+        sse({
+          type: "message_delta",
+          delta: { stop_reason: "end_turn" },
+          usage: { output_tokens: 5 },
+        }),
+        sse({ type: "message_stop" }),
+      ],
+    },
+  },
+};
+type VendorName = keyof typeof VENDORS;
+const VENDOR_NAMES = Object.keys(VENDORS) as VendorName[];
+
+function respond(vendor: Vendor, reply: Reply, signal: AbortSignal | null | undefined): Response {
+  if (typeof reply === "number") {
+    const body = { message: "refused", error: { type: "api_error", message: "refused" } };
+    return Response.json(body, { status: reply });
+  }
+  const { start, text, stop } = vendor.frames;
+  const pending =
+    reply === "whole"
+      ? [...start, text(WHOLE), ...stop]
+      : reply.endsWith("headers")
+        ? []
+        : reply.endsWith("start")
+          ? [...start]
+          : [...start, text(PART)];
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const next = pending.shift();
+      if (next !== undefined) return controller.enqueue(next);
+      if (reply.startsWith("stall"))
+        await new Promise((_, reject) =>
+          signal?.addEventListener("abort", () => reject(signal.reason as Error), { once: true }),
+        );
+      if (!reply.startsWith("drop")) return controller.close();
+      const cause = Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" });
+      controller.error(new TypeError("terminated", { cause }));
+    },
+  });
+  return new Response(body, { headers: { "content-type": vendor.contentType } });
+}
+
+const roots: string[] = [];
+const controllers: ChatTuiController[] = [];
+beforeAll(() => void hardenIntrinsics());
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  for (const controller of controllers.splice(0)) {
+    if (controller.shutdown !== undefined) await controller.shutdown();
+    else controller.stop();
+  }
+  for (const root of roots.splice(0))
+    rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
+});
+
+/** A project and a home of its own, and a provider that gives `replies` in turn (the last one from then on). */
+function world(name: VendorName, replies: readonly Reply[]) {
+  const vendor = VENDORS[name];
+  const root = mkdtempSync(path.join(os.tmpdir(), "omega-chat-resend-"));
+  roots.push(root);
+  const workspace = path.join(root, "ws");
+  const home = path.join(root, "home");
+  mkdirSync(workspace);
+  mkdirSync(home);
+  execFileSync("git", ["-C", workspace, "init", "--quiet"], { stdio: "ignore" });
+  vi.stubEnv("OMEGA_HOME", home);
+  vi.stubEnv("OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS", "400");
+  vi.stubEnv("OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS", "400");
+  const env = {
+    PATH: process.env.PATH,
+    HOME: root,
+    OMEGA_HOME: home,
+    [vendor.key]: ["stand", "in", "key"].join("-"),
+    AWS_REGION: "us-east-1",
+    OMEGA_TELEMETRY: "0",
+    OMEGA_MODELS_DEV_REFRESH: "0",
+    OMEGA_NO_UPDATE_CHECK: "1",
+  } as NodeJS.ProcessEnv;
+  let sent = 0;
+  const fetchStub = (async (target: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(target instanceof Request ? target.url : String(target));
+    if (url.host !== vendor.host || typeof init?.body !== "string")
+      return Response.json({ data: [] });
+    sent += 1;
+    return respond(vendor, replies[Math.min(sent, replies.length) - 1]!, init.signal);
+  }) as typeof fetch;
+  vi.stubGlobal("fetch", fetchStub);
+  const line = async (args: readonly string[]) => {
+    let out = "";
+    const code = await chatCommand(
+      ["hello", ...vendor.args, ...args, "--no-tui", "--no-onboarding", "--lean"],
+      {
+        stdout: { write: (text: string) => ((out += text), true) },
+        isTty: false,
+        workspace,
+        fetch: fetchStub,
+        sleep: async () => {},
+        env,
+      },
+    );
+    return { code, out };
+  };
+  const fullScreen = async (args: readonly string[]) => {
+    const messages: string[] = [];
+    let busy = false;
+    const handlers: TuiEventHandlers = {
+      onMessage: (message) => void messages.push(message.text),
+      onStreamDelta: () => {},
+      onStreamEnd: () => {},
+      onTool: () => {},
+      onThinking: () => {},
+      onStatus: (status) => {
+        if (status.busy !== undefined) busy = status.busy;
+      },
+      onApproval: () => {},
+      onModelOptions: () => {},
+      onSocietyTree: () => {},
+      onExit: () => {},
+    };
+    const controller = createLiveTuiController({
+      io: { memory: new InMemoryMemoryStore(), workspace, fetch: fetchStub, env },
+      args: [...vendor.args, ...args, "--no-society-auto", "--lean"],
+      workspaceRoot: workspace,
+    });
+    controllers.push(controller);
+    await controller.start(handlers);
+    controller.submit("hello");
+    await vi.waitFor(() => expect(busy).toBe(true), { timeout: 10_000 });
+    await vi.waitFor(() => expect(busy).toBe(false), { timeout: 40_000 });
+    return { code: 0, out: messages.join("\n") };
+  };
+  return { line, fullScreen, sent: () => sent };
+}
+const LINE_SURFACES = {
+  "line mode": (chat: ReturnType<typeof world>, args: readonly string[]) => chat.line(args),
+  "--json": (chat: ReturnType<typeof world>, args: readonly string[]) =>
+    chat.line([...args, "--json"]),
+};
+const times = (text: string, part: string): number => text.split(part).length - 1;
+
+describe("line mode and --json, once text was printed", { timeout: 60_000 }, () => {
+  for (const vendor of VENDOR_NAMES)
+    for (const [surface, ask] of Object.entries(LINE_SURFACES))
+      for (const reply of ["end after text", "drop after text", "stall after text"] as const)
+        it(`${vendor}, ${surface}: ${reply} is sent once, with any --max-retries`, async () => {
+          for (const args of [[], ["--max-retries", "0"], ["--max-retries", "2"]]) {
+            const chat = world(vendor, [reply, "whole"]);
+            const { code, out } = await ask(chat, args);
+            expect(chat.sent(), args.join(" ")).toBe(1);
+            expect(code).toBe(1);
+            expect(out).not.toContain(WHOLE);
+            if (surface === "line mode") expect(times(out, PART)).toBe(1);
+          }
+        });
+});

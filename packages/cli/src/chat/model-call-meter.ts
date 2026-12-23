@@ -59,6 +59,8 @@ export interface ModelCallMeterOptions {
   readonly onCall?: (call: ModelCallRecord | undefined, pricing: ModelCallPricing) => void;
   /** Told a call no open {@link ModelCallAccount} counted: it was sent outside every one, or finished after its own settled. */
   readonly onUnowned?: (call: ModelCallRecord) => void;
+  /** Told each metered leaf as it is made, before any call. The leaf belongs to the meter, so it may be adapted in place. */
+  readonly onLeaf?: (leaf: ModelProvider) => void;
 }
 
 export interface ModelCallMeter {
@@ -170,6 +172,7 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
       };
     }
 
+    options.onLeaf?.(wrapped);
     carryModelProviderDefaults(leaf, wrapped);
     const result = keepInternalCallsOnGenerate(leaf, wrapped);
     metered.add(result);

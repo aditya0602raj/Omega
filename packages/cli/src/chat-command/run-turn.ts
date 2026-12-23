@@ -275,7 +275,7 @@ export async function runChatCommandTurnRuntime(
     const transientFailure = runError !== undefined && isTransientChatError(runError);
     const retryWindowFailure = runError !== undefined && isTransientChatErrorForRetryWindow(runError);
     const traceFreeFailure = streamed.length === 0 && completedContent.length === 0 && toolCalls.length === 0;
-    const withinNormalBudget = transientFailure && attempt <= input.maxRetries;
+    const withinNormalBudget = transientFailure && traceFreeFailure && attempt <= input.maxRetries;
     const withinRetryWindow = retryWindowFailure
       && traceFreeFailure
       && retryWindowMs > 0

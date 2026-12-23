@@ -959,7 +959,7 @@ async function runChatCommand(
     getContext: () => ({ providerId: activeProviderId, model, route: activeProvider.route }),
     beforeCall: (pricing) => hardBudget?.beforeCall(pricing),
     onCall: (call, pricing) => hardBudget?.recordCall(call, pricing),
-    onUnowned: (call) => countUnownedCall?.(call),
+    onUnowned: (call) => countUnownedCall?.(call), onLeaf: sendOnceAfterText,
   });
   const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
     lineInnerProvider = nextProvider;
@@ -3938,3 +3938,5 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
   }
   return { ...output, usage: usage as NonNullable<RunOutput["usage"]> };
 }
+// Imported last (hoisted) so the lines above keep their numbers.
+import { sendOnceAfterText } from "./chat/chat-model-retry.js";
