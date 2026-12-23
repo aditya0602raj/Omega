@@ -11718,16 +11718,24 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(provider.lastUserInput).toContain("parser fix");
 
     // --continue "<prompt>" → the prompt runs as one turn in the newest session.
-    const prompted = capture();
-    const promptedCode = await chatCommand(["--model", "fixture-capture", "--continue", "fix the failing test"], {
-      stdout: prompted.stdout,
-      isTty: false,
-      provider,
-      workspace,
-      memory: new InMemoryMemoryStore(),
-      sessionStore: store,
-      stdinIsTty: true // typed at a terminal
-    });
+    provider.lastUserInput = "";
+    const atTerminal = async (outputIsTerminal: boolean) => {
+      const out = capture();
+      const code = await chatCommand(["--no-tui", "--model", "fixture-capture", "--continue", "fix the failing test"], {
+        stdout: out.stdout,
+        isTty: outputIsTerminal,
+        provider,
+        workspace,
+        memory: new InMemoryMemoryStore(),
+        sessionStore: store,
+        stdinIsTty: true // typed at a terminal
+      });
+      return { code, out };
+    };
+    // With the output captured it is a script's launch: refused without a turn, as in 1.9.0.
+    expect((await atTerminal(false)).code).toBe(1);
+    expect(provider.lastUserInput).toBe("");
+    const { code: promptedCode, out: prompted } = await atTerminal(true);
     expect(prompted.text()).not.toContain("no saved session titled");
     expect(promptedCode).toBe(0);
     expect(provider.lastUserInput).toContain("fix the failing test");
