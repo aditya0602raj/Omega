@@ -45,6 +45,8 @@ export interface TuiResolvedProviderRebind {
   readonly provider: ModelProvider;
   readonly source: "connect" | "custom" | "vertex" | "claude-code" | "builtin";
   readonly loginMethod?: ManagedLoginMethod;
+  /** The `--model <provider>/<model>` this route was built from; absent for every other route. */
+  readonly modelRoute?: ChatModelRoute | undefined;
 }
 
 export type TuiProviderRebindResolution =
@@ -54,6 +56,11 @@ export type TuiProviderRebindResolution =
 export interface ResolveTuiConnectProviderRebindOptions {
   readonly vendor: string;
   readonly model: string;
+  /**
+   * The `--model <provider>/<model>` the session's route was started with, when the same route is built again (a key
+   * changed). The provider's name then does not go out as part of the model's, and the credential is chosen as at the start.
+   */
+  readonly modelRoute?: ChatModelRoute | undefined;
   readonly workspaceRoot?: string;
   readonly env?: NodeJS.ProcessEnv;
   /** The home of the vendor's saved key (key-homes.ts), when it is not the one that `env` names. */
@@ -239,12 +246,28 @@ export async function resolveTuiClaudeCodeProviderRebind(
 }
 
 export async function resolveTuiProviderRebind(
-  options: ResolveTuiConnectProviderRebindOptions,
+  request: ResolveTuiConnectProviderRebindOptions,
 ): Promise<TuiProviderRebindResolution> {
+  let options = request;
   await dropRefusedEnvKeys(options.env ?? process.env); // a key saved in this chat answers from here on
   if (options.vendor === "echo") {
     const provider = new EchoModelProvider();
     return { ok: true, rebind: { vendor: "echo", model: "echo", providerId: provider.id, provider, source: "builtin" } };
+  }
+  if (options.modelRoute !== undefined) {
+    const env = options.env ?? process.env;
+    const io = { env, ...(options.fetch !== undefined ? { fetch: options.fetch } : {}) };
+    const again = await resolveCanonicalModelSelection(options.modelRoute.named, io, undefined, {}, options.maxRetries, options.keyHome);
+    if (again?.ok === true) {
+      const { provider, loginMethod } = again;
+      const { vendor, model, modelRoute } = options;
+      return {
+        ok: true,
+        rebind: { vendor, model, modelRoute, providerId: provider.id, provider, source: "builtin", ...(loginMethod !== undefined ? { loginMethod } : {}) },
+      };
+    }
+    // Its credential is gone. Another one the person has may serve the model, asked for by its own id.
+    options = { ...options, model: options.modelRoute.modelId };
   }
   // SC-004 — in-session `/model` switching on `--backend gateway` (OMEGA_MODEL_BASE_URL, stored gateway auth, or AGENTCC_API_KEY one-key gateway).
   if (options.vendor === "gateway") {
@@ -358,3 +381,4 @@ export function applyTuiProviderRebind(
     liveRebound: options.registerProvider !== undefined && options.registerAgent !== undefined,
   };
 }
+import { resolveCanonicalModelSelection, type ChatModelRoute } from "../backend-resolution.js";

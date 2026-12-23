@@ -3401,7 +3401,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // `activeBackend` when no backend was explicitly named (keyless fallback, injected provider).
   let routeWitnessBackend = "echo";
   let activeProvider = "echo"; const leftOutLimitNote = createLeftOutOutputLimitNote(options.args, options.io.env ?? process.env);
-  let activeCredentialVendor = "echo";
+  let activeCredentialVendor = "echo"; let activeModelRoute: ChatModelRoute | undefined; // what `--model <provider>/<model>` named, while that route is in use
   let activeProviderSource: TuiParityProviderSource = "other";
   let activeOpenAiAuthRoute: TuiOpenAiAuthRoute = { authMode: "unknown" };
   const sessionUsesInjectedProvider = options.io.provider !== undefined;
@@ -6136,7 +6136,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       keylessFallback = false; // a real provider is bound now — the HUD stops saying "no model"
       activeBackend = rebind.vendor;
       activeProvider = rebind.vendor;
-      activeCredentialVendor = rebind.vendor;
+      activeCredentialVendor = rebind.vendor; activeModelRoute = rebind.modelRoute;
       activeProviderSource = rebind.source === "connect" ? "connect" : "other";
       activeOpenAiAuthRoute = openAiAuthRoute;
       activeCredentialInvalidatedReason = undefined;
@@ -6151,7 +6151,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     keylessFallback = false;
     activeBackend = rebind.vendor;
     activeProvider = rebind.vendor;
-    activeCredentialVendor = rebind.vendor;
+    activeCredentialVendor = rebind.vendor; activeModelRoute = rebind.modelRoute;
     activeProviderSource = rebind.source === "connect" ? "connect" : "other";
     activeOpenAiAuthRoute = openAiAuthRoute;
     activeCredentialInvalidatedReason = undefined;
@@ -6265,6 +6265,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     if (switchOptions.beforeApply !== undefined && !switchOptions.beforeApply()) {
       return { ok: false, reason: "the automatic failover was superseded before it could bind." };
     }
+    if (modelId !== undefined && modelId === activeModelRoute?.named && vendor === activeCredentialVendor) modelId = activeModelRoute.modelId; // /login keeps the model in use
     const opt = modelOptions().find((m) => m.vendor === vendor);
     if (opt === undefined || opt.waiting === true) {
       return { ok: false, reason: overlayBackendUnavailable(vendor, options.io.env ?? process.env) ?? `unknown model provider: ${vendor}` };
@@ -6664,7 +6665,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         activeBackend = injectedProvider ? "injected" : rt.liveTerminalUx.backend;
         routeWitnessBackend = rt.requestedBackend ?? activeBackend;
         activeProvider = injectedProvider ? rt.provider.id : rt.chatVendor ?? activeBackend;
-        activeCredentialVendor = injectedProvider ? "echo" : (rt.chatVendor ?? rt.resolvedCredentialVendor ?? activeBackend); if (rt.credentialHome !== undefined) savedKeyHomes.set(keyHomeId(activeCredentialVendor), rt.credentialHome);
+        activeCredentialVendor = injectedProvider ? "echo" : (rt.chatVendor ?? rt.resolvedCredentialVendor ?? activeBackend); if (rt.credentialHome !== undefined) savedKeyHomes.set(keyHomeId(activeCredentialVendor), rt.credentialHome); activeModelRoute = rt.modelRoute;
         activeProviderSource = !injectedProvider && rt.chatVendor !== undefined ? "connect" : "other"; if (activeProvider === "bedrock") h.onModelOptions(modelOptions()); // the first list was made before the route was known
         const activeRouteOption = modelOptions().find(
           (option) => option.vendor.trim().toLowerCase() === activeProvider.trim().toLowerCase(),
@@ -9181,7 +9182,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               }
               const rebound = await resolveTuiProviderRebind({
                 vendor: activeCredentialVendor,
-                model,
+                model, modelRoute: activeModelRoute,
                 env: turnEnv,
                 workspaceRoot: options.workspaceRoot,
                 ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {})
@@ -9219,7 +9220,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (credCheck.status === "changed") {
                 const rebound = await resolveTuiProviderRebind({
                   vendor: activeCredentialVendor,
-                  model,
+                  model, modelRoute: activeModelRoute,
                   env: turnEnv,
                   workspaceRoot: options.workspaceRoot,
                   ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {})
@@ -11609,7 +11610,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // turn that opened it after `/resume` moves the session on.
           societyLaneOrigin = taskTreeReceiptOrigin;
           const captureProviderRoute = () => ({
-            model,
+            model, activeModelRoute,
             activeProviderId,
             activeBackend,
             activeProvider,
@@ -11640,7 +11641,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           });
           type ProviderRouteSnapshot = ReturnType<typeof captureProviderRoute>;
           const restoreProviderRoute = (snapshot: ProviderRouteSnapshot, statusLabel: string): void => {
-            model = snapshot.model;
+            model = snapshot.model; activeModelRoute = snapshot.activeModelRoute;
             activeProviderId = snapshot.activeProviderId;
             activeBackend = snapshot.activeBackend;
             activeProvider = snapshot.activeProvider;
@@ -15749,7 +15750,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (activeCredentialSnapshot === undefined || nextSnap.fingerprint !== activeCredentialSnapshot.fingerprint) {
         const rebound = await resolveTuiProviderRebind({
           vendor: activeCredentialVendor,
-          model,
+          model, modelRoute: activeModelRoute,
           env: controllerEnv,
           workspaceRoot: options.workspaceRoot,
           ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {})
@@ -16638,6 +16639,7 @@ import { keyHomeOf, keyHomes } from "../key-homes.js";
 import type { ResolveTuiConnectProviderRebindOptions } from "./provider-rebind.js";
 import { providerCredential, type ProviderCredential } from "../../connect/provider-credential.js";
 import { vendorEnvApiKey, vendorForBackend } from "../../connect/vendor-metadata.js";
+import type { ChatModelRoute } from "../backend-resolution.js";
 import { chooseWhatIsLeftLine, otherAccountLine, SignedOutError, SignedOutGate, signInAgainLine, takesItsPlace } from "./signed-out.js";
 
 /** The environment variable that holds a key of `vendor`, if one is set. */

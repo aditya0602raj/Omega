@@ -73,7 +73,7 @@ const PLACES: Readonly<Record<string, Place>> = {
   "chat-command/startup.ts > resolveChatCommandStartup": [2, "passes"],
   "chat/startup-runtime.ts > resolveChatStartupRuntime": [1, "passes"],
   "chat/tui/live-controller.ts > createLiveTuiController": [7, "checked"],
-  "chat/tui/provider-rebind.ts > resolveTuiProviderRebind": [5, "passes"],
+  "chat/tui/provider-rebind.ts > resolveTuiProviderRebind": [6, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiClaudeCodeProviderRebind": [1, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiConnectProviderRebind": [3, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiVertexProviderRebind": [1, "passes"],
