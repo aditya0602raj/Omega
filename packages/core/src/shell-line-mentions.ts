@@ -476,8 +476,8 @@ const NAMES_FILES = /^(?:-\w*[LRlr]|--(?:dereference|files|recursive))/;
 const FIND_ACTS = /^-(?:exec|ok|delete|fprint|fls|files0)/;
 const SED_READS =
   /^(?:(?:(?:\d+|\$)(?:,(?:\d+|\$))?|\/[^/\\\n]*\/)[dpq]|s([/#,|])(?:(?!\1)[^\\\n])*\1(?:(?!\1)[^\\\n])*\1[Ig\dp]*)$/;
-const COPY_ONLY =
-  /^(?:-[LPRTadfinprv]+|--(?:archive|force|no-clobber|recursive|update|verbose))$/;
+/** Options of `cp` that copy what is in a file. `-a`, `-d` and `-P` copy a link as a link, which still leads to the file. */
+const COPY_ONLY = /^(?:-[LRTfinprv]+|--(?:force|no-clobber|recursive|update|verbose))$/;
 const GIT_READS =
   /^(?:blame|cat-file|describe|diff|for-each-ref|grep|log|ls-files|ls-tree|rev-list|rev-parse|shortlog|show|show-ref|status)$/;
 const GIT_CONFIG_READS = /^(?:-l|--(?:get|get-all|get-regexp|list))$/;
