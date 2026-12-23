@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SocietyWorkerExecutorContext } from "./society-runtime.js";
+import type { JsonObject } from "./types.js";
 import {
   createSwarmDispatchExecutor,
   createSwarmHubDispatchClient,
@@ -188,14 +189,19 @@ function fakeHub() {
         .filter((result) => result.sequence > after)
         .sort((a, b) => a.sequence - b.sequence),
   };
-  const settle = (key: string, status: SwarmHubResult["status"], artifact?: string): void => {
+  const settle = (
+    key: string,
+    status: SwarmHubResult["status"],
+    artifact?: string,
+    usage?: JsonObject,
+  ): void => {
     const item = items.get(key)!;
     item.state = status;
     item.result = {
       sequence: sequence++,
       taskId: key,
       status,
-      ...(artifact === undefined ? { error: "member said no" } : { result: { artifact } }),
+      ...(artifact === undefined ? { error: "member said no" } : { result: { artifact, ...(usage === undefined ? {} : { usage }) } }),
     };
   };
   return { port, items, enqueued, settle };
@@ -214,6 +220,57 @@ describe("createSwarmHubDispatchClient", () => {
 
     await expect(Promise.all([a, b])).resolves.toEqual(["A", "B"]);
     expect(hub.enqueued).toEqual(["s/node/a", "s/node/b"]);
+  });
+
+  it("keeps a result that settles and is read before the hub's answer to the enqueue is back", async () => {
+    const hub = fakeHub();
+    let answerB!: () => void;
+    const port: SwarmHubPort = {
+      ...hub.port,
+      enqueue: async (input) => {
+        const queued = hub.port.enqueue(input);
+        if (input.subtaskId === "b") await new Promise<void>((resolve) => (answerB = resolve));
+        return queued;
+      },
+      results: async (swarmId, after) => hub.port.results(swarmId, after),
+    };
+    const execute = createSwarmDispatchExecutor(createSwarmHubDispatchClient(port, { pollMs: 1 }), {
+      swarmId: "s",
+    });
+    const a = execute(inputFor("a"));
+    const b = execute(inputFor("b"));
+    await tick();
+    hub.settle("s/node/b", "done", "B");
+    hub.settle("s/node/a", "done", "A");
+    await expect(a).resolves.toBe("A"); // the reader is past b's result now
+    answerB();
+    await expect(b).resolves.toBe("B");
+  });
+
+  it("reports what each member used, and stops every member when its signal aborts", async () => {
+    const hub = fakeHub();
+    const cancelled: string[] = [];
+    const port: SwarmHubPort = {
+      ...hub.port,
+      cancel: (_swarmId, key) => void cancelled.push(key),
+    };
+    const used: unknown[] = [];
+    const budget = new AbortController();
+    const execute = createSwarmDispatchExecutor(createSwarmHubDispatchClient(port, { pollMs: 1 }), {
+      swarmId: "s",
+      onUsage: (usage) => used.push(usage),
+      signal: budget.signal,
+    });
+    const a = execute(inputFor("a"));
+    const b = execute(inputFor("b"));
+    await tick();
+    hub.settle("s/node/a", "done", "A", { inputTokens: 7, outputTokens: 3 });
+    await expect(a).resolves.toBe("A");
+    expect(used).toEqual([{ inputTokens: 7, outputTokens: 3 }]);
+    budget.abort(new Error("budget spent"));
+    await expect(b).rejects.toThrow("budget spent");
+    await tick();
+    expect(cancelled).toEqual(["s/node/b"]);
   });
 
   it("rejects when the hub reports the item failed for good", async () => {

@@ -54,9 +54,16 @@ export interface SwarmDispatchRequest {
   readonly signal?: AbortSignal;
 }
 
+/** The model tokens a remote member used, as its worker reported them. */
+export interface SwarmMemberUsage {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+}
+
 /** A remote member's result. */
 export interface SwarmDispatchResult {
   readonly artifact: string;
+  readonly usage?: SwarmMemberUsage;
 }
 
 /** A remote member's `ask_member` (`ask`) or `delegate_to_member` (`delegate`) call, relayed by the hub. */
@@ -98,6 +105,10 @@ export interface SwarmDispatchExecutorOptions {
   readonly maxInFlight?: number;
   /** Worker labels for a subtask. Default: `{ role: <the subtask's role> }`. */
   readonly requires?: (input: SwarmDispatchExecutorInput) => Readonly<Record<string, string>>;
+  /** Told what each finished member used, so the run's budget can count work done on other machines. */
+  readonly onUsage?: (usage: SwarmMemberUsage) => void;
+  /** Aborting ends every call and cancels its item on the hub, as when the run's budget is spent. */
+  readonly signal?: AbortSignal;
 }
 
 /** A FIFO gate: at most `limit` tasks run, the rest wait their turn. */
@@ -230,6 +241,8 @@ export function createSwarmDispatchExecutor(
     if (existing !== undefined) return join(existing, input.signal, abandoned);
     if (input.signal?.aborted === true) return Promise.reject(input.signal.reason);
     const stop = new AbortController();
+    const signal =
+      options.signal === undefined ? stop.signal : AbortSignal.any([stop.signal, options.signal]);
 
     const request: SwarmDispatchRequest = {
       kind: SWARM_SUBTASK_KIND,
@@ -240,17 +253,19 @@ export function createSwarmDispatchExecutor(
       requires: options.requires?.(input) ?? { role: input.context.subtask.role },
       maxAttempts: SWARM_SUBTASK_MAX_ATTEMPTS,
       payload: payloadOf(input),
-      signal: stop.signal,
+      signal,
     };
     const result = admit(async () => {
-      stop.signal.throwIfAborted();
+      signal.throwIfAborted();
       const stopRelay = hubClient.serveRelay?.(idempotencyKey, relayHandlerOf(input.context));
       try {
         await hubClient.enqueue(request);
         const result = await hubClient.waitForResult(request);
-        return typeof result === "string" ? result : result.artifact;
+        if (typeof result === "string") return result;
+        if (result.usage !== undefined) options.onUsage?.(result.usage);
+        return result.artifact;
       } catch (error) {
-        if (stop.signal.aborted) await cancelOnHub(hubClient, request);
+        if (signal.aborted) await cancelOnHub(hubClient, request);
         throw error;
       } finally {
         stopRelay?.();
@@ -287,7 +302,10 @@ export interface SwarmHubResult {
   readonly error?: string;
 }
 
-/** The part of a swarm hub (`createSwarmHub` on `omega serve`) the dispatch client uses. */
+/**
+ * The part of a swarm hub the dispatch client uses: a hub in this process (`createSwarmHub`), or one reached over HTTP,
+ * whose answers are promises.
+ */
 export interface SwarmHubPort {
   enqueue(input: {
     readonly swarmId: string;
@@ -297,9 +315,14 @@ export interface SwarmHubPort {
     readonly payload: JsonObject;
     readonly labels?: Readonly<Record<string, string>>;
     readonly maxAttempts?: number;
+    /** Aborted when the planner stops waiting for the item. */
+    readonly signal?: AbortSignal;
   }): unknown;
-  /** Settled items after `after` in sequence order. */
-  results(swarmId: string, after?: number): readonly SwarmHubResult[];
+  /** Settled items after `after` in sequence order. A rejection fails every waiting member. */
+  results(
+    swarmId: string,
+    after?: number,
+  ): readonly SwarmHubResult[] | Promise<readonly SwarmHubResult[]>;
   /** End the queued or running item with this idempotency key; a settled one is left as it is. */
   cancel?(swarmId: string, idempotencyKey: string): unknown;
 }
@@ -311,7 +334,10 @@ export interface SwarmHubDispatchClient extends SwarmDispatchHubClient {
 
 interface SwarmReader {
   cursor: number;
-  timer: ReturnType<typeof setTimeout> | undefined;
+  /** A read is running or due. */
+  following: boolean;
+  /** The next read starts from the first result again. */
+  rewind: boolean;
   /** Keys this client enqueued that have not settled yet. */
   readonly open: Set<string>;
   /** Settled before anyone waited: kept until the wait starts. */
@@ -324,10 +350,21 @@ function settle(entry: SwarmHubResult): SwarmDispatchResult {
     throw new Error(
       `The swarm subtask ${entry.status}: ${maskedEventErrorText(entry.error ?? "no reason given")}.`,
     );
-  const result = entry.result;
-  if (typeof result?.["artifact"] === "string") return { artifact: result["artifact"] };
-  if (typeof result?.["text"] === "string") return { artifact: result["text"] };
-  return { artifact: JSON.stringify(result ?? {}) };
+  const result = entry.result ?? {};
+  const artifact = [result["artifact"], result["text"]].find((value) => typeof value === "string");
+  const usage = usageOf(result["usage"]);
+  return {
+    artifact: typeof artifact === "string" ? artifact : JSON.stringify(result),
+    ...(usage === undefined ? {} : { usage }),
+  };
+}
+
+function usageOf(value: unknown): SwarmMemberUsage | undefined {
+  const count = (tokens: unknown): number =>
+    Number.isSafeInteger(tokens) && (tokens as number) > 0 ? (tokens as number) : 0;
+  if (value === null || typeof value !== "object") return undefined;
+  const { inputTokens, outputTokens } = value as Partial<SwarmMemberUsage>;
+  return { inputTokens: count(inputTokens), outputTokens: count(outputTokens) };
 }
 
 /**
@@ -346,7 +383,8 @@ export function createSwarmHubDispatchClient(
     if (reader === undefined) {
       reader = {
         cursor: -1,
-        timer: undefined,
+        following: false,
+        rewind: false,
         open: new Set(),
         early: new Map(),
         waiters: new Map(),
@@ -356,12 +394,15 @@ export function createSwarmHubDispatchClient(
     return reader;
   };
 
-  const read = (swarmId: string, reader: SwarmReader): void => {
-    reader.timer = undefined;
+  const read = async (swarmId: string, reader: SwarmReader): Promise<void> => {
+    reader.following = true;
+    if (reader.rewind) reader.cursor = -1;
+    reader.rewind = false;
     let entries: readonly SwarmHubResult[];
     try {
-      entries = hub.results(swarmId, reader.cursor);
+      entries = await hub.results(swarmId, reader.cursor);
     } catch (error) {
+      reader.following = false;
       const failed = { sequence: -1, taskId: "", status: "failed" as const, error: String(error) };
       for (const [key, deliver] of reader.waiters) deliver({ ...failed, taskId: key });
       return;
@@ -373,27 +414,36 @@ export function createSwarmHubDispatchClient(
       if (deliver === undefined) reader.early.set(entry.taskId, entry);
       else deliver(entry);
     }
-    if (reader.waiters.size > 0) reader.timer = setTimeout(() => read(swarmId, reader), pollMs);
+    reader.following = reader.waiters.size > 0;
+    if (reader.following) setTimeout(() => void read(swarmId, reader), pollMs);
   };
 
   return {
-    enqueue(request) {
-      const queued = hub.enqueue({
-        swarmId: request.swarmId,
-        nodeId: request.nodeId,
-        subtaskId: request.subtaskId,
-        kind: request.kind,
-        payload: request.payload,
-        labels: request.requires,
-        maxAttempts: request.maxAttempts,
-      });
+    async enqueue(request) {
       const reader = readerOf(request.swarmId);
+      // Open before the hub has it: a member may settle, and be read, before the hub's answer to this call is back.
       reader.early.delete(request.idempotencyKey);
       reader.open.add(request.idempotencyKey);
+      let queued: unknown;
+      try {
+        queued = await hub.enqueue({
+          swarmId: request.swarmId,
+          nodeId: request.nodeId,
+          subtaskId: request.subtaskId,
+          kind: request.kind,
+          payload: request.payload,
+          labels: request.requires,
+          maxAttempts: request.maxAttempts,
+          ...(request.signal === undefined ? {} : { signal: request.signal }),
+        });
+      } catch (error) {
+        reader.open.delete(request.idempotencyKey);
+        throw error;
+      }
       // A repeat of a key that already settled: its result may sit behind the cursor, so read from the start once.
       const { deduped, item } = (queued ?? {}) as { deduped?: boolean; item?: { state?: string } };
       if (deduped === true && ["done", "failed", "dead"].includes(item?.state ?? ""))
-        reader.cursor = -1;
+        reader.rewind = true;
       return queued;
     },
 
@@ -421,7 +471,7 @@ export function createSwarmHubDispatchClient(
             reject(error);
           }
         });
-        if (reader.timer === undefined) read(swarmId, reader);
+        if (!reader.following) void read(swarmId, reader);
       });
     },
 
