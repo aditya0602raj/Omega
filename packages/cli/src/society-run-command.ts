@@ -116,7 +116,7 @@ export async function resolveSocietyModel(
     import("./chat/config.js")
   ]);
   // Read only: unlike the chat's startup load, this never migrates the project config file.
-  const config = loadChatConfig(workspace, env); // its maxRetries applies with and without --model
+  const config = withoutSavedRetryOff(loadChatConfig(workspace, env)); // its maxRetries applies with and without --model
   if (spec === undefined) {
     // As omega chat with no flags (chat/startup-runtime.ts): the saved config becomes its --backend/--model.
     const chat = await resolveChatBackend({ env }, augmentArgsWithConfig([], config), { config });
@@ -1083,3 +1083,14 @@ function withSocietyRunUnfinished(text: string, unfinished: readonly SocietyUnfi
 // Imported last (imports are hoisted) so the lines above do not move.
 import { societyUnfinishedNote, type SocietyUnfinishedPart } from "./society/unfinished-parts.js";
 import { resolvedModelRefusal } from "./model-policy.js";
+import type { ChatConfig } from "./chat/config.js";
+
+/**
+ * The saved chat config without a `maxRetries` of 0. That 0 is a choice for the chat, where the user can send a turn
+ * again; a member of an unattended run would end at the first 429. `OMEGA_MODEL_RETRY=off` turns the retry of a run off.
+ */
+function withoutSavedRetryOff(config: ChatConfig): ChatConfig {
+  if (config.maxRetries !== 0) return config;
+  const { maxRetries: _chatOnly, ...rest } = config;
+  return rest;
+}
