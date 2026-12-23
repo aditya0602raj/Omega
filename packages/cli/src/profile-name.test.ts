@@ -1,10 +1,11 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { keyHomeNote, keyHomes } from "./chat/key-homes.js";
 import { createProfile, setActiveProfile } from "./chat/profiles.js";
 import { droppedProfileName, settleProfileName, withDroppedProfileName } from "./profile-name.js";
+import { startStartupProgress, stopStartupProgress } from "./startup-progress.js";
 
 const folders: string[] = [];
 afterEach(() => {
@@ -114,6 +115,31 @@ describe("OMEGA_PROFILE with a name that is no profile name", () => {
     }
     for (const command of ["logout --help", "chat --help", "help", "help --all", "--help", "-h"]) {
       expect(await settle(command.split(" "), "../x")).toMatchObject({ goesOn: true, stderr: "" });
+    }
+  });
+
+  it("ends the line that counts the start before it writes, and only then", async () => {
+    const writes: string[] = [];
+    const spy = vi.spyOn(process.stderr, "write").mockImplementation((text) => {
+      writes.push(String(text));
+      return true;
+    });
+    const erase = "\r\u001b[2K";
+    try {
+      for (const [command, name, stops] of [
+        ["chat", "my.work", true],
+        ["logout", "my.work", true],
+        ["chat", "work", false],
+      ] as const) {
+        startStartupProgress();
+        const before = writes.length;
+        await settle([command], name);
+        expect(writes.slice(before).includes(erase)).toBe(stops);
+        stopStartupProgress();
+      }
+    } finally {
+      stopStartupProgress();
+      spy.mockRestore();
     }
   });
 
