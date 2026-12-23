@@ -80,6 +80,7 @@ describe("PATH before a program that runs none of the folder's code by itself", 
     "sh -ec 'export PATH=.; git status'",
     "eval 'PATH=. git status'",
     "eval 'PATH=.'; git status",
+    "PATH=. npm test; git status",
   ])("is raised by %s", isRaised);
 
   it.each([
@@ -91,7 +92,10 @@ describe("PATH before a program that runs none of the folder's code by itself", 
     "PATH=$PATH:/snap/bin; export PATH; git status",
     "env PATH=/usr/local/sbin:$PATH git status",
     "export PATH=.; command -v git",
-    "PATH=. npm test; git status",
+    "PATH=.:$PATH; echo done",
+    "PATH=$HOME/.local/bin:$PATH npm test",
+    "PATH=/opt/node/bin:$PATH npm test",
+    "PATH=$PATH:bin npm test",
     "echo PATH=.",
     "grep 'PATH=' x",
     "git log --grep='PATH=.'",
@@ -152,10 +156,25 @@ describe("a program that runs the folder's code anyway", () => {
     "export PATH=node_modules/.bin:$PATH; tsc --noEmit && git diff --stat",
     "export PATH=$PWD/node_modules/.bin:$PATH && eslint . && git status",
     "export PATH=node_modules/.bin:$PATH; npm test 2>&1 | tail -20; git status",
+    "PATH=./web/node_modules/.bin:$PATH npm test",
+  ])("is rated as without this check: %s", isNotRaised);
+
+  it.each([
+    "export PATH=.:$PATH; npm test",
+    "export PATH=.:$PATH && npm test && git status",
+    "PATH=.:$PATH npm test",
+    "PATH=:$PATH npm test",
+    "PATH=$PWD/bin:$PATH npm test",
+    "PATH=node_modules/.bin:bin:$PATH eslint .",
+    "PATH=/usr/bin:bin:$PATH npm test",
+    "env PATH=bin:$PATH make",
+    "PATH=bin:$PATH; node app.js",
     "export PATH=bin:$PATH; timeout 60 npm test; cd web && ls",
     "export PATH=bin:$PATH && npm test; git status",
     "PATH=bin:$PATH bash -c 'make && git status'",
-  ])("is rated as without this check: %s", isNotRaised);
+    "PATH=bin:$PATH some-tool --flag",
+    "unset PATH; npm test",
+  ])("is raised when its own name may be a file of the project: %s", isRaised);
 });
 
 describe("a sandbox that asks about risky commands", () => {
@@ -170,12 +189,12 @@ describe("a sandbox that asks about risky commands", () => {
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
   const run = (line: string) => sandbox.run({ command: "bash", args: ["-c", line] });
-  it.each(["HOME=x git --version", "cd . && HOME=. git --version", "PATH=. ls"])(
+  it.each(["HOME=x git --version", "cd . && HOME=. git --version", "PATH=. ls", "PATH=.:$PATH node app.js"])(
     "does not start %s",
     (line) => expect(run(line)).rejects.toThrow("requires_approval"),
   );
   it("runs a line whose variables change nothing, and one whose program runs the folder's code", async () => {
     expect((await run("HOME=x NO_COLOR=1 ls")).stdout).toContain("x");
-    expect((await run("PATH=.:$PATH HOME=. node app.js")).stdout).toContain("2");
+    expect((await run("PATH=node_modules/.bin:$PATH HOME=. node app.js")).stdout).toContain("2");
   });
 });

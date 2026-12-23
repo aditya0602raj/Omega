@@ -30,6 +30,13 @@ export interface WithdrawnCutAnswer {
   readonly from: number;
   readonly text: string;
 }
+/** What to keep when the answer that replaced a cut one was cut as well: the longer of the two parts. */
+export function longerCutAnswer(
+  before: WithdrawnCutAnswer | undefined,
+  now: WithdrawnCutAnswer,
+): WithdrawnCutAnswer {
+  return before?.from === now.from && before.text.length > now.text.length ? before : now;
+}
 /**
  * The turn's text once the request that replaced a cut answer has failed too: with the longer of the two parts.
  * `undefined` when what is there is the longer one.

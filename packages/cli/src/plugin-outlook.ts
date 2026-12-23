@@ -74,7 +74,7 @@ const scriptAddedServers = (
         .filter((server) => server.command !== undefined && runsAsScriptAdded(plugin, server))
         .map((server) => `${plugin.id}.${server.name}`);
 
-/** What `plugins add --yes` says on stderr where nobody is at a terminal, with the switch that turns the limits on. */
+/** What `plugins add --yes` says on stderr in a script, with the switch that turns the limits on. */
 export function scriptAddedLine(
   plugin: InstalledOmegaPlugin,
   env: NodeJS.ProcessEnv,
@@ -82,7 +82,7 @@ export function scriptAddedLine(
   const names = scriptAddedServers(plugin, env);
   return names.length === 0
     ? undefined
-    : `${maskForDisplay(names.join(", "))} ${names.length === 1 ? "runs" : "run"} without limits, with your full access, as in Omega 1.9.0, because --yes was given without a terminal. To turn the limits on, add --confine, or run: omega plugins enable ${plugin.id} --confined`;
+    : `${maskForDisplay(names.join(", "))} ${names.length === 1 ? "runs" : "run"} without limits, with your full access, as in Omega 1.9.0, because a script gave --yes. To turn the limits on, add --confine, or run: omega plugins enable ${plugin.id} --confined`;
 }
 
 /** The line in `plugins list`, `inspect` and `enable` for a plugin whose servers run without limits and nobody was asked. */
@@ -131,7 +131,7 @@ export function sandboxNowLine(
   if (outlook.approvedEarlier)
     return "none: it runs as before, with your full access, because an earlier version of Omega approved it";
   if (outlook.reason === "script")
-    return "none: it runs without limits, with your full access, because a script added it (--yes without a terminal)";
+    return "none: it runs without limits, with your full access, because a script added it with --yes";
   const asks = outlook.reason === "manifest";
   if (outlook.runs === "without-limits")
     return `none: it runs without limits, with your full access, because you allowed it${asks ? "" : ` where this computer cannot limit it${because(outlook)}`}`;

@@ -87,6 +87,11 @@ describe("keyBehindEnter", () => {
   ] as const)("%s", (_name, input, key, typed, does) => {
     expect(keyBehindEnter(input, key, typed)).toBe(does);
   });
+
+  it("an Esc that ends vim INSERT does not take the message back", () => {
+    expect(keyBehindEnter("", { escape: true }, false, true)).toBe("send");
+    expect(keyBehindEnter("", { backspace: true }, false, true)).toBe("back");
+  });
 });
 
 describe("mentionEnterSends", () => {
