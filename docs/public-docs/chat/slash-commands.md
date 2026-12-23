@@ -376,9 +376,9 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/recall` |  | list project memory, or `/recall <query>` to search | alias |
 | `/remember` |  | save a fact about you — `/remember <fact>` (confirmed by read-back) | alias |
 | `/forget` |  | erase a remembered fact — `/forget <what>` (with deletion proof) | alias |
-| `/dream` |  | run or preview a 4-phase memory sleep consolidation cycle (`/dream [--dry-run\|status\|history\|rollback <id>]`) | TUI only |
-| `/evolve` |  | run or preview a governed self-improvement & living reconciliation cycle (`/evolve [--dry-run\|--apply\|status]`) | TUI only |
-| `/trajectdb` | `/traces` | inspect recorded trajectories, search past runs, and toggle TrajectDB recall (`/trajectdb [status\|recent\|search\|inspect\|connect\|recall]`) | TUI only |
+| `/dream` |  | run or preview a 4-phase memory sleep consolidation cycle (`/dream [--dry-run\|status\|history\|rollback <id>]`) | same name |
+| `/evolve` |  | run or preview a governed self-improvement & living reconciliation cycle (`/evolve [--dry-run\|--apply\|status]`) | same name |
+| `/trajectdb` | `/traces` | inspect recorded trajectories, search past runs, and toggle TrajectDB recall (`/trajectdb [status\|recent\|search\|inspect\|connect\|recall]`) | same name |
 | `/skills` | `/forged` | inspect stored custom tools and loaded skill entries | same name |
 | `/society-config` | `/societyconfig`, `/society-settings` | set how many agents the team can use and how deeply it splits work | TUI only |
 | `/overview` | `/glance` | session at a glance — model · memory · skills · tasks (also `/glance`) | TUI only |
