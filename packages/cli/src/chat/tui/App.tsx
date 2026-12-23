@@ -3567,7 +3567,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               const keyLeft = connectStore.dir !== configHome && keyHomeOf(lowerVendor, chatKeyHomes) === configHome; /* the base home still has a key for its default */ if (!keyLeft) repairDefaultUserChatBackendOnLogout(
                 configHome,
                 lowerVendor,
-                fallbackVendor !== undefined ? { backend: fallbackVendor, model: DEFAULT_MODELS[fallbackVendor] } : undefined
+                fallbackVendor !== undefined && chatKeyHomes.own === configHome /* a key of only one profile is no default for all */ ? { backend: fallbackVendor, model: DEFAULT_MODELS[fallbackVendor] } : undefined
               );
               if (!keyLeft && workspaceRoot !== undefined) {
                 repairProjectChatBackendOnLogout(workspaceRoot, lowerVendor);

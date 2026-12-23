@@ -5894,7 +5894,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const awaitsModelChoice = (): boolean => signedOutOf !== undefined && providerCredential(liveInnerProvider) === signedOutOf;
   const modelOptions = (): readonly TuiModelOption[] => {
     const effectiveEnv = options.io.env ?? process.env;
-    const found = withProbedLocalServers(withKeysOfSavedProfile(detectAllProviderOptions(effectiveEnv), effectiveEnv)), base = [...found, ...bedrockRow(found)]
+    const found = withProbedLocalServers(withKeysOfSavedProfile(detectAllProviderOptions(effectiveEnv), effectiveEnv, keyHomesAtStart)), base = [...found, ...bedrockRow(found)]
       .map((option) => (option.vendor === leftToChoose && !option.configured ? { ...option, configured: true, via: "connect" as const } : option));
     const gatewayConfigured =
       activeProvider === "gateway" ||
@@ -16659,8 +16659,8 @@ function environmentKeyName(vendor: string, env: NodeJS.ProcessEnv): string | un
 }
 
 /** With a profile saved by `omega profiles use`: a provider whose key is in its home is configured, as the chat reads it first. */
-function withKeysOfSavedProfile(found: readonly TuiModelOption[], env: NodeJS.ProcessEnv): readonly TuiModelOption[] {
-  const { own, base, profile } = keyHomes(env);
+function withKeysOfSavedProfile(found: readonly TuiModelOption[], env: NodeJS.ProcessEnv, homes: ReturnType<typeof keyHomes>): readonly TuiModelOption[] {
+  const { own, base, profile } = homes; // as at the start of the chat, whatever `omega profiles use` saves in another window
   if (own === base) return found;
   const saved = detectAllProviderOptions({ ...env, OMEGA_PROFILE: profile }).filter((option) => option.via === "connect");
   return found.map((option) => saved.find(({ vendor }) => vendor === option.vendor) ?? option);

@@ -248,9 +248,11 @@ describe("/login in a chat with a saved profile", () => {
   it("keeps saving in the home of the start after `omega profiles use` in another window", async () => {
     const homes = twoHomes();
     await save(homes.work, "work");
-    const { controller, ask } = await chat(homes);
+    const { controller, ask, row } = await chat(homes);
     setActiveProfile(homes.env, "default");
     await controller.loginApiKey?.("openai", KEY("fresh"));
+    expect(row("openai")).toMatchObject({ configured: true, via: "connect" });
+    expect(await controller.switchModel?.("openai", "gpt-4o-mini")).toMatchObject({ ok: true });
     expect(await ask()).toEqual([KEY("fresh")]);
     expect(await keyIn(homes.base)).toBeUndefined();
   }, 60_000);

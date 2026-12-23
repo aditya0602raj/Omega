@@ -2,8 +2,7 @@ import { defaultOpenBrowser } from "./open-browser.js";
 import { CONNECT_VENDORS, vendorEnvApiKey, vendorForBackend } from "./connect/vendor-metadata.js";
 import { configuredOAuthProviderIds } from "./connect/providers.js";
 import { knownVendorTokens, looksLikePastedCredential } from "./connect/vendor-argument.js"; import { closestProviderNames } from "./provider-name-refusal.js";
-import { OmegaConnectStore, isUnusedClaudeToken } from "./connect/store.js";
-import { OmegaProviderStore } from "./providers/provider-store.js";
+import { isUnusedClaudeToken } from "./connect/store.js";
 import { getProviderCredential, maskSecret, normalizeProviderId, removeGatewayCredentialOnly, scrubAuthKeyringBackup } from "./auth/keyring.js";
 import {
   DEFAULT_GATEWAY_URL,
@@ -517,7 +516,10 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
   const accessToken = stored?.accessToken ?? envToken;
 
   if (!accessToken) {
-    const store = new OmegaConnectStore({ env });
+    const homes = savedProfileHomes(env);
+    // With a saved profile a key in the main home counts too: a request sends it when the profile has none.
+    const stores = keyStores(homes === undefined ? [savedKeyStore(env).dir] : [homes.own, homes.base], env);
+    let store = stores[0]!.connectStore;
     const localProviders: Array<{
       readonly vendor: string;
       readonly source: "store" | "env";
@@ -525,17 +527,16 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
       readonly preview?: string;
       readonly envVar?: string;
     }> = [];
-    let loadedConnect: Awaited<ReturnType<OmegaConnectStore["load"]>> | undefined;
-    try {
-      loadedConnect = await store.load();
-    } catch {
-      loadedConnect = undefined;
+    const loaded = await Promise.all(stores.map(async ({ connectStore, providerStore }) =>
+      ({ connectStore, providerStore, storedCreds: (await connectStore.load().catch(() => undefined))?.credentials ?? {} })));
+    if (homes !== undefined) {
+      const has = await Promise.all(loaded.map(async ({ storedCreds, providerStore }) =>
+        Object.keys(storedCreds).length > 0 || ((await providerStore.list().catch(() => undefined))?.accounts.length ?? 0) > 0));
+      if (!has[0] && has[1]) store = stores[1]!.connectStore; // the one that the lines below name
+      noteSavedProfileHome(env, io.stderr ?? process.stderr);
     }
-    const storedCreds = loadedConnect?.credentials ?? {};
-    const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
-      ? new OmegaProviderStore({ env })
-      : new OmegaProviderStore({ env, dir: store.dir });
-    for (const vendor of CONNECT_VENDORS) {
+    vendors: for (const vendor of CONNECT_VENDORS) {
+      for (const { storedCreds, providerStore } of loaded) {
       const cred = Object.hasOwn(storedCreds, vendor) ? storedCreds[vendor] : undefined;
       if (cred !== undefined && !isUnusedClaudeToken(vendor, cred.authMode)) {
         localProviders.push({
@@ -544,7 +545,7 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
           authMode: cred.authMode,
           preview: cred.secret.preview()
         });
-        continue;
+        continue vendors;
       }
       const accounts = (await providerStore.accountsFor(vendor).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
       if (accounts.length > 0) {
@@ -554,7 +555,8 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
           authMode: "apiKey",
           preview: "****"
         });
-        continue;
+        continue vendors;
+      }
       }
       const authId = normalizeProviderId(vendor);
       const keyringCred = authId !== undefined ? getProviderCredential(authId, env) : undefined;
@@ -777,3 +779,4 @@ export async function runCliLogoutCommand(args: readonly string[], io: GatewayCl
   }
   return await gatewayLogoutCommand(args, io);
 }
+import { keyStores, noteSavedProfileHome, savedKeyStore, savedProfileHomes } from "./chat/key-stores.js"; // appended so no line above moves

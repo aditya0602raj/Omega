@@ -1,7 +1,7 @@
 # omega auth
 <!-- page: type=reference status=ready applies-to=cli -->
 
-`omega auth` manages stored model-vendor credentials in `~/.omega/connect.json` (mode `0600`, inside a `0700` directory, scoped by `$OMEGA_HOME` and `$OMEGA_PROFILE`). Every secret is redacted before display. For the top-level shorthand entry point, see [`omega login`](login.md). For provider tables and TUI `/login` details, see [Set up and log in](../../chat/setup-and-login.md).
+`omega auth` manages stored model-vendor credentials in `~/.omega/connect.json` (mode `0600`, inside a `0700` directory, scoped by `$OMEGA_HOME` and by the profile: `$OMEGA_PROFILE`, or else the one saved with `omega profiles use`). Every secret is redacted before display. For the top-level shorthand entry point, see [`omega login`](login.md). For provider tables and TUI `/login` details, see [Set up and log in](../../chat/setup-and-login.md).
 
 ## Synopsis
 

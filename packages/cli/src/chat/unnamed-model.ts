@@ -13,7 +13,7 @@ import {
 import { readProviderKeyFile } from "../connect/key-file.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import { loadGatewayAuth } from "../gateway-auth-store.js";
-import { OmegaProviderStore } from "../providers/provider-store.js";
+import { savedProviderStore } from "./key-stores.js";
 import { writeChatConfigFileAtomically } from "./config.js";
 import { profileConnectStore, profileHome } from "./profiles.js";
 import { ciEnvironment } from "./directory-trust-line-card.js";
@@ -68,7 +68,7 @@ export async function storedChatVendors(
     .load()
     .then((config) => config.credentials)
     .catch(() => undefined);
-  const accounts = await new OmegaProviderStore({ env })
+  const accounts = await savedProviderStore(env)
     .list()
     .then((view) => view.accounts)
     .catch(() => []);

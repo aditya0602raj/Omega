@@ -22,10 +22,10 @@ export function keyHomes(env: NodeJS.ProcessEnv): KeyHomes {
 }
 
 export function keyHomesText(homes: KeyHomes): string {
-  return homes.own === homes.base ? named(homes.base, homes) : `the keys in ${named(homes.own, homes)}`;
+  return homes.own === homes.base ? namedHome(homes.base, homes) : `the keys in ${namedHome(homes.own, homes)}`;
 }
 
-function named(home: string, { own, base, profile }: KeyHomes): string {
+export function namedHome(home: string, { own, base, profile }: KeyHomes): string {
   return `the home ${oneLine(home)}${own !== base && home === own ? ` of the profile "${profile}"` : ""}`;
 }
 
@@ -57,7 +57,7 @@ export function keyHomeNote(
   if (what === "start")
     return `OMEGA_PROFILE "${name}" is not a valid profile name, so this chat goes on as if it were not set, with ${keyHomesText(homes)}.`;
   const home = (what === "stores" || what === "stored" ? [homes.own] : from)
-    .map((each) => named(each, homes))
+    .map((each) => namedHome(each, homes))
     .join(" and ");
   const because =
     name === undefined ? "." : `, because the profile name "${name}" is not valid.`;
@@ -78,12 +78,13 @@ export function keyLeftNote(
   vendors: readonly string[],
   homes: KeyHomes,
   from: readonly string[],
+  use = (vendor: string): string => `/model ${vendor}`,
 ): string | undefined {
   if (from.includes(homes.base)) return undefined;
   const left = vendors.filter((vendor) => holdsKeyFor(vendor, homes.base));
   return left.length === 0
     ? undefined
-    : `A key for ${left.join(", ")} is still saved in ${named(homes.base, homes)}; /model ${left[0]} uses it.`;
+    : `A key for ${left.join(", ")} is still saved in ${namedHome(homes.base, homes)}; ${use(left[0]!)} uses it.`;
 }
 
 /**
@@ -96,7 +97,7 @@ export function keyHomeOf(vendor: string, { own, base }: KeyHomes): string {
 }
 
 /** Whether `home` has a sign-in, a key or a key file for `vendor`. A file that can not be read counts as having one. */
-function holdsKeyFor(vendor: string, home: string): boolean {
+export function holdsKeyFor(vendor: string, home: string): boolean {
   const id = vendor.trim().toLowerCase();
   const saved = savedFields(path.join(home, "connect.json"));
   const added = savedFields(path.join(home, "providers.json"));

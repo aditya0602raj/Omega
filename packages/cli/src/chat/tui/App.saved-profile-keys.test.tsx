@@ -144,6 +144,19 @@ describe("a chat with a profile saved by `omega profiles use`", () => {
     inst.unmount();
   });
 
+  it("never makes a provider the default at /logout that only the profile has a key for", async () => {
+    const { inst, seen, yes, base, work } = await chat("/logout openai", ["work"]);
+    await new OmegaConnectStore({ dir: work }).setCredential({
+      vendor: "anthropic",
+      authMode: "apiKey",
+      secret: new RedactedSecret(KEY("other")),
+    });
+    await yes(`This deletes from the home ${work} of the profile "work".`);
+    await vi.waitFor(() => expect(seen()).toContain(packed("Signed out")), waits);
+    expect(defaultIn(settings(base))).toBeUndefined();
+    inst.unmount();
+  });
+
   it("deletes the key of the other home when the profile has none", async () => {
     const { inst, seen, yes, keyIn, base } = await chat("/logout openai", ["base"]);
     await yes(`This deletes from the home ${base}.`);
