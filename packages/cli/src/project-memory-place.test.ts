@@ -23,10 +23,10 @@ import {
   dreamScheduleHeld,
   foreignMemoryNotice,
   foreignMemoryRefusal,
+  placeOf,
   projectConfigHold,
 } from "./project-data-gate.js";
 import { memoryFileHold, openMemoryFile } from "./project-memory-store.js";
-import { placeOf } from "./project-memory-place.js";
 
 const FACT = "The deploy region is eu-west-3.";
 const LINK = process.platform === "win32" ? "junction" : "dir";
