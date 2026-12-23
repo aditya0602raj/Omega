@@ -126,8 +126,9 @@ interface UncommittedDiff {
 }
 
 /**
- * Add the files Git has not tracked yet to a working-tree diff; `pathspecs` leaves out the same paths as in that diff.
- * `leftOut` says how many of the other new files are missing from it, and why.
+ * Add the files Git has not tracked yet to a working-tree diff for the person's own screen; `leftOut` says how many are
+ * missing from it, and why. `pathspecs` marks a diff for a model: that one holds tracked changes only, and `leftOut`
+ * says how many new files, without the protected ones, are not in it.
  */
 async function includeUntrackedDiffs(
   workspaceRoot: string,
@@ -140,10 +141,11 @@ async function includeUntrackedDiffs(
     const leftOut = await pathspecs?.(workspaceRoot, async (matching) => run([...UNTRACKED_FILES, "--full-name", "--", ...matching], workspaceRoot));
     rawPaths = await run([...UNTRACKED_FILES, ...(leftOut === undefined ? [] : ["--", ...leftOut])], workspaceRoot);
   } catch {
-    return { diff: trackedDiff, leftOut: "New files left out: git could not list them." };
+    return { diff: trackedDiff, leftOut: pathspecs === undefined ? "New files left out: git could not list them." : "New files are not in this review: git could not list them." };
   }
   if (!rawPaths.includes("\0")) return { diff: trackedDiff };
   const found = rawPaths.split("\0").filter((file) => file.length > 0);
+  if (pathspecs !== undefined) return { diff: trackedDiff, leftOut: newFilesNotReviewed(found.length) };
   const chosen: string[] = [];
   let bytes = 0;
   for (const file of found) {
@@ -169,6 +171,12 @@ async function includeUntrackedDiffs(
     diff: [trackedDiff, ...shown].filter((diff) => diff.length > 0).join(trackedDiff.length > 0 ? "\n" : ""),
     ...(leftOut !== undefined ? { leftOut } : {})
   };
+}
+
+function newFilesNotReviewed(count: number): string {
+  return count === 1
+    ? "1 new file is not in this review; `git add -N <file>` puts it in."
+    : `${count} new files are not in this review; \`git add -N <file>\` puts one in.`;
 }
 
 function newFilesLeftOut(overLimit: number, unread: number): string | undefined {
@@ -201,7 +209,7 @@ function gitArgsForScope(scope: ReviewScope): readonly string[] | undefined {
 /**
  * Compute the diff for a preset scope. `base` mode with no ref resolves the repo's default branch
  * (origin/HEAD → main → master). Fail-soft: any error returns `{ ok: false, reason }`. `pathspecs`
- * gives the git pathspecs of a diff; one for a model prompt leaves out chat's protected paths.
+ * gives the git pathspecs of a diff; one for a model prompt leaves out chat's protected paths and new files.
  */
 export async function computeReviewDiff(
   workspaceRoot: string,

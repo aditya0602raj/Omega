@@ -115,10 +115,11 @@ describe("diffs chat puts in a model prompt and protected paths", () => {
     git(unborn, "init", "-q");
     for (const folder of [root, path.join(root, "pkg"), unborn]) {
       const text = await prompt("--uncommitted", folder);
-      expect(text, folder).toContain("+fresh");
-      expect(text, folder).toContain("+sample");
+      expect(text, folder).not.toMatch(/fresh|sample/u);
       expect(text, folder).not.toMatch(/MARK|OLD/u);
     }
+    git(root, "add", "-N", "pkg/new.txt");
+    expect(await prompt("--uncommitted")).toContain("+fresh");
     git(root, "add", "-A", "-f");
     expect(await prompt("--staged")).toContain("+two");
     git(root, "commit", "-qm", "next");

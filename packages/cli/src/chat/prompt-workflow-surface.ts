@@ -15,6 +15,7 @@ import {
   type ReviewScope
 } from "./git-diff.js";
 import { CHAT_DIFF_LEFT_OUT, chatDiffPathspecs } from "./diff-exclusions.js";
+import { isTypedAtTerminal } from "./terminal-io.js";
 import type { IndependentReviewRunner } from "./independent-review.js";
 
 /** Cap the diff embedded in the review prompt so a huge diff cannot blow the model context. */
@@ -58,6 +59,13 @@ function withScopedReview(
   return scoped instanceof Promise ? scoped.then(then) : then(scoped);
 }
 
+/** A line for the person, not for the model. A script gets it on stderr: its stdout holds what it held in 1.9.0. */
+function tellNewFilesLeftOut(io: ChatCommandIo, line: string | undefined): void {
+  if (line === undefined) return;
+  if (isTypedAtTerminal(io)) writeOut(io, `  ${line}\n`);
+  else (io.stderr ?? process.stderr).write(`${line}\n`);
+}
+
 async function buildDiffScopedReview(
   io: ChatCommandIo,
   json: boolean,
@@ -67,22 +75,20 @@ async function buildDiffScopedReview(
   const workspaceRoot = io.workspace ?? process.cwd();
   const result: ReviewDiffResult = await computeReviewDiff(workspaceRoot, scope, undefined, chatDiffPathspecs);
   const scopeLabel = scope.ref !== undefined ? `${scope.mode} ${scope.ref}` : scope.mode;
-  const leftOut = result.leftOut;
   if (!result.ok || result.diff === undefined || result.diff.trim().length === 0) {
     if (!json) {
       const why = result.ok ? "the diff is empty" : (result.reason ?? "git diff unavailable");
       writeOut(io, `\n  /review ${scopeLabel}: ${why}; reviewing the freeform scope instead.\n`);
-      if (leftOut !== undefined) writeOut(io, `  ${leftOut}\n`);
     }
+    tellNewFilesLeftOut(io, result.leftOut);
     const fallbackScope = scope.rest.length > 0 ? scope.rest : `the ${scopeLabel} changes`;
-    return { prompt: `${builder(fallbackScope)}${leftOut !== undefined ? `\n\n${leftOut}` : ""}`, args: json && leftOut !== undefined ? `${scopeLabel} (${leftOut})` : scopeLabel };
+    return { prompt: builder(fallbackScope), args: scopeLabel };
   }
   const stat = result.stat ?? { files: 0, insertions: 0, deletions: 0 };
   const statLabel = `${stat.files} file${stat.files === 1 ? "" : "s"}, +${stat.insertions}/-${stat.deletions}`;
   if (!json) {
     const color = io.isTty === true && io.color !== false;
     writeOut(io, `\n  review scope: ${scopeLabel} (${statLabel})\n`);
-    if (leftOut !== undefined) writeOut(io, `  ${leftOut}\n`);
     // Cap the on-screen diff so a large working tree doesn't flood the terminal; the full diff still
     // rides into the model prompt (capped separately) and `/diff` / git tools can show the rest.
     const renderLines = result.diff.split("\n");
@@ -92,13 +98,13 @@ async function buildDiffScopedReview(
       writeOut(io, `  …  (${renderLines.length - REVIEW_DIFF_RENDER_LINE_CAP} more diff lines hidden — the review still sees the full diff)\n`);
     }
   }
+  tellNewFilesLeftOut(io, result.leftOut);
   const focus = scope.rest.length > 0 ? `${scope.rest} (scope: ${scopeLabel})` : `the ${scopeLabel} diff below`;
   const cappedDiff = result.diff.length > REVIEW_DIFF_PROMPT_CHAR_CAP
     ? `${result.diff.slice(0, REVIEW_DIFF_PROMPT_CHAR_CAP)}\n… (diff truncated; use governed git tools to read the rest)`
     : result.diff;
-  const prompt = `${builder(focus)}\n\nThe diff under review (${statLabel}; changes under protected paths are left out: ${CHAT_DIFF_LEFT_OUT}):${leftOut !== undefined ? `\n${leftOut}` : ""}\n\`\`\`diff\n${cappedDiff}\n\`\`\``;
-  // With --json nothing is printed above, so the receipt says it.
-  return { prompt, args: `${scopeLabel} (${statLabel}${json && leftOut !== undefined ? `; ${leftOut}` : ""})` };
+  const prompt = `${builder(focus)}\n\nThe diff under review (${statLabel}; changes under protected paths are left out: ${CHAT_DIFF_LEFT_OUT}):\n\`\`\`diff\n${cappedDiff}\n\`\`\``;
+  return { prompt, args: `${scopeLabel} (${statLabel})` };
 }
 
 const COMMAND_ERROR_PROTOCOL = "omega-chat-command-error/v0";
