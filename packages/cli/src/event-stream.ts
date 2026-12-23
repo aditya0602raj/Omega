@@ -2,8 +2,8 @@ import {
   redactSecretsInText, registerTraceEventDetailConsumer, screenToolResultSecrets,
   traceEventDetail, type JsonObject, type JsonValue, type ModelStreamEvent, type ModelUsage, type TraceEvent
 } from "@omega/core";
-import { hiddenKeyShapes, maskKnownSecretValuesInJson, printedErrorSecrets } from "./environment-variable-name.js";
-import { OutputMaskStream } from "./output-mask-stream.js";
+import { hiddenKeyShapes, maskKnownSecretValuesInJson, pieceMasker, printedErrorSecrets, type JsonText } from "./environment-variable-name.js";
+// Known values are hidden by environment-variable-name.ts.
 import { regExpExec, regExpReplace, regExpTester } from "./own-fields.js";
 
 // The caller keeps partial BEGIN headers with ordinary pending text. Once a header
@@ -64,7 +64,7 @@ class PrivateFrameScreen {
 
 // The tool screen handles secret-named fields and spans in values; keys, labels and free text
 // also cross this boundary. Never fall back to the original payload if a screen can't read it.
-function screen(value: JsonValue): JsonValue {
+function screen(value: JsonValue, from: JsonText = "field"): JsonValue {
   function freeText(text: string): string {
     const bearer = regExpReplace(redactSecretsInText(new PrivateFrameScreen().push(text)), /(\bBearer\s+)\S+/gi, "$1[redacted]");
     // Outside an Authorization header, distinguish HTTP Basic's encoded user:password
@@ -86,7 +86,7 @@ function screen(value: JsonValue): JsonValue {
     return item;
   }
   try {
-    return keysAndText(screenToolResultSecrets(withheldWhereKnown(value)).value); // r9: a string or key that holds a saved or known value is withheld whole before the armor and span cuts
+    return keysAndText(screenToolResultSecrets(withheldWhereKnown(value, from)).value); // r9: a string or key that holds a saved or known value is withheld whole before the armor and span cuts
   } catch {
     return "[redacted]";
   }
@@ -109,12 +109,12 @@ export function createEventStream(write: (line: string) => void, options: { appr
   const starts = new Map<string, number>();
   const callPermissions = new Map<string, { readonly requestId?: string; readonly grantId?: string }>();
   let secrets: ReturnType<typeof printedErrorSecrets> | undefined;
-  let masker: OutputMaskStream | undefined, pending = "", sawAwsId = false, overflow = false;
+  let masker: ReturnType<typeof pieceMasker> | undefined, pending = "", sawAwsId = false, overflow = false;
 
   let frames = new PrivateFrameScreen();
 
   function emit(type: string, fields: JsonObject = {}, at = new Date().toISOString(), writer = write) {
-    if (!finished) writer(JSON.stringify({ protocol: "omega-events/v1", type, at, ...maskKnownSecretValuesInJson(fields, "mask") }) + "\n");
+    if (!finished) writer(JSON.stringify({ protocol: "omega-events/v1", type, at, ...maskKnownSecretValuesInJson(fields, "mask", type === "model.delta" ? "piece" : "field") }) + "\n");
   }
   function delta(text: string) {
     if (!text) return;
@@ -123,7 +123,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
     // The tool screen recognizes a 40-character AWS secret after its ID, even on
     // a later line. Carry that one bit across otherwise independent records.
     if (priorId) text = regExpReplace(text, /(?<![A-Za-z0-9/+_-])[A-Za-z0-9/+][A-Za-z0-9/+=]{39}(?![A-Za-z0-9/+=_-])/g, "[redacted]");
-    emit("model.delta", { text: screen(text) });
+    emit("model.delta", { text: screen(text, "piece") });
   }
   function resetText() {
     masker = undefined; frames = new PrivateFrameScreen(); pending = ""; sawAwsId = overflow = false;
@@ -137,7 +137,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
     if (!piece || overflow) return;
     if (!masker) {
       secrets ??= printedErrorSecrets(undefined);
-      masker = new OutputMaskStream({ always: secrets.spellings, triggers: [], gated: () => [], gatedFailClosed: () => secrets!.unreadable, placeholder: "[redacted]" });
+      masker = pieceMasker(secrets);
     }
     const next = masker.push(piece);
     if (!frames.active && !whitespace(next)) pending += next;
@@ -173,7 +173,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
     canBindRoot = false;
   }
   function ensureStarted() {
-    if (!started) { emit("run.started", sessionId === undefined ? {} : { session_id: screen(sessionId) }); started = true; }
+    if (!started) { emit("run.started", sessionId === undefined ? {} : { session_id: screen(sessionId, "id") }); started = true; }
   }
   return { bindSession(id: string): void { sessionId = id; }, // run.started names this chat session, so a script can continue it
     beginAttempt(attempt: number): void {
@@ -189,13 +189,13 @@ export function createEventStream(write: (line: string) => void, options: { appr
         root = event.runId; traceId = event.traceId;
         unregister = registerTraceEventDetailConsumer(e => e.runId === root && e.traceId === traceId &&
           (e.kind === "tool.finished" || (e.kind === "tool.started" && options.recordArguments !== false)));
-        if (!started) emit("run.started", { ...(sessionId === undefined ? {} : { session_id: screen(sessionId) }), run_id: screen(root), trace_id: screen(traceId) }, event.timestamp);
+        if (!started) emit("run.started", { ...(sessionId === undefined ? {} : { session_id: screen(sessionId, "id") }), run_id: screen(root, "id"), trace_id: screen(traceId, "id") }, event.timestamp);
         started = true;
       }
       if (event.runId !== root || event.traceId !== traceId) return;
       const { kind, data, timestamp } = event;
       const field = (key: string) => Object.hasOwn(data, key) ? data[key] : undefined;
-      const label = (key: string) => { const v = field(key); return typeof v === "string" ? screen(v) : undefined; };
+      const label = (key: string) => { const v = field(key); return typeof v === "string" ? screen(v, key.endsWith("Id") ? "id" : "field") : undefined; };
       switch (kind) {
         case "model.requested": flushResponse(); break;
         case "model.responded":
@@ -207,7 +207,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
           const call = field("callId"), name = label("name");
           const fields: Record<string, JsonValue> = {};
           if (name !== undefined) fields.name = name;
-          if (typeof call === "string") fields.call_id = screen(call);
+          if (typeof call === "string") fields.call_id = screen(call, "id");
           if (kind === "tool.started") {
             if (typeof call === "string") starts.set(call, Date.parse(timestamp));
             const detail = options.recordArguments !== false ? traceEventDetail(event) : undefined;
@@ -220,8 +220,8 @@ export function createEventStream(write: (line: string) => void, options: { appr
             const permMeta = approvalPermissionFields(data);
             const permReqId = permMeta.requestId ?? resolvedPerm?.requestId;
             const permGrantId = permMeta.grantId ?? resolvedPerm?.grantId;
-            if (permReqId !== undefined) fields.permission_request_id = screen(permReqId);
-            if (permGrantId !== undefined) fields.permission_grant_id = screen(permGrantId);
+            if (permReqId !== undefined) fields.permission_request_id = screen(permReqId, "id");
+            if (permGrantId !== undefined) fields.permission_grant_id = screen(permGrantId, "id");
             if (typeof call === "string") callPermissions.delete(call);
             const start = typeof call === "string" ? starts.get(call) : undefined;
             const duration = typeof ms === "number" ? ms : start !== undefined ? Date.parse(timestamp) - start : undefined;
@@ -252,8 +252,8 @@ export function createEventStream(write: (line: string) => void, options: { appr
           emit(kind === "tool.approval.requested" ? "approval.pending" : "approval.decided", {
             ...(approval !== undefined ? { approval_id: approval } : {}), ...(name !== undefined ? { name } : {}),
             ...(call !== undefined ? { call_id: call } : {}), ...(typeof approved === "boolean" ? { approved } : {}),
-            ...(reqId !== undefined ? { permission_request_id: screen(reqId) } : {}),
-            ...(grantId !== undefined ? { permission_grant_id: screen(grantId) } : {})
+            ...(reqId !== undefined ? { permission_request_id: screen(reqId, "id") } : {}),
+            ...(grantId !== undefined ? { permission_grant_id: screen(grantId, "id") } : {})
           }, timestamp); break;
         }
         case "run.finished": {
@@ -324,14 +324,14 @@ export function createEventStream(write: (line: string) => void, options: { appr
  * armor and span screens cut anything, so no cut keeps a piece of one; every other string, number and key is given to
  * the screens as it is, so their name and shape evidence is the same as without a known value.
  */
-function withheldWhereKnown(value: JsonValue): JsonValue {
+function withheldWhereKnown(value: JsonValue, from: JsonText): JsonValue {
   const keys: string[] = [];
   const gather = (item: JsonValue): void => {
     if (Array.isArray(item)) item.forEach(gather);
     else if (item !== null && typeof item === "object") for (const [key, child] of Object.entries(item)) { keys.push(key); gather(child as JsonValue); }
   };
   gather(value);
-  const [masked, maskedKeys] = maskKnownSecretValuesInJson([value, keys], "keep") as [JsonValue, string[]];
+  const [masked, maskedKeys] = maskKnownSecretValuesInJson([value, keys], "keep", from) as [JsonValue, string[]];
   let next = 0;
   const pick = (raw: JsonValue, seen: JsonValue): JsonValue => {
     if (Array.isArray(raw)) return raw.map((item, index) => pick(item, (seen as JsonValue[])[index] as JsonValue));
