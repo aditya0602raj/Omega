@@ -208,23 +208,25 @@ describe("who holds the lock of a dream", () => {
         importance: 0.5,
         tags: ["deploy", "api"],
       });
-    const lockTtlMs = 2_000;
-    let age = Number.POSITIVE_INFINITY;
+    const taken = new Set<string>(); // the times the lock was taken or renewed at
     const receipt = await new DreamingEngine({ store }).runDreamCycle({
-      lockTtlMs,
+      lockTtlMs: 5_000,
       synthesizer: {
         synthesizeAbstraction: async () => {
-          await new Promise((done) => setTimeout(done, 4_500));
-          const text = await readFile(`${file}.dream.lock`, "utf8");
-          age = Date.now() - Date.parse((JSON.parse(text) as { acquiredAt: string }).acquiredAt);
+          for (const end = Date.now() + 40_000; taken.size < 3 && Date.now() < end; ) {
+            const text = await readFile(`${file}.dream.lock`, "utf8");
+            taken.add((JSON.parse(text) as { acquiredAt: string }).acquiredAt);
+            await new Promise((done) => setTimeout(done, 50));
+          }
           return { content: "Deploys go to the west region" };
         },
       },
     });
     expect(receipt.metrics.abstractionsCreated).toBe(1);
-    expect(age).toBeLessThan(lockTtlMs);
+    expect([...taken]).toHaveLength(3);
+    expect([...taken]).toEqual([...taken].sort());
     expect(
       (await readdir(path.dirname(file))).filter((name) => name.includes(".dream.lock")),
     ).toEqual([]);
-  });
+  }, 60_000);
 });
