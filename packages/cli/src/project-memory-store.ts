@@ -19,7 +19,7 @@ import {
   memoryFileRefusal,
   type MemoryFileHeldUntil,
 } from "./memory-file-problem.js";
-import { memoryKeyFile, noteOwnMemoryKey, projectCannotBeOpened } from "./own-memory-keys.js";
+import { memoryKeyFile, noteOwnMemoryKey } from "./own-memory-keys.js";
 import {
   dreamScheduleHeld,
   dreamScheduleNotice,
@@ -93,7 +93,7 @@ export class ProjectMemoryFile extends FileMemoryStore {
     readonly filePath: string;
     readonly env: NodeJS.ProcessEnv;
     readonly named: boolean;
-    until?: MemoryFileHeldUntil | "open" | "no-key-yet" | "no-project";
+    until?: MemoryFileHeldUntil | "open" | "no-key-yet";
     hadNoKey?: true;
     makingKey?: true;
   };
@@ -121,7 +121,7 @@ export class ProjectMemoryFile extends FileMemoryStore {
     if (held.until === undefined || ASKED_AGAIN.has(held.until))
       held.until = heldUntil(held.filePath, held.env);
     if (held.named && held.until === "trusted-came-with-project") held.until = "open";
-    if (held.until === "open" || held.until === "no-project") return undefined;
+    if (held.until === "open") return undefined;
     if (held.until !== "no-key-yet") return new MemoryFileHeldError(held.until);
     held.hadNoKey = true;
     return undefined;
@@ -151,15 +151,16 @@ export class ProjectMemoryFile extends FileMemoryStore {
   }
 }
 /** Not among them: a tracked clear-text file, which keeps its answer for the rest of the chat, so git is asked once. */
-const ASKED_AGAIN: ReadonlySet<string> = new Set<MemoryFileHeldUntil | "no-key-yet" | "no-project">(
-  ["trusted", "trusted-came-with-project", "chat-restart", "no-key-yet", "no-project"],
-);
+const ASKED_AGAIN: ReadonlySet<string> = new Set<MemoryFileHeldUntil | "no-key-yet">([
+  "trusted",
+  "trusted-came-with-project",
+  "chat-restart",
+  "no-key-yet",
+]);
 function heldUntil(
   filePath: string,
   env: NodeJS.ProcessEnv,
-): MemoryFileHeldUntil | "open" | "no-key-yet" | "no-project" {
-  // Reading and writing fail there by themselves. Asked again each time: a folder that opens later may have brought a memory.
-  if (projectCannotBeOpened(filePath)) return "no-project";
+): MemoryFileHeldUntil | "open" | "no-key-yet" {
   if (!needsPlaintextMemoryMigration(filePath, env)) {
     if (foreignMemoryHold(filePath, env) !== undefined) return "trusted-came-with-project";
     return memoryHasNoKeyYet(filePath, env) ? "no-key-yet" : "open";
@@ -181,6 +182,23 @@ for (const name of ["load", "flush"] as const) {
     },
   });
 }
+/** What a chat has instead of a project's memory when its workspace could not be used as it started: nothing here ever reaches the file. */
+export class NoProjectMemory extends FileMemoryStore {
+  /** Why there is none. */
+  fileRefusal(): Error {
+    return new Error(
+      "This chat has no project memory, because its workspace could not be used when it started.",
+    );
+  }
+}
+// As above: `load` and `flush` are the store's only ways to its file.
+for (const name of ["load", "flush"])
+  Object.defineProperty(NoProjectMemory.prototype, name, {
+    configurable: true,
+    value: async function (this: NoProjectMemory): Promise<never> {
+      throw this.fileRefusal();
+    },
+  });
 /** May this project's memory be used now? Undefined when it is opened as any other, else why it is only read (a clear-text file) or not opened at all. */
 export function memoryFileHold(
   filePath: string,

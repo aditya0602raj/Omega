@@ -522,7 +522,6 @@ describe("a workspace that cannot be opened", () => {
     writeFileSync(notes, "text");
     for (const workspace of [notes, path.join(notes, "below")]) {
       const none = path.join(workspace, ".omega", "chat-memory.json");
-      expect(memoryFileHold(none)).toBeUndefined();
       await upgradeChatMemoryFile(none, process.env, () => undefined);
       await expect(createChatMemoryStore(none).put(note("one"))).rejects.toThrow();
     }
@@ -538,19 +537,37 @@ describe("a workspace that cannot be opened", () => {
         chmodSync(path.dirname(file), 0o755);
       });
 
-      it("has none, and one that shows up when the folder opens still waits for trust", async () => {
+      it("has none to the end of the chat, also when the folder opens right after the start", async () => {
         await memoryFromElsewhere();
         const before = state();
         process.chdir(top);
         chmodSync(folder, 0o000);
-        expect(memoryFileHold(file)).toBeUndefined();
+        await upgradeChatMemoryFile(file, process.env, () => undefined);
         const chat = createChatMemoryStore(file);
-        await expect(chat.list()).rejects.toThrow();
-        await expect(chat.put(note("one"))).rejects.toThrow();
-        chmodSync(folder, 0o755);
-        expect(memoryFileHold(file)).toBe("came-with-project");
+        chmodSync(folder, 0o755); // before the first read
+        await expect(chat.list()).rejects.toThrow(/has no project memory/u);
+        await expect(chat.put(note("one"))).rejects.toThrow(/has no project memory/u);
+        recordDirectoryTrustDecision({ workspaceRoot: folder, trust: "trusted" });
+        const lines: string[] = [];
+        await upgradeChatMemoryFile(file, process.env, (line) => lines.push(line));
+        await expect(createChatMemoryStore(file).list()).rejects.toThrow(/has no project memory/u);
+        await expect(chat.put(note("two"))).rejects.toThrow(/has no project memory/u);
+        expect(lines).toEqual([]);
+        expect(state()).toEqual(before);
+        expect(ownKeys()).toEqual([]);
+      });
+
+      it("a folder that opens between the start and the decision, or closes after it, uses nothing without trust", async () => {
+        await memoryFromElsewhere();
+        const before = state();
+        process.chdir(top);
+        const chat = createChatMemoryStore(file); // open at the decision
+        for (const mode of [0o000, 0o755, 0o000, 0o755]) {
+          chmodSync(folder, mode);
+          await expect(chat.list()).rejects.toThrow();
+          await expect(chat.put(note("one"))).rejects.toThrow();
+        }
         await expect(chat.list()).rejects.toThrow(MemoryFileHeldError);
-        await expect(chat.put(note("two"))).rejects.toThrow(MemoryFileHeldError);
         expect(state()).toEqual(before);
         expect(ownKeys()).toEqual([]);
       });
