@@ -1,4 +1,5 @@
 import { Box, Text, useStdout } from "ink";
+import { homedir } from "node:os";
 import { memo, useEffect, useState } from "react";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
 import { DESIGNER_TUI_THEMES, type DesignerTuiTheme } from "../themes.js";
@@ -83,9 +84,9 @@ function modelLabel(model: string): string {
 }
 
 /** Keep workspace identity readable without letting an absolute home path consume the HUD. */
-export function shortWorkspacePath(workspacePath: string, home = process.env.HOME): string {
-  const normalized = workspacePath.replaceAll("\\", "/").replace(/\/+$/, "") || "/";
-  const normalizedHome = home?.replaceAll("\\", "/").replace(/\/+$/, "");
+export function shortWorkspacePath(workspacePath: string, home = homedir(), platform: NodeJS.Platform = process.platform): string {
+  const normalized = (platform === "win32" ? workspacePath.replaceAll("\\", "/") : workspacePath).replace(/\/+$/, "") || "/";
+  const normalizedHome = (platform === "win32" ? home.replaceAll("\\", "/") : home).replace(/\/+$/, "");
   const shortened = normalizedHome !== undefined && normalizedHome.length > 0
     && (normalized === normalizedHome || normalized.startsWith(`${normalizedHome}/`))
     ? `~${normalized.slice(normalizedHome.length)}`

@@ -230,7 +230,9 @@ export function venvActivation(text: string): string | undefined {
 export function resolveWorkspacePath(base: string, target: string, workspaceRoot?: string): string {
   if (base.startsWith("?")) return `${base}/${target}`;
   if (/^(?:~|-$)|\$/u.test(target)) return `?${target}`;
-  const windows = path.win32.isAbsolute(workspaceRoot ?? "") || path.win32.isAbsolute(base) || path.win32.isAbsolute(target);
+  const isWindowsAbsolute = (value: string): boolean =>
+    (value.length >= 3 && /^[A-Za-z]:/u.test(value) && (value[2] === "\\" || value[2] === "/")) || value.startsWith("\\\\");
+  const windows = [workspaceRoot ?? "", base, target].some(isWindowsAbsolute);
   if (windows) {
     const root = workspaceRoot !== undefined && path.win32.isAbsolute(workspaceRoot)
       ? path.win32.resolve(workspaceRoot)

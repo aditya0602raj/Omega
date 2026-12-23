@@ -4624,9 +4624,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return governedWords.some((line) => {
         for (let start = 0; start + wanted.length <= line.length; start += 1) {
           const program = line[start]!;
-          const normalizedProgram = program.replaceAll("\\", "/");
-          const normalizedWanted = wanted[0]!.replaceAll("\\", "/");
-          if ((program === wanted[0] || normalizedProgram.endsWith(`/${normalizedWanted}`))
+          if ((program === wanted[0] || program.endsWith(`/${wanted[0]}`))
             && wanted.every((word, offset) => offset === 0 || line[start + offset] === word)) {
             return true;
           }

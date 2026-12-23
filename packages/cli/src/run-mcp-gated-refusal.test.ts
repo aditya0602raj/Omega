@@ -179,7 +179,7 @@ describe("omega run: a gated MCP server's refused calls", { timeout: 60_000 }, (
 });
 
 describe("the trust command a refusal line names", () => {
-  type Render = (server: Record<string, unknown>, home: string | undefined) => string;
+  type Render = (server: Record<string, unknown>, home: string | undefined, platform?: NodeJS.Platform) => string;
 
   it("names each granted variable and header without its value, and writes the home directory as ~", async () => {
     const { mcpTrustCommand } = (await import("./run-mcp.js")) as unknown as { mcpTrustCommand?: Render };
@@ -196,6 +196,7 @@ describe("the trust command a refusal line names", () => {
     expect(typeof mcpTrustCommand).toBe("function");
     expect(mcpTrustCommand!({ name: "fs", command: "npx", args: ["-y", "/srv/my dir"] }, "/h/u")).toBe("omega mcp add fs --trusted -- npx -y '/srv/my dir'");
     expect(mcpTrustCommand!({ name: "fs", command: "/srv/bin/fs-server", args: ["/h/u/data"] }, "/h/u")).toBe("omega mcp add fs /srv/bin/fs-server ~/data --trusted");
-    expect(mcpTrustCommand!({ name: "fs", command: "node", args: ["C:\\Users\\alice\\data"] }, "C:\\Users\\alice")).toBe("omega mcp add fs node ~/data --trusted");
+    expect(mcpTrustCommand!({ name: "fs", command: "node", args: ["C:\\Users\\alice\\data"] }, "C:\\Users\\alice", "win32")).toBe("omega mcp add fs node 'C:\\Users\\alice\\data' --trusted");
+    expect(mcpTrustCommand!({ name: "fs", command: "node", args: ["/h/u\\data"] }, "/h/u")).toBe("omega mcp add fs node '/h/u\\data' --trusted");
   });
 });

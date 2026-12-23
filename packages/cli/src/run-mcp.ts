@@ -311,14 +311,12 @@ async function gatedServerRefusals(connection: OmegaMcpTools, env: NodeJS.Proces
   };
 }
 
-/** `value` with a leading home directory written as `~`, quoted for a POSIX shell when it needs quotes. */
-function shellWord(value: string, home: string | undefined): string {
+/** `value` with a leading POSIX home directory written as `~`, quoted for its shell when needed. */
+function shellWord(value: string, home: string | undefined, platform: NodeJS.Platform = process.platform): string {
   const plain = (text: string) => /^[A-Za-z0-9_@%+=:,./-]+$/.test(text);
   const quote = (text: string) => (plain(text) ? text : `'${text.replaceAll("'", "'\\''")}'`);
-  const normalizedValue = value.replaceAll("\\", "/");
-  const normalizedHome = home?.replaceAll("\\", "/");
-  if (normalizedHome !== undefined && normalizedHome !== "" && normalizedHome !== "/"
-    && (normalizedValue === normalizedHome || normalizedValue.startsWith(`${normalizedHome}/`))) {
+  if (platform !== "win32" && home !== undefined && home !== "" && home !== "/"
+    && (value === home || value.startsWith(`${home}/`))) {
     const rest = value.slice(home!.length + 1);
     return rest === "" ? "~" : `~/${quote(rest)}`;
   }
@@ -327,11 +325,12 @@ function shellWord(value: string, home: string | undefined): string {
 
 /**
  * The `omega mcp add … --trusted` command that records `server` again as trusted (`add` replaces the entry of the same
- * name). A granted env or header value is written `<value>`, an empty env value (filled from the shell) as empty, and
- * the home directory as `~`, so the line holds no credential value and no home path.
+ * name). A granted env or header value is written `<value>`, an empty env value (filled from the shell) as empty,
+ * and POSIX home directories as `~`; Windows keeps its full home path because cmd and older PowerShell do not
+ * expand `~` for program arguments.
  */
-export function mcpTrustCommand(server: OmegaMcpServerConfig, home: string | undefined): string {
-  const word = (value: string) => shellWord(value, home);
+export function mcpTrustCommand(server: OmegaMcpServerConfig, home: string | undefined, platform: NodeJS.Platform = process.platform): string {
+  const word = (value: string) => shellWord(value, home, platform);
   const head = ["omega mcp add", word(server.name)];
   if (server.url !== undefined) {
     const flags = ["--url", word(server.url)];

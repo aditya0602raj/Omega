@@ -43,9 +43,9 @@ export const BRANDING_TRY: readonly string[] = [
 ];
 
 /** Home → `~`; collapse a very long path to `…/last/two` so the welcome never wraps a giant absolute path. */
-export function prettyPath(p: string, home: string = homedir()): string {
-  const normalizedPath = p.replaceAll("\\", "/");
-  const normalizedHome = home.replaceAll("\\", "/");
+export function prettyPath(p: string, home: string = homedir(), platform: NodeJS.Platform = process.platform): string {
+  const normalizedPath = platform === "win32" ? p.replaceAll("\\", "/") : p;
+  const normalizedHome = platform === "win32" ? home.replaceAll("\\", "/") : home;
   let out = normalizedPath;
   if (normalizedHome.length > 0 && (out === normalizedHome || out.startsWith(normalizedHome + "/"))) {
     out = "~" + out.slice(normalizedHome.length);

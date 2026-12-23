@@ -210,6 +210,7 @@ export interface OmegaPluginResolveOptions extends OmegaPluginAvailabilityOption
 
 const isRelativePath = (value: string): boolean =>
   !path.posix.isAbsolute(value) && !path.win32.isAbsolute(value) && (value.includes("/") || value.includes("\\"));
+const isRelativePluginArgument = (value: string): boolean => /^(?:\.{1,2})[\\/]/u.test(value);
 
 /**
  * Turn installed plugins into startable MCP servers. Everything skipped is REPORTED — the caller can
@@ -262,7 +263,7 @@ export function resolveOmegaPluginMcpServers(
           : contribution.command;
       const args = contribution.args.map((arg) => {
         const resolved = resolve(arg);
-        return isRelativePath(resolved)
+        return isRelativePluginArgument(resolved)
           ? options.joinPath(plugin.root, resolved)
           : resolved;
       });
