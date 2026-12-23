@@ -1,6 +1,7 @@
 // The copies inside one global npm install and the link that says which one starts. The omega here is a shell script
 // npm would have linked (npm-install.test-helper.ts), so a probe really runs it.
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -155,6 +156,24 @@ describe("removing old copies", () => {
     rmSync(bin);
     expect(removeOldCopies(prefix, PACKAGE, () => false)).toBe(1);
     expect(existsSync(copy.root)).toBe(true);
+  });
+
+  it("that stops after its first step leaves no version a rollback could use", () => {
+    const { prefix } = installed();
+    const copy = addReady(prefix, "1.1.0");
+    long(copy.root);
+    // A folder nobody can delete from stands for the stop: everything before it in the clean-up has happened.
+    const stuck = path.join(copy.root, "bin");
+    chmodSync(stuck, 0o555);
+    try {
+      expect(removeOldCopies(prefix, PACKAGE, () => false)).toBe(1);
+      expect(existsSync(copy.packageDir)).toBe(true);
+      expect(keptCopyOf(prefix, PACKAGE, "1.1.0")).toBeUndefined();
+    } finally {
+      chmodSync(stuck, 0o755);
+    }
+    expect(removeOldCopies(prefix, PACKAGE, () => false)).toBe(0); // the next clean-up finishes it
+    expect(existsSync(copy.root)).toBe(false);
   });
 
   it("finishes one that was removed half way", () => {

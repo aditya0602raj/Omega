@@ -170,8 +170,14 @@ function isOurs(root: string): boolean {
   }
 }
 
-/** Remove a staging or ready directory, its marker last: stopped half way, the rest can still be proved to be omega's. */
-export function removeCopy(root: string): void {
+/**
+ * Remove a staging or ready directory. Its manifest goes first: stopped half way, it is no version any more that a
+ * rollback could put back in use. Its marker goes last, so the rest can still be proved to be omega's.
+ */
+export function removeCopy(root: string, packageName: string): void {
+  const packageDir = npmPackageDir(root, packageName);
+  rmSync(path.join(packageDir, "package.json"), { force: true });
+  syncDir(packageDir);
   for (const name of readdirSync(root))
     if (name !== COPY_MARK) rmSync(path.join(root, name), { recursive: true, force: true });
   rmSync(root, { recursive: true, force: true });
@@ -299,7 +305,7 @@ export function removeOldCopies(
         left += 1;
         continue;
       }
-      removeCopy(copy.root);
+      removeCopy(copy.root, packageName);
     } catch {
       left += 1;
     }

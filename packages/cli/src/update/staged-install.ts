@@ -364,7 +364,7 @@ function clearLeftovers(prefix: string, packageName: string): void {
       const dir = path.join(path.dirname(live), name);
       attempt(() => {
         if (!lstatSync(dir).isDirectory() || !ours(dir)) return;
-        if (readFileSync(path.join(dir, COPY_MARK), "utf8") === stagingMark()) removeCopy(dir);
+        if (readFileSync(path.join(dir, COPY_MARK), "utf8") === stagingMark()) removeCopy(dir, packageName);
       });
     }
   });
@@ -610,7 +610,7 @@ export async function installStagedNpm(input: {
   } finally {
     if (staging !== undefined && !keepStaging) {
       try {
-        removeCopy(staging);
+        removeCopy(staging, packageName);
       } catch {
         // the next update removes it
       }
