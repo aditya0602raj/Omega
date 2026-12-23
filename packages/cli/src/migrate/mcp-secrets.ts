@@ -313,9 +313,10 @@ export function createMcpSecretPlaceholders(
     let flag = "";
     let runs = program;
     return list.map((arg) => {
-      if (SEPARATOR.test(arg)) {
-        if (/\S/u.test(arg)) flag = "";
-        if (/[\n;|&()]/u.test(arg)) runs = "";
+      const word = regExpReplace(arg, LINE_GOES_ON, "");
+      if (SEPARATOR.test(word)) {
+        if (/\S/u.test(word)) flag = "";
+        if (/[\n;|&()]/u.test(word)) runs = "";
         return arg;
       }
       const name = flag;
@@ -327,7 +328,7 @@ export function createMcpSecretPlaceholders(
         return `-p${credential("password", arg.slice(2))}`;
       if (isAttached(arg))
         return arg.slice(0, 2) + (shortOption(arg.slice(0, 2), "", arg, 2) ?? arg.slice(2));
-      if (FLAG.test(arg)) flag = arg;
+      if (FLAG.test(word)) flag = word;
       return (isOption(arg) ? undefined : shortOption(name, by, arg)) ?? text(arg, name);
     });
   };
@@ -412,10 +413,12 @@ function isQuotedFrom(text: string, edge: number): boolean {
   return (first === '"' || first === "'") && text.charAt(text.length - 1 - edge) === first;
 }
 
+/** A backslash at the end of a line goes on with the command on the next one, so it is a space, or nothing inside a word. */
+const LINE_GOES_ON = /\\\r?\n/gu;
 const SEPARATOR = /^[\s;|&<>()]*$/u;
 /** Runs of separators, and the words between them with their quotes; joined, they are the text again. */
 const SHELL_WORDS =
-  /[\s;|&<>()]+|(?:[^\s;|&<>()"'\\$]|\\[\s\S]|\$\((?:[^()]|\([^()]*\))*\)|"(?:[^"\\]|\\[\s\S])*"|'[^']*'|["'\\$])+/gu;
+  /(?:[\s;|&<>()]|\\\r?\n)+|(?:[^\s;|&<>()"'\\$]|\\\r?\n(?![\s;|&<>()\\]|$)|\\(?!\r?\n)[\s\S]|\$\((?:[^()]|\([^()]*\))*\)|"(?:[^"\\]|\\[\s\S])*"|'[^']*'|["'$]|\\(?!\r?\n))+/gu;
 
 function shellWords(text: string): readonly string[] {
   return regExpMatch(text, SHELL_WORDS) ?? [text];
