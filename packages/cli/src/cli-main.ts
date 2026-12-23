@@ -1655,7 +1655,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   const capabilities = await projectRuntimeCapabilities(args);
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
   const givenInput = typed.prompt ?? typed.input, input = givenInput ?? "hello"; // no input: said on stderr once the run starts
-  const agent = await runFile.prepareRunSpecSandbox(runFile.checkedRunSpec(await runFile.readRunSpecJson(specPath)), specPath);
+  const agent = await runFile.prepareRunSpecSandbox(parseAgentSpec(await runFile.readRunSpecJson(specPath)), specPath);
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
   const contextStorePath = valueAfter(args, "--context-store"); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return; // promoted context repair policies
@@ -2208,7 +2208,7 @@ async function contractSpec(args: string[]): Promise<number> {
     for (const warning of warnings) process.stdout.write(`\n${warning.message}\n`);
   }
 
-  return readiness.runnable ? 0 : 1;
+  return verdictCode(readiness.runnable ? 0 : 1);
 }
 
 async function schema(args: string[]): Promise<void> {
@@ -2276,7 +2276,7 @@ async function workflowValidate(args: string[]): Promise<number> {
     issues,
     json: hasFlag(args, "--json")
   });
-  return issues.some((issue) => issue.severity === "error") ? 1 : 0;
+  return verdictCode(issues.some((issue) => issue.severity === "error") ? 1 : 0);
 }
 
 /** The object-shape checks `assertAgentWorkflow` makes before it validates the graph, plus each node's and edge's (workflowElementShapeIssues), as issues. */
@@ -2499,7 +2499,7 @@ async function workflowEval(args: string[]): Promise<number> {
     ...(suiteRecord !== undefined ? { suiteRecord } : {}),
     ...(runRecord !== undefined ? { runRecord } : {})
   });
-  return result.passed ? 0 : 1;
+  return verdictCode(result.passed ? 0 : 1);
 }
 
 async function workflowEvalCompare(args: string[]): Promise<number> {
@@ -2669,7 +2669,7 @@ async function workflowOptimize(args: string[]): Promise<number> {
     ...(traceOut !== undefined ? { traceOut } : {}),
     ...(selectedWorkflowOut !== undefined ? { selectedWorkflowOut } : {})
   });
-  return result.selected.passed ? 0 : 1;
+  return verdictCode(result.selected.passed ? 0 : 1);
 }
 
 async function workflowAdaptCommunication(args: string[]): Promise<number> {
@@ -3523,7 +3523,7 @@ async function delegatedWorkTeamOptimizationMemory(args: string[]): Promise<numb
   });
   // --check is for automation that wants active, recallable memory: a quarantined write is a
   // refusal to promote, and so is finding the old active record still in place. (GATE-RW-212)
-  return hasFlag(args, "--check") && (isQuarantinedMemoryRecord(result.record) || result.legacyActiveRecord) ? 1 : 0;
+  return verdictCode(hasFlag(args, "--check") && (isQuarantinedMemoryRecord(result.record) || result.legacyActiveRecord) ? 1 : 0);
 }
 
 async function delegatedWorkTeamOptimizationMemoryRemote(args: string[], serverUrlInput: string): Promise<number> {
@@ -3604,7 +3604,7 @@ async function delegatedWorkResponderPolicyOptimizationMemory(args: string[]): P
   });
   // --check is for automation that wants active, recallable memory: a quarantined
   // write is a refusal to promote, so it must not read as success.
-  return hasFlag(args, "--check") && isQuarantinedMemoryRecord(result.record) ? 1 : 0;
+  return verdictCode(hasFlag(args, "--check") && isQuarantinedMemoryRecord(result.record) ? 1 : 0);
 }
 
 async function delegatedWorkResponderPolicyOptimizationMemoryRemote(args: string[], serverUrlInput: string): Promise<number> {
@@ -5754,7 +5754,7 @@ async function personalHealth(args: string[]): Promise<number> {
   const json = hasFlag(args, "--json");
 
   printPersonalHealthReport(context.report, json);
-  return context.report.status === "healthy" ? 0 : hasFlag(args, "--fail-on-degraded") || context.report.status === "unhealthy" ? 1 : 0;
+  return verdictCode(context.report.status === "healthy" ? 0 : hasFlag(args, "--fail-on-degraded") || context.report.status === "unhealthy" ? 1 : 0);
 }
 
 async function personalRecover(args: string[]): Promise<number> {
@@ -6574,7 +6574,7 @@ async function simulateSpec(args: string[]): Promise<number> {
     ...(traceOut !== undefined ? { traceOut } : {})
   });
 
-  return result.passed ? 0 : 1;
+  return verdictCode(result.passed ? 0 : 1);
 }
 
 async function optimizeSpec(args: string[]): Promise<number> {
@@ -6640,7 +6640,7 @@ async function optimizeSpec(args: string[]): Promise<number> {
     ...(selectedOut !== undefined ? { selectedOut } : {})
   });
 
-  return result.selected.passed ? 0 : 1;
+  return verdictCode(result.selected.passed ? 0 : 1);
 }
 
 async function loadOptimizationPlan(planPath: string): Promise<OptimizationPlan> {
@@ -7501,7 +7501,7 @@ async function benchSelfImprovementGate(args: string[]): Promise<number> {
   } else {
     printSelfImprovementGate(summary, out);
   }
-  return gateResult.passed ? 0 : 1;
+  return verdictCode(gateResult.passed ? 0 : 1);
 }
 
 function parseSelfImprovementEvidence(
@@ -7684,7 +7684,7 @@ async function benchValidate(args: string[]): Promise<number> {
       ...optionalPositiveInt(args, "--test-timeout-ms", "testTimeoutMs")
     });
     printValidation(validation, hasFlag(args, "--json"));
-    return validation.passed ? 0 : 1;
+    return verdictCode(validation.passed ? 0 : 1);
   } finally {
     if (!hasFlag(args, "--keep-sandbox")) {
       await managed.dispose();
@@ -7766,7 +7766,7 @@ async function benchRun(args: string[]): Promise<number> {
     if (!freshness.credited) {
       return 1;
     }
-    return validation && !validation.passed ? 1 : 0;
+    return verdictCode(validation && !validation.passed ? 1 : 0);
   } finally {
     if (!hasFlag(args, "--keep-sandbox")) {
       await managed.dispose();
@@ -8026,7 +8026,7 @@ async function benchSmoke(args: string[]): Promise<number> {
       ...(keep ? { smokeTaskDir: taskDir } : {})
     });
 
-    return validation.passed ? 0 : 1;
+    return verdictCode(validation.passed ? 0 : 1);
   } finally {
     if (!keep) {
       await rm(taskDir, { recursive: true, force: true });
@@ -11127,7 +11127,7 @@ async function runMainUnmasked(args: string[]): Promise<void> {
     return await withCliTelemetry(args, async () => {
     try {
       return await main(args);
-    } catch (error) { noteExitError(error); if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; }
+    } catch (error) { noteExitError(error, command); if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; }
       // A provider name no command knows is a usage error: its message on standard error, exit code 2.
       const { isUnknownProviderNameError } = await import("./provider-name-refusal.js");
       if (isOmegaCliUsageError(error) || isUnknownProviderNameError(error)) {
@@ -11204,7 +11204,7 @@ export { hardenOmegaEntryPoint } from "@omega/core";
 // The usage error (exit 2) and `omega worker --max-turns` (audit L13-F01, L01-F5). Imported last
 // (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { DEFAULT_CLI_RUN_MAX_TURNS, isOmegaCliUsageError, maxTurnsArg, turnLimitHint } from "./cli-strict-flags.js";
-import { profilesCommand, profilesHelpRequested } from "./profiles-command.js"; import { noteExitError, noteExitReason, takeExitNote } from "./telemetry/exit-reason.js";
+import { profilesCommand, profilesHelpRequested } from "./profiles-command.js"; import { noteExitError, noteExitReason, takeExitNote, verdictCode } from "./telemetry/exit-reason.js";
 
 // What the bin prints for a failed command passes through core's free-text secret redactor, so
 // a refusal that quotes what was typed (`Unknown memory command: <word>`, `--max-turns expects a positive integer, got
@@ -12338,7 +12338,7 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
   } catch (error) {
     threw = true;
     // The note was made from the error itself; what arrives here can be a copy with a key masked in its message.
-    note = takeExitNote() ?? telemetryMod.exitNoteOf(error);
+    note = takeExitNote() ?? telemetryMod.exitNoteOf(error, command);
     if (telemetry.isEnabled() && !note.declared && !telemetryMod.isExpectedCliUserError(error, command)) {
       telemetry.captureCrash("cli_crash", error, {
         subcommand: safeSubcommand,
@@ -12359,7 +12359,7 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
         duration_ms: durationMs,
         duration_bucket: telemetryMod.bucketDurationMs(durationMs),
         is_json: isJsonCli,
-        ...(exitCode === 0 ? {} : { failure_reason: note?.reason ?? "other", http_status: note?.httpStatus })
+        ...telemetryMod.exitReasonProperties(note, exitCode)
       });
       if (safeSubcommand === "memory" && args[1] && !args[1].startsWith("-")) {
         const allowedMemoryVerbs = new Set(["put", "recall", "search", "list", "get", "forget", "erase", "delete", "dream", "export", "import", "stats", "inspect"]);

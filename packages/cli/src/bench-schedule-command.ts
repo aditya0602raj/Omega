@@ -199,7 +199,7 @@ export async function benchSchedulePreflightCommand(args: string[]): Promise<num
     if (preflight.status === "blocked") {
       process.exitCode = 1;
     }
-    return preflight.status === "blocked" ? 1 : 0;
+    return verdictCode(preflight.status === "blocked" ? 1 : 0);
   }
   process.stdout.write([
     `Scheduled benchmark preflight: ${preflight.status}`,
@@ -1380,3 +1380,4 @@ import { spawnWithMaskedOutput } from "./masked-child-output.js";
 // Known issue #80: a gate's --out eval result is release evidence (omega release create --eval-result), so it
 // records a sha256 digest of its content. Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { withOmegaEvidenceIntegrity } from "@omega/core";
+import { verdictCode } from "./telemetry/exit-reason.js";
