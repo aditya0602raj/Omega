@@ -236,11 +236,11 @@ In git, coder lanes write in temporary worktrees on `omega/chat/<session>/<task>
 
 While your workspace lacks some lane changes, the merge receipt names the files (`2 files not merged yet (a.ts, b.png)`) and the open chat keeps the checkout for another `/merge-task <id>`. A conflicting file counts as merged once a file tool changed it, until undone. Without a checkout, the merge uses the recorded diff and, if incomplete, says so and names the saved recovery patch.
 
-Chat releases a coder lane’s clean worktree when it completes, if Git permits. The artifact keeps status and a diff summary.
+Chat removes a coder lane's worktree when nothing in it is unsaved. Cancel and exit first save uncommitted files as a patch in `.omega/background-recovery`. Unmerged commits, changed submodules, inner repositories, more than 64 MB of changes and anything Git cannot read keep the worktree. Ignored files go. The receipt, exit line and `/tasks` name the patch or path.
 
 | Command | What you see and what to do |
 | --- | --- |
-| `/task <id>` | `worktree: released` confirms the checkout is gone; `merged` means nothing is left to merge. If removal failed, the task shows its path. The sweep also removes unprotected worktrees older than 24 hours (`OMEGA_WORKTREE_SWEEP_MAX_AGE_H` changes the age). |
+| `/task <id>` | `worktree: released` confirms the checkout is gone; `merged` means nothing is left to merge. Otherwise the task shows its path; `git -C <project> worktree remove --force <path>` removes it. The start-up sweep removes this project's saved worktrees older than 24 hours (`OMEGA_WORKTREE_SWEEP_MAX_AGE_H`). |
 | `/continue-task <id> <message>` | If chat reports `worktree_released`, start a fresh lane with `/background coder <task>`. From a follow-up sent by the chat agent, the tool result reads `not delivered: bg-1 worktree was released (worktree_released). Next: /background coder <task>` (with your lane ID). |
 
 <details><summary>Source</summary>
@@ -513,7 +513,7 @@ The grammar is `parseScheduleCommand`, `packages/cli/src/chat/scheduler.ts:118-2
 | `/route <route>` | `auto`, `direct`, `organism`, `society`, `elastic` | `auto` | How the next turns run, as in the table above |
 | `/mode auto-edit` | permission mode | `default` | Lets file edits through the approval gate. A lane can use it only if the mode was active when that attempt started, continued, or resumed. |
 | `OMEGA_BACKGROUND_LANE_VERIFY` | `1` or unset | unset | `1` removes the background run's skeptic skip, if its runtime has a verifier. The model skeptic reviews completion claims, not a correctness guarantee. With the model skeptic, each checked answer adds one model call; an objection or a failed skeptic call can add repair and recheck calls. Leave the variable unset (or remove it) to keep the background skip. [Foreground check-call details](index.md#answer-display-and-check-calls) |
-| `OMEGA_WORKTREE_SWEEP_MAX_AGE_H` | hours | `24` | The age after which an unprotected worktree is swept |
+| `OMEGA_WORKTREE_SWEEP_MAX_AGE_H` | hours | `24` | The age after which a worktree that holds no unsaved work is swept |
 | `OMEGA_CHAT_ORGANISM_AUTO` | `1` or unset | unset | `1` routes turns to the task tree on complexity signals, not only when you ask |
 | `--society-auto`, `OMEGA_SOCIETY_AUTO` | flag; `1` or `0` | off | Starts the full-screen terminal with team replies on `auto` |
 | `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY` | whole number from 1 to 32 | `4` | How many team members run at once; unset, an elastic team grows to 32. Any other value stops the chat at startup |
