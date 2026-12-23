@@ -67,7 +67,7 @@ The live run passes `maxTurns: 1`, so it usually makes two model calls, and it r
 
 <details><summary>Source</summary>
 
-`openai-compatible:` in the live helper: `packages/core/src/testing/live-model.ts:144-151`. The provider class each vendor prefix builds: `packages/core/src/models.ts:6997-7007` and `packages/core/src/models.ts:7253-7289`. `vertex:` builds a `ChatCompletionsCompatibleProvider` too: `packages/core/src/vertex-auth.ts:249-270`.
+`openai-compatible:` in the live helper: `packages/core/src/testing/live-model.ts:144-151`. The provider class each vendor prefix builds: `packages/core/src/models.ts:6966-6976` and `packages/core/src/models.ts:7227-7263`. `vertex:` builds a `ChatCompletionsCompatibleProvider` too: `packages/core/src/vertex-auth.ts:249-270`.
 
 </details>
 <!-- /tabs -->

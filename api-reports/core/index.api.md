@@ -76415,7 +76415,7 @@ export interface ProviderDefaultsOptOut {
     readonly promptCacheTtl?: false;
     readonly reasoningSummary?: false;
     readonly serverTools?: false;
-    readonly serviceTier?: false;
+    readonly serviceTier?: "priority" | false;
 }
 
 // @public (undocumented)

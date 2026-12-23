@@ -170,7 +170,7 @@ Every gate passes except the live one, so the verdict is `warning` and `ready` i
 
 <details><summary>Source</summary>
 
-The request the kit's smoke call sends: `packages/core/src/models.ts:6616-6660`. The gates and the verdict: `packages/core/src/models.ts:6913-6936`, `packages/core/src/models.ts:7604-7606`. The generate context: `packages/model-provider-adapter/src/index.ts:118-134`.
+The request the kit's smoke call sends: `packages/core/src/models.ts:6585-6629`. The gates and the verdict: `packages/core/src/models.ts:6882-6905`, `packages/core/src/models.ts:7579-7581`. The generate context: `packages/model-provider-adapter/src/index.ts:118-134`.
 
 </details>
 

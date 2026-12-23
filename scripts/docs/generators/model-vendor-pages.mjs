@@ -390,7 +390,7 @@ OMEGA_LIVE_MATRIX=1 ${vendor.needs.map((name) => `${name.split(" or ")[0]}=<valu
 
 <details><summary>Source</summary>
 
-\`packages/core/src/models.ts:7012-7029\`, \`packages/core/src/models.ts:7223-7225\`, \`packages/core/src/models.ts:7254-7266\`.
+\`packages/core/src/models.ts:6981-6998\`, \`packages/core/src/models.ts:7197-7199\`, \`packages/core/src/models.ts:7228-7240\`.
 
 </details>
 

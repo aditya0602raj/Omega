@@ -116,7 +116,7 @@ The routes, key variables and the error for an unknown prefix: `packages/core/sr
 
 <details><summary>Source</summary>
 
-The kit and its gates: `packages/core/src/models.ts:6888-6990`, `packages/core/src/models.ts:7449-7552`. The CLI's provider kinds: `packages/cli/src/model-command.ts:254`, `packages/cli/src/model-command.ts:959`, `packages/cli/src/model-command.ts:990-1001`. `ready` only when every gate passed: `packages/core/src/models.ts:6931-6936`, `packages/core/src/models.ts:7598-7608`.
+The kit and its gates: `packages/core/src/models.ts:6857-6959`, `packages/core/src/models.ts:7424-7527`. The CLI's provider kinds: `packages/cli/src/model-command.ts:254`, `packages/cli/src/model-command.ts:959`, `packages/cli/src/model-command.ts:990-1001`. `ready` only when every gate passed: `packages/core/src/models.ts:6900-6905`, `packages/core/src/models.ts:7573-7583`.
 
 </details>
 

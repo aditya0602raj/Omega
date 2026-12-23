@@ -130,7 +130,7 @@ Invalid model spec 'openai:'. Use 'vendor:model' (e.g. 'openai:gpt-4o-mini').
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7211-7213`.
+`packages/core/src/models.ts:7185-7187`.
 
 </details>
 
@@ -166,7 +166,7 @@ The message names the vendor and the variable to set, for every built-in vendor.
 
 <details><summary>Source</summary>
 
-The variables are `packages/core/src/models.ts:6997-7007` and `packages/core/src/models.ts:7221-7222`. With no key the provider sends no `Authorization` header (`packages/core/src/models.ts:1263-1266`, `packages/core/src/models.ts:3090`), and Anthropic's `x-api-key` is the empty string (`packages/core/src/models.ts:7222`, `packages/core/src/models.ts:5192`).
+The variables are `packages/core/src/models.ts:6966-6976` and `packages/core/src/models.ts:7195-7196`. With no key the provider sends no `Authorization` header (`packages/core/src/models.ts:1263-1266`, `packages/core/src/models.ts:3066`), and Anthropic's `x-api-key` is the empty string (`packages/core/src/models.ts:7196`, `packages/core/src/models.ts:5161`).
 
 </details>
 

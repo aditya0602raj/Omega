@@ -99,7 +99,7 @@ The prefix selects endpoint, wire format and key header; the suffix is the vendo
 
 <details><summary>Source</summary>
 
-`runAgent` builds the provider with `createProviderFromModel` when no `providers` are given and the model contains a colon, unless a `providerFromModel` option builds it instead (`packages/core/src/framework.ts:2991-2995`, `packages/core/src/framework.ts:2917-2919`). The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch (`packages/core/src/models.ts:6992-7007`, `packages/core/src/models.ts:7221-7233`).
+`runAgent` builds the provider with `createProviderFromModel` when no `providers` are given and the model contains a colon, unless a `providerFromModel` option builds it instead (`packages/core/src/framework.ts:2991-2995`, `packages/core/src/framework.ts:2917-2919`). The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch (`packages/core/src/models.ts:6961-6976`, `packages/core/src/models.ts:7195-7207`).
 
 </details>
 
@@ -115,7 +115,7 @@ These three factories build, wrap or pick providers. See [Model provider options
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, serviceTier: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name. Only `false` is accepted. `providerDefaults: false` turns every one of them off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
+| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults a provider built from a model string turns on: `{ serverTools: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of the same name and takes only `false`, and `serviceTier` also `"priority"`, which asks for OpenAI's faster, higher-priced tier; no tier is sent by default. `providerDefaults: false` turns every default off. `OMEGA_ANTHROPIC_SERVER_TOOLS=off` in the `env` (or the process environment) has the effect of `serverTools: false` for Anthropic models. |
 | `reasoningEffort` | `string` | No | — | The reasoning effort of every request this provider sends (for example `"low"`, `"medium"` or `"high"`), passed to the provider this builds: `reasoning: { effort }` for `openai:` models, `reasoning_effort` for `google:`, `gemini:`, `groq:`, `openrouter:`, `xai:`, `grok:`, `deepseek:` and `mistral:`. Every other prefix ignores it, as does a model the one-key gateway routes. An agent's `reasoningEffort` and a run's `modelSettings.reasoningEffort` win over it. On OpenAI's own API the reasoning summary (`reasoning.summary: "auto"`) follows it; `providerDefaults: { reasoningSummary: false }` leaves the summary out. A value that is not a non-empty string throws `TypeError`. |
 | `reasoningModel` | `boolean` | No | — | `true` when the `openai:` model reasons with no effort set: the request then asks for the reasoning summary on OpenAI's own API, and, with `store: false`, for the encrypted reasoning. See `StructuredResponsesOptions.reasoningModel`. Other prefixes ignore it. A value that is not `true` or `false` throws `TypeError`. |
 | `openRouter` | `ChatCompletionsCompatibleOptions["openRouter"]` | No | — | Native openrouter: controls require the direct route; gateway selection throws. Other vendors ignore them. |
@@ -139,7 +139,7 @@ These three factories build, wrap or pick providers. See [Model provider options
 
 `reasoningEffort` and `reasoningModel` are unset by default. `reasoningEffort` sets the effort of every request the provider sends: `reasoning: { effort }` on `openai:`, `reasoning_effort` on `google:`, `gemini:`, `groq:`, `openrouter:`, `xai:`, `grok:`, `deepseek:` and `mistral:`. An agent's `reasoningEffort` and a run's `modelSettings.reasoningEffort` win over it. `reasoningModel: true` marks an `openai:` model that reasons with no effort set, so the request asks for the reasoning summary on OpenAI's own API. Every other prefix ignores both. A `reasoningEffort` that is not a non-empty string, or a `reasoningModel` that is not `true` or `false`, throws a `TypeError`. See [Reasoning summaries](../integrations/models/openai.md#reasoning-summaries).
 
-`providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `serviceTier`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off; a field this provider does not use is ignored, and any other value throws a `TypeError`.
+`providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off; unused fields are ignored. `serviceTier: "priority"` asks for OpenAI's faster, higher-priced tier. Other values throw a `TypeError`.
 
 To see which defaults a call applied, read its `model.requested` trace event. On Anthropic's and OpenAI's providers it carries `appliedDefaults`, read from the request the provider builds: `{ provider, betas, contextManagement, cacheTtl?, serverTools, reasoningSummary?, serviceTier?, effort?, effortSource?, effortOverrides?, optedOut, optOut }`. `effort` is the reasoning effort the request sent. On OpenAI's provider, `effortSource` says where it came from: `run` (the run's `modelSettings.reasoningEffort` or `initialReasoningEffort`), `agent` or `provider`. `effortOverrides` lists each lower setting with a different value that it replaced, in order, as `{ source, effort }`; it is absent when none was replaced. `show-trace.ts` prints them as `effort high (run; overrides agent medium)`. `optedOut` names the defaults a `false` option or `OMEGA_ANTHROPIC_SERVER_TOOLS=off` turned off, and `optOut` maps each default the provider turned on itself to the option that turns it off: `providerDefaults: { serverTools: false }` for a provider built from a model string, `serverTools: false` for one built by hand. Its `toolCount` counts the provider's server tools with your own, and `serverToolCount` counts them apart. A provider that applies none records no `appliedDefaults`. The response hook (`onModelResponse`) receives the same object as `context.appliedDefaults`, and Studio shows it as the Provider defaults row of a model call, with the reasoning summary the provider returned. In Studio Chat the same summary sits under the reply in a collapsed section, and the reply's chip reads `Defaults on · 1 off` when a default was turned off. Studio's Run settings offer a Reasoning effort (low, medium, high or not set) for an `openai:` model; a choice is sent as the run's `modelSettings.reasoningEffort`. Chat's bar offers the same choice, sent with every message, edit and retry for as long as it stays selected. Which effort wins when the run, the agent and the provider each set one is in [Reasoning summaries](../integrations/models/openai.md#reasoning-summaries).
 
@@ -211,7 +211,7 @@ The test checks the `Authorization` header of each request, that the proxied pro
 
 <details><summary>Source</summary>
 
-The options and where the key is read: `packages/core/src/models.ts:7027-7123`, `packages/core/src/models.ts:7207-7290`.
+The options and where the key is read: `packages/core/src/models.ts:6996-7097`, `packages/core/src/models.ts:7181-7264`.
 
 </details>
 
@@ -354,7 +354,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options and defaults: `packages/core/src/model-retry.ts:40-46`, `packages/core/src/model-retry.ts:112-226`. Jitter validation and the default random source: `packages/core/src/model-retry.ts:390-394`; the capped exponential delay, jitter and vendor floor: `packages/core/src/model-retry.ts:376-382`, `packages/core/src/model-retry.ts:348-357`. What counts as transient: `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:707-709`. The replay-safe rule and the retry loop: `packages/core/src/model-retry.ts:390-532`. Stream output barriers and the one-shot replacement decision: `packages/core/src/model-retry.ts:534-589`. The HTTP providers throw a `ModelProviderHttpError`, with the status in its `status` field and the status and body in its message: `packages/core/src/model-provider-http-error.ts:134-152`, `packages/core/src/models.ts:5013`, `packages/core/src/model-provider-http-error.ts:39-83`.
+The options and defaults: `packages/core/src/model-retry.ts:40-46`, `packages/core/src/model-retry.ts:112-226`. Jitter validation and the default random source: `packages/core/src/model-retry.ts:390-394`; the capped exponential delay, jitter and vendor floor: `packages/core/src/model-retry.ts:376-382`, `packages/core/src/model-retry.ts:348-357`. What counts as transient: `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:707-709`. The replay-safe rule and the retry loop: `packages/core/src/model-retry.ts:390-532`. Stream output barriers and the one-shot replacement decision: `packages/core/src/model-retry.ts:534-589`. The HTTP providers throw a `ModelProviderHttpError`, with the status in its `status` field and the status and body in its message: `packages/core/src/model-provider-http-error.ts:134-152`, `packages/core/src/models.ts:4982`, `packages/core/src/model-provider-http-error.ts:39-83`.
 
 </details>
 
@@ -691,7 +691,7 @@ Its test sends one request through every prefix and checks the endpoint, key var
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6992-7007`, `packages/core/src/models.ts:7155-7290`, `packages/core/src/framework.ts:2987-2995`.
+`packages/core/src/models.ts:6961-6976`, `packages/core/src/models.ts:7129-7264`, `packages/core/src/framework.ts:2987-2995`.
 
 </details>
 

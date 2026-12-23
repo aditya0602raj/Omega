@@ -15,7 +15,7 @@
       "packages/cli/src/chat/config.ts:961-1001": [{ "text": "export function augmentArgsWithConfig(args: readonly string[], config: ChatConfig): string[] {", "sha": "fcfdf589d875" }],
       "packages/cli/src/chat/config.ts:98-193": [{ "text": "export interface ChatTerminalPreferencesConfig {", "sha": "3dc6b44bde14" }],
       "packages/cli/src/chat/memory-block-flag.ts:14-16": [{ "text": "export function augmentChatArgsWithMemoryBlocksConfig(args: readonly string[], config: ChatConfig): string[] {", "sha": "eab46e522c6a" }],
-      "packages/cli/src/chat/model-effort-profile.ts:378-398": [{ "text": "/**", "sha": "e744021fd29d" }],
+      "packages/cli/src/chat/model-effort-profile.ts:378-398": [{ "text": "/**", "sha": "c975ff288d1a" }],
       "packages/cli/src/chat/notify-sinks.ts:2-19": [{ "text": "/**", "sha": "88857b89f0e1" }],
       "packages/cli/src/chat/notify-sinks.ts:2-36": [{ "text": "/**", "sha": "a37f921d160d" }],
       "packages/cli/src/chat/notify-sinks.ts:206-244": [{ "text": "export interface NotifyEventPayload {", "sha": "4a68fca447cb" }],

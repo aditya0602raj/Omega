@@ -279,7 +279,7 @@ export async function main(): Promise<string> {
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:62-159`, `packages/core/src/models.ts:7643-7653`, `packages/core/src/models.ts:7805-7815`.
+`packages/core/src/types.ts:62-159`, `packages/core/src/models.ts:7618-7628`, `packages/core/src/models.ts:7780-7790`.
 
 </details>
 
@@ -334,7 +334,7 @@ gemini messages:     user: CSV, about 2 GB.
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:8286-8301`, `packages/core/src/models.ts:5761-5764`, `packages/core/src/models.ts:5844`, `packages/core/src/models.ts:8139`, `packages/core/src/models.ts:8194-8202`. The cache marker and its default `ttl`: `packages/core/src/models.ts:5318-5322`, `packages/core/src/models.ts:4719-4722`.
+`packages/core/src/models.ts:8261-8276`, `packages/core/src/models.ts:5730-5733`, `packages/core/src/models.ts:5813`, `packages/core/src/models.ts:8114`, `packages/core/src/models.ts:8169-8177`. The cache marker and its default `ttl`: `packages/core/src/models.ts:5287-5291`, `packages/core/src/models.ts:4688-4691`.
 
 </details>
 
@@ -628,7 +628,7 @@ anthropic:claude-sonnet-4-6                                   none      none    
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:8383-8407`, `packages/core/src/models.ts:8433-8442`, `packages/core/src/models.ts:8409-8416`, `packages/core/src/models.ts:7954-7961`, `packages/core/src/models.ts:7258`, `packages/core/src/model-registry/transport-flags.ts:82-88`.
+`packages/core/src/models.ts:8358-8382`, `packages/core/src/models.ts:8408-8417`, `packages/core/src/models.ts:8384-8391`, `packages/core/src/models.ts:7929-7936`, `packages/core/src/models.ts:7232`, `packages/core/src/model-registry/transport-flags.ts:82-88`.
 
 </details>
 

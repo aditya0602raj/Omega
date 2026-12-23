@@ -65,7 +65,7 @@ The accepted layouts and the defaults: `packages/cli/src/trace-command.ts:163-19
 
 The keyless run above writes these kinds, 33 events in all: `run.started`, `agent.contract.evaluated`, `run.checkpointed`, `model.requested`, `model.stream.started`, `model.stream.raw`, `model.stream.tool_call_delta`, `model.stream.tool_call`, `model.stream.completed`, `model.responded`, `tool.started`, `tool.finished`, `model.stream.delta` and `run.finished`. The fields of the main kinds are in [See your run](../../get-started/see-your-run.md#2-read-an-event).
 
-On `model.requested`, `data.appliedDefaults.costs` describes the [billed defaults](../../get-started/first-real-model.md#billed-defaults) used for that request. Its keys are default names, such as `reasoningSummary` and `serviceTier`. Its values are text, not measured charges. The field is absent if no billed default applies.
+On `model.requested`, `data.appliedDefaults.costs` describes the [billed defaults](../../get-started/first-real-model.md#billed-defaults) used for that request. Its keys are default names, such as `reasoningSummary` and `serverTools`. Its values are text, not measured charges. The field is absent if no billed default applies.
 
 A kind or an event with `error` or `failed` as a part of the kind name, a truthy `data.error`, or a `data.status` of `error` or `failed` (any letter case) counts as an error: `omega trace list` shows `error=true` for the trace, and an OTLP export gives the span status code 2.
 
@@ -110,14 +110,10 @@ run.started               agent weather-helper
 agent.contract.evaluated
 run.checkpointed
 model.requested           turn 0, 1 tool
-                          Provider defaults: priority tier
-                          - Service tier: priority. Billed at OpenAI's priority rate, above the model's standard rate. Turn off: providerDefaults: { serviceTier: false }
 model.responded           asks for a tool
 tool.started              get_weather
 tool.finished             get_weather ok=true
 model.requested           turn 1, 1 tool
-                          Provider defaults: priority tier
-                          - Service tier: priority. Billed at OpenAI's priority rate, above the model's standard rate. Turn off: providerDefaults: { serviceTier: false }
 model.responded           answers
 run.finished              1 tool result(s)
 ```
