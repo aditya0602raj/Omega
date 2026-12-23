@@ -3306,7 +3306,8 @@ async function runChatCommand(
       if (json) {
         // A headless run's stderr says the turn failed in plain words; the details stay in the JSON record.
         const cause = turnFailureHeadline(decorateTurnError(message));
-        process.stderr.write(`omega chat: turn ${turn} failed${cause.length > 0 ? `: ${cause}` : "."} The JSON record's "error" field has the details.\n`);
+        if (noAnswer !== undefined) (io.stderr ?? process.stderr).write(`omega chat: turn ${turn} failed: ${message}. ${noAnswer.fix}${eventsOutput === undefined ? ` The JSON record's "noAnswer" field has this too.` : ""}\n`);
+        else process.stderr.write(`omega chat: turn ${turn} failed${cause.length > 0 ? `: ${cause}` : "."} The JSON record's "error" field has the details.\n`);
       }
       await checkpointFailedTurn({
         history,

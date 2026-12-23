@@ -175,7 +175,7 @@ describe("a turn that used every round and gave no answer", () => {
     "%s with --json keeps the error of 1.9.0 and names the reason in a field of its own",
     async (_name, prompt, stdin) => {
       const provider = new ToolLoopProvider(everyFile);
-      const { stdout } = await run(["--json", "--max-turns", "2", ...prompt], provider, {
+      const { stdout, stderr } = await run(["--json", "--max-turns", "2", ...prompt], provider, {
         ...(stdin !== undefined ? { stdin: [...stdin] } : {}),
       });
       const record = stdout
