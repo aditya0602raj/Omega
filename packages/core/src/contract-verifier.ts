@@ -700,7 +700,7 @@ function asWindowsPathText(text: string): string {
 }
 
 /**
- * Whether a full path in a command lies in `folder` once its `.` and `..` are read. Each path is taken up to the next
+ * Whether a full path in a command lies in `folder` once its `.` and `..` are read, from the words alone. Each path is taken up to the next
  * quote, because a quoted one can hold spaces, and up to the first character that ends a word.
  */
 function namesFullPathInside(read: string, folder: string): boolean {
@@ -710,5 +710,8 @@ function namesFullPathInside(read: string, folder: string): boolean {
     const text = read.slice(start, starts[index + 1]);
     return [text.split(/["'`<>|]/u, 1)[0]!, text.split(/[\s"'`<>|&;()]/u, 1)[0]!];
   }));
-  return [...named].some((name) => isPathInsideRoot(root, path.resolve(name)));
+  return [...named].some((name) => {
+    const inside = path.relative(root, path.resolve(name));
+    return !path.isAbsolute(inside) && !/^\.\.(?:\\|$)/u.test(inside);
+  });
 }
