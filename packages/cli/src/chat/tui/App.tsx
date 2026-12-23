@@ -2473,7 +2473,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "system", text: refusal });
         return;
       }
-      if (busyRef.current) {
+      if (busyRef.current || controllerBusyRef.current) { // the second task of one tick: the first is not painted yet, and a second submit would stop it
         // Settle lane — a recurring schedule shorter than the turn it waits behind used to add one
         // queued copy per fire, then drain them back-to-back. One pending
         // copy per prompt is all a schedule can mean: a fire that finds its prompt still queued is
