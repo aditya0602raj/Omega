@@ -19,7 +19,7 @@ import {
   type ModelRequest,
 } from "@omega/core";
 import { createMockEmergenceProvider, functionModel } from "@omega/core/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSwarmHubClient } from "./omega-server-client.js";
 import { runSwarmHarnessMember, runSwarmWorker, swarmMemberInput } from "./swarm-worker.js";
 
@@ -318,6 +318,52 @@ describe("omega worker --swarm against a local hub", () => {
       );
       expect(refusedAt).toHaveLength(count + 1);
       expect(Date.now() - started).toBeLessThan(8_000); // one wait, then none
+    },
+    20_000,
+  );
+
+  it.each([
+    ["fails the last member when the model answered the others and never this one", true],
+    ["waits with the last member while the model cannot be reached at all", false],
+  ])(
+    "%s",
+    async (_, answeredByGateway) => {
+      let skipped = 0;
+      const real = Date.now;
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => real() + skipped);
+      cleanups.push(async () => clock.mockRestore());
+      const local = await localHub();
+      enqueueMembers(local, 3);
+      const said: string[] = [];
+      let done = 0;
+      let last: string | undefined;
+      let tries = 0;
+      await runSwarmWorker({
+        hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+        workerId: "worker-a",
+        slots: 1,
+        onModel: (message) => said.push(message),
+        runMember: async (lease) => {
+          last ??= done === 2 ? lease.item.id : undefined;
+          if (lease.item.id !== last) {
+            done += 1;
+            return { output: "done", transcript: "" };
+          }
+          tries += 1;
+          if (!answeredByGateway && tries === 4) return { output: "done", transcript: "" };
+          if (tries < 3) setTimeout(() => (skipped += 61_000), 300); // a minute passes before the next try
+          throw answeredByGateway
+            ? Object.assign(new Error("bad gateway"), { status: 502 })
+            : refused();
+        },
+      });
+      const settled = local.hub.results("alpha");
+      expect(settled.slice(0, 2).map((one) => one.status)).toEqual(["done", "done"]);
+      expect(settled[2]).toMatchObject(
+        answeredByGateway ? { status: "failed", error: "bad gateway" } : { status: "done" },
+      );
+      expect(tries).toBe(answeredByGateway ? 3 : 4);
+      expect(said).toHaveLength(answeredByGateway ? 1 : 2);
     },
     20_000,
   );

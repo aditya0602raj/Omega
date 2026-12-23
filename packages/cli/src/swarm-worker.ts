@@ -36,6 +36,8 @@ const MODEL_AWAY_MS = { first: 1_000, longest: 60_000 };
 const MODEL_AWAY_STATUS: ReadonlySet<number> = new Set([429, 502, 503, 504, 529]);
 /** No key, no credit or no such model: the member was not read either, and this worker is refused until someone acts. */
 const MODEL_REFUSES_STATUS: ReadonlySet<number> = new Set([401, 402, 404]);
+/** After this long the model answered others and not this member: only another worker may still do better. */
+const MEMBER_UNANSWERED_MS = 60_000;
 /** About the lease's length, a second apart: after that another worker has the member. */
 const HUB_TRIES = 30;
 
@@ -291,7 +293,7 @@ async function runLease(
       if (member.signal.aborted) throw member.signal.reason;
       if (asked && modelAway(error) && model.away(base.taskId, messageOf(error), trying)) {
         await progress.close(); // the tokens it used so far
-        const refuses = MODEL_REFUSES_STATUS.has(modelErrorHttpStatus(error) ?? 0);
+        const refuses = model.refuses(base.taskId, modelErrorHttpStatus(error));
         const waits = await hub.handBack(workerId, lease, messageOf(error), refuses);
         if (!waits) model.nobodyElse();
         return { ...base, status: waits ? "handed-back" : "failed", error: messageOf(error) };
@@ -368,8 +370,8 @@ function modelAway(error: unknown): boolean {
  */
 class WorkerModel {
   private outage: { waitMs: number; trying: boolean } | undefined;
-  /** For each member handed back, how many answers this worker had by then. */
-  private readonly handedBack = new Map<string, number>();
+  /** For each member handed back, when that was first, and how many answers this worker had by then. */
+  private readonly handedBack = new Map<string, { at: number; answers: number }>();
   private answers = 0;
   private readonly stopped = new AbortController();
   private changed = new AbortController();
@@ -404,8 +406,9 @@ class WorkerModel {
    */
   away(taskId: string, error: string, trying: boolean): boolean {
     const before = this.handedBack.get(taskId);
-    if (before !== undefined && before < this.answers) return false;
-    this.handedBack.set(taskId, this.answers);
+    if (before !== undefined && before.answers < this.answers) return false;
+    if (before === undefined)
+      this.handedBack.set(taskId, { at: Date.now(), answers: this.answers });
     if (this.outage === undefined) {
       this.outage = { waitMs: MODEL_AWAY_MS.first, trying: false };
       this.say(
@@ -416,6 +419,17 @@ class WorkerModel {
       this.outage.waitMs = Math.min(next, MODEL_AWAY_MS.longest);
     }
     return true;
+  }
+
+  /**
+   * Whether this worker would only be refused again with a member it hands back. Too many calls or a failing gateway can
+   * also be the member's own doing, and when it is the last one no other answer shows that. A model that cannot be
+   * reached at all never is.
+   */
+  refuses(taskId: string, status: number | undefined): boolean {
+    if (status === undefined || MODEL_REFUSES_STATUS.has(status)) return status !== undefined;
+    const first = this.handedBack.get(taskId)?.at ?? Date.now();
+    return this.answers > 0 && Date.now() - first >= MEMBER_UNANSWERED_MS;
   }
 
   /** The hub knows no worker that could run the members this one is refused: they fail one by one, without a wait. */
