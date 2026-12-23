@@ -16,12 +16,15 @@ import {
 } from "./default-models.mjs";
 
 const ROOT = resolve(fileURLToPath(import.meta.url), "..", "..", "..");
-const deprecated = { readOn: "2026-01-01", deprecated: { acme: ["old"] } };
+const status = {
+  readOn: "2026-01-01",
+  vendors: { acme: { offered: ["new"], deprecated: ["old"] } },
+};
 const at = (today, model, record = {}) =>
   findings({
     models: new Map([[model, ["a.ts"]]]),
     record: { ends: {}, accepted: {}, ...record },
-    deprecated,
+    status,
     today,
   });
 const ends = { "acme:one": { date: "2026-06-30", source: "https://acme.example/models" } };
@@ -36,7 +39,7 @@ test("a default is reported from 60 days before its end date, and after it", () 
   assert.match(at("2026-07-01", "acme:one", { ends })[0].text, /acme:one ended on 2026-06-30/);
 });
 
-test("a deprecated mark counts only while no end date is recorded", () => {
+test("a deprecated or missing model counts only while no end date is recorded", () => {
   assert.match(
     at("2026-01-01", "acme:old")[0].text,
     /marked deprecated on models\.dev \(read 2026-01-01\)/,
@@ -45,7 +48,9 @@ test("a deprecated mark counts only while no end date is recorded", () => {
     at("2026-01-01", "acme:old", { ends: { "acme:old": { date: "2027-01-01", source: "x" } } }),
     [],
   );
+  assert.match(at("2026-01-01", "acme:gone")[0].text, /acme:gone is not listed on models\.dev/);
   assert.deepEqual(at("2026-01-01", "acme:new"), []);
+  assert.deepEqual(at("2026-01-01", "unmapped:x"), []);
 });
 
 test("a release refuses a finding unless it is accepted for today", () => {

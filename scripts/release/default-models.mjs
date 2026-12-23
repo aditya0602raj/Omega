@@ -3,8 +3,8 @@
 //   node scripts/release/default-models.mjs             prints a warning per finding, exits 0
 //   node scripts/release/default-models.mjs --release   the same, and exits 1 for a finding that is not accepted
 //
-// A finding is a default whose vendor ended it, ends it within 60 days, or that models.dev marks deprecated while
-// default-models.json records no end date for it. The deprecated marks are the ones bundled at the last
+// A finding is a default whose vendor ended it, ends it within 60 days, or, while default-models.json records no
+// end date for it, that models.dev marks deprecated or no longer lists. What models.dev says is bundled at the last
 // `node packages/cli/scripts/gen-models-dev-snapshot.mjs` (models.dev has no end dates, so those are read on the
 // vendor's page and recorded by hand). Only a release refuses (scripts/ci/publish/guard.mjs, before it reserves a
 // tag): an end date coming closer never fails a pull request.
@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 export const NOTICE_DAYS = 60;
 export const RECORD = "scripts/release/default-models.json";
-export const DEPRECATED = "packages/cli/scripts/models-dev-deprecated.json";
+export const STATUS = "packages/cli/scripts/models-dev-status.json";
 const REGISTRY = "packages/core/src/model-registry/builtin-providers.ts";
 const OPENAI = "packages/core/src/model-registry/openai-default-models.ts";
 
@@ -47,7 +47,7 @@ const ELSEWHERE = [
 ];
 
 /** The files the check reads. */
-export const FILES = [RECORD, DEPRECATED, REGISTRY, ...new Set(ELSEWHERE.map(([file]) => file))];
+export const FILES = [RECORD, STATUS, REGISTRY, ...new Set(ELSEWHERE.map(([file]) => file))];
 
 /** The registry's defaults as `vendor:model`; an endpoint other than `api` goes by its own name (`vertex`, `codex`). */
 export function registryDefaults(source, openai) {
@@ -89,7 +89,7 @@ export function defaultModels(root) {
 }
 
 /** What is wrong with `models` on `today` (YYYY-MM-DD): one entry each, `accepted` while its exception runs. Pure. */
-export function findings({ models, record, deprecated, today }) {
+export function findings({ models, record, status, today }) {
   const day = (date) => Date.parse(`${date}T00:00:00Z`) / 86_400_000;
   const out = [];
   for (const [model, files] of models) {
@@ -105,8 +105,12 @@ export function findings({ models, record, deprecated, today }) {
       problem += ` (${end.source})`;
     } else {
       const [vendor, ...id] = model.split(":");
-      if (!deprecated.deprecated[vendor]?.includes(id.join(":"))) continue;
-      problem = `is marked deprecated on models.dev (read ${deprecated.readOn}) and has no end date in ${RECORD}`;
+      const lists = status.vendors[vendor];
+      if (lists === undefined || lists.offered.includes(id.join(":"))) continue;
+      const says = lists.deprecated.includes(id.join(":"))
+        ? "is marked deprecated"
+        : "is not listed";
+      problem = `${says} on models.dev (read ${status.readOn}) and has no end date in ${RECORD}`;
     }
     const exception = record.accepted[model];
     const accepted = exception !== undefined && today <= exception.until;
@@ -132,7 +136,7 @@ export function checkDefaultModels(root, today = new Date().toISOString().slice(
   return findings({
     models: defaultModels(root),
     record: json(RECORD),
-    deprecated: json(DEPRECATED),
+    status: json(STATUS),
     today,
   });
 }

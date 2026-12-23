@@ -13,9 +13,17 @@
     "openai:gpt-4o": { "until": "2027-01-10", "reason": "the replacement is being chosen" },
     "openai:gpt-4o-mini": { "until": "2027-01-10", "reason": "the replacement is being chosen" },
     "openrouter:openai/gpt-4o-mini": { "until": "2027-01-10", "reason": "changes with the OpenAI default" },
-    "openai:gpt-4o-mini-tts": { "until": "2027-03-31", "reason": "OpenAI offers no replacement on this endpoint, other servers speak it, and the refusal says what to do" },
+    "openai:gpt-4o-mini-tts": { "until": "2027-01-31", "reason": "OpenAI names no replacement for this endpoint, and other servers speak this name" },
     "openai:whisper-1": { "until": "2027-01-31", "reason": "the replacement takes other request fields and returns no timestamps" },
     "google:gemini-2.5-flash": { "until": "2027-03-31", "reason": "Google answers the old name with gemini-3.5-flash-lite" },
-    "perplexity:sonar": { "until": "2027-03-31", "reason": "Perplexity still answers it and has no end date for that" }
+    "perplexity:sonar": { "until": "2027-03-31", "reason": "Perplexity still answers it and has no end date for that" },
+    "qwen:qwen-max": { "until": "2027-02-15", "reason": "the replacement is not chosen yet" },
+    "deepseek:deepseek-chat": { "until": "2027-01-10", "reason": "the vendor ended it, and its replacement is on the way" },
+    "moonshot:kimi-k2-0711-preview": { "until": "2027-01-10", "reason": "the vendor ended it, and its replacement is on the way" },
+    "nvidia:meta/llama-3.3-70b-instruct": { "until": "2027-01-10", "reason": "the vendor ended it, and its replacement is on the way" },
+    "together:meta-llama/Llama-3.3-70B-Instruct-Turbo": { "until": "2027-01-10", "reason": "the vendor ended it, and its replacement is on the way" },
+    "fireworks:accounts/fireworks/models/gpt-oss-120b": { "until": "2027-01-10", "reason": "the vendor ended it, and its replacement is on the way" },
+    "google:gemini-3-flash": { "until": "2027-01-10", "reason": "Google never had this name, and its replacement is on the way" },
+    "lmstudio:local-model": { "until": "2027-12-31", "reason": "a stand-in: the local server answers with the model it has loaded" }
   }
 }

@@ -4,8 +4,8 @@
  *
  * Fetches https://models.dev/api.json, maps each Omega Connect vendor to its models.dev provider id,
  * and writes a compact snapshot of REAL model ids + USD/1M rates (capped per vendor). This is the
- * always-available fallback; `models-dev.ts` refreshes it live at runtime. It also writes the ids models.dev marks
- * deprecated to `scripts/models-dev-deprecated.json`, which scripts/release/default-models.mjs reads.
+ * always-available fallback; `models-dev.ts` refreshes it live at runtime. It also writes every id models.dev
+ * lists, the deprecated ones apart, to `scripts/models-dev-status.json` for scripts/release/default-models.mjs.
  *
  *   node scripts/gen-models-dev-snapshot.mjs [YYYY-MM-DD]
  *
@@ -55,10 +55,13 @@ if (!res.ok) {
 const catalog = await res.json();
 
 const snapshot = {};
-const deprecated = {};
+const status = {};
 for (const [vendor, providerId] of Object.entries(VENDOR_MAP)) {
   const models = catalog[providerId]?.models ?? {};
-  deprecated[vendor] = Object.keys(models).filter((id) => models[id]?.status === "deprecated").sort();
+  const isDeprecated = (id) => models[id]?.status === "deprecated";
+  // OpenRouter names that start with a tilde follow its newest model and never end; no default uses one.
+  const listed = Object.keys(models).filter((id) => !id.startsWith("~")).sort();
+  status[vendor] = { offered: listed.filter((id) => !isDeprecated(id)), deprecated: listed.filter(isDeprecated) };
   const rankModel = (id) => {
     const entry = models[id] ?? {};
     const release = typeof entry.release_date === "string" ? entry.release_date : "";
@@ -113,7 +116,7 @@ export const MODELS_DEV_SNAPSHOT: Readonly<Record<string, BundledVendorCatalog>>
 `;
 
 writeFileSync(outFile, body, "utf8");
-const deprecatedLists = Object.entries(deprecated).map(([vendor, ids]) => `    ${JSON.stringify(vendor)}: ${JSON.stringify(ids)}`);
-writeFileSync(path.join(here, "models-dev-deprecated.json"), `{\n  "readOn": ${JSON.stringify(generatedAt)},\n  "deprecated": {\n${deprecatedLists.join(",\n")}\n  }\n}\n`, "utf8");
+const statusLines = Object.entries(status).map(([vendor, lists]) => `    ${JSON.stringify(vendor)}: ${JSON.stringify(lists)}`);
+writeFileSync(path.join(here, "models-dev-status.json"), `{\n  "readOn": ${JSON.stringify(generatedAt)},\n  "vendors": {\n${statusLines.join(",\n")}\n  }\n}\n`, "utf8");
 const total = Object.values(snapshot).reduce((n, v) => n + v.models.length, 0);
 console.log(`wrote ${outFile} — ${Object.keys(snapshot).length} vendors, ${total} model ids, stamped ${generatedAt}`);
