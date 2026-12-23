@@ -744,6 +744,79 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     }
     return text;
   }
+
+  /**
+   * Masks `texts` before the record write that will hold them, a few milliseconds at a time, so that write finds them
+   * done. `next` runs before every slice; false ends the work. Nothing is written, and a failure only ends it: the write
+   * masks what is missing and reports what is wrong.
+   */
+  async maskAhead(texts: readonly string[], next: () => Promise<boolean>): Promise<void> {
+    try {
+      if (!(await next())) return;
+      const mask = maskingAhead(this.recordMemo, await this.currentSecretValues());
+      let sliceEnd = 0;
+      for (const text of texts) {
+        // One text is masked in one go, so one that can take long is left to the write.
+        if (text.length > MASK_AHEAD_TEXT_CHARS || holdsLongWord(text) || holdsManyFlags(text)) continue;
+        if (performance.now() >= sliceEnd) {
+          if (!(await next())) return;
+          sliceEnd = performance.now() + MASK_AHEAD_SLICE_MS;
+        }
+        if (!mask(text)) return;
+      }
+    } catch {
+      // The write does it all.
+    }
+  }
+}
+
+/** A key press waits for one slice at most: this long, plus the text that crosses the end of it. */
+const MASK_AHEAD_SLICE_MS = 6;
+const MASK_AHEAD_TEXT_CHARS = 32_000;
+const LONG_WORD_CHARS = 1_000;
+const MANY_FLAGS = 500;
+
+/**
+ * Whether `text` holds a run of {@link LONG_WORD_CHARS} letters, digits, `_`, `.` or `-`. The rules for names of keys try a
+ * name from every place inside such a run, so their time grows with the square of its length. A run that long holds one of
+ * the places looked at here, so a text of ordinary words is hardly read.
+ */
+function holdsLongWord(text: string): boolean {
+  for (let at = LONG_WORD_CHARS - 1; at < text.length; at += LONG_WORD_CHARS) {
+    let start = at;
+    while (start >= 0 && at - start < LONG_WORD_CHARS && isWordCharCode(text.charCodeAt(start)))
+      start -= 1;
+    let end = at + 1;
+    while (
+      end < text.length &&
+      end - start <= LONG_WORD_CHARS &&
+      isWordCharCode(text.charCodeAt(end))
+    )
+      end += 1;
+    if (start < at && end - start > LONG_WORD_CHARS) return true;
+  }
+  return false;
+}
+
+/** Whether `text` holds `--` more often than {@link MANY_FLAGS} times. Each one can start a flag that takes a key, and is looked at on its own. */
+function holdsManyFlags(text: string): boolean {
+  let at = -2;
+  for (let found = 0; found <= MANY_FLAGS; found += 1) {
+    at = text.indexOf("--", at + 2);
+    if (at < 0) return false;
+  }
+  return true;
+}
+
+function isWordCharCode(code: number): boolean {
+  return (
+    (code >= 97 && code <= 122) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 48 && code <= 57) ||
+    code === 95 ||
+    code === 46 ||
+    code === 45
+  );
 }
 
 const SEARCH_GRAM_LENGTH = 3;
@@ -969,7 +1042,7 @@ function isMissingFileError(error: unknown): boolean {
 import { readableCompactSummary } from "./auto-compaction.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { TOOL_OUTPUT_DIRECTORY } from "./tui/tool-output-artifacts.js";
-import { createSavedTextMemo, stringifyForSaving, valuesToMaskWhenSaving } from "../saved-text-masking.js";
+import { createSavedTextMemo, maskingAhead, stringifyForSaving, valuesToMaskWhenSaving } from "../saved-text-masking.js";
 
 /**
  * When a version without the merge of session-controls.ts (1.10.0 and before) saved this record last: it writes its own
