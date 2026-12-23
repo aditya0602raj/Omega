@@ -50,6 +50,27 @@ describe("discoverPlatformAgentTools (graceful platform capabilities)", () => {
     expect(notes.some((n) => n.startsWith("browser:"))).toBe(true);
   });
 
+  it("says once per browser that another chat cleared the profile, and only while that browser is open", async () => {
+    browserProviderMocks.chromiumExecutableAvailable.mockReturnValue(true);
+    let mark = "";
+    let openedAfter = "";
+    let state: unknown = { cookies: [], origins: [] };
+    const profile = { name: "work", path: "/tmp/work.json", load: () => undefined, openedAfter: () => openedAfter, clearedSinceLoad: () => mark !== openedAfter, save: async () => mark === openedAfter, clear: async () => { mark = "own"; return true; } };
+    browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider.mockReturnValueOnce({ ...browserProviderMocks.provider, storageState: async () => state, close: async () => { state = undefined; } } as never);
+    const control = (await discoverPlatformAgentTools({ env: {}, enableBrowser: true, browserProfile: profile })).browserProfile!;
+    expect(await control.clearedElsewhere()).toBe(false);
+    mark = "other-1";
+    expect([await control.clearedElsewhere(), await control.clearedElsewhere()]).toEqual([true, false]);
+    openedAfter = mark; // a fresh browser
+    expect(await control.clearedElsewhere()).toBe(false);
+    mark = "other-2";
+    expect(await control.save()).toBe(false); // a refused save has told the user already
+    expect(await control.clearedElsewhere()).toBe(false);
+    openedAfter = mark;
+    await control.clear();
+    expect([control.clearedSinceOpen(), await control.clearedElsewhere()]).toEqual([true, false]);
+  });
+
   it("reads a persistent profile each time a browser opens, and exposes save/clear controls", async () => {
     let saved: unknown = { cookies: [{ name: "sid", value: "saved" }], origins: [] };
     const events: string[] = [];

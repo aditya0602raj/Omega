@@ -50,6 +50,20 @@ export interface ChatBrowserTakeover {
   readonly close: () => Promise<void>;
 }
 
+const CLEARED_ELSEWHERE = "The browser profile was cleared in another chat; what you signed in to here is not saved.";
+
+/**
+ * What the user reads, once, when another chat cleared the profile this chat's browser is open on. `ending`: the
+ * chat closes, so there is nothing left to do here.
+ */
+export async function browserProfileClearedNotice(
+  profile: { readonly clearedElsewhere: () => Promise<boolean> } | undefined,
+  ending = false
+): Promise<string | undefined> {
+  if (profile === undefined || !(await profile.clearedElsewhere())) return undefined;
+  return ending ? CLEARED_ELSEWHERE : `${CLEARED_ELSEWHERE} /browser close starts a fresh one.`;
+}
+
 /** The `/browser take|give|close` and `/browser profile` controls of a line chat (`--no-tui`) that owns a browser. */
 export function chatBrowserControls(session: Pick<ChatToolRuntime, "browserProvider" | "browserProfile" | "browserVisible">): {
   readonly getBrowserTakeover?: () => ChatBrowserTakeover;
@@ -211,7 +225,7 @@ export function createBrowserSlashCommands<Ctx>(input: {
             writeOut(input.io, saved
               ? `\n  Saved browser profile ${profile.name}.\n\n`
               : profile.clearedSinceOpen?.() === true
-                ? `\n  Not saved: browser profile ${profile.name} was cleared after this browser opened. Run /browser close, then sign in again.\n\n`
+                ? `\n  Not saved: browser profile ${profile.name} was cleared after this browser opened. If it is still open, run /browser close. Then sign in again.\n\n`
                 : `\n  Could not save browser profile ${profile.name}.\n\n`);
           });
         }

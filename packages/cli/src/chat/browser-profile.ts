@@ -74,9 +74,12 @@ export function createChatBrowserProfile(
     clear: () =>
       locked(() => {
         const saved = existsSync(file);
-        rmSync(file, { force: true });
+        // The mark first: cut off in between, no open chat can save the old login again.
         if (!writePrivateFile(mark, `${randomUUID()}\n`))
           throw new Error(`Could not write ${mark}.`);
+        rmSync(file, { force: true });
+        // And once more: a browser that opened just before the delete holds the old login and is older too.
+        writePrivateFile(mark, `${randomUUID()}\n`);
         return saved;
       }),
   };

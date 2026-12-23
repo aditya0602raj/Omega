@@ -3707,7 +3707,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // DEFECT C — a VISIBLE browser with no teardown is worse than an invisible one: the window would
   // outlive the session with no way to close it. The tool runtime now exposes `dispose()`; this is where the TUI calls it.
   const BROWSER_CLOSE_DEADLINE_MS = 4_000;
-  let disposeToolRuntime: (() => Promise<void>) | undefined; let browserUploadAttachments: ChatUploadAttachmentStore | undefined;
+  let disposeToolRuntime: (() => Promise<void>) | undefined; let clearedBrowserNotice: ((ending?: boolean) => Promise<string | undefined>) | undefined; let browserUploadAttachments: ChatUploadAttachmentStore | undefined;
   const closeBrowser = (): Promise<void> => {
     const dispose = disposeToolRuntime;
     disposeToolRuntime = undefined;
@@ -6819,7 +6819,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           toolRuntime.removeSearchableTools(TUI_STRICT_TASK_FORGE_CONTROL_TOOL_NAMES);
         }
         // The teardown hook: from here on, stop()/shutdown() close the browser this runtime opened.
-        disposeToolRuntime = () => Promise.all([autonomyTools.orchestrationScriptRecorder?.remoteApprovals?.close().catch(() => undefined), toolRuntime.dispose()]).then(() => undefined); browserUploadAttachments = toolRuntime.uploadAttachments;
+        clearedBrowserNotice = (ending) => browserProfileClearedNotice(toolRuntime.browserProfile, ending); disposeToolRuntime = () => Promise.all([autonomyTools.orchestrationScriptRecorder?.remoteApprovals?.close().catch(() => undefined), browserProfileClearedNotice(toolRuntime.browserProfile, true).then(writeAtProcessExit, () => undefined).then(() => toolRuntime.dispose())]).then(() => undefined); browserUploadAttachments = toolRuntime.uploadAttachments;
         // Audit §3: the TUI inventory is machine-history-dependent, so a number measured on it cannot
         // be transferred to a reproducible one. Name the sources that actually contributed here; an
         // empty list is the surface claiming `deterministic`, which the binding validator holds it to.
@@ -14217,7 +14217,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // W2-01 — the auto-compaction stage, acted on now that the frame has landed. The auto-run
             // fold already holds the period (its slot was claimed before the frame); the /goal loop's
             // next iteration waits for it to hand the HUD back.
-            if (foldTicket !== undefined && compactionAction !== undefined) {
+            void clearedBrowserNotice?.().then((text) => { if (text !== undefined && !stopped) { h.onMessage({ id: `browser-profile-${createIdentifierSuffix()}`, role: "system", text }); } }); if (foldTicket !== undefined && compactionAction !== undefined) {
               const ticket = foldTicket;
               foldTicket = undefined; // started: the fold owns the slot now and always ends it
               startAutoCompactionFold(h, ticket, compactionAction.pct, afterWorkDone, advanceGoal);
@@ -16524,3 +16524,11 @@ function managedCredentialRebindRefusal(
 import { createBedrockModelRow } from "../bedrock-backend.js";
 import { restoreCutAnswer, type WithdrawnCutAnswer } from "../cut-answer.js";
 import { backgroundVerificationCommand } from "../package-scripts.js";
+
+// Appended so no line above moves.
+import { browserProfileClearedNotice } from "../browser-surface.js";
+
+/** A line for the terminal after the full screen has closed. */
+function writeAtProcessExit(text: string | undefined): void {
+  if (text !== undefined) process.once("exit", () => { process.stderr.write(`${text}\n`); });
+}

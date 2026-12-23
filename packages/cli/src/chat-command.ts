@@ -2407,10 +2407,10 @@ async function runChatCommand(
           }
           yield { rawLine: next.value, origin: "operator" };
         }
-        turnInFlight = false;
+        turnInFlight = false; if (!stopping) await tellClearedBrowserProfile(toolRuntime.browserProfile, io, json || oneShot, false);
       }
     } finally {
-      turnInFlight = false;
+      turnInFlight = false; if (!stopping) await tellClearedBrowserProfile(toolRuntime.browserProfile, io, json || oneShot, true);
       await operatorLines.return?.();
     }
   })();
@@ -3949,7 +3949,7 @@ import { recordEarlierMcpServersAtStart } from "./chat/mcp-earlier-servers.js";
 import { listConcurrentLiveSessions, liveSessionMessagingEnabled, registerLiveSession } from "./chat/live-sessions.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
 import { chatWorktreeOptions, formatChatWorktreeNotice, liveSessionsUsingCheckout, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
-import { chatBrowserControls } from "./chat/browser-surface.js";
+import { browserProfileClearedNotice, chatBrowserControls } from "./chat/browser-surface.js";
 
 function warnAboutConcurrentChatSessions(args: readonly string[], io: ChatCommandIo): void {
   const workspace = chatWorkspaceRoot(args, io);
@@ -4045,3 +4045,14 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
 import { societyCallProvider } from "./society/society-model-retry.js";
 import { createTurnResends, sendOnceAfterText, withLineModelRetry } from "./chat/chat-model-retry.js";
 import { isAnswerCutError } from "./chat/cut-answer.js";
+
+/** Between turns and at the end of a line chat. Standard output carries only answers for scripts, so there it goes to stderr. */
+async function tellClearedBrowserProfile(
+  profile: Parameters<typeof browserProfileClearedNotice>[0],
+  io: ChatCommandIo,
+  toStderr: boolean,
+  ending: boolean
+): Promise<void> {
+  const notice = await browserProfileClearedNotice(profile, ending);
+  if (notice !== undefined) (toStderr ? io.stderr ?? process.stderr : io.stdout ?? process.stdout).write(`\n  ${notice}\n\n`);
+}
