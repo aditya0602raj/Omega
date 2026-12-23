@@ -44,6 +44,8 @@ const seam = vi.hoisted(() => ({
         readonly back: boolean;
       }
     | undefined,
+  /** What another process does right before a directory is made, by its name. */
+  beforeMkdir: undefined as ((name: string) => void) | undefined,
   /** The two directories to exchange just before the next matching call that opens, reads or removes one name; `back` puts them back right after it. */
   around: undefined as
     | {
@@ -139,6 +141,10 @@ vi.mock("node:fs", async (importOriginal) => {
     existsSync: ((file: string) =>
       !(seam.procOff && isProc(file)) && real.existsSync(file)) as typeof real.existsSync,
     readdirSync: guard("scandir", real.readdirSync as never),
+    mkdirSync: ((at, options) => {
+      seam.beforeMkdir?.(path.basename(String(at)));
+      return real.mkdirSync(at, options as never);
+    }) as typeof real.mkdirSync,
     unlinkSync: guard("unlink", real.unlinkSync as never),
     fsyncSync: (fd: number): void => {
       seam.synced.push(real.realpathSync(`/proc/self/fd/${fd}`));
@@ -230,6 +236,7 @@ beforeEach(async () => {
 afterEach(() => {
   seam.exchange = undefined;
   seam.around = undefined;
+  seam.beforeMkdir = undefined;
   seam.hits = 0;
   seam.procOff = false;
   seam.procOther = false;
@@ -1120,6 +1127,29 @@ describe.skipIf(process.platform !== "linux")(
         expect(treeOf(ana), `${call} ${kind}`).toEqual({});
       }
     });
+
+    it("media vault: a put ends with an error when the vault's directory is removed while it makes the tenant's folder", async () => {
+      const { FileSystemMediaVault } = await import("./multimodal/vault.js");
+      const tenant = mediaTenant("acme");
+      for (const off of [false, true])
+        for (const at of [/^acme$/, /^_no_ws$/, /^[0-9a-f]{24}$/]) {
+          seam.procOff = off;
+          const root = path.join(ana, "vault");
+          const vault = new FileSystemMediaVault(root);
+          let removed = 0;
+          seam.beforeMkdir = (name) => {
+            if (removed > 0 || !at.test(name)) return;
+            removed += 1;
+            rmSync(root, { recursive: true });
+          };
+          await expect(
+            vault.put({ tenant, bytes: media("one") }),
+            `${at}${off ? ", by path" : ""}`,
+          ).rejects.toMatchObject({ code: "ENOENT" });
+          seam.beforeMkdir = undefined;
+          expect(removed).toBe(1);
+        }
+    }, 20_000);
 
     it("FAISS sidecar: a damaged file is moved aside in its own directory", async () => {
       await (await openFaiss(bo)).put(faissRecord("bo-1"));

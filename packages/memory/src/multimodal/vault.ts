@@ -561,7 +561,7 @@ export class FileSystemMediaVault implements MediaVault {
     let held: HeldStoreDirectory | undefined;
     try {
       const directory = root.entry(path.join(tenant.orgPartition, tenant.workspacePartition, tenant.tenantHash));
-      if (operation === "put") mkdirSync(directory, { recursive: true, mode: 0o700 });
+      if (operation === "put") makePartition(root, tenant);
       try {
         held = HeldStoreDirectory.openSync(`${directory}/.`, null); // `/.`: a partition an operator keeps behind a link stays usable
       } catch (error) {
@@ -770,6 +770,22 @@ export class FileSystemMediaVault implements MediaVault {
 }
 
 type NormalizedTenant = ReturnType<typeof normalizeMediaVaultTenant>;
+
+/**
+ * Make the tenant's partition in `root` where it is missing. One folder at a time: in a directory that was removed, a recursive `mkdir` through its
+ * descriptor finds the parent there and the child's place missing, and tries again without end.
+ */
+function makePartition(root: HeldStoreDirectory, tenant: NormalizedTenant): void {
+  let at = "";
+  for (const name of [tenant.orgPartition, tenant.workspacePartition, tenant.tenantHash]) {
+    at = path.join(at, name);
+    try {
+      mkdirSync(root.entry(at), { mode: 0o700 });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+  }
+}
 
 /** Whether `info` names a tenant, and not this one. */
 function namesAnotherTenant(info: Partial<MediaArtifactMeta>, tenant: NormalizedTenant): boolean {
