@@ -30,6 +30,8 @@ export interface ChatCommandTurnRuntimeHooks {
   readonly askAgain: () => void;
   /** The second try brought nothing better: the first answer is the turn's text again. */
   readonly keepFirst: () => void;
+  /** How often the last request was sent again. */
+  readonly resent: () => number;
 }
 
 /** Observe existing trace boundaries without publishing any draft/diagnostic content. The async
@@ -151,6 +153,7 @@ export async function runChatCommandTurnRuntime(
           streamed = "";
           completedContent = "";
         },
+        resent: () => attempt - 1 + resends.ofRequest(),
         keepFirst: () => {
           if (first === undefined) return;
           ({ streamed, completedContent } = first);
