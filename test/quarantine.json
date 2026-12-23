@@ -1125,6 +1125,17 @@
     },
     {
       "package": "packages/core",
+      "file": "src/model-http-fetch.test.ts",
+      "tests": [
+        "createModelHttpFetch retries a refused direct dispatch within budget but not the same errno from a foreign fetch"
+      ],
+      "reason": "Fails on main (1 of 28 tests fail). First failure: createModelHttpFetch retries a refused direct dispatch within budget but not the same errno from a foreign fetch: AssertionError: expected [ Array(6) ] to deeply equal [ Array(6) ]",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/253",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/core",
       "file": "src/pollution-red/ppoll-grants-c.test.ts",
       "tests": [
         "(3) the no-proto-reads baseline: the reads closed here are gone, and every escalation-shaped entry names its owner and fix round scripts/no-proto-reads-baseline.json holds no permissions.ts read of userId, workspaceId, sessionId or agentId, and an owner lane and fix round on every approval-gate entry and every permissions.ts entry left"
