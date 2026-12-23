@@ -367,6 +367,8 @@ export interface SchedulerServiceDeps {
   readonly evaluateMonitor?: (check: MonitorCheck) => Promise<boolean | MonitorStop>;
   /** Due tasks are not run because the store cannot be saved: say so, with the reason (once, see `ScheduledRuns`). */
   readonly onPersistenceFailure?: (reason: string) => void;
+  /** A new task could not be saved, with the reason: only this window knows it and runs it. */
+  readonly onKeptInWindow?: (task: ScheduledTask, reason: string) => void;
   /** A monitor was stopped by its evaluator (e.g. the sandbox refused its command) — say so visibly. */
   readonly onMonitorStopped?: (task: ScheduledTask, reason: string) => void;
   /** Persistence (defaults to in-memory). */
@@ -382,6 +384,8 @@ export class SchedulerService {
   private tasks: ScheduledTask[];
   private monitorTickInFlight = false;
   private readonly runs: ScheduledRuns;
+  /** Tasks that could not be saved. No other window sees them, so their marks can stay in memory too. */
+  private readonly unsaved = { store: new InMemoryScheduledTaskStore(), runs: new ScheduledRuns() };
   /** Tasks whose event or condition came while the store could not be saved. */
   private readonly owed = new Map<string, ScheduledTask>();
 
@@ -411,15 +415,24 @@ export class SchedulerService {
       createdAt: this.deps.now(),
       fireCount: 0
     };
-    this.change("not scheduled", (tasks) => [...tasks, task]);
     this.tasks = [...this.tasks, task];
+    try {
+      this.change("", (tasks) => tasks);
+    } catch (error) {
+      this.unsaved.store.mutate((tasks) => [...tasks, task]);
+      this.deps.onKeptInWindow?.(task, ((error as Error).cause as Error).message);
+    }
     return task;
   }
 
   cancel(id: string): boolean {
     const target = this.tasks.find((t) => t.id === id && t.status !== "cancelled");
     if (target === undefined) return false;
-    this.change("not cancelled", (tasks) => tasks.map((t) => (t.id === id ? { ...t, status: "cancelled" as const } : t)));
+    const cancel = (tasks: readonly ScheduledTask[]) => tasks.map((t) => (t.id === id ? { ...t, status: "cancelled" as const } : t));
+    if (this.isUnsaved(id)) {
+      this.unsaved.store.mutate(cancel);
+      this.tasks = cancel(this.tasks);
+    } else this.change("not cancelled", cancel);
     return true;
   }
 
@@ -448,7 +461,9 @@ export class SchedulerService {
     const ran: ScheduledTask[] = [];
     const chained: ScheduledTask[] = [];
     for (const due of toFire) {
-      const result = this.runs.take(this.store, due, now, this.deps.admit, this.tasks);
+      const result = this.isUnsaved(due.id)
+        ? this.unsaved.runs.take(this.unsaved.store, due, now, this.deps.admit)
+        : this.runs.take(this.store, due, now, this.deps.admit, this.savedTasks());
       if (result === undefined) {
         this.owed.set(due.id, due);
         continue;
@@ -462,14 +477,17 @@ export class SchedulerService {
       chained.push(...waiting);
     }
     for (const task of chained) this.run(task);
-    return [...ran, ...chained];
+    ran.push(...chained);
+    // Taken together are only tasks kept in one place: a saved task can wait for one that is not saved, and the other way.
+    return [...ran, ...ran.flatMap((task) => this.fireEvent(`task:${task.id}`))];
   }
 
   private run(task: ScheduledTask): void {
     try {
       this.deps.run(task);
     } catch {
-      this.runs.putBack(this.store, task);
+      if (this.isUnsaved(task.id)) this.unsaved.runs.putBack(this.unsaved.store, task);
+      else this.runs.putBack(this.store, task);
       this.tasks = this.tasks.map((other) => (other.id === task.id ? task : other));
     }
   }
@@ -477,6 +495,7 @@ export class SchedulerService {
   /** The runs this window took have ended, except those `running` still names. */
   settle(running: (task: ScheduledTask) => boolean): void {
     this.runs.settle(this.store, this.deps.now(), running);
+    this.unsaved.runs.settle(this.unsaved.store, this.deps.now(), running);
   }
 
   /** The tasks whose window was killed before their run ended, each named once. One that still asks is due again here. */
@@ -535,9 +554,9 @@ export class SchedulerService {
   /** Change the tasks as they are saved now: another window may have run, added or cancelled some since. */
   private change(failure: string, apply: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): void {
     try {
-      this.adopt(this.store.mutate((saved) => apply(withMissing(saved, this.tasks))));
+      this.adopt(this.store.mutate((saved) => apply(withMissing(saved, this.savedTasks()))));
     } catch (error) {
-      throw new Error(`${failure}: ${(error as Error).message}.`);
+      throw new Error(`${failure}: ${(error as Error).message}.`, { cause: error });
     }
   }
 
@@ -545,6 +564,14 @@ export class SchedulerService {
   private adopt(saved: readonly ScheduledTask[]): void {
     const byId = new Map(saved.map((task) => [task.id, task] as const));
     this.tasks = this.tasks.map((task) => byId.get(task.id) ?? task);
+  }
+
+  private isUnsaved(id: string): boolean {
+    return this.unsaved.store.load().some((task) => task.id === id);
+  }
+
+  private savedTasks(): readonly ScheduledTask[] {
+    return this.tasks.filter((task) => !this.isUnsaved(task.id));
   }
 }
 
@@ -648,8 +675,10 @@ export class ScheduledRuns {
    */
   setAsking(store: ScheduledTaskStore, running: (task: ScheduledTask) => boolean, asking: boolean): string | undefined {
     const mark: ScheduledRunOwner = asking ? { ...THIS_PROCESS, asking } : THIS_PROCESS;
+    const marked = (task: ScheduledTask): boolean => ownersOf(task).some(isThisProcess) && running(task);
     try {
-      store.mutate((saved) => saved.map((task) => ownersOf(task).some(isThisProcess) && running(task)
+      if (!store.load().some(marked)) return undefined; // a task that only this window knows
+      store.mutate((saved) => saved.map((task) => marked(task)
         ? ownedBy(task, ownersOf(task).map((owner) => (isThisProcess(owner) ? mark : owner))) : task));
       return undefined;
     } catch (error) {
@@ -663,7 +692,11 @@ export class ScheduledRuns {
    */
   cutOff(store: ScheduledTaskStore, now: number, isGone: (owner: ScheduledRunOwner) => boolean): readonly ScheduledTask[] {
     const lost = (task: ScheduledTask): boolean => ownersOf(task).some(isGone);
-    if (!store.load().some(lost)) return [];
+    try {
+      if (!store.load().some(lost)) return [];
+    } catch {
+      return []; // the file cannot be read: a due task says why it does not start
+    }
     let found: readonly ScheduledTask[] = [];
     const done = this.save(store, now, (saved) => {
       const again = new Set(saved.filter((task) => task.status === "fired" && ownersOf(task).some((owner) => owner.asking === true && isGone(owner))).map((task) => task.id));

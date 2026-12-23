@@ -10,10 +10,12 @@ import { InMemoryDurableRunStore, InMemoryMemoryStore, type ModelProvider } from
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { scheduleCutOffNotice } from "./schedule-surface.js";
 import {
   drainDueScheduledTaskStore,
   InMemoryScheduledTaskStore,
   ScheduledRuns,
+  SchedulerService,
   type ScheduledTask,
 } from "./scheduler.js";
 import { FileScheduledTaskStore, resolveScheduledTaskStorePath } from "./scheduler-store.js";
@@ -348,4 +350,64 @@ describe("a run whose window is gone", () => {
     });
     expect(new ScheduledRuns().cutOff(store, 9, () => true)).toEqual([]);
   });
+});
+
+describe("a task that could not be saved", () => {
+  function service() {
+    const store = new InMemoryScheduledTaskStore();
+    let full = true;
+    const mutate = store.mutate.bind(store);
+    vi.spyOn(store, "mutate").mockImplementation((change) => {
+      if (full) throw new Error("the disk is full");
+      return mutate(change);
+    });
+    const ran: string[] = [];
+    const kept: string[] = [];
+    let next = 0;
+    const scheduler = new SchedulerService({
+      now: () => 10,
+      run: (task) => void ran.push(task.id),
+      store,
+      idGen: () => `t${(next += 1)}`,
+      onKeptInWindow: (task, reason) => void kept.push(`${task.id}: ${reason}`),
+    });
+    const makeRoom = () => {
+      full = false;
+    };
+    return { scheduler, store, ran, kept, makeRoom };
+  }
+  const once10 = { prompt: "p", trigger: { kind: "once", at: 10 } } as const;
+  const after = (id: string) =>
+    ({ prompt: "p", trigger: { kind: "event", event: `task:${id}` } }) as const;
+
+  it("runs once in this window with the tasks that wait for it, saved or not, and never reaches the file", () => {
+    const { scheduler, store, ran, kept, makeRoom } = service();
+    scheduler.add(once10);
+    scheduler.add(after("t1"));
+    makeRoom();
+    scheduler.add(after("t2"));
+    expect(kept).toEqual(["t1: the disk is full", "t2: the disk is full"]);
+    expect(store.load().map((task) => task.id)).toEqual(["t3"]);
+    scheduler.tick();
+    scheduler.tick();
+    expect(ran).toEqual(["t1", "t2", "t3"]);
+    expect(store.load().map((task) => [task.id, task.status])).toEqual([["t3", "fired"]]);
+  });
+
+  it("can be cancelled", () => {
+    const { scheduler, ran } = service();
+    scheduler.add(once10);
+    expect(scheduler.cancel("t1")).toBe(true);
+    scheduler.tick();
+    expect(ran).toEqual([]);
+  });
+});
+
+it("a cut-off notice points at the queue when the prompt waits there", () => {
+  const cutOff = once("one", { status: "fired" });
+  expect(scheduleCutOffNotice(cutOff)).toContain("schedule it anew if you still need it");
+  expect(scheduleCutOffNotice(cutOff, true)).toContain(
+    "Its prompt waits in the queue: /queue shows it.",
+  );
+  expect(scheduleCutOffNotice(cutOff, true)).not.toContain("anew");
 });

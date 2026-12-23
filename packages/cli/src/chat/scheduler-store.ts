@@ -103,6 +103,6 @@ function whyNotSaved(error: unknown): string {
   const { code, message } = error as NodeJS.ErrnoException;
   if (code === "ENOSPC" || code === "EDQUOT") return "the disk is full";
   if (code === "EROFS") return "the disk is read-only";
-  if (code === "EACCES" || code === "EPERM") return "no permission to write there";
+  if (code === "EACCES" || code === "EPERM") return "no permission for it";
   return code ?? (message.startsWith("Timed out") ? "another Omega window is using it" : "it could not be written");
 }

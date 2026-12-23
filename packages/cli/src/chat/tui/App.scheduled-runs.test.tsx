@@ -80,6 +80,15 @@ async function openWindow(root: string, prepare?: (provider: ContextPressureProv
     stdin: ink.stdin,
     sent: () => provider.requests.map(lastUserText),
     screen: () => (ink.lastFrame() ?? "").replace(/\s+/gu, " "),
+    /** Type `/schedule fire-event <name>` and give the screen after it. */
+    fireEvent: async (name: string): Promise<string> => {
+      const screen = () => (ink.lastFrame() ?? "").replace(/\s+/gu, " ");
+      ink.stdin.write(`/schedule fire-event ${name}`);
+      await vi.waitFor(() => expect(screen()).toContain(`fire-event ${name}`), WAIT);
+      ink.stdin.write("\r");
+      await vi.waitFor(() => expect(screen()).toContain(`event "${name}" fired`), WAIT);
+      return screen();
+    },
   };
 }
 
@@ -126,7 +135,11 @@ it("runs a due task in one window only, however many windows of the project are 
 }, 60_000);
 
 it("starts nothing it cannot save, says so once, answers the person, and runs the task once it can save again", async () => {
-  const { root, file, saved } = await workspaceWith([once("one"), once("two")]);
+  const { root, file, saved } = await workspaceWith([
+    once("one"),
+    once("two"),
+    once("deploy", { status: "waiting", trigger: { kind: "event", event: "deploy" } }),
+  ]);
   mkdirSync(`${file}.lock`); // no process can take the lock, so nothing can be saved
   const saves = vi.spyOn(FileScheduledTaskStore.prototype, "mutate");
   try {
@@ -144,9 +157,9 @@ it("starts nothing it cannot save, says so once, answers the person, and runs th
     expect(() => window.controller.cancelScheduledTask!("one")).toThrow(
       "not cancelled: Omega cannot save",
     );
-    await expect(
-      window.controller.scheduleTask!({ prompt: "later", trigger: { kind: "once", at: 1 } }),
-    ).rejects.toThrow("not scheduled: Omega cannot save");
+    expect(await window.fireEvent("deploy")).toContain(
+      'event "deploy" fired — 1 task(s) start once the schedule can be saved.',
+    );
 
     rmdirSync(`${file}.lock`);
     const later = Date.now() + 31_000;
@@ -157,6 +170,7 @@ it("starts nothing it cannot save, says so once, answers the person, and runs th
           "A typed question.",
           "Describe fixture one.",
           "Describe fixture two.",
+          "Describe fixture deploy.",
         ]),
       WAIT,
     );
@@ -164,6 +178,44 @@ it("starts nothing it cannot save, says so once, answers the person, and runs th
   } finally {
     vi.restoreAllMocks();
   }
+}, 60_000);
+
+it("runs a task that cannot be saved in its own window, and says that it lives only there", async () => {
+  const { root, file } = await workspaceWith([]);
+  mkdirSync(`${file}.lock`);
+  const window = await openWindow(root);
+  await vi.waitFor(() => expect(window.screen()).toContain("Sandbox"), WAIT);
+  const { id } = await window.controller.scheduleTask!({
+    prompt: "Kept here.",
+    trigger: { kind: "once", at: 1 },
+  });
+  const gone = await window.controller.scheduleTask!({
+    prompt: "Cancelled here.",
+    trigger: { kind: "event", event: `task:${id}` },
+  });
+  expect(window.controller.cancelScheduledTask!(gone.id)).toBe(true);
+  const notice = `scheduled task ${id} lives only until this window closes: Omega cannot save .omega/scheduled-tasks.json`;
+  await vi.waitFor(() => expect(window.screen()).toContain(notice), WAIT);
+  await vi.waitFor(() => expect(window.sent()).toEqual(["Kept here."]), WAIT);
+  await sleep(4_500); // two more ticks
+  expect(window.sent()).toEqual(["Kept here."]);
+  expect(window.screen()).not.toContain("scheduled tasks not started");
+}, 60_000);
+
+it("says why nothing starts when the file can no longer be read", async () => {
+  const { root } = await workspaceWith([
+    once("one", { trigger: { kind: "once", at: Date.now() + 3_000 } }),
+  ]);
+  const window = await openWindow(root);
+  window.controller.listScheduledTasks!(); // this window knows the task
+  const load = vi.spyOn(FileScheduledTaskStore.prototype, "load").mockImplementation(() => {
+    throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+  });
+  const notice =
+    "scheduled tasks not started: Omega cannot save .omega/scheduled-tasks.json (no permission for it).";
+  await vi.waitFor(() => expect(window.screen()).toContain(notice), WAIT);
+  expect(window.sent()).toEqual([]);
+  load.mockRestore();
 }, 60_000);
 
 it("names a run whose window was killed, once, and keeps its own mark only while its run goes on", async () => {

@@ -5340,7 +5340,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         if (cmd.kind === "fireEvent") {
           const fired = controller.fireSchedulerEvent?.(cmd.event) ?? [];
-          dispatch({ type: "system", text: fired.length === 0 ? `event "${cmd.event}" fired — no tasks were waiting on it.` : `event "${cmd.event}" fired ${fired.length} task(s).` });
+          const unsaved = controller.listScheduledTasks().filter((task) => task.status === "waiting" && task.trigger.kind === "event" && task.trigger.event === cmd.event).length;
+          dispatch({ type: "system", text: unsaved > 0 ? `event "${cmd.event}" fired — ${unsaved} task(s) start once the schedule can be saved.` : fired.length === 0 ? `event "${cmd.event}" fired — no tasks were waiting on it.` : `event "${cmd.event}" fired ${fired.length} task(s).` });
           return;
         }
         // A command monitor is inspected (and, when it must be, confirmed on the approval card) before

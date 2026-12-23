@@ -399,7 +399,7 @@ import {
   formatImportApplyResult,
   type ImportApplySinks,
 } from "../../import/index.js";
-import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "../scheduler-store.js"; import { scheduleCutOffNotice, scheduleNotSavedNotice } from "../schedule-surface.js"; import { processIsGone } from "../live-sessions.js";
+import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "../scheduler-store.js"; import { scheduleCutOffNotice, scheduleKeptInWindowNotice, scheduleNotSavedNotice } from "../schedule-surface.js"; import { processIsGone } from "../live-sessions.js";
 import { createScheduleSurfaceBeaconWriter } from "../../schedule-daemon.js"; import { upgradeChatMemoryFile } from "../../user-data-migration.js"; import { memoryFileProblem } from "../../memory-file-problem.js"; import { answeredMemoryProblem } from "../memory-command-problem.js";
 import {
   closeSync,
@@ -5414,6 +5414,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return false;
         },
         onPersistenceFailure: (reason) => { handlers?.onMessage({ id: `sched-unsaved-${createIdentifierSuffix()}`, role: "system", text: scheduleNotSavedNotice(reason) }); },
+        onKeptInWindow: (task, reason) => { handlers?.onMessage({ id: `sched-kept-${task.id}`, role: "system", text: scheduleKeptInWindowNotice(task, reason) }); },
         onMonitorStopped: (task, reason) => {
           handlers?.onMessage({ id: `sched-stop-${task.id}-${createIdentifierSuffix()}`, role: "system", text: `⚠ monitor ${task.id} stopped: ${reason}` });
         },
@@ -10162,7 +10163,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             markScheduleSurfaceAlive(Date.now());
             try {
               settleScheduledRuns();
-              for (const task of getScheduler().cutOff(processIsGone)) h.onMessage({ id: `sched-cut-off-${createIdentifierSuffix()}`, role: "system", text: scheduleCutOffNotice(task) });
+              for (const task of getScheduler().cutOff(processIsGone)) h.onMessage({ id: `sched-cut-off-${createIdentifierSuffix()}`, role: "system", text: scheduleCutOffNotice(task, turnQueue.snapshot().items.some((item) => item.input === task.prompt.trim())) });
               getScheduler().tick();
             } catch { /* a bad task must not crash chat */ }
             void getScheduler().tickMonitors().catch(() => undefined); // monitor probes are async + best-effort

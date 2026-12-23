@@ -106,10 +106,15 @@ export function scheduleNotSavedNotice(reason: string): string {
   return `⏰ scheduled tasks not started: ${reason}. They start on their own once it can be saved.`;
 }
 
+/** Said when a new task could not be saved in the full-screen chat. */
+export function scheduleKeptInWindowNotice(task: ScheduledTask, reason: string): string {
+  return `⏰ scheduled task ${task.id} lives only until this window closes: ${reason}.`;
+}
+
 /** Said once by the next window of a person: this task's window was killed while the task ran or waited for its turn. */
-export function scheduleCutOffNotice(task: ScheduledTask): string {
+export function scheduleCutOffNotice(task: ScheduledTask, queued = false): string {
   if (asksAgain(task)) return `⏰ scheduled task ${sanitizeExternalTerminalText(task.id)} did not run: its window closed ${task.status === "waiting" ? "before its turn. It still waits for the task before it" : "while it waited for your answer. It asks again now"}. Its prompt: ${sanitizeExternalTerminalText(task.prompt)}`;
-  return `⏰ scheduled task ${sanitizeExternalTerminalText(task.id)} was cut off: its window closed before the run ended. ${task.status === "recurring" ? "Its next run stays as planned" : "It is not run again; schedule it anew if you still need it"}. Its prompt: ${sanitizeExternalTerminalText(task.prompt)}`;
+  return `⏰ scheduled task ${sanitizeExternalTerminalText(task.id)} was cut off: its window closed before the run ended. ${task.status === "recurring" ? "Its next run stays as planned" : queued ? "Its prompt waits in the queue: /queue shows it" : "It is not run again; schedule it anew if you still need it"}. Its prompt: ${sanitizeExternalTerminalText(task.prompt)}`;
 }
 
 export function createScheduleSlashCommand<Ctx>(
