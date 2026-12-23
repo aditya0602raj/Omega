@@ -68,8 +68,7 @@ const VERTEX_AI = Object.freeze({
 });
 const OPENROUTER = Object.freeze({ vendor: "OpenRouter", url: "https://openrouter.ai/google/gemini-3.5-flash", accessed: ACCESSED });
 const OPENROUTER_CATALOG = Object.freeze({ vendor: "OpenRouter", url: "https://openrouter.ai/models", accessed: ACCESSED });
-const ANTHROPIC = Object.freeze({ vendor: "Anthropic", url: "https://platform.claude.com/docs/en/about-claude/pricing", accessed: ACCESSED });
-const ANTHROPIC_5_2 = Object.freeze({ vendor: "Anthropic", url: "https://platform.claude.com/docs/en/about-claude/pricing.md", accessed: "2026-12-23" });
+const ANTHROPIC = Object.freeze({ vendor: "Anthropic", url: "https://platform.claude.com/docs/en/about-claude/pricing", accessed: ACCESSED }); const ANTHROPIC_5_2 = Object.freeze({ vendor: "Anthropic", url: "https://platform.claude.com/docs/en/about-claude/pricing.md", accessed: "2026-12-23" });
 const OPENAI = Object.freeze({ vendor: "OpenAI", url: "https://developers.openai.com/api/docs/pricing", accessed: ACCESSED });
 const OPENAI_GPT6 = Object.freeze({ vendor: "OpenAI", url: "https://developers.openai.com/api/docs/pricing.md", accessed: "2026-12-23" });
 const GEMINI_API = Object.freeze({ vendor: "Google AI for Developers", url: "https://ai.google.dev/gemini-api/docs/pricing", accessed: ACCESSED });

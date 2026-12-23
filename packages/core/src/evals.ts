@@ -765,7 +765,8 @@ export async function evaluateJudgeAsync(
     tools: [],
     modalities: ["text"],
     toolChoice: "none"
-  }; const response = await provider.generate(request);
+  };
+  const response = await provider.generate(request);
   const rawVerdict = stringifyContent(response.content);
   const verdict = parseModelJudgeVerdict(rawVerdict);
   const verificationStatus = runOutputNonPassingVerification(output);
