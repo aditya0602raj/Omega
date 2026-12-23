@@ -511,7 +511,8 @@ function setupReadyLine(
     || env[VENDOR_PROFILES[vendor].modelEnv]?.trim()
     || defaultModelForVendor(vendor, authMode);
   const next = configured ? "omega chat" : `omega chat --backend ${vendor}`;
-  return `Ready. Model: ${model} (change with /model). Next: ${next}\n`;
+  const ended = savedOldDefaultNotice({ config, vendor, requested: undefined, used: model, standard: model, interactive: false, env });
+  return `${ended !== undefined ? `${ended}\n` : ""}Ready. Model: ${model} (change with /model). Next: ${next}\n`;
 }
 
 interface ReadySetupBackend {
@@ -1407,3 +1408,4 @@ export { authCommand };
 import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan } from "./environment-variable-name.js";
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";
+import { savedOldDefaultNotice } from "./chat/default-model-notice.js";

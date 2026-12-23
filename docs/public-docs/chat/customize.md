@@ -151,7 +151,7 @@ The project cannot loosen five things:
 
 <details><summary>Source</summary>
 
-The two paths and the load are `packages/cli/src/chat/config.ts:421-579`, and the merge with its floors is `mergeChatConfigs`, `packages/cli/src/chat/config.ts:622-731`. Config values become launch flags only where no flag was given: `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:755-795`. `"memoryBlocks": false` becomes `--no-memory-blocks` for `omega chat` alone: `augmentChatArgsWithMemoryBlocksConfig`, `packages/cli/src/chat/memory-block-flag.ts:14-16`. The version stamp is `migrateProjectChatConfigFile`, `packages/cli/src/chat/config.ts:590-620`.
+The two paths and the load are `packages/cli/src/chat/config.ts:424-636`, and the merge with its floors is `mergeChatConfigs`, `packages/cli/src/chat/config.ts:679-796`. Config values become launch flags only where no flag was given: `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:820-860`. `"memoryBlocks": false` becomes `--no-memory-blocks` for `omega chat` alone: `augmentChatArgsWithMemoryBlocksConfig`, `packages/cli/src/chat/memory-block-flag.ts:14-16`. The version stamp is `migrateProjectChatConfigFile`, `packages/cli/src/chat/config.ts:647-677`.
 
 </details>
 
@@ -413,7 +413,7 @@ The docs tests check the first three and the last one.
 
 <details><summary>Source</summary>
 
-Parse failures become warnings at `packages/cli/src/chat/config.ts:182-215`; a corrupt project file refuses writes at `packages/cli/src/chat/config.ts:809-834`. The preferences store falls back at `packages/cli/src/chat/tui/preferences.ts:138-169`, and the notification store quarantines at `packages/cli/src/chat/notify-sinks.ts:2-19`.
+Parse failures become warnings at `packages/cli/src/chat/config.ts:185-218`; a corrupt project file refuses writes at `packages/cli/src/chat/config.ts:874-899`. The preferences store falls back at `packages/cli/src/chat/tui/preferences.ts:138-169`, and the notification store quarantines at `packages/cli/src/chat/notify-sinks.ts:2-19`.
 
 </details>
 

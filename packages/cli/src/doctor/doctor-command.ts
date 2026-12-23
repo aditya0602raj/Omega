@@ -109,7 +109,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
     : undefined;
   // Backend/model are scalar overrides in mergeChatConfigs. Attribute the selected value, not
   // the last file read or a truthy fallback: even an explicit empty string belongs to its file.
-  const sourceFor = (key: "backend" | "model"): string | undefined => project[key] !== undefined
+  const sourceFor = (key: "backend" | "model"): string | undefined => chatConfig?.[key] === undefined ? undefined : project[key] !== undefined
     ? chatConfigPath : user[key] !== undefined ? userConfigPath : undefined;
   const backendSource = sourceFor("backend");
   const modelSource = sourceFor("model");

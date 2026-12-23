@@ -35,7 +35,7 @@ import {
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js";
 import { ciEnvironment } from "../directory-trust-line-card.js";
 import { detectProviders } from "../onboarding-wizard.js";
-import { defaultModelForVendor } from "../../connect/backend.js";
+import { defaultModelForVendor, VENDOR_PROFILES, vendorForBackend } from "../../connect/backend.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
 import {
   nodeTerminalBackgroundIo,
@@ -636,7 +636,13 @@ export async function prepareChatTuiLaunch(
   let globalCredentialStored = false;
   let storedChoice: StoredChatChoice | undefined;
   if (!demo) {
-    globalCredentialStored = (await storedChatVendors(managedEnv)).size > 0;
+    const savedVendors = await storedChatVendors(managedEnv);
+    globalCredentialStored = savedVendors.size > 0;
+    // A provider named without a model runs on its default: show that, not the "echo" placeholder.
+    const named = remoteWorkspace === undefined ? vendorForBackend(backend) : undefined;
+    if (named !== undefined && valueAfter(cfgArgs, "--model") === undefined) {
+      model = managedEnv[VENDOR_PROFILES[named].modelEnv]?.trim() || defaultModelForVendor(named, savedVendors.get(named));
+    }
     if (remoteWorkspace === undefined && !managedDaemonConfigured) {
       storedChoice = await storedChatChoice(cfgArgs, managedEnv);
     }
