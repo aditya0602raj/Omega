@@ -2790,7 +2790,11 @@ export class StudioMaskKeyError extends Error {
 }
 
 // @public
-export type StudioModelRefusal = (model: StudioServedModel) => string | undefined;
+export interface StudioModelRefusal {
+    // (undocumented)
+    (model: StudioServedModel): string | undefined;
+    readonly inForce?: () => boolean;
+}
 
 // @public (undocumented)
 interface StudioObservationOptions {
