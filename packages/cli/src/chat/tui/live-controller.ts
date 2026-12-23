@@ -28,7 +28,6 @@ import {
   createProvenanceStampingMemoryStore,
   createRetryingModelProvider,
   resolveModelTransportRetryPolicy,
-  withRefusedRetry,
   failureMemoryFromToolResult,
   persistAutomaticConversationMemoryRecord,
   recordOperationalLesson,
@@ -75,6 +74,7 @@ import {
   type SocietyTreeStreamEvent,
   withModelProviderOperationDeadline
 } from "@omega/core";
+import { chatModelRetryOptions } from "../chat-model-retry.js";
 import { chatRequestedModel, resolveChatStartupRuntime, type ChatRequestedModel } from "../startup-runtime.js";
 import {
   createChatToolRuntime,
@@ -5842,8 +5842,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // runtime's own retry, which would send the request three more times.
           createRetryingModelProvider(
             fresh,
-            withRefusedRetry({
-              ...providerTransportRetryPolicy, resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {}, ...(isBuiltInBedrockProvider(fresh) ? bedrockTurnRetry : {}),
+            chatModelRetryOptions({
+              ...providerTransportRetryPolicy,
               // A transport retry (a 429 backoff, a refused connection) used to be silent: the HUD showed
               // the same shimmer for the whole backoff. It is named ("↻ reconnecting …", never the
               // whole-turn "↻ retrying") and taken down when the backoff ends — foreground turn only.
@@ -15722,4 +15722,4 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
-import { bedrockTurnRetry, createBedrockModelRow, isBuiltInBedrockProvider } from "../bedrock-backend.js";
+import { createBedrockModelRow } from "../bedrock-backend.js";

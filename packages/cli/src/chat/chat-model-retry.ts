@@ -35,6 +35,21 @@ export function sendOnceAfterText(leaf: ModelProvider): void {
 }
 
 /**
+ * What the retry around a chat's provider sends again, in full screen, line mode and `--json`, on every provider: a
+ * refused request, a 5xx, a dropped connection, a timeout, and an answer that ended before any of it arrived. The
+ * wrapper asks this only while nothing of the answer was shown.
+ */
+export function chatModelRetryOptions(options: ModelRetryOptions): ModelRetryOptions {
+  return withRefusedRetry({
+    ...options,
+    resendStreamCutBeforeOutput: true,
+    resendGatewayErrorStatus: true,
+    connectionBackoff: {},
+    isAdditionalReplaySafe: isTransientChatError,
+  });
+}
+
+/**
  * `provider` with the retry of a line mode or `--json` chat around it: `--max-retries` is the most one request is sent
  * again. The wrapper counts, and an error it lets through is final to the runtime's own retry and to the turn loop, so
  * no second count runs on top. That is also why it is there with 0: the one request that failed is the last.
@@ -49,14 +64,7 @@ export function withLineModelRetry(
   if (maxRetries === undefined && isRetryingModelProvider(provider)) return provider;
   return createRetryingModelProvider(
     provider,
-    withRefusedRetry({
-      ...options,
-      maxRetries: maxRetries ?? DEFAULT_CHAT_MAX_RETRIES,
-      resendStreamCutBeforeOutput: true,
-      resendGatewayErrorStatus: true,
-      connectionBackoff: {},
-      isAdditionalReplaySafe: isTransientChatError,
-    }),
+    chatModelRetryOptions({ ...options, maxRetries: maxRetries ?? DEFAULT_CHAT_MAX_RETRIES }),
   );
 }
 

@@ -309,10 +309,15 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
         });
   for (const vendor of VENDOR_NAMES)
     for (const reply of [500, ...BEFORE_TEXT] as const)
-      it(`${vendor}, full screen: ${reply} is sent once with 0`, async () => {
-        const chat = world(vendor, [reply, "whole"]);
-        await chat.fullScreen(["--max-retries", "0"]);
-        expect(chat.sent()).toBe(1);
+      it(`${vendor}, full screen: ${reply}`, async () => {
+        for (const retries of [0, 1, 2]) {
+          const chat = world(vendor, [reply]);
+          await chat.fullScreen(["--max-retries", String(retries)]);
+          expect(chat.sent(), `--max-retries ${retries}`).toBe(retries + 1);
+        }
+        const recovering = world(vendor, [reply, "whole"]);
+        expect((await recovering.fullScreen([])).out).toContain(WHOLE);
+        expect(recovering.sent()).toBe(2);
       });
   for (const vendor of VENDOR_NAMES)
     for (const reply of [500, ...BEFORE_TEXT] as const)
