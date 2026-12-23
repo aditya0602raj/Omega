@@ -139,15 +139,15 @@ describe("the save of a chat that starts again, while another window has it open
   });
 
   // The record holds these masked. The window still shows them as they were typed.
-  const key = "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5";
+  const sample = "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5";
   const pem = (kind: string): string => `-----${kind} PRIVATE KEY-----`;
   it.each([
     ["a database address", "DATABASE_URL=postgres://app:hunter22@db.local:5432/app"],
-    ["a Bearer header", `curl -H 'Authorization: Bearer ${key}'`],
-    ["a GitHub key", `clone with ghp_${key}`],
+    ["a Bearer header", `curl -H 'Authorization: Bearer ${sample}'`],
+    ["a GitHub key", `clone with ghp_${sample}`],
     ["an AWS key", `AKIA${"ABCDEFGH12345678"} is denied`],
-    ["a JWT", `eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.${key}`],
-    ["a private key", `${pem("BEGIN")}\n${key}\n${pem("END")}`],
+    ["a JWT", `eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.${sample}`],
+    ["a private key", `${pem("BEGIN")}\n${sample}\n${pem("END")}`],
   ])("does not take its own chat for another window's when it holds %s", async (_name, text) => {
     const { a, b } = await two();
     await answer(a, text, "noted");
