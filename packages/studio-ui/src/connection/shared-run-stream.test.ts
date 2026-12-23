@@ -90,17 +90,107 @@ describe("one server stream per run on a page", () => {
     const { opened, open } = server();
     const stream = sharedRunStreams(open);
     stream("run-a", { onFrame: () => undefined });
-    for (const id of [1, 2]) opened[0]!.handlers.onFrame(event(id));
+    for (const frame of [event(1), bare("studio.replayed"), event(2)])
+      opened[0]!.handlers.onFrame(frame);
     // A step's live text: it has the text up to event 4 already and adds each later piece to it.
     const after: StudioSseFrame[] = [];
     const text = stream("run-a", { lastEventId: "4", onFrame: (frame) => after.push(frame) });
     await settle();
     opened[0]!.handlers.onFrame(event(3));
     expect(text.lastEventId()).toBe("4");
-    for (const frame of [event(4), event(5), bare("studio.replayed"), event(6)])
-      opened[0]!.handlers.onFrame(frame);
-    expect(names(after)).toEqual(["5", "studio.replayed", "6"]);
+    for (const id of [4, 5, 6]) opened[0]!.handlers.onFrame(event(id));
+    expect(names(after)).toEqual(["studio.replayed", "5", "6"]);
     expect(opened).toHaveLength(1);
+  });
+
+  it("gives readers ahead of a stream that still loads the run one second stream, until the first has caught up", async () => {
+    const { opened, open } = server();
+    const stream = sharedRunStreams(open);
+    const seen: StudioSseFrame[][] = [[], [], []];
+    const follow = (from: string, list: StudioSseFrame[]) =>
+      stream("run-a", { lastEventId: from, onFrame: (frame) => list.push(frame) });
+    follow("0", seen[0]!);
+    for (const id of [1, 2]) opened[0]!.handlers.onFrame(event(id));
+    follow("4", seen[1]!);
+    follow("5", seen[2]!);
+    await settle();
+    expect(opened.map((one) => one.handlers.lastEventId)).toEqual(["0", "4"]);
+    // The step's text moves on at once, before the run's own stream has got there.
+    for (const frame of [event(5), bare("studio.replayed"), event(6)])
+      opened[1]!.handlers.onFrame(frame);
+    expect(seen.map(names)).toEqual([
+      ["1", "2"],
+      ["5", "studio.replayed", "6"],
+      ["studio.replayed", "6"],
+    ]);
+    for (const id of [3, 4, 5]) opened[0]!.handlers.onFrame(event(id));
+    expect(opened.map((one) => one.closed)).toEqual([false, false]);
+    for (const frame of [event(6), event(7), bare("studio.replayed"), event(8)])
+      opened[0]!.handlers.onFrame(frame);
+    // What the closed stream still had on its way goes to nobody.
+    opened[1]!.handlers.onFrame(event(7));
+    expect(seen.map(names)).toEqual([
+      ["1", "2", "3", "4", "5", "6", "7", "studio.replayed", "8"],
+      ["5", "studio.replayed", "6", "7", "8"],
+      ["studio.replayed", "6", "7", "8"],
+    ]);
+    expect(opened.map((one) => one.closed)).toEqual([false, true]);
+    // The readers it took follow the first stream to its end.
+    await settle();
+    const late = follow("8", []);
+    let ended = false;
+    void late.done.then(() => (ended = true));
+    await settle();
+    expect([opened.length, ended]).toEqual([2, false]);
+    opened[0]!.handlers.onFrame(bare("studio.end"));
+    opened[0]!.end();
+    await late.done;
+    expect(seen.map((list) => names(list).at(-1))).toEqual([
+      "studio.end",
+      "studio.end",
+      "studio.end",
+    ]);
+  });
+
+  it("ends the second stream's readers with the run's end while the first still loads", async () => {
+    const { opened, open } = server();
+    const stream = sharedRunStreams(open);
+    const first: StudioSseFrame[] = [],
+      text: StudioSseFrame[] = [];
+    stream("run-a", { onFrame: (frame) => first.push(frame) });
+    opened[0]!.handlers.onFrame(event(1));
+    const ahead = stream("run-a", { lastEventId: "2", onFrame: (frame) => text.push(frame) });
+    for (const frame of [event(3), bare("studio.replayed"), bare("studio.end")])
+      opened[1]!.handlers.onFrame(frame);
+    // The first stream gets there before the second one's connection has closed: the end is said once.
+    for (const id of [2, 3]) opened[0]!.handlers.onFrame(event(id));
+    opened[1]!.end();
+    await ahead.done;
+    expect(names(text)).toEqual(["3", "studio.replayed", "studio.end"]);
+    expect([names(first), opened[0]!.closed]).toEqual([["1", "2", "3"], false]);
+  });
+
+  it("a failed or a closed second stream leaves the first alone, and the first past its bound still takes over", async () => {
+    const { opened, open } = server();
+    const stream = sharedRunStreams(open, 10);
+    const first: StudioSseFrame[] = [],
+      text: StudioSseFrame[] = [];
+    stream("run-a", { onFrame: (frame) => first.push(frame) });
+    const failing = stream("run-a", { lastEventId: "9", onFrame: () => undefined });
+    opened[1]!.fail(new Error("gave up"));
+    await expect(failing.done).rejects.toThrow("gave up");
+    const gone = stream("run-a", { lastEventId: "9", onFrame: () => undefined });
+    gone.close();
+    await gone.done;
+    expect(opened.map((one) => one.closed)).toEqual([false, false, true]);
+    const ahead = stream("run-a", { lastEventId: "3", onFrame: (frame) => text.push(frame) });
+    await settle();
+    for (const id of [1, 2, 3, 4]) opened[0]!.handlers.onFrame(event(id));
+    expect([names(first), names(text)]).toEqual([["1", "2", "3", "4"], ["4"]]);
+    expect(opened.map((one) => one.closed)).toEqual([false, false, true, true]);
+    ahead.close();
+    await ahead.done;
+    expect(opened[0]!.closed).toBe(false);
   });
 
   it("closes the server's stream with its last reader only", async () => {
