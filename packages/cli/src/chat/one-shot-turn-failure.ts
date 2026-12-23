@@ -57,7 +57,7 @@ export function oneShotFailureDetail(message: string): string {
       const parsed = JSON.parse(body[2]!) as { error?: { message?: unknown } | string; message?: unknown };
       const text = typeof parsed.error === "string" ? parsed.error : parsed.error?.message ?? parsed.message ?? vendorReplyMessage(parsed);
       if (typeof text === "string" && text.trim().length > 0) {
-        return truncateText(safeTuiDetailText(`${body[1]} ${text.trim()}${body[3] === undefined ? "" : ` (${body[3].trim()})`}`, Number.MAX_SAFE_INTEGER), 300);
+        return truncateText(safeTuiDetailText(`${body[1]} ${text.replace(/[\t-\r ]+/gu, " ").trim()}${body[3] === undefined ? "" : ` (${body[3].trim()})`}`, Number.MAX_SAFE_INTEGER), 300);
       }
     } catch {
       // Not JSON after all: the whole line below.
