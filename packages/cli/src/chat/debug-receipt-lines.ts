@@ -158,7 +158,7 @@ export function verifyTreeReceiptLineForChat(
   return showDebug ? receipt.summaryLine : verificationSentence(receipt, besideCaveat);
 }
 
-/** Findings that a passing check misled: a one-shot run prints these, since nobody can ask it for `/verify status`. */
+/** Findings that a passing check misled: a one-shot run says these on stderr, since nobody can ask it for `/verify status`. */
 const MISLEADING_CHECK: ReadonlySet<string> = new Set(["check-output-counts-failure", "test-files-changed"]);
 
 /** One-shot: the sentence that says a passing check does not back this answer, or `undefined`. */
