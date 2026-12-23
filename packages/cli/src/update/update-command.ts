@@ -571,7 +571,7 @@ async function runBundleUpdate(input: {
 async function underUpdateLock<T>(env: NodeJS.ProcessEnv, swap: () => Promise<T>): Promise<T | undefined> {
   const locked = await withAutoUpdateLock(env, swap);
   if (locked.acquired) return locked.value;
-  return locked.unavailable === undefined ? undefined : await swap();
+  return locked.writeError === undefined ? undefined : await swap();
 }
 
 function anotherUpdateRunning(env: NodeJS.ProcessEnv, command: string): string {
@@ -848,10 +848,10 @@ export function maybeShowUpdateNotice(
   const notice = cachedUpdateNotice(state);
   if (notice !== undefined) {
     writeOut(io, `${notice}\n`);
-    if (state?.installedBy !== undefined && state.autoUpdatedTo !== undefined) {
-      // A package manager's background update is announced once, on the next launch.
+    if (state?.installedBy !== undefined && (state.autoUpdatedTo !== undefined || state.sessionsUnclear === "new")) {
+      // What a package manager's background update did, or why it did nothing, is announced once, on the next launch.
       const { autoUpdatedFrom: _from, autoUpdatedTo: _to, ...rest } = state;
-      persistUpdateCheckState(rest, env);
+      persistUpdateCheckState({ ...rest, ...(state.sessionsUnclear === undefined ? {} : { sessionsUnclear: "told" }) }, env);
     }
   }
   if (updateCheckDue(state, Date.now())) {

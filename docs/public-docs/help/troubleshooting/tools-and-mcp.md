@@ -216,7 +216,7 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:155-162`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:205-223` and `packages/cli/src/chat/tui/tool-output-preview.ts:436-438`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7542-7547`, `packages/cli/src/chat/tui/live-controller.ts:7555-7563`, `packages/cli/src/chat/tui/live-controller.ts:7579-7587`, and `packages/cli/src/chat/tui/error-safety.ts:75-78`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7127`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:155-162`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:205-223` and `packages/cli/src/chat/tui/tool-output-preview.ts:436-438`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7542-7547`, `packages/cli/src/chat/tui/live-controller.ts:7555-7563`, `packages/cli/src/chat/tui/live-controller.ts:7579-7587`, and `packages/cli/src/chat/tui/error-safety.ts:76-79`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7127`.
 
 </details>
 
@@ -284,7 +284,7 @@ From the project, run `omega mcp test <name> --scope project` only for an entry 
 
 <details><summary>Source</summary>
 
-Scoped probe: `packages/cli/src/mcp-command.ts:577-599`. Chat configuration: `packages/cli/src/chat/config.ts:845-863`.
+Scoped probe: `packages/cli/src/mcp-command.ts:577-599`. Chat configuration: `packages/cli/src/chat/config.ts:866-884`.
 
 </details>
 

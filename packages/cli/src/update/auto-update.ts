@@ -154,51 +154,54 @@ function isLockStale(lockDir: string, now: number): boolean {
   }
 }
 
-/** True when the lock was taken, false when another update holds it, or the error code when it cannot be created at all. */
-function tryAcquireLock(lockDir: string, now: number): boolean | string {
+/** Make the lock directory with its owner file. A lock that cannot name its owner is removed again. */
+function writeLock(lockDir: string, now: number): void {
+  mkdirSync(lockDir, { mode: 0o700 });
+  try {
+    writeFileSync(path.join(lockDir, AUTO_UPDATE_LOCK_OWNER), `${JSON.stringify({ pid: process.pid, createdAt: now })}\n`, { mode: 0o600 });
+  } catch (error) {
+    rmSync(lockDir, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+/** Undefined when this process now holds the lock, "held" when another does, else the error code of the failed write. */
+function lockProblem(lockDir: string, now: number): string | undefined {
+  const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? "failed";
   try {
     mkdirSync(path.dirname(lockDir), { recursive: true });
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code ?? "unknown error";
+    return codeOf(error); // a parent that is a file also gives EEXIST, which must not read as another update's lock
   }
   try {
-    mkdirSync(lockDir, { mode: 0o700 });
-    writeFileSync(path.join(lockDir, AUTO_UPDATE_LOCK_OWNER), `${JSON.stringify({ pid: process.pid, createdAt: now })}\n`, { mode: 0o600 });
-    return true;
+    writeLock(lockDir, now);
+    return undefined;
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "EEXIST") {
-      return code ?? "unknown error";
-    }
-    if (!existsSync(lockDir) || !isLockStale(lockDir, now)) {
-      return false;
-    }
+    if (codeOf(error) !== "EEXIST") return codeOf(error);
+    if (!existsSync(lockDir) || !isLockStale(lockDir, now)) return "held";
     try {
       rmSync(lockDir, { recursive: true, force: true });
-      mkdirSync(lockDir, { mode: 0o700 });
-      writeFileSync(path.join(lockDir, AUTO_UPDATE_LOCK_OWNER), `${JSON.stringify({ pid: process.pid, createdAt: now })}\n`, { mode: 0o600 });
-      return true;
-    } catch {
-      return false;
+      writeLock(lockDir, now);
+      return undefined;
+    } catch (retryError) {
+      return codeOf(retryError) === "EEXIST" ? "held" : codeOf(retryError);
     }
   }
 }
 
 /**
  * Run `action` under a non-blocking per-user lock so two simultaneous `omega chat` launches never
- * race to swap the same bundle directory. Returns `{ acquired: false }` immediately when contended, with
- * `unavailable` (the error code) when nobody holds the lock but it cannot be created, as in a read-only home.
+ * race to swap the same bundle directory. Returns `{ acquired: false }` immediately when contended;
+ * `writeError` is set when nobody holds the lock but it could not be written, as on a full disk.
  */
 export async function withAutoUpdateLock<T>(
   env: NodeJS.ProcessEnv,
   action: () => Promise<T>,
   now: number = Date.now()
-): Promise<{ readonly acquired: true; readonly value: T } | { readonly acquired: false; readonly unavailable?: string }> {
+): Promise<{ readonly acquired: true; readonly value: T } | { readonly acquired: false; readonly writeError?: string }> {
   const lockDir = autoUpdateLockPath(env);
-  const taken = tryAcquireLock(lockDir, now);
-  if (taken !== true) {
-    return taken === false ? { acquired: false } : { acquired: false, unavailable: taken };
-  }
+  const problem = lockProblem(lockDir, now);
+  if (problem !== undefined) return problem === "held" ? { acquired: false } : { acquired: false, writeError: problem };
   try {
     return { acquired: true, value: await action() };
   } finally {
