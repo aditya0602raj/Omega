@@ -15594,8 +15594,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     stop: (taskId) => withSocietyControl((control) => control.stop(taskId, "stopped from Society Watch")),
     hold: () => withSocietyControl((control) => control.hold("held from Society Watch")),
     release: () => withSocietyControl((control) => control.release("released from Society Watch")),
-    steer: (taskId, note) => activeSocietyControl?.steer(taskId, note) ?? Promise.resolve({ status: "unavailable" }),
-    retry: (taskId) => activeSocietyControl?.retry(taskId, "retried from Society Watch") ?? Promise.resolve("not_running"),
+    steer: (taskId, note) => (activeSocietyControl?.remote ?? activeSocietyControl)?.steer(taskId, note) ?? Promise.resolve({ status: "unavailable" }),
+    retry: (taskId) => activeSocietyControl?.remote?.retry(taskId, "retried from Society Watch") ?? Promise.resolve("not_running"),
   };
 
   // W1-03 — expose the turn queue on the controller instance so the App renders/drains the SAME

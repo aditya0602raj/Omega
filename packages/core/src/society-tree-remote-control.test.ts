@@ -68,14 +68,19 @@ describe("society tree control with a remote hub", () => {
 
     expect(control.pause(taskId, "look first")).toBe(true);
     expect(control.resume(taskId)).toBe(true);
-    await expect(control.steer(taskId, "check the tests")).resolves.toEqual({
+    // The member does not run in this process, so the released `steer` has nothing to give the note to.
+    await expect(control.steer(taskId, "nobody here")).resolves.toEqual({
+      status: "not_running",
+      runId: taskId,
+    });
+    await expect(control.remote!.steer(taskId, "check the tests")).resolves.toEqual({
       status: "queued",
       runId: taskId,
     });
-    await expect(control.retry(taskId)).resolves.toBe("delivered");
+    await expect(control.remote!.retry(taskId)).resolves.toBe("delivered");
     control.hold("review");
     control.release();
-    await expect(control.retry("remote-run:member-task:9")).resolves.toBe("not_running");
+    await expect(control.remote!.retry("remote-run:member-task:9")).resolves.toBe("not_running");
     finish();
     const result = await pending;
 
@@ -141,8 +146,8 @@ describe("society tree control with a remote hub", () => {
     expect(sent).toEqual([{ scope: "swarm", action: "stop", reason: "wrong plan" }]);
   });
 
-  it("answers not_running for retry on a local society and for a hub that refuses", async () => {
-    await expect(createSocietyTreeControl().retry("any-task")).resolves.toBe("not_running");
+  it("gives a local society no remote verbs, and answers not_running for a task that is not in the tree", async () => {
+    expect(createSocietyTreeControl().remote).toBeUndefined();
     const control = createSocietyTreeControl({
       remote: {
         control: async () => {
@@ -150,7 +155,7 @@ describe("society tree control with a remote hub", () => {
         },
       },
     });
-    await expect(control.steer("not-a-task", "note")).resolves.toMatchObject({
+    await expect(control.remote!.steer("not-a-task", "note")).resolves.toMatchObject({
       status: "not_running",
     });
   });
