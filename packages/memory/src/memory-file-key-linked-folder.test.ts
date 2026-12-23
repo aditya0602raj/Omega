@@ -23,6 +23,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     lstat: watched("lstat"),
     realpath: watched("realpath"),
     link: async (from: string, to: string) => {
+      if (hook.noHardLinks && hook.call === "link" && hook.after !== undefined) { const { after } = hook; hook.after = undefined; after(); }
       if (hook.noHardLinks) throw Object.assign(new Error("EPERM: operation not permitted, link"), { code: "EPERM" });
       return actual.link(from, to);
     }
@@ -60,7 +61,8 @@ describe.skipIf(process.platform === "win32")("a new configured key in a folder 
     expect((await store(path.join(real, "key")).get(saved.id))?.content).toBe("kept");
   });
 
-  it("is made behind a link to a link, and below a link", async () => {
+  it.each([[false, "with hard links"], [true, "without hard links"]])("is made behind a link to a link, and below a link (%s: %s)", async (noHardLinks) => {
+    hook.noHardLinks = noHardLinks;
     symlinkSync(path.join(link, "sub"), path.join(dir, "second"));
     await store(path.join(dir, "second", "key")).put(note);
     expect(readdirSync(path.join(real, "sub"))).toEqual(["key"]);
@@ -94,6 +96,14 @@ describe.skipIf(process.platform === "win32")("a folder that changes while the k
   it("the real folder exchanged for a link after it was resolved: no key is made", async () => {
     after("realpath", link, () => { renameSync(real, path.join(dir, "moved")); symlinkSync(elsewhere, real); });
     await expect(store(path.join(link, "key")).put(note)).rejects.toMatchObject({ code: "MEM_STORE_FILE_REFUSED", reason: "parent_is_symlink" });
+    expect(hook.after).toBeUndefined();
+    expect([readdirSync(elsewhere), readdirSync(path.join(dir, "moved")), existsSync(path.join(dir, "memory.json"))]).toEqual([[], ["sub"], false]);
+  });
+
+  it.each([["real", "a plain folder"], ["link", "a folder that is a link"]])("without hard links, the folder (%s: %s) exchanged for a link before the key is written under its lock: no key is made", async (name) => {
+    hook.noHardLinks = true;
+    after("link", "", () => { renameSync(real, path.join(dir, "moved")); symlinkSync(elsewhere, real); });
+    await expect(store(path.join(dir, name, "key")).put(note)).rejects.toMatchObject({ code: "MEM_STORE_FILE_REFUSED" });
     expect(hook.after).toBeUndefined();
     expect([readdirSync(elsewhere), readdirSync(path.join(dir, "moved")), existsSync(path.join(dir, "memory.json"))]).toEqual([[], ["sub"], false]);
   });

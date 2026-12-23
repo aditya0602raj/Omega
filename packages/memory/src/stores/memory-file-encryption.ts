@@ -348,8 +348,7 @@ export class MemoryFileCipher {
   /**
    * Publish `keyFile` whole: write a temp file beside it (mode 0600), force its bytes to stable storage, link it
    * into place (exclusive: EEXIST when another writer won), then force the directory entry. A reader sees no
-   * keyfile or a complete one, and a failed write leaves no keyfile behind. (Without hard links a reader can meet
-   * the key half written: that refuses its one read and never replaces a key.)
+   * keyfile or a complete one, and a failed write leaves no keyfile behind.
    */
   private async writeKeyFileDurably(keyFile: string, key: Buffer): Promise<void> {
     const held = HeldStoreDirectory.openSync(path.dirname(keyFile)), published = held.entry(path.basename(keyFile)); // the key stays in one directory (see `HeldStoreDirectory`)
@@ -362,11 +361,9 @@ export class MemoryFileCipher {
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
         if (code !== "EACCES" && code !== "EPERM" && code !== "ENOSYS" && code !== "ENOTSUP" && code !== "EOPNOTSUPP") throw error;
-        // No hard links here (Android answers EACCES): write the key file itself, created exclusively, so another writer's key is never replaced.
-        await writeSynced(published, `${key.toString("base64")}\n`).catch(async (failure: NodeJS.ErrnoException) => {
-          if (failure.code !== "EEXIST") await rm(published, { force: true });
-          throw failure;
-        });
+        // A filesystem without hard links (Android answers EACCES): a rename replaces what is there, so only one writer at a time looks whether the name is free and renames.
+        await onceFileIsFree(() => rm(temp, { force: true }));
+        await writeKeyUnderLock(held, keyFile, async () => await keyFileText(published, key));
       }
       held.refuseUnlandedSync(path.basename(keyFile), undefined);
       await onceFileIsFree(() => rm(temp, { force: true }));
@@ -420,7 +417,7 @@ async function readKeyFile(keyFile: string, noFollow = false): Promise<string> {
   if (noFollow) return await readKeyFileNoFollow(keyFile);
   const handle = await open(keyFile, CONFIGURED_KEY_READ_FLAGS); // a configured keyFile follows a symlink (a deployment secret mount); see `refuseConfiguredKeyFile`
   try {
-    const stats = await handle.stat(); refuseConfiguredKeyFile(stats); if (typeof process.getuid === "function" && process.platform !== "win32") refuseSharedKeyFile(keyFile, stats);
+    const stats = await configuredKeyStats(keyFile, handle); if (typeof process.getuid === "function" && process.platform !== "win32") refuseSharedKeyFile(keyFile, stats);
     return await handle.readFile("utf8");
   } finally {
     await handle.close();
@@ -617,11 +614,44 @@ async function readKeyFileBeingPublished(keyFile: string, refusal: unknown): Pro
   if (!(refusal instanceof StoreFileRefusedError) || refusal.reason !== "target_is_hardlinked") throw refusal;
   const read = await readStoreFileDescriptor(keyFile, { allowHardlink: true }), { dev, ino, nlink } = read.stats;
   if (nlink === 1) return read; // the temp is gone
+  if (nlink === 2 && await hasPublishingTemp(keyFile, dev, ino)) return read;
+  return await readStoreFileDescriptor(keyFile, { allowHardlink: false }); // removed while this looked, or refused
+}
+
+/** Whether the temp that `writeKeyFileDurably` links to `keyFile` is there and is the file `dev`/`ino`. */
+async function hasPublishingTemp(keyFile: string, dev: unknown, ino: unknown): Promise<boolean> {
   const directory = path.dirname(keyFile), name = path.basename(keyFile);
-  for (const entry of nlink === 2 ? await readdir(directory) : []) {
+  for (const entry of await readdir(directory).catch(() => [] as string[])) {
     if (!entry.startsWith(name) || !/^\.\d+\.[0-9a-f]{12}\.tmp$/.test(entry.slice(name.length))) continue;
     const temp = await lstat(path.join(directory, entry)).catch(() => undefined);
-    if (temp?.isFile() === true && temp.dev === dev && temp.ino === ino) return read;
+    if (temp?.isFile() === true && temp.dev === dev && temp.ino === ino) return true;
   }
-  return await readStoreFileDescriptor(keyFile, { allowHardlink: false }); // removed while this looked, or refused
+  return false;
+}
+
+/** The stats of an opened configured keyFile, or the refusal ({@link refuseConfiguredKeyFile}); the temp of a key that is being put in place is accepted. */
+async function configuredKeyStats(keyFile: string, handle: Awaited<ReturnType<typeof open>>) {
+  const stats = await handle.stat();
+  if (stats.isFile() && stats.nlink === 2 && await hasPublishingTemp(await realpath(keyFile), stats.dev, stats.ino)) return stats;
+  const now = await handle.stat(); refuseConfiguredKeyFile(now); // the temp can be removed while this looked
+  return now;
+}
+
+// ---- A filesystem without hard links ----
+import { writeFileExclusively } from "../memory-file-lock.js";
+import { pinnedWriteOptions, StoreDirectoryPin } from "../store-file-write.js";
+
+/** Write the key file under its lock in the directory `held` holds: a directory that took its place gets neither a lock, a temp nor a key. */
+async function writeKeyUnderLock(held: HeldStoreDirectory, keyFile: string, text: () => Promise<string>): Promise<void> {
+  const pin = new StoreDirectoryPin(await realpath(path.dirname(keyFile)));
+  try {
+    held.refuseOtherThan(pin.identitySync());
+    await writeFileExclusively(path.join(pin.directory, path.basename(keyFile)), text, pinnedWriteOptions(() => pin));
+  } finally { pin.release(); }
+}
+
+/** The text of a new key file, or `EEXIST` when another writer made one first. */
+async function keyFileText(published: string, key: Buffer): Promise<string> {
+  if (await exists(published)) throw Object.assign(new Error("EEXIST: key file exists"), { code: "EEXIST" });
+  return `${key.toString("base64")}\n`;
 }
