@@ -450,12 +450,15 @@ describe("the page's shell confinement, against the code (D4, audit L05-F18)", (
     const marker = path.join(dir, "ran.txt");
     try {
       const run = sandbox.run({ command: process.execPath, args: ["-e", `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "x")`] });
-      if (host.active) {
-        await expect(run).resolves.toMatchObject({ exitCode: 0 });
-        expect(existsSync(marker)).toBe(true);
-      } else {
-        await expect(run).rejects.toThrow(sandboxShellConfinementUnavailableError(host).message);
+      const ended: unknown = await run.catch((error: unknown) => error);
+      if (ended instanceof Error) {
+        // With Landlock on, required also needs the Linux mount namespace, which some hosts (Ubuntu 24.04 as installed) do not let a user make.
+        expect(ended.message).toContain(host.active ? "Landlock is active, but the Linux mount namespace it needs is unavailable" : sandboxShellConfinementUnavailableError(host).message);
         expect(existsSync(marker)).toBe(false);
+      } else {
+        expect(host.active).toBe(true);
+        expect(ended).toMatchObject({ exitCode: 0 });
+        expect(existsSync(marker)).toBe(true);
       }
     } finally {
       await sandbox.dispose();

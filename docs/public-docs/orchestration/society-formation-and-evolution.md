@@ -699,7 +699,7 @@ Fitness rises from 0.33 to 0.67 to 1 because each move puts a task with a member
 
 <details><summary>Source</summary>
 
-Bid failures (`packages/core/src/society-emergence.ts:331-342`); `seedSociety` checks (`packages/core/src/society-evolution.ts:276-298`); admission refusals (`packages/core/src/specialist-admission.ts:202-249`); retirement refusals (`packages/core/src/specialist-admission.ts:294-300`); receipts that fail verification (`packages/core/src/society-answer-qualification.ts:208-214`).
+Bid failures (`packages/core/src/society-emergence.ts:335-346`); `seedSociety` checks (`packages/core/src/society-evolution.ts:276-298`); admission refusals (`packages/core/src/specialist-admission.ts:202-249`); retirement refusals (`packages/core/src/specialist-admission.ts:294-300`); receipts that fail verification (`packages/core/src/society-answer-qualification.ts:208-214`).
 
 </details>
 

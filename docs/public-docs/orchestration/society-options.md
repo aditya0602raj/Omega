@@ -2329,7 +2329,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`selectBid` (`packages/core/src/society-runtime.ts:370-409`).
+`selectBid` (`packages/core/src/society-runtime.ts:371-410`).
 
 </details>
 

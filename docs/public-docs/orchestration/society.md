@@ -723,7 +723,7 @@ weightedFusion: "Draft B\n---\nDraft A"
 
 <details><summary>Source</summary>
 
-`selectBid`, `consensus` and `weightedFusion` (`packages/core/src/society-runtime.ts:370-483`).
+`selectBid`, `consensus` and `weightedFusion` (`packages/core/src/society-runtime.ts:371-484`).
 
 </details>
 

@@ -108,7 +108,7 @@ The chat prints six JSON receipts, keyed `model`, `mode`, `permissions`, `privac
 
 ## Every command
 
-The tables list 161 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 172`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
+The tables list 162 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 173`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
 
 - The names below come from other terminal agents and do nothing in Omega's line mode, so no menu, palette, completion or `/help all` offers them. Typed, each prints one line that names what to use instead, for example `/yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo`, and changes nothing. With `--json`, each prints a receipt with `status: "guidance-only"`.
   - Providers and your account: `/setup-vertex`, `/setup-bedrock`, `/claude-api`, `/usage-credits`, `/upgrade`, `/passes`, `/stickers`, `/privacy-settings`, `/profile`
@@ -125,6 +125,7 @@ The tables list 161 commands in nine groups and use the registry's summaries. In
   - `--json` output still names them, the same with and without the variable: for example the home record of `/help --json`, `/help release --json`, `/quickstart --json`, `/help guide --json` and the `--json` of each view above. Only the command listings (the rows and `coverage.next` of `/commands --json` and the other filtered listings) and `/help /release --json` follow the variable.
 - `/agent <name>` records which agent you prefer and hands no message to it. The main agent still answers, told to stay within that agent's scope; see [Background tasks and task trees](background-tasks.md#smallest-working-example).
 - A chat attached to a managed workspace also lists that workspace's connector and webhook commands.
+- `/restart` works only in a terminal. It saves the chat, ends this Omega and starts the installed one on the same chat. Without a newer version it starts the same one again. In a script it changes nothing and says so. See [Restart to use a new version](../help/upgrading.md#restart-to-use-a-new-version).
 - In line mode, `/login` prints the `omega login` and `omega auth login` commands to run in a shell, and changes no credential. With `--json` it lists them by what they do: `oauth` and `reuse` hold the ChatGPT login. The Anthropic Console sign-in for an API key is `anthropicConsoleKey`, and the check for Claude Code, which runs a Claude subscription, is `claudeCodeRouteCheck`. The full-screen `/login` opens a sign-in menu itself; see [Set up and log in](setup-and-login.md).
 - `/platforms --parity` compares the chat with Claude Code's command list. It counts a command as covered only when the Omega command it maps to runs here; a command that prints guidance only, or that the chat answers as not available in this release, counts as missing. A command Omega does another way is counted on its own, as an equivalent, not as covered. There are two: `/background`, served by Omega's `/background [researcher|coder] <task>`, which runs a bounded local background lane, and `/deep-research`, served by `/deep-research <question>`, which runs a local researcher lane and writes its brief to `research/`.
 - Line mode has no vim editing. There, `/vim` and `/keymap` only show the vim-keys preference, which comes from `terminalPreferences` in the chat config ([Customize](customize.md#options)). `/vim on`, `/keymap vim`, `/config vim=on` and `/config keymap=vim`, and every other value, are refused with the error `full-screen-terminal-only` and change nothing. The error names what does set vim keys: `/vim on|off` or `/keymap vim|default` in the full-screen terminal, and `terminalPreferences.vimMode` or `terminalPreferences.keymap` in the config.
@@ -173,6 +174,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | Command | Aliases | What it does | Effect |
 | --- | --- | --- | --- |
 | `/sessions` |  | list this project's resumable sessions (newest first) — `/sessions live` lists the chats running on this machine | instant |
+| `/restart` |  | start Omega again on this chat, on the new version when one is ready | instant |
 | `/share` |  | share this chat as a read-only, redacted local page and link — `/share` · `/share list` · `/share revoke <id>` | instant |
 | `/history` | `/transcript`, `/search`, `/find` | search or inspect the current transcript — `/history [query]` · `--all <query>` searches every saved session | instant |
 | `/last` | `/last-reply`, `/response`, `/answer` | show the latest assistant response | instant |
