@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LocalSandbox } from "./sandbox.js";
-import { classifyHardenedCommandRisk } from "./sandbox-command-risk.js";
+import { classifyHardenedCommandRisk, rateConfinedLine } from "./sandbox-command-risk.js";
 
 const risk = (command: string) => classifyHardenedCommandRisk({ command });
 const isRaised = (command: string) => {
@@ -196,5 +196,35 @@ describe("a sandbox that asks about risky commands", () => {
   it("runs a line whose variables change nothing, and one whose program runs the folder's code", async () => {
     expect((await run("HOME=x NO_COLOR=1 ls")).stdout).toContain("x");
     expect((await run("HOME=. node app.js")).stdout).toContain("2");
+  });
+
+  const confine = (shell: object) =>
+    Object.defineProperty(sandbox, "describeConfinement", {
+      value: () => ({ shell }),
+      configurable: true,
+    });
+  const asked = ["HOME=x git --version", "PATH=.:$PATH ls", "export PATH=.:$PATH && ls"];
+  it.each(asked)("starts %s in a shell the kernel confines", async (line) => {
+    confine({ writeConfinement: "enforced", mountNamespace: { enforced: true } });
+    expect((await run(line)).exitCode).toBe(0);
+    const inspected = await sandbox.inspectCommand({ command: "bash", args: ["-c", line] });
+    expect(inspected.refusal).toBeUndefined();
+  });
+  it.each(asked)("does not start %s where the kernel confines only a part", async (line) => {
+    confine({ writeConfinement: "enforced", mountNamespace: { enforced: false } });
+    await expect(run(line)).rejects.toThrow("requires_approval");
+  });
+});
+
+describe("a line rated as one that runs in a kernel sandbox", () => {
+  const rated = (command: string) => rateConfinedLine(() => risk(command));
+  it("is not raised by a variable that decides what starts", () => {
+    for (const line of ["PATH=.:$PATH ls", "env PATH=./bin:$PATH make", "HOME=x git log"])
+      expect(rated(line), line).toEqual({ level: "low", factors: [] });
+  });
+  it("is raised by everything else, and the next line is rated as always", () => {
+    expect(rated("LD_PRELOAD=./x.so ls").factors).toContain("env_command_injection");
+    expect(() => rateConfinedLine(() => { throw new Error("x"); })).toThrow("x");
+    isRaised("PATH=.:$PATH ls");
   });
 });

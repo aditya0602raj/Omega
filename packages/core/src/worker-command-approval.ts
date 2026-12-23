@@ -504,8 +504,8 @@ export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAs
   let level: OmegaCommandRiskLevel = "low";
   const found: LineFindings = { programSearch: false }, deployment = withinOwnShellReadBudget(new ShellReadBudget(command.length),
     () => isDeploymentChange(command, 0, found) ? "deployment_change" : undefined, () => TOO_LARGE_TO_GRADE);
-  if (deployment !== undefined || found.programSearch) {
-    factors.push(...(deployment !== undefined ? [deployment] : []), ...(found.programSearch ? ["env_command_injection"] : []));
+  const movesSearch = found.programSearch && !ratesConfinedLine(); if (deployment !== undefined || movesSearch) {
+    factors.push(...(deployment !== undefined ? [deployment] : []), ...(movesSearch ? ["env_command_injection"] : []));
     level = "high"; // a line not read to its end, or one that decides where programs are found, is asked about, never rated low
   }
   for (const rule of BUILTIN_RISK_RULES) {
@@ -1106,6 +1106,7 @@ function globMatches(glob: string, text: string): boolean {
   return true;
 }
 // The readers of a line's raw text; at the end so that no line above moves (the docs cite this file by line number).
+import { ratesConfinedLine } from "./confined-line.js";
 import { replaceInnermostExtglobs, spellsDeploymentChange } from "./shell-pattern-readers.js";
 
 /** Every character of a glob but `*` stands for one of the word's, so a glob with more of them than each word has matches none. */

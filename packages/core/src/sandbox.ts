@@ -1378,7 +1378,7 @@ export class LocalSandbox implements Sandbox {
       }
     }
     const stdin = ownField(where.command, "stdin");
-    const own = ownField(this.policy, "commandApprover"), linePending = lineGrade.pending ?? (ask ? undefined : requiresApprovalLine(lineGrade.line, this.commandApproval, stdin)); // inspectCommand grades the line without asking
+    const own = ownField(this.policy, "commandApprover"), linePending = lineGrade.pending ?? (ask ? undefined : requiresApprovalLine(lineGrade.line, this.commandApproval, stdin, () => this.confinesShell())); // inspectCommand grades the line without asking
     if (own === undefined && held?.decision !== "denied" && commandApprovalOptsIn(this.policy) && (linePending !== undefined || heldAll.length > 0)) {
       // The opt-in alone picks this branch, not whether the gate is open now (it closes when the tool call ends): then `gate === undefined` refuses. Asks the gate once for the line and every held program.
       const items = [...(linePending !== undefined ? [{ approval: linePending }] : []), ...heldAll];
@@ -1923,7 +1923,7 @@ export class LocalSandbox implements Sandbox {
     // is read back as one script whose simple commands are graded too.
     const line = formatOmegaShellArgv([command.command, ...(command.args ?? [])]);
     const stdin = ownField(command, "stdin");
-    const approval = gradeSandboxCommandApproval({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy: this.commandApproval });
+    const approval = gradeWhereItRuns({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy: this.commandApproval }, () => this.confinesShell());
     if (approval.decision === "allowed") {
       return { line, approved: false };
     }
@@ -1943,6 +1943,16 @@ export class LocalSandbox implements Sandbox {
       throw refuse("requires_approval, not approved");
     }
     return { line, approved: true };
+  }
+
+  /** Whether a command of this sandbox runs in a kernel sandbox; a state that cannot be read counts as no. */
+  private confinesShell(): boolean {
+    try {
+      const { shell } = this.describeConfinement();
+      return shell.writeConfinement === "enforced" && shell.mountNamespace?.enforced !== false;
+    } catch {
+      return false;
+    }
   }
 
   private async assertCommandAntiLeakAllowed(command: SandboxRunCommand, cwd: string, notify = true, verdict?: ShellLineVerdict): Promise<void> {
@@ -6939,11 +6949,11 @@ async function assertDockerCommandLineNotDenied(
     const gated: { approval: OmegaWorkerCommandApproval; program?: string }[] = [], budget = new ShellReadBudget(wholeLine.length + (stdin?.length ?? 0)); // one reading budget for the line and every program
     if (programs.some(({ words }) => words === UNFOLLOWED_PROGRAMS)) budget.exhaust(); // the walk could not list them all
     for (const [line, context] of graded) {
-      const approval = withinShellReadBudget(budget, () => gradeSandboxCommandApproval({
+      const approval = withinShellReadBudget(budget, () => gradeWhereItRuns({
         command: line,
         ...(context.program === undefined && stdin !== undefined ? { stdin } : {}),
         policy: approvalPolicy
-      }));
+      }, () => true));
       if (approval.decision === "allowed") continue;
       const refuse = (outcome: string): Error =>
         new Error(`Sandbox command-approval ${outcome} (risk ${approval.riskLevel}): ${line} — ${approval.reasons.join("; ")}`);
@@ -7920,7 +7930,7 @@ async function commandBinding(input: { readonly cwd: string; readonly envNames: 
   return { fingerprint: JSON.stringify([real ?? input.cwd, envNames, ...(stdinDigest !== undefined ? [stdinDigest] : [])]), envNames };
 }
 import { mergeCommandApprovals, sandboxCommandApprovalGate, type SandboxCommandGateContext } from "./sandbox-command-approval-gate.js";
-import { gradeSandboxCommandApproval, sandboxStdinDigest } from "./sandbox-command-risk.js";
+import { gradeSandboxCommandApproval, rateConfinedLine, sandboxStdinDigest, type GradeSandboxCommandApprovalInput } from "./sandbox-command-risk.js";
 import { ShellReadBudget, TOO_LARGE_TO_GRADE, withinShellReadBudget } from "./worker-command-segments.js";
 import { UNFOLLOWED_PROGRAMS } from "./shell-line-programs.js";
 
@@ -7930,9 +7940,16 @@ function commandApprovalOptsIn(policy: object): boolean {
 }
 
 /** The line's grade when `commandApproval` holds it for approval (what the line grade returns unasked, for `inspectCommand`), else undefined. */
-function requiresApprovalLine(line: string, policy: OmegaWorkerCommandApprovalPolicy, stdin?: string): OmegaWorkerCommandApproval | undefined {
-  const approval = gradeSandboxCommandApproval({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy });
+function requiresApprovalLine(line: string, policy: OmegaWorkerCommandApprovalPolicy, stdin: string | undefined, isConfined: () => boolean): OmegaWorkerCommandApproval | undefined {
+  const approval = gradeWhereItRuns({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy }, isConfined);
   return approval.decision === "requires_approval" ? approval : undefined;
+}
+
+/** The grade of a line, as one that runs in a kernel sandbox where it does (`isConfined`, asked only when it matters). */
+function gradeWhereItRuns(input: GradeSandboxCommandApprovalInput, isConfined: () => boolean): OmegaWorkerCommandApproval {
+  const approval = gradeSandboxCommandApproval(input);
+  const mayDiffer = approval.decision === "requires_approval" && approval.riskFactors.includes("env_command_injection");
+  return mayDiffer && isConfined() ? rateConfinedLine(() => gradeSandboxCommandApproval(input)) : approval;
 }
 
 /** The text of a remote machine's workspace is not a host folder, so path rules are read against this fixed virtual root. */
