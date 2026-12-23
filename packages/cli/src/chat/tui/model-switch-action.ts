@@ -210,8 +210,11 @@ export function modelSwitchedLine(
   from: string | undefined,
 ): string {
   const named = result.vendor !== "echo" && (result.vendor !== from || result.model.includes("/"));
-  const provider = named ? ` on ${vendorLabel(result.vendor) ?? result.vendor}` : "";
+  // The catalog also answers to other names (`local` is the offline echo), and a person may give their own provider one of them.
+  const own = chatProviderCatalogEntryForBackend(result.vendor)?.backend !== result.vendor;
+  const provider = named ? ` on ${(own ? undefined : vendorLabel(result.vendor)) ?? result.vendor}` : "";
   return `✓ model → ${result.model}${provider}${result.savedForProject === true ? " (saved for this project)" : ""}`;
 }
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { vendorLabel } from "../../model-network-error.js";
+import { chatProviderCatalogEntryForBackend } from "../provider-catalog.js";

@@ -196,6 +196,12 @@ describe("modelSwitchedLine", () => {
     expect(line("my-server", "stub-large", "gateway")).toBe("✓ model → stub-large on my-server");
   });
 
+  it("names the person's own provider by its id when the catalog uses that name for another one", () => {
+    for (const id of ["local", "offline", "omega", "claude"]) {
+      expect(line(id, "house-model", "openrouter")).toBe(`✓ model → house-model on ${id}`);
+    }
+  });
+
   it("names it for a maker/model name too, and not for another model of the same provider", () => {
     expect(line("openrouter", "openai/gpt-4o", "openrouter")).toBe("✓ model → openai/gpt-4o on OpenRouter");
     expect(line("openai", "gpt-5.5", "openai", true)).toBe("✓ model → gpt-5.5 (saved for this project)");
