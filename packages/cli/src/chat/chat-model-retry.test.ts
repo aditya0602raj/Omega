@@ -585,6 +585,18 @@ describe("an account without credit is asked once, and the chat says so at once"
         expect(chat.sent()).toBe(1);
       });
     }
+  for (const surface of ["line mode", "full screen"] as const)
+    it(`${surface}: --retry-window waits for a rate limit, not for credit`, async () => {
+      const args = ["--max-retries", "1", "--retry-window", "60"];
+      const ask = (chat: ReturnType<typeof world>) =>
+        surface === "line mode" ? chat.line(args) : chat.fullScreen(args);
+      const spent = world("openrouter", [NO_CREDIT["no quota"]!, "whole"]);
+      await ask(spent);
+      expect(spent.sent()).toBe(1);
+      const limited = world("openrouter", [429, 429, 429, "whole"]);
+      expect((await ask(limited)).out).toContain(WHOLE);
+      expect(limited.sent()).toBe(4);
+    });
   it("the fallback model is asked at once", async () => {
     const chat = world("anthropic", [NO_CREDIT["a low balance"]!]);
     chat.env.OPENROUTER_API_KEY = ["stand", "in", "key"].join("-");
