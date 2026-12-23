@@ -124,7 +124,7 @@ describe("a part that joins very many others", { timeout: 120_000 }, () => {
     expect(result.stoppedEarly).toBeUndefined();
     expect(result.text).toContain("JOINED");
     expect(asked).toHaveLength(parts + 1);
-    expect(seen.asked.toSorted()).toEqual(asked.toSorted());
+    expect(seen.asked.sort()).toEqual(asked.sort());
     expect(joined.length).toBeGreaterThan(parts * 1_990);
     expect(seen.joined).toBe(joined);
     expect(seen.largestBody).toBeLessThan(body); // the answers stay on the hub
