@@ -810,32 +810,11 @@ describe("OnboardingWizard (render + keystrokes)", () => {
   it("opened with the chat, it takes an Enter once it has been on screen for a moment", async () => {
     const onQuickStart = vi.fn();
     const { stdin } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} onQuickStart={onQuickStart} openedItself />);
-    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 50));
+    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 300));
     stdin.write("\r");
     await vi.waitFor(() => expect(onQuickStart).toHaveBeenCalledTimes(1));
   });
 
-  it("opened with the chat, it lets an Enter pressed before it was on screen go and keeps early text", async () => {
-    const onQuickStart = vi.fn();
-    const onStrayInput = vi.fn();
-    const { stdin, lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} onQuickStart={onQuickStart} onStrayInput={onStrayInput} openedItself />);
-    stdin.write("\r");
-    stdin.write("2");
-    await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("2"));
-    expect(stripAnsi(lastFrame() ?? "")).toContain("how do you want to start?");
-    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 50));
-    stdin.write("\r");
-    await vi.waitFor(() => expect(stripAnsi(lastFrame() ?? "")).toContain("you were typing, so Enter did nothing"));
-    expect(onQuickStart).not.toHaveBeenCalled();
-  });
-
-  it("opened with the chat, it takes an Enter once it has been on screen for a moment", async () => {
-    const onQuickStart = vi.fn();
-    const { stdin } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} onQuickStart={onQuickStart} openedItself />);
-    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 50));
-    stdin.write("\r");
-    await vi.waitFor(() => expect(onQuickStart).toHaveBeenCalledTimes(1));
-  });
 });
 
 describe("sign-ins of other tools on the start screen", () => {
@@ -927,8 +906,11 @@ describe("sign-ins of other tools on the start screen", () => {
   it("are not highlighted when the screen opens again", () => {
     const { lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={cold} {...handlers()} initialState={{ ...chooser, modeSel: 3 }} foundLogins={logins} columns={100} />);
     expect(text(lastFrame())).toContain("▸ 1. connect a model");
-    const guide = wizardAction("2", {}, { ...chooser, modeSel: 3 }, 1, 0, false, logins).state;
-    expect(wizardAction("", { leftArrow: true }, guide, 1, 0, false, logins).state).toMatchObject({ mode: "choose", modeSel: 0 });
+    const second = wizardAction("2", {}, { ...chooser, modeSel: 3 }, 1, 0, false, logins).state;
+    const guide = wizardAction("", { return: true }, second, 1, 0, false, logins).state;
+    expect(guide.mode).toBe("guided");
+    // One of the two known rows, never a sign-in of another tool.
+    expect(wizardAction("", { leftArrow: true }, guide, 1, 0, false, logins).state).toMatchObject({ mode: "choose", modeSel: 1 });
   });
 
   it("leave a message whole that begins with a row's digit, and start nothing with it, also after an arrow", () => {

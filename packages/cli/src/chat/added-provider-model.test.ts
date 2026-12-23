@@ -439,7 +439,7 @@ describe("a launch that names no backend and no model, when providers were added
     });
   });
 
-  it("a key stored with omega login is still named first", async () => {
+  it("a key stored with omega login is used, and the added providers are not", async () => {
     await profileConnectStore(env).setCredential({
       vendor: "groq",
       authMode: "apiKey",
@@ -447,7 +447,7 @@ describe("a launch that names no backend and no model, when providers were added
       source: "manual",
     });
     const started = await start(["--json"]);
-    if (started.ok) throw new Error("expected a refusal");
-    expect(started.context.guidance?.detail).toContain("Run `omega chat --backend groq`");
+    if (!started.ok) throw new Error(started.context.guidance?.detail);
+    expect(started.context.provider.id).toMatch(/^groq:/u);
   });
 });
