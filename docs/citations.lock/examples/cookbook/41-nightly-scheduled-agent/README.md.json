@@ -6,7 +6,7 @@
       "packages/cli/src/cli-main.ts:5946-5952": [{ "text": "await writeFile(plan.installPath, plan.content, \"utf8\");", "sha": "8821e8feefba" }],
       "packages/cli/src/cli-main.ts:6000-6021": [{ "text": "plan: PersonalServicePlan,", "sha": "a69d94cc2bc5" }],
       "packages/cli/src/cli-main.ts:6057-6063": [{ "text": "applied.push(action.id);", "sha": "b5f45f97e35e" }],
-      "packages/cli/src/cli-main.ts:7903-7908": [{ "text": "result,", "sha": "be17e470c584" }],
+      "packages/cli/src/cli-main.ts:7912-7917": [{ "text": "result,", "sha": "be17e470c584" }],
       "packages/cli/src/durable-task-command.ts:274": [{ "text": "const cadence = durableTaskScheduleCadenceFromArg(optionalString(value.cadence) ?? \"manual\");", "sha": "82acf2a0a7ee" }],
       "packages/cli/src/durable-task-command.ts:364-371": [{ "text": "const template = valueAfter(args, \"--input-template\");", "sha": "79dbc89cb476" }],
       "packages/cli/src/worker-exit-code.ts:14-19": [{ "text": "export const WORKER_EXIT_OK = 0;", "sha": "15959adbeff1" }],

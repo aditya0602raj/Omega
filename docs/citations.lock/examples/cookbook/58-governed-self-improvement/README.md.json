@@ -7,7 +7,7 @@
       "packages/cli/src/cli-main.ts:2293-2297": [{ "text": "issues,", "sha": "f187dbb07ef9" }],
       "packages/cli/src/cli-main.ts:6190-6194": [{ "text": "runtime,", "sha": "8368c050aecb" }],
       "packages/cli/src/cli-main.ts:6243-6247": [{ "text": "* the first empty poll (timeout 0), and `--watch` keeps polling until `--max-runs` is reached or the", "sha": "a48b162fcbdf" }],
-      "packages/cli/src/cli-main.ts:6407-6411": [{ "text": "", "sha": "0b0676533715" }],
+      "packages/cli/src/cli-main.ts:6416-6420": [{ "text": "", "sha": "0b0676533715" }],
       "packages/cli/src/eval-registry-store.ts:55-69": [{ "text": "if (!args.includes(\"--record-run\")) {", "sha": "8867d7196784" }],
       "packages/cli/src/learn-command.ts:151-193": [{ "text": "async function readResultsFile(filePath: string, io: LearnCommandIo): Promise<Record<string, OmegaHoldoutResult> | undefined> {", "sha": "c8b0322a7133" }],
       "packages/cli/src/learn-command.ts:42-65": [{ "text": "if (command === \"gate\") {", "sha": "ff2ed4c8b5bd" }],
