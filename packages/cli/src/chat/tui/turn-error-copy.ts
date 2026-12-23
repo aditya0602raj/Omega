@@ -377,6 +377,13 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   if (error.startsWith(DECLINED_WRITE_REFUSAL_PREFIX)) {
     // A test run or a script is refused because its writes are unknown, not because it named the declined path.
     const unproven = error.includes("can't prove this command avoids");
+    if (error.includes("a rule (a permission profile or managed settings) refused a write to")) {
+      return [
+        `Tool ${toolName} was refused — a rule refused a write ${unproven ? "earlier in this turn, and Omega can't prove this command leaves that path alone" : "to this path earlier in this turn"}. [${TUI_TOOL_DECLINED_WRITE_CODE}]`,
+        detail,
+        "Nothing was written. The rule comes from the permission profile or the managed settings and stays in force. After your next message, commands go back through the approval gate."
+      ].join("\n");
+    }
     return [
       `Tool ${toolName} was refused — you declined a write ${unproven ? "earlier in this turn, and Omega can't prove this command leaves that path alone" : "to this path earlier in this turn"}. [${TUI_TOOL_DECLINED_WRITE_CODE}]`,
       detail,

@@ -697,7 +697,7 @@ function makeChatApproveToolBase(
     const managedSettings = loadedManaged.settings;
     const toolTargetLine = commandLineFromArgs(request.arguments) ?? stringField(request.arguments, "path") ?? undefined;
     const managedToolDecision = evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolTargetLine);
-    if (managedToolDecision.decision === "deny") { // a rule refused this, not a person: the posture keeps its words and does not record the path as declined
+    if (managedToolDecision.decision === "deny") { // a rule refused this, not a person: the posture keeps its words, and the path stays closed for the turn under the rule's name
       return { approved: false, reason: `Blocked by managed settings: ${managedToolDecision.reason}`, metadata: { posture: "managed-settings" } };
     }
     const modeCheck = checkManagedModePolicy(managedSettings, requestedMode);
