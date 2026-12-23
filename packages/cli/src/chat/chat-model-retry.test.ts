@@ -340,13 +340,13 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
   });
 
   it("the gateway is not asked again: it may have charged for the part", async () => {
-    const asked: string[] = [];
+    let asked = 0;
     const gateway: ModelProvider = {
       id: "gateway",
-      route: { providerId: "gateway", modelId: "m" },
+      route: { providerId: "gateway", endpointId: "api", modelId: "m" },
       generate: async () => ({ content: WHOLE }),
-      async *stream(request) {
-        asked.push(request.model ?? "");
+      async *stream() {
+        asked += 1;
         yield { kind: "model.stream.delta", content: PART };
         throw new ModelStreamInterruptedError("gateway", "chat.completions", "finish_reason");
       },
@@ -357,7 +357,7 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
       for await (const _ of provider.stream!({ messages: [] } as unknown as ModelRequest));
     };
     await expect(read()).rejects.toThrow("the answer is incomplete");
-    expect(asked).toHaveLength(1);
+    expect(asked).toBe(1);
   });
 
   it("a line chat at a terminal keeps the part and does not ask again", async () => {
