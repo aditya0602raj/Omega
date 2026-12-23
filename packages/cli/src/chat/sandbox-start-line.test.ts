@@ -272,7 +272,7 @@ async function doctorSandbox(
 
 describe("line mode: the launch's sandbox line, only when it matters", () => {
   it("names a shell whose kernel write confinement is unavailable even without a Linux mount report", () => {
-    expect(startLine.chatSandboxLineFor(undefined, undefined, undefined, undefined, true)).toBe("Sandbox: restricted on this host (no filesystem confinement): the shell tool runs without filesystem isolation, so every command asks first. Details: omega doctor sandbox");
+    expect(startLine.chatSandboxLineFor(undefined, undefined, undefined, undefined, true)).toBe("Sandbox: restricted on this host (no filesystem confinement): the shell tool runs without filesystem isolation, so a command can change files outside the workspace. Details: omega doctor sandbox");
   });
 
   it("restricted host, nothing in the session asks for a network-none sandbox: no sandbox line at all", async () => {

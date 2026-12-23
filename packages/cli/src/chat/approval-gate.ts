@@ -1130,7 +1130,7 @@ async function approveTerminalCommand(
   directoryTrustAllowsAutoApprovals?: () => boolean,
   options: TerminalCommandApprovalOptions = {}
 ): Promise<ToolApprovalDecision> {
-  // where this host cannot confine chat's shell (no Linux mount namespace), the session is REDUCED
+  // where this Linux host lacks a protection of chat's shell (mount namespace, Landlock), the session is REDUCED
   // for commands: nothing runs unasked, and remembered grants re-prompt, whatever the directory's trust.
   const shellUnconfined = directoryTrustAllowsAutoApprovals?.() === true && chatShellUnconfined(sandbox);
   const trustAllowsAutoApprovals = shellUnconfined ? () => false : directoryTrustAllowsAutoApprovals;
