@@ -197,7 +197,9 @@ export function projectProviderConflict(
   const taken = own?.doc?.providers?.[id] !== undefined || isInProvidersFile(id, env);
   return (
     ownFileProblem(registry, env) ??
-    (taken ? ownIdConflict(id) : keyConflict(provider, registry, env))
+    (taken
+      ? `${ownIdConflict(id)} (--id <name>), or leave out --project to change your own`
+      : keyConflict(provider, registry, env))
   );
 }
 
