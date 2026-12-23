@@ -1760,7 +1760,7 @@ export function createChatSlashComposition(
           const dispatchProvider = input.app.runtime.providers.get(provider.id);
           const response = await generateViaStream(dispatchProvider, {
             agent: { id: "chat-compaction", name: "Chat compaction", model: provider.id, instructions },
-            messages, tools: [], toolChoice: "none", modalities: ["text"], maxOutputTokens,
+            messages, tools: [], toolChoice: "none", modalities: ["text"], ...(dispatchProvider.honorsMaxOutputTokens === false ? {} : { maxOutputTokens }), // Omega's own cap: a route that takes none (a ChatGPT sign-in) runs without it
             ...(signal !== undefined ? { signal } : {})
           }, { stream: spendBudgetLedgerForProvider(provider) === undefined });
           summaryUsage = reportedUsageForSpendResponse(response);
@@ -1779,7 +1779,7 @@ export function createChatSlashComposition(
             input: prompt, sessionId: liveSessionId(), workspaceId: input.projectId, history: [transcript],
             ...(input.userId !== undefined ? { userId: input.userId } : {}),
             ...(signal !== undefined ? { signal } : {})
-          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: { maxOutputTokens }, failOnOutputTruncation: true });
+          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: provider.honorsMaxOutputTokens === false ? {} : { maxOutputTokens }, failOnOutputTruncation: true });
           summaryRun = run;
           summaryUsage = run.usage;
         }
