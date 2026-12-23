@@ -532,10 +532,11 @@ async function readJson(req: IncomingMessage, maxBytes = MAX_BODY_BYTES): Promis
   for await (const chunk of req) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += bytes.length;
-    if (size > maxBytes)
-      throw new SwarmHubError("body_too_large", 413, "Request body is too large.");
-    chunks.push(bytes);
+    // The rest is read and dropped: leaving early closes the connection, and the caller never sees the 413.
+    if (size <= maxBytes) chunks.push(bytes);
   }
+  if (size > maxBytes)
+    throw new SwarmHubError("body_too_large", 413, "Request body is too large.");
   if (size === 0) return {};
   let parsed: unknown;
   try {
@@ -1136,7 +1137,6 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     createSwarm(inputSwarmId, inputToken): { readonly swarmId: string; readonly token: string } {
       const id = swarmId(inputSwarmId);
       const existing = tokens.get(id);
-      const token =
       // Only a token's digest is stored, so after a restart the hub cannot return it, and a new one would lock out the
       // workers that hold it.
       if (inputToken === undefined && existing === undefined && authDigestFor(id) !== undefined)
@@ -1145,6 +1145,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
           409,
           "This swarm already has a token; send that token, or a new one to replace it.",
         );
+      const token =
         inputToken === undefined && existing !== undefined
           ? existing
           : inputToken === undefined

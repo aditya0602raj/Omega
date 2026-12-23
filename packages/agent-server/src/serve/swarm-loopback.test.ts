@@ -70,6 +70,19 @@ describe("the swarm routes over HTTP", () => {
   const enqueue = (hub: LoopbackSwarmHub) =>
     hub.hub.enqueue({ swarmId: "alpha", nodeId: "n", subtaskId: "m", kind: "k", payload: {} });
 
+  it("answers a body over the limit with 413 instead of closing the connection", async () => {
+    const hub = await start();
+    hub.hub.createSwarm("alpha", "swarm-token");
+    const response = await post(
+      hub,
+      "complete",
+      { swarmId: "alpha", result: { artifact: "x".repeat(8 << 20) } },
+      { authorization: "Bearer swarm-token" },
+    );
+    expect(response.status).toBe(413);
+    expect(await response.json()).toMatchObject({ error: { code: "body_too_large" } });
+  });
+
   it("trusts a proxy's https only when the operator set an https public origin, and never the Host", async () => {
     const lease = async (origin: string | undefined, headers: Record<string, string>) =>
       (await post(await withSwarm(origin), "lease", { waitMs: 0 }, headers)).status;
