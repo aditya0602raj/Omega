@@ -135,6 +135,19 @@ describe("chat MCP bridge", () => {
     ]);
   });
 
+  it("does not offer context tools when the server omits those capabilities", async () => {
+    const client: McpClient = {
+      async listTools() { return [{ name: "echo", inputSchema: { type: "object" as const } }]; },
+      async callTool() { return {}; },
+      async listResources() { return []; },
+      async listPrompts() { return []; },
+    };
+    const result = await loadChatMcpTools([{ name: "tools-only", command: "tools-only-mcp" }], {
+      mcpClientFactory: () => client,
+    });
+    expect(result.tools.map((tool) => tool.name)).toEqual(["tools-only_echo"]);
+  });
+
   it("offers live MCP resource and prompt context tools to the model", async () => {
     let resourceLists = 0;
     let promptLists = 0;
@@ -144,6 +157,9 @@ describe("chat MCP bridge", () => {
       },
       async callTool() {
         return {};
+      },
+      getServerCapabilities() {
+        return { resources: {}, prompts: {} };
       },
       async listResources() {
         resourceLists += 1;
@@ -197,6 +213,7 @@ describe("chat MCP bridge", () => {
     const client: McpClient = {
       async listTools() { return [{ name: "echo", inputSchema: { type: "object" as const } }]; },
       async callTool() { return {}; },
+      getServerCapabilities() { return { resources: {}, prompts: {} }; },
       async listResources() { return []; },
       async listPrompts() { return []; }
     };
@@ -212,6 +229,7 @@ describe("chat MCP bridge", () => {
     const client: McpClient = {
       async listTools() { return []; },
       async callTool() { return {}; },
+      getServerCapabilities() { return { resources: {}, prompts: {} }; },
       async listResources() { return []; },
       async readResource(uri) { return { contents: [{ uri, text: "" }] }; },
       async listPrompts() { return []; },

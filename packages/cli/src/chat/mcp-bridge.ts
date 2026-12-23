@@ -316,6 +316,11 @@ function mcpContextStringArg(input: JsonObject, key: string): string {
   return value;
 }
 
+function mcpServerHasCapability(client: McpClient, capability: "resources" | "prompts"): boolean {
+  const capabilities = client.getServerCapabilities?.();
+  return capabilities !== undefined && Object.hasOwn(capabilities, capability);
+}
+
 /**
  * Give chat's model a live, read-only MCP context surface. Lists are deliberately fetched on every call:
  * servers may change resources or prompts after initialization, and the model should never need a slash
@@ -343,7 +348,7 @@ function createMcpContextTools(
     provenance: { kind: "mcp" as const, source: serverName, operationId }
   });
 
-  if (selected(MCP_CONTEXT_RESOURCE_TOOL_SUFFIX) && (typeof client.listResources === "function" || typeof client.readResource === "function")) {
+  if (mcpServerHasCapability(client, "resources") && selected(MCP_CONTEXT_RESOURCE_TOOL_SUFFIX) && (typeof client.listResources === "function" || typeof client.readResource === "function")) {
     const name = uniqueMcpContextToolName(`${prefix}${MCP_CONTEXT_RESOURCE_TOOL_SUFFIX}`, usedNames);
     tools.push(defineTool({
       name,
@@ -389,7 +394,7 @@ function createMcpContextTools(
     }));
   }
 
-  if (selected(MCP_CONTEXT_PROMPT_TOOL_SUFFIX) && (typeof client.listPrompts === "function" || typeof client.getPrompt === "function")) {
+  if (mcpServerHasCapability(client, "prompts") && selected(MCP_CONTEXT_PROMPT_TOOL_SUFFIX) && (typeof client.listPrompts === "function" || typeof client.getPrompt === "function")) {
     const name = uniqueMcpContextToolName(`${prefix}${MCP_CONTEXT_PROMPT_TOOL_SUFFIX}`, new Set([...usedNames, ...tools.map((tool) => tool.name)]));
     tools.push(defineTool({
       name,

@@ -460,7 +460,7 @@ In chat:
 
 - `/mcp` lists servers, `/mcp get <name>` shows one, and `/tools` lists available tools and risk. In full-screen chat, `/mcp` and `/tools --mcp` identify [tools withheld from dead or restarting MCP servers](../help/troubleshooting/tools-and-mcp.md#check-the-mcp-supervisor-in-full-screen-chat). Line mode does not run the supervisor.
 - `/resources` and `/prompts` list offers; add `--live` to ask the servers. Use `/resources read <uri> --live` or `/prompts get <name> --live` to fetch one, `--server <name>` to pick a server and `--arg key=value` to pass prompt arguments.
-- The model gets two tools per server: `<server>_mcp_resources` lists resources and templates or reads one by URI, and `<server>_mcp_prompts` lists prompts or renders one. Each call asks the server, so the lists stay current. Like the server's own tools, they ask before they run unless the server is trusted, and `enabledTools` and `disabledTools` choose them by the names `mcp_resources` and `mcp_prompts`.
+- The model gets `<server>_mcp_resources` only when that server declares the MCP `resources` capability, and `<server>_mcp_prompts` only when it declares `prompts`. Each offered tool asks the server on every call, so lists stay current; it appears after a reconnect that declares the capability. Like the server's own tools, these context reads ask before they run unless the server is trusted, and `enabledTools` and `disabledTools` choose them by the names `mcp_resources` and `mcp_prompts`.
 - `/capabilities` lists tools, MCP, apps, plugins and skills.
 
 <details><summary>Source</summary>
