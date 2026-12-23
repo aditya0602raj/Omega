@@ -296,7 +296,7 @@ See [Erase a record](../../memory/cli.md#erase-a-record) for CLI use. Disabling 
 | Erase what somebody stored through an `omega chat` project without `--user`: `--user` here matches `ownerId` only, and such a chat stores the project as `workspaceId` with no owner | `omega memory erase --workspace-id <project> --sessions <a,b> --store .omega/chat-memory.json` |
 | Erase the same project's memory blocks with its records, one receipt per block (`--blocks`) | `omega memory erase --workspace-id <project> --blocks --store .omega/chat-memory.json` |
 | Erase the saved chat sessions of a user of `omega chat --user <id>` with the user's records and local trajectories, one receipt per session (`--transcripts`; the sessions are in `.omega/chat-sessions.json` unless `--session-store` names another store) | `omega memory erase --user dana --transcripts --store .omega/chat-memory.json` |
-| Erase a chat project's records, blocks and saved sessions as one request; the last line reads `not erased here: nothing` | `omega memory erase --workspace-id <project> --blocks --transcripts --store .omega/chat-memory.json` |
+| Erase a chat project's records, blocks and saved sessions as one request; the last line reads `not erased here: nothing`, or counts the records of past turns that stay | `omega memory erase --workspace-id <project> --blocks --transcripts --store .omega/chat-memory.json` |
 | Erase one block by label, with its receipt (exit 3 when it reads `verified=false`) | `omega memory block delete --label <label> --workspace-id <project> --store .omega/chat-memory.json` |
 
 A receipt with an `auditVerificationReason` names [what to run next](../../memory/erase-guard.md#when-a-receipt-reads-verified-false).

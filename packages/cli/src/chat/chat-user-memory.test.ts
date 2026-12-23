@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -14,7 +15,8 @@ import { CHAT_AGENT_ID } from "./agent-runtime.js";
 import { chatUserMayUse, countNamedUserRecords, unfilteredChatMemory, withChatUserBrain, withChatUserMemory } from "./chat-user-memory.js";
 import { InMemoryScheduledTaskStore, type ScheduledTask } from "./scheduler.js";
 import { userScheduledTaskStore } from "./scheduler-store.js";
-import { createTrajectDbBridge, type TrajectDbRemoteTransport } from "./trajectdb-bridge.js";
+import { createTrajectDbBridge, defaultTrajectDbStorePath, earlierTrajectoryUserId, type TrajectDbRemoteTransport } from "./trajectdb-bridge.js";
+import { findUserTrajectories } from "./trajectory-erasure.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { TuiEventHandlers, TuiStatus } from "./tui/types.js";
 
@@ -85,8 +87,62 @@ describe.each(stores)("the memory a chat may read (%s store)", (_name, open) => 
     expect((await withChatUserMemory(store, "dana").list()).filter((record) => record.ownerId === "dana")).toHaveLength(4);
   });
 
-  it("asks once for more rows when another user's records filled the result", async () => {
+  it("a model that chooses among the found records is shown none of another user's", async () => {
+    const store = open(), shown: string[] = [];
+    for (let index = 0; index < 8; index += 1) {
+      await store.put({ scope: "workspace", workspaceId: PROJECT, ownerId: "dana", content: `${WORD} the dog likes notes ${index}`, tags: [], importance: 0.9 });
+      await store.put({ scope: "workspace", workspaceId: PROJECT, content: `Shared notes about the dog house ${index}`, tags: [], importance: 0.5 });
+    }
+    await recordActionEpisode(store, tenant("dana"), episode(`Write notes about ${WORD} the dog`, "ep-dana"));
+    await saveProceduralPlaybook(store, tenant(), {
+      skillId: "no-owner", title: "Notes about the dog", description: `Notes about ${WORD} the dog`, triggerConditions: ["notes"], steps: ["write"], pitfallsToAvoid: [], verificationChecks: ["read"],
+      provenanceEpisodeIds: ["ep-dana"], tags: [], status: "promoted", version: 1, confidence: 0.9, fingerprint: "fp-no-owner", createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z"
+    } as unknown as Parameters<typeof saveProceduralPlaybook>[2]);
+    const selector = { select: async (request: unknown) => { shown.push(JSON.stringify(request)); return { text: "[m1]" }; } };
+    const chosen = async (memory: MemoryStore): Promise<string> => {
+      const search = memory.search.bind(memory) as unknown as (query: unknown, selection: unknown) => ReturnType<MemoryStore["search"]>;
+      await search({ text: "notes about the dog", scopes: ["workspace"], workspaceId: PROJECT, limit: 2, retrieval: { answerTimeSelection: true, selectionPool: 100 } }, { selector });
+      return shown.splice(0).join("\n");
+    };
+    for (const user of [undefined, "lee"]) {
+      const request = await chosen(withChatUserMemory(store, user));
+      expect(request).toContain("Shared notes about the dog house");
+      expect(request).not.toContain(WORD);
+    }
+    expect(await chosen(withChatUserMemory(store, "dana"))).toContain(WORD);
+    expect(await chosen(store), "the store itself answers a program as before").toContain(WORD);
+  });
+
+  it("finds the project's record behind any number of better matching ones of another user", async () => {
     const store = open();
+    for (let index = 0; index < 120; index += 1) {
+      await store.put({ scope: "workspace", workspaceId: PROJECT, ownerId: "dana", content: `${WORD} the dog likes notes ${index}`, tags: [], importance: 0.9 });
+    }
+    await store.put({ scope: "workspace", workspaceId: PROJECT, content: `A note about ${WORD}, shared by everybody`, tags: [], importance: 0.1 });
+    const found = await withChatUserMemory(store, undefined).search({ ...ask, scopes: ["workspace"], limit: 3 });
+    expect(found.map((hit) => hit.record.content)).toEqual([`A note about ${WORD}, shared by everybody`]);
+  }, 60_000);
+
+  it("the bounded lookup and the blocks leave out another user's", async () => {
+    const store = open() as MemoryStore & Pick<FileMemoryStore, "createBlock" | "listBlocks">;
+    for (const ownerId of [undefined, "dana"]) {
+      await store.put({ scope: "workspace", workspaceId: PROJECT, ...(ownerId !== undefined ? { ownerId } : {}), content: `fact of ${ownerId ?? "nobody"}`, tags: [], importance: 0.5 });
+      await store.createBlock({ label: `block-${ownerId ?? "nobody"}`, scope: "workspace", workspaceId: PROJECT, ...(ownerId !== undefined ? { ownerId } : {}), content: `block of ${ownerId ?? "nobody"}` } as Parameters<FileMemoryStore["createBlock"]>[0]);
+    }
+    for (const [user, expected] of [[undefined, ["nobody"]], ["lee", ["nobody"]], ["dana", ["dana", "nobody"]]] as const) {
+      const view = withChatUserMemory(store, user);
+      const findLive = Reflect.get(view, Symbol.for("omega.memory.findLive")) as (query: object) => Promise<MemoryRecord[]>;
+      const owners = (rows: readonly { readonly ownerId?: string }[]): string[] => rows.map((row) => row.ownerId ?? "nobody").sort();
+      expect(owners(await findLive({ allTenants: true }))).toEqual(expected);
+      expect(owners(await view.listBlocks())).toEqual(expected);
+    }
+  });
+
+  it("asks a store that does not know the rule once for more rows when another user's records filled the result", async () => {
+    const known = open();
+    const store = new Proxy(known, { get: (target, key) => key === "search"
+      ? (query: Parameters<MemoryStore["search"]>[0]) => target.search(Object.fromEntries(Object.entries(query)) as typeof query)
+      : Reflect.get(target, key, target) as unknown });
     for (let index = 0; index < 12; index += 1) {
       await store.put({ scope: "workspace", workspaceId: PROJECT, ownerId: "dana", content: `${WORD} the dog likes notes ${index}`, tags: [], importance: 0.9 });
     }
@@ -359,8 +415,16 @@ describe("omega chat with several users in one project", () => {
     await earlierReleaseRecords(store, "dana");
     // Not one of Omega's own records: only the chat's view keeps this one from the others.
     await store.put({ scope: "workspace", workspaceId: PROJECT, agentId: CHAT_AGENT_ID, ownerId: "dana", content: `Notes about a dog: its name is ${WORD}`, tags: ["user-fact"], importance: 0.9 });
+    // More than a recall takes, so that the chat first asks the model to choose: that request must be clean too.
+    for (let index = 0; index < 30; index += 1) {
+      for (const ownerId of [undefined, "dana"]) {
+        await store.put({ scope: "workspace", workspaceId: PROJECT, agentId: CHAT_AGENT_ID, ...(ownerId !== undefined ? { ownerId } : {}), content: `Notes about a dog, number ${index}: ${ownerId === undefined ? "the project's" : WORD}`, tags: ["user-fact"], importance: 0.8 });
+      }
+    }
     for (const user of [undefined, "lee"]) {
-      expect((await lineChat(at, user, `old-${user ?? "none"}`, [QUESTION])).model.leaks()).toBe(0);
+      const line = (await lineChat(at, user, `old-${user ?? "none"}`, [QUESTION])).model;
+      expect(line.requests.filter((request) => request.includes("You are selecting memories")).length, "choosing requests").toBeGreaterThan(0);
+      expect(line.leaks()).toBe(0);
       expect((await tuiChat(at, user, `old-tui-${user ?? "none"}`, QUESTION)).model.leaks()).toBe(0);
     }
     expect((await lineChat(at, "dana", "old-dana", [QUESTION])).model.leaks()).toBeGreaterThan(0);
@@ -427,6 +491,44 @@ describe("omega chat with several users in one project", () => {
     const rows = readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { userId?: string; sessionId?: string });
     expect(rows.map((row) => [row.sessionId, row.userId])).toEqual([["kept", user], ["gone", other]]);
   }, 120_000);
+
+  it("an erase keeps the turns other chats record while it runs, counts what is there then, and finds the files of ids the redaction changes", async () => {
+    const at = place(), shared = path.join(path.dirname(at.file), "trajectories.jsonl"), KEY = ["sk", "dana1234567890abcdef"].join("-"), options = { memoryStorePath: at.file, workspaceRoot: at.workspace, env: at.env };
+    const turn = { workspace: at.workspace, model: "stub", status: "completed" as const };
+    const record = (user: string, goal: string, storePath?: string) => createTrajectDbBridge({ workspaceRoot: at.workspace, env: at.env, userId: user, autoDetect: false, persistConfig: false, ...(storePath !== undefined ? { storePath } : {}) }).recordTurn({ ...turn, goal });
+    const goals = (file: string): string[] => readFileSync(file, "utf8").trim().split("\n").map((line) => (JSON.parse(line) as { goal: string }).goal);
+    await record("dana", "dana 1", shared); await record("lee", "lee 1", shared);
+    const found = findUserTrajectories("dana", options);
+    expect(found.rows).toBe(1);
+    await record("dana", "dana 2", shared); await record("lee", "lee 2", shared);
+    expect(found.erase()).toEqual({ rows: 2, masked: 0, failed: [] });
+    expect(goals(shared)).toEqual(["lee 1", "lee 2"]);
+    // A chat without a store path writes to the user's own file, named after the id the rows carry.
+    await record(KEY, "key turn");
+    // An earlier release named every id that looks like a key the same.
+    const earlier = defaultTrajectDbStorePath(at.env, earlierTrajectoryUserId(KEY));
+    expect(earlier).not.toContain("dana");
+    writeFileSync(earlier, `${JSON.stringify({ ...JSON.parse(readFileSync(shared, "utf8").split("\n")[0]!) as object, goal: "old key turn", userId: earlierTrajectoryUserId(KEY) })}\n`);
+    expect(findUserTrajectories(KEY, options)).toMatchObject({ rows: 2, masked: 1 });
+    expect(findUserTrajectories(KEY, options).erase()).toEqual({ rows: 2, masked: 1, failed: [] });
+    expect(filesUnder(at.env.OMEGA_HOME!).filter((file) => file.endsWith(".jsonl"))).toEqual([]);
+  });
+
+  it("an erase loses no row while another process keeps adding rows", async () => {
+    const at = place(), shared = path.join(path.dirname(at.file), "trajectories.jsonl"), count = 300;
+    mkdirSync(path.dirname(shared), { recursive: true });
+    const writer = spawn(process.execPath, ["-e", `const fs=require("fs");let n=0;const t=setInterval(()=>{for(const u of ["lee","dana"])fs.appendFileSync(${JSON.stringify(shared)},JSON.stringify({id:u+n,userId:u})+"\\n");if(++n===${count})clearInterval(t)},1)`]);
+    const done = new Promise<number | null>((resolve) => { writer.on("exit", resolve); });
+    let gone = 0, running = true;
+    void done.then(() => { running = false; });
+    const erase = (): number => findUserTrajectories("dana", { memoryStorePath: at.file, workspaceRoot: at.workspace, env: at.env }).erase().rows;
+    while (running) { gone += erase(); await new Promise((resolve) => { setTimeout(resolve, 5); }); }
+    expect(await done).toBe(0);
+    gone += erase();
+    const left = readFileSync(shared, "utf8").trim().split("\n").map((line) => (JSON.parse(line) as { id: string }).id);
+    expect(new Set(left)).toEqual(new Set(Array.from({ length: count }, (_, index) => `lee${index}`)));
+    expect([left.length, gone]).toEqual([count, count]);
+  }, 60_000);
 
   it("/delete empties the transcript and says so when the turn records cannot be erased", async () => {
     const at = place();

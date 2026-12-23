@@ -11767,7 +11767,7 @@ export function admittedMemoryRecords(
   query: MemoryQuery
 ): MemoryRecord[] {
   query = memoryCallerQuery(query); assertMemoryQuery(query); reportMemoryHeldTenantIds(records); // S4c round 2: its scopes and ids through the one boundary; held records reported
-  return withAdmissionQueryIds(query, () => records.filter((record) => matchesMemoryQuery(record, query))); // the query's ids read once per pass (B2 close-out verify repair, H2)
+  openMemoryReaderPass(records, query); return withAdmissionQueryIds(query, () => records.filter((record) => matchesMemoryQuery(record, query))); // the query's ids read once per pass (B2 close-out verify repair, H2)
 }
 
 /** Pin an opted-in search to one clock before admission, async retrieval and scoring. */
@@ -12977,7 +12977,7 @@ export function memoryAdmissionVerdict(record: MemoryRecord, query: MemoryQuery)
       detail: `fail-closed tenant gate: "${record.scope}" scope requires a matching tenant id on the query`
     };
   }
-  const identityMismatch = memorySecondaryIdentityMismatch(record, query);
+  const identityMismatch = memorySecondaryIdentityMismatch(record, query) ?? memoryReaderWithheld(record, query);
   if (identityMismatch !== undefined) {
     return identityMismatch;
   }
@@ -17575,7 +17575,7 @@ function presentMemoryId(id: unknown): string | undefined {
   return typeof id === "string" && id !== "" ? id : undefined;
 }
 // a multi-tenant search withholds an org-less record from a caller naming an organization (`memory-org-less-records.ts`). At the end, so that no line above moves.
-import { isMultiTenantMemorySearch, memoryOrgLessRecordWithheld, memoryStrictOrgLessSearch } from "./memory-org-less-records.js";
+import { isMultiTenantMemorySearch, memoryOrgLessRecordWithheld, memoryStrictOrgLessSearch } from "./memory-org-less-records.js"; import { memoryReaderWithheld, openMemoryReaderPass } from "./memory-reader-rule.js";
 
 /**
  * an `exportSnapshot` given `orgId` or `sessionId` is refused, before the store is read or logged. The export

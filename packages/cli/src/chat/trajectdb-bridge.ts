@@ -604,6 +604,11 @@ export function trajectoryUserId(userId: string): string {
   return shown === id ? id : `user-${createHash("sha256").update(id).digest("hex").slice(0, 24)}`;
 }
 
+/** The name releases up to 1.9.0 wrote for the user: {@link trajectoryUserId}'s, or a masked one that other masked ids share. */
+export function earlierTrajectoryUserId(userId: string): string {
+  return sanitizeText(userId.trim(), 120);
+}
+
 /** Create a live TrajectDB bridge with zero-config local JSONL fallback and optional Rust TrajectDB sync. */
 export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): TrajectDbBridge {
   const env = options.env ?? process.env;

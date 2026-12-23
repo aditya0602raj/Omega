@@ -4,6 +4,8 @@ import { ownField } from "../own-fields.js"; import { isFixedMember } from "./fi
 
 /** The bounded lookup a store may offer beside `list()`; standing rules and session digests read through it. */
 const FIND_LIVE = Symbol.for("omega.memory.findLive");
+/** The rule the store's own admission asks, so that another user's record is no candidate of any stage of a search (`memory-reader-rule.ts` in `@omega/memory`). */
+const READER_RULE = Symbol.for("omega.memory.readerRule");
 /** How many more rows a search asks for, once, when records of other users took places in its result. */
 const REFILL_ROWS = 100;
 /** Where the view keeps the store behind it, so that {@link unfilteredChatMemory} finds it through further proxies too. */
@@ -35,6 +37,22 @@ function livingOf(record: MemoryRecord): unknown {
   return fieldOf(fieldOf(fieldOf(record, "metadata"), "ingest"), "omegaLiving");
 }
 
+/** The rule for one reading: which records a chat of `userId` may use, given the records it starts from. */
+function readerRule(userId: string | undefined): { readonly over: (records: readonly MemoryRecord[]) => void; readonly admits: (record: MemoryRecord) => boolean } {
+  /** By episode id: whether a record the chat may use holds it. */
+  const usable = new Map<string, boolean>();
+  return {
+    over(records) {
+      if (!records.some((record) => playbookSources(record).length > 0)) return;
+      for (const record of records) {
+        const id: unknown = fieldOf(fieldOf(livingOf(record), "episode"), "episodeId");
+        if (typeof id === "string") usable.set(id, usable.get(id) === true || chatUserMayUse(record, userId));
+      }
+    },
+    admits: (record) => chatUserMayUse(record, userId) && playbookSources(record).every((id) => usable.get(id) !== false)
+  };
+}
+
 /** The episodes a playbook without an owner was made from. In earlier releases a chat without `--user` could make one from a user's episodes. */
 function playbookSources(record: MemoryRecord): readonly string[] {
   if (namedOwner(record) !== undefined) return [];
@@ -52,13 +70,9 @@ function playbookSources(record: MemoryRecord): readonly string[] {
 export function withChatUserMemory<S extends MemoryStore>(inner: S, userId: string | undefined): S {
   /** Keeps what the user may read. The episodes are listed only when a playbook without an owner is among the records. */
   const readable = async (records: readonly MemoryRecord[], all?: readonly MemoryRecord[]): Promise<(record: MemoryRecord) => boolean> => {
-    if (!records.some((record) => playbookSources(record).length > 0)) return (record) => chatUserMayUse(record, userId);
-    const usable = new Map<string, boolean>();
-    for (const record of all ?? await inner.list()) {
-      const id: unknown = fieldOf(fieldOf(livingOf(record), "episode"), "episodeId");
-      if (typeof id === "string") usable.set(id, usable.get(id) === true || chatUserMayUse(record, userId));
-    }
-    return (record) => chatUserMayUse(record, userId) && playbookSources(record).every((id) => usable.get(id) !== false);
+    const rule = readerRule(userId);
+    if (records.some((record) => playbookSources(record).length > 0)) rule.over(all ?? await inner.list());
+    return rule.admits;
   };
   const keep = async <R extends MemoryRecord>(records: R[], all?: readonly MemoryRecord[]): Promise<R[]> => {
     const may = await readable(records, all);
@@ -66,12 +80,14 @@ export function withChatUserMemory<S extends MemoryStore>(inner: S, userId: stri
   };
   const search = async (query: MemoryQuery, ...rest: unknown[]): Promise<MemorySearchResult[]> => {
     const ask = async (asked: MemoryQuery): Promise<{ readonly all: MemorySearchResult[]; readonly kept: MemorySearchResult[] }> => {
-      const all = await (inner.search as (...args: unknown[]) => Promise<MemorySearchResult[]>).call(inner, asked, ...rest);
+      const ruled = { ...asked, [READER_RULE]: readerRule(userId) };
+      const all = await (inner.search as (...args: unknown[]) => Promise<MemorySearchResult[]>).call(inner, ruled, ...rest);
       const may = await readable(all.map((hit) => hit.record));
       return { all, kept: all.every((hit) => may(hit.record)) ? all : all.filter((hit) => may(hit.record)) };
     };
     const first = await ask(query);
     if (first.kept === first.all) return first.all;
+    // A store that does not ask the rule: another user's records took places in the result.
     const wanted = first.all.length;
     const more = await ask({ ...query, limit: wanted + REFILL_ROWS });
     return more.kept.slice(0, wanted);
