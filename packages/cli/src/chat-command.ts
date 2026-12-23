@@ -4107,4 +4107,4 @@ async function tellClearedBrowserProfile(
 }
 import { CHAT_TEXT_TOOL_CALLING_FLAG, withChatTextToolCalling } from "./chat/text-tool-calling-provider.js";
 import { rememberSavedValues } from "./saved-text-masking.js";
-import { exitFor, noteExitError, noteExitReason } from "./telemetry/exit-reason.js";
+import { exitFor, noteExitError } from "./telemetry/exit-reason.js";
