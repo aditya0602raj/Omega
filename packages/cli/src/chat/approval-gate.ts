@@ -1707,21 +1707,21 @@ function expandKnownHomeToken(token: string): string | undefined {
   const home = os.homedir();
   const omegaHome = process.env["OMEGA_HOME"]?.trim();
   if (token === "~" || token.startsWith("~/")) {
-    return home ? `${home}/${token.slice(2)}` : undefined;
+    return home ? [home, token.slice(2)].join("/") : undefined;
   }
   if (token === "$HOME" || token.startsWith("$HOME/")) {
-    return home ? `${home}/${token.slice(6)}` : undefined;
+    return home ? [home, token.slice(6)].join("/") : undefined;
   }
   if (token === "${HOME}" || token.startsWith("${HOME}/")) {
-    return home ? `${home}/${token.slice(8)}` : undefined;
+    return home ? [home, token.slice(8)].join("/") : undefined;
   }
   if (token === "$OMEGA_HOME" || token.startsWith("$OMEGA_HOME/")) {
     const base = omegaHome && omegaHome.length > 0 ? omegaHome : (home ? path.join(home, ".omega") : undefined);
-    return base ? `${base}/${token.slice(12)}` : undefined;
+    return base ? [base, token.slice(12)].join("/") : undefined;
   }
   if (token === "${OMEGA_HOME}" || token.startsWith("${OMEGA_HOME}/")) {
     const base = omegaHome && omegaHome.length > 0 ? omegaHome : (home ? path.join(home, ".omega") : undefined);
-    return base ? `${base}/${token.slice(14)}` : undefined;
+    return base ? [base, token.slice(14)].join("/") : undefined;
   }
   return undefined;
 }
@@ -3094,7 +3094,7 @@ export function refuseWithoutShell(error: unknown): ToolApprovalDecision {
  */
 function pathAsWritten(from: string, written: string): { readonly target: string; readonly throughLink: boolean } {
   const names = (text: string): string[] => text.split(process.platform === "win32" ? /[\\/]/u : "/").reverse();
-  const whole = path.isAbsolute(written) ? written : `${from}/${written}`;
+  const whole = path.isAbsolute(written) ? written : [from, written].join("/");
   let at = path.parse(whole).root;
   const left = names(whole.slice(at.length));
   let throughLink = false;
