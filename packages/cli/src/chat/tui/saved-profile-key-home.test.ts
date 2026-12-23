@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RedactedSecret } from "../../connect/redacted-secret.js";
 import { knownSecretValues } from "../../connect/known-secret-values.js";
 import { OmegaConnectStore } from "../../connect/store.js";
-import { connectStoreIdentity, readStoredSecretValues } from "../../connect/stored-secret-values.js";
+import {
+  connectStoreIdentity,
+  readStoredSecretValues,
+} from "../../connect/stored-secret-values.js";
 import { keyHomeOf, keyHomes } from "../key-homes.js";
 import { createProfile, setActiveProfile } from "../profiles.js";
 import { createLiveTuiController } from "./live-controller.js";

@@ -180,7 +180,7 @@ async function mountFrame(columns: number, cursor: boolean, kind: Terminals) {
 
 /** The rows of the terminal once nothing is written to it any more. */
 async function settled(stdout: ResizableStdout): Promise<string[]> {
-  for (let last = ""; ;) {
+  for (let last = ""; ; ) {
     const rows = await stdout.text();
     if (rows.join("\n") === last) return rows;
     last = rows.join("\n");
@@ -293,7 +293,9 @@ it("keeps the cursor in the input in the frame it draws at once for a new width"
   stdout.written = "";
   stdout.tellProgram();
   expect(stdout.written).toContain("ready");
-  expect(stdout.written.lastIndexOf("\u001B[?25h")).toBeGreaterThan(stdout.written.lastIndexOf("ready"));
+  expect(stdout.written.lastIndexOf("\u001B[?25h")).toBeGreaterThan(
+    stdout.written.lastIndexOf("ready"),
+  );
 });
 
 /** A TTY-shaped stdin nobody types into. */

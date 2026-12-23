@@ -11,11 +11,17 @@ function notified(event: TuiNotifyEvent): { readonly terminal: string; readonly 
   const decisions: TuiNotifyDecision[] = [];
   const hooks: string[] = [];
   createNotifyRouter({
-    loadSettings: () => ({ events: { "schedule-fired": true, "lane-settled": true }, notifyCommand: ["true"] }),
+    loadSettings: () => ({
+      events: { "schedule-fired": true, "lane-settled": true },
+      notifyCommand: ["true"],
+    }),
     writeTerminal: (decision) => decisions.push(decision),
     runHook: (_argv, payload) => hooks.push(payload),
   })(event);
-  return { terminal: decisions.map((decision) => `${decision.title ?? ""} ${decision.message}`).join("\n"), hook: hooks.join("\n") };
+  return {
+    terminal: decisions.map((decision) => `${decision.title ?? ""} ${decision.message}`).join("\n"),
+    hook: hooks.join("\n"),
+  };
 }
 
 const events = (text: string): TuiNotifyEvent[] => [
@@ -34,7 +40,8 @@ describe("a notification hides the keys that the answer on the screen hides", ()
       const { terminal, hook } = notified(event);
       expect(terminal, event.kind).toContain("My key is [redacted-key]");
       expect(hook, event.kind).toContain("My key is [redacted-key]");
-      for (const text of [terminal, hook]) expect(text, event.kind).not.toContain(VALUE.slice(9, 20));
+      for (const text of [terminal, hook])
+        expect(text, event.kind).not.toContain(VALUE.slice(9, 20));
     }
     expect(safeTuiText(`My key is ${VALUE} ok`)).toBe("My key is [redacted-key] ok");
   });
@@ -50,17 +57,22 @@ describe("a notification hides the keys that the answer on the screen hides", ()
     vi.stubEnv("SERVICE_API_KEY", `Outer8Part2Of4It:${VALUE}@Rest6Of1It9Too`);
     for (const event of events(`It is Outer8Part2Of4It:${VALUE}@Rest6Of1It9Too ok`)) {
       const { terminal, hook } = notified(event);
-      for (const text of [terminal, hook]) expect(text, event.kind).not.toMatch(/Outer8|Fixture7|Rest6/u);
+      for (const text of [terminal, hook])
+        expect(text, event.kind).not.toMatch(/Outer8|Fixture7|Rest6/u);
       expect(hook, event.kind).toContain("[redacted");
     }
   });
-  it.each(["Authorization: Bearer ", ["sk", "ant", "api03", ""].join("-")])("a longer value that is known by its form (%s) goes as a whole", (start) => {
-    registerHeldSecretValues([VALUE]);
-    for (const event of events(`${start}${VALUE}Rest6Of1It9Too`)) {
-      const { terminal, hook } = notified(event);
-      for (const text of [terminal, hook]) expect(text, event.kind).not.toMatch(/Fixture7|Rest6/u);
-    }
-  });
+  it.each(["Authorization: Bearer ", ["sk", "ant", "api03", ""].join("-")])(
+    "a longer value that is known by its form (%s) goes as a whole",
+    (start) => {
+      registerHeldSecretValues([VALUE]);
+      for (const event of events(`${start}${VALUE}Rest6Of1It9Too`)) {
+        const { terminal, hook } = notified(event);
+        for (const text of [terminal, hook])
+          expect(text, event.kind).not.toMatch(/Fixture7|Rest6/u);
+      }
+    },
+  );
   it("ordinary text and paths stay", () => {
     registerHeldSecretValues([VALUE]);
     const text = "Fixed the Fixture in /home/dev/app/src/a.ts";

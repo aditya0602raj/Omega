@@ -22,7 +22,9 @@ export function keyHomes(env: NodeJS.ProcessEnv): KeyHomes {
 }
 
 export function keyHomesText(homes: KeyHomes): string {
-  return homes.own === homes.base ? namedHome(homes.base, homes) : `the keys in ${namedHome(homes.own, homes)}`;
+  return homes.own === homes.base
+    ? namedHome(homes.base, homes)
+    : `the keys in ${namedHome(homes.own, homes)}`;
 }
 
 export function namedHome(home: string, { own, base, profile }: KeyHomes): string {
@@ -59,8 +61,7 @@ export function keyHomeNote(
   const home = (what === "stores" || what === "stored" ? [homes.own] : from)
     .map((each) => namedHome(each, homes))
     .join(" and ");
-  const because =
-    name === undefined ? "." : `, because the profile name "${name}" is not valid.`;
+  const because = name === undefined ? "." : `, because the profile name "${name}" is not valid.`;
   if (what === "stores") return `Keys are saved in ${home}${because}`;
   if (what === "stored") return `The key is saved in ${home}${because}`;
   if (what === "deletes") return `This deletes from ${home}${because}`;
