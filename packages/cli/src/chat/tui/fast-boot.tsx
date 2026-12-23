@@ -24,7 +24,7 @@ import {
   resolveTuiTheme,
   type TuiTheme,
 } from "./theme.js";
-import { configureCustomThemes, resolveDesignerTheme } from "./themes.js";
+import { configureInstalledThemes, resolveDesignerTheme } from "./themes.js";
 import type { PreparedChatTuiLaunch } from "./entry.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 import { inputTurn, loadChatApp } from "./load-app.js";
@@ -130,7 +130,6 @@ function resolveOmegaDir(env: NodeJS.ProcessEnv): string {
 }
 
 function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): FastBootSeed {
-  configureCustomThemes(env);
   const demo = args.includes("--demo");
   const fullscreen = args.includes("--fullscreen");
   const plain = args.includes("--plain");
@@ -643,6 +642,7 @@ export async function tryRunFastChatTui(
   // behave identically to `chatCommand`, and kick off the non-blocking update check.
   (hooks?.markOwnsProcess ?? markBinOwnsProcess)();
 
+  await configureInstalledThemes(env);
   const seed = readFastBootSeed(expandedArgs, env);
   if (hooks?.startUpdateNotice !== undefined) {
     hooks.startUpdateNotice(expandedArgs, seed.workspaceRoot, env);

@@ -1,10 +1,6 @@
-import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { readChatConfigFileForWrite } from "../config.js";
-import { renameSyncWithRetry } from "@omega/core";
-import { ensurePrivateOmegaDir } from "../omega-dir.js";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { regExpTest } from "../../own-fields.js";
-import { readPluginRegistry } from "../../plugin-store.js";
+import { connectHomeDir } from "../../connect/store.js";
 import os from "node:os";
 import path from "node:path";
 import { BUILT_IN_THEME_NAMES, setCustomThemeNames } from "./theme-catalog.js";
@@ -516,14 +512,14 @@ function themeFilesIn(directory: string, source: string): { readonly themes: rea
   return { themes, diagnostics };
 }
 
-function loadCustomThemeCatalog(env: NodeJS.ProcessEnv): { readonly themes: readonly CustomTuiTheme[]; readonly diagnostics: readonly CustomThemeDiagnostic[] } {
+function loadCustomThemeCatalog(env: NodeJS.ProcessEnv, plugins: readonly ThemePlugin[]): { readonly themes: readonly CustomTuiTheme[]; readonly diagnostics: readonly CustomThemeDiagnostic[] } {
   const themes: CustomTuiTheme[] = [];
   const diagnostics: CustomThemeDiagnostic[] = [];
   const homeThemes = path.join(path.dirname(resolveOmegaConfigPath(env)), "themes");
   const home = themeFilesIn(homeThemes, "~/.omega/themes");
   themes.push(...home.themes);
   diagnostics.push(...home.diagnostics);
-  for (const plugin of readPluginRegistry(env).plugins) {
+  for (const plugin of plugins) {
     if (!plugin.enabled) continue;
     const pluginThemes = themeFilesIn(path.join(plugin.root, "themes"), `plugin:${plugin.id}/themes`);
     themes.push(...pluginThemes.themes);
@@ -532,9 +528,25 @@ function loadCustomThemeCatalog(env: NodeJS.ProcessEnv): { readonly themes: read
   return { themes, diagnostics };
 }
 
+/** What an installed plugin's entry says about its themes. */
+export interface ThemePlugin {
+  readonly id: string;
+  readonly root: string;
+  readonly enabled: boolean;
+}
+
+/**
+ * Load the user's own themes and those of the installed plugins. The plugin registry's reader loads @omega/core, which
+ * the first chat screen must not wait for, so it is loaded only where a plugin was installed.
+ */
+export async function configureInstalledThemes(env: NodeJS.ProcessEnv = process.env): Promise<readonly CustomThemeDiagnostic[]> {
+  const installed = existsSync(path.join(connectHomeDir(env), "plugins.json"));
+  return configureCustomThemes(env, installed ? (await import("../../plugin-store.js")).readPluginRegistry(env).plugins : []);
+}
+
 /** Load user and enabled-plugin themes before the TUI mounts. Invalid tokens are adjusted for contrast. */
-export function configureCustomThemes(env: NodeJS.ProcessEnv = process.env): readonly CustomThemeDiagnostic[] {
-  const loaded = loadCustomThemeCatalog(env);
+export function configureCustomThemes(env: NodeJS.ProcessEnv = process.env, plugins: readonly ThemePlugin[] = []): readonly CustomThemeDiagnostic[] {
+  const loaded = loadCustomThemeCatalog(env, plugins);
   const byId = new Map<string, CustomTuiTheme>();
   for (const theme of loaded.themes) {
     // A user theme wins over a plugin theme with the same id; otherwise first one wins deterministically.
@@ -599,7 +611,7 @@ export function resolveOmegaConfigPath(env: NodeJS.ProcessEnv = process.env): st
   return path.join(path.resolve(home), ".omega", "config.json");
 }
 
-function readConfigRecord(filePath: string): Record<string, unknown> {
+export function readConfigRecord(filePath: string): Record<string, unknown> {
   try {
     if (!existsSync(filePath)) return {};
     const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
@@ -621,62 +633,6 @@ export function loadPersistedThemeFromConfig(env: NodeJS.ProcessEnv = process.en
   return raw && raw.length > 0 ? raw : undefined;
 }
 
-/**
- * Persist the chosen theme atomically into `~/.omega/config.json` (read-merge-write, preserving all
- * existing config keys, mode `0600`), and keep `~/.omega/tui-preferences.json` synchronized when present
- * so CLI `omega theme <name>` always takes effect in `omega chat`.
- */
-export function savePersistedThemeToConfig(
-  themeName: string,
-  env: NodeJS.ProcessEnv = process.env
-): { readonly ok: boolean; readonly configPath: string; readonly error?: string } {
-  const cfgPath = resolveOmegaConfigPath(env);
-  const normalized = themeName.trim().toLowerCase();
-  try {
-    const dir = path.dirname(cfgPath);
-    ensurePrivateOmegaDir(dir);
-    const existing = readChatConfigFileForWrite(cfgPath, false);
-    const next = {
-      ...existing,
-      theme: normalized
-    };
-    const tmp = `${cfgPath}.${process.pid}.${randomUUID()}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-    chmodSync(tmp, 0o600);
-    try {
-      renameSyncWithRetry(tmp, cfgPath);
-    } catch (error) {
-      try { unlinkSync(tmp); } catch { /* preserve the rename error */ }
-      throw error;
-    }
-    chmodSync(cfgPath, 0o600);
-
-    // Keep tui-preferences.json aligned so prior in-TUI picks do not shadow CLI `omega theme <name>`.
-    const prefsPath = path.join(dir, "tui-preferences.json");
-    if (existsSync(prefsPath)) {
-      try {
-        const existingPrefs = readConfigRecord(prefsPath);
-        const nextPrefs = { ...existingPrefs, theme: normalized };
-        const tmpPrefs = `${prefsPath}.${process.pid}.${randomUUID()}.tmp`;
-        writeFileSync(tmpPrefs, `${JSON.stringify(nextPrefs, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-        chmodSync(tmpPrefs, 0o600);
-        try {
-          renameSyncWithRetry(tmpPrefs, prefsPath);
-        } catch (error) {
-          try { unlinkSync(tmpPrefs); } catch { /* preserve the rename error */ }
-          throw error;
-        }
-        chmodSync(prefsPath, 0o600);
-      } catch {
-        // Best-effort sync; config.json already persisted atomically.
-      }
-    }
-    return { ok: true, configPath: cfgPath };
-  } catch (error) {
-    return { ok: false, configPath: cfgPath, error: error instanceof Error ? error.message : String(error) };
-  }
-}
-
 export interface ThemeCliIo {
   readonly stdout: { write(value: string): boolean };
   readonly stderr?: { write(value: string): boolean };
@@ -690,7 +646,7 @@ export interface ThemeCliIo {
 export async function themeCliCommand(args: readonly string[], io: ThemeCliIo): Promise<number> {
   const { resolveTuiTheme, TUI_THEME_NAMES } = await import("./theme.js");
   const env = io.env ?? process.env;
-  configureCustomThemes(env);
+  await configureInstalledThemes(env);
   const json = args.includes("--json");
 
   if (args.includes("--help") || args.includes("-h")) {
@@ -801,6 +757,7 @@ export async function themeCliCommand(args: readonly string[], io: ThemeCliIo): 
   }
 
   const resolvedAppearance = "appearance" in resolved ? resolved.appearance : resolved.id.includes("light") ? "light" : "dark";
+  const { savePersistedThemeToConfig } = await import("./theme-config-write.js"); // it loads @omega/core, and the first chat screen reads this file
   const saved = savePersistedThemeToConfig(resolved.id, env);
   if (json) {
     io.stdout.write(

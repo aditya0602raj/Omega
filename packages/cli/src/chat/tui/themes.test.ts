@@ -12,14 +12,15 @@ import {
   DESIGNER_THEME_LIST,
   DESIGNER_TUI_THEMES,
   configureCustomThemes,
+  configureInstalledThemes,
   customThemeList,
   customThemeLoadDiagnostics,
   loadPersistedThemeFromConfig,
   resolveDesignerTheme,
   resolveOmegaConfigPath,
-  savePersistedThemeToConfig,
   themeCliCommand
 } from "./themes.js";
+import { savePersistedThemeToConfig } from "./theme-config-write.js";
 import { resolveTuiTheme, TUI_THEME_NAMES } from "./theme.js";
 import { fileTuiPreferencesStore } from "./preferences.js";
 import { GatewayStatusHeader } from "./components/GatewayStatusHeader.js";
@@ -204,12 +205,12 @@ describe("Wave-11 7 Handcrafted TrueColor Designer TUI Themes (`/theme` & `omega
       confirm: async () => true,
       now: () => "2026-12-20T00:00:00.000Z"
     })).toBe(0);
-    configureCustomThemes(env);
+    await configureInstalledThemes(env);
     expect(TUI_THEME_NAMES).toContain("plugin-brand");
     expect(customThemeList().find((theme) => theme.id === "plugin-brand")?.source).toBe("plugin:acme.themes/themes");
 
     writeFileSync(path.join(themesDir, "broken.json"), "{broken", "utf8");
-    configureCustomThemes(env);
+    await configureInstalledThemes(env);
     expect(customThemeLoadDiagnostics()[0]?.path).toBe(path.join(themesDir, "broken.json"));
     expect(TUI_THEME_NAMES).not.toContain("broken");
   });
