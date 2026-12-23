@@ -138,10 +138,6 @@ const PLACES: Readonly<Record<string, Place>> = {
     1,
     "exempt: asks whether core knows a vendor name; sends nothing",
   ],
-  "chat/cd-profile.ts > startsThere": [
-    1,
-    "exempt: asks whether the backend starts in the folder /cd goes to; the chat that starts there asks the policy",
-  ],
   "contract-provider-defaults.ts > keylessBackendProvider": [
     1,
     "exempt: stands in for a missing key in a contract check; sends nothing",
