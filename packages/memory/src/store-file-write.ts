@@ -588,7 +588,7 @@ const REPLACE_ELSEWHERE = "The memory store directory moved while a file in it w
 const REPLACE_NOT_CONFIRMED = "The memory store directory moved while a file in it was replaced. The new file stayed in the store's own directory, but the store's path names another directory now, so the write is not reported as saved.";
 
 /** The device and inode of a file or a directory. */
-export interface StoreEntryIdentity { readonly dev: number; readonly ino: number }
+export interface StoreEntryIdentity { readonly dev: number; readonly ino: number; /** The file number unrounded: on NTFS it is often above 2^53, where two neighbours read as one `ino`. */ readonly exactIno?: bigint }
 
 /**
  * Whether lookups through `/proc/self/fd/<fd>` reach the directory `dirFd` holds: decided once per process, by walking into it and comparing the device
@@ -667,7 +667,7 @@ export class HeldStoreDirectory {
 
   /** What `name` holds now (a link is not followed); undefined when there is no such entry. */
   identityOfSync(name: string): StoreEntryIdentity | undefined {
-    try { const stats = lstatSync(this.entry(name)); return { dev: stats.dev, ino: stats.ino }; } catch { return undefined; }
+    try { const stats = lstatSync(this.entry(name), { bigint: true }); return { dev: Number(stats.dev), ino: Number(stats.ino), exactIno: stats.ino }; } catch { return undefined; }
   }
 
   /** Throw `StoreFileRefusedError` unless the directory's path still names the directory held. */
@@ -701,7 +701,7 @@ export class HeldStoreDirectory {
   refuseUnlandedSync(name: string, before: StoreEntryIdentity | undefined): void {
     if (this.route === undefined) this.refuseMovedSync("replace");
     const now = this.identityOfSync(name);
-    if (now === undefined ? this.route === undefined : before !== undefined && sameIdentity(now, before)) throw new StoreFileRefusedError("outside_store_root", "replace");
+    if (now === undefined ? this.route === undefined : before !== undefined && sameIdentity(now, before) && now.exactIno === before.exactIno) throw new StoreFileRefusedError("outside_store_root", "replace");
   }
 
   /** After an open for reading, before a byte is read: by path, throw unless the path still names this directory (through the descriptor the open cannot leave it). */
