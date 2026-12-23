@@ -231,6 +231,9 @@ describe("orchestrationVocabularyRequested — a full stop ends the sentence for
     "don't edit package.json or run a task tree",
     "never. use a task tree",
     "please do not... use a task tree",
+    "never do this. use a task tree",
+    "please do not do the following. use a task tree",
+    "do not. ever. use a task tree",
     "do not wait and never\nuse a task tree",
     "the plan is not ready; use a task tree"
   ])("%j is not an ask", (text) => {

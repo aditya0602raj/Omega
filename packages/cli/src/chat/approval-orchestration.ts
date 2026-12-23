@@ -170,8 +170,8 @@ function sentenceAsks(sentence: string, negated: boolean): { readonly asks: bool
   return { asks, ruledOut, negationOpen: ruledOut !== undefined && !/\p{L}{3}/u.test(ruledOut) };
 }
 
-/** A full stop after a whole word: it ends the sentence whatever case the next one starts in. */
-const FINISHED_SENTENCE_PATTERN = /(?<!\p{L})(?!(?:etc|incl|excl|approx|esp|resp|viz|min|max)[.!])\p{L}{3,}[.!]\n*$/iu;
+/** A full stop after a whole word ends the sentence whatever case the next one starts in, not after a word that can point at it ("never do this. use …"). */
+const FINISHED_SENTENCE_PATTERN = /(?<!\p{L})(?!(?:etc|incl|excl|approx|esp|resp|viz|min|max|ever|following|these|this)[.!])\p{L}{3,}[.!]\n*$/iu;
 
 /**
  * Where the sentence that starts at `start` ends. A break followed by a lowercase letter goes on with the same sentence
