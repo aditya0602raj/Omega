@@ -63,6 +63,7 @@ import {
   type CompactionStrategy,
   type EditableOverlay,
   type MergedModelRegistry,
+  type MergedOverlayProvider,
   type OverlayCapabilities,
   type OverlayLayer,
   type OverlayLocationOptions,
@@ -1729,52 +1730,18 @@ async function discover(
     out.warn(`Not discovering ${id}: it is ${refusal}.`);
     return undefined;
   }
-  const headers: Record<string, string> = {};
-  for (const [name, value] of Object.entries(provider.headers ?? {})) {
-    const resolved = typeof value === "string" ? value : env[value.env];
-    if (resolved) headers[name] = resolved;
-  }
-  const auth = provider.auth;
-  if (auth !== undefined && "env" in auth) {
-    const key = env[auth.env]?.trim();
-    if (!key) {
-      out.warn(`Not discovering ${id}: $${auth.env} is not set.`);
-      return undefined;
-    }
-    headers.authorization = `Bearer ${key}`;
-  } else if (auth !== undefined && "credential" in auth) {
-    const store = io.store ?? new OmegaProviderStore({ env });
-    const account = await store.account(auth.credential);
-    const material =
-      account !== undefined && account.providerId === id
-        ? await store.resolveSecret(auth.credential)
-        : undefined;
-    if (material === undefined || material.kind !== "api-key") {
-      out.warn(
-        `Not discovering ${id}: its stored credential ${auth.credential} was not found for this provider.`,
-      );
-      return undefined;
-    }
-    headers.authorization = `Bearer ${material.secret.reveal()}`;
-  }
   const layer = preferLayer ?? provider.layer;
   const asked = readOverlayFile(layer, locationOf(io)).doc?.providers?.[id];
-  const url = `${provider.baseUrl}/models`;
-  const read = await readImportSource(url, {
-    ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
-    headers,
-    allowLoopbackHttp: true,
-  });
-  if (!read.ok) {
-    out.warn(`Discover failed for ${id} (GET ${url}): ${read.error}`);
+  const listed = await listProviderModels(provider, io);
+  if (!listed.ok) {
+    out.warn(
+      listed.url !== undefined
+        ? `Discover failed for ${id} (GET ${listed.url}): ${listed.reason}`
+        : `Not discovering ${id}: ${listed.reason}`,
+    );
     return undefined;
   }
-  const mapped = mapOpenAIModels(read.body, { provider: id });
-  if (!mapped.ok) {
-    out.warn(`Discover failed for ${id}: ${mapped.error}`);
-    return undefined;
-  }
-  const found = mapped.models;
+  const { url, models: found } = listed;
   const saved = await changeOverlay(layer, io, out, (overlay) => {
     const own = overlay.doc.providers?.[id];
     if (own?.baseUrl !== asked?.baseUrl) {
@@ -1808,9 +1775,76 @@ async function discover(
   const { added, updated } = saved;
   if (!out.json)
     out.line(
-      `Discovered ${mapped.models.length} model(s) at ${url}: ${added} added, ${updated} updated (${saved.path})`,
+      `Discovered ${found.length} model(s) at ${url}: ${added} added, ${updated} updated (${saved.path})`,
     );
-  return { ok: true, models: mapped.models.length, added, updated };
+  return { ok: true, models: found.length, added, updated };
+}
+
+type ProviderModelList =
+  | { readonly ok: true; readonly url: string; readonly models: readonly OverlayModel[] }
+  /** `url`: the address asked, when a request went out; the reason is what it answered. */
+  | { readonly ok: false; readonly url: string | undefined; readonly reason: string };
+
+/** GET `<baseUrl>/models` with the provider's own key. Saves nothing and never prints or returns the key. */
+async function listProviderModels(
+  provider: MergedOverlayProvider,
+  io: ModelRegistryCommandIo,
+): Promise<ProviderModelList> {
+  const env = io.env ?? process.env;
+  const { id } = provider;
+  const notAsked = (reason: string): ProviderModelList => ({ ok: false, url: undefined, reason });
+  const headers: Record<string, string> = {};
+  for (const [name, value] of Object.entries(provider.headers ?? {})) {
+    const resolved = typeof value === "string" ? value : env[value.env];
+    if (resolved) headers[name] = resolved;
+  }
+  const auth = provider.auth;
+  if (auth !== undefined && "env" in auth) {
+    const key = env[auth.env]?.trim();
+    if (!key) return notAsked(`$${auth.env} is not set.`);
+    headers.authorization = `Bearer ${key}`;
+  } else if (auth !== undefined && "credential" in auth) {
+    const store = io.store ?? new OmegaProviderStore({ env });
+    const account = await store.account(auth.credential);
+    const material =
+      account !== undefined && account.providerId === id
+        ? await store.resolveSecret(auth.credential)
+        : undefined;
+    if (material === undefined || material.kind !== "api-key")
+      return notAsked(
+        `its stored credential ${auth.credential} was not found for this provider.`,
+      );
+    headers.authorization = `Bearer ${material.secret.reveal()}`;
+  }
+  const url = `${provider.baseUrl}/models`;
+  const read = await readImportSource(url, {
+    ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+    headers,
+    allowLoopbackHttp: true,
+  });
+  if (!read.ok) return { ok: false, url, reason: read.error };
+  const mapped = mapOpenAIModels(read.body, { provider: id });
+  return mapped.ok
+    ? { ok: true, url, models: mapped.models }
+    : { ok: false, url, reason: mapped.error };
+}
+
+/** Ask the server of a custom provider in use for the ids of its models, and save nothing. */
+export async function askCustomProvider(
+  id: string,
+  io: ModelRegistryCommandIo,
+): Promise<
+  | { readonly ok: true; readonly url: string; readonly modelIds: readonly string[] }
+  | { readonly ok: false; readonly refused: boolean; readonly reason: string }
+> {
+  const provider = loadModelRegistry(locationOf(io)).providers.find((entry) => entry.id === id);
+  if (provider === undefined)
+    return { ok: false, refused: false, reason: `"${id}" is not in models.json any more.` };
+  const listed = await listProviderModels(provider, io);
+  if (listed.ok)
+    return { ok: true, url: listed.url, modelIds: listed.models.map((model) => model.id) };
+  const reason = `${listed.url !== undefined ? `GET ${listed.url}: ` : ""}${listed.reason}`;
+  return { ok: false, refused: /HTTP 40[13]\b/.test(listed.reason), reason };
 }
 
 async function discoverCommand(
