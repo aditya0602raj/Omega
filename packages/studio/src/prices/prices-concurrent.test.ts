@@ -56,7 +56,7 @@ describe("prices.json shared by two omega dev servers", () => {
       held = readFileSync(`${file}.lock`, "utf8");
     };
     await changeStudioPrices(first, () => first.set("a:one", price(1)));
-    expect(held).toMatch(new RegExp(`^${String(process.pid)} `));
+    expect(JSON.parse(held ?? "{}")).toMatchObject({ pid: process.pid });
     await changeStudioPrices(second, () => second.set("b:two", price(2)));
     await changeStudioPrices(first, () => first.set("a:three", price(3)));
     await changeStudioPrices(second, () => second.remove("a:one"));
