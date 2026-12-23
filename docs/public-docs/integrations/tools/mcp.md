@@ -26,7 +26,7 @@ Give an agent the tools of a Model Context Protocol (MCP) server, local or remot
 
 <details><summary>Source</summary>
 
-`McpStdioClient` runs the server as a child process and speaks JSON-RPC over its standard streams (`packages/core/src/mcp.ts:1390-1398`, `packages/core/src/mcp.ts:1694-1739`), with an environment built from a fixed list plus `env` (`packages/core/src/mcp.ts:1039-1091`). `McpHttpClient` posts each request and reads a JSON body or an event stream, keeping the session id (`packages/core/src/mcp.ts:2354-2365`, `packages/core/src/mcp.ts:3194-3251`). `importMcpTools` reads only the tool list (`packages/core/src/mcp.ts:3596-3601`).
+`McpStdioClient` runs the server as a child process and speaks JSON-RPC over its standard streams (`packages/core/src/mcp.ts:1404-1412`, `packages/core/src/mcp.ts:1716-1768`), with an environment built from a fixed list plus `env` (`packages/core/src/mcp.ts:1053-1105`). `McpHttpClient` posts each request and reads a JSON body or an event stream, keeping the session id (`packages/core/src/mcp.ts:2383-2394`, `packages/core/src/mcp.ts:3229-3286`). `importMcpTools` reads only the tool list (`packages/core/src/mcp.ts:3631-3636`).
 
 </details>
 
@@ -142,7 +142,7 @@ The [injection screen](../../production/tool-result-screen.md) reads `content` a
 
 <details><summary>Source</summary>
 
-`importMcpTools` lists the server's tools and makes one tool per entry (`packages/core/src/mcp.ts:3596-3601`); each call sends `tools/call`, turns `isError` into a thrown error, and returns `content`, `structuredContent` and `isError` (`packages/core/src/mcp.ts:4471-4493`, `packages/core/src/mcp.ts:4831-4893`). The client starts the process on the first request (`packages/core/src/mcp.ts:1651-1692`). The injection screen keys on the tool's MCP provenance (`packages/core/src/mcp.ts:4530-4534`). The runtime refuses a call that needs approval when no handler is set (`packages/core/src/runtime.ts:11031-11047`), and the threshold defaults to `high` (`packages/core/src/runtime.ts:2460`). The providers replace characters outside `[a-zA-Z0-9_-]` in tool names and map the calls back (`packages/core/src/models.ts:1687-1690`, `packages/core/src/models.ts:3234-3239`, and for Anthropic `packages/core/src/models.ts:5339-5347`).
+`importMcpTools` lists the server's tools and makes one tool per entry (`packages/core/src/mcp.ts:3631-3636`); each call sends `tools/call`, turns `isError` into a thrown error, and returns `content`, `structuredContent` and `isError` (`packages/core/src/mcp.ts:4506-4528`, `packages/core/src/mcp.ts:4866-4928`). The client starts the process on the first request (`packages/core/src/mcp.ts:1673-1714`). The injection screen keys on the tool's MCP provenance (`packages/core/src/mcp.ts:4565-4569`). The runtime refuses a call that needs approval when no handler is set (`packages/core/src/runtime.ts:11035-11051`), and the threshold defaults to `high` (`packages/core/src/runtime.ts:2460`). The providers replace characters outside `[a-zA-Z0-9_-]` in tool names and map the calls back (`packages/core/src/models.ts:1687-1690`, `packages/core/src/models.ts:3203-3208`, and for Anthropic `packages/core/src/models.ts:5308-5316`).
 
 </details>
 
@@ -319,7 +319,7 @@ args-prompt -> {"type":"text","text":"What's weather in Lisbon?"}
 
 <details><summary>Source</summary>
 
-The methods are `packages/core/src/mcp.ts:1492-1596` for stdio and `packages/core/src/mcp.ts:2617-2737` for HTTP; each list follows `nextCursor`. A list that repeats a cursor, or runs past 1000 pages, fails with an error naming the method instead of looping. `importMcpTools` reads only `listTools` (`packages/core/src/mcp.ts:3596-3601`).
+The methods are `packages/core/src/mcp.ts:1512-1616` for stdio and `packages/core/src/mcp.ts:2652-2772` for HTTP; each list follows `nextCursor`. A list that repeats a cursor, or runs past 1000 pages, fails with an error naming the method instead of looping. `importMcpTools` reads only `listTools` (`packages/core/src/mcp.ts:3631-3636`).
 
 </details>
 
@@ -468,7 +468,7 @@ Removed MCP server 'notes' (user scope).
 
 <details><summary>Source</summary>
 
-`omega mcp` reads and writes the config files `omega chat` loads, and project-scope servers do not start on their own (`packages/cli/src/mcp-command.ts:24-35`, `packages/cli/src/mcp-command.ts:721-729`). The `add` flags are read at `packages/cli/src/mcp-command.ts:174-249`, and `list` and `get` leave secret values out (`packages/cli/src/mcp-command.ts:109-140`, `packages/cli/src/mcp-command.ts:410-415`).
+`omega mcp` reads and writes the config files `omega chat` loads, and project-scope servers do not start on their own (`packages/cli/src/mcp-command.ts:27-38`, `packages/cli/src/mcp-command.ts:749-757`). The `add` flags are read at `packages/cli/src/mcp-command.ts:179-256`, and `list` and `get` leave secret values out (`packages/cli/src/mcp-command.ts:114-145`, `packages/cli/src/mcp-command.ts:419-424`).
 
 </details>
 
@@ -505,7 +505,7 @@ Neither path reads project-scope servers. Empty `env` values and `authTokenEnv` 
 
 <details><summary>Source</summary>
 
-The loader and the connection (`packages/core/src/mcp-config.ts:63-257`); `omega run` and `omega worker` (`packages/cli/src/run-mcp.ts:16-197`, `packages/cli/src/cli-main.ts:1559`, `packages/cli/src/cli-main.ts:5953`). The `--no-mcp` warning: `packages/cli/src/run-mcp.ts:365-380`, printed at `packages/cli/src/cli-main.ts:1585`; the worker's error: `packages/cli/src/run-mcp.ts:186-189`.
+The loader and the connection (`packages/core/src/mcp-config.ts:63-257`); `omega run` and `omega worker` (`packages/cli/src/run-mcp.ts:16-197`, `packages/cli/src/cli-main.ts:1582`, `packages/cli/src/cli-main.ts:5976`). The `--no-mcp` warning: `packages/cli/src/run-mcp.ts:365-380`, printed at `packages/cli/src/cli-main.ts:1608`; the worker's error: `packages/cli/src/run-mcp.ts:186-189`.
 
 </details>
 
@@ -521,7 +521,7 @@ A local spec takes the one-underscore name:
 
 <details><summary>Source</summary>
 
-`omega run` and the SDK prefix each imported tool with the server name and one underscore (`packages/core/src/mcp-config.ts:193`), as `omega chat` does (`packages/cli/src/chat/mcp-bridge.ts:561`). `omega run` names the one-underscore form when a spec gives the gateway form (`packages/cli/src/run-mcp.ts:387-400`). `examples/docs/integrations/tools/it1/mcp/tool-names.test.ts` runs a local spec with each form. Neither side renames tools, so saved specs and allowlists keep working.
+`omega run` and the SDK prefix each imported tool with the server name and one underscore (`packages/core/src/mcp-config.ts:193`), as `omega chat` does (`packages/cli/src/chat/mcp-bridge.ts:673`). `omega run` names the one-underscore form when a spec gives the gateway form (`packages/cli/src/run-mcp.ts:387-400`). `examples/docs/integrations/tools/it1/mcp/tool-names.test.ts` runs a local spec with each form. Neither side renames tools, so saved specs and allowlists keep working.
 
 </details>
 

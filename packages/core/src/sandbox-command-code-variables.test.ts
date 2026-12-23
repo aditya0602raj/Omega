@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LocalSandbox } from "./sandbox.js";
-import { classifyHardenedCommandRisk, rateAskedLine, rateConfinedLine } from "./sandbox-command-risk.js";
+import {
+  classifyHardenedCommandRisk,
+  rateAskedLine,
+  rateConfinedLine,
+} from "./sandbox-command-risk.js";
 
 const unasked = (command: string) => classifyHardenedCommandRisk({ command });
 const risk = (command: string) => rateAskedLine(() => unasked(command));
