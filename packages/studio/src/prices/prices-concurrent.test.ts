@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { StudioPriceBook } from "./price-book.js";
+import { changeStudioPrices, StudioPriceBook } from "./price-book.js";
 
 const arrive = vi.hoisted((): { before?: () => void; after?: () => void } => ({}));
 vi.mock("node:fs", async (importOriginal) => {
@@ -61,6 +61,27 @@ describe("prices.json shared by two omega dev servers", () => {
     first.set("a:three", price(3));
     second.remove("a:one");
     expect(models()).toEqual(["a:three", "b:two"]);
+    expect(() => readFileSync(`${file}.lock`)).toThrow();
+  });
+
+  it("keeps both prices when two servers write at once, under one lock that neither waits out", async () => {
+    const first = server(),
+      second = server();
+    let held: string | undefined;
+    arrive.before = () => {
+      held = readFileSync(`${file}.lock`, "utf8");
+    };
+    const started = Date.now();
+    await Promise.all([
+      changeStudioPrices(first, () => first.set("a:one", price(1))),
+      changeStudioPrices(second, () => second.set("b:two", price(2))),
+    ]);
+    expect(held).toBeDefined();
+    expect(models()).toEqual(["a:one", "b:two"]);
+    await changeStudioPrices(second, () => second.remove("a:one"));
+    expect(models()).toEqual(["b:two"]);
+    // A lock taken twice waits 10 s for itself and then fails.
+    expect(Date.now() - started).toBeLessThan(5_000);
     expect(() => readFileSync(`${file}.lock`)).toThrow();
   });
 
