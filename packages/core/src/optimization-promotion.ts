@@ -90,8 +90,8 @@ export interface OptimizerPromotionResult {
    */
   readonly promotedRelease?: AgentReleaseRecord;
   /**
-   * Decision id from the supplied `promotionGate`, or a caller-provided `metadata.promotionDecisionId`
-   * on the legacy no-gate path. Without a gate this is caller metadata, not proof that a decision was minted.
+   * Decision id minted by the supplied `promotionGate`. Without a gate, the caller's own
+   * `metadata.promotionDecisionId`, unchanged: that is not proof that a gate decided anything.
    */
   readonly promotionDecisionId?: string;
   /** Why a candidate was not promoted (no proven winner, or the gate refused). */
@@ -179,8 +179,8 @@ export function promoteOptimizerWinnerToRelease(
       ...(options.reason !== undefined ? { reason: options.reason } : {}),
       ...(options.promotionGate !== undefined ? { promotionGate: options.promotionGate } : {})
     });
-    // Preserve the legacy caller-provided metadata on the no-gate path. When a gate is supplied,
-    // createPromotedAgentReleaseRecord overwrites this field with the gate's minted decision id.
+    // With a gate, createPromotedAgentReleaseRecord has overwritten this field with the gate's decision id.
+    // Without one it still holds whatever the caller put there, and is returned as it is.
     const rawDecisionId = promotedRelease.metadata !== undefined ? ownField(promotedRelease.metadata, "promotionDecisionId") : undefined;
     const decisionId = typeof rawDecisionId === "string" ? rawDecisionId : undefined;
     return {
