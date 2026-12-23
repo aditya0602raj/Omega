@@ -32,7 +32,7 @@
       "packages/memory/src/stores/memory.ts:3100-3110": [{ "text": "/**", "sha": "7be5ebf13617" }],
       "packages/memory/src/stores/memory.ts:3116-3120": [{ "text": "if (!((includeLinks || op.memoryId === memoryId) && mayWrite(op) && memoryOperationHasErasureContent(op, memoryId, tombstoneAuditEntryIds) && (op.memoryId !== undefined || !op.kind.startsWith(\"snapshot.\") || snapshotWritable(op)))) {", "sha": "b259e30e70c7" }],
       "packages/memory/src/stores/memory.ts:4429-4435": [{ "text": "(selecting || epoch !== this.adoptions) ? Array.from(this.records.values()) : records, liveAdmitted);", "sha": "b62db63ea68d" }],
-      "packages/memory/src/stores/memory.ts:4568-4580": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "6a57866460d9" }],
+      "packages/memory/src/stores/memory.ts:4568-4580": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id)) || (dreamOfThisWrite() !== undefined && !this.records.has(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "53aff2a63ad4" }],
       "packages/memory/src/stores/memory.ts:6288-6294": [{ "text": "if (grouping.others.length > 0) lines.push(MEMORY_SESSION_OTHERS_HEADER, ...order(grouping.others).map((entry) => row(entry)));", "sha": "d6b6ba1ba9e1" }]
     }
   }

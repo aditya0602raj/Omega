@@ -571,6 +571,8 @@ interface DreamRollbackStorePatch {
         readonly userId?: string;
     };
     // (undocumented)
+    readonly deleteAfterSha256?: Readonly<Record<string, string>>;
+    // (undocumented)
     readonly deleteIds: readonly string[];
     // (undocumented)
     readonly restorePurged: readonly MemoryRecord[];
