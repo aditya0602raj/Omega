@@ -157,4 +157,20 @@ describe("which models a rule of the admin's model policy is about", () => {
       expect(allowed("allowlist", "claude-code/opus", picked, "claude-code")).toBe(false);
     }
   });
+
+  it("does not permit the model a short name sends under a rule for another model of that name, as in 1.9.0", () => {
+    for (const [provider, typed, sent] of [
+      ["openai", "gpt-5", "gpt-5.5"],
+      ["perplexity", "sonar-reasoning", "sonar-reasoning-pro"],
+      ["moonshot", "kimi-k2", "kimi-k3.1-pro"],
+    ] as const) {
+      expect(canonicalizeModelAlias(provider, typed)).toBe(sent);
+      const check = (rule: string) =>
+        checkManagedModelPolicy({ models: { allowlist: [rule] } }, sent, provider, typed).allowed;
+      expect(check(typed), typed).toBe(false);
+      expect(check(`${provider}/${typed}`), typed).toBe(false);
+      expect(check(sent), typed).toBe(true);
+      expect(allowed("allowlist", typed, typed, provider), typed).toBe(true);
+    }
+  });
 });
