@@ -31,6 +31,7 @@ interface Vendor {
   readonly served?: string | null;
   readonly inputTokens?: number;
   readonly cachedTokens?: number;
+  readonly writtenTokens?: number;
   readonly baseUrl?: string;
   /** Cut the stream after the first event that carries usage. */
   readonly cut?: boolean;
@@ -54,7 +55,10 @@ function vendor(model: string, answer: Vendor = {}): ModelProvider {
       ],
       usage: {
         input_tokens: inputTokens,
-        input_tokens_details: { cached_tokens: answer.cachedTokens ?? 0 },
+        input_tokens_details: {
+          cached_tokens: answer.cachedTokens ?? 0,
+          cache_write_tokens: answer.writtenTokens ?? 0,
+        },
         output_tokens: 1000,
         total_tokens: inputTokens + 1000,
       },
@@ -124,6 +128,8 @@ describe("the spend cap counts what each OpenAI call is billed", () => {
       9.135,
     ],
     ["a long prompt at the priority tier", "gpt-6.3-astra", { inputTokens: 300_000 }, 30, 4, 38.88],
+    // 10,000 at $8, 90,000 written at $10, 1,000 out at $40: $1.02 a call.
+    ["cache writes", "gpt-6.3-astra", { served: "default", writtenTokens: 90_000 }, 4, 4, 4.08],
     ["no Fast price listed: twice the standard price", "gpt-5.4-nano", {}, 0.25, 6, 0.255],
     [
       "another server, no tier asked or named",
