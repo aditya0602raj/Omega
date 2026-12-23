@@ -890,18 +890,20 @@ A society route, task-tree team or `delegate_to_society` call asks the budget be
 
 Answers keep finished work and name `session token budget` or `session cost budget`. Full-screen society turns ship partial work without another model call; task-tree leads still answer. Line-mode lead calls count after their turn.
 
-
 The chat prices a turn by how its route is billed:
 
 - **A subscription login is billed by your plan.** A turn on a ChatGPT account login (`--backend openai`, or its alias `codex`) has no USD figure, even when the vendor lists a price for its model. `/cost` labels it `billed by your plan, not per token`. The route is recognised by its endpoint, so this holds for every model it runs. OpenAI with an API key, and Anthropic with the API key `omega login claude` stores, are billed per token, as below.
 - **The gateway bills each call itself.** A `--backend gateway` turn costs what the gateway reported for its calls, in US dollars, summed over the turn. A streamed reply, as the chat's calls are, reports it in its final chunk as `agentcc_metadata.cost`; a reply that is not streamed, in its `x-agentcc-cost` header. If any call of the turn came back without a cost, the turn has no USD figure, labelled `the gateway reported no cost for this call`. A gateway turn is not priced from its model's name, because the gateway bills from its own price table.
-- **Every other route is billed per token**, at a vendor list price from [Vendor list prices](../integrations/models/index.md#vendor-list-prices). It has the default model, and others, of each provider that prints a price in US dollars per token. Which row a turn takes depends on the route:
-  - A `vendor:model` provider id, such as the Vertex AI house route's, takes its own row. A regional Vertex AI id gets the regional rate.
-  - A `--backend <vendor>` or `--model <provider>/<model>` route takes that vendor's row for the model, not another vendor's. So `gemini-3.5-flash` on the Gemini API has no USD figure, though Vertex AI lists the model, and neither has a model on a vendor the table does not list, such as Apertis or AI21.
-  - A route that names no vendor takes the one row marked "yes" under Built in whose model its provider id, or else `--model`, names, whichever vendor that row is for. Such routes are a custom endpoint from your config and a provider an embedding program passes in.
-  - A turn whose model has no row costs what OpenRouter says it charged, when it says so for each call of the turn. A call on your own provider key does not count here, because OpenRouter then charges only its fee.
-  - A model with no row and no such charge takes the price in your own `~/.omega/models.json`, for a provider Omega knows and for one you added: `omega models add <model> --provider <provider> --input-price <usd> --output-price <usd>`, in US dollars per million tokens. Omega's list price wins where there is one. Your price is used as you wrote it, for cached input, long prompts and dearer tiers too. A project's `.omega/models.json` never sets a price, for `/cost` or for a budget, and when it gives the provider another address, your price is not used for it either.
-  - Any other turn has no USD figure, labelled `no list price known for <model>, your own models.json can set one`. When your file has a price that cannot be used, because it is 0 or the file has an error, the label says that instead.
+- **Every other route is billed per token**, at a vendor list price from [Vendor list prices](../integrations/models/index.md#vendor-list-prices). It has the default model, and others, of each provider that prints a price in US dollars per token. The table says which price a turn takes.
+
+| The turn | Its price |
+| --- | --- |
+| A `vendor:model` provider id, such as the Vertex AI house route's | Its own row in the list. A regional Vertex AI id gets the regional rate. |
+| `--backend <vendor>` or `--model <provider>/<model>` | That vendor's row for the model, not another vendor's. So `gemini-3.5-flash` on the Gemini API has no USD figure, though Vertex AI lists the model, and neither has a model on a vendor that list does not have, such as Apertis or AI21. |
+| A route that names no vendor: a custom endpoint from your config, or a provider an embedding program passes in | The one row marked "yes" under Built in whose model its provider id, or else `--model`, names, whichever vendor that row is for. |
+| A model with no row, on a route where OpenRouter says for each call of the turn what it charged | What OpenRouter says. A call on your own provider key does not count here, because OpenRouter then charges only its fee. |
+| A model with no row and no such charge, and a price in your own `~/.omega/models.json`, for a provider Omega knows or one you added | Your price, used as you wrote it, for cached input, long prompts and dearer tiers too. You set it with `omega models add <model> --provider <provider> --input-price <usd> --output-price <usd>`, in US dollars per million tokens. Omega's list price wins where there is one. A project's `.omega/models.json` never sets a price, for `/cost` or for a budget, and when it gives the provider another address, your price is not used for it either. |
+| Any other turn | No USD figure, labelled `no list price known for <model>, your own models.json can set one`. When your file has a price that cannot be used, because it is 0 or the file has an error, the label says that instead. |
 
 OpenAI and Claude calls are priced [one by one](../integrations/models/index.md#how-omega-chat-prices-one-call).
 

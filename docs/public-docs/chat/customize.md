@@ -242,8 +242,14 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat
 tui-keymap.json             {"palette":"ctrl+o"}
 ```
 
+At launch the chat asks the terminal:
+
+| Question | When it is asked | What the answer is for |
+| --- | --- | --- |
+| Its background colour, with OSC 11 and then DA1 | Always, except under `/theme plain`, while `NO_COLOR` is set, when `TERM` is `dumb` (Emacs `M-x shell`, for example), or when the chat's input or output is not a terminal; then it does not wait either | Which palette a theme takes, as told below |
+| What it is, with DA1 and DA2 | When the environment does not name the terminal, as is common over SSH | To redraw the right rows after you resize the window |
+
 - The theme starts as `auto`, which follows your terminal's background:
-  - At launch the chat asks the terminal for its background colour, with OSC 11 and then DA1. It does not ask, or wait, under `/theme plain`, while `NO_COLOR` is set, when `TERM` is `dumb` (Emacs `M-x shell`, for example), or when its input or output is not a terminal. When the environment does not name the terminal, as is common over SSH, the chat also asks what the terminal is, with DA1 and DA2. It uses the answer to redraw the right rows after you resize the window.
   - On a light terminal `auto` opens on the light palette, and on a dark one on the dark palette. When nothing says which (no answer, no `COLORFGBG` and no earlier measurement for that terminal), it opens on a neutral palette with no fill behind cards.
 - A theme you choose yourself (a saved `/theme <name>`, or the one you keep in the `/theme` picker) wins over detection.
 

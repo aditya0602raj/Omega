@@ -236,7 +236,13 @@ In git, coder lanes write in temporary worktrees on `omega/chat/<session>/<task>
 
 While your workspace lacks some lane changes, the merge receipt names the files (`2 files not merged yet (a.ts, b.png)`) and the open chat keeps the checkout for another `/merge-task <id>`. A conflicting file counts as merged once a file tool changed it, until undone. Without a checkout, the merge uses the recorded diff and, if incomplete, says so and names the saved recovery patch.
 
-Chat removes a coder lane's worktree when nothing in it is unsaved. Cancel and exit first save uncommitted files as a patch in `.omega/background-recovery`. Unmerged commits, changed submodules, inner repositories, more than 64 MB of changes and anything Git cannot read keep the worktree. Ignored files go. The receipt, exit line and `/tasks` name the patch or path.
+The receipt, exit line and `/tasks` name what is left of a coder lane's worktree:
+
+| The worktree | What the chat does |
+| --- | --- |
+| Nothing in it is unsaved. | Removes it, ignored files included. |
+| It holds uncommitted files when you cancel or exit. | Saves them first as a patch in `.omega/background-recovery`, then removes it. |
+| It holds unmerged commits, changed submodules, inner repositories, more than 64 MB of changes or anything Git cannot read. | Keeps it. |
 
 | Command | What you see and what to do |
 | --- | --- |
