@@ -12,7 +12,6 @@ import {
   type ModelStreamEvent,
   withRefusedRetry,
 } from "@omega/core";
-import { isAnswerCutError } from "./cut-answer.js";
 import { readWithin } from "./model-call-account.js";
 import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError, retryDelayMs } from "./retry-policy.js";
 import { contentToText } from "./utils.js";
@@ -72,7 +71,7 @@ export function sendOnceAfterText(leaf: ModelProvider): void {
     } catch (error) {
       const spent = call !== undefined && call.sends > call.most;
       if (call !== undefined && begun && !whole && !spent)
-        call.cut = isTransientChatError(error) || isAnswerCutError(error) ? { error } : undefined;
+        call.cut = isTransientChatError(error) ? { error } : undefined;
       throw begun || spent ? markModelTransportFinal(error, (call?.sends ?? 1) > 1) : error;
     }
   };
