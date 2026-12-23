@@ -242,6 +242,8 @@ describe("TUI /login validation, alias resolution, and failed-start recovery", (
     expect(frameTypo).toContain("Supported vendors:");
     expect(frameTypo).not.toContain("Use an API key");
 
+    // The box takes text again once the terminal was quiet for a moment (FORM_QUIET_MS).
+    await waitTick(400);
     // /login gemini resolves alias to canonical google
     app.stdin.write("/login gemini\r");
     await waitTick(100);
