@@ -16,6 +16,7 @@ import {
   accessSync,
   constants,
   lstatSync,
+  lutimesSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -266,44 +267,58 @@ export const startCache = (): StartCache | undefined => (globalThis as WithStart
 
 /** A file with this name and the process id lies in Omega's home while a program runs that may write the cache. */
 const MARK = "compile-cache.";
+/** An older mark is one that was left: its process id can belong to another program by now. */
+const MARK_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const MARK_RENEW_MS = 60 * 60 * 1000;
 
 /**
  * Deletes the cache after a program that could write it. Omega can also be stopped while the program runs, by Ctrl+C for
  * example, and then does nothing more. So a mark lies in the home meanwhile, and a start that finds one deletes the cache.
+ * While several programs run, only the last one's end deletes it: a sandbox reports what changes in the home meanwhile.
+ * Until then a start or end renews a mark that is gone or older than an hour, because a chat start elsewhere removes an old
+ * one. A younger mark stays as it is, for the same report.
  */
 export function trackPrograms(env: Env, home: string): StartCache {
   const mark = path.join(home, `${MARK}${process.pid}`);
   let running = 0;
+  let pending = false;
   let written = false;
   const setMark = (there: boolean): void => {
+    if (!path.isAbsolute(home)) return;
     try {
-      if (!path.isAbsolute(home)) return;
-      if (there) writeFileSync(mark, "", { flag: "wx", mode: 0o600 });
-      else rmSync(mark, { force: true });
+      if (!there) return rmSync(mark, { force: true });
+      try {
+        writeFileSync(mark, "", { flag: "wx", mode: 0o600 });
+      } catch {
+        const now = Date.now(); // it is there already
+        if (now - lstatSync(mark).mtimeMs > MARK_RENEW_MS)
+          lutimesSync(mark, now / 1000, now / 1000);
+      }
     } catch {
-      // It is there already, or nobody can write the home.
+      // Nobody can write the home.
     }
-  };
-  const remove = (): void => {
-    written = true; // a chat that deletes it would only make the next one fill it for nothing
-    deleteCompileCache(env);
   };
   return {
     home,
     started: () => {
-      if (running === 0) setMark(true);
+      setMark(true);
       running += 1;
       let over = false;
       return (couldWrite) => {
         if (over) return;
         over = true;
         running -= 1;
-        if (couldWrite) remove();
-        if (running === 0) setMark(false);
+        pending ||= couldWrite;
+        written ||= couldWrite;
+        if (running > 0) return setMark(true);
+        if (pending) deleteCompileCache(env);
+        pending = false;
+        setMark(false);
       };
     },
     finish: (couldWrite) => {
-      if (couldWrite || written) remove();
+      // A chat that deleted it does not make it again: the next one would only fill it for nothing.
+      if (couldWrite || written) deleteCompileCache(env);
       else if (!userDecides(env) && hostConfinesWrites()) makeCompileCache(env);
       if (running === 0) setMark(false);
     },
@@ -314,11 +329,12 @@ export function trackPrograms(env: Env, home: string): StartCache {
 function marked(home: string): boolean {
   const marks = readdirSync(home).filter((name) => /^compile-cache\.\d+$/u.test(name));
   for (const name of marks) {
+    const mark = path.join(home, name);
     try {
-      process.kill(Number(name.slice(MARK.length)), 0);
+      if (Date.now() - lstatSync(mark).mtimeMs > MARK_MAX_AGE_MS) rmSync(mark, { force: true });
+      else process.kill(Number(name.slice(MARK.length)), 0);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ESRCH")
-        rmSync(path.join(home, name), { force: true });
+      if ((error as NodeJS.ErrnoException).code === "ESRCH") rmSync(mark, { force: true });
     }
   }
   return marks.length > 0;
@@ -337,10 +353,10 @@ export function useCompileCache(
   const home = omegaHomeOf(env);
   if (home === undefined) return;
   (globalThis as WithStartCache)[START_CACHE] = trackPrograms(env, home);
-  if (userDecides(env)) return; // Node has read them already
   try {
-    if (!hostConfinesWrites()) return;
     if (path.isAbsolute(home) && marked(home)) return deleteCompileCache(env);
+    if (userDecides(env)) return; // Node has read them already
+    if (!hostConfinesWrites()) return;
     if (chatWorkspaces(args, cwd).some((workspace) => holds(workspace, home))) return;
     const found = compileCacheFolder(env, version, true);
     if (found.state !== "ready") return;

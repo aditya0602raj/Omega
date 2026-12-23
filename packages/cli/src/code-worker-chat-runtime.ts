@@ -710,7 +710,7 @@ async function runAlphaParityCodeWorkerChatRuntime(
       });
       const reducedStop = codeWorkerReducedRunStop(request, withheld, input);
       if (reducedStop !== undefined) return reducedStop;
-      const isConfined = input.sandboxFactory === undefined && chatShellConfined(new LocalSandbox(codeWorkerChatSandboxPolicy(input))), escalation = rateLineWhereItRuns(isConfined, () => codeWorkerCommandEscalation(request));
+      const escalation = codeWorkerCommandEscalation(request);
       if (escalation !== undefined) {
         return { approved: false, reason: `Denied: command requires interactive approval (${escalation}); ${CODE_WORKER_NOBODY_CAN_ANSWER}.` };
       }
@@ -1835,7 +1835,6 @@ function operatorCommandApprovalPolicy(fromProfile: typeof DEFAULT_CODE_WORKER_C
 import { builtInToolCallName as codeWorkerBuiltInToolCallName, terminalExecArgumentsNeedShell as codeWorkerTerminalExecNeedsShell } from "@omega/core";
 import { SHELL_LIKE_TOOL_NAMES as CODE_WORKER_SHELL_TOOLS, SHELL_LINE_ESCALATIONS as CODE_WORKER_SHELL_LINE_ESCALATIONS, terminalCommandEscalation } from "./chat/approval-gate.js";
 import { commandLineFromArgs as codeWorkerCommandLineFromArgs } from "./chat/utils.js";
-import { chatShellConfined, rateLineWhereItRuns } from "./chat/shell-confinement-posture.js";
 
 function codeWorkerCommandEscalation(request: ToolApprovalRequest) {
   const builtIn = codeWorkerBuiltInToolCallName(request) ?? "";

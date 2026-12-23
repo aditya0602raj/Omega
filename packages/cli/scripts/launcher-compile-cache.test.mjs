@@ -9,6 +9,7 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -347,6 +348,44 @@ await new Promise(() => {});`);
       },
     );
 
+    it("what a short program wrote beside one that runs for days is not used", async () => {
+      const go = path.join(project, "go");
+      starting(`const long = cp.spawn("sleep", ["60"]);
+await new Promise((done) => long.on("spawn", done));
+process.stdout.write(String(long.pid));
+while (!existsSync(${JSON.stringify(go)})) await new Promise((done) => setTimeout(done, 20));
+await new Promise((done) => cp.spawn("sh", write).on("close", done));
+process.stdout.write("written");
+await new Promise(() => {});`);
+      const omega = spawn(process.execPath, [launcher, "serve"], {
+        cwd: project,
+        env: environment({}),
+        stdio: ["ignore", "pipe", "inherit"],
+      });
+      const said = () => new Promise((done) => omega.stdout.once("data", done));
+      const mark = path.join(home, `compile-cache.${omega.pid}`);
+      const long = Number(await said());
+      try {
+        writeFileSync(path.join(root, "bundle", "part.mjs"), 'export const part = "loaded";\n');
+        const old = Date.now() / 1000 - 25 * 60 * 60;
+        utimesSync(mark, old, old);
+        start(); // removes the old mark
+        expect(existsSync(mark)).toBe(false);
+        const written = said();
+        writeFileSync(go, "");
+        await written;
+        expect([existsSync(mark), existsSync(path.join(all(), "1.2.3", "file"))]).toEqual([
+          true,
+          true,
+        ]);
+        expect(start().here).toBeNull();
+        expect(existsSync(all())).toBe(false);
+      } finally {
+        omega.kill("SIGKILL");
+        process.kill(long, "SIGKILL");
+      }
+    });
+
     it("deletes it only in the home of its start", () => {
       const chosen = path.join(root, "chosen by the file");
       const canary = path.join(chosen, "compile-cache", "canary");
@@ -359,6 +398,32 @@ await new Promise(() => {});`);
         start(["--env-file", file, "run"], proxy);
         start(["--env-file", file, "run"], { ...proxy, HOME: undefined, OMEGA_HOME: undefined });
         expect([existsSync(all()), existsSync(canary)]).toEqual([false, true]);
+      }
+    });
+  },
+);
+
+describe.skipIf(process.platform === "win32")(
+  "a mark that was left beside the compile cache",
+  () => {
+    const mark = (pid) => path.join(home, `compile-cache.${pid}`);
+    const day = 24 * 60 * 60;
+    it.each([
+      ["of a process that is gone", () => spawnSync("true").pid, 0, false],
+      ["of a process that runs", () => process.pid, 0, true],
+      ["older than a day", () => process.pid, day + 60, false],
+    ])("%s", (_name, pid, age, stays) => {
+      for (const extra of [{}, { NODE_DISABLE_COMPILE_CACHE: "1" }]) {
+        mkdirSync(path.join(home, "compile-cache"), { recursive: true, mode: 0o700 });
+        const file = mark(pid());
+        writeFileSync(file, "");
+        utimesSync(file, Date.now() / 1000 - age, Date.now() / 1000 - age);
+        expect(start(["chat"], extra).here).toBeNull();
+        expect([existsSync(file), existsSync(path.join(home, "compile-cache"))]).toEqual([
+          stays,
+          false,
+        ]);
+        rmSync(file, { force: true });
       }
     });
   },
