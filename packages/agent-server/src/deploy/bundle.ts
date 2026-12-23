@@ -3,9 +3,9 @@
 // bytes and digest. Left out, and reported by name: local state (.omega), installed dependencies
 // (node_modules), version control, OS litter and files that commonly hold secrets (.env, .envrc and .env.*, except
 // .env.example, and the dotenv file langgraph.json `env` names; keys, certificates, .npmrc, .netrc). The selected output file, when supplied, is local state
-// too, matched by path, by real path (a symlinked output folder) and by file identity. With leaveOutEarlierBundles
-// (`omega deploy bundle`), every earlier bundle in the project is left out as well, recognized by the exact format
-// this module writes, so bundles written into the project never nest. A symbolic link is refused rather than followed.
+// too, matched by path, by real path (a symlinked output folder) and by file identity. Every earlier bundle in the
+// project is left out as well, recognized by the exact format this module writes, so bundles never nest and nothing in
+// one is sent unchecked; allowSecretFiles sends one anyway. A symbolic link is refused rather than followed.
 
 import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, type Stats } from "node:fs";
@@ -43,8 +43,8 @@ export interface BundleLimits {
   /** Destination of this bundle; resolved from cwd, and omitted by path or file identity. */
   readonly outputPath?: string;
   /**
-   * Leave out every file that is an earlier bundle: a tar.gz with the gzip header gzipDeterministic writes whose tar
-   * is byte for byte what writeTar writes for its own entries. Another .tgz, even one with a bundle's name, is kept.
+   * Leave out every file that is an earlier bundle, except a path in `allowSecretFiles` (default: true). A bundle is
+   * a tar.gz whose tar is byte for byte what writeTar writes for its own entries; another .tgz, whatever its name, is kept.
    */
   readonly leaveOutEarlierBundles?: boolean;
   /**
@@ -52,7 +52,7 @@ export interface BundleLimits {
    * of omega.studio.json carries them as its build.install and build.command (the file on disk is not touched).
    */
   readonly buildOverrides?: BuildOverrides;
-  /** Relative POSIX paths explicitly allowed to bypass content secret scanning (`--allow-secret-file`). */
+  /** Relative POSIX paths sent without the check of their text, or although they are an earlier bundle (`--allow-secret-file`). */
   readonly allowSecretFiles?: readonly string[];
 }
 
@@ -337,7 +337,7 @@ export function bundleProject(root: string, limits: BundleLimits = {}): ProjectB
   const secretFile = bundleSecretFiles();
   if (outputReal !== undefined && secretFile?.(outputReal, outputStat)) throw new BundleError("The bundle output would overwrite an excluded file.");
   const rootReal = outputPath === undefined && !secretFile ? absolute : realPathOfExisting(absolute);
-  const leaveOutEarlierBundles = limits.leaveOutEarlierBundles === true;
+  const leaveOutEarlierBundles = limits.leaveOutEarlierBundles !== false;
   const dotenvFile = langGraphEnvFile(absolute);
   const entries: TarEntry[] = [];
   const overrides = limits.buildOverrides === undefined ? undefined : parseBuildOverrides(limits.buildOverrides);
@@ -383,7 +383,8 @@ export function bundleProject(root: string, limits: BundleLimits = {}): ProjectB
         const opened = fstatSync(fd);
         if (!opened.isFile() || opened.dev !== stat.dev || opened.ino !== stat.ino) throw new BundleError("A project file changed while bundling. Retry the deploy.");
         if (secretFile?.(path.join(rootReal, rel), opened)) throw new BundleError("An opened project file is excluded from its bundle.");
-        const data = leaveOutEarlierBundles && hasBundleGzipHeader(fd, opened.size) ? readFileSync(fd) : undefined;
+        const allowed = allowedSecretFiles.has(normalizeAllowSecretPath(rel));
+        const data = leaveOutEarlierBundles && !allowed && hasBundleGzipHeader(fd, opened.size) ? readFileSync(fd) : undefined;
         if (data !== undefined && isEarlierBundle(data, maxBytes, maxFiles)) { excluded.push({ path: rel, reason: "earlier-bundle" }); continue; }
         total += opened.size;
         if (total > maxBytes) throw new BundleError(`The project is larger than ${Math.round(maxBytes / 1024 / 1024)} MB without its excluded files; a bundle holds source, not data.`);
@@ -391,7 +392,7 @@ export function bundleProject(root: string, limits: BundleLimits = {}): ProjectB
         const content = data ?? readFileSync(fd);
         // The scan reads the bytes that ship: a manifest carries the run's build overrides.
         const carried = overrideApplies && rel === STUDIO_PROJECT_MANIFEST_FILE ? withBuildOverrides(content, overrides!.overrides) : content;
-        const secretProblem = allowedSecretFiles.has(normalizeAllowSecretPath(rel)) ? undefined : bundledFileSecretProblem(rel, carried);
+        const secretProblem = allowed ? undefined : bundledFileSecretProblem(rel, carried);
         if (secretProblem !== undefined) throw new BundleError(secretProblem);
         entries.push({ path: rel, data: carried, executable: (opened.mode & 0o111) !== 0 });
       } finally { closeSync(fd); }

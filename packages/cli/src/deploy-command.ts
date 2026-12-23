@@ -314,7 +314,7 @@ const baseDeployFlags: readonly DeployFlag[] = [
   {
     names: ["--allow-secret-file"],
     value: "<path>",
-    help: "explicitly allow a project-relative file past bundle content secret scanning (repeatable)",
+    help: "send this project-relative file without the check of its text, or although it is an earlier bundle (repeatable)",
     apply: (d, v) => {
       const list = (ownField(d, "allowSecretFiles") as string[] | undefined) ?? [];
       list.push(v);

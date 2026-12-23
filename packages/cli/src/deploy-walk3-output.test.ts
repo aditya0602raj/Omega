@@ -255,7 +255,7 @@ describe("omega deploy bundle --out (walk 3 R10)", () => {
       ["certs/server.PEM", "secret", "key or certificate"], [".env.local", "secret", "may hold secrets"],
       [".omega/", "local-state", "local state"], ["out/demo.tar.gz", "local-state", "the output file"],
       ["node_modules/", "dependencies", "dependencies"], [".git/", "version-control", "version control"],
-      [".DS_Store", "os", "system file"], ["out/b1.tgz", "earlier-bundle", "earlier bundle"]
+      [".DS_Store", "os", "system file"], ["out/b1.tgz", "earlier-bundle", "earlier bundle; to send it: --allow-secret-file out/b1.tgz"]
     ];
     for (const [file, reason, words] of cases) expect(leftOutReason({ path: file, reason })).toBe(words);
   });
