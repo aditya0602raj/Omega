@@ -12,7 +12,8 @@ import { createTrackedInkRenderer } from "../chat/tui/ink-test-renderer.test-hel
 import { createMockTuiController } from "../chat/tui/mock-controller.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "../chat/tui/preferences.js";
 import type { TuiStatus } from "../chat/tui/types.js";
-import { getFeature, listFeatures, resetFeature, resetFeatures, setFeature, undoFeatureReset } from "./feature-catalog.js";
+import { getFeature, listFeatures, setFeature } from "./feature-catalog.js";
+import { resetFeature, resetFeatures, undoFeatureReset } from "./feature-reset.js";
 import { runFeaturesCommand } from "./feature-slash.js";
 
 const { render, cleanup } = createTrackedInkRenderer();
