@@ -21,6 +21,7 @@ import {
   type MemoryStore,
   type ProceduralPlaybook
 } from "@omega/core";
+import { unfilteredChatMemory } from "./chat-user-memory.js";
 import { ownField } from "../own-fields.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
 import { isQuestionOnlyUserInput } from "./question-only.js";
@@ -398,7 +399,7 @@ export function createLivingMemoryCoordinator(
       if (!enabled || options.memory === undefined) return dreamCount;
       try {
         const engine = new DreamingEngine({
-          store: options.memory,
+          store: unfilteredChatMemory(options.memory), // a count of dreams, over the memories of every user
           ...(options.dreamStateDir !== undefined ? { stateDir: options.dreamStateDir } : {})
         });
         const items = await engine.history({ limit: 50, includeUndo: false });

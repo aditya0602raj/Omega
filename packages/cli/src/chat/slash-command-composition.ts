@@ -1314,7 +1314,7 @@ export function createChatSlashComposition(
     ...(input.livingMemory !== undefined ? { getLivingMemoryTelemetry: () => input.livingMemory!.telemetry() } : {})
   });
   const memoryDreamSlashCommand = createDreamSlashCommand<ChatSlashContext>({
-    memory: input.memory,
+    memory: input.memory, ...(input.userId !== undefined ? { userId: input.userId } : {}),
     json: input.json,
     io: io,
     stateDir: path.join(input.workspaceRoot, ".omega"),
