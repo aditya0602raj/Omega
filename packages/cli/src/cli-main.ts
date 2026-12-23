@@ -1355,7 +1355,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   // a different credential with a different lifetime from `omega login`'s model-vendor connection.
   if (command === "account") {
     const { accountCommand } = await import("./account-command.js");
-    const { readLine, closeInteractivePrompt } = await import("./auth-command.js");
+    const { readLine, closeInteractivePrompt, promptInterruptedExit } = await import("./auth-command.js");
     try {
       process.exitCode = await accountCommand(args.slice(1), {
         stdout: process.stdout,
@@ -1364,7 +1364,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
         // The command masks the CREDENTIAL prompts (code, password) and leaves the email visible.
         ...(interactive ? { prompt: readLine } : {})
       });
-    } finally {
+    } catch (error) { process.exitCode = promptInterruptedExit({ stdout: process.stdout }, error); } finally {
       if (interactive) {
         closeInteractivePrompt();
       }
