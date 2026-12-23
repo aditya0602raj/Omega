@@ -129,7 +129,7 @@ test("the guard refuses a release whose default model has ended, before a tag is
 
 test("a dispatch judges the default models by the day of its tagged commit, and only warns about what changed since", (t) => {
   const files = Object.fromEntries(DEFAULT_MODEL_FILES.map((file) => [file, readFileSync(join(REPO_ROOT, file), "utf8")]));
-  const record = (date) => JSON.stringify({ ends: { "openai:text-embedding-3-small": { date, source: "a test" } }, accepted: {} });
+  const record = (date) => JSON.stringify({ ends: { "openai:text-embedding-3-small": { date, source: "a test" }, "openai:whisper-1": { date: "2026-03-31", source: "a test" } }, accepted: {} });
   const run = (date) => {
     const repo = fixtureRepo({ ...demoRepoFiles(), ...files, [DEFAULT_MODEL_RECORD]: record(date) });
     t.after(repo.cleanup);
@@ -142,7 +142,10 @@ test("a dispatch judges the default models by the day of its tagged commit, and 
   const later = run("2026-03-31"); // 88 days after the tagged commit, and in the past by now
   assert.doesNotMatch(later.stderr, /refused: the default model openai:text-embedding-3-small/);
   assert.match(later.stdout, /::warning::the default model openai:text-embedding-3-small ended on 2026-03-31/);
-  assert.match(run("2026-01-31").stderr, /refused: the default model openai:text-embedding-3-small ends on 2026-01-31, in 29 days/);
+  const sooner = run("2026-01-31");
+  assert.match(sooner.stderr, /refused: the default model openai:text-embedding-3-small ends on 2026-01-31, in 29 days/);
+  assert.match(sooner.stdout, /::warning::the default model openai:whisper-1 ended on 2026-03-31/);
+  assert.doesNotMatch(sooner.stdout, /text-embedding-3-small/);
 });
 
 test("publish.yml reserves the release tag before any publish job can run", () => {
