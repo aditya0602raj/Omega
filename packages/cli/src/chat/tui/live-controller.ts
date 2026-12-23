@@ -11440,7 +11440,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               activeEpoch: ownsTurn(),
               userAborted: signal.aborted,
             });
-            if (!deadlineRecovery && !settledToolRecovery) throw error;
+            if (turnMaxRetries === 0 || (!deadlineRecovery && !settledToolRecovery)) throw error; // `--max-retries 0`: nothing is asked again
             if (deadlineRecovery) suppressAutomaticContinuations = true;
 
             let recoveryError: unknown = error;

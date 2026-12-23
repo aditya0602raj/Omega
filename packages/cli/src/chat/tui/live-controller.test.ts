@@ -9923,7 +9923,7 @@ describe("live TUI controller (real runtime turn)", () => {
     const c = collector();
     const controller = createLiveTuiController({
       io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot },
-      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "0"],
+      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "1"],
       workspaceRoot,
     });
     c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
@@ -9948,7 +9948,7 @@ describe("live TUI controller (real runtime turn)", () => {
     const c = collector();
     const controller = createLiveTuiController({
       io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot },
-      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "0"],
+      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "1"],
       workspaceRoot,
     });
     c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
@@ -10767,7 +10767,7 @@ describe("live TUI controller (real runtime turn)", () => {
     const c = collector();
     const controller = createLiveTuiController({
       io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot },
-      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "0"],
+      args: ["--model", "fixture", "--dangerously-allow-all-tools", "--max-retries", "1"],
       workspaceRoot,
     });
     c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };

@@ -5,3 +5,5 @@
 Fixed: `--max-retries` is now the most one model request is sent again in `omega chat`. Two retry layers counted on their own, so an answer that ended before its first word was sent 4 times with `--max-retries 0`, and up to 16 times by default, in line mode and with `--json` on OpenRouter, Anthropic and the other API-key routes; with 0 the full-screen chat and `omega run --backend` sent it 4 times too. With 0 it is now sent once, and by default at most 4 times. `--json --events` still writes one `run.retry` record for each request that is sent again.
 
 Fixed: the chat help and docs say that `--max-retries` defaults to 6 through the gateway, and to 3 elsewhere.
+
+Fixed: with `--max-retries 0` the full-screen chat no longer asks the model once more when the request after a tool fails. The turn ends with the error; type `continue` to ask again.
