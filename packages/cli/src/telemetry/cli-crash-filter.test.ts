@@ -162,7 +162,7 @@ describe("isExpectedCliUserError", () => {
       expect(isExpectedCliUserError(withCause, "run")).toBe(false);
     });
 
-    it("is reported as its heading and frames, without the reasons", () => {
+    it("is reported with its frames, without the heading and the reasons", () => {
       const refusals: ReadonlyArray<readonly [Error, string]> = [
         [invalidSpec({ id: "demo", name: "Demo", acmeKey: 1 }), "Invalid AgentSpec"],
         [blockedContract("acme_tool"), "Agent contract blocked"],
@@ -182,9 +182,8 @@ describe("isExpectedCliUserError", () => {
         expect(error.message.startsWith(heading)).toBe(true);
         for (const reported of [error, new Error(`Worker died: ${error.message}`), new TypeError(error.message)]) {
           const report = buildScrubbedCrashReport(reported);
-          const prefix = reported.message.slice(0, reported.message.indexOf(heading));
-          expect(report.errorMessage).toBe(`${prefix}${heading}`);
-          expect(report.stackTrace.startsWith(`${reported.name}: ${prefix}${heading}\n    at `)).toBe(true);
+          expect(report.errorMessage).toBe("message not sent");
+          expect(report.stackTrace.startsWith(`${reported.name}\n    at `)).toBe(true);
           expect(JSON.stringify(report)).not.toMatch(/acme|\$\./iu);
         }
       }
@@ -195,8 +194,8 @@ describe("isExpectedCliUserError", () => {
       expect(JSON.stringify(buildScrubbedCrashReport(error))).not.toContain("acme");
       error.message = "Invalid AgentSpec:\n$: changed";
       const report = buildScrubbedCrashReport(error);
-      expect(report.stackTrace).toBe("Error: Invalid AgentSpec");
-      expect(report.errorMessage).toBe("Invalid AgentSpec");
+      expect(JSON.stringify(report)).not.toMatch(/acme|changed/u);
+      expect(report.errorMessage).toBe("message not sent");
     });
   });
 

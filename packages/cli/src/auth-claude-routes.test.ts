@@ -572,7 +572,7 @@ describe("omega auth logout --claude-token and the saved default backend", () =>
     expect(after).not.toContain(REFRESH);
     expect((await store.load()).credentials.anthropic).toBeUndefined();
     expect((await store.load()).credentials.openai?.secret.reveal()).toBe("sk-openai-KEPTkey");
-    expect(savedDefault()).toEqual({ backend: "openai", model: defaultModelForVendor("openai", "apiKey") });
+    expect(savedDefault()).toEqual({ backend: "openai" });
   });
 
   it("switches the default to a vendor stored only in providers.json", async () => {
@@ -590,7 +590,7 @@ describe("omega auth logout --claude-token and the saved default backend", () =>
     const r = io();
     expect(await authCommand(["logout", "--claude-token", "--yes"], r.io)).toBe(0);
     expect((await store.load()).credentials.anthropic).toBeUndefined();
-    expect(savedDefault()).toEqual({ backend: "mistral", model: defaultModelForVendor("mistral", "apiKey") });
+    expect(savedDefault()).toEqual({ backend: "mistral" });
   });
 
   it("switches the default to a vendor stored only in auth.json", async () => {
@@ -606,7 +606,7 @@ describe("omega auth logout --claude-token and the saved default backend", () =>
     const r = io();
     expect(await authCommand(["logout", "--claude-token", "--yes"], r.io)).toBe(0);
     expect((await store.load()).credentials.anthropic).toBeUndefined();
-    expect(savedDefault()).toEqual({ backend: "openai", model: defaultModelForVendor("openai", "apiKey") });
+    expect(savedDefault()).toEqual({ backend: "openai" });
   });
 
   it("clears the default when no other vendor is stored", async () => {
@@ -671,7 +671,7 @@ describe("omega auth logout --claude-token and the saved default backend", () =>
       // Anthropic is stored too, but blocked by managed policy; logout of openai must skip anthropic and pick mistral.
       const r1 = io();
       expect(await authCommand(["logout", "openai"], r1.io)).toBe(0);
-      expect(savedDefault()).toEqual({ backend: "mistral", model: defaultModelForVendor("mistral", "apiKey") });
+      expect(savedDefault()).toEqual({ backend: "mistral" });
 
       // Now only anthropic (denied by policy) remains; logout of mistral must clear the default and say why.
       const r2 = io();
@@ -684,7 +684,6 @@ describe("omega auth logout --claude-token and the saved default backend", () =>
   });
 });
 
-import { defaultModelForVendor } from "./connect/backend.js";
 import { setManagedSettingsSystemPathForTests } from "./chat/managed-settings.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
 import { saveProviderCredential } from "./auth/keyring.js";

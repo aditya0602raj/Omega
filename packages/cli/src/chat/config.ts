@@ -653,7 +653,7 @@ export function repairDefaultUserChatBackendOnLogout(
       }
       if (fallback !== undefined) {
         target.backend = fallback.backend;
-        target.model = fallback.model;
+        setModelUnlessDefault(target, fallback.backend, fallback.model);
       } else {
         delete target.backend;
         delete target.model;

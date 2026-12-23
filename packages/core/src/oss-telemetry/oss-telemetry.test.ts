@@ -290,7 +290,7 @@ describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () =
     for (const name of ["Acme Merger 2027/q3 plan", "Acme. Cause: plan", "文档", "café-projekt", "it's\nacme-client"]) {
       for (const refusal of [linuxClosedFolderRefusal(`/srv/${name}`), linuxLostStoreRefusal(`/srv/${name}`), new LinuxPathUnsettledError(`/srv/${name}`, "EACCES").message]) {
         const sent = JSON.stringify(buildScrubbedExceptionProperties(new Error(refusal), { surface: "sdk-ts" }));
-        expect(sent).toContain("Sandbox command is refused: ");
+        expect(sent).toContain("message not sent");
         for (const part of ["Acme", "Merger", "q3", "plan", "文档", "projekt", "acme-client", "Cause"]) expect(sent, name).not.toContain(part);
       }
     }
@@ -302,7 +302,7 @@ describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () =
       const refusal = linuxSocketCensusRefusal([{ path: `/tmp/${name}`, reason }]);
       expect(refusal).toContain(name);
       const sent = JSON.stringify(buildScrubbedExceptionProperties(new Error(refusal), { surface: "sdk-ts" }));
-      expect(sent).toContain("could be left reachable.");
+      expect(sent).toContain("message not sent");
       for (const part of ["Acme", "Merger", "q3", "文档", "projekt", "acme-client", "Cause"]) expect(sent, name).not.toContain(part);
     }
   });

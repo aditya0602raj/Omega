@@ -6050,7 +6050,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               onRetry: transportRetryHud.onRetry,
               onRetryResume: transportRetryHud.onRetryResume,
             }, given),
-          ), { ...societyRetryWait, maxRetries: providerRetryMaxRetries });
+          ), { ...societyRetryWait, maxRetries: modelRetryEnabled((options.io.env ?? process.env).OMEGA_MODEL_RETRY, true) ? providerRetryMaxRetries : 0 });
     return providerDeadlinePolicy.providerOperationDeadlineMs === undefined
       ? retrying
       : withModelProviderOperationDeadline(retrying, providerDeadlinePolicy.providerOperationDeadlineMs);
