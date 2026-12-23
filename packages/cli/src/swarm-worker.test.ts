@@ -415,6 +415,131 @@ describe("omega worker --swarm against a local hub", () => {
     expect(result.runs.filter((run) => run.status === "handed-back")).toHaveLength(1);
   }, 20_000);
 
+  describe("known values in the texts of a member", () => {
+    const known = "kv7Qm2Xt9Lp4Rz8Wn3Bc6Hd1Jf5Gs0Ya7Ue2Io";
+    const lines = "alpha7Qm2Xt9Lp4\nbravo8Wn3Bc6Hd1\ncharly5Gs0Ya7Ue2Io";
+    const spaced = "delta4Rz8Wn3 echo6Hd1Jf5G foxtrot7Ue2Io";
+
+    /** Runs one member and returns what the hub keeps of its error, its progress and its transcript. */
+    async function kept(member: {
+      readonly line?: string;
+      readonly error?: string;
+      readonly transcript?: string;
+    }) {
+      vi.stubEnv("ACME_API_KEY", known);
+      vi.stubEnv("ACME_PRIVATE_KEY", lines);
+      vi.stubEnv("ACME_PASSWORD", spaced);
+      cleanups.push(() => void vi.unstubAllEnvs());
+      const local = await localHub();
+      enqueueMembers(local, 1);
+      const result = await runSwarmWorker({
+        hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+        workerId: "worker-a",
+        slots: 1,
+        progressIntervalMs: 20,
+        runMember: async (_lease, _signal, report) => {
+          if (member.line !== undefined) report({ lastLine: member.line });
+          if (member.error !== undefined) throw new Error(member.error);
+          return { output: "ok", transcript: member.transcript ?? "" };
+        },
+      });
+      const transcript = result.runs[0]?.transcriptArtifactId;
+      return {
+        ...(member.transcript !== undefined && transcript !== undefined
+          ? { transcript: await local.hub.readTranscript("alpha", transcript) }
+          : {}),
+        runError: result.runs[0]?.error,
+        error: local.hub.results("alpha")[0]?.error,
+        lastLine: local.hub.progressOf("alpha")[0]?.lastLine,
+      };
+    }
+
+    it("keeps no part of one that the length limit cuts", async () => {
+      const line = "y ".repeat(90);
+      expect((await kept({ line: `${line}${known} tail` })).lastLine).toBe(
+        `${line}[redacted] tail`,
+      );
+      const long = "x ".repeat(1_990);
+      const failed = await kept({ error: `${long}${known} tail` });
+      expect(failed.error).toBe(`${long}[redacted] tail`);
+      expect(failed.runError).toBe(failed.error);
+      expect((await kept({ error: `${line}${known} tail` })).lastLine).toBe(
+        `${line}[redacted] tail`,
+      );
+    });
+
+    it("masks one of several lines", async () => {
+      expect((await kept({ line: `bad ${lines}\nend` })).lastLine).toBe("bad [redacted] end");
+      expect(await kept({ error: `bad ${lines}\nend` })).toEqual({
+        runError: "bad [redacted] end",
+        error: "bad [redacted] end",
+        lastLine: "bad [redacted] end",
+      });
+    });
+
+    it("masks one in what is said and stored when the model is away", async () => {
+      vi.stubEnv("ACME_API_KEY", known);
+      cleanups.push(() => void vi.unstubAllEnvs());
+      const local = await localHub();
+      enqueueMembers(local, 1);
+      const said: string[] = [];
+      let tries = 0;
+      const result = await runSwarmWorker({
+        hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+        workerId: "worker-a",
+        slots: 1,
+        onModel: (message) => said.push(message),
+        runMember: async () => {
+          tries += 1;
+          if (tries === 1) throw Object.assign(new Error(`no answer ${known}`), { status: 503 });
+          return { output: "done", transcript: "" };
+        },
+      });
+      expect(said[0]).toContain("(no answer [redacted])");
+      expect(result.runs[0]).toMatchObject({
+        status: "handed-back",
+        error: "no answer [redacted]",
+      });
+    }, 20_000);
+
+    // Compared outside expect: a failure would print 8 Mi characters.
+    describe("in a transcript at its length limit", () => {
+      const limit = 8 * 1024 * 1024;
+      const note = `\n[transcript cut at ${limit} characters]`;
+
+      it("keeps no part of one that the limit cuts", async () => {
+        const rest = "v".repeat(100_000);
+        // The mask is 28 characters shorter than the value, and the text ends that much before the limit.
+        const cut = await kept({ transcript: `${"w".repeat(limit - 20)}${known}${rest}` });
+        expect(cut.transcript?.slice(limit - 33)).toBe(`wwwww${note}`);
+        const before = await kept({ transcript: `${"w".repeat(limit - 60)}${known}${rest}` });
+        expect(before.transcript?.slice(limit - 65)).toBe(
+          `wwwww[redacted]${"v".repeat(22)}${note}`,
+        );
+      });
+
+      it("keeps no part of any when the text is full of them", async () => {
+        const { transcript } = await kept({ transcript: `${known} `.repeat(limit / 32) });
+        expect(transcript?.includes(known.slice(0, 4))).toBe(false);
+        expect(transcript?.endsWith(note)).toBe(true);
+        expect((transcript?.length ?? 0) > limit / 5).toBe(true);
+      });
+
+      it("does not say it was cut when the masked text fits", async () => {
+        const { transcript } = await kept({ transcript: `${"w".repeat(limit - 20)}${known}` });
+        expect(transcript?.slice(limit - 25)).toBe("wwwww[redacted]");
+      });
+    });
+
+    it("masks one that the folding completes at the length limit", async () => {
+      const line = "z ".repeat(90);
+      const wrapped = spaced.replaceAll(" ", "\n  ");
+      expect((await kept({ line: `${line}${wrapped} tail` })).lastLine).toBe(
+        `${line}[redacted] tail`,
+      );
+    });
+  });
+
   it("hands in a finished member again after a dropped connection, and fails one whose result the hub refuses", async () => {
     const local = await localHub();
     enqueueMembers(local, 2);
