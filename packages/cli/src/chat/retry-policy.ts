@@ -28,6 +28,11 @@ export function resolveExplicitMaxRetries(args: readonly string[]): number | und
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : undefined;
 }
 
+/** The retry count of a chat: `OMEGA_MODEL_RETRY=off` is `--max-retries 0`, for every layer that would send a request again. */
+export function resolveChatMaxRetries(args: readonly string[], env: NodeJS.ProcessEnv): number | undefined {
+  return modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? resolveExplicitMaxRetries(args) : 0;
+}
+
 /** Resolve the opt-in post-budget retry window, expressed in seconds on the CLI. */
 export function resolveRetryWindowMs(args: readonly string[]): number {
   return resolveExplicitRetryWindowMs(args) ?? 0;

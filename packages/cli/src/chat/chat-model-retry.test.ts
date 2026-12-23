@@ -165,7 +165,7 @@ afterEach(async () => {
 });
 
 /** A project and a home of its own, and a provider that gives `replies` in turn (the last one from then on). */
-function world(name: VendorName, replies: readonly Reply[]) {
+function world(name: VendorName, replies: readonly Reply[], more: NodeJS.ProcessEnv = {}) {
   const vendor = VENDORS[name];
   const root = mkdtempSync(path.join(os.tmpdir(), "omega-chat-resend-"));
   roots.push(root);
@@ -186,6 +186,7 @@ function world(name: VendorName, replies: readonly Reply[]) {
     OMEGA_TELEMETRY: "0",
     OMEGA_MODELS_DEV_REFRESH: "0",
     OMEGA_NO_UPDATE_CHECK: "1",
+    ...more,
   } as NodeJS.ProcessEnv;
   let sent = 0;
   let lastBody = "";
@@ -336,6 +337,20 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
         await expect(chat.command(["--max-retries", "0"])).rejects.toThrow();
         expect(chat.sent()).toBe(1);
       });
+  const everySurface = {
+    ...LINE_SURFACES,
+    "full screen": (chat: ReturnType<typeof world>, args: readonly string[]) =>
+      chat.fullScreen(args),
+  };
+  for (const [surface, ask] of Object.entries(everySurface))
+    it(`${surface}: OMEGA_MODEL_RETRY=off sends a failed request once, whatever --max-retries says`, async () => {
+      for (const args of [[], ["--max-retries", "2"]]) {
+        const chat = world("openrouter", [500, "whole"], { OMEGA_MODEL_RETRY: "off" });
+        const { out } = await ask(chat, args);
+        expect(chat.sent(), args.join(" ")).toBe(1);
+        expect(out).not.toContain(WHOLE);
+      }
+    });
   it("line mode shows each wait and says how often the request was sent", async () => {
     const recovering = await world("openrouter", [500, 503, "whole"]).line([]);
     expect(recovering.out).toMatch(/↻ transient error \(.*500.*\); retrying 1\/3…/u);

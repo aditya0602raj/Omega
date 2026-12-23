@@ -233,7 +233,7 @@ import {
   type ChatSlashContext
 } from "./chat/slash-command-composition.js"; import { lineModeOpensWizard } from "./chat/onboarding-wizard.js";
 import {
-  resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs,
+  resolveChatMaxRetries, resolveMaxRetries, resolveRetryWindowMs,
 } from "./chat/retry-policy.js";
 import {
   applyGovernedChatRsiTurn,
@@ -983,7 +983,7 @@ async function runChatCommand(
   });
   const turnResends = createTurnResends((request) => request.agent.id === agent.spec.id); const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
     lineInnerProvider = nextProvider; const metered = modelCalls.wrapProvider(nextProvider); // a society's retry goes around the meter: each attempt is counted
-    return withChatTextToolCalling(createChatReasoningEffortProvider(withLineModelRetry(metered, resolveExplicitMaxRetries(cfgArgs), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}) }), { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveExplicitMaxRetries(cfgArgs)),
+    return withChatTextToolCalling(createChatReasoningEffortProvider(withLineModelRetry(metered, resolveChatMaxRetries(cfgArgs, io.env ?? process.env), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}) }), { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveChatMaxRetries(cfgArgs, io.env ?? process.env)),
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,
@@ -3240,7 +3240,7 @@ async function runChatCommand(
         turnApprovalsGranted = 0;
         turnApprovalsDenied = 0;
         if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, sessionId: liveSessionId, stop: reducedStop });
-        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, sessionId: liveSessionId, message, ...(streamed.trim().length > 0 && isAnswerCutError(runError) ? { answerCut: true } : {}), ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
+        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, sessionId: liveSessionId, message: json ? message : failedTurnMessage(runError), ...(streamed.trim().length > 0 && isAnswerCutError(runError) ? { answerCut: true } : {}), ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
         legacyTurnAwaitingRecord = undefined;
       }
       notifyLine({
@@ -4081,6 +4081,7 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
   }
   return { ...output, usage: usage as NonNullable<RunOutput["usage"]> };
 }
+import { failedTurnMessage } from "./model-network-error.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { societyCallProvider } from "./society/society-model-retry.js";
 import { createTurnResends, sendOnceAfterText, withLineModelRetry } from "./chat/chat-model-retry.js";
