@@ -142,7 +142,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
       ...(userMcpEntries !== undefined ? { entries: userMcpEntries } : {}),
       projectDeclared: rawMcpServers(chatConfigFile.parsed)?.length ?? 0
     },
-    commandOnPath: (command) => commandOnPath(command, env), ...(env.OMEGA_SHELL?.trim() ? { shell: chosenShell(env) } : {}),
+    commandOnPath: (command) => commandOnPath(command, env), shell: chosenShell(env),
     now: Date.now(), ...(browser !== undefined ? { browser } : {})
   }).map((result): DoctorCheckResult => {
     if (result.id !== "chat-backend" && result.id !== "backend-vendor") {
@@ -565,12 +565,13 @@ function onWindowsPath(command: string, env: NodeJS.ProcessEnv, exists: (file: s
   return read("PATH").split(";").filter((dir) => path.win32.isAbsolute(dir)).some((dir) => names.some((name) => exists(path.win32.join(dir, name))));
 }
 
-/** The shell that OMEGA_SHELL names, by the rules chat itself uses. */
+/** The shell chat runs command lines with, found by chat's own lookup. */
 export function chosenShell(env: NodeJS.ProcessEnv): DoctorShell {
   try {
     return { executable: resolveShell({ env }).executable };
   } catch (error) {
     if (!(error instanceof ShellResolutionError)) throw error;
-    return { error: `OMEGA_SHELL is ${error.candidate}, which ${error.code === "unsupported" ? "is not bash or zsh" : "was not found"}` };
+    if (error.source === "default") return { error: "bash was not found", fixHint: "install Git for Windows (winget install --id Git.Git)" };
+    return { fixHint: "set OMEGA_SHELL to the path of bash.exe, or unset it to use bash", error: `OMEGA_SHELL is ${error.candidate}, which ${error.code === "unsupported" ? "is not bash or zsh" : "was not found"}` };
   }
 }
