@@ -88,6 +88,7 @@ export async function chatDiffPathspecs(
     `**/${name}`,
     `**/${name}/**`,
   ]);
+  if (patterns.length === 0) return chatDiffExclusions(workspaceRoot);
   const listed = await changedNames(patterns.map((entry) => `:(top,glob${icase})${entry}`)).catch(
     () => undefined,
   );

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { LocalSandbox, type ToolApprovalRequest } from "@omega/core";
@@ -15,7 +15,9 @@ beforeEach(() => {
   vi.stubEnv("OMEGA_SHELL", "bash");
   root = mkdtempSync(path.join(tmpdir(), "omega-protected-question-"));
   writeFileSync(path.join(root, ".env.local"), "text\n");
-  sandbox = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
+  // Chat protects only the root's own `.env`; a name protected in every folder is what makes these commands ask.
+  const policy = chatSandboxPolicy(root, { confineShell: "off" });
+  sandbox = new LocalSandbox({ ...policy, antiLeak: { ...policy.antiLeak, forbiddenNames: [".env.*"] } });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -86,6 +88,21 @@ describe.each([
     expect(JSON.stringify(decision)).toContain("Denied: .env.local is protected (");
     expect(JSON.stringify(decision)).toContain("Run the command in `omega chat`");
   });
+});
+
+it.each([
+  "cat .env.local packages/api/.env",
+  "node --env-file=.env.local app.js",
+  "set -a; . ./.env.local; echo built",
+  "cp .env.example packages/api/.env",
+  "git add .env.local",
+])("chat's own rules do not hold up a command on another env file: %s", async (command) => {
+  mkdirSync(path.join(root, "packages/api"), { recursive: true });
+  writeFileSync(path.join(root, "packages/api/.env"), "text\n");
+  const own = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
+  const answer = await own.inspectCommand({ command: "bash", args: ["-c", command] });
+  expect(answer.refusal).toBe(undefined);
+  expect(JSON.stringify(answer)).not.toContain("protected");
 });
 
 it("a refused diff says what to do instead", async () => {
