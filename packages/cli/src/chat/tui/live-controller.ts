@@ -5204,7 +5204,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   }> = [];
   // Each file's text from before the turn first touched it (`null` = absent), so the turn's diff stat is
   // computed from before/after text outside Git instead of "whole file added".
-  let turnBaselines = new Map<string, string | null>();
+  let turnBaselines = new Map<string, string | null>(); let changesBeforeTurn: ChangesBeforeTurn | undefined;
   // A candidate-resolution envelope is runtime evidence, not assistant prose. Once the society
   // boundary arms it, retain a marker-length tail so a provider cannot expose the envelope merely
   // by splitting the marker across stream chunks. The settled RunOutput still carries the complete
@@ -9625,7 +9625,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               }
             },
             onToolExecutionStarted: (call) => {
-              if (signal.aborted) return;
+              changesBeforeTurn?.toolStarts(); if (signal.aborted) return;
               const id = call.id ?? call.name;
               const preview = previewToolArgs(call.name, call.arguments);
               registerOutstandingForegroundToolCall(call, id, preview);
@@ -10529,7 +10529,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       uiSettledLen = 0;
       progressLabelledLen = 0;
       turnDiffs = [];
-      turnBaselines = new Map();
+      turnBaselines = new Map(); changesBeforeTurn = liveVerifyTree !== undefined && liveVerifyTree.getMode() !== "off" ? readChangesBeforeTurn(options.workspaceRoot) : undefined;
       turnStructuredEditStart = structuredEditUndoCursor(); closeEarlierEdits(structuredEditUndoStack);
       turnToolTraceMessages.length = 0;
       turnCommittedToolTraceMessages.length = 0;
@@ -13705,7 +13705,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   assistantText: finalText,
                   filesChanged: turnFilesChanged,
                   toolResults: settledRun.toolResults,
-                  baselines: turnBaselines, recheckDeclined, turnStartedAtMs
+                  baselines: turnBaselines, recheckDeclined, ...(changesBeforeTurn !== undefined ? { changesBefore: changesBeforeTurn } : {})
                 }).catch(() => undefined)
               : undefined;
             turnVerifyVerdict = verifyReceipt?.verdict;
@@ -16478,7 +16478,7 @@ import {
   rememberTurnBaseline,
   resolveVerifyTreeMode,
   type VerifyTreeController
-} from "../verify-tree.js";
+} from "../verify-tree.js"; import { readChangesBeforeTurn, type ChangesBeforeTurn } from "../changes-before-turn.js";
 
 function tagSyntheticHistoryTurns(messages: readonly Message[]): Message[] {
   return messages.map((message) => {

@@ -16,7 +16,7 @@
  */
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { ToolResult } from "@omega/core";
 import { startCache } from "../compile-cache-folder.js"; import { ownField } from "../own-fields.js";
@@ -25,7 +25,7 @@ import {
   type ChatConfig,
   type ChatVerifyMode
 } from "./config.js";
-import { execGit } from "./git-exec.js";
+import { gitChangedFiles, type ChangesBeforeTurn } from "./changes-before-turn.js";
 import { cleanExternalText } from "./external-text.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 import { isTestFilePath, workspaceMutation } from "./tui/red-green-mutation.js";
@@ -237,8 +237,8 @@ export interface RunFastVerifyGateInput {
   readonly mode?: VerifyTreeMode;
   /** The surface's own re-check of the finished answer was declined, so an earlier passing check is all there is. */
   readonly recheckDeclined?: boolean;
-  /** When the turn began. The Git diff also holds what the user changed before it, and this leaves those files out. */
-  readonly turnStartedAtMs?: number;
+  /** What was changed before the turn. The Git diff holds that too, and this leaves out the files the turn did not touch. */
+  readonly changesBefore?: Pick<ChangesBeforeTurn, "stillAsBefore">;
 }
 
 export interface RunDeepVerifyTreeInput extends RunFastVerifyGateInput {
@@ -664,30 +664,16 @@ function statFromBaseline(
 export async function collectWorkspaceDiffStats(
   workspaceRoot: string,
   hintFiles: readonly string[] = [],
-  baselines?: ReadonlyMap<string, string | null>
+  baselines?: ReadonlyMap<string, string | null>,
+  changesBefore?: Pick<ChangesBeforeTurn, "stillAsBefore">
 ): Promise<readonly VerifyTreeFileDiffStat[]> {
   try {
-    const numstat = await execGit(["diff", "--numstat", "HEAD"], {
-      cwd: workspaceRoot,
-      timeoutMs: 4_000
-    });
     const byPath = new Map<string, VerifyTreeFileDiffStat>();
-    for (const line of numstat.split(/\r?\n/u)) {
-      if (line.trim().length === 0) continue;
-      const parts = line.split("\t");
-      if (parts.length < 3) continue;
-      const added = parts[0] === "-" ? 0 : Math.max(0, Number.parseInt(parts[0]!, 10) || 0);
-      const removed = parts[1] === "-" ? 0 : Math.max(0, Number.parseInt(parts[1]!, 10) || 0);
-      const filePath = parts.slice(2).join("\t").trim().replace(/\\/gu, "/");
-      if (filePath.length > 0) {
-        const abs = path.resolve(workspaceRoot, filePath);
-        byPath.set(filePath, {
-          path: filePath,
-          added,
-          removed,
-          deleted: !existsSync(abs)
-        });
-      }
+    const named = new Set(hintFiles.map(baselineKey));
+    for (const file of await gitChangedFiles(workspaceRoot)) {
+      if (!named.has(file.path) && changesBefore?.stillAsBefore(file.absolute) === true) continue;
+      const deleted = !existsSync(path.resolve(workspaceRoot, file.path));
+      byPath.set(file.path, { path: file.path, added: file.added, removed: file.removed, deleted });
     }
     const countFileLines = (absPath: string): number => {
       try {
@@ -742,32 +728,6 @@ export async function collectWorkspaceDiffStats(
       };
     });
   }
-}
-
-/** A file system's clock can be a little behind the process's. */
-const FILE_CLOCK_SLACK_MS = 50;
-
-/**
- * The files of a workspace diff that were written since the turn began, and those the turn's results name. The change
- * time decides, since a program cannot set it back the way it can the modification time.
- */
-function changedSince(
-  workspaceRoot: string,
-  stats: readonly VerifyTreeFileDiffStat[],
-  named: readonly string[],
-  sinceMs: number | undefined
-): readonly VerifyTreeFileDiffStat[] {
-  if (sinceMs === undefined) return stats;
-  const keep = new Set(named.map(baselineKey));
-  return stats.filter((stat) => {
-    if (keep.has(baselineKey(stat.path))) return true;
-    // A deleted file has no time of its own: the nearest folder that is left changed when it went.
-    for (let at = path.resolve(workspaceRoot, stat.path); ; at = path.dirname(at)) {
-      const found = lstatSync(at, { throwIfNoEntry: false });
-      if (found !== undefined) return found.ctimeMs >= sinceMs - FILE_CLOCK_SLACK_MS;
-      if (at === path.dirname(at)) return true;
-    }
-  });
 }
 
 function summarizeDiffStats(stats: readonly VerifyTreeFileDiffStat[]): VerifyTreeDiffSummary {
@@ -865,7 +825,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
   const stats = input.diffStats !== undefined
     ? input.diffStats
     : inferredFiles.length > 0 || rewritesTestFiles(input.toolResults, input.workspaceRoot)
-      ? changedSince(input.workspaceRoot, await collectWorkspaceDiffStats(input.workspaceRoot, inferredFiles, input.baselines), inferredFiles, input.turnStartedAtMs)
+      ? await collectWorkspaceDiffStats(input.workspaceRoot, inferredFiles, input.baselines, input.changesBefore)
       : [];
 
   if (stats.length === 0 && inferredFiles.length === 0) {
