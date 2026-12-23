@@ -36,7 +36,7 @@ Put an agent behind an HTTP endpoint that answers only requests signed with a sh
 
 <details><summary>Source</summary>
 
-The header and the default check are `packages/gateway/src/signature.ts:11` and `packages/gateway/src/webhook-registry.ts:117-119`; the HMAC helpers are `packages/gateway/src/signature.ts:29-76`.
+The header and the default check are `packages/gateway/src/signature.ts:11` and `packages/gateway/src/webhook-registry.ts:118-120`; the HMAC helpers are `packages/gateway/src/signature.ts:29-76`.
 
 </details>
 
@@ -209,7 +209,7 @@ A refusal is a status, not an exception. What does reject `handle` is an excepti
 
 <details><summary>Source</summary>
 
-`handle` is `packages/gateway/src/webhook-registry.ts:279-335` and `handleChallenge` is `packages/gateway/src/webhook-registry.ts:337-351`. The errors that reject `handle` are listed at `packages/gateway/src/webhook-registry.ts:14-16`.
+`handle` is `packages/gateway/src/webhook-registry.ts:286-342` and `handleChallenge` is `packages/gateway/src/webhook-registry.ts:344-358`. The errors that reject `handle` are listed at `packages/gateway/src/webhook-registry.ts:14-16`.
 
 </details>
 
@@ -305,7 +305,7 @@ A body that is not JSON, or has no `chatId` or `text`, throws, and the registry 
 | `onDeliveryError` | `(error, context) => …` | No | — | Receives a background (`ackFirst`) delivery that threw or that the platform refused (`send_failed`), since no HTTP response is left to carry it. Default: one `console.error` line with the platform and the error message (never the message text), so a dropped message is never silent. A throw from it is ignored. |
 | `maxInFlight` | `number` | No | `256` | The most background (`ackFirst`) deliveries in flight at once. At the cap a new adapter delivery is answered `503 { ok: false, reason: "overloaded" }` and starts no turn, so the platform retries it later. Without this the early 202 would remove the open request that used to limit concurrency. A whole batch counts as one. Must be a positive integer. Default `DEFAULT_MAX_IN_FLIGHT`. |
 | `now` | `() => number` | No | `Date.now` | Clock for `replayWindowSec`, in epoch milliseconds (default `Date.now`). |
-| `retry` | `SendRetryOptions` | No | — | Optional bounded retry policy applied to background (`ackFirst`) outbound sends. |
+| `retry` | `SendRetryOptions` | No | — | How a background (`ackFirst`) send that fails is tried again. Default: three attempts in all. |
 | `dlq` | `WebhookDeadLetterQueue` | No | — | Optional Dead-Letter Queue capturing background (`ackFirst`) deliveries that fail after retries. |
 | `replayGuard` | `WebhookReplayGuard` | No | — | Optional ingress replay guard refusing duplicate signed deliveries before decode/background launch. |
 | `deliveryIdHeader` | `string` | No | `x-omega-delivery-id` | Optional request header carrying an explicit provider delivery id for `replayGuard` (default `x-omega-delivery-id`). |
@@ -460,7 +460,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`decodeEchoBody` sets `platform` to `echo` (`packages/gateway/src/adapters/echo.ts:16`, `packages/gateway/src/adapters/echo.ts:42-44`). The session key starts with the platform (`packages/gateway/src/session-key.ts:26-27`), and so does the dedupe key (`packages/gateway/src/runner.ts:246-247`). A pairing gate allows every platform in `allowPlatforms`, none by default, without pairing (`packages/gateway/src/gate.ts:77-88`).
+`decodeEchoBody` sets `platform` to `echo` (`packages/gateway/src/adapters/echo.ts:16`, `packages/gateway/src/adapters/echo.ts:42-44`). The session key starts with the platform (`packages/gateway/src/session-key.ts:26-27`), and so does the dedupe key (`packages/gateway/src/runner.ts:264-265`). A pairing gate allows every platform in `allowPlatforms`, none by default, without pairing (`packages/gateway/src/gate.ts:77-88`).
 
 </details>
 
@@ -673,7 +673,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The entry and request types are `packages/gateway/src/webhook-registry.ts:33-95`. `register` validates `replayWindowSec` and replaces by name (`packages/gateway/src/webhook-registry.ts:265-271`). The adapter branch is `packages/gateway/src/webhook-registry.ts:230-250`.
+The entry and request types are `packages/gateway/src/webhook-registry.ts:34-96`. `register` validates `replayWindowSec` and replaces by name (`packages/gateway/src/webhook-registry.ts:266-272`). The adapter branch is `packages/gateway/src/webhook-registry.ts:231-251`.
 
 </details>
 

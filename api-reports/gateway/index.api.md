@@ -253,7 +253,7 @@ export type GatewayDedupeState = "started" | "running" | "answered" | "given-up"
 export interface GatewayDedupeStore {
     begin?(key: string): GatewayDedupeState;
     claim(key: string): boolean;
-    finish?(key: string): void;
+    finish?(key: string, gaveUp?: boolean): void;
     release?(key: string): void;
 }
 
@@ -304,7 +304,9 @@ export type GatewayLogEvent = {
 } | {
     readonly kind: "duplicate";
     readonly source: MessageSource;
-} | {
+}
+/** The turn has its reply. For a message handled with `confirms`: the platform accepted it. */
+| {
     readonly kind: "replied";
     readonly source: MessageSource;
     readonly chars: number;
@@ -327,7 +329,7 @@ export interface GatewayPlatformConfig {
 
 // @public
 export interface GatewayRunner {
-    finish?(event: MessageEvent_2): void;
+    finish?(event: MessageEvent_2, failure?: string): void;
     handle(event: MessageEvent_2, opts?: GatewayHandleOptions): Promise<TurnResult>;
     release?(event: MessageEvent_2): void;
 }

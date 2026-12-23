@@ -22,6 +22,7 @@ import { ECHO_PLATFORM } from "./adapters/echo.js";
 import type { GatewayRunner } from "./runner.js";
 import type { SendRetryOptions } from "./send-retry.js";
 import type { MessageEvent, PlatformAdapter } from "./types.js";
+import { SEND_RETRY_MAX_ATTEMPTS } from "./send-retry.js";
 import { webhookDeliveryReplayKey, type WebhookDeadLetterQueue, type WebhookReplayGuard } from "./webhook-dlq.js";
 
 export { chunkMessage };
@@ -165,7 +166,7 @@ export interface GatewayWebhookRegistryOptions {
   readonly maxInFlight?: number;
   /** Clock for `replayWindowSec`, in epoch milliseconds (default `Date.now`). */
   readonly now?: () => number;
-  /** Optional bounded retry policy applied to background (`ackFirst`) outbound sends. */
+  /** How a background (`ackFirst`) send that fails is tried again. Default: three attempts in all. */
   readonly retry?: SendRetryOptions;
   /** Optional Dead-Letter Queue capturing background (`ackFirst`) deliveries that fail after retries. */
   readonly dlq?: WebhookDeadLetterQueue;
@@ -232,7 +233,7 @@ export function createGatewayWebhookRegistry(options: GatewayWebhookRegistryOpti
             options.dlq?.enqueue({
               platform: entry.platform,
               event,
-              attempts: options.retry?.maxAttempts ?? 1,
+              attempts: options.retry?.maxAttempts ?? SEND_RETRY_MAX_ATTEMPTS,
               error: err
             });
             reportError(err, entry.platform, event);
@@ -268,7 +269,13 @@ export function createGatewayWebhookRegistry(options: GatewayWebhookRegistryOpti
       return { status: 202, body: { ok: true, status: "accepted" } };
     }
     if (adapter !== undefined) {
-      const result = await deliverStreaming({ adapter, runner: held, event }).finally(() => runner.finish?.(event));
+      const result = await deliverStreaming({ adapter, runner: held, event }).then((delivery) => {
+        runner.finish?.(event, delivery.delivered === false ? delivery.deliveryError : undefined);
+        return delivery;
+      }, (error: unknown) => {
+        runner.finish?.(event, error instanceof Error ? error.message : String(error));
+        throw error;
+      });
       if (result.running === true) { return running(); }
       if (result.status === "duplicate") {
         return { status: 200, body: { ok: true, status: "duplicate", sessionKey: result.sessionKey } };

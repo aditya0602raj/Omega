@@ -40,7 +40,7 @@ Put an agent in Telegram. Run it behind a webhook with the gateway's Telegram ad
 
 <details><summary>Source</summary>
 
-The adapter, the decoder and the poller are `packages/gateway/src/adapters/telegram.ts:20-524`: the secret-token check (`packages/gateway/src/adapters/telegram.ts:68-71`), the text-only decode (`packages/gateway/src/adapters/telegram.ts:42-57`), `reply_parameters` (`packages/gateway/src/adapters/telegram.ts:74-90`) and the 4096 limit (`packages/gateway/src/adapters/telegram.ts:23`). The adapter formats through `formatMessage` and sets `parse_mode` on text that holds markup (`packages/gateway/src/adapters/telegram.ts:127-266`).
+The adapter, the decoder and the poller are `packages/gateway/src/adapters/telegram.ts:20-530`: the secret-token check (`packages/gateway/src/adapters/telegram.ts:68-71`), the text-only decode (`packages/gateway/src/adapters/telegram.ts:42-57`), `reply_parameters` (`packages/gateway/src/adapters/telegram.ts:74-90`) and the 4096 limit (`packages/gateway/src/adapters/telegram.ts:23`). The adapter formats through `formatMessage` and sets `parse_mode` on text that holds markup (`packages/gateway/src/adapters/telegram.ts:127-266`).
 
 </details>
 
@@ -223,7 +223,7 @@ The update without the token did not reach the model. [Test a channel bot end to
 
 <details><summary>Source</summary>
 
-The registry answers every status itself (`packages/gateway/src/webhook-registry.ts:279-336`). With the default `ackFirst`, an exception from `authorize`, `gate`, `resolveAccount` or `sessionKey` happens after the 202: it goes to `onDeliveryError`, or to `console.error` without one, and does not reject `handle`. With `ackFirst: false` it rejects `handle` (`packages/gateway/src/runner.ts:239-285`), which the server answers with 500.
+The registry answers every status itself (`packages/gateway/src/webhook-registry.ts:286-343`). With the default `ackFirst`, an exception from `authorize`, `gate`, `resolveAccount` or `sessionKey` happens after the 202: it goes to `onDeliveryError`, or to `console.error` without one, and does not reject `handle`. With `ackFirst: false` it rejects `handle` (`packages/gateway/src/runner.ts:257-303`), which the server answers with 500.
 
 `examples/docs/integrations/channels/servers.test.ts` also checks a wrong token (401), an oversized body (413) and any other method or path (404); `servers-utf8.test.ts` sends a 210 KB message. `server-process.test.ts` runs the server as a process and checks the stand-in's bot token.
 
@@ -324,7 +324,7 @@ The poller is built from exported pieces, which you can use on their own:
 
 <details><summary>Source</summary>
 
-The poller is `packages/gateway/src/adapters/telegram.ts:348-403`, with `getMe` at `packages/gateway/src/adapters/telegram.ts:389-400` and one update at a time through `deliverStreaming` at `packages/gateway/src/adapters/telegram.ts:362-386`. `pollTelegramOnce` is `packages/gateway/src/adapters/telegram.ts:290-313`.
+The poller is `packages/gateway/src/adapters/telegram.ts:348-406`, with `getMe` at `packages/gateway/src/adapters/telegram.ts:392-403` and one update at a time through `deliverStreaming` at `packages/gateway/src/adapters/telegram.ts:362-389`. `pollTelegramOnce` is `packages/gateway/src/adapters/telegram.ts:290-313`.
 
 </details>
 
@@ -450,12 +450,12 @@ export async function main(botToken = process.env.TELEGRAM_BOT_TOKEN ?? "") {
 | `timeoutSec` | `number` | No | `30` | Long-poll timeout in seconds (Telegram holds the request open this long). Default 30. |
 | `errorBackoffMs` | `number` | No | — | Backoff (ms) after a poll error (a failed fetch, or an `ok: false` answer such as 409/401) before retrying. Default 1000. |
 | `sleep` | `(ms: number) => Promise<void>` | No | — | Injected sleep (tests pass immediate). Default: real setTimeout. |
-| `onDispatchError` | `(event: MessageEvent, error: unknown) => void` | No | — | Called when a message's dispatch throws (the message is dropped, at-most-once), so the loss is observable. |
+| `onDispatchError` | `(event: MessageEvent, error: unknown) => void` | No | — | Called when a message's dispatch throws, or when its reply could not be delivered (the message is dropped, at-most-once), so the loss is observable. |
 | `concurrentDispatch` | `boolean` | No | — | Start each message's delivery without waiting for earlier ones (default false), so a slow turn does not hold later messages. An update is confirmed to Telegram only once its delivery and every earlier one have settled. |
 
 <!-- /fields -->
 
-`onDispatchError` is called with the message and the error when handing a message to the runner throws. That message is dropped (at most once), so log or count the loss here; it has no default, and an error it throws is ignored.
+`onDispatchError` is called with the message and the error when handing a message to the runner throws, or when its reply could not be delivered (Telegram refused it, or three attempts failed). That message is dropped (at most once), so log or count the loss here; it has no default, and an error it throws is ignored.
 
 - `botToken` and `runner` are required: the token for the Bot API, and the gateway runner that decides access and runs the agent.
 - One poller runs at a time: calling `start()` twice does not start a second loop (Telegram would answer the second with 409).
@@ -505,7 +505,7 @@ export async function main(botToken = process.env.TELEGRAM_BOT_TOKEN ?? "") {
 
 <details><summary>Source</summary>
 
-The adapter is `packages/gateway/src/adapters/telegram.ts:127-266`, with the "not modified" case at `packages/gateway/src/adapters/telegram.ts:206-209`. The poller's defaults are `packages/gateway/src/adapters/telegram.ts:348-352`, the retry loop is `packages/gateway/src/adapters/telegram.ts:368-386`, and the `getUpdates` URL is `packages/gateway/src/adapters/telegram.ts:291`.
+The adapter is `packages/gateway/src/adapters/telegram.ts:127-266`, with the "not modified" case at `packages/gateway/src/adapters/telegram.ts:206-209`. The poller's defaults are `packages/gateway/src/adapters/telegram.ts:348-352`, the retry loop is `packages/gateway/src/adapters/telegram.ts:368-389`, and the `getUpdates` URL is `packages/gateway/src/adapters/telegram.ts:291`.
 
 </details>
 
@@ -562,7 +562,7 @@ export async function main(botToken = process.env.TELEGRAM_BOT_TOKEN ?? "") {
 
 <details><summary>Source</summary>
 
-A dispatch that throws is passed to `onDispatchError`, and `pollTelegramOnce` still returns the offset past its update, so the message is not fetched again (`packages/gateway/src/adapters/telegram.ts:290-313`). A poll that throws makes the loop wait and poll again, and nothing reports it (`packages/gateway/src/adapters/telegram.ts:368-386`). The runner computes the session key and remembers the message id before the access check; when `gate`, `authorize` or `resolveAccount` throws, it forgets the id and throws out of `handle` (`packages/gateway/src/runner.ts:239-285`).
+A dispatch that throws is passed to `onDispatchError`, and `pollTelegramOnce` still returns the offset past its update, so the message is not fetched again (`packages/gateway/src/adapters/telegram.ts:290-313`). A poll that throws makes the loop wait and poll again, and nothing reports it (`packages/gateway/src/adapters/telegram.ts:368-389`). The runner computes the session key and remembers the message id before the access check; when `gate`, `authorize` or `resolveAccount` throws, it forgets the id and throws out of `handle` (`packages/gateway/src/runner.ts:257-303`).
 
 </details>
 
