@@ -52,6 +52,7 @@ import {
 import type { McpFailureHintSurface } from "./mcp-failure-hints.js";
 import type { AskPluginUnconfined } from "./plugin-confinement.js";
 import { mergePluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
+import { maskForDisplay } from "../environment-variable-name.js";
 import { untoldWithoutSandboxLines } from "../plugin-earlier-approval.js";
 import { withProjectProfile } from "./project-profile.js";
 import { createReadRootSandbox } from "./read-root-sandbox.js";
@@ -1415,12 +1416,23 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     : undefined;
   // Every client the startup bridge opens, kept so `dispose()` can stop the stdio children.
   const openMcpClients = new Set<McpClient>();
+  // A script gets the output it always got, so what is said to it goes to stderr.
+  const linesOnTerminal = options.isTty && !options.json;
+  const startLines: string[] = [];
+  let starting = true;
+  const say = (line: string): void => {
+    const note = maskForDisplay(withProjectProfile(line, options.io.profile));
+    if (linesOnTerminal && starting) startLines.push(note);
+    else (options.io.stderr ?? process.stderr).write(`${note}\n`);
+  };
   const mcp: ChatMcpBridgeResult = await loadMcpTools(
     pluginServers?.servers ?? [],
     options.io,
     {
       hintSurface: options.mcpHintSurface ?? "interactive",
       onClient: (client) => { openMcpClients.add(client); },
+      // On a terminal the note about the server already says what is held back at the start.
+      onSurfaceLine: (line, state) => { if (!(linesOnTerminal && starting && state === "held back")) say(line); },
       ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {}),
       ...(options.askPluginUnconfined !== undefined ? { askPluginUnconfined: options.askPluginUnconfined } : {}),
       ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
@@ -1428,11 +1440,10 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   );
   if (pluginServers !== undefined) mcp.notes.push(...pluginMcpSkipNotes(pluginServers.plugins, options.io.profile));
   for (const line of await untoldWithoutSandboxLines(pluginServers?.plugins.withoutSandbox ?? [], runtimeEnv)) {
-    const note = withProjectProfile(`plugin ${line}`, options.io.profile);
-    // A script gets the output it always got, so its one line goes to stderr.
-    if (options.isTty && !options.json) mcp.notes.push(note);
-    else (options.io.stderr ?? process.stderr).write(`${note}\n`);
+    say(`plugin ${line}`);
   }
+  starting = false;
+  mcp.notes.push(...startLines);
   // Browser, web search, platform tools, MCP, and late-bound status tools execute outside the
   // command sandbox. Exact release mode omits them instead of inheriting Docker containment claims.
   const platform = terminalBenchReleasePolicy.releaseGate

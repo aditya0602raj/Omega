@@ -53,7 +53,7 @@ export interface ChatMcpServerConfig {
   readonly enabledTools?: readonly string[];
   /** Plugin identifier when this MCP server was contributed by an installed `omega plugins` package. */
   readonly pluginId?: string;
-  /** 1.9.0 or earlier approved the plugin, so a tool that the server changes is not held back; never read from user config. */
+  /** 1.9.0 or earlier approved the plugin, so a tool that the server changes stays in use; never read from user config. */
   readonly approvedEarlier?: true;
   /** In-memory launch policy for an installed plugin's stdio server; never read from user config. */
   readonly pluginSandbox?: {

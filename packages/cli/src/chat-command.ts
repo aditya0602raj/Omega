@@ -1027,6 +1027,7 @@ async function runChatCommand(
   startupActivity.setLabel("loading chat tools", "MCP, browser, and local tool inventory");
   startupActivity.start();
   // X9/X20: built-in tools + society delegation + MCP/platform tools, wrapped with `tool_search`, plus the governed sandbox handles.
+  recordEarlierMcpServersAtStart(io.env ?? process.env);
   const toolRuntime = await (async () => {
     try {
       return await createChatToolRuntime({
@@ -3887,6 +3888,7 @@ function createCapturingTraceSink(
 }
 
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
+import { recordEarlierMcpServersAtStart } from "./chat/mcp-earlier-servers.js";
 import { listConcurrentLiveSessions, liveSessionMessagingEnabled, registerLiveSession } from "./chat/live-sessions.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
 import { chatWorktreeOptions, formatChatWorktreeNotice, liveSessionsUsingCheckout, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";

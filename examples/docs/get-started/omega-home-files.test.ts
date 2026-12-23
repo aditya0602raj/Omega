@@ -97,6 +97,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   },
   [cli("chat/mcp-token-store.ts")]: { writes: ["mcp-tokens.json", "mcp-oauth-receipts.json"] },
   [cli("chat/mcp-secrets.ts")]: { writes: ["mcp-secrets.json"] },
+  [cli("chat/mcp-earlier-servers.ts")]: { writes: ["mcp-servers.json"] },
   [cli("chat/mcp-surface.ts")]: { writes: ["mcp-surface.json", "mcp-surface.key"] },
   [cli("plugin-secrets.ts")]: { writes: ["plugin-secrets.json"] },
   [cli("plugin-earlier-approval.ts")]: { writes: ["plugin-approvals.json"] },

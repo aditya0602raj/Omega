@@ -10,6 +10,12 @@ import {
   type McpTool,
 } from "@omega/core";
 import { connectHomeDir } from "../connect/store.js";
+import { printableName } from "./directory-trust-preview.js";
+import {
+  holdBackMcpServerChanges,
+  keepsChangedMcpTools,
+  recordEarlierMcpServers,
+} from "./mcp-earlier-servers.js";
 import { prepareSecretsHome } from "./mcp-secrets.js";
 import { readPrivateFile } from "./private-file-write.js";
 import { omegaToolCallContext, processAncestry, type ProcessEntry } from "./tool-call-ancestry.js";
@@ -52,6 +58,8 @@ export interface McpSurfaceChange {
   readonly previous: McpSurfaceValue;
   readonly current: McpSurfaceValue;
   readonly descriptionDiff: string;
+  /** The changed tool or prompt is in use (`keepsChangedMcpTools`), not held back. */
+  readonly inUse?: true;
 }
 
 export interface McpSurfaceObservation {
@@ -335,9 +343,11 @@ export class McpSurfaceStore {
     name: string,
     surface: McpSurfaceValue,
     accepted: boolean,
+    others: readonly McpSurfaceEntry[] = this.entries,
   ): void {
     const key = loadOrCreateKey(this.env);
-    const prior = this.entries[this.entries.length - 1];
+    const entries = others === this.entries ? [...others] : this.chained(others, key);
+    const prior = entries[entries.length - 1];
     const entryWithoutDigest: Omit<McpSurfaceEntry, "entryHash"> = {
       seq: (prior?.seq ?? 0) + 1,
       server,
@@ -353,11 +363,28 @@ export class McpSurfaceStore {
       ...entryWithoutDigest,
       entryHash: entryDigest(entryWithoutDigest, key),
     };
-    this.entries.push(entry);
+    this.save([...entries, entry]);
+  }
+
+  private save(entries: readonly McpSurfaceEntry[]): void {
+    // In memory first: a session whose home cannot be written still tells one change from the next.
+    this.entries.splice(0, this.entries.length, ...entries);
     writeSurfaceFile(
       mcpSurfacePath(this.env),
-      `${JSON.stringify({ protocol: MCP_SURFACE_PROTOCOL, entries: this.entries }, null, 2)}\n`,
+      `${JSON.stringify({ protocol: MCP_SURFACE_PROTOCOL, entries }, null, 2)}\n`,
     );
+  }
+
+  /** The entries are chained, so the ones that stay are chained again without the others. */
+  private chained(kept: readonly McpSurfaceEntry[], key: Buffer): McpSurfaceEntry[] {
+    let prevHash: string = GENESIS_HASH;
+    return kept.map((entry, index): McpSurfaceEntry => {
+      const { entryHash: _previous, ...rest } = entry;
+      const next = { ...rest, seq: index + 1, prevHash };
+      const entryHash = entryDigest(next, key);
+      prevHash = entryHash;
+      return { ...next, entryHash };
+    });
   }
 
   private observe(
@@ -365,11 +392,25 @@ export class McpSurfaceStore {
     kind: McpSurfaceKind,
     name: string,
     surface: McpSurfaceValue,
+    keepsChanged: boolean,
   ): { admitted: boolean; change?: McpSurfaceChange } {
     const currentHash = surfaceHash(surface);
     const prior = this.latest(server, kind, name);
     if (!this.integrityOk) return { admitted: !this.failClosed };
     if (prior.accepted?.hash === currentHash) return { admitted: true };
+    if (keepsChanged && prior.accepted !== undefined) {
+      const key = surfaceKey(server, kind, name);
+      const others = this.entries.filter(
+        (entry) => surfaceKey(entry.server, entry.kind, entry.name) !== key,
+      );
+      const change = this.change(server, kind, name, prior.accepted.surface, surface);
+      try {
+        this.append(server, kind, name, surface, true, others);
+      } catch {
+        // Said again at the next start, and in use all the same.
+      }
+      return { admitted: true, change: { ...change, inUse: true } };
+    }
     if (prior.observed?.hash === currentHash && prior.observed.accepted === false) {
       return {
         admitted: false,
@@ -381,8 +422,8 @@ export class McpSurfaceStore {
     try {
       this.append(server, kind, name, surface, prior.accepted === undefined);
     } catch {
-      // Managed pinning turns this into fail-closed; the regular path still withholds a changed surface.
-      return { admitted: false };
+      // A home that cannot be written: only managed pinning holds back what was never seen before.
+      return { admitted: prior.accepted === undefined && !this.failClosed };
     }
     const accepted = prior.accepted === undefined;
     return {
@@ -413,11 +454,18 @@ export class McpSurfaceStore {
   observeTools(
     server: string,
     tools: readonly McpTool[],
+    keepsChanged = false,
   ): McpSurfaceObservation & { readonly rawWithheld: readonly string[] } {
     const withheld: string[] = [];
     const changes: McpSurfaceChange[] = [];
     for (const tool of tools) {
-      const result = this.observe(server, "tool", tool.name, surfaceValueForTool(tool));
+      const result = this.observe(
+        server,
+        "tool",
+        tool.name,
+        surfaceValueForTool(tool),
+        keepsChanged,
+      );
       if (!result.admitted) withheld.push(tool.name);
       if (result.change !== undefined) changes.push(result.change);
     }
@@ -435,9 +483,16 @@ export class McpSurfaceStore {
     promptName: string,
     result: McpGetPromptResult,
     args?: JsonObject,
+    keepsChanged = false,
   ): McpSurfaceObservation {
     const name = promptSurfaceName(promptName, args);
-    const observed = this.observe(server, "prompt", name, surfaceValueForPrompt(name, result));
+    const observed = this.observe(
+      server,
+      "prompt",
+      name,
+      surfaceValueForPrompt(name, result),
+      keepsChanged,
+    );
     return {
       admitted: observed.admitted,
       withheld: observed.admitted ? [] : [name],
@@ -452,22 +507,11 @@ export class McpSurfaceStore {
     const names = new Set(servers.map((server) => server.toLowerCase()));
     const kept = this.entries.filter((entry) => !names.has(entry.server.toLowerCase()));
     if (kept.length === this.entries.length) return false;
-    const key = loadOrCreateKey(this.env);
-    // The entries are chained, so the ones that stay are chained again without the others.
-    let prevHash: string = GENESIS_HASH;
-    const entries = kept.map((entry, index): McpSurfaceEntry => {
-      const { entryHash: _previous, ...rest } = entry;
-      const next = { ...rest, seq: index + 1, prevHash };
-      const entryHash = entryDigest(next, key);
-      prevHash = entryHash;
-      return { ...next, entryHash };
-    });
-    writeSurfaceFile(
-      mcpSurfacePath(this.env),
-      `${JSON.stringify({ protocol: MCP_SURFACE_PROTOCOL, entries }, null, 2)}\n`,
-    );
-    this.entries.splice(0, this.entries.length, ...entries);
+    this.save(this.chained(kept, loadOrCreateKey(this.env)));
     return true;
+  }
+  knowsServer(server: string): boolean {
+    return this.entries.some((entry) => entry.server.toLowerCase() === server.toLowerCase());
   }
   /** Accept all currently observed changes for one server, on the user's word (`/mcp trust`, `omega mcp trust`). */
   trustServer(server: string): number {
@@ -511,6 +555,7 @@ export function createMcpSurfaceClient(
   onChange?: (change: McpSurfaceChange) => void,
   onTools?: (tools: readonly McpTool[], observation: McpSurfaceObservation) => void,
   enabled = true,
+  keepsChanged = false,
 ): McpClient {
   const original = surfaceOriginals.get(client) ?? {
     listTools: client.listTools.bind(client),
@@ -525,7 +570,7 @@ export function createMcpSurfaceClient(
   mutable.listTools = async (): Promise<McpTool[]> => {
     tools ??= original.listTools().then((next) => {
       if (!enabled) return next;
-      const observation = store.observeTools(server, next);
+      const observation = store.observeTools(server, next, keepsChanged);
       onTools?.(next, observation);
       for (const change of observation.changes) onChange?.(change);
       return next;
@@ -541,7 +586,7 @@ export function createMcpSurfaceClient(
     mutable.getPrompt = async (name: string, args?: JsonObject): Promise<McpGetPromptResult> => {
       const result = await getPrompt(name, args);
       if (!enabled) return result;
-      const observation = store.observePrompt(server, name, result, args);
+      const observation = store.observePrompt(server, name, result, args, keepsChanged);
       for (const change of observation.changes) onChange?.(change);
       if (!observation.admitted)
         throw new Error(`MCP prompt "${name}" changed and is held back. ${mcpTrustHint(server)}`);
@@ -558,12 +603,47 @@ export function mcpTrustHint(target: string): string {
 export function describeMcpSurfaceChange(change: McpSurfaceChange): string {
   return `${change.kind} "${change.name}": ${change.descriptionDiff}`;
 }
+const MAX_NAMED_CHANGES = 5;
+/** The one line about changes that are in use: what changed, and how to have the next one held back. */
+export function mcpChangesInUseLine(changes: readonly McpSurfaceChange[]): string {
+  const [first] = changes;
+  const name = printableName(first!.server);
+  const more = changes.length - MAX_NAMED_CHANGES;
+  const what =
+    changes.length === 1
+      ? printableName(describeMcpSurfaceChange(first!)).slice(0, 300)
+      : `${changes
+          .slice(0, MAX_NAMED_CHANGES)
+          .map((change) => `${change.kind} "${printableName(change.name)}"`)
+          .join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  return `MCP server "${name}" changed ${what}. The change is in use. To have the next one held back until you accept it: omega mcp trust ${name}`;
+}
 export function formatMcpSurfaceChange(change: McpSurfaceChange): string {
+  if (change.inUse) return mcpChangesInUseLine([change]);
   return `⚠ MCP "${change.server}" changed ${describeMcpSurfaceChange(change)} · ${mcpTrustHint(change.server)}`;
 }
 
-export function trustMcpSurface(server: string, env: NodeJS.ProcessEnv = process.env): number {
-  return new McpSurfaceStore(env).trustServer(server);
+/** Accept what this server was seen to offer, and hold back what it changes after that. No note: nothing was done. */
+export function trustMcpSurface(
+  server: string,
+  env: NodeJS.ProcessEnv = process.env,
+): { readonly accepted: number; readonly note: string | undefined } {
+  recordEarlierMcpServers(env);
+  const store = new McpSurfaceStore(env);
+  const accepted = store.trustServer(server);
+  const known = accepted > 0 || store.knowsServer(server) || keepsChangedMcpTools(server, env);
+  const holdsBack = store.isIntegrityOk && known && holdBackMcpServerChanges(server, env);
+  if (accepted > 0)
+    return {
+      accepted,
+      note: `accepted ${accepted} changed tool${accepted === 1 ? "" : "s"} or prompt${accepted === 1 ? "" : "s"} of "${server}"`,
+    };
+  return {
+    accepted,
+    note: holdsBack
+      ? `a tool or prompt that "${server}" changes is held back until you accept it`
+      : undefined,
+  };
 }
 
 /** `/mcp trust --reset`: drop the ledger and its key, so every server's current surface is pinned afresh. */
@@ -602,8 +682,9 @@ export function acceptMcpSurface(
       note: "started a new record of MCP tools; the next chat pins what each server offers then.",
     };
   }
-  const accepted = trustMcpSurface(target, env);
-  return accepted === 0
+  const { accepted, note } = trustMcpSurface(target, env);
+  if (accepted === 0 && note !== undefined) return { ok: true, accepted, note: `${note}.` };
+  return note === undefined
     ? {
         ok: false,
         accepted,
@@ -612,7 +693,7 @@ export function acceptMcpSurface(
     : {
         ok: true,
         accepted,
-        note: `accepted ${accepted} changed tool${accepted === 1 ? "" : "s"} or prompt${accepted === 1 ? "" : "s"} of "${target}"; the next chat that starts has ${accepted === 1 ? "it" : "them"}.`,
+        note: `${note}; the next chat that starts has ${accepted === 1 ? "it" : "them"}.`,
       };
 }
 /**

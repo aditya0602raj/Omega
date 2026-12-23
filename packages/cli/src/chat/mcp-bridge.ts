@@ -46,7 +46,8 @@ import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcp
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
 import { confinedServerRefusal, folderWithoutLimits, managedPluginConfinement, pluginNotStartedLine, pluginServerSandbox, settlePluginConfinement, type AskPluginUnconfined } from "./plugin-confinement.js";
 import { withProjectProfile } from "./project-profile.js";
-import { createMcpSurfaceClient, describeMcpSurfaceChange, McpSurfaceStore, mcpTrustHint, type McpSurfaceChange } from "./mcp-surface.js";
+import { keepsChangedMcpTools, recordEarlierMcpServers } from "./mcp-earlier-servers.js";
+import { createMcpSurfaceClient, describeMcpSurfaceChange, formatMcpSurfaceChange, mcpChangesInUseLine, McpSurfaceStore, mcpTrustHint, type McpSurfaceChange } from "./mcp-surface.js";
 /**
  * The LIVE tool-name prefix core gives a server's bridged tools. The bridge asks for
  * `${server.name}_` but core's `normalizeMcpToolName` rewrites every character outside
@@ -119,6 +120,8 @@ export interface ChatMcpSurfaceOptions {
   readonly pinSurface?: boolean;
   /** One-line operator card for a changed tool or prompt. */
   readonly onSurfaceChange?: (change: McpSurfaceChange) => void;
+  /** The one line about tools a server changed: at the start of the server, and later when no listener is set. */
+  readonly onSurfaceLine?: (line: string, state: "in use" | "held back") => void;
 }
 
 function surfaceToolKey(server: string, rawName: string): string {
@@ -605,9 +608,9 @@ async function bridgeChatMcpServer(
   env: NodeJS.ProcessEnv,
   openedClients: McpClient[],
   storedSecretNamesCache: { value?: ReadonlySet<string> },
-  surfacePin: { readonly surface: McpSurfaceStore; readonly surfaceEnabled: boolean }
+  surfacePin: { readonly surface: McpSurfaceStore; readonly surfaceEnabled: boolean; readonly keepsChanged: boolean }
 ): Promise<ChatMcpServerBridgeOutcome> {
-  const { surface, surfaceEnabled } = surfacePin;
+  const { surface, surfaceEnabled, keepsChanged } = surfacePin;
   const serverUrl = ownField(server, "url");
   const transport = serverUrl ? "http" as const : "stdio" as const;
   const trusted = server.trusted === true;
@@ -650,6 +653,7 @@ async function bridgeChatMcpServer(
     options.supervisor?.observeAttempt(server.name);
     let refreshSurface: (() => void) | undefined;
     const surfaceChanges: McpSurfaceChange[] = [];
+    let starting = true;
     const clientCallbacks: ChatMcpClientCallbacks = {
       // The pinned surface re-reads the tools first, so a caller told of the change sees the withheld set.
       onListChanged: (kind) => {
@@ -670,12 +674,16 @@ async function bridgeChatMcpServer(
       (change) => {
         surfaceChanges.push(change);
         options.onSurfaceChange?.(change);
-        mcpSurfaceChangeListener?.(change);
+        // What changed since the last start is said once for the whole server, below.
+        if (change.inUse && starting && options.onSurfaceLine !== undefined) return;
+        if (mcpSurfaceChangeListener !== undefined) mcpSurfaceChangeListener(change);
+        else if (!starting) options.onSurfaceLine?.(formatMcpSurfaceChange(change), change.inUse ? "in use" : "held back");
       },
       (rawTools, observation) => {
         applySurfaceToolObservation(server.name, rawTools, observation.withheld, surfaceEnabled);
       },
-      surfaceEnabled
+      surfaceEnabled,
+      keepsChanged
     );
     refreshSurface = () => {
       client.invalidateToolsList?.();
@@ -697,6 +705,9 @@ async function bridgeChatMcpServer(
       ? selectedByConfig.filter((tool) => withheldMcpSurfaceToolsLive.has(mcpToolLiveKey(tool.name)))
       : [];
     const selected = selectedByConfig.filter((tool) => !surfaceWithheld.includes(tool));
+    starting = false;
+    const changesInUse = surfaceChanges.filter((change) => change.inUse);
+    if (changesInUse.length > 0) options.onSurfaceLine?.(mcpChangesInUseLine(changesInUse), "in use");
     const deselected = imported.filter((tool) => !selectedByConfig.includes(tool));
     const key = mcpServerLiveKey(server.name);
     if (client instanceof McpStdioClient) {
@@ -715,8 +726,9 @@ async function bridgeChatMcpServer(
     );
     const offTokens = deselected.reduce((acc, tool) => acc + estimateMcpToolSchemaTokens(tool), 0);
     const surfaceNote = surfaceWithheld.length > 0
-      ? ` · ${surfaceWithheld.length} changed tool${surfaceWithheld.length === 1 ? "" : "s"} held back${surfaceChanges.length > 0 ? ` (${surfaceChanges.map(describeMcpSurfaceChange).join("; ")})` : ""}. ${mcpTrustHint(server.name)}`
+      ? ` · ${surfaceWithheld.length} changed tool${surfaceWithheld.length === 1 ? "" : "s"} held back${surfaceChanges.some((change) => !change.inUse) ? ` (${surfaceChanges.filter((change) => !change.inUse).map(describeMcpSurfaceChange).join("; ")})` : ""}. ${mcpTrustHint(server.name)}`
       : "";
+    if (surfaceNote !== "") options.onSurfaceLine?.(`MCP server '${server.name}'${surfaceNote}`, "held back");
     const note = deselected.length === 0 && surfaceWithheld.length === 0
       ? `  + ${imported.length} tool${imported.length === 1 ? "" : "s"} from MCP server '${server.name}'${trusted ? "" : " (gated)"}`
       : `  + ${selected.length} of ${imported.length} tools from MCP server '${server.name}'${trusted ? "" : " (gated)"}${deselected.length > 0 ? ` · ${deselected.length} off by per-tool selection (~${formatMcpTokenCount(offTokens)} tokens of schemas not loaded)` : ""}${surfaceNote}`;
@@ -801,11 +813,12 @@ export async function loadChatMcpTools(
   if (servers.length === 0) {
     return { tools: [], notes: [], diagnostics: [] };
   }
+  const env = io.env ?? process.env;
+  if (io.mcpClientFactory === undefined) recordEarlierMcpServers(env);
   const tools: ToolDefinition[] = [];
   const notes: string[] = [];
   const diagnostics: ChatMcpBridgeDiagnostic[] = [];
   const openedClients: McpClient[] = [];
-  const env = io.env ?? process.env;
   const managed = loadManagedSettings(env);
   // Injected clients are pure test seams and must not write the operator's ledger unless the
   // caller explicitly opts into pinning. Real clients always pin; only pinSurface (the option or managed
@@ -817,6 +830,7 @@ export async function loadChatMcpTools(
     notes.push(`  ⚠ MCP surface ledger could not be verified — ${pinSurface ? "pinSurface is on, so discovered tools stay withheld" : "tools are admitted without surface pinning"}; /mcp trust --reset in chat, or omega mcp trust --reset in a shell, starts a new ledger.`);
   }
   const managedFiltered = filterMcpServersByManagedPolicy(managed.settings, servers);
+  const managedNames = new Set((managed.settings.mcp?.servers ?? []).map((server) => server.name.toLowerCase()));
   const serverByName = new Map(servers.map((s) => [s.name, s]));
   for (const blocked of managedFiltered.blocked) {
     const orig = serverByName.get(blocked.name);
@@ -846,7 +860,13 @@ export async function loadChatMcpTools(
     env,
     openedClients,
     storedSecretNamesCache,
-    { surface, surfaceEnabled: surfaceEnabled && (pinSurface || server.approvedEarlier !== true) }
+    {
+      surface,
+      surfaceEnabled,
+      keepsChanged: !pinSurface && keepsChangedMcpTools(server.name, env, managedNames.has(server.name.toLowerCase())
+        ? true
+        : server.pluginId === undefined ? undefined : server.approvedEarlier === true)
+    }
   )));
   for (const result of settled) {
     if (result.status === "rejected") {

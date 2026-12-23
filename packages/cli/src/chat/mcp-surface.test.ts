@@ -55,7 +55,7 @@ describe("MCP response surface pinning", () => {
     new McpSurfaceStore(testEnv).observeTools("docs", [tool("search documents")]);
     new McpSurfaceStore(testEnv).observeTools("docs", [tool("delete documents")]);
 
-    expect(trustMcpSurface("docs", testEnv)).toBe(1);
+    expect(trustMcpSurface("docs", testEnv).accepted).toBe(1);
     expect(
       new McpSurfaceStore(testEnv).observeTools("docs", [tool("delete documents")]),
     ).toMatchObject({ admitted: true, withheld: [] });

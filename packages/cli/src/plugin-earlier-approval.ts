@@ -6,13 +6,12 @@
  * version leaves `sandboxRules` out. Such a version also drops the field from newer records when it writes the file, so newer
  * approvals are listed a second time, in a file it does not know. A list that cannot be read makes no approval an old one.
  */
-import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { withFileLock, type InstalledOmegaPlugin } from "@omega/core";
+import type { InstalledOmegaPlugin } from "@omega/core";
 import { connectHomeDir } from "./connect/store.js";
 import { printableName } from "./chat/directory-trust-preview.js";
 import { maskForDisplay } from "./environment-variable-name.js";
+import { changeHomeRecord, readHomeRecord } from "./home-record.js";
 
 const PROTOCOL = "omega-plugin-approvals/v1";
 
@@ -36,53 +35,28 @@ function fingerprints(value: unknown): Record<string, string> | undefined {
 }
 
 /** `undefined` for a file that is there and cannot be read. */
-function readApprovals(env: NodeJS.ProcessEnv): PluginApprovals | undefined {
-  let text: string;
-  try {
-    text = readFileSync(approvalsPath(env), "utf8");
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ENOENT"
-      ? { approved: {}, told: {} }
-      : undefined;
-  }
-  try {
-    const value = JSON.parse(text) as Record<string, unknown> | null;
-    const approved = fingerprints(value?.["approved"]);
-    const told = fingerprints(value?.["told"]);
-    return value?.["protocol"] === PROTOCOL && approved !== undefined && told !== undefined
-      ? { approved, told }
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
+const readApprovals = (env: NodeJS.ProcessEnv): PluginApprovals | undefined =>
+  readHomeRecord(
+    approvalsPath(env),
+    (value) => {
+      const approved = fingerprints(value["approved"]);
+      const told = fingerprints(value["told"]);
+      return value["protocol"] === PROTOCOL && approved !== undefined && told !== undefined
+        ? { approved, told }
+        : undefined;
+    },
+    { approved: {}, told: {} },
+  );
 async function changeApprovals(
   env: NodeJS.ProcessEnv,
   change: (current: PluginApprovals) => PluginApprovals,
 ): Promise<void> {
-  const file = approvalsPath(env);
-  mkdirSync(path.dirname(file), { recursive: true });
-  const locked = async (): Promise<void> => {
+  changeHomeRecord(approvalsPath(env), () => {
     const current = readApprovals(env);
-    if (current === undefined) throw new Error(`${file} cannot be read`);
-    const temporary = `${file}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
-    try {
-      writeFileSync(
-        temporary,
-        `${JSON.stringify({ protocol: PROTOCOL, ...change(current) }, null, 2)}\n`,
-        { mode: 0o600 },
-      );
-      renameSync(temporary, file);
-    } catch (error) {
-      rmSync(temporary, { force: true });
-      throw error;
-    }
-  };
-  // Nothing here is worth a long wait at the start of a chat.
-  await withFileLock(`${file}.lock`, locked, { timeoutMs: 2_000 });
+    if (current === undefined) throw new Error(`${approvalsPath(env)} cannot be read`);
+    return { protocol: PROTOCOL, ...change(current) };
+  });
 }
-
 const holdsFor = (list: Readonly<Record<string, string>>, plugin: InstalledOmegaPlugin): boolean =>
   Object.hasOwn(list, plugin.id) && list[plugin.id] === plugin.integrity.fingerprint;
 
