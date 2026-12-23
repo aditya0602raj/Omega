@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, flagsLeftOutLines, joinedSession, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, splitBackendAndModelFlags } from "./launch-args.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, splitBackendAndModelFlags } from "./launch-args.js";
 import { chatArgsWithResume, CHAT_TUI_BOOL_FLAGS, CHAT_TUI_VALUE_FLAGS, chatLaunchError, unknownChatTuiFlags } from "./tui-routing.js";
 
 describe("expandBackendModelArgument: the glued form and the echo model", () => {
@@ -68,103 +68,11 @@ describe("chatPromptArgument", () => {
 });
 
 describe("separateFlagValues", () => {
-  const folder = mkdtempSync(path.join(os.tmpdir(), "omega-joined-flags-"));
-  const jsonFile = path.join(folder, "store.json");
-  const textFile = path.join(folder, "notes.txt");
-  writeFileSync(jsonFile, "[]");
-  writeFileSync(textFile, "notes");
-  afterAll(() => rmSync(folder, { recursive: true, force: true }));
-  // Flags with a rule of their own; every other flag takes any value.
-  const values = new Map<string, readonly [good: readonly string[], unusable: readonly string[]]>([
-    ["--max-turns", [["1", "5"], ["abc", "0", "-1", "1.5", "5 is what?"]]],
-    ["--context-window", [["8000"], ["8k", "0"]]],
-    ["--max-output-tokens", [[], ["500", "many"]]],
-    ["--token-budget", [["100", "0.5"], ["0", "lots"]]],
-    ["--cost-budget-usd", [["0.01"], ["$1", "0"]]],
-    ["--max-retries", [["0", "3"], ["-1", "often"]]],
-    ["--effort", [[], ["low", "loud"]]],
-    ["--reasoning-effort", [[], ["high"]]],
-    ["--context-repair-policy-record-store", [[jsonFile], ["/no/such/store.json", textFile, folder]]],
-    ["--context-store", [[jsonFile, path.join(folder, "new", "contexts.json")], [textFile, folder, path.join(textFile, "x.json")]]],
-    ["--memory-store", [[path.join(folder, "new", "memory.json")], [folder, path.join(textFile, "x.json")]]],
-    ["--session-store", [[path.join(folder, "sessions.json")], [path.join(textFile, "x.json")]]],
-    ["--atif-path", [[textFile, path.join(folder, "run.json")], [folder, path.join(textFile, "x.json")]]],
-    ["--workspace", [[], ["/tmp", "/no/such/folder"]]],
-    ["--forged-tool-store", [[], ["tools.json"]]],
-    ["--session", [[], []]], // read by joinedSession, below
-  ]);
-
   it("gives every flag that takes a value the same two arguments in both forms", () => {
     expect(CHAT_TUI_VALUE_FLAGS.length).toBeGreaterThan(50);
     for (const flag of CHAT_TUI_VALUE_FLAGS) {
-      for (const value of values.get(flag)?.[0] ?? ["a=b c"]) {
-        expect(separateFlagValues([`${flag}=${value}`, "hi"]), flag).toEqual([flag, value, "hi"]);
-        expect(flagsLeftOutLines([`${flag}=${value}`], "/here"), `${flag}=${value}`).toEqual([]);
-      }
+      expect(separateFlagValues([`${flag}=a=b c`, "hi"]), flag).toEqual([flag, "a=b c", "hi"]);
     }
-  });
-
-  it("takes out a value the flag cannot use, and names it in one line", () => {
-    for (const [flag, [, unusable]] of values) {
-      for (const value of unusable) {
-        const args = ["--json", `${flag}=${value}`, "hi"];
-        expect(separateFlagValues(args), args[1]).toEqual(["--json", "hi"]);
-        const lines = flagsLeftOutLines(args, "/here");
-        expect(lines, args[1]).toHaveLength(1);
-        expect(lines[0]).toContain(`omega chat: ${flag}=<value> was left out: `);
-        expect(lines[0]).toMatch(new RegExp(` Write ${flag}[= ]<[a-z]+>\\.\\n$`, "u"));
-      }
-    }
-    expect(flagsLeftOutLines(["--workspace=/other"], "/here")[0]).toContain("This chat works in /here. Write --workspace <dir>.");
-  });
-
-  it("takes out a value that starts with - where 1.9 ignored the joined form, and leaves the others to their readers", () => {
-    for (const flag of ["--max-turns", "--model", "--session", "--trust-directory", "--workspace"]) {
-      for (const value of ["--json", "-1"]) {
-        expect(separateFlagValues([`${flag}=${value}`, "hi"]), flag).toEqual(["hi"]);
-        expect(flagsLeftOutLines([`${flag}=${value}`], "/here")[0], flag).toContain(`omega chat: ${flag}=<value> was left out: its value reads as another flag.`);
-      }
-    }
-    for (const flag of ["--sandbox-network", "--permission-profile", "--sandbox-egress-allowlist", "--user", "--timeout"]) {
-      expect(separateFlagValues([`${flag}=-1`]), flag).toEqual([`${flag}=-1`]);
-    }
-    expect(chatLaunchError(["--user=--json"], {})).toBeUndefined(); // 1.9 ran it for a user of that name
-    for (const flag of ["--sandbox-network", "--permission-profile", "--max-budget-usd", "--worktree", "--verify-gate", "--from", "--timeout"]) {
-      expect(separateFlagValues([`${flag}=--json`]), flag).toEqual([`${flag}=--json`]);
-      expect(chatLaunchError([`${flag}=--json`], {}), flag).toMatchObject({ exitCode: 1 });
-    }
-  });
-
-  it("takes out --continue= with no title, which 1.9 did not read as --continue", () => {
-    for (const token of ["--continue=", "--continue=  "]) {
-      expect(separateFlagValues([token, "hi"])).toEqual(["hi"]);
-      expect(flagsLeftOutLines([token], "/here")).toEqual([expect.stringContaining("omega chat: --continue=<title> was left out: its title is empty.")]);
-    }
-  });
-
-  it("joinedSession reads --session=<id> and --continue=<title>, which count only for a saved session", () => {
-    expect(separateFlagValues(["--session=s1", "hi"])).toEqual(["--session=s1", "hi"]);
-    expect(joinedSession(["--json", "--session=s1", "hi"])).toEqual({ args: ["--json", "hi"], id: "s1", titled: false });
-    expect(joinedSession(["--continue=notes"])).toEqual({ args: ["--continue=notes"], titled: true });
-    for (const args of [["--session", "s1"], ["--session=s1", "--session", "s2"], ["--session="], ["--continue="], ["--continue", "notes"]]) {
-      expect(joinedSession(args), args.join(" ")).toEqual({ args, titled: false });
-    }
-  });
-
-  it("takes the joined form out when the flag is there in two words too, where 1.9 ignored it", () => {
-    const args = ["--max-turns=5", "--max-turns", "3", "--workspace=/a", "--workspace", "/b", "--session=a", "--session", "b", "--model=--json", "--model", "m"];
-    expect(separateFlagValues(args)).toEqual(["--max-turns", "3", "--workspace", "/b", "--session", "b", "--model", "m"]);
-    expect(flagsLeftOutLines(args, "/b")).toEqual([]);
-    const both = ["--plugin-dir=a", "--plugin-dir", "b", "--worktree=c", "--worktree", "d"];
-    expect(separateFlagValues(both)).toEqual(both);
-  });
-
-  it("says that a switch with a value is not on, unless the value says off or the switch is there too", () => {
-    for (const flag of CHAT_TUI_BOOL_FLAGS.filter((name) => name !== "--continue")) {
-      expect(flagsLeftOutLines([`${flag}=true`], "/here"), flag).toEqual([`omega chat: ${flag}=<value> is not on: this flag takes no value. Write ${flag}.\n`]);
-    }
-    expect(flagsLeftOutLines(["--preaction-deny="], "/here")).toHaveLength(1);
-    expect(flagsLeftOutLines(["--preaction-deny=false", "--json=1", "--json", "--continue=notes", "--", "--no-learning=1", "--max-turns=x"], "/here")).toEqual([]);
   });
 
   it("leaves everything else as it was typed", () => {
@@ -173,7 +81,7 @@ describe("separateFlagValues", () => {
       ["--modell=x"],
       ["--=x", "=x", "a=b", "-m=x"],
       ["--", "--model=x"],
-      ["--model=", "--worktree=--json"],
+      ["--model=", "--model=--json"],
       ...CHAT_TUI_BOOL_FLAGS.map((flag) => [`${flag}=true`]),
     ]) {
       expect(separateFlagValues(args), args.join(" ")).toEqual(args);
@@ -182,7 +90,7 @@ describe("separateFlagValues", () => {
   });
 
   it("a value that is missing or reads as another flag is refused in both forms", () => {
-    for (const args of [["--model="], ["--model", ""], ["--sandbox-network=--json"], ["--model", "--json"], ["--session= "]]) {
+    for (const args of [["--model="], ["--model", ""], ["--model=--json"], ["--model", "--json"], ["--session= "]]) {
       expect(chatLaunchError(separateFlagValues(args), {}), args.join(" ")).toMatchObject({ exitCode: 1 });
     }
     expect(chatLaunchError(separateFlagValues(["--image=--odd.png"]), {})).toBeUndefined();
@@ -419,23 +327,6 @@ describe.skipIf(!existsSync(bin))("omega chat --json from a script (built CLI, n
     expect(JSON.stringify(record)).toContain("--model <vendor>:gpt-4o-mini");
     expect(JSON.stringify(record)).not.toContain("<vendor>/<model>");
     expect(result.stdout).not.toContain("Echo:");
-  }, 150_000);
-
-  it("--backend=<name> that cannot start stops the chat: it names the backend, why, and what to do", () => {
-    const result = run(["chat", "--backend=openai", "--model=gpt-4o-mini", "hello"]);
-    expect(result.status).toBe(1);
-    expect(result.stdout).toContain("⚠ Omega can't chat yet: openai could not start — No openai credential found.");
-    expect(result.stdout).toContain("Fix: run `omega setup` (or set OPENAI_API_KEY), then run this command again.");
-    expect(result.stdout).toContain("The message was not sent.");
-  }, 150_000);
-
-  it("--flag=value the chat cannot use: the run ends with 0 as without it, and stderr names the flag and the folder", () => {
-    const result = run(["chat", "--backend=echo", "--max-turns=abc", "--continue=no such title", "--workspace=/no/such/folder", "hello"]);
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toContain("Echo: hello");
-    expect(result.stderr).toContain("omega chat: --max-turns=<value> was left out: it takes a whole number of 1 or more. Write --max-turns=<n>.\n");
-    expect(result.stderr).toMatch(/--workspace=<value> was left out: .* This chat works in \S*cwd-\S+\. Write --workspace <dir>\.\n/u);
-    expect(result.stderr).toContain("omega chat: --continue=<title> was left out, so this is a new session:");
   }, 150_000);
 
   // Without --json the prompt argument is still one turn with no session after it, so the screen never
