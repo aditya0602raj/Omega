@@ -71,7 +71,7 @@
       "packages/cli/src/connect/local-server-probe.ts:196-201": [{ "text": "export function localServerStatusText(probe: LocalServerProbeResult): string {", "sha": "c2942cf707c8" }],
       "packages/cli/src/connect/local-server-probe.ts:216-249": [{ "text": "export function chooseLocalServerModel(", "sha": "00f0b325fb4d" }],
       "packages/cli/src/connect/local-server-probe.ts:89-113": [{ "text": "export async function probeLocalServer(vendor: LocalServerVendor, options: ProbeLocalServerOptions = {}): Promise<LocalServerProbeResult> {", "sha": "dafaeec3381e" }],
-      "packages/cli/src/connect/vendor-argument.ts:129": [{ "text": "export const API_KEY_VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS.filter((vendor) => VENDOR_PROFILES[vendor].keyless !== true);", "sha": "21330b8599dd" }],
+      "packages/cli/src/connect/vendor-argument.ts:160": [{ "text": "export const API_KEY_VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS.filter((vendor) => VENDOR_PROFILES[vendor].keyless !== true);", "sha": "21330b8599dd" }],
       "packages/cli/src/setup-command.ts:403-455": [{ "text": "async function saveLocalServerChoice(", "sha": "cd28c25a1339" }]
     }
   }

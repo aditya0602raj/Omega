@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5063,
+    "filesScanned": 5064,
     "variables": 650,
     "documented": 521,
     "undocumented": 129,
@@ -583,7 +583,7 @@
         "@omega/studio-protocol"
       ],
       "reads": [
-        "packages/cli/src/auth/cli-commands.ts:353",
+        "packages/cli/src/auth/cli-commands.ts:355",
         "packages/cli/src/chat/model-surface.ts:362",
         "packages/cli/src/gateway-cli-commands.ts:83",
         "packages/core/src/builder.ts:315",
@@ -1907,7 +1907,7 @@
       "reads": [
         "packages/bench/src/cognee-h2h-score.ts:245",
         "packages/bench/src/memory-eval-embedder.ts:148",
-        "packages/cli/src/auth-command.ts:1234",
+        "packages/cli/src/auth-command.ts:1301",
         "packages/cli/src/chat/backend-resolution.ts:174",
         "packages/cli/src/chat/vertex-backend.ts:107",
         "packages/cli/src/cli-model-providers.ts:119",
@@ -4515,17 +4515,17 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:698",
-        "packages/cli/src/auth-command.ts:699",
+        "packages/cli/src/auth-command.ts:727",
+        "packages/cli/src/auth-command.ts:728",
         "packages/cli/src/chat/backend-resolution.ts:206",
         "packages/cli/src/chat/provider-catalog.ts:88",
         "packages/cli/src/chat/provider-catalog.ts:89",
         "packages/cli/src/gateway-cli-commands.ts:75",
         "packages/cli/src/gateway-cli-commands.ts:119",
-        "packages/cli/src/gateway-cli-commands.ts:477",
         "packages/cli/src/gateway-cli-commands.ts:478",
-        "packages/cli/src/gateway-cli-commands.ts:559",
-        "packages/cli/src/gateway-cli-commands.ts:560"
+        "packages/cli/src/gateway-cli-commands.ts:479",
+        "packages/cli/src/gateway-cli-commands.ts:560",
+        "packages/cli/src/gateway-cli-commands.ts:561"
       ],
       "named": [
         "packages/cli/src/startup-fast-path.ts:464"
@@ -5841,9 +5841,9 @@
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:561",
-        "packages/cli/src/auth-command.ts:877",
-        "packages/cli/src/auth/cli-commands.ts:283",
+        "packages/cli/src/auth-command.ts:589",
+        "packages/cli/src/auth-command.ts:906",
+        "packages/cli/src/auth/cli-commands.ts:285",
         "packages/cli/src/chat/claude-code-backend.ts:1255",
         "packages/cli/src/chat/managed-launch-policy.ts:114",
         "packages/cli/src/setup-command.ts:1296",
@@ -6193,11 +6193,11 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:779",
+        "packages/cli/src/auth-command.ts:808",
         "packages/cli/src/chat/custom-providers/path.ts:5",
         "packages/cli/src/connect/backend.ts:1089",
         "packages/cli/src/connect/providers.ts:577",
-        "packages/cli/src/gateway-cli-commands.ts:389",
+        "packages/cli/src/gateway-cli-commands.ts:390",
         "packages/cli/src/providers/provider-store.ts:69",
         "packages/cli/src/setup-command.ts:564"
       ],
