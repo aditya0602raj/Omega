@@ -232,8 +232,10 @@ describe("a turn that used every round and gave no answer", () => {
 describe("a model that repeats one call without end", () => {
   const sameFile = (): string => "f1.txt";
   const REPEATED = "the model made the same file_read call 16 times with the same result";
-  const FIX =
-    "Type continue in this session to let it go on, word the request differently, or pick another model.";
+  const OTHERWISE = "to let it go on, word the request differently, or pick another model.";
+  const FIX = `Run \`omega chat --continue -p "continue"\` ${OTHERWISE}`;
+  const FIX_AT_PROMPT = `Type continue in this session ${OTHERWISE}`;
+  const atPrompt: ChatOptions = { stdin: ["look around"], stdinIsTty: true, terminal: true };
   const reads = (stdout: string): number =>
     stdout.split("\n").filter((line) => line.endsWith(" → 1 line")).length;
 
@@ -284,41 +286,47 @@ describe("a model that repeats one call without end", () => {
     expect(stderr).toContain(`omega chat: ${REPEATED} and gave no answer. ${FIX}\n`);
   });
 
-  it("says so in the chat at a terminal, with no further request", async () => {
-    const provider = new ToolLoopProvider(sameFile);
-    const { stdout, code } = await run(["look around"], provider, { terminal: true });
-    expect(provider.calls).toBe(16);
-    expect(code).toBe(0);
-    expect(stdout).toContain(
-      `✗ The turn ended without an answer: ${REPEATED} and gave no answer.\n  Fix: ${FIX}\n`,
-    );
-  });
+  it.each([
+    ["at the prompt", [], atPrompt, FIX_AT_PROMPT],
+    ["of a one-shot", ["-p", "look around"], { terminal: true }, FIX],
+  ] as const)(
+    "says so on the terminal %s, with no further request",
+    async (_name, args, options, fix) => {
+      const provider = new ToolLoopProvider(sameFile);
+      const { stdout, code } = await run([...args], provider, options);
+      expect(provider.calls).toBe(16);
+      expect(code).toBe(0);
+      expect(stdout).toContain(
+        `✗ The turn ended without an answer: ${REPEATED} and gave no answer.\n  Fix: ${fix}\n`,
+      );
+    },
+  );
 
-  it("is stopped at a terminal with --lean too, where 1.9.0 went on", async () => {
+  it("is stopped at the prompt with --lean too, where 1.9.0 went on", async () => {
     const provider = new ToolLoopProvider(sameFile);
-    const { stdout } = await run(["--lean", "look around"], provider, { terminal: true });
+    const { stdout } = await run(["--lean"], provider, atPrompt);
     // Sixteen rounds, the answer Omega asks for, and core's one retry of it.
     expect(provider.calls).toBe(18);
-    expect(stdout).toContain(
-      `The message failed: ${REPEATED}, and called a tool again instead of answering`,
+    const text = stdout.replace(/\s+/gu, " ");
+    expect(text).toContain(
+      `Turn failed: ${REPEATED}, and called a tool again instead of answering. ${FIX_AT_PROMPT}`,
     );
-    expect(stdout).toContain(`Fix: ${FIX}`);
   });
 
   it("answers when it heeds the last notice, or the request without tools", async () => {
     const heeds = new ToolLoopProvider(sameFile, 15);
-    const answered = await run(["look around"], heeds, { terminal: true });
+    const answered = await run([], heeds, atPrompt);
     expect(heeds.calls).toBe(16);
     expect(answered.stdout).toContain("ran away");
     expect(answered.stdout + answered.stderr).not.toContain("the same file_read call");
     const late = new ToolLoopProvider(sameFile, 16);
-    const { stdout, stderr } = await run(["--lean", "look around"], late, { terminal: true });
+    const { stdout } = await run(["--lean"], late, atPrompt);
     expect(late.calls).toBe(17);
     expect(stdout).toContain("ran away");
-    expect(stderr).toContain(`  stopped: ${REPEATED}\n`);
+    expect(stdout).toContain(`  stopped: ${REPEATED}\n`);
   });
 
-  /** Asks for the state of a build and waits, in turn, until the state is another. */
+  /** Looks at the state of a build in two places, in turn, until the state is another. */
   class PollingProvider implements ModelProvider {
     readonly id = "fixture-polling";
     readonly supports = ["text"] as const;
@@ -330,28 +338,30 @@ describe("a model that repeats one call without end", () => {
       if (seen.includes("tool convergence guard")) this.notices.push(`call ${this.calls + 1}`);
       this.calls += 1;
       if (this.calls > 60) return { content: "The build is ready.", usage: { ...USAGE } };
-      const command = this.calls % 2 === 1 ? "echo pending" : "sleep 0";
+      const file = this.calls % 2 === 1 ? "f1.txt" : "f2.txt";
       return {
         content: "",
-        toolCalls: [{ id: `call-${this.calls}`, name: "shell", arguments: { command } }],
+        toolCalls: [{ id: `call-${this.calls}`, name: "file_read", arguments: { path: file } }],
         usage: { ...USAGE },
       };
     }
   }
 
   it.each([
-    ["-p", ["-p", "look around"]],
-    ["--lean", ["--lean", "look around"]],
-    ["--json", ["--json", "look around"]],
-  ])("lets a script wait for a build as long as 1.9.0 did (%s)", async (_name, args) => {
+    ["-p", ["-p", "look around"], false],
+    ["--lean", ["--lean", "look around"], false],
+    ["--json", ["--json", "look around"], false],
+    ["-p at a terminal", ["-p", "look around"], true],
+    ["--lean -p at a terminal", ["--lean", "-p", "look around"], true],
+  ])("lets a script wait for a build as long as 1.9.0 did (%s)", async (_name, args, terminal) => {
     const provider = new PollingProvider();
-    const { stdout, stderr, code } = await run(args, provider);
+    const { stdout, stderr, code } = await run(args, provider, { terminal });
     expect(provider.calls).toBe(61);
     expect(provider.notices).toEqual([]);
     expect(code).toBe(0);
     expect(stdout).toContain("The build is ready.");
     expect(stdout).not.toContain("noAnswer");
-    expect(stderr).not.toContain("the same shell call");
+    expect(stderr).not.toContain("the same file_read call");
   });
 
   it("names the used rounds, not the repeats, when --max-turns ends a script that waits", async () => {
@@ -371,7 +381,7 @@ describe("a model that repeats one call without end", () => {
       env: Record<string, string> = {},
     ): Promise<number> => {
       const provider = new ToolLoopProvider(pathFor, 24);
-      await chat(["--lean", "look around"], provider, { env, terminal: true });
+      await chat(["--lean"], provider, { ...atPrompt, env });
       return provider.calls;
     };
     expect(await calls(everyFile)).toBe(25);

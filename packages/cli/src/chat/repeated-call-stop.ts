@@ -1,12 +1,12 @@
 /**
  * Watches a line-mode or one-shot turn for a model that makes the same tool call again and again with the same result.
  *
- * For a script (stdout is not a terminal) it only watches. Asking a build or a deployment for its state, with a pause
+ * For a script (stdout is not a terminal, or a one-shot anywhere) it only watches. Asking a build or a deployment for its state, with a pause
  * between, is the same few calls with the same answers, and must go on as long as it did in 1.9.0; a word to the model
  * could end it as well. Core's context manager ends a turn after sixteen identical rounds in a row, as in 1.9.0, with an
  * empty answer: then `stopped` says why there is none.
  *
- * For a person at a terminal core's tracker says when one call came back unchanged three times. The model is then told to
+ * For a person at the prompt of a terminal core's tracker says when one call came back unchanged three times. The model is then told to
  * change its approach, and told again after every three more. With notice {@link LAST_NOTICE} for one call it is told to
  * answer now, late enough to leave a model that polls something slow alone for a while, and the same call once more ends
  * the turn. The person can let it go on with one word.
@@ -39,6 +39,8 @@ const ANSWER_NOW =
 export interface RepeatedCall {
   readonly tool: string;
   readonly times: number;
+  /** Nobody is at the prompt to type the next message. */
+  readonly script: boolean;
 }
 
 export interface RepeatedCallStop {
@@ -86,7 +88,11 @@ export function createRepeatedCallStop(
       }
       if (outcome === last?.outcome) {
         last = { outcome, times: last.times + 1 };
-        stopped = { tool: safeTuiDetailText(call.name, 64), times: last.times };
+        stopped = {
+          tool: safeTuiDetailText(call.name, 64),
+          times: last.times,
+          script: options.script,
+        };
         if (options.script) return undefined;
         ended = stopped;
         return { action: "finalize" };
@@ -133,7 +139,7 @@ export function repeatedCallWithoutAnswer(
   return {
     kind: "repeated-call",
     detail: `the model made the same ${stopped.tool} call ${stopped.times} times with the same result${end}`,
-    fix: "Type continue in this session to let it go on, word the request differently, or pick another model.",
+    fix: `${stopped.script ? 'Run `omega chat --continue -p "continue"`' : "Type continue in this session"} to let it go on, word the request differently, or pick another model.`,
   };
 }
 
