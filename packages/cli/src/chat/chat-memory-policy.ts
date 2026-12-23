@@ -7,7 +7,7 @@
  */
 import { FileMemoryStore, type MemoryStore } from "@omega/core";
 import { createMemoryWriteGate, screenMemoryRecordFactWrite } from "@omega/memory";
-import { HeldMemoryFile, memoryFileHold, ReadOnlyMemoryFile } from "../project-memory-store.js";
+import { memoryFileHold, ProjectMemoryFile, ReadOnlyMemoryFile } from "../project-memory-store.js";
 import { noteChatMemoryOpened } from "../user-data-migration.js";
 
 export const CHAT_MEMORY_STORE_OPTIONS = {
@@ -18,14 +18,20 @@ export const CHAT_MEMORY_STORE_OPTIONS = {
   writeGate: { blockOn: { poison: true } },
 } as const;
 
-/** Default durable store used by both line-mode chat and the TUI. `readBeforeTrust`: a clear-text file is read in a folder that is not trusted too. */
-export function createChatMemoryStore(filePath: string, env: NodeJS.ProcessEnv = process.env, readBeforeTrust = false): FileMemoryStore {
+/**
+ * Default durable store used by both line-mode chat and the TUI. `readBeforeTrust`: a clear-text file is read in a folder that is not trusted too.
+ * `named`: the person gave the file with `--memory-store`, so one that came with the project is used, and nothing is trimmed in it before trust.
+ */
+export function createChatMemoryStore(filePath: string, env: NodeJS.ProcessEnv = process.env, readBeforeTrust = false, named = false): FileMemoryStore {
   // A clear-text file git tracks is read, not written, in a trusted folder; before that a chat reads nothing from it.
   const hold = memoryFileHold(filePath, env);
   noteChatMemoryOpened(filePath, hold);
-  if (hold === undefined) return new FileMemoryStore(filePath, CHAT_MEMORY_STORE_OPTIONS);
-  return hold === "folder-not-trusted" && !readBeforeTrust
-    ? new HeldMemoryFile(filePath, env, CHAT_MEMORY_STORE_OPTIONS)
+  if (named && hold === "came-with-project") {
+    const { automaticRecordLimit: _limit, ...options } = CHAT_MEMORY_STORE_OPTIONS;
+    return new FileMemoryStore(filePath, options); // the upgrade says so, where the chat shows its lines
+  }
+  return hold === undefined || hold === "came-with-project" || (hold === "folder-not-trusted" && !readBeforeTrust)
+    ? new ProjectMemoryFile(filePath, env, CHAT_MEMORY_STORE_OPTIONS)
     : new ReadOnlyMemoryFile(filePath, CHAT_MEMORY_STORE_OPTIONS);
 }
 

@@ -1236,18 +1236,18 @@ async function runChatCommand(
   // is reused as-is — no new memory primitive.
   // `graph: true`: associative recall over the same governed records (see the TUI controller for the
   // rationale). Non-TUI chat is the same product surface and must not have a weaker memory.
-  const resolvedChatMemoryPath = resolveMemoryStorePath(args, workspaceRoot, chatEnv); const readNamedMemory = oneShot && hasFlag(args, "--memory-store"); // a one-shot run asks no trust question: the file its flag names is read, as `omega run` reads it
+  const resolvedChatMemoryPath = resolveMemoryStorePath(args, workspaceRoot, chatEnv); const namedMemory = hasFlag(args, "--memory-store"), readNamedMemory = oneShot && namedMemory; // a one-shot run asks no trust question: the file its flag names is read, as `omega run` reads it
   if (io.memory === undefined) {
     const { ensureMemoryStoreMigrated } = await import("./user-data-migration.js");
     await ensureMemoryStoreMigrated(resolvedChatMemoryPath, {
-      env: io.env ?? process.env, ...(readNamedMemory ? { heldUse: () => "read-only" as const } : {}),
+      env: io.env ?? process.env, named: namedMemory, ...(readNamedMemory ? { heldUse: () => "read-only" as const } : {}),
       notice: (line) => {
         process.stderr.write(`${line}\n`);
       }
     });
   }
   const memory: MemoryStore = withKnownCredentialMemoryWrites(
-    io.memory === undefined ? createChatMemoryStore(resolvedChatMemoryPath, io.env ?? process.env, readNamedMemory) : withChatMemoryWritePolicy(io.memory),
+    io.memory === undefined ? createChatMemoryStore(resolvedChatMemoryPath, io.env ?? process.env, readNamedMemory, namedMemory) : withChatMemoryWritePolicy(io.memory),
     io.env ?? process.env
   );
   sharedSocietyBrain = openSocietyBrain(args, { workspaceRoot, env: io.env ?? process.env });
@@ -2131,7 +2131,7 @@ async function runChatCommand(
       const status = reloadProjectInstructions();
       const loaded = status.sources.filter((source) => source.kind === "file" && source.included).map((source) => source.title);
       const withheld = directoryTrustWithheldLine(directoryTrustWithheldFiles(status), "/trust");
-      const skills = await refreshLearnedSkills().catch(() => []); const memoryNotes: string[] = []; if (io.memory === undefined) await upgradeChatMemoryFile(resolvedChatMemoryPath, io.env ?? process.env, (line) => { memoryNotes.push(line); });
+      const skills = await refreshLearnedSkills().catch(() => []); const memoryNotes: string[] = []; if (io.memory === undefined) await upgradeChatMemoryFile(resolvedChatMemoryPath, io.env ?? process.env, (line) => { memoryNotes.push(line); }, namedMemory);
       return [...memoryNotes,
         ...(withheld !== undefined ? [withheld] : loaded.length > 0 ? [`${loaded.join(", ")} loaded (directory trusted) · applies from your next message`] : []),
         ...(skills.length > 0 ? [`Skills loaded (directory trusted): ${skills.join(", ")} · load_skill reads them from your next message`] : [])

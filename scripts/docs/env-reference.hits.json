@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5160,
+    "filesScanned": 5162,
     "variables": 665,
     "documented": 530,
     "undocumented": 135,
@@ -11,7 +11,7 @@
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 140,
     "readSites": 690,
-    "namedSites": 867
+    "namedSites": 869
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -5207,12 +5207,12 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/project-data-gate.ts:115",
+        "packages/cli/src/project-data-gate.ts:134",
         "packages/cli/src/user-data-migration.ts:236",
         "packages/cli/src/user-data-migration.ts:468"
       ],
       "named": [
-        "packages/cli/src/project-data-gate.ts:114",
+        "packages/cli/src/project-data-gate.ts:133",
         "packages/cli/src/user-data-migration-probe.ts:54"
       ],
       "literals": []
@@ -5221,6 +5221,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
+        "@omega/cli",
         "@omega/memory"
       ],
       "reads": [
@@ -5230,6 +5231,8 @@
         "packages/memory/src/stores/memory-file-encryption.ts:298"
       ],
       "named": [
+        "packages/cli/src/project-data-gate.ts:201",
+        "packages/cli/src/project-data-gate.ts:224",
         "packages/memory/src/stores/memory-file-encryption.ts:38"
       ],
       "literals": []
