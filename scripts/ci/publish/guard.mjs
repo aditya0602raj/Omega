@@ -232,10 +232,13 @@ function main() {
   }
 
   const reasons = refusals({ version, registries, env: process.env, policy, tagCommit: tagCommitIn(process.cwd()), notesLinks, planProblems });
-  const modelsToday = releaseRefusals(checkDefaultModels(process.cwd()));
-  const modelsRefused = isPush ? modelsToday : releaseRefusals(checkDefaultModels(process.cwd(), taggedDay(process.cwd(), version)));
-  reasons.push(...modelsRefused);
-  if (modelsRefused.length === 0) for (const text of modelsToday) console.log(`::warning::${text}`);
+  const models = checkDefaultModels(process.cwd(), isPush ? undefined : taggedDay(process.cwd(), version));
+  reasons.push(...releaseRefusals(models));
+  if (!isPush) {
+    const refused = new Set(models.filter((item) => !item.accepted).map((item) => item.model));
+    const since = checkDefaultModels(process.cwd()).filter((item) => !refused.has(item.model));
+    for (const text of releaseRefusals(since)) console.log(`::warning::${text}`);
+  }
   if (reasons.length > 0) {
     for (const reason of reasons) console.error(`publish guard: refused: ${reason}`);
     process.exit(1);
