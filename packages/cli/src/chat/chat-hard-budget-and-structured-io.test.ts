@@ -148,6 +148,23 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
     expect(hardBudgetSpentUsd(budget)).toBeGreaterThan(1);
   });
 
+  it("tells a restart that a cap is used up when a call it cannot count stopped the chat", async () => {
+    const budget = createChatHardBudgetController({
+      budgetUsd: 1,
+      getContext: () => ({ providerId: "gpt-4o", model: "gpt-4o" }),
+      spentUsd: 0.25,
+    });
+    const silent = budget.wrapProvider({
+      id: "gpt-4o",
+      supports: ["text"],
+      generate: async (): Promise<ModelResponse> => ({ content: "no usage reported" }),
+    });
+    await silent.generate({ messages: [] } as never).catch(() => undefined);
+    expect(budget.isExceeded()).toBe(true);
+    expect(budget.spentUsd()).toBe(0.25);
+    expect(hardBudgetSpentUsd(budget)).toBe(1);
+  });
+
   it("counts lead, delegates, verifiers and retries toward --max-budget-usd and never retries a budget refusal", async () => {
     let physicalCalls = 0;
     const raw: ModelProvider = {

@@ -2,7 +2,8 @@
  * What a chat hands to itself across `/restart` (restart-surface.ts): the session it comes back to, the draft in the
  * input box and the version it leaves. It is one file in `<omega home>/restart/`, readable by the user only. Its random
  * name reaches the new process in one environment variable, which is removed when it is read, so nothing the agent runs
- * can hand a note to a later chat. The new chat deletes it; one that was never read is deleted after a day.
+ * can hand a note to a later chat. The new chat deletes it; one that was never read (the restart was stopped) is deleted
+ * by the first chat that starts more than ten minutes later.
  *
  * The permission mode and the money the hard spend cap has counted are not in the file, which a tool of the agent could
  * change: they are part of the variable's value, and the mode is never full access.
@@ -19,8 +20,8 @@ const NOTE_NAME = /^[0-9a-f]{32}$/u;
 export type RestartMode = "default" | "auto-edit" | "plan";
 const RESTART_VALUE =
   /^([0-9a-f]{32})(?:\.(default|auto-edit|plan))?(?::(\d{1,12}(?:\.\d{1,20})?))?$/u;
+/** An older note is not used any more. */
 const NOTE_MAX_AGE_MS = 10 * 60 * 1000;
-const FORGOTTEN_AGE_MS = 24 * 60 * 60 * 1000;
 
 export interface RestartNote {
   readonly sessionId: string;
@@ -58,7 +59,10 @@ export function readRestartNote(
   now: number = Date.now(),
 ): RestartNote | undefined {
   const value = env[CHAT_RESTART_ENV];
-  if (value === undefined) return undefined;
+  if (value === undefined) {
+    forgetOldNotes(noteDir(env), now);
+    return undefined;
+  }
   delete env[CHAT_RESTART_ENV];
   delete process.env[CHAT_RESTART_ENV]; // `env` may be a copy
   const [, name, mode, spent] = regExpExec(RESTART_VALUE, value) ?? [];
@@ -93,10 +97,14 @@ export function readRestartNote(
 }
 
 function forgetOldNotes(dir: string, now: number): void {
-  for (const name of readdirSync(dir)) {
-    const file = path.join(dir, name);
-    if (regExpTest(NOTE_NAME, name) && now - lstatSync(file).mtimeMs > FORGOTTEN_AGE_MS)
-      rmSync(file, { force: true });
+  try {
+    for (const name of readdirSync(dir)) {
+      const file = path.join(dir, name);
+      if (regExpTest(NOTE_NAME, name) && now - lstatSync(file).mtimeMs > NOTE_MAX_AGE_MS)
+        rmSync(file, { force: true });
+    }
+  } catch {
+    // no folder: nothing was ever left; or a file another chat has just removed
   }
 }
 

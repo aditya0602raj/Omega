@@ -958,16 +958,20 @@ async function runBackgroundRefresh(
     const before = currentVersionOf(method);
     if (before === undefined || !isNewerVersion(before, latest) || refusalNow() !== undefined)
       return undefined;
+    // Already on this computer: an update was stopped just before its last step, or `npm rebuild -g` moved the command
+    // back to npm's own copy and left the ready one where it is.
+    const kept = keptCopyOf(prefix, packageName, latest);
+    if (kept !== undefined) {
+      recordRegistryInstall(env, { packageName, version: before, prefix });
+      if (useKeptCopy(kept, prefix, packageName, env) === undefined)
+        return { from: before, to: latest };
+    }
     // Each kept copy takes the size of an install. Two are in use only when windows stay open over several releases.
     if (removeUnusedCopies(prefix, packageName, platform, seams.titledOmega) > 1) {
       log("open Omega windows still use the two versions before it");
       return undefined;
     }
     recordRegistryInstall(env, { packageName, version: before, prefix });
-    // `npm rebuild -g` moves the command back to npm's own copy and leaves the ready one where it is.
-    const kept = keptCopyOf(prefix, packageName, latest);
-    if (kept !== undefined && useKeptCopy(kept, prefix, packageName, env) === undefined)
-      return { from: before, to: latest };
     let fd: number | undefined;
     try {
       fd = openSync(logFile, "w", 0o600);

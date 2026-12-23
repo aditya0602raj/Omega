@@ -100,7 +100,7 @@ export const RESTART_HELP =
   "/restart starts Omega again on this chat, on the new version when one is ready. In the full-screen chat your draft stays: type /restart on an empty line or in front of your text. /restart cancel stops a restart that waits for something to finish.";
 
 export function isRestartHelp(line: string): boolean {
-  return /^\/restart\s+(?:--help|-h)$/u.test(line.trim());
+  return /^\/restart\s+(?:--help|-h|help)$/u.test(line.trim());
 }
 
 export interface RestartSlashCommandInput {
@@ -162,8 +162,20 @@ export function createRestartSlashCommand<Ctx>(
     acceptsArgs: true,
     source: "builtin",
     run: async (line) => {
+      // The full-screen chat handles these itself (tui/use-update-line.ts) and sends `/restart` alone.
+      const words = line.trim().slice("/restart".length).trim();
       if (isRestartHelp(line)) writeOut(input.io, `  ${RESTART_HELP}\n`);
-      else await runRestart(input);
+      else if (words === "" || input.json || !input.isTty) await runRestart(input);
+      else if (words === "cancel")
+        writeOut(
+          input.io,
+          "  Omega was not waiting to restart. Only the full-screen chat waits.\n",
+        );
+      else
+        writeOut(
+          input.io,
+          "  Not restarted: here the text after /restart would be lost. Send it first, then type /restart alone.\n",
+        );
     },
   };
 }
@@ -205,7 +217,7 @@ async function runRestart(input: RestartSlashCommandInput): Promise<void> {
   if (!saved.saved && saved.changedElsewhere === true)
     return stay(
       "changed-elsewhere",
-      "another window added to this chat, and this window has something that is not saved there. To keep both, type /fork and then /restart: this window goes on as a chat of its own.",
+      "another window changed this chat, and this window has something that is not saved there. To keep both, type /fork and then /restart: this window goes on as a chat of its own.",
     );
   if (!saved.saved)
     return stay(

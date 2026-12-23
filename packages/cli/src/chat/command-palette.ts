@@ -2658,7 +2658,7 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/workflow": "/workflow [context-diff|m1|list] [--json] | /recipe [context-diff|m1|list] [--json] | /first-task [--json] | /acceptance [--json]",
   "/context": "/context [all|next|repair|progress|todo|release|m1] [--json]",
   "/cd": "/cd <path> [--json]",
-  "/restart": "/restart [cancel | <the message you are writing>]",
+  "/restart": "/restart | /restart [cancel | <the message you are writing>] (interactive UI only)",
   "/mention": "/mention <path...> [--json] | @<path>",
   "/image": "/image <path> [--json]",
   "/map": "/map [query] [--json]",

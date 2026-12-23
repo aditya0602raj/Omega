@@ -148,10 +148,10 @@ describe("/restart in the full-screen chat", () => {
 
   it("explains itself instead of restarting when it is asked for help", () => {
     const c = chat();
-    for (const asked of ["/restart --help", "/restart -h"]) c.state.command(asked);
+    for (const asked of ["/restart --help", "/restart -h", "/restart help"]) c.state.command(asked);
     expect(c.state.restarts).toBe(0);
     expect(c.state.draft).toBe("");
-    expect(c.state.said).toHaveLength(2);
+    expect(c.state.said).toHaveLength(3);
     expect(c.state.said[0]).toContain("starts Omega again on this chat");
   });
 

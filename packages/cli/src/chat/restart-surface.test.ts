@@ -215,11 +215,24 @@ describe("/restart", () => {
     expect(readRestartNote({ ...f.env, [CHAT_RESTART_ENV]: none })?.spentUsd).toBeUndefined();
   });
 
-  it("explains itself instead of restarting when it is asked for help", async () => {
+  it.each(["/restart --help", "/restart -h", "/restart help"])(
+    "explains itself instead of restarting on %s",
+    async (line) => {
+      const f = fixture();
+      await f.run(line);
+      expect(pendingChatRelaunch()).toBeUndefined();
+      expect(f.output()).toContain("starts Omega again on this chat");
+    },
+  );
+
+  it.each([
+    ["/restart cancel", "Omega was not waiting to restart"],
+    ["/restart fix the login page", "the text after /restart would be lost"],
+  ])("in line mode does not restart on %s, and says why", async (line, text) => {
     const f = fixture();
-    await f.run("/restart --help");
+    await f.run(line);
     expect(pendingChatRelaunch()).toBeUndefined();
-    expect(f.output()).toContain("starts Omega again on this chat");
+    expect(f.output()).toContain(text);
   });
 
   it("reads the draft once more just before the new chat takes over", () => {
@@ -374,13 +387,16 @@ describe("the restart note", () => {
     expect(existsSync(path.join(env["OMEGA_HOME"]!, "x"))).toBe(true);
   });
 
-  it("sweeps notes nobody read for a day", () => {
+  it("is deleted by the next chat of any kind when its restart was stopped, but not while it can still be read", () => {
     const env: NodeJS.ProcessEnv = { OMEGA_HOME: scratch() };
-    const forgotten = plant(env, "b".repeat(32), good);
-    const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
-    utimesSync(forgotten, old, old);
-    const name = writeRestartNote(env, good);
-    readRestartNote({ ...env, [CHAT_RESTART_ENV]: name });
-    expect(existsSync(forgotten)).toBe(false);
+    const waiting = plant(env, NAME, good);
+    const stopped = [plant(env, "b".repeat(32), good), plant(env, "c".repeat(32), good)];
+    const old = new Date(Date.now() - 11 * 60 * 1000);
+    utimesSync(stopped[0]!, old, old);
+    expect(readRestartNote(env)).toBeUndefined();
+    expect([waiting, ...stopped].map((file) => existsSync(file))).toEqual([true, false, true]);
+    utimesSync(stopped[1]!, old, old);
+    readRestartNote({ ...env, [CHAT_RESTART_ENV]: writeRestartNote(env, good) });
+    expect([waiting, ...stopped].map((file) => existsSync(file))).toEqual([true, false, false]);
   });
 });

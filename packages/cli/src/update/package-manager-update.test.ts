@@ -36,7 +36,7 @@ import {
 } from "./package-manager-update.js";
 import { writeNpmInstall } from "./npm-install.test-helper.js";
 import { OMEGA_DATA_VERSION } from "./data-version.js";
-import { npmPackageDir, READY_DIR, readyCopies } from "./ready-copy.js";
+import { keepAsReady, npmPackageDir, READY_DIR, readyCopies } from "./ready-copy.js";
 import { cachedUpdateNotice, readUpdateCheckState } from "./start-notice.js";
 import { defaultProbeVersion } from "./staged-install.js";
 import { detectInstallMethod, maybeShowUpdateNotice } from "./update-command.js";
@@ -600,6 +600,31 @@ describe("the launch refresh on a global npm install", () => {
     expect(await update([4242])).toContain("Close all Omega windows and run it again");
     expect(defaultProbeVersion(path.join(prefix, "bin", "omega"), process.env)).toBe("1.0.1");
     expect(await update([])).toContain("✓ updated omega 1.0.1 → 1.4.0.");
+  });
+
+  it("puts a copy in use that a stopped update had already kept, at the next check and without npm", async () => {
+    const { prefix, method, env } = npmInstall();
+    const ran: PackageManagerStep[] = [];
+    const next = async (version: string): Promise<void> => {
+      const file = path.join(env["OMEGA_HOME"]!, "update-check.json");
+      if (existsSync(file)) writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), lastCheck: 0 }));
+      await runPackageManagerUpdate({
+        args: ["--check", "--background"], io: capture(env).io, env, method,
+        seams: seams([], {
+          fetchLatestVersion: async () => version,
+          runStep: (step) => { ran.push(step); if (step.tool === "npm") writeNpmInstall(step.prefix, version); return { status: 0 }; },
+        }),
+      });
+    };
+    await next("1.4.0");
+    const staging = path.join(path.dirname(npmPackageDir(prefix, "@future-agi/omega")), ".omega-update-1-abcdef");
+    writeNpmInstall(staging, "1.5.0");
+    writeFileSync(path.join(staging, "owner"), "omega update staging directory");
+    keepAsReady(staging, prefix, "@future-agi/omega", "1.5.0"); // stopped here, before the command moved
+    ran.length = 0;
+    await next("1.5.0");
+    expect(defaultProbeVersion(path.join(prefix, "bin", "omega"), process.env)).toBe("1.5.0");
+    expect(ran).toEqual([]);
   });
 
   it("keeps every copy while an omega window cannot be placed, and at most two ready ones", async () => {

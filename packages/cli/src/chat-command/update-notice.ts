@@ -71,7 +71,10 @@ export async function maybeShowChatUpdateNotice(
       if ((env["OMEGA_NO_UPDATE_CHECK"] ?? "").length > 0) return;
       const { notice, version } = takeLaunchNotice(env, cliVersion());
       announced = version;
-      if (restarted === undefined) launchLine = notice;
+      // A restarted chat is no new launch. The updater the launch started for an install.sh copy still waits for this same
+      // process to close, and the update watch of an npm or Homebrew chat asks once a day by itself.
+      if (restarted !== undefined) return;
+      launchLine = notice;
       startUpdateCheck(cwd, env);
     } else {
       announced = maybeShowUpdateNotice(io, cwd, env);

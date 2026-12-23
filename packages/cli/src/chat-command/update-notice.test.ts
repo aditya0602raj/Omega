@@ -2,12 +2,25 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  CHAT_RESTART_ENV,
+  restartedChat,
+  restartValue,
+  writeRestartNote,
+} from "../chat/restart-note.js";
 
 const READY = "Omega 1.9.2 is ready. Restart to use it: /restart";
 vi.mock("../chat/update-watch.js", () => ({
   createUpdateWatch: () => ({ poll: () => READY, ready: () => "1.9.2" }),
+  restartedLine: () => "You are now on Omega 1.9.2",
 }));
-const { lineModeUpdates, openChatUpdateWatch } = await import("./update-notice.js");
+const startUpdateCheck = vi.hoisted(() => vi.fn());
+vi.mock("../update/update-command.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../update/update-command.js")>()),
+  startUpdateCheck,
+}));
+const { lineModeUpdates, maybeShowChatUpdateNotice, openChatUpdateWatch, takeLaunchLine } =
+  await import("./update-notice.js");
 
 const streams = [process.stdin, process.stdout] as const;
 const before = streams.map((stream) => Object.getOwnPropertyDescriptor(stream, "isTTY"));
@@ -44,6 +57,20 @@ async function lines(oneShot: boolean): Promise<string> {
   await say();
   return out;
 }
+
+describe("a chat that /restart started", () => {
+  it("says so, and starts no second background updater beside the one of its launch", async () => {
+    const env: NodeJS.ProcessEnv = { OMEGA_HOME: home };
+    await maybeShowChatUpdateNotice([], { env }, { hold: true });
+    expect(startUpdateCheck).toHaveBeenCalledTimes(1);
+    const name = writeRestartNote(env, { sessionId: "s", fromVersion: "1.9.1" });
+    env[CHAT_RESTART_ENV] = restartValue(name, undefined);
+    await maybeShowChatUpdateNotice([], { env }, { hold: true });
+    restartedChat({ [CHAT_RESTART_ENV]: "" }); // the next chat is no restarted one
+    expect(startUpdateCheck).toHaveBeenCalledTimes(1);
+    expect(takeLaunchLine()).toContain("You are now on Omega 1.9.2");
+  });
+});
 
 describe("the update line of a chat in a real terminal", () => {
   it("is said before a prompt, and never at the end of a one-shot run", async () => {

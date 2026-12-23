@@ -112,7 +112,7 @@ Omega 1.9.2 is ready. Restart to use it: /restart
 
 The line waits until the answer is finished and you are not typing. Each window says it once for each version. In the full-screen chat, a short reminder stays in the status line when there is room for it.
 
-Type `/restart` to move this window to the new version. When you have already typed a message, put `/restart` in front of it. Omega closes and starts again in the same terminal, on the same chat, with the text you were typing. If an answer, a command or a background task is running, or messages are queued, omega says what it is waiting for and restarts when that is done; `/restart cancel` stops the wait.
+Type `/restart` to move this window to the new version. When you have already typed a message, put `/restart` in front of it. Omega closes and starts again in the same terminal, on the same chat, with the text you were typing. If an answer, a command or a background task is running, or messages are queued, omega says what it is waiting for and restarts when that is done; `/restart cancel` stops the wait. A chat in line mode does not wait and takes no text after `/restart`; it says so.
 
 What stays, and what does not:
 
@@ -121,7 +121,7 @@ What stays, and what does not:
 - These belong to the window, and you set them again: an effort you chose with `/effort`, a goal that is still running, and trust you gave to a folder for this session only.
 - Keys you type while the old chat is gone and the new one is not there yet, about a second, are lost.
 
-If you opened the same chat in two windows, `/restart` never writes over what the other window saved. When only the other window has something new, this one comes back with it and says so. When both have something new, it does not restart, and asks you to type `/fork` first, which keeps both.
+If you opened the same chat in two windows, `/restart` never writes over what the other window saved. When only the other window has something new, this one comes back with it and says so. When this window has messages that are not in the saved chat, for example because the other window saved over them, it does not restart. It asks you to type `/fork` first, which keeps both.
 
 You do not have to restart. The next `omega` you start uses the new version. Windows that are open keep working on the version they have until you restart them, because the update changes no file they use.
 
