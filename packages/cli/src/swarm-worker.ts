@@ -290,6 +290,7 @@ async function runLease(
     } catch (error) {
       if (member.signal.aborted) throw member.signal.reason;
       if (asked && modelAway(error) && model.away(base.taskId, messageOf(error), trying)) {
+        await progress.close(); // the tokens it used so far
         const refuses = MODEL_REFUSES_STATUS.has(modelErrorHttpStatus(error) ?? 0);
         const waits = await hub.handBack(workerId, lease, messageOf(error), refuses);
         if (!waits) model.nobodyElse();

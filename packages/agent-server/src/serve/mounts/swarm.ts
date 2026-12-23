@@ -925,6 +925,9 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   const heard = (swarm: string, workerId: string, labels?: SwarmLeaseRequest["labels"]): void => {
     const workers = heardWorkers.get(swarm) ?? new Map();
     heardWorkers.set(swarm, workers);
+    if (!workers.has(workerId))
+      for (const [id, worker] of workers)
+        if (now() - worker.at > WORKER_HEARD_MS) workers.delete(id);
     workers.set(workerId, { ...workers.get(workerId), at: now(), ...(labels ? { labels } : {}) });
   };
   /** Whether `workerId`, which can run nothing itself, had to wait long enough for another worker that can. */
