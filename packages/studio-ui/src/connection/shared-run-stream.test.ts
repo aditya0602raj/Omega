@@ -152,6 +152,28 @@ describe("one server stream per run on a page", () => {
     ]);
   });
 
+  it("a closed stream that still delivers an event takes no reader from the open one", async () => {
+    const { opened, open } = server();
+    const stream = sharedRunStreams(open);
+    const seen: StudioSseFrame[][] = [[], []];
+    const follow = (from: string, list: StudioSseFrame[]) =>
+      stream("run-a", { lastEventId: from, onFrame: (frame) => list.push(frame) });
+    follow("0", seen[0]!);
+    opened[0]!.handlers.onFrame(event(1));
+    follow("4", seen[1]!);
+    await settle();
+    for (const id of [2, 3, 4]) opened[0]!.handlers.onFrame(event(id));
+    expect(opened.map((one) => one.closed)).toEqual([false, true]);
+    // The next event of the run was already on its way on the closed stream, before the open one sent it.
+    opened[1]!.handlers.onFrame(event(5));
+    expect(opened.map((one) => one.closed)).toEqual([false, true]);
+    for (const id of [5, 6]) opened[0]!.handlers.onFrame(event(id));
+    expect(seen.map(names)).toEqual([
+      ["1", "2", "3", "4", "5", "6"],
+      ["5", "6"],
+    ]);
+  });
+
   it("ends the second stream's readers with the run's end while the first still loads", async () => {
     const { opened, open } = server();
     const stream = sharedRunStreams(open);

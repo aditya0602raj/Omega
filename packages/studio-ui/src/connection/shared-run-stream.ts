@@ -114,6 +114,8 @@ export function sharedRunStreams(open: Open, keptChars: number = KEPT_CHARS): Op
   const reached = (runId: string, shared: Shared, id: number) => {
     const before = shared.last;
     shared.last = id;
+    // A closed stream can have events still on its way: it takes no reader, it would send them nothing more.
+    if (runs.get(runId)?.has(shared) !== true) return;
     for (const other of [...(runs.get(runId) ?? [])]) {
       if (other === shared || other.last < before || other.last > id) continue;
       forget(runId, other);
