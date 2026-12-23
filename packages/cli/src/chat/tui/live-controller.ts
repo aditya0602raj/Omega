@@ -5081,7 +5081,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let runShellImpl: ((cmd: string, signal?: AbortSignal) => Promise<void>) | undefined;
   // Ruling 116: asked once before a team member's tool has its tests run (set in start(), where the approval gate is built).
   let approveForgedToolTestsImpl: ((tool: ForgedTool, tests: number) => Promise<ForgedToolTestApproval>) | undefined;
-  let mentionSandbox: LocalSandbox | undefined;
+  let mentionSandbox: LocalSandbox | undefined; let mentionSandboxWired = (): void => {}; const mentionSandboxReady = new Promise<void>((resolve) => { mentionSandboxWired = resolve; });
   let pinnedContexts: ChatPinnedContext[] = [];
   let abort: AbortController | undefined;
   // RESUME-AFTER-CANCEL (owner request): the input of the turn currently in flight, captured at submit
@@ -9011,7 +9011,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // `!cmd` quick-shell parity (Gemini CLI / Claude Code) — runs through the REAL governed sandbox.
         // `!cmd` is an explicit operator action. The release boundary applies to agent-dispatched
         // terminal mutations; this path retains only normal cleanup observation.
-        mentionSandbox = wrapGovernedSandbox(toolRuntime.mentionSandbox, "operator-terminal");
+        mentionSandbox = wrapGovernedSandbox(toolRuntime.mentionSandbox, "operator-terminal"); mentionSandboxWired();
         runShellImpl = async (cmd: string, signal?: AbortSignal) => {
           currentCommandOutput().length = 0;
           await handleQuickShell({
@@ -16001,12 +16001,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // I4: list a directory's entries (file/dir, sandbox-governed) for `@`-path mention completion. Uses the
     // SAME `mentionSandbox` that `resolveFileMentions` attaches from on submit, so a completed path always
     // round-trips to real file context. Excludes git-ignored paths by default so ignored artifacts are not
-    // offered ahead of intended source files. Empty until startup wires the sandbox.
+    // offered ahead of intended source files. An `@` typed while the chat starts waits for the sandbox: the composer asks once per folder.
     async listPathEntries(dir: string) {
       if (mentionSandbox === undefined) {
-        return [];
+        await mentionSandboxReady;
       }
-      const sandbox = mentionSandbox;
+      const sandbox = mentionSandbox; if (sandbox === undefined) return []; // the chat stopped before it was ready
       const entries = await listMentionPathEntries(dir, (rel) => sandbox.listFiles(rel));
       if (entries.length === 0) return entries;
       const normalizedDir = dir.replace(/\\/g, "/").replace(/^\.\/+/, "").replace(/\/+$/, "");
@@ -16029,7 +16029,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     stop() {
       if (stopped) { return; }
-      stopped = true;
+      stopped = true; mentionSandboxWired();
       controlPrompts.close();
       rollbackActiveAutomaticFailover(false);
       settleOutstandingForegroundToolCalls(

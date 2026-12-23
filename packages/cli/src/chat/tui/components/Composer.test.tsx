@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
-import { Composer, applyComposerKey, composerLineRuns, composerVisualLines, pasteChunkText, type ComposerKey } from "./Composer.js";
+import { MENTION_LIST_TYPE_AHEAD_MS, Composer, applyComposerKey, composerLineRuns, composerVisualLines, pasteChunkText, type ComposerKey } from "./Composer.js";
 import type { SlashMenuEntry } from "./SlashMenu.js";
 import { defaultTuiTheme, plainTuiTheme, type TuiTheme } from "../theme.js";
 import type { ChatCompletionListPathEntries } from "../../input-completion.js";
@@ -895,6 +895,43 @@ describe("Composer @-mention completion (rendered — I4)", () => {
       expect(f).toContain("@app.ts");
       expect(f).toContain("@agent.ts");
       expect(f).not.toContain("@src"); // "src" does not start with the typed base "a"
+    });
+  });
+
+  it("a list that lands late shows the word at the cursor by then, and Enter or Tab typed blind choose nothing from it", async () => {
+    let land!: () => void;
+    const late: ChatCompletionListPathEntries = (dir) => new Promise((resolve) => { land = () => { void list(dir).then(resolve); }; });
+    const drafts: string[] = [];
+    const sent: string[] = [];
+    function LateHarness() {
+      const [value, setValue] = useState("");
+      return <Composer theme={defaultTuiTheme} value={value} onChange={(next) => { drafts.push(next); setValue(next); }} onSubmit={(text) => { sent.push(text); }} listPathEntries={late} placeholder="type here" />;
+    }
+    const { stdin, lastFrame } = render(<LateHarness />);
+    stdin.write("@");
+    await vi.waitFor(() => expect(land).toBeDefined());
+    stdin.write("ag");
+    await new Promise((resolve) => setTimeout(resolve, MENTION_LIST_TYPE_AHEAD_MS + 20));
+    land();
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("@agent.ts"));
+    expect(lastFrame() ?? "").not.toContain("@app.ts");
+    stdin.write("\t");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(sent).toEqual(["@ag"]));
+    expect(drafts.join("\n")).not.toContain("@agent.ts");
+  });
+
+  it("a list that landed late can be chosen from once it has been on screen", async () => {
+    const late: ChatCompletionListPathEntries = async (dir) => { await new Promise((resolve) => setTimeout(resolve, MENTION_LIST_TYPE_AHEAD_MS + 20)); return list(dir); };
+    const { stdin, lastFrame } = render(<MentionHarness listPathEntries={late} />);
+    stdin.write("@a");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("@agent.ts"), { timeout: 3_000 });
+    await new Promise((resolve) => setTimeout(resolve, MENTION_LIST_TYPE_AHEAD_MS + 20));
+    stdin.write("\t");
+    await vi.waitFor(() => {
+      const f = lastFrame() ?? "";
+      expect(f).toContain("@agent.ts");
+      expect(f).not.toContain("@app.ts");
     });
   });
 
