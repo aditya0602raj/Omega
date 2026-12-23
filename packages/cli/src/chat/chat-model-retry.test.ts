@@ -511,6 +511,27 @@ describe("--max-retries is the most one request is sent again", { timeout: 60_00
         }
       });
   for (const vendor of VENDOR_NAMES)
+    for (const status of [429, 500, 503] as const)
+      it(`${vendor}, full screen: ${status} waits at least half of 0.5, 1 and 2 seconds, so that a short outage passes`, async () => {
+        // The lowest wait there is, and the highest. A 503 has a fixed half of its own.
+        for (const [random, share] of [
+          [0, status === 503 ? 0.75 : 0.5],
+          [1 - Number.EPSILON, 1],
+        ] as const) {
+          vi.spyOn(Math, "random").mockReturnValue(random);
+          const chat = world(vendor, [status]);
+          await chat.fullScreen([]);
+          vi.restoreAllMocks();
+          expect(chat.sent()).toBe(4);
+          for (const [index, step] of [500, 1_000, 2_000].entries()) {
+            const waited = chat.sentAt[index + 1]! - chat.sentAt[index]!;
+            // A timer may fire a moment early, and the machine may be busy.
+            expect(waited, `wait ${index + 1}`).toBeGreaterThan(step * share - 10);
+            expect(waited, `wait ${index + 1}`).toBeLessThan(step * share + 450);
+          }
+        }
+      });
+  for (const vendor of VENDOR_NAMES)
     it(`${vendor}, full screen: the tries after a closed connection are spread, so that a restart passes`, async () => {
       const chat = world(vendor, ["reset", "reset", "whole"]);
       expect((await chat.fullScreen([])).out).toContain(WHOLE);
@@ -741,6 +762,18 @@ describe("an answer cut after some text", { timeout: 60_000 }, () => {
     expect(chat.sent()).toBe(1);
     expect(out).toContain(`${CARD.split("\n")[0]}\nUse /retry to ask again.`);
   });
+  // The stall guard counts its own resend, so these say what stays, not how often the request was sent.
+  for (const replies of [
+    ["stall after more text", "stall after text"],
+    ["stall after more text", "drop after text"],
+    ["drop after more text", "stall after text"],
+  ] as const)
+    it(`full screen: ${replies.join(", then ")} leaves the longer part, once`, async () => {
+      const { out } = await cut("openrouter", replies).fullScreen([]);
+      expect(out).toContain(`${PART}${MORE}\nMessage failed: `);
+      expect(times(out, PART)).toBe(1);
+      expect(out).toContain("The part shown above is kept.");
+    });
   it("the next message of a session goes out with the part that was kept", async () => {
     const chat = world("openrouter", ["drop after text", "whole"]);
     await chat.line([], ["hello\n", "continue\n", "/exit\n"], true);

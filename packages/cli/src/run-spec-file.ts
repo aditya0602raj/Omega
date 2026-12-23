@@ -162,12 +162,12 @@ function specHereHint(command: string): string {
  * A provider from @omega/core's own `vendor:model` routes, for a `--backend` the connect store does not
  * know (cohere, bedrock, azure, ...). Never called for a vendor the store knows: a missing key there is the
  * store's own message. Returns the reason instead of a provider when `--model` is missing, a key variable
- * is unset (so the prompt is never sent unauthenticated), or core has no route. `call` is what the chat sets: its fetch and stall limits. `maxRetries` caps refused and dropped requests together; 0 turns that retry off. `isAdditionalReplaySafe` adds failures it sends again.
+ * is unset (so the prompt is never sent unauthenticated), or core has no route. `call` is what the chat sets: its fetch and stall limits. `maxRetries` caps refused and dropped requests together; 0 turns that retry off. `isAdditionalReplaySafe` adds failures it sends again, `random` sets the random part of its waits.
  */
 export function coreRouteProvider(
   backend: string | undefined,
   model: string | undefined,
-  env: NodeJS.ProcessEnv, { maxRetries, isAdditionalReplaySafe, ...call }: Pick<CreateProviderFromModelOptions, "fetch" | "firstByteTimeoutMs" | "streamIdleTimeoutMs"> & Pick<ModelRetryOptions, "isAdditionalReplaySafe"> & { readonly maxRetries?: number | undefined } = {}
+  env: NodeJS.ProcessEnv, { maxRetries, isAdditionalReplaySafe, random, ...call }: Pick<CreateProviderFromModelOptions, "fetch" | "firstByteTimeoutMs" | "streamIdleTimeoutMs"> & Pick<ModelRetryOptions, "isAdditionalReplaySafe" | "random"> & { readonly maxRetries?: number | undefined } = {}
 ): { readonly provider: ModelProvider } | { readonly reason: string } {
   if (backend === undefined || backend.length === 0) return { reason: "--backend needs a vendor name" };
   if (model === undefined || model.length === 0) {
@@ -181,7 +181,7 @@ export function coreRouteProvider(
   }
   try {
     // `omega run` sends a call the vendor refuses (429, 502, 503, 504, 529) again, as `runAgent` does.
-    const includeCallerRule = isAdditionalReplaySafe !== undefined; return { provider: createProviderFromModel(`${backend}:${coreRouteModelId(backend, model)}`, { ...call, env, retry: maxRetries !== 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, ...(isAdditionalReplaySafe !== undefined ? { isAdditionalReplaySafe } : {}), ...(maxRetries === undefined ? { connectionBackoff: { includeCallerRule } } : { ...namedModelRetries(maxRetries), connectionBackoff: { maxResends: maxRetries, includeCallerRule } }) } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env) }) };
+    const includeCallerRule = isAdditionalReplaySafe !== undefined; return { provider: createProviderFromModel(`${backend}:${coreRouteModelId(backend, model)}`, { ...call, env, retry: maxRetries !== 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, ...(isAdditionalReplaySafe !== undefined ? { isAdditionalReplaySafe } : {}), ...(random !== undefined ? { random } : {}), ...(maxRetries === undefined ? { connectionBackoff: { includeCallerRule } } : { ...namedModelRetries(maxRetries), connectionBackoff: { maxResends: maxRetries, includeCallerRule } }) } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env) }) };
   } catch (error) {
     return { reason: maskCaughtErrorText(error, (error as Error).message) };
   }
