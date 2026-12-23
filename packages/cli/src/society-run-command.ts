@@ -722,7 +722,7 @@ function withMemberCopiesOutcome(ran: RouteOutcome, watch: MemberCopiesWatch, in
   const vague = /^(?:the team stopped early \()?(?:failed|partial)?\)?$/u.test(ran.stopReason ?? reasonInText(ran.text) ?? "");
   // Work that is not in the directory: a run that applied the rest did not deliver all of it. A staged copy that was
   // kept whole (a deny, the limit) has its own reason.
-  const missed = memberCopies.applied.length > 0 || memberCopies.kept === undefined
+  const missed = memberCopies.applied.length > 0 || memberCopies.stagingRoot === undefined
     ? new Set(societyMemberCopiesNotApplied(memberCopies).map((failure) => failure.path)).size : 0;
   if (!interrupted && ran.timeLimit !== true && (ran.deliverable ? missed > 0 : conflicts + missed > 0 && vague)) {
     const left = [...(conflicts > 0 ? [`${files(conflicts)} had conflicts${memberCopies.conflicts.some((conflict) => memberCopies.applied.includes(conflict.path)) ? "" : ` and ${conflicts === 1 ? "was" : "were"} left as in your tree`}`] : []), ...(missed > 0 ? [`${files(missed)} could not be applied`] : [])].join(", and ");
@@ -732,13 +732,13 @@ function withMemberCopiesOutcome(ran: RouteOutcome, watch: MemberCopiesWatch, in
   // The limit cannot end a run after its changes were applied, so the time it took is not why it did not deliver.
   if (memberCopies.applied.length > 0) return { ...ran, text, memberCopies, ...(ran.timeLimit !== true ? { copiesStopReason: true as const } : {}) };
   if (!ran.deliverable) return { ...ran, text, memberCopies };
-  if (memberCopies.kept !== undefined && !interrupted && watch.timeUp?.() === true) return { ...ran, text, memberCopies, deliverable: false, timeLimit: true };
+  if (memberCopies.stagingRoot !== undefined && !interrupted && watch.timeUp?.() === true) return { ...ran, text, memberCopies, deliverable: false, timeLimit: true };
   const failed = watch.failedWrites?.() ?? 0;
   const lost = [
     ...(refused > 0 ? [refusedText(refused)] : []),
     ...(failed > 0 ? [`${failed} member ${failed === 1 ? "write" : "writes"} failed`] : []),
   ];
-  const why = memberCopies.kept !== undefined ? "the staged changes were not applied"
+  const why = memberCopies.stagingRoot !== undefined ? "the staged changes were not applied"
     : lost.length > 0 ? `${lost.join(", ")} and no file changed`
     : undefined;
   if (why === undefined) return { ...ran, text, memberCopies };
