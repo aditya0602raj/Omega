@@ -83,7 +83,7 @@ import {
   renderFamilyReference
 } from "./family-command-lines.js";
 import { renderSupplementalFamilyReferences } from "./family-reference-supplement.js";
-import { needsCentralHelp, renderCentralCommandHelp, requestsHelp } from "./cli-command-help.js";
+import { commandRequestsHelp, needsCentralHelp, renderCentralCommandHelp, requestsHelp } from "./cli-command-help.js";
 import { localServerNote, vendorListText } from "./connect/vendor-argument.js";
 import { FAMILIES_WITH_OWN_SUBCOMMAND_HELP, PATHS_WITH_OWN_HELP, REFERENCE_NAME, asksMorePathForOwnHelp, resolveSubcommandHelp } from "./cli-subcommand-help.js";
 import { renderFastTopLevelHelp } from "./startup-fast-path.js";
@@ -838,7 +838,7 @@ const SELF_IMPROVEMENT_GATE_VALUE_FLAGS = [
 ] as const;
 
 export async function main(args = process.argv.slice(2)): Promise<void> {
-  const command = args[0]; if (command !== undefined && !/^(?:help|version|-h|-v|--help|--version)$/u.test(command) && !requestsHelp(args.slice(1)) && (command === "chat" || args.at(-1) !== "help")) noteFirstStart(process.env); // before any command reads a project file
+  const command = args[0]; if (command !== undefined && !/^(?:help|version|-h|-v|--help|--version)$/u.test(command) && !commandRequestsHelp(args) && (command === "chat" || args.at(-1) !== "help")) noteFirstStart(process.env); // before any command reads a project file
   // The application factory owns this surface; do not install chat/host defaults first.
   if (command === "agents") { const agentsModel = valueAfter(args, "--model"); if (agentsModel !== undefined) requirePermittedModel(process.env, agentsModel);
     const { runOmegaAgentsCli } = await import("@omega/agent-harness/agents"); process.exitCode = await runOmegaAgentsCli(args.slice(1));
@@ -900,8 +900,8 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   // Refuse an invalid OMEGA_PROFILE before any command reads or writes credentials, config, or state.
-  const [, ...tailArgs] = args;
-  if (!requestsHelp(tailArgs)) {
+  const asksForHelp = commandRequestsHelp(args);
+  if (!asksForHelp) {
     const { validateOmegaProfileEnv } = await import("./connect/store.js");
     try {
       validateOmegaProfileEnv(process.env);
@@ -923,7 +923,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   // a file named "--help"); others exited non-zero without rendering anything. The inventory in
   // cli-command-help.ts names every command whose own dispatch does not answer `--help`, and the
   // shared layer answers for it with that command's slice of the complete reference.
-  if (command !== undefined && requestsHelp(args.slice(1)) && needsCentralHelp(command)) {
+  if (command !== undefined && asksForHelp && needsCentralHelp(command)) {
     process.stdout.write(renderCentralCommandHelp(fullHelpText(), command));
     return;
   }
@@ -949,7 +949,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   // Automatic, backup-before-migrate, idempotent `~/.omega/` user-data upgrade on first real
   // CLI/TUI invocation. Never runs on help/version/schema/completion or `memory key` inspection.
   const skipAutoMigration =
-    requestsHelp(args.slice(1)) ||
+    asksForHelp ||
     command === "schema" ||
     command === "completion" ||
     command === "completions" ||

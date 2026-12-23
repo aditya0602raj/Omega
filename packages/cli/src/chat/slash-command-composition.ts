@@ -664,7 +664,7 @@ export function createChatSlashComposition(
     isTty: input.isTty,
     ...(input.inputLayer !== undefined ? { inputLayer: input.inputLayer } : {}),
     workspaceRoot: input.workspaceRoot,
-    launchArgs: input.args,
+    launchArgs: input.args, getRoute: () => { const backend = liveRouteBackend(); return backend === undefined ? undefined : { backend, provider: liveRouteProvider(), model: input.getModel() }; },
     getSessionId: liveSessionId,
     getHistory: () => input.history,
     getAgentSpec: () => input.getAgent().spec,

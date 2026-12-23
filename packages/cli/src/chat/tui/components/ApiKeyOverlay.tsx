@@ -1,10 +1,11 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
 import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
 import { API_KEY_VENDOR_CHOICES } from "../../auth-actions.js";
 import { truncateText } from "../../utils.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
+import { usePickerInput } from "../picker-input.js";
 
 /**
  * Vendors that accept a pasted API key: every Connect vendor except the keyless local servers, with its
@@ -114,14 +115,14 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, col
   };
   const setVendorSel = (next: number): void => { vendorSelRef.current = next; setVendorSelState(next); };
 
-  useInput((ch, k) => {
+  usePickerInput((ch, k) => {
     const action = apiKeyOverlayAction(ch, k);
     if (action.kind === "submit") {
       if (keyRef.current.trim().length > 0) {
         onSubmit((locked ?? vendors[vendorSelRef.current]!).id, keyRef.current.trim());
-      } else {
-        setEmptyNotice(true);
+        return "closed";
       }
+      setEmptyNotice(true);
     } else if (action.kind === "moveVendor") {
       if (locked === undefined) { setVendorSel(Math.min(Math.max(0, vendorSelRef.current + action.delta), vendors.length - 1)); }
     } else if (action.kind === "pickVendor") {
@@ -132,8 +133,10 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, col
       setKey(keyRef.current + action.ch);
     } else if (action.kind === "cancel") {
       onCancel?.();
+      return "closed";
     }
-  });
+    return undefined;
+  }, { enterComesAlone: true });
 
   const masked = key.length > 0 ? "•".repeat(Math.min(key.length, 40)) : "";
   const start = apiKeyVendorWindowStart(vendorSel, vendors.length);
