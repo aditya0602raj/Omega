@@ -363,7 +363,7 @@ describe.skipIf(process.platform === "win32")("F32 — quick shell runs the whol
         ["ls; sudo reboot", "Sandbox command is denied by policy: sudo"],
         ["true && find . -name '*.tmp' -delete", "Sandbox command is denied by policy: rm (find -delete)"],
         ["echo notes.txt | xargs rm", "Sandbox command is denied by policy: rm"],
-        ["cat .en?", "Sandbox anti-leak policy forbids command referencing protected path: .env"]
+        ["cat .en?", `Sandbox anti-leak policy forbids command referencing protected path: .env. ${chatSandboxPolicy(dir).antiLeak?.readRefusalHint?.(".env")}`]
       ];
       for (const [line, refusal] of cases) {
         const out = capture();

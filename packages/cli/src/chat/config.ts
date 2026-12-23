@@ -172,7 +172,7 @@ export interface ChatGatewayConfig {
 
 export interface ChatSandboxConfig {
   /** Protect paths Git currently ignores from file-tool and shell writes. */
-  readonly protectIgnoredPaths?: boolean;
+  readonly protectIgnoredPaths?: boolean; /** Protected names and paths the agent may read. Only the user's own file counts (allowed-reads.ts). */ readonly allowRead?: readonly string[];
 }
 
 export interface ChatConfig {
@@ -390,8 +390,8 @@ function pickChatWorktreeConfig(raw: unknown): ChatWorktreeConfig | undefined {
 function pickChatSandboxConfig(raw: unknown): ChatSandboxConfig | undefined {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const record = raw as Record<string, unknown>;
-  if (typeof record.protectIgnoredPaths !== "boolean") return undefined;
-  return { protectIgnoredPaths: record.protectIgnoredPaths };
+  const allowRead = Object.hasOwn(record, "allowRead") && Array.isArray(record.allowRead) ? record.allowRead.filter((entry): entry is string => typeof entry === "string") : undefined; if (typeof record.protectIgnoredPaths !== "boolean" && allowRead === undefined) return undefined;
+  return { ...(typeof record.protectIgnoredPaths === "boolean" ? { protectIgnoredPaths: record.protectIgnoredPaths } : {}), ...(allowRead !== undefined ? { allowRead } : {}) };
 }
 
 function pickChatWebFetchConfig(raw: unknown): ChatWebFetchConfig | undefined {
@@ -860,7 +860,7 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
     });
     config.sandbox = { ...config.sandbox, protectIgnoredPaths: true };
   }
-  if (user.learning === false && project.learning === true) {
+  diagnostics.push(...allowReadDiagnostics(user, project)); if (project.sandbox?.allowRead !== undefined) { const { allowRead: _projects, ...sandbox } = config.sandbox ?? {}; config.sandbox = { ...sandbox, ...(user.sandbox?.allowRead !== undefined ? { allowRead: user.sandbox.allowRead } : {}) }; } if (user.learning === false && project.learning === true) {
     diagnostics.push({
       code: "safety-floor",
       source: "project",
@@ -1745,4 +1745,22 @@ import { MODEL_ID_MAX_CHARS, configNameDiagnostics, overlongConfigModel, isEchoB
 export function withProjectFileMaxRetries(workspaceRoot: string, config: ChatConfig): ChatConfig {
   const { maxRetries } = pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspaceRoot)));
   return maxRetries === undefined ? config : { ...config, maxRetries };
+}
+
+import { allowReadProblem } from "./allowed-reads.js";
+
+/** What is ignored of `sandbox.allowRead`: a project's whole list, and an entry of the user's that is no name and no path. */
+function allowReadDiagnostics(user: ChatConfig, project: ChatConfig): ChatConfigDiagnostic[] {
+  const ignored = (user.sandbox?.allowRead ?? []).flatMap((entry) => {
+    const problem = allowReadProblem(entry);
+    return problem === undefined ? [] : [`${JSON.stringify(entry)} ${problem}`];
+  });
+  return [
+    ...(ignored.length > 0
+      ? [{ code: "invalid-shape", source: "user", path: "sandbox.allowRead", message: `User chat config: ignored in sandbox.allowRead: ${ignored.join("; ")}.` } as const]
+      : []),
+    ...(project.sandbox?.allowRead !== undefined
+      ? [{ code: "safety-floor", source: "project", path: "sandbox.allowRead", message: "Project chat config declared sandbox.allowRead; ignored for safety. Only your own ~/.omega/config.json can let the agent read a protected file." } as const]
+      : []),
+  ];
 }

@@ -63,6 +63,7 @@ Every supported top-level key in `managed-settings.json`:
 | `sandbox.confineShell` | `"auto" \| "required" \| "off"` | Enforces shell write confinement mode (`required` refuses unconfined commands). |
 | `sandbox.network` | `"full" \| "egress" \| "none"` | Enforces chat shell network policy (`off`/`none`, `allowlist`/`egress`, or `full`). |
 | `sandbox.egressAllowlist` | `string[]` | Allowed hostnames, wildcards, or CIDRs when `sandbox.network` is `egress`. |
+| `sandbox.disableAllowRead` | `boolean` | Ignores `sandbox.allowRead`, the user setting that lets the agent [read a protected file](sandbox-and-safety.md#let-the-agent-read-a-protected-file), and keeps `.env.<name>` files closed to scripts with full access. |
 | `permissionProfiles` | `Record<string, object>` | Named reusable permission profiles (`mode`, `description`, `sandboxNetwork`, `egressAllowlist`, `tools`) that override user/project profiles of the same name. |
 | `telemetry.enabled` | `boolean` | When `false`, disables CLI/TUI product analytics and crash reporting across the host, even for users who ran `omega telemetry on`. `true` changes nothing: telemetry is on by default, and a user's own off control still wins. |
 | `telemetry.posthogHost` | `string` | Self-hosted PostHog ingestion host override. |

@@ -62,15 +62,33 @@ The [chat safety options](approvals-and-safety.md#options) list the trust flag, 
 
 ## The sandbox
 
-The file tools read and write inside the workspace only. Six programs are refused outright (`rm`, `sudo`, `shutdown`, `reboot`, `mkfs`, `dd`), and five paths are protected: `.ssh` in any folder of the workspace, and `.git`, `.env`, `.omega` and `secrets` at its root. In every mode the file tools refuse them, and so does a shell command that names one to read it. Of the last four only the one at the root counts: the agent can read and change `.env.local`, `packages/api/.env` and `packages/api/.omega`. It can read the `.git` of a nested repository, a submodule or a worktree, but not write it: the file tools refuse the write, and so does the shell for a command such as `mv sub/.git old`. A command that may read or write it, such as `python3 check.py sub/.git`, asks first, and runs without a question under full access (`--dangerously-allow-all-tools`), as `echo x > sub/.git/new` does. A quoted pattern that starts with a protected name, such as `rg KEY -g '.env*'`, is refused too, unless the command leaves those files out; `.git*` is allowed. Name the files you want in place of the pattern, as in `rg KEY -g '.env.example'`. The home directory's credential stores are protected the same way: `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `~/.kube`, `~/.docker/config.json`, `~/.netrc`, `~/.git-credentials`, `~/.config/gh`, `~/.npmrc`, `~/.pypirc`, `~/.cargo/credentials`, `~/.cargo/credentials.toml`, `~/.azure`, `~/.terraform.d`, `~/.config/op` and `~/Library/Keychains`. Paths are checked after they resolve, so `cat .env` is refused while `.env.example` and `.gitignore` are not.
+The file tools read and write inside the workspace only. Six programs are refused outright (`rm`, `sudo`, `shutdown`, `reboot`, `mkfs`, `dd`), and five paths are protected: `.env` and `.ssh` in any folder of the workspace, and `.git`, `.omega` and `secrets` at its root. In every mode the file tools refuse them, and so does a shell command that names one to read it. Of the last three only the one at the root counts: the agent can read and change `packages/api/.omega`. It can read the `.git` of a nested repository, a submodule or a worktree, but not write it: the file tools refuse the write, and so does the shell for a command such as `mv sub/.git old`. A command that may read or write it, such as `python3 check.py sub/.git`, asks first, and runs without a question under full access (`--dangerously-allow-all-tools`), as `echo x > sub/.git/new` does. `.env` includes its variants, such as `.env.local` and `.env.production`, but not templates: a name that ends in `.example`, `.sample`, `.template` or `.dist`. The file tools, searches and diffs cover every variant. A shell command covers the usual ones (`local`, `dev`, `development`, `test`, `staging`, `prod`, `production`, `preview` and `ci`, each also with `.local` after it), because another word such as `.env.PORT` can be a filter for `jq`. A quoted pattern that starts with a protected name, such as `rg KEY -g '.env*'`, is refused too, unless the command leaves those files out; `.git*` is allowed. Name the files you want in place of the pattern, as in `rg KEY -g '.env.example'`. The home directory's credential stores are protected the same way: `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `~/.kube`, `~/.docker/config.json`, `~/.netrc`, `~/.git-credentials`, `~/.config/gh`, `~/.npmrc`, `~/.pypirc`, `~/.cargo/credentials`, `~/.cargo/credentials.toml`, `~/.azure`, `~/.terraform.d`, `~/.config/op` and `~/Library/Keychains`. Paths are checked after they resolve, so `cat .env` is refused while `.env.example` and `.gitignore` are not.
 
 Some commands ask first, and run without a question under full access:
 
 - one that only lists protected names, such as `find . -name '.env*'`
-- one that creates or changes a file under a name that is protected in any folder, such as `cp config packages/api/.ssh/config`
-- one that has a program load such a file, such as `docker build --secret id=key,src=packages/api/.ssh/id .`: that program can read the file and may show its values
+- one that creates or changes a variant, or a `.env` in a subfolder, such as `cp .env.example .env.local`, `touch .env.local` or `echo PORT=3000 >> .env.local`
+- one that has a program load such a file, such as `node --env-file=.env.local app.js`, `source .env.local` or `docker build --secret id=env,src=.env.local .`: that program can read the file and may show its values
 
 Name the file directly in these. A line that reaches it through a variable, a loop or `bash -c`, or with `install` or `rsync`, is refused. A commit message, the text of a pull request or the name of a test may mention such a file. The `.env` at the root of the workspace stays refused in all of these, apart from `docker build --secret`.
+
+### Let the agent read a protected file
+
+A refused read ends with the line to add. List the file in your own `~/.omega/config.json` (or `$OMEGA_HOME/config.json`):
+
+<!-- verified-by: packages/cli/src/chat/allowed-reads.test.ts -->
+```json
+{ "sandbox": { "allowRead": [".env.local", "packages/api/.env"] } }
+```
+
+- A name, such as `.env.local`, `.env.*` or `.ssh`, counts in every folder of the workspace. `.env.*` does not include `.env`.
+- An entry with a `/` is one path: from the workspace, absolute, or from your home with `~/`. `./.env` is the `.env` at the root only.
+- It holds for file reads, `grep`, `find_files` and shell commands, in chat, `omega web` and for society members, from the next session on.
+- It is for reading. A command that only reads, such as `cat` or `grep`, runs. The file tools refuse to change the file, and so does the command check for a command it knows to change one, such as `mv` or `sed -i`. A command that may do either, such as `node --env-file=.env.local app.js`, asks first. A program that you let run can change the file, as it can any other file of the workspace.
+- A project's own config cannot set it: Omega ignores it there and says so. Omega's own folder cannot be listed. [Managed settings](managed-settings.md) can turn it off with `sandbox.disableAllowRead`.
+- The diffs chat puts in a model prompt and the files an instruction file imports leave protected files out as before.
+
+A script started with full access, where nobody can answer (piped input, or a prompt given as an argument), may use `.env.<name>` files and a `.env` in a subfolder without this setting. Omega then prints one line on stderr for each file (the first five are named): it can hold secrets. The `.env` at the root and the other protected names stay refused there too, and society members and background lanes need the setting.
 
 Where commands run without a kernel sandbox, a line that looks harmless but, through a variable, makes its program start or load something else asks too, such as `PATH=./x:$PATH git status` or `HOME=x git log`. A program that runs your project's code anyway is not affected: `PATH=node_modules/.bin:$PATH eslint .` runs as before. With another folder of your project in front of `PATH`, any program asks. In a kernel sandbox these lines run without a question.
 

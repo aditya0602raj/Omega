@@ -83,12 +83,12 @@ function webTools(fetchUrl: CreateWebChatServerOptions["fetchUrl"] = {}): ToolDe
 
 /** A sandbox rooted at the web workspace, with the same denylist + anti-leak as the terminal chat. */
 function webSandbox(root: string, confineShell: SandboxShellConfinementMode, track?: SecondSignal["command"]): LocalSandbox {
-  const sandbox = new LocalSandbox({
+  const reads = personAllowedReads(WEB_FORBIDDEN_PATHS, root, chatOmegaVaultPaths(root)); const sandbox = new LocalSandbox({
     mode: "local",
     root, confineShell, unattended: true, // `--confine-shell`, default `auto` as in `omega chat` (audit L05-F18)
     inheritEnv: false, env: { ...omegaToolCallEnv("omega web") },
     commandDenylist: [...WEB_DENIED_COMMANDS],
-    antiLeak: { forbiddenPaths: webForbiddenPaths(), forbiddenNames: CHAT_FORBIDDEN_NAMES, readOnlyNames: CHAT_READ_ONLY_NAMES, forbiddenCommandTokens: [...WEB_FORBIDDEN_PATHS] }
+    kernelReadableProtectedPaths: kernelReadableReads(reads.allowedReads), antiLeak: { forbiddenPaths: webForbiddenPaths(), forbiddenNames: CHAT_FORBIDDEN_NAMES, readOnlyNames: CHAT_READ_ONLY_NAMES, ...reads, forbiddenCommandTokens: WEB_FORBIDDEN_PATHS.filter((token) => !opensNameWith(token, reads.allowedReads, WEB_FORBIDDEN_PATHS)) }
   });
   const run = sandbox.run.bind(sandbox);
   if (track !== undefined) sandbox.run = (command) => track((started) => run(tellGroup(command, started)));
@@ -2011,7 +2011,7 @@ export async function webCommand(args: readonly string[]): Promise<number> {
 import type { SandboxShellConfinementMode } from "@omega/core";
 import os from "node:os";
 import path from "node:path";
-import { CHAT_FORBIDDEN_NAMES, CHAT_HOME_SECRET_DIRS, CHAT_READ_ONLY_NAMES, resolveChatShellConfinement } from "./chat/sandbox-policy.js";
+import { CHAT_FORBIDDEN_NAMES, CHAT_HOME_SECRET_DIRS, chatOmegaVaultPaths, CHAT_READ_ONLY_NAMES, kernelReadableReads, resolveChatShellConfinement } from "./chat/sandbox-policy.js";
 import { resolveSurfaceShellConfinement, shellConfinementFlagProblem } from "./shell-confinement-flag.js";
 
 export interface CreateWebChatServerOptions {
@@ -2034,7 +2034,7 @@ function webForbiddenPaths(): string[] {
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { maskCaughtErrorText, maskEchoedSpan } from "./environment-variable-name.js";
+import { maskCaughtErrorText, maskEchoedSpan } from "./environment-variable-name.js"; import { opensNameWith, personAllowedReads } from "./chat/allowed-reads.js";
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutForDisplay } from "./display-cut.js";

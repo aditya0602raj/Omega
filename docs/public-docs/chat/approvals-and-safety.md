@@ -70,7 +70,7 @@ mode default (the session starts here)
   file_list .                  ran
   shell chmod -R 777 build     refused: no_interactive_channel: no interactive channel was available to approve this high-risk command (world_writable_chmod).
 Rerun `omega chat` in an interactive terminal (TTY) and ask again to see the approval card.
-  shell cat .env               refused: Sandbox anti-leak policy forbids command referencing protected path: .env
+  shell cat .env               refused: Sandbox anti-leak policy forbids command referencing protected path: .env.
   file_write NOTES.md          refused: File write to NOTES.md requires review; non-interactive sessions need an explicit confirmation handler.
   file_delete build            refused: Delete declined: build.
   remember (a fact)            ran
@@ -87,14 +87,14 @@ Rerun `omega chat` in an interactive terminal (TTY) and ask again to see the app
 /mode full-access: FULL ACCESS — everything auto-approved (use with care)
 > Open up the build folder
   shell chmod -R 777 build     ran
-  file_read .env               refused: Sandbox anti-leak policy forbids read of protected path: .env
+  file_read .env               refused: Sandbox anti-leak policy forbids read of protected path: .env.
 
 NOTES.md written: true
 .env unchanged: true
 build/ still there: true
 ```
 
-In the default mode the listing and the saved fact ran; the `chmod`, the write and the delete were declined, and the sandbox refused `cat .env` before any prompt. `auto-edit` let the write through, `plan` refused it, and `full-access` ran the `chmod` the others held but still refused `.env`.
+In the default mode the listing and the saved fact ran; the `chmod`, the write and the delete were declined, and the sandbox refused `cat .env` before any prompt. The listing shows the first sentence of each refusal; the one for `.env` goes on to say [how to let the agent read it](sandbox-and-safety.md#let-the-agent-read-a-protected-file). `auto-edit` let the write through, `plan` refused it, and `full-access` ran the `chmod` the others held but still refused `.env`.
 
 ## Options
 
@@ -231,7 +231,7 @@ Session prefixes and saved rules, and why a `shell` line never consults them: `p
 
 ## The sandbox
 
-[Sandbox and safety](sandbox-and-safety.md#the-sandbox).
+[Sandbox and safety](sandbox-and-safety.md#the-sandbox). To let the agent read a protected file such as `.env.local`, list it in `sandbox.allowRead` in your own `~/.omega/config.json` ([how](sandbox-and-safety.md#let-the-agent-read-a-protected-file)).
 
 ## Directory trust
 
@@ -281,7 +281,7 @@ export async function main({ cwd, env = process.env, args = backendArgs(env.OMEG
   file_read CHANGELOG.md             ran
   edit_file CHANGELOG.md             ran
   file_write package.json            ran
-  shell cat .env                     refused: Sandbox anti-leak policy forbids command referencing protected path: .env
+  shell cat .env                     refused: Sandbox anti-leak policy forbids command referencing protected path: .env.
   terminal_exec git clean -fdX dist  refused: no_interactive_channel: no interactive channel was available to approve this high-risk command (git_destructive_local).
 Rerun `omega chat` in an interactive terminal (TTY) and ask again to see the approval card.
   remember (a fact)                  ran
@@ -343,7 +343,7 @@ The scripted model's plan and the checks on what it was sent are in `examples/do
 
 
   In a reduced directory a command, network tool or forge tool stops the run, and refusals are listed ([Directory trust](sandbox-and-safety-trust.md#directory-trust)).
-- **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through, except on a line too long to check ([when](sandbox-and-safety.md#how-it-behaves-under-failure)).
+- **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through. Your own setting [`sandbox.allowRead`](sandbox-and-safety.md#let-the-agent-read-a-protected-file) lets the agent read one. The one exception is a line too long to check ([when](sandbox-and-safety.md#how-it-behaves-under-failure)).
 - **A tampered rules file or trust log** fails keyed verification and is not honored. The next save moves it aside to `*.corrupt-<time>`.
 - **A full-screen card left open** waits for you. An unattended run sets an auto-deny bound with `OMEGA_TUI_APPROVAL_TIMEOUT_MS`, in milliseconds (`600000` is ten minutes); a card that times out denies. Unset, a card waits; `0` turns the bound off. `OMEGA_TUI_UNATTENDED=1` with no value sets 120000.
 
