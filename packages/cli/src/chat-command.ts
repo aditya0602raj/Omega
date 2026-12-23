@@ -259,8 +259,8 @@ import {
   directoryTrustWithheldLine,
   resolveGitRoot
 } from "./chat/directory-trust.js";
-import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "./chat/directory-trust-argv.js"; import { lineModeTrustAnswerReader, lineModeTrustCardAsks, runLineModeTrustCard } from "./chat/directory-trust-line-card.js"; import { LOAD_SKILL_TOOL_NAME, learnedSkillRows, loadLiveLearnedSkillSet } from "./chat/learned-skills-loader.js";
-import { sanitizeSkillToken } from "./chat/skills-registry.js";
+import { budgetStopLine, budgetStoppedTurnLine } from "./chat/budget-stop.js"; import { applyDirectoryTrustArgv, readDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "./chat/directory-trust-argv.js"; import { lineModeTrustAnswerReader, lineModeTrustCardAsks, runLineModeTrustCard } from "./chat/directory-trust-line-card.js"; import { LOAD_SKILL_TOOL_NAME, learnedSkillRows, loadLiveLearnedSkillSet } from "./chat/learned-skills-loader.js";
+import { sanitizeSkillToken } from "./chat/skills-registry.js"; import { directoryTrustChangedNotice } from "./chat/unattended-trust-gate.js";
 import {
   shouldEmitSentinel,
   toChatSentinelRecord,
@@ -623,7 +623,7 @@ async function runChatCommand(
     else (io.stderr ?? process.stderr).write(`${timeoutSpec.error}\n`);
     return 2;
   }
-  const hardBudgetFlag = parseMaxBudgetUsdFlag(args);
+  const trustFlagRefused = refuseMalformedTrustFlag(args, io); if (trustFlagRefused !== undefined) return trustFlagRefused; const hardBudgetFlag = parseMaxBudgetUsdFlag(args);
   if (hardBudgetFlag.error !== undefined) {
     if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: hardBudgetFlag.error })}\n`);
     else process.stderr.write(`${hardBudgetFlag.error}\n`);
@@ -731,9 +731,9 @@ async function runChatCommand(
   // asked (directory-trust-line-card.ts). A directory left undecided, and every run with nobody to ask, is reduced.
   // GATE-CMP-019 (producer side) — the flag is documented for "scripted launches" (help-text.ts), and a scripted
   // launch is the one that passes `--no-tui`, so line mode applies it through the same receipted API as the TUI: a
-  // malformed assertion is reported rather than read as consent, and (TUI-B08) a re-decision of a recorded directory
+  // malformed assertion never gets here (refuseMalformedTrustFlag), and (TUI-B08) a re-decision of a recorded directory
   // prints its receipt; turning a recorded `reduced` into `trusted` needs stdin and stdout at a terminal.
-  {
+  const messagesTypedAtTrust: string[] = []; {
     const trustWorkspaceRoot = chatWorkspaceRoot(args, io);
     const trustEnv = io.env ?? process.env;
     const trustGitRoot = resolveGitRoot(trustWorkspaceRoot);
@@ -744,7 +744,7 @@ async function runChatCommand(
       ...(trustGitRoot !== undefined ? { gitRoot: trustGitRoot } : {}),
       interactive: io.isTty ?? (process.stdin.isTTY === true && process.stdout.isTTY === true)
     });
-    // Reported, not swallowed: a malformed assertion leaves the directory undecided (which is reduced), and the
+    // Reported, not swallowed: a refused re-decision keeps the directory's recorded trust, and the
     // operator has to see that their answer did not land. F29 — a VALID assertion whose receipt could not be saved
     // is still applied to this process (held in hand); the line says it was not saved and the next launch asks again.
     if (trustArgv.error !== undefined) {
@@ -760,7 +760,7 @@ async function runChatCommand(
         workspaceRoot: trustWorkspaceRoot,
         env: trustEnv,
         ...(trustGitRoot !== undefined ? { gitRoot: trustGitRoot } : {}),
-        write,
+        write, keepMessage: (text) => { messagesTypedAtTrust.push(text); },
         readAnswer: lineModeTrustAnswerReader(io, write)
       });
     }
@@ -1592,7 +1592,7 @@ async function runChatCommand(
   let projectInstructionText = projectInstructionSystemText(projectInstructionStatus);
   // TUI-B08 (X15) — one launch line when trust keeps the instruction files out (it used to be silent). Line mode
   // has no /trust, so it names the flag that re-decides; on stderr, so a --json stream stays one record per line.
-  const withheldLine = directoryTrustWithheldLine(directoryTrustWithheldFiles(projectInstructionStatus), "omega chat --trust-directory trusted (at a terminal)");
+  const lineTrustFix = "omega chat --trust-directory trusted (at a terminal)"; const withheldLine = directoryTrustWithheldLine(directoryTrustWithheldFiles(projectInstructionStatus), lineTrustFix);
   if (withheldLine !== undefined) process.stderr.write(`omega chat: ${withheldLine}\n`);
   const {
     app,
@@ -1795,8 +1795,8 @@ async function runChatCommand(
   let agent = composeChatAgent(initialChatAgent);
   app.registerAgent(agent);
   const renderProjectPrompt = (text: string | undefined) => chatAgent(activeProviderId, tools, text, lineChatEnvironment()).spec.instructions; const instructionTrustChanged = () => instructionTrust !== directoryTrustAllowsRelaxations({ workspaceRoot, env: io.env ?? process.env });
-  const reloadProjectInstructions = (): typeof projectInstructionStatus => {
-    projectInstructionStatus = readProjectInstructions(true);
+  const reloadProjectInstructions = (decidedHere = false): typeof projectInstructionStatus => { // decidedHere: this chat's own `/trust`; any other trust change is announced
+    const trustBefore = instructionTrust, statusBefore = projectInstructionStatus; projectInstructionStatus = readProjectInstructions(true); if (!decidedHere && instructionTrust !== trustBefore) process.stderr.write(`omega chat: ${directoryTrustChangedNotice({ trusted: instructionTrust, before: statusBefore, now: projectInstructionStatus, fix: lineTrustFix })}\n`);
     const previous = projectInstructionText;
     projectInstructionText = projectInstructionSystemText(projectInstructionStatus);
     const wasDefaultBase = memberBaseAgentSpec.instructions === lastLineBaseInstructions;
@@ -1833,8 +1833,8 @@ async function runChatCommand(
     sessionRecord,
     history,
     restoredTurns: liveRestoredTurns, restoredTurnCount,
-    restoredInputHistory
-  } = sessionRuntime; const restoredTurns = liveRestoredTurns + restoredTurnCount.summarized + restoredTurnCount.uncountedSummaries; // a resumed fold counts its summary
+    restoredInputHistory: savedInputHistory
+  } = sessionRuntime; const restoredInputHistory = [...savedInputHistory, ...messagesTypedAtTrust]; const restoredTurns = liveRestoredTurns + restoredTurnCount.summarized + restoredTurnCount.uncountedSummaries; // a resumed fold counts its summary
   instructionFileEvents.restore(sessionId, sessionRecord, sessionStore, workspaceRoot);
   activeElasticSessionId = sessionId;
   activeToolSessionId = sessionId;
@@ -2127,7 +2127,7 @@ async function runChatCommand(
     sessionStore,
     sessionRecord,
     history,
-    restoredInputHistoryEntries: restoredInputHistory.length,
+    restoredInputHistoryEntries: savedInputHistory.length,
     sessionCost,
     sentinel,
     sentinelTokenBudget,
@@ -2171,10 +2171,10 @@ async function runChatCommand(
     getProjectInstructionText: () => projectInstructionText,
     getToolSurface: () => toolSurface,
     getProjectInstructionStatus: () => (instructionTrustChanged() ? reloadProjectInstructions() : projectInstructionStatus), // a decision saved by another chat
-    reloadProjectInstructions,
+    reloadProjectInstructions: () => reloadProjectInstructions(),
     applyDirectoryTrust: async () => {
       // `/trust` decided: the instruction files the preview lists, the skill index and load_skill follow the decision.
-      const status = reloadProjectInstructions();
+      const status = reloadProjectInstructions(true);
       const loaded = status.sources.filter((source) => source.kind === "file" && source.included).map((source) => source.title);
       const withheld = directoryTrustWithheldLine(directoryTrustWithheldFiles(status), "/trust");
       const skills = await refreshLearnedSkills().catch(() => []); const memoryNotes: string[] = []; if (io.memory === undefined) await upgradeChatMemoryFile(resolvedChatMemoryPath, io.env ?? process.env, (line) => { memoryNotes.push(line); }, namedMemory);
@@ -2434,13 +2434,13 @@ async function runChatCommand(
   const emitHardBudgetStop = (budgetErr: { readonly message: string; readonly budgetUsd: number; readonly spentUsd: number }): void => {
     hardBudgetExitCode = CHAT_HARD_BUDGET_EXIT_CODE;
     if (json) {
-      writeOut(io, `${JSON.stringify({
-        ok: false,
-        code: "OMEGA_CHAT_BUDGET_EXCEEDED",
-        error: budgetErr.message,
-        budgetUsd: budgetErr.budgetUsd,
-        spentUsd: budgetErr.spentUsd
-      })}\n`);
+      const stoppedSessionId = liveChatSessionRef(sessionStore)?.sessionId ?? sessionId;
+      writeOut(io, budgetStopLine({
+        stop: budgetErr,
+        turn,
+        sessionId: stoppedSessionId,
+        ...(turn > 0 ? { resume: oneShotFailureContext(cfgArgs, model, stoppedSessionId, sessionRecord.id).resume } : {})
+      }));
     } else {
       writeOut(io, `\n  ${budgetErr.message}\n`);
     }
@@ -2656,7 +2656,7 @@ async function runChatCommand(
     // A trust decision recorded since the instructions were read (another process, `omega permissions
     // trust-directory`, or a trust log that stopped verifying) applies to this turn's prompt: read them again.
     if (toolRuntime.adoptLateMcpTools(tools)) { memberBaseAgentSpec = { ...memberBaseAgentSpec, tools: tools.map((tool) => tool.name) }; agent = composeChatAgent({ ...agent, tools, spec: memberBaseAgentSpec }); app.registerAgent(agent); refreshMemberToolBridge(); } // resources or prompts a server began to offer
-    if (instructionTrustChanged()) reloadProjectInstructions(); await refreshLearnedSkills().catch(() => []); await refreshChatMemoryBlockSection(); // this turn sends the blocks as stored at its start
+    if (instructionTrustChanged()) reloadProjectInstructions(); const skillsTrustedElsewhere = await refreshLearnedSkills().catch(() => []); if (skillsTrustedElsewhere.length > 0) process.stderr.write(`omega chat: Skills loaded (directory trusted): ${skillsTrustedElsewhere.join(", ")}\n`); await refreshChatMemoryBlockSection(); // this turn sends the blocks as stored at its start
 
     // W1-12: after a `/resume`/`/fork` switch, THIS turn belongs to the LIVE session — display,
     // memory scoping, and checkpoints all use the switched id (record writes are redirected by the
@@ -3032,7 +3032,7 @@ async function runChatCommand(
       signalTurnController = undefined;
       turnSignalOwned = false;
     }
-    let { output, attempt, events, toolCalls, toolResults, streamed, completedContent } = turnRuntime; let runError = reducedRunStop.stopped ?? turnRuntime.runError; // a stop a nested run caught still ends the turn
+    let { output, attempt, events, toolCalls, toolResults, streamed, shown, completedContent } = turnRuntime; let runError = reducedRunStop.stopped ?? turnRuntime.runError; // a stop a nested run caught still ends the turn
     const phase1ElapsedMs = Math.max(0, Date.now() - phase1StartedAtMs);
     let clthFusionTelemetry: ClthFusionTelemetry | undefined;
     if (
@@ -3073,7 +3073,7 @@ async function runChatCommand(
             output = fusionPhase2.output;
             if (fusionPhase2.content !== undefined && fusionPhase2.content.length > 0) {
               completedContent = fusionPhase2.content;
-              streamed = "";
+              streamed = shown = "";
             }
             runError = undefined;
           }
@@ -3210,11 +3210,11 @@ async function runChatCommand(
           toolCalls: toolCalls.length,
           headline: turnFailureHeadline(hardBudgetHit.message)
         });
-        if (eventStream !== undefined) {
-          eventStream.finish("failed", undefined, hardBudgetHit.message);
-          eventStream = undefined;
-        }
-        legacyTurnAwaitingRecord = undefined;
+        // The calls before the cap were paid for: record what they produced, and keep it in the session.
+        atifRecorder?.endTurn({ status: "failed", error: hardBudgetHit.message }); const refused = takeReducedRunRefusals(reducedRunStop);
+        if (eventStream !== undefined) { eventStream.stopped("budget_limit"); eventStream.finish("failed", streamed || undefined, hardBudgetHit.message); eventStream = undefined; }
+        else if (json) writeOut(legacyRecordIo, budgetStoppedTurnLine({ turn, input: line, events, content: streamed || completedContent, toolCalls, toolResults, traceEvents: turnTraceEvents, error: hardBudgetHit.message, ...refused }));
+        legacyTurnAwaitingRecord = undefined; await checkpointFailedTurn({ history, sessionStore, sessionRecordId: sessionRecord.id, userContent: prompt, assistantContent: streamed || completedContent, error: runError, cause: hardBudgetHit.message, toolCalls, toolResults, ...(userId !== undefined ? { userId } : {}) });
         emitHardBudgetStop(hardBudgetHit);
         break;
       }
@@ -3316,7 +3316,7 @@ async function runChatCommand(
       continue;
     }
 
-    const run = runOutputWithAdditionalToolResults(output as RunOutput, memberToolTurn.additionalToolResults);
+    const run = runOutputWithAdditionalToolResults(output as RunOutput, memberToolTurn.additionalToolResults); eventStream?.stopped(run.stopReason);
     const recalledPlaybookIds = [...new Set((run.memoriesRecalled ?? [])
       .filter((record) => extractPlaybookFromRecord(record)?.status !== "archived")
       .filter((record) => extractPlaybookFromRecord(record) !== undefined)
@@ -3492,6 +3492,10 @@ async function runChatCommand(
         toolResults: run.toolResults
       });
     }
+    const structuredOutputReceipt = outputSchemaFlag.schema === undefined ? undefined : {
+      mode: typeof outputSchemaFlag.schema === "object" ? "native" : "prompt",
+      repairs: structuredOutputRepairs
+    };
     let outputSchemaFailed = false;
     if (outputSchemaFlag.schema !== undefined) {
       const check = validateJsonAgainstOutputSchema(content, outputSchemaFlag.schema);
@@ -3500,10 +3504,7 @@ async function runChatCommand(
         structuredIoExitCode = 2;
         const schemaMsg = `Output failed --output-schema validation: ${check.errors.join("; ")}`;
         if (eventStream !== undefined) {
-          eventStream.finish("failed", undefined, schemaMsg, undefined, {
-            mode: typeof outputSchemaFlag.schema === "object" ? "native" : "prompt",
-            repairs: structuredOutputRepairs
-          });
+          eventStream.finish("failed", undefined, schemaMsg, undefined, structuredOutputReceipt);
           eventStream = undefined;
         } else if (json) {
           writeOut(io, `${JSON.stringify({
@@ -3513,10 +3514,7 @@ async function runChatCommand(
             schemaErrors: check.errors,
             turn,
             output: content,
-            structuredOutput: {
-              mode: typeof outputSchemaFlag.schema === "object" ? "native" : "prompt",
-              repairs: structuredOutputRepairs
-            }
+            structuredOutput: structuredOutputReceipt
           })}\n`);
         } else {
           writeOut(io, `\n  ${schemaMsg}\n`);
@@ -3538,7 +3536,7 @@ async function runChatCommand(
       isTty,
       turnRich,
       turnLiveStream,
-      streamed,
+      streamed: shown,
       turn,
       line, sessionId: liveSessionId,
       events,
@@ -3591,7 +3589,7 @@ async function runChatCommand(
         stop_reason: run.stopReason ?? "end_turn",
         interrupted: false,
         permission_mode: operatorState.permissionMode,
-        is_streamed: streamed,
+        is_streamed: shown.length > 0,
         surface: chatTelemetrySurface
       });
       turnApprovalsAsked = 0;
@@ -3644,7 +3642,7 @@ async function runChatCommand(
     }
 
     if (hardBudget !== undefined && hardBudget.isExceeded()) {
-      emitHardBudgetStop(hardBudget.exceededError()!);
+      if (eventStream !== undefined) { eventStream.stopped("budget_limit"); eventStream.turn(settledTurn.usage, turnCostUsd); eventStream.finish("completed", content, undefined, undefined, structuredOutputReceipt); eventStream = undefined; } emitHardBudgetStop(hardBudget.exceededError()!);
       break;
     }
     if (rsiEnabled) {
@@ -3699,10 +3697,7 @@ async function runChatCommand(
     renderPostTurnActions(io, { json, isTty });
     if (eventStream !== undefined) {
       eventStream.turn(settledTurn.usage, turnCostUsd);
-      eventStream.finish("completed", content, undefined, undefined, outputSchemaFlag.schema === undefined ? undefined : {
-        mode: typeof outputSchemaFlag.schema === "object" ? "native" : "prompt",
-        repairs: structuredOutputRepairs
-      });
+      eventStream.finish("completed", content, undefined, undefined, structuredOutputReceipt);
       eventStream = undefined;
     }
     notifyLine({
@@ -4080,6 +4075,19 @@ async function applyChatWorktreeLaunch(
 
 function suggestWorktreeName(): string {
   return `chat-${process.pid.toString(36)}`;
+}
+
+/**
+ * A `--trust-directory` value that cannot be read (unknown, missing, or two different ones) stops the launch with
+ * exit 2, on both chat surfaces and before any model call. Going on would run the prompt at a trust level nobody chose.
+ */
+function refuseMalformedTrustFlag(args: readonly string[], io: ChatCommandIo): number | undefined {
+  const { error } = readDirectoryTrustArgv(args);
+  if (error === undefined) return undefined;
+  const message = `omega chat did not start: ${error}.`;
+  if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: message })}\n`);
+  else process.stderr.write(`${message}\n`);
+  return 2;
 }
 
 /** A turn's spend is every attempt's usage: a schema-repair re-run adds to the first run, never replaces it. */

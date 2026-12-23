@@ -330,6 +330,7 @@ export function runFeaturesCommand(
       formatted: formatFeatureValue(setRes.feature.value),
       file: setRes.file,
       ...perUserNote(setRes.feature.key, parsed.scope),
+      ...(setRes.needsTrust ? { needsTrust: true } : {}),
     },
   };
   return {
@@ -340,6 +341,6 @@ export function runFeaturesCommand(
     jsonReceipt: receipt,
     output: parsed.json
       ? `${JSON.stringify(receipt)}\n`
-      : `✓ feature ${setRes.feature.key} → ${formatFeatureValue(setRes.feature.value)} (saved to ${setRes.file})\n${perUserLine(setRes.feature.key, parsed.scope)}`,
+      : `✓ feature ${setRes.feature.key} → ${formatFeatureValue(setRes.feature.value)} (saved to ${setRes.file}${setRes.needsTrust ? "; not used until you trust this directory with /trust" : ""})\n${perUserLine(setRes.feature.key, parsed.scope)}`,
   };
 }

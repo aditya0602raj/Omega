@@ -179,7 +179,7 @@ The settings that choose a backend and its model:
 | `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | string | the key's `project_id`, `global` | The project Vertex AI bills, and its location |
 | `OMEGA_AGENT_LOOP_MODEL` | model id | `gemini-3.5-flash` | The Vertex AI model |
 
-`--backend` and `--model` are per launch. `OMEGA_<VENDOR>_MODEL` changes one vendor's default everywhere, and `.omega/chat.config.json` changes the default for one project. A saved model only applies while you stay on the saved backend: `--backend` with another vendor uses that vendor's default model.
+`--backend` and `--model` are per launch. `OMEGA_<VENDOR>_MODEL` changes one vendor's default everywhere, and `.omega/chat.config.json` changes the default for one project. A saved model only applies while you stay on the saved backend: `--backend` with another vendor uses that vendor's default model, or the model `~/.omega/config.json` saves with it.
 
 A key can come from four places, and the chat checks them in a fixed order (next section). Use the environment variable in CI, a key file for one machine, and `omega login` to store it once for every project.
 
@@ -208,7 +208,7 @@ On the backends below, `/model <name>` takes a shorthand, in any letter case, an
 
 In the full-screen terminal, a single name that is a backend, or a model id the picker lists, keeps that meaning. A name that is none of these and no shorthand of your backend opens the picker with a note. For another backend's shorthand, name that backend first, as in `/model anthropic fable`. In a chat on Amazon Bedrock, `/model` also takes a Bedrock model id or ARN, such as `/model amazon.nova-pro-v1:0`.
 
-The session names the model a shorthand stands for, with the shorthand beside it. After `--model fable` or `/model fable`, `/status` reads `model: claude-fable-5-1 (from fable)`, and in line mode `/model` reads `current   : claude-fable-5-1 (from fable)`. The full-screen status line drops the `claude-` prefix, as it does for every Claude model, and reads `fable-5-1 (from fable)`; so does the line-mode welcome line after `--model fable`. A model id typed in full has no `(from …)`.
+The session names the model a shorthand stands for, with the shorthand beside it. After `--model fable` or `/model fable`, `/status` reads `model: claude-fable-5-1 (from fable)`, and in line mode `/model` reads `current   : claude-fable-5-1 (from fable)`. The full-screen status line drops the `claude-` prefix, as it does for every Claude model, and reads `fable-5-1 (from fable)`; so does the line-mode welcome line after `--model fable`. A model id typed in full has no `(from …)`. When the provider is not the one that makes the model, that line puts it first, such as `ollama/qwen2.5:3b`, on a terminal of 80 columns or more. A name too long for the line loses its middle first, such as `gateway/…/llama-3.1-70b`, so the permission mode stays in view.
 
 In `/model --json` under `current`, and in `/status --json`, `model` is `claude-fable-5-1` and `requestedModel` is `fable`; `requestedModel` is absent when you typed the id itself or no `--model`. In line mode and budgets, the turn’s price uses `claude-fable-5-1`.
 
@@ -245,11 +245,11 @@ The shorthands are `MODEL_ALIASES` (`packages/cli/src/connect/model-aliases.ts:1
 
 With no `--backend`, the chat decides in this order:
 
-1. The backend saved in `.omega/chat.config.json`, or in `~/.omega/config.json`.
-2. A `--model <provider>/<model>` that names its vendor, resolved through the accounts `omega providers add` stores.
-3. Vertex AI, when the first non-blank value of `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` and `GOOGLE_APPLICATION_CREDENTIALS` names a readable key. It prints a stderr line naming the variable and the project it bills.
-4. `gateway`, when `OMEGA_CHAT_LIVE` holds any value. Like `--backend gateway`, it needs `OMEGA_MODEL_BASE_URL`.
-5. The offline `echo` backend; one-shot and `--json` launches exit 1. Its replies name the credential found, or say none is connected; an explicit `--backend echo` or `--model echo` runs quietly.
+1. The backend saved in `.omega/chat.config.json` or `~/.omega/config.json`.
+2. A `--model <provider>/<model>` that names its vendor, resolved through the accounts `omega providers add` stores. Providers you added count too: `my-proxy/my-model` or `my-proxy:my-model`.
+3. Vertex AI, when the first non-blank value of `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` and `GOOGLE_APPLICATION_CREDENTIALS` names a readable key. A stderr line names the variable and the project it bills.
+4. `gateway`, when `OMEGA_CHAT_LIVE` holds any value; it needs `OMEGA_MODEL_BASE_URL`.
+5. The offline `echo` backend; one-shot and `--json` launches exit 1. Replies and that refusal name the credential or added provider, or say none is connected; an explicit `--backend echo` or `--model echo` runs quietly.
 
 Environment API keys cannot select a backend: `OPENAI_API_KEY` alone leaves chat on `echo`; pass `--backend openai` for OpenAI.
 

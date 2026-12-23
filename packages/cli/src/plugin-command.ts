@@ -37,6 +37,7 @@ import { allowedWithoutLimitsLine, pluginServersNow, runsAsBefore, sandboxNowLin
 import { approvedBeforeSandbox, forgetSandboxApproval, listSandboxApproval, sandboxCommand, withoutSandboxLine } from "./plugin-earlier-approval.js";
 import { ownField, regExpTest } from "./own-fields.js";
 
+import { installedPluginRows } from "./installed-plugin-rows.js";
 import {
   installedPluginRecord,
   isLegacyDependencyRecord,
@@ -329,19 +330,14 @@ function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: stri
   }
   const env = io.env ?? process.env;
   const registry = readPluginRegistry(env);
-  const rows = registry.plugins.map((plugin) => ({
-    id: plugin.id,
-    version: plugin.version,
-    name: plugin.manifest.name,
-    root: plugin.root,
-    enabled: plugin.enabled,
-    availability: availabilityOf(plugin, io),
-    servers: contributedServerNames(plugin),
-    commands: contributedCommandNames(plugin),
-    unsupportedContributions: plugin.manifest.unsupportedContributions,
-    ...(plugin.manifest.compatibility !== undefined ? { compatibility: plugin.manifest.compatibility } : {}),
-    ...(runsAsBefore(plugin, env) ? { withoutSandbox: withoutSandboxLine(plugin) } : {})
-  }));
+  const rows = installedPluginRows(env, { plugins: registry.plugins, ...(io.integrityOf !== undefined ? { integrityOf: io.integrityOf } : {}) }).map((row, index) => {
+    const plugin = registry.plugins[index]!;
+    return {
+      ...row,
+      ...(plugin.manifest.compatibility !== undefined ? { compatibility: plugin.manifest.compatibility } : {}),
+      ...(runsAsBefore(plugin, env) ? { withoutSandbox: withoutSandboxLine(plugin) } : {})
+    };
+  });
   if (args.includes("--json")) {
     out(`${JSON.stringify({
       protocol: OMEGA_PLUGINS_LIST_PROTOCOL,

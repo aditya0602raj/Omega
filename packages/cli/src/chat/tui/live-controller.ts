@@ -400,7 +400,7 @@ import {
   formatImportApplyResult,
   type ImportApplySinks,
 } from "../../import/index.js";
-import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "../scheduler-store.js";
+import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "../scheduler-store.js"; import { directoryTrustChangedNotice } from "../unattended-trust-gate.js";
 import { createScheduleSurfaceBeaconWriter } from "../../schedule-daemon.js"; import { upgradeChatMemoryFile } from "../../user-data-migration.js"; import { memoryFileProblem } from "../../memory-file-problem.js"; import { answeredMemoryProblem } from "../memory-command-problem.js";
 import {
   closeSync,
@@ -608,7 +608,7 @@ import {
   formatGoalLoopStop
 } from "../goal-loop-format.js";
 import { resolveLearningEnabled } from "../learning-workflow.js";
-import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError, isTransientChatErrorForRetryWindow, resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs } from "../retry-policy.js";
+import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError, isTransientChatErrorForRetryWindow, resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs } from "../retry-policy.js"; import { launchConfigNote } from "../project-run-settings.js";
 import {
   canContinueFromSettledToolCheckpoint,
   canRecoverModelProviderOperationDeadline,
@@ -699,7 +699,7 @@ import {
   createCandidateResolutionSubmissionTools,
   type CandidateResolutionSubmissionSink,
 } from "../candidate-resolution-submission-tool.js";
-import { formatWorkedSeparator } from "./turn-summary.js"; import { orchestrationScriptInspectPointer, orchestrationScriptRunIdOf } from "../orchestration-script-outcome.js";
+import { formatWorkedSeparator } from "./turn-summary.js"; import { TURN_LIMIT_NOTICE } from "./live-activity.js"; import { orchestrationScriptInspectPointer, orchestrationScriptRunIdOf } from "../orchestration-script-outcome.js";
 import { ChatSentinel, sentinelBudgetExceeded } from "../../chat-sentinel.js";
 import {
   renderSentinelCard,
@@ -5499,7 +5499,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // TUI-B08 (X15) — rebuild the chat agent's instructions from a FRESH trust read, so a decision on the trust card
   // or `/trust` applies to the very next turn. Set once the runtime has assembled them; until then the startup
   // assembly below reads the decision itself.
-  let reloadLiveProjectInstructions: (() => ReturnType<typeof collectProjectInstructions>) | undefined;
+  let reloadLiveProjectInstructions: ((decidedHere?: boolean) => ReturnType<typeof collectProjectInstructions>) | undefined;
   // Re-read the bounded instruction set at every turn. This catches edits made outside Omega, not only
   // files the agent happened to touch, while the snapshot comparison avoids rebuilding the agent when unchanged.
   let refreshLiveProjectInstructionsIfChanged: (() => boolean) | undefined;
@@ -6325,7 +6325,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       ? await resolveLiveCredentialSnapshot(resolved.rebind.vendor, switchEnv).catch(() => undefined)
       : undefined;
     switchOptions.afterApply?.(); if (switchOptions.automatic !== true) requestedModel = chatRequestedModel(switchOptions.requestedName, resolved.rebind.model);
-    contextLedger.setModel(resolved.rebind.model, liveProvider);
+    contextLedger.setModel(resolved.rebind.model, liveProvider, overlayVendor());
     const swSnap = contextLedger.snapshot();
     handlers?.onStatus({
       contextUsed: swSnap.used,
@@ -7848,11 +7848,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // TUI-B08 (X15) — one launch line while the directory's posture keeps its instruction files out of the
         // prompt (`AGENTS.md not loaded (directory not trusted) · /trust`); it used to drop them in silence.
         const launchWithheld = directoryTrustWithheldLine(directoryTrustWithheldFiles(projectInstructionStatus), "/trust");
-        if (launchWithheld !== undefined) h.onMessage({ id: `trust-withheld-${createIdentifierSuffix()}`, role: "system", text: launchWithheld });
+        if (launchWithheld !== undefined) h.onMessage({ id: `trust-withheld-${createIdentifierSuffix()}`, role: "system", text: launchWithheld }); const configNote = launchConfigNote(rt.configDiagnostics); if (configNote !== undefined) h.onMessage({ id: `config-note-${createIdentifierSuffix()}`, role: "system", text: configNote });
         // GATE-CMP-019 — every re-read applies the trust gate the first read applies, from a FRESH posture read (it may
         // have changed): `/instructions reload` and, TUI-B08, a decision on the trust card or `/trust`.
-        const rebuildProjectInstructions = (): ReturnType<typeof collectProjectInstructions> => {
-          projectInstructionStatus = readProjectInstructions(true);
+        const rebuildProjectInstructions = (decidedHere = false): ReturnType<typeof collectProjectInstructions> => { // decidedHere: this chat's own card or `/trust`; any other trust change is announced
+          const trustBefore = liveInstructionTrust, statusBefore = projectInstructionStatus; projectInstructionStatus = readProjectInstructions(true); if (!decidedHere && liveInstructionTrust !== trustBefore) h.onMessage({ id: `trust-changed-${createIdentifierSuffix()}`, role: "system", text: directoryTrustChangedNotice({ trusted: liveInstructionTrust === true, before: statusBefore, now: projectInstructionStatus, fix: "/trust" }) });
           const previous = projectInstructionText;
           projectInstructionText = withTuiSimFixtureInstructions(projectInstructionSystemText(projectInstructionStatus));
           if (!agent || !liveMemberBaseAgentSpec) return projectInstructionStatus;
@@ -8989,7 +8989,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // GATE-CMP-019 — the RELOAD path dropped the trust gate the first read applies, so `/instructions reload` in a
           // reduced directory folded the untrusted repo files straight back into the system prompt. It shares the
           // trust-gated rebuild (fresh posture read) with the trust card.
-          reloadProjectInstructions: rebuildProjectInstructions,
+          reloadProjectInstructions: () => rebuildProjectInstructions(),
           getTurn: () => turn, setTurn: (next) => { turn = next; },
           getLastAssistantMessage: () => lastAssistantMessage, setLastAssistantMessage: (next) => { lastAssistantMessage = next; },
           getLastRunOutput: () => lastRunOutput, setLastRunOutput: (next) => { lastRunOutput = next; },
@@ -13591,7 +13591,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // A remember fact that held masked spans still gets its own notice above.
           // UI-G1: snapshot this turn's file edits as one undo entry (newest-first applies reverse order); a fresh
           // turn invalidates the redo stack (standard undo semantics). Tag with 1-based turn number so `/rewind` can pop stale entries (SC-001).
-          turn += 1;
+          if (out?.stopReason === "turn_limit") h.onMessage({ id: `turn-limit-${turn}-${createIdentifierSuffix()}`, role: "system", text: TURN_LIMIT_NOTICE }); turn += 1;
           if (turnDiffs.length > 0) { pushBoundedUndoEntry(undoStack, { turn, edits: [...turnDiffs] }); redoStack.length = 0; }
           const turnShellWrites = extractShellWrittenFilesFromToolResults(out?.toolResults, options.workspaceRoot);
           if (turnShellWrites.length > 0) {
@@ -14878,7 +14878,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // decision itself then).
     applyDirectoryTrust(): readonly string[] | undefined {
       liveMemoryUpgrade = upgradeLiveMemory?.(); /* an older plain memory file is upgraded once the folder is trusted */ if (reloadLiveProjectInstructions === undefined) { return undefined; }
-      const status = reloadLiveProjectInstructions();
+      const status = reloadLiveProjectInstructions(true);
       if (refreshLiveLearnedSkills !== undefined) liveLearnedSkillsReload = refreshLiveLearnedSkills().catch(() => undefined); // the skill index and load_skill follow the decision
       const withheld = directoryTrustWithheldFiles(status);
       const loaded = status.sources.filter((source) => source.kind === "file" && source.included).map((source) => source.title);

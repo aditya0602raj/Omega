@@ -18,6 +18,8 @@ import {
 import { directoryTrustAllowsRelaxations } from "../chat/directory-trust.js";
 import { ensurePrivateOmegaDir } from "../chat/omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "../chat/omega-dir-gitignore.js";
+import type { ChatConfig } from "../chat/config.js";
+import { projectRunSettingsToWithhold } from "../chat/project-run-settings.js";
 import { connectHomeDir } from "../connect/store.js";
 import { ownField } from "../own-fields.js";
 
@@ -67,6 +69,8 @@ export interface FeatureSnapshot {
 
 export interface FeatureSetResult {
   readonly ok: true;
+  /** True when the value was saved in the project's file and a launch leaves it out until the directory is trusted. */
+  readonly needsTrust?: true;
   readonly feature: FeatureSnapshot;
   readonly file: string;
 }
@@ -457,6 +461,37 @@ export function parseFeatureInputValue(
   return { ok: true, value: lc };
 }
 
+/**
+ * The chat features `chat` sets, as a launch reads them: a word in another case, or `on`, is not one of its values.
+ * `pickChatConfig` reads the same, but it loads `@omega/core`, which `omega features` starts without.
+ */
+function featuresAtLaunch(chat: Record<string, unknown>): ChatConfig {
+  const read: Record<string, unknown> = {};
+  for (const def of OMEGA_FEATURES) {
+    if (def.storage !== "chat-config") continue;
+    const raw = readNestedKey(chat, def.configPath);
+    const value = normalizeFeatureValue(def, raw);
+    if (typeof raw !== "string" || raw === value) read[def.configPath] = value;
+  }
+  return read as ChatConfig;
+}
+
+/** The settings of the project's file that a launch here leaves out, because the directory is not trusted. */
+function withheldProjectSettings(
+  projectChat: Record<string, unknown>,
+  userChat: Record<string, unknown>,
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv,
+): ReadonlySet<string> {
+  const settings = projectRunSettingsToWithhold(
+    featuresAtLaunch(projectChat),
+    featuresAtLaunch(userChat),
+  );
+  return new Set(
+    settings.length > 0 && !directoryTrustAllowsRelaxations({ workspaceRoot, env }) ? settings : [],
+  );
+}
+
 /** Snapshot all Omega features and where their effective values come from. */
 export function listFeatures(options: FeatureIoOptions = {}): readonly FeatureSnapshot[] {
   const env = options.env ?? process.env;
@@ -468,6 +503,7 @@ export function listFeatures(options: FeatureIoOptions = {}): readonly FeatureSn
   const userChat = unwrapChatSection(readJsonObject(userCfgFile));
   const projectChat = unwrapChatSection(readJsonObject(projectCfgFile));
   const prefsRaw = readJsonObject(prefsFile);
+  const withheld = withheldProjectSettings(projectChat, userChat, workspaceRoot, env);
 
   return OMEGA_FEATURES.map((def) => {
     if (def.storage === "tui-prefs") {
@@ -487,7 +523,9 @@ export function listFeatures(options: FeatureIoOptions = {}): readonly FeatureSn
       };
     }
 
-    const projectVal = normalizeFeatureValue(def, readNestedKey(projectChat, def.configPath));
+    const projectVal = withheld.has(def.configPath)
+      ? undefined
+      : normalizeFeatureValue(def, readNestedKey(projectChat, def.configPath));
     const userVal = normalizeFeatureValue(def, readNestedKey(userChat, def.configPath));
     const source: FeatureSnapshot["source"] =
       projectVal !== undefined ? "project" : userVal !== undefined ? "global" : "default";
@@ -546,6 +584,7 @@ export function setFeature(
         : userConfigPath(env);
 
   const raw = readJsonStrictForWrite(file);
+  let needsTrust = false;
   if (def.storage === "tui-prefs") {
     writeNestedKey(raw, def.configPath, parsed.value);
     writeJsonAtomically(file, raw);
@@ -556,9 +595,19 @@ export function setFeature(
       writeNestedKey(target, "learning", parsed.value);
     }
     writeJsonAtomically(file, raw);
+    needsTrust =
+      scope === "project" &&
+      withheldProjectSettings(
+        target,
+        unwrapChatSection(readJsonObject(userConfigPath(env))),
+        workspaceRoot,
+        env,
+      ).has(def.configPath);
   }
 
   const snap = getFeature(def.key, options)!;
+  if (needsTrust)
+    return { ok: true, needsTrust, feature: { ...snap, value: parsed.value }, file };
   return { ok: true, feature: snap, file };
 }
 

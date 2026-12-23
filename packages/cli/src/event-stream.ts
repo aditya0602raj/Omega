@@ -103,7 +103,7 @@ const maxPending = 64 * 1024;
 export function createEventStream(write: (line: string) => void, options: { approvals?: boolean; recordArguments?: boolean; refusalReason?: RefusalReason } = {}) {
   let root: string | undefined, traceId: string | undefined, sessionId: string | undefined, started = false, finished = false;
   let canBindRoot = true, completedBeforeTrace = false, respondedAt: string | undefined;
-  let outputTruncation: JsonObject | undefined;
+  let outputTruncation: JsonObject | undefined, stopReason: string | undefined; // stopReason: why the run ended early, when it did
   let unregister: (() => void) | undefined;
   const warnings: JsonObject[] = [];
   const starts = new Map<string, number>();
@@ -178,7 +178,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
   return { bindSession(id: string): void { sessionId = id; }, // run.started names this chat session, so a script can continue it
     beginAttempt(attempt: number): void {
       if (finished) return;
-      close(); canBindRoot = true; outputTruncation = undefined;
+      close(); canBindRoot = true; outputTruncation = stopReason = undefined;
       if (attempt > 1) { ensureStarted(); emit("run.retry", { attempt }); }
     },
     /** A request sent again inside the run that is going on: the same record as a new attempt, without a new run. */
@@ -307,8 +307,12 @@ export function createEventStream(write: (line: string) => void, options: { appr
       if (finished) return;
       ensureStarted(); close();
       for (const warning of warnings.splice(0)) emit("run.warning", { code: warning.code!, message: screen(warning.message!) });
-      emit("run.finished", { status, ...(status === "completed" && outputTruncation !== undefined ? { outputTruncation } : {}), ...(output !== undefined ? { output: screen(output) } : {}), ...(error !== undefined ? { error: screen(error) } : {}), ...(structuredOutput !== undefined ? { structured_output: screen(structuredOutput) } : {}) }, undefined, writeFinal);
+      emit("run.finished", { status, ...(stopReason !== undefined ? { stop_reason: stopReason } : {}), ...(status === "completed" && outputTruncation !== undefined ? { outputTruncation } : {}), ...(output !== undefined ? { output: screen(output) } : {}), ...(error !== undefined ? { error: screen(error) } : {}), ...(structuredOutput !== undefined ? { structured_output: screen(structuredOutput) } : {}) }, undefined, writeFinal);
       finished = true;
+    },
+    /** What ended the run before the model was done (RunOutput.stopReason, or a CLI limit); run.finished carries it. */
+    stopped(reason: string | undefined): void {
+      stopReason = reason;
     },
     close
   };
