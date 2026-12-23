@@ -142,7 +142,6 @@ export async function checkShellPrograms(
       if (stdin !== undefined) await host.nestedText([stdin], undefined, `${name} runs the commands in a file`);
       return;
     }
-    if (name === "trap" && words[operand] === "") return; // an empty action ignores the signals: it runs nothing
     if (name === "trap" && words.length > operand + 1) { await host.nestedText([words[operand]], undefined, "trap runs a command line later"); return; }
     if (name === "alias" || name === "enable" || (name === "hash" && words.includes("-p"))) {
       // `alias ls='rm -rf'`, `hash -p /bin/rm ls`: a later, innocent-looking name runs something else.
