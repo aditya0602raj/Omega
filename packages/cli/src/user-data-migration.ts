@@ -515,7 +515,7 @@ export async function ensureMemoryStoreMigrated(
   if (res.reason === "folder-not-trusted" || res.reason === "tracked-by-git" || res.reason === "git-cannot-tell") {
     const use = options.heldUse ?? ((hold) => chatUseOf(filePath, hold));
     options.notice?.(memoryEncryptionHoldNotice(filePath, res.reason, use(res.reason), env));
-  } else if (foreignMemoryHold(filePath, env) !== undefined) options.notice?.(foreignMemoryNotice(filePath, options.named === true ? "used-as-asked" : "not-used", env));
+  } else if (foreignMemoryHold(filePath, env) !== undefined) options.notice?.(foreignMemoryNotice(filePath, options.named === true ? "used-as-asked" : "not-used", env, "start the chat with `--trust-directory trusted`"));
   return {
     migrated: false,
     schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION,

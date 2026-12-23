@@ -239,7 +239,7 @@ export function openMind(mindDir: string, named: boolean): OmegaUnifiedMind | un
   const foreign = foreignMemoryHold(file) !== undefined;
   if (foreign && !named) {
     process.stderr.write(
-      `${foreignMemoryNotice(file, "not-used", process.env, `\`--mind-dir\` (\`omega web\`) or give its key in OMEGA_MEMORY_FILE_KEY`)}\n`,
+      `${foreignMemoryNotice(file, "not-used", process.env, `name it with \`--mind-dir\` (\`omega web\`) or give its key in OMEGA_MEMORY_FILE_KEY`)}\n`,
     );
     return undefined;
   }
@@ -274,7 +274,7 @@ export function heldServeMemory(
   const hold = existsSync(`${own}.dream-schedule.json`) ? memoryFileHold(own) : undefined;
   if (hold === undefined) return heldSchedule(own) ? { memoryDreaming: { enabled: false } } : {};
   process.stderr.write(
-    `${hold === "came-with-project" ? foreignMemoryNotice(own, "not-used") : memoryEncryptionHoldNotice(own, hold, "not-used")}\n`,
+    `${hold === "came-with-project" ? foreignMemoryNotice(own, "not-used", process.env, "give its key in OMEGA_MEMORY_FILE_KEY") : memoryEncryptionHoldNotice(own, hold, "not-used")}\n`,
   );
   return { memoryDreaming: { enabled: false } };
 }

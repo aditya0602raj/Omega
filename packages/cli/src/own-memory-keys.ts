@@ -35,14 +35,19 @@ export function memoryKeyFile(filePath: string): string | undefined {
   );
 }
 
-function keyLine(keyFile: string): string | undefined {
+/** With `folder`, a line that counts only for the key in that project. */
+function keyLine(keyFile: string, folder?: string): string | undefined {
   try {
     const info = lstatSync(keyFile);
     if (!info.isFile() || info.size > LARGEST_KEY_FILE) return undefined;
     const key = readFileSync(keyFile, "utf8").trim();
     return key === ""
       ? undefined
-      : createHash("sha256").update(`omega memory key\0${key}`).digest("hex");
+      : createHash("sha256")
+          .update(
+            `omega memory key\0${key}${folder === undefined ? "" : `\0${realpathSync(folder)}`}`,
+          )
+          .digest("hex");
   } catch {
     return undefined;
   }
@@ -54,9 +59,9 @@ function ownKeysPath(env: NodeJS.ProcessEnv): string {
 
 /** The keys this process noted, with the list they belong in: it knows them also when that list could not be written. */
 const notedHere = new Set<string>();
-/** Whether this user's Omega made the key in `keyFile`. */
-export function isOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv): boolean {
-  const line = keyLine(keyFile);
+/** Whether this user's Omega made the key in `keyFile`; with `folder`, whether it was noted for that project ({@link noteOwnMemoryKey}). */
+export function isOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv, folder?: string): boolean {
+  const line = keyLine(keyFile, folder);
   if (line === undefined) return false;
   if (notedHere.has(`${ownKeysPath(env)}\0${line}`)) return true;
   try {
@@ -66,10 +71,10 @@ export function isOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv): boolean
   }
 }
 
-/** Writes down that this user's Omega made the key in `keyFile`. Never throws: a key that cannot be written down is known to this process only, and the next one waits for the trust of its folder. */
-export function noteOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv): void {
-  const line = keyLine(keyFile);
-  if (line === undefined || isOwnMemoryKey(keyFile, env)) return;
+/** Writes down that this user's Omega made the key in `keyFile`. Never throws: a key that cannot be written down is known to this process only, and the next one waits for the trust of its folder. With `folder`, only for the project there: a key that git tracks also comes with every other copy. */
+export function noteOwnMemoryKey(keyFile: string, env: NodeJS.ProcessEnv, folder?: string): void {
+  const line = keyLine(keyFile, folder);
+  if (line === undefined || isOwnMemoryKey(keyFile, env, folder)) return;
   try {
     const file = ownKeysPath(env);
     mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });

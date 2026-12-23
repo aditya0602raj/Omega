@@ -130,6 +130,20 @@ export function unchangedSinceEarlierRelease(
     return false;
   }
 }
+/** Whether this person worked, before this release first ran, in the project whose `.omega/` really holds `file`. */
+export function workedInItsProjectBefore(
+  file: string,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const end = earlierReleaseEnd(env);
+  if (end === undefined) return false;
+  try {
+    const project = projectOf(path.join(realpathSync.native(path.dirname(file)), "file"));
+    return project !== undefined && workedInBefore(project, end, env);
+  } catch {
+    return false;
+  }
+}
 /** The folder whose `.omega/` holds `file`. */
 function projectOf(file: string): string | undefined {
   for (let at = path.dirname(file); at !== path.dirname(at); at = path.dirname(at))
