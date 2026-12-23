@@ -242,7 +242,7 @@ Deployed sample revision 9 to local Docker (replaced revision 8)
   Rollback targets  r4, r5, r6, r8
 ```
 
-The bundle is a deterministic tar.gz of the project: the same tree gives the same bytes. It leaves out `.omega/`, `node_modules/`, version control and secret files such as `.env`; `omega deploy bundle` and a local deploy name what they left out. A local deploy's summary names them on its `Left out` line and says what became of the project's own `.env`: `.env (may hold secrets; not sent: pass --env-file .env to send its values)` when the deploy sends no setting or secret from any source, and `(sent as secrets by --env-file, not bundled)` for a file inside the project that `--env-file` sent.
+The bundle is a deterministic tar.gz of the project: the same tree gives the same bytes. It leaves out `.omega/`, `node_modules/`, version control and secret files such as `.env`; every deploy names what it left out. A local deploy's summary names them on its `Left out` line and says what became of the project's own `.env`: `.env (may hold secrets; not sent: pass --env-file .env to send its values)` when the deploy sends no setting or secret from any source, and `(sent as secrets by --env-file, not bundled)` for a file inside the project that `--env-file` sent.
 
 - **Name:** `--name`, else one made from the project's name. A deployment name is lowercase letters, digits and dashes, starts with a letter, and has at most 40 characters.
 - **Settings:** `--env NAME=value` (repeatable) reaches the served project's environment. With `--local-docker`, a redeploy also keeps the settings set with `omega deploy env set`, and `--reset-settings` drops them (see [Settings set with env set](#settings-set-with-env-set)).

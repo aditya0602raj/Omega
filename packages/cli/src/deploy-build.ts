@@ -9,7 +9,7 @@ import {
   buildLocalDockerImage, checkDeployProject, deploymentNameFrom, imageTagProblem, SERVE_CONTAINER_PORT, SERVE_TOKEN_ENV, spawnDocker, STORE_IN_IMAGE,
   type DockerRunner, type ImageBuild
 } from "@omega/agent-server";
-import type { DeployCommandIo } from "./deploy-command.js";
+import { excludedLines, type DeployCommandIo } from "./deploy-command.js";
 import { maskEchoedSpan } from "./environment-variable-name.js";
 import { BUILD_OVERRIDE_FLAGS, DeployBuildOverrideUsageError, isBuildOverrideFlag, withBuildOverride, type BuildOverrides } from "./deploy-build-overrides.js";
 
@@ -206,7 +206,7 @@ function builtLines(built: ImageBuild): string[] {
     `  Image id        ${built.imageId}`,
     `  FROM            ${built.from}`,
     `  Bundle          ${built.bundle.files} files, sha256 ${built.bundleDigest}`,
-    ...(built.bundle.excluded.length === 0 ? [] : [`  Left out        ${built.bundle.excluded.map((item) => `${item.path} (${item.reason})`).join(", ")}`]),
+    ...excludedLines(built.bundle.excluded),
     `  Serves          omega serve on port ${SERVE_CONTAINER_PORT}, with its runs in ${STORE_IN_IMAGE}; give it ${SERVE_TOKEN_ENV} (a token, or its sha256: digest)`
   ];
 }
