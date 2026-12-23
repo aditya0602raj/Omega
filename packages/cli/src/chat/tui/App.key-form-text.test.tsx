@@ -3,13 +3,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
-import { KEY_WITHOUT_FIELD, LOGIN_TEXT_DROPPED } from "./form-command.js";
+import {
+  FORM_TEXT_DROPPED,
+  KEY_LEFT_OUT,
+  KEY_WITHOUT_FIELD,
+  LOGIN_TEXT_DROPPED,
+  SECRET_TEXT_WAITS,
+  textWaitsBehind,
+} from "./form-command.js";
 import {
   cleanup,
   KEY,
   MARKS_PASTES,
   newTerminal,
   open,
+  OPENING,
   pause,
   removeFolders,
 } from "./form-command-view.test-helper.js";
@@ -188,6 +196,7 @@ describe("text at the menu of /login", () => {
       await type(view, "typed-here", 20);
       await chooseKey(view);
       await says(view, "managed");
+      await says(view, LOGIN_TEXT_DROPPED);
       setManagedSettingsSystemPathForTests(undefined);
       await openMenu(view);
       await chooseKey(view);
@@ -224,7 +233,7 @@ describe("a command that opened no field, and a paste after it", () => {
   };
   const paste = (view: View, text: string): void => view.stdin.write(`\x1b[200~${text}\x1b[201~`);
 
-  it.each(["/setup", "/connect github"])(
+  it.each(["/setup", "/connect github", "/connect", "/secret", "/mcp key"])(
     "%s: a key is not kept once, and the chat says where its field is",
     async (command) => {
       const view = await after(command);
@@ -261,6 +270,79 @@ describe("a command that opened no field, and a paste after it", () => {
     paste(view, KEY);
     await says(view, KEY);
   });
+});
+
+describe("text behind a command on the first screen", () => {
+  const NOT_USED = [FORM_TEXT_DROPPED, KEY_LEFT_OUT, KEY_WITHOUT_FIELD, LOGIN_TEXT_DROPPED];
+  const asking = [...OPENING, "/connect", "/connect openai", "/model groq", "/secret"].filter(
+    (command) => textWaitsBehind(command) === SECRET_TEXT_WAITS,
+  );
+  const keyless = { keylessFallback: true };
+
+  // That is what the first screen promises there: SECRET_TEXT_WAITS.
+  it.each([
+    ...asking.map((command) => [command, {}] as const),
+    ["/setup", keyless] as const,
+    ["/login", keyless] as const,
+  ])(
+    "%s %j: it is in the box or in the key field, or the chat says that it was not used",
+    async (command, status) => {
+      for (const typed of [["do not", " delete"], ["my key ", KEY, " is new"], [KEY]]) {
+        const view = await open({ first: { command, typed }, chatStatus: status });
+        view.stdin.write("\x1b"); // closes what the command opened
+        await vi.waitFor(() => {
+          const seen = flat(view.frames.join("\n"));
+          const inBox = view.saved.at(-1)?.trim() === typed.join("");
+          const inField = typed[0] === KEY && seen.includes("•".repeat(KEY.length));
+          expect(inBox || inField || NOT_USED.some((line) => seen.includes(line))).toBe(true);
+        }, 3_000);
+        expectNowhere(view);
+        view.unmount();
+      }
+    },
+    30_000,
+  );
+
+  it.each([
+    ["/login", {}],
+    ["/connect openai", {}],
+    ["/setup", keyless],
+  ])(
+    "%s %j: a sentence is in no box, and a key is in the key field",
+    async (command, status) => {
+      const { keys, controller } = keySaver();
+      const choose = async (view: View): Promise<void> => {
+        await says(view, "log in / add a provider");
+        for (const press of ["\x1b[B", "\x1b[A", "\r"]) {
+          view.stdin.write(press);
+          await pause(80);
+        }
+      };
+      const sentence = await open({
+        first: { command, typed: ["my key ", KEY, " is new"] },
+        chatStatus: status,
+      });
+      await choose(sentence);
+      await says(sentence, LOGIN_TEXT_DROPPED);
+      expect(sentence.lastFrame()).not.toContain("•");
+      expect(sentence.saved.filter((text) => text !== command && text !== "")).toEqual([]);
+      expectNowhere(sentence);
+      sentence.unmount();
+
+      const alone = await open({
+        first: { command, typed: [KEY] },
+        chatStatus: status,
+        controller,
+      });
+      await choose(alone);
+      await says(alone, "•".repeat(KEY.length));
+      alone.stdin.write("\r");
+      await vi.waitFor(() => expect(keys).toEqual([expect.stringMatching(` ${KEY}$`)]));
+      expect(alone.saved.filter((text) => text !== command && text !== "")).toEqual([]);
+      expectNowhere(alone);
+    },
+    15_000,
+  );
 });
 
 describe("a command that takes a while", () => {

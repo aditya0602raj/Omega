@@ -358,7 +358,7 @@ describe("text that comes together with a command", () => {
   it.each([
     ["/theme", ["do", " ", "not", "\b", "t delete", "\n"], "do not delete"],
     ["/setup", ["do not", " delete"], "do not delete"],
-    ["/login", ["my key ", KEY, " is new"], "my key is new"],
+    ["/setup", ["my key ", KEY, " is new"], "my key is new"],
   ])(
     "%s on the first screen: the text behind it is in the box once the chat is there",
     async (command, typed, text) => {

@@ -29,7 +29,8 @@ const withoutName = (action: { readonly name?: string }): Opening =>
 /** Backend commands that ask for a line of text in the chat (`withControlPrompt`). */
 const askingBackendCommand = (name: string, argument: string | undefined): Opening => {
   if (name === "/setup" || name === "/onboarding") return "secret";
-  if (name === "/connect" && argument !== undefined) return "secret";
+  // With nothing behind them they answer with a text, and what comes next can be the key all the same.
+  if (name === "/connect" || (name === "/mcp" && argument === "key")) return "secret";
   return name === "/cd" ? "opens" : undefined;
 };
 
@@ -101,7 +102,7 @@ const OPENS: { readonly [K in Kind]: Rule<K> } = {
   diff: undefined,
   undo: undefined,
   redo: undefined,
-  usage: undefined,
+  usage: ({ command }) => (command === "/secret" ? "secret" : undefined),
 };
 
 function openingOf(line: string): Opening {
@@ -329,6 +330,12 @@ export const FORM_TEXT_DROPPED =
 
 /** What the first screen says about text behind a command that runs when the chat is ready. */
 export const FORM_TEXT_WAITS = "This text goes in the message box after the command has run.";
+/** The same when the command can ask for a secret: only the chat sees if there is a field, and if the text is for it. */
+export const SECRET_TEXT_WAITS =
+  "This text waits for the command. If it is not used then, the chat says so.";
+/** Which of the two is true behind `command`? */
+export const textWaitsBehind = (command: string): string =>
+  asksForSecret(command) ? SECRET_TEXT_WAITS : FORM_TEXT_WAITS;
 
 /** The same below a command that asks for a secret ({@link asksForSecret}) and still waits for its Enter. */
 export const SECRET_COMMAND_WAITS =

@@ -5660,7 +5660,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const loginMenuAsked = authOverlayOpen && !loginMenuUnaskedRef.current && !state.onboarding;
   loginMenuAskedRef.current = loginMenuAsked;
   // A sign-in that was refused opens no field: the text is for no later one.
-  useEffect(() => { if (!authOverlayOpen && !apiKeyOverlayOpen) loginTextRef.current = ""; }, [authOverlayOpen, apiKeyOverlayOpen]);
+  useEffect(() => { if (!authOverlayOpen && !apiKeyOverlayOpen) endLoginText(false); }, [authOverlayOpen, apiKeyOverlayOpen]);
   useEffect(() => {
     const [next, ...rest] = laterLinesRef.current;
     if (next === undefined) {

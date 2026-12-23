@@ -12,7 +12,7 @@ import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
 import { CONNECT_VENDORS, DEFAULT_MODELS, vendorEnvApiKey } from "../../connect/vendor-metadata.js";
 import { useComposerDraft } from "./composer-draft.js";
-import { FORM_TEXT_WAITS, formOpening, type InputHold } from "./form-command.js";
+import { formOpening, type InputHold, textWaitsBehind } from "./form-command.js";
 import { Branding } from "./components/Branding.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
 import { StatusBar } from "./components/StatusBar.js";
@@ -389,7 +389,7 @@ function BootableChatRoot({
     active: () => queuedRef.current.some(({ text, options }) => options?.asMessage !== true && formOpening(text) !== undefined),
     add: (_again, text) => {
       heldAfterCommand.current = [...heldAfterCommand.current, text];
-      return text.trim().length > 0 ? FORM_TEXT_WAITS : undefined;
+      return text.trim().length > 0 ? textWaitsBehind(queuedRef.current.at(-1)?.text ?? "") : undefined;
     },
     withoutKey: () => undefined,
   }));

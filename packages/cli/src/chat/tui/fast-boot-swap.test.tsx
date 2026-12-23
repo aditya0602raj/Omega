@@ -68,6 +68,7 @@ vi.mock("./load-app.js", async (original) => ({
 }));
 
 const { tryRunFastChatTui } = await import("./fast-boot.js");
+const { FORM_TEXT_WAITS, SECRET_TEXT_WAITS } = await import("./form-command.js");
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const home = mkdtempSync(path.join(os.tmpdir(), "omega-fb-swap-"));
@@ -127,6 +128,24 @@ describe("what was typed at the first chat screen when the app replaces it", () 
     expect((seen.app as AppProps).initialDraft).toBe("hello");
     unmount();
   });
+});
+
+it.each([
+  ["/theme", FORM_TEXT_WAITS],
+  ["/login", SECRET_TEXT_WAITS],
+  ["/setup", SECRET_TEXT_WAITS],
+  ["/connect openai", SECRET_TEXT_WAITS],
+  ["/model groq", SECRET_TEXT_WAITS],
+])("text behind %s at the first chat screen: a line says where it goes", async (command, line) => {
+  const { stdin, frames, unmount } = await firstScreen();
+  for (const read of [command, "\r", "do not"]) {
+    stdin.write(read);
+    await pause(300);
+  }
+  const shown = frames.at(-1)?.replace(/\s+/gu, " ");
+  expect(shown).toContain(line);
+  expect(shown).not.toContain("do not");
+  unmount();
 });
 
 describe("a key typed at the first chat screen behind a command that can open a form", () => {
