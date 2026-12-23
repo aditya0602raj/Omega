@@ -16,10 +16,16 @@ import { resolveLiveCredentialSnapshot } from "../chat/tui/live-credential-guard
 import { storedChatChoice } from "../chat/unnamed-model.js";
 import { foundLoginWelcome } from "../found-logins.js";
 import { setupCommand } from "../setup-command.js";
+import { FAST_SHARED_KEY_ENV, inspectFastAuthStatus } from "../startup-fast-path.js";
 import { refreshModelList } from "./model-list-refresh.js";
 import { RedactedSecret } from "./redacted-secret.js";
 import { OmegaConnectStore } from "./store.js";
-import { CONNECT_VENDORS, vendorEnvApiKey, vendorsByEnvKey } from "./vendor-metadata.js";
+import {
+  CONNECT_VENDORS,
+  VENDOR_PROFILES,
+  vendorEnvApiKey,
+  vendorsByEnvKey,
+} from "./vendor-metadata.js";
 
 // GOOGLE_API_KEY is Google's own name for a Gemini key and for the keys of its other services. Chat uses it for the google
 // provider, after every key that is surely meant for it, and never instead of another provider.
@@ -138,6 +144,26 @@ describe("GOOGLE_API_KEY for the google provider", () => {
 
     await new OmegaConnectStore({ dir: at.home }).clearCredential("google");
     expect(await resolveLiveCredentialSnapshot("google", at.env)).toEqual(shared);
+  });
+
+  it("is what `omega auth status` names only while no Google key is saved", async () => {
+    expect(CONNECT_VENDORS.flatMap((vendor) => VENDOR_PROFILES[vendor].sharedKeyEnv ?? [])).toEqual(
+      [FAST_SHARED_KEY_ENV],
+    );
+    const at = place({ GOOGLE_API_KEY: "shared-key" });
+    const shown = (env: NodeJS.ProcessEnv) =>
+      inspectFastAuthStatus(env).vendors.find((entry) => entry.vendor === "google");
+    expect(shown(at.env)).toMatchObject({ source: "env", envVar: "GOOGLE_API_KEY" });
+
+    await save(at.home, "google");
+    expect(shown(at.env)).toMatchObject({ configured: true, source: "store" });
+    expect(shown(at.env)?.overrideNote).toBeUndefined();
+    expect(shown({ ...at.env, GEMINI_API_KEY: "gemini-key" })?.overrideNote).toContain(
+      "using GEMINI_API_KEY from the environment",
+    );
+
+    writeFileSync(path.join(at.home, "google.key"), "file-key\n", { mode: 0o600 });
+    expect(shown(at.env)).toMatchObject({ source: "key-file" });
   });
 
   it("comes after every other provider's key where the chat picks one itself", async () => {

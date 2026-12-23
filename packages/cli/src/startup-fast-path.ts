@@ -511,7 +511,9 @@ export function inspectFastAuthStatus(
     const preferredStored = storedUsable ?? usable(providerCandidate) ?? usable(keyringCandidate);
     const effective = storedUsable?.authMode === "oauth" && !explicitOpenAiBaseUrlOverride
       ? storedUsable
-      : envCandidate ?? keyFileCandidate ?? preferredStored;
+      : selectedEnvVar === FAST_SHARED_KEY_ENV
+        ? keyFileCandidate ?? preferredStored ?? envCandidate
+        : envCandidate ?? keyFileCandidate ?? preferredStored;
     const displayed = effective ?? connectCandidate ?? providerCandidate ?? keyringCandidate;
     if (displayed === undefined) {
       return { vendor, configured: false, source: "none" };
@@ -729,3 +731,6 @@ function noteFastKeyHome(env: NodeJS.ProcessEnv, io: FastPathIo): void {
     );
   }
 }
+
+/** The one key name that other services use too: read after everything saved. The test compares it with the vendor table. */
+export const FAST_SHARED_KEY_ENV = "GOOGLE_API_KEY";
