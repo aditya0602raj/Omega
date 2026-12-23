@@ -6,7 +6,7 @@ import { Box, render, Text, useInput, useStdin, useStdout } from "ink";
 import { markBinOwnsProcess } from "../../bin-process.js";
 import { stopStartupProgress } from "../../startup-progress.js";
 import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-routing.js";
-import { chatPromptArgument, expandBackendModelArgument, separateFlagValues } from "../../chat-command/launch-args.js";
+import { chatPromptArgument, expandBackendModelArgument, separateFlagValues, splitAtPromptText } from "../../chat-command/launch-args.js";
 import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
 import { DEFAULT_MODELS } from "../../connect/vendor-metadata.js";
@@ -610,7 +610,8 @@ export async function tryRunFastChatTui(
   typedArgs: readonly string[],
   hooks?: FastBootRuntimeHooks,
 ): Promise<boolean> {
-  const rawArgs = separateFlagValues(typedArgs);
+  const { flags: rawArgs, promptText } = splitAtPromptText(separateFlagValues(typedArgs));
+  if (promptText.length > 0) return false; // a prompt is one turn, which chatCommand runs
   const env = hooks?.env ?? process.env;
   const stdinIsTty = hooks?.stdinIsTty ?? process.stdin.isTTY === true;
   if (rawArgs.includes("--help") || rawArgs.includes("-h")) return false;

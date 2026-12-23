@@ -289,6 +289,8 @@ export interface ProjectProviderEntry {
   /** The address requests go to ({@link connectedAddress}), not the text in the file. */
   readonly baseUrl: string;
   readonly variables: readonly string[];
+  /** The headers whose value stands in the file itself. Screens show the names, never the values. */
+  readonly fixedHeaders?: readonly string[];
   /** It sends a key from the secret store. Only an entry that an earlier version already used may. */
   readonly storedKey?: true;
   /** The address of the person's own provider with this id, which this entry takes the place of. */
@@ -378,10 +380,14 @@ export function projectProviderEntry(
       conflict = undefined;
     }
   }
+  const fixedHeaders = Object.entries(provider.headers ?? {}).flatMap(([name, value]) =>
+    typeof value === "string" ? [name] : [],
+  );
   return {
     id,
     baseUrl: connectedAddress(provider.baseUrl),
     variables: providerVariables(provider),
+    ...(fixedHeaders.length > 0 ? { fixedHeaders } : {}),
     ...(provider.auth !== undefined && "credential" in provider.auth
       ? { storedKey: true as const }
       : {}),
@@ -707,7 +713,10 @@ export function unconfirmedProvidersNotice(
     : undefined;
 }
 
-/** One entry on a trust screen: `provider team -> https://llm.example.com/v1 (sends $TEAM_KEY)`, or why it is not used. */
+/**
+ * One entry on a trust screen: `provider team -> https://llm.example.com/v1 (sends $TEAM_KEY and the header X-Team from
+ * the file)`, or why it is not used.
+ */
 export function projectProviderLine(entry: ProjectProviderEntry): string {
   const where = `provider ${entry.id} -> ${entry.baseUrl}`;
   if (entry.conflict !== undefined) return `${where}, not used: ${entry.conflict}`;
@@ -715,6 +724,11 @@ export function projectProviderLine(entry: ProjectProviderEntry): string {
     ...(entry.storedKey === true ? ["its stored key"] : []),
     ...entry.variables.map((name) => `$${name}`),
   ];
+  const headers = entry.fixedHeaders ?? [];
+  const fixed =
+    headers.length > 0
+      ? ` and the header${headers.length > 1 ? "s" : ""} ${headers.join(", ")} from the file`
+      : "";
   const instead = entry.replaces !== undefined ? `, in place of your own at ${entry.replaces}` : "";
-  return `${where} (sends ${sends.length > 0 ? sends.join(", ") : "no key"}${instead})`;
+  return `${where} (sends ${sends.length > 0 ? sends.join(", ") : "no key"}${fixed}${instead})`;
 }

@@ -31,13 +31,26 @@ export interface ChatAttachmentArguments {
 }
 
 /**
+ * The launch arguments at `--`: the flags before it, and the prompt text after it with the `--` itself. Every reader of a
+ * flag reads `flags` only, so that a prompt may hold the words of any flag.
+ */
+export function splitAtPromptText(args: readonly string[]): {
+  readonly flags: readonly string[];
+  readonly promptText: readonly string[];
+} {
+  const end = args.indexOf("--");
+  return end < 0
+    ? { flags: args, promptText: [] }
+    : { flags: args.slice(0, end), promptText: args.slice(end) };
+}
+
+/**
  * The launch arguments with each `--flag=value` of a chat flag that takes a value as the two arguments `--flag value`,
  * the form every reader of them knows. An empty value, and one that starts with `--`, stay as they are for
  * `chatLaunchError` to refuse. What follows `--` is prompt text.
  */
 export function separateFlagValues(args: readonly string[]): readonly string[] {
-  const end = args.indexOf("--");
-  const flags = end < 0 ? args : args.slice(0, end);
+  const { flags, promptText } = splitAtPromptText(args);
   return [
     ...flags.flatMap((token) => {
       const equals = token.indexOf("=");
@@ -47,7 +60,7 @@ export function separateFlagValues(args: readonly string[]): readonly string[] {
         ? [flag, value]
         : [token];
     }),
-    ...(end < 0 ? [] : args.slice(end)),
+    ...promptText,
   ];
 }
 
