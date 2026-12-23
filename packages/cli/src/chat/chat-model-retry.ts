@@ -1,8 +1,10 @@
 /** What a chat sends again when a model call fails. One place, for every provider and every way to chat. */
 import {
   createRetryingModelProvider,
+  isModelStreamInterruptedError,
   isRetryingModelProvider,
   markModelTransportFinal,
+  modelProviderDefaults,
   type ModelProvider,
   type ModelRequest,
   type ModelRetryOptions,
@@ -38,14 +40,24 @@ export function sendOnceAfterText(leaf: ModelProvider): void {
  * What the retry around a chat's provider sends again, in full screen, line mode and `--json`, on every provider: a
  * refused request, a 5xx, a dropped connection, a timeout, and an answer that ended before any of it arrived. The
  * wrapper asks this only while nothing of the answer was shown.
+ *
+ * `waits` says who chooses the waits: `"fixed"` is the caller, for every failure. Otherwise it is the provider the retry
+ * goes around, and a closed connection gets the long waits, see {@link isSentAgainByChat}.
  */
-export function chatModelRetryOptions(options: ModelRetryOptions): ModelRetryOptions {
+export function chatModelRetryOptions(
+  options: ModelRetryOptions,
+  waits: "fixed" | ModelProvider,
+): ModelRetryOptions {
   return withRefusedRetry({
     ...options,
     resendStreamCutBeforeOutput: true,
     resendGatewayErrorStatus: true,
-    connectionBackoff: {},
-    isAdditionalReplaySafe: isTransientChatError,
+    // `--max-retries` is the count here too; the wrapper's own limit for a lost connection is 3.
+    connectionBackoff: { maxResends: Math.max(1, options.maxRetries ?? DEFAULT_CHAT_MAX_RETRIES) },
+    isAdditionalReplaySafe:
+      waits === "fixed"
+        ? isTransientChatError
+        : (error) => isSentAgainByChat(error, !runsVendorTools(waits)),
   });
 }
 
@@ -68,12 +80,15 @@ export function withLineModelRetry(
   if (maxRetries === undefined && isRetryingModelProvider(provider)) return provider;
   return createRetryingModelProvider(
     provider,
-    chatModelRetryOptions({
-      ...options,
-      jitter: "none",
-      random: () => 1 - Number.EPSILON,
-      maxRetries: maxRetries ?? DEFAULT_CHAT_MAX_RETRIES,
-    }),
+    chatModelRetryOptions(
+      {
+        ...options,
+        jitter: "none",
+        random: () => 1 - Number.EPSILON,
+        maxRetries: maxRetries ?? DEFAULT_CHAT_MAX_RETRIES,
+      },
+      "fixed",
+    ),
   );
 }
 
@@ -104,4 +119,47 @@ export function createTurnResends(ofTurn: (request: ModelRequest) => boolean): T
       };
     },
   };
+}
+
+const CLOSED_CONNECTION_CODES: ReadonlySet<unknown> = new Set([
+  "ECONNRESET",
+  "EPIPE",
+  "ERR_SOCKET_CLOSED",
+  "UND_ERR_SOCKET",
+]);
+/**
+ * The failures a chat has sent again on top of those the retry wrapper sends again by itself. A connection the server
+ * closed is one of the wrapper's own: it spreads those tries over 6 to 9 s, so that they outlast a server that restarts,
+ * but only for an error this does not claim. A claimed one waits a random part of 0.5, 1 and 2 s.
+ *
+ * `headersToo`: also when the headers had come and nothing after them. The wrapper does not send that one again for a
+ * request with the vendor's own tools, so there the chat claims it.
+ */
+export function isSentAgainByChat(error: unknown, headersToo = false): boolean {
+  return isTransientChatError(error) && !isClosedByServer(error, headersToo);
+}
+/**
+ * True when the server closed or reset the connection before any of its answer. Not a refused connection: in the
+ * hardened process `omega` runs in, the wrapper does not recognize one and would not send it again. For the same reason
+ * not a timeout, an HTTP status, or a stream that broke off after its first event.
+ */
+function isClosedByServer(error: unknown, headersToo: boolean): boolean {
+  let closed = false;
+  let entry = error;
+  for (let depth = 0; depth < 8 && entry !== null && typeof entry === "object"; depth += 1) {
+    const { name, code, message, status, statusCode, cause } = entry as Record<string, unknown>;
+    if (name === "AbortError" || name === "TimeoutError") return false;
+    if (status !== undefined || statusCode !== undefined) return false;
+    if (isModelStreamInterruptedError(entry)) return false;
+    // undici's word for a body that broke off: the headers had come.
+    if (message === "terminated" && !headersToo) return false;
+    if (CLOSED_CONNECTION_CODES.has(code)) closed = true;
+    entry = cause;
+  }
+  return closed;
+}
+/** True when `provider` puts tools the vendor runs itself, such as Anthropic's web search, into a chat's requests. */
+function runsVendorTools(provider: ModelProvider): boolean {
+  const agent = { id: "chat", name: "Chat", instructions: "Answer.", model: provider.id };
+  return (modelProviderDefaults(provider, agent)?.serverTools.length ?? 0) > 0;
 }
