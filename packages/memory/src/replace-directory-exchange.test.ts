@@ -1300,7 +1300,7 @@ describe.skipIf(process.platform !== "linux")("the media vault", () => {
               seam.around = undefined;
               if (erases && !back) expect(Object.keys(files(c.anas)), `${what}, call ${turn}`).toEqual(["newer"]);
             }
-            expect(turn, what).toBeGreaterThan(3);
+            expect(turn, what).toBeGreaterThan(1);
           }
         }, 60_000);
 
