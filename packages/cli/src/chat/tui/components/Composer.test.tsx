@@ -1167,6 +1167,33 @@ describe("Composer — keys that arrive in one read, before the list for them is
     expect(view.onSubmit).toHaveBeenCalledWith(sent);
   });
 
+  it.each([
+    ["Backspaces behind a long word", `abcdefghijklmnopqrstuvwxyz${"\x7f".repeat(20)}`, "abcdef"],
+    ["Backspace behind emoji, flags and wide letters", "a👍🏽👩‍👩‍👧\x7f🇮🇳🇮🇳\x7f你好吗\x7f\x7f们", "a👍🏽🇮🇳你们"],
+    ["Ctrl-W", "one two three\x17four", "one two four"],
+    ["Ctrl-W twice", "one two three\x17\x17four", "one four"],
+    ["Ctrl-U", "wrong line\x15right", "right"],
+    ["Ctrl-U and Ctrl-Y", "wrong\x15not \x19", "not wrong"],
+    ["Ctrl-A and Ctrl-E", "bcd\x01a\x05e", "abcde"],
+    ["Left and Ctrl-K", "abcdef\x1b[D\x1b[D\x1b[D\x0bZ", "abcZ"],
+    ["Left and Right", "abcd\x1b[D\x1b[DX\x1b[CY", "abXcYd"],
+    ["Home and End", "bcd\x1b[Ha\x1b[Fe", "abcde"],
+  ])("keys of one read act one after the other: %s", async (_name, keys, draft) => {
+    const view = mount();
+    view.stdin.write(keys);
+    await vi.waitFor(() => expect(view.draft()).toBe(draft));
+    view.stdin.write("\r");
+    await vi.waitFor(() => expect(view.onSubmit).toHaveBeenCalledWith(draft));
+  });
+
+  it("two Ctrl-W in one read cut two words", async () => {
+    const view = mount();
+    view.stdin.write("one two three");
+    await vi.waitFor(() => expect(view.draft()).toBe("one two three"));
+    view.stdin.write("\x17\x17");
+    await vi.waitFor(() => expect(view.draft()).toBe("one "));
+  });
+
   it("a multi-line paste without paste markers keeps its text and is not sent", async () => {
     const view = mount();
     view.stdin.write("one\rtwo\x7f\r");

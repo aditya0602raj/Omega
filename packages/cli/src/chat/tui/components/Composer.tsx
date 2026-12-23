@@ -20,7 +20,7 @@ import {
 import { joinedLines } from "../joined-lines.js";
 import { pasteMarkers } from "../paste-markers.js";
 import { useLiveState } from "../live-state.js";
-import { splitPickerChunk, type PickerChunkStep } from "../picker-input.js";
+import { splitPickerChunk, type ControlChunkStep, type PickerChunkStep } from "../picker-input.js";
 import { FRAME_DRAWN_MS } from "../use-shown-at.js";
 import { completeSlash } from "../complete.js";
 import { cutAfterFormCommand, FORM_TEXT_DROPPED, formOpening, type InputHold } from "../form-command.js";
@@ -752,21 +752,24 @@ const PLAIN_KEY: InputKey = {
 };
 /** A synthesized Return, used when the terminal coalesced Enter into the text chunk. */
 const RETURN_KEY: InputKey = { ...PLAIN_KEY, return: true };
-/** A synthesized Backspace, for one typed into a text chunk ({@link typedErasures}). */
+/** A synthesized Backspace, for one typed into a text chunk ({@link typedEdits}). */
 const ERASE_KEY: InputKey = { ...PLAIN_KEY, backspace: true };
 
+/** The Ctrl keys that edit the line, by letter: its start and end, cut to the end, the start and a word, put back. */
+const EDITING_CONTROLS = "aekuwy";
+
 /**
- * The keys of a typed chunk that carries Backspace, in order (pure), or undefined when the chunk is to
- * be read whole: no Backspace in it, an escape sequence or a paste marker, or a line break before its
- * end (a paste from a terminal that does not bracket it, where the bytes are content). `pastesAreMarked`:
- * this terminal brackets its pastes, so a carriage return in the chunk is Enter.
+ * The keys of a typed chunk that carries Backspace or a Ctrl key that edits the line, in order (pure), or
+ * undefined when the chunk is to be read whole: no such key in it, an escape sequence or a paste marker, or
+ * a line break before its end (a paste from a terminal that does not bracket it, where the bytes are
+ * content). `pastesAreMarked`: this terminal brackets its pastes, so a carriage return in the chunk is Enter.
  */
-export function typedErasures(chunk: string, pastesAreMarked = false): readonly PickerChunkStep[] | undefined {
+export function typedEdits(chunk: string, pastesAreMarked = false): readonly (PickerChunkStep | ControlChunkStep)[] | undefined {
   const typed = chunk.endsWith("\r") ? chunk.slice(0, -1) : chunk;
   const whole = pastesAreMarked ? /[\n\x1b]/u : /[\r\n\x1b]/u;
-  return /[\b\x7f]/u.test(typed) && !whole.test(typed) && !carriesPasteMarker(typed)
-    ? splitPickerChunk(chunk)
-    : undefined;
+  if (whole.test(typed) || carriesPasteMarker(typed)) { return undefined; }
+  const steps = splitPickerChunk(chunk, EDITING_CONTROLS);
+  return steps?.some((step) => step.kind === "erase" || step.kind === "control") === true ? steps : undefined;
 }
 
 /** A synthesized Tab, for a Tab a fast typist's terminal delivered inside a text chunk (`/mo⇥`). */
@@ -2387,11 +2390,11 @@ export const Composer = memo(function Composer({
     }
   };
   useInput((input, key) => {
-    // Typing and Backspace read as one chunk (`fixx`, Backspace, Enter on a slow link) are the keys they
-    // were typed as.
+    // Typing, Backspace and Ctrl keys such as Ctrl-W read as one chunk (`fixx`, Backspace, Enter on a slow
+    // link) are the keys they were typed as.
     const steps = decoder.current.isPasting() || pasteRecoveryActive()
       ? undefined
-      : typedErasures(input, !answeringQuestion && pasteMarkers.known());
+      : typedEdits(input, !answeringQuestion && pasteMarkers.known());
     if (steps === undefined) {
       onKey(input, key);
       return;
@@ -2399,6 +2402,7 @@ export const Composer = memo(function Composer({
     for (const step of steps) {
       if (step.kind === "text") { onKey(step.text, PLAIN_KEY); }
       else if (step.kind === "erase") { onKey("", ERASE_KEY); }
+      else if (step.kind === "control") { onKey(step.key, { ...PLAIN_KEY, ctrl: true }); }
       else { onKey("\r", RETURN_KEY); }
     }
   });
