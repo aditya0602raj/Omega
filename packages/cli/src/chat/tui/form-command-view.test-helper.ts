@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createElement } from "react";
 import { expect, vi } from "vitest";
+import { buildTrustCeremony } from "../directory-trust.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 import { ChatApp } from "./App.js";
 import { memoryComposerDraftStore } from "./composer-draft-store.js";
@@ -94,13 +95,23 @@ export async function open({
       store.save(...args);
     },
   };
+  const folder = trust ? untrustedFolder() : undefined;
   const view = render(
     createElement(ChatApp, {
       controller,
       initialStatus: STATUS,
       columns: 110,
       composerDraftStore,
-      ...(trust ? untrustedFolder() : {}),
+      ...folder,
+      // A chat that starts there asks about it first.
+      ...(folder !== undefined && first !== undefined
+        ? {
+            trustCeremony: buildTrustCeremony({
+              workspaceRoot: folder.workspaceRoot,
+              homeDir: "/home/dev",
+            }),
+          }
+        : {}),
       ...(card !== undefined ? { onboarding: true, autoOpenLoginMenu: card === "login" } : {}),
       ...(first !== undefined
         ? { initialSubmits: [{ text: first.command }], initialHeld: first.typed }

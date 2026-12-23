@@ -2201,13 +2201,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (initialSubmits !== undefined && initialSubmits.length > 0 && !consumedInitialSubmitsRef.current) {
         consumedInitialSubmitsRef.current = true;
         queueMicrotask(() => {
-          if (unmounted) return; const held = liveInput(); const heldPastes = composerDraft.pastes(); // text not sent yet: each submit empties the message box
+          if (unmounted) return; const held = liveInput(); const heldPastes = composerDraft.pastes(); let last = held; // text not sent yet: each submit empties the message box
           returnText(() => { const back: string[] = []; // a message with a key in it is not sent: it goes back into the box, where the next submit would drop it
             for (const item of initialSubmits) {
               submitRef.current(item.text, item.options); if (liveInput().length > 0) { back.push(liveInput()); composerDraft.restore({ text: "", pastes: composerDraft.pastes() }); }
-            } if (back.length > 0) setInput(back.join("\n")); const last = initialSubmits.at(-1); const opening = last === undefined || last.options?.asMessage === true ? undefined : formOpening(last.text);
-            if (opening !== undefined && last !== undefined) { formHold.start(opening, last.text); for (const text of initialHeld) formHold.add(undefined, text); nextLaterLine(); }
-          }); if (held.length > 0) queueMicrotask(() => { returnText(() => setInput([liveInput(), held].filter((part) => part.length > 0).join("\n"))); composerDraft.setPastes([...composerDraft.pastes(), ...heldPastes]); }); // after what a `/stop` among them puts back
+            } if (back.length > 0) setInput(back.join("\n")); const command = initialSubmits.at(-1); const opening = command === undefined || command.options?.asMessage === true ? undefined : formOpening(command.text);
+            if (opening !== undefined && command !== undefined) {
+              formHold.start(opening, command.text);
+              for (const text of initialHeld) formHold.add(undefined, text);
+              if (initialHeld.length > 0 && held.length > 0) { formHold.add(undefined, `\n${held}`); last = ""; } // typed later, at the trust card
+              nextLaterLine();
+            }
+          }); if (held.length > 0) queueMicrotask(() => { if (last.length > 0) returnText(() => setInput([liveInput(), last].filter((part) => part.length > 0).join("\n"))); composerDraft.setPastes([...composerDraft.pastes(), ...heldPastes]); }); // after what a `/stop` among them puts back
         });
       }
     };

@@ -372,6 +372,19 @@ describe("text that comes together with a command", () => {
     },
   );
 
+  it("what is typed at the trust card comes behind it, on a line of its own", async () => {
+    const { stdin, lastFrame, messages, saved } = await open({
+      trust: true,
+      first: { command: "/setup", typed: ["first part"] },
+    });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust/iu));
+    stdin.write("second part");
+    await pause(300);
+    stdin.write("\x1b"); // decide later
+    await vi.waitFor(() => expect(saved.at(-1)?.trim()).toBe("first part\nsecond part"));
+    expect(messages).toEqual([]);
+  });
+
   it("another command right after the first one runs", async () => {
     const { stdin, lastFrame } = await open();
     stdin.write("/setup\r");
