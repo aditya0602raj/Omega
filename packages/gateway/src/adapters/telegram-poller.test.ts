@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createTelegramPoller, pollTelegramOnce, type TelegramUpdate } from "./telegram.js";
-import { createGatewayRunner } from "../runner.js";
+import { createGatewayRunner, type GatewayDedupeStore } from "../runner.js";
 import type { GatewayBrain } from "../types.js";
 
 const BOT = "123:ABC";
@@ -232,6 +232,61 @@ describe("telegram long-poll ingress: concurrent dispatch", () => {
     await wait(40);
     poller.abandon?.();
     expect(released).toEqual(["hang"]);
+  });
+
+  it("concurrentDispatch: a message another process is answering stays unconfirmed, and runs here when that process ends", async () => {
+    const api = botApi([dm("theirs", 1), dm("ours", 2)]);
+    let state: "running" | "started" = "running";
+    const record: string[] = [];
+    const dedupeStore: GatewayDedupeStore = {
+      claim: () => { throw new Error("not used"); },
+      begin: (key) => { record.push(`begin ${key}`); return key.endsWith(":10") ? state : "started"; },
+      finish: (key) => { record.push(`finish ${key}`); }, release: (key) => { record.push(`release ${key}`); }
+    };
+    const brain: GatewayBrain = { async runTurn({ text }) { return `re:${text}`; } };
+    const poller = createTelegramPoller({ botToken: BOT, runner: createGatewayRunner({ brain, authorize: () => true, dedupeStore }), fetch: api.fetch, timeoutSec: 0, sleep: () => wait(1), concurrentDispatch: true });
+    await poller.start();
+    await expect.poll(() => api.sent).toEqual(["re:ours"]);
+    await wait(50);
+    expect(Math.max(...api.polls)).toBe(1);
+    expect(record).toEqual(["begin telegram:555:10", "begin telegram:555:20", "finish telegram:555:20"]);
+    state = "started";
+    await expect.poll(() => Math.max(...api.polls), { timeout: 5_000 }).toBe(3);
+    expect(api.sent).toEqual(["re:ours", "re:theirs"]);
+    expect(record.at(-1)).toBe("finish telegram:555:10");
+    await poller.stop();
+  });
+
+  it("concurrentDispatch: a message that Telegram stops returning, since the other process answered it, holds nothing up", async () => {
+    const api = botApi([dm("theirs", 1)]);
+    const dedupeStore: GatewayDedupeStore = { claim: () => false, begin: (key) => (key.endsWith(":10") ? "running" : "started") };
+    const brain: GatewayBrain = { async runTurn({ text }) { return `re:${text}`; } };
+    const poller = createTelegramPoller({ botToken: BOT, runner: createGatewayRunner({ brain, authorize: () => true, dedupeStore }), fetch: api.fetch, timeoutSec: 0, sleep: () => wait(1), concurrentDispatch: true });
+    await poller.start();
+    await expect.poll(() => api.polls.length).toBeGreaterThan(3);
+    await api.fetch(`https://api.telegram.org/bot${BOT}/getUpdates?offset=2`); // the other process confirms it
+    api.push(dm("ours", 2));
+    await expect.poll(() => api.polls.at(-1)).toBe(3);
+    expect(api.sent).toEqual(["re:ours"]);
+    await poller.stop();
+  });
+
+  it("concurrentDispatch: a reply that Telegram refused, or that a stop cut off, is not recorded as answered", async () => {
+    const api = botApi([dm("refused", 1), dm("cut", 2)]);
+    const record: string[] = [];
+    const dedupeStore: GatewayDedupeStore = { claim: () => true, begin: () => "started", finish: (key) => { record.push(`finish ${key}`); }, release: (key) => { record.push(`release ${key}`); } };
+    const fetch = (async (url: string, init?: RequestInit) => {
+      if (!String(url).includes("sendMessage")) { return api.fetch(url, init); }
+      if (String(init?.body).includes("refused")) { return { ok: false, status: 400, json: async () => ({ ok: false, error_code: 400, description: "no" }) }; }
+      return new Promise((_, reject) => { init?.signal?.addEventListener("abort", () => { reject(new Error("closed")); }); });
+    }) as unknown as typeof globalThis.fetch;
+    const brain: GatewayBrain = { async runTurn({ text }) { return `re:${text}`; } };
+    const poller = createTelegramPoller({ botToken: BOT, runner: createGatewayRunner({ brain, authorize: () => true, dedupeStore }), fetch, timeoutSec: 0, sleep: () => wait(1), concurrentDispatch: true });
+    await poller.start();
+    await expect.poll(() => record).toEqual(["release telegram:555:10"]);
+    expect(await poller.stop(0)).toBe(1);
+    await wait(20);
+    expect(record).toEqual(["release telegram:555:10", "release telegram:555:20"]);
   });
 
   it("concurrentDispatch: stop closes the poll Telegram holds open and starts nothing a late answer brings", async () => {
