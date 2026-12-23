@@ -122,7 +122,7 @@ function confinedNodeArgs(supplied: readonly string[] | undefined): readonly str
   // Node 24+ needs the runner's exact, side-effect-free WebAssembly probe. No other inline code is admitted.
   if (hardened && args[1] === "--jitless" && args.length === 4 && args[2] === "-e" && args[3] === JITLESS_PROBE) return args;
   const script = args.length === (hardened ? 3 : 1) ? args[hardened ? 2 : 0] : undefined;
-  return script !== undefined && script.length > 0 && !script.startsWith("-") && !path.isAbsolute(script)
+  return script !== undefined && script.length > 0 && !script.startsWith("-") && !path.isAbsolute(script) && path.win32.parse(script).root === ""
     && !script.split(/[\\/]/).includes("..") ? args : undefined;
 }
 

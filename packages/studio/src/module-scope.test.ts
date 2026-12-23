@@ -244,7 +244,7 @@ describe("confinedScriptNodeCommand", () => {
     const limits = ["--permission", "--allow-fs-read=/work", "--disallow-code-generation-from-strings"];
     for (const args of [[...limits, "tool.mjs"], [...limits, "--no-expose-wasm", "a/tool.mjs"], [...limits, "--jitless", "tool.mjs"]])
       expect(confinedScriptNodeCommand(args)).toEqual({ command: process.execPath, args });
-    for (const refused of [[], ["tool.mjs"], limits, [...limits, ""], [...limits, "-e"], [...limits, "-e", "1"], [...limits, "/tool.mjs"], [...limits, "C:\\tool.mjs"], [...limits, "../tool.mjs"], [...limits, "a\\..\\tool.mjs"], [...limits, "--import", "data:text/javascript,0", "tool.mjs"], [...limits, "--require", "tool.mjs"], [...limits, "--allow-child-process", "tool.mjs"], [...limits, "tool.mjs", "more"]])
+    for (const refused of [[], ["tool.mjs"], limits, [...limits, ""], [...limits, "-e"], [...limits, "-e", "1"], [...limits, "/tool.mjs"], [...limits, "C:\\tool.mjs"], [...limits, "C:tool.mjs"], [...limits, "../tool.mjs"], [...limits, "a\\..\\tool.mjs"], [...limits, "--import", "data:text/javascript,0", "tool.mjs"], [...limits, "--require", "tool.mjs"], [...limits, "--allow-child-process", "tool.mjs"], [...limits, "tool.mjs", "more"]])
       expect(() => confinedScriptNodeCommand(refused), refused.join(" ")).toThrow(ModuleScopeError);
   });
 });

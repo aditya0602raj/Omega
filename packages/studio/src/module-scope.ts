@@ -434,13 +434,14 @@ export function confinedSourceNodeCommand(args: readonly string[]): ProcessComma
 }
 /**
  * The command that runs one script with this Node, for a sandbox to run in the folder that holds the script. Before the
- * script stand only the options that limit the program, with `--permission` among them; the script is a path inside that
- * folder, so not an absolute one and not one with `..`. Anything else is refused.
+ * script stand only the options that limit the program, with `--permission` among them; the caller answers for the folder
+ * `--allow-fs-read` names. The script is a path inside the sandbox's folder: not an absolute one, not one of a Windows
+ * drive (`C:a.js`) and not one with `..`. Anything else is refused.
  */
 export function confinedScriptNodeCommand(args: readonly string[]): ProcessCommand {
   refusePublicHelperInWorker("confinedScriptNodeCommand");
   const given = [...args], script = given.at(-1), options = given.slice(0, -1);
-  if (script === undefined || script === "" || script.startsWith("-") || path.isAbsolute(script) || path.win32.isAbsolute(script) || script.split(/[\\/]/).includes("..") || !options.every(confinedOption) || !options.includes("--permission"))
+  if (script === undefined || script === "" || script.startsWith("-") || path.isAbsolute(script) || path.win32.parse(script).root !== "" || script.split(/[\\/]/).includes("..") || !options.every(confinedOption) || !options.includes("--permission"))
     throw new ModuleScopeError("confinedScriptNodeCommand runs one script by its path inside the sandbox's folder, under --permission and other limits, and takes no other option.");
   return { command: process.execPath, args: given };
 }

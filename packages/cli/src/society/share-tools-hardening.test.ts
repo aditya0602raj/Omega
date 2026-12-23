@@ -39,6 +39,7 @@ describe("shared capability hardening composes with confinement", () => {
       [NO_CODEGEN, "--jitless", "../outside.mjs"],
       [NO_CODEGEN, "--jitless", "..\\outside.mjs"],
       [NO_CODEGEN, "--jitless", "/outside.mjs"],
+      [NO_CODEGEN, "--jitless", "C:outside.mjs"],
       [NO_CODEGEN, "--jitless", "tool.mjs", "extra"],
       [NO_CODEGEN, "--allow-child-process", "tool.mjs"],
     ]) await expect(sandbox.run({ command: "node", args })).rejects.toThrow(/runs only node <script in its folder>/);
