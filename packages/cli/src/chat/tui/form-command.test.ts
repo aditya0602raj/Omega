@@ -50,6 +50,8 @@ describe("commands that can open a form", () => {
     ["/setup", true],
     ["/connect github", true],
     ["/provider add", true],
+    ["/model", true],
+    ["/model anthropic", true],
     ["/secret DEMO_TOKEN", true],
     ["/mcp key DEMO_TOKEN", true],
     ["/theme", false],

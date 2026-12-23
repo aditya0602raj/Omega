@@ -61,7 +61,10 @@ function untrustedFolder() {
 }
 
 /** `trust`: a folder nobody was asked about yet, so `/trust` has its card. */
-async function open({ trust = false } = {}) {
+async function open({
+  trust = false,
+  card,
+}: { readonly trust?: boolean; readonly card?: "setup" | "login" } = {}) {
   await allSlashCommandEntries();
   const messages: string[] = [];
   const saved: string[] = [];
@@ -95,9 +98,12 @@ async function open({ trust = false } = {}) {
       columns={110}
       composerDraftStore={composerDraftStore}
       {...(trust ? untrustedFolder() : {})}
+      {...(card !== undefined ? { onboarding: true, autoOpenLoginMenu: card === "login" } : {})}
     />,
   );
-  await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+  if (card === undefined)
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+  else await pause(900);
   return { ...view, messages, saved };
 }
 
@@ -354,6 +360,7 @@ describe("text that comes together with a command", () => {
       ["/login", 0, true],
       ["/login", 700, true],
       ["/model anthropic", 0, false],
+      ["/model", 0, true],
       ["/connect github", 0, false],
     ])(
       "%s, %d ms later: is in no box",
@@ -393,6 +400,57 @@ describe("text that comes together with a command", () => {
       20_000,
     );
   });
+
+  it.each(
+    ["/model", "/model anthropic", "/provider add", "/login"].flatMap((command) =>
+      [20, 40, 100, 300].map((gap) => [command, gap] as const),
+    ),
+  )(
+    "other terminal: a key %s + %d ms is in no box, and Enter sends nothing",
+    async (command, gap) => {
+      for (const typed of [KEY, "correcthorsebattery"]) {
+        if (typed !== KEY && gap > 40) continue; // the form is there, and takes it
+        newTerminal();
+        const { stdin, messages, saved, frames, unmount } = await open();
+        stdin.write(`${command}\r`);
+        await pause(gap);
+        stdin.write(typed);
+        await pause(900);
+        stdin.write("\x1b");
+        await pause(250);
+        stdin.write("\r");
+        await pause(150);
+        expect(messages).toEqual([]);
+        expect(saved.join("\n")).not.toContain(typed);
+        expect(frames.at(-1)).not.toContain(typed);
+        // The list of models has its own search field.
+        if (command !== "/model") expect(frames.join("\n")).not.toContain(typed);
+        unmount();
+      }
+    },
+    20_000,
+  );
+
+  it.each(["setup", "login"] as const)(
+    "a key at the first-run %s card is in no box; a sentence is",
+    async (card) => {
+      for (const reads of [[KEY], [KEY.slice(0, 9), KEY.slice(9)]]) {
+        newTerminal();
+        const { stdin, messages, saved, frames, unmount } = await open({ card });
+        for (const read of reads) stdin.write(read);
+        await pause(900);
+        expect(messages).toEqual([]);
+        expect(saved.at(-1) ?? "").toBe("");
+        expect(saved.join("\n") + frames.join("\n")).not.toContain(KEY);
+        unmount();
+      }
+      newTerminal();
+      const { stdin, saved } = await open({ card });
+      stdin.write("please look at the tests");
+      await vi.waitFor(() => expect(saved.at(-1)).toBe("please look at the tests"));
+    },
+    20_000,
+  );
 
   it.each([
     ["/setup", 0, 150, 0],

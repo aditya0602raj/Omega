@@ -3761,9 +3761,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
 
   /** Text typed at a card goes to the message box. Its line breaks may be Enters typed before the card was seen. */
-  const keepStrayText = (add: (text: string) => void, text: string): void => {
+  const keepStrayText = (add: (text: string) => void, text: string, at: "card" | "key form" = "card"): void => {
     if (formHold.active()) { formHold.add(undefined, text); return; } // it goes to the box with what was typed before the card
-    if (formHold.refusesKey(liveInput(), liveInput() + text, true)) { composerDraft.edit(""); return; }
+    if (formHold.refusesKey(liveInput(), liveInput() + text, at)) { composerDraft.edit(""); return; }
     const before = liveInput().length;
     add(text);
     const added = liveInput().length - before;
@@ -5925,7 +5925,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(trustCommand !== undefined ? { current: trustCommand.current, opensOn: trustCommand.opensOn, saved: trustCommand.saved } : { opensOn: launchTrustOpensOn, keysWereTaken })}
           // The card replaces the composer, so text typed at it goes to the draft (shown under the card) and Backspace
           // edits that draft. `onKeyState` keeps the footer row below to the keys that work now.
-          onStrayInput={appendStrayText} onKeyState={setTrustKeyState} draftKept={composerDraft.hasNonWhitespace}
+          onStrayInput={(text) => keepStrayText(composerDraft.append, text, state.onboarding ? "key form" : "card")} onKeyState={setTrustKeyState} draftKept={composerDraft.hasNonWhitespace}
           onStrayErase={eraseStrayText}
         />
       ) : state.onboarding && slashQuestion === undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined ? (
@@ -5940,7 +5940,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onStepChange={() => setOnboardingNotice(undefined)}
           {...(wizardStateRef.current !== undefined ? { initialState: wizardStateRef.current } : fromTerminal ? { openedItself: true } : {})}
           onStateChange={(next) => { wizardStateRef.current = next; }}
-          onStrayInput={captureOverlayDraft}
+          onStrayInput={(text) => keepStrayText(composerDraft.capture, text, "key form")}
           onStrayErase={eraseStrayText}
           onCommand={submitWizardCommand}
           onPickModel={(vendor) => {
@@ -6379,7 +6379,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             setAuthOverlayOpen(false);
             setApiKeyPick(undefined);
           }}
-          onStrayInput={appendStrayText}
+          onStrayInput={(text) => keepStrayText(composerDraft.append, text, "key form")}
           onKeyText={(text) => { keyFieldTextRef.current += text; }}
           onChoose={(method: AuthMethod) => {
             keyFieldUnaskedRef.current = loginMenuUnaskedRef.current;
