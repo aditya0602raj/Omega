@@ -3,17 +3,12 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
 
-// Every `omega` command hardens the built-in prototypes, which turns the `name` of an error into an accessor.
-it("a model server that is away for a moment is asked again once the prototypes are hardened, whichever fetch sends the call", async () => {
+// Every `omega` command hardens the built-in prototypes. A suite of many calls would wait at each one for a server that
+// is not running, so a refused connection is not tried again there.
+it("a refused model connection is tried once in an omega command, whichever fetch sends the call", async () => {
   const fixture = fileURLToPath(
     new URL("../test/model-refused-hardened.fixture.mjs", import.meta.url),
   );
   const { stdout } = await promisify(execFile)(process.execPath, ["--import", "tsx", fixture]);
-  const each = {
-    startsAgain: { text: "back", calls: 2, waits: 1, received: 1 },
-    reset: { text: "back", calls: 2, waits: 1, received: 2 },
-    staysDown: { text: "ECONNREFUSED", calls: 4, waits: 3, received: 0 },
-    noRetries: { text: "ECONNREFUSED", calls: 1, waits: 0, received: 0 },
-  };
-  expect(JSON.parse(stdout)).toEqual({ own: each, default: each, native: each });
+  expect(JSON.parse(stdout)).toEqual({ own: 1, default: 1, native: 1 });
 });

@@ -607,7 +607,7 @@ import {
   isModelProviderOperationDeadlineError,
   isPostToolProviderContinuationError,
   runTurnWithRetry,
-} from "./turn-retry.js"; import { createFirstAnswerRetry } from "./first-answer-retry.js";
+} from "./turn-retry.js";
 import { createTransportRetryHud } from "./transport-retry-hud.js";
 // W3-08 — durable turns: vendor-brownout provider failover (live) + resume-from-checkpoint scaffold.
 import {
@@ -5828,13 +5828,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const generate = fresh.generate;
     fresh.generate = async (request) => {
       assertControllerHeldAdmission();
-      const response = await heldAdmissionApply(generate, fresh, [request]); firstAnswer.answered(); return response;
-    }; const firstAnswer = createFirstAnswerRetry();
+      return heldAdmissionApply(generate, fresh, [request]);
+    };
     const stream = fresh.stream;
     if (stream !== undefined) {
       fresh.stream = async function* (request): AsyncIterable<ModelStreamEvent> {
         assertControllerHeldAdmission();
-        for await (const event of heldAdmissionApply(stream, fresh, [request]) as AsyncIterable<ModelStreamEvent>) { if (event.kind !== "model.stream.started") firstAnswer.answered(); yield event; }
+        yield* heldAdmissionApply(stream, fresh, [request]) as AsyncIterable<ModelStreamEvent>;
       };
     }
     const retrying =
@@ -5843,7 +5843,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         : createRetryingModelProvider(
             fresh,
             withRefusedRetry({
-              ...providerTransportRetryPolicy, resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {}, isTransient: firstAnswer.isTransient,
+              ...providerTransportRetryPolicy, resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {},
               // A transport retry (a 429 backoff, a refused connection) used to be silent: the HUD showed
               // the same shimmer for the whole backoff. It is named ("↻ reconnecting …", never the
               // whole-turn "↻ retrying") and taken down when the backoff ends — foreground turn only.

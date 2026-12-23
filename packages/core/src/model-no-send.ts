@@ -81,7 +81,7 @@ export function singlePostModelFetch(fetchImpl: typeof fetch, provider: ModelPro
   return (input, init) => {
     if (sent || !attempt.binding || executing.getStore() !== attempt) { finish(attempt); return fetchImpl(input, init); }
     sent = true;
-    return direct(input, init, (error, agent) => { if (agent === "process") ownTransportAttempts.delete(attempt); else if (attempt.binding) attempt.proof = error; });
+    return direct(input, init, error => { if (attempt.binding) attempt.proof = error; });
   };
 }
 
@@ -418,7 +418,7 @@ export function isModelRequestConnectRefused(error: unknown): boolean {
   return false;
 }
 
-/** Attempts sent through Omega's own transport (`createModelHttpFetch`), until it reports that no connection was made: only then can a refused connect count. */
+/** Attempts sent through Omega's own transport (`createModelHttpFetch`): its single-POST proof alone speaks for a refused connect. */
 const ownTransportAttempts = new WeakSet<Attempt>();
 
 const UNINSPECTABLE = Symbol("uninspectable field");
@@ -428,7 +428,7 @@ function anyField(value: object, key: string): unknown {
   for (let depth = 0; holder !== null && depth < 32; depth++, holder = Object.getPrototypeOf(holder)) {
     if (utilTypes.isProxy(holder)) return UNINSPECTABLE;
     const descriptor = Object.getOwnPropertyDescriptor(holder, key);
-    if (descriptor !== undefined) return Object.hasOwn(descriptor, "value") ? descriptor.value : hardenedErrorName(holder, key) ?? UNINSPECTABLE;
+    if (descriptor !== undefined) return Object.hasOwn(descriptor, "value") ? descriptor.value : UNINSPECTABLE;
   }
   return holder === null ? undefined : UNINSPECTABLE;
 }
@@ -468,13 +468,3 @@ export function keepModelFetchOnHost(fetchImpl: typeof fetch): typeof fetch {
   return kept;
 }
 import { sameHostFetch } from "./same-host-fetch.js";
-
-/**
- * The `name` that `holder`, one of the built-in error prototypes, gives its errors. `hardenIntrinsics`, which every
- * `omega` command calls, turns it into an accessor and freezes the prototype, so it is read from here, not run.
- */
-const BUILT_IN_ERROR_NAMES = new Map<object, string>(
-  [Error, TypeError, RangeError, AggregateError].map((type) => [type.prototype as object, type.name]));
-function hardenedErrorName(holder: object, key: string): string | undefined {
-  return key === "name" && Object.isFrozen(holder) ? BUILT_IN_ERROR_NAMES.get(holder) : undefined;
-}
