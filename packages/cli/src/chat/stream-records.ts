@@ -736,11 +736,11 @@ function commandTextFromArgs(call: ToolCall): string {
 }
 
 function renderBulletLine(body: string): string {
-  return renderBoundedLine("\n  ◦ ", body) + "\n";
+  return renderBoundedLine("\n  ◦ ", body, "", cardText) + "\n";
 }
 
 function renderBoxHeader(kind: string, risk: string, title: string): string {
-  return renderBoundedLine(`\n  ┌─ ${kind} · ${risk} ── `, title.length > 0 ? title : "(no target)", " ─┐") + "\n";
+  return renderBoundedLine(`\n  ┌─ ${kind} · ${risk} ── `, title.length > 0 ? title : "(no target)", " ─┐", cardText) + "\n";
 }
 
 function renderBoxedResult(detail: string): string {
@@ -789,7 +789,7 @@ function excerptCardLines(text: string, maxLines: number): string[] {
     return [];
   }
   // QA #13: tool stdout/stderr is external text — strip escape/control sequences before it is boxed.
-  const lines = cardText(text)
+  const lines = outputText(text)
     .replace(/\r\n/g, "\n")
     .split("\n")
     .map((line) => line.trimEnd())
@@ -803,11 +803,11 @@ function excerptCardLines(text: string, maxLines: number): string[] {
   ];
 }
 
-function renderBoundedLine(prefix: string, value: string, suffix = ""): string {
+function renderBoundedLine(prefix: string, value: string, suffix = "", shown = outputText): string {
   const budget = Math.max(1, TOOL_CARD_MAX_WIDTH - visiblePrefixLength(prefix) - suffix.length);
   // Card bodies can carry tool/model-originated text (error messages, summaries); sanitize the VALUE
   // only — the prefix/suffix are Omega's own card chrome (QA #13).
-  return `${prefix}${truncateToWidth(oneLine(cardText(value)), budget)}${suffix}`;
+  return `${prefix}${truncateToWidth(oneLine(shown(value)), budget)}${suffix}`;
 }
 
 /**
@@ -818,7 +818,7 @@ function wrapCardText(prefix: string, value: string): string[] {
   const width = Math.max(1, TOOL_CARD_MAX_WIDTH - visiblePrefixLength(prefix));
   const rows: string[] = [];
   let row = "";
-  for (const word of oneLine(cardText(value)).split(" ").filter((part) => part.length > 0)) {
+  for (const word of oneLine(outputText(value)).split(" ").filter((part) => part.length > 0)) {
     let rest = word;
     while (rest.length > 0) {
       const candidate = row.length === 0 ? rest : `${row} ${rest}`;
@@ -879,7 +879,7 @@ function screenedToolText(text: string): string {
   return maskExternalText(text, { shapes: (known) => String(screenToolResultSecrets(known).value) });
 }
 
-/** Outside text on a card: no terminal controls, and known values and credentials hidden by the rule of the approval card, before any cut. */
+/** The command or target on a card: no terminal controls, and known values and credentials hidden by the rule of the approval card, before any cut. */
 function cardText(text: string): string {
   return maskExternalText(text, { onScreen: true, shapes: redactApprovalVisibleText });
 }
@@ -891,4 +891,9 @@ export function writeAnswer(io: ChatCommandIo, text: string, rich: boolean): voi
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskExternalText, type KnownValueStream } from "../environment-variable-name.js";
-import { redactApprovalVisibleText } from "./sensitive-text-redaction.js";
+import { redactApprovalVisibleText, redactToolOutputText } from "./sensitive-text-redaction.js";
+
+/** What a tool printed, on a card: as {@link cardText}, but code that only names a credential stays as it is. */
+function outputText(text: string): string {
+  return maskExternalText(text, { onScreen: true, shapes: redactToolOutputText });
+}
