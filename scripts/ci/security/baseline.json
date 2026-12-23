@@ -2522,7 +2522,7 @@
       "file": "packages/cli/src/chat/tui/form-command.test.ts",
       "kind": "false-positive",
       "reason": "A made-up password of a test, never issued; line 372 as it was in commit c5df632e0c7c. The file writes it in two parts now.",
-      "reviewed": "2026-12-23 author: read in commit c5df632e0c7c; second reviewer: pending"
+      "reviewed": "2026-12-23 author: read in commit c5df632e0c7c; second reviewer: a second reader of this batch, who recomputed the fingerprint from line 372 of that commit"
     }
   ]
 }
