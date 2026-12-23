@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { ModelRequest, ModelStreamEvent } from "@omega/core";
@@ -39,6 +39,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   rmSync(home, { recursive: true, force: true });
 });
 
@@ -242,6 +243,21 @@ describe("the running chat after a sign-out", () => {
       }
       const words = ["The ", "first ", "words. ", "The ", "last ", "words."];
       const encoder = new TextEncoder();
+      if (url.endsWith("/responses")) {
+        const text = "a long answer ".repeat(400);
+        const output = [
+          { type: "message", role: "assistant", content: [{ type: "output_text", text }] },
+        ];
+        return new Response(
+          [
+            { type: "response.output_text.delta", delta: text },
+            { type: "response.completed", response: { id: "r", status: "completed", output } },
+          ]
+            .map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+            .join(""),
+          { status: 200, headers: { "content-type": "text/event-stream" } },
+        );
+      }
       const chunk = (delta: object, finish: string | null) =>
         encoder.encode(
           `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", created: 1, model: "llama-3.3-70b-versatile", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`,
@@ -271,6 +287,7 @@ describe("the running chat after a sign-out", () => {
   async function chat(backend = "groq", model = "llama-3.3-70b-versatile") {
     const said: string[] = [];
     let streamed = "";
+    let busy = true;
     const workspaceRoot = path.join(home, "project");
     mkdirSync(workspaceRoot);
     const controller = createLiveTuiController({
@@ -284,12 +301,15 @@ describe("the running chat after a sign-out", () => {
       onStreamEnd: () => {},
       onTool: () => {},
       onThinking: () => {},
-      onStatus: () => {},
+      onStatus: (status) => {
+        busy = status.busy ?? busy;
+      },
       onApproval: () => {},
       onModelOptions: () => {},
       onExit: () => {},
     });
-    return { controller, said, all: () => `${streamed}\n${said.join("\n")}` };
+    const all = () => `${streamed}\n${said.join("\n")}`;
+    return { controller, said, all, idle: () => !busy };
   }
   const long = { timeout: 20_000 };
   /** What `/model` does: possible as soon as no answer runs. */
@@ -469,10 +489,10 @@ describe("the running chat after a sign-out", () => {
       env.OPENAI_API_KEY = FROM_ENV;
       const store = new OmegaConnectStore({ dir: homeWith(profile) });
       await signIn(store);
-      const { controller, all } = await chat("openai", "gpt-6.2-sol");
+      const { controller, all, idle } = await chat("openai", "gpt-6.2-sol");
       controller.submit("one");
       await vi.waitFor(() => expect(keys).toContain(KEY), long);
-      await vi.waitFor(() => expect(all()).toContain("[TUI-TURN-001]"), long);
+      await vi.waitFor(() => expect(idle()).toBe(true), long);
       await store.clearCredential("openai");
       controller.submit("two");
       await vi.waitFor(() => expect(all()).toContain("OPENAI_API_KEY is still set"), long);
@@ -494,10 +514,10 @@ describe("the running chat after a sign-out", () => {
       const keys = vendor(false, { renews: "yes" });
       env.OPENAI_API_KEY = FROM_ENV;
       await signIn(new OmegaConnectStore({ dir: homeWith(profile) }), -60_000);
-      const { controller, all } = await chat("openai", "gpt-6.2-sol");
+      const { controller, idle } = await chat("openai", "gpt-6.2-sol");
       controller.submit("one");
       await vi.waitFor(() => expect(keys).toContain(RENEWED), long);
-      await vi.waitFor(() => expect(all()).toContain("[TUI-TURN-001]"), long);
+      await vi.waitFor(() => expect(idle()).toBe(true), long);
       const sent = keys.length;
       controller.submit("two");
       await vi.waitFor(() => expect(keys.length).toBeGreaterThan(sent), long);
@@ -568,14 +588,80 @@ describe("the running chat after a sign-out", () => {
       authMethod: "api-key",
       material: { kind: "api-key", secret: new RedactedSecret(OTHER) },
     });
-    const { controller, all } = await chat("openai", "gpt-6.2-sol");
+    const { controller, all, idle } = await chat("openai", "gpt-6.2-sol");
     controller.submit("one");
     await vi.waitFor(() => expect(keys).toContain(KEY), long);
-    await vi.waitFor(() => expect(all()).toContain("[TUI-TURN-001]"), long);
+    await vi.waitFor(() => expect(idle()).toBe(true), long);
     await store.setDefault("openai", paid.id);
     controller.submit("two");
     await vi.waitFor(() => expect(all()).toContain("bills each request"), long);
     expect(keys).not.toContain(OTHER);
+    controller.stop();
+  }, 60_000);
+
+  it.each(["the start", "/model"])(
+    "writes no summary with the key of the environment after the sign-in of %s was removed",
+    async (from) => {
+      const keys = vendor();
+      env.OPENAI_API_KEY = FROM_ENV;
+      mkdirSync(env.OMEGA_HOME!, { recursive: true });
+      vi.stubEnv("OMEGA_HOME", env.OMEGA_HOME!); // where /compact reads models.json
+      writeFileSync(
+        path.join(env.OMEGA_HOME!, "models.json"),
+        JSON.stringify({ version: 1, compaction: { fastModel: "gpt-6-luna" } }),
+      );
+      const store = new OmegaConnectStore({ env });
+      if (from === "the start") await signIn(store);
+      const { controller, all, idle } = await chat("openai", "gpt-6.2-sol");
+      if (from === "/model") {
+        await signIn(store);
+        await choose(controller, "openai", "gpt-6.2-sol");
+      }
+      const answers = () => all().split("a long answer a long").length;
+      for (const text of ["one", "two", "three"]) {
+        const before = answers();
+        controller.submit(text);
+        await vi.waitFor(() => expect(answers()).toBeGreaterThan(before), long);
+        await vi.waitFor(() => expect(idle()).toBe(true), long);
+      }
+      expect(new Set(keys)).toEqual(new Set([KEY]));
+      const compact = async () => {
+        const said = all().length;
+        controller.dispatchSlash!("/compact --keep-recent 1");
+        await vi.waitFor(() => expect(all().slice(said)).toContain("/compact tries again"), long);
+        return all().slice(said);
+      };
+      await store.clearCredential("openai");
+      expect(await compact()).toContain("Fast model gpt-6-luna was not used");
+      controller.submit("four");
+      await vi.waitFor(() => expect(all()).toContain("OPENAI_API_KEY is still set"), long);
+      expect(await compact()).toContain("Fast model gpt-6-luna was not used");
+      expect(new Set(keys)).toEqual(new Set([KEY]));
+      controller.stop();
+    },
+    90_000,
+  );
+
+  it("goes on when the same key was removed and saved again", async () => {
+    const keys = vendor();
+    const store = new OmegaConnectStore({ env });
+    const save = () =>
+      store.setCredential({
+        vendor: "groq",
+        authMode: "apiKey",
+        secret: new RedactedSecret(KEY),
+        source: "manual",
+      });
+    await save();
+    const { controller, all } = await chat();
+    controller.submit("one");
+    await vi.waitFor(() => expect(all()).toContain("The last words."), long);
+    await store.clearCredential("groq");
+    await controller.invalidateCredentials!(["another"]);
+    await save();
+    const sent = keys.length;
+    controller.submit("two");
+    await vi.waitFor(() => expect(keys.length).toBeGreaterThan(sent), long);
     controller.stop();
   }, 60_000);
 });
