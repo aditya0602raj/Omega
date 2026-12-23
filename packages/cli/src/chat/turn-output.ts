@@ -32,6 +32,7 @@ import {
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { formatSessionSearchClause, sessionSearchRecall } from "./session-search-recall-line.js";
 import { chatStyleFor } from "./theme.js";
 import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { ownField } from "../own-fields.js";
+import { memoryWriteFailureReason } from "./save-failure.js";
 import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js";
 import { commandsAfterLastEdit, formatCommandsAfterEdit } from "./commands-after-edit.js";
 
@@ -300,8 +301,10 @@ function formatFailureState(failure: ChatTurnFailureRecovery["failure"]): string
   return `failed on attempt ${failure.attempts}/${failure.maxAttempts}`;
 }
 
-export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInput): void {
-  const memoriesMasked = turnMemoriesMasked(input);
+/** The turn's "not saved to ..." warnings: the checkpoint's own, and the runtime's failed automatic conversation writes. */
+export function turnSaveWarnings(
+  input: Pick<RenderSuccessfulTurnOutputInput, "traceEvents" | "memoryWarning" | "sessionWarning">
+): { readonly memoryWarning?: string; readonly sessionWarning?: string } {
   // The runtime's automatic conversation writes report a failure only as a `memory.write.failed` trace event
   // (packages/core/src/runtime.ts); the turn says so instead of dropping it silently. Only a record write
   // names a `scope`. The maintenance sweep and session digests (`operation`) are housekeeping: their failure does not
@@ -309,13 +312,20 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   const eventDatum = (event: ToolSecretTraceEvent, key: string): unknown =>
     event.data !== null && typeof event.data === "object" ? Object.getOwnPropertyDescriptor(event.data, key)?.value : undefined;
   const failedMemoryWrites = (input.traceEvents ?? []).filter((event) => event.kind === "memory.write.failed" && typeof eventDatum(event, "scope") === "string");
-  const failedWriteReason = (events: readonly ToolSecretTraceEvent[]): string =>
-    events.some((event) => /lock|lease|busy/i.test(String(eventDatum(event, "error") ?? ""))) ? "the project is busy" : events.some((event) => String(eventDatum(event, "error") ?? "").includes("memory file is read-only")) ? "the memory file is only read" : events.some((event) => String(eventDatum(event, "error") ?? "").includes("memory file is held")) ? "the memory file is held" : "write failed";
   const failedSessionWrites = failedMemoryWrites.filter((event) => eventDatum(event, "scope") === "session");
   const failedProjectWrites = failedMemoryWrites.filter((event) => eventDatum(event, "scope") !== "session");
-  const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrites.length > 0 ? `not saved to project memory: ${failedWriteReason(failedProjectWrites)}` : undefined);
-  const sessionMemoryWarning = failedSessionWrites.length > 0 ? `not saved to session memory: ${failedWriteReason(failedSessionWrites)}` : undefined;
+  const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrites.length > 0 ? `not saved to project memory: ${memoryWriteFailureReason(failedProjectWrites)}` : undefined);
+  const sessionMemoryWarning = failedSessionWrites.length > 0 ? `not saved to session memory: ${memoryWriteFailureReason(failedSessionWrites)}` : undefined;
   const effectiveSessionWarning = [input.sessionWarning, sessionMemoryWarning].filter((text) => text !== undefined).join("; ") || undefined;
+  return {
+    ...(effectiveMemoryWarning !== undefined ? { memoryWarning: effectiveMemoryWarning } : {}),
+    ...(effectiveSessionWarning !== undefined ? { sessionWarning: effectiveSessionWarning } : {})
+  };
+}
+
+export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInput): void {
+  const memoriesMasked = turnMemoriesMasked(input);
+  const { memoryWarning: effectiveMemoryWarning, sessionWarning: effectiveSessionWarning } = turnSaveWarnings(input);
   const afterEdit = commandsAfterLastEdit(input.run.toolResults, input.toolCalls); const sessionId = ownField(input, "sessionId");
   if (input.json) {
     const record: ChatTurnRecord = {

@@ -1044,3 +1044,50 @@ describe("TrustPrompt short card (polish #4)", () => {
     expect(lines.length).toBeLessThanOrEqual(15);
   });
 });
+
+describe("editing keys over a kept draft", () => {
+  it.each([
+    ["Backspace", "\u007f"],
+    ["Ctrl-Z", "\u001a"],
+    ["Ctrl-V", "\u0016"],
+    ["End", "\u001b[F"],
+  ])("%s then Enter does not answer the card; with no draft kept, Enter still does", async (_name, key) => {
+    for (const kept of [true, false]) {
+      const onDecide = vi.fn();
+      const { lastFrame, stdin, unmount } = render(
+        <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} draftKept={() => kept} />
+      );
+      await sleep(SETTLE);
+      stdin.write(key);
+      await sleep(SETTLE);
+      stdin.write("\r");
+      await sleep(SETTLE);
+      if (kept) {
+        expect(onDecide).not.toHaveBeenCalled();
+        expect(flatten(lastFrame() ?? "")).toContain(TRUST_TYPING_PAUSED);
+      } else {
+        expect(onDecide).toHaveBeenCalledWith(TRUSTED_SESSION);
+      }
+      unmount();
+    }
+  });
+
+  it("Backspace edits the kept draft and pauses Enter; with no draft Enter still answers", async () => {
+    for (const kept of [true, false]) {
+      const onDecide = vi.fn();
+      const onStrayErase = vi.fn();
+      const { lastFrame, stdin, unmount } = render(
+        <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} onStrayErase={onStrayErase} draftKept={() => kept} />
+      );
+      await sleep(SETTLE);
+      stdin.write("\u007f");
+      await sleep(SETTLE);
+      expect(onStrayErase).toHaveBeenCalledTimes(1);
+      stdin.write("\r");
+      await sleep(SETTLE);
+      expect(onDecide).toHaveBeenCalledTimes(kept ? 0 : 1);
+      if (kept) expect(flatten(lastFrame() ?? "")).toContain(TRUST_TYPING_PAUSED);
+      unmount();
+    }
+  });
+});

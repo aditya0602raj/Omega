@@ -73,7 +73,7 @@ import { createForgeSlashCommands, forgeToolInventoryRows } from "./forge-surfac
 import { createTourSlashCommands } from "./tour-surface.js";
 import {
   createOnboardingSlashCommands,
-  onboardingWizardActiveStep,
+  onboardingWizardLine,
   type OnboardingWizardInput
 } from "./onboarding-wizard.js";
 import type { ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
@@ -94,7 +94,7 @@ import { rewindCheckpointStoreForApp, type RewindCheckpointStore } from "./rewin
 import { createHistoryCharCount, type HistoryCharCount } from "./tui/history-char-count.js";
 import { CHECKPOINT_SOURCE_METADATA_KEY, CHECKPOINT_SOURCE_METADATA_VALUE } from "./turn-checkpoint.js";
 import { createRetrySlashCommand } from "./retry-surface.js";
-import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
+import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js"; import type { ChatSessionRoute } from "./session-route.js";
 import { createFreshStartSlashCommand } from "./fresh-start-surface.js";
 import { createEditHistorySlashCommands, noteFileLeft } from "./edit-history-surface.js";
 import path from "node:path";
@@ -129,6 +129,7 @@ import {
   nthLatestAssistantMessageText,
   resolveMemoryStorePath
 } from "./agent-runtime.js";
+import { withCaveatsForModel } from "./answer-caveat.js";
 import { countTurns, listChatSessionSummaries, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
 import { resolveChatStateDirectory } from "./state-directory.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
@@ -326,7 +327,7 @@ export interface ChatSlashCompositionInput {
    * `/config effort=|fast=`. Absent: built from the model, the provider id, the live route's provider and the
    * process environment, with the auth mode unknown.
    */
-  readonly getEffortRoute?: () => ChatEffortRoute | undefined;
+  readonly getEffortRoute?: () => ChatEffortRoute | undefined; readonly getSessionRoute?: () => ChatSessionRoute; // session-route.ts trackSessionRoute
   readonly requestedModel?: ChatRequestedModelSlot;
   readonly autoModel?: {
     readonly get: () => boolean;
@@ -855,14 +856,14 @@ export function createChatSlashComposition(
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   // Held by reference (not inlined) so the composition can report whether the /getstarted wizard
-  // is mid-flight — the chat input loop turns a bare Enter into "/getstarted next" while it is.
+  // is mid-flight — the chat input loop reads a bare Enter, `next`, `back` or `skip` as its keys while it is.
   const onboardingWizardInput: OnboardingWizardInput = {
     io: io,
     json: input.json,
     workspaceRoot: input.workspaceRoot,
-    currentModel: input.getModel(),
+    get currentModel() { return input.getModel(); },
     ...(io.env !== undefined ? { env: io.env } : {}),
-    switchModel: (target) => { void input.setModel(target); },
+    // `use` saves a choice for the next launch: the running chat's model label and saved route stay where its requests go.
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   };
   const onboardingSlashCommands = createOnboardingSlashCommands<ChatSlashContext>(onboardingWizardInput);
@@ -1158,7 +1159,7 @@ export function createChatSlashComposition(
         if (message !== undefined && opensTranscriptTurn(message)) return false;
       }
       const removedMessages = input.history.length - userIndex - 1;
-      if (removedMessages <= 0) return false;
+      // A turn stopped before any text left its prompt with no row under it: there is nothing to take away, only a turn to run again.
       input.history.splice(userIndex + 1, removedMessages);
       historyCharCount.removeLast(removedMessages);
       input.editUndoStack.length = 0;
@@ -1172,13 +1173,14 @@ export function createChatSlashComposition(
       input.setTurn(remainingTurns);
       input.invalidateContextLedger?.();
       input.onRewind?.({ remainingTurns, removedTurns: 1, filesRestored: false });
-      await pruneRewoundSessionMemory(1, input.history.length === 0);
+      if (removedMessages > 0) await pruneRewoundSessionMemory(1, input.history.length === 0);
       await persistTranscript(input.sessionStore, liveSessionRecordId(), input.history);
       return true;
     },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const sessionLifecycleSlashCommands = createSessionLifecycleSlashCommands<ChatSlashContext>({
+    ...(input.getSessionRoute !== undefined ? { getRoute: input.getSessionRoute } : {}), routeNeedsRelaunch: input.switchModel === undefined,
     recordFileUndo,
     io: io,
     json: input.json,
@@ -1953,7 +1955,7 @@ export function createChatSlashComposition(
         // partial summaries until one final summary fits. This is also used by automatic compaction.
         type SummaryRun = Pick<RunOutput, "id" | "traceId" | "content">;
         const makeSummaryRequest = (source: readonly Message[], prompt: string): { readonly messages: Message[]; readonly transcript: Message } => {
-          const transcript: Message = { role: "user", content: `${COMPACT_TRANSCRIPT_HEADER}\n${foldedTurnsLine(source)}${renderCompactionTranscript(source)}`,
+          const transcript: Message = { role: "user", content: `${COMPACT_TRANSCRIPT_HEADER}\n${foldedTurnsLine(source)}${renderCompactionTranscript(withCaveatsForModel(source))}`,
             metadata: { [ORGANIZED_COMPACTION_PINNED_METADATA_KEY]: true } };
           return { messages: [{ role: "system", content: instructions }, transcript, { role: "user", content: prompt }], transcript };
         };
@@ -2397,15 +2399,15 @@ export function createChatSlashComposition(
   });
   return {
     ...runtime,
-    emptyLineWizardCommand: () =>
-      onboardingWizardActiveStep(onboardingWizardInput) !== undefined ? "/getstarted next" : undefined
+    wizardLineCommand: (line) =>
+      onboardingWizardLine(onboardingWizardInput, line)
   };
 }
 
 /** The composed slash runtime plus loop affordances the plain registry cannot express. */
 export interface ChatSlashCompositionRuntime extends ChatSlashRuntime<ChatSlashContext> {
-  /** The command a bare Enter should dispatch (a /getstarted wizard is mid-flight), or undefined to ignore it. */
-  readonly emptyLineWizardCommand: () => string | undefined;
+  /** The command a typed line means to a /getstarted wizard that is mid-flight, or undefined when it is not for it. */
+  readonly wizardLineCommand: (line: string) => string | undefined;
 }
 
 export type ChatSlashComposition = ReturnType<typeof createChatSlashComposition>;

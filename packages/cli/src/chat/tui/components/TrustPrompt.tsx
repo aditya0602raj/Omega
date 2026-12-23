@@ -82,6 +82,8 @@ export interface TrustPromptProps extends WithTheme {
    *  user was writing is lost. `onStrayErase` is Backspace or Delete: it drops the last character of that same text.
    *  Absent ⇒ stray typing is inert. */
   readonly onStrayInput?: (text: string) => void;
+  /** Is a message the person was writing kept on screen under this card? Read at the keypress. */
+  readonly draftKept?: () => boolean;
   readonly onStrayErase?: () => void;
   /** What the card's keys do now, so the footer row under the card ({@link trustCardFooterKeysForWidth}) says the same. */
   readonly onKeyState?: (state: TrustCardKeyState) => void;
@@ -279,7 +281,7 @@ export const TRUST_REMEMBER_UNSURE = "remember is off; press space to save";
 /** Shown when a key pressed before the card could be read was not used. */
 export const TRUST_CARD_JUST_OPENED = "this card just opened, so that key was not used — press it again to choose";
 
-export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, onStrayErase, onKeyState, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows, keysWereTaken = false }: TrustPromptProps) {
+export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, onStrayErase, onKeyState, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows, keysWereTaken = false, draftKept }: TrustPromptProps) {
   const [sel, setSel] = useState(() => trustDefaultIndex(opensOn));
   /**
    * Which option Enter would confirm. A REF for the same staleness reason as {@link typedRef}: `useInput` closes
@@ -349,6 +351,15 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     // A paste's end marker arrives after its text, while Enter is still refused: the footer must keep saying "paused".
     onKeyState?.(typedRef.current ? "paused" : "unlocked");
   };
+  const noteTyping = (): void => {
+    typedRef.current = true;
+    setTypedHint(true);
+    markStray();
+    setRefusal(TRUST_TYPING_PAUSED);
+    // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
+    selRef.current = trustSafeIndex();
+    setSel(trustSafeIndex());
+  };
 
   /** What an Enter would answer now. */
   const answer = (): string => trustAnswer(selRef.current, rememberRef.current);
@@ -357,6 +368,11 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       return;
     }
     setTakenBack(undefined);
+    // An editing key over a kept draft is aimed at that draft, so it is typing too. Backspace goes on to edit it, below.
+    if (isDraftEditKey(input, key) && draftKept?.() === true) {
+      noteTyping();
+      if (!inkKey.backspace && !inkKey.delete) return;
+    }
     // A chord is never text and never a choice.
     // BUG-007: Ctrl-C on the trust check must NOT silently decide trust ("decide later" -> reduced mode
     // + opening Onboarding Wizard). Keep the card open with an exit warning so a second Ctrl-C exits
@@ -450,13 +466,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         if (heldText !== "") previewKeysRef.current = { text: heldText, at: now() };
         return;
       }
-      typedRef.current = true;
-      setTypedHint(true);
-      markStray();
-      setRefusal(TRUST_TYPING_PAUSED);
-      // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
-      selRef.current = trustSafeIndex();
-      setSel(trustSafeIndex());
+      noteTyping();
       if (heldText !== "") setPreview(undefined); // that `p` began this sentence, so it never asked for the preview
       onStrayInput?.(heldText + spoken);
     } else if (action.kind === "refuse") {
@@ -859,6 +869,7 @@ import { asAnswerKey } from "../terminal-input-guard.js";
 import { folderInRows, outsideRows, printableName, textInRows, wrapOutside } from "../../../consent-text.js";
 import { maskForDisplay } from "../../../display-cut.js";
 import { printableLine } from "../../terminal-text-sanitizer.js";
+import { isDraftEditKey } from "../consent-gesture.js";
 import { inFlowBottom } from "../live-region-cap.js";
 import { liveRegionRowLimit } from "../live-viewport.js";
 import { shareRows, useRowsLeft } from "../trust-card-rows.js";

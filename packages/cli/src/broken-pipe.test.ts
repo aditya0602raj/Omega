@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   installBrokenPipeHandlers,
   leaveExitToShutdown,
@@ -42,6 +42,25 @@ describe("broken pipe handlers", () => {
     installBrokenPipeHandlers([stream], () => undefined);
     expect(() => stream.emit(error)).toThrow(error);
   });
+
+  it("a closed terminal ends as a hang-up where one is handled, so the reply so far is saved", () => {
+    const stream = new FakeStream();
+    const exits: number[] = [];
+    const hangup = vi.fn();
+    installBrokenPipeHandlers([stream], (exitCode) => exits.push(exitCode));
+    process.once("SIGHUP", hangup);
+    try {
+      stream.emit(Object.assign(new Error("EPIPE"), { code: "EPIPE" })); // a closed pipe is no hang-up
+      expect(hangup).not.toHaveBeenCalled();
+      expect(exits).toHaveLength(1);
+      stream.emit(Object.assign(new Error("EIO"), { code: "EIO" }));
+      expect(hangup).toHaveBeenCalledTimes(1);
+      expect(exits).toHaveLength(1);
+    } finally {
+      process.off("SIGHUP", hangup);
+    }
+  });
+
 
   it("leaves the exit to a shutdown that is under way", () => {
     const stdout = new FakeStream();

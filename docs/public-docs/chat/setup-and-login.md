@@ -112,9 +112,9 @@ $ echo "/model" | omega chat --no-tui    # the saved default /model block
     next      : /model <name> | /models --json | /health --json
 ```
 
-`omega login` stores keys in mode-0600 `~/.omega/connect.json` (printing only their last characters) and makes that vendor your default chat backend in `~/.omega/config.json`. `omega auth status` lists supported vendors. Pass `--backend echo` to stay offline; `/model` resolves the saved default backend without a model turn or network call.
+`omega login` stores keys in mode-0600 `~/.omega/connect.json` (printing only their last characters) and makes that vendor your default chat backend in `~/.omega/config.json`. `omega auth status` lists supported vendors. `/model` resolves the saved default backend without a model turn or network call.
 
-Typed into a terminal, `omega login anthropic --api-key` asks for the key with a masked prompt instead, which keeps it out of your shell history.
+Typed into a terminal, `omega login anthropic --api-key` asks for the key with a masked prompt, so it stays out of your shell history.
 
 For a headless ChatGPT/Codex sign-in, use `omega login openai --oauth --device`. Omega prints the OpenAI device URL and user code, polls the device authorization, then completes the returned PKCE authorization-code exchange and stores the OAuth credential. A real browser approval is required; the device URL and exchange are covered by fixture tests.
 
@@ -493,7 +493,7 @@ omega setup --answers '{"backend":"ollama","model":"qwen3"}' --apply --check --y
 
 The dry run prints the proposed `.omega/chat.config.json` and its checks; `--apply` writes the file only after the required checks pass. From then on, `omega chat` in that project uses the saved backend. A `/model` switch writes the same file, in the full-screen interface and in line mode.
 
-First full-screen launch in an unconfigured project opens six steps: welcome, sign in, pick AI, connect tools, learn project, done. It stays closed with `--backend`, `--no-onboarding`, `--demo`, usable stored credentials or a prior dismissal. `/getstarted` or `--onboarding` reopens it. `omega doctor` checks setup read-only.
+First full-screen launch in an unconfigured project opens six steps: welcome, sign in, pick AI, connect tools, learn project, done. It stays closed with `--backend`, `--no-onboarding`, `--demo`, usable stored credentials or a prior dismissal. `/getstarted` or `--onboarding` reopens it. Quick setup names the model it uses: your connected choice, or the recommended one. `omega doctor` checks setup read-only.
 
 <details><summary>Source</summary>
 
