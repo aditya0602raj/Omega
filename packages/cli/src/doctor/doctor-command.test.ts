@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadChatConfig } from "../chat/config.js";
-import { collectDoctorChecks, commandOnPath, runDoctorCommand } from "./doctor-command.js";
+import { chosenShell, collectDoctorChecks, commandOnPath, runDoctorCommand } from "./doctor-command.js";
 import type { DoctorCheckResult } from "./checks.js";
 import { CONFINING_HOST } from "./host-sandbox.test-helper.js";
 
@@ -350,5 +350,21 @@ describe("commandOnPath", () => {
   it("looks for the exact name on other systems", () => {
     const found = (command: string): boolean => commandOnPath(command, { PATH: "/usr/bin", PATHEXT: ".EXE" }, "linux", (file) => file === "/usr/bin/git" || file === "/usr/bin/node.EXE");
     expect([found("git"), found("node"), found("/usr/bin/git")]).toEqual([true, false, true]);
+  });
+});
+
+describe("chosenShell", () => {
+  it("accepts what chat accepts and names what it refuses", () => {
+    const missing = path.join(tmpdir(), "no-such-folder", "bash");
+    expect(chosenShell({ OMEGA_SHELL: " pwsh ", PATH: "" })).toEqual({ error: "OMEGA_SHELL is pwsh, which is not bash or zsh" });
+    expect(chosenShell({ OMEGA_SHELL: missing, PATH: "" })).toEqual({ error: `OMEGA_SHELL is ${missing}, which was not found` });
+    const folder = mkdtempSync(path.join(tmpdir(), "omega-doctor-shell-"));
+    try {
+      const executable = path.join(folder, "bash");
+      writeFileSync(executable, "", { mode: 0o755 });
+      expect(chosenShell({ OMEGA_SHELL: executable, PATH: "" })).toEqual({ executable });
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });

@@ -60,10 +60,13 @@ describe("checkWindowsPrerequisites", () => {
     expect(none.status).toBe("warn");
     expect(none.measured).toContain("Git is not on PATH either");
   });
-  it("looks for the shell that OMEGA_SHELL names instead of bash", () => {
-    const shell = "D:\\tools\\bash.exe";
-    expect(checkWindowsPrerequisites("win32", (command) => command === "git" || command === shell, shell).status).toBe("ok");
-    expect(checkWindowsPrerequisites("win32", (command) => command === "git" || command === "bash", shell)).toMatchObject({ status: "warn", measured: `${shell} (OMEGA_SHELL) was not found, so chat cannot run command lines` });
+  it("reports the shell that OMEGA_SHELL names instead of bash", () => {
+    const executable = "D:\\tools\\bash.exe";
+    expect(checkWindowsPrerequisites("win32", (command) => command === "git", { executable })).toMatchObject({ status: "ok", measured: `Git and ${executable} found` });
+    expect(checkWindowsPrerequisites("win32", () => false, { executable })).toMatchObject({ status: "warn", measured: "Git is not on PATH" });
+    const refused = checkWindowsPrerequisites("win32", () => true, { error: "OMEGA_SHELL is pwsh, which is not bash or zsh" });
+    expect(refused).toMatchObject({ status: "warn", measured: "OMEGA_SHELL is pwsh, which is not bash or zsh, so chat cannot run command lines" });
+    expect(refused.fixHint).toContain("OMEGA_SHELL");
   });
 });
 

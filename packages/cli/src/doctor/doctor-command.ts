@@ -5,7 +5,7 @@
  * construction. `--json` emits an `omega-doctor-report/v1` document for support bundles.
  */
 import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
+import path from "node:path"; import { ShellResolutionError, resolveShell } from "@omega/core";
 import { CONNECT_VENDORS, vendorEnvApiKey } from "../connect/vendor-metadata.js";
 import { connectStorePath } from "../connect/store.js";
 import { resolveGatewayAuthPath } from "../gateway-auth-store.js";
@@ -24,7 +24,7 @@ import {
   type DoctorChatConfig,
   type DoctorChatConfigSources,
   type DoctorJsonFile,
-  type DoctorMcpEntry,
+  type DoctorMcpEntry, type DoctorShell,
   type DoctorStatus
 } from "./checks.js";
 import { applyChatBackendFix } from "./fixes.js";
@@ -142,7 +142,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
       ...(userMcpEntries !== undefined ? { entries: userMcpEntries } : {}),
       projectDeclared: rawMcpServers(chatConfigFile.parsed)?.length ?? 0
     },
-    commandOnPath: (command) => commandOnPath(command, env), ...(env.OMEGA_SHELL?.trim() ? { shell: env.OMEGA_SHELL.trim() } : {}),
+    commandOnPath: (command) => commandOnPath(command, env), ...(env.OMEGA_SHELL?.trim() ? { shell: chosenShell(env) } : {}),
     now: Date.now(), ...(browser !== undefined ? { browser } : {})
   }).map((result): DoctorCheckResult => {
     if (result.id !== "chat-backend" && result.id !== "backend-vendor") {
@@ -559,4 +559,14 @@ function onWindowsPath(command: string, env: NodeJS.ProcessEnv, exists: (file: s
   if (/[\\/:]/.test(command)) return [command, ...extended].some(exists);
   const names = path.win32.extname(command).length > 0 ? [command, ...extended] : extended;
   return read("PATH").split(";").filter((dir) => path.win32.isAbsolute(dir)).some((dir) => names.some((name) => exists(path.win32.join(dir, name))));
+}
+
+/** The shell that OMEGA_SHELL names, by the rules chat itself uses. */
+export function chosenShell(env: NodeJS.ProcessEnv): DoctorShell {
+  try {
+    return { executable: resolveShell({ env }).executable };
+  } catch (error) {
+    if (!(error instanceof ShellResolutionError)) throw error;
+    return { error: `OMEGA_SHELL is ${error.candidate}, which ${error.code === "unsupported" ? "is not bash or zsh" : "was not found"}` };
+  }
 }
