@@ -111,6 +111,20 @@ export function keepSocietyContinuation(
     if (part.state === "degraded" || ranAsWritten || REFUSED_REQUEST.test(reason))
       replan.set(id, reason);
   }
+  // A part between two of these is planned again with them: the new parts build on what the old ones built on, so it
+  // would wait for them and they for it.
+  const above = new Map<string, string[]>();
+  for (const { id, dependsOn } of plan)
+    for (const dep of dependsOn) {
+      const users = above.get(dep);
+      if (users === undefined) above.set(dep, [id]);
+      else users.push(id);
+    }
+  const below = new Map(plan.map(({ id, dependsOn }) => [id, dependsOn]));
+  const builtOn = reached(replan.keys(), below);
+  for (const id of reached(replan.keys(), above))
+    if (builtOn.has(id) && !replan.has(id))
+      replan.set(id, "it builds on a part that is planned again");
   const earlier = new Map(unreplaced(given, parts));
   for (const { id } of subtasks) {
     const { state, assignee, artifact, failReason } = parts.get(id) ?? {};
@@ -132,6 +146,22 @@ export function keepSocietyContinuation(
     replan,
     owners: new Map([...parts].map(([id, part]) => [id, part.assignee])),
   });
+}
+
+/** Every part that can be reached from `starts`, one step or more away. */
+function reached(
+  starts: Iterable<string>,
+  next: ReadonlyMap<string, readonly string[]>,
+): ReadonlySet<string> {
+  const seen = new Set<string>();
+  const todo = [...starts];
+  for (let id = todo.pop(); id !== undefined; id = todo.pop())
+    for (const one of next.get(id) ?? []) {
+      if (seen.has(one)) continue;
+      seen.add(one);
+      todo.push(one);
+    }
+  return seen;
 }
 
 const unreplaced = (

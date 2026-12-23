@@ -365,6 +365,24 @@ describe("a society run that ends with parts open", () => {
     }
   });
 
+  it("plans a part again with the two it stands between", async () => {
+    const chain = [part("t1"), part("low"), part("middle", ["low"]), part("high", ["middle"])];
+    const { result, runs, plans } = await run(chain, answer, {
+      again: [part("better")],
+      options: {
+        completionCheck: ({ answer: whole }) =>
+          whole.includes(answer("again-better"))
+            ? { passed: true }
+            : { passed: false, reason: "no source", failedSubtaskIds: ["low", "high"] },
+      },
+    });
+    expect(plans[1]).toContain("(what went wrong: it builds on a part that is planned again)");
+    expect(runs.at(-1)).toBe("again-better");
+    expect(result.rootResult.succeeded).toBe(true);
+    expect(timesIn(result.rootResult.mergedArtifact, answer("t1"))).toBe(1);
+    expect(result.rootResult.mergedArtifact).not.toContain(answer("middle"));
+  });
+
   it("runs a joining part again that was given an answer which was not accepted", async () => {
     const { result, runs, joins } = await run(
       joined,
