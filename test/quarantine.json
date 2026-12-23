@@ -220,10 +220,9 @@
       "package": "packages/cli",
       "file": "src/code-worker-reference-docs.test.ts",
       "tests": [
-        "the omega code-worker reference page claims only what the Terminal-Bench receipt records, for a bridge that runs chat",
-        "the page's shell confinement, against the code (D4, audit L05-F18) confines only where the host can: elsewhere auto runs unconfined and required refuses the command (incapable-host controls)"
+        "the omega code-worker reference page claims only what the Terminal-Bench receipt records, for a bridge that runs chat"
       ],
-      "reason": "Depends on unshipped files absent from the public checkout (2/14 fail). Keep quarantined until decoupled: the omega code-worker reference page claims only what the Terminal-Bench receipt records, for a bridge that runs chat: Error: ENOENT: no such file or directory, open '<repo>/experiments/terminal-bench-2/evidence/2026-07...",
+      "reason": "Depends on unshipped files absent from the public checkout (1/14 fails). Keep quarantined until decoupled: the omega code-worker reference page claims only what the Terminal-Bench receipt records, for a bridge that runs chat: Error: ENOENT: no such file or directory, open '<repo>/experiments/terminal-bench-2/evidence/2026-07...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
