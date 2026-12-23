@@ -48,6 +48,12 @@ export async function rememberFileContent(
   if (lastSeen.size > MAX_FILES) lastSeen.delete(lastSeen.keys().next().value!);
 }
 
+/** Whether a file tool of this process has read or written `filePath`: else there is no version to compare it with. */
+export async function hasSeenFile(sandbox: Sandbox, filePath: string): Promise<boolean> {
+  const key = await keyOf(sandbox, filePath);
+  return key !== undefined && lastSeen.has(key);
+}
+
 /** A move or a copy put another file at `key`: what was seen there says nothing about it. */
 export function forgetFileContent(key: string): void {
   lastSeen.delete(key);
@@ -60,14 +66,14 @@ export function forgetFileContent(key: string): void {
 export async function unseenChangeFields(
   sandbox: Sandbox,
   filePath: string,
-  before: FileBeforeWrite,
+  before: FileBeforeWrite | undefined,
   written: string | Uint8Array,
   diff: string,
 ): Promise<JsonObject> {
   const key = await keyOf(sandbox, filePath);
   const seen = key === undefined ? undefined : lastSeen.get(key);
   await rememberFileContent(sandbox, filePath, written);
-  if (seen === undefined || before.state !== "read") return {};
+  if (seen === undefined || before?.state !== "read") return {};
   const found = digest(before.bytes);
   if (found === seen || found === digest(written)) return {};
   return {

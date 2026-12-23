@@ -16,7 +16,7 @@ import { FILE_READ_DEFAULT_LINE_LIMIT, FILE_READ_HARD_CHAR_CAP, windowFileConten
 import { documentSourceMaxBytes, isDocumentTextSource } from "./document-text.js";
 import { documentFileReadResult } from "./file-read-document.js";
 import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
-import { appendRefusal, readBeforeWrite, replacedFields } from "./file-write-replaced.js"; import { forgetFileContent, rememberFileContent, unseenChangeFields } from "./file-last-seen.js";
+import { appendRefusal, readBeforeWrite, replacedFields } from "./file-write-replaced.js"; import { forgetFileContent, hasSeenFile, rememberFileContent, unseenChangeFields } from "./file-last-seen.js";
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { decodeBase64FileContent, resolveBinaryWriteMaxBytes } from "./file-write-binary.js";
 import { planTerminalExecCommand, terminalExecShellLineRefusal, terminalExecSpawnArgv } from "./terminal-exec-command.js";
@@ -1133,11 +1133,11 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           }
           const bytes = decoded.bytes;
           return withSandboxFileLock(context.sandbox, filePath, async () => {
-            const before = context.sandbox.mode === "local" ? await readBeforeWrite(context.sandbox, filePath) : undefined; await writeBytes.call(context.sandbox, filePath, bytes);
+            const before = await hasSeenFile(context.sandbox, filePath) ? await readBeforeWrite(context.sandbox, filePath) : undefined; await writeBytes.call(context.sandbox, filePath, bytes);
             return {
               path: filePath,
               bytes: bytes.byteLength,
-              encoding: "base64", ...(before === undefined ? {} : await unseenChangeFields(context.sandbox, filePath, before, bytes, "")),
+              encoding: "base64", ...(await unseenChangeFields(context.sandbox, filePath, before, bytes, "")),
               evidence: { path: filePath, bytes: bytes.byteLength, encoding: "base64" }
             };
           }, context.signal);
