@@ -157,10 +157,11 @@ export function isCutAnswerWithdrawn(event: ModelStreamEvent): boolean {
 const STREAM_CUT_AFTER_OUTPUT_REASON = "stream_cut_after_output";
 
 /**
- * The random part of a wait in the full screen: from half to the whole of its step (0.5, 1 and 2 s). An outage of two
- * seconds is then over before the last try, and helper agents that were refused together do not ask again together.
+ * The random part of a wait in the full screen: from 0.6 to the whole of its step (0.5, 1 and 2 s). The shortest waits
+ * add up to 2.1 s, so the last try comes after an outage of two seconds, and helper agents that were refused together do
+ * not ask again together.
  */
-export const upperHalf = (): number => 0.5 + Math.random() / 2;
+export const mostOfStep = (): number => 0.6 + 0.4 * Math.random();
 /**
  * What the retry around a chat's provider sends again, in full screen, line mode and `--json`, on every provider: a
  * refused request, a 5xx, a dropped connection, a timeout, and an answer that ended before any of it arrived. The
@@ -171,7 +172,7 @@ export const upperHalf = (): number => 0.5 + Math.random() / 2;
  */
 export function chatModelRetryOptions(options: ModelRetryOptions): ModelRetryOptions {
   return withRefusedRetry({
-    random: upperHalf,
+    random: mostOfStep,
     ...options,
     resendStreamCutBeforeOutput: true,
     resendGatewayErrorStatus: true,
