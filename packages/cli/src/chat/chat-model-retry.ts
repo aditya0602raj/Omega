@@ -1,4 +1,5 @@
 /** What a chat sends again when a model call fails. One place, for every provider and every way to chat. */
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   createRetryingModelProvider,
   isRetryingModelProvider,
@@ -6,33 +7,151 @@ import {
   type ModelProvider,
   type ModelRequest,
   type ModelRetryOptions,
+  type ModelStreamEvent,
   withRefusedRetry,
 } from "@omega/core";
-import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError } from "./retry-policy.js";
+import { isAnswerCutError } from "./cut-answer.js";
+import { readWithin } from "./model-call-account.js";
+import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError, retryDelayMs } from "./retry-policy.js";
 import { contentToText } from "./utils.js";
 
+/** One model call of a script: `-p`, a question as an argument, piped input or `--json`. */
+interface ScriptCall {
+  /** The most this call is sent again, for whatever reason. */
+  readonly most: number;
+  readonly signal: AbortSignal | undefined;
+  /** How often each provider was sent the call; a fallback has more than one. */
+  readonly sent: Map<ModelProvider, number>;
+  /** How often the provider asked last was sent the call. */
+  sends: number;
+  /** Set when that provider's answer broke off part-way and the call may still be sent again. */
+  cut: { readonly error: unknown } | undefined;
+}
+
+const scriptCall = new AsyncLocalStorage<ScriptCall>();
+
+const isAnswerText = (event: ModelStreamEvent): boolean =>
+  event.kind === "model.stream.delta" && contentToText(event.content).length > 0;
+
 /**
- * Line mode and `--json` cannot take back text they printed, so a call that fails after its first text is never sent
- * again: the answer would be printed, and charged, twice. The error leaves `leaf` marked final, which every layer above
- * respects: the retry wrapper, the resend after a stalled stream, the runtime's own retry and the turn loop.
- * `leaf` must be a wrapper the chat owns, because its `stream` is replaced.
+ * Ends a call whose answer broke off after its first text: `error` leaves `leaf` marked final, which every layer above
+ * respects (the retry wrapper, the resend after a stalled stream, the runtime's own retry and the turn loop). A line
+ * chat at a terminal stops there, because printed text cannot be taken back.
+ *
+ * In a script it also counts what is really sent, below every retry: once a call was sent `most` times again, its error
+ * is final whatever it was, so all reasons to send again share one count. `leaf` must be a wrapper the chat owns,
+ * because its `stream` is replaced.
  */
 export function sendOnceAfterText(leaf: ModelProvider): void {
   const stream = leaf.stream;
   if (stream === undefined) return;
   leaf.stream = async function* (request) {
-    let printed = false;
+    const call = scriptCall.getStore();
+    if (call !== undefined) {
+      call.sends = (call.sent.get(leaf) ?? 0) + 1;
+      call.sent.set(leaf, call.sends);
+      call.cut = undefined;
+    }
+    let begun = false;
+    let whole = false;
     try {
       for await (const event of stream.call(leaf, request)) {
-        if (event.kind === "model.stream.delta" && contentToText(event.content).length > 0)
-          printed = true;
+        if (event.kind === "model.stream.completed") whole = true;
+        // Part of a tool call is a part of the answer too. It is not printed, so only a script asks.
+        if (
+          isAnswerText(event) ||
+          (call !== undefined &&
+            (event.kind === "model.stream.tool_call" ||
+              event.kind === "model.stream.tool_call_delta"))
+        )
+          begun = true;
         yield event;
       }
     } catch (error) {
-      throw printed ? markModelTransportFinal(error) : error;
+      const spent = call !== undefined && call.sends > call.most;
+      if (call !== undefined && begun && !whole && !spent)
+        call.cut = isTransientChatError(error) || isAnswerCutError(error) ? { error } : undefined;
+      throw begun || spent ? markModelTransportFinal(error, (call?.sends ?? 1) > 1) : error;
     }
   };
 }
+
+const pause = (ms: number, signal: AbortSignal | undefined): Promise<void> =>
+  new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener("abort", done, { once: true });
+    if (signal?.aborted === true) done();
+  });
+
+/**
+ * A script's output is read after it ended, so an answer that broke off part-way is worth asking for again: `provider`
+ * sends the call once more, up to `most` times with every other reason to do so, and withdraws the part that came.
+ * `provider` must be a wrapper the chat owns, because its methods are replaced.
+ */
+function resendCutAnswers(
+  provider: ModelProvider,
+  most: number,
+  options: Pick<ModelRetryOptions, "sleep" | "onRetry" | "onRetryResume">,
+): ModelProvider {
+  const { generate, stream } = provider;
+  const open = (signal: AbortSignal | undefined): ScriptCall => ({
+    most,
+    signal,
+    sent: new Map(),
+    sends: 0,
+    cut: undefined,
+  });
+  provider.generate = (request) =>
+    scriptCall.run(open(request.signal), () => generate.call(provider, request));
+  if (stream === undefined) return provider;
+  provider.stream = async function* (request) {
+    const call = open(request.signal);
+    for (;;) {
+      try {
+        yield* readWithin(
+          (step) => scriptCall.run(call, step),
+          () => stream.call(provider, request),
+        );
+        return;
+      } catch (error) {
+        const mayAskAgain =
+          request.signal?.aborted !== true && request.metadata?.idempotent !== false;
+        if (call.cut === undefined || !mayAskAgain) throw error;
+        const retry = call.sends;
+        const delayMs = retryDelayMs(retry);
+        options.onRetry?.({ attempt: retry, delayMs, error: call.cut.error, request });
+        await (options.sleep?.(delayMs) ?? pause(delayMs, request.signal));
+        if (request.signal?.aborted) throw error;
+        options.onRetryResume?.({ attempt: retry, request });
+        yield {
+          kind: "model.stream.retracted",
+          metadata: {
+            reason: STREAM_CUT_AFTER_OUTPUT_REASON,
+            resent_after_output_cut: true,
+            providerId: provider.id,
+            retry,
+            maxRetries: most,
+          },
+        };
+      }
+    }
+  };
+  return provider;
+}
+
+/** True for the event that withdraws the part of an answer that broke off, before the call is sent again. */
+export function isCutAnswerWithdrawn(event: ModelStreamEvent): boolean {
+  return (
+    event.kind === "model.stream.retracted" &&
+    event.metadata?.reason === STREAM_CUT_AFTER_OUTPUT_REASON
+  );
+}
+const STREAM_CUT_AFTER_OUTPUT_REASON = "stream_cut_after_output";
 
 /**
  * What the retry around a chat's provider sends again, in full screen, line mode and `--json`, on every provider: a
@@ -59,22 +178,48 @@ export function chatModelRetryOptions(options: ModelRetryOptions): ModelRetryOpt
  * `jitter` says.)
  *
  * A provider that brings its own retry (the gateway) keeps its count until the user gives one.
+ *
+ * With `script` an answer that broke off part-way is sent again too, inside the same count. The gateway is the
+ * exception: it may already have charged for the part, so it is not asked again.
  */
 export function withLineModelRetry(
   provider: ModelProvider,
   maxRetries: number | undefined,
-  options: Pick<ModelRetryOptions, "sleep" | "onRetry" | "onRetryResume">,
+  {
+    script = false,
+    ...options
+  }: Pick<ModelRetryOptions, "sleep" | "onRetry" | "onRetryResume"> & {
+    readonly script?: boolean;
+  },
 ): ModelProvider {
   if (maxRetries === undefined && isRetryingModelProvider(provider)) return provider;
-  return createRetryingModelProvider(
+  const resendsCut = script && provider.route?.providerId !== "gateway";
+  const most = maxRetries ?? DEFAULT_CHAT_MAX_RETRIES;
+  const retrying = createRetryingModelProvider(
     provider,
     chatModelRetryOptions({
-      ...options,
+      ...(resendsCut ? countedInScriptCall(options) : options),
       jitter: "none",
       random: () => 1 - Number.EPSILON,
-      maxRetries: maxRetries ?? DEFAULT_CHAT_MAX_RETRIES,
+      maxRetries: most,
     }),
   );
+  return resendsCut ? resendCutAnswers(retrying, most, options) : retrying;
+}
+
+/** The wrapper counts from 1 again after a cut answer. What it reports and how long it waits follow the whole call. */
+function countedInScriptCall(
+  options: Pick<ModelRetryOptions, "sleep" | "onRetry" | "onRetryResume">,
+): Pick<ModelRetryOptions, "sleep" | "onRetry" | "onRetryResume"> {
+  const sends = (attempt: number): number => Math.max(attempt, scriptCall.getStore()?.sends ?? 0);
+  return {
+    sleep: (ms) => {
+      const wait = Math.max(ms, retryDelayMs(sends(1)));
+      return options.sleep?.(wait) ?? pause(wait, scriptCall.getStore()?.signal);
+    },
+    onRetry: (info) => options.onRetry?.({ ...info, attempt: sends(info.attempt) }),
+    onRetryResume: (info) => options.onRetryResume?.({ ...info, attempt: sends(info.attempt) }),
+  };
 }
 
 /** Told when a request of the current turn waits to be sent again, and when that wait is over. */

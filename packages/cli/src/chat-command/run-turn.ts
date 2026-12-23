@@ -127,6 +127,7 @@ export async function runChatCommandTurnRuntime(
     let presentedTextInModelCall = false;
     let repairTurn: number | undefined;
     let foregroundRunId: string | undefined;
+    const answer = trackCutAnswer(events, toolCalls);
     if (!input.json) input.activity.set({ phase: "thinking", attempt });
 
     let activeAttempt = true; const resends = trackResends(input, attempt);
@@ -135,7 +136,7 @@ export async function runChatCommandTurnRuntime(
       output = await input.run({
         signal: input.controller.signal,
         onTraceEvent: (event) => {
-          if (!activeAttempt) return; if (event.kind === "model.requested") resends.newRequest();
+          if (!activeAttempt) return; if (event.kind === "model.requested") { resends.newRequest(); answer.begin(streamed); }
           if (input.eventStream !== undefined) {
             if (event.kind === "run.started") foregroundRunId ??= event.runId;
             input.eventStream.trace(event);
@@ -165,6 +166,7 @@ export async function runChatCommandTurnRuntime(
           if (!activeAttempt || input.controller.signal.aborted) {
             return;
           }
+          const cutAnswer = isCutAnswerWithdrawn(event);
           if (input.eventStream !== undefined) {
             // Core also delivers generate() as synthetic started/delta/completed callbacks.
             // Forward released completion boundaries, but not synthetic deltas as live text.
@@ -173,10 +175,16 @@ export async function runChatCommandTurnRuntime(
                 event.kind === "model.stream.completed" || event.kind === "model.stream.retracted") {
               input.eventStream.model(event);
             }
-            if (event.kind === "model.stream.retracted") {
+            if (event.kind === "model.stream.retracted" && !cutAnswer) {
               streamed = "";
               completedContent = "";
             }
+          }
+          if (cutAnswer) {
+            const shown = streamed;
+            streamed = answer.withdraw(streamed);
+            // Printed text stays where it is, so say that it does not count.
+            if (!input.json && shown !== streamed && (!input.turnRich || input.turnLiveStream)) (input.io.stderr ?? process.stderr).write(CUT_ANSWER_ASKED_AGAIN);
           }
           if (event.kind === "model.stream.completed") {
             const completedText = contentToText(event.response?.content);
@@ -270,6 +278,7 @@ export async function runChatCommandTurnRuntime(
       activeAttempt = false; resends.stop();
       input.eventStream?.close();
     }
+    if (output === undefined) streamed = answer.restore(streamed);
 
     if (input.controller.signal.aborted) {
       if (resends.waiting() && input.eventStream === undefined && streamed.length === 0 && toolCalls.length === 0) clearAttemptRecord();
@@ -382,4 +391,28 @@ function trackResends(input: ChatCommandTurnRuntimeInput, attempt: number) {
     stop: () => stop?.(),
   };
 }
-import type { TurnResends } from "../chat/chat-model-retry.js";
+/**
+ * An answer that broke off and is asked for again: its text, tool calls and events leave the turn, because the new
+ * answer takes their place. When no new answer comes, the longest part is the turn's text again.
+ */
+function trackCutAnswer(events: JsonObject[], toolCalls: ChatToolCallRecord[]) {
+  let from = { text: 0, events: 0, toolCalls: 0 };
+  let withdrawn: WithdrawnCutAnswer | undefined;
+  return {
+    begin(streamed: string): void {
+      from = { text: streamed.length, events: events.length, toolCalls: toolCalls.length };
+      withdrawn = undefined;
+    },
+    withdraw(streamed: string): string {
+      const text = streamed.slice(from.text);
+      if (text.trim().length > (withdrawn?.text.trim().length ?? 0)) withdrawn = { from: from.text, text };
+      events.length = from.events;
+      toolCalls.length = from.toolCalls;
+      return streamed.slice(0, from.text);
+    },
+    restore: (streamed: string): string => restoreCutAnswer(streamed, withdrawn) ?? streamed,
+  };
+}
+const CUT_ANSWER_ASKED_AGAIN = "omega chat: the answer was cut off and is asked for again; the new answer replaces the part already printed.\n";
+import { isCutAnswerWithdrawn, type TurnResends } from "../chat/chat-model-retry.js";
+import { restoreCutAnswer, type WithdrawnCutAnswer } from "../chat/cut-answer.js";
