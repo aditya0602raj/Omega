@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput } from "./launch-args.js";
 import { CHAT_TUI_BOOL_FLAGS, CHAT_TUI_VALUE_FLAGS, chatLaunchError, unknownChatTuiFlags } from "./tui-routing.js";
 
@@ -136,6 +136,9 @@ const bin = path.resolve(here, "..", "..", "dist", "index.js");
 describe.skipIf(!existsSync(bin))("omega chat --json from a script (built CLI, no credentials)", () => {
   const scratch = mkdtempSync(path.join(os.tmpdir(), "omega-chat-json-"));
   afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+  // These tests only wait for a program to end, so the worker would stay silent until the last one is done.
+  // Vitest gives up on a worker that is silent for sixty seconds.
+  afterEach(() => new Promise<void>((resolve) => { setImmediate(resolve); }));
 
   const run = (args: string[], extraEnv: Record<string, string> = {}, input = ""): { status: number | null; stdout: string; stderr: string; home: string } => {
     const home = mkdtempSync(path.join(scratch, "home-"));
