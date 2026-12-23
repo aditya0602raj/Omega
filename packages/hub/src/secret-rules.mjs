@@ -59,7 +59,7 @@ const PLACEHOLDERS = [
 
 // A connection URI with a password, unless the password is placeholders only. The user name may be a shell variable with a
 // default (`${DB_USER:-app}`) unless its name says that it is a secret. After a second `@` the password goes on.
-const URI_USER = String.raw`(?:[^/\s:@]{0,1024}\$\{(?!\w{0,128}(?:pass|pw|secret|key|token)\w{0,128}:-(?!(?:${VARIABLE})?\}))\w{1,128}:[-?](?:${VARIABLE}|[^{}\s/:@]{0,1024})\}){0,8}[^/\s:@]{0,1024}`;
+const URI_USER = String.raw`(?:[^/\s:@]{0,1024}\$\{(?!\w{0,128}(?:pass|pw|secret|key|token|auth(?!or(?!i[sz]))|cred(?:ential|s?(?![a-z])))\w{0,128}:-(?!(?:${VARIABLE})?\}))\w{1,128}:[-?](?:${VARIABLE}|[^{}\s/:@]{0,1024})\}){0,8}[^/\s:@]{0,1024}`;
 const URI_PASSWORD = new RegExp(
   String.raw`\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/(?!${URI_USER}(?::(?:${PLACEHOLDERS}){1,16})?@(?![^/\s@"'\x60]{0,1000}@))[^/\s:@]{1,65536}:[^/\s@]{1,65536}@`,
   "i",

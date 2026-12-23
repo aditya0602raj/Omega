@@ -11,12 +11,14 @@ import { DEPLOY_PREVIEW_DISCLOSURE, deployRemoteCommand } from "./deploy-remote.
 import { cutForDisplay, maskForDisplay } from "./display-cut.js";
 import { ownField, regExpTest, setOwn } from "./own-fields.js";
 import {
+  allowedFileNotes,
   bundleSummaryLines,
   DEPLOY_REFERENCE_PAGE,
   deployShortHelp,
   dockerBinaryMissing,
   leftOutReason,
   noDockerLines,
+  outputFileReason,
   wantsFullDeployHelp,
   wantsShortDeployHelp,
   withDeployHelpIndex,
@@ -1473,6 +1475,9 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
       return 1;
     }
     const root = project?.root ?? localProjectRoot(parsed);
+    if (project !== undefined)
+      for (const line of allowedFileNotes(root, (ownField(parsed, "allowSecretFiles") as string[] | undefined) ?? []))
+        io.printError(output.text(line));
     if (parsed.action === "deploy" && parsed.target !== "local-docker" && project !== undefined)
       refuseOverridesWithoutManifest(project.root, ownField(parsed, "buildOverrides"));
     const base = parsed.name ?? deploymentNameFrom(project?.name ?? localProjectName(root));
@@ -1485,6 +1490,7 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
         outputPath: parsed.out!,
         leaveOutEarlierBundles: true,
       });
+      const reasons = outputFileReason(project!.root, parsed.out!, bundle.excluded);
       writeBundleOut(parsed.out!, bundle.archive, destination);
       const summary = bundleSummaryLines({
         out: parsed.out!,
@@ -1505,7 +1511,7 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
         [
           summary.first,
           `  sha256 ${bundle.sha256}`,
-          ...excludedLines(bundle.excluded),
+          ...excludedLines(bundle.excluded, reasons),
           summary.next,
         ],
       );
@@ -2721,7 +2727,9 @@ export function excludedLines(
   return excluded.length === 0
     ? []
     : [
-        `  Left out        ${excluded.map((item) => `${item.path} (${reasons?.get(item.path) ?? leftOutReason(item)})`).join(", ")}`,
+        terminalText(
+          `  Left out        ${excluded.map((item) => `${item.path} (${reasons?.get(item.path) ?? leftOutReason(item)})`).join(", ")}`,
+        ),
       ];
 }
 
@@ -3034,6 +3042,7 @@ import { maskEchoedSpan } from "./environment-variable-name.js";
 import { createDeployOutputRedactor } from "./deploy-connection-output.js";
 
 // Imported last (imports are hoisted)
+import { terminalText } from "./deploy-endpoint-output.js";
 import { environmentCredential } from "./store-environment.js";
 
 // Imported last (imports are hoisted)

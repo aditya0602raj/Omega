@@ -18,8 +18,8 @@
 Implementation references at commit `67c4aea59f202a81865335045e7fdec73ef44620`, also supporting the packaging comparison below. These are source references, not runtime-test results.
 
 - **Local development:** `packages/cli/src/init-command.ts:236-265`; `packages/cli/src/cli-main.ts:930-991`; `packages/cli/src/dev/dev-command.ts:320-328`.
-- **Local Docker and serving:** `packages/agent-server/src/deploy/local-docker.ts:1-7`; `packages/agent-server/src/deploy/local-docker.ts:1398`; `packages/agent-server/src/deploy/dockerfile.ts:170-193`; `packages/agent-server/src/serve/agent-server.ts:420-431`.
-- **Image build and export:** `packages/cli/src/deploy-build.ts:124-148`; `packages/cli/src/deploy-dockerfile.ts:19-71`.
+- **Local Docker and serving:** `packages/agent-server/src/deploy/local-docker.ts:1-7`; `packages/agent-server/src/deploy/local-docker.ts:1397`; `packages/agent-server/src/deploy/dockerfile.ts:170-193`; `packages/agent-server/src/serve/agent-server.ts:420-431`.
+- **Image build and export:** `packages/cli/src/deploy-build.ts:128-152`; `packages/cli/src/deploy-dockerfile.ts:20-73`.
 - **Source-bundle upload and status polling:** `packages/cli/src/deploy-control-plane.ts:90-164`; `packages/agent-server/src/deploy/control-plane.ts:352-406`.
 
 </details>
@@ -49,8 +49,8 @@ Runtime capabilities depend on the entry type. The [bridge-process and synchrono
 Implementation references at commit `67c4aea59f202a81865335045e7fdec73ef44620`; local development, Docker, image export and upload references are in the Source block above.
 
 - **Project checks:** `packages/agent-server/src/deploy/project-check.ts:78-157`.
-- **Qualified container image and reuse:** `packages/studio-protocol/src/manifest.ts:454-462`; `packages/agent-server/src/deploy/container-dockerfile.ts:7-48`; `packages/agent-server/src/deploy/local-docker.ts:1415-1422`; `packages/agent-server/src/deploy/local-docker.ts:1431-1445`.
-- **Remote management:** `packages/cli/src/deploy-command.ts:1114-1119`; `packages/cli/src/deploy-command.ts:1358-1372`; `packages/cli/src/deploy-remote.ts:176-230`; `packages/agent-server/src/deploy/client.ts:1231-1296`.
+- **Qualified container image and reuse:** `packages/studio-protocol/src/manifest.ts:454-462`; `packages/agent-server/src/deploy/container-dockerfile.ts:7-48`; `packages/agent-server/src/deploy/local-docker.ts:1414-1421`; `packages/agent-server/src/deploy/local-docker.ts:1430-1444`.
+- **Remote management:** `packages/cli/src/deploy-command.ts:1116-1121`; `packages/cli/src/deploy-command.ts:1360-1374`; `packages/cli/src/deploy-remote.ts:176-230`; `packages/agent-server/src/deploy/client.ts:1231-1296`.
 
 The bounded recorded Go execution is at `d573cf30f0c949c1f0b0c40011b4a84b6e628f3f`, separate from source availability. That historical record is not a runtime verification of the implementation revision cited here.
 

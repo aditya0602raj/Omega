@@ -136,6 +136,52 @@ test("a source folder is checked in every file, whatever its kind or size", () =
   }
 });
 
+test("a source folder is checked in files that are UTF-16, and an entry in its images", () => {
+  const value = `key = ${"glpat-"}${"A".repeat(20)}\n`;
+  const little = Buffer.from(value, "utf16le");
+  const repo = tempRepo();
+  try {
+    addEntry(repo.root, "good", { manifest: { author: { kind: "maintainer" }, source: "kit" } });
+    mkdirSync(path.join(repo.root, "kit"));
+    const holding = {
+      Dockerfile: Buffer.concat([Buffer.from([0xff, 0xfe]), little]),
+      "config.toml": little,
+      "run.sh": Buffer.from(little).swap16(),
+      "odd.ini": Buffer.concat([little, Buffer.from("x")]),
+      "goes-on-in-utf8.ps1": Buffer.concat([
+        Buffer.from([0xff, 0xfe]),
+        Buffer.from("build log started\r\n", "utf16le"),
+        Buffer.from(value),
+      ]),
+    };
+    for (const [rel, data] of Object.entries(holding)) {
+      writeFileSync(path.join(repo.root, "kit", rel), data);
+    }
+    writeFileSync(path.join(repo.root, "kit", "clean.toml"), Buffer.from("a = 1\n", "utf16le"));
+    const found = validateAll(repo.root, { today: "2026-10-08" }).findings.filter((item) =>
+      item.file.startsWith("kit/"),
+    );
+    assert.deepEqual(
+      found.map((item) => [item.rule, item.file]).sort(),
+      Object.keys(holding)
+        .map((rel) => ["R11", `kit/${rel}`])
+        .sort(),
+    );
+  } finally {
+    repo.cleanup();
+  }
+  const start = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+  const image = findingsWith("logo.png", Buffer.concat([start, Buffer.from(value)]));
+  assert.deepEqual(
+    image.filter((item) => item.rule === "R6").map((item) => item.file),
+    ["hub/good/logo.png"],
+  );
+  assert.deepEqual(
+    findingsWith("logo.png", start).filter((item) => item.rule === "R6"),
+    [],
+  );
+});
+
 test("every repeat in a value rule has an upper limit", () => {
   for (const [label, pattern] of [...SECRET_PATTERNS, ...SECRET_SHAPES]) {
     const repeats = pattern.source.replace(/\\./g, "x").replace(/\[[^\]]*\]/g, "x");

@@ -149,7 +149,7 @@ _PLACEHOLDERS = "|".join((
 ))
 # The user name of a connection URI; it may be a shell variable with a default (`${DB_USER:-app}`)
 # unless its name says that it is a secret.
-_URI_USER = (r"(?:[^/\s:@]{0,1024}\$\{(?!\w{0,128}(?:pass|pw|secret|key|token)\w{0,128}:-(?!(?:" + _VARIABLE + r")?\}))\w{1,128}:[-?](?:"
+_URI_USER = (r"(?:[^/\s:@]{0,1024}\$\{(?!\w{0,128}(?:pass|pw|secret|key|token|auth(?!or(?!i[sz]))|cred(?:ential|s?(?![a-z])))\w{0,128}:-(?!(?:" + _VARIABLE + r")?\}))\w{1,128}:[-?](?:"
              + _VARIABLE + r"|[^{}\s/:@]{0,1024})\}){0,8}[^/\s:@]{0,1024}")
 
 # The literal secret shapes a bundle refuses in a file's text, and the words the refusal names each by. The patterns and

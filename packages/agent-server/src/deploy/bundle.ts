@@ -412,6 +412,12 @@ export function bundleProject(root: string, limits: BundleLimits = {}): ProjectB
   };
 }
 
+/** The progress line that names the paths left out, without the control characters a file name may hold. */
+export function bundledLine(bundle: ProjectBundle): string {
+  const left = bundle.excluded.map((item) => item.path.replace(/\p{Cc}/gu, "")).join(", ") || "nothing";
+  return `Bundled ${bundle.files.length} files (sha256 ${bundle.sha256.slice(0, 12)}); left out ${bundle.excluded.length}: ${left}`;
+}
+
 /** The manifest bytes with the run's build.install / build.command in its `build` key (the other keys keep their order). */
 function withBuildOverrides(content: Buffer, overrides: BuildOverrides): Buffer {
   let manifest: unknown;

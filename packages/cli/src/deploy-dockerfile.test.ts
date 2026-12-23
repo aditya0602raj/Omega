@@ -49,6 +49,14 @@ async function withNpmDependencies(): Promise<void> {
 }
 
 describe("omega deploy dockerfile", () => {
+  it("notes an --allow-secret-file path that names no file of the project", async () => {
+    const c = capture();
+    expect(await deployCommand(["dockerfile", "--project", project, "--stdout", "--allow-secret-file", "absent.txt", "--allow-secret-file", "omega.studio.json"], c.io)).toBe(0);
+    expect(c.err.filter((line) => line.startsWith("Note: "))).toEqual([
+      "Note: --allow-secret-file absent.txt names no file of the project, so it does nothing. Give the path from the project folder, such as docs/example.txt."
+    ]);
+  });
+
   it("takes the flag its Left out line names for an earlier bundle, as omega deploy build does", async () => {
     const earlier = capture();
     expect(await deployCommand(["bundle", "--project", project, "--out", path.join(project, "v1.tgz")], earlier.io)).toBe(0);
