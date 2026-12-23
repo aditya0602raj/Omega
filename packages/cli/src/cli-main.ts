@@ -1225,7 +1225,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   const interactive = process.stdin.isTTY === true;
 
   if (command === "migrate") {
-    const { migrateCommand } = await import("./migrate/index.js");
+    const { migrateCommand } = await import("./migrate/command.js");
     process.exitCode = await migrateCommand(args.slice(1), {
       stdout: process.stdout,
       stderr: process.stderr,
@@ -11262,7 +11262,7 @@ function noteMaskingFailedClosed(reason: StoredSecretValuesUnreadableReason, sto
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { REDACTED_PLACEHOLDER } from "@omega/core";
-import { credentialEnvironmentValues } from "./connect/stored-secret-values.js";
+import { credentialEnvironmentValues } from "./connect/credential-environment-values.js";
 import { connectStoreIdentity, connectStoreWriteCount, readStoredSecretValues, type SecretStoreName, type StoredSecretValuesUnreadableReason } from "./connect/stored-secret-values.js";
 import { outputSpellingsOf, spelledForms } from "./environment-variable-name.js";
 import { OutputMaskStream, onOutputMaskFailure, onStoreUnreadable, peekSharedStore, restoreSharedStoreState, setSharedStoreReader, sharedStoreState, type OutputMaskFailure } from "./output-mask-stream.js";

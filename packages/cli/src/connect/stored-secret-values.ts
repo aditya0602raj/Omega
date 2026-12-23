@@ -9,7 +9,7 @@ import { connectStorePath } from "./store.js";
 
 /** A stored value under 16 characters is not hidden in an answer or by the output boundary; errors and saved text hide one of 8 or more. */
 export const STORED_VALUE_FLOOR = 16;
-const SAVED_VALUE_FLOOR = 8;
+export const SAVED_VALUE_FLOOR = 8;
 /** A connect store larger than this is not read for masking: a real one holds a few short records. */
 const STORE_MAX_BYTES = 1024 * 1024;
 /**
@@ -303,15 +303,7 @@ function readCredentialVariables(env: NodeJS.ProcessEnv): StoredSecretValuesRead
   return lastVariables;
 }
 
-/** {@link environmentSecretValues}, and the values of the variables {@link registerCredentialVariables} names. */
-export function credentialEnvironmentValues(env: NodeJS.ProcessEnv = process.env, passphrase = false): string[] {
-  const values = environmentSecretValues(env, passphrase);
-  for (const name of credentialVariableNames) {
-    const value = env[name];
-    if (value !== undefined) for (const form of [value, value.trim()]) if (form.length >= SAVED_VALUE_FLOOR && !values.includes(form)) values.push(form);
-  }
-  return values;
+/** Those variables' values as they are set, untrimmed, for credential-environment-values.ts. */
+export function registeredCredentialValues(env: NodeJS.ProcessEnv): string[] {
+  return [...credentialVariableNames].flatMap((name) => env[name] ?? []);
 }
-
-// Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { environmentSecretValues } from "./known-secret-values.js";

@@ -15,7 +15,7 @@
 import { spawn } from "node:child_process";
 import type { Readable } from "node:stream";
 import { REDACTED_PLACEHOLDER } from "@omega/core";
-import { credentialEnvironmentValues } from "./connect/stored-secret-values.js";
+import { credentialEnvironmentValues } from "./connect/credential-environment-values.js";
 import { outputSpellingsOf } from "./environment-variable-name.js";
 import { OutputMaskStream, reportOutputMaskError } from "./output-mask-stream.js";
 

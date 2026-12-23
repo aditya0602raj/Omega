@@ -453,7 +453,7 @@ describe("the commands the bin answers itself, the first chat screen and the sto
     ["the dispatcher that starts them", "cli-fast-dispatch.ts"],
     ["omega features", "features-command.ts"],
     ["omega theme", "chat/tui/themes.ts"],
-    ["omega migrate", "migrate/index.ts"],
+    ["omega migrate", "migrate/command.ts"],
     ["omega subscribe and omega auth", "auth/index.ts"],
     ["omega whoami, credits and logout", "gateway-cli-commands.ts"],
     ["omega model --help", "model-help.ts"],

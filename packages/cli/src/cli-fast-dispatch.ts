@@ -182,7 +182,7 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
 
   if (command === "migrate") {
     hardenIntrinsicsFast();
-    const { migrateCommand } = await import("./migrate/index.js");
+    const { migrateCommand } = await import("./migrate/command.js");
     process.exitCode = await migrateCommand(rest, {
       stdout: process.stdout,
       stderr: stderrProxy,

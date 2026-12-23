@@ -5065,13 +5065,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "localEcho", text: line });
         const root = workspaceRoot ?? process.cwd();
         const sub = argv[0]?.toLowerCase();
-        void Promise.all([loadMigrate(), import("../../migrate/detect.js")]).then(([mig, detect]) => {
+        void loadMigrate().then((mig) => {
           if (sub === "rollback") {
             const rolled = mig.rollbackMigration(root, argv[1]);
             dispatch({ type: "system", text: rolled.ok ? `✓ ${rolled.summary}` : `Rollback: ${rolled.summary}` });
             return;
           }
-          const report = detect.detectMigrationSources({ workspaceRoot: root, ...(env !== undefined ? { env } : {}) });
+          const report = mig.detectMigrationSources({ workspaceRoot: root, ...(env !== undefined ? { env } : {}) });
           const plan = mig.buildMigrationPlan(report);
           if (sub === "apply") {
             const dryRun = argv.includes("--dry-run");

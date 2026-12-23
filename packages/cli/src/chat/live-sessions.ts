@@ -14,7 +14,7 @@ import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { redactSecretsInText } from "@omega/core";
-import { credentialEnvironmentValues } from "../connect/stored-secret-values.js";
+import { credentialEnvironmentValues } from "../connect/credential-environment-values.js";
 import { connectHomeDir } from "../connect/store.js";
 import { resolveGitRoot } from "./directory-trust.js";
 import { ownField } from "../own-fields.js";

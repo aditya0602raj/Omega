@@ -85,7 +85,7 @@ export function maskSecretShapes(text: string): string {
 
 /**
  * Core's free-text redactor with this process's credential-named environment values as exact values:
- * those of 8 characters or more, read at each call (connect/stored-secret-values.ts credentialEnvironmentValues,
+ * those of 8 characters or more, read at each call (connect/credential-environment-values.ts,
  * the rule core's trace export uses). It reads no file: the bin's standard-error wrapper and error mask use it, so a
  * key held only in the connect store is masked there by its shape alone; see maskEchoedValue.
  */
@@ -267,7 +267,7 @@ function asLatin1Bytes(text: string): string {
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { STORED_VALUE_FLOOR, credentialEnvironmentValues, readStoredSecretValues, storedSecretValuesNow, type SecretStoreName, type StoredSecretValuesRead, type StoredSecretValuesUnreadableReason } from "./connect/stored-secret-values.js";
+import { STORED_VALUE_FLOOR, readStoredSecretValues, storedSecretValuesNow, type SecretStoreName, type StoredSecretValuesRead, type StoredSecretValuesUnreadableReason } from "./connect/stored-secret-values.js"; import { credentialEnvironmentValues } from "./connect/credential-environment-values.js";
 import { OutputMaskStream, hasCandidateRun, peekSharedStore, readSharedStore, reportOutputMaskError, reportStoreUnreadable } from "./output-mask-stream.js";
 import { secretValueSpellingsOf } from "@omega/core";
 

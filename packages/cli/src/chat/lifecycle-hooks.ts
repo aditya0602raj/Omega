@@ -8,7 +8,7 @@ import {
   type Message,
   type RuntimeMiddleware
 } from "@omega/core";
-import { credentialEnvironmentValues } from "../connect/stored-secret-values.js";
+import { credentialEnvironmentValues } from "../connect/credential-environment-values.js";
 import { ownField, regExpExec, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
 import { HOOK_REFUSAL_PREFIX, MANAGED_HOOK_REFUSAL_PREFIX } from "./approval-decline-copy.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";

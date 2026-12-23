@@ -5,7 +5,7 @@
 
 import path from "node:path";
 import { resolveServeToken, ServeTokenError } from "@omega/agent-server";
-import { credentialEnvironmentValues } from "./connect/stored-secret-values.js";
+import { credentialEnvironmentValues } from "./connect/credential-environment-values.js";
 import { readStoredSecretValues } from "./connect/stored-secret-values.js";
 import { outputSpellingsOf } from "./environment-variable-name.js";
 import { sharedTokenFileWarning } from "./serve-token-file-mode.js";
