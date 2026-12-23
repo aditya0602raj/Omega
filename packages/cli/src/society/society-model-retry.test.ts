@@ -143,7 +143,7 @@ describe("a society's call whose quota passes in seconds", () => {
       {},
       "generate",
       true,
-      chatModelRetryOptions({ ...quick, maxRetries: 3 }, "fixed"),
+      chatModelRetryOptions({ ...quick, maxRetries: 3 }),
       error,
     );
 
