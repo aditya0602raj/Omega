@@ -468,7 +468,7 @@ function isIn(home: string, file: string, real: string): boolean {
 import { workedInBefore } from "./earlier-work.js";
 import { earlierReleaseEnd } from "./first-start.js";
 import { isOwnMemoryPlace, noteOwnMemoryPlace } from "./own-memory-keys.js";
-import { lstatSync, readlinkSync } from "node:fs";
+import { readlinkSync } from "node:fs";
 import { printableLine } from "./chat/terminal-text-sanitizer.js";
 
 /** `name` as git is asked for it: as it is written, and in any case where the disk does not tell them apart. */
