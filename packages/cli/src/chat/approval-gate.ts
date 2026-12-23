@@ -2684,8 +2684,9 @@ function withRememberedNonShellScope<T extends Record<string, unknown>>(
 
 /** Whether the call is of a tool the team wrote (`forgedToolAnnotations`): for the words of the card only. */
 function isTeamWrittenTool(request: ToolApprovalRequest): boolean {
-  if (request.annotations == null || approvalToolSource(request) !== "no-provenance") return false;
-  const metadata = ownField(request.annotations, "metadata");
+  const annotations = ownField(request, "annotations");
+  if (annotations == null || approvalToolSource(request) !== "no-provenance") return false;
+  const metadata = ownField(annotations, "metadata");
   return metadata != null && ownField(metadata, "forged") === true && ownField(metadata, "writtenBy") === "team";
 }
 function nonShellFullArgsDetail(request: ToolApprovalRequest, preview: string): string | undefined {
