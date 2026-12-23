@@ -21,7 +21,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { drainDueScheduledTaskStore, scheduledPromptRefusal, type ScheduledTask, type ScheduledTaskStore } from "./chat/scheduler.js";
-import { FileScheduledTaskStore, resolveScheduledTaskStorePath, workspaceOmegaStoresTrusted } from "./chat/scheduler-store.js";
+import { FileScheduledTaskStore, resolveScheduledTaskStorePath, userScheduledTaskStore, workspaceOmegaStoresTrusted } from "./chat/scheduler-store.js";
 import {
   drainPendingSessionHandoffs,
   fileSessionHandoffStore,
@@ -249,7 +249,7 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
   const pid = deps.pid ?? process.pid;
   const heartbeatPath = resolveScheduleDaemonHeartbeatPath(deps.workspaceRoot);
   const surfaceBeaconPath = resolveScheduleSurfaceBeaconPath(deps.workspaceRoot);
-  const store = deps.store ?? new FileScheduledTaskStore(resolveScheduledTaskStorePath(deps.workspaceRoot));
+  const store = deps.store ?? userScheduledTaskStore(new FileScheduledTaskStore(resolveScheduledTaskStorePath(deps.workspaceRoot)), undefined); // the daemon runs for no user
   // A repository can ship `.omega/scheduled-tasks.json`: the workspace file is drained only in a trusted folder.
   const storeMayDrain = (): boolean => deps.store !== undefined || workspaceOmegaStoresTrusted({ workspaceRoot: deps.workspaceRoot, env: deps.env ?? process.env });
   const surfaceAlive = deps.surfaceAlive ?? ((now: number) => isScheduleSurfaceAlive(readScheduleSurfaceBeacon(surfaceBeaconPath), now));

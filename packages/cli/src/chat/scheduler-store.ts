@@ -6,6 +6,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { CorruptStoreFileError, readJsonFileOrQuarantine, writeFileAtomicSync } from "@omega/core";
+import { ownField } from "../own-fields.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import { InMemoryScheduledTaskStore, type ScheduledTask, type ScheduledTaskStore } from "./scheduler.js";
 
@@ -39,7 +40,27 @@ const untrustedSessionSchedules = new Map<string, InMemoryScheduledTaskStore>();
  * the file once the folder is trusted. In any other folder it is a session-only store: the file is not read, so its
  * tasks do not fire and its monitors do not run, and nothing is written into it.
  */
-export function workspaceScheduledTaskStore(workspaceRoot: string, env?: NodeJS.ProcessEnv): ScheduledTaskStore {
+export function workspaceScheduledTaskStore(workspaceRoot: string, env?: NodeJS.ProcessEnv, userId?: string): ScheduledTaskStore {
+  return userScheduledTaskStore(folderScheduledTaskStore(workspaceRoot, env), userId);
+}
+
+/**
+ * The tasks a chat of `userId` (undefined: a chat without `--user`) may see and run: its own, and those that name no user.
+ * A save keeps every task it does not show as the store holds it now, and gives a new task the chat's user.
+ */
+export function userScheduledTaskStore(inner: ScheduledTaskStore, userId: string | undefined): ScheduledTaskStore {
+  const ownerOf = (task: ScheduledTask): string | undefined => ownField(task, "userId");
+  const shown = (task: ScheduledTask): boolean => ownerOf(task) === undefined || ownerOf(task) === userId;
+  return {
+    load: () => inner.load().filter(shown),
+    save: (tasks) => {
+      const held = inner.load(), ids = new Set(held.map((task) => task.id));
+      inner.save([...held.filter((task) => !shown(task)), ...tasks.map((task) => userId === undefined || ids.has(task.id) || ownerOf(task) !== undefined ? task : { ...task, userId })]);
+    }
+  };
+}
+
+function folderScheduledTaskStore(workspaceRoot: string, env?: NodeJS.ProcessEnv): ScheduledTaskStore {
   const key = path.resolve(workspaceRoot);
   if (!workspaceOmegaStoresTrusted({ workspaceRoot, env: env ?? process.env })) {
     let session = untrustedSessionSchedules.get(key);

@@ -5130,6 +5130,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let structuredEditUndoTrimmed = 0;
   const structuredEditUndoCursor = (): number => structuredEditUndoTrimmed + structuredEditUndoStack.length;
   let lastForgottenRecords: MemoryRecord[] = [];
+  /** `/forget` in a chat without `--user` also says how many matching records belong to named users. */
+  const tellNamedUserMatches = async (query: string): Promise<void> => {
+    if (memoryStore === undefined) return;
+    const count = await countForgetMatchesOfNamedUsers(memoryStore, query, { projectId: workspaceId, ...(userId !== undefined ? { userId } : {}) }).catch(() => 0);
+    if (count > 0) handlers?.onMessage({ id: `forget-named-users-${createIdentifierSuffix()}`, role: "system", text: `◇  ${namedUserRecordsLine(count)}` });
+  };
   let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined;
   let pendingSubmittedTurnRouteText: string | undefined;
   // Phase V — scheduler: a deps-injected service (file-backed) + a wall-clock tick + the App-supplied fire handler
@@ -5269,7 +5275,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         onMonitorStopped: (task, reason) => {
           handlers?.onMessage({ id: `sched-stop-${task.id}-${createIdentifierSuffix()}`, role: "system", text: `⚠ monitor ${task.id} stopped: ${reason}` });
         },
-        store: workspaceScheduledTaskStore(options.workspaceRoot, options.io.env ?? process.env)
+        store: workspaceScheduledTaskStore(options.workspaceRoot, options.io.env ?? process.env, resolveChatUserId(options.args))
       });
     }
     return schedulerService;
@@ -6447,7 +6453,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getColumns: () => Math.max(1, (chatOutputColumns(options.io) ?? 80) - 4),
         });
         // Open the shared brain (Phase D) — honors --solo / --brain-dir / OMEGA_BRAIN_DIR; never throws.
-        brain = openSocietyBrain(options.args, { workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env });
+        brain = withChatUserBrain(openSocietyBrain(options.args, { workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env }), resolveChatUserId(options.args));
         let runtimeFlagshipOrgans = false;
         let runtimeForgeEnabled = false;
         let runtimePreactionDeny = false;
@@ -6588,7 +6594,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             : withChatMemoryWritePolicy(options.io.memory),
           options.io.env ?? process.env
         );
-        const memory: MemoryStore = createProvenanceStampingMemoryStore(rawMemory, { source: "conversation", writerAgentId: CHAT_AGENT_ID });
+        const memory: MemoryStore = withChatUserMemory(createProvenanceStampingMemoryStore(rawMemory, { source: "conversation", writerAgentId: CHAT_AGENT_ID }), resolveChatUserId(options.args));
         memoryStore = memory;
         // The workspace id used for BOTH the turn's memory recall AND the `remember` tool's writes — they MUST
         // match or remembered facts won't be recalled. Same resolver the session runtime uses → consistent.
@@ -7695,7 +7701,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (restoredTools.size > 0) {
             try {
               await Promise.allSettled(mcpLessonWrites);
-              await clearRestoredToolFailureLessons(memory, restoredTools, workspaceId, CHAT_AGENT_ID);
+              await clearRestoredToolFailureLessons(memory, restoredTools, workspaceId, CHAT_AGENT_ID, userId);
             } catch {
               emitLifecycle("memory.lesson.error", "Failed to retire MCP tool cautions.");
             }
@@ -9170,7 +9176,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     importance: lesson.importance,
                     ...(lesson.metadata !== undefined ? { metadata: lesson.metadata } : {}),
                     agentId: CHAT_AGENT_ID,
-                    workspaceId
+                    workspaceId, ...(userId !== undefined ? { ownerId: userId } : {})
                   }).catch((error: unknown) => {
                     // A lost lesson must not break the turn, but it must not be invisible either: `/debug`
                     // reads this ring, so a silently failing write is now discoverable.
@@ -10199,7 +10205,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   ? { text: modelInput, scopes: ["workspace", "user"], workspaceId, ownerId: userId }
                   : { text: modelInput, scopes: ["workspace"], workspaceId }),
                 memoryStore,
-                { text: modelInput, workspaceId, agentId: CHAT_AGENT_ID, signal, timeoutMs: TUI_MEMORY_RECALL_TIMEOUT_MS },
+                { text: modelInput, workspaceId, agentId: CHAT_AGENT_ID, ...(userId !== undefined ? { ownerId: userId } : {}), signal, timeoutMs: TUI_MEMORY_RECALL_TIMEOUT_MS },
               );
               emitLifecycle(recall.kind === "value" ? "memory.recall.done" : `memory.recall.${recall.kind}`);
               const hits = recall.kind === "value" ? recall.value : [];
@@ -15147,6 +15153,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(userId !== undefined ? { userId } : {})
         });
         const derivedIds = new Set(plan.derived.map((r) => r.id));
+        if (plan.all.length === 0) await tellNamedUserMatches(query);
         return plan.all.map((r) => ({ content: r.content, derived: derivedIds.has(r.id) }));
       } catch (error) {
         throw memoryFileProblem(error) !== undefined ? error : new Error(FORGET_READ_FAILED_NOTE);
@@ -15168,6 +15175,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         if (report.erased.length > 0) {
           lastRecallSig = "";
         }
+        await tellNamedUserMatches(query);
         return report.erased;
       } catch (error) {
         throw memoryFileProblem(error) !== undefined ? error : new Error(FORGET_READ_FAILED_NOTE);
@@ -15722,3 +15730,5 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
+import { namedUserRecordsLine, withChatUserBrain, withChatUserMemory } from "../chat-user-memory.js";
+import { countForgetMatchesOfNamedUsers } from "../memory-operator.js";

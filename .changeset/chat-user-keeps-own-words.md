@@ -1,0 +1,12 @@
+---
+"@omega/cli": minor
+"@omega/memory": patch
+---
+
+Fixed: what somebody says in `omega chat --user <id>` now reaches only chats with the same `--user`. Before, the notes Omega keeps by itself (action episodes, playbooks, results of `/dream`, lessons from failed tools), `/schedule` tasks, the shared society brain, and trajectories in a shared `--memory-store` folder could bring a user's words into a chat without `--user` in the same project. Records an earlier release stored are covered too: every read compares the user the record names. Conventions saved with `/correct` stay shared by the project.
+
+A program that uses `@omega/memory` or `@omega/core` reads its stores as before; only the chat leaves records out by user. `omega memory list` without `--user` shows every record and now names the user of each. `omega memory search` without `--user` names the user of each result and says how many records of named users it could not search, and `/forget` says how many matching records of named users it leaves.
+
+Fixed: `verifiablyDeleteMemories` and `omega memory erase` verify on the first pass when one record of the set holds another's text inside a longer one. `omega memory erase --user <id> --transcripts` also erases the user's local trajectories, which held the text of each turn.
+
+Upgrade: a chat with `--user` keeps its words for that user, and a chat without `--user` no longer uses them. To see or erase such records from outside that user's chats, run `omega memory list --user <id>` or `omega memory erase --user <id>`. Nothing changes if you never use `--user`.
